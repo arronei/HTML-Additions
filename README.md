@@ -21,3 +21,11 @@ bikeshed spec <proposal>/spec/index.bs <proposal>/spec/index.html
 
 Scripts for maintaining the proposals, such as the one that regenerates the chart spec's images, are in
 [tools/](tools/).
+
+## License
+
+This document and all associated files in the github project are licensed under [CC0](https://creativecommons.org/publicdomain/zero/1.0/) ![](https://licensebuttons.net/p/zero/1.0/80x15.png).
+This means you can reuse, remix, or otherwise appropriate this project for your own use **without restriction**.
+(The actual legal meaning can be found at the above link.)
+Don't ask me for permission to use any part of this project, **just use it**.
+I would appreciate attribution, but that is not required by the license.

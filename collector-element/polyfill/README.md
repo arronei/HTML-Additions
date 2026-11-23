@@ -59,7 +59,7 @@ All 9 tests pass in Chrome. Without the script tag, all 9 fail.
 
 ## Where the polyfill differs from the spec
 
-Script can't see everything a browser engine can. Each difference below is marked `ponytail:` in the code.
+Script can't see everything a browser engine can. Each difference below is marked `TODO:` in the code.
 
 1. **Validity through the pieces.** An unknown element can't take part in form validation, so the polyfill calls
    `setCustomValidity()` on the collector's problem control with the collector's message. The browser then reports

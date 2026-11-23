@@ -5,7 +5,7 @@
  *
  * Function names follow the spec's algorithm names, so the two can be read side by side.
  * Where script can't observe what a browser engine can, the code approximates; those spots are
- * marked `ponytail:` and listed in README.md.
+ * marked `TODO:` and listed in README.md.
  */
 (() => {
   'use strict';
@@ -13,7 +13,7 @@
 
   const FLAGS = ['valueMissing', 'typeMismatch', 'patternMismatch', 'tooLong', 'tooShort', 'rangeUnderflow',
     'rangeOverflow', 'stepMismatch', 'badInput', 'customError'];
-  const INCOMPLETE_MESSAGE = 'Please fill out all parts of this field.'; // ponytail: not localized.
+  const INCOMPLETE_MESSAGE = 'Please fill out all parts of this field.'; // TODO: arronei: not localized.
 
   const isCollector = (el) => el instanceof HTMLElement && el.localName === 'collector';
 
@@ -122,7 +122,7 @@
   }
 
   // §3 Constraint validation.
-  // ponytail: script can't give an unknown element validity, so the polyfill puts the collector's message on its
+  // TODO: arronei: script can't give an unknown element validity, so the polyfill puts the collector's message on its
   // problem control with setCustomValidity(). The browser's own form validation then reports the collector's
   // message and focuses the problem control. Every refresh clears those messages, reads the pieces' own validity,
   // and puts them back.
@@ -144,7 +144,7 @@
     try {
       return el.matches(':user-valid, :user-invalid');
     } catch {
-      userValiditySupported = false; // ponytail: without :user-valid support, the collector never gets user validity.
+      userValiditySupported = false; // TODO: arronei: without :user-valid support, the collector never gets user validity.
       return false;
     }
   };
@@ -197,7 +197,7 @@
   }
 
   // §5 Changes to HTML: disabled collectors disable their descendants.
-  // ponytail: done by setting `disabled` on the descendants, which script can see.
+  // TODO: arronei: done by setting `disabled` on the descendants, which script can see.
   const disabledByCollector = new WeakSet();
   function syncDisabled(collector) {
     const disabled = collector.hasAttribute('disabled');
@@ -242,7 +242,7 @@
   }
 
   // Recompute every collector in the document.
-  // ponytail: scans the whole document on each event. Fine for forms; cache per event for thousands of collectors.
+  // TODO: arronei: scans the whole document on each event. Fine for forms; cache per event for thousands of collectors.
   let refreshing = false;
   function refreshAll() {
     if (refreshing) return;
@@ -291,7 +291,7 @@
   });
 
   function validityOf(state) {
-    // ponytail: a snapshot, not a live object like the native ValidityState.
+    // TODO: arronei: a snapshot, not a live object like the native ValidityState.
     const validity = Object.create(ValidityState.prototype);
     for (const flag of FLAGS) Object.defineProperty(validity, flag, { value: state.flags[flag], enumerable: true });
     Object.defineProperty(validity, 'valid', { value: state.valid, enumerable: true });
@@ -312,7 +312,7 @@
     willValidate: { get() { return !stateOf(this).barred; } },
     validity: { get() { return validityOf(stateOf(this)); } },
     validationMessage: { get() { return stateOf(this).message; } },
-    labels: { get() { return Object.freeze(labelsOf(this)); } }, // ponytail: an array, not a NodeList.
+    labels: { get() { return Object.freeze(labelsOf(this)); } }, // TODO: arronei: an array, not a NodeList.
     checkValidity: {
       value() {
         const state = stateOf(this);
@@ -353,7 +353,7 @@
     }
   }
 
-  // ponytail: collectors made by createElement() are upgraded at once; parsed ones on the next refresh (a microtask).
+  // TODO: arronei: collectors made by createElement() are upgraded at once; parsed ones on the next refresh (a microtask).
   const nativeCreateElement = Document.prototype.createElement;
   Document.prototype.createElement = function (...args) {
     const el = nativeCreateElement.apply(this, args);

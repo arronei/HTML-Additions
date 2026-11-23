@@ -5,7 +5,7 @@
  *
  * Function names follow the spec's algorithm names, so the two can be read side by side.
  * Where script can't observe what a browser engine can, the code approximates; those spots are
- * marked `ponytail:` and listed in README.md.
+ * marked `TODO:` and listed in README.md.
  */
 (() => {
   'use strict';
@@ -25,7 +25,7 @@
       get() {
         const id = this.getAttribute('link');
         if (id === null) return null;
-        // ponytail: the spec forgets a directly set element on any attribute change; "still empty" approximates that.
+        // TODO: arronei: the spec forgets a directly set element on any attribute change; "still empty" approximates that.
         const element = id === '' ? explicitlySet.get(this)?.deref() : null;
         if (element) {
           return element.getRootNode({ composed: true }) === this.getRootNode({ composed: true }) ? element : null;
@@ -49,7 +49,7 @@
     return target.getRootNode() === element.getRootNode() ? target : null;
   }
 
-  // ponytail: scans every [link] element in the tree on each call; cache per event if forms get very large.
+  // TODO: arronei: scans every [link] element in the tree on each call; cache per event if forms get very large.
   function linkSource(element) {
     for (const candidate of element.getRootNode().querySelectorAll?.('[link]') ?? []) {
       if (linkTarget(candidate) === element) return candidate;
@@ -85,7 +85,7 @@
     isLinkable(el) && (nextLinkedControl(el) !== null || previousLinkedControl(el) !== null);
   const isLinkedTextControl = (el) => isTextControl(el) && isLinkedControl(el);
 
-  // ponytail: approximates "focusable" with :disabled, inert, and checkVisibility().
+  // TODO: arronei: approximates "focusable" with :disabled, inert, and checkVisibility().
   const isAvailable = (el) =>
     !el.matches(':disabled') &&
     !(isTextControl(el) && el.readOnly) &&
@@ -108,7 +108,7 @@
   }
 
   // §3.1 Advancing focus
-  // ponytail: stands in for the user setting in spec §6. <html data-link-auto-advance="off"> turns it off.
+  // TODO: arronei: stands in for the user setting in spec §6. <html data-link-auto-advance="off"> turns it off.
   const autoAdvanceIsOff = () => document.documentElement.dataset.linkAutoAdvance === 'off';
 
   function advanceFocus(control) {
@@ -177,7 +177,7 @@
       if (lastTarget !== control) lastTarget.focus();
       if (isFocused(lastTarget)) lastTarget.setSelectionRange(caret, caret);
     }
-    // ponytail: the spec queues these as tasks; dispatching synchronously keeps the same order.
+    // TODO: arronei: the spec queues these as tasks; dispatching synchronously keeps the same order.
     for (const changedControl of changed) {
       changedControl.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, inputType }));
       if (!moveFocus || (changedControl !== control && changedControl !== lastTarget)) {
@@ -191,7 +191,7 @@
   function deleteBackward(control) {
     // The browser's own command keeps grapheme clusters, undo, and beforeinput/input native.
     if (document.execCommand('delete')) return;
-    // ponytail: fallback removes one code point, without beforeinput or undo.
+    // TODO: arronei: fallback removes one code point, without beforeinput or undo.
     const value = control.value;
     const pair = value.length > 1 && isTrailingSurrogate(value.charCodeAt(value.length - 1)) &&
       isLeadingSurrogate(value.charCodeAt(value.length - 2));
@@ -253,7 +253,7 @@
   });
 
   // §3.1 for <select>: advance only when an option is picked from the drop-down box.
-  // ponytail: a native picker isn't observable from script, so a change right after a navigation or
+  // TODO: arronei: a native picker isn't observable from script, so a change right after a navigation or
   // type-ahead key counts as "not picked"; a change after a pointer press, Enter, or Space counts as picked.
   const changedByKeyboard = new WeakSet();
   document.addEventListener('keydown', (event) => {

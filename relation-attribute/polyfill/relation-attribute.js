@@ -5,7 +5,7 @@
  *
  * Function names follow the spec's algorithm names, so the two can be read side by side.
  * Where script can't observe what a browser engine can, the code approximates; those spots are
- * marked `ponytail:` and listed in README.md.
+ * marked `TODO:` and listed in README.md.
  */
 (() => {
   'use strict';
@@ -62,7 +62,7 @@
     if (parent) updateTheParent(parent, childrenOf(group, parent));
   }
 
-  // ponytail: recomputes every parent in the document on any relevant change, O(parents x inputs);
+  // TODO: arronei: recomputes every parent in the document on any relevant change, O(parents x inputs);
   // track groups incrementally if pages with thousands of checkboxes need it.
   function updateEveryParent() {
     for (const el of document.querySelectorAll('input[relation]')) {
@@ -87,7 +87,7 @@
   });
 
   // Group membership changes, and checked content attribute changes. Mutation observers run a microtask late.
-  // ponytail: doesn't see into shadow roots, or a form's id changing; observe those if a page needs it.
+  // TODO: arronei: doesn't see into shadow roots, or a form's id changing; observe those if a page needs it.
   new MutationObserver(updateEveryParent).observe(document, {
     subtree: true, childList: true, attributes: true, attributeFilter: ['name', 'type', 'relation', 'form', 'checked'],
   });

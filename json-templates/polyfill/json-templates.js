@@ -5,7 +5,7 @@
  *
  * Function names follow the spec's algorithm names, so the two can be read side by side.
  * Where script can't observe what a browser engine can, the code approximates; those spots are
- * marked `ponytail:` and listed in README.md.
+ * marked `TODO:` and listed in README.md.
  */
 (() => {
   'use strict';
@@ -126,11 +126,11 @@
       const text = value === true ? '' : String(value);
       if (URL.parse(text)?.protocol === 'javascript:') return;
       element.setAttribute(name, text);
-    } catch {} // ponytail: setAttribute throwing stands in for the spec's "valid attribute local name" check.
+    } catch {} // TODO: arronei: setAttribute throwing stands in for the spec's "valid attribute local name" check.
   }
 
   // When to load and render. Rendering is queued (a microtask here), never run inside insertion.
-  // ponytail: observes the document only; templates and hosts inside shadow roots aren't picked up.
+  // TODO: arronei: observes the document only; templates and hosts inside shadow roots aren't picked up.
   function connected(node) {
     if (!(node instanceof Element) || !node.isConnected) return;
     for (const element of [node, ...node.querySelectorAll('template[json], [template]')]) {
@@ -143,7 +143,7 @@
     for (const record of records) {
       if (record.type === 'childList') {
         record.addedNodes.forEach(connected);
-        // ponytail: a removed template stops loading; its data is simply dropped, as the spec requires.
+        // TODO: arronei: a removed template stops loading; its data is simply dropped, as the spec requires.
         for (const node of record.removedNodes) {
           if (node instanceof Element && !node.isConnected) {
             for (const t of [node, ...node.querySelectorAll('template[json]')]) {

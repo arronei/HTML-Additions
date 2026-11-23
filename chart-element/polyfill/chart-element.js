@@ -5,7 +5,7 @@
  *
  * Function names follow the spec's terms, so the two can be read side by side.
  * Where script can't do what a browser engine can, the code approximates; those spots are
- * marked `ponytail:` and listed in README.md.
+ * marked `TODO:` and listed in README.md.
  */
 (() => {
   'use strict';
@@ -65,7 +65,7 @@
     if (!owned.has(element)) owned.set(element, { styles: new Set(), attributes: new Set() });
     return owned.get(element);
   }
-  // ponytail: the spec's chart layout ignores geometry properties; the polyfill wins over them with !important inline styles.
+  // TODO: arronei: the spec's chart layout ignores geometry properties; the polyfill wins over them with !important inline styles.
   function setStyles(element, styles) {
     for (const [name, value] of Object.entries(styles)) {
       element.style.setProperty(name, String(value), 'important');
@@ -86,7 +86,7 @@
     owned.delete(element);
   }
 
-  // §6 The DOM interface. ponytail: unknown elements can't get new prototypes, so each element gets own properties.
+  // §6 The DOM interface. TODO: arronei: unknown elements can't get new prototypes, so each element gets own properties.
   const reflectEnum = (keywords, fallback) => ({
     configurable: true,
     get() {

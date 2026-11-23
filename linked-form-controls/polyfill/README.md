@@ -47,7 +47,7 @@ All 11 tests pass in Chrome. Without the script tag, all 11 fail.
 
 ## Where the polyfill differs from the spec
 
-Script can't see everything a browser engine can. Each difference below is marked `ponytail:` in the code.
+Script can't see everything a browser engine can. Each difference below is marked `TODO:` in the code.
 
 1. **Focusability** is approximated with `:disabled`, the `inert` attribute, and `checkVisibility()`.
 2. **Picking from a `<select>` drop-down** can't be observed. A change right after an arrow, Page, Home, End,

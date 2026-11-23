@@ -5,7 +5,7 @@
  *
  * Function names follow the spec's algorithm names, so the two can be read side by side.
  * Where script can't observe what a browser engine can, the code approximates; those spots are
- * marked `ponytail:` and listed in README.md.
+ * marked `TODO:` and listed in README.md.
  */
 (() => {
   'use strict';

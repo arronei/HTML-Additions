@@ -5,7 +5,7 @@
 // Needs Node 22 or later (for the built-in WebSocket) and Chrome. Set CHROME to the browser's path if it isn't
 // in a standard location. Each image is the demo's .shot wrapper for one example, at 2x, in the light color scheme.
 // The script prints each image's CSS size, which is what the width and height attributes in index.bs should be.
-// ponytail: the DevTools client is copied from chart-screenshots.mjs; share a module if a third script needs it.
+// TODO: arronei: the DevTools client is copied from chart-screenshots.mjs; share a module if a third script needs it.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

@@ -108,9 +108,10 @@
     Object.defineProperty(window, Interface.name, { value: Interface, writable: true, configurable: true });
     prototypes.set(localName, Interface.prototype);
   }
-  function HTMLChartElement() { return document.createElement('chart'); }
-  function HTMLSeriesElement() { return document.createElement('series'); }
-  function HTMLAxisElement() { return document.createElement('axis'); }
+  // [HTMLConstructor]: these elements can't be constructed directly.
+  function HTMLChartElement() { throw new TypeError('Illegal constructor'); }
+  function HTMLSeriesElement() { throw new TypeError('Illegal constructor'); }
+  function HTMLAxisElement() { throw new TypeError('Illegal constructor'); }
   defineInterface(HTMLChartElement, 'chart', {
     type: reflectEnum(TYPES, 'bar'), stacked: reflectBoolean('stacked'), horizontal: reflectBoolean('horizontal'),
   });
@@ -547,6 +548,7 @@
 
     if (!listening.has(chart)) {
       listening.add(chart);
+      // TODO: arronei: sees keydown cancels at or below the chart only; a window listener would also see the document's.
       chart.addEventListener('keydown', (event) => onKeyDown(chart, event));
       chart.addEventListener('focusin', (event) => {
         if (drawnPoints.get(chart)?.includes(event.target)) {
@@ -560,7 +562,7 @@
   function onKeyDown(chart, event) {
     const model = readChart(chart);
     const current = model.drawn.find((d) => d.point === event.target);
-    if (!current || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (!current || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
     let target;
     if (model.type === 'pie') {
       const index = model.drawn.indexOf(current);

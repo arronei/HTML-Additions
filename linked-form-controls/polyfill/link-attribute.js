@@ -32,7 +32,11 @@
         if (id === null) return null;
         const element = explicitlySet.get(this)?.deref();
         if (element) {
-          return element.getRootNode({ composed: true }) === this.getRootNode({ composed: true }) ? element : null;
+          // Only an element in this element's tree, or in a tree that contains it, is returned.
+          for (let root = this.getRootNode(); root; root = root.host?.getRootNode()) {
+            if (element.getRootNode() === root) return element;
+          }
+          return null;
         }
         return this.getRootNode().getElementById?.(id) ?? null;
       },
@@ -296,10 +300,14 @@
       : member.value).join('');
   }
 
+  // Chrome submits controls inside a <datalist>, although HTML says to skip them; count entries the way this browser does.
+  const SUBMITS_DATALIST = new FormData(Object.assign(document.createElement('form'),
+    { innerHTML: '<datalist><input name="a"></datalist>' })).has('a');
+
   // How many entries "construct the entry list" makes for a control, so entries can be matched to controls.
   function entryCount(field) {
     if (field.constructor.formAssociated) return NaN; // A custom element's entry count is unknowable.
-    if (!field.getAttribute('name') || field.matches(':disabled') || field.closest('datalist')) return 0;
+    if (!field.getAttribute('name') || field.matches(':disabled') || (!SUBMITS_DATALIST && field.closest('datalist'))) return 0;
     if (field instanceof HTMLSelectElement) return enabledSelectedOptions(field).length;
     if (field instanceof HTMLTextAreaElement) return 1;
     if (field instanceof HTMLButtonElement) return field === lastSubmitter ? 1 : 0;
@@ -316,13 +324,13 @@
   }
 
   document.addEventListener('formdata', (event) => {
-    const owners = new Map(); // name -> the control behind each entry with that name, in order
+    const owners = new Map(); // name -> [the control behind each entry with that name, whether it's a dirname entry]
+    const own = (name, field, dir) => owners.set(name, [...owners.get(name) ?? [], [field, dir]]);
     for (const field of event.target.elements) {
       const count = entryCount(field);
       if (Number.isNaN(count)) return console.warn('link polyfill: form-associated custom elements prevent joining.');
-      const name = field.getAttribute('name');
-      if (!owners.has(name)) owners.set(name, []);
-      for (let i = 0; i < count; i++) owners.get(name).push(field);
+      for (let i = 0; i < count; i++) own(field.getAttribute('name'), field, false);
+      if (count && (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) && field.hasAttribute('dirname')) own(field.getAttribute('dirname'), field, true);
     }
 
     const entries = [...event.formData];
@@ -333,13 +341,14 @@
     for (const [name, value] of entries) {
       const index = seen.get(name) ?? 0;
       seen.set(name, index + 1);
-      const field = owners.get(name)?.[index];
+      const [field, dir] = owners.get(name)?.[index] ?? [];
       const group = field && isLinkedControl(field) ? joinedGroup(field) : [];
-      if (group.length < 2) {
+      if (group.length < 2 || (dir && field === group[0])) {
         result.push([name, value]);
         continue;
       }
       joined = true;
+      if (dir) continue; // Only the group's first member submits a dirname entry.
       // The joined entry goes where the group's first member (in link order) would have put its entry.
       if (done.has(group[0]) || (field !== group[0] && entryCount(group[0]) > 0)) continue;
       done.add(group[0]);
@@ -350,5 +359,5 @@
 
     for (const name of new Set(entries.map(([name]) => name))) event.formData.delete(name);
     for (const [name, value] of result) event.formData.append(name, value);
-  });
+  }, true); // Capture, so the form's own formdata listeners see the joined values.
 })();

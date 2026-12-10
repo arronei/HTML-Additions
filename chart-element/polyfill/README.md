@@ -67,13 +67,16 @@ All 15 tests pass in Chrome. Without the script tag, all 15 fail.
 6. **Line labels.** Visible line marker contents are pushed above the marker with a `::before` spacer, so a line
    chart's points can't use `::before` for their own content.
 7. **Upgrading.** `chart`, `series`, and `axis` start as `HTMLUnknownElement`s and take their interface's prototype.
-   Ones created with `document.createElement()` or the interfaces' constructors are upgraded at once. Parsed or cloned
+   Ones created with `document.createElement()` are upgraded at once. Parsed or cloned
    ones are upgraded when their chart next renders, which is a microtask after they're inserted. A `series` or `axis`
    that isn't a child of a chart is only upgraded if it was created by script.
 8. **Redrawing.** Charts redraw when their own content or attributes change, or they resize. Style changes elsewhere,
    such as a class on `<body>` that changes a series' color, don't redraw a chart until something else does.
 9. **Focus.** Keyboard focus uses `tabindex` on points, so the polyfill sets `tabindex` itself, and a point's own
    `tabindex` attribute is ignored.
+10. **Canceling keys.** The polyfill handles the arrow keys, Home, and End in a `keydown` listener on the chart. Canceling
+    the event at the point, or at an element between the point and the chart, stops the move. Canceling it in a
+    listener on the document or window doesn't.
 
 ## Notes for browser engines
 

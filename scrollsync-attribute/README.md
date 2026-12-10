@@ -33,6 +33,8 @@ pip install bikeshed
 bikeshed spec spec/index.bs spec/index.html
 ```
 
+To regenerate the spec's images, run `node tools/scrollsync-screenshots.mjs` from the repository root.
+
 ## License
 
 This document and all associated files in the github project are licensed under [CC0](https://creativecommons.org/publicdomain/zero/1.0/) ![](https://licensebuttons.net/p/zero/1.0/80x15.png).

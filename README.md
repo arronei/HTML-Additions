@@ -4,7 +4,7 @@ Proposals for new HTML features. Each proposal has its own folder, with its spec
 demo and self-checking tests in `polyfill/`, and conformance tests for browsers in `tests/`. The polyfill's page says
 how to use it.
 
-| Proposal | What it adds | Read and try |
+| Proposal | What it adds | Read&nbsp;and&nbsp;try |
 | --- | --- | --- |
 | [Linked form controls](linked-form-controls/) | A `link` attribute that chains text inputs and selects into one segmented field, such as a phone number or a one-time code. | [Spec](linked-form-controls/spec/) · [Polyfill](linked-form-controls/polyfill/) · [Demo](linked-form-controls/polyfill/demo.html) · [Tests](linked-form-controls/tests/) |
 | [Collector element](collector-element/) | A `<collector>` element that combines the inputs and selects inside it into one value through a `pattern` template, and validates that value as a whole. | [Spec](collector-element/spec/) · [Polyfill](collector-element/polyfill/) · [Demo](collector-element/polyfill/demo.html) · [Tests](collector-element/tests/) |

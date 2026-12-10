@@ -1,0 +1,120 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Linked form controls: form submission</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#form-submission">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#link-chains">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<body>
+<script>
+  'use strict';
+
+  function form(t, html) {
+    const element = document.createElement('form');
+    element.innerHTML = html;
+    document.body.append(element);
+    t.add_cleanup(() => element.remove());
+    return element;
+  }
+  const entries = (f) => [...new FormData(f)].map((entry) => entry.join('='));
+
+  test((t) => {
+    const f = form(t, `
+      <input name="before" value="b">
+      <input name="phone" id="line" maxlength="4" value="4567">
+      <input name="mid" value="m">
+      <select name="phone" link="area"><option value="+1" selected>+1</option></select>
+      <input name="phone" id="area" maxlength="3" link="office" value="555">
+      <input name="phone" id="office" maxlength="3" link="line" value="123">
+      <input name="after" value="a">`);
+    assert_array_equals(entries(f), ['before=b', 'mid=m', 'phone=+15551234567', 'after=a']);
+  }, 'linked controls that share a name submit one entry, in link order, where the first of them is');
+
+  test((t) => {
+    const f = form(t, `
+      <input name="cc" maxlength="2" link="c2" value="41">
+      <input name="cc" id="c2" maxlength="2" link="m" value="11">
+      <select name="exp" id="m" link="y"><option value="12" selected>12</option></select>
+      <select name="exp" id="y"><option value="30" selected>30</option></select>`);
+    assert_array_equals(entries(f), ['cc=4111', 'exp=1230']);
+  }, 'linked controls with different names submit one entry for each name');
+
+  test((t) => {
+    const f = form(t, `
+      <input name="p" link="q" value="A">
+      <input name="other" id="q" link="r" value="B">
+      <input id="r" link="s" value="C">
+      <input name="p" id="s" value="D">`);
+    assert_array_equals(entries(f), ['p=AD', 'other=B']);
+  }, 'members with other names, or none, don\'t split a joined group');
+
+  test((t) => {
+    const f = form(t, `
+      <input name="x" link="x2" value="A">
+      <input name="x" id="x2" link="x3" value="B" disabled>
+      <input name="x" id="x3" link="x4" value="C">
+      <datalist><input name="x" id="x4" link="x5" value="D"></datalist>
+      <input name="x" id="x5" value="E">`);
+    assert_array_equals(entries(f), ['x=ACE']);
+  }, 'disabled members, and members in a datalist, contribute nothing');
+
+  test((t) => {
+    const f = form(t, '<input name="x" link="x2" value="A">');
+    f.id = 'owner';
+    const other = form(t, '<input name="x" id="x2" link="x3" value="B"><input name="x" id="x3" form="owner" value="C">');
+    assert_array_equals(entries(f), ['x=AC'], 'the first form');
+    assert_array_equals(entries(other), ['x=B'], 'the second form');
+  }, 'members are joined only with members that have the same form owner');
+
+  test((t) => {
+    const f = form(t, `
+      <input name="cycle" id="c1" link="c2" value="1"><input name="cycle" id="c2" link="c1" value="2">
+      <input name="self" id="self" link="self" value="S">
+      <input name="dup" id="p" link="z" value="P"><input name="dup" id="q" link="z" value="Q"><input name="dup" id="z" value="Z">`);
+    assert_array_equals(entries(f), ['cycle=1', 'cycle=2', 'self=S', 'dup=PZ', 'dup=Q']);
+  }, 'cycles and links to the control itself are ignored; only the first link to a control counts');
+
+  test((t) => {
+    const f = form(t, `
+      <input name="a" link="t1" value="I"><textarea name="a" id="t1">T</textarea>
+      <input name="b" link="t2" value="I"><input type="number" name="b" id="t2" value="2">
+      <input name="c" link="t3" value="I"><select multiple name="c" id="t3"><option selected>S</option></select>
+      <input type="email" name="d" link="t4" value="e@x"><input name="d" id="t4" value="I">
+      <input name="e" link="t5" value="I"><input name="e" id="t5" value="J" style="display: none">`);
+    assert_array_equals(entries(f), ['a=I', 'a=T', 'b=I', 'b=2', 'c=I', 'c=S', 'd=e@x', 'd=I', 'e=IJ']);
+  }, 'links to or from controls that aren\'t linkable are ignored; hidden controls are still linked');
+
+  test((t) => {
+    const f = form(t, '<input name="x" value="1"><input name="x" value="2"><input name="x" value="3">');
+    const [a, b, c] = f.elements.x;
+    b.linkElement = c;
+    a.linkElement = b;
+    assert_array_equals(entries(f), ['x=123']);
+  }, 'chains built with linkElement are joined');
+
+  test((t) => {
+    const f = form(t, '<input name="x" link="x2" value="1"><div id="host"></div>');
+    const shadow = f.querySelector('#host').attachShadow({ mode: 'open' });
+    shadow.innerHTML = '<input name="x" id="x2" value="2">';
+    assert_array_equals(entries(f), ['x=1']);
+  }, 'a control in another tree is not linked');
+
+  test((t) => {
+    const f = form(t, '<input name="t" dirname="t.dir" link="t2" value="ab"><input name="t" dirname="t2.dir" id="t2" value="cd">');
+    assert_array_equals(entries(f), ['t=abcd', 't.dir=ltr']);
+  }, 'a joined group submits one dirname entry, from its first member');
+
+  test((t) => {
+    const f = form(t, '<input name="x" link="x2" value="1"><input name="x" id="x2" value="2">');
+    let seen;
+    f.addEventListener('formdata', (event) => { seen = event.formData.getAll('x'); });
+    new FormData(f);
+    assert_array_equals(seen, ['12']);
+  }, 'the formdata event sees the joined value');
+
+  test((t) => {
+    const f = form(t, '<input name="x" required link="x2" value="1"><input name="x" id="x2" required pattern="[0-9]{3}" value="2">');
+    assert_true(f.elements.x[0].validity.valid, 'first');
+    assert_true(f.elements.x[1].validity.patternMismatch, 'second');
+  }, 'each linked control is validated on its own');
+</script>

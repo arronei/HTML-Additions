@@ -23,6 +23,7 @@ buttons are grouped.
 | --- | --- |
 | [spec/](spec/) | The specification. [index.bs](spec/index.bs) is the Bikeshed source, and [index.html](spec/index.html) is the rendered spec. |
 | [polyfill/](polyfill/) | A working JavaScript implementation, a live demo, tests, and notes for browser engines. |
+| [tests/](tests/) | Conformance tests for implementations, in [web-platform-tests](https://web-platform-tests.org/) format. See [Tests](../#tests). |
 
 To rebuild the spec after editing `index.bs`, run this from this folder:
 

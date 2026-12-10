@@ -1,0 +1,103 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Linked form controls: moving between controls with Backspace and the arrow keys</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#moving-between-controls">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#advancing-focus">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<body>
+<script>
+  'use strict';
+
+  function fixture(t, html) {
+    const container = document.createElement('div');
+    container.innerHTML = html;
+    document.body.append(container);
+    t.add_cleanup(() => container.remove());
+    return (id) => container.querySelector(`#${id}`);
+  }
+  const focus = () => [document.activeElement.id, document.activeElement.selectionStart, document.activeElement.selectionEnd];
+  function focusAt(control, start, end = start) {
+    control.focus();
+    control.setSelectionRange(start, end);
+  }
+  const press = (key, modifier) => {
+    const actions = new test_driver.Actions();
+    if (modifier) actions.keyDown(modifier);
+    actions.keyDown(key).keyUp(key);
+    if (modifier) actions.keyUp(modifier);
+    return actions.send();
+  };
+  const [BACKSPACE, LEFT, RIGHT, UP, DOWN, SHIFT] = ['', '', '', '', '', ''];
+
+  const PHONE = `
+    <input type="tel" id="area" maxlength="3" link="office" value="555">
+    <input type="tel" id="office" maxlength="3" link="line" value="123">
+    <input type="tel" id="line" maxlength="4">`;
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PHONE);
+    focusAt($('office'), 0);
+    await press(LEFT);
+    assert_array_equals(focus(), ['area', 3, 3], 'ArrowLeft at the start');
+    await press(RIGHT);
+    assert_array_equals(focus(), ['office', 0, 0], 'ArrowRight at the end');
+    await press(RIGHT);
+    assert_array_equals(focus(), ['office', 1, 1], 'ArrowRight inside a control');
+    focusAt($('area'), 0);
+    await press(LEFT);
+    assert_array_equals(focus(), ['area', 0, 0], 'ArrowLeft at the start of the chain');
+  }, 'the arrow keys cross from one control to the next');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PHONE);
+    focusAt($('office'), 0);
+    await press(LEFT, SHIFT);
+    assert_equals(document.activeElement.id, 'office', 'Shift+ArrowLeft');
+    focusAt($('office'), 0, 1);
+    await press(LEFT);
+    assert_equals(document.activeElement.id, 'office', 'ArrowLeft with a selection');
+  }, 'the arrow keys don\'t cross when extending or collapsing a selection');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PHONE);
+    focusAt($('office'), 0);
+    await press(BACKSPACE);
+    assert_array_equals([$('area').value, ...focus()], ['55', 'area', 2, 2], 'Backspace at the start');
+    focusAt($('office'), 1, 2);
+    await press(BACKSPACE);
+    assert_array_equals([$('office').value, ...focus()], ['13', 'office', 1, 1], 'Backspace with a selection');
+  }, 'Backspace at the start of a control deletes from the previous one');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PHONE);
+    for (const id of ['area', 'office']) $(id).addEventListener('keydown', (event) => event.preventDefault());
+    focusAt($('office'), 0);
+    await press(BACKSPACE);
+    await press(LEFT);
+    assert_array_equals([$('area').value, ...focus()], ['555', 'office', 0, 0]);
+  }, 'canceling keydown stops the move');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<select id="s" link="t"><option>1</option><option selected>2</option></select><input id="t" maxlength="2">');
+    focusAt($('t'), 0);
+    await press(LEFT);
+    assert_equals(document.activeElement.id, 't', 'ArrowLeft doesn\'t move into a select');
+    await press(BACKSPACE);
+    assert_array_equals([document.activeElement.id, $('s').value], ['s', '2'], 'Backspace moves into it without changing it');
+    await press(RIGHT);
+    assert_equals(document.activeElement.id, 's', 'ArrowRight doesn\'t move out of it');
+  }, 'arrow keys never move into or out of a select');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<select id="s" link="t"><option>1</option><option>2</option><option>3</option></select><input id="t">');
+    $('s').focus();
+    await press(DOWN);
+    await press(UP);
+    assert_equals(document.activeElement.id, 's');
+  }, 'changing a closed select\'s option with the arrow keys doesn\'t advance focus');
+</script>

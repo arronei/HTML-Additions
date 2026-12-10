@@ -1,16 +1,17 @@
 # HTML Additions
 
-Proposals for new HTML features. Each proposal has its own folder, with its spec in `spec/` and a polyfill with a
-demo and self-checking tests in `polyfill/`. The polyfill's page says how to use it.
+Proposals for new HTML features. Each proposal has its own folder, with its spec in `spec/`, a polyfill with a
+demo and self-checking tests in `polyfill/`, and conformance tests for browsers in `tests/`. The polyfill's page says
+how to use it.
 
 | Proposal | What it adds | Read and try |
 | --- | --- | --- |
-| [Linked form controls](linked-form-controls/) | A `link` attribute that chains text inputs and selects into one segmented field, such as a phone number or a one-time code. | [Spec](linked-form-controls/spec/) · [Polyfill](linked-form-controls/polyfill/) · [Demo](linked-form-controls/polyfill/demo.html) · [Tests](linked-form-controls/polyfill/test.html) |
-| [Collector element](collector-element/) | A `<collector>` element that combines the inputs and selects inside it into one value through a `pattern` template, and validates that value as a whole. | [Spec](collector-element/spec/) · [Polyfill](collector-element/polyfill/) · [Demo](collector-element/polyfill/demo.html) · [Tests](collector-element/polyfill/test.html) |
-| [Formatter attribute](formatter-attribute/) | A `formatter` attribute that applies a template, such as `({value})`, to an input's or select's value when the form is submitted. | [Spec](formatter-attribute/spec/) · [Polyfill](formatter-attribute/polyfill/) · [Demo](formatter-attribute/polyfill/demo.html) · [Tests](formatter-attribute/polyfill/test.html) |
-| [Relation attribute](relation-attribute/) | A `relation` attribute that relates checkboxes sharing a name: `parent` makes one checkbox check the others and show whether none, some, or all are checked, and `linked` makes checkboxes change together. | [Spec](relation-attribute/spec/) · [Polyfill](relation-attribute/polyfill/) · [Demo](relation-attribute/polyfill/demo.html) · [Tests](relation-attribute/polyfill/test.html) |
-| [Chart element](chart-element/) | A `<chart>` element that draws a pie, line, bar, or area chart from the `<data>` elements inside it, with `<series>`, `<axis>`, `<figcaption>`, and `<legend>` for series, axis names, the title, and the key. | [Spec](chart-element/spec/) · [Polyfill](chart-element/polyfill/) · [Demo](chart-element/polyfill/demo.html) · [Tests](chart-element/polyfill/test.html) |
-| [JSON templates](json-templates/) | A `json` attribute that loads JSON data into a `<template>`, a `template` attribute that renders that template into any element once per item, and a `key` attribute that fills in each element's text and attributes. | [Spec](json-templates/spec/) · [Polyfill](json-templates/polyfill/) · [Demo](json-templates/polyfill/demo.html) · [Tests](json-templates/polyfill/test.html) |
+| [Linked form controls](linked-form-controls/) | A `link` attribute that chains text inputs and selects into one segmented field, such as a phone number or a one-time code. | [Spec](linked-form-controls/spec/) · [Polyfill](linked-form-controls/polyfill/) · [Demo](linked-form-controls/polyfill/demo.html) · [Tests](linked-form-controls/tests/) |
+| [Collector element](collector-element/) | A `<collector>` element that combines the inputs and selects inside it into one value through a `pattern` template, and validates that value as a whole. | [Spec](collector-element/spec/) · [Polyfill](collector-element/polyfill/) · [Demo](collector-element/polyfill/demo.html) · [Tests](collector-element/tests/) |
+| [Formatter attribute](formatter-attribute/) | A `formatter` attribute that applies a template, such as `({value})`, to an input's or select's value when the form is submitted. | [Spec](formatter-attribute/spec/) · [Polyfill](formatter-attribute/polyfill/) · [Demo](formatter-attribute/polyfill/demo.html) · [Tests](formatter-attribute/tests/) |
+| [Relation attribute](relation-attribute/) | A `relation` attribute that relates checkboxes sharing a name: `parent` makes one checkbox check the others and show whether none, some, or all are checked, and `linked` makes checkboxes change together. | [Spec](relation-attribute/spec/) · [Polyfill](relation-attribute/polyfill/) · [Demo](relation-attribute/polyfill/demo.html) · [Tests](relation-attribute/tests/) |
+| [Chart element](chart-element/) | A `<chart>` element that draws a pie, line, bar, or area chart from the `<data>` elements inside it, with `<series>`, `<axis>`, `<figcaption>`, and `<legend>` for series, axis names, the title, and the key. | [Spec](chart-element/spec/) · [Polyfill](chart-element/polyfill/) · [Demo](chart-element/polyfill/demo.html) · [Tests](chart-element/tests/) |
+| [JSON templates](json-templates/) | A `json` attribute that loads JSON data into a `<template>`, a `template` attribute that renders that template into any element once per item, and a `key` attribute that fills in each element's text and attributes. | [Spec](json-templates/spec/) · [Polyfill](json-templates/polyfill/) · [Demo](json-templates/polyfill/demo.html) · [Tests](json-templates/tests/) |
 
 Specs are written in [Bikeshed](https://speced.github.io/bikeshed/). To build one:
 
@@ -18,6 +19,43 @@ Specs are written in [Bikeshed](https://speced.github.io/bikeshed/). To build on
 pip install bikeshed
 bikeshed spec <proposal>/spec/index.bs <proposal>/spec/index.html
 ```
+
+## Tests
+
+Each proposal's `tests/` folder holds conformance tests for browsers that implement it. They test the spec, not the
+polyfill, and load no polyfill unless the URL has `?polyfill`. They're written in
+[web-platform-tests](https://web-platform-tests.org/) format, so they can move into WPT as they are, as `.tentative`
+tests until the proposal is adopted:
+
+- Tests that use `testdriver.js` send trusted input, such as key presses, clicks, and pastes, or read the
+  accessibility tree.
+- A proposal's `tests/resources/` folder has helpers and data that its tests share.
+
+To run them in headless Chrome, with Node 22 or later:
+
+```sh
+node tools/run-tests.mjs                # against the browser alone
+node tools/run-tests.mjs --polyfill     # against each proposal's polyfill
+node tools/run-tests.mjs chart-element  # one proposal, or one file
+```
+
+Set `CHROME` to the path of a browser build that implements the proposals. The runner serves this repository itself,
+and the stand-ins in [resources/](resources/) load `testharness.js` from [wpt.live](https://wpt.live/), so it needs a
+network connection. With `--polyfill`, or `?polyfill` in a test's URL, each proposal's polyfill loads first. The
+polyfills fail some tests, each where their READMEs list a limitation.
+
+To run them in a WPT checkout instead, put this repository inside it, start its server, and open a test:
+
+```sh
+git clone https://github.com/web-platform-tests/wpt
+git clone https://github.com/arronei/HTML-Additions wpt/html-additions
+cd wpt
+./wpt make-hosts-file | sudo tee -a /etc/hosts
+./wpt serve
+# then open http://web-platform.test:8000/html-additions/<proposal>/tests/<test>.html
+```
+
+Or run them in a browser with `./wpt run <browser> html-additions/`. Tests that use `testdriver.js` need `./wpt run`.
 
 Scripts for maintaining the proposals, such as the one that regenerates the chart spec's images, are in
 [tools/](tools/).

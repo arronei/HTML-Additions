@@ -1,0 +1,298 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>relation attribute: parent checkboxes</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/relation-attribute/spec/#behavior">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<body>
+<form id="parsed">
+  <input type="checkbox" name="t" relation="parent" checked>
+  <input type="checkbox" name="t" checked>
+  <input type="checkbox" name="t">
+</form>
+<script>
+  'use strict';
+
+  function fixture(t, html) {
+    const container = document.createElement('div');
+    container.innerHTML = html;
+    document.body.append(container);
+    t.add_cleanup(() => container.remove());
+    return (id) => container.querySelector(`#${id}`);
+  }
+
+  // Each checkbox as "x" (checked), "-" (indeterminate), or "o" (unchecked).
+  const states = (...boxes) => boxes.map((b) => (b.indeterminate ? '-' : b.checked ? 'x' : 'o')).join('');
+
+  const TOPPINGS = `
+    <form id="form">
+      <input type="checkbox" id="all" name="toppings" value="all" relation="parent">
+      <input type="checkbox" id="a" name="toppings" value="cheese">
+      <input type="checkbox" id="b" name="toppings" value="olives">
+      <input type="checkbox" id="c" name="toppings" value="peppers">
+    </form>`;
+  const toppings = (t) => {
+    const $ = fixture(t, TOPPINGS);
+    return [$, () => states(...['all', 'a', 'b', 'c'].map($))];
+  };
+
+  test(() => {
+    const boxes = [...document.querySelectorAll('#parsed input')];
+    assert_equals(states(...boxes), '-xo');
+    assert_false(boxes[0].checked, 'an indeterminate parent is not checked');
+  }, 'a parsed parent takes its state from its children, not its checked attribute');
+
+  test((t) => {
+    const [$, group] = toppings(t);
+    $('a').click();
+    assert_equals(group(), '-xoo', 'one checked');
+    $('b').click();
+    $('c').click();
+    assert_equals(group(), 'xxxx', 'all checked');
+    $('b').click();
+    assert_equals(group(), '-xox', 'one unchecked');
+    $('a').click();
+    $('c').click();
+    assert_equals(group(), 'oooo', 'none checked');
+  }, 'clicking children makes the parent indeterminate, then checked, then unchecked');
+
+  test((t) => {
+    const [$, group] = toppings(t);
+    $('b').click();
+    $('all').click();
+    assert_equals(group(), 'xxxx', 'indeterminate parent clicked');
+    $('all').click();
+    assert_equals(group(), 'oooo', 'checked parent clicked');
+  }, 'clicking the parent checks or unchecks every child, including from indeterminate');
+
+  test((t) => {
+    const [$, group] = toppings(t);
+    $('b').click();
+    $('all').addEventListener('click', (event) => event.preventDefault());
+    $('all').click();
+    assert_equals(group(), '-oxo', 'parent');
+    $('a').addEventListener('click', (event) => event.preventDefault());
+    $('a').click();
+    assert_equals(group(), '-oxo', 'child');
+  }, 'a canceled click changes nothing');
+
+  test((t) => {
+    const [$, group] = toppings(t);
+    $('all').checked = true;
+    assert_equals(group(), 'xxxx', 'parent set');
+    $('c').checked = false;
+    assert_equals(group(), '-xxo', 'child set');
+  }, 'setting checked propagates like a click');
+
+  test((t) => {
+    const [$, group] = toppings(t);
+    $('b').checked = true;
+    assert_equals(group(), '-oxo', 'indeterminate');
+    $('all').checked = false;
+    assert_equals(group(), 'oooo', 'false on an unchecked, indeterminate parent');
+    $('a').checked = $('b').checked = $('c').checked = true;
+    $('all').checked = true;
+    $('b').checked = false;
+    $('all').checked = false;
+    assert_equals(group(), 'oooo', 'false on an unchecked parent');
+  }, 'setting checked propagates even when the value does not change');
+
+  test((t) => {
+    const [$] = toppings(t);
+    const fired = [];
+    for (const id of ['all', 'a', 'b', 'c']) {
+      $(id).addEventListener('input', () => fired.push(`input ${id}`));
+      $(id).addEventListener('change', () => fired.push(`change ${id}`));
+    }
+    $('all').click();
+    $('a').click();
+    $('b').checked = false;
+    assert_array_equals(fired, ['input all', 'change all', 'input a', 'change a']);
+  }, 'only the clicked checkbox fires input and change');
+
+  test((t) => {
+    const [$, group] = toppings(t);
+    const seen = [];
+    $('form').addEventListener('input', () => seen.push(group()));
+    $('form').addEventListener('change', () => seen.push(group()));
+    $('all').click();
+    $('b').click();
+    assert_array_equals(seen, ['xxxx', 'xxxx', '-xox', '-xox']);
+  }, 'input and change listeners see the whole group already updated');
+
+  test((t) => {
+    const [$, group] = toppings(t);
+    $('a').indeterminate = true;
+    $('all').click();
+    assert_equals(group(), 'xxxx', 'indeterminate cleared');
+    $('all').indeterminate = true;
+    $('b').click();
+    assert_equals(group(), '-xox', 'the parent\'s indeterminate is replaced');
+  }, 'propagation clears indeterminate, and the next change in the group replaces it');
+
+  test((t) => {
+    const [$] = toppings(t);
+    $('all').click();
+    $('a').defaultChecked = true;
+    $('a').defaultChecked = false;
+    assert_true($('a').checked, 'a changed child keeps its checkedness');
+  }, 'propagation sets the children\'s dirty checkedness flag');
+
+  test((t) => {
+    const [$, group] = toppings(t);
+    $('all').setAttribute('checked', '');
+    assert_equals(group(), 'oooo', 'checked attribute added');
+    $('a').checked = $('b').checked = $('c').checked = true;
+    const $2 = fixture(t, `
+      <input type="checkbox" id="p" name="u" relation="parent">
+      <input type="checkbox" id="k" name="u" checked>`);
+    assert_equals(states($2('p'), $2('k')), 'xx', 'inserted');
+    $2('p').removeAttribute('checked');
+    assert_equals(states($2('p'), $2('k')), 'xx', 'checked attribute removed');
+  }, 'the parent\'s own checked attribute has no effect while it has children');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <form id="form">
+        <input type="checkbox" id="a" name="t" checked>
+        <input type="checkbox" id="b" name="t">
+        <input type="checkbox" id="all" name="t" relation="parent" checked>
+      </form>`);
+    $('b').click();
+    assert_equals(states($('all'), $('a'), $('b')), 'xxx', 'before reset');
+    $('form').reset();
+    assert_equals(states($('all'), $('a'), $('b')), '-xo', 'after reset');
+  }, 'a form reset recomputes the parent from the children\'s defaults');
+
+  test((t) => {
+    const [$, group] = toppings(t);
+    $('a').checked = $('b').checked = $('c').checked = true;
+    const d = document.createElement('input');
+    d.type = 'checkbox';
+    d.name = 'toppings';
+    $('form').append(d);
+    assert_equals(states($('all'), d), '-o', 'unchecked child added');
+    d.remove();
+    assert_equals(group(), 'xxxx', 'child removed');
+    $('form').append(d);
+    d.name = 'other';
+    assert_equals(group(), 'xxxx', 'child renamed out of the group');
+    d.name = 'toppings';
+    d.type = 'text';
+    assert_equals(group(), 'xxxx', 'child changed to another type');
+    d.type = 'checkbox';
+    d.relation = 'linked';
+    assert_equals(group(), 'xxxx', 'child made linked');
+    d.removeAttribute('relation');
+    assert_equals(group(), '-xxx', 'back in the group');
+  }, 'checkboxes joining and leaving the group update the parent');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <form id="f1">
+        <input type="checkbox" id="p" name="t" relation="parent">
+        <input type="checkbox" id="a" name="t" checked>
+      </form>
+      <form id="f2"></form>
+      <input type="checkbox" id="x" name="t" form="elsewhere">`);
+    assert_equals(states($('p')), 'x', 'before');
+    $('x').setAttribute('form', 'f1');
+    assert_equals(states($('p')), '-', 'form attribute set');
+    $('x').setAttribute('form', 'f2');
+    assert_equals(states($('p')), 'x', 'form attribute changed');
+    $('x').removeAttribute('form');
+    $('f1').id = 'gone';
+    $('x').setAttribute('form', 'renamed');
+    $('gone').id = 'renamed';
+    assert_equals(states($('p')), '-', 'form owner changed by a form\'s id');
+  }, 'a checkbox\'s form owner changing updates the parent');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="p" name="t" relation="parent">
+      <input type="checkbox" id="a" name="t">`);
+    $('p').removeAttribute('relation');
+    $('a').click();
+    assert_equals(states($('p')), 'o', 'not a parent');
+    $('p').relation = 'parent';
+    assert_equals(states($('p')), 'x', 'made a parent again');
+  }, 'a checkbox becoming the parent updates it');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <form id="f1">
+        <input type="checkbox" id="p" name="t" relation="parent">
+        <input type="checkbox" id="p2" name="t" relation="parent">
+        <input type="checkbox" id="a" name="t">
+        <input type="checkbox" id="other" name="u">
+        <input type="radio" id="radio" name="t">
+        <input type="checkbox" id="T" name="T">
+      </form>
+      <form id="f2"><input type="checkbox" id="elsewhere" name="t"></form>
+      <input type="checkbox" id="outside" name="t" form="f1">
+      <input type="checkbox" id="noform" name="t">`);
+    $('p').click();
+    assert_equals(states(...['p', 'p2', 'a', 'other', 'radio', 'T', 'elsewhere', 'outside', 'noform'].map($)), 'xxxooooxo');
+  }, 'groups are split by name, case-sensitively, by type, and by form owner; only the first parent counts');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="p" name="" relation="parent">
+      <input type="checkbox" id="a" name="">
+      <input type="checkbox" id="q" relation="parent">
+      <input type="checkbox" id="b">`);
+    $('p').click();
+    $('q').click();
+    assert_equals(states(...['p', 'a', 'q', 'b'].map($)), 'xoxo');
+  }, 'a checkbox with no name, or an empty one, is in a group on its own');
+
+  test((t) => {
+    const host = fixture(t, '<div id="host"></div>')('host');
+    const shadow = host.attachShadow({ mode: 'open' });
+    shadow.innerHTML = '<input type="checkbox" id="inner" name="t">';
+    const $ = fixture(t, '<input type="checkbox" id="p" name="t" relation="parent"><input type="checkbox" id="a" name="t">');
+    $('p').click();
+    assert_equals(states($('p'), $('a'), shadow.getElementById('inner')), 'xxo', 'the shadow tree is separate');
+    shadow.innerHTML = `
+      <input type="checkbox" id="sp" name="t" relation="parent">
+      <input type="checkbox" id="sa" name="t">`;
+    shadow.getElementById('sa').click();
+    assert_equals(states(shadow.getElementById('sp')), 'x', 'groups inside a shadow tree work');
+  }, 'checkboxes in different trees are in different groups');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="p" name="t" relation="parent">
+      <input type="checkbox" id="a" name="t" disabled>
+      <input type="checkbox" id="b" name="t">`);
+    $('p').click();
+    assert_equals(states(...['p', 'a', 'b'].map($)), 'xxx', 'disabled child checked');
+    $('b').click();
+    assert_equals(states($('p')), '-', 'disabled child counted');
+    $('p').disabled = true;
+    $('p').click();
+    assert_equals(states(...['p', 'a', 'b'].map($)), '-xo', 'a disabled parent can\'t be clicked');
+    $('b').click();
+    assert_equals(states($('p')), 'x', 'but still shows its children\'s state');
+  }, 'disabled children change and count; a disabled parent still shows their state');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <form id="form">
+        <input type="checkbox" id="p" name="t" value="all" relation="parent">
+        <input type="checkbox" id="a" name="t" value="a">
+        <input type="checkbox" id="b" name="t" value="b">
+      </form>`);
+    $('a').click();
+    assert_array_equals([...new FormData($('form')).values()], ['a'], 'indeterminate parent');
+    $('b').click();
+    assert_array_equals([...new FormData($('form')).values()], ['all', 'a', 'b'], 'checked parent');
+  }, 'an indeterminate parent is not submitted');
+
+  test((t) => {
+    const $ = fixture(t, '<input type="checkbox" id="p" name="t" relation="parent" checked>');
+    assert_equals(states($('p')), 'x', 'checked attribute kept');
+    $('p').click();
+    assert_equals(states($('p')), 'o', 'toggles like any checkbox');
+  }, 'a parent with no children is an ordinary checkbox');
+</script>

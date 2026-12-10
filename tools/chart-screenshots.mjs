@@ -2,63 +2,22 @@
 //
 // Usage:  node tools/chart-screenshots.mjs
 //
-// Needs Node 22 or later (for the built-in WebSocket) and Chrome. Set CHROME to the browser's path if it isn't
-// in a standard location. Each image is the demo's .shot wrapper for one example, at 2x, in the light color scheme.
+// Needs Node 22 or later and Chrome; see chrome.mjs. Each image is the demo's .shot wrapper for one example, at
+// 2x, in the light color scheme.
 // The script prints each image's CSS size, which is what the width and height attributes in index.bs should be.
-import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { launchChrome, sleep } from './chrome.mjs';
 
 const root = new URL('../chart-element/', import.meta.url);
 const page = new URL('polyfill/demo.html', root).href;
 const out = fileURLToPath(new URL('spec/images/', root));
 
-const chrome = [
-  process.env.CHROME,
-  'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/usr/bin/google-chrome',
-  '/usr/bin/chromium',
-].find((path) => path && existsSync(path));
-if (!chrome) throw new Error('Chrome not found. Set CHROME to its path.');
-
-const port = 9333;
-const profile = mkdtempSync(join(tmpdir(), 'chart-screenshots-'));
-const browser = spawn(chrome, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--hide-scrollbars', 'about:blank']);
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const chrome = await launchChrome(9333);
+const { send, evaluate } = chrome;
 
 try {
-  let target;
-  for (let i = 0; i < 50 && !target; i++) {
-    try {
-      target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page');
-    } catch {
-      await sleep(200);
-    }
-  }
-  if (!target) throw new Error('Chrome did not start.');
-
-  // A minimal DevTools protocol client.
-  const socket = new WebSocket(target.webSocketDebuggerUrl);
-  await new Promise((resolve) => socket.addEventListener('open', resolve));
-  let lastId = 0;
-  const pending = new Map();
-  socket.addEventListener('message', (event) => {
-    const message = JSON.parse(event.data);
-    pending.get(message.id)?.(message);
-    pending.delete(message.id);
-  });
-  const send = (method, params = {}) => new Promise((resolve, reject) => {
-    const id = ++lastId;
-    pending.set(id, (message) => (message.error ? reject(new Error(`${method}: ${message.error.message}`)) : resolve(message.result)));
-    socket.send(JSON.stringify({ id, method, params }));
-  });
-  const evaluate = async (expression) =>
-    (await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result.value;
-
   // Tall enough that every example is inside the viewport, so mouse events reach it.
   await send('Emulation.setDeviceMetricsOverride', { width: 800, height: 6000, deviceScaleFactor: 2, mobile: false });
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
@@ -115,9 +74,6 @@ try {
 
   console.log(`Wrote ${Object.keys(sizes).length} images to ${out}`);
   console.table(sizes);
-  socket.close();
 } finally {
-  browser.kill();
-  await sleep(500);
-  rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  await chrome.close();
 }

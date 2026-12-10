@@ -1,0 +1,120 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Linked form controls: pasting spreads text across the chain</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#distributing-text">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<body>
+<script>
+  'use strict';
+
+  function fixture(t, html) {
+    const container = document.createElement('div');
+    container.innerHTML = html;
+    document.body.append(container);
+    t.add_cleanup(() => container.remove());
+    return (id) => container.querySelector(`#${id}`);
+  }
+  const values = (...controls) => controls.map((control) => control.value);
+  const focus = () => [document.activeElement.id, document.activeElement.selectionStart, document.activeElement.selectionEnd];
+
+  function focusAt(control, start, end = start) {
+    control.focus();
+    control.setSelectionRange(start, end);
+  }
+  // Pastes into whichever control has focus, with the platform's paste shortcut.
+  async function paste(text) {
+    await test_driver.set_permission({ name: 'clipboard-write' }, 'granted');
+    await navigator.clipboard.writeText(text);
+    const modifier = navigator.platform.startsWith('Mac') ? '' : '';
+    await new test_driver.Actions().keyDown(modifier).keyDown('v').keyUp('v').keyUp(modifier).send();
+  }
+
+  const PHONE = `
+    <input type="tel" id="area" maxlength="3" link="office">
+    <input type="tel" id="office" maxlength="3" link="line">
+    <input type="tel" id="line" maxlength="4">`;
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PHONE);
+    [$('area').value, $('office').value] = ['555', '982'];
+    focusAt($('area'), 0, 3);
+    await paste('5551234567');
+    assert_array_equals(values($('area'), $('office'), $('line')), ['555', '123', '4567'], 'over a selected areaCode: values');
+    assert_array_equals(focus(), ['line', 4, 4], 'over a selected areaCode: focus');
+    focusAt($('area'), 0);
+    await paste('8005550199');
+    assert_array_equals(values($('area'), $('office'), $('line')), ['800', '555', '0199'], 'at the start of areaCode: values');
+    assert_array_equals(focus(), ['line', 4, 4], 'at the start of areaCode: focus');
+  }, 'the pasting rows of the spec\'s distribution example');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PHONE);
+    focusAt($('area'), 0);
+    await paste('12');
+    assert_array_equals([...values($('area'), $('office')), ...focus()], ['12', '', 'area', 2, 2]);
+  }, 'text that fits is pasted normally');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PHONE);
+    $('office').value = '123';
+    focusAt($('area'), 0);
+    await paste('5559');
+    assert_array_equals(values($('area'), $('office'), $('line')), ['555', '923', ''], 'values');
+    assert_array_equals(focus(), ['office', 1, 1], 'focus');
+  }, 'spilled text replaces only as many characters as it has to');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<input id="a" maxlength="3" link="b"><input id="b" maxlength="4">');
+    focusAt($('a'), 0);
+    await paste('\u{1F600}\u{1F600}');
+    assert_array_equals(values($('a'), $('b')), ['\u{1F600}', '\u{1F600}']);
+  }, 'surrogate pairs are never split');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <input id="a" maxlength="2" link="b"><input id="b" type="password" maxlength="2" link="c">
+      <input id="c" type="password" maxlength="2">`);
+    focusAt($('a'), 0);
+    await paste('123456');
+    assert_array_equals(values($('a'), $('b')), ['12', ''], 'from text to password');
+    focusAt($('b'), 0);
+    await paste('abcdef');
+    assert_array_equals(values($('b'), $('c')), ['ab', 'cd'], 'from password to password');
+  }, 'distribution stops between a password control and a control of another type');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <input id="x" maxlength="2" link="y"><input id="y" maxlength="2" link="s">
+      <select id="s" link="z"><option>1</option></select><input id="z" maxlength="2">`);
+    focusAt($('x'), 0);
+    await paste('123456');
+    assert_array_equals(values($('x'), $('y'), $('z')), ['12', '34', '']);
+  }, 'distribution stops at a select');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<input id="a" maxlength="2" link="b"><input id="b" maxlength="2" link="c"><input id="c" maxlength="2">');
+    const log = [];
+    for (const id of ['a', 'b', 'c']) {
+      $(id).addEventListener('input', () => log.push(`input ${id}`));
+      $(id).addEventListener('change', () => log.push(`change ${id}`));
+    }
+    focusAt($('a'), 0);
+    await paste('123456');
+    await t.step_wait(() => log.length >= 4);
+    assert_array_equals(log, ['input a', 'input b', 'change b', 'input c']);
+    assert_array_equals(focus(), ['c', 2, 2], 'focus');
+  }, 'input fires at each changed control in link order; change fires at controls focus skipped over');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<input id="a" maxlength="2" link="b"><input id="b" maxlength="2">');
+    $('a').addEventListener('beforeinput', (event) => event.preventDefault());
+    focusAt($('a'), 0);
+    await paste('1234');
+    assert_array_equals(values($('a'), $('b')), ['', '']);
+  }, 'canceling beforeinput stops the paste');
+</script>

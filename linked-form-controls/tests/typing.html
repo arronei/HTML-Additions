@@ -1,0 +1,160 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Linked form controls: typing advances focus and fills the next control</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#advancing-focus">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#distributing-text">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<body>
+<script>
+  'use strict';
+
+  function fixture(t, html) {
+    const container = document.createElement('div');
+    container.innerHTML = html;
+    document.body.append(container);
+    t.add_cleanup(() => container.remove());
+    return (id) => container.querySelector(`#${id}`);
+  }
+  const values = (...controls) => controls.map((control) => control.value);
+  const focus = () => [document.activeElement.id, document.activeElement.selectionStart, document.activeElement.selectionEnd];
+
+  function focusAt(control, start, end = start) {
+    control.focus();
+    control.setSelectionRange(start, end);
+  }
+  // Types into whichever control has focus, one key at a time, as the user would.
+  async function type(text) {
+    const actions = new test_driver.Actions();
+    for (const key of text) actions.keyDown(key).keyUp(key);
+    await actions.send();
+  }
+  const press = (key) => new test_driver.Actions().keyDown(key).keyUp(key).send();
+  const BACKSPACE = '';
+
+  const PHONE = `
+    <input type="tel" id="area" maxlength="3" link="office">
+    <input type="tel" id="office" maxlength="3" link="line">
+    <input type="tel" id="line" maxlength="4">`;
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PHONE);
+    focusAt($('area'), 0);
+    await type('555');
+    assert_array_equals(values($('area'), $('office'), $('line')), ['555', '', ''], 'type 555: values');
+    assert_array_equals(focus(), ['office', 0, 0], 'type 555: focus');
+    await type('123');
+    assert_array_equals(values($('area'), $('office'), $('line')), ['555', '123', ''], 'type 123: values');
+    assert_array_equals(focus(), ['line', 0, 0], 'type 123: focus');
+    await press(BACKSPACE);
+    assert_array_equals(values($('area'), $('office'), $('line')), ['555', '12', ''], 'Backspace: values');
+    assert_array_equals(focus(), ['office', 2, 2], 'Backspace: focus');
+    focusAt($('area'), 3);
+    await type('9');
+    assert_array_equals(values($('area'), $('office'), $('line')), ['555', '912', ''], 'type 9: values');
+    assert_array_equals(focus(), ['office', 1, 1], 'type 9: focus');
+    await type('8');
+    assert_array_equals(values($('area'), $('office'), $('line')), ['555', '982', ''], 'type 8: values');
+    assert_array_equals(focus(), ['office', 2, 2], 'type 8: focus');
+  }, 'the typing rows of the spec\'s distribution example');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PHONE);
+    $('office').value = '12';
+    focusAt($('area'), 0);
+    await type('555');
+    assert_array_equals(focus(), ['office', 0, 2]);
+  }, 'advancing focus selects the next control\'s contents');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PHONE);
+    focusAt($('area'), 0);
+    await type('5551234567');
+    assert_array_equals(values($('area'), $('office'), $('line')), ['555', '123', '4567'], 'values');
+    assert_array_equals(focus(), ['line', 4, 4], 'focus');
+    await type('8');
+    assert_equals($('line').value, '4567', 'text past the end of the chain is dropped');
+  }, 'typing a whole value fills each control in turn');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PHONE);
+    $('area').value = '55';
+    focusAt($('area'), 1);
+    await type('9');
+    assert_array_equals(focus(), ['area', 2, 2], 'full, but the caret is not at the end');
+    focusAt($('area'), 0, 1);
+    await type('1');
+    assert_array_equals([$('area').value, ...focus()], ['195', 'area', 1, 1], 'a replaced selection');
+  }, 'focus advances only when the control is full and the caret is at the end');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <input id="a" maxlength="1" link="b"><input id="b" maxlength="1" link="c" disabled>
+      <input id="c" maxlength="1" link="d" readonly><input id="d" maxlength="1" link="e" hidden>
+      <input id="e" maxlength="1" link="f" style="visibility: hidden"><input id="f" maxlength="1">`);
+    focusAt($('a'), 0);
+    await type('12');
+    assert_array_equals(values(...['a', 'b', 'c', 'd', 'e', 'f'].map($)), ['1', '', '', '', '', '2'], 'values');
+    assert_array_equals(focus(), ['f', 1, 1], 'focus');
+    await press(BACKSPACE);
+    await press(BACKSPACE);
+    assert_array_equals(values($('a'), $('f')), ['', ''], 'Backspace skips them too');
+  }, 'disabled, read-only, and hidden controls are skipped');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<input id="a" link="b"><input id="b" maxlength="3">');
+    focusAt($('a'), 0);
+    await type('12345');
+    assert_array_equals([$('a').value, $('b').value, document.activeElement.id], ['12345', '', 'a']);
+  }, 'a control with no maxlength never advances or spills over');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<input id="a" maxlength="2" link="b"><input id="b" maxlength="2">');
+    $('a').value = '12';
+    $('a').addEventListener('beforeinput', (event) => event.preventDefault());
+    focusAt($('a'), 2);
+    await type('3');
+    assert_array_equals([$('a').value, $('b').value, document.activeElement.id], ['12', '', 'a']);
+  }, 'canceling beforeinput stops the text from spilling over');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<input id="a" maxlength="2" link="b"><input id="b" maxlength="2">');
+    $('a').addEventListener('input', () => $('a').blur(), { once: true });
+    $('a').addEventListener('input', () => { $('a').value = ''; });
+    focusAt($('a'), 0);
+    await type('1');
+    $('a').focus();
+    await type('2');
+    assert_equals(document.activeElement.id, 'a');
+  }, 'the check for automatic advance runs after the input event, and sees its listeners\' changes');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<input id="a" maxlength="2" link="b"><input id="b" type="password" maxlength="2">');
+    $('a').value = '12';
+    focusAt($('a'), 2);
+    await type('3');
+    assert_array_equals([$('a').value, $('b').value], ['12', '']);
+  }, 'typing past the end doesn\'t spill from a text control into a password control');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<input id="a" maxlength="3" link="b"><input id="b" maxlength="3" link="c"><input id="c" maxlength="3">');
+    $('a').value = '123';
+    $('b').value = '456';
+    $('c').value = '789';
+    const log = [];
+    for (const id of ['a', 'b', 'c']) {
+      $(id).addEventListener('input', () => log.push(`input ${id}`));
+      $(id).addEventListener('change', () => log.push(`change ${id}`));
+    }
+    focusAt($('a'), 3);
+    await type('0');
+    await t.step_wait(() => log.length >= 1);
+    assert_array_equals(values($('a'), $('b'), $('c')), ['123', '056', '789'], 'values');
+    assert_array_equals(log, ['input b'], 'events');
+    assert_array_equals(focus(), ['b', 1, 1], 'focus');
+  }, 'text that spills over fires input at the control that changed');
+</script>

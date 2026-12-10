@@ -1,0 +1,117 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>JSON templates: rendering into hosts</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#rendering">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#template-content-attribute">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <template id="tableRow" json="resources/rows.json"><tr><td key="city"></td><td key="state"></td></tr></template>
+      <table><tbody template="tableRow"><tr><td>Loading…</td></tr></tbody></table>`);
+    assert_array_equals(cells($('tbody')).flat(), ['Loading…'], 'fallback before load');
+    await loaded($('template'));
+    assert_array_equals(cells($('tbody')).flat(), ['Seattle', 'Washington', 'Portland', 'Oregon'], 'rows');
+    assert_equals($('tbody').querySelectorAll('[key="city"]').length, 2, 'copies keep their keys');
+    assert_equals($('tbody').querySelector('td').ownerDocument, document, 'copies belong to the host\'s document');
+  }, 'the introduction\'s example: one copy per item, replacing the fallback');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <template id="t" json="${dataUrl([{ v: 1 }, 'skipped', null, [1], 2, { v: 3 }])}"><i key="v"></i></template>
+      <p template="t"></p>`);
+    await loaded($('template'));
+    assert_equals($('p').innerHTML, '<i key="v">1</i><i key="v">3</i>');
+  }, 'items that are not objects are skipped');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <p id="before" template="s">…</p>
+      <template id="s" json="${dataUrl({ n: 3 })}"><span key="n"></span> cities</template>
+      <p id="after" template="s">…</p>`);
+    await loaded($('template'));
+    assert_array_equals([$('#before').textContent, $('#after').textContent], ['3 cities', '3 cities'], 'both hosts');
+    const late = document.createElement('p');
+    late.setAttribute('template', 's');
+    late.textContent = 'fallback';
+    $('#after').after(late);
+    assert_equals(late.textContent, 'fallback', 'not rendered while being inserted');
+    await t.step_wait(() => late.textContent === '3 cities', 'a host connected later renders');
+  }, 'hosts can come before or after the template, or be added after it loads');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <template id="a" json="${dataUrl({ v: 'A' })}"><i key="v"></i></template>
+      <template id="b" json="${dataUrl({ v: 'B' })}"><u key="v"></u></template>
+      <p template="a"></p><div>fallback</div>`);
+    await Promise.all([loaded($('#a')), loaded($('#b'))]);
+    $('p').template = 'b';
+    assert_equals($('p').innerHTML, '<i key="v">A</i>', 'not rendered synchronously');
+    await t.step_wait(() => $('p').innerHTML === '<u key="v">B</u>', 'template attribute changed');
+    $('div').template = 'a';
+    await t.step_wait(() => $('div').innerHTML === '<i key="v">A</i>', 'template attribute added');
+  }, 'setting or changing a host\'s template attribute renders it');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <template id="t" json="${dataUrl({ v: 'A' })}"><i key="v"></i></template>
+      <p template="renamed">fallback</p>`);
+    await loaded($('template'));
+    $('template').id = 'renamed';
+    await t.step_wait(() => $('p').textContent === 'A', 'rendered');
+  }, 'changing a template\'s id renders the hosts that now name it');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <div id="dup">not a template</div>
+      <template id="dup" json="${dataUrl({ v: 'A' })}"><i key="v"></i></template>
+      <p id="host" template="dup">fallback</p>
+      <p id="empty" template="">fallback</p>`);
+    await loaded($('template'));
+    await settle();
+    assert_equals($('#host').textContent, 'fallback', 'the first element with the ID isn\'t a template');
+    assert_equals($('#empty').textContent, 'fallback', 'empty template attribute');
+  }, 'a host renders only the template that is the first element with its ID');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <template id="loop" json="${dataUrl([{ x: 1 }])}"><div><b key="x"></b><div template="loop">inner</div></div></template>
+      <section template="loop"></section>`);
+    await loaded($('template'));
+    await settle();
+    assert_equals($('section').innerHTML, '<div><b key="x">1</b><div template="loop">inner</div></div>');
+  }, 'a template that contains its own host does not render forever');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <template id="outer" json="${dataUrl([{ name: 'a' }, { name: 'b' }])}"><li><span key="name"></span><ol template="inner"></ol></li></template>
+      <template id="inner" json="${dataUrl([{ n: 1 }, { n: 2 }])}"><li key="n"></li></template>
+      <ul template="outer"></ul>`);
+    await Promise.all([loaded($('#outer')), loaded($('#inner'))]);
+    await t.step_wait(() => $('ul').querySelectorAll('ol li').length === 4, 'nested hosts render');
+  }, 'copies can contain hosts for other templates');
+
+  promise_test(async (t) => {
+    const host = fixture(t, '<div id="host"></div>')('#host');
+    const shadow = host.attachShadow({ mode: 'open' });
+    const outside = fixture(t, `<template id="t" json="${dataUrl({ v: 'outside' })}"><i key="v"></i></template>`)('template');
+    shadow.innerHTML = `
+      <template id="t" json="${dataUrl({ v: 'inside' })}"><b key="v"></b></template>
+      <p template="t"></p>`;
+    await loaded(outside);
+    await t.step_wait(() => shadow.querySelector('p').innerHTML === '<b key="v">inside</b>', 'rendered');
+  }, 'a host in a shadow tree renders the template with that ID in the same tree');
+
+  promise_test(async (t) => {
+    class Fancy extends HTMLElement {}
+    customElements.define('fancy-cell', Fancy);
+    const $ = fixture(t, `<template id="t" json="${dataUrl({ v: 1 })}"><fancy-cell key="v"></fancy-cell></template><p template="t"></p>`);
+    await loaded($('template'));
+    assert_true($('p fancy-cell') instanceof Fancy);
+  }, 'custom elements in the copies are upgraded');
+</script>

@@ -1,0 +1,105 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>JSON templates: loading the data</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#loading-json-data">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<template id="t" json="resources/rows.json"><p key="city"></p></template><div template="t"></div>');
+    let rendered;
+    $('template').addEventListener('load', () => { rendered = $('div').textContent; });
+    assert_equals(await loaded($('template')), 'load');
+    assert_equals(rendered, 'SeattlePortland');
+  }, 'load fires at the template after its hosts have rendered');
+
+  const errors = {
+    'a 404 response': 'resources/missing.json',
+    'invalid JSON': 'resources/invalid.json',
+    'a URL that can\'t be parsed': 'http://example.com:port/',
+    'a cross-origin response without CORS headers': crossOrigin('resources/rows.json'),
+  };
+  for (const [description, url] of Object.entries(errors)) {
+    promise_test(async (t) => {
+      const $ = fixture(t, `<template id="t" json="${url}"><p key="x"></p></template><div template="t">fallback</div>`);
+      assert_equals(await loaded($('template')), 'error', 'event');
+      await settle();
+      assert_equals($('div').textContent, 'fallback', 'fallback kept');
+    }, `error fires for ${description}, and hosts keep their fallback`);
+  }
+
+  promise_test(async (t) => {
+    const template = document.createElement('template');
+    template.setAttribute('json', 'http://example.com:port/');
+    const events = [];
+    template.addEventListener('error', () => events.push('error'));
+    document.body.append(template);
+    t.add_cleanup(() => template.remove());
+    assert_array_equals(events, [], 'synchronously');
+    await settle();
+    assert_array_equals(events, ['error'], 'later');
+  }, 'error for a URL that can\'t be parsed is fired from a task');
+
+  promise_test(async (t) => {
+    const url = `resources/rows.json?shared-${Math.random()}`;
+    const $ = fixture(t, `
+      <p id="one" template="t"></p>
+      <template id="t" json="${url}"><b key="city"></b></template>
+      <p id="two" template="t"></p>`);
+    await loaded($('template'));
+    assert_equals(performance.getEntriesByName(new URL(url, document.baseURI).href).length, 1);
+  }, 'a template loads its data once, however many hosts render it');
+
+  promise_test(async (t) => {
+    const template = document.createElement('template');
+    template.setAttribute('json', dataUrl({ v: 1 }));
+    const events = [];
+    template.addEventListener('load', () => events.push('load'));
+    t.add_cleanup(() => template.remove());
+    await settle();
+    assert_array_equals(events, [], 'not connected');
+    document.body.append(template);
+    await loaded(template);
+    assert_array_equals(events, ['load'], 'connected');
+    template.remove();
+    document.body.append(template);
+    await loaded(template);
+    assert_array_equals(events, ['load', 'load'], 'connected again');
+  }, 'a template loads when it becomes connected');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<template id="t" json="${dataUrl({ v: 'one' })}"><i key="v"></i></template><p template="t"></p>`);
+    await loaded($('template'));
+    assert_equals($('p').textContent, 'one', 'first');
+    $('template').json = dataUrl({ v: 'two' });
+    await loaded($('template'));
+    assert_equals($('p').textContent, 'two', 'json changed');
+  }, 'changing json loads the data again and renders the hosts again');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<template id="t" json="${dataUrl({ v: 'one' })}"><i key="v"></i></template><p template="t"></p>`);
+    await loaded($('template'));
+    $('template').removeAttribute('json');
+    const late = document.createElement('p');
+    late.setAttribute('template', 't');
+    late.textContent = 'fallback';
+    $('p').after(late);
+    await settle();
+    assert_equals($('p').textContent, 'one', 'existing copies stay');
+    assert_equals(late.textContent, 'fallback', 'new hosts don\'t render');
+  }, 'removing json forgets the data');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <template id="many" json="${dataUrl([{ v: 1 }, { v: 2 }])}"><i key="v"></i></template>
+      <template id="one" json="${dataUrl({ v: 3 })}"><i key="v"></i></template>
+      <template id="scalar" json="${dataUrl(4)}"><i key="v"></i></template>
+      <p id="p1" template="many"></p><p id="p2" template="one"></p><p id="p3" template="scalar">fallback</p>`);
+    await Promise.all(['many', 'one', 'scalar'].map((id) => loaded($(`#${id}`))));
+    assert_array_equals(['p1', 'p2', 'p3'].map((id) => $(`#${id}`).textContent), ['12', '3', '']);
+  }, 'a list is the data; any other value is a list of one');
+</script>

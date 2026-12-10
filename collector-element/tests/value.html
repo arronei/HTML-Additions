@@ -1,0 +1,130 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>collector element: the collector's value</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/collector-element/spec/#the-pattern-attribute">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/collector-element/spec/#the-collected-controls">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/collector-element/spec/#the-value">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const cases = [
+    // The spec's escaping table.
+    ['({areaCode})', '(206)'],
+    ['{{{areaCode}}}', '{206}'],
+    ['{{areaCode}}-{areaCode}', '{areaCode}-206'],
+    ['{areaCode}{areaCode}', '206206'],
+    // Lenient parsing: unmatched braces are literal text, and unknown placeholders are replaced with nothing.
+    ['{ {areaCode} }{missing}', '{ 206 }'],
+    ['{ areaCode }{areaCode}', '206'],
+    ['{AreaCode}{areaCode}', '206'],
+    ['{}-{areaCode}-{areaCode', '{}-206-{areaCode'],
+    ['}{areaCode}{', '}206{'],
+    ['{{areaCode}{areaCode}', '{areaCode}206'],
+  ];
+  for (const [pattern, expected] of cases) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, `<collector id="c" pattern="${pattern}"><input name="areaCode" value="206"></collector>`);
+      assert_equals($('c').value, expected);
+    }, `pattern="${pattern}" gives "${expected}"`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<collector id="c" pattern="fixed {nothing}"><input name="a" value="1"></collector>');
+    assert_equals($('c').value, '');
+  }, 'a pattern that names no control collects nothing, so the collector is empty');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, PHONE);
+    const row = (area, office, line, expected) => {
+      [$('area').value, $('office').value, $('line').value] = [area, office, line];
+      assert_equals($('phone').value, expected, `${area}|${office}|${line}`);
+    };
+    row('', '', '', '');
+    row('206', '', '', '(206) -');
+    row('206', '555', '0123', '(206) 555-0123');
+  }, 'the value follows the controls, and is the empty string when every control is empty');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <collector id="code"><input value="4"><input value="8"><select><option>2</option></select><input type="checkbox" checked></collector>
+      <collector id="named"><input name="b" value="1"><input name="a" value="2"></collector>`);
+    assert_equals($('code').value, '482', 'unnamed controls');
+    assert_equals($('named').value, '12', 'named controls');
+  }, 'without a pattern, the value joins every collectable control in tree order');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <collector id="c" pattern="{a}|{b}|{c}">
+        <input name="a" value="1">
+        <input name="a" value="duplicate">
+        <input value="unnamed">
+        <input name="other" value="not in the pattern">
+        <input type="checkbox" name="b" checked>
+        <input type="radio" name="b" checked>
+        <select name="c" multiple><option selected>m</option></select>
+      </collector>`);
+    assert_equals($('c').value, '1||');
+  }, 'with a pattern, only the first collectable control with each placeholder\'s name is collected');
+
+  const COLLECTABLE = {
+    text: 'a', search: 'a', tel: '1', url: 'https://example.com/', email: 'a@example.com', password: 'p',
+    date: '2026-12-10', month: '2026-12', week: '2026-W50', time: '13:45', 'datetime-local': '2026-12-10T13:45',
+    number: '42', range: '7', color: '#00ff00',
+  };
+  promise_test(async (t) => {
+    const inputs = Object.entries(COLLECTABLE).map(([type, v]) => `<input type="${type}" value="${v}" min="0" max="50">`);
+    const $ = await fixture(t, `<collector id="c">${inputs.join('')}<input type="hidden" value="h"><input type="file"></collector>`);
+    assert_equals($('c').value, Object.values(COLLECTABLE).join(''));
+  }, 'inputs whose value mode is "value" are collectable; hidden and file inputs are not');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <collector id="s" pattern="{month}/{day}">
+        <select name="month"><option value="">Month</option><option value="07" selected>July</option></select>
+        <select name="day"><option value="04" disabled selected>4</option><option value="05">5</option></select>
+      </collector>`);
+    assert_equals($('s').value, '07/');
+  }, 'a select contributes the value of its first selected option that is not disabled');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <collector id="c" pattern="+{cc} {n}"><input name="cc" value="1" disabled><input name="n" value="555"></collector>
+      <fieldset disabled><collector id="f" pattern="{n}"><input name="n" value="x"></collector></fieldset>`);
+    assert_equals($('c').value, '+ 555', 'a disabled control');
+    assert_equals($('f').value, '', 'every control disabled');
+  }, 'a disabled control contributes the empty string');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="f1"><collector id="outer"><input value="1"><collector id="inner"><input value="2"></collector><input value="3"></collector></form>
+      <form id="f2"></form>
+      <collector id="owned"><input value="a"><input value="b" form="f2"></collector>`);
+    assert_equals($('outer').value, '13', 'outer');
+    assert_equals($('inner').value, '2', 'inner');
+    assert_equals($('owned').value, 'a', 'a control with another form owner');
+  }, 'controls belong to their nearest collector, and only with the same form owner');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<collector id="c"><input value="1"><div id="host"></div></collector>');
+    $('host').attachShadow({ mode: 'open' }).innerHTML = '<input value="2">';
+    assert_equals($('c').value, '1');
+  }, 'controls in a shadow tree are not collected');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<collector id="c" pattern="{a}-{b}"><input name="a"></collector>');
+    const b = document.createElement('input');
+    b.name = 'b';
+    b.value = '2';
+    $('c').append(b);
+    $('c').querySelector('[name=a]').value = '1';
+    assert_equals($('c').value, '1-2', 'control added');
+    $('c').pattern = '{b}';
+    assert_equals($('c').value, '2', 'pattern changed');
+    b.name = 'c';
+    assert_equals($('c').value, '', 'control renamed');
+  }, 'the value is computed from the current controls and pattern');
+</script>

@@ -34,6 +34,7 @@ element is a point: its text is the name and its `value` attribute is the number
 | --- | --- |
 | [spec/](spec/) | The specification. [index.bs](spec/index.bs) is the Bikeshed source, and [index.html](spec/index.html) is the rendered spec. Its [images/](spec/images/) are screenshots of the polyfill demo. |
 | [polyfill/](polyfill/) | A working JavaScript implementation, a live demo, tests, and notes for browser engines. |
+| [tests/](tests/) | Conformance tests for implementations, in [web-platform-tests](https://web-platform-tests.org/) format. See [Tests](../#tests). |
 
 To rebuild the spec after editing `index.bs`, run this from this folder:
 

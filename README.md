@@ -40,7 +40,7 @@ node tools/run-tests.mjs chart-element  # one proposal, or one file
 ```
 
 Set `CHROME` to the path of a browser build that implements the proposals. The runner serves this repository itself,
-and the stand-ins in [resources/](resources/) load `testharness.js` from [wpt.live](https://wpt.live/), so it needs a
+and the stand-ins in [resources/](https://github.com/arronei/HTML-Additions/tree/main/resources) load `testharness.js` from [wpt.live](https://wpt.live/), so it needs a
 network connection. With `--polyfill`, or `?polyfill` in a test's URL, each proposal's polyfill loads first. The
 polyfills fail some tests, each where their READMEs list a limitation.
 

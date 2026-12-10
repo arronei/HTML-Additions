@@ -1,0 +1,92 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>relation attribute: linked checkboxes</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/relation-attribute/spec/#propagating-the-checkedness">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<body>
+<script>
+  'use strict';
+
+  function fixture(t, html) {
+    const container = document.createElement('div');
+    container.innerHTML = html;
+    document.body.append(container);
+    t.add_cleanup(() => container.remove());
+    return (id) => container.querySelector(`#${id}`);
+  }
+  const states = (...boxes) => boxes.map((b) => (b.indeterminate ? '-' : b.checked ? 'x' : 'o')).join('');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="a" name="news" relation="linked">
+      <input type="checkbox" id="b" name="news" relation="LINKED">
+      <input type="checkbox" id="c" name="news" relation="linked">
+      <input type="checkbox" id="plain" name="news">`);
+    const boxes = ['a', 'b', 'c', 'plain'].map($);
+    $('b').click();
+    assert_equals(states(...boxes), 'xxxo', 'clicked');
+    $('c').checked = false;
+    assert_equals(states(...boxes), 'oooo', 'set by script');
+    $('plain').click();
+    assert_equals(states(...boxes), 'ooox', 'unmarked checkbox clicked');
+  }, 'linked checkboxes change together; unmarked ones with the same name don\'t');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="a" name="news" relation="linked">
+      <input type="checkbox" id="b" name="news" relation="linked">`);
+    const fired = [];
+    for (const id of ['a', 'b']) {
+      $(id).addEventListener('input', () => fired.push(`input ${id}`));
+      $(id).addEventListener('change', () => fired.push(`change ${id} ${states($('a'), $('b'))}`));
+    }
+    $('a').click();
+    assert_array_equals(fired, ['input a', 'change a xx']);
+  }, 'only the clicked linked checkbox fires input and change, after the others have changed');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="a" name="news" relation="linked">
+      <input type="checkbox" id="b" name="news" relation="linked">`);
+    $('b').addEventListener('click', (event) => event.preventDefault());
+    $('b').click();
+    assert_equals(states($('a'), $('b')), 'oo');
+  }, 'a canceled click changes nothing');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <form id="f1"><input type="checkbox" id="a" name="news" relation="linked"></form>
+      <form id="f2"><input type="checkbox" id="b" name="news" relation="linked"></form>
+      <input type="checkbox" id="c" name="news" relation="linked" form="f1">
+      <input type="checkbox" id="d" name="other" relation="linked" form="f1">`);
+    $('a').click();
+    assert_equals(states(...['a', 'b', 'c', 'd'].map($)), 'xoxo');
+  }, 'only linked checkboxes in the same group change');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="p" name="t" relation="parent">
+      <input type="checkbox" id="a" name="t">
+      <input type="checkbox" id="l1" name="t" relation="linked">
+      <input type="checkbox" id="l2" name="t" relation="linked">`);
+    const boxes = ['p', 'a', 'l1', 'l2'].map($);
+    $('l1').click();
+    assert_equals(states(...boxes), 'ooxx', 'linked clicked');
+    $('p').click();
+    assert_equals(states(...boxes), 'xxxx', 'parent clicked');
+    $('p').click();
+    assert_equals(states(...boxes), 'ooxx', 'parent clicked again');
+  }, 'linked checkboxes in a group with a parent are not its children');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="a" name="news" relation="linked" checked>
+      <input type="checkbox" id="b" name="news" relation="linked">`);
+    $('a').indeterminate = true;
+    $('b').click();
+    assert_equals(states($('a'), $('b')), 'xx', 'indeterminate cleared');
+    $('a').defaultChecked = false;
+    assert_true($('a').checked, 'dirty checkedness flag set');
+  }, 'a linked checkbox changed by another is no longer indeterminate, and keeps its new state');
+</script>

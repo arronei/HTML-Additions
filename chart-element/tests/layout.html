@@ -1,0 +1,187 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>chart element: chart layout and marks</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/chart-element/spec/#layout">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/chart-element/spec/#marks">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/chart-element/spec/#data-model">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<style>
+  body { font: 16px/1.25 sans-serif; margin: 0; }
+  chart { inline-size: 400px; block-size: 300px; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, TWO_SERIES);
+    const [a1, a2, b1, b2] = ['#a1', '#a2', '#b1', '#b2'].map((s) => box($(s)));
+    assert_near(a1.width, b1.width, 'equal slots');
+    assert_near(a1.right, b1.left, 'series 2 follows series 1');
+    assert_near(b1.right, a2.left, 'category 2 follows category 1');
+    assert_near(a2.height, 2 * a1.height, '20 is twice as long as 10');
+    assert_near(a1.bottom, b1.bottom, 'bars share the zero baseline');
+    assert_near(a1.bottom, b2.bottom, 'in every category');
+  }, 'bars sit side by side in each category, with lengths proportional to their values');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, TWO_SERIES.replace('row-gap: 0; column-gap: 0', 'row-gap: 50%; column-gap: 10px'));
+    assert_near(box($('#b1')).left - box($('#a1')).right, 10, 'column-gap between series');
+    const pitch = box($('#a2')).left - box($('#a1')).left;
+    assert_near(box($('#a2')).left - box($('#b1')).right, pitch / 2, 'row-gap, as a percentage of a category\'s length');
+  }, 'row-gap separates categories, and column-gap separates series');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, TWO_SERIES.replace('type="bar"', 'type="bar" stacked'));
+    assert_near(box($('#b1')).bottom, box($('#a1')).top, 'the second series starts where the first ended');
+    assert_near(box($('#b1')).left, box($('#a1')).left, 'one bar per category');
+    assert_near(box($('#b1')).width, box($('#a1')).width, 'filling the band');
+    assert_near(box($('#b1')).height, box($('#a1')).height / 2, '5 is half of 10');
+  }, 'stacked bars start where the previous series ended');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart stacked>
+        <series><data id="p" value="10">A</data><data id="gap" value="">B</data></series>
+        <series><data id="n" value="-5">A</data><data id="after-gap" value="5">B</data></series>
+        <series><data id="q" value="5">A</data></series>
+      </chart>`);
+    assert_near(box($('#q')).bottom, box($('#p')).top, 'positive values stack up');
+    assert_near(box($('#n')).top, box($('#p')).bottom, 'negative values stack down from zero');
+    assert_near(box($('#after-gap')).bottom, box($('#p')).bottom, 'a missing value counts as zero');
+  }, 'stacked positive and negative values stack away from zero in opposite directions');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<chart><data id="pos" value="10">A</data><data id="neg" value="-5">B</data></chart>');
+    assert_near(box($('#neg')).top, box($('#pos')).bottom, 'baseline');
+    assert_near(box($('#neg')).height, box($('#pos')).height / 2, 'length');
+  }, 'negative bars run from zero the other way');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, TWO_SERIES.replace('type="bar"', 'type="bar" horizontal'));
+    assert_near(box($('#a2')).width, 2 * box($('#a1')).width, 'lengths are proportional');
+    assert_near(box($('#a1')).left, box($('#b1')).left, 'a shared baseline');
+    assert_near(box($('#a1')).bottom, box($('#b1')).top, 'series follow each other down the band');
+    assert_true(box($('#a2')).top > box($('#b1')).top, 'categories run down');
+  }, 'horizontal bars grow along the inline axis');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart style="row-gap: 0; column-gap: 0">
+        <series><data id="a" value="1">A</data><data id="b" value="1">B</data></series>
+        <series><data id="c" value="1">C</data><data id="a-2" value="1">A</data></series>
+      </chart>`);
+    assert_near(box($('#a-2')).left, box($('#a')).right, 'A is the first category in both series');
+    assert_true(box($('#c')).left > box($('#b')).right, 'C, only in the second series, comes after B');
+  }, 'categories are collected from each series in turn');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart>
+        <data id="ok" value=" 7.5e0px">A</data>
+        <data id="empty" value="">B</data>
+        <data id="junk" value="abc">C</data>
+        <data id="none">D</data>
+        <data id="dup" value="3">A</data>
+        <data id="zero" value="0">E</data>
+      </chart>`);
+    assert_true(isDrawn($('#ok')), 'leading whitespace and trailing text are allowed');
+    assert_false(isDrawn($('#empty')) || isDrawn($('#junk')) || isDrawn($('#none')), 'missing values');
+    assert_false(isDrawn($('#dup')), 'only the first point for a category');
+    assert_true(isDrawn($('#zero')), 'zero is a value');
+  }, 'points with missing values, and later points for the same category, are not drawn');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<chart><data id="loose" value="1">X</data><series><data id="kept" value="1">X</data></series></chart>');
+    assert_false(isDrawn($('#loose')), 'loose point');
+    assert_true(isDrawn($('#kept')), 'series point');
+    assert_false(isDrawn($('series')), 'the series has no box');
+  }, 'when a chart has series, points directly in it are not drawn');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart type="pie">
+        <series><data id="p1" value="3">A</data><data id="p2" value="1">B</data><data id="zero" value="0">C</data><data id="neg" value="-2">D</data><data id="missing" value="">E</data></series>
+        <series><data id="other" value="5">A</data></series>
+      </chart>`);
+    assert_false(['#zero', '#neg', '#missing', '#other'].some((s) => isDrawn($(s))), 'not drawn');
+    const [p1, p2, chart] = [box($('#p1')), box($('#p2')), box($('chart'))];
+    assert_array_equals([p1.left, p1.top, p1.width, p1.height], [p2.left, p2.top, p2.width, p2.height], 'every wedge has the same box');
+    assert_near(p1.width, p1.height, 'square');
+    assert_near(p1.width, 300, 'the largest square that fits');
+    assert_near(p1.left - chart.left, chart.right - p1.right, 'centered');
+  }, 'a pie draws the first series\' positive values, each in the same square');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart type="line">
+        <data id="m1" value="1">A</data><data id="m2" value="2">B</data><data id="m3" value="3">C</data>
+        <data id="gap" value="">D</data><data id="m5" value="1" style="inline-size: 20px; block-size: 10px">E</data>
+      </chart>`);
+    assert_array_equals([box($('#m1')).width, box($('#m1')).height], [8, 8], '0.5em markers');
+    assert_array_equals([box($('#m5')).width, box($('#m5')).height], [20, 10], 'a marker\'s own size');
+    const [x1, y1] = center($('#m1'));
+    const [x2, y2] = center($('#m2'));
+    const [x3, y3] = center($('#m3'));
+    const [x5, y5] = center($('#m5'));
+    assert_near(x2 - x1, x3 - x2, 'categories are evenly spaced');
+    assert_near(x5 - x3, 2 * (x2 - x1), 'including the one with no point');
+    assert_near(y1 - y2, y2 - y3, 'values are evenly spaced');
+    assert_near(y5, y1, 'equal values line up');
+    assert_false(isDrawn($('#gap')), 'a missing value has no marker');
+  }, 'line markers are centered on each category and value');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart type="area">
+        <series><data id="a1" value="2">A</data><data id="a2" value="4">B</data><data id="a3" value="1">C</data></series>
+      </chart>
+      <chart type="area" stacked>
+        <series><data id="low" value="2">A</data><data value="2">B</data></series>
+        <series><data id="high" value="3">A</data><data value="2">B</data></series>
+      </chart>`);
+    const [a1, a2, a3] = ['#a1', '#a2', '#a3'].map((s) => box($(s)));
+    assert_near(a1.right, a2.left, 'bands meet between categories');
+    assert_near(a2.right, a3.left, 'all of them');
+    assert_near(a1.width, a2.width, 'the first band reaches the edge, half a step out');
+    assert_near(a3.width, a2.width, 'and so does the last');
+    assert_array_equals([a1.top, a1.height], [a2.top, a2.height], 'bands fill the plot area along the value axis');
+    assert_near(box($('#high')).bottom, box($('#low')).top, 'stacked: from the series\' baseline');
+    assert_near(box($('#high')).height, box($('#low')).height * 1.5, 'to the point\'s position');
+  }, 'area bands');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart>
+        <legend id="legend"><b>not drawn</b></legend>
+        <data id="point" value="1">A</data>
+        <figcaption id="caption">Title</figcaption>
+        <figcaption id="second">Second</figcaption>
+        <legend id="second-legend"></legend>
+        <p id="other">Other</p>
+      </chart>`);
+    const [chart, caption, legend, point] = ['chart', '#caption', '#legend', '#point'].map((s) => box($(s)));
+    assert_near(caption.top, chart.top, 'the caption is at the top');
+    assert_true(caption.bottom <= point.top, 'above the marks');
+    assert_near(legend.bottom, chart.bottom, 'the legend is at the bottom');
+    assert_true(legend.top >= point.bottom, 'below the marks');
+    for (const id of ['#second', '#second-legend', '#other', '#legend b']) assert_false(isDrawn($(id)), `${id} not rendered`);
+  }, 'the first caption is drawn at the top, the first legend at the bottom, and nothing else');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <style>#ignored data { width: 999px; height: 5px; margin: 50px; position: absolute; inset: 0; float: left; display: inline; box-sizing: content-box; padding: 3px; }</style>
+      ${TWO_SERIES}<div id="ignored">${TWO_SERIES.replaceAll('id="', 'id="x')}</div>`);
+    for (const id of ['a1', 'a2', 'b1', 'b2']) {
+      const [plain, styled] = [box($(`#${id}`)), box($(`#x${id}`))];
+      assert_array_equals([styled.width, styled.height], [plain.width, plain.height], id);
+    }
+  }, 'the chart layout ignores geometry properties on points');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<div style="display: none">${TWO_SERIES}</div><chart style="display: none"><data value="1">A</data></chart>`);
+    assert_false(isDrawn($('#a1')) || isDrawn($('chart[style] data')));
+  }, 'a chart that is display: none draws nothing');
+</script>

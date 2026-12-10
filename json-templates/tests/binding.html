@@ -1,0 +1,79 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>JSON templates: binding values</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // Renders one item into a host and returns a lookup for the copy's elements.
+  async function render(t, item, templateHtml) {
+    const $ = fixture(t, `<template id="t" json="${dataUrl([item])}">${templateHtml}</template><div id="host" template="t"></div>`);
+    assert_equals(await loaded($('template')), 'load', 'loaded');
+    return (selector) => $(`#host ${selector}`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await render(t, { s: 'Seattle', n: 1.5, big: 1e21, yes: true, no: false, nil: null, list: [1], map: { x: 1 }, markup: '<b>x</b>' },
+      '<i key="s"></i><i key="n"></i><i key="big"></i><i key="yes"></i><i key="no"></i><i key="nil">x</i><i key="list">kept</i><i key="map">kept</i><i key="markup"></i><i key="missing">kept</i>');
+    assert_array_equals([...$('i').parentNode.children].map((i) => i.textContent),
+      ['Seattle', '1.5', '1e+21', 'true', 'false', '', 'kept', 'kept', '<b>x</b>', 'kept']);
+    assert_equals($('b'), null, 'values are text, not markup');
+  }, 'strings, numbers, booleans, and null become text content');
+
+  promise_test(async (t) => {
+    const $ = await render(t, { a: 'one' }, '<p key="a"></p><div><span key="a"></span></div>');
+    assert_array_equals([$('p').textContent, $('span').textContent], ['one', 'one']);
+  }, 'every element with a matching key receives the value');
+
+  promise_test(async (t) => {
+    const $ = await render(t, {
+      link: { href: '/wa/seattle', content: 'Details', TITLE: 'Seattle' },
+      field: { value: 'WA', maxlength: 2, required: true, disabled: false, placeholder: null, list: ['x'], data: { y: 1 } },
+    }, '<a key="link"></a><input key="field" disabled placeholder="p">');
+    assert_object_equals(attributes($('a')), { key: 'link', href: '/wa/seattle', title: 'Seattle' }, 'link attributes');
+    assert_equals($('a').textContent, 'Details', 'content');
+    assert_object_equals(attributes($('input')), { key: 'field', value: 'WA', maxlength: '2', required: '' }, 'input attributes');
+  }, 'an object sets attributes, and its content property sets the text');
+
+  promise_test(async (t) => {
+    const $ = await render(t, { card: { content: 'replaced' } }, '<div key="card"><b key="card">inner</b></div>');
+    assert_equals($('div').innerHTML, 'replaced');
+  }, 'binding content replaces the element\'s children, including keyed ones');
+
+  promise_test(async (t) => {
+    window.ran = false;
+    t.add_cleanup(() => { delete window.ran; });
+    const $ = await render(t, {
+      link: {
+        onclick: 'ran = true', ONMOUSEOVER: 'ran = true', href: ' JavaScript:ran = true', ping: 'java\tscript:ran = true',
+        title: 'javascript:ran = true', 'data-ok': 'javascript-like:ok', 'not valid': 'x', content: 'fine',
+      },
+      frame: { srcdoc: '<script>parent.ran = true<\/script>', SRCDOC: 'x', title: 'frame' },
+    }, '<a key="link" href="/safe"></a><iframe key="frame"></iframe>');
+    assert_object_equals(attributes($('a')), { key: 'link', href: '/safe', 'data-ok': 'javascript-like:ok' }, 'link');
+    assert_equals($('a').textContent, 'fine', 'an invalid attribute name is skipped, and the rest still bind');
+    assert_object_equals(attributes($('iframe')), { key: 'frame', title: 'frame' }, 'iframe');
+    await settle();
+    assert_false(window.ran, 'nothing ran');
+  }, 'event handler attributes, srcdoc, and javascript: URLs are never set');
+
+  promise_test(async (t) => {
+    window.ran = false;
+    t.add_cleanup(() => { delete window.ran; });
+    const $ = await render(t, { s: { src: 'data:text/javascript,ran=true', content: 'ran = true' } },
+      '<script key="s"><\/script><svg><script key="s"><\/script></svg>');
+    await settle();
+    const scripts = [...document.querySelectorAll('#host script')];
+    assert_array_equals(scripts.map((s) => s.attributes.length + s.textContent), ['1', '1'], 'only the key attribute');
+    assert_false(window.ran, 'nothing ran');
+  }, 'script elements receive nothing');
+
+  promise_test(async (t) => {
+    const $ = await render(t, { icon: { viewBox: '0 0 10 10', onClick: 'x' } }, '<svg key="icon"></svg>');
+    assert_object_equals(attributes($('svg')), { key: 'icon', viewBox: '0 0 10 10' });
+  }, 'attribute names keep their case on elements that aren\'t HTML elements');
+</script>

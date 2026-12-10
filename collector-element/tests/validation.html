@@ -1,0 +1,183 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>collector element: constraint validation</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/collector-element/spec/#constraint-validation">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, PHONE);
+    const row = (area, office, line, expected) => {
+      [$('area').value, $('office').value, $('line').value] = [area, office, line];
+      assert_array_equals(flags($('phone')), expected, `${area}|${office}|${line}`);
+      assert_equals($('phone').validity.valid, !expected.length, `${area}|${office}|${line}: valid`);
+    };
+    row('', '', '', ['valueMissing']);
+    row('206', '', '', ['patternMismatch']);
+    row('206', '555', '0123', []);
+  }, 'a required collector is missing when empty, and mismatched when partly filled in');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <collector id="c" pattern="({a})"><input name="a"></collector>
+      <collector id="none"></collector>
+      <collector id="none-required" required></collector>`);
+    assert_true($('c').validity.valid, 'blank optional collector');
+    assert_true($('none').validity.valid, 'no controls');
+    assert_true($('none-required').validity.valueMissing, 'a required collector with no controls is empty');
+  }, 'an optional collector left blank is valid');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="form">
+        <collector id="none" required></collector>
+        <collector id="unmatched" required pattern="{nothing}"><input name="a"></collector>
+        <collector id="off" required><input id="piece" disabled></collector>
+      </form>`);
+    for (const id of ['none', 'unmatched', 'off']) {
+      assert_false($(id).willValidate, `${id}: barred`);
+      assert_true($(id).checkValidity(), `${id}: checkValidity()`);
+    }
+    assert_true($('form').checkValidity(), 'the form is valid');
+    $('piece').disabled = false;
+    assert_true($('off').willValidate, 'enabling a piece gives the user something to fill in');
+    assert_false($('form').checkValidity(), 'and the form is invalid until they do');
+  }, 'a collector with no enabled collected controls has nothing to fill in, so it is barred from constraint validation');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <collector id="c" pattern="{user}@{domain}">
+        <input id="user" name="user" value="me">
+        <input id="domain" name="domain" type="url" value="not a url">
+      </collector>
+      <collector id="n"><input type="number" min="5" max="9" step="2" value="4"></collector>`);
+    assert_array_equals(flags($('c')), ['typeMismatch'], 'typeMismatch');
+    assert_array_equals(flags($('n')), ['rangeUnderflow', 'stepMismatch'], 'rangeUnderflow and stepMismatch');
+    $('domain').setAttribute('type', 'text');
+    $('domain').pattern = '[a-z]+';
+    assert_array_equals(flags($('c')), ['patternMismatch'], 'patternMismatch on a control');
+    $('domain').removeAttribute('pattern');
+    $('user').setCustomValidity('Taken.');
+    assert_array_equals(flags($('c')), ['customError'], 'customError on a control');
+  }, 'a collector suffers from every validity state its enabled collected controls suffer from');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <collector id="c"><input id="a" type="email" value="x"><input type="email" value="y" disabled></collector>
+      <collector id="d" pattern="{a}"><input name="a" value="1"><input name="z" type="email" value="x"></collector>`);
+    assert_array_equals(flags($('c')), ['typeMismatch'], 'one enabled invalid control');
+    $('a').value = 'a@example.com';
+    assert_true($('c').validity.valid, 'disabled controls don\'t count');
+    assert_true($('d').validity.valid, 'uncollected controls don\'t count');
+  }, 'only enabled collected controls roll up');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, PHONE);
+    [$('area').value, $('office').value, $('line').value] = ['206', '555', '0123'];
+    $('phone').setCustomValidity('Bad number.');
+    assert_array_equals(flags($('phone')), ['customError'], 'flags');
+    assert_equals($('phone').validationMessage, 'Bad number.', 'message');
+    $('phone').setCustomValidity('');
+    assert_true($('phone').validity.valid, 'cleared');
+  }, 'setCustomValidity() gives the collector a custom error');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <collector id="c" pattern="{user}@{domain}">
+        <input id="user" name="user" value="me">
+        <input id="domain" name="domain" type="url" value="not a url">
+      </collector>`);
+    const pieceMessage = $('domain').validationMessage;
+    assert_not_equals(pieceMessage, '', 'the control has a message');
+    assert_equals($('c').validationMessage, pieceMessage, 'the first invalid control\'s message');
+    $('domain').value = '';
+    assert_not_equals($('c').validationMessage, '', 'its own message when incomplete');
+    $('c').setCustomValidity('Enter both parts.');
+    assert_equals($('c').validationMessage, 'Enter both parts.', 'a custom message comes first');
+    $('c').setCustomValidity('');
+    $('domain').value = 'https://example.com';
+    assert_equals($('c').validationMessage, '', 'valid');
+  }, 'validationMessage');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <collector id="disabled" required disabled><input></collector>
+      <fieldset disabled>
+        <legend><collector id="legend" required><input></collector></legend>
+        <collector id="fieldset" required><input></collector>
+      </fieldset>
+      <datalist><collector id="listed" required><input></collector></datalist>`);
+    assert_array_equals(['disabled', 'legend', 'fieldset', 'listed'].map((id) => $(id).willValidate),
+      [false, true, false, false], 'willValidate');
+    assert_true($('disabled').checkValidity(), 'checkValidity() on a barred collector');
+  }, 'disabled collectors, and collectors in a datalist, are barred from constraint validation');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, PHONE);
+    const fired = [];
+    for (const id of ['phone', 'area', 'office', 'line']) $(id).addEventListener('invalid', () => fired.push(id));
+    $('area').value = '206';
+    assert_false($('form').checkValidity(), 'form.checkValidity()');
+    assert_array_equals(fired, ['phone'], 'form.checkValidity() fires invalid at the collector only');
+
+    fired.length = 0;
+    $('office').pattern = '[0-9]{3}';
+    $('office').value = 'abc';
+    assert_false($('office').checkValidity(), 'control.checkValidity()');
+    assert_array_equals(fired, ['office'], 'checking a control directly fires at the control');
+
+    fired.length = 0;
+    assert_false($('phone').checkValidity(), 'collector.checkValidity()');
+    assert_array_equals(fired, ['phone'], 'collector.checkValidity() fires at the collector');
+  }, 'a form validates the collector, not its collected controls');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="form">
+        <collector pattern="{a}"><input name="a" value="1"><input id="other" type="email" value="x"></collector>
+      </form>`);
+    const fired = [];
+    $('other').addEventListener('invalid', () => fired.push('other'));
+    assert_false($('form').checkValidity());
+    assert_array_equals(fired, ['other']);
+  }, 'a control in a collector that isn\'t collected is validated on its own');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, PHONE + '<input id="after">');
+    $('after').focus();
+    $('area').value = '206';
+    assert_false($('phone').reportValidity(), 'empty pieces');
+    assert_equals(document.activeElement, $('office'), 'focus moves to the first empty piece');
+
+    [$('office').value, $('line').value] = ['555', '0123'];
+    $('line').pattern = '[0-9]{3}';
+    $('after').focus();
+    assert_false($('phone').reportValidity(), 'an invalid piece');
+    assert_equals(document.activeElement, $('line'), 'focus moves to the first invalid piece');
+
+    $('phone').setCustomValidity('Not in service.');
+    $('line').removeAttribute('pattern');
+    $('after').focus();
+    assert_false($('phone').reportValidity(), 'a custom error');
+    assert_equals(document.activeElement, $('area'), 'focus moves to the first focusable piece');
+
+    $('phone').addEventListener('invalid', (event) => event.preventDefault(), { once: true });
+    $('after').focus();
+    $('phone').reportValidity();
+    assert_equals(document.activeElement, $('after'), 'canceling invalid stops the report');
+  }, 'reportValidity() focuses the problem control');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <collector id="c" required pattern="{a}{b}{c}">
+        <input name="a" disabled><input name="b" hidden><input name="c" id="third">
+      </collector><input id="after">`);
+    $('after').focus();
+    $('c').reportValidity();
+    assert_equals(document.activeElement, $('third'));
+  }, 'the problem control skips disabled and unfocusable controls');
+</script>

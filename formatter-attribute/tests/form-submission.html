@@ -1,0 +1,115 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>formatter attribute: form submission</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#form-submission">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<body>
+<script>
+  'use strict';
+
+  function form(t, html) {
+    const element = document.createElement('form');
+    element.innerHTML = html;
+    document.body.append(element);
+    t.add_cleanup(() => element.remove());
+    return element;
+  }
+  const entries = (formElement, submitter) => [...new FormData(formElement, submitter)];
+
+  test((t) => {
+    const f = form(t, '<input name="areaCode" pattern="[0-9]{3}" maxlength="3" formatter="({value})" value="206">');
+    const input = f.elements.areaCode;
+    assert_array_equals(entries(f)[0], ['areaCode', '(206)'], 'entry');
+    assert_equals(input.value, '206', 'value');
+    assert_true(input.validity.valid, 'pattern and maxlength check the plain value');
+    assert_true(f.checkValidity(), 'form validity');
+  }, 'the submitted value is formatted; the value and its validity are not');
+
+  const VALUE_MODE_VALUE = {
+    text: 'a', search: 'a', tel: '206', url: 'https://example.com/', email: 'a@example.com', password: 'p',
+    date: '2026-12-10', month: '2026-12', week: '2026-W50', time: '13:45', 'datetime-local': '2026-12-10T13:45',
+    number: '42', range: '7', color: '#00ff00',
+  };
+  for (const [type, value] of Object.entries(VALUE_MODE_VALUE)) {
+    test((t) => {
+      const f = form(t, `<input type="${type}" name="x" value="${value}" min="0" max="10" formatter="<{value}>">`);
+      assert_equals(new FormData(f).get('x'), `<${value}>`);
+    }, `input type=${type} is formatted`);
+  }
+
+  test((t) => {
+    const f = form(t, `
+      <input type="hidden" name="x" value="h" formatter="({value})">
+      <input type="checkbox" name="x" checked formatter="({value})">
+      <input type="radio" name="x" value="r" checked formatter="({value})">
+      <input type="submit" name="x" value="s" formatter="({value})">`);
+    assert_array_equals(entries(f, f.querySelector('[type=submit]')).map(([, value]) => value), ['h', 'on', 'r', 's']);
+  }, 'input types whose value mode is not "value" are not formatted');
+
+  test((t) => {
+    const f = form(t, `
+      <input name="text" formatter="({value})">
+      <input type="number" name="number" value="abc" formatter="({value})">
+      <select name="select" formatter="({value})"><option value="" selected>None</option></select>`);
+    assert_array_equals(entries(f).map(([, value]) => value), ['', '', '']);
+  }, 'empty values are not formatted');
+
+  test((t) => {
+    const f = form(t, `
+      <select name="country" formatter="+{value}"><option value="1">US</option><option value="44" selected>UK</option></select>
+      <select name="tags" multiple formatter="tag:{value}">
+        <option selected>news</option><option>sports</option><option selected disabled>hidden</option><option selected>weather</option>
+      </select>
+      <select name="none" multiple formatter="({value})"><option>a</option></select>`);
+    assert_array_equals(entries(f).map((entry) => entry.join('=')), ['country=+44', 'tags=tag:news', 'tags=tag:weather']);
+  }, 'each selected, enabled option of a select is formatted on its own');
+
+  test((t) => {
+    const f = form(t, '<input name="t" dirname="t.dir" value="abc" formatter="({value})">');
+    assert_array_equals(entries(f).map((entry) => entry.join('=')), ['t=(abc)', 't.dir=ltr']);
+  }, 'the dirname entry is not formatted');
+
+  test((t) => {
+    const f = form(t, '<input name="x" value="1">');
+    const input = f.elements.x;
+    input.formatter = '[{value}]';
+    assert_equals(new FormData(f).get('x'), '[1]', 'attribute added');
+    input.setAttribute('formatter', '<{value}>');
+    assert_equals(new FormData(f).get('x'), '<1>', 'attribute changed');
+    input.removeAttribute('formatter');
+    assert_equals(new FormData(f).get('x'), '1', 'attribute removed');
+  }, 'the formatter is read when the entry list is constructed');
+
+  test((t) => {
+    const f = form(t, '<input name="x" value="1" formatter="({value})">');
+    let seen;
+    f.addEventListener('formdata', (event) => { seen = event.formData.get('x'); });
+    new FormData(f);
+    assert_equals(seen, '(1)');
+  }, 'the formdata event sees the formatted value');
+
+  test((t) => {
+    const f = form(t, `
+      <input type="checkbox" name="x" formatter="({value})" checked>
+      <input type="hidden" name="x" value="h" formatter="({value})">
+      <input name="x" value="t" formatter="({value})">
+      <input type="checkbox" name="x" value="unchecked" formatter="({value})">
+      <input name="x" value="d" formatter="({value})" disabled>
+      <select name="x"><option value="s" selected>s</option></select>
+      <input name="x" value="last" formatter="&lt;{value}>">`);
+    assert_array_equals(entries(f).map(([, value]) => value), ['on', 'h', '(t)', 's', '<last>']);
+  }, 'controls that share a name are each formatted with their own formatter');
+
+  test((t) => {
+    const f = form(t, '');
+    const outside = document.createElement('input');
+    outside.name = 'x';
+    outside.value = '1';
+    outside.setAttribute('form', f.id = 'owner');
+    outside.formatter = '({value})';
+    document.body.append(outside);
+    t.add_cleanup(() => outside.remove());
+    assert_equals(new FormData(f).get('x'), '(1)');
+  }, 'a control associated with the form by the form attribute is formatted');
+</script>

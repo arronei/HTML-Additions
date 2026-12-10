@@ -1,0 +1,89 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>chart element: the user agent style sheet</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/chart-element/spec/#user-agent-styles">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<style>
+  body { font: 16px/1.25 sans-serif; }
+  #sized { inline-size: 400px; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  const style = (element) => getComputedStyle(element);
+  const PALETTE = ['rgb(42, 120, 214)', 'rgb(235, 104, 52)', 'rgb(27, 175, 122)', 'rgb(237, 161, 0)',
+    'rgb(232, 123, 164)', 'rgb(0, 131, 0)', 'rgb(74, 58, 167)', 'rgb(227, 73, 72)'];
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<div id="sized"><chart><data value="1">A</data></chart></div>');
+    assert_equals(style($('chart')).display, 'block', 'display');
+    assert_equals(style($('chart')).height, '320px', 'block-size: 20em');
+    assert_equals(style($('chart')).rowGap, '25%', 'row-gap');
+    assert_equals(style($('chart')).columnGap, '2px', 'column-gap');
+  }, 'chart is a block 20em tall, with gaps of 25% between categories and 2px between series');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<div id="sized"><chart type="PIE"><data value="1">A</data></chart></div>');
+    assert_equals(style($('chart')).aspectRatio, '1 / 1', 'aspect-ratio');
+    assert_equals(style($('chart')).height, '400px', 'block-size: auto');
+  }, 'a pie chart is square');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart><figcaption>Title</figcaption><legend></legend><axis>Quarter</axis><data value="1">A</data></chart>`);
+    const caption = style($('figcaption'));
+    assert_array_equals([caption.display, caption.textAlign, caption.fontWeight], ['block', 'center', '700'], 'figcaption');
+    assert_array_equals([style($('legend')).display, style($('legend')).textAlign], ['block', 'center'], 'legend');
+    assert_equals(style($('axis')).display, 'block', 'axis');
+  }, 'the caption, legend, and axis titles are blocks; the caption is bold and centered');
+
+  promise_test(async (t) => {
+    const series = Array.from({ length: 9 }, (_, i) => `<series><data value="1">A</data></series>`).join('');
+    const pie = Array.from({ length: 9 }, (_, i) => `<data value="1">${i}</data>`).join('');
+    const $ = await fixture(t, `<chart id="s">${series}</chart><chart id="p" type="pie">${pie}</chart><chart id="d"><data value="1">A</data><data value="1">B</data></chart>`);
+    const colors = (selector) => [...document.querySelectorAll(selector)].map((element) => style(element).color);
+    assert_array_equals(colors('#s series'), [...PALETTE, PALETTE[0]], 'series');
+    assert_array_equals(colors('#p data'), [...PALETTE, PALETTE[0]], 'pie points');
+    assert_array_equals(colors('#d data'), [PALETTE[0], PALETTE[0]], 'an implied series\' points');
+  }, 'series and pie points take colors from the default palette, in order');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart id="line" type="line"><series><data value="1">A</data></series></chart>
+      <chart id="area" type="area"><series style="color: rgb(1, 2, 3)"><data value="1">A</data></series></chart>`);
+    const chart = style($('#line'));
+    assert_array_equals([chart.stroke, chart.strokeWidth, chart.strokeLinejoin, chart.strokeLinecap, chart.fill],
+      ['rgb(42, 120, 214)', '2px', 'round', 'round', 'none'], 'chart');
+    assert_equals(style($('#line series')).stroke, PALETTE[0], 'series stroke is its color');
+    const area = style($('#area'));
+    assert_array_equals([area.fill, area.fillOpacity], ['rgb(42, 120, 214)', '0.1'], 'area chart fill');
+    assert_array_equals([style($('#area series')).fill, style($('#area series')).stroke], ['rgb(1, 2, 3)', 'rgb(1, 2, 3)'],
+      'area series fill and stroke are its color');
+  }, 'lines and areas are painted with SVG stroke and fill properties');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart id="bar"><data value="1">A</data></chart>
+      <chart id="line" type="line"><data value="1">A</data></chart>
+      <chart id="pie" type="pie"><data value="1">A</data></chart>`);
+    for (const id of ['bar', 'line', 'pie']) {
+      assert_equals(style($(`#${id} data`)).contentVisibility, 'hidden', `${id}: content-visibility`);
+    }
+    assert_equals(style($('#bar data')).backgroundColor, PALETTE[0], 'bar background');
+    assert_equals(style($('#pie data')).backgroundColor, PALETTE[0], 'pie background');
+    const marker = style($('#line data'));
+    assert_array_equals([marker.width, marker.height, marker.borderRadius, marker.backgroundColor],
+      ['8px', '8px', '50%', PALETTE[0]], 'line marker');
+  }, 'points\' text is hidden, and marks are painted in their color');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <style>.author series { color: rgb(1, 2, 3); } .author { display: inline-block; block-size: 100px; }</style>
+      <chart class="author"><series><data value="1">A</data></series></chart>`);
+    assert_equals(style($('series')).color, 'rgb(1, 2, 3)', 'color');
+    assert_array_equals([style($('chart')).display, style($('chart')).height], ['inline-block', '100px'], 'chart');
+  }, 'author styles override the user agent style sheet');
+</script>

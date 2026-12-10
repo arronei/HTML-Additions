@@ -1,0 +1,123 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>chart element: keyboard</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/chart-element/spec/#keyboard">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/fixture.js"></script>
+<style>
+  body { font: 16px/1.25 sans-serif; margin: 0; }
+  chart { inline-size: 400px; block-size: 200px; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  const [TAB, SHIFT, LEFT, UP, RIGHT, DOWN, HOME, END] =
+    ['', '', '', '', '', '', '', ''];
+  const press = (key, modifier) => {
+    const actions = new test_driver.Actions();
+    if (modifier) actions.keyDown(modifier);
+    actions.keyDown(key).keyUp(key);
+    if (modifier) actions.keyUp(modifier);
+    return actions.send();
+  };
+  // Presses each key in turn and returns the id of the focused element after each one.
+  async function walk(...keys) {
+    const ids = [];
+    for (const key of keys) {
+      await press(key);
+      ids.push(document.activeElement.id);
+    }
+    return ids;
+  }
+  async function tabIntoChart(t, html) {
+    const $ = await fixture(t, `<button id="before">Before</button>${html}<button id="after">After</button>`);
+    $('#before').focus();
+    await press(TAB);
+    return $;
+  }
+
+  const GRID = `
+    <chart>
+      <series><data id="a1" value="1">Q1</data><data id="a2" value="2">Q2</data><data id="a3" value="3">Q3</data></series>
+      <series><data id="b1" value="1">Q1</data><data id="b2" value="">Q2</data><data id="b3" value="3">Q3</data></series>
+      <series><data id="c1" value="1">Q1</data><data id="c2" value="2">Q2</data><data id="c3" value="3">Q3</data></series>
+    </chart>`;
+
+  promise_test(async (t) => {
+    await tabIntoChart(t, GRID);
+    assert_equals(document.activeElement.id, 'a1', 'Tab focuses the first drawn point');
+    assert_true(document.activeElement.matches(':focus-visible'), ':focus-visible');
+    assert_array_equals(await walk(TAB), ['after'], 'Tab again leaves the chart');
+    await press(TAB, SHIFT);
+    assert_equals(document.activeElement.id, 'a1', 'Shift+Tab comes back');
+    await press(TAB, SHIFT);
+    assert_equals(document.activeElement.id, 'before', 'Shift+Tab again leaves it');
+  }, 'a chart is one stop in the tab order');
+
+  promise_test(async (t) => {
+    await tabIntoChart(t, GRID);
+    assert_array_equals(await walk(RIGHT, RIGHT, RIGHT), ['a2', 'a3', 'a3'], 'ArrowRight: next category, then stop');
+    assert_array_equals(await walk(DOWN, DOWN, DOWN), ['b3', 'c3', 'c3'], 'ArrowDown: next series, then stop');
+    assert_array_equals(await walk(LEFT, UP, UP), ['c2', 'a2', 'a2'], 'ArrowLeft and ArrowUp, skipping a missing point');
+    assert_array_equals(await walk(DOWN, LEFT, RIGHT), ['c2', 'c1', 'c2'], 'ArrowDown skips a missing point too');
+    assert_array_equals(await walk(HOME, END), ['c1', 'c3'], 'Home and End stay in the series');
+  }, 'arrow keys, Home, and End move between points');
+
+  promise_test(async (t) => {
+    await tabIntoChart(t, GRID.replace('<chart>', '<chart horizontal>'));
+    assert_array_equals(await walk(DOWN, RIGHT, UP, LEFT), ['a2', 'c2', 'c1', 'b1']);
+  }, 'in a horizontal chart, ArrowDown and ArrowUp move between categories');
+
+  promise_test(async (t) => {
+    await tabIntoChart(t, `
+      <chart type="pie">
+        <data id="p1" value="1">A</data><data id="p2" value="0">B</data><data id="p3" value="2">C</data><data id="p4" value="3">D</data>
+      </chart>`);
+    assert_equals(document.activeElement.id, 'p1', 'first');
+    assert_array_equals(await walk(RIGHT, DOWN, DOWN, LEFT, UP, END, HOME), ['p3', 'p4', 'p4', 'p3', 'p1', 'p4', 'p1']);
+  }, 'in a pie chart, the arrow keys move through the drawn points in order');
+
+  promise_test(async (t) => {
+    await tabIntoChart(t, '<chart><data id="m" value="">A</data><data id="d" value="1">B</data></chart>');
+    assert_equals(document.activeElement.id, 'd');
+  }, 'the first drawn point is the first one focused');
+
+  promise_test(async (t) => {
+    await tabIntoChart(t, GRID);
+    await walk(RIGHT, RIGHT, DOWN);
+    assert_array_equals(await walk(TAB), ['after'], 'leave');
+    await press(TAB, SHIFT);
+    assert_equals(document.activeElement.id, 'b3', 'Shift+Tab comes back to the active point');
+  }, 'focus returns to the active point');
+
+  promise_test(async (t) => {
+    await tabIntoChart(t, '<chart><data value="">A</data></chart><chart></chart>');
+    assert_equals(document.activeElement.id, 'after');
+  }, 'a chart with no drawn points is not in the tab order');
+
+  promise_test(async (t) => {
+    await tabIntoChart(t, GRID);
+    const log = [];
+    for (const id of ['a1', 'a2']) {
+      const point = document.getElementById(id);
+      point.addEventListener('focus', () => log.push(`focus ${id}`));
+      point.addEventListener('blur', () => log.push(`blur ${id}`));
+      point.addEventListener('keydown', (event) => log.push(`keydown ${id} ${event.key}`));
+    }
+    await press(RIGHT);
+    assert_array_equals(log, ['keydown a1 ArrowRight', 'blur a1', 'focus a2']);
+  }, 'keydown fires at the focused point, then focus moves to the next point');
+
+  promise_test(async (t) => {
+    await tabIntoChart(t, GRID);
+    document.getElementById('a1').addEventListener('keydown', (event) => event.preventDefault());
+    await press(RIGHT);
+    assert_equals(document.activeElement.id, 'a1');
+  }, 'canceling keydown stops the move');
+</script>

@@ -1,0 +1,79 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Linked form controls: the linkElement IDL attribute</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#the-link-idl-attribute">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/common-dom-interfaces.html#reflecting-content-attributes-in-idl-attributes">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<body>
+<script>
+  'use strict';
+
+  function fixture(t, html) {
+    const container = document.createElement('div');
+    container.innerHTML = html;
+    document.body.append(container);
+    t.add_cleanup(() => container.remove());
+    return (id) => container.querySelector(`#${id}`);
+  }
+
+  for (const Interface of [HTMLInputElement, HTMLSelectElement]) {
+    test(() => {
+      const descriptor = Object.getOwnPropertyDescriptor(Interface.prototype, 'linkElement');
+      assert_equals(typeof descriptor?.get, 'function', 'getter');
+      assert_equals(typeof descriptor.set, 'function', 'setter');
+    }, `${Interface.name}.prototype has a linkElement attribute`);
+  }
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input id="a" link="b"><input id="b"><select id="s" link="a"></select>
+      <input id="none"><input id="missing" link="nothing"><input id="dup" link="twice">
+      <p id="twice"></p><input id="twice">`);
+    assert_equals($('a').linkElement, $('b'), 'input');
+    assert_equals($('s').linkElement, $('a'), 'select');
+    assert_equals($('none').linkElement, null, 'no attribute');
+    assert_equals($('missing').linkElement, null, 'no element with that ID');
+    assert_equals($('dup').linkElement, document.querySelector('p#twice'), 'the first element with the ID, linkable or not');
+  }, 'linkElement returns the element whose ID the link attribute names');
+
+  test((t) => {
+    const $ = fixture(t, '<input id="a"><input id="b"><input id="c">');
+    const anonymous = document.createElement('input');
+    $('c').after(anonymous);
+    $('a').linkElement = anonymous;
+    assert_equals($('a').getAttribute('link'), '', 'the content attribute is set to the empty string');
+    assert_equals($('a').linkElement, anonymous, 'an element with no ID');
+    $('a').linkElement = null;
+    assert_false($('a').hasAttribute('link'), 'null removes the content attribute');
+    assert_equals($('a').linkElement, null, 'and the element');
+  }, 'setting linkElement sets an element directly');
+
+  test((t) => {
+    const $ = fixture(t, '<input id="a"><input id="b"><input id="c">');
+    $('a').linkElement = $('c');
+    $('a').setAttribute('link', '');
+    assert_equals($('a').linkElement, null, 'set to the same empty value');
+    $('a').linkElement = $('c');
+    $('a').setAttribute('link', 'b');
+    assert_equals($('a').linkElement, $('b'), 'set to an ID');
+    $('a').linkElement = $('c');
+    $('a').removeAttribute('link');
+    $('a').setAttribute('link', '');
+    assert_equals($('a').linkElement, null, 'removed, then added back');
+  }, 'changing the link attribute forgets an element that was set directly');
+
+  test((t) => {
+    const $ = fixture(t, '<input id="a"><div id="host"></div>');
+    const shadow = $('host').attachShadow({ mode: 'open' });
+    shadow.innerHTML = '<input id="inner">';
+    const inner = shadow.getElementById('inner');
+    $('a').linkElement = inner;
+    assert_equals($('a').linkElement, null, 'an element in a shadow tree inside this one');
+    inner.linkElement = $('a');
+    assert_equals(inner.linkElement, $('a'), 'an element in the tree that contains this shadow tree');
+    const removed = document.createElement('input');
+    $('a').linkElement = removed;
+    assert_equals($('a').linkElement, null, 'an element that isn\'t in the document');
+  }, 'an element set directly is returned only if it is in this element\'s tree or one that contains it');
+</script>

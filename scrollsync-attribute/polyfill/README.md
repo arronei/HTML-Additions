@@ -6,7 +6,7 @@ spec's behavior can be built and is useful. It isn't meant as a production libra
 | File | What it is |
 | --- | --- |
 | [scrollsync-attribute.js](scrollsync-attribute.js) | The polyfill. One script, no dependencies, no build step. It does nothing when the browser supports `scrollsync` natively. |
-| [demo.html](demo.html) | The spec's examples, running live: a side-by-side diff, an editor and preview, and a table header that follows its body. |
+| [demo.html](demo.html) | The spec's examples, running live: a side-by-side diff, an editor and preview, and a table header that follows its body. Also the copies the spec's images are taken from. |
 | [test.html](test.html) | Self-checking tests for the normative behavior. Open the page and it prints `PASS`/`FAIL` lines. |
 
 ## Use it

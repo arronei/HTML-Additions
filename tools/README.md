@@ -6,8 +6,9 @@ Scripts for maintaining the proposals. They aren't part of any proposal.
 | --- | --- |
 | [chart-screenshots.mjs](chart-screenshots.mjs) | Regenerates the images in [chart-element/spec/images/](../chart-element/spec/images/) by screenshotting [chart-element/polyfill/demo.html](../chart-element/polyfill/demo.html) in headless Chrome, including hovered and keyboard-focused states. |
 | [run-tests.mjs](run-tests.mjs) | Runs each proposal's `tests/` in headless Chrome and prints the results. See [Tests](../#tests). |
-| [chrome.mjs](chrome.mjs) | Launches headless Chrome and talks to it over the DevTools protocol, for the other scripts. Set `CHROME` to use a Chrome that isn't in a standard location. |
+| [chrome.mjs](chrome.mjs) | Launches headless Chrome and talks to it over the DevTools protocol, for the other scripts. Set `CHROME` to use a Chrome that isn't in a standard location. It hides scrollbars unless a script passes `{ scrollbars: true }`. |
 | [relation-screenshots.mjs](relation-screenshots.mjs) | Regenerates the images in [relation-attribute/spec/images/](../relation-attribute/spec/images/) from [relation-attribute/polyfill/demo.html](../relation-attribute/polyfill/demo.html) the same way. Run it with `node tools/relation-screenshots.mjs`. |
+| [scrollsync-screenshots.mjs](scrollsync-screenshots.mjs) | Regenerates the images in [scrollsync-attribute/spec/images/](../scrollsync-attribute/spec/images/) from [scrollsync-attribute/polyfill/demo.html](../scrollsync-attribute/polyfill/demo.html) the same way, after scrolling one pane in each example. It shows scrollbars, so their thumbs show where the panes are. Run it with `node tools/scrollsync-screenshots.mjs`. |
 
 ## `chart-screenshots.mjs`
 

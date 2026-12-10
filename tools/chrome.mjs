@@ -10,7 +10,8 @@ import { join } from 'node:path';
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export async function launchChrome(port) {
+// Scrollbars are hidden unless `scrollbars` is true, so screenshots don't depend on the platform's scrollbars.
+export async function launchChrome(port, { scrollbars = false } = {}) {
   const path = [
     process.env.CHROME,
     'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -22,7 +23,9 @@ export async function launchChrome(port) {
   if (!path) throw new Error('Chrome not found. Set CHROME to its path.');
 
   const profile = mkdtempSync(join(tmpdir(), 'chrome-'));
-  const browser = spawn(path, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--hide-scrollbars', 'about:blank']);
+  const flags = ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`];
+  if (!scrollbars) flags.push('--hide-scrollbars');
+  const browser = spawn(path, [...flags, 'about:blank']);
   async function close() {
     browser.kill();
     await sleep(500);

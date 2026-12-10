@@ -51,8 +51,7 @@ browser without support doesn't change the group either.
    parent a microtask late. A form reset updates it a task late.
 2. **Canceled clicks on a child.** The spec updates the parent when the child toggles and again if the click is
    canceled. The polyfill updates it only once the click goes through. The end state is the same.
-3. **Blind spots.** The polyfill doesn't watch inside shadow roots, and doesn't notice a checkbox changing form
-   because a `<form>` element's `id` changed.
+3. **Shadow roots.** The polyfill doesn't watch inside shadow roots.
 4. **`indeterminate` set by script** on a parent is replaced after any watched change anywhere in the document, not
    only in that parent's group.
 

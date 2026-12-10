@@ -17,16 +17,20 @@
   const isLinkable = (el) => isTextControl(el) || (el instanceof HTMLSelectElement && !el.multiple);
 
   // §2.3 The IDL attribute: linkElement reflects link, including elements set directly.
+  // Any change to the link attribute forgets a directly set element. An observer on each such element sees every
+  // change; the getter and setter take its pending records first, so they're never a microtask behind.
   const explicitlySet = new WeakMap();
+  const forget = (records) => records.forEach((record) => explicitlySet.delete(record.target));
+  const linkObserver = new MutationObserver(forget);
   for (const proto of [HTMLInputElement.prototype, HTMLSelectElement.prototype]) {
     Object.defineProperty(proto, 'linkElement', {
       configurable: true,
       enumerable: true,
       get() {
+        forget(linkObserver.takeRecords());
         const id = this.getAttribute('link');
         if (id === null) return null;
-        // TODO: arronei: the spec forgets a directly set element on any attribute change; "still empty" approximates that.
-        const element = id === '' ? explicitlySet.get(this)?.deref() : null;
+        const element = explicitlySet.get(this)?.deref();
         if (element) {
           return element.getRootNode({ composed: true }) === this.getRootNode({ composed: true }) ? element : null;
         }
@@ -36,7 +40,9 @@
         explicitlySet.delete(this);
         if (element == null) return this.removeAttribute('link');
         this.setAttribute('link', '');
+        forget(linkObserver.takeRecords()); // Includes this change, which mustn't forget the element set below.
         explicitlySet.set(this, new WeakRef(element));
+        linkObserver.observe(this, { attributes: true, attributeFilter: ['link'] });
       },
     });
   }

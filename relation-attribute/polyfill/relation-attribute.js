@@ -87,9 +87,11 @@
   });
 
   // Group membership changes, and checked content attribute changes. Mutation observers run a microtask late.
-  // TODO: arronei: doesn't see into shadow roots, or a form's id changing; observe those if a page needs it.
+  // `id` is watched because a form's id changing can move checkboxes in or out of its groups.
+  // TODO: arronei: doesn't see into shadow roots; observe those if a page needs it.
   new MutationObserver(updateEveryParent).observe(document, {
-    subtree: true, childList: true, attributes: true, attributeFilter: ['name', 'type', 'relation', 'form', 'checked'],
+    subtree: true, childList: true, attributes: true,
+    attributeFilter: ['name', 'type', 'relation', 'form', 'checked', 'id'],
   });
 
   // The reset event fires before the controls are reset.

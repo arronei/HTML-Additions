@@ -290,12 +290,18 @@
     set(value) { this.setAttribute(name, value); },
   });
 
-  function validityOf(state) {
-    // TODO: arronei: a snapshot, not a live object like the native ValidityState.
-    const validity = Object.create(ValidityState.prototype);
-    for (const flag of FLAGS) Object.defineProperty(validity, flag, { value: state.flags[flag], enumerable: true });
-    Object.defineProperty(validity, 'valid', { value: state.valid, enumerable: true });
-    return Object.freeze(validity);
+  // One live ValidityState per collector, like the native one: each flag reads the current state.
+  const validities = new WeakMap();
+  function validityOf(collector) {
+    if (!validities.has(collector)) {
+      const validity = Object.create(ValidityState.prototype);
+      for (const flag of FLAGS) {
+        Object.defineProperty(validity, flag, { get: () => stateOf(collector).flags[flag], enumerable: true });
+      }
+      Object.defineProperty(validity, 'valid', { get: () => stateOf(collector).valid, enumerable: true });
+      validities.set(collector, Object.freeze(validity));
+    }
+    return validities.get(collector);
   }
 
   // Reporting the problem through the problem control fires `invalid` there; this flag stops it being forwarded twice.
@@ -310,7 +316,7 @@
     type: { get() { return 'collector'; } },
     value: { get() { return collectorValue(this); } },
     willValidate: { get() { return !stateOf(this).barred; } },
-    validity: { get() { return validityOf(stateOf(this)); } },
+    validity: { get() { return validityOf(this); } },
     validationMessage: { get() { return stateOf(this).message; } },
     labels: { get() { return Object.freeze(labelsOf(this)); } }, // TODO: arronei: an array, not a NodeList.
     checkValidity: {

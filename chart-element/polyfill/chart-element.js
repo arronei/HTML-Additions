@@ -86,7 +86,7 @@
     owned.delete(element);
   }
 
-  // §6 The DOM interface. TODO: arronei: unknown elements can't get new prototypes, so each element gets own properties.
+  // §6 The DOM interface, on window. Each unknown element takes its interface's prototype when the polyfill sees it.
   const reflectEnum = (keywords, fallback) => ({
     configurable: true,
     get() {
@@ -100,20 +100,40 @@
     get() { return this.hasAttribute(name); },
     set(value) { this.toggleAttribute(name, Boolean(value)); },
   });
+  const prototypes = new Map(); // local name -> interface prototype
+  function defineInterface(Interface, localName, members) {
+    Object.setPrototypeOf(Interface, HTMLElement);
+    Object.setPrototypeOf(Interface.prototype, HTMLElement.prototype);
+    Object.defineProperties(Interface.prototype, { ...members, [Symbol.toStringTag]: { value: Interface.name } });
+    Object.defineProperty(window, Interface.name, { value: Interface, writable: true, configurable: true });
+    prototypes.set(localName, Interface.prototype);
+  }
+  function HTMLChartElement() { return document.createElement('chart'); }
+  function HTMLSeriesElement() { return document.createElement('series'); }
+  function HTMLAxisElement() { return document.createElement('axis'); }
+  defineInterface(HTMLChartElement, 'chart', {
+    type: reflectEnum(TYPES, 'bar'), stacked: reflectBoolean('stacked'), horizontal: reflectBoolean('horizontal'),
+  });
+  defineInterface(HTMLSeriesElement, 'series', {
+    name: { configurable: true, get() { return this.getAttribute('name') ?? ''; }, set(value) { this.setAttribute('name', value); } },
+  });
+  defineInterface(HTMLAxisElement, 'axis', { type: reflectEnum(['category', 'value'], 'category') });
+
   function upgrade(element) {
-    if (Object.hasOwn(element, 'type') || Object.hasOwn(element, 'name')) return;
-    if (element.localName === 'chart') {
-      Object.defineProperties(element, {
-        type: reflectEnum(TYPES, 'bar'), stacked: reflectBoolean('stacked'), horizontal: reflectBoolean('horizontal'),
-      });
-    } else if (element.localName === 'series') {
-      Object.defineProperty(element, 'name', {
-        configurable: true, get() { return this.getAttribute('name') ?? ''; }, set(value) { this.setAttribute('name', value); },
-      });
-    } else if (element.localName === 'axis') {
-      Object.defineProperty(element, 'type', reflectEnum(['category', 'value'], 'category'));
+    const proto = prototypes.get(element.localName);
+    if (proto && element instanceof HTMLElement && Object.getPrototypeOf(element) !== proto) {
+      Object.setPrototypeOf(element, proto);
     }
   }
+
+  // TODO: arronei: elements made by createElement() are upgraded at once; parsed ones when their chart next renders
+  // (a microtask). A series or axis outside any chart is only upgraded if made by createElement().
+  const nativeCreateElement = Document.prototype.createElement;
+  Document.prototype.createElement = function (...args) {
+    const element = nativeCreateElement.apply(this, args);
+    upgrade(element);
+    return element;
+  };
 
   // §3.2 A point's name and value.
   const pointName = (point) => point.textContent.replace(/[\t\n\f\r ]+/g, ' ').replace(/^ | $/g, '');
@@ -235,13 +255,13 @@
   // §4 Rendering
   function render(chart) {
     upgrade(chart);
+    for (const kid of chart.children) upgrade(kid);
     const focused = document.activeElement; // Read first: hiding a focused point blurs it.
     for (const element of chart.querySelectorAll('*')) release(element);
     release(chart);
     chart.querySelectorAll(`[${GENERATED}]`).forEach((element) => element.remove());
     if (!chart.getClientRects().length) return updateFocus(chart, [], focused);
 
-    for (const kid of chart.children) upgrade(kid);
     const model = readChart(chart);
     const { type, drawn } = model;
 

@@ -62,12 +62,10 @@ Script can't see everything a browser engine can. Each difference below is marke
    generally apply `maxlength` to the filled value before script sees it.
 6. **Constraint validation.** Values set by the polyfill don't count as user edits, so `tooLong`
    and `tooShort` don't flag distributed text.
-7. **`linkElement`** forgets an element that was set directly only once the `link` attribute stops being the
-   empty string. The spec forgets it on any attribute change.
-8. **Joined submission** has to work out which control each `FormData` entry came from. Forms that contain
+7. **Joined submission** has to work out which control each `FormData` entry came from. Forms that contain
    form-associated custom elements are left unjoined, with a console warning. `new FormData(form, submitter)`
    can mismatch if the submitter's name is also used by a joined group.
-9. **Performance.** Chain lookups scan every `[link]` element on each event. That's fine for forms. Cache per
+8. **Performance.** Chain lookups scan every `[link]` element on each event. That's fine for forms. Cache per
    event if a page has thousands of linked controls.
 
 ## Notes for browser engines

@@ -77,7 +77,7 @@ Script can't see everything a browser engine can. Each difference below is marke
    `checkValidity()`, `reportValidity()`, and `requestSubmit()`, and when relevant attributes change. A value set by
    script with nothing else happening isn't seen until the next of those, but reading any of the collector's own
    properties is always up to date.
-6. **`validity`** is a snapshot, not a live object. **`labels`** is a frozen array, not a `NodeList`.
+6. **`labels`** is a frozen array, not a `NodeList`.
 7. **Disabled collectors** set `disabled` on their descendant controls, which script can see.
 8. **`form.elements`** doesn't include the collector.
 9. **Joined submission** has to work out which control each `FormData` entry came from. Forms that contain

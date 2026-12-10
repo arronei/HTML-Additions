@@ -143,7 +143,7 @@
     for (const record of records) {
       if (record.type === 'childList') {
         record.addedNodes.forEach(connected);
-        // TODO: arronei: a removed template stops loading; its data is simply dropped, as the spec requires.
+        // A removed template stops loading; its data is simply dropped, as the spec requires.
         for (const node of record.removedNodes) {
           if (node instanceof Element && !node.isConnected) {
             for (const t of [node, ...node.querySelectorAll('template[json]')]) {

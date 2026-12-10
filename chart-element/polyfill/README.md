@@ -66,9 +66,10 @@ All 15 tests pass in Chrome. Without the script tag, all 15 fail.
    overrides it, as it would a real one. Styles in an author's own layers compete with it by layer order.
 6. **Line labels.** Visible line marker contents are pushed above the marker with a `::before` spacer, so a line
    chart's points can't use `::before` for their own content.
-7. **IDL attributes.** `chart`, `series`, and `axis` are `HTMLUnknownElement`s, so `type`, `stacked`, `horizontal`, and
-   `name` are defined on each element when the polyfill first sees it, not on a prototype. `HTMLChartElement` and the
-   other interfaces don't exist.
+7. **Upgrading.** `chart`, `series`, and `axis` start as `HTMLUnknownElement`s and take their interface's prototype.
+   Ones created with `document.createElement()` or the interfaces' constructors are upgraded at once. Parsed or cloned
+   ones are upgraded when their chart next renders, which is a microtask after they're inserted. A `series` or `axis`
+   that isn't a child of a chart is only upgraded if it was created by script.
 8. **Redrawing.** Charts redraw when their own content or attributes change, or they resize. Style changes elsewhere,
    such as a class on `<body>` that changes a series' color, don't redraw a chart until something else does.
 9. **Focus.** Keyboard focus uses `tabindex` on points, so the polyfill sets `tabindex` itself, and a point's own

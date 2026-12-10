@@ -1,0 +1,124 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>scrollsync attribute: synchronizing a group</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/scrollsync-attribute/spec/#synchronizing">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  promise_test(async (t) => {
+    const $ = fixture(t, pane('a', 'scrollsync="g"') + pane('b', 'scrollsync="g"') + pane('c', 'scrollsync="g"'));
+    $('a').scrollTop = 120;
+    $('a').scrollLeft = 30;
+    await frame();
+    assert_array_equals(offsets($('b'), $('c')).flat(), [120, 30, 120, 30]);
+    $('c').scrollTop = 50;
+    await frame();
+    assert_array_equals(offsets($('a'), $('b')).flat(), [50, 30, 50, 30], 'scrolled from another pane');
+  }, 'scrolling any pane scrolls the others in its group to the same offset');
+
+  test((t) => {
+    const $ = fixture(t, pane('a', 'scrollsync="g"') + pane('b', 'scrollsync="g"'));
+    $('a').scrollTop = 120;
+    assert_equals($('b').scrollTop, 120);
+  }, 'the group has moved by the time the scroll returns');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, pane('a', 'scrollsync="g"') + pane('upper', 'scrollsync="G"') + pane('other', 'scrollsync="g2"') +
+      pane('none') + pane('e1', 'scrollsync=""') + pane('e2', 'scrollsync=""') + '<div id="host"></div>');
+    const shadow = $('host').attachShadow({ mode: 'open' });
+    shadow.innerHTML = `<style>.pane { overflow: hidden; width: 100px; height: 100px; }</style>${pane('inner', 'scrollsync="g"')}`;
+    $('a').scrollTop = 100;
+    $('e1').scrollTop = 100;
+    await frame();
+    const others = [$('upper'), $('other'), $('none'), $('e2'), shadow.getElementById('inner')];
+    assert_array_equals(others.map((p) => p.scrollTop), [0, 0, 0, 0, 0]);
+  }, 'only panes with the same non-empty name, in the same tree, follow');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, pane('a', 'scrollsync="g"') + pane('b', 'scrollsync="g"', 'width: 500px; height: 200px'));
+    $('a').scrollTop = 300;
+    await frame();
+    assert_equals($('b').scrollTop, 100, 'stopped at its end');
+    $('a').scrollTop = 50;
+    await frame();
+    assert_equals($('b').scrollTop, 50, 'followed again');
+  }, 'a pane with less to scroll stops at its end, and follows again within its range');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, pane('a', 'scrollsync="g"', 'width: 50px; height: 500px') + pane('b', 'scrollsync="g"'));
+    $('b').scrollLeft = 200;
+    await frame();
+    $('a').scrollTop = 100;
+    await frame();
+    assert_array_equals(offsets($('b')).flat(), [100, 200]);
+  }, 'only the axes that moved are copied');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, pane('a', 'scrollsync="g"') + pane('b', 'scrollsync="g"'));
+    $('a').scrollTop = 100;
+    await frame();
+    $('b').scrollTop = 150;
+    for (let i = 0; i < 4; i++) await frame();
+    assert_array_equals(offsets($('a'), $('b')).flat(), [150, 0, 150, 0]);
+  }, 'the panes don\'t scroll each other back');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, pane('a', 'scrollsync="g"') + pane('b', 'scrollsync="g"'));
+    let fired = false;
+    $('b').addEventListener('scroll', () => { fired = true; });
+    $('a').scrollTop = 100;
+    for (let i = 0; i < 3; i++) await frame();
+    assert_true(fired);
+  }, 'a pane that follows fires a scroll event');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, pane('a', 'scrollsync="g"') + pane('visible', 'scrollsync="g" style="overflow: visible"') +
+      pane('hidden', 'scrollsync="g" style="display: none"') + pane('b', 'scrollsync="g"'));
+    $('a').scrollTop = 100;
+    await frame();
+    assert_equals($('b').scrollTop, 100, 'a scroll container in the same group follows');
+    $('hidden').style.display = '';
+    await frame();
+    assert_equals($('hidden').scrollTop, 0, 'not moved when it gets a box');
+    $('a').scrollTop = 120;
+    await frame();
+    assert_equals($('hidden').scrollTop, 120, 'moved at the next scroll');
+  }, 'a pane takes part only while it is a scroll container');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, pane('a', 'scrollsync="g"') + pane('b', 'scrollsync="g"'));
+    $('b').removeAttribute('scrollsync');
+    $('a').scrollTop = 100;
+    await frame();
+    assert_equals($('b').scrollTop, 0);
+  }, 'removing the attribute takes a pane out of its group');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, pane('a', 'scrollsync="g"') + pane('b', 'scrollsync="g" style="scroll-behavior: smooth"'));
+    $('a').scrollTop = 300;
+    await frame();
+    assert_equals($('b').scrollTop, 300);
+  }, 'a pane follows at once, even with scroll-behavior: smooth');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, pane('a', 'scrollsync="g"') + pane('b', 'scrollsync="g"'));
+    const ended = new Promise((resolve) => $('a').addEventListener('scrollend', resolve, { once: true }));
+    $('a').scrollTo({ top: 300, behavior: 'smooth' });
+    await ended;
+    await frame();
+    assert_equals($('b').scrollTop, 300);
+  }, 'a pane follows a smooth scroll to its end');
+
+  promise_test(async (t) => {
+    const snapped = '<div style="height: 100px; scroll-snap-align: start"></div>'.repeat(5);
+    const $ = fixture(t, pane('a', 'scrollsync="g"') +
+      `<div id="b" class="pane" scrollsync="g" style="scroll-snap-type: y mandatory">${snapped}</div>`);
+    $('a').scrollTop = 150;
+    await frame();
+    assert_equals($('b').scrollTop, 150);
+  }, 'a pane that follows isn\'t snapped');
+</script>

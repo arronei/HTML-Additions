@@ -81,8 +81,7 @@ Script can't see everything a browser engine can. Each difference below is marke
 7. **Disabled collectors** set `disabled` on their descendant controls, which script can see.
 8. **`form.elements`** doesn't include the collector.
 9. **Joined submission** has to work out which control each `FormData` entry came from. Forms that contain
-   form-associated custom elements are left alone, with a console warning. A `dirname` entry from a collected
-   control is still submitted.
+   form-associated custom elements are left alone, with a console warning.
 10. **The "incomplete" message** isn't localized.
 11. **Performance.** Every refresh scans all collectors in the document. That's fine for forms. Cache per event if a
     page has thousands of collectors.

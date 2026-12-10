@@ -168,7 +168,7 @@
       for (const flag of FLAGS) if (control.validity[flag]) flags[flag] = true;
     }
 
-    const barred = isCollectorDisabled(collector) || !!collector.closest('datalist');
+    const barred = isCollectorDisabled(collector) || !!collector.closest('datalist') || !enabled.length;
     const valid = !FLAGS.some((flag) => flags[flag]);
 
     // §3.3 The validation message
@@ -276,7 +276,7 @@
 
   // §2.6 The DOM interface
   function HTMLCollectorElement() {
-    return document.createElement('collector');
+    throw new TypeError('Illegal constructor');
   }
   Object.setPrototypeOf(HTMLCollectorElement.prototype, HTMLElement.prototype);
   Object.setPrototypeOf(HTMLCollectorElement, HTMLElement);
@@ -421,10 +421,14 @@
   let lastSubmitter = null;
   document.addEventListener('submit', (event) => { lastSubmitter = event.submitter; }, true);
 
+  // Chrome submits controls inside a <datalist>, although HTML says to skip them; count entries the way this browser does.
+  const SUBMITS_DATALIST = new FormData(Object.assign(document.createElement('form'),
+    { innerHTML: '<datalist><input name="a"></datalist>' })).has('a');
+
   // How many entries "construct the entry list" makes under a control's name, so entries can be matched to controls.
   function entryCount(field) {
     if (field.constructor.formAssociated) return NaN; // A custom element's entry count is unknowable.
-    if (!field.getAttribute('name') || field.matches(':disabled') || field.closest('datalist')) return 0;
+    if (!field.getAttribute('name') || field.matches(':disabled') || (!SUBMITS_DATALIST && field.closest('datalist'))) return 0;
     if (field instanceof HTMLSelectElement) return [...field.selectedOptions].filter((o) => !o.matches(':disabled')).length;
     if (field instanceof HTMLTextAreaElement) return 1;
     if (field instanceof HTMLButtonElement) return field === lastSubmitter ? 1 : 0;
@@ -450,9 +454,9 @@
     for (const field of form.elements) {
       const count = entryCount(field);
       if (Number.isNaN(count)) return console.warn('collector polyfill: form-associated custom elements prevent collecting.');
-      const name = field.getAttribute('name');
-      if (!owners.has(name)) owners.set(name, []);
-      for (let i = 0; i < count; i++) owners.get(name).push(field);
+      const own = (name) => owners.set(name, [...owners.get(name) ?? [], field]);
+      for (let i = 0; i < count; i++) own(field.getAttribute('name'));
+      if (count && (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) && field.hasAttribute('dirname')) own(field.getAttribute('dirname'));
     }
 
     const entries = [...event.formData];
@@ -484,7 +488,7 @@
 
     for (const name of new Set(entries.map(([name]) => name))) event.formData.delete(name);
     for (const [name, value] of result) event.formData.append(name, value);
-  });
+  }, true); // Capture, so the form's own formdata listeners see the collectors' values.
 
   // Keep state current as the page changes.
   const refresh = () => refreshAll();

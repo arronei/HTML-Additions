@@ -61,7 +61,7 @@
   }
 
   function formatValue(element, value) {
-    if (!element.hasAttribute('formatter') || value === '') return value;
+    if (!element.getAttribute('formatter') || value === '') return value;
     return parseFormatterTemplate(element.getAttribute('formatter'))
       .map((token) => (token === PLACEHOLDER ? value : token)).join('');
   }
@@ -70,10 +70,14 @@
   let lastSubmitter = null;
   document.addEventListener('submit', (event) => { lastSubmitter = event.submitter; }, true);
 
+  // Chrome submits controls inside a <datalist>, although HTML says to skip them; count entries the way this browser does.
+  const SUBMITS_DATALIST = new FormData(Object.assign(document.createElement('form'),
+    { innerHTML: '<datalist><input name="a"></datalist>' })).has('a');
+
   // How many entries "construct the entry list" makes under a control's name, so entries can be matched to controls.
   function entryCount(field) {
     if (field.constructor.formAssociated) return NaN; // A custom element's entry count is unknowable.
-    if (!field.getAttribute('name') || field.matches(':disabled') || field.closest('datalist')) return 0;
+    if (!field.getAttribute('name') || field.matches(':disabled') || (!SUBMITS_DATALIST && field.closest('datalist'))) return 0;
     if (field instanceof HTMLSelectElement) return [...field.selectedOptions].filter((o) => !o.matches(':disabled')).length;
     if (field instanceof HTMLTextAreaElement) return 1;
     if (field instanceof HTMLButtonElement) return field === lastSubmitter ? 1 : 0;
@@ -115,5 +119,5 @@
 
     for (const name of new Set(entries.map(([name]) => name))) event.formData.delete(name);
     for (const [name, value] of result) event.formData.append(name, value);
-  });
+  }, true); // Capture, so the form's own formdata listeners see the formatted values.
 })();

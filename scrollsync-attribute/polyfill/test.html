@@ -1,0 +1,115 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>scrollsync attribute polyfill: tests</title>
+<script src="scrollsync-attribute.js"></script>
+<style>.pane { overflow: hidden; width: 100px; height: 100px; }</style>
+<pre id="log"></pre>
+<script>
+  'use strict';
+  const log = document.getElementById('log');
+  let failed = 0;
+  const tests = [];
+  const test = (name, body) => tests.push([name, body]);
+
+  function assertEqual(actual, expected, label) {
+    const a = JSON.stringify(actual);
+    const e = JSON.stringify(expected);
+    if (a !== e) throw new Error(`${label}: expected ${e}, got ${a}`);
+  }
+
+  function fixture(html) {
+    const container = document.createElement('div');
+    container.id = 'fixture';
+    container.innerHTML = html;
+    document.body.append(container);
+    return (id) => document.getElementById(id);
+  }
+
+  // A 100 by 100 pane whose content is 500 by 500 unless `size` says otherwise.
+  const pane = (id, attributes = '', size = 'width: 500px; height: 500px') =>
+    `<div id="${id}" class="pane" ${attributes}><div style="${size}"></div></div>`;
+
+  // The polyfill moves the group when the scroll event fires, at the next frame.
+  const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  const offsets = (...panes) => panes.map((p) => [p.scrollTop, p.scrollLeft]);
+
+  test('the IDL attributes reflect their content attributes; mode and axis are limited to only known values', async () => {
+    const $ = fixture('<div id="a" scrollsync="Diff" scrollsyncmode="PROPORTIONAL" scrollsyncaxis="x"></div>');
+    assertEqual([$('a').scrollSync, $('a').scrollSyncMode, $('a').scrollSyncAxis], ['Diff', 'proportional', 'both'], 'getters');
+    $('a').scrollSyncAxis = 'Block';
+    assertEqual([$('a').getAttribute('scrollsyncaxis'), $('a').scrollSyncAxis], ['Block', 'block'], 'setter');
+    assertEqual(document.createElement('div').scrollSyncMode, 'offset', 'missing attribute');
+  });
+
+  test('any pane scrolls the others in its group, and only those', async () => {
+    const $ = fixture(pane('a', 'scrollsync="g"') + pane('b', 'scrollsync="g"') + pane('c', 'scrollsync="G"') + pane('d'));
+    $('a').scrollTop = 120;
+    $('a').scrollLeft = 30;
+    await frame();
+    assertEqual(offsets($('b'), $('c'), $('d')), [[120, 30], [0, 0], [0, 0]], 'from a');
+    $('b').scrollTop = 50;
+    await frame();
+    assertEqual(offsets($('a')), [[50, 30]], 'from b');
+  });
+
+  test('a pane with less to scroll stops at its end; only the axes that moved are copied', async () => {
+    const $ = fixture(pane('a', 'scrollsync="g"', 'width: 50px; height: 500px') + pane('b', 'scrollsync="g"', 'width: 500px; height: 200px'));
+    $('b').scrollLeft = 200;
+    await frame();
+    $('a').scrollTop = 300;
+    await frame();
+    assertEqual(offsets($('b')), [[100, 200]], 'offsets');
+  });
+
+  test('the panes don\'t scroll each other back', async () => {
+    const $ = fixture(pane('a', 'scrollsync="g"') + pane('b', 'scrollsync="g"'));
+    $('a').scrollTop = 100;
+    await frame();
+    $('b').scrollTop = 150;
+    for (let i = 0; i < 4; i++) await frame();
+    assertEqual(offsets($('a'), $('b')), [[150, 0], [150, 0]], 'offsets');
+  });
+
+  test('proportional only when both panes are proportional', async () => {
+    const long = 'width: 50px; height: 1100px';
+    const $ = fixture(pane('a', 'scrollsync="g" scrollsyncmode="proportional"') +
+      pane('b', 'scrollsync="g" scrollsyncmode="proportional"', long) + pane('c', 'scrollsync="g"', long));
+    $('a').scrollTop = 200;
+    await frame();
+    assertEqual([$('b').scrollTop, $('c').scrollTop], [500, 200], 'offsets');
+  });
+
+  test('scrollsyncaxis limits the axes, and an axis needs both panes', async () => {
+    const $ = fixture(pane('a', 'scrollsync="g"') + pane('b', 'scrollsync="g" scrollsyncaxis="block"') +
+      pane('c', 'scrollsync="g" scrollsyncaxis="inline"'));
+    $('a').scrollTop = 100;
+    $('a').scrollLeft = 100;
+    await frame();
+    assertEqual(offsets($('b'), $('c')), [[100, 0], [0, 100]], 'offsets');
+  });
+
+  test('offsets are measured from the start edge in right-to-left and vertical-rl panes', async () => {
+    const $ = fixture(pane('a', 'scrollsync="g"') + pane('rtl', 'scrollsync="g" dir="rtl"') +
+      pane('v', 'scrollsync="g" style="writing-mode: vertical-rl"'));
+    $('a').scrollLeft = 100;
+    await frame();
+    $('a').scrollTop = 50;
+    await frame();
+    assertEqual(offsets($('rtl'), $('v')), [[50, -100], [100, -50]], 'offsets');
+  });
+
+  (async () => {
+    for (const [name, body] of tests) {
+      document.getElementById('fixture')?.remove();
+      try {
+        await body();
+        log.textContent += `PASS  ${name}\n`;
+      } catch (error) {
+        failed++;
+        log.textContent += `FAIL  ${name}\n      ${error.message}\n`;
+      }
+    }
+    log.textContent += failed ? `\n${failed} FAILED\n` : '\nALL PASSED\n';
+    document.title = failed ? 'FAIL' : 'PASS';
+  })();
+</script>

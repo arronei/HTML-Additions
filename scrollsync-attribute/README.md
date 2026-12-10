@@ -20,6 +20,18 @@ group, and scrolling any of them scrolls the rest, in the same frame.
   if both sync it.
 - On the `<html>` element, it applies to the viewport.
 
+## Compared with CSS
+
+The same idea as CSS properties is drafted in
+[CSS Scroll Synchronization](https://github.com/arronei/CSS-Additions/tree/main/scroll-sync), in CSS-Additions:
+`.diff pre { scroll-sync: --diff; }`. Both specs have the same behavior, and differ only in how a group is written.
+[This spec's "CSS properties" section](https://arronei.github.io/HTML-Additions/scrollsync-attribute/spec/#alt-css)
+summarizes the differences, and the
+[CSS spec's comparison](https://arronei.github.io/CSS-Additions/scroll-sync/spec/#comparison) has the full table. In
+short, CSS can turn syncing off in a media query, reuse one name in repeated components with `scroll-sync-scope`, and
+put one element in a different group on each axis. The attribute keeps the relationship in the markup, like a radio
+button's `name`.
+
 | Folder | Contents |
 | --- | --- |
 | [spec/](spec/) | The specification. [index.bs](spec/index.bs) is the Bikeshed source, and [index.html](spec/index.html) is the rendered spec. |

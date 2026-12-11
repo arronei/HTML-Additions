@@ -31,7 +31,7 @@ defined on each rich textarea, and are removed when `richtext` is.
 
 ## Run the tests
 
-Open `test.html` in a browser, from a web server or from a file. All 18 tests pass in Chrome.
+Open `test.html` in a browser, from a web server or from a file. All 19 tests pass in Chrome.
 
 The [conformance tests](../tests/) run against the polyfill with `node tools/run-tests.mjs --polyfill richtext-attribute`
 from the repository root. 280 of 282 pass in Chrome.
@@ -57,7 +57,7 @@ from the repository root. 280 of 282 pass in Chrome.
 | 4.5 Selection offsets | `offsetOf`, `pointAt`, `offsets`, `setOffsets`, `setRangeText`, the `valueText` getter, and the `activeElement` patch |
 | 4.6 Undo | `record`, `history`, `clearHistory`, and the `keydown` listener in `create` |
 | 4.7 Other textarea attributes | the attribute copying in `refresh`, the code attributes in `sync`, `onFormData`, and `white-space` on `.richtext-hidden` |
-| 5 Rendering | the `.richtext-editor` styles, and the `resize` and `field-sizing` handling in `create` |
+| 5 Rendering | the `.richtext-editor` styles, and the `resize`, `field-sizing`, and font and color copying in `create` |
 
 ## Where the polyfill differs from the spec
 

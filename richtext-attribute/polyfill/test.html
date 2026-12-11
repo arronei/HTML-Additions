@@ -216,6 +216,46 @@
     assertEqual(document.activeElement === editor, true, 'focus on the textarea moves to the editor');
   });
 
+  test('copy, cut, and drag out put sanitized HTML and the visible text on the data', async () => {
+    const { form, ta, editor } = await field('richtext="markdown"');
+    ta.value = 'a **bold** [link](https://a.test/)';
+    const r = new Range();
+    r.selectNodeContents(editor.querySelector('p'));
+    getSelection().removeAllRanges();
+    getSelection().addRange(r);
+    const send = (type) => {
+      const data = new DataTransfer();
+      editor.dispatchEvent(type === 'dragstart' ? new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true })
+        : new ClipboardEvent(type, { clipboardData: data, bubbles: true, cancelable: true }));
+      return [data.getData('text/html'), data.getData('text/plain')];
+    };
+    const expected = ['<p>a <strong>bold</strong> <a href="https://a.test/">link</a></p>', 'a bold link'];
+    assertEqual(send('copy'), expected, 'copy');
+    assertEqual(send('dragstart'), expected, 'drag out');
+    const types = [];
+    ta.addEventListener('beforeinput', (e) => types.push(e.inputType));
+    assertEqual(send('cut'), expected, 'cut');
+    assertEqual([ta.value, types], ['', ['deleteByCut']], 'cut removes the selection through beforeinput');
+    form.remove();
+  });
+
+  test('the editor is sized like the textarea: by rows, scrolling, unless field-sizing: content', async () => {
+    const holder = document.createElement('div');
+    holder.innerHTML = '<textarea richtext="html" rows="2"></textarea><textarea richtext="html" rows="8"></textarea>' +
+      '<textarea richtext="html" rows="2" style="field-sizing: content"></textarea>';
+    document.body.append(holder);
+    await tick();
+    const [small, big, grow] = [...holder.querySelectorAll('textarea')].map((ta) => ta.nextElementSibling);
+    assertEqual(big.clientHeight > small.clientHeight * 2, true, 'rows sets the height');
+    holder.querySelectorAll('textarea')[0].value = holder.querySelectorAll('textarea')[2].value =
+      '<p>1</p><p>2</p><p>3</p><p>4</p><p>5</p><p>6</p>';
+    assertEqual(small.scrollHeight > small.clientHeight, true, 'overflowing content scrolls');
+    assertEqual(grow.scrollHeight <= grow.clientHeight + 1, true, 'field-sizing: content grows instead');
+    const plain = holder.appendChild(document.createElement('textarea'));
+    assertEqual(small.style.resize, getComputedStyle(plain).resize, 'resize is copied from the textarea');
+    holder.remove();
+  });
+
   (async () => {
     for (const [name, body] of tests) {
       try { await body(); log.append(`PASS  ${name}\n`); }

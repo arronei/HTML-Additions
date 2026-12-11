@@ -1,6 +1,6 @@
 /**
  * Polyfill for the HTML `richtext` and `richtext-allow` attributes on <textarea>, and the `richText`,
- * `richTextAllow`, `format()`, `formats`, and `formatOptions()` members, as defined in ../spec/index.bs ("The Richtext Attribute").
+ * `richTextAllow`, `format()`, `formats`, `formatOptions()`, and `valueText` members, as defined in ../spec/index.bs ("The Richtext Attribute").
  *
  * Load it once, anywhere in the page:  <script src="richtext-attribute.js"></script>
  *
@@ -886,6 +886,10 @@
         return Object.freeze(formatNames.filter(([selector, name]) => allowed.has(name) && ancestor(f, n, selector))
           .map(([, name]) => name));
       },
+    },
+    valueText: { // §4.5: the visible text, which the offsets count; a plain textarea's value.
+      configurable: true, enumerable: true,
+      get() { const f = fields.get(this); return f ? visibleText(model(f)) : this.value; },
     },
     formatOptions: { // §4.4: the details of a format at the selection, in the shape format() takes.
       configurable: true, writable: true, enumerable: true,

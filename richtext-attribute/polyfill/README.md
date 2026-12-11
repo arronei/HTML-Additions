@@ -34,7 +34,7 @@ defined on each rich textarea, and are removed when `richtext` is.
 Open `test.html` in a browser, from a web server or from a file. All 16 tests pass in Chrome.
 
 The [conformance tests](../tests/) run against the polyfill with `node tools/run-tests.mjs --polyfill richtext-attribute`
-from the repository root. 255 of 257 pass in Chrome.
+from the repository root. 258 of 260 pass in Chrome.
 
 ## Spec-to-code map
 
@@ -54,7 +54,7 @@ from the repository root. 255 of 257 pass in Chrome.
 | 4.2 Keyboard | the browser's own `contenteditable` handling |
 | 4.3 Copy, cut, and drag | `putSelection` and the `copy`, `cut`, and `dragstart` listeners in `create` |
 | 4.4 The `format()` method | `format`, `apply`, `run`, `startNode`, `blocksOf`, `formats`, and `formatOptions` |
-| 4.5 Selection offsets | `offsetOf`, `pointAt`, `offsets`, `setOffsets`, `setRangeText`, and the `activeElement` patch |
+| 4.5 Selection offsets | `offsetOf`, `pointAt`, `offsets`, `setOffsets`, `setRangeText`, the `valueText` getter, and the `activeElement` patch |
 | 4.6 Undo | `record`, `history`, `clearHistory`, and the `keydown` listener in `create` |
 | 5 Rendering | the `.richtext-editor` styles, and the `resize` and `field-sizing` handling in `create` |
 

@@ -84,6 +84,8 @@ general knowledge and need a source before they go in a spec.
 
 - **Nesting list items:** `format("indent")` nests the selected items under the item before them, and `format("outdent")` moves them out one level, taking the items after them along as their own nested list. They fire the existing `formatIndent` and `formatOutdent` input types, need `list` to be allowed, and aren't in `formats`. The keys are the platform's indent shortcuts, such as Ctrl+] and Ctrl+[. Tab still always leaves the field. Rejected: Tab indenting inside lists (a keyboard trap), and no nesting by keyboard.
 
+- **`valueText`:** a read-only attribute holding the visible text, the string the selection offsets, `textLength`, and `maxlength` count, so `valueText.slice(selectionStart, selectionEnd)` is the selected text. For a plain textarea it is the value. The name was chosen over `visibleText` and `selectedText`.
+
 ## Deferred: images
 
 Left out of v1 because they bring the most complexity (size, privacy, sanitization, upload). Decisions already made, for when they return:

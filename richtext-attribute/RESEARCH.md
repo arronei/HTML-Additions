@@ -92,6 +92,8 @@ general knowledge and need a source before they go in a spec.
 
 - **Escaping edge cases:** spaces at the edges of bold, italic, and links move outside them; adjacent bold or italic spans merge; italic is `*` when a letter or digit touches it outside; emphasis that GFM can't read back is written as inline `<strong>` or `<em>`; and `&` is escaped before text that looks like a character reference. Raw HTML in Markdown is therefore sanitized rather than kept as text, except the tags GFM's tagfilter keeps as text, such as `<script>`.
 
+- **Styling the content:** deferred. Version 1 content inherits `font`, `color`, and `line-height` from the textarea, and the default styles use `em` lengths and `currentColor` so they follow it. Styling parts of the content, such as `textarea::richtext(h2)`, is for a later version, worked out with the CSSWG.
+
 ## Deferred: images
 
 Left out of v1 because they bring the most complexity (size, privacy, sanitization, upload). Decisions already made, for when they return:

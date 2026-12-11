@@ -397,11 +397,12 @@
       color: GrayText; pointer-events: none; }
     .richtext-editor[contenteditable=false] { opacity: .7; }
     .richtext-editor > :first-child { margin-block-start: 0; }
-    .richtext-editor blockquote { margin-inline: 0; padding-inline-start: 1em; border-inline-start: 3px solid #8886; }
-    .richtext-editor pre { padding: .5em; background: #8881; overflow: auto; }
+    .richtext-editor blockquote { margin-inline: 0; padding-inline-start: 1em;
+      border-inline-start: .2em solid color-mix(in srgb, currentColor 40%, transparent); }
+    .richtext-editor pre { padding: .5em; background: color-mix(in srgb, currentColor 7%, transparent); overflow: auto; }
     .richtext-editor code { font-family: ui-monospace, monospace; }
     .richtext-editor table { border-collapse: collapse; }
-    .richtext-editor th, .richtext-editor td { border: 1px solid #8886; padding: .25em .5em; min-inline-size: 3em; }`;
+    .richtext-editor th, .richtext-editor td { border: 1px solid color-mix(in srgb, currentColor 40%, transparent); padding: .25em .5em; min-inline-size: 3em; }`;
   document.head.prepend(style);
 
   const model = (f) => clean(f.editor, allowedOf(f.ta));
@@ -742,6 +743,9 @@
     // §5 Rendering: sized like the textarea. It scrolls, unless field-sizing: content makes it grow.
     const computed = getComputedStyle(ta);
     editor.style.resize = computed.resize;
+    // §5: the content inherits the textarea's font, color, and line height.
+    // TODO: arronei: copied once at setup, so later style changes to the textarea don't reach the editor.
+    for (const p of ['font', 'color', 'line-height']) editor.style.setProperty(p, computed.getPropertyValue(p));
     editor.classList.toggle('richtext-grow', computed.fieldSizing === 'content');
     editor.setAttribute('role', 'textbox');
     editor.setAttribute('aria-multiline', 'true');

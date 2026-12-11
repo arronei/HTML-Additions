@@ -145,6 +145,50 @@
     assert_equals(ta.value, '<p>hello</p>');
   }, 'a link added by format() is removed by format("link")');
 
+  // [source, name, selection in visible text or null for all, expected]
+  for (const [source, name, at, expected] of [
+    ['<ul><li>a</li><li>b</li></ul>', 'indent', null, '<ul><li>a<ul><li>b</li></ul></li></ul>'],
+    ['<ol><li>a</li><li>b</li></ol>', 'indent', null, '<ol><li>a<ol><li>b</li></ol></li></ol>'],
+    ['<ul><li>a<ul><li>b</li></ul></li><li>c</li></ul>', 'indent', [4, 5], '<ul><li>a<ul><li>b</li><li>c</li></ul></li></ul>'],
+    ['<ul><li>a</li><li>b</li><li>c</li></ul>', 'indent', [4, 5], '<ul><li>a</li><li>b<ul><li>c</li></ul></li></ul>'],
+    ['<ul><li>a</li></ul>', 'indent', null, '<ul><li>a</li></ul>'],
+    ['<ul><li>a<ul><li>b</li><li>c</li></ul></li></ul>', 'outdent', null, '<ul><li>a</li><li>b</li><li>c</li></ul>'],
+    ['<ul><li>a<ul><li>b</li><li>c</li><li>d</li></ul></li></ul>', 'outdent', [4, 5],
+      '<ul><li>a<ul><li>b</li></ul></li><li>c<ul><li>d</li></ul></li></ul>'],
+    ['<ul><li>a<ol><li>b</li></ol></li></ul>', 'outdent', [2, 3], '<ul><li>a</li><li>b</li></ul>'],
+    ['<ul><li>a</li></ul>', 'outdent', null, '<ul><li>a</li></ul>'],
+    ['<p>a</p>', 'indent', null, '<p>a</p>'],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await selected(t, 'richtext="html"', source);
+      if (at) ta.setSelectionRange(...at);
+      assert_true(ta.format(name), 'returns true');
+      assert_equals(ta.value, expected);
+    }, `format(${JSON.stringify(name)}) on ${JSON.stringify(source)}${at ? ` at ${at}` : ''}`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await selected(t, 'richtext="html"', '<ul><li>a</li><li>b</li></ul>');
+    const types = [];
+    ta.addEventListener('beforeinput', (e) => types.push(e.inputType));
+    ta.format('indent');
+    ta.select();
+    ta.format('outdent');
+    assert_array_equals(types, ['formatIndent', 'formatOutdent']);
+    assert_equals(ta.value, '<ul><li>a</li><li>b</li></ul>', 'outdent undoes indent');
+    assert_false([...ta.formats].includes('indent'), 'formats has no indent');
+    assert_equals(ta.formatOptions('indent'), null, 'formatOptions("indent") is null');
+  }, 'indent and outdent fire formatIndent and formatOutdent, and are not states');
+
+  promise_test(async (t) => {
+    const ta = await selected(t, 'richtext="html" richtext-allow="bold"', '<p>a</p>');
+    let events = 0;
+    ta.addEventListener('beforeinput', () => events++);
+    assert_equals(ta.format('indent'), false, 'indent');
+    assert_equals(ta.format('outdent'), false, 'outdent');
+    assert_equals(events, 0, 'no beforeinput');
+  }, 'indent and outdent need list to be allowed');
+
   promise_test(async (t) => {
     const ta = await selected(t);
     assert_true(ta.format('table', { rows: 3, columns: 2 }));

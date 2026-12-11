@@ -82,6 +82,8 @@ general knowledge and need a source before they go in a spec.
 
 - **List start numbers are kept.** An ordered list has a start number from 0 to 999,999,999 (the Markdown limit): `<ol start="3">` in HTML, the first item's number in Markdown, and later items are numbered on from it. `format("list", { ordered: true, start: 3 })` sets or changes it, and `formatOptions("list")` reports it. This keeps steps split by a code block numbered. Rejected: always starting at 1, and keeping it only through `value` and paste.
 
+- **Nesting list items:** `format("indent")` nests the selected items under the item before them, and `format("outdent")` moves them out one level, taking the items after them along as their own nested list. They fire the existing `formatIndent` and `formatOutdent` input types, need `list` to be allowed, and aren't in `formats`. The keys are the platform's indent shortcuts, such as Ctrl+] and Ctrl+[. Tab still always leaves the field. Rejected: Tab indenting inside lists (a keyboard trap), and no nesting by keyboard.
+
 ## Deferred: images
 
 Left out of v1 because they bring the most complexity (size, privacy, sanitization, upload). Decisions already made, for when they return:

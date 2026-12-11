@@ -16,7 +16,7 @@
   const FORMATS = ['bold', 'italic', 'link', 'heading', 'list', 'quote', 'code', 'table'];
   const TYPE_TOKEN = {
     formatBold: 'bold', formatItalic: 'italic', insertLink: 'link', formatHeading: 'heading',
-    insertOrderedList: 'list', insertUnorderedList: 'list', formatQuote: 'quote', formatCode: 'code', insertTable: 'table',
+    insertOrderedList: 'list', insertUnorderedList: 'list', formatIndent: 'list', formatOutdent: 'list', formatQuote: 'quote', formatCode: 'code', insertTable: 'table',
   };
   const SCHEMES = new Set(['https', 'http', 'mailto', 'tel']);
   const nativeValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
@@ -617,6 +617,32 @@
         }
         break;
       }
+      case 'formatIndent': case 'formatOutdent': {
+        // The selected items: the innermost list items the selection touches, in document order.
+        const all = [...f.editor.querySelectorAll('li')].filter((li) => range.intersectsNode(li));
+        const items = all.filter((li) => !all.some((x) => x !== li && li.contains(x)));
+        keep(() => {
+          for (const li of items) {
+            const list = li.parentElement;
+            if (type === 'formatIndent') {
+              const prev = li.previousElementSibling;
+              if (!prev) continue;
+              const last = prev.lastElementChild;
+              const nested = last && /^(ul|ol)$/.test(last.localName) && !last.nextSibling ? last : prev.appendChild(el(list.localName));
+              nested.append(li);
+            } else {
+              const holder = list.parentElement;
+              if (holder?.localName !== 'li' || !f.editor.contains(holder)) continue;
+              const rest = [];
+              for (let x = li.nextElementSibling; x; x = x.nextElementSibling) rest.push(x);
+              if (rest.length) li.appendChild(el(list.localName)).append(...rest);
+              holder.after(li);
+              if (!list.children.length) list.remove();
+            }
+          }
+        });
+        break;
+      }
       case 'insertTable': {
         const table = el('table'), cell = (t) => { const c = el(t); c.append(el('br')); return c; };
         const head = table.appendChild(el('thead')).appendChild(el('tr'));
@@ -689,7 +715,9 @@
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       const key = e.key.toLowerCase();
       const type = key === 'z' ? (e.shiftKey ? 'historyRedo' : 'historyUndo') : key === 'y' && !e.shiftKey ? 'historyRedo' : null;
-      if (type) { e.preventDefault(); history(f, type); }
+      if (type) { e.preventDefault(); history(f, type); return; }
+      const nest = { ']': 'indent', '[': 'outdent' }[e.key]; // §4.2: the indent and outdent shortcuts.
+      if (nest) { e.preventDefault(); ta.format(nest); }
     });
     editor.addEventListener('beforeinput', (e) => {
       if (f.applying) return;
@@ -836,13 +864,15 @@
       value(name, options = {}) {
         const f = fields.get(this);
         if (!f || this.matches(':disabled') || this.readOnly) return false; // §4.4: only a mutable field.
-        if (!FORMATS.includes(name) || !allowedOf(this).has(name)) return false;
+        const nest = name === 'indent' || name === 'outdent'; // §4.4: they nest list items, so they need list.
+        if (!(nest || FORMATS.includes(name)) || !allowedOf(this).has(nest ? 'list' : name)) return false;
         const { href, level, rows, columns, block, ordered, start } = options;
         if (name === 'list' && start > 999999999) throw new TypeError('start is at most 999,999,999');
         if (name === 'heading' && !(level >= 1 && level <= 6)) throw new TypeError('heading needs a level from 1 to 6');
         if (name === 'table' && !(rows >= 1 && columns >= 1)) throw new TypeError('table needs rows and columns, each at least 1');
         // The beforeinput and input events still carry the Input Events type.
-        const type = name === 'list' ? (ordered ? 'insertOrderedList' : 'insertUnorderedList')
+        const type = nest ? (name === 'indent' ? 'formatIndent' : 'formatOutdent')
+          : name === 'list' ? (ordered ? 'insertOrderedList' : 'insertUnorderedList')
           : Object.keys(TYPE_TOKEN).find((t) => TYPE_TOKEN[t] === name);
         return apply(f, type, name === 'link' && href !== undefined ? String(href) : null, (range) => run(f, type, { href, level, rows, columns, block, start: start === undefined ? undefined : start >>> 0 }, range));
       },

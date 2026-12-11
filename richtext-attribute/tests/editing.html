@@ -1,0 +1,100 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>richtext attribute: editing by the user</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#editing">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const CTRL = '';
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    const seen = [];
+    ta.addEventListener('beforeinput', (e) => seen.push(['beforeinput', e.inputType, e.cancelable]));
+    ta.addEventListener('input', (e) => seen.push(['input', e.inputType]));
+    ta.focus();
+    await test_driver.send_keys(ta, 'hi');
+    assert_equals(ta.value, '<p>hi</p>', 'the typed text is in the value');
+    assert_array_equals(seen.flat(), ['beforeinput', 'insertText', true, 'input', 'insertText', 'beforeinput', 'insertText', true, 'input', 'insertText'],
+      'a cancelable beforeinput, then input, for each key');
+  }, 'typing fires beforeinput and input on the textarea, and changes the value');
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.addEventListener('beforeinput', (e) => { if (e.data === 'x') e.preventDefault(); });
+    ta.focus();
+    await test_driver.send_keys(ta, 'axb');
+    assert_equals(ta.value, '<p>ab</p>', 'the canceled key did nothing');
+  }, 'canceling beforeinput stops the user\'s edit');
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html"');
+    ta.value = '<p>word</p>';
+    ta.focus();
+    ta.select();
+    const seen = [];
+    ta.addEventListener('beforeinput', (e) => seen.push(e.inputType));
+    await test_driver.send_keys(ta, CTRL + 'b');
+    assert_array_equals(seen, ['formatBold'], 'beforeinput formatBold');
+    assert_equals(ta.value, '<p><strong>word</strong></p>', 'bold applied');
+  }, 'the bold shortcut fires beforeinput formatBold and applies bold');
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html" richtext-allow="italic"');
+    ta.value = '<p>word</p>';
+    ta.focus();
+    ta.select();
+    const seen = [];
+    ta.addEventListener('beforeinput', (e) => seen.push(e.inputType));
+    await test_driver.send_keys(ta, CTRL + 'b');
+    assert_array_equals(seen, [], 'no beforeinput for a disallowed format');
+    assert_equals(ta.value, '<p>word</p>', 'nothing changed');
+    await test_driver.send_keys(ta, CTRL + 'i');
+    assert_array_equals(seen, ['formatItalic'], 'an allowed format still works');
+    assert_equals(ta.value, '<p><em>word</em></p>');
+  }, 'the shortcut for a disallowed format does nothing');
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html"');
+    ta.value = '<p>word</p>';
+    ta.focus();
+    ta.select();
+    ta.addEventListener('beforeinput', (e) => { if (e.inputType === 'formatBold') e.preventDefault(); });
+    await test_driver.send_keys(ta, CTRL + 'b');
+    assert_equals(ta.value, '<p>word</p>', 'canceled');
+  }, 'a page restricts a format by canceling its beforeinput');
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html" maxlength="5"');
+    ta.focus();
+    await test_driver.send_keys(ta, 'abcdefgh');
+    assert_equals(ta.value, '<p>abcde</p>', 'typing stops at maxlength');
+    assert_equals(ta.textLength, 5);
+  }, 'maxlength stops typing at the limit, counted in visible text');
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html" maxlength="5"');
+    ta.value = '<p><strong>ab</strong> <a href="https://very-long-address.test/">c</a></p>';
+    assert_equals(ta.textLength, 4, 'markup does not count');
+    ta.focus();
+    await test_driver.send_keys(ta, 'xyz');
+    assert_true(ta.textLength <= 5, `no more than five characters of visible text: ${ta.textLength}`);
+  }, 'maxlength counts visible text, not markup');
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html"');
+    let changes = 0;
+    ta.addEventListener('change', () => changes++);
+    ta.focus();
+    await test_driver.send_keys(ta, 'a');
+    assert_equals(changes, 0, 'not yet');
+    ta.blur();
+    assert_equals(changes, 1, 'change when focus leaves after an edit');
+  }, 'a change event fires when focus leaves after an edit');
+</script>

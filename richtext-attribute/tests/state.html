@@ -1,0 +1,80 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>richtext attribute: changing the state</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#changing-state">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = '<h2>T</h2><p>a <strong>b</strong> <em>c</em> <a href="/x">l</a></p><ul><li>one</li></ul><blockquote><p>q</p></blockquote>' +
+      '<pre><code>x</code></pre><table><thead><tr><th>h</th></tr></thead><tbody><tr><td>i</td></tr></tbody></table>';
+    const markdown = '## T\n\na **b** _c_ [l](/x)\n\n- one\n\n> q\n\n```\nx\n```\n\n| h |\n| --- |\n| i |';
+    ta.setAttribute('richtext', 'markdown');
+    await settle();
+    assert_equals(ta.value, markdown, 'to markdown');
+    ta.setAttribute('richtext', 'html');
+    await settle();
+    assert_equals(ta.value, '<h2>T</h2><p>a <strong>b</strong> <em>c</em> <a href="/x">l</a></p><ul><li>one</li></ul><blockquote><p>q</p></blockquote>' +
+      '<pre><code>x</code></pre><table><thead><tr><th>h</th></tr></thead><tbody><tr><td>i</td></tr></tbody></table>', 'back to html');
+  }, 'changing html to markdown and back converts the content, keeping its formatting');
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="markdown"');
+    ta.value = 'a **b**';
+    ta.removeAttribute('richtext');
+    await settle();
+    assert_equals(ta.richText, '', 'no state');
+    assert_equals(ta.value, 'a **b**', 'the serialized source, markers included');
+    assert_equals(new FormData(ta.form).get('body'), 'a **b**', 'submitted as the source');
+    assert_equals(ta.textLength, 7, 'plain text length');
+    assert_equals(ta.format('formatBold'), false, 'no formatting');
+  }, 'removing richtext leaves a plain text field holding the serialized source (markdown)');
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = '<p>a <strong>b</strong></p>';
+    ta.removeAttribute('richtext');
+    await settle();
+    assert_equals(ta.value, '<p>a <strong>b</strong></p>', 'tags included');
+  }, 'removing richtext leaves a plain text field holding the serialized source (html)');
+
+  promise_test(async (t) => {
+    const ta = await field(t, '', 'a **b** and _c_');
+    ta.setAttribute('richtext', 'markdown');
+    await settle();
+    assert_equals(ta.value, 'a **b** and _c_', 'canonical');
+    ta.setAttribute('richtext', 'html');
+    await settle();
+    assert_equals(ta.value, '<p>a <strong>b</strong> and <em>c</em></p>', 'switching converts, so the formatting stays');
+    ta.removeAttribute('richtext');
+    await settle();
+    ta.value = '<p>x</p>';
+    ta.setAttribute('richtext', 'html');
+    await settle();
+    ta.select();
+    assert_true(ta.format('formatBold'), 'formatting works');
+    assert_equals(ta.value, '<p><strong>x</strong></p>');
+  }, 'adding richtext to a plain text field parses its text in the new format');
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="nonsense"', 'a **b**');
+    assert_equals(ta.richText, '');
+    assert_equals(ta.value, 'a **b**', 'plain text');
+  }, 'an invalid richtext value is no state');
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = '<h2>T</h2><p><strong>a</strong> <em>b</em> <a href="/x">c</a></p>';
+    ta.setAttribute('richtext-allow', 'bold');
+    await settle();
+    assert_equals(ta.value, '<p>T</p><p><strong>a</strong> b c</p>', 'sanitized again, keeping text');
+    ta.setAttribute('richtext-allow', 'bold italic heading link');
+    await settle();
+    assert_equals(ta.value, '<p>T</p><p><strong>a</strong> b c</p>', 'allowing more does not bring formats back');
+  }, 'changing richtext-allow sanitizes the content again');
+</script>

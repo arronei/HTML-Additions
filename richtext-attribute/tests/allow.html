@@ -1,0 +1,81 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>richtext attribute: richtext-allow</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#the-richtext-allow-attribute">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // [token, content that uses the format, the same content with the format removed, the input types the token covers]
+  const FORMATS = [
+    ['bold', '<p><strong>a</strong></p>', '<p>a</p>', ['formatBold']],
+    ['italic', '<p><em>a</em></p>', '<p>a</p>', ['formatItalic']],
+    ['link', '<p><a href="/x">a</a></p>', '<p>a</p>', ['insertLink']],
+    ['heading', '<h3>a</h3>', '<p>a</p>', ['formatHeading']],
+    ['list', '<ul><li>a</li></ul><ol><li>b</li></ol>', '<p>a</p><p>b</p>', ['insertOrderedList', 'insertUnorderedList']],
+    ['quote', '<blockquote><p>a</p></blockquote>', '<p>a</p>', ['formatQuote']],
+    ['code', '<p><code>a</code></p><pre><code>b</code></pre>', '<p>a</p><p>b</p>', ['formatCode']],
+    ['table', '<table><thead><tr><th>a</th></tr></thead><tbody><tr><td>b</td></tr></tbody></table>', '<p>a</p><p>b</p>', ['insertTable']],
+  ];
+  const ALL = FORMATS.map(([, used]) => used).join('');
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    assert_equals(roundTrip(ta, ALL), ALL, 'everything is kept');
+  }, 'with no richtext-allow attribute, every format is allowed');
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html" richtext-allow=""');
+    assert_equals(roundTrip(ta, ALL), FORMATS.map(([, , without]) => without).join(''), 'only text');
+    ta.value = '<p>a<br>b</p><p>c</p>';
+    assert_equals(ta.value, '<p>a<br>b</p><p>c</p>', 'paragraphs and line breaks stay');
+  }, 'an empty richtext-allow allows no format, only paragraphs and line breaks');
+
+  for (const [token, used, without] of FORMATS) {
+    promise_test(async (t) => {
+      const ta = await field(t, `richtext="html" richtext-allow="${token}"`);
+      assert_equals(roundTrip(ta, used), used, 'the format is kept');
+      assert_equals(roundTrip(ta, ALL).includes(used), true, 'kept among others');
+    }, `richtext-allow="${token}" allows ${token}`);
+
+    promise_test(async (t) => {
+      const other = FORMATS.find(([name]) => name !== token)[0];
+      const ta = await field(t, `richtext="html" richtext-allow="${other}"`);
+      assert_equals(roundTrip(ta, used), without, 'the format is removed and its text kept');
+    }, `without the ${token} token, ${token} is removed and its visible text is kept`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html" richtext-allow="bold nonsense  ITALIC"');
+    ta.value = '<p><strong>a</strong> <em>b</em></p>';
+    assert_equals(ta.value, '<p><strong>a</strong> b</p>', 'unknown tokens are ignored, and tokens are case sensitive');
+  }, 'unknown tokens are ignored');
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="markdown" richtext-allow="bold"');
+    ta.value = '# T\n\n**a** _b_ [c](/x)\n\n- d';
+    assert_equals(ta.value, 'T\n\n**a** b c\n\nd', 'markdown is limited too');
+  }, 'markdown: richtext-allow limits the formats');
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html" richtext-allow="bold"');
+    ta.value = '<p>text</p>';
+    ta.focus();
+    ta.select();
+    let events = 0;
+    ta.addEventListener('beforeinput', () => events++);
+    for (const [token, , , types] of FORMATS.filter(([token]) => token !== 'bold')) {
+      for (const type of types) {
+        const options = { href: 'https://a.test/', level: 2, rows: 2, columns: 2 };
+        assert_equals(ta.format(type, options), false, `${type} is refused`);
+      }
+    }
+    assert_equals(events, 0, 'no beforeinput event for a disallowed format');
+    assert_equals(ta.value, '<p>text</p>', 'nothing changed');
+    assert_equals(ta.format('formatBold'), true, 'an allowed format works');
+    assert_equals(events, 1, 'and fires beforeinput');
+  }, 'format() returns false for a disallowed format, and fires no beforeinput');
+</script>

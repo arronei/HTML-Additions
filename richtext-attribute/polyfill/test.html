@@ -1,0 +1,227 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>richtext attribute polyfill: tests</title>
+<script src="richtext-attribute.js"></script>
+<pre id="log"></pre>
+<script>
+  'use strict';
+  const log = document.getElementById('log');
+  let failed = 0;
+  const tests = [];
+  const test = (name, body) => tests.push([name, body]);
+
+  function assertEqual(actual, expected, label) {
+    const a = JSON.stringify(actual), e = JSON.stringify(expected);
+    if (a !== e) throw new Error(`${label}: expected ${e}, got ${a}`);
+  }
+
+  // The polyfill upgrades on a mutation observer, so give it a turn.
+  const tick = () => new Promise((resolve) => setTimeout(resolve));
+  async function field(attributes = 'richtext="html"', content = '') {
+    const holder = document.createElement('form');
+    holder.innerHTML = `<textarea name="body" ${attributes}>${content}</textarea>`;
+    document.body.append(holder);
+    await tick();
+    const ta = holder.firstChild;
+    return { form: holder, ta, editor: ta.nextElementSibling };
+  }
+  const select = (node, start, end) => {
+    const r = new Range();
+    r.setStart(node, start);
+    r.setEnd(node, end);
+    getSelection().removeAllRanges();
+    getSelection().addRange(r);
+  };
+
+  test('richText reflects the attribute and is limited to known values; richTextAllow is a DOMTokenList', async () => {
+    const { ta } = await field('richtext="MARKDOWN"');
+    assertEqual(ta.richText, 'markdown', 'known value, any case');
+    ta.richText = 'nonsense';
+    assertEqual([ta.richText, ta.getAttribute('richtext')], ['', 'nonsense'], 'invalid value');
+    assertEqual('richText' in document.createElement('textarea'), true, 'detection');
+    ta.setAttribute('richtext-allow', 'bold');
+    ta.richTextAllow.add('link');
+    await tick();
+    assertEqual([ta.getAttribute('richtext-allow'), ta.richTextAllow.contains('link')], ['bold link', true], 'tokens');
+  });
+
+  test('setting value returns the canonical serialization', async () => {
+    const { ta } = await field();
+    ta.value = '<div>a <b>b</b> <i>c</i></div><h2>T</h2>';
+    assertEqual(ta.value, '<p>a <strong>b</strong> <em>c</em></p><h2>T</h2>', 'b and i become strong and em, a div a paragraph');
+    ta.value = '';
+    assertEqual(ta.value, '', 'empty');
+  });
+
+  test('everything that enters is sanitized, including value and defaultValue', async () => {
+    const { ta } = await field('richtext="html"', '&lt;p onclick="x()"&gt;hi&lt;script&gt;alert(1)&lt;/script&gt;&lt;img src=x onerror=alert(1)&gt;&lt;/p&gt;');
+    assertEqual(ta.value, '<p>hi</p>', 'default value');
+    ta.value = '<p><a href="javascript:alert(1)">x</a> <a href="java&#9;script:alert(1)">y</a> <a href="data:text/html,z">z</a></p>';
+    assertEqual(ta.value, '<p>x y z</p>', 'schemes removed, text kept');
+    ta.value = '<p><a href="https://a.test/">a</a> <a href="mailto:a@a.test">m</a> <a href="tel:+1">t</a> <a href="/docs#x">r</a> <a href="http://h.test">h</a></p>';
+    assertEqual(ta.value, '<p><a href="https://a.test/">a</a> <a href="mailto:a@a.test">m</a> <a href="tel:+1">t</a> <a href="/docs#x">r</a> <a href="http://h.test">h</a></p>', 'allowed schemes and relative URLs kept as written');
+  });
+
+  test('a markdown value round-trips through the canonical form', async () => {
+    const md = '# Title\n\nHello **world**, _it_ and `code` with [a link](https://a.test/).\n\n- one\n- two\n  - nested\n\n1. first\n2. second\n\n> quoted\n\n```\nlet a = 1;\n```\n\n| a | b |\n| --- | --- |\n| 1 | 2 |';
+    const { ta } = await field('richtext="markdown"');
+    ta.value = md;
+    assertEqual(ta.value, md, 'round trip');
+  });
+
+  test('switching html and markdown converts the content', async () => {
+    const { ta } = await field('richtext="html"');
+    ta.value = '<h2>T</h2><p>a <strong>b</strong> <a href="/x">l</a></p><ul><li>one</li></ul>';
+    ta.setAttribute('richtext', 'markdown');
+    await tick();
+    assertEqual(ta.value, '## T\n\na **b** [l](/x)\n\n- one', 'to markdown');
+    ta.setAttribute('richtext', 'html');
+    await tick();
+    assertEqual(ta.value, '<h2>T</h2><p>a <strong>b</strong> <a href="/x">l</a></p><ul><li>one</li></ul>', 'back to html');
+  });
+
+  test('removing richtext leaves a plain textarea holding the serialized source', async () => {
+    const { ta, editor } = await field('richtext="markdown"');
+    ta.value = 'a **b**';
+    ta.removeAttribute('richtext');
+    await tick();
+    assertEqual([ta.value, editor.isConnected, ta.classList.contains('richtext-hidden')], ['a **b**', false, false], 'plain');
+    ta.setAttribute('richtext', 'markdown');
+    await tick();
+    assertEqual(ta.value, 'a **b**', 'adding richtext parses the text in the new format');
+    assertEqual(ta.nextElementSibling.querySelector('strong')?.textContent, 'b', 'now formatted');
+  });
+
+  test('required, minlength, maxlength, and textLength use the visible text', async () => {
+    const { ta } = await field('richtext="html" required maxlength="5"');
+    assertEqual(ta.checkValidity(), false, 'empty is missing');
+    ta.value = '<table><thead><tr><th></th></tr></thead></table>';
+    assertEqual(ta.checkValidity(), false, 'a table with no text is empty');
+    ta.value = '<p><strong>abc</strong> <a href="https://very-long-address.test/">de</a></p>';
+    assertEqual([ta.textLength, ta.checkValidity()], [6, false], 'markup does not count, but six characters is too many');
+    ta.value = '<p><strong>abc</strong> <a href="https://very-long-address.test/">d</a></p>';
+    assertEqual([ta.textLength, ta.checkValidity()], [5, true], 'five characters fit');
+  });
+
+  test('the field submits value with its form and resets to its default', async () => {
+    const { ta, form } = await field('richtext="markdown"', 'start **bold**');
+    assertEqual(new FormData(form).get('body'), 'start **bold**', 'default submitted');
+    ta.value = 'changed _it_';
+    assertEqual(new FormData(form).get('body'), 'changed _it_', 'new value submitted');
+    form.reset();
+    await tick();
+    assertEqual([ta.value, new FormData(form).get('body')], ['start **bold**', 'start **bold**'], 'reset');
+  });
+
+  test('format() applies a format, fires a cancelable beforeinput, and updates formats', async () => {
+    const { ta, editor } = await field();
+    ta.value = '<p>hello world</p>';
+    const text = editor.querySelector('p').firstChild;
+    select(text, 6, 11);
+    const types = [];
+    ta.addEventListener('beforeinput', (e) => types.push(['beforeinput', e.inputType, e.cancelable]));
+    ta.addEventListener('input', (e) => types.push(['input', e.inputType]));
+    assertEqual(ta.format('formatBold'), true, 'applied');
+    assertEqual(ta.value, '<p>hello <strong>world</strong></p>', 'bold');
+    assertEqual(types, [['beforeinput', 'formatBold', true], ['input', 'formatBold']], 'events');
+    assertEqual(Array.from(ta.formats), ['formatBold'], 'formats at the selection');
+    ta.format('formatBold');
+    assertEqual(ta.value, '<p>hello world</p>', 'toggled off');
+
+    ta.addEventListener('beforeinput', (e) => e.preventDefault());
+    select(editor.querySelector('p').firstChild, 0, 5);
+    assertEqual([ta.format('formatItalic'), ta.value], [false, '<p>hello world</p>'], 'canceled');
+  });
+
+  test('format() handles headings, quotes, code, links, and tables', async () => {
+    const { ta, editor } = await field();
+    ta.value = '<p>one two</p>';
+    select(editor.querySelector('p').firstChild, 0, 3);
+    ta.format('formatHeading', { level: 2 });
+    assertEqual(ta.value, '<h2>one two</h2>', 'heading');
+    ta.format('formatHeading', { level: 2 });
+    assertEqual(ta.value, '<p>one two</p>', 'heading toggled off');
+    ta.format('formatQuote');
+    assertEqual(ta.value, '<blockquote><p>one two</p></blockquote>', 'quote');
+    ta.format('formatQuote');
+    select(editor.querySelector('p').firstChild, 4, 7);
+    ta.format('formatCode');
+    assertEqual(ta.value, '<p>one <code>two</code></p>', 'inline code');
+    select(editor.querySelector('p').firstChild, 0, 3);
+    ta.format('insertLink', { href: 'https://a.test/' });
+    assertEqual(ta.value, '<p><a href="https://a.test/">one</a> <code>two</code></p>', 'link');
+    select(editor.querySelector('a').firstChild, 0, 1);
+    ta.format('insertLink', { href: 'javascript:alert(1)' });
+    assertEqual(ta.value.includes('javascript'), false, 'a bad link is removed');
+    ta.format('insertTable', { rows: 2, columns: 2 });
+    assertEqual(ta.value.includes('<table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td></td><td></td></tr></tbody></table>'), true, 'table');
+  });
+
+  test('format() throws for missing options and returns false for unknown or inapplicable types', async () => {
+    const { ta } = await field();
+    for (const [type, options] of [['insertLink', {}], ['formatHeading', { level: 7 }], ['insertTable', { rows: 0, columns: 1 }]]) {
+      let name;
+      try { ta.format(type, options); } catch (e) { name = e.name; }
+      assertEqual(name, 'TypeError', type);
+    }
+    assertEqual(ta.format('formatUnderline'), false, 'unknown type');
+    assertEqual(document.createElement('textarea').format('formatBold'), false, 'plain textarea');
+    assertEqual(Array.from(document.createElement('textarea').formats), [], 'plain textarea formats');
+  });
+
+  test('richtext-allow limits the formats: sanitize, format(), and no beforeinput', async () => {
+    const { ta, editor } = await field('richtext="html" richtext-allow="bold"');
+    ta.value = '<h2>T</h2><p><strong>a</strong> <em>b</em> <a href="/x">c</a></p><ul><li>d</li></ul>';
+    assertEqual(ta.value, '<p>T</p><p><strong>a</strong> b c</p><p>d</p>', 'disallowed formats keep their text');
+    let fired = 0;
+    ta.addEventListener('beforeinput', () => fired++);
+    select(editor.querySelector('p').firstChild, 0, 1);
+    assertEqual([ta.format('formatItalic'), fired], [false, 0], 'italic refused, no event');
+    assertEqual([ta.format('formatBold'), fired], [true, 1], 'bold allowed');
+
+    ta.value = '<p><strong>a</strong></p>';
+    ta.setAttribute('richtext-allow', '');
+    await tick();
+    assertEqual(ta.value, '<p>a</p>', 'an empty list allows none, and existing content is sanitized again');
+    ta.removeAttribute('richtext-allow');
+    await tick();
+    ta.value = '<p><strong>a</strong></p>';
+    assertEqual(ta.value, '<p><strong>a</strong></p>', 'absent allows all');
+  });
+
+  test('paste is sanitized and goes through beforeinput', async () => {
+    const { ta, editor } = await field();
+    ta.value = '<p>ab</p>';
+    select(editor.querySelector('p').firstChild, 1, 1);
+    const data = new DataTransfer();
+    data.setData('text/html', '<b>X</b><script>alert(1)<\/script><span onclick="x()">Y</span>');
+    data.setData('text/plain', 'XY');
+    const types = [];
+    ta.addEventListener('beforeinput', (e) => types.push(e.inputType));
+    editor.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, cancelable: true, bubbles: true }));
+    assertEqual([ta.value, types], ['<p>a<strong>X</strong>Yb</p>', ['insertFromPaste']], 'pasted');
+  });
+
+  test('the editor is an accessible multi-line text box with the label and placeholder', async () => {
+    const holder = document.createElement('div');
+    holder.innerHTML = '<label id="l" for="t">Comment</label><textarea id="t" richtext="html" placeholder="Write"></textarea>';
+    document.body.append(holder);
+    await tick();
+    const editor = holder.querySelector('.richtext-editor');
+    assertEqual([editor.getAttribute('role'), editor.getAttribute('aria-multiline'), editor.getAttribute('aria-labelledby'), editor.dataset.placeholder, editor.hasAttribute('data-empty')],
+      ['textbox', 'true', 'l', 'Write', true], 'attributes');
+    // A label click focuses the textarea, and the polyfill forwards that focus event to the editor. A page that
+    // isn't focused fires no focus events, so the test sends the event itself.
+    holder.querySelector('textarea').dispatchEvent(new FocusEvent('focus'));
+    assertEqual(document.activeElement === editor, true, 'focus on the textarea moves to the editor');
+  });
+
+  (async () => {
+    for (const [name, body] of tests) {
+      try { await body(); log.append(`PASS  ${name}\n`); }
+      catch (e) { failed++; log.append(`FAIL  ${name}\n      ${e.message}\n`); }
+    }
+    log.append(`\n${tests.length - failed} of ${tests.length} passed\n`);
+    document.title = failed ? 'FAIL' : 'PASS';
+  })();
+</script>

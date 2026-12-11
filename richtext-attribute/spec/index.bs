@@ -1,0 +1,729 @@
+<pre class=metadata>
+Title: The Richtext Attribute
+Shortname: richtext-attribute
+Level: none
+Status: LD
+ED: https://arronei.github.io/HTML-Additions/richtext-attribute/spec/
+Repository: arronei/HTML-Additions
+Editor: Arron Eicholz
+Abstract: This specification extends HTML with a <code>richtext</code> content attribute for the
+    <code>textarea</code> element. A <code>textarea</code> with <code>richtext="html"</code> or
+    <code>richtext="markdown"</code> lets the user format what they type, with bold, italic, links,
+    headings, lists, quotes, code, and tables. Its <code>value</code> is the whole content, serialized
+    as HTML or as Markdown in a canonical form, so it submits with a form, resets, and validates like
+    any other <code>textarea</code>. All content is sanitized. A <code>format()</code> method lets a
+    page build its own toolbar, and a <code>richtext-allow</code> attribute limits the formats.
+Markup Shorthands: markdown yes, css no
+Complain About: accidental-2119 no, missing-example-ids yes
+Assume Explicit For: yes
+</pre>
+
+<pre class=link-defaults>
+spec:html; type:element; text:textarea
+spec:html; type:element; text:a
+spec:html; type:element; text:pre
+spec:html; type:element; text:table
+spec:html; type:dfn; text:reflect
+spec:dom; type:dfn; text:tree
+spec:html; type:element-attr; for:textarea; text:maxlength
+spec:html; type:element-attr; for:textarea; text:minlength
+spec:infra; type:dfn; text:ascii whitespace
+</pre>
+
+<pre class=anchors>
+spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
+    urlPrefix: common-microsyntaxes.html
+        type: dfn
+            text: enumerated attribute; url: #enumerated-attribute
+            text: keyword; url: #enumerated-attribute
+            text: missing value default; url: #missing-value-default
+            text: invalid value default; url: #invalid-value-default
+            text: set of space-separated tokens; url: #set-of-space-separated-tokens
+    urlPrefix: common-dom-interfaces.html
+        type: dfn
+            text: limited to only known values; url: #limited-to-only-known-values
+    urlPrefix: form-elements.html
+        type: dfn
+            text: raw value; url: #the-textarea-element
+            text: API value; url: #the-textarea-element
+            text: default value; url: #the-textarea-element
+            text: dirty value flag; url: #the-textarea-element
+    urlPrefix: form-control-infrastructure.html
+        type: dfn
+            text: constraint validation; url: #constraints
+            text: suffering from being missing; url: #the-required-attribute
+            text: mutable; url: #concept-fe-mutable
+</pre>
+
+<pre class=biblio>
+{
+    "GFM": {
+        "title": "GitHub Flavored Markdown Spec",
+        "href": "https://github.github.com/gfm/",
+        "authors": ["GitHub"],
+        "status": "LS"
+    },
+    "COMMONMARK": {
+        "title": "CommonMark Spec",
+        "href": "https://spec.commonmark.org/",
+        "authors": ["John MacFarlane"],
+        "status": "LS"
+    },
+    "SANITIZER-API": {
+        "title": "HTML Sanitizer API",
+        "href": "https://wicg.github.io/sanitizer-api/",
+        "authors": ["Daniel Vogelheim"],
+        "status": "ED"
+    },
+    "INPUT-EVENTS": {
+        "title": "Input Events Level 2",
+        "href": "https://www.w3.org/TR/input-events-2/",
+        "authors": ["Web Editing Working Group"],
+        "status": "WD"
+    }
+}
+</pre>
+
+
+<h2 id=intro>Introduction</h2>
+
+*This section is non-normative.*
+
+A <{textarea}> holds plain text. A page that wants bold, links, or lists in a field today replaces it
+with a <code>contenteditable</code> element, or with a library that wraps one. Both lose what a form
+control gives for free:
+
+* A <code>contenteditable</code> element has no <code>name</code>, so it doesn't submit with its form.
+    Pages copy its content into a hidden field by script.
+* It has no <code>required</code>, <code>minlength</code>, <code>maxlength</code>, or validity, and it
+    doesn't reset with the form.
+* Each browser produces different markup for the same keystrokes, so libraries keep their own document
+    model and fight the browser's.
+* Paste brings in whatever markup the source had, so pages sanitize it themselves.
+
+The <{textarea/richtext}> attribute turns a <{textarea}> into a rich text field and keeps it a form
+control. The user formats text with the usual shortcuts. The element's <code>value</code> is the
+whole content, serialized as HTML or as Markdown, so everything that reads a <{textarea}>'s value keeps
+working.
+
+<div class=example id=example-intro>
+    <xmp highlight=html>
+    <form action="/comments" method="post">
+      <textarea name="body" richtext="markdown" required></textarea>
+      <button>Post</button>
+    </form>
+    </xmp>
+
+    The user types and formats text. The form submits <code>body=Hello **world**</code>. A browser
+    without support shows a plain <{textarea}> holding that same Markdown.
+</div>
+
+<div class=example id=example-intro-html>
+    <xmp highlight=html>
+    <textarea name="body" richtext="html" richtext-allow="bold italic link"></textarea>
+    </xmp>
+
+    The field submits <code>&lt;p>Hello &lt;strong>world&lt;/strong>&lt;/p></code>, and the user can
+    apply only bold, italic, and links.
+</div>
+
+This proposal deliberately does not add a toolbar. A toolbar is hard to style, translate, and make
+accessible, and pages already build their own. The {{HTMLTextAreaElement/format()}} method lets them drive the
+field from their own buttons.
+
+This specification does not use the <code>appearance</code> CSS property. <code>appearance</code>
+changes how a control is drawn, and this attribute changes what the control stores. See
+[[#alt-appearance]].
+
+
+<h2 id=the-attributes>The attributes</h2>
+
+<h3 id=the-richtext-attribute>The <code>richtext</code> attribute</h3>
+
+The <{textarea}> element may have the <dfn element-attr for=textarea>richtext</dfn> content attribute
+set. It is an [=enumerated attribute=] with the following [=keywords=] and states:
+
+<table class=data>
+    <thead>
+        <tr><th>Keyword<th>State<th>Brief description
+    <tbody>
+        <tr>
+            <td><dfn attr-value for=textarea/richtext>html</dfn>
+            <td><dfn for=richtext>HTML</dfn>
+            <td>The field is a rich text field, and its value is HTML.
+        <tr>
+            <td><dfn attr-value for=textarea/richtext>markdown</dfn>
+            <td><dfn for=richtext>Markdown</dfn>
+            <td>The field is a rich text field, and its value is Markdown.
+</table>
+
+The attribute has no [=missing value default=], and its [=invalid value default=] is the same: no
+state. A <{textarea}> with no <{textarea/richtext}> state is a plain text field, and nothing in this
+specification applies to it.
+
+A <{textarea}> in the [=richtext/HTML=] or [=richtext/Markdown=] state is a <dfn export>rich text
+field</dfn>.
+
+Issue: The word <code>richtext</code> is the working name. Alternatives include <code>format</code> and
+<code>editor</code>.
+
+<h3 id=the-richtext-allow-attribute>The <code>richtext-allow</code> attribute</h3>
+
+Issue: <strong>Likely to be pulled from version 1.</strong> Authors can already limit formats by
+canceling <code>beforeinput</code> events (see [[#restricting-formats]]), and this attribute adds
+vocabulary to maintain. It is specified here so that its design isn't lost.
+
+The <{textarea}> element may have the <dfn element-attr for=textarea>richtext-allow</dfn> content
+attribute set. Its value is a [=set of space-separated tokens=], each a <dfn export>format token</dfn>.
+The tokens are:
+
+<table class=data>
+    <thead>
+        <tr><th>Token<th>Allows<th>Input types
+    <tbody>
+        <tr><td><code>bold</code><td>Strong emphasis<td><code>formatBold</code>
+        <tr><td><code>italic</code><td>Emphasis<td><code>formatItalic</code>
+        <tr><td><code>link</code><td>Links<td><code>insertLink</code>
+        <tr><td><code>heading</code><td>Headings of every level<td><code>formatHeading</code>
+        <tr><td><code>list</code><td>Ordered and unordered lists<td><code>insertOrderedList</code>, <code>insertUnorderedList</code>
+        <tr><td><code>quote</code><td>Block quotes<td><code>formatQuote</code>
+        <tr><td><code>code</code><td>Inline code and code blocks<td><code>formatCode</code>
+        <tr><td><code>table</code><td>Tables<td><code>insertTable</code>
+</table>
+
+The <dfn>allowed formats</dfn> of a [=rich text field=] are:
+
+* all eight formats, when the attribute is absent;
+* none, when the attribute is present and has no tokens, so the field holds only paragraphs and line
+    breaks;
+* otherwise, the formats named by its tokens. Unknown tokens are ignored.
+
+A format that isn't one of the [=allowed formats=] is a <dfn>disallowed format</dfn>. See
+[[#restricting-formats]] for what that means.
+
+The <dfn attribute for=HTMLTextAreaElement>richTextAllow</dfn> IDL attribute reflects the
+<{textarea/richtext-allow}> content attribute as a {{DOMTokenList}}, like {{Element/classList}}.
+
+<h3 id=the-idl-attributes>The IDL attributes</h3>
+
+<xmp class=idl>
+partial interface HTMLTextAreaElement {
+  [CEReactions] attribute DOMString richText;
+  [SameObject, PutForwards=value] readonly attribute DOMTokenList richTextAllow;
+  boolean format(DOMString type, optional FormatOptions options = {});
+  readonly attribute FrozenArray<DOMString> formats;
+};
+
+dictionary FormatOptions {
+  DOMString href;
+  [EnforceRange] unsigned long level;
+  [EnforceRange] unsigned long rows;
+  [EnforceRange] unsigned long columns;
+  boolean block;
+};
+</xmp>
+
+The <dfn attribute for=HTMLTextAreaElement>richText</dfn> IDL attribute must [=reflect=] the
+<{textarea/richtext}> content attribute, [=limited to only known values=]. Getting it returns
+<code>"html"</code>, <code>"markdown"</code>, or the empty string. A page detects support with
+<code>"richText" in document.createElement("textarea")</code>.
+
+<div class=example id=example-detect>
+    <xmp highlight=js>
+    const supported = "richText" in document.createElement("textarea");
+    if (!supported) {
+      // Show the page's own editor, or leave the plain textarea.
+    }
+    </xmp>
+</div>
+
+
+<h2 id=value>The value</h2>
+
+The content of a [=rich text field=] is a tree in the [[#content-model|content model]]. Its value is that
+tree, serialized in the field's format:
+
+* Getting <code>value</code> returns the [=canonical serialization=] of the content.
+* Setting <code>value</code> parses the string in the field's format, [=sanitized|sanitizes=] the result, replaces
+    the content with it, and sets the element's [=dirty value flag=] to true, as for any <{textarea}>.
+    Reading <code>value</code> back returns the canonical serialization, which can differ from the
+    string that was set.
+* The element's child text is its [=default value=], as for any <{textarea}>. When the child text
+    changes, which setting <code>defaultValue</code> does, and the [=dirty value flag=] is false, the
+    content is replaced by the child text, parsed in the field's format and sanitized. A form reset sets
+    the dirty value flag to false and does the same.
+* Form submission, <code>autocomplete</code>, and form-associated behavior use the value as for any
+    <{textarea}>. Newlines in the value are U+000A LINE FEED. Form submission normalizes them to CR LF,
+    as it does for any <{textarea}>, so a server receives CR LF in Markdown and inside code blocks.
+
+There is no separate plain text value.
+
+<h3 id=content-model>The content model</h3>
+
+The content of a [=rich text field=] is a sequence of blocks. A block is one of:
+
+<dl>
+    <dt>Paragraph
+    <dd>[=Inline content=].
+    <dt>Heading
+    <dd>A level from 1 to 6, and [=inline content=].
+    <dt>List
+    <dd>Ordered or unordered, with one or more list items. A list item is [=inline content=], followed by
+        zero or more lists, quotes, code blocks, and tables. There is no start number: an ordered list
+        is always numbered from 1.
+    <dt>Quote
+    <dd>One or more blocks.
+    <dt>Code block
+    <dd>Text, with its newlines and spaces kept, and no formatting.
+    <dt>Table
+    <dd>A header row and zero or more body rows. Every row has the same number of cells, at least one.
+        A cell is [=inline content=].
+</dl>
+
+<dfn export>Inline content</dfn> is a sequence of text, line breaks, and these spans:
+
+* bold and italic, each holding [=inline content=];
+* inline code, holding text only;
+* a link, with an <code>href</code>, holding [=inline content=] that has no link.
+
+A format that isn't one of the [=allowed formats=] can't appear in the content.
+
+<h3 id=serialization>Canonical serialization</h3>
+
+The [=richtext/HTML=] state's <dfn export>canonical serialization</dfn> is the content written as
+these elements, with the HTML fragment serialization algorithm, and nothing between elements except
+their text:
+
+<table class=data>
+    <thead>
+        <tr><th>Content<th>Elements
+    <tbody>
+        <tr><td>Paragraph<td><code>p</code>
+        <tr><td>Line break<td><code>br</code>
+        <tr><td>Bold, italic<td><code>strong</code>, <code>em</code>
+        <tr><td>Link<td><code>a</code>, whose only attribute is <code>href</code>
+        <tr><td>Heading<td><code>h1</code> to <code>h6</code>
+        <tr><td>List<td><code>ul</code> or <code>ol</code>, with an <code>li</code> for each item
+        <tr><td>Quote<td><code>blockquote</code>
+        <tr><td>Inline code<td><code>code</code>
+        <tr><td>Code block<td><code>pre</code> holding one <code>code</code>
+        <tr><td>Table<td><code>table</code>; the header row in <code>thead</code> with <code>th</code>
+            cells; the body rows, if any, in one <code>tbody</code> with <code>td</code> cells
+</table>
+
+No element has any attribute other than a link's <code>href</code>.
+
+The [=richtext/Markdown=] state's canonical serialization is [[GFM]], with these fixed choices:
+
+* Blocks are separated by one empty line. No line has trailing whitespace, and the value has none at
+    its end.
+* A line break is a backslash at the end of the line.
+* A heading is ATX: one to six <code>#</code> and a space.
+* Bold is <code>**</code>, italic is <code>_</code>, and a link is <code>[text](href)</code>, with
+    <code>(</code>, <code>)</code>, <code>&lt;</code>, <code>&gt;</code>, and whitespace in the
+    <code>href</code> percent-encoded.
+* Inline code is fenced with one more backtick than the longest run of backticks in it, with a space
+    inside each end if the code begins or ends with a backtick.
+* An unordered list item begins with <code>- </code>. Ordered list items begin with <code>1. </code>,
+    <code>2. </code>, and so on, so a list that started at another number is renumbered from 1. A list
+    item's lines after the first, and its nested blocks, are indented by the width of its marker.
+* Each line of a quote begins with <code>&gt; </code>, or is <code>&gt;</code> if it is empty.
+* A code block is fenced with three backticks, or one more than the longest run of backticks in it,
+    and has no info string.
+* A table is a pipe table: the header row, a delimiter row with <code>---</code> for each cell, then
+    the body rows. Each cell has one space on each side. A <code>|</code> in a cell is escaped, and a
+    line break in a cell is written as a space, since a GFM cell is one line.
+* In text, <code>\</code>, <code>`</code>, <code>*</code>, <code>_</code>, <code>[</code>,
+    <code>]</code>, <code>&lt;</code>, and <code>~</code> are escaped with a backslash. At the start of
+    a paragraph, a <code>#</code>, <code>&gt;</code>, <code>-</code>, or <code>+</code>, or the
+    <code>.</code> or <code>)</code> after a number, that would start a block is escaped too.
+
+The Markdown dialect is [[GFM]], which extends [[COMMONMARK]] with tables, strikethrough, task lists,
+and autolinks. Version 1 can author none of the last three. It parses them, and keeps their visible
+text, since the content model has no state for them.
+
+Issue: <strong>Dialect.</strong> A later <code>dialect="GFM|CommonMark"</code> attribute could select
+plain CommonMark, which has no tables. It is left out of version 1.
+
+Issue: <strong>Escaping edge cases.</strong> Emphasis next to whitespace, such as bold text that ends
+in a space, and text that looks like an HTML entity, need rules so that every value reads back
+unchanged.
+
+Issue: <strong>List start numbers.</strong> The content model could keep an ordered list's start
+number, written as <code>start</code> in HTML.
+
+<h3 id=visible-text-section>Visible text, length, and emptiness</h3>
+
+The <dfn export>visible text</dfn> of a [=rich text field=], or of any part of its content, is the
+string that these rules give:
+
+* Text is its characters, and a line break is one U+000A LINE FEED.
+* A link is the visible text of its content, not its <code>href</code>. Bold, italic, and inline code
+    are the visible text of their content.
+* A code block is its text.
+* Anything else, which is the whole content, a paragraph, a heading, a list, a list item, a quote, a
+    table, a row, or a cell, is made of runs of [=inline content=] and of blocks, rows, and cells. Its
+    visible text is the visible text of each run and each of those, joined with one U+000A between
+    each two.
+
+<div class=example id=example-visible-text>
+    <code>&lt;p>ab&lt;/p>&lt;p>c&lt;/p></code> is <code>"ab\nc"</code>, and
+    <code>&lt;ul>&lt;li>a &lt;strong>b&lt;/strong>&lt;ul>&lt;li>c&lt;/li>&lt;/ul>&lt;/li>&lt;/ul></code>
+    is <code>"a b\nc"</code>. Their lengths are 4 and 5. A table whose cells hold <code>a</code> and
+    <code>b</code> is <code>"a\nb"</code>.
+</div>
+
+The <dfn export>text length</dfn> of a [=rich text field=] is the length of its [=visible text=] in code
+units. Wherever the HTML Standard uses the length of a <{textarea}>'s [=API value=], a rich text field
+uses its text length instead:
+
+* <code>textLength</code> returns the text length.
+* User agents should prevent the user from making an edit that would make the text length greater than
+    <code>maxlength</code>, as they do for any <{textarea}>. They may cut pasted or dropped content to fit.
+* The field is suffering from being too long, or too short, as any <{textarea}> is: only after the user
+    has edited it, and with its text length compared to <code>maxlength</code> or
+    <code>minlength</code>.
+
+The value is markup, so a server can receive a longer string than <code>maxlength</code> suggests, and
+mustn't use it as a limit on what it receives.
+
+The field's value is <dfn export>empty</dfn> when its [=visible text=] has no characters other than
+U+000A. So <code>&lt;p>&lt;br>&lt;/p></code> is empty, and so is a table whose cells are all empty. A
+rich text field that has the <code>required</code> attribute, is [=mutable=], and whose value is empty
+is [=suffering from being missing=], so its <code>validity.valueMissing</code> is true. The
+<code>:placeholder-shown</code> pseudo-class matches a rich text field whose value is empty.
+
+<h3 id=sanitizing>Sanitizing</h3>
+
+Everything that enters a [=rich text field=] is <dfn export>sanitized</dfn>: typing, input methods,
+paste, drop, setting <code>value</code>, a change to the default value, <code>format()</code>, and a
+change to <{textarea/richtext-allow}>. To sanitize a node tree, the user agent builds the content model
+from it with these rules, using only the [=allowed formats=].
+
+Elements become content as this table says. A format that isn't allowed is handled as the last column
+says.
+
+<table class=data>
+    <thead>
+        <tr><th>Elements<th>Become<th>When the format isn't allowed
+    <tbody>
+        <tr><td><code>strong</code>, <code>b</code><td>Bold<td>Their content
+        <tr><td><code>em</code>, <code>i</code><td>Italic<td>Their content
+        <tr><td><code>code</code>, except in <code>pre</code><td>Inline code, holding its text<td>Its text
+        <tr><td><code>a</code> with an allowed <code>href</code> (below)<td>A link<td>Its content
+        <tr><td><code>a</code> with any other <code>href</code>, or none<td>Its content<td>Its content
+        <tr><td><code>h1</code> to <code>h6</code><td>A heading of that level<td>A paragraph
+        <tr><td><code>ul</code>, <code>ol</code><td>A list, with an item for each <code>li</code> child<td>A paragraph for each item
+        <tr><td><code>blockquote</code><td>A quote<td>Its blocks
+        <tr><td><code>pre</code><td>A code block, holding its text without a final newline<td>A paragraph, with a line break for each newline
+        <tr><td><code>table</code><td>A table (below)<td>A paragraph for each cell
+        <tr><td><code>br</code><td>A line break<td>
+        <tr><td><code>p</code>, and other elements that HTML renders as blocks, such as <code>div</code>,
+            <code>section</code>, <code>article</code>, <code>li</code> outside a list, and
+            <code>dd</code><td>Paragraphs<td>
+        <tr><td><code>script</code>, <code>style</code>, <code>template</code>, <code>head</code>,
+            <code>title</code>, <code>noscript</code>, <code>iframe</code>, <code>object</code>,
+            <code>embed</code>, <code>svg</code>, <code>math</code>, <code>img</code>,
+            <code>video</code>, <code>audio</code>, <code>canvas</code>, <code>hr</code>, and form
+            controls<td>Nothing: they and their content are removed<td>
+        <tr><td>Any other element, such as <code>span</code><td>Its content<td>
+</table>
+
+Every attribute is removed, except a link's <code>href</code>. A link's <code>href</code> is allowed
+only if it is a relative URL or uses the <code>https:</code>, <code>http:</code>, <code>mailto:</code>,
+or <code>tel:</code> scheme, after ASCII whitespace and control characters are removed from it for the
+check. An allowed <code>href</code> is kept exactly as written, and a relative URL is not resolved
+against the document's base URL.
+
+Then the structure is made to fit the content model:
+
+1. At the top level and in a quote, each run of [=inline content=] that isn't in a block becomes a
+    paragraph.
+1. In a list item, a paragraph or heading becomes [=inline content=] of the item. In a table cell, every
+    block does, and a code block's newlines become line breaks. When this puts content after other
+    content, a line break separates them.
+1. A table's rows are its <code>tr</code> elements in order, whether in <code>thead</code>,
+    <code>tbody</code>, <code>tfoot</code>, or none. The first row is the header row. Each other row
+    gets empty cells added, or its last cells removed, so it has as many as the header row. A table
+    with no rows is removed.
+1. Outside code blocks, each run of ASCII whitespace and U+00A0 NO-BREAK SPACE in text becomes one
+    space.
+1. Spaces at the start and end of a paragraph, heading, list item, and cell are removed, and so are
+    line breaks at the end.
+1. A bold, italic, inline code, or link span with no text and no line break is removed. So is a
+    paragraph or heading with no text and no line break.
+
+Markdown is parsed with [[GFM]] into HTML, with raw HTML in it treated as text, and that HTML is
+sanitized in the same way.
+
+Note: A user agent can use [[SANITIZER-API]] to remove elements and attributes. The URL check and the
+mapping to the content model are defined here, so that they don't depend on what a sanitizer
+configuration can express.
+
+Sanitizing protects the page that holds the field. It doesn't protect the server, which receives
+whatever a client sends, and must sanitize again.
+
+<h3 id=changing-state>Changing the state</h3>
+
+* When <{textarea/richtext}> changes from [=richtext/HTML=] to [=richtext/Markdown=] or back, the
+    content is kept, so its formatting stays, and the value is serialized in the new format.
+* When <{textarea/richtext}> is removed, or becomes invalid, the field becomes a plain text field
+    holding its last value as plain text, tags or markers included. That is also what a browser without
+    support shows.
+* When <{textarea/richtext}> is added to a plain text field, its current value is parsed in the new
+    state's format and sanitized.
+* When <{textarea/richtext-allow}> changes, the content is sanitized again against the new
+    [=allowed formats=]. A format that is allowed again doesn't come back.
+
+
+<h2 id=editing>Editing</h2>
+
+The user edits a [=rich text field=] with the user agent's usual commands, such as keyboard shortcuts,
+menus, and input methods. This specification adds no controls. A rich text field that isn't [=mutable=]
+can't be edited, as for any <{textarea}>, but its content can still be selected and copied.
+
+Each change the user makes fires the cancelable <code>beforeinput</code> and <code>input</code>
+events defined by [[INPUT-EVENTS]], with an <code>inputType</code> that names the change. Formats that
+[[INPUT-EVENTS]] names use its types: <code>formatBold</code>, <code>formatItalic</code>,
+<code>insertLink</code>, <code>insertOrderedList</code>, and <code>insertUnorderedList</code>. This
+specification adds the following types:
+
+<table class=data>
+    <thead>
+        <tr><th>Input type<th>Change
+    <tbody>
+        <tr><td><code>formatHeading</code><td>Makes the selected paragraphs a heading, or a paragraph again
+        <tr><td><code>formatQuote</code><td>Wraps the selected blocks in a quote, or unwraps them
+        <tr><td><code>formatCode</code><td>Makes the selection inline code, or a code block when <code>block</code> is set
+        <tr><td><code>insertTable</code><td>Inserts a table
+</table>
+
+Issue: These types are not in [[INPUT-EVENTS]] today. They should be proposed there.
+
+<h3 id=restricting-formats>Restricting formats</h3>
+
+A page limits the formats by canceling <code>beforeinput</code> for the types it doesn't want. No
+other mechanism is required.
+
+A [=disallowed format=] isn't an editing action. The user agent doesn't offer it from shortcuts or
+menus, <code>format()</code> returns <code>false</code> for it, and no <code>beforeinput</code> event
+fires. Paste, drop, and setting <code>value</code> remove it as [[#sanitizing]] describes.
+
+<h3 id=format-method>The <code>format()</code> method</h3>
+
+The <dfn>selected blocks</dfn> are the outermost blocks that the selection starts in, ends in, or
+contains. When the selection is collapsed, they are the outermost block that holds it.
+
+The <dfn method for=HTMLTextAreaElement>format(|type|, |options|)</dfn> method applies a format at the
+selection, as if the user had. The steps are:
+
+1. If the element is not a [=rich text field=], return false.
+1. If the element is not [=mutable=], return false.
+1. If |type| isn't one of the input types in the table below, or is the type of a
+    [=disallowed format=], return false.
+1. If |type| needs an option and |options| lacks it, throw a {{TypeError}}:
+    <code>insertLink</code> needs <code>href</code>, <code>formatHeading</code> needs
+    <code>level</code> from 1 to 6, and <code>insertTable</code> needs <code>rows</code> and
+    <code>columns</code>, each at least 1.
+1. Let |data| be |options|' <code>href</code> if |type| is <code>insertLink</code>, and null
+    otherwise.
+1. [=Fire an event=] named <code>beforeinput</code> at the element, using {{InputEvent}}, that is
+    cancelable, with <code>inputType</code> set to |type| and <code>data</code> set to |data|. If it is
+    canceled, return false.
+1. Make the change that the table below gives for |type|, at the [=selected blocks=] and the selected
+    text, [=sanitize=] the result, and fire an
+    <code>input</code> event, using {{InputEvent}}, with the same <code>inputType</code> and
+    <code>data</code>.
+1. Return true.
+
+<table class=data>
+    <thead>
+        <tr><th>Type<th>When the format already applies<th>Otherwise
+    <tbody>
+        <tr>
+            <td><code>formatBold</code>, <code>formatItalic</code>
+            <td>All of the selected text is bold (italic): it stops being bold (italic).
+            <td>All of the selected text becomes bold (italic). With a collapsed selection, the
+                content doesn't change, and the text the user types next is bold (italic), or stops
+                being.
+        <tr>
+            <td><code>insertLink</code>
+            <td colspan=2>Not a toggle. With a selection, the selected text becomes one link to
+                <code>href</code>, replacing any link in it. With a collapsed selection, a link to
+                <code>href</code>, whose text is the <code>href</code>, is inserted.
+        <tr>
+            <td><code>formatHeading</code>
+            <td>Every selected block is a heading of <code>level</code>: each becomes a paragraph.
+            <td>Each selected paragraph or heading becomes a heading of <code>level</code>. Other
+                blocks don't change.
+        <tr>
+            <td><code>insertOrderedList</code>, <code>insertUnorderedList</code>
+            <td>Every selected block is an item of a list of that kind: the items become paragraphs, out
+                of the list.
+            <td>If the selected blocks are items of a list of the other kind, that list changes kind.
+                Otherwise, the selected paragraphs and headings become the items of one new list of that
+                kind, in their place.
+        <tr>
+            <td><code>formatQuote</code>
+            <td>The selection starts in a quote: the quote is replaced by its blocks.
+            <td>The selected blocks are wrapped in one new quote.
+        <tr>
+            <td><code>formatCode</code>
+            <td>The selection starts in inline code: the code becomes plain text.
+            <td>The selected text becomes one inline code span. Formatting in it is removed. With a
+                collapsed selection, nothing changes.
+        <tr>
+            <td><code>formatCode</code> with <code>block</code> true
+            <td>The first selected block is a code block: it becomes a paragraph, with a line break for
+                each newline.
+            <td>The selected blocks are replaced by one code block, whose text is their
+                [=visible text=].
+        <tr>
+            <td><code>insertTable</code>
+            <td colspan=2>Not a toggle. A table is inserted after the last selected block, or at the end
+                if there is none: a header row, then <code>rows</code> − 1 body rows, each of
+                <code>columns</code> empty cells.
+</table>
+
+<div class=example id=example-toolbar>
+    <xmp highlight=js>
+    bold.onclick = () => ta.format("formatBold");
+    link.onclick = () => ta.format("insertLink", { href: prompt("URL") });
+    table.onclick = () => ta.format("insertTable", { rows: 3, columns: 2 });
+    h2.onclick = () => ta.format("formatHeading", { level: 2 });
+    </xmp>
+</div>
+
+The <dfn attribute for=HTMLTextAreaElement>formats</dfn> IDL attribute returns the input types of the
+[=allowed formats=] that apply where the selection starts, in this order: <code>formatBold</code> and
+<code>formatItalic</code> when the text there is bold or italic, <code>insertLink</code> in a link,
+<code>formatHeading</code> in a heading, <code>insertOrderedList</code> or
+<code>insertUnorderedList</code> in an item of that kind of list, <code>formatQuote</code> in a quote,
+<code>formatCode</code> in inline code or a code block, and <code>insertTable</code> in a table. It is
+empty for a field that isn't a [=rich text field=], or that has no selection. A toolbar reads it after
+each <code>selectionchange</code> event to show a pressed button.
+
+The <code>select()</code> method of a [=rich text field=] selects all of its content, and
+<code>focus()</code> and <code>blur()</code> act on it, as for any <{textarea}>.
+
+Issue: <strong>Removing a link.</strong> There is no input type for removing a link. A page can
+replace the value, but the user agent's own command for it, where there is one, has no type to fire.
+
+Issue: <strong>Selection offsets.</strong> <code>selectionStart</code>, <code>selectionEnd</code>, and
+<code>setSelectionRange()</code> count code units of the <code>value</code> string for a plain text
+field. For a [=rich text field=] they could count the [=visible text=] or the serialized value. Neither
+choice is obviously right: the first matches what the user sees, and the second matches
+<code>value</code>.
+
+Issue: <strong>Undo.</strong> Setting <code>value</code> normally clears the undo history of a
+<{textarea}>. A rich text field might keep it.
+
+
+<h2 id=changes-to-html>Changes to the HTML Standard</h2>
+
+To integrate this specification into the HTML Standard [[!HTML]], make these changes:
+
+1. In <a href="https://html.spec.whatwg.org/multipage/form-elements.html#the-textarea-element">The
+    textarea element</a>, add <{textarea/richtext}> and <{textarea/richtext-allow}> to the content
+    attributes, and the {{HTMLTextAreaElement/richText}}, {{HTMLTextAreaElement/richTextAllow}},
+    {{HTMLTextAreaElement/formats}}, and {{HTMLTextAreaElement/format()}} members to the
+    <code>HTMLTextAreaElement</code> interface.
+1. Change the definitions of the textarea's [=API value=], [=raw value=], and [=default value=], and
+    the steps that set them, to follow [[#value]] when the element is a [=rich text field=].
+1. In the textarea's constraint validation, use the [=text length=] for suffering from being too long
+    and too short, and [=empty=] for [=suffering from being missing=], when the element is a
+    [=rich text field=].
+1. In the descriptions of <code>maxlength</code>, <code>minlength</code>, and <code>textLength</code>,
+    use the [=text length=] for a [=rich text field=].
+1. In the index of element attributes, add these rows:
+    * <code>richtext</code>; <code>textarea</code>; "Rich text format of the field's value";
+        "<code>html</code>; <code>markdown</code>".
+    * <code>richtext-allow</code>; <code>textarea</code>; "Formats the field accepts"; "Set of
+        space-separated tokens".
+
+
+<h2 id=a11y>Accessibility considerations</h2>
+
+* A [=rich text field=] is a multi-line text box to assistive technology, with the same role,
+    <code>aria-multiline</code>, and labeling as a <{textarea}>. Formatting is exposed as the text
+    attributes and structure the platform's accessibility APIs already have: emphasis, links, headings,
+    lists, quotes, code, and tables.
+* A page's toolbar buttons need accessible names and pressed state, and can use
+    <code>formats</code> to supply it.
+* Formatting changes that the user makes should be announced as they are in other rich text editors,
+    for example "bold on".
+* Keyboard users apply formats with shortcuts. Platform shortcuts, such as the ones for bold and
+    italic, are unchanged.
+
+
+<h2 id=security-privacy>Security and privacy considerations</h2>
+
+* All content is sanitized, including content set by script, so a rich text field can't be used to
+    put script, event handlers, or unlisted URL schemes into the content. This protects the client
+    only. A server must sanitize what it receives.
+* Link <code>href</code> values are restricted to <code>https:</code>, <code>http:</code>,
+    <code>mailto:</code>, and <code>tel:</code>, and relative URLs. <code>javascript:</code> is
+    removed.
+* Version 1 has no images, so a field never fetches a resource by itself.
+* This specification exposes no new information about the user or their device. Feature detection
+    reveals only whether the property exists.
+
+
+<h2 id=alternate-proposals>Alternate proposals</h2>
+
+<h3 id=alt-appearance><code>appearance: richtext</code></h3>
+
+<code>appearance</code> is a CSS property that changes how a control is drawn. It doesn't change what
+the control stores or how it submits. Using it to switch the data model would make a presentational
+property carry behavior, and a style sheet could change a form's data. Authors can still use
+<code>appearance</code> as a styling hook with this attribute, as an additional proposal.
+
+<h3 id=alt-type>A <code>type</code> attribute</h3>
+
+A <{textarea}> has no <code>type</code> attribute, but {{HTMLTextAreaElement/type}} exists as a
+read-only property that always returns <code>"textarea"</code>, and libraries test for that value. A
+<code>type</code> attribute would either leave the property out of step with the attribute, unlike
+<{input}>, or change the property and break those libraries.
+
+<h3 id=alt-richvalue>A separate <code>richValue</code></h3>
+
+A second value for the rich content would keep <code>value</code> plain, but pages then have to keep
+two values in step, and form submission has to pick one. A single <code>value</code> in the field's
+format works with everything that reads a <{textarea}> today.
+
+<h3 id=alt-element>A new element</h3>
+
+Earlier proposals for a <code>&lt;richtext></code> or <code>&lt;htmlarea></code> element were closed
+because implementations were still catching up on basic rich text editing. A new element can't be
+used in a browser without support, and shows nothing. A <{textarea}> with an unknown attribute still
+shows the field, holding the source.
+
+<h3 id=alt-ce>contenteditable or a form-associated custom element</h3>
+
+These work today, and every rich text library builds on them. They are what this proposal replaces,
+because each page, and each library, has to rebuild form submission, validation, sanitization, and
+serialization.
+
+
+<h2 id=open-issues>Open issues</h2>
+
+Issue: <strong>Images.</strong> Images are not in version 1. When they return: a pasted or dropped
+image becomes a <code>data:</code> URL in <code>value</code>, with no upload API, and a page that wants
+uploads cancels <code>beforeinput</code> and inserts its own image with a hosted URL; an image counts
+as content for emptiness; <code>src</code> allows only <code>https:</code> and <code>data:</code>; and
+Markdown uses <code>![alt](src)</code>. A size limit for <code>data:</code> URLs is undecided.
+
+Issue: <strong>Input types.</strong> <code>formatHeading</code>, <code>formatQuote</code>,
+<code>formatCode</code>, and <code>insertTable</code> are not in [[INPUT-EVENTS]], and should be
+proposed there before this specification relies on them.
+
+Issue: <strong>Format names in <code>formats</code>.</strong> Should <code>formats</code> return
+<code>inputType</code> names, as drafted, or the shorter tokens used by <code>richtext-allow</code>?
+
+Issue: <strong>Selection offsets and undo.</strong> See [[#format-method]].
+
+Issue: <strong>Markdown dialect.</strong> See [[#serialization]].
+
+Issue: <strong>Other form properties.</strong> <code>wrap</code>, <code>rows</code>, <code>cols</code>,
+<code>spellcheck</code>, <code>dirname</code>, and the <code>:read-write</code> pseudo-class need to be
+checked for what they mean in a [=rich text field=].

@@ -1,0 +1,71 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>richtext attribute: visible text, length, and emptiness</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#visible-text-section">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // [source, textLength]: tags and markers don't count, and each line break or block boundary counts one.
+  for (const [source, length] of [
+    ['<p>abc</p>', 3],
+    ['<p><strong>abc</strong> <em>d</em></p>', 5],
+    ['<p>ab</p><p>cd</p>', 5],
+    ['<p>a<br>b</p>', 3],
+    ['<p><a href="https://very-long-address.test/">link</a></p>', 4],
+    ['<ul><li>a</li><li>b</li></ul>', 3],
+    ['<h2>ab</h2><p>c</p>', 4],
+    ['<ul><li>a <strong>b</strong><ul><li>c</li></ul></li></ul>', 5],
+    ['<table><thead><tr><th>a</th><th>b</th></tr></thead></table>', 3],
+    ['<pre><code>a\nb</code></pre>', 3],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await field(t);
+      ta.value = source;
+      assert_equals(ta.textLength, length);
+    }, `html: textLength of ${JSON.stringify(source)} is ${length}`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="markdown"');
+    ta.value = '**ab** [cd](https://very-long-address.test/)';
+    assert_equals(ta.textLength, 5, 'markers and the URL do not count');
+  }, 'markdown: textLength counts the visible text');
+
+  for (const [what, source, empty] of [
+    ['nothing', '', true],
+    ['an empty paragraph', '<p></p>', true],
+    ['a paragraph with only a line break', '<p><br></p>', true],
+    ['a table with only empty cells', '<table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td></td><td></td></tr></tbody></table>', true],
+    ['an empty list item', '<ul><li></li></ul>', true],
+    ['text', '<p>a</p>', false],
+    ['text in a table cell', '<table><thead><tr><th>a</th></tr></thead></table>', false],
+    ['text in a heading', '<h2>a</h2>', false],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await field(t, 'richtext="html" required');
+      ta.value = source;
+      assert_equals(ta.validity.valueMissing, empty, 'valueMissing');
+      assert_equals(ta.checkValidity(), !empty, 'checkValidity');
+    }, `required: ${what} is ${empty ? 'empty' : 'not empty'}`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="markdown" required');
+    ta.value = '';
+    assert_true(ta.validity.valueMissing, 'empty');
+    ta.value = '**a**';
+    assert_false(ta.validity.valueMissing, 'text');
+  }, 'required: a markdown field is empty when it has no visible text');
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html" required');
+    ta.value = '<p>a</p>';
+    assert_true(ta.checkValidity(), 'valid');
+    ta.value = '';
+    assert_false(ta.checkValidity(), 'invalid again');
+  }, 'the validity follows the value as it changes');
+</script>

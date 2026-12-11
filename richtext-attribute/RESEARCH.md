@@ -1,0 +1,106 @@
+# `appearance: richtext` on `<textarea>`: prior art
+
+Working notes, not a spec. Items marked (checked) were read or searched this session. Items marked (memory) are from
+general knowledge and need a source before they go in a spec.
+
+## What already exists
+
+| Piece | Status | Relevance |
+| --- | --- | --- |
+| `contenteditable` (`true`, `plaintext-only`) | `plaintext-only` is in the HTML spec and Baseline since 2025-03 (checked) | The current way to get a rich field. Not form-associated, no `name`/`value`, no validation, no `required`, no `maxlength`. |
+| `document.execCommand` | Deprecated but still the only built-in formatting API (memory) | The Editing WG's [contentEditable spec](https://www.w3.org/TR/content-editable/) is the intended replacement (checked, still a Working Draft). |
+| [Input Events Level 2](https://www.w3.org/TR/input-events-2/) | Working Draft (checked) | `beforeinput` with `inputType` (`formatBold`, `insertOrderedList`, ...) and `getTargetRanges()`. This is the vocabulary a rich textarea should reuse for commands and for authors to veto them. |
+| [EditContext](https://w3c.github.io/edit-context/) | Explainer now at w3c/edit-context (checked); shipped in Chromium (memory) | Text input decoupled from the DOM. For editors that draw their own view, not for a native control. |
+| Form-associated custom elements / `ElementInternals` | Shipped (checked) | How libraries make a rich field submit with a form today. Shows what a native one must match: `setFormValue`, validity, `formResetCallback`. |
+| [Open UI Richer Text Fields](https://open-ui.org/components/richer-text-fields.explainer) | Active, by Keith Cirkel (checked) | Not a rich editor. It adds `OpaqueRange` for `<input>`/`<textarea>` values, CSS Highlights on them, ghost-text suggestions, and a `mask` attribute. Complements this idea: a rich textarea should expose the same range primitive. |
+| Sanitizer API (`setHTML`) | Shipping in browsers (memory) | The natural answer to "what does `.value` hold and is it safe". |
+| Custom Highlight API, `field-sizing: content` | Shipped (memory) | Cover syntax highlighting and auto-grow, so `richtext` need not. |
+
+## Earlier proposals for a rich text control
+
+- W3C Bugzilla [11797](https://www.w3.org/Bugs/Public/show_bug.cgi?id=11797) and [19058](https://www.w3.org/Bugs/Public/show_bug.cgi?id=19058): a scriptable `<richtext>` widget, a text area with formatting controls above it (checked via search summary). Closed: implementations should first catch up on basic rich text editing.
+- WHATWG list, 2005 to 2006: `<htmlarea>` versus `<textarea type="text/html">` versus `contenteditable` (checked via search summary). A `textarea` with a type attribute is the closest ancestor of this idea.
+- HTML WG wiki [RichTextInput03](https://www.w3.org/html/wg/wiki/RichTextInput03.html) (checked): a 2010 stub with no design. "Not clear that this merits attention without further evidence."
+- W3C bugs [14554](https://www.w3.org/Bugs/Public/show_bug.cgi?id=14554) and [24169](https://www.w3.org/Bugs/Public/show_bug.cgi?id=24169): plaintext-only editable regions, which became `plaintext-only` (checked via search summary).
+- Not found: any current WHATWG, WICG, or Open UI issue for a native rich text field. Worth one more search of whatwg/html issues before claiming it is unclaimed.
+
+## Library and native-platform prior art (memory, unchecked)
+
+- Libraries: Trix (Basecamp), Quill, ProseMirror, Lexical (Meta), TipTap, CKEditor, TinyMCE, Slate. Common lessons: each keeps its own document model because `contenteditable` DOM output differs per browser; most expose a hidden `<input>` or a custom element for form submission; Trix is closest in spirit, a custom element that mirrors into a hidden input.
+- GitHub `markdown-toolbar-element`: a toolbar over a plain `<textarea>` whose value stays Markdown.
+- Native toolkits: SwiftUI `TextEditor` with `AttributedString` (2025), Android `EditText` with spans. Both keep the field's value typed and separate from its serialization.
+
+## Design questions this idea has to answer
+
+1. **Value model.** What is `textarea.value`? Candidates: plain text (unchanged), Markdown, sanitized HTML. Keeping `.value` plain and adding a second accessor (`.html`, or `.richValue` as a sanitized fragment) keeps existing scripts working.
+2. **Fallback.** `appearance` is a presentation property, so a browser that ignores `richtext` shows a normal textarea. That fits well only if the value is still meaningful as plain text.
+3. **Where do the controls come from?** Built-in toolbar, keyboard shortcuts and `beforeinput` only, or author-supplied UI driving commands. A toolbar is hard to style, localize, and make accessible. A command API plus `beforeinput` is smaller.
+4. **Which formats are allowed.** An author-controlled allowlist (bold, italic, lists, links) is needed. Attribute versus CSS property is open.
+5. **Form behavior.** Submission (plain or the rich serialization), `required`, `maxlength` (counted over text or markup), `defaultValue`, form reset, `autocomplete`, spellcheck.
+6. **Paste and drop.** Sanitize through the Sanitizer API by default. This is the main security surface.
+7. **Accessibility.** Role and name exposure for a rich textbox (`aria-multiline`), announcements for format changes, and keyboard access to controls.
+8. **Is `appearance` the right home?** `appearance` today changes how a control looks, not what it stores. Changing the data model through it is a stretch and CSSWG may push back. An attribute (`<textarea richtext>`, or `type`) would carry behavior with `appearance: richtext` as the styling hook. Worth deciding early.
+
+## Suggested next step
+
+Pick the answers to questions 1, 3, and 8 first. They shape everything else. Then write `richtext/README.md` and a spec in the same layout as the other proposals, with a polyfill built on `contenteditable="plaintext-only"` or a form-associated custom element.
+
+## Decisions so far
+
+- **Attribute, not `appearance`.** Behavior and data model belong in HTML, so this proposal lives in HTML-Additions. `appearance` stays available as an optional styling hook.
+- **`<textarea richtext="html|markdown">`.** The attribute turns on rich editing and names the serialization. It is not `type`, because `HTMLTextAreaElement.type` is read-only and always `"textarea"`, and libraries test for that.
+- **No `richValue`.** `value` returns the whole rich content, serialized as HTML or Markdown, and setting `value` takes the same format. There is no separate plain-text value. Form submission, `defaultValue`, reset, and `required` all follow `value`, so existing scripts and forms keep working.
+- **`maxlength` / `minlength`:** count visible text, not markup or markers. A server can receive a longer string than the limit, so it must not reuse `maxlength` as a length check.
+- **Empty:** a value with no visible text is empty. This applies to `required` and `:placeholder-shown`.
+- **Markdown dialect:** GFM by default (CommonMark plus tables, strikethrough, task lists, autolinks). A later `dialect="GFM|CommonMark"` attribute may select plain CommonMark. Not in v1.
+- **Removing `richtext`:** the content becomes its serialized source as plain text, tags or markers included, which is what a non-supporting browser shows.
+- **Switching `html` and `markdown`:** the content converts, so formatting survives. Anything Markdown cannot express is dropped to its visible text.
+- **v1 formats:** bold, italic, links, headings, lists, quotes, code, and tables. No images in v1. In Markdown: emphasis, links, ATX headings, lists, block quotes, code spans and blocks, and GFM pipe tables. GFM strikethrough and task lists are parsed but v1 has no way to author them.
+- **Link schemes:** `<a href>` allows `https:`, `http:`, `mailto:` and `tel:` only. Anything else, `javascript:` included, is removed on sanitize. Relative URLs (`/docs/page`, `#section`) are kept exactly as written, not resolved or dropped.
+- **Restricting formats:** `beforeinput` cancellation only. No allowlist attribute in v1. Any format change the user makes (shortcut, context menu, paste) fires a cancelable `beforeinput` with its `inputType`, and v1 needs table and heading input types checked against Input Events Level 2.
+- **Editing commands:** a method on the textarea, e.g. `textarea.format("formatBold")`, using `inputType` names. It fires the same cancelable `beforeinput` as a user action, so one mechanism restricts both. Arguments for links (a URL) and tables (size) and a way to query the current formatting at the caret are not yet defined.
+- **Sanitization:** everything that enters the field is sanitized: typing, paste, drop, and setting `value` or `defaultValue`. Uses the Sanitizer API with a fixed allowlist of the v1 elements and attributes, so `value` always returns clean, normalized HTML. Markdown input is parsed to the same model, so it is covered too. This protects the client only. Servers must still sanitize, because a client can be bypassed.
+- **Normalization:** the spec defines one canonical serialization per format, so every browser returns the same `value`. For HTML: `<strong>` and `<em>` (not `<b>` and `<i>`), a fixed attribute order, and no extra whitespace. For Markdown: fixed markers, such as `**` and `_`. Exact rules are for the spec.
+- **Fallback and detection:** a browser without support shows raw source in a plain textarea (fine for Markdown, ugly but lossless for HTML). `HTMLTextAreaElement.richText` reflects the attribute (enumerated: `"html"`, `"markdown"`, or `""`), so `"richText" in document.createElement("textarea")` detects support.
+
+- **Method shape:**
+
+  ```js
+  ta.format("formatBold");                          // toggle
+  ta.format("insertLink", { href: "https://x" });   // with arguments
+  ta.format("insertTable", { rows: 3, columns: 2 });
+  ta.format("formatHeading", { level: 2 });
+  ta.formats;   // Set of active formats at the caret, e.g. {"formatBold"}
+  ```
+
+  Names follow `inputType` values. `format()` fires the cancelable `beforeinput` and returns `false` if cancelled. Toolbars refresh `formats` on `selectionchange`.
+
+## Deferred: images
+
+Left out of v1 because they bring the most complexity (size, privacy, sanitization, upload). Decisions already made, for when they return:
+
+- A pasted or dropped image becomes a `data:` URL in `value`. There is no upload API. An author who wants uploads cancels `beforeinput` for the paste or drop and inserts their own image with a hosted URL.
+- An image counts as content, so an image-only value is not empty for `required` or `:placeholder-shown`.
+- Allowed image `src` schemes are `https:` and `data:` only. Other schemes are removed on sanitize. Remote images still load and reveal the user's IP, which authors can stop by cancelling `beforeinput`.
+- In Markdown they are `![alt](src)`.
+- Still undecided: a size cap for `data:` URLs (the options were no cap, a browser-defined cap, or an author-set attribute, with no cap preferred).
+
+## `richtext-allow` (in the spec, flagged "likely to be pulled from v1")
+
+Space-separated tokens, like `class`: `<textarea richtext="html" richtext-allow="bold italic link">`.
+
+- **Tokens:** `bold`, `italic`, `link`, `heading`, `list`, `quote`, `code`, `table`. Friendly names, not `inputType` values. Each maps to the `inputType`s and elements it covers (`bold` is `formatBold` and `<strong>`). `heading` covers all levels, `list` covers ordered and unordered, `code` covers inline and block.
+- **Absent attribute:** all v1 formats are allowed. **Empty value (`richtext-allow=""`):** none, so the field is plain text in a rich wrapper. Unknown tokens are ignored.
+- **Not an editing action:** a disallowed format is not offered by shortcuts or context menus, `format()` returns `false` for it, and no `beforeinput` fires. `beforeinput` still fires for allowed formats, so authors can refine further.
+- **Sanitization uses the same list.** Typing, paste, drop, and setting `value` all drop disallowed formats to their visible text. The canonical `value` therefore never holds a disallowed format.
+- **Changing the attribute:** content already in the field is re-sanitized against the new list, the same way a switch from `html` to `markdown` converts.
+- **Script access:** `textarea.richTextAllow` is a `DOMTokenList`, like `classList`.
+- **Issue to put in the spec:** this attribute is likely to be pulled from v1, since `beforeinput` can already restrict formats.
+
+## Next
+
+All open questions are answered. Before the spec:
+
+- Check which v1 formats lack an `inputType` in Input Events Level 2 (headings, block quotes, code, tables, links) and define the missing ones.
+- Name the active-format values returned by `formats`.
+- Write `README.md`, `spec/index.bs`, a polyfill (`contenteditable="plaintext-only"` plus an HTML or Markdown serializer), a demo, and tests, in the layout of `scrollsync-attribute`.

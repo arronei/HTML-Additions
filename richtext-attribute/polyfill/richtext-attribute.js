@@ -1,6 +1,6 @@
 /**
  * Polyfill for the HTML `richtext` and `richtext-allow` attributes on <textarea>, and the `richText`,
- * `richTextAllow`, `format()`, and `formats` members, as defined in ../spec/index.bs ("The Richtext Attribute").
+ * `richTextAllow`, `format()`, `formats`, and `formatOptions()` members, as defined in ../spec/index.bs ("The Richtext Attribute").
  *
  * Load it once, anywhere in the page:  <script src="richtext-attribute.js"></script>
  *
@@ -697,6 +697,20 @@
         const allowed = allowedOf(this);
         return Object.freeze(formatNames.filter(([selector, name]) => allowed.has(name) && ancestor(f, n, selector))
           .map(([, name]) => name));
+      },
+    },
+    formatOptions: { // §4.4: the details of a format at the selection, in the shape format() takes.
+      configurable: true, writable: true, enumerable: true,
+      value(name) {
+        if (!this.formats.includes(name)) return null;
+        const e = ancestor(fields.get(this), startNode(getSelection().getRangeAt(0)), formatNames.find(([, x]) => x === name)[0]);
+        switch (name) {
+          case 'link': return { href: e.getAttribute('href') };
+          case 'heading': return { level: +e.localName[1] };
+          case 'list': return { ordered: e.localName === 'ol' };
+          case 'code': return { block: !!e.closest('pre') };
+          default: return {};
+        }
       },
     },
   });

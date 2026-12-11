@@ -17,7 +17,8 @@ what they type, and the element's `value` is the whole content, serialized as HT
   `defaultValue` follow it.
 - **`maxlength`, `minlength`, and `required`** count the visible text, not tags or Markdown markers.
 - **`textarea.format("bold")`** applies a format from a page's own toolbar, and **`textarea.formats`** says which
-  formats apply at the caret. There is no built-in toolbar.
+  formats apply at the caret. **`textarea.formatOptions("heading")`** gives the details, such as `{ level: 2 }`, since
+  the page can't read the content itself. There is no built-in toolbar.
 - **`richtext-allow`** limits the formats: `bold`, `italic`, `link`, `heading`, `list`, `quote`, `code`, `table`.
   It also applies to pasted content and to `value`, which `beforeinput` alone can't restrict.
 - A browser without support shows a plain `<textarea>` holding the same source. `"richText" in

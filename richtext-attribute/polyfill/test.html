@@ -221,28 +221,31 @@
     assertEqual(document.activeElement === holder.querySelector('textarea'), true, 'and document.activeElement is the textarea');
   });
 
-  test('copy, cut, and drag out put sanitized HTML and the visible text on the data', async () => {
-    const { form, ta, editor } = await field('richtext="markdown"');
-    ta.value = 'a **bold** [link](https://a.test/)';
-    const r = new Range();
-    r.selectNodeContents(editor.querySelector('p'));
-    getSelection().removeAllRanges();
-    getSelection().addRange(r);
-    const send = (type) => {
-      const data = new DataTransfer();
-      editor.dispatchEvent(type === 'dragstart' ? new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true })
-        : new ClipboardEvent(type, { clipboardData: data, bubbles: true, cancelable: true }));
-      return [data.getData('text/html'), data.getData('text/plain')];
-    };
-    const expected = ['<p>a <strong>bold</strong> <a href="https://a.test/">link</a></p>', 'a bold link'];
-    assertEqual(send('copy'), expected, 'copy');
-    assertEqual(send('dragstart'), expected, 'drag out');
-    const types = [];
-    ta.addEventListener('beforeinput', (e) => types.push(e.inputType));
-    assertEqual(send('cut'), expected, 'cut');
-    assertEqual([ta.value, types], ['', ['deleteByCut']], 'cut removes the selection through beforeinput');
-    form.remove();
-  });
+  for (const [state, source, plain] of [['markdown', 'a **bold** [link](https://a.test/)', 'a **bold** [link](https://a.test/)'],
+    ['html', '<p>a <b>bold</b> <a href="https://a.test/">link</a></p>', 'a bold link']]) {
+    test(`${state}: copy, cut, and drag out put sanitized HTML, and as plain text ${state === 'html' ? 'the visible text' : 'the Markdown'}`, async () => {
+      const { form, ta, editor } = await field(`richtext="${state}"`);
+      ta.value = source;
+      const r = new Range();
+      r.selectNodeContents(editor.querySelector('p'));
+      getSelection().removeAllRanges();
+      getSelection().addRange(r);
+      const send = (type) => {
+        const data = new DataTransfer();
+        editor.dispatchEvent(type === 'dragstart' ? new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true })
+          : new ClipboardEvent(type, { clipboardData: data, bubbles: true, cancelable: true }));
+        return [data.getData('text/html'), data.getData('text/plain')];
+      };
+      const expected = ['<p>a <strong>bold</strong> <a href="https://a.test/">link</a></p>', plain];
+      assertEqual(send('copy'), expected, 'copy');
+      assertEqual(send('dragstart'), expected, 'drag out');
+      const types = [];
+      ta.addEventListener('beforeinput', (e) => types.push(e.inputType));
+      assertEqual(send('cut'), expected, 'cut');
+      assertEqual([ta.value, types], ['', ['deleteByCut']], 'cut removes the selection through beforeinput');
+      form.remove();
+    });
+  }
 
   test('the editor is sized like the textarea: by rows, scrolling, unless field-sizing: content', async () => {
     const holder = document.createElement('div');

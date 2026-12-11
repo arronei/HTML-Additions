@@ -86,6 +86,8 @@ general knowledge and need a source before they go in a spec.
 
 - **`valueText`:** a read-only attribute holding the visible text, the string the selection offsets, `textLength`, and `maxlength` count, so `valueText.slice(selectionStart, selectionEnd)` is the selected text. For a plain textarea it is the value. The name was chosen over `visibleText` and `selectedText`.
 
+- **Copying from a Markdown field:** the clipboard's `text/plain` is the selection's Markdown, so pasting into a plain field keeps the markers. `text/html` is the sanitized HTML in both states, and an HTML field's `text/plain` is the visible text. Rejected: visible text in both states, and a separate `text/markdown` type that almost nothing reads.
+
 ## Deferred: images
 
 Left out of v1 because they bring the most complexity (size, privacy, sanitization, upload). Decisions already made, for when they return:

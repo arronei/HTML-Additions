@@ -31,7 +31,7 @@ defined on each rich textarea, and are removed when `richtext` is.
 
 ## Run the tests
 
-Open `test.html` in a browser, from a web server or from a file. All 16 tests pass in Chrome.
+Open `test.html` in a browser, from a web server or from a file. All 17 tests pass in Chrome.
 
 The [conformance tests](../tests/) run against the polyfill with `node tools/run-tests.mjs --polyfill richtext-attribute`
 from the repository root. 258 of 260 pass in Chrome.

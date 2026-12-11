@@ -209,6 +209,7 @@ dictionary RichTextFormatOptions {
   DOMString href;
   [EnforceRange] unsigned long level;
   boolean ordered;
+  [EnforceRange] unsigned long start;
   [EnforceRange] unsigned long rows;
   [EnforceRange] unsigned long columns;
   boolean block;
@@ -262,8 +263,10 @@ The content of a [=rich text field=] is a sequence of blocks. A block is one of:
     <dd>A level from 1 to 6, and [=inline content=].
     <dt>List
     <dd>Ordered or unordered, with one or more list items. A list item is [=inline content=], followed by
-        zero or more lists, quotes, code blocks, and tables. There is no start number: an ordered list
-        is always numbered from 1.
+        zero or more lists, quotes, code blocks, and tables. An ordered list has a <dfn>start
+        number</dfn>, an integer from 0 to 999,999,999, which is 1 unless something sets it. Its items
+        are numbered from the start number. The upper limit is the largest number a Markdown list
+        marker can have.
     <dt>Quote
     <dd>One or more blocks.
     <dt>Code block
@@ -296,7 +299,8 @@ their text:
         <tr><td>Bold, italic<td><code>strong</code>, <code>em</code>
         <tr><td>Link<td><code>a</code>, whose only attribute is <code>href</code>
         <tr><td>Heading<td><code>h1</code> to <code>h6</code>
-        <tr><td>List<td><code>ul</code> or <code>ol</code>, with an <code>li</code> for each item
+        <tr><td>List<td><code>ul</code> or <code>ol</code>, with an <code>li</code> for each item. An
+            <code>ol</code> whose [=start number=] isn't 1 has a <code>start</code> attribute holding it.
         <tr><td>Quote<td><code>blockquote</code>
         <tr><td>Inline code<td><code>code</code>
         <tr><td>Code block<td><code>pre</code> holding one <code>code</code>
@@ -317,8 +321,10 @@ The [=richtext/Markdown=] state's canonical serialization is [[GFM]], with these
     <code>href</code> percent-encoded.
 * Inline code is fenced with one more backtick than the longest run of backticks in it, with a space
     inside each end if the code begins or ends with a backtick.
-* An unordered list item begins with <code>- </code>. Ordered list items begin with <code>1. </code>,
-    <code>2. </code>, and so on, so a list that started at another number is renumbered from 1. A list
+* An unordered list item begins with <code>- </code>. Ordered list items begin with the
+    [=start number=] and a period, then the next number, and so on, such as <code>3. </code>,
+    <code>4. </code>. Each item is numbered in order, whatever numbers the source had after the first. A
+    list
     item's lines after the first, and its nested blocks, are indented by the width of its marker.
 * Each line of a quote begins with <code>&gt; </code>, or is <code>&gt;</code> if it is empty.
 * A code block is fenced with three backticks, or one more than the longest run of backticks in it,
@@ -341,9 +347,6 @@ plain CommonMark, which has no tables. It is left out of version 1.
 Issue: <strong>Escaping edge cases.</strong> Emphasis next to whitespace, such as bold text that ends
 in a space, and text that looks like an HTML entity, need rules so that every value reads back
 unchanged.
-
-Issue: <strong>List start numbers.</strong> The content model could keep an ordered list's start
-number, written as <code>start</code> in HTML.
 
 <h3 id=visible-text-section>Visible text, length, and emptiness</h3>
 
@@ -422,7 +425,11 @@ says.
         <tr><td>Any other element, such as <code>span</code><td>Its content<td>
 </table>
 
-Every attribute is removed, except a link's <code>href</code>. A link's <code>href</code> is allowed
+Every attribute is removed, except a link's <code>href</code> and an <code>ol</code>'s
+<code>start</code>. A <code>start</code> that is a valid integer from 0 to 999,999,999 is the list's
+[=start number=]. Any other <code>start</code> is removed, and the list starts at 1. In the
+[=richtext/Markdown=] state, the number of an ordered list's first item is its start number, with the
+same limits. A link's <code>href</code> is allowed
 only if it is a relative URL or uses the <code>https:</code>, <code>http:</code>, <code>mailto:</code>,
 or <code>tel:</code> scheme, after ASCII whitespace and control characters are removed from it for the
 check. An allowed <code>href</code> is kept exactly as written, and a relative URL is not resolved
@@ -554,6 +561,8 @@ selection, as if the user had. |name| is a [=format token=], the same names that
     <code>heading</code> needs <code>level</code> from 1 to 6, and <code>table</code> needs
     <code>rows</code> and <code>columns</code>, each at least 1. <code>link</code> needs no option:
     without <code>href</code>, it removes links.
+1. If |name| is <code>list</code> and |options|' <code>start</code> is greater than 999,999,999, throw a
+    {{TypeError}}.
 1. Let |type| be the input type that the [=format token=] table gives for |name|. For
     <code>list</code>, it is <code>insertOrderedList</code> if |options|' <code>ordered</code> is true,
     and <code>insertUnorderedList</code> otherwise.
@@ -595,10 +604,13 @@ selection, as if the user had. |name| is a [=format token=], the same names that
         <tr>
             <td><code>list</code>
             <td>Every selected block is an item of a list of the kind <code>ordered</code> names (ordered
-                when it is true, unordered otherwise): the items become paragraphs, out of the list.
+                when it is true, unordered otherwise). If <code>ordered</code> is true and
+                <code>start</code> is given and differs from the list's [=start number=], the start number
+                changes to <code>start</code>. Otherwise, the items become paragraphs, out of the list.
             <td>If the selected blocks are items of a list of the other kind, that list changes kind.
                 Otherwise, the selected paragraphs and headings become the items of one new list of that
-                kind, in their place.
+                kind, in their place. A list that is or becomes ordered gets <code>start</code> as its
+                [=start number=] when <code>start</code> is given.
         <tr>
             <td><code>quote</code>
             <td>The selection starts in a quote: the quote is replaced by its blocks.
@@ -650,7 +662,7 @@ the content to find them. The steps are:
     * <code>link</code>: <code>href</code>, the link's <code>href</code> as written in the value.
     * <code>heading</code>: <code>level</code>, the heading's level, from 1 to 6.
     * <code>list</code>: <code>ordered</code>, true for an ordered list and false for an unordered
-        one.
+        one, and for an ordered list, <code>start</code>, its [=start number=].
     * <code>code</code>: <code>block</code>, true for a code block and false for inline code.
     * Any other name: no members.
 

@@ -69,9 +69,10 @@ general knowledge and need a source before they go in a spec.
   ta.format("heading", { level: 2 });
   ta.format("list", { ordered: true });       // without ordered, a bulleted list
   ta.formats;   // the allowed formats that apply at the selection, e.g. ["bold", "list"]
+  ta.formatOptions("list");   // their details, in the shape format() takes: { ordered: true }, or null
   ```
 
-  Names are the `richtext-allow` tokens. `format()` fires the cancelable `beforeinput` and returns `false` if cancelled. Toolbars refresh `formats` on `selectionchange`.
+  Names are the `richtext-allow` tokens. `formatOptions()` was added because the content isn't in the page's DOM, so a toolbar has no other way to find a heading's level, a list's kind, a link's `href`, or whether code is a block. `format()` fires the cancelable `beforeinput` and returns `false` if cancelled. Toolbars refresh `formats` on `selectionchange`.
 
 ## Deferred: images
 

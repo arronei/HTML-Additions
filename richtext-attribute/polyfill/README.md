@@ -6,7 +6,7 @@ behavior can be built and is useful. It isn't meant as a production library.
 | File | What it is |
 | --- | --- |
 | [richtext-attribute.js](richtext-attribute.js) | The polyfill. One script, no dependencies, no build step. It does nothing when the browser supports `richText` natively. |
-| [demo.html](demo.html) | The spec's examples, running live: a Markdown field in a form, an HTML field with a toolbar built on `format()` and `formats`, and a field limited by `richtext-allow`. |
+| [demo.html](demo.html) | The spec's examples, running live: a Markdown field in a form, an HTML field with a toolbar built on `format()` and `formatOptions()`, and a field limited by `richtext-allow`. |
 | [test.html](test.html) | Self-checking tests for the behavior. Open the page and it prints `PASS`/`FAIL` lines. |
 
 ## Use it
@@ -42,7 +42,7 @@ from the repository root. 182 of 184 pass in Chrome.
 | --- | --- |
 | 2.1 The `richtext` attribute | `modeOf`, `create`, `destroy`, `upgrade` |
 | 2.2 The `richtext-allow` attribute | `allowedOf`, the `richTextAllow` getter |
-| 2.3 The IDL attributes | the `richText`, `richTextAllow`, `format`, and `formats` definitions at the end |
+| 2.3 The IDL attributes | the `richText`, `richTextAllow`, `format`, `formats`, and `formatOptions` definitions at the end |
 | 3 The value | the `value` property in `create`, `setValue`, `sync`, and the child text handling in the observer |
 | 3.1 The content model | the elements `clean` builds |
 | 3.2 Canonical serialization | `model`, `serialize`, `toMarkdown`, `mdToHtml` |
@@ -53,7 +53,7 @@ from the repository root. 182 of 184 pass in Chrome.
 | 4.1 Restricting formats | the `beforeinput` listener and `allowedOf` check in `format` |
 | 4.2 Keyboard | the browser's own `contenteditable` handling |
 | 4.3 Copy, cut, and drag | `putSelection` and the `copy`, `cut`, and `dragstart` listeners in `create` |
-| 4.4 The `format()` method | `format`, `apply`, `run`, `startNode`, `blocksOf`, and `formats` |
+| 4.4 The `format()` method | `format`, `apply`, `run`, `startNode`, `blocksOf`, `formats`, and `formatOptions` |
 | 5 Rendering | the `.richtext-editor` styles, and the `resize` and `field-sizing` handling in `create` |
 
 ## Where the polyfill differs from the spec

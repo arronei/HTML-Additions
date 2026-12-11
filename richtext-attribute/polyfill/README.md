@@ -34,7 +34,7 @@ defined on each rich textarea, and are removed when `richtext` is.
 Open `test.html` in a browser, from a web server or from a file. All 16 tests pass in Chrome.
 
 The [conformance tests](../tests/) run against the polyfill with `node tools/run-tests.mjs --polyfill richtext-attribute`
-from the repository root. 182 of 184 pass in Chrome.
+from the repository root. 212 of 214 pass in Chrome.
 
 ## Spec-to-code map
 
@@ -54,6 +54,7 @@ from the repository root. 182 of 184 pass in Chrome.
 | 4.2 Keyboard | the browser's own `contenteditable` handling |
 | 4.3 Copy, cut, and drag | `putSelection` and the `copy`, `cut`, and `dragstart` listeners in `create` |
 | 4.4 The `format()` method | `format`, `apply`, `run`, `startNode`, `blocksOf`, `formats`, and `formatOptions` |
+| 4.5 Selection offsets | `offsetOf`, `pointAt`, `offsets`, `setOffsets`, `setRangeText`, and the `activeElement` patch |
 | 5 Rendering | the `.richtext-editor` styles, and the `resize` and `field-sizing` handling in `create` |
 
 ## Where the polyfill differs from the spec
@@ -80,8 +81,13 @@ from the repository root. 182 of 184 pass in Chrome.
     change that. A table with only empty cells, or an empty list item, has visible text of nothing, so the spec calls it
     empty, but its value isn't an empty string. The polyfill sets a custom validity message, so `checkValidity()` is
     right, but `validity.valueMissing` is `false`.
-11. **Focus and selection.** `focus()`, `blur()`, and `select()` are replaced on each rich textarea so that they act on the
-    editor. A focus that reaches the hidden textarea some other way, such as a label click, is forwarded.
+11. **Focus and selection.** `focus()`, `blur()`, `select()`, `selectionStart`, `selectionEnd`, `setSelectionRange()`, and
+    `setRangeText()` are replaced on each rich textarea so that they act on the editor, counting visible text. A focus that
+    reaches the hidden textarea some other way, such as a label click, is forwarded. `document.activeElement` is patched to
+    report the textarea while its editor has focus, as the spec has it. `:focus` still matches the editor, not the
+    textarea, and `selectionDirection` isn't covered.
+12. **Offsets are slow on long content.** Finding a point by its offset clones the content once per text node, which is
+    quadratic in the content's size.
 
 The conformance tests' two failures with `--polyfill` are item 10.
 

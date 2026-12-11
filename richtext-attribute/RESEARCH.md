@@ -74,6 +74,8 @@ general knowledge and need a source before they go in a spec.
 
   Names are the `richtext-allow` tokens. `formatOptions()` was added because the content isn't in the page's DOM, so a toolbar has no other way to find a heading's level, a list's kind, a link's `href`, or whether code is a block. `format()` fires the cancelable `beforeinput` and returns `false` if cancelled. Toolbars refresh `formats` on `selectionchange`.
 
+- **Selection offsets count visible text.** `selectionStart`, `selectionEnd`, `setSelectionRange()`, and `setRangeText()` use positions in the visible text, so every offset is a caret position, matches `textLength` and `maxlength`, and is the same in both states. Rejected: counting the serialized `value` (positions inside tags and markers aren't caret positions, and differ between states) and making the APIs not apply (no way to save or restore the caret). Cost: `value.slice(selectionStart, selectionEnd)` no longer gives the selected text, which is a new spec issue.
+
 ## Deferred: images
 
 Left out of v1 because they bring the most complexity (size, privacy, sanitization, upload). Decisions already made, for when they return:

@@ -1,0 +1,38 @@
+# Richtext attribute: tests
+
+Conformance tests for the [Richtext attribute spec](../spec/), for browsers that implement it. They test the spec, not
+the polyfill, and load no polyfill unless the URL has `?polyfill`. The polyfill has its own self-checking tests: see
+[the polyfill](../polyfill/).
+
+## Automated tests
+
+These use [testharness.js](https://web-platform-tests.org/writing-tests/testharness.html), so they run from this
+repository's test runner or a web-platform-tests server, not from this site. [Tests](../../#tests) says how. Select a
+test to read it.
+
+`resources/fixture.js` has helpers that the tests share. A polyfill reacts to a changed attribute on a mutation
+observer, at the end of the task, so tests wait one task after changing an attribute. A browser that implements the
+spec isn't affected.
+
+| Test | What it checks |
+| --- | --- |
+| [allow.html](https://github.com/arronei/HTML-Additions/blob/main/richtext-attribute/tests/allow.html) | `richtext-allow`: absent allows every format, empty allows none, and each token allows its format and no other. A format that isn't allowed is removed and its visible text kept, in HTML and Markdown. Unknown tokens are ignored, and `format()` refuses a disallowed format without firing `beforeinput`. |
+| [editing.html](https://github.com/arronei/HTML-Additions/blob/main/richtext-attribute/tests/editing.html) | The user's own input, sent by `testdriver.js`: typing fires a cancelable `beforeinput` then `input` on the textarea, canceling stops the edit, the bold shortcut fires `formatBold`, the shortcut for a disallowed format does nothing, `maxlength` stops typing at the limit in visible text, and `change` fires when focus leaves after an edit. |
+| [format.html](https://github.com/arronei/HTML-Additions/blob/main/richtext-attribute/tests/format.html) | `format()` applies every format to the selection in HTML and Markdown, toggles it off again or switches a list's kind or a heading's level, returns `false` for a disabled, read-only, or fieldset-disabled field, fires a cancelable `beforeinput` before the change and `input` after, with the `href` as `data` for `insertLink`, is stopped by canceling, throws a `TypeError` for a missing or out of range option, returns `false` for a type that isn't a format, and `formats` names the allowed formats that apply at the selection, in the spec's order. |
+| [idl.html](https://github.com/arronei/HTML-Additions/blob/main/richtext-attribute/tests/idl.html) | `richText` reflects `richtext`, limited to known values, so `"richText" in textarea` detects support. `richTextAllow` is a `DOMTokenList` that stays in step with `richtext-allow`. A textarea with no state formats nothing. |
+| [length.html](https://github.com/arronei/HTML-Additions/blob/main/richtext-attribute/tests/length.html) | `textLength` counts visible text, with one character between each two runs, blocks, rows, and cells, and one for each line break, and not tags, markers, or a link's URL. `required` treats a value with no visible text as empty, and a value with some as not. |
+| [sanitize.html](https://github.com/arronei/HTML-Additions/blob/main/richtext-attribute/tests/sanitize.html) | Setting `value`, and the default value, removes event handlers, other attributes, scripts, styles, images, frames, form controls, and link URLs that aren't `https:`, `http:`, `mailto:`, `tel:`, or relative, and nothing runs. Allowed and relative links are kept as written. Raw HTML in Markdown is text. |
+| [state.html](https://github.com/arronei/HTML-Additions/blob/main/richtext-attribute/tests/state.html) | Changing `richtext` between `html` and `markdown` converts the content. Removing it leaves a plain textarea holding the serialized source. Adding it parses the text. An invalid value is no state. Changing `richtext-allow` sanitizes the content again. |
+| [value.html](https://github.com/arronei/HTML-Additions/blob/main/richtext-attribute/tests/value.html) | `value` reads back in the canonical form for every version 1 format, in HTML and Markdown, and is stable. The content model is enforced: whitespace collapses, empty blocks go, paragraphs in a list item and blocks in a table cell become line-separated inline content, inline code is text only, and table rows are padded or cut to the header's width. Ordered lists renumber from 1. The child text is the default value, is parsed in the field's format, is submitted with the form, and comes back on reset. |
+
+## Manual tests
+
+[paste-manual.html](https://github.com/arronei/HTML-Additions/blob/main/richtext-attribute/tests/paste-manual.html) needs
+a person, because a script can't put formatted content on the clipboard. Copy formatted content from another page, and
+paste it into three fields. The page says what each should keep, and that canceling `beforeinput` stops a paste.
+
+## With the polyfill
+
+`node tools/run-tests.mjs --polyfill richtext-attribute` runs these tests against the polyfill. Two tests fail, both
+because a script can't change what the browser counts as a missing value: `required` for a table with only empty
+cells, and for an empty list item. See [the polyfill's notes](../polyfill/#where-the-polyfill-differs-from-the-spec).

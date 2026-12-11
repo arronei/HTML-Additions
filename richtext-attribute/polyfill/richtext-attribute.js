@@ -1,0 +1,670 @@
+/**
+ * Polyfill for the HTML `richtext` and `richtext-allow` attributes on <textarea>, and the `richText`,
+ * `richTextAllow`, `format()`, and `formats` members, as defined in ../spec/index.bs ("The Richtext Attribute").
+ *
+ * Load it once, anywhere in the page:  <script src="richtext-attribute.js"></script>
+ *
+ * How it works: the <textarea> stays the form control, hidden but focusable, and a contenteditable <div> is the
+ * editor shown after it. The editor's DOM is the model. Every change is run through `clean()`, which is the
+ * sanitizer, and then serialized, so `value` is always canonical. Where script can't do what a browser engine can,
+ * the code approximates; those spots are marked `TODO: arronei:` and listed in README.md.
+ */
+(() => {
+  'use strict';
+  if ('richText' in HTMLTextAreaElement.prototype) return; // Native support.
+
+  const FORMATS = ['bold', 'italic', 'link', 'heading', 'list', 'quote', 'code', 'table'];
+  const TYPE_TOKEN = {
+    formatBold: 'bold', formatItalic: 'italic', insertLink: 'link', formatHeading: 'heading',
+    insertOrderedList: 'list', insertUnorderedList: 'list', formatQuote: 'quote', formatCode: 'code', insertTable: 'table',
+  };
+  const SCHEMES = new Set(['https', 'http', 'mailto', 'tel']);
+  const nativeValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
+  const el = (name) => document.createElement(name);
+  const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const parse = (html) => new DOMParser().parseFromString(html, 'text/html').body; // Inert: no script, no loads.
+
+  // §2.1 The richtext attribute: an enumerated attribute with no default.
+  const modeOf = (ta) => /^(html|markdown)$/i.exec(ta.getAttribute('richtext') ?? '')?.[1].toLowerCase() ?? '';
+  // §2.2 The richtext-allow attribute: absent is all formats, present is the listed tokens. Unknown tokens are ignored.
+  const allowedOf = (ta) => {
+    const value = ta.getAttribute('richtext-allow');
+    return new Set(value === null ? FORMATS : value.split(/[ \t\n\f\r]+/).filter((t) => FORMATS.includes(t)));
+  };
+
+  // §3.4 Sanitizing: links keep only a relative URL or https:, http:, mailto:, tel:. Control characters are
+  // stripped before the check, so "java\tscript:" can't get through.
+  const safeHref = (href) => {
+    if (href == null) return null;
+    const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(href.replace(/[\u0000-\u001f\u007f\s]/g, ''));
+    return !scheme || SCHEMES.has(scheme[1].toLowerCase()) ? href.trim() : null;
+  };
+
+  // ---- Sanitizer: any DOM in, the canonical content model out -------------------------------------------------
+  // The model is a <div> holding only p, br, strong, em, a[href], h1-h6, ul/ol/li, blockquote, code, pre>code, and
+  // table/thead/tbody/tr/th/td. Disallowed formats are unwrapped, so their visible text stays.
+  // TODO: arronei: a hand-written walker, not the Sanitizer API, which isn't in every browser yet.
+  const DROP = new Set(['script', 'style', 'template', 'head', 'title', 'noscript', 'iframe', 'object', 'embed', 'svg',
+    'math', 'textarea', 'select', 'option', 'hr', 'img', 'video', 'audio', 'canvas', 'input', 'button']);
+  const SRC_BLOCK = new Set(['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'blockquote', 'pre',
+    'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'section', 'article', 'header', 'footer', 'main', 'nav',
+    'aside', 'address', 'figure', 'figcaption', 'details', 'summary', 'dl', 'dt', 'dd', 'form', 'fieldset', 'center']);
+  const INLINE = { strong: ['strong', 'bold'], b: ['strong', 'bold'], em: ['em', 'italic'], i: ['em', 'italic'], code: ['code', 'code'] };
+
+  function inlineNode(n, allowed, out) {
+    if (n.nodeType === 3) { out.append(n.data.replace(/[ \t\n\f\r\u00a0]+/g, ' ')); return; }
+    if (n.nodeType !== 1) return;
+    const t = n.localName;
+    if (DROP.has(t)) return;
+    if (t === 'br') { out.append(el('br')); return; }
+    let [name, token] = INLINE[t] ?? [];
+    if (t === 'span') { // Browsers sometimes write bold and italic as styles.
+      const { fontWeight: w, fontStyle: s } = n.style;
+      if (w === 'bold' || +w >= 600) [name, token] = ['strong', 'bold'];
+      else if (s === 'italic') [name, token] = ['em', 'italic'];
+    }
+    if (t === 'a') {
+      const href = safeHref(n.getAttribute('href'));
+      if (allowed.has('link') && href != null) {
+        const a = el('a');
+        a.setAttribute('href', href);
+        cleanInline(n, allowed, a);
+        out.append(a);
+        return;
+      }
+    } else if (name === 'code') { // Inline code holds text only (§3.1).
+      const text = n.textContent.replace(/[ \t\n\f\r\u00a0]+/g, ' ');
+      if (allowed.has('code')) out.appendChild(el('code')).textContent = text; else out.append(text);
+      return;
+    } else if (name && allowed.has(token)) {
+      const e = el(name);
+      cleanInline(n, allowed, e);
+      out.append(e);
+      return;
+    }
+    cleanInline(n, allowed, out); // Unwrap: keep the visible text.
+  }
+  const cleanInline = (src, allowed, out) => { for (const n of src.childNodes) inlineNode(n, allowed, out); };
+
+  // §3.4: `mode` says where the content goes: 'blocks' (the top level or a quote), 'item' (a list item, which holds
+  // inline content and then nested blocks), or 'cell' (a table cell, which holds inline content only).
+  function cleanBlocks(src, allowed, out, mode = 'blocks') {
+    let run = null; // The paragraph that collects the current run of inline content.
+    const target = () => mode !== 'blocks' ? out : (run ??= out.appendChild(el('p')));
+    // A block that becomes inline content is set off from what is before it by a line break.
+    const separate = () => {
+      const last = out.lastChild;
+      if (last && !(last.nodeType === 1 && (last.localName === 'br' || BLOCKS.has(last.localName)))) out.append(el('br'));
+    };
+    const lines = (text, into) => text.split('\n').forEach((l, i) => into.append(...(i ? [el('br'), l] : [l])));
+    for (const n of src.childNodes) {
+      const t = n.nodeType === 1 ? n.localName : '';
+      if (!(n.nodeType === 1 && SRC_BLOCK.has(t) && !DROP.has(t))) { // Inline content joins the current run.
+        if (n.nodeType === 3 ? run || mode !== 'blocks' || /\S/.test(n.data) : n.nodeType === 1 && !DROP.has(t)) inlineNode(n, allowed, target());
+        continue;
+      }
+      run = null;
+      const blockKids = [...n.children].some((c) => SRC_BLOCK.has(c.localName));
+      const pre = t === 'pre' ? n.textContent.replace(/\n$/, '') : '';
+      if (mode === 'cell') { // Every block in a cell becomes inline content.
+        if (t === 'pre') { separate(); lines(pre, out); }
+        else if (blockKids) cleanBlocks(n, allowed, out, mode);
+        else { separate(); cleanInline(n, allowed, out); }
+      } else if (t === 'ul' || t === 'ol') {
+        if (!allowed.has('list')) { cleanBlocks(n, allowed, out, mode); continue; }
+        const list = out.appendChild(el(t));
+        for (const li of n.children) if (li.localName === 'li') cleanBlocks(li, allowed, list.appendChild(el('li')), 'item');
+      } else if (t === 'blockquote') {
+        if (allowed.has('quote')) cleanBlocks(n, allowed, out.appendChild(el('blockquote')));
+        else cleanBlocks(n, allowed, out, mode);
+      } else if (t === 'pre') {
+        if (allowed.has('code')) out.appendChild(el('pre')).appendChild(el('code')).textContent = pre;
+        else if (mode === 'item') { separate(); lines(pre, out); }
+        else lines(pre, out.appendChild(el('p')));
+      } else if (t === 'table' && allowed.has('table')) {
+        const rows = [...n.querySelectorAll('tr')].filter((r) => r.closest('table') === n);
+        if (!rows.length) continue;
+        const table = out.appendChild(el('table'));
+        const cols = [...rows[0].children].filter((c) => /^t[hd]$/.test(c.localName)).length || 1;
+        rows.forEach((row, i) => {
+          const section = i === 0 ? table.appendChild(el('thead')) : (table.tBodies[0] ?? table.appendChild(el('tbody')));
+          const tr = section.appendChild(el('tr'));
+          const cells = [...row.children].filter((c) => /^t[hd]$/.test(c.localName));
+          for (let c = 0; c < cols; c++) { // Every row has as many cells as the header, as a pipe table needs.
+            const cell = tr.appendChild(el(i === 0 ? 'th' : 'td'));
+            if (cells[c]) cleanBlocks(cells[c], allowed, cell, 'cell');
+          }
+        });
+      } else if (blockKids || /^(div|section|article|header|footer|main|nav|aside|address|figure|details|dl|form|fieldset|center|table|thead|tbody|tfoot|tr)$/.test(t)) {
+        cleanBlocks(n, allowed, out, mode);
+      } else if (mode === 'item') { // A paragraph or heading in a list item becomes its inline content.
+        separate();
+        cleanInline(n, allowed, out);
+      } else {
+        const leaf = out.appendChild(el(/^h[1-6]$/.test(t) && allowed.has('heading') ? t : 'p'));
+        cleanInline(n, allowed, leaf);
+      }
+    }
+  }
+
+  // Trim the edges, drop empty paragraphs and headings, and drop empty inline elements.
+  function tidy(root) {
+    // In a list item, the inline run before or after a nested block has no spaces at that edge.
+    for (const b of root.querySelectorAll('li > :is(ul, ol, blockquote, pre, table)')) {
+      if (b.previousSibling?.nodeType === 3) b.previousSibling.data = b.previousSibling.data.replace(/ +$/, '');
+      if (b.nextSibling?.nodeType === 3) b.nextSibling.data = b.nextSibling.data.replace(/^ +/, '');
+    }
+    for (const e of [...root.querySelectorAll('strong, em, a, code')]) {
+      if (!e.closest('pre') && !e.textContent && !e.querySelector('br')) e.remove();
+    }
+    for (const e of [...root.querySelectorAll('p, h1, h2, h3, h4, h5, h6, li, th, td')]) {
+      while (e.lastChild?.localName === 'br') e.lastChild.remove();
+      const walker = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+      let first, last;
+      for (let n; (n = walker.nextNode());) { first ??= n; last = n; }
+      if (first) { first.data = first.data.replace(/^ +/, ''); last.data = last.data.replace(/ +$/, ''); }
+      if (/^(p|h[1-6])$/.test(e.localName) && !e.textContent && !e.children.length) e.remove();
+    }
+  }
+
+  function clean(root, allowed) {
+    const out = el('div');
+    cleanBlocks(root, allowed, out);
+    tidy(out);
+    return out;
+  }
+
+  // §3.3 Visible text: no tags, no markers. Runs of inline content, blocks, rows, and cells are joined by one newline.
+  const BLOCKS = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'blockquote', 'pre', 'table', 'thead', 'tbody', 'tr', 'th', 'td']);
+  function visibleText(n) {
+    if (n.nodeType === 3) return n.data;
+    if (n.localName === 'br') return '\n';
+    if (n.localName === 'pre') return n.textContent;
+    const parts = [];
+    let run = -1;
+    for (const c of n.childNodes) {
+      if (c.nodeType === 1 && BLOCKS.has(c.localName)) { parts.push(visibleText(c)); run = -1; }
+      else if (run < 0) run = parts.push(visibleText(c)) - 1;
+      else parts[run] += visibleText(c);
+    }
+    return parts.join('\n');
+  }
+
+  // ---- Markdown: serializer (model to GFM) ---------------------------------------------------------------------
+  const lineStart = (t) => t.replace(/^(#{1,6})(?=\s|$)/, '\\$1').replace(/^>/, '\\>').replace(/^([+-])(?=\s|$)/, '\\$1')
+    .replace(/^(\d+)([.)])(?=\s|$)/, '$1\\$2');
+  const hex = (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0');
+
+  function mdInline(nodes) {
+    let s = '';
+    for (const n of nodes) {
+      if (n.nodeType === 3) s += n.data.replace(/[\\`*_\[\]<~]/g, '\\$&');
+      else if (n.localName === 'br') s += '\\\n';
+      else if (n.localName === 'strong') s += '**' + mdInline(n.childNodes) + '**';
+      else if (n.localName === 'em') s += '_' + mdInline(n.childNodes) + '_';
+      else if (n.localName === 'a') s += '[' + mdInline(n.childNodes) + '](' + n.getAttribute('href').replace(/[()\s<>]/g, hex) + ')';
+      else if (n.localName === 'code') {
+        const t = n.textContent, f = '`'.repeat(Math.max(0, ...(t.match(/`+/g) ?? []).map((r) => r.length)) + 1);
+        s += f + (/^`|`$/.test(t) ? ` ${t} ` : t) + f;
+      }
+    }
+    return s.replace(/(\\\n)+$/, '');
+  }
+
+  function mdList(list) {
+    const ordered = list.localName === 'ol';
+    return [...list.children].map((li, i) => {
+      const marker = ordered ? `${i + 1}. ` : '- ', pad = ' '.repeat(marker.length);
+      const kids = [...li.childNodes];
+      const text = mdInline(kids.filter((n) => !(n.nodeType === 1 && (/^(ul|ol)$/.test(n.localName) || BLOCKS.has(n.localName)))));
+      const rest = kids.filter((n) => n.nodeType === 1 && BLOCKS.has(n.localName)).map((n) => /^(ul|ol)$/.test(n.localName) ? mdList(n) : mdBlocks([n]).join('\n\n'));
+      return [marker + text.replace(/\n/g, '\n' + pad), ...rest.map((b) => b.replace(/^/gm, pad))].join('\n');
+    }).join('\n');
+  }
+
+  function mdBlocks(blocks) {
+    const out = [];
+    for (const n of blocks) {
+      const t = n.localName;
+      if (t === 'p') out.push(lineStart(mdInline(n.childNodes)));
+      else if (/^h[1-6]$/.test(t)) out.push('#'.repeat(+t[1]) + ' ' + mdInline(n.childNodes));
+      else if (t === 'ul' || t === 'ol') out.push(mdList(n));
+      else if (t === 'blockquote') out.push(mdBlocks(n.children).join('\n\n').replace(/^(.*)$/gm, (l) => l ? '> ' + l : '>'));
+      else if (t === 'pre') {
+        const code = n.textContent, f = '`'.repeat(Math.max(2, ...(code.match(/`+/g) ?? []).map((r) => r.length)) + 1);
+        out.push(`${f}\n${code}\n${f}`);
+      } else if (t === 'table') {
+        const row = (tr) => '| ' + [...tr.children].map((c) => mdInline(c.childNodes).replace(/\\\n/g, ' ').replace(/\|/g, '\\|')).join(' | ') + ' |';
+        const rows = [...n.querySelectorAll('tr')];
+        out.push([row(rows[0]), '| ' + [...rows[0].children].map(() => '---').join(' | ') + ' |', ...rows.slice(1).map(row)].join('\n'));
+      }
+    }
+    return out;
+  }
+  const toMarkdown = (model) => mdBlocks(model.children).join('\n\n');
+  // TODO: arronei: emphasis next to spaces (`**a **`) and `&amp;`-style text aren't escaped.
+
+  // ---- Markdown: parser (GFM subset to HTML, which is then sanitized) ------------------------------------------
+  const INLINE_RE = /\\([!-\/:-@\[-`{-~])|(`+)([\s\S]*?[^`])\2(?!`)|\*\*(?=\S)([\s\S]+?)\*\*|__(?=\S)([\s\S]+?)__|~~([\s\S]+?)~~|\*(?=\S)([\s\S]+?)\*|(?<![A-Za-z0-9])_(?=\S)([\s\S]+?)_(?![A-Za-z0-9])|\[((?:[^\]\\]|\\.)*)\]\(([^)\s]*)\)|\\\n| {2,}\n|\n/g;
+  function mdInlineHtml(s) {
+    let out = '', last = 0;
+    for (const m of s.matchAll(INLINE_RE)) {
+      out += esc(s.slice(last, m.index));
+      last = m.index + m[0].length;
+      if (m[1] !== undefined) out += esc(m[1]);
+      else if (m[2]) out += `<code>${esc(m[3].replace(/^ (.*) $/s, '$1'))}</code>`;
+      else if (m[4] !== undefined || m[5] !== undefined) out += `<strong>${mdInlineHtml(m[4] ?? m[5])}</strong>`;
+      else if (m[6] !== undefined) out += mdInlineHtml(m[6]); // Strikethrough: no state for it, keep the text.
+      else if (m[7] !== undefined || m[8] !== undefined) out += `<em>${mdInlineHtml(m[7] ?? m[8])}</em>`;
+      else if (m[9] !== undefined) out += `<a href="${esc(m[10])}">${mdInlineHtml(m[9])}</a>`;
+      else out += m[0] === '\n' ? ' ' : '<br>';
+    }
+    return out + esc(s.slice(last));
+  }
+
+  const LIST_RE = /^( {0,3})([-*+]|\d{1,9}[.)])[ \t]+(.*)$/;
+  const TABLE_SEP = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+  const indent = (l) => /^ */.exec(l)[0].length;
+  const startsBlock = (l, next) => /^ {0,3}(`{3,}|~{3,})/.test(l) || /^ {0,3}#{1,6}(\s|$)/.test(l) || /^ {0,3}>/.test(l)
+    || LIST_RE.test(l) || (l.includes('|') && next !== undefined && next.includes('-') && TABLE_SEP.test(next));
+  const cellsOf = (row) => row.trim().replace(/^\|/, '').replace(/\|$/, '').split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|'));
+
+  function mdBlocksHtml(lines) {
+    let html = '', i = 0, m;
+    while (i < lines.length) {
+      const l = lines[i];
+      if (!l.trim()) { i++; continue; }
+      if ((m = /^ {0,3}(`{3,}|~{3,})[^`]*$/.exec(l))) {
+        const close = new RegExp(`^ {0,3}${m[1][0]}{${m[1].length},}\\s*$`), body = [];
+        for (i++; i < lines.length && !close.test(lines[i]); i++) body.push(lines[i]);
+        i++;
+        html += `<pre><code>${esc(body.join('\n'))}</code></pre>`;
+      } else if ((m = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/.exec(l))) {
+        html += `<h${m[1].length}>${mdInlineHtml(m[2] ?? '')}</h${m[1].length}>`;
+        i++;
+      } else if (/^ {0,3}>/.test(l)) {
+        const inner = [];
+        for (; i < lines.length && /^ {0,3}>/.test(lines[i]); i++) inner.push(lines[i].replace(/^ {0,3}> ?/, ''));
+        html += `<blockquote>${mdBlocksHtml(inner)}</blockquote>`;
+      } else if ((m = LIST_RE.exec(l))) {
+        const ordered = /^\d/.test(m[2]), items = [];
+        for (let mm; i < lines.length && (mm = LIST_RE.exec(lines[i])) && /^\d/.test(mm[2]) === ordered;) {
+          const width = mm[1].length + mm[2].length + 1, content = [mm[3]];
+          for (i++; i < lines.length;) {
+            const x = lines[i];
+            if (!x.trim()) {
+              let j = i;
+              while (j < lines.length && !lines[j].trim()) j++;
+              if (j < lines.length && indent(lines[j]) >= width) { content.push(''); i++; continue; }
+              break;
+            }
+            if (indent(x) >= width) content.push(x.slice(width));
+            else if (!startsBlock(x, lines[i + 1])) content.push(x); // A lazy continuation line.
+            else break;
+            i++;
+          }
+          items.push(content);
+        }
+        const tag = ordered ? 'ol' : 'ul';
+        html += `<${tag}>${items.map((c) => `<li>${mdBlocksHtml(c).replace(/^<p>([\s\S]*?)<\/p>/, '$1')}</li>`).join('')}</${tag}>`;
+      } else if (l.includes('|') && lines[i + 1] !== undefined && lines[i + 1].includes('-') && TABLE_SEP.test(lines[i + 1])) {
+        const head = cellsOf(l), rows = [];
+        for (i += 2; i < lines.length && lines[i].trim() && lines[i].includes('|'); i++) rows.push(cellsOf(lines[i]));
+        const cell = (tag) => (c) => `<${tag}>${mdInlineHtml(c)}</${tag}>`;
+        html += `<table><thead><tr>${head.map(cell('th')).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map(cell('td')).join('')}</tr>`).join('')}</tbody></table>`;
+      } else {
+        const para = [l.replace(/^\s+/, '')];
+        for (i++; i < lines.length && lines[i].trim() && !startsBlock(lines[i], lines[i + 1]); i++) para.push(lines[i].replace(/^\s+/, ''));
+        html += `<p>${mdInlineHtml(para.join('\n').replace(/\s+$/, ''))}</p>`;
+      }
+    }
+    return html;
+  }
+  const mdToHtml = (md) => mdBlocksHtml(md.replace(/\r\n?/g, '\n').split('\n'));
+  // TODO: arronei: a subset of GFM. No setext headings, indented code, reference links, autolinks, or task lists.
+
+  // ---- The fields ----------------------------------------------------------------------------------------------
+  const fields = new WeakMap();   // textarea to field state
+  const byEditor = new WeakMap(); // editor to field state
+  const style = el('style');
+  style.textContent = `
+    .richtext-hidden { position: absolute !important; width: 1px !important; height: 1px !important; opacity: 0 !important;
+      pointer-events: none !important; overflow: hidden !important; resize: none !important; }
+    .richtext-editor { box-sizing: border-box; position: relative; overflow: auto; padding: .5em; border: 1px solid #8886;
+      border-radius: .25rem; min-block-size: calc(var(--richtext-rows, 2) * 1.5em + 1em); }
+    .richtext-editor[data-empty]::before { content: attr(data-placeholder); position: absolute; inset: .5em .5em auto;
+      color: GrayText; pointer-events: none; }
+    .richtext-editor[contenteditable=false] { opacity: .7; }
+    .richtext-editor > :first-child { margin-block-start: 0; }
+    .richtext-editor blockquote { margin-inline: 0; padding-inline-start: 1em; border-inline-start: 3px solid #8886; }
+    .richtext-editor pre { padding: .5em; background: #8881; overflow: auto; }
+    .richtext-editor code { font-family: ui-monospace, monospace; }
+    .richtext-editor table { border-collapse: collapse; }
+    .richtext-editor th, .richtext-editor td { border: 1px solid #8886; padding: .25em .5em; min-inline-size: 3em; }`;
+  document.head.prepend(style);
+
+  const model = (f) => clean(f.editor, allowedOf(f.ta));
+  const serialize = (f, m = model(f)) => f.mode === 'markdown' ? toMarkdown(m) : m.innerHTML;
+
+  // Make the textarea's own value, its validity, and the editor's placeholder match the editor.
+  function sync(f) {
+    const m = model(f), { ta } = f, text = visibleText(m);
+    nativeValue.set.call(ta, serialize(f, m));
+    f.empty = !text.replace(/\n/g, '');
+    f.editor.toggleAttribute('data-empty', f.empty);
+    // §3.3: required, minlength, and maxlength use the visible text.
+    ta.setCustomValidity(ta.required && f.empty ? 'Please fill out this field.'
+      : ta.maxLength >= 0 && text.length > ta.maxLength ? `Please shorten this text to ${ta.maxLength} characters or less.`
+      : ta.minLength > 0 && !f.empty && text.length < ta.minLength ? `Please lengthen this text to ${ta.minLength} characters or more.` : '');
+  }
+
+  const render = (f, m) => {
+    f.editor.replaceChildren(...m.childNodes);
+    if (!f.editor.firstChild) f.editor.innerHTML = '<p><br></p>';
+  };
+  function setValue(f, value) {
+    value = String(value);
+    render(f, clean(parse(f.mode === 'markdown' ? mdToHtml(value) : value), allowedOf(f.ta)));
+    sync(f);
+  }
+
+  function refresh(f) {
+    const { ta, editor } = f, off = ta.matches(':disabled') || ta.readOnly;
+    editor.contentEditable = off ? 'false' : 'true';
+    editor.toggleAttribute('aria-readonly', ta.readOnly);
+    editor.toggleAttribute('aria-disabled', ta.disabled);
+    editor.toggleAttribute('aria-required', ta.required);
+    editor.dataset.placeholder = ta.placeholder;
+    editor.style.setProperty('--richtext-rows', ta.rows);
+    const labels = [...ta.labels].map((l) => l.id ||= `richtext-label-${Math.random().toString(36).slice(2)}`);
+    if (labels.length) editor.setAttribute('aria-labelledby', labels.join(' '));
+    else if (ta.hasAttribute('aria-label')) editor.setAttribute('aria-label', ta.getAttribute('aria-label'));
+  }
+
+  // The selection is saved as it changes, so a toolbar button that takes focus doesn't lose it.
+  document.addEventListener('selectionchange', () => {
+    const sel = getSelection(), n = sel.anchorNode;
+    const f = sel.rangeCount && byEditor.get((n?.nodeType === 1 ? n : n?.parentElement)?.closest('.richtext-editor'));
+    if (f) f.range = sel.getRangeAt(0).cloneRange();
+  });
+  function restoreRange(f) {
+    f.editor.focus({ preventScroll: true });
+    const sel = getSelection();
+    if (!f.editor.contains(sel.anchorNode)) {
+      const r = f.range ?? (() => { const e = document.createRange(); e.selectNodeContents(f.editor); e.collapse(false); return e; })();
+      sel.removeAllRanges();
+      sel.addRange(r);
+    }
+    return sel.getRangeAt(0);
+  }
+
+  // Run `fn` as one editing action: a cancelable beforeinput on the textarea, the change, then input.
+  function apply(f, type, data, fn) {
+    const { ta } = f;
+    if (!ta.dispatchEvent(new InputEvent('beforeinput', { inputType: type, data, cancelable: true, bubbles: true }))) return false;
+    f.applying = true;
+    try {
+      const range = restoreRange(f);
+      document.execCommand('defaultParagraphSeparator', false, 'p');
+      document.execCommand('styleWithCSS', false, false);
+      fn(range);
+      const allowed = allowedOf(ta);
+      for (const a of f.editor.querySelectorAll('a')) if (!allowed.has('link') || safeHref(a.getAttribute('href')) == null) a.replaceWith(...a.childNodes);
+    } finally { f.applying = false; }
+    f.dirty = true;
+    sync(f);
+    ta.dispatchEvent(new InputEvent('input', { inputType: type, data, bubbles: true }));
+    return true;
+  }
+
+  const ancestor = (f, node, selector) => {
+    const x = (node?.nodeType === 1 ? node : node?.parentElement)?.closest(selector);
+    return x && f.editor.contains(x) && x !== f.editor ? x : null;
+  };
+  // A selection that starts at an element boundary, such as select-all, starts in the first thing inside it.
+  const startNode = (range) => {
+    let n = range.startContainer, o = range.startOffset;
+    while (n.nodeType === 1 && n.childNodes[o]) { n = n.childNodes[o]; o = 0; }
+    return n;
+  };
+  const blocksOf = (f, range) => [...f.editor.children].filter((c) => range.intersectsNode(c));
+  // Moving nodes resets a selection that is inside them, so put it back.
+  function keep(fn) {
+    const sel = getSelection(), r = sel.getRangeAt(0), s = [r.startContainer, r.startOffset, r.endContainer, r.endOffset];
+    fn();
+    try { const n = new Range(); n.setStart(s[0], s[1]); n.setEnd(s[2], s[3]); sel.removeAllRanges(); sel.addRange(n); } catch { /* The boundary was removed. */ }
+  }
+  const retag = (b, name) => { const n = el(name); n.append(...b.childNodes); b.replaceWith(n); };
+
+  // TODO: arronei: quotes, code, headings, and tables edit the DOM directly, so the browser's undo can't undo them.
+  function run(f, type, o, range) {
+    const sel = getSelection();
+    switch (type) {
+      case 'formatBold': document.execCommand('bold'); break;
+      case 'formatItalic': document.execCommand('italic'); break;
+      case 'insertOrderedList': case 'insertUnorderedList': document.execCommand(type); break;
+      case 'insertLink': {
+        const href = String(o.href);
+        if (sel.isCollapsed) document.execCommand('insertHTML', false, `<a href="${esc(href)}">${esc(href)}</a>`);
+        else document.execCommand('createLink', false, href);
+        break;
+      }
+      case 'formatHeading': {
+        const name = 'h' + o.level, bs = blocksOf(f, range).filter((b) => /^(p|h[1-6])$/.test(b.localName));
+        const same = bs.length && bs.every((b) => b.localName === name);
+        keep(() => bs.forEach((b) => retag(b, same ? 'p' : name)));
+        break;
+      }
+      case 'formatQuote': {
+        const q = ancestor(f, startNode(range), 'blockquote');
+        if (q) keep(() => q.replaceWith(...q.childNodes));
+        else keep(() => { const bs = blocksOf(f, range), n = el('blockquote'); bs[0].before(n); n.append(...bs); });
+        break;
+      }
+      case 'formatCode': {
+        if (o.block) {
+          const bs = blocksOf(f, range);
+          if (bs[0].localName === 'pre') { const p = el('p'); bs[0].textContent.split('\n').forEach((l, i) => p.append(...(i ? [el('br'), l] : [l]))); bs[0].replaceWith(p); }
+          else { const pre = el('pre'); pre.appendChild(el('code')).textContent = bs.map(visibleText).join('\n'); bs[0].before(pre); bs.forEach((b) => b.remove()); }
+        } else {
+          const c = ancestor(f, startNode(range), 'code');
+          if (c && !c.closest('pre')) keep(() => c.replaceWith(...c.childNodes));
+          else if (!range.collapsed) { const code = el('code'); code.append(range.extractContents()); range.insertNode(code); }
+        }
+        break;
+      }
+      case 'insertTable': {
+        const table = el('table'), cell = (t) => { const c = el(t); c.append(el('br')); return c; };
+        const head = table.appendChild(el('thead')).appendChild(el('tr'));
+        for (let c = 0; c < o.columns; c++) head.append(cell('th'));
+        const body = o.rows > 1 ? table.appendChild(el('tbody')) : null;
+        for (let r = 1; r < o.rows; r++) { const tr = body.appendChild(el('tr')); for (let c = 0; c < o.columns; c++) tr.append(cell('td')); }
+        const last = blocksOf(f, range).at(-1) ?? f.editor.lastElementChild;
+        if (last) last.after(table); else f.editor.append(table);
+        if (!table.nextSibling) { const p = el('p'); p.append(el('br')); table.after(p); }
+        break;
+      }
+    }
+  }
+
+  function insertData(f, dt, type) {
+    const html = dt.getData('text/html'), text = dt.getData('text/plain');
+    let h;
+    if (html) {
+      const m = clean(parse(html), allowedOf(f.ta));
+      h = m.children.length === 1 && m.firstChild.localName === 'p' ? m.firstChild.innerHTML : m.innerHTML;
+    } else h = esc(text).replace(/\r?\n/g, '<br>');
+    if (h) apply(f, type, text || null, () => document.execCommand('insertHTML', false, h));
+  }
+  // TODO: arronei: maxlength stops typing, but isn't enforced on paste or drop, only reported as a validity error.
+
+  function create(ta) {
+    const editor = el('div');
+    const f = { ta, editor, mode: modeOf(ta), range: null, applying: false, empty: true, dirty: false, tabindex: ta.getAttribute('tabindex') };
+    fields.set(ta, f);
+    byEditor.set(editor, f);
+    editor.className = `richtext-editor ${ta.className}`;
+    editor.style.cssText = ta.style.cssText;
+    editor.setAttribute('role', 'textbox');
+    editor.setAttribute('aria-multiline', 'true');
+    ta.classList.add('richtext-hidden');
+    ta.tabIndex = -1;
+    ta.after(editor);
+
+    // The value of a rich text field is its serialization, canonical and sanitized (§3).
+    Object.defineProperty(ta, 'value', { configurable: true, get: () => serialize(f), set: (v) => { f.dirty = true; setValue(f, v); } });
+    Object.defineProperty(ta, 'textLength', { configurable: true, get: () => visibleText(model(f)).length });
+    for (const name of ['focus', 'blur']) Object.defineProperty(ta, name, { configurable: true, writable: true, value: (o) => editor[name](o) });
+    Object.defineProperty(ta, 'select', { configurable: true, writable: true, value: () => { // Select all of the content.
+      editor.focus();
+      getSelection().selectAllChildren(editor);
+    } });
+
+    f.onFocus = () => editor.focus();
+    f.onReset = () => setTimeout(() => { f.dirty = false; setValue(f, ta.defaultValue); });
+    ta.addEventListener('focus', f.onFocus);
+    ta.form?.addEventListener('reset', f.onReset);
+
+    editor.addEventListener('beforeinput', (e) => {
+      if (f.applying) return;
+      const token = TYPE_TOKEN[e.inputType];
+      if (token && !allowedOf(ta).has(token)) return e.preventDefault(); // §4.1: a disallowed format isn't an action.
+      // §3.3: like a textarea, stop typing at maxlength, counted in visible text.
+      if (/^insert(Text|Paragraph|LineBreak)$/.test(e.inputType) && ta.maxLength >= 0 && getSelection().isCollapsed
+        && visibleText(model(f)).length + (e.data?.length ?? 1) > ta.maxLength) return e.preventDefault();
+      if (!ta.dispatchEvent(new InputEvent('beforeinput', { inputType: e.inputType, data: e.data, cancelable: true, bubbles: true }))) e.preventDefault();
+    });
+    editor.addEventListener('input', (e) => {
+      if (f.applying) return;
+      f.dirty = true;
+      sync(f);
+      ta.dispatchEvent(new InputEvent('input', { inputType: e.inputType, data: e.data, bubbles: true }));
+    });
+    editor.addEventListener('paste', (e) => { e.preventDefault(); insertData(f, e.clipboardData, 'insertFromPaste'); });
+    editor.addEventListener('drop', (e) => {
+      e.preventDefault();
+      let r = document.caretRangeFromPoint?.(e.clientX, e.clientY);
+      if (!r) {
+        const p = document.caretPositionFromPoint?.(e.clientX, e.clientY);
+        if (p) { r = new Range(); r.setStart(p.offsetNode, p.offset); r.collapse(true); }
+      }
+      if (r) { getSelection().removeAllRanges(); getSelection().addRange(r); }
+      insertData(f, e.dataTransfer, 'insertFromDrop');
+    });
+    editor.addEventListener('focus', () => { f.valueAtFocus = serialize(f); });
+    editor.addEventListener('blur', () => { // Like a textarea, fire change when focus leaves after an edit.
+      if (f.valueAtFocus !== undefined && serialize(f) !== f.valueAtFocus) ta.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+
+    refresh(f);
+    setValue(f, nativeValue.get.call(ta));
+  }
+
+  // §3.5: removing richtext leaves a plain text field holding the serialized source.
+  function destroy(f) {
+    const { ta } = f;
+    delete ta.value;
+    delete ta.textLength;
+    delete ta.select;
+    delete ta.focus;
+    delete ta.blur;
+    ta.removeEventListener('focus', f.onFocus);
+    ta.form?.removeEventListener('reset', f.onReset);
+    ta.classList.remove('richtext-hidden');
+    ta.setCustomValidity('');
+    f.tabindex === null ? ta.removeAttribute('tabindex') : ta.setAttribute('tabindex', f.tabindex);
+    f.editor.remove();
+    fields.delete(ta);
+  }
+
+  const lists = new WeakMap(); // textarea to the span whose classList stands in for a DOMTokenList
+
+  function upgrade(ta, attribute) {
+    const mode = modeOf(ta), f = fields.get(ta);
+    if (mode && !f) create(ta);
+    else if (!mode && f) destroy(f);
+    else if (f) {
+      f.mode = mode; // html to markdown converts, because the editor's DOM is the model.
+      refresh(f);
+      if (attribute === 'richtext-allow') render(f, model(f)); // Sanitize again against the new list.
+      sync(f);
+    }
+    // Copy the attribute to the list, unless the list has a change that hasn't reached the attribute yet.
+    const list = lists.get(ta), value = ta.getAttribute('richtext-allow') ?? '';
+    if (list && list.span.className === list.seen && list.span.className !== value) list.span.className = list.seen = value;
+  }
+
+  const scan = (node) => {
+    if (node.nodeType !== 1) return;
+    for (const ta of node.localName === 'textarea' ? [node] : node.querySelectorAll('textarea')) {
+      const f = fields.get(ta);
+      if (f) ta.after(f.editor);
+      else if (modeOf(ta)) create(ta);
+    }
+  };
+
+  const observer = new MutationObserver((records) => {
+    for (const r of records) {
+      if (r.type === 'attributes') { if (r.target.localName === 'textarea') upgrade(r.target, r.attributeName); continue; }
+      // A textarea's child text is its default value. Until the user or a script sets a value, a change to it
+      // changes the value, as it does natively. This also covers a parser that is still reading the textarea.
+      const owner = r.target.nodeType === 1 ? r.target : r.target.parentNode;
+      const owned = owner?.localName === 'textarea' && fields.get(owner);
+      if (owned) { if (!owned.dirty) setValue(owned, owner.defaultValue); continue; }
+      for (const n of r.removedNodes) for (const ta of n.nodeType === 1 ? (n.localName === 'textarea' ? [n] : n.querySelectorAll('textarea')) : []) fields.get(ta)?.editor.remove();
+      r.addedNodes.forEach(scan);
+    }
+  });
+  scan(document.documentElement);
+  observer.observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true,
+    attributeFilter: ['richtext', 'richtext-allow', 'disabled', 'readonly', 'required', 'placeholder', 'rows', 'maxlength', 'minlength'] });
+
+  // ---- The IDL members (§2.3, §4.2) ----------------------------------------------------------------------------
+  const formatNames = [['strong, b', 'formatBold'], ['em, i', 'formatItalic'], ['a', 'insertLink'], ['h1, h2, h3, h4, h5, h6', 'formatHeading'],
+    ['ol', 'insertOrderedList'], ['ul', 'insertUnorderedList'], ['blockquote', 'formatQuote'], ['code', 'formatCode'], ['table', 'insertTable']];
+  Object.defineProperties(HTMLTextAreaElement.prototype, {
+    richText: {
+      configurable: true, enumerable: true,
+      get() { return modeOf(this); },
+      set(value) { this.setAttribute('richtext', value); },
+    },
+    richTextAllow: {
+      configurable: true, enumerable: true,
+      get() {
+        let list = lists.get(this);
+        if (!list) {
+          const span = el('span');
+          lists.set(this, list = { span, seen: span.className = this.getAttribute('richtext-allow') ?? '' });
+          new MutationObserver(() => { // The list changed: copy it to the attribute.
+            list.seen = span.className;
+            if (this.getAttribute('richtext-allow') !== span.className) this.setAttribute('richtext-allow', span.className);
+          }).observe(span, { attributes: true, attributeFilter: ['class'] });
+        }
+        return list.span.classList;
+      },
+    },
+    format: {
+      configurable: true, writable: true, enumerable: true,
+      value(type, options = {}) {
+        const f = fields.get(this), token = TYPE_TOKEN[type];
+        if (!f || this.matches(':disabled') || this.readOnly) return false; // §4.2: only a mutable field.
+        if (!token || !allowedOf(this).has(token)) return false;
+        const { href, level, rows, columns, block } = options;
+        if (type === 'insertLink' && href == null) throw new TypeError('insertLink needs an href');
+        if (type === 'formatHeading' && !(level >= 1 && level <= 6)) throw new TypeError('formatHeading needs a level from 1 to 6');
+        if (type === 'insertTable' && !(rows >= 1 && columns >= 1)) throw new TypeError('insertTable needs rows and columns, each at least 1');
+        return apply(f, type, type === 'insertLink' ? String(href) : null, (range) => run(f, type, { href, level, rows, columns, block }, range));
+      },
+    },
+    formats: {
+      configurable: true, enumerable: true,
+      get() {
+        const f = fields.get(this), sel = getSelection(), n = sel.rangeCount && sel.anchorNode && startNode(sel.getRangeAt(0));
+        if (!f || !n || !f.editor.contains(n)) return Object.freeze([]);
+        const allowed = allowedOf(this);
+        return Object.freeze(formatNames.filter(([selector, type]) => allowed.has(TYPE_TOKEN[type]) && ancestor(f, n, selector))
+          .map(([, type]) => type));
+      },
+    },
+  });
+})();

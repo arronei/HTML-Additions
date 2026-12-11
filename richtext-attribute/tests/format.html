@@ -1,0 +1,186 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>richtext attribute: format() and formats</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#format-method">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // A field holding one paragraph, with all of it selected.
+  async function selected(t, attributes = 'richtext="html"', source = '<p>hello</p>') {
+    const ta = await field(t, attributes);
+    ta.value = source;
+    ta.focus();
+    ta.select();
+    return ta;
+  }
+
+  // [type, options, what the value reads back]
+  const applies = [
+    ['formatBold', {}, '<p><strong>hello</strong></p>'],
+    ['formatItalic', {}, '<p><em>hello</em></p>'],
+    ['insertLink', { href: 'https://a.test/' }, '<p><a href="https://a.test/">hello</a></p>'],
+    ['insertLink', { href: '/relative' }, '<p><a href="/relative">hello</a></p>'],
+    ['formatHeading', { level: 1 }, '<h1>hello</h1>'],
+    ['formatHeading', { level: 6 }, '<h6>hello</h6>'],
+    ['insertUnorderedList', {}, '<ul><li>hello</li></ul>'],
+    ['insertOrderedList', {}, '<ol><li>hello</li></ol>'],
+    ['formatQuote', {}, '<blockquote><p>hello</p></blockquote>'],
+    ['formatCode', {}, '<p><code>hello</code></p>'],
+    ['formatCode', { block: true }, '<pre><code>hello</code></pre>'],
+  ];
+  for (const [type, options, expected] of applies) {
+    promise_test(async (t) => {
+      const ta = await selected(t);
+      assert_equals(ta.format(type, options), true, 'returns true');
+      assert_equals(ta.value, expected);
+    }, `format(${JSON.stringify(type)}, ${JSON.stringify(options)}) formats the selection`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await selected(t, 'richtext="markdown"', 'hello');
+    assert_true(ta.format('formatBold'));
+    assert_equals(ta.value, '**hello**');
+    ta.select();
+    assert_true(ta.format('formatHeading', { level: 2 }));
+    assert_equals(ta.value, '## **hello**');
+  }, 'format() works in a markdown field, and the value is serialized as markdown');
+
+  for (const [what, attributes] of [['disabled', 'richtext="html" disabled'], ['readonly', 'richtext="html" readonly']]) {
+    promise_test(async (t) => {
+      const ta = await selected(t, attributes);
+      let events = 0;
+      ta.addEventListener('beforeinput', () => events++);
+      for (const [type, options] of applies) assert_equals(ta.format(type, options), false, type);
+      assert_equals(ta.format('insertTable', { rows: 1, columns: 1 }), false, 'insertTable');
+      assert_equals([ta.value, events].join(), '<p>hello</p>,0', 'nothing changed, and no beforeinput');
+    }, `format() returns false for a ${what} field`);
+  }
+
+  promise_test(async (t) => {
+    const form = document.createElement('form');
+    form.innerHTML = '<fieldset disabled><textarea richtext="html"><p>hello</p></textarea></fieldset>';
+    document.body.append(form);
+    t.add_cleanup(() => form.remove());
+    await settle();
+    const ta = form.querySelector('textarea');
+    assert_equals(ta.format('formatBold'), false);
+  }, 'format() returns false for a field in a disabled fieldset');
+
+  promise_test(async (t) => {
+    const ta = await selected(t);
+    const data = [];
+    ta.addEventListener('beforeinput', (e) => data.push(e.data));
+    ta.addEventListener('input', (e) => data.push(e.data));
+    ta.format('insertLink', { href: 'https://a.test/' });
+    ta.select();
+    ta.format('formatBold');
+    assert_array_equals(data, ['https://a.test/', 'https://a.test/', null, null]);
+  }, 'beforeinput and input carry the href for insertLink, and null data otherwise');
+
+  for (const [start, type, options, expected] of [
+    ['<ol><li>hello</li></ol>', 'insertUnorderedList', {}, '<ul><li>hello</li></ul>'],
+    ['<ul><li>hello</li></ul>', 'insertOrderedList', {}, '<ol><li>hello</li></ol>'],
+    ['<ul><li>hello</li></ul>', 'insertUnorderedList', {}, '<p>hello</p>'],
+    ['<h3>hello</h3>', 'formatHeading', { level: 2 }, '<h2>hello</h2>'],
+    ['<pre><code>a\nb</code></pre>', 'formatCode', { block: true }, '<p>a<br>b</p>'],
+    ['<p>a</p><p>b</p>', 'formatCode', { block: true }, '<pre><code>a\nb</code></pre>'],
+    ['<p><strong>hello</strong></p>', 'formatCode', {}, '<p><code>hello</code></p>'],
+    ['<p><code>hello</code></p>', 'formatCode', {}, '<p>hello</p>'],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await selected(t, 'richtext="html"', start);
+      assert_true(ta.format(type, options));
+      assert_equals(ta.value, expected);
+    }, `format(${JSON.stringify(type)}, ${JSON.stringify(options)}) on ${JSON.stringify(start)}`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await selected(t, 'richtext="html"', '<blockquote><ol><li><strong><a href="/x">hello</a></strong></li></ol></blockquote>');
+    assert_array_equals([...ta.formats], ['formatBold', 'insertLink', 'insertOrderedList', 'formatQuote'], 'in this order');
+    ta.setAttribute('richtext-allow', 'bold quote');
+    await settle();
+    ta.select();
+    assert_array_equals([...ta.formats], ['formatBold', 'formatQuote'], 'only allowed formats');
+  }, 'formats lists the allowed formats that apply, in the spec\'s order');
+
+  promise_test(async (t) => {
+    const ta = await selected(t);
+    assert_true(ta.format('insertTable', { rows: 3, columns: 2 }));
+    assert_true(ta.value.includes('<table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td></td><td></td></tr><tr><td></td><td></td></tr></tbody></table>'),
+      `a table with a header row and two more rows: ${ta.value}`);
+    assert_true(ta.value.includes('hello'), 'the text is still there');
+  }, 'format("insertTable") inserts a table with a header row');
+
+  promise_test(async (t) => {
+    const ta = await selected(t);
+    ta.format('formatBold');
+    ta.select();
+    ta.format('formatBold');
+    assert_equals(ta.value, '<p>hello</p>', 'bold toggles off');
+    ta.format('formatHeading', { level: 2 });
+    ta.select();
+    ta.format('formatHeading', { level: 2 });
+    assert_equals(ta.value, '<p>hello</p>', 'a heading toggles off');
+    ta.select();
+    ta.format('formatQuote');
+    ta.select();
+    ta.format('formatQuote');
+    assert_equals(ta.value, '<p>hello</p>', 'a quote toggles off');
+  }, 'applying a format that already applies removes it');
+
+  promise_test(async (t) => {
+    const ta = await selected(t);
+    const seen = [];
+    ta.addEventListener('beforeinput', (e) => seen.push(['beforeinput', e.inputType, e.cancelable, ta.value]));
+    ta.addEventListener('input', (e) => seen.push(['input', e.inputType, ta.value]));
+    ta.format('formatBold');
+    assert_array_equals(seen[0], ['beforeinput', 'formatBold', true, '<p>hello</p>'], 'beforeinput first, cancelable, before the change');
+    assert_array_equals(seen[1], ['input', 'formatBold', '<p><strong>hello</strong></p>'], 'then input, after the change');
+    assert_equals(seen.length, 2, 'once each');
+  }, 'format() fires a cancelable beforeinput with the input type, then input');
+
+  promise_test(async (t) => {
+    const ta = await selected(t);
+    let inputs = 0;
+    ta.addEventListener('beforeinput', (e) => e.preventDefault());
+    ta.addEventListener('input', () => inputs++);
+    assert_equals(ta.format('formatBold'), false, 'returns false');
+    assert_equals(ta.value, '<p>hello</p>', 'nothing changed');
+    assert_equals(inputs, 0, 'no input event');
+  }, 'canceling beforeinput stops format()');
+
+  promise_test(async (t) => {
+    const ta = await selected(t);
+    const cases = [['insertLink', {}], ['insertLink', undefined], ['formatHeading', {}], ['formatHeading', { level: 0 }],
+      ['formatHeading', { level: 7 }], ['insertTable', {}], ['insertTable', { rows: 1 }], ['insertTable', { rows: 0, columns: 2 }]];
+    for (const [type, options] of cases) {
+      assert_throws_js(TypeError, () => ta.format(type, options), `${type} ${JSON.stringify(options)}`);
+    }
+    assert_equals(ta.value, '<p>hello</p>', 'nothing changed');
+  }, 'format() throws a TypeError when a needed option is missing or out of range');
+
+  promise_test(async (t) => {
+    const ta = await selected(t);
+    for (const type of ['formatUnderline', 'insertHorizontalRule', 'bold', '', 'FORMATBOLD']) {
+      assert_equals(ta.format(type), false, type);
+    }
+    assert_equals(ta.value, '<p>hello</p>', 'nothing changed');
+  }, 'format() returns false for a type that is not a format');
+
+  promise_test(async (t) => {
+    const ta = await selected(t, 'richtext="html"', '<p>hello</p>');
+    assert_array_equals([...ta.formats], [], 'nothing applies');
+    ta.format('formatBold');
+    assert_true([...ta.formats].includes('formatBold'), 'bold applies to the selection');
+    ta.value = '<h2>hello</h2>';
+    ta.select();
+    assert_true([...ta.formats].includes('formatHeading'), 'a heading');
+    ta.value = '<ul><li>hello</li></ul>';
+    ta.select();
+    assert_true([...ta.formats].includes('insertUnorderedList'), 'a list');
+  }, 'formats names the formats that apply at the selection');
+</script>

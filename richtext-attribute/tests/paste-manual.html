@@ -1,0 +1,52 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>richtext attribute: pasting (manual)</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#sanitizing">
+<script src="/resources/testharness.js"></script>
+<script>setup({ explicit_timeout: true });</script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<style>textarea { inline-size: 30rem; block-size: 6rem; }</style>
+<body>
+<h1>Pasting</h1>
+<p>
+  Copy formatted content from another page or a word processor. It should have bold text, a heading, a list, a link,
+  an image, and a table. Then paste it into each field with Ctrl+V or Cmd+V.
+</p>
+<ol>
+  <li>Paste into <strong>all formats</strong>. Bold, the heading, the list, the link, and the table should stay.
+      The image, and any style, class, or script, should be gone.</li>
+  <li>Paste into <strong>bold only</strong>. Only bold should stay. Everything else should be plain text.</li>
+  <li>Paste into the <strong>markdown</strong> field. Its value should be Markdown for what stayed.</li>
+  <li>In the first field, add a <code>beforeinput</code> handler that cancels <code>insertFromPaste</code>
+      (the button below does it). Paste again. Nothing should be inserted.</li>
+</ol>
+<p>
+  <label>All formats <textarea id="all" richtext="html"></textarea></label><br>
+  <label>Bold only <textarea id="bold" richtext="html" richtext-allow="bold"></textarea></label><br>
+  <label>Markdown <textarea id="md" richtext="markdown"></textarea></label>
+</p>
+<p><button id="cancel">Cancel pastes in the first field</button></p>
+<pre id="values"></pre>
+<script>
+  'use strict';
+  const fields = ['all', 'bold', 'md'].map((id) => document.getElementById(id));
+  const show = () => { document.getElementById('values').textContent = fields.map((f) => `${f.id}: ${f.value}`).join('\n\n'); };
+  fields.forEach((f) => f.addEventListener('input', show));
+  document.getElementById('cancel').onclick = () => {
+    fields[0].addEventListener('beforeinput', (e) => { if (e.inputType === 'insertFromPaste') e.preventDefault(); });
+  };
+  show();
+
+  promise_test((t) => new Promise((resolve) => {
+    const check = () => {
+      const [all, bold, md] = fields.map((f) => f.value);
+      if (/<(script|img|iframe)|style=|class=|onclick/.test(all + bold) || /\bstyle=|<script/.test(md)) {
+        throw new Error('Pasted markup was not sanitized.');
+      }
+      if (bold && /<(h\d|ul|ol|table|a)\b/.test(bold)) throw new Error('A disallowed format stayed in the bold only field.');
+    };
+    fields.forEach((f) => f.addEventListener('input', check));
+    t.step_timeout(() => { check(); resolve(); }, 60000);
+  }), 'pasted content is sanitized, and limited by richtext-allow');
+</script>

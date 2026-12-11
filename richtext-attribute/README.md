@@ -1,0 +1,54 @@
+# The `richtext` attribute
+
+The `richtext` attribute turns a `<textarea>` into a rich text field that is still a form control. The user formats
+what they type, and the element's `value` is the whole content, serialized as HTML or Markdown.
+
+```html
+<!-- Submits body=Hello **world** -->
+<textarea name="body" richtext="markdown" required></textarea>
+
+<!-- Submits <p>Hello <strong>world</strong></p>, and only bold, italic, and links are allowed -->
+<textarea name="body" richtext="html" richtext-allow="bold italic link"></textarea>
+```
+
+- **`richtext`** is `html` or `markdown`. It names the serialization of `value`. Markdown is GitHub Flavored Markdown.
+- **`value`** is the only value. It is canonical, so every browser returns the same string, and it is always
+  sanitized, whether the content was typed, pasted, dropped, or set by script. Form submission, reset, and
+  `defaultValue` follow it.
+- **`maxlength`, `minlength`, and `required`** count the visible text, not tags or Markdown markers.
+- **`textarea.format("formatBold")`** applies a format from a page's own toolbar, and **`textarea.formats`** says which
+  formats apply at the caret. There is no built-in toolbar.
+- **`richtext-allow`** limits the formats: `bold`, `italic`, `link`, `heading`, `list`, `quote`, `code`, `table`.
+  It is likely to be pulled from version 1, since canceling `beforeinput` does the same.
+- A browser without support shows a plain `<textarea>` holding the same source. `"richText" in
+  document.createElement("textarea")` detects support.
+- Images are not in version 1.
+
+## Why not `appearance: richtext`
+
+`appearance` changes how a control looks. This attribute changes what the control stores, so it belongs in HTML. The
+spec's [Alternate proposals](spec/#alternate-proposals) section also covers a `type` attribute (`HTMLTextAreaElement.type`
+is a read-only `"textarea"`), a separate `richValue`, and a new element.
+
+[RESEARCH.md](RESEARCH.md) has the prior art and the decisions behind this design.
+
+| Folder | Contents |
+| --- | --- |
+| [spec/](spec/) | The specification. [index.bs](spec/index.bs) is the Bikeshed source, and [index.html](spec/index.html) is the rendered spec. |
+
+A polyfill, demo, and tests are still to come.
+
+To rebuild the spec after editing `index.bs`, run this from this folder:
+
+```sh
+pip install bikeshed
+bikeshed spec spec/index.bs spec/index.html
+```
+
+## License
+
+This document and all associated files in the github project are licensed under [CC0](https://creativecommons.org/publicdomain/zero/1.0/) ![](https://licensebuttons.net/p/zero/1.0/80x15.png).
+This means you can reuse, remix, or otherwise appropriate this project for your own use **without restriction**.
+(The actual legal meaning can be found at the above link.)
+Don't ask me for permission to use any part of this project, **just use it**.
+I would appreciate attribution, but that is not required by the license.

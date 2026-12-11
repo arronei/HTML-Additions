@@ -1,0 +1,63 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>richtext attribute: sanitizing</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#sanitizing">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  window.pwned = 0;
+
+  const removed = [
+    ['an event handler', '<p onclick="pwned++">a</p>', '<p>a</p>'],
+    ['an attribute that is not href', '<p id="x" class="y" style="color: red" title="t">a</p>', '<p>a</p>'],
+    ['a script, with its text', '<p>a<script>pwned++<\/script>b</p>', '<p>ab</p>'],
+    ['a style element, with its text', '<style>p { color: red }</style><p>a</p>', '<p>a</p>'],
+    ['an image', '<p>a<img src="x" onerror="pwned++">b</p>', '<p>ab</p>'],
+    ['an iframe', '<p>a</p><iframe src="about:blank"></iframe>', '<p>a</p>'],
+    ['form controls', '<p>a</p><input value="x"><button>b</button><select><option>c</option></select>', '<p>a</p>'],
+    ['svg and math', '<p>a</p><svg><script>pwned++<\/script></svg><math><mi>x</mi></math>', '<p>a</p>'],
+    ['unknown elements, keeping their text', '<p>a<custom-element>b</custom-element><span style="color: red">c</span></p>', '<p>abc</p>'],
+    ['a link with a javascript: URL, keeping its text', '<p><a href="javascript:pwned++">a</a></p>', '<p>a</p>'],
+    ['a link with a mixed case javascript: URL', '<p><a href="JaVaScRiPt:pwned++">a</a></p>', '<p>a</p>'],
+    ['a link with a tab in the scheme', '<p><a href="java&#9;script:pwned++">a</a></p>', '<p>a</p>'],
+    ['a link with a data: URL', '<p><a href="data:text/html,x">a</a></p>', '<p>a</p>'],
+    ['a link with a file: URL', '<p><a href="file:///etc/passwd">a</a></p>', '<p>a</p>'],
+    ['a link with an ftp: URL', '<p><a href="ftp://a.test/">a</a></p>', '<p>a</p>'],
+    ['a link attribute that is not href', '<p><a href="/x" target="_blank" rel="opener" onclick="pwned++">a</a></p>', '<p><a href="/x">a</a></p>'],
+  ];
+  for (const [what, set, expected] of removed) {
+    promise_test(async (t) => {
+      const ta = await field(t);
+      assert_equals(roundTrip(ta, set), expected);
+      assert_equals(window.pwned, 0, 'nothing ran');
+    }, `html: setting value removes ${what}`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html"', text('<p onclick="pwned++">a<script>pwned++<\/script><a href="javascript:pwned++">b</a></p>'));
+    assert_equals(ta.value, '<p>ab</p>');
+    assert_equals(window.pwned, 0, 'nothing ran');
+  }, 'the child text, the default value, is sanitized');
+
+  for (const href of ['https://a.test/', 'http://a.test/', 'mailto:a@a.test', 'tel:+15555550100', '/docs/page', '#section', '?q=1',
+    'page.html', '../up', 'HTTPS://A.TEST/Mixed']) {
+    promise_test(async (t) => {
+      const ta = await field(t);
+      const set = `<p><a href="${href}">a</a></p>`;
+      assert_equals(roundTrip(ta, set), set, 'kept as written');
+    }, `html: a link to ${href} is kept as written`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="markdown"');
+    ta.value = '<b>x</b> and <script>pwned++<\/script> and [y](javascript:void) and [z](https://a.test/)';
+    assert_equals(window.pwned, 0, 'nothing ran');
+    ta.richText = 'html';
+    await settle();
+    assert_equals(ta.value, '<p>&lt;b&gt;x&lt;/b&gt; and &lt;script&gt;pwned++&lt;/script&gt; and y and <a href="https://a.test/">z</a></p>');
+  }, 'markdown: raw HTML is text, and unsafe link URLs are removed');
+</script>

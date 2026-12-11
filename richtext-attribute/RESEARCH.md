@@ -78,6 +78,8 @@ general knowledge and need a source before they go in a spec.
 
 - **Undo matches the textarea.** Each user change and each `format()` call is an undo step, firing `historyUndo` and `historyRedo`. Setting `value` or `defaultValue`, a form reset, and changing `richtext` or `richtext-allow` clear the history, so a draft loaded through `value` can't be undone into an empty field. Rejected: making a script's `value` an undo step, and leaving it to the browser.
 
+- **Removing a link:** `format("link")` with no `href` removes every link the selection touches, or the link at the caret, keeping the text. Its events are `insertLink` with `data` null, so no new input type is needed. Rejected: a new `deleteLink` input type, and leaving it open.
+
 ## Deferred: images
 
 Left out of v1 because they bring the most complexity (size, privacy, sanitization, upload). Decisions already made, for when they return:

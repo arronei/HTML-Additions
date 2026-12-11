@@ -88,6 +88,8 @@ general knowledge and need a source before they go in a spec.
 
 - **Copying from a Markdown field:** the clipboard's `text/plain` is the selection's Markdown, so pasting into a plain field keeps the markers. `text/html` is the sanitized HTML in both states, and an HTML field's `text/plain` is the visible text. Rejected: visible text in both states, and a separate `text/markdown` type that almost nothing reads.
 
+- **Other textarea attributes:** `wrap` has no effect (`wrap="hard"` would break markup on submission). `spellcheck`, `autocorrect`, and `autocapitalize` apply as for a textarea, except to code. `dirname` works as for a textarea, with `dir="auto"` taking its direction from the visible text.
+
 ## Deferred: images
 
 Left out of v1 because they bring the most complexity (size, privacy, sanitization, upload). Decisions already made, for when they return:

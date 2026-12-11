@@ -60,7 +60,7 @@ async function key(type, value) {
   // Text is inserted only without Control, Alt, or Meta, which turn a key into a shortcut such as Control+V.
   const text = name === 'Enter' ? '\r' : [...name].length === 1 && !(modifiers & 7) ? name : undefined;
   // Headless Chrome runs an editing shortcut only when the event names the command, so name the common ones.
-  const command = type === 'keyDown' && modifiers & 6 && !(modifiers & 9) ? { b: 'bold', i: 'italic', u: 'underline', a: 'selectAll' }[name.toLowerCase()] : undefined;
+  const command = type === 'keyDown' && modifiers & 6 && !(modifiers & 9) ? { b: 'bold', i: 'italic', u: 'underline', a: 'selectAll', z: 'undo', y: 'redo' }[name.toLowerCase()] : undefined;
   await send('Input.dispatchKeyEvent', {
     type: type === 'keyUp' ? 'keyUp' : text ? 'keyDown' : 'rawKeyDown',
     key: name, text, unmodifiedText: text, windowsVirtualKeyCode: keyCode, modifiers, ...(command && { commands: [command] }),

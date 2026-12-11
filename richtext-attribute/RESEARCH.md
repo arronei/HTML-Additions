@@ -49,7 +49,7 @@ general knowledge and need a source before they go in a spec.
 - **No `richValue`.** `value` returns the whole rich content, serialized as HTML or Markdown, and setting `value` takes the same format. There is no separate plain-text value. Form submission, `defaultValue`, reset, and `required` all follow `value`, so existing scripts and forms keep working.
 - **`maxlength` / `minlength`:** count visible text, not markup or markers. A server can receive a longer string than the limit, so it must not reuse `maxlength` as a length check.
 - **Empty:** a value with no visible text is empty. This applies to `required` and `:placeholder-shown`.
-- **Markdown dialect:** GFM by default (CommonMark plus tables, strikethrough, task lists, autolinks). A later `dialect="GFM|CommonMark"` attribute may select plain CommonMark. Not in v1.
+- **Markdown dialect:** GFM by default (CommonMark plus tables, strikethrough, task lists, autolinks). GFM only in v1, and the dialect issue is closed: only tables differ, and a page that needs strict CommonMark leaves `table` out of `richtext-allow`. A `dialect` attribute or a `richtext="commonmark"` state stays a possible later addition.
 - **Removing `richtext`:** the content becomes its serialized source as plain text, tags or markers included, which is what a non-supporting browser shows.
 - **Switching `html` and `markdown`:** the content converts, so formatting survives. Anything Markdown cannot express is dropped to its visible text.
 - **v1 formats:** bold, italic, links, headings, lists, quotes, code, and tables. No images in v1. In Markdown: emphasis, links, ATX headings, lists, block quotes, code spans and blocks, and GFM pipe tables. GFM strikethrough and task lists are parsed but v1 has no way to author them.

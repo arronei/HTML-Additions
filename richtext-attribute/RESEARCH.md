@@ -80,6 +80,8 @@ general knowledge and need a source before they go in a spec.
 
 - **Removing a link:** `format("link")` with no `href` removes every link the selection touches, or the link at the caret, keeping the text. Its events are `insertLink` with `data` null, so no new input type is needed. Rejected: a new `deleteLink` input type, and leaving it open.
 
+- **List start numbers are kept.** An ordered list has a start number from 0 to 999,999,999 (the Markdown limit): `<ol start="3">` in HTML, the first item's number in Markdown, and later items are numbered on from it. `format("list", { ordered: true, start: 3 })` sets or changes it, and `formatOptions("list")` reports it. This keeps steps split by a code block numbered. Rejected: always starting at 1, and keeping it only through `value` and paste.
+
 ## Deferred: images
 
 Left out of v1 because they bring the most complexity (size, privacy, sanitization, upload). Decisions already made, for when they return:

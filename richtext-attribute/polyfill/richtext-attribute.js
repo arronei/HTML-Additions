@@ -88,6 +88,10 @@
 
   // §3.4: `mode` says where the content goes: 'blocks' (the top level or a quote), 'item' (a list item, which holds
   // inline content and then nested blocks), or 'cell' (a table cell, which holds inline content only).
+  // §3.1 An ordered list's start number: a valid integer from 0 to 999,999,999, else 1. It is written only if not 1.
+  const startOf = (ol) => { const v = ol.getAttribute('start') ?? ''; return /^-?\d+$/.test(v) && +v >= 0 && +v <= 999999999 ? +v : 1; };
+  const setStart = (ol, n) => n === 1 ? ol.removeAttribute('start') : ol.setAttribute('start', n);
+
   function cleanBlocks(src, allowed, out, mode = 'blocks') {
     let run = null; // The paragraph that collects the current run of inline content.
     const target = () => mode !== 'blocks' ? out : (run ??= out.appendChild(el('p')));
@@ -113,6 +117,7 @@
       } else if (t === 'ul' || t === 'ol') {
         if (!allowed.has('list')) { cleanBlocks(n, allowed, out, mode); continue; }
         const list = out.appendChild(el(t));
+        if (t === 'ol') setStart(list, startOf(n));
         for (const li of n.children) if (li.localName === 'li') cleanBlocks(li, allowed, list.appendChild(el('li')), 'item');
       } else if (t === 'blockquote') {
         if (allowed.has('quote')) cleanBlocks(n, allowed, out.appendChild(el('blockquote')));
@@ -212,9 +217,9 @@
   }
 
   function mdList(list) {
-    const ordered = list.localName === 'ol';
+    const ordered = list.localName === 'ol', start = ordered ? startOf(list) : 0;
     return [...list.children].map((li, i) => {
-      const marker = ordered ? `${i + 1}. ` : '- ', pad = ' '.repeat(marker.length);
+      const marker = ordered ? `${start + i}. ` : '- ', pad = ' '.repeat(marker.length);
       const kids = [...li.childNodes];
       const text = mdInline(kids.filter((n) => !(n.nodeType === 1 && (/^(ul|ol)$/.test(n.localName) || BLOCKS.has(n.localName)))));
       const rest = kids.filter((n) => n.nodeType === 1 && BLOCKS.has(n.localName)).map((n) => /^(ul|ol)$/.test(n.localName) ? mdList(n) : mdBlocks([n]).join('\n\n'));
@@ -305,8 +310,8 @@
           }
           items.push(content);
         }
-        const tag = ordered ? 'ol' : 'ul';
-        html += `<${tag}>${items.map((c) => `<li>${mdBlocksHtml(c).replace(/^<p>([\s\S]*?)<\/p>/, '$1')}</li>`).join('')}</${tag}>`;
+        const tag = ordered ? 'ol' : 'ul', start = ordered ? parseInt(m[2], 10) : 1;
+        html += `<${tag}${start !== 1 ? ` start="${start}"` : ''}>${items.map((c) => `<li>${mdBlocksHtml(c).replace(/^<p>([\s\S]*?)<\/p>/, '$1')}</li>`).join('')}</${tag}>`;
       } else if (l.includes('|') && lines[i + 1] !== undefined && lines[i + 1].includes('-') && TABLE_SEP.test(lines[i + 1])) {
         const head = cellsOf(l), rows = [];
         for (i += 2; i < lines.length && lines[i].trim() && lines[i].includes('|'); i++) rows.push(cellsOf(lines[i]));
@@ -566,7 +571,17 @@
     switch (type) {
       case 'formatBold': document.execCommand('bold'); break;
       case 'formatItalic': document.execCommand('italic'); break;
-      case 'insertOrderedList': case 'insertUnorderedList': document.execCommand(type); break;
+      case 'insertOrderedList': case 'insertUnorderedList': {
+        const ol = ancestor(f, startNode(range), 'ol');
+        if (type === 'insertOrderedList' && o.start !== undefined && ol && startOf(ol) !== o.start) { // Change the start only.
+          keep(() => setStart(ol, o.start));
+          break;
+        }
+        document.execCommand(type);
+        const made = type === 'insertOrderedList' && o.start !== undefined && ancestor(f, startNode(getSelection().getRangeAt(0)), 'ol');
+        if (made) setStart(made, o.start);
+        break;
+      }
       case 'insertLink': {
         if (o.href === undefined) { // No href: remove every link the selection touches, keeping the text.
           const hit = [...f.editor.querySelectorAll('a')].filter((a) => range.intersectsNode(a));
@@ -822,13 +837,14 @@
         const f = fields.get(this);
         if (!f || this.matches(':disabled') || this.readOnly) return false; // §4.4: only a mutable field.
         if (!FORMATS.includes(name) || !allowedOf(this).has(name)) return false;
-        const { href, level, rows, columns, block, ordered } = options;
+        const { href, level, rows, columns, block, ordered, start } = options;
+        if (name === 'list' && start > 999999999) throw new TypeError('start is at most 999,999,999');
         if (name === 'heading' && !(level >= 1 && level <= 6)) throw new TypeError('heading needs a level from 1 to 6');
         if (name === 'table' && !(rows >= 1 && columns >= 1)) throw new TypeError('table needs rows and columns, each at least 1');
         // The beforeinput and input events still carry the Input Events type.
         const type = name === 'list' ? (ordered ? 'insertOrderedList' : 'insertUnorderedList')
           : Object.keys(TYPE_TOKEN).find((t) => TYPE_TOKEN[t] === name);
-        return apply(f, type, name === 'link' && href !== undefined ? String(href) : null, (range) => run(f, type, { href, level, rows, columns, block }, range));
+        return apply(f, type, name === 'link' && href !== undefined ? String(href) : null, (range) => run(f, type, { href, level, rows, columns, block, start: start === undefined ? undefined : start >>> 0 }, range));
       },
     },
     formats: {
@@ -849,7 +865,7 @@
         switch (name) {
           case 'link': return { href: e.getAttribute('href') };
           case 'heading': return { level: +e.localName[1] };
-          case 'list': return { ordered: e.localName === 'ol' };
+          case 'list': return e.localName === 'ol' ? { ordered: true, start: startOf(e) } : { ordered: false };
           case 'code': return { block: !!e.closest('pre') };
           default: return {};
         }

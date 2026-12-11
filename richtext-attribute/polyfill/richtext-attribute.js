@@ -334,6 +334,7 @@
   const style = el('style');
   style.textContent = `
     .richtext-hidden { position: absolute !important; width: 1px !important; height: 1px !important; opacity: 0 !important;
+      white-space: pre !important; /* §4.7: no soft wraps, so wrap="hard" adds no newlines to the submitted value. */
       pointer-events: none !important; overflow: hidden !important; resize: none !important; }
     .richtext-editor { box-sizing: border-box; position: relative; overflow: auto; padding: .5em; border: 1px solid #8886;
       border-radius: .25rem; block-size: calc(var(--richtext-rows, 2) * 1.5em + 1em); }
@@ -358,6 +359,11 @@
     nativeValue.set.call(ta, serialize(f, m));
     f.empty = !text.replace(/\n/g, '');
     f.editor.toggleAttribute('data-empty', f.empty);
+    for (const c of f.editor.querySelectorAll('code, pre')) { // §4.7: code is never checked, corrected, or capitalized.
+      c.spellcheck = false;
+      c.setAttribute('autocorrect', 'off');
+      c.setAttribute('autocapitalize', 'none');
+    }
     // §3.3: required, minlength, and maxlength use the visible text.
     ta.setCustomValidity(ta.required && f.empty ? 'Please fill out this field.'
       : ta.maxLength >= 0 && text.length > ta.maxLength ? `Please shorten this text to ${ta.maxLength} characters or less.`
@@ -385,6 +391,10 @@
     editor.toggleAttribute('aria-required', ta.required);
     editor.dataset.placeholder = ta.placeholder;
     editor.style.setProperty('--richtext-rows', ta.rows);
+    for (const name of ['spellcheck', 'autocorrect', 'autocapitalize']) { // §4.7: they apply to the text.
+      const v = ta.getAttribute(name);
+      if (v === null) editor.removeAttribute(name); else editor.setAttribute(name, v);
+    }
     const labels = [...ta.labels].map((l) => l.id ||= `richtext-label-${Math.random().toString(36).slice(2)}`);
     if (labels.length) editor.setAttribute('aria-labelledby', labels.join(' '));
     else if (ta.hasAttribute('aria-label')) editor.setAttribute('aria-label', ta.getAttribute('aria-label'));
@@ -706,6 +716,14 @@
       setRangeText: { configurable: true, writable: true, value: (text, ...rest) => setRangeText(f, text, ...rest) },
     });
 
+    // §4.7: with dir=auto, dirname's direction comes from the visible text, not the source in the hidden textarea.
+    f.onFormData = (e) => {
+      const name = ta.dirName;
+      if (!name || ta.disabled || ta.dir !== 'auto') return;
+      const strong = /[A-Za-z\u00C0-\u02B8\u0370-\u03FF\u0400-\u04FF]|([\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC])/.exec(visibleText(model(f)));
+      e.formData.set(name, strong?.[1] ? 'rtl' : 'ltr');
+    };
+    ta.form?.addEventListener('formdata', f.onFormData);
     f.onFocus = () => editor.focus();
     f.onReset = () => setTimeout(() => { f.dirty = false; setValue(f, ta.defaultValue); });
     ta.addEventListener('focus', f.onFocus);
@@ -786,6 +804,7 @@
     for (const name of ['selectionStart', 'selectionEnd', 'setSelectionRange', 'setRangeText']) delete ta[name];
     ta.removeEventListener('focus', f.onFocus);
     ta.form?.removeEventListener('reset', f.onReset);
+    ta.form?.removeEventListener('formdata', f.onFormData);
     ta.classList.remove('richtext-hidden');
     ta.setCustomValidity('');
     f.tabindex === null ? ta.removeAttribute('tabindex') : ta.setAttribute('tabindex', f.tabindex);
@@ -834,7 +853,8 @@
   });
   scan(document.documentElement);
   observer.observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true,
-    attributeFilter: ['richtext', 'richtext-allow', 'disabled', 'readonly', 'required', 'placeholder', 'rows', 'maxlength', 'minlength'] });
+    attributeFilter: ['richtext', 'richtext-allow', 'disabled', 'readonly', 'required', 'placeholder', 'rows', 'maxlength', 'minlength',
+      'spellcheck', 'autocorrect', 'autocapitalize'] });
 
   // ---- The IDL members (§2.3, §4.4) ----------------------------------------------------------------------------
   const formatNames = [['strong, b', 'bold'], ['em, i', 'italic'], ['a', 'link'], ['h1, h2, h3, h4, h5, h6', 'heading'],

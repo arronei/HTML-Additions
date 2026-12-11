@@ -568,6 +568,11 @@
       case 'formatItalic': document.execCommand('italic'); break;
       case 'insertOrderedList': case 'insertUnorderedList': document.execCommand(type); break;
       case 'insertLink': {
+        if (o.href === undefined) { // No href: remove every link the selection touches, keeping the text.
+          const hit = [...f.editor.querySelectorAll('a')].filter((a) => range.intersectsNode(a));
+          keep(() => hit.forEach((a) => a.replaceWith(...a.childNodes)));
+          break;
+        }
         const href = String(o.href);
         if (sel.isCollapsed) document.execCommand('insertHTML', false, `<a href="${esc(href)}">${esc(href)}</a>`);
         else document.execCommand('createLink', false, href);
@@ -818,13 +823,12 @@
         if (!f || this.matches(':disabled') || this.readOnly) return false; // §4.4: only a mutable field.
         if (!FORMATS.includes(name) || !allowedOf(this).has(name)) return false;
         const { href, level, rows, columns, block, ordered } = options;
-        if (name === 'link' && href == null) throw new TypeError('link needs an href');
         if (name === 'heading' && !(level >= 1 && level <= 6)) throw new TypeError('heading needs a level from 1 to 6');
         if (name === 'table' && !(rows >= 1 && columns >= 1)) throw new TypeError('table needs rows and columns, each at least 1');
         // The beforeinput and input events still carry the Input Events type.
         const type = name === 'list' ? (ordered ? 'insertOrderedList' : 'insertUnorderedList')
           : Object.keys(TYPE_TOKEN).find((t) => TYPE_TOKEN[t] === name);
-        return apply(f, type, name === 'link' ? String(href) : null, (range) => run(f, type, { href, level, rows, columns, block }, range));
+        return apply(f, type, name === 'link' && href !== undefined ? String(href) : null, (range) => run(f, type, { href, level, rows, columns, block }, range));
       },
     },
     formats: {

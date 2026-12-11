@@ -1,5 +1,14 @@
 # HTML Additions
 
+> **A note before you read on.** These proposals are general ideas and musings from many years of working on the
+> web platform and its browsers. In that time I have seen features shipped with poor or inadequate decisions, and
+> some areas of the platform that never got the love or growth I think they deserve. My ideas may fall short too: they
+> may have compatibility problems, or raise security, privacy, accessibility, or other concerns I have not thought of.
+> They are here to start or continue a conversation about making the web better for users and developers alike. Please
+> treat the specs, polyfills, demos, and tests as exploratory work, the beginning of a future design. I expect them to
+> have gaps. I hope some of them spark the right conversations and the right implementations in the
+> future.
+
 Proposals for new HTML features. Each proposal has its own folder, with its spec in `spec/`, a polyfill with a
 demo and self-checking tests in `polyfill/`, and conformance tests for browsers in `tests/`. The polyfill's page says
 how to use it.

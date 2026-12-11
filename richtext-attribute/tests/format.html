@@ -107,6 +107,38 @@
     assert_array_equals([...ta.formats], ['bold', 'quote'], 'only allowed formats');
   }, 'formats lists the allowed formats that apply, in the spec\'s order');
 
+  for (const [source, expected] of [
+    ['<p><a href="/x">hello</a></p>', '<p>hello</p>'],
+    ['<p><a href="/a">one</a> and <a href="/b"><strong>two</strong></a></p>', '<p>one and <strong>two</strong></p>'],
+    ['<ul><li><a href="/a">one</a></li><li>two</li></ul>', '<ul><li>one</li><li>two</li></ul>'],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await selected(t, 'richtext="html"', source);
+      assert_true(ta.format('link'), 'returns true');
+      assert_equals(ta.value, expected);
+    }, `format("link") with no href removes the links in ${JSON.stringify(source)}`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = '<p>a <a href="/x">link</a> b</p>';
+    ta.focus();
+    ta.setSelectionRange(4, 4);
+    const events = [];
+    ta.addEventListener('beforeinput', (e) => events.push([e.inputType, e.data]));
+    assert_true(ta.format('link'));
+    assert_equals(ta.value, '<p>a link b</p>', 'the link holding the caret is removed');
+    assert_equals(JSON.stringify(events), JSON.stringify([['insertLink', null]]), 'insertLink with null data');
+  }, 'format("link") with no href and a collapsed selection removes the link at the caret');
+
+  promise_test(async (t) => {
+    const ta = await selected(t);
+    ta.format('link', { href: '/x' });
+    ta.select();
+    ta.format('link');
+    assert_equals(ta.value, '<p>hello</p>');
+  }, 'a link added by format() is removed by format("link")');
+
   promise_test(async (t) => {
     const ta = await selected(t);
     assert_true(ta.format('table', { rows: 3, columns: 2 }));
@@ -168,7 +200,7 @@
 
   promise_test(async (t) => {
     const ta = await selected(t);
-    const cases = [['link', {}], ['link', undefined], ['heading', {}], ['heading', { level: 0 }],
+    const cases = [['heading', {}], ['heading', { level: 0 }],
       ['heading', { level: 7 }], ['table', {}], ['table', { rows: 1 }], ['table', { rows: 0, columns: 2 }]];
     for (const [type, options] of cases) {
       assert_throws_js(TypeError, () => ta.format(type, options), `${type} ${JSON.stringify(options)}`);

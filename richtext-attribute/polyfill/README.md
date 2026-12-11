@@ -31,10 +31,10 @@ defined on each rich textarea, and are removed when `richtext` is.
 
 ## Run the tests
 
-Open `test.html` in a browser, from a web server or from a file. All 14 tests pass in Chrome.
+Open `test.html` in a browser, from a web server or from a file. All 16 tests pass in Chrome.
 
 The [conformance tests](../tests/) run against the polyfill with `node tools/run-tests.mjs --polyfill richtext-attribute`
-from the repository root. 179 of 181 pass in Chrome.
+from the repository root. 182 of 184 pass in Chrome.
 
 ## Spec-to-code map
 
@@ -51,7 +51,10 @@ from the repository root. 179 of 181 pass in Chrome.
 | 3.5 Changing the state | `upgrade`, `destroy` |
 | 4 Editing | the `beforeinput` and `input` listeners in `create`, `apply`, `run` |
 | 4.1 Restricting formats | the `beforeinput` listener and `allowedOf` check in `format` |
-| 4.2 The `format()` method | `format`, `apply`, `run`, `startNode`, `blocksOf`, and `formats` |
+| 4.2 Keyboard | the browser's own `contenteditable` handling |
+| 4.3 Copy, cut, and drag | `putSelection` and the `copy`, `cut`, and `dragstart` listeners in `create` |
+| 4.4 The `format()` method | `format`, `apply`, `run`, `startNode`, `blocksOf`, and `formats` |
+| 5 Rendering | the `.richtext-editor` styles, and the `resize` and `field-sizing` handling in `create` |
 
 ## Where the polyfill differs from the spec
 

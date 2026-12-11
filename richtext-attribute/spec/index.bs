@@ -39,9 +39,6 @@ spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
             text: missing value default; url: #missing-value-default
             text: invalid value default; url: #invalid-value-default
             text: set of space-separated tokens; url: #set-of-space-separated-tokens
-    urlPrefix: common-dom-interfaces.html
-        type: dfn
-            text: limited to only known values; url: #limited-to-only-known-values
     urlPrefix: form-elements.html
         type: dfn
             text: raw value; url: #the-textarea-element
@@ -210,11 +207,11 @@ The <dfn attribute for=HTMLTextAreaElement>richTextAllow</dfn> IDL attribute ref
 partial interface HTMLTextAreaElement {
   [CEReactions] attribute DOMString richText;
   [SameObject, PutForwards=value] readonly attribute DOMTokenList richTextAllow;
-  boolean format(DOMString type, optional FormatOptions options = {});
+  boolean format(DOMString type, optional RichTextFormatOptions options = {});
   readonly attribute FrozenArray<DOMString> formats;
 };
 
-dictionary FormatOptions {
+dictionary RichTextFormatOptions {
   DOMString href;
   [EnforceRange] unsigned long level;
   [EnforceRange] unsigned long rows;
@@ -223,9 +220,10 @@ dictionary FormatOptions {
 };
 </xmp>
 
-The <dfn attribute for=HTMLTextAreaElement>richText</dfn> IDL attribute must [=reflect=] the
-<{textarea/richtext}> content attribute, [=limited to only known values=]. Getting it returns
-<code>"html"</code>, <code>"markdown"</code>, or the empty string. A page detects support with
+The <dfn attribute for=HTMLTextAreaElement>richText</dfn> getter steps are to return the keyword of the
+<{textarea/richtext}> attribute's state, <code>"html"</code> or <code>"markdown"</code>, or the empty
+string when it has no state. Its setter steps are to set the <{textarea/richtext}> content attribute to
+the given value. A page detects support with
 <code>"richText" in document.createElement("textarea")</code>.
 
 <div class=example id=example-detect>
@@ -509,6 +507,41 @@ A [=disallowed format=] isn't an editing action. The user agent doesn't offer it
 menus, <code>format()</code> returns <code>false</code> for it, and no <code>beforeinput</code> event
 fires. Paste, drop, and setting <code>value</code> remove it as [[#sanitizing]] describes.
 
+<h3 id=keyboard>Keyboard</h3>
+
+* Tab and Shift+Tab move focus out of the field, as for any <{textarea}>. They don't insert a tab,
+    and they don't move between list items or table cells, so a keyboard user can always leave the
+    field.
+* The arrow keys move the caret through the content in reading order, including from one table cell
+    to the next.
+* Enter in a paragraph or heading starts a new paragraph. In a list item it starts a new item, and in
+    an empty list item it ends the list. In a code block it inserts a newline. In a table cell it inserts
+    a line break, since a cell holds only [=inline content=].
+* Shift+Enter inserts a line break.
+* The platform's shortcuts for bold and italic apply them, and fire <code>formatBold</code> and
+    <code>formatItalic</code>.
+
+Issue: <strong>Nesting list items.</strong> With Tab kept for leaving the field, there is no keyboard
+way to nest a list item. [[INPUT-EVENTS]] has <code>formatIndent</code> and <code>formatOutdent</code>,
+which could nest and un-nest items, with a platform shortcut such as Ctrl+] and Ctrl+[.
+
+<h3 id=clipboard>Copy, cut, and drag</h3>
+
+* Copying a selection in a [=rich text field=] puts it on the clipboard twice: as
+    <code>text/html</code>, the [=canonical serialization=] for the [=richtext/HTML=] state of the
+    [=sanitized=] selection, and as <code>text/plain</code>, its [=visible text=]. This is the same in
+    both states. Copying works in a field that isn't [=mutable=].
+* Cutting copies the selection, then fires <code>beforeinput</code> with the <code>inputType</code>
+    <code>deleteByCut</code>. If that is canceled, the content isn't removed.
+* Dragging a selection out of the field sets the same two types on the drag data. Dragging it to
+    another place in the field moves it, firing <code>deleteByDrag</code> and then
+    <code>insertFromDrop</code>.
+* Pasted and dropped content is [=sanitized=], as [[#sanitizing]] says.
+
+Issue: <strong>Plain text from a Markdown field.</strong> Should copying from a
+[=richtext/Markdown=] field put the Markdown source on the clipboard as <code>text/plain</code>, so that
+pasting it into a plain text field keeps the formatting as markers?
+
 <h3 id=format-method>The <code>format()</code> method</h3>
 
 The <dfn>selected blocks</dfn> are the outermost blocks that the selection starts in, ends in, or
@@ -619,6 +652,28 @@ Issue: <strong>Undo.</strong> Setting <code>value</code> normally clears the und
 <{textarea}>. A rich text field might keep it.
 
 
+<h2 id=rendering>Rendering</h2>
+
+A [=rich text field=] is drawn as a <{textarea}> is, with the same box, border, and scrollbars. In
+particular:
+
+* Its size comes from <code>rows</code> and <code>cols</code>, as for any <{textarea}>. Content that
+    doesn't fit scrolls. The <code>resize</code> property applies, and <code>field-sizing: content</code>
+    makes the field grow with its content.
+* <code>appearance: none</code> removes the platform's look, as for any <{textarea}>.
+* The content inherits <code>font</code>, <code>color</code>, and <code>line-height</code> from the
+    element. The user agent gives it default styles: space between blocks, larger headings, list
+    markers, an indented quote, a monospace font for code, and borders on table cells.
+* The <code>placeholder</code> is shown when the value is [=empty=], and the <code>::placeholder</code>
+    pseudo-element styles it.
+* The <code>:read-only</code> and <code>:read-write</code> pseudo-classes match as for any
+    <{textarea}>, by whether the field is [=mutable=].
+
+Issue: <strong>Styling the content.</strong> The content isn't in the document's tree, so a style sheet
+can't select a heading or a list in it. A later version could add pseudo-elements, such as
+<code>textarea::richtext(h2)</code>, or style the content from the field's own properties.
+
+
 <h2 id=changes-to-html>Changes to the HTML Standard</h2>
 
 To integrate this specification into the HTML Standard [[!HTML]], make these changes:
@@ -644,16 +699,21 @@ To integrate this specification into the HTML Standard [[!HTML]], make these cha
 
 <h2 id=a11y>Accessibility considerations</h2>
 
-* A [=rich text field=] is a multi-line text box to assistive technology, with the same role,
-    <code>aria-multiline</code>, and labeling as a <{textarea}>. Formatting is exposed as the text
-    attributes and structure the platform's accessibility APIs already have: emphasis, links, headings,
-    lists, quotes, code, and tables.
+* A [=rich text field=] maps to accessibility APIs as a <{textarea}> does: the <code>textbox</code>
+    role, with <code>aria-multiline</code> true [[HTML-AAM]], and the same labeling. Its formatting
+    and structure should be exposed as they are for an editable <code>contenteditable</code> region,
+    so that assistive technology can report emphasis, links, headings, lists, quotes, code, and tables.
+* The keyboard always reaches and leaves the field with Tab, as [[#keyboard]] says.
 * A page's toolbar buttons need accessible names and pressed state, and can use
     <code>formats</code> to supply it.
 * Formatting changes that the user makes should be announced as they are in other rich text editors,
     for example "bold on".
 * Keyboard users apply formats with shortcuts. Platform shortcuts, such as the ones for bold and
     italic, are unchanged.
+
+Issue: <strong>Structure inside a text box.</strong> How formatting and structure inside a
+<code>textbox</code> are exposed varies by platform. This needs checking with the HTML-AAM editors, and
+with screen reader users.
 
 
 <h2 id=security-privacy>Security and privacy considerations</h2>
@@ -693,9 +753,13 @@ format works with everything that reads a <{textarea}> today.
 
 <h3 id=alt-element>A new element</h3>
 
-Earlier proposals for a <code>&lt;richtext></code> or <code>&lt;htmlarea></code> element were closed
-because implementations were still catching up on basic rich text editing. A new element can't be
-used in a browser without support, and shows nothing. A <{textarea}> with an unknown attribute still
+A <code>&lt;richtext></code> element, a text area with formatting controls, was proposed in W3C bugs
+<a href="https://www.w3.org/Bugs/Public/show_bug.cgi?id=11797">11797</a> and
+<a href="https://www.w3.org/Bugs/Public/show_bug.cgi?id=19058">19058</a>. Neither was rejected. They
+were deferred, to let implementations catch up on basic rich text editing: the first was moved to the
+HTML Editing APIs specification, and the second was resolved "later". The same discussion suggested a
+<code>controls</code> attribute on <code>contenteditable</code> instead. A new element can't be used
+in a browser without support, and shows nothing. A <{textarea}> with an unknown attribute still
 shows the field, holding the source.
 
 <h3 id=alt-ce>contenteditable or a form-associated custom element</h3>
@@ -724,6 +788,6 @@ Issue: <strong>Selection offsets and undo.</strong> See [[#format-method]].
 
 Issue: <strong>Markdown dialect.</strong> See [[#serialization]].
 
-Issue: <strong>Other form properties.</strong> <code>wrap</code>, <code>rows</code>, <code>cols</code>,
-<code>spellcheck</code>, <code>dirname</code>, and the <code>:read-write</code> pseudo-class need to be
-checked for what they mean in a [=rich text field=].
+Issue: <strong>Other form properties.</strong> <code>wrap</code>, <code>spellcheck</code>,
+<code>autocorrect</code>, and <code>dirname</code> need to be checked for what they mean in a
+[=rich text field=].

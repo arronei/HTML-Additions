@@ -331,7 +331,8 @@
     .richtext-hidden { position: absolute !important; width: 1px !important; height: 1px !important; opacity: 0 !important;
       pointer-events: none !important; overflow: hidden !important; resize: none !important; }
     .richtext-editor { box-sizing: border-box; position: relative; overflow: auto; padding: .5em; border: 1px solid #8886;
-      border-radius: .25rem; min-block-size: calc(var(--richtext-rows, 2) * 1.5em + 1em); }
+      border-radius: .25rem; block-size: calc(var(--richtext-rows, 2) * 1.5em + 1em); }
+    .richtext-editor.richtext-grow { block-size: auto; min-block-size: calc(var(--richtext-rows, 2) * 1.5em + 1em); }
     .richtext-editor[data-empty]::before { content: attr(data-placeholder); position: absolute; inset: .5em .5em auto;
       color: GrayText; pointer-events: none; }
     .richtext-editor[contenteditable=false] { opacity: .7; }
@@ -505,6 +506,10 @@
     byEditor.set(editor, f);
     editor.className = `richtext-editor ${ta.className}`;
     editor.style.cssText = ta.style.cssText;
+    // §5 Rendering: sized like the textarea. It scrolls, unless field-sizing: content makes it grow.
+    const computed = getComputedStyle(ta);
+    editor.style.resize = computed.resize;
+    editor.classList.toggle('richtext-grow', computed.fieldSizing === 'content');
     editor.setAttribute('role', 'textbox');
     editor.setAttribute('aria-multiline', 'true');
     ta.classList.add('richtext-hidden');
@@ -540,6 +545,24 @@
       sync(f);
       ta.dispatchEvent(new InputEvent('input', { inputType: e.inputType, data: e.data, bubbles: true }));
     });
+    // §4.3: copy, cut, and drag out put sanitized HTML and the visible text on the clipboard.
+    const putSelection = (data) => {
+      const sel = getSelection();
+      if (!sel.rangeCount || sel.isCollapsed || !editor.contains(sel.anchorNode)) return false;
+      const holder = el('div');
+      holder.append(sel.getRangeAt(0).cloneContents());
+      const m = clean(holder, allowedOf(ta));
+      data.setData('text/html', m.innerHTML);
+      data.setData('text/plain', visibleText(m));
+      return true;
+    };
+    editor.addEventListener('copy', (e) => { if (putSelection(e.clipboardData)) e.preventDefault(); });
+    editor.addEventListener('cut', (e) => {
+      if (!putSelection(e.clipboardData)) return;
+      e.preventDefault();
+      if (editor.isContentEditable) apply(f, 'deleteByCut', null, () => document.execCommand('delete'));
+    });
+    editor.addEventListener('dragstart', (e) => putSelection(e.dataTransfer));
     editor.addEventListener('paste', (e) => { e.preventDefault(); insertData(f, e.clipboardData, 'insertFromPaste'); });
     editor.addEventListener('drop', (e) => {
       e.preventDefault();
@@ -619,7 +642,7 @@
   observer.observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true,
     attributeFilter: ['richtext', 'richtext-allow', 'disabled', 'readonly', 'required', 'placeholder', 'rows', 'maxlength', 'minlength'] });
 
-  // ---- The IDL members (§2.3, §4.2) ----------------------------------------------------------------------------
+  // ---- The IDL members (§2.3, §4.4) ----------------------------------------------------------------------------
   const formatNames = [['strong, b', 'formatBold'], ['em, i', 'formatItalic'], ['a', 'insertLink'], ['h1, h2, h3, h4, h5, h6', 'formatHeading'],
     ['ol', 'insertOrderedList'], ['ul', 'insertUnorderedList'], ['blockquote', 'formatQuote'], ['code', 'formatCode'], ['table', 'insertTable']];
   Object.defineProperties(HTMLTextAreaElement.prototype, {
@@ -647,7 +670,7 @@
       configurable: true, writable: true, enumerable: true,
       value(type, options = {}) {
         const f = fields.get(this), token = TYPE_TOKEN[type];
-        if (!f || this.matches(':disabled') || this.readOnly) return false; // §4.2: only a mutable field.
+        if (!f || this.matches(':disabled') || this.readOnly) return false; // §4.4: only a mutable field.
         if (!token || !allowedOf(this).has(token)) return false;
         const { href, level, rows, columns, block } = options;
         if (type === 'insertLink' && href == null) throw new TypeError('insertLink needs an href');

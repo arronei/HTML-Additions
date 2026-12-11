@@ -736,7 +736,8 @@
       sync(f);
       ta.dispatchEvent(new InputEvent('input', { inputType: e.inputType, data: e.data, bubbles: true }));
     });
-    // §4.3: copy, cut, and drag out put sanitized HTML and the visible text on the clipboard.
+    // §4.3: copy, cut, and drag out put sanitized HTML on the clipboard, and as plain text the visible text, or the
+    // Markdown in a Markdown field.
     const putSelection = (data) => {
       const sel = getSelection();
       if (!sel.rangeCount || sel.isCollapsed || !editor.contains(sel.anchorNode)) return false;
@@ -744,7 +745,7 @@
       holder.append(sel.getRangeAt(0).cloneContents());
       const m = clean(holder, allowedOf(ta));
       data.setData('text/html', m.innerHTML);
-      data.setData('text/plain', visibleText(m));
+      data.setData('text/plain', f.mode === 'markdown' ? toMarkdown(m) : visibleText(m)); // Markdown keeps its markers.
       return true;
     };
     editor.addEventListener('copy', (e) => { if (putSelection(e.clipboardData)) e.preventDefault(); });

@@ -161,14 +161,7 @@ specification applies to it.
 A <{textarea}> in the [=richtext/HTML=] or [=richtext/Markdown=] state is a <dfn export>rich text
 field</dfn>.
 
-Issue: The word <code>richtext</code> is the working name. Alternatives include <code>format</code> and
-<code>editor</code>.
-
 <h3 id=the-richtext-allow-attribute>The <code>richtext-allow</code> attribute</h3>
-
-Issue: <strong>Likely to be pulled from version 1.</strong> Authors can already limit formats by
-canceling <code>beforeinput</code> events (see [[#restricting-formats]]), and this attribute adds
-vocabulary to maintain. It is specified here so that its design isn't lost.
 
 The <{textarea}> element may have the <dfn element-attr for=textarea>richtext-allow</dfn> content
 attribute set. Its value is a [=set of space-separated tokens=], each a <dfn export>format token</dfn>.
@@ -207,13 +200,14 @@ The <dfn attribute for=HTMLTextAreaElement>richTextAllow</dfn> IDL attribute ref
 partial interface HTMLTextAreaElement {
   [CEReactions] attribute DOMString richText;
   [SameObject, PutForwards=value] readonly attribute DOMTokenList richTextAllow;
-  boolean format(DOMString type, optional RichTextFormatOptions options = {});
+  boolean format(DOMString name, optional RichTextFormatOptions options = {});
   readonly attribute FrozenArray<DOMString> formats;
 };
 
 dictionary RichTextFormatOptions {
   DOMString href;
   [EnforceRange] unsigned long level;
+  boolean ordered;
   [EnforceRange] unsigned long rows;
   [EnforceRange] unsigned long columns;
   boolean block;
@@ -500,8 +494,9 @@ Issue: These types are not in [[INPUT-EVENTS]] today. They should be proposed th
 
 <h3 id=restricting-formats>Restricting formats</h3>
 
-A page limits the formats by canceling <code>beforeinput</code> for the types it doesn't want. No
-other mechanism is required.
+A page limits the formats with <{textarea/richtext-allow}>, which also covers paste, drop, and
+<code>value</code>. For finer control, it cancels <code>beforeinput</code> for the input types it
+doesn't want. The [=format token=] table gives the input types for each format.
 
 A [=disallowed format=] isn't an editing action. The user agent doesn't offer it from shortcuts or
 menus, <code>format()</code> returns <code>false</code> for it, and no <code>beforeinput</code> event
@@ -547,23 +542,24 @@ pasting it into a plain text field keeps the formatting as markers?
 The <dfn>selected blocks</dfn> are the outermost blocks that the selection starts in, ends in, or
 contains. When the selection is collapsed, they are the outermost block that holds it.
 
-The <dfn method for=HTMLTextAreaElement>format(|type|, |options|)</dfn> method applies a format at the
-selection, as if the user had. The steps are:
+The <dfn method for=HTMLTextAreaElement>format(|name|, |options|)</dfn> method applies a format at the
+selection, as if the user had. |name| is a [=format token=], the same names that
+<{textarea/richtext-allow}> uses. The steps are:
 
 1. If the element is not a [=rich text field=], return false.
 1. If the element is not [=mutable=], return false.
-1. If |type| isn't one of the input types in the table below, or is the type of a
-    [=disallowed format=], return false.
-1. If |type| needs an option and |options| lacks it, throw a {{TypeError}}:
-    <code>insertLink</code> needs <code>href</code>, <code>formatHeading</code> needs
-    <code>level</code> from 1 to 6, and <code>insertTable</code> needs <code>rows</code> and
-    <code>columns</code>, each at least 1.
-1. Let |data| be |options|' <code>href</code> if |type| is <code>insertLink</code>, and null
-    otherwise.
+1. If |name| isn't a [=format token=], or names a [=disallowed format=], return false.
+1. If |name| needs an option and |options| lacks it, throw a {{TypeError}}:
+    <code>link</code> needs <code>href</code>, <code>heading</code> needs <code>level</code> from 1
+    to 6, and <code>table</code> needs <code>rows</code> and <code>columns</code>, each at least 1.
+1. Let |type| be the input type that the [=format token=] table gives for |name|. For
+    <code>list</code>, it is <code>insertOrderedList</code> if |options|' <code>ordered</code> is true,
+    and <code>insertUnorderedList</code> otherwise.
+1. Let |data| be |options|' <code>href</code> if |name| is <code>link</code>, and null otherwise.
 1. [=Fire an event=] named <code>beforeinput</code> at the element, using {{InputEvent}}, that is
     cancelable, with <code>inputType</code> set to |type| and <code>data</code> set to |data|. If it is
     canceled, return false.
-1. Make the change that the table below gives for |type|, at the [=selected blocks=] and the selected
+1. Make the change that the table below gives for |name|, at the [=selected blocks=] and the selected
     text, [=sanitize=] the result, and fire an
     <code>input</code> event, using {{InputEvent}}, with the same <code>inputType</code> and
     <code>data</code>.
@@ -571,48 +567,48 @@ selection, as if the user had. The steps are:
 
 <table class=data>
     <thead>
-        <tr><th>Type<th>When the format already applies<th>Otherwise
+        <tr><th>Name<th>When the format already applies<th>Otherwise
     <tbody>
         <tr>
-            <td><code>formatBold</code>, <code>formatItalic</code>
+            <td><code>bold</code>, <code>italic</code>
             <td>All of the selected text is bold (italic): it stops being bold (italic).
             <td>All of the selected text becomes bold (italic). With a collapsed selection, the
                 content doesn't change, and the text the user types next is bold (italic), or stops
                 being.
         <tr>
-            <td><code>insertLink</code>
+            <td><code>link</code>
             <td colspan=2>Not a toggle. With a selection, the selected text becomes one link to
                 <code>href</code>, replacing any link in it. With a collapsed selection, a link to
                 <code>href</code>, whose text is the <code>href</code>, is inserted.
         <tr>
-            <td><code>formatHeading</code>
+            <td><code>heading</code>
             <td>Every selected block is a heading of <code>level</code>: each becomes a paragraph.
             <td>Each selected paragraph or heading becomes a heading of <code>level</code>. Other
                 blocks don't change.
         <tr>
-            <td><code>insertOrderedList</code>, <code>insertUnorderedList</code>
-            <td>Every selected block is an item of a list of that kind: the items become paragraphs, out
-                of the list.
+            <td><code>list</code>
+            <td>Every selected block is an item of a list of the kind <code>ordered</code> names (ordered
+                when it is true, unordered otherwise): the items become paragraphs, out of the list.
             <td>If the selected blocks are items of a list of the other kind, that list changes kind.
                 Otherwise, the selected paragraphs and headings become the items of one new list of that
                 kind, in their place.
         <tr>
-            <td><code>formatQuote</code>
+            <td><code>quote</code>
             <td>The selection starts in a quote: the quote is replaced by its blocks.
             <td>The selected blocks are wrapped in one new quote.
         <tr>
-            <td><code>formatCode</code>
+            <td><code>code</code>
             <td>The selection starts in inline code: the code becomes plain text.
             <td>The selected text becomes one inline code span. Formatting in it is removed. With a
                 collapsed selection, nothing changes.
         <tr>
-            <td><code>formatCode</code> with <code>block</code> true
+            <td><code>code</code> with <code>block</code> true
             <td>The first selected block is a code block: it becomes a paragraph, with a line break for
                 each newline.
             <td>The selected blocks are replaced by one code block, whose text is their
                 [=visible text=].
         <tr>
-            <td><code>insertTable</code>
+            <td><code>table</code>
             <td colspan=2>Not a toggle. A table is inserted after the last selected block, or at the end
                 if there is none: a header row, then <code>rows</code> − 1 body rows, each of
                 <code>columns</code> empty cells.
@@ -620,19 +616,19 @@ selection, as if the user had. The steps are:
 
 <div class=example id=example-toolbar>
     <xmp highlight=js>
-    bold.onclick = () => ta.format("formatBold");
-    link.onclick = () => ta.format("insertLink", { href: prompt("URL") });
-    table.onclick = () => ta.format("insertTable", { rows: 3, columns: 2 });
-    h2.onclick = () => ta.format("formatHeading", { level: 2 });
+    bold.onclick = () => ta.format("bold");
+    link.onclick = () => ta.format("link", { href: prompt("URL") });
+    table.onclick = () => ta.format("table", { rows: 3, columns: 2 });
+    h2.onclick = () => ta.format("heading", { level: 2 });
+    numbered.onclick = () => ta.format("list", { ordered: true });
     </xmp>
 </div>
 
-The <dfn attribute for=HTMLTextAreaElement>formats</dfn> IDL attribute returns the input types of the
-[=allowed formats=] that apply where the selection starts, in this order: <code>formatBold</code> and
-<code>formatItalic</code> when the text there is bold or italic, <code>insertLink</code> in a link,
-<code>formatHeading</code> in a heading, <code>insertOrderedList</code> or
-<code>insertUnorderedList</code> in an item of that kind of list, <code>formatQuote</code> in a quote,
-<code>formatCode</code> in inline code or a code block, and <code>insertTable</code> in a table. It is
+The <dfn attribute for=HTMLTextAreaElement>formats</dfn> IDL attribute returns the [=format tokens=] of the
+[=allowed formats=] that apply where the selection starts, in this order: <code>bold</code> and
+<code>italic</code> when the text there is bold or italic, <code>link</code> in a link,
+<code>heading</code> in a heading, <code>list</code> in a list item, <code>quote</code> in a quote,
+<code>code</code> in inline code or a code block, and <code>table</code> in a table. It is
 empty for a field that isn't a [=rich text field=], or that has no selection. A toolbar reads it after
 each <code>selectionchange</code> event to show a pressed button.
 

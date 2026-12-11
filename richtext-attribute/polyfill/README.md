@@ -34,7 +34,7 @@ defined on each rich textarea, and are removed when `richtext` is.
 Open `test.html` in a browser, from a web server or from a file. All 16 tests pass in Chrome.
 
 The [conformance tests](../tests/) run against the polyfill with `node tools/run-tests.mjs --polyfill richtext-attribute`
-from the repository root. 212 of 214 pass in Chrome.
+from the repository root. 221 of 223 pass in Chrome.
 
 ## Spec-to-code map
 
@@ -55,6 +55,7 @@ from the repository root. 212 of 214 pass in Chrome.
 | 4.3 Copy, cut, and drag | `putSelection` and the `copy`, `cut`, and `dragstart` listeners in `create` |
 | 4.4 The `format()` method | `format`, `apply`, `run`, `startNode`, `blocksOf`, `formats`, and `formatOptions` |
 | 4.5 Selection offsets | `offsetOf`, `pointAt`, `offsets`, `setOffsets`, `setRangeText`, and the `activeElement` patch |
+| 4.6 Undo | `record`, `history`, `clearHistory`, and the `keydown` listener in `create` |
 | 5 Rendering | the `.richtext-editor` styles, and the `resize` and `field-sizing` handling in `create` |
 
 ## Where the polyfill differs from the spec
@@ -88,6 +89,9 @@ from the repository root. 212 of 214 pass in Chrome.
     textarea, and `selectionDirection` isn't covered.
 12. **Offsets are slow on long content.** Finding a point by its offset clones the content once per text node, which is
     quadratic in the content's size.
+13. **Undo history.** The polyfill keeps its own undo history, because some formats change the content directly, which
+    the browser's history doesn't see. It handles Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z, Cmd on macOS, and a menu's undo or redo
+    when the browser fires `beforeinput` for it. Each step stores the whole content, and a run of typing is one step.
 
 The conformance tests' two failures with `--polyfill` are item 10.
 

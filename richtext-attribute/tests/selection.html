@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>richtext attribute: selection offsets count visible text</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#selection-offsets">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const range = (ta) => [ta.selectionStart, ta.selectionEnd];
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = '<p>Some <strong>bold</strong></p><p>text</p>';
+    ta.setSelectionRange(5, 9);
+    assert_array_equals(range(ta), [5, 9], 'the offsets read back');
+    ta.setSelectionRange(10, 14);
+    assert_array_equals(range(ta), [10, 14], 'the second paragraph starts one after the first ends');
+    ta.setSelectionRange(0, 999);
+    assert_array_equals(range(ta), [0, 14], 'the end is clamped to the text length');
+    ta.setSelectionRange(9, 3);
+    assert_array_equals(range(ta), [3, 3], 'a start after the end moves to the end');
+  }, 'setSelectionRange() and the offsets count visible text, not the value');
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = '<h2>ab</h2><ul><li>c</li></ul>';
+    ta.focus();
+    ta.select();
+    assert_array_equals(range(ta), [0, ta.textLength], 'select() selects all of the visible text');
+  }, 'select() spans offsets 0 to the text length');
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = '<p>ab</p>';
+    ta.selectionEnd = 2;
+    ta.selectionStart = 1;
+    assert_array_equals(range(ta), [1, 2]);
+  }, 'setting selectionStart and selectionEnd counts visible text');
+
+  for (const [state, source, start, end, expected] of [
+    ['html', '<p>Some <strong>bold</strong></p><p>text</p>', 6, 8, '<p>Some <strong>bXd</strong></p><p>text</p>'],
+    ['markdown', 'Some **bold**\n\ntext', 6, 8, 'Some **bXd**\n\ntext'],
+    ['html', '<p>ab</p><p>cd</p>', 1, 4, '<p>aXd</p>'],
+    ['html', '<p>a<br>b</p>', 2, 3, '<p>a<br>X</p>'],
+    ['html', '<ul><li>a</li><li>b</li></ul>', 2, 3, '<ul><li>a</li><li>X</li></ul>'],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await field(t, `richtext="${state}"`);
+      ta.value = source;
+      ta.setRangeText('X', start, end);
+      assert_equals(ta.value, expected);
+    }, `${state}: setRangeText("X", ${start}, ${end}) in ${JSON.stringify(source)}`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = '<p>ab</p>';
+    ta.setRangeText('1\n2', 1, 1);
+    assert_equals(ta.value, '<p>a1<br>2b</p>');
+  }, 'setRangeText() turns each newline into a line break');
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = '<p>ab</p>';
+    ta.setSelectionRange(1, 1);
+    ta.setRangeText('<b>x</b>');
+    assert_equals(ta.value, '<p>a&lt;b&gt;x&lt;/b&gt;b</p>');
+  }, 'setRangeText() with one argument replaces the selection, as plain text');
+
+  for (const [mode, expected] of [['select', [1, 4]], ['start', [1, 1]], ['end', [4, 4]], ['preserve', [5, 5]]]) {
+    promise_test(async (t) => {
+      const ta = await field(t);
+      ta.value = '<p>abc</p>';
+      ta.setSelectionRange(3, 3);
+      ta.setRangeText('1\n2', 1, 2, mode);
+      assert_array_equals(range(ta), expected);
+    }, `setRangeText() with selectMode "${mode}" counts the replacement in visible text`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = '<p>ab</p>';
+    let inputs = 0;
+    ta.addEventListener('input', () => inputs++);
+    ta.addEventListener('beforeinput', () => inputs++);
+    ta.setRangeText('x', 0, 1);
+    assert_equals(inputs, 0, 'no events');
+    assert_throws_dom('IndexSizeError', () => ta.setRangeText('x', 2, 1), 'a start after the end throws');
+  }, 'setRangeText() fires no events, and throws when the start is after the end');
+</script>

@@ -382,12 +382,100 @@
     else if (ta.hasAttribute('aria-label')) editor.setAttribute('aria-label', ta.getAttribute('aria-label'));
   }
 
+  // As the spec has it, the textarea is the focused element, though the editor next to it has the focus.
+  const nativeActive = Object.getOwnPropertyDescriptor(Document.prototype, 'activeElement');
+  Object.defineProperty(Document.prototype, 'activeElement', {
+    ...nativeActive, get() { const a = nativeActive.get.call(this); return byEditor.get(a)?.ta ?? a; },
+  });
+
   // The selection is saved as it changes, so a toolbar button that takes focus doesn't lose it.
   document.addEventListener('selectionchange', () => {
     const sel = getSelection(), n = sel.anchorNode;
     const f = sel.rangeCount && byEditor.get((n?.nodeType === 1 ? n : n?.parentElement)?.closest('.richtext-editor'));
     if (f) f.range = sel.getRangeAt(0).cloneRange();
   });
+  // §4.5 Selection offsets count visible text: the offset of a point is the length of the visible text before it.
+  const offsetOf = (editor, node, offset) => {
+    const r = document.createRange();
+    r.setStart(editor, 0);
+    r.setEnd(node, offset);
+    return visibleText(r.cloneContents()).length;
+  };
+  // The point at visible text offset n: in a text node, before a line break, or in an empty block.
+  // TODO: arronei: one cloneContents per node makes this O(n²) in the content's size; walk once if it gets slow.
+  function pointAt(editor, n) {
+    const w = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+    for (let x; (x = w.nextNode());) {
+      if (x.nodeType === 3) {
+        const start = offsetOf(editor, x, 0);
+        if (n >= start && n <= start + x.length) return [x, n - start];
+        if (start > n) break;
+      } else if (x.localName === 'br' || !x.firstChild) {
+        const i = [...x.parentNode.childNodes].indexOf(x), at = offsetOf(editor, x.parentNode, i);
+        if (at === n) return [x.parentNode, i];
+        if (at > n) break;
+      }
+    }
+    const end = document.createRange(); // Past the last text: the end of the content.
+    end.selectNodeContents(editor.lastElementChild ?? editor);
+    end.collapse(false);
+    return [end.endContainer, end.endOffset];
+  }
+  // The field's selection: the live one when it is in the editor, else the one saved when focus left.
+  const savedRange = (f) => {
+    const sel = getSelection();
+    if (sel.rangeCount && f.editor.contains(sel.anchorNode)) return sel.getRangeAt(0);
+    return f.range && f.editor.contains(f.range.startContainer) ? f.range : null;
+  };
+  function offsets(f) {
+    const r = savedRange(f), length = visibleText(f.editor).length;
+    return r ? [offsetOf(f.editor, r.startContainer, r.startOffset), offsetOf(f.editor, r.endContainer, r.endOffset)] : [length, length];
+  }
+  function setOffsets(f, start, end, direction) {
+    const length = visibleText(f.editor).length;
+    end = Math.min(Math.max(0, end), length);
+    start = Math.min(Math.max(0, start), end);
+    const r = document.createRange();
+    r.setStart(...pointAt(f.editor, start));
+    r.setEnd(...pointAt(f.editor, end));
+    f.range = r;
+    if (nativeActive.get.call(document) === f.editor) {
+      const sel = getSelection();
+      if (direction === 'backward') sel.setBaseAndExtent(r.endContainer, r.endOffset, r.startContainer, r.startOffset);
+      else { sel.removeAllRanges(); sel.addRange(r.cloneRange()); }
+    }
+  }
+  function setRangeText(f, replacement, start, end, mode = 'preserve') {
+    const [oldStart, oldEnd] = offsets(f);
+    if (start === undefined) [start, end] = [oldStart, oldEnd];
+    if (start > end) throw new DOMException('The start is after the end.', 'IndexSizeError');
+    const length = visibleText(f.editor).length;
+    start = Math.min(start, length);
+    end = Math.min(end, length);
+    const text = String(replacement).replace(/\r\n?/g, '\n');
+    const r = document.createRange();
+    r.setStart(...pointAt(f.editor, start));
+    r.setEnd(...pointAt(f.editor, end));
+    const block = (n) => (n.nodeType === 1 ? n : n.parentElement).closest('p, h1, h2, h3, h4, h5, h6, li, th, td, pre');
+    const first = block(r.startContainer), last = block(r.endContainer), [node, offset] = [r.startContainer, r.startOffset];
+    r.deleteContents();
+    // Crossing blocks joins them. TODO: arronei: joins leaf blocks only; clean() repairs nested structure afterward.
+    if (first && last && first !== last && last.isConnected && f.editor.contains(last)) { first.append(...last.childNodes); last.remove(); }
+    // deleteContents() can leave the range between blocks; put it back where the removed content started.
+    if (node.isConnected) { r.setStart(node, Math.min(offset, node.nodeType === 3 ? node.length : node.childNodes.length)); r.collapse(true); }
+    const insert = document.createDocumentFragment();
+    text.split('\n').forEach((line, i) => insert.append(...(i ? [el('br'), line] : [line])));
+    r.insertNode(insert);
+    render(f, clean(f.editor, allowedOf(f.ta)));
+    f.dirty = true;
+    sync(f);
+    const delta = text.length - (end - start);
+    const moved = (o, after) => o > end ? o + delta : o > start ? after : o;
+    const [s2, e2] = mode === 'select' ? [start, start + text.length] : mode === 'start' ? [start, start]
+      : mode === 'end' ? [start + text.length, start + text.length] : [moved(oldStart, start), moved(oldEnd, start + text.length)];
+    setOffsets(f, s2, e2);
+  }
+
   function restoreRange(f) {
     f.editor.focus({ preventScroll: true });
     const sel = getSelection();
@@ -531,6 +619,13 @@
       editor.focus();
       getSelection().selectAllChildren(editor);
     } });
+    // §4.5: the selection members count visible text.
+    Object.defineProperties(ta, {
+      selectionStart: { configurable: true, get: () => offsets(f)[0], set: (v) => setOffsets(f, v, Math.max(v, offsets(f)[1])) },
+      selectionEnd: { configurable: true, get: () => offsets(f)[1], set: (v) => setOffsets(f, offsets(f)[0], v) },
+      setSelectionRange: { configurable: true, writable: true, value: (start, end, direction) => setOffsets(f, start >>> 0, end >>> 0, direction) },
+      setRangeText: { configurable: true, writable: true, value: (text, ...rest) => setRangeText(f, text, ...rest) },
+    });
 
     f.onFocus = () => editor.focus();
     f.onReset = () => setTimeout(() => { f.dirty = false; setValue(f, ta.defaultValue); });
@@ -598,6 +693,7 @@
     delete ta.select;
     delete ta.focus;
     delete ta.blur;
+    for (const name of ['selectionStart', 'selectionEnd', 'setSelectionRange', 'setRangeText']) delete ta[name];
     ta.removeEventListener('focus', f.onFocus);
     ta.form?.removeEventListener('reset', f.onReset);
     ta.classList.remove('richtext-hidden');

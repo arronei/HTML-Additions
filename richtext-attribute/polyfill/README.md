@@ -94,3 +94,5 @@ The conformance tests' two failures with `--polyfill` are item 10.
 - **Sanitizing.** Run the same sanitizer on every route in: typing and input methods, paste, drop, and script.
 - **Commands.** Fire a cancelable `beforeinput` before every format change, whether it comes from a shortcut, a menu,
   or `format()`, so one hook restricts them all.
+- **Input types.** The `InputEvent` constructor blanks an `inputType` it doesn't know, which today includes this
+  spec's `formatHeading`, `formatQuote`, `formatCode`, and `insertTable`. The polyfill sets the type on the event itself.

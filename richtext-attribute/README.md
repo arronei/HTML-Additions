@@ -16,10 +16,10 @@ what they type, and the element's `value` is the whole content, serialized as HT
   sanitized, whether the content was typed, pasted, dropped, or set by script. Form submission, reset, and
   `defaultValue` follow it.
 - **`maxlength`, `minlength`, and `required`** count the visible text, not tags or Markdown markers.
-- **`textarea.format("formatBold")`** applies a format from a page's own toolbar, and **`textarea.formats`** says which
+- **`textarea.format("bold")`** applies a format from a page's own toolbar, and **`textarea.formats`** says which
   formats apply at the caret. There is no built-in toolbar.
 - **`richtext-allow`** limits the formats: `bold`, `italic`, `link`, `heading`, `list`, `quote`, `code`, `table`.
-  It is likely to be pulled from version 1, since canceling `beforeinput` does the same.
+  It also applies to pasted content and to `value`, which `beforeinput` alone can't restrict.
 - A browser without support shows a plain `<textarea>` holding the same source. `"richText" in
   document.createElement("textarea")` detects support.
 - Images are not in version 1.

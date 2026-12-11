@@ -45,6 +45,7 @@ general knowledge and need a source before they go in a spec.
 
 - **Attribute, not `appearance`.** Behavior and data model belong in HTML, so this proposal lives in HTML-Additions. `appearance` stays available as an optional styling hook.
 - **`<textarea richtext="html|markdown">`.** The attribute turns on rich editing and names the serialization. It is not `type`, because `HTMLTextAreaElement.type` is read-only and always `"textarea"`, and libraries test for that.
+- **The name is `richtext`.** Considered and turned down: `format` (it would clash with the `format()` method, since both need `ta.format`, and it is vague next to date and number formats), `editor` (it describes the UI, not the data, and a plain textarea is an editor too), and `markup` (it suggests typing tags by hand).
 - **No `richValue`.** `value` returns the whole rich content, serialized as HTML or Markdown, and setting `value` takes the same format. There is no separate plain-text value. Form submission, `defaultValue`, reset, and `required` all follow `value`, so existing scripts and forms keep working.
 - **`maxlength` / `minlength`:** count visible text, not markup or markers. A server can receive a longer string than the limit, so it must not reuse `maxlength` as a length check.
 - **Empty:** a value with no visible text is empty. This applies to `required` and `:placeholder-shown`.
@@ -53,8 +54,8 @@ general knowledge and need a source before they go in a spec.
 - **Switching `html` and `markdown`:** the content converts, so formatting survives. Anything Markdown cannot express is dropped to its visible text.
 - **v1 formats:** bold, italic, links, headings, lists, quotes, code, and tables. No images in v1. In Markdown: emphasis, links, ATX headings, lists, block quotes, code spans and blocks, and GFM pipe tables. GFM strikethrough and task lists are parsed but v1 has no way to author them.
 - **Link schemes:** `<a href>` allows `https:`, `http:`, `mailto:` and `tel:` only. Anything else, `javascript:` included, is removed on sanitize. Relative URLs (`/docs/page`, `#section`) are kept exactly as written, not resolved or dropped.
-- **Restricting formats:** `beforeinput` cancellation, plus the `richtext-allow` attribute below, flagged as likely to be pulled from v1. Any format change the user makes (shortcut, context menu, paste) fires a cancelable `beforeinput` with its `inputType`, and the spec defines four input types that Input Events Level 2 lacks: `formatHeading`, `formatQuote`, `formatCode`, and `insertTable`.
-- **Editing commands:** a method on the textarea, e.g. `textarea.format("formatBold")`, using `inputType` names. It fires the same cancelable `beforeinput` as a user action, so one mechanism restricts both.
+- **Restricting formats:** `beforeinput` cancellation, plus the `richtext-allow` attribute below, which is in v1. Any format change the user makes (shortcut, context menu, paste) fires a cancelable `beforeinput` with its `inputType`, and the spec defines four input types that Input Events Level 2 lacks: `formatHeading`, `formatQuote`, `formatCode`, and `insertTable`.
+- **Editing commands:** a method on the textarea, e.g. `textarea.format("bold")`, using the same short names as `richtext-allow` (first drafted with `inputType` names, changed so a page uses one set of names). Only `beforeinput` and `input` events still carry the `inputType`, as Input Events requires. It fires the same cancelable `beforeinput` as a user action, so one mechanism restricts both.
 - **Sanitization:** everything that enters the field is sanitized: typing, paste, drop, and setting `value` or `defaultValue`. The spec defines its own sanitizing steps for the v1 elements and attributes (a browser may use the Sanitizer API for part of the work), so `value` always returns clean, normalized HTML. Markdown input is parsed to the same model, so it is covered too. This protects the client only. Servers must still sanitize, because a client can be bypassed.
 - **Normalization:** the spec defines one canonical serialization per format, so every browser returns the same `value`. For HTML: `<strong>` and `<em>` (not `<b>` and `<i>`), a fixed attribute order, and no extra whitespace. For Markdown: fixed markers, such as `**` and `_`. The spec spells out the rules.
 - **Fallback and detection:** a browser without support shows raw source in a plain textarea (fine for Markdown, ugly but lossless for HTML). `HTMLTextAreaElement.richText` reflects the attribute (enumerated: `"html"`, `"markdown"`, or `""`), so `"richText" in document.createElement("textarea")` detects support.
@@ -62,14 +63,15 @@ general knowledge and need a source before they go in a spec.
 - **Method shape:**
 
   ```js
-  ta.format("formatBold");                          // toggle
-  ta.format("insertLink", { href: "https://x" });   // with arguments
-  ta.format("insertTable", { rows: 3, columns: 2 });
-  ta.format("formatHeading", { level: 2 });
-  ta.formats;   // the allowed formats that apply at the selection, e.g. ["formatBold"]
+  ta.format("bold");                          // toggle
+  ta.format("link", { href: "https://x" });   // with arguments
+  ta.format("table", { rows: 3, columns: 2 });
+  ta.format("heading", { level: 2 });
+  ta.format("list", { ordered: true });       // without ordered, a bulleted list
+  ta.formats;   // the allowed formats that apply at the selection, e.g. ["bold", "list"]
   ```
 
-  Names follow `inputType` values. `format()` fires the cancelable `beforeinput` and returns `false` if cancelled. Toolbars refresh `formats` on `selectionchange`.
+  Names are the `richtext-allow` tokens. `format()` fires the cancelable `beforeinput` and returns `false` if cancelled. Toolbars refresh `formats` on `selectionchange`.
 
 ## Deferred: images
 
@@ -81,7 +83,7 @@ Left out of v1 because they bring the most complexity (size, privacy, sanitizati
 - In Markdown they are `![alt](src)`.
 - Still undecided: a size cap for `data:` URLs (the options were no cap, a browser-defined cap, or an author-set attribute, with no cap preferred).
 
-## `richtext-allow` (in the spec, flagged "likely to be pulled from v1")
+## `richtext-allow` (in v1)
 
 Space-separated tokens, like `class`: `<textarea richtext="html" richtext-allow="bold italic link">`.
 
@@ -91,7 +93,7 @@ Space-separated tokens, like `class`: `<textarea richtext="html" richtext-allow=
 - **Sanitization uses the same list.** Typing, paste, drop, and setting `value` all drop disallowed formats to their visible text. The canonical `value` therefore never holds a disallowed format.
 - **Changing the attribute:** content already in the field is re-sanitized against the new list, the same way a switch from `html` to `markdown` converts.
 - **Script access:** `textarea.richTextAllow` is a `DOMTokenList`, like `classList`.
-- **Issue to put in the spec:** this attribute is likely to be pulled from v1, since `beforeinput` can already restrict formats.
+- **Kept in v1** (it was first flagged as likely to be pulled). `beforeinput` alone doesn't cover paste, which would need every page to write its own sanitizer; setting `value`, which fires no event; or browser menus, which can't know what a page will refuse.
 
 ## Next
 

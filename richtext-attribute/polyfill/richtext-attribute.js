@@ -399,10 +399,17 @@
     return sel.getRangeAt(0);
   }
 
+  // Engines blank an inputType they don't know, such as this spec's formatHeading, so set it on the event.
+  const inputEvent = (name, inputType, data, cancelable = false) => {
+    const e = new InputEvent(name, { inputType, data, cancelable, bubbles: true });
+    if (e.inputType !== inputType) Object.defineProperty(e, 'inputType', { value: inputType });
+    return e;
+  };
+
   // Run `fn` as one editing action: a cancelable beforeinput on the textarea, the change, then input.
   function apply(f, type, data, fn) {
     const { ta } = f;
-    if (!ta.dispatchEvent(new InputEvent('beforeinput', { inputType: type, data, cancelable: true, bubbles: true }))) return false;
+    if (!ta.dispatchEvent(inputEvent('beforeinput', type, data, true))) return false;
     f.applying = true;
     try {
       const range = restoreRange(f);
@@ -414,7 +421,7 @@
     } finally { f.applying = false; }
     f.dirty = true;
     sync(f);
-    ta.dispatchEvent(new InputEvent('input', { inputType: type, data, bubbles: true }));
+    ta.dispatchEvent(inputEvent('input', type, data));
     return true;
   }
 
@@ -643,8 +650,8 @@
     attributeFilter: ['richtext', 'richtext-allow', 'disabled', 'readonly', 'required', 'placeholder', 'rows', 'maxlength', 'minlength'] });
 
   // ---- The IDL members (§2.3, §4.4) ----------------------------------------------------------------------------
-  const formatNames = [['strong, b', 'formatBold'], ['em, i', 'formatItalic'], ['a', 'insertLink'], ['h1, h2, h3, h4, h5, h6', 'formatHeading'],
-    ['ol', 'insertOrderedList'], ['ul', 'insertUnorderedList'], ['blockquote', 'formatQuote'], ['code', 'formatCode'], ['table', 'insertTable']];
+  const formatNames = [['strong, b', 'bold'], ['em, i', 'italic'], ['a', 'link'], ['h1, h2, h3, h4, h5, h6', 'heading'],
+    ['ol, ul', 'list'], ['blockquote', 'quote'], ['code', 'code'], ['table', 'table']];
   Object.defineProperties(HTMLTextAreaElement.prototype, {
     richText: {
       configurable: true, enumerable: true,
@@ -668,15 +675,18 @@
     },
     format: {
       configurable: true, writable: true, enumerable: true,
-      value(type, options = {}) {
-        const f = fields.get(this), token = TYPE_TOKEN[type];
+      value(name, options = {}) {
+        const f = fields.get(this);
         if (!f || this.matches(':disabled') || this.readOnly) return false; // §4.4: only a mutable field.
-        if (!token || !allowedOf(this).has(token)) return false;
-        const { href, level, rows, columns, block } = options;
-        if (type === 'insertLink' && href == null) throw new TypeError('insertLink needs an href');
-        if (type === 'formatHeading' && !(level >= 1 && level <= 6)) throw new TypeError('formatHeading needs a level from 1 to 6');
-        if (type === 'insertTable' && !(rows >= 1 && columns >= 1)) throw new TypeError('insertTable needs rows and columns, each at least 1');
-        return apply(f, type, type === 'insertLink' ? String(href) : null, (range) => run(f, type, { href, level, rows, columns, block }, range));
+        if (!FORMATS.includes(name) || !allowedOf(this).has(name)) return false;
+        const { href, level, rows, columns, block, ordered } = options;
+        if (name === 'link' && href == null) throw new TypeError('link needs an href');
+        if (name === 'heading' && !(level >= 1 && level <= 6)) throw new TypeError('heading needs a level from 1 to 6');
+        if (name === 'table' && !(rows >= 1 && columns >= 1)) throw new TypeError('table needs rows and columns, each at least 1');
+        // The beforeinput and input events still carry the Input Events type.
+        const type = name === 'list' ? (ordered ? 'insertOrderedList' : 'insertUnorderedList')
+          : Object.keys(TYPE_TOKEN).find((t) => TYPE_TOKEN[t] === name);
+        return apply(f, type, name === 'link' ? String(href) : null, (range) => run(f, type, { href, level, rows, columns, block }, range));
       },
     },
     formats: {
@@ -685,8 +695,8 @@
         const f = fields.get(this), sel = getSelection(), n = sel.rangeCount && sel.anchorNode && startNode(sel.getRangeAt(0));
         if (!f || !n || !f.editor.contains(n)) return Object.freeze([]);
         const allowed = allowedOf(this);
-        return Object.freeze(formatNames.filter(([selector, type]) => allowed.has(TYPE_TOKEN[type]) && ancestor(f, n, selector))
-          .map(([, type]) => type));
+        return Object.freeze(formatNames.filter(([selector, name]) => allowed.has(name) && ancestor(f, n, selector))
+          .map(([, name]) => name));
       },
     },
   });

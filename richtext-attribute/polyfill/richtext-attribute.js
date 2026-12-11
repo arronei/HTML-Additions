@@ -364,9 +364,12 @@
     if (!f.editor.firstChild) f.editor.innerHTML = '<p><br></p>';
   };
   function setValue(f, value) {
+    clearHistory(f); // As for a textarea, a script's value replaces the history.
     value = String(value);
     render(f, clean(parse(f.mode === 'markdown' ? mdToHtml(value) : value), allowedOf(f.ta)));
     sync(f);
+    const end = visibleText(f.editor).length;
+    setOffsets(f, end, end); // As for a textarea, the caret moves to the end.
   }
 
   function refresh(f) {
@@ -476,6 +479,30 @@
     setOffsets(f, s2, e2);
   }
 
+  // §4.6 Undo. Some formats change the nodes directly, which the browser's own undo history doesn't see, so the
+  // polyfill keeps its own: a snapshot of the content and selection before each step. Typing in a row is one step.
+  // TODO: arronei: snapshots hold the whole content, so memory grows with content size times steps; diff if it matters.
+  const snapshot = (f) => ({ html: f.editor.innerHTML, at: offsets(f) });
+  function record(f, type) {
+    if (type === 'insertText' && f.lastType === 'insertText') return;
+    f.undo.push(snapshot(f));
+    f.redo.length = 0;
+    f.lastType = type;
+  }
+  const clearHistory = (f) => { f.undo = []; f.redo = []; f.lastType = null; };
+  function history(f, type) {
+    const [from, to] = type === 'historyUndo' ? [f.undo, f.redo] : [f.redo, f.undo];
+    if (!from.length || !f.ta.dispatchEvent(inputEvent('beforeinput', type, null, true))) return;
+    to.push(snapshot(f));
+    const { html, at } = from.pop();
+    f.editor.innerHTML = html;
+    f.lastType = null;
+    f.dirty = true;
+    sync(f);
+    setOffsets(f, ...at);
+    f.ta.dispatchEvent(inputEvent('input', type, null));
+  }
+
   function restoreRange(f) {
     f.editor.focus({ preventScroll: true });
     const sel = getSelection();
@@ -498,6 +525,7 @@
   function apply(f, type, data, fn) {
     const { ta } = f;
     if (!ta.dispatchEvent(inputEvent('beforeinput', type, data, true))) return false;
+    record(f, type);
     f.applying = true;
     try {
       const range = restoreRange(f);
@@ -596,7 +624,7 @@
 
   function create(ta) {
     const editor = el('div');
-    const f = { ta, editor, mode: modeOf(ta), range: null, applying: false, empty: true, dirty: false, tabindex: ta.getAttribute('tabindex') };
+    const f = { ta, editor, mode: modeOf(ta), range: null, applying: false, empty: true, dirty: false, undo: [], redo: [], lastType: null, tabindex: ta.getAttribute('tabindex') };
     fields.set(ta, f);
     byEditor.set(editor, f);
     editor.className = `richtext-editor ${ta.className}`;
@@ -614,7 +642,12 @@
     // The value of a rich text field is its serialization, canonical and sanitized (§3).
     Object.defineProperty(ta, 'value', { configurable: true, get: () => serialize(f), set: (v) => { f.dirty = true; setValue(f, v); } });
     Object.defineProperty(ta, 'textLength', { configurable: true, get: () => visibleText(model(f)).length });
-    for (const name of ['focus', 'blur']) Object.defineProperty(ta, name, { configurable: true, writable: true, value: (o) => editor[name](o) });
+    Object.defineProperty(ta, 'blur', { configurable: true, writable: true, value: () => editor.blur() });
+    Object.defineProperty(ta, 'focus', { configurable: true, writable: true, value: (o) => { // Focus keeps the selection.
+      const r = f.range;
+      editor.focus(o);
+      if (r && editor.contains(r.startContainer)) { getSelection().removeAllRanges(); getSelection().addRange(r); }
+    } });
     Object.defineProperty(ta, 'select', { configurable: true, writable: true, value: () => { // Select all of the content.
       editor.focus();
       getSelection().selectAllChildren(editor);
@@ -632,14 +665,22 @@
     ta.addEventListener('focus', f.onFocus);
     ta.form?.addEventListener('reset', f.onReset);
 
+    editor.addEventListener('keydown', (e) => { // The platform's undo and redo shortcuts.
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const key = e.key.toLowerCase();
+      const type = key === 'z' ? (e.shiftKey ? 'historyRedo' : 'historyUndo') : key === 'y' && !e.shiftKey ? 'historyRedo' : null;
+      if (type) { e.preventDefault(); history(f, type); }
+    });
     editor.addEventListener('beforeinput', (e) => {
       if (f.applying) return;
+      if (/^history(Undo|Redo)$/.test(e.inputType)) { e.preventDefault(); history(f, e.inputType); return; } // A menu's undo.
       const token = TYPE_TOKEN[e.inputType];
       if (token && !allowedOf(ta).has(token)) return e.preventDefault(); // §4.1: a disallowed format isn't an action.
       // §3.3: like a textarea, stop typing at maxlength, counted in visible text.
       if (/^insert(Text|Paragraph|LineBreak)$/.test(e.inputType) && ta.maxLength >= 0 && getSelection().isCollapsed
         && visibleText(model(f)).length + (e.data?.length ?? 1) > ta.maxLength) return e.preventDefault();
       if (!ta.dispatchEvent(new InputEvent('beforeinput', { inputType: e.inputType, data: e.data, cancelable: true, bubbles: true }))) e.preventDefault();
+      else record(f, e.inputType);
     });
     editor.addEventListener('input', (e) => {
       if (f.applying) return;
@@ -713,6 +754,7 @@
       f.mode = mode; // html to markdown converts, because the editor's DOM is the model.
       refresh(f);
       if (attribute === 'richtext-allow') render(f, model(f)); // Sanitize again against the new list.
+      clearHistory(f);
       sync(f);
     }
     // Copy the attribute to the list, unless the list has a change that hasn't reached the attribute yet.

@@ -76,6 +76,8 @@ general knowledge and need a source before they go in a spec.
 
 - **Selection offsets count visible text.** `selectionStart`, `selectionEnd`, `setSelectionRange()`, and `setRangeText()` use positions in the visible text, so every offset is a caret position, matches `textLength` and `maxlength`, and is the same in both states. Rejected: counting the serialized `value` (positions inside tags and markers aren't caret positions, and differ between states) and making the APIs not apply (no way to save or restore the caret). Cost: `value.slice(selectionStart, selectionEnd)` no longer gives the selected text, which is a new spec issue.
 
+- **Undo matches the textarea.** Each user change and each `format()` call is an undo step, firing `historyUndo` and `historyRedo`. Setting `value` or `defaultValue`, a form reset, and changing `richtext` or `richtext-allow` clear the history, so a draft loaded through `value` can't be undone into an empty field. Rejected: making a script's `value` an undo step, and leaving it to the browser.
+
 ## Deferred: images
 
 Left out of v1 because they bring the most complexity (size, privacy, sanitization, upload). Decisions already made, for when they return:

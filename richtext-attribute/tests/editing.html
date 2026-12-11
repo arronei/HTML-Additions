@@ -112,4 +112,65 @@
     ta.blur();
     assert_equals(changes, 1, 'change when focus leaves after an edit');
   }, 'a change event fires when focus leaves after an edit');
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html"');
+    ta.value = '<p>word</p>';
+    ta.focus();
+    ta.select();
+    assert_true(ta.format('bold'));
+    const types = [];
+    ta.addEventListener('beforeinput', (e) => types.push(e.inputType));
+    await test_driver.send_keys(ta, CTRL + 'z');
+    assert_equals(ta.value, '<p>word</p>', 'the format is undone');
+    assert_array_equals(types, ['historyUndo']);
+  }, 'format() is an undo step');
+
+  for (const [what, source] of [['a paragraph', '<p>word</p>'], ['a heading', '<h2>word</h2>'], ['a quote', '<blockquote><p>word</p></blockquote>']]) {
+    promise_test(async (t) => {
+      const ta = await field(t, 'richtext="html"');
+      ta.value = source;
+      ta.focus();
+      ta.select();
+      const name = { '<p>': 'heading', '<h2': 'heading', '<bl': 'quote' }[source.slice(0, 3)];
+      assert_true(ta.format(name, { level: 2 }));
+      await test_driver.send_keys(ta, CTRL + 'z');
+      assert_equals(ta.value, source, 'the format is undone');
+    }, `format() on ${what} is an undo step`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html"');
+    ta.value = '<p>word</p>';
+    ta.focus();
+    ta.select();
+    assert_true(ta.format('heading', { level: 2 }));
+    const types = [];
+    ta.addEventListener('beforeinput', (e) => types.push(e.inputType));
+    await test_driver.send_keys(ta, CTRL + 'z');
+    assert_equals(ta.value, '<p>word</p>', 'undone');
+    await test_driver.send_keys(ta, CTRL + 'y');
+    assert_equals(ta.value, '<h2>word</h2>', 'redone');
+    assert_array_equals(types, ['historyUndo', 'historyRedo']);
+  }, 'redo reapplies an undone format');
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html"');
+    ta.value = '<p>word</p>';
+    ta.focus();
+    await test_driver.send_keys(ta, 'ab');
+    assert_equals(ta.value, '<p>wordab</p>', 'typed');
+    await test_driver.send_keys(ta, CTRL + 'z');
+    assert_equals(ta.value, '<p>word</p>', 'the typing is undone');
+  }, 'typing is undone');
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html"');
+    ta.focus();
+    await test_driver.send_keys(ta, 'typed');
+    ta.value = '<p>loaded</p>';
+    ta.focus();
+    await test_driver.send_keys(ta, CTRL + 'z');
+    assert_equals(ta.value, '<p>loaded</p>', 'undo has nothing to undo');
+  }, 'setting value clears the undo history');
 </script>

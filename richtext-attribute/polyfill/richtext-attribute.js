@@ -154,6 +154,24 @@
 
   // Trim the edges, drop empty paragraphs and headings, and drop empty inline elements.
   function tidy(root) {
+    // §3.4: spaces at the edges of bold, italic, and links move outside them, innermost first.
+    for (const e of [...root.querySelectorAll('strong, em, a')].reverse()) {
+      const head = e.firstChild, tail = e.lastChild;
+      if (head?.nodeType === 3 && /^ /.test(head.data)) { head.data = head.data.replace(/^ +/, ''); e.before(' '); }
+      if (tail?.nodeType === 3 && / $/.test(tail.data)) { tail.data = tail.data.replace(/ +$/, ''); e.after(' '); }
+    }
+    // §3.4: a bold or italic span directly followed by another of the same kind becomes one.
+    for (const e of [...root.querySelectorAll('strong, em')]) {
+      while (e.parentNode && e.nextSibling?.nodeType === 1 && e.nextSibling.localName === e.localName) {
+        const next = e.nextSibling;
+        e.append(...next.childNodes);
+        next.remove();
+      }
+    }
+    root.normalize();
+    for (const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); w.nextNode();) {
+      if (!w.currentNode.parentElement.closest('pre, code')) w.currentNode.data = w.currentNode.data.replace(/ {2,}/g, ' ');
+    }
     // In a list item, the inline run before or after a nested block has no spaces at that edge.
     for (const b of root.querySelectorAll('li > :is(ul, ol, blockquote, pre, table)')) {
       if (b.previousSibling?.nodeType === 3) b.previousSibling.data = b.previousSibling.data.replace(/ +$/, '');
@@ -200,13 +218,22 @@
     .replace(/^(\d+)([.)])(?=\s|$)/, '$1\\$2');
   const hex = (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0');
 
+  const ALNUM = /[\p{L}\p{N}]/u, PUNCT = /[\p{P}\p{S}]/u;
+  // §3.2: a & that a reader would take for a character reference is escaped.
+  const ENTITY = /&(?=#\d{1,7};|#[xX][\da-fA-F]{1,6};|[A-Za-z][A-Za-z\d]{0,31};)/g;
   function mdInline(nodes) {
     let s = '';
     for (const n of nodes) {
-      if (n.nodeType === 3) s += n.data.replace(/[\\`*_\[\]<~]/g, '\\$&');
+      if (n.nodeType === 3) s += n.data.replace(/[\\`*_\[\]<~]/g, '\\$&').replace(ENTITY, '\\&');
       else if (n.localName === 'br') s += '\\\n';
-      else if (n.localName === 'strong') s += '**' + mdInline(n.childNodes) + '**';
-      else if (n.localName === 'em') s += '_' + mdInline(n.childNodes) + '_';
+      else if (n.localName === 'strong' || n.localName === 'em') {
+        // §3.2: italic is * next to a letter or digit; emphasis GFM wouldn't read back is written as inline HTML.
+        const inner = mdInline(n.childNodes), before = s.slice(-1), after = (n.nextSibling?.textContent ?? '')[0] ?? '';
+        const word = ALNUM.test(before) || ALNUM.test(after);
+        const stuck = (PUNCT.test(inner[0]) && ALNUM.test(before)) || (PUNCT.test(inner.at(-1)) && ALNUM.test(after));
+        const d = n.localName === 'strong' ? '**' : word ? '*' : '_';
+        s += stuck ? `<${n.localName}>${inner}</${n.localName}>` : d + inner + d;
+      }
       else if (n.localName === 'a') s += '[' + mdInline(n.childNodes) + '](' + n.getAttribute('href').replace(/[()\s<>]/g, hex) + ')';
       else if (n.localName === 'code') {
         const t = n.textContent, f = '`'.repeat(Math.max(0, ...(t.match(/`+/g) ?? []).map((r) => r.length)) + 1);
@@ -250,22 +277,49 @@
   // TODO: arronei: emphasis next to spaces (`**a **`) and `&amp;`-style text aren't escaped.
 
   // ---- Markdown: parser (GFM subset to HTML, which is then sanitized) ------------------------------------------
-  const INLINE_RE = /\\([!-\/:-@\[-`{-~])|(`+)([\s\S]*?[^`])\2(?!`)|\*\*(?=\S)([\s\S]+?)\*\*|__(?=\S)([\s\S]+?)__|~~([\s\S]+?)~~|\*(?=\S)([\s\S]+?)\*|(?<![A-Za-z0-9])_(?=\S)([\s\S]+?)_(?![A-Za-z0-9])|\[((?:[^\]\\]|\\.)*)\]\(([^)\s]*)\)|\\\n| {2,}\n|\n/g;
+  // Raw inline HTML tags, except the ones GFM's tagfilter extension keeps as text.
+  const INLINE_RE = /(<(?!\/?(?:title|textarea|style|xmp|iframe|noembed|noframes|script|plaintext)\b)\/?[A-Za-z][A-Za-z\d-]*(?:\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:[^\s"'=<>`]+|'[^']*'|"[^"]*"))?)*\s*\/?>)|\\([!-\/:-@\[-`{-~])|(`+)([\s\S]*?[^`])\3(?!`)|\*\*(?=\S)([\s\S]+?)\*\*|__(?=\S)([\s\S]+?)__|~~([\s\S]+?)~~|\*(?=\S)([\s\S]+?)\*|(?<![A-Za-z0-9])_(?=\S)([\s\S]+?)_(?![A-Za-z0-9])|\[((?:[^\]\\]|\\.)*)\]\(([^)\s]*)\)|\\\n| {2,}\n|\n/g;
+  // CommonMark's delimiter run rules: can this run of `len` characters at `i` open or close emphasis?
+  function flanks(s, i, len) {
+    const before = s[i - 1] ?? ' ', after = s[i + len] ?? ' ', ws = (c) => /\s/.test(c), p = (c) => PUNCT.test(c);
+    const left = !ws(after) && (!p(after) || ws(before) || p(before));
+    const right = !ws(before) && (!p(before) || ws(after) || p(after));
+    return s[i] === '_' ? { open: left && (!right || p(before)), close: right && (!left || p(after)) } : { open: left, close: right };
+  }
+  const decode = (t) => t.replace(/&(#\d{1,7}|#[xX][\da-fA-F]{1,6}|[A-Za-z][A-Za-z\d]{0,31});/g, (m) => {
+    const d = document.createElement('textarea');
+    d.innerHTML = m;
+    return d.value;
+  });
+  // TODO: arronei: regex inline parsing with a flanking check per match, not CommonMark's delimiter stack.
   function mdInlineHtml(s) {
     let out = '', last = 0;
-    for (const m of s.matchAll(INLINE_RE)) {
-      out += esc(s.slice(last, m.index));
+    const re = new RegExp(INLINE_RE.source, 'g');
+    for (let m; (m = re.exec(s));) {
+      const bold = m[5] !== undefined || m[6] !== undefined, italic = m[8] !== undefined || m[9] !== undefined;
+      if (bold || italic) {
+        const len = bold ? 2 : 1, end = m.index + m[0].length - len;
+        if (!flanks(s, m.index, len).open || !flanks(s, end, len).close) { // Not emphasis: skip the whole delimiter run.
+          let j = m.index;
+          while (s[j] === s[m.index]) j++;
+          re.lastIndex = j;
+          continue;
+        }
+      }
+      out += esc(decode(s.slice(last, m.index)));
       last = m.index + m[0].length;
-      if (m[1] !== undefined) out += esc(m[1]);
-      else if (m[2]) out += `<code>${esc(m[3].replace(/^ (.*) $/s, '$1'))}</code>`;
-      else if (m[4] !== undefined || m[5] !== undefined) out += `<strong>${mdInlineHtml(m[4] ?? m[5])}</strong>`;
-      else if (m[6] !== undefined) out += mdInlineHtml(m[6]); // Strikethrough: no state for it, keep the text.
-      else if (m[7] !== undefined || m[8] !== undefined) out += `<em>${mdInlineHtml(m[7] ?? m[8])}</em>`;
-      else if (m[9] !== undefined) out += `<a href="${esc(m[10])}">${mdInlineHtml(m[9])}</a>`;
+      if (m[1] !== undefined) out += m[1]; // Inline HTML: the sanitizer keeps only what it allows.
+      else if (m[2] !== undefined) out += esc(m[2]);
+      else if (m[3]) out += `<code>${esc(m[4].replace(/^ (.*) $/s, '$1'))}</code>`;
+      else if (bold) out += `<strong>${mdInlineHtml(m[5] ?? m[6])}</strong>`;
+      else if (m[7] !== undefined) out += mdInlineHtml(m[7]); // Strikethrough: no state for it, keep the text.
+      else if (italic) out += `<em>${mdInlineHtml(m[8] ?? m[9])}</em>`;
+      else if (m[10] !== undefined) out += `<a href="${esc(m[11])}">${mdInlineHtml(m[10])}</a>`;
       else out += m[0] === '\n' ? ' ' : '<br>';
     }
-    return out + esc(s.slice(last));
+    return out + esc(decode(s.slice(last)));
   }
+
 
   const LIST_RE = /^( {0,3})([-*+]|\d{1,9}[.)])[ \t]+(.*)$/;
   const TABLE_SEP = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;

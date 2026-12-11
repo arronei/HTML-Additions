@@ -90,6 +90,8 @@ general knowledge and need a source before they go in a spec.
 
 - **Other textarea attributes:** `wrap` has no effect (`wrap="hard"` would break markup on submission). `spellcheck`, `autocorrect`, and `autocapitalize` apply as for a textarea, except to code. `dirname` works as for a textarea, with `dir="auto"` taking its direction from the visible text.
 
+- **Escaping edge cases:** spaces at the edges of bold, italic, and links move outside them; adjacent bold or italic spans merge; italic is `*` when a letter or digit touches it outside; emphasis that GFM can't read back is written as inline `<strong>` or `<em>`; and `&` is escaped before text that looks like a character reference. Raw HTML in Markdown is therefore sanitized rather than kept as text, except the tags GFM's tagfilter keeps as text, such as `<script>`.
+
 ## Deferred: images
 
 Left out of v1 because they bring the most complexity (size, privacy, sanitization, upload). Decisions already made, for when they return:

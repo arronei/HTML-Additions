@@ -121,4 +121,55 @@
     assert_equals(roundTrip(ta, '<b>a</b>'), '<b>a</b>', 'a plain text field keeps its text');
     assert_equals(ta.textLength, 8, 'textLength counts the text');
   }, 'a textarea with no richtext state is unchanged');
+
+  for (const [source, expected] of [
+    ['<p><strong>a </strong>b</p>', '<p><strong>a</strong> b</p>'],
+    ['<p>a<em> b</em></p>', '<p>a <em>b</em></p>'],
+    ['<p><a href="/x"> a </a>b</p>', '<p><a href="/x">a</a> b</p>'],
+    ['<p><em>a</em><em>b</em></p>', '<p><em>ab</em></p>'],
+    ['<p><b>a</b><strong>b</strong></p>', '<p><strong>ab</strong></p>'],
+    ['<p><em>a</em> <em>b</em></p>', '<p><em>a</em> <em>b</em></p>'],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await field(t);
+      assert_equals(roundTrip(ta, source), expected);
+    }, `html: spaces move out of, and neighbors merge into, ${JSON.stringify(source)}`);
+  }
+
+  // [HTML, its Markdown]: each converts to the other when the state switches.
+  for (const [html, markdown] of [
+    ['<p>foo<em>bar</em>baz</p>', 'foo*bar*baz'],
+    ['<p><em>a</em> b</p>', '_a_ b'],
+    ['<p>a<strong>"b"</strong>c</p>', 'a<strong>"b"</strong>c'],
+    ['<p>a<em>(b)</em></p>', 'a<em>(b)</em>'],
+    ['<p><strong>"a"</strong> b</p>', '**"a"** b'],
+    ['<p>AT&amp;T &amp;copy; &amp;#169;</p>', 'AT&T \\&copy; \\&#169;'],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await field(t);
+      ta.value = html;
+      ta.richText = 'markdown';
+      await settle();
+      assert_equals(ta.value, markdown, 'to Markdown');
+      ta.richText = 'html';
+      await settle();
+      assert_equals(ta.value, html, 'and back');
+    }, `markdown: ${JSON.stringify(html)} is written as ${JSON.stringify(markdown)} and reads back`);
+  }
+
+  for (const [markdown, html] of [
+    ['**a **b', '<p>**a **b</p>'],
+    ['foo_bar_baz', '<p>foo_bar_baz</p>'],
+    ['a**"b"**c', '<p>a**"b"**c</p>'],
+    ['&copy; &#169; &amp;', '<p>© © &amp;</p>'],
+    ['<em>a</em> and <span style="color: red">b</span>', '<p><em>a</em> and b</p>'],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await field(t, 'richtext="markdown"');
+      ta.value = markdown;
+      ta.richText = 'html';
+      await settle();
+      assert_equals(ta.value, html);
+    }, `markdown: ${JSON.stringify(markdown)} reads as GFM does`);
+  }
 </script>

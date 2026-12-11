@@ -34,7 +34,7 @@ defined on each rich textarea, and are removed when `richtext` is.
 Open `test.html` in a browser, from a web server or from a file. All 18 tests pass in Chrome.
 
 The [conformance tests](../tests/) run against the polyfill with `node tools/run-tests.mjs --polyfill richtext-attribute`
-from the repository root. 263 of 265 pass in Chrome.
+from the repository root. 280 of 282 pass in Chrome.
 
 ## Spec-to-code map
 
@@ -65,7 +65,9 @@ from the repository root. 263 of 265 pass in Chrome.
 2. **Markdown.** The parser handles the version 1 formats of GFM: headings, emphasis, code, links, lists, quotes, fenced
    code, and pipe tables. It has no setext headings, indented code, reference links, autolinks, or task lists.
    Strikethrough is parsed and keeps its text. Nested lists work, but loose lists and lists inside quotes are
-   approximations.
+   approximations. Emphasis uses a regular expression with CommonMark's flanking rules checked on each match, not
+   CommonMark's delimiter stack, so some unusual nestings of `*` and `_` read differently. Raw HTML is passed to the
+   sanitizer as inline tags only, not as HTML blocks.
 3. **Commands.** Bold, italic, links, and lists use `document.execCommand`, which is deprecated but is the only built-in
    formatting API. Headings, quotes, code, and tables edit the DOM directly, so the browser's undo history can't
    undo them.

@@ -14,7 +14,7 @@ test to read it.
 | --- | --- |
 | [idl.html](https://github.com/arronei/HTML-Additions/blob/main/hidden-visually/tests/idl.html) | `hidden` returns `"visually"` and `"visually-until-focus"` for the new states, and its setter stores them, lowercased. Other values behave as before. |
 | [rendering.html](https://github.com/arronei/HTML-Additions/blob/main/hidden-visually/tests/rendering.html) | The user agent rule makes a clipped 1px box out of the flow that takes up no space. Plain `hidden`, `until-found`, and invalid values are unchanged, and author rules win. |
-| [focus.html](https://github.com/arronei/HTML-Additions/blob/main/hidden-visually/tests/focus.html) | `visually-until-focus` is shown while it, or a descendant, has focus, including when reached with Tab. `visually` stays hidden and focusable. |
+| [focus.html](https://github.com/arronei/HTML-Additions/blob/main/hidden-visually/tests/focus.html) | `visually-until-focus` is shown while it, or a descendant, has focus, including when reached with Tab, while it or a descendant is the fragment target, and while a popover it opened is showing. `visually` stays hidden and focusable. |
 | [accessibility.html](https://github.com/arronei/HTML-Additions/blob/main/hidden-visually/tests/accessibility.html) | Visually hidden text is in the accessibility tree: it names its ancestors, keeps its role, and works with `aria-labelledby`. Uses testdriver.js to read the computed role and label. |
 | [text.html](https://github.com/arronei/HTML-Additions/blob/main/hidden-visually/tests/text.html) | `innerText` and the selection include visually hidden text. |
 

@@ -31,14 +31,14 @@ Open `test.html` in a browser, or run it headless:
 chrome --headless=new --dump-dom hidden-visually/polyfill/test.html | grep -E "PASS|FAIL"
 ```
 
-All 7 tests pass in Chrome. Without the script tag, 5 fail. The tests that plain `hidden` still hides, and that
+All 9 tests pass in Chrome. Without the script tag, 7 fail. The tests that plain `hidden` still hides, and that
 author rules win, pass either way.
 
 ## Spec-to-code map
 
 | Spec section | Code |
 | --- | --- |
-| 2.1 The content attribute | `STATES`, `visuallyHiddenState` |
+| 2.1 The content attribute | `STATES`, `visuallyHiddenState`; for *revealed* by a popover, the `beforetoggle` listener and `data-popover-open` |
 | 2.2 Rendering | the `@layer hidden-visually` style sheet |
 | 2.3 The IDL attribute | the `hidden` getter and setter |
 | 3.1 Find-in-page | not polyfilled |
@@ -55,6 +55,9 @@ author rules win, pass either way.
    specificity, so author rules win as they do over the user agent style sheet. Author rules in an earlier `@layer`
    statement that names `hidden-visually` could change that order.
 4. **Shadow trees.** The style sheet is in the document, so it doesn't reach elements inside shadow roots.
+5. **Popovers.** Browsers without `ToggleEvent.source` don't say which element opened a popover, so the polyfill
+   uses the element that had focus. A popover opened from script while focus is elsewhere doesn't reveal anything.
+   The polyfill marks the element with a `data-popover-open` attribute while the popover shows.
 
 ## Notes for browser engines
 

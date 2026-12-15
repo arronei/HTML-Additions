@@ -54,7 +54,7 @@
   const css = `@layer hidden-visually {
   :where(${VH}) { display: inline; }
   ${Object.entries(DISPLAY).map(([display, tags]) => `:where(:is(${tags}):is(${VH})) { display: ${display}; }`).join('\n  ')}
-  :where(:is([hidden=visually i], [hidden=visually-until-focus i]:not(:focus-within)):not(embed)) {
+  :where(:is([hidden=visually i], [hidden=visually-until-focus i]:not(:focus-within, :target, :has(:target), [data-popover-open])):not(embed)) {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -67,6 +67,21 @@
   const style = document.createElement('style');
   style.textContent = css;
   (document.head ?? document.documentElement).prepend(style);
+
+  // §2.1 revealed: no selector matches an element that opened a showing popover, so mark it while the popover shows.
+  // ToggleEvent.source names the trigger where browsers support it; otherwise the trigger is the focused element.
+  // TODO: arronei: one mark per element, so two popovers opened from one element clear it when the first closes.
+  const holders = new WeakMap();
+  document.addEventListener('beforetoggle', (e) => {
+    if (e.newState === 'open') {
+      const holder = (e.source ?? document.activeElement)?.closest?.('[hidden=visually-until-focus i]');
+      holder?.setAttribute('data-popover-open', '');
+      holders.set(e.target, holder);
+    } else {
+      holders.get(e.target)?.removeAttribute('data-popover-open');
+      holders.delete(e.target);
+    }
+  }, true);
 
   // §3.1 Find-in-page
   // TODO: arronei: script can't keep the browser's find-in-page from matching visually hidden text.

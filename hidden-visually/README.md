@@ -17,10 +17,16 @@ readers still read it:
   the same thing: the element takes up no space and is clipped to nothing, but it is still rendered.
 - `visually-until-focus` shows the element while it, or something inside it, has focus. That suits skip links.
   `visually` stays hidden, which suits a native checkbox whose label draws the box.
+- `visually-until-focus` also shows while it is the target of a fragment link, and while a popover it opened is
+  showing, so a visually hidden menu button stays put while its menu is open. Both are provisional, and an open issue.
 - `element.hidden` returns `"visually"` or `"visually-until-focus"`, as it returns `"until-found"` today.
-- Find-in-page skips visually hidden text, but selection and copy include it.
+- Find-in-page skips visually hidden text, but selection and copy include it, in both the plain text and the HTML
+  on the clipboard. The HTML keeps the `hidden="visually"` attribute.
 - Browsers without support treat the new keywords as plain `hidden`, so the content is hidden from everyone until the
   polyfill loads.
+- The user agent rule is the same CSS as the class, so author rules that set `position` or `width` can still undo it.
+  The companion CSS proposal, [`visibility: visually-hidden`](https://github.com/arronei/CSS-Additions/tree/main/visibility-visually-hidden),
+  does the job in one value that only `visibility` undoes, and the rule could switch to it.
 
 | Folder | Contents |
 | --- | --- |

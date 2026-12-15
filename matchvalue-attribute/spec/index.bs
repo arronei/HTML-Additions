@@ -1,0 +1,490 @@
+<pre class=metadata>
+Title: The Matchvalue Attribute
+Shortname: matchvalue-attribute
+Level: none
+Status: LD
+ED: https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/
+Repository: arronei/HTML-Additions
+Editor: Arron Eicholz
+Abstract: This specification extends HTML with a <code>matchvalue</code> content attribute for
+    <{input}> elements. It names another control by its ID, and the control with the attribute is
+    invalid until its value equals the other control's value. This gives "confirm password" and
+    "confirm email" fields built-in constraint validation, a new {{ValidityState/valueMismatch}}
+    flag, and a default error message, without script.
+Markup Shorthands: markdown yes, css no
+Complain About: accidental-2119 no, missing-example-ids yes
+Assume Explicit For: yes
+</pre>
+
+<pre class=link-defaults>
+spec:html; type:element; text:input
+spec:html; type:element; text:form
+spec:html; type:element-attr; for:input; text:type
+spec:html; type:element-attr; for:input; text:value
+spec:html; type:element-attr; for:input; text:pattern
+spec:html; type:element-attr; for:input; text:required
+spec:html; type:element-attr; for:input; text:readonly
+spec:html; type:element-attr; for:input; text:disabled
+spec:html; type:element-attr; for:global; text:id
+spec:html; type:interface; text:ValidityState
+spec:html; type:attribute; for:ValidityState; text:valid
+spec:html; type:attribute; for:ValidityState; text:customError
+spec:html; type:attribute; for:ValidityState; text:patternMismatch
+spec:html; type:method; for:HTMLInputElement; text:setCustomValidity(error)
+spec:html; type:method; for:HTMLInputElement; text:checkValidity()
+spec:html; type:attribute; for:HTMLInputElement; text:validationMessage
+spec:html; type:attribute; for:HTMLInputElement; text:validity
+spec:html; type:attribute; for:HTMLInputElement; text:value
+spec:dom; type:dfn; text:tree order
+</pre>
+
+<pre class=anchors>
+spec: dom; urlPrefix: https://dom.spec.whatwg.org/
+    type: dfn
+        text: ID; url: #concept-id
+spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
+    urlPrefix: common-dom-interfaces.html
+        type: dfn
+            text: get the attr-associated element; url: #get-the-attr-associated-element
+            text: explicitly set attr-element; url: #explicitly-set-attr-element
+    urlPrefix: form-control-infrastructure.html
+        type: dfn
+            text: value; for: form control; url: #concept-fe-value
+            text: mutable; url: #concept-fe-mutable
+    urlPrefix: form-control-infrastructure.html
+        type: dfn
+            text: suffering from a pattern mismatch; url: #suffering-from-a-pattern-mismatch
+            text: suffering from a custom error; url: #suffering-from-a-custom-error
+            text: satisfies its constraints; url: #concept-fv-valid
+            text: barred from constraint validation; url: #barred-from-constraint-validation
+            text: interactively validate the constraints; url: #interactively-validate-the-constraints
+            text: statically validate the constraints; url: #statically-validate-the-constraints
+            text: constraint validation definitions; url: #definitions
+    urlPrefix: input.html
+        type: dfn
+            text: value sanitization algorithm; url: #value-sanitization-algorithm
+</pre>
+
+
+<h2 id=intro>Introduction</h2>
+
+*This section is non-normative.*
+
+Sign-up and account forms often ask the user to type a new password, or an email address, twice.
+The second field catches typing mistakes that would otherwise lock the user out. Today, checking
+that the two fields match needs script: a listener on both fields that calls
+{{HTMLInputElement/setCustomValidity(error)}}, and that has to remember to clear the error again.
+
+The <{input/matchvalue}> attribute declares the check instead. It names the other control by its ID,
+and the control with the attribute is invalid until the two values are equal.
+
+<div class=example id=example-intro-password>
+    <xmp highlight=html>
+    <form action="/sign-up" method="post">
+      <label>New password
+        <input type="password" id="pw" name="password" autocomplete="new-password" required>
+      </label>
+      <label>Confirm password
+        <input type="password" matchvalue="pw" autocomplete="new-password">
+      </label>
+      <button>Sign up</button>
+    </form>
+    </xmp>
+
+    The user types <kbd>hunter2</kbd> in the first field and <kbd>hunter3</kbd> in the second. The
+    second field matches <code>:invalid</code>, its {{HTMLInputElement/validity}} has
+    {{ValidityState/valueMismatch}} set to true, and submitting the form shows a message such as
+    "Please enter the same value again." Fixing either field makes the form valid.
+
+    The second field has no <code>name</code>, so it isn't submitted.
+</div>
+
+User agents that don't support this specification ignore the attribute and submit the form without
+checking the second field.
+
+
+<h2 id=the-matchvalue-attribute>The <code>matchvalue</code> attribute</h2>
+
+<h3 id=the-content-attribute>The content attribute</h3>
+
+A <dfn export>matchable element</dfn> is an <{input}> element whose <{input/type}> attribute is in
+the Text, Search, Telephone, URL, Email, or Password state.
+
+Note: These are the states that the <{input/pattern}> attribute applies to: the ones where the user
+types a value, and can mistype it.
+
+The <dfn element-attr for=input>matchvalue</dfn> content attribute names the control whose value
+this control must equal. If present, its value must be the [=ID=] of a [=matchable element=] in the
+same [=tree=], other than the element itself. It must only be specified on [=matchable elements=].
+On any other <{input}> element, the attribute does not apply and has no effect.
+
+The control with the attribute is the <dfn export>matching control</dfn>. The control it names is
+its [=matched control=].
+
+<h3 id=the-matched-control>The matched control</h3>
+
+<div algorithm>
+    The <dfn export>matched control</dfn> of a [=matchable element=] |element| is the result of
+    these steps:
+
+    1. Let |target| be the result of running [=get the attr-associated element=] given |element|
+        and <code>matchvalue</code>.
+
+    1. If |target| is null, or is |element|, or is not a [=matchable element=], then return null.
+
+    1. Return |target|.
+</div>
+
+Note: [=Get the attr-associated element=] returns the element set through
+{{HTMLInputElement/matchValueElement}} if there is one, and otherwise the first element in
+[=tree order=] whose [=ID=] is the attribute's value. An ID that matches no element, or matches an
+element that isn't a matchable element, gives no matched control, and the attribute has no effect.
+
+<h3 id=the-idl-attributes>The IDL attributes</h3>
+
+<xmp class=idl>
+partial interface HTMLInputElement {
+  [CEReactions, Reflect] attribute DOMString matchValue;
+  [CEReactions] attribute Element? matchValueElement;
+};
+</xmp>
+
+The <dfn attribute for=HTMLInputElement>matchValue</dfn> IDL attribute must [=reflect=] the
+<{input/matchvalue}> content attribute.
+
+The <dfn attribute for=HTMLInputElement>matchValueElement</dfn> IDL attribute must [=reflect=] the
+<{input/matchvalue}> content attribute as an element reference, like
+<code>popoverTargetElement</code> and <code>commandForElement</code>.
+
+Note: The getter returns the element that the attribute refers to, even if it isn't a
+[=matchable element=]. Only the [=matched control=] checks the element's type.
+
+<div class=example id=example-idl>
+    <xmp highlight=js>
+    const confirm = form.querySelector("[matchvalue]");
+
+    confirm.matchValue;               // "pw"
+    confirm.matchValueElement;        // <input id="pw">
+    confirm.validity.valueMismatch;   // true while the values differ
+
+    // Point at a control without an ID. The content attribute becomes "".
+    confirm.matchValueElement = otherInput;
+
+    // Feature detection.
+    const supported = "matchValue" in HTMLInputElement.prototype;
+    </xmp>
+</div>
+
+
+<h2 id=constraint-validation>Constraint validation</h2>
+
+<h3 id=value-mismatch>Suffering from a value mismatch</h3>
+
+A [=matchable element=] |element| is <dfn export>suffering from a value mismatch</dfn> when its
+[=matched control=] is not null and |element|'s [=form control/value=] is not
+<a spec=infra for=string>identical to</a> the [=matched control=]'s [=form control/value=].
+
+Values are compared code unit for code unit, after each control's [=value sanitization
+algorithm=]. The comparison is case-sensitive, and an empty value is compared like any other.
+
+<div class=example id=example-comparisons>
+    <table class=data>
+        <thead>
+            <tr><th>[=Matched control=]<th>[=Matching control=]<th>Suffering from a value mismatch?
+        <tbody>
+            <tr><td><code>hunter2</code><td><code>hunter2</code><td>No
+            <tr><td><code>hunter2</code><td><code>Hunter2</code><td>Yes
+            <tr><td><code>hunter2</code><td>empty<td>Yes
+            <tr><td>empty<td>empty<td>No
+            <tr><td>empty<td><code>hunter2</code><td>Yes
+    </table>
+
+    For two <code>type=email</code> fields, the Email state's [=value sanitization algorithm=] strips
+    leading and trailing whitespace from both values first, so <code>" a@example.com"</code> matches
+    <code>"a@example.com"</code>.
+</div>
+
+Note: Unlike <{input/pattern}> and <code>minlength</code>, the constraint also applies to an empty
+value. An empty confirmation field is not a confirmation, so a form with a filled-in password and an
+empty "confirm password" field doesn't submit, even without <{input/required}> on the confirmation
+field. If the matched control is empty too, there is nothing to confirm, and the field is valid.
+
+Only the matching control suffers from a value mismatch. The matched control's validity doesn't
+change.
+
+<h3 id=the-validitystate-flag>The <code>valueMismatch</code> flag</h3>
+
+<xmp class=idl>
+partial interface ValidityState {
+  readonly attribute boolean valueMismatch;
+};
+</xmp>
+
+The <dfn attribute for=ValidityState>valueMismatch</dfn> getter steps are to return true if
+[=this=]'s element is [=suffering from a value mismatch=], and false otherwise.
+
+When an element is [=suffering from a value mismatch=], it doesn't [=satisfy its constraints=], so
+{{ValidityState/valid}} returns false, {{HTMLInputElement/checkValidity()}} returns false unless the
+element is [=barred from constraint validation=], and the form doesn't submit.
+
+When the element is suffering from a value mismatch and from no other constraint,
+{{HTMLInputElement/validationMessage}} returns a user agent defined message that asks the user to
+type the same value again, such as "Please enter the same value again." When the element also
+[=suffering from a custom error|suffers from a custom error=], the custom message is used, as for other constraints.
+
+Note: A value mismatch is independent of {{ValidityState/customError}}.
+<code>setCustomValidity("")</code> doesn't clear it, and setting a custom message doesn't hide it.
+Authors who want their own message for a mismatch can call
+{{HTMLInputElement/setCustomValidity(error)}} while {{ValidityState/valueMismatch}} is true.
+
+<h3 id=keeping-validity-current>Keeping validity current</h3>
+
+Whether an element is [=suffering from a value mismatch=] depends on the values of two controls,
+and on which control is the [=matched control=]. The state is defined at every moment, not only when
+the matching control changes. User agents must update everything that depends on it, such as the
+<code>:valid</code>, <code>:invalid</code>, and <code>:user-invalid</code> pseudo-classes, when
+either control's value changes, when the matched control changes (because the
+<{input/matchvalue}> attribute, an [=ID=], a <{input/type}> attribute, or the tree changed), and when
+the form is reset.
+
+<div class=example id=example-live>
+    The user types <kbd>hunter2</kbd> in both fields, so the confirmation is valid. They then go back
+    and change the first field to <kbd>hunter3</kbd>. The confirmation field matches
+    <code>:invalid</code> straight away, without being edited, and
+    <code>:user-invalid</code> too, because the user has already interacted with it.
+</div>
+
+<h3 id=other-features>Interaction with other features</h3>
+
+*This section is non-normative.*
+
+: Other constraints
+:: <{input/required}>, <{input/pattern}>, <code>minlength</code>, and the rest check the matching
+    control's own value as usual. More than one {{ValidityState}} flag can be true at once.
+: <{input/readonly}> and <{input/disabled}>
+:: A read-only or disabled matching control is [=barred from constraint validation=], as with every
+    other constraint. A disabled or read-only matched control is still compared.
+: Form submission
+:: The matching control submits its own value, if it has a <code>name</code>. Most confirmation
+    fields leave the name out, so the value is sent once.
+: <code>novalidate</code> and <code>formnovalidate</code>
+:: These skip the check, as they skip every other constraint.
+: Forms
+:: The two controls don't need to be in the same form. The matched control is found by ID in the
+    matching control's [=tree=].
+: Shadow trees
+:: An ID only finds an element in the same [=tree=]. {{HTMLInputElement/matchValueElement}} can
+    refer to an element in a shadow-including ancestor's tree, as other element references can.
+: Chains
+:: Each matching control compares its value with its own matched control only. If A matches B and B
+    matches A, both are invalid while the values differ.
+: Showing the password
+:: Changing a field between <code>type=password</code> and <code>type=text</code>, as a "show
+    password" button does, keeps both controls [=matchable elements=], so the check carries on.
+
+
+<h2 id=autofill>Autofill and password managers</h2>
+
+When a user agent fills a value into a [=matched control=], such as a password it generated or an
+email address it remembered, it may also fill the same value into each [=matching control=] whose
+matched control that is. This saves the user from copying a generated password they can't see, and
+keeps the form valid.
+
+Authors should mark both fields of a new password with
+<code>autocomplete="new-password"</code>. That tells password managers to offer a new password for
+both, and not to offer the saved one. The <{input/matchvalue}> attribute also tells them, without
+guessing from labels, which field is the confirmation.
+
+<div class=example id=example-autofill>
+    <xmp highlight=html>
+    <input type="password" id="pw" name="password" autocomplete="new-password">
+    <input type="password" matchvalue="pw" autocomplete="new-password">
+    </xmp>
+
+    The user accepts a generated password for the first field. The user agent may fill the second
+    field with it too, and the form is valid.
+</div>
+
+
+<h2 id=changes-to-html>Changes to the HTML Standard</h2>
+
+To integrate this specification into the HTML Standard [[!HTML]], make these changes:
+
+1. In <a href="https://html.spec.whatwg.org/multipage/input.html#the-input-element">the
+    <code>input</code> element</a>:
+    * Add <{input/matchvalue}> to the element's content attributes.
+    * Add the {{HTMLInputElement/matchValue}} and {{HTMLInputElement/matchValueElement}} attributes to
+        the DOM interface.
+    * Add a <{input/matchvalue}> row to the table that summarizes which content attributes apply to
+        each <{input/type}> state. Mark it "Yes" for Text, Search, Telephone, URL, Email, and
+        Password, the same states as <{input/pattern}>, and not applicable for every other state.
+1. Add [[#the-content-attribute]] and [[#the-matched-control]] as a new subsection of "Common input
+    element attributes", after the <{input/pattern}> attribute. Add the text of
+    [[#value-mismatch]] to that subsection.
+1. In the [=constraint validation definitions=], add "suffering from a value mismatch" to the list
+    of validity states, after [=suffering from a pattern mismatch=], with the definition in
+    [[#value-mismatch]].
+1. In the {{ValidityState}} interface, add <code>readonly attribute boolean valueMismatch;</code>
+    after <code>patternMismatch</code>, with the getter in [[#the-validitystate-flag]].
+1. Add the requirement in [[#keeping-validity-current]] to the definitions of the
+    <code>:valid</code> and <code>:invalid</code> pseudo-classes, or as a note next to the new
+    validity state.
+1. Add the text of [[#autofill]] to the "Autofill" section.
+1. In the index of element attributes, add a row: attribute <code>matchvalue</code>; element
+    <code>input</code>; description "ID of the control whose value this control must equal"; value
+    "ID".
+
+
+<h2 id=a11y>Accessibility considerations</h2>
+
+A value mismatch is an ordinary constraint failure. User agents expose the matching control as
+invalid to assistive technologies, and show and announce the validation message, as they do for
+other constraints. Users get the same feedback whether or not the page has script.
+
+The default message tells the user what to do, but not which field to compare with. Authors should
+label the matching control so that the relationship is clear, for example "Confirm password", and
+can use <code>aria-describedby</code> to point at instructions.
+
+The matching control is never filled in from the matched control by default, so users who can't see
+the fields still type, or have their password manager fill, both values.
+
+
+<h2 id=security-privacy>Security and privacy considerations</h2>
+
+* Script can already read both values, so for script this exposes nothing new.
+* Without script, the <code>:valid</code> and <code>:invalid</code> pseudo-classes of a matching
+    control reveal whether two values are equal. An attacker who can inject both markup and CSS into
+    a page could add an input with a guessed value, give it <code>matchvalue</code> pointing at a
+    password field, and style it with a background image whose URL tells the attacker the result.
+    Each injected element tests one whole guess, not a prefix, so this is a dictionary test, not a
+    way to read the password a character at a time. Pages that allow markup and CSS injection have
+    similar problems already, such as attribute selectors on <code>value</code>. See
+    [[#open-issues]].
+* User agents must not fill a matching control from the matched control on their own. They may
+    only fill a value that they are filling into the matched control too, as [[#autofill]] says.
+* Servers must not rely on the check. User agents without support, and clients that aren't
+    browsers, submit whatever values they like, and the confirmation field is usually not submitted.
+
+
+<h2 id=more-examples>More examples</h2>
+
+*This section is non-normative.*
+
+<div class=example id=example-email>
+    Confirming an email address. The Email state's sanitization trims both values, and
+    <{input/required}> on the first field makes both fields required in effect.
+
+    <xmp highlight=html>
+    <label>Email <input type="email" id="email" name="email" autocomplete="email" required></label>
+    <label>Confirm email <input type="email" matchvalue="email" autocomplete="email"></label>
+    </xmp>
+</div>
+
+<div class=example id=example-styling>
+    Styling a mismatch only after the user has interacted with the field.
+
+    <xmp highlight=css>
+    input:user-invalid { border-color: red; }
+    </xmp>
+
+    <xmp highlight=js>
+    const confirm = document.querySelector("[matchvalue]");
+    confirm.addEventListener("invalid", () => {
+      if (confirm.validity.valueMismatch) confirm.setCustomValidity("The passwords don't match.");
+    });
+    confirm.addEventListener("input", () => confirm.setCustomValidity(""));
+    </xmp>
+</div>
+
+<div class=example id=example-show-password>
+    A "show password" button that changes both fields to <code>type=text</code> keeps the check.
+
+    <xmp highlight=html>
+    <input type="password" id="pw" name="password" autocomplete="new-password">
+    <input type="password" id="pw2" matchvalue="pw" autocomplete="new-password">
+    <button type="button" onclick="for (const f of [pw, pw2]) f.type = f.type === 'password' ? 'text' : 'password'">
+      Show passwords
+    </button>
+    </xmp>
+</div>
+
+
+<h2 id=alternate-proposals>Alternate proposals</h2>
+
+*This section is non-normative.*
+
+<h3 id=alt-names>Other names</h3>
+
+* <code>match</code>: shorter, like <code>list</code> and <code>form</code>, but it could be read as
+    a pattern match. <code>matchvalue</code> says what is compared, and pairs with
+    {{ValidityState/valueMismatch}}.
+* <code>matches</code>: reads as a sentence, but its IDL attribute would clash with
+    <code>Element.prototype.matches()</code>.
+* <code>confirms</code>: names the use case, not the check, and the check is useful beyond
+    confirmation fields.
+
+<h3 id=alt-by-name>Referring to the control by name</h3>
+
+<code>matchvalue="password"</code> could name the other control by its <code>name</code>, looking it
+up in the form's controls. That needs no ID, but names can repeat, and a control without a form
+owner has nowhere to look. An ID reference works like <code>list</code>, <code>form</code>, and
+<code>commandfor</code>, and gets element reflection for free.
+
+<h3 id=alt-custom-error>Reusing <code>customError</code></h3>
+
+The mismatch could set {{ValidityState/customError}} instead of adding a flag. That adds no IDL, but
+<code>setCustomValidity("")</code> would then have to leave the error in place, and scripts couldn't
+tell why the field failed. A separate {{ValidityState/valueMismatch}} flag works like every other
+built-in constraint. A flag named <code>matchMismatch</code> was also considered.
+
+<h3 id=alt-empty>Skipping empty values</h3>
+
+Like <{input/pattern}>, the check could skip an empty matching control and leave it to
+<{input/required}>. But an empty confirmation field next to a filled-in password is always a mistake,
+and authors would have to remember <{input/required}> on every confirmation field. Comparing every
+value, empty ones included, does the right thing by default.
+
+<h3 id=alt-more-types>More input types</h3>
+
+The attribute could apply to every input type whose value mode is "value", such as Date and
+Number, or to <code>textarea</code>. Those are rarely typed twice, and their values come from
+pickers more than from typing. They can be added later if there's a need.
+
+<h3 id=alt-lazy>Checking only when the matching control changes</h3>
+
+The check could run only when the matching control is edited or the form is submitted. That is
+cheaper, but the field could show <code>:valid</code> after the user changed the other field, and
+the state would depend on the order of edits. The state is defined at every moment instead.
+
+<h3 id=alt-autofill-must>Requiring autofill of both fields</h3>
+
+The spec could require user agents to fill the matching control whenever they fill the matched
+control. Password managers differ in how they fill forms, and some leave confirmation fields for
+the user on purpose, so the spec allows it and doesn't require it.
+
+<h3 id=alt-script>Script</h3>
+
+Authors can already do this with <code>input</code> listeners on both fields and
+{{HTMLInputElement/setCustomValidity(error)}}, as the polyfill does. It has to be written for every
+form, has to listen to both fields, and has to clear the message at the right time. It doesn't work
+when script is turned off.
+
+
+<h2 id=open-issues>Open issues</h2>
+
+Issue: <strong>Case-insensitive comparison.</strong> The domain part of an email address is
+case-insensitive. Should two <code>type=email</code> fields compare domains case-insensitively, or
+should authors lowercase the values themselves?
+
+Issue: <strong>Disabled matched controls.</strong> A disabled matched control is still compared.
+Should the check be skipped, since a disabled control isn't submitted?
+
+Issue: <strong>The CSS oracle.</strong> Should the matched control have to be in the same form as
+the matching control, or before it in tree order, or should the user agent only compare values
+that the user typed? Any of these makes injected markup less useful, at the cost of flexibility.
+
+Issue: <strong>Messages that name the other field.</strong> Should the default message name the
+matched control's label, such as "This doesn't match New password"?
+
+Issue: <strong>Form-associated custom elements.</strong> Should custom elements be able to act as a
+matched control, or opt in to being a matching control through <code>ElementInternals</code>?

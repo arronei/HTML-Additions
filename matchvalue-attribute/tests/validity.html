@@ -1,0 +1,155 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>matchvalue attribute: suffering from a value mismatch</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#constraint-validation">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<body>
+<script>
+  'use strict';
+
+  function fixture(t, html) {
+    const element = document.createElement('form');
+    element.innerHTML = html;
+    document.body.append(element);
+    t.add_cleanup(() => element.remove());
+    return (id) => element.querySelector(`#${id}`);
+  }
+  const PAIR = '<input type="password" id="pw"><input type="password" id="confirm" matchvalue="pw">';
+
+  test((t) => {
+    const $ = fixture(t, PAIR);
+    $('pw').value = 'hunter2';
+    $('confirm').value = 'hunter3';
+    const { validity } = $('confirm');
+    assert_true(validity.valueMismatch, 'valueMismatch');
+    assert_false(validity.valid, 'valid');
+    assert_false(validity.customError, 'customError');
+    assert_false(validity.patternMismatch, 'patternMismatch');
+    assert_not_equals($('confirm').validationMessage, '', 'validationMessage');
+    assert_true($('confirm').matches(':invalid'), ':invalid');
+    assert_true($('pw').validity.valid, 'the matched control stays valid');
+  }, 'different values are a value mismatch');
+
+  test((t) => {
+    const $ = fixture(t, PAIR);
+    $('pw').value = 'hunter2';
+    $('confirm').value = 'hunter2';
+    assert_false($('confirm').validity.valueMismatch, 'valueMismatch');
+    assert_true($('confirm').validity.valid, 'valid');
+    assert_equals($('confirm').validationMessage, '', 'validationMessage');
+    assert_true($('confirm').matches(':valid'), ':valid');
+  }, 'equal values are valid');
+
+  const CASES = [
+    ['', '', false], ['hunter2', '', true], ['', 'hunter2', true], ['hunter2', 'Hunter2', true],
+    ['hunter2', 'hunter2 ', true], ['é', 'é', true],
+  ];
+  for (const [pw, confirm, expected] of CASES) {
+    test((t) => {
+      const $ = fixture(t, PAIR);
+      $('pw').value = pw;
+      $('confirm').value = confirm;
+      assert_equals($('confirm').validity.valueMismatch, expected);
+    }, `${JSON.stringify(pw)} and ${JSON.stringify(confirm)} ${expected ? 'mismatch' : 'match'}`);
+  }
+
+  for (const type of ['text', 'search', 'tel', 'url', 'email', 'password']) {
+    test((t) => {
+      const $ = fixture(t, `<input type="${type}" id="a" value="x@example.com"><input type="${type}" id="b" matchvalue="a">`);
+      assert_true($('b').validity.valueMismatch, 'mismatch');
+      $('b').value = 'x@example.com';
+      assert_false($('b').validity.valueMismatch, 'match');
+    }, `matchvalue applies to type=${type}`);
+  }
+
+  test((t) => {
+    const $ = fixture(t, '<input type="email" id="a" value=" a@example.com "><input type="email" id="b" matchvalue="a" value="a@example.com">');
+    assert_false($('b').validity.valueMismatch);
+  }, 'values are compared after value sanitization');
+
+  test((t) => {
+    const $ = fixture(t, '<input type="password" id="a" value="x"><input type="text" id="b" matchvalue="a" value="x">');
+    assert_false($('b').validity.valueMismatch, 'equal');
+    $('b').value = 'y';
+    assert_true($('b').validity.valueMismatch, 'different');
+  }, 'the two controls can have different matchable types');
+
+  for (const type of ['number', 'date', 'checkbox', 'hidden', 'color']) {
+    test((t) => {
+      const $ = fixture(t, `<input id="a" value="1"><input type="${type}" id="b" matchvalue="a">`);
+      assert_false($('b').validity.valueMismatch, 'valueMismatch');
+      assert_true($('b').validity.valid, 'valid');
+    }, `matchvalue does not apply to type=${type}`);
+  }
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="number" id="n" value="1"><input id="a" matchvalue="n" value="2">
+      <textarea id="t">1</textarea><input id="b" matchvalue="t" value="2">
+      <input id="c" matchvalue="c" value="x">
+      <input id="d" matchvalue="nowhere" value="x">
+      <input id="e" matchvalue="" value="x">`);
+    for (const id of ['a', 'b', 'c', 'd', 'e']) assert_false($(id).validity.valueMismatch, id);
+  }, 'there is no mismatch without a matched control');
+
+  test((t) => {
+    const $ = fixture(t, PAIR);
+    $('pw').value = 'a';
+    $('confirm').setCustomValidity('');
+    assert_true($('confirm').validity.valueMismatch, 'setCustomValidity("") keeps the mismatch');
+    $('confirm').setCustomValidity('Custom');
+    assert_true($('confirm').validity.customError, 'customError');
+    assert_true($('confirm').validity.valueMismatch, 'valueMismatch');
+    assert_equals($('confirm').validationMessage, 'Custom', 'the custom message is used');
+    $('confirm').value = 'a';
+    assert_false($('confirm').validity.valueMismatch, 'fixed');
+    assert_false($('confirm').validity.valid, 'the custom error stays');
+  }, 'a value mismatch is independent of a custom error');
+
+  test((t) => {
+    const $ = fixture(t, `<input id="pw" value="a" pattern="[0-9]+"><input id="confirm" matchvalue="pw" pattern="[0-9]+" value="b">`);
+    assert_true($('confirm').validity.valueMismatch, 'valueMismatch');
+    assert_true($('confirm').validity.patternMismatch, 'patternMismatch');
+  }, 'other constraints still apply');
+
+  test((t) => {
+    const $ = fixture(t, PAIR);
+    $('pw').value = 'a';
+    let invalid = 0;
+    $('confirm').addEventListener('invalid', () => invalid++);
+    assert_false($('confirm').checkValidity(), 'checkValidity');
+    assert_equals(invalid, 1, 'invalid event');
+    $('confirm').readOnly = true;
+    assert_false($('confirm').willValidate, 'willValidate');
+    assert_true($('confirm').checkValidity(), 'read-only controls are barred');
+    $('confirm').readOnly = false;
+    $('confirm').disabled = true;
+    assert_true($('confirm').checkValidity(), 'disabled controls are barred');
+  }, 'checkValidity() and barred controls');
+
+  test((t) => {
+    const $ = fixture(t, PAIR);
+    $('pw').value = 'a';
+    $('pw').disabled = true;
+    assert_true($('confirm').validity.valueMismatch);
+  }, 'a disabled matched control is still compared');
+
+  test((t) => {
+    const $ = fixture(t, '<input id="a" matchvalue="b" value="1"><input id="b" matchvalue="a" value="2">');
+    assert_true($('a').validity.valueMismatch, 'a');
+    assert_true($('b').validity.valueMismatch, 'b');
+  }, 'controls can match each other');
+
+  test((t) => {
+    const $ = fixture(t, '<input id="confirm" value="x">');
+    const outside = document.createElement('input');
+    outside.value = 'y';
+    document.body.append(outside);
+    t.add_cleanup(() => outside.remove());
+    $('confirm').matchValueElement = outside;
+    assert_true($('confirm').validity.valueMismatch, 'mismatch');
+    outside.value = 'x';
+    assert_false($('confirm').validity.valueMismatch, 'match');
+  }, 'matchValueElement sets the matched control, even outside the form');
+</script>

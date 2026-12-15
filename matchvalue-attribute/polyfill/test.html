@@ -1,0 +1,123 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>matchvalue attribute polyfill: tests</title>
+<script src="matchvalue-attribute.js"></script>
+<pre id="log"></pre>
+<script>
+  'use strict';
+  const log = document.getElementById('log');
+  let failed = 0;
+
+  function test(name, body) {
+    document.getElementById('fixture')?.remove();
+    try {
+      body();
+      log.textContent += `PASS  ${name}\n`;
+    } catch (error) {
+      failed++;
+      log.textContent += `FAIL  ${name}\n      ${error.message}\n`;
+    }
+  }
+
+  function assertEqual(actual, expected, label) {
+    const a = JSON.stringify(actual);
+    const e = JSON.stringify(expected);
+    if (a !== e) throw new Error(`${label}: expected ${e}, got ${a}`);
+  }
+
+  function fixture(html) {
+    const container = document.createElement('div');
+    container.id = 'fixture';
+    container.innerHTML = html;
+    document.body.append(container);
+    return (id) => document.getElementById(id);
+  }
+
+  const PAIR = `
+    <form id="form">
+      <input type="password" id="pw" name="password">
+      <input type="password" id="confirm" matchvalue="pw">
+    </form>`;
+
+  test('matchValue and matchValueElement reflect the matchvalue attribute', () => {
+    const $ = fixture(`${PAIR}<input id="other">`);
+    assertEqual($('confirm').matchValue, 'pw', 'matchValue');
+    assertEqual($('confirm').matchValueElement === $('pw'), true, 'matchValueElement');
+    $('confirm').matchValueElement = $('other');
+    assertEqual([$('confirm').getAttribute('matchvalue'), $('confirm').matchValueElement === $('other')], ['', true],
+      'setting an element');
+    $('confirm').matchValue = 'pw';
+    assertEqual($('confirm').matchValueElement === $('pw'), true, 'setting the attribute clears the element');
+    $('confirm').matchValueElement = null;
+    assertEqual($('confirm').hasAttribute('matchvalue'), false, 'null removes the attribute');
+  });
+
+  test('a mismatch sets valueMismatch, fails validation, and has a message', () => {
+    const $ = fixture(PAIR);
+    $('pw').value = 'hunter2';
+    $('confirm').value = 'hunter3';
+    const { validity } = $('confirm');
+    assertEqual([validity.valueMismatch, validity.valid, validity.customError], [true, false, false], 'flags');
+    assertEqual($('confirm').validationMessage !== '', true, 'message');
+    assertEqual([$('confirm').matches(':invalid'), $('form').checkValidity()], [true, false], ':invalid and form');
+    assertEqual($('pw').validity.valid, true, 'the matched control stays valid');
+    $('confirm').value = 'hunter2';
+    assertEqual([validity.valueMismatch, validity.valid, $('confirm').matches(':valid')], [false, true, true], 'fixed');
+  });
+
+  test('every difference counts, empty values included', () => {
+    const $ = fixture(PAIR);
+    const check = (pw, confirm) => {
+      $('pw').value = pw;
+      $('confirm').value = confirm;
+      return $('confirm').validity.valueMismatch;
+    };
+    assertEqual([check('', ''), check('a', ''), check('', 'a'), check('a', 'A'), check('a', 'a')],
+      [false, true, true, true, false], 'mismatches');
+  });
+
+  test('validity follows changes to the matched control', () => {
+    const $ = fixture(PAIR);
+    $('pw').value = 'hunter2';
+    $('confirm').value = 'hunter2';
+    $('pw').value = 'hunter3';
+    assertEqual($('confirm').matches(':invalid'), true, 'after the matched control changes');
+    $('pw').id = 'gone';
+    assertEqual($('confirm').validity.valueMismatch, false, 'after the ID changes');
+  });
+
+  test('setCustomValidity is independent of a mismatch', () => {
+    const $ = fixture(PAIR);
+    $('pw').value = 'a';
+    $('confirm').setCustomValidity('');
+    assertEqual($('confirm').validity.valueMismatch, true, 'clearing a custom error keeps the mismatch');
+    $('confirm').setCustomValidity('Custom');
+    assertEqual([$('confirm').validity.customError, $('confirm').validationMessage], [true, 'Custom'], 'custom message');
+    $('confirm').value = 'a';
+    assertEqual([$('confirm').validity.valueMismatch, $('confirm').validity.valid], [false, false], 'custom error stays');
+  });
+
+  test('only matchable elements match and are matched', () => {
+    const $ = fixture(`
+      <input type="number" id="n" value="1">
+      <input id="a" matchvalue="n" value="2">
+      <input type="number" id="b" matchvalue="a" value="3">
+      <input id="c" matchvalue="c" value="x">
+      <input id="d" matchvalue="nowhere" value="x">`);
+    assertEqual(['a', 'b', 'c', 'd'].map((id) => $(id).validity.valueMismatch), [false, false, false, false], 'flags');
+  });
+
+  test('a mismatch blocks requestSubmit()', () => {
+    const $ = fixture(PAIR);
+    let submitted = false;
+    $('form').addEventListener('submit', (event) => { submitted = true; event.preventDefault(); });
+    $('pw').value = 'a';
+    $('form').requestSubmit();
+    assertEqual(submitted, false, 'blocked');
+    $('confirm').value = 'a';
+    $('form').requestSubmit();
+    assertEqual(submitted, true, 'submitted once they match');
+  });
+
+  log.textContent += failed ? `\n${failed} FAILED\n` : '\nAll tests passed.\n';
+</script>

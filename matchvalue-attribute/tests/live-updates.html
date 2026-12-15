@@ -1,0 +1,96 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>matchvalue attribute: keeping validity current</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#keeping-validity-current">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<body>
+<script>
+  'use strict';
+
+  function fixture(t, html) {
+    const element = document.createElement('form');
+    element.innerHTML = html;
+    document.body.append(element);
+    t.add_cleanup(() => element.remove());
+    return (id) => element.querySelector(`#${id}`);
+  }
+  const PAIR = '<input type="password" id="pw"><input type="password" id="confirm" matchvalue="pw">';
+  // Style updates after DOM changes are checked at the next frame.
+  const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+
+  test((t) => {
+    const $ = fixture(t, PAIR);
+    $('pw').value = 'hunter2';
+    $('confirm').value = 'hunter2';
+    assert_true($('confirm').matches(':valid'), 'before');
+    $('pw').value = 'hunter3';
+    assert_true($('confirm').matches(':invalid'), 'after the matched control changes');
+  }, 'changing the matched control\'s value updates the matching control');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PAIR);
+    await test_driver.send_keys($('pw'), 'ab');
+    await test_driver.send_keys($('confirm'), 'ab');
+    assert_true($('confirm').matches(':valid'), 'typed the same value');
+    await test_driver.send_keys($('pw'), 'c');
+    assert_true($('confirm').matches(':invalid'), ':invalid');
+    assert_true($('confirm').matches(':user-invalid'), ':user-invalid');
+    await test_driver.send_keys($('confirm'), 'c');
+    assert_true($('confirm').matches(':valid'), 'typed the same value again');
+  }, 'typing in either field updates :invalid and :user-invalid');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `${PAIR}<input type="password" id="other">`);
+    $('pw').value = 'a';
+    $('other').value = 'b';
+    $('confirm').value = 'b';
+    assert_true($('confirm').validity.valueMismatch, 'before');
+    $('confirm').matchValue = 'other';
+    assert_false($('confirm').validity.valueMismatch, 'after changing matchvalue');
+    $('other').id = 'renamed';
+    assert_false($('confirm').validity.valueMismatch, 'after the matched control loses its ID');
+    $('pw').id = 'other';
+    assert_true($('confirm').validity.valueMismatch, 'after another control takes the ID');
+    await frame();
+    assert_true($('confirm').matches(':invalid'), ':invalid');
+  }, 'changing an ID or the matchvalue attribute changes the matched control');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PAIR);
+    const pw = $('pw');
+    pw.value = 'a';
+    assert_true($('confirm').validity.valueMismatch, 'before');
+    pw.remove();
+    assert_false($('confirm').validity.valueMismatch, 'after removing the matched control');
+    await frame();
+    assert_true($('confirm').matches(':valid'), ':valid after removing');
+    $('confirm').before(pw);
+    assert_true($('confirm').validity.valueMismatch, 'after inserting it again');
+    pw.type = 'number';
+    assert_false($('confirm').validity.valueMismatch, 'after the matched control stops being matchable');
+    await frame();
+    assert_true($('confirm').matches(':valid'), ':valid after changing the type');
+  }, 'inserting, removing, and retyping the matched control');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<input type="password" id="pw" value="a"><input type="password" id="confirm" matchvalue="pw" value="a">');
+    $('pw').value = 'b';
+    assert_true($('confirm').validity.valueMismatch, 'before reset');
+    $('pw').form.reset();
+    await frame();
+    assert_false($('confirm').validity.valueMismatch, 'after reset');
+    assert_true($('confirm').matches(':valid'), ':valid after reset');
+  }, 'resetting the form updates the matching control');
+
+  test((t) => {
+    const $ = fixture(t, '<input type="password" id="pw" value="a"><input type="password" id="confirm" matchvalue="pw" value="a">');
+    $('pw').type = 'text';
+    $('confirm').type = 'text';
+    assert_false($('confirm').validity.valueMismatch, 'match');
+    $('pw').value = 'b';
+    assert_true($('confirm').validity.valueMismatch, 'mismatch');
+  }, 'showing the password keeps the check');
+</script>

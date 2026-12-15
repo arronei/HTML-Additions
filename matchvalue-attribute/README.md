@@ -1,0 +1,39 @@
+# The `matchvalue` attribute
+
+The `matchvalue` attribute on `<input>` elements names another control by its ID. The control with the attribute is
+invalid until its value equals the other control's value, which gives "confirm password" and "confirm email" fields
+built-in validation:
+
+```html
+<input type="password" id="pw" name="password" autocomplete="new-password">
+<input type="password" matchvalue="pw" autocomplete="new-password">
+<!-- the second field is :invalid, and the form won't submit, until both values are equal -->
+```
+
+- A mismatch sets the new `validity.valueMismatch` flag and shows a default message, such as "Please enter the same
+  value again."
+- Every difference counts, so an empty confirmation field next to a filled-in password is invalid without `required`.
+- Validity is live: changing either field updates the other's `:invalid` state at once.
+- It applies to the types that `pattern` applies to: text, search, tel, url, email, and password.
+- `matchValueElement` sets the other control from script, like `commandForElement`.
+
+| Folder | Contents |
+| --- | --- |
+| [spec/](spec/) | The specification. [index.bs](spec/index.bs) is the Bikeshed source, and [index.html](spec/index.html) is the rendered spec. |
+| [polyfill/](polyfill/) | A working JavaScript implementation, a live demo, tests, and notes for browser engines. |
+| [tests/](tests/) | Conformance tests for implementations, in [web-platform-tests](https://web-platform-tests.org/) format. See [Tests](../#tests). |
+
+To rebuild the spec after editing `index.bs`, run this from this folder:
+
+```sh
+pip install bikeshed
+bikeshed spec spec/index.bs spec/index.html
+```
+
+## License
+
+This document and all associated files in the github project are licensed under [CC0](https://creativecommons.org/publicdomain/zero/1.0/) ![](https://licensebuttons.net/p/zero/1.0/80x15.png).
+This means you can reuse, remix, or otherwise appropriate this project for your own use **without restriction**.
+(The actual legal meaning can be found at the above link.)
+Don't ask me for permission to use any part of this project, **just use it**.
+I would appreciate attribution, but that is not required by the license.

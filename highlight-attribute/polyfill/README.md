@@ -6,7 +6,7 @@ behavior can be built and is useful. It isn't meant as a production library.
 | File | What it is |
 | --- | --- |
 | [highlight-attribute.js](highlight-attribute.js) | The polyfill. One script, no dependencies, no build step. It does nothing when the browser supports `::token()` natively, or when it lacks the CSS Custom Highlight API. |
-| [demo.html](demo.html) | JavaScript, CSS, HTML, and JSON blocks, an editable block, inline code, a color scheme switch, and an author theme. |
+| [demo.html](demo.html) | JavaScript, TypeScript, CSS, HTML, and JSON blocks, an editable block, inline code, a color scheme switch, and an author theme. |
 | [test.html](test.html) | Self-checking tests for the normative behavior. Open the page and it prints `PASS`/`FAIL` lines. |
 
 ## Use it

@@ -1,0 +1,121 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>autocurrent attribute polyfill: tests</title>
+<script src="autocurrent-attribute.js"></script>
+<pre id="log"></pre>
+<script>
+  'use strict';
+  const log = document.getElementById('log');
+  const original = location.href;
+  let failed = 0;
+  const tests = [];
+  const test = (name, body) => tests.push([name, body]);
+
+  function assertEqual(actual, expected, label) {
+    const a = JSON.stringify(actual);
+    const e = JSON.stringify(expected);
+    if (a !== e) throw new Error(`${label}: expected ${e}, got ${a}`);
+  }
+
+  function fixture(html) {
+    const container = document.createElement('div');
+    container.id = 'fixture';
+    container.innerHTML = html;
+    document.body.append(container);
+    return container;
+  }
+
+  // The polyfill updates in a microtask, like the spec.
+  const updated = () => Promise.resolve();
+  async function visit(url) {
+    history.replaceState(null, '', url);
+    await updated();
+  }
+  const values = (container) => [...container.querySelectorAll('a, area')].map((a) => a.getAttribute('aria-current'));
+
+  const HREFS = ['/docs/intro?v=2', '/docs/intro/?v=2', '?v=2', '/docs/intro', '/docs/', '/docs', '#setup',
+    '/docs/intro?v=2#setup', '/doc', '/', 'https://other.example/docs/intro?v=2', 'http://[invalid'];
+  const links = HREFS.map((href) => `<a href="${href}">x</a>`).join('');
+
+  test('autoCurrent reflects autocurrent, limited to only known values', async () => {
+    const nav = document.createElement('nav');
+    assertEqual(nav.autoCurrent, '', 'missing');
+    for (const [value, expected] of [['', 'page'], ['SECTION', 'section'], ['other', 'page']]) {
+      nav.setAttribute('autocurrent', value);
+      assertEqual(nav.autoCurrent, expected, `"${value}"`);
+    }
+    nav.autoCurrent = 'Section';
+    assertEqual(nav.getAttribute('autocurrent'), 'Section', 'setter');
+  });
+
+  test('exact matches: the query counts, the page\'s fragment and one trailing slash don\'t', async () => {
+    const container = fixture(`<nav autocurrent>${links}</nav>`);
+    await visit('/docs/intro?v=2#setup');
+    assertEqual(values(container), ['page', 'page', 'page', null, null, null, null, null, null, null, null, null], 'values');
+  });
+
+  test('section matches: whole path segments, never the root, never links with a fragment', async () => {
+    const container = fixture(`<nav autocurrent="section">${links}</nav>`);
+    await visit('/docs/intro?v=2#setup');
+    assertEqual(values(container), ['page', 'page', 'page', 'true', 'true', 'true', null, null, null, null, null, null], 'values');
+  });
+
+  test('area elements count; links outside a container and the container itself don\'t', async () => {
+    const container = fixture(`
+      <map autocurrent><area href="/x"></map>
+      <a href="/x"></a>
+      <a autocurrent href="/x"></a>
+      <div autocurrent><svg><a href="/x"></a></svg></div>`);
+    await visit('/x');
+    assertEqual(values(container), ['page', null, null, null], 'values');
+  });
+
+  test('the author\'s aria-current wins; the user agent only removes its own', async () => {
+    const container = fixture(`
+      <nav autocurrent><a href="/x" aria-current="false"></a><a href="/y" aria-current="page"></a><a href="/x"></a></nav>`);
+    await visit('/x');
+    assertEqual(values(container), ['false', 'page', 'page'], 'at first');
+    await visit('/y');
+    assertEqual(values(container), ['false', 'page', null], 'after the URL changes');
+    container.querySelectorAll('a')[2].setAttribute('aria-current', 'true');
+    await visit('/x');
+    assertEqual(values(container), ['false', 'page', 'true'], 'after the author changes a value');
+  });
+
+  test('pushState, href changes, and inserted links update the links', async () => {
+    const container = fixture('<nav autocurrent><a href="/a"></a><a href="/b"></a></nav>');
+    await visit('/a');
+    history.pushState(null, '', '/b');
+    await updated();
+    assertEqual(values(container), [null, 'page'], 'after pushState');
+    container.querySelector('a').href = '/b';
+    container.querySelector('nav').append(Object.assign(document.createElement('a'), { href: '/b' }));
+    await updated();
+    assertEqual(values(container), ['page', 'page', 'page'], 'after the DOM changes');
+  });
+
+  test('a link that leaves its container loses the value the user agent set', async () => {
+    const container = fixture('<nav autocurrent><a href="/a"></a></nav>');
+    await visit('/a');
+    const link = container.querySelector('a');
+    container.append(link);
+    await updated();
+    assertEqual(link.getAttribute('aria-current'), null, 'moved out');
+  });
+
+  (async () => {
+    for (const [name, body] of tests) {
+      document.getElementById('fixture')?.remove();
+      try {
+        await body();
+        log.textContent += `PASS  ${name}\n`;
+      } catch (error) {
+        failed++;
+        log.textContent += `FAIL  ${name}\n      ${error.message}\n`;
+      }
+    }
+    document.getElementById('fixture')?.remove();
+    history.replaceState(null, '', original);
+    log.textContent += `\n${tests.length - failed}/${tests.length} passed\n`;
+  })();
+</script>

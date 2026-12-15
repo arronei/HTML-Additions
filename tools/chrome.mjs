@@ -24,6 +24,8 @@ export async function launchChrome(port, { scrollbars = false } = {}) {
 
   const profile = mkdtempSync(join(tmpdir(), 'chrome-'));
   const flags = ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`];
+  // CHROME_ARGS adds switches, such as --enable-blink-features=HighlightAttribute to turn on a patched feature.
+  flags.push(...(process.env.CHROME_ARGS ?? '').split(' ').filter(Boolean));
   if (!scrollbars) flags.push('--hide-scrollbars');
   const browser = spawn(path, [...flags, 'about:blank']);
   async function close() {

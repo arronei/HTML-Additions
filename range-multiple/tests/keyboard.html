@@ -1,0 +1,120 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Range inputs with two thumbs: focus and keyboard</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple/spec/#focus">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple/spec/#keyboard">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple/spec/#events">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<body>
+<script>
+  'use strict';
+
+  function fixture(t, html) {
+    const container = document.createElement('div');
+    container.innerHTML = html;
+    document.body.append(container);
+    t.add_cleanup(() => container.remove());
+    return (id) => container.querySelector(`#${id}`);
+  }
+  const press = (key, modifier) => {
+    const actions = new test_driver.Actions();
+    if (modifier) actions.keyDown(modifier);
+    actions.keyDown(key).keyUp(key);
+    if (modifier) actions.keyUp(modifier);
+    return actions.send();
+  };
+  const [TAB, SHIFT, HOME, END, LEFT, RIGHT, UP, DOWN] =
+    ['', '', '', '', '', '', '', ''];
+
+  const PRICE = `
+    <button id="before">Before</button>
+    <input type="range" id="price" min="0" max="100" step="5" value="20,80" multiple>
+    <button id="after">After</button>`;
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PRICE);
+    $('price').focus();
+    await press(RIGHT);
+    assert_equals($('price').value, '25,80', 'ArrowRight');
+    await press(UP);
+    assert_equals($('price').value, '30,80', 'ArrowUp');
+    await press(DOWN);
+    await press(LEFT);
+    assert_equals($('price').value, '20,80', 'ArrowDown and ArrowLeft');
+  }, 'focus() focuses the low thumb, and the arrow keys move it by a step');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PRICE);
+    $('price').focus();
+    await press(TAB);
+    await press(RIGHT);
+    assert_equals($('price').value, '20,85', 'ArrowRight on the high thumb');
+    await press(TAB, SHIFT);
+    await press(RIGHT);
+    assert_equals($('price').value, '25,85', 'ArrowRight back on the low thumb');
+  }, 'Tab moves from the low thumb to the high thumb, and Shift+Tab back');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PRICE);
+    $('price').focus();
+    await press(TAB);
+    await press(TAB);
+    assert_equals(document.activeElement, $('after'), 'Tab from the high thumb');
+    await press(TAB, SHIFT);
+    await press(LEFT);
+    assert_equals($('price').value, '20,75', 'Shift+Tab from the next control reaches the high thumb');
+    $('before').focus();
+    await press(TAB);
+    await press(LEFT);
+    assert_equals($('price').value, '15,75', 'Tab from the previous control reaches the low thumb');
+  }, 'the thumbs sit in the sequential focus order, low then high');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PRICE);
+    $('price').focus();
+    await press(END);
+    assert_equals($('price').value, '80,80', 'End on the low thumb goes to the high value');
+    await press(RIGHT);
+    assert_equals($('price').value, '80,80', 'ArrowRight can\'t pass the high thumb');
+    await press(HOME);
+    assert_equals($('price').value, '0,80', 'Home on the low thumb goes to the minimum');
+    await press(TAB);
+    await press(HOME);
+    assert_equals($('price').value, '0,0', 'Home on the high thumb goes to the low value');
+    await press(LEFT);
+    assert_equals($('price').value, '0,0', 'ArrowLeft can\'t pass the low thumb');
+    await press(END);
+    assert_equals($('price').value, '0,100', 'End on the high thumb goes to the maximum');
+  }, 'Home and End stop at the other thumb, and the thumbs never cross');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PRICE);
+    const seen = [];
+    for (const type of ['input', 'change']) {
+      $('price').addEventListener(type, (event) => seen.push(`${type} ${event.target.id} ${$('price').value}`));
+    }
+    $('price').focus();
+    await press(RIGHT);
+    await press(TAB);
+    await press(LEFT);
+    assert_array_equals(seen, ['input price 25,80', 'change price 25,80', 'input price 25,75', 'change price 25,75']);
+  }, 'moving either thumb fires input and change at the input');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PRICE.replace('20,80', '50,50'));
+    const seen = [];
+    $('price').addEventListener('input', () => seen.push('input'));
+    $('price').addEventListener('change', () => seen.push('change'));
+    $('price').focus();
+    await press(RIGHT);
+    await press(TAB);
+    await press(LEFT);
+    assert_equals($('price').value, '50,50');
+    assert_array_equals(seen, []);
+  }, 'a key that would move a thumb past the other fires no events');
+</script>

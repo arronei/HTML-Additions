@@ -1,0 +1,605 @@
+<pre class=metadata>
+Title: Range Inputs with Two Thumbs
+Shortname: range-multiple
+Level: none
+Status: LD
+ED: https://arronei.github.io/HTML-Additions/range-multiple/spec/
+Repository: arronei/HTML-Additions
+Editor: Arron Eicholz
+Abstract: This specification lets the <code>multiple</code> attribute apply to <{input}> elements
+    in the Range state. A range input with <code>multiple</code> has two thumbs, a low one and a
+    high one, so users can pick a range of numbers, such as a price filter, without script. Its
+    value is the two numbers separated by a comma, such as <code>20,80</code>, and a new
+    <code>values</code> IDL attribute reads and sets them as numbers.
+Markup Shorthands: markdown yes, css no
+Complain About: accidental-2119 no, missing-example-ids yes
+Assume Explicit For: yes
+</pre>
+
+<pre class=link-defaults>
+spec:html; type:element; text:input
+spec:html; type:element; text:form
+spec:html; type:element; text:datalist
+spec:html; type:element; text:label
+spec:html; type:element-attr; for:input; text:type
+spec:html; type:element-attr; for:input; text:name
+spec:html; type:element-attr; for:input; text:value
+spec:html; type:element-attr; for:input; text:min
+spec:html; type:element-attr; for:input; text:max
+spec:html; type:element-attr; for:input; text:step
+spec:html; type:element-attr; for:input; text:list
+spec:html; type:element-attr; for:input; text:multiple
+spec:html; type:attribute; for:HTMLInputElement; text:value
+spec:html; type:attribute; for:HTMLInputElement; text:valueAsNumber
+spec:html; type:method; for:HTMLInputElement; text:stepUp(n)
+spec:html; type:method; for:HTMLInputElement; text:stepDown(n)
+spec:infra; type:dfn; text:list
+spec:infra; type:dfn; text:strictly split
+spec:infra; type:dfn; text:strip leading and trailing ASCII whitespace
+</pre>
+
+<pre class=anchors>
+spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
+    urlPrefix: input.html
+        type: dfn
+            text: Range; url: #range-state-(type=range)
+            text: value sanitization algorithm; url: #value-sanitization-algorithm
+            text: minimum; url: #concept-input-min
+            text: maximum; url: #concept-input-max
+            text: allowed value step; url: #concept-input-step
+            text: step base; url: #concept-input-min-zero
+            text: does not apply; url: #do-not-apply
+            text: dirty value flag; url: #concept-input-value-dirty-flag
+    urlPrefix: form-control-infrastructure.html
+        type: dfn
+            text: value; for: form control; url: #concept-fe-value
+    urlPrefix: common-microsyntaxes.html
+        type: dfn
+            text: valid floating-point number; url: #valid-floating-point-number
+            text: rules for parsing floating-point number values; url: #rules-for-parsing-floating-point-number-values
+            text: best representation of the number as a floating-point number; url: #best-representation-of-the-number-n-as-a-floating-point-number
+    urlPrefix: interaction.html
+        type: dfn
+            text: focusable area; url: #focusable-area
+            text: DOM anchor; url: #dom-anchor
+            text: sequential focus navigation order; url: #sequential-focus-navigation-order
+spec: css-forms; urlPrefix: https://drafts.csswg.org/css-forms-1/
+    type: selector
+        text: ::slider-thumb; url: #selectordef-slider-thumb
+        text: ::slider-fill; url: #selectordef-slider-fill
+        text: ::slider-track; url: #selectordef-slider-track
+spec: wai-aria-practices; urlPrefix: https://www.w3.org/WAI/ARIA/apg/patterns/
+    type: dfn
+        text: multi-thumb slider pattern; url: slider-multithumb/
+</pre>
+
+<pre class=biblio>
+{
+  "css-forms": {
+    "title": "CSS Form Control Styling Level 1",
+    "href": "https://drafts.csswg.org/css-forms-1/",
+    "publisher": "W3C"
+  },
+  "wai-aria-practices": {
+    "title": "ARIA Authoring Practices Guide",
+    "href": "https://www.w3.org/WAI/ARIA/apg/",
+    "publisher": "W3C"
+  }
+}
+</pre>
+
+
+<h2 id=intro>Introduction</h2>
+
+*This section is non-normative.*
+
+Filters often ask for a range: a price between two amounts, an age range, the years a film came out.
+HTML's range control has one thumb, so authors today pair two range inputs and write script to keep
+them in order, or use a library slider that has to rebuild the keyboard support and accessibility a
+native control already has.
+
+The <{input/multiple}> attribute turns a range input into one with two thumbs.
+
+<div class=example id=example-intro-price>
+    <xmp highlight=html>
+    <form action="/search">
+      <label>Price
+        <input type="range" name="price" min="0" max="200" step="5"
+               value="20,80" multiple>
+      </label>
+      <button>Search</button>
+    </form>
+    </xmp>
+
+    The control shows two thumbs, at 20 and 80, with the track between them highlighted. The user drags
+    the high thumb to 120. {{HTMLInputElement/value}} returns <code>"20,120"</code>,
+    {{HTMLInputElement/values}} returns <code>[20, 120]</code>, and submitting the form sends:
+
+    <pre>price=20%2C120</pre>
+</div>
+
+User agents that don't support this specification ignore <{input/multiple}> on range inputs. They
+show one thumb, and since <code>20,80</code> isn't a number, it starts in the middle, at 100.
+Authors can detect support with <code>"values" in HTMLInputElement.prototype</code>.
+
+
+<h2 id=multiple-ranges>Range inputs with the <code>multiple</code> attribute</h2>
+
+<h3 id=definitions>Multiple ranges</h3>
+
+A <dfn export>multiple range</dfn> is an <{input}> element whose <{input/type}> attribute is in the
+[=Range=] state and that has a <{input/multiple}> attribute.
+
+A [=multiple range=] has two thumbs: the <dfn export>low thumb</dfn> and the
+<dfn export>high thumb</dfn>. Its [=form control/value=] is always two numbers separated by a
+U+002C COMMA (,). The first is its <dfn export>low value</dfn>, where the low thumb sits, and the
+second is its <dfn export>high value</dfn>, where the high thumb sits. The low value is never greater
+than the high value.
+
+<h3 id=the-value>The value</h3>
+
+The <{input/value}> content attribute of a [=multiple range=], if specified, must be two
+[=valid floating-point numbers=] separated by a single U+002C COMMA (,), where the first is not
+greater than the second.
+
+<div algorithm="sanitize a multiple range value">
+    The [=value sanitization algorithm=] of a [=multiple range=] |element| is as follows:
+
+    1. Let |tokens| be the result of [=strictly splitting=] |element|'s [=form control/value=] on
+        U+002C (,).
+
+    1. [=list/For each=] |token| of |tokens|, [=strip leading and trailing ASCII whitespace=] from
+        |token|.
+
+    1. Let |low| be |element|'s [=minimum=].
+
+    1. If |tokens|[0] is a [=valid floating-point number=], then set |low| to the result of parsing
+        it using the [=rules for parsing floating-point number values=].
+
+    1. Let |high| be |element|'s [=maximum=].
+
+    1. If |tokens| has a second item and |tokens|[1] is a [=valid floating-point number=], then set
+        |high| to the result of parsing it using the [=rules for parsing floating-point number
+        values=].
+
+    1. Set |low| to the result of [=clamping a range number=] |low| for |element|.
+
+    1. Set |high| to the result of [=clamping a range number=] |high| for |element|.
+
+    1. If |low| is greater than |high|, then swap |low| and |high|.
+
+    1. Set |element|'s [=form control/value=] to the concatenation of the
+        [=best representation of the number as a floating-point number|best representation=] of
+        |low| as a floating-point number, U+002C (,), and the best representation of |high| as a
+        floating-point number.
+</div>
+
+<div algorithm>
+    To <dfn export>clamp a range number</dfn> |n| for a [=multiple range=] |element|:
+
+    1. Let |min| be |element|'s [=minimum=], and |max| its [=maximum=].
+
+    1. If |n| is less than |min|, then set |n| to |min|.
+
+    1. Otherwise, if |max| is not less than |min| and |n| is greater than |max|, then set |n| to
+        |max|.
+
+    1. If |element| has an [=allowed value step=] |step|, and |n| minus |min| is not an integral
+        multiple of |step|, then set |n| to the number nearest to |n| that is |min| plus an integral
+        multiple of |step|, that is greater than or equal to |min|, and, if |max| is not less than
+        |min|, that is less than or equal to |max|. If two numbers are equally near, use the greater
+        one.
+
+    1. Return |n|.
+</div>
+
+These are the same rules a single range uses for its one number, with one difference: the
+[=step base=] of a [=multiple range=] is always its [=minimum=], since its <{input/value}> attribute
+isn't a number.
+
+<div class=example id=example-sanitization>
+    With <code>min="0" max="100"</code> and no <{input/step}> attribute:
+
+    <table class=data>
+        <thead>
+            <tr><th><{input/value}> attribute<th>Value
+        <tbody>
+            <tr><td>(none)<td><code>0,100</code>
+            <tr><td><code>20,80</code><td><code>20,80</code>
+            <tr><td><code>80,20</code><td><code>20,80</code>
+            <tr><td><code>30</code><td><code>30,100</code>
+            <tr><td><code>,30</code><td><code>0,30</code>
+            <tr><td><code>&#32;20 , 80&#32;</code><td><code>20,80</code>
+            <tr><td><code>20,80,90</code><td><code>20,80</code>
+            <tr><td><code>-5,107</code><td><code>0,100</code>
+            <tr><td><code>a,b</code><td><code>0,100</code>
+            <tr><td><code>14,15</code> with <code>step="10"</code><td><code>10,20</code>
+    </table>
+</div>
+
+Note: A missing number means the end of the range, so a filter starts out covering everything.
+Numbers after the second are ignored.
+
+<h3 id=attribute-changes>Changes to attributes</h3>
+
+When the <{input/min}>, <{input/max}>, or <{input/step}> attribute of a [=multiple range=] is set,
+changed, or removed, the user agent must run the [=value sanitization algorithm=]. A single range
+does the same through its underflow, overflow, and step mismatch rules.
+
+When an <{input}> element in the [=Range=] state gains a <{input/multiple}> attribute, the user agent
+must run the [=value sanitization algorithm=] of a [=multiple range=]. A range whose value was
+<code>30</code> then has the value <code>30,100</code>.
+
+When an <{input}> element in the [=Range=] state loses its <{input/multiple}> attribute, the user
+agent must set its [=form control/value=] to its [=low value=] and then run the Range state's
+[=value sanitization algorithm=]. A multiple range whose value was <code>20,80</code> then has the
+value <code>20</code>.
+
+Note: Changing the <{input/type}> attribute already runs the new state's value sanitization
+algorithm, so a text field with <{input/multiple}> whose value is <code>80,20</code> becomes a
+multiple range with the value <code>20,80</code>.
+
+
+<h2 id=idl>The IDL</h2>
+
+<h3 id=the-values-attribute>The <code>values</code> attribute</h3>
+
+<xmp class=idl>
+partial interface HTMLInputElement {
+  attribute FrozenArray<double> values;
+};
+</xmp>
+
+The <dfn attribute for=HTMLInputElement>values</dfn> getter steps are:
+
+1. If [=this=] is not in the [=Range=] state, then return an empty frozen array.
+
+1. If [=this=] is a [=multiple range=], then let |numbers| be « [=this=]'s [=low value=],
+    [=this=]'s [=high value=] ».
+
+1. Otherwise, let |numbers| be « the result of parsing [=this=]'s [=form control/value=] using the
+    [=rules for parsing floating-point number values=] ».
+
+1. If [=this=]'s <dfn>cached values</dfn> is a frozen array whose items equal |numbers|, then return
+    it.
+
+1. Set [=this=]'s [=cached values=] to a new frozen array of |numbers|, and return it.
+
+Note: The getter returns the same object until the numbers change, so
+<code>input.values === input.values</code>.
+
+The {{HTMLInputElement/values}} setter steps are:
+
+1. If [=this=] is not in the [=Range=] state, then throw an "{{InvalidStateError}}"
+    {{DOMException}}.
+
+1. Let |numbers| be the given value.
+
+1. If [=this=] is a [=multiple range=], then let |string| be the [=best representation of the
+    number as a floating-point number|best representations=] of the first two items of |numbers|,
+    if there are that many, joined with U+002C (,).
+
+1. Otherwise, let |string| be the best representation of |numbers|[0] as a floating-point number,
+    or the empty string if |numbers| is empty.
+
+1. Set [=this=]'s [=form control/value=] as the {{HTMLInputElement/value}} setter would with
+    |string|: set the [=dirty value flag=] to true, and run the [=value sanitization algorithm=].
+
+<div class=example id=example-values>
+    <xmp highlight=js>
+    const price = form.elements.price;   // <input type=range multiple value="20,80">
+
+    price.values;               // [20, 80]
+    price.values = [120, 40];   // sorted when set
+    price.value;                // "40,120"
+    price.values = [60];        // a missing number means the end of the range
+    price.value;                // "60,200"
+    price.values = [NaN];       // throws a TypeError, as for any double
+
+    const [low, high] = price.values;
+    </xmp>
+</div>
+
+<h3 id=other-idl>Other IDL members</h3>
+
+For a [=multiple range=], {{HTMLInputElement/valueAsNumber}}, {{HTMLInputElement/stepUp(n)}}, and
+{{HTMLInputElement/stepDown(n)}} [=do not apply=]. Getting {{HTMLInputElement/valueAsNumber}} returns
+NaN, and setting it or calling either method throws an "{{InvalidStateError}}" {{DOMException}}.
+
+The {{HTMLInputElement/value}} IDL attribute is unchanged. It is in the value mode, so it returns the
+value, such as <code>"20,80"</code>, and setting it sets the value and runs the value sanitization
+algorithm.
+
+
+<h2 id=interaction>User interaction</h2>
+
+<h3 id=focus>Focus</h3>
+
+Each thumb of a [=multiple range=] is a [=focusable area=] whose [=DOM anchor=] is the element. In
+the [=sequential focus navigation order=], the low thumb comes first and the high thumb right after
+it, so <kbd>Tab</kbd> moves from the low thumb to the high thumb and then on to the next control.
+When either thumb is focused, the element is the focused element, so
+<code>document.activeElement</code> is the <{input}> element. Focusing the element with
+<code>focus()</code>, or through its <{label}>, focuses the low thumb.
+
+The thumb that has focus is the <dfn>active thumb</dfn>.
+
+<h3 id=keyboard>Keyboard</h3>
+
+A [=multiple range=] responds to the same keys as a single range, such as the arrow keys,
+<kbd>Page Up</kbd>, <kbd>Page Down</kbd>, <kbd>Home</kbd>, and <kbd>End</kbd>. A key moves only the
+[=active thumb=], as if the element were a single range whose value were that thumb's number, with
+these limits:
+
+* The low thumb never moves above the [=high value=], and the high thumb never moves below the
+    [=low value=].
+* <kbd>Home</kbd> moves the high thumb to the low value, and <kbd>End</kbd> moves the low thumb to
+    the high value.
+
+A key that would move a thumb past the other thumb leaves it where it is, and changes nothing.
+
+<h3 id=pointer>Pointer</h3>
+
+When the user presses on the control, the user agent picks the thumb whose position is nearest to
+where they pressed, moves it there, and makes it the [=active thumb=], focusing it. If both thumbs
+are at the same position, the user agent picks the low thumb if the press is before them and the high
+thumb if it is after them; if the press is on them, it waits and picks by the direction the user
+first drags. While the user drags, the picked thumb follows the pointer, and stops at the other
+thumb.
+
+<h3 id=events>Events</h3>
+
+A [=multiple range=] fires <code>input</code> and <code>change</code> events as a single range does: <code>input</code> at the
+element whenever the user changes either thumb, and <code>change</code> when the user commits the change,
+such as on releasing the pointer. Both fire at the <{input}> element, whichever thumb moved.
+
+<h3 id=list-ticks>Suggestions</h3>
+
+If the element has a <{input/list}> attribute, its suggestions apply to both thumbs. User agents may
+draw them as tick marks along the track and may snap either thumb to them, as they do for a single
+range.
+
+
+<h2 id=form-submission>Form submission</h2>
+
+*This section is non-normative.*
+
+A [=multiple range=] submits its value as one entry, the same way <code>&lt;input type=email
+multiple&gt;</code> does. The form in <a href="#example-intro-price">the first example</a> sends <code>price=20%2C80</code>, and
+<code>new FormData(form).get("price")</code> returns <code>"20,80"</code>. Constructing the entry
+list doesn't change.
+
+Resetting a form sets the value back to the sanitized <{input/value}> attribute, as for any input.
+
+
+<h2 id=rendering>Rendering and styling</h2>
+
+A [=multiple range=] is drawn as a range control with two thumbs on one track. The part of the track
+between the thumbs is drawn as the selected range, the way a single range draws the part from its
+minimum to its thumb. Like a single range, it follows the writing mode and direction, so the low
+thumb is on the right in a right-to-left context.
+
+This specification extends the pseudo-elements in CSS Form Control Styling [[css-forms]]:
+
+* <a selector>::slider-thumb</a> matches both thumbs of a [=multiple range=].
+* <dfn selector>::slider-thumb()</dfn> takes one keyword: <code>::slider-thumb(low)</code> matches
+    the low thumb, and <code>::slider-thumb(high)</code> matches the high thumb. On a single range,
+    neither matches. Its grammar is <code>::slider-thumb( [ low | high ] )</code>.
+* <a selector>::slider-fill</a> spans from the low thumb to the high thumb.
+* <a selector>::slider-track</a> is unchanged.
+
+<div class=example id=example-styling>
+    <xmp highlight=css>
+    input[type=range][multiple]::slider-thumb { background: navy; }
+    input[type=range][multiple]::slider-thumb(high) { background: teal; }
+    input[type=range][multiple]::slider-fill { background: skyblue; }
+    </xmp>
+</div>
+
+
+<h2 id=changes-to-html>Changes to the HTML Standard</h2>
+
+To integrate this specification into the HTML Standard [[!HTML]], make these changes:
+
+1. In the table that summarizes which content attributes apply to each <{input/type}> state, mark
+    <{input/multiple}> as applying to the Range state.
+1. In <a href="https://html.spec.whatwg.org/multipage/input.html#attr-input-multiple">the
+    <code>multiple</code> attribute</a>, say that it applies to the Range state too, and link to
+    [[#multiple-ranges]].
+1. In <a href="https://html.spec.whatwg.org/multipage/input.html#range-state-(type=range)">the Range
+    state</a>:
+    * Add the definitions in [[#definitions]] and [[#the-value]], and the rules in
+        [[#attribute-changes]].
+    * Say that the [=step base=] of a [=multiple range=] is its [=minimum=].
+    * List {{HTMLInputElement/values}} among the IDL attributes that apply, and say that
+        {{HTMLInputElement/valueAsNumber}}, {{HTMLInputElement/stepUp(n)}}, and
+        {{HTMLInputElement/stepDown(n)}} don't apply when the element has a <{input/multiple}>
+        attribute.
+    * Add the focus, keyboard, pointer, and event behavior in [[#interaction]] as non-normative
+        guidance for the control's user interface, as the Range state does today for a single thumb.
+1. Add the {{HTMLInputElement/values}} attribute in [[#the-values-attribute]] to the
+    <code>HTMLInputElement</code> interface, and its getter and setter steps to "Common
+    <code>input</code> element APIs".
+1. In "The <code>input</code> element as a range control" in the Rendering section, describe the
+    second thumb and the selected part of the track.
+
+Other specifications change too:
+
+* In CSS Form Control Styling [[css-forms]], add the pseudo-elements in [[#rendering]].
+* In HTML Accessibility API Mappings, map a [=multiple range=] as [[#a11y]] describes.
+
+
+<h2 id=a11y>Accessibility considerations</h2>
+
+A [=multiple range=] follows the [=multi-thumb slider pattern=] of the ARIA Authoring Practices
+[[wai-aria-practices]]:
+
+* The <{input}> element is exposed as a <code>group</code>, named by its <{label}>.
+* Each thumb is exposed as its own <code>slider</code>, inside the group, in the order low then high.
+* Each slider's accessible name is the element's name followed by a localized word: "minimum" for the
+    low thumb and "maximum" for the high thumb. A slider labeled "Price" has thumbs named
+    "Price minimum" and "Price maximum".
+* The low thumb's <code>aria-valuenow</code> is the [=low value=], its <code>aria-valuemin</code> is
+    the element's [=minimum=], and its <code>aria-valuemax</code> is the [=high value=]. The high
+    thumb's <code>aria-valuenow</code> is the [=high value=], its <code>aria-valuemin</code> is the
+    low value, and its <code>aria-valuemax</code> is the element's [=maximum=]. This tells users how
+    far each thumb can move.
+* The orientation is the same as for a single range.
+
+Because each thumb is its own tab stop and responds to the keys users already know from a single
+range, keyboard and screen reader users need nothing new. Today's script sliders often lack one or
+more of these.
+
+
+<h2 id=security-privacy>Security and privacy considerations</h2>
+
+* This specification exposes no new information. The value holds only the numbers the user picked,
+    within the limits the author set.
+* Servers must not rely on the value being sorted or clamped. User agents without support, and
+    clients that aren't browsers, submit whatever values they like.
+
+
+<h2 id=more-examples>More examples</h2>
+
+*This section is non-normative.*
+
+<div class=example id=example-ages>
+    An age range with tick marks every ten years. The thumbs move one year at a time.
+
+    <xmp highlight=html>
+    <label>Ages
+      <input type="range" name="ages" min="18" max="88" value="25,40"
+             multiple list="decades">
+    </label>
+    <datalist id="decades">
+      <option value="20"><option value="30"><option value="40"><option value="50">
+      <option value="60"><option value="70"><option value="80">
+    </datalist>
+    </xmp>
+</div>
+
+<div class=example id=example-output>
+    An <code>output</code> element shows the range as the user moves either thumb.
+
+    <xmp highlight=html>
+    <label>Year
+      <input type="range" id="years" min="1950" max="2025" value="1970,1999" multiple>
+    </label>
+    <output for="years" id="shown">1970 to 1999</output>
+    <script>
+      years.addEventListener("input", () => {
+        const [from, to] = years.values;
+        shown.value = `${from} to ${to}`;
+      });
+    </script>
+    </xmp>
+</div>
+
+<div class=example id=example-two-fields>
+    A server that expects two fields can split the value in a {{HTMLElement/formdata}} event.
+
+    <xmp highlight=js>
+    form.addEventListener("formdata", ({ formData }) => {
+      const [min, max] = form.elements.price.values;
+      formData.delete("price");
+      formData.set("minPrice", min);
+      formData.set("maxPrice", max);
+    });
+    </xmp>
+</div>
+
+
+<h2 id=alternate-proposals>Alternate proposals</h2>
+
+*This section is non-normative.*
+
+<h3 id=alt-new-type>A new type</h3>
+
+A new <{input/type}> keyword, such as <code>&lt;input type=rangepair value="20,80"&gt;</code>. User
+agents without support would fall back to a text field that shows <code>20,80</code>, which users
+can edit but that looks nothing like a slider. Reusing <{input/multiple}> keeps the Range state's
+attributes, rendering, and styling, and falls back to a working one-thumb slider.
+
+<h3 id=alt-low-high>Low and high attributes</h3>
+
+Two new content attributes for the thumbs, such as <code>&lt;input type=range low=20
+high=80&gt;</code>. The <{input/value}> attribute would then be unused, or would need rules for how it
+relates to the other two, and the form would need a way to submit both numbers.
+
+<h3 id=alt-idl>Other IDL shapes</h3>
+
+* <strong><code>valueLow</code> and <code>valueHigh</code>.</strong> Early drafts of HTML5 allowed
+    <{input/multiple}> on range inputs, with <code>valueLow</code> and <code>valueHigh</code> IDL
+    attributes. That was removed and never shipped. One {{HTMLInputElement/values}} attribute sets
+    both numbers at once, so a script can move both thumbs without one being clamped by the other's
+    old position.
+* <strong>{{HTMLInputElement/valueAsNumber}} as the low value.</strong> No new IDL, but scripts would
+    have to parse {{HTMLInputElement/value}} to read the high value.
+* <strong>{{HTMLInputElement/stepUp(n)}} moves the high thumb and {{HTMLInputElement/stepDown(n)}}
+    the low thumb.</strong> That makes the two methods do unrelated things. They throw instead, and
+    scripts set {{HTMLInputElement/values}}.
+* <strong>{{HTMLInputElement/values}} is null on a single range.</strong> Returning a one-number
+    array lets scripts handle single and multiple ranges the same way.
+
+<h3 id=alt-submission>Other submission formats</h3>
+
+* <strong>Two entries with one name</strong>, as <code>&lt;select multiple&gt;</code> submits:
+    <code>price=20&amp;price=80</code>. This changes constructing the entry list, and the entries
+    would no longer match {{HTMLInputElement/value}}.
+* <strong>Two names</strong>, through a second attribute such as
+    <code>namehigh="maxPrice"</code>, submitting <code>minPrice=20&amp;maxPrice=80</code>. This adds
+    an attribute, and {{HTMLFormElement/elements}} would have one control with two names.
+    <a href="#example-two-fields">An example</a> shows how a page can get this today.
+
+<h3 id=alt-crossing>Crossing thumbs</h3>
+
+* <strong>A minimum gap</strong>, through an attribute such as <code>mingap="10"</code>, so the
+    thumbs stop that far apart. This is an [[#open-issues|open issue]].
+* <strong>Swapping</strong>: the dragged thumb passes the other and they trade roles. The value stays
+    sorted, but the focused thumb's meaning changes under the user, which is confusing for keyboard
+    and screen reader users.
+
+<h3 id=alt-one-tab-stop>One tab stop</h3>
+
+The whole control could be one tab stop, with a key to switch thumbs. There is no common key for
+that, while two tab stops match the [=multi-thumb slider pattern=] that screen reader users already
+know.
+
+<h3 id=alt-pseudo-names>Separate pseudo-element names</h3>
+
+<code>::slider-thumb-low</code> and <code>::slider-thumb-high</code> instead of
+<code>::slider-thumb(low)</code> and <code>::slider-thumb(high)</code>. Separate names don't let one
+rule style both thumbs. A functional pseudo-element keeps the plain <a selector>::slider-thumb</a>
+for both.
+
+<h3 id=alt-middle-default>Starting in the middle</h3>
+
+A missing value could put both thumbs in the middle, as a single range starts. A filter that starts
+by covering everything is a more useful default, and it matches how the missing high number is
+filled in.
+
+
+<h2 id=open-issues>Open issues</h2>
+
+Issue: <strong>Minimum gap.</strong> Should an attribute, such as <code>mingap</code>, keep the
+thumbs a set distance apart?
+
+Issue: <strong>More than two thumbs.</strong> Should a value such as <code>10,40,70</code> give three
+thumbs? The value syntax and {{HTMLInputElement/values}} would allow it, but the accessible names and
+pseudo-elements would need more than low and high.
+
+Issue: <strong>Per-thumb labels.</strong> The thumbs are named "minimum" and "maximum" by the user
+agent. Should authors be able to name them, or give each its own <code>aria-valuetext</code>, such as
+"$20"?
+
+Issue: <strong>Focus styling.</strong> <code>:focus-visible</code> matches the element whichever
+thumb is focused. Should pseudo-classes on <code>::slider-thumb(low)</code> and
+<code>::slider-thumb(high)</code>, such as <code>::slider-thumb(high):focus-visible</code>, match
+only the focused thumb?
+
+Issue: <strong>Stepping a thumb.</strong> Should {{HTMLInputElement/stepUp(n)}} and
+{{HTMLInputElement/stepDown(n)}} take a second argument that names the thumb?
+
+Issue: <strong>Separator.</strong> The value uses a comma, as <code>&lt;input type=email
+multiple&gt;</code> does. Numbers in the value are never localized, so the comma can't be confused
+with a decimal comma, but a server that splits on commas must know which field it is splitting.

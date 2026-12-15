@@ -1,0 +1,138 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Range inputs with two thumbs polyfill: tests</title>
+<script src="range-multiple.js"></script>
+
+<pre id="log"></pre>
+<script>
+  'use strict';
+  const log = document.getElementById('log');
+  let failed = 0;
+  const tests = [];
+  const test = (name, body) => tests.push([name, body]);
+
+  function assertEqual(actual, expected, label) {
+    const a = JSON.stringify(actual);
+    const e = JSON.stringify(expected);
+    if (a !== e) throw new Error(`${label}: expected ${e}, got ${a}`);
+  }
+  function assertThrows(name, body, label) {
+    try {
+      body();
+    } catch (error) {
+      if (error.name === name) return;
+      throw new Error(`${label}: expected ${name}, got ${error.name}`);
+    }
+    throw new Error(`${label}: expected ${name}, nothing thrown`);
+  }
+
+  function fixture(html) {
+    const container = document.createElement('div');
+    container.id = 'fixture';
+    container.innerHTML = html;
+    document.body.append(container);
+    return (id) => document.getElementById(id);
+  }
+
+  // The polyfill draws the high thumb a microtask after markup is inserted.
+  const settle = () => new Promise((resolve) => setTimeout(resolve));
+
+  // Synthetic pointer events at a fraction of the input's width. The polyfill's thumbs are 16px wide.
+  function pointer(input, type, fraction) {
+    const rect = input.getBoundingClientRect();
+    input.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, cancelable: true, pointerId: 1, button: 0, isPrimary: true,
+      clientX: rect.left + 8 + (rect.width - 16) * fraction, clientY: rect.top + rect.height / 2,
+    }));
+  }
+
+  test('the value is sanitized: sorted, clamped, stepped, and filled in', async () => {
+    const $ = fixture(`
+      <input type="range" id="a" multiple>
+      <input type="range" id="b" value="80,20" multiple>
+      <input type="range" id="c" value="30" multiple>
+      <input type="range" id="d" value="-5,107" step="5" multiple>
+      <input type="range" id="e" value="a,b" min="10" max="50" multiple>`);
+    const values = ['a', 'b', 'c', 'd', 'e'].map((id) => $(id).value);
+    assertEqual(values, ['0,100', '20,80', '30,100', '0,100', '10,50'], 'values');
+  });
+
+  test('min, max, and step changes clamp the value at once', async () => {
+    const $ = fixture('<input type="range" id="r" value="21,79" multiple>');
+    $('r').step = '10';
+    assertEqual($('r').value, '20,80', 'step');
+    $('r').max = '50';
+    assertEqual($('r').value, '20,50', 'max');
+  });
+
+  test('values reads and sets the numbers; valueAsNumber and stepUp() don\'t apply', async () => {
+    const $ = fixture('<input type="range" id="r" value="20,80" multiple><input type="range" id="s" value="30">');
+    assertEqual($('r').values, [20, 80], 'values');
+    if ($('r').values !== $('r').values) throw new Error('values: not the same object');
+    $('r').values = [90, 10];
+    assertEqual($('r').value, '10,90', 'set');
+    assertEqual($('s').values, [30], 'single range');
+    assertEqual(Number.isNaN($('r').valueAsNumber), true, 'valueAsNumber is NaN');
+    assertThrows('InvalidStateError', () => $('r').stepUp(), 'stepUp');
+    assertThrows('TypeError', () => { $('r').values = [NaN]; }, 'NaN');
+  });
+
+  test('the high thumb sits over the input and is never submitted', async () => {
+    const $ = fixture('<form id="f"><input type="range" id="r" name="price" value="20,80" multiple></form>');
+    await settle();
+    const high = $('r').nextElementSibling;
+    assertEqual(high?.hasAttribute('data-range-high'), true, 'high thumb');
+    const [a, b] = [$('r'), high].map((el) => el.getBoundingClientRect());
+    assertEqual([Math.round(b.left - a.left), Math.round(b.top - a.top)], [0, 0], 'offset');
+    assertEqual([high.value, $('f').elements.length], ['80', 1], 'high thumb value, form.elements');
+    assertEqual([...new FormData($('f'))], [['price', '20,80']], 'submitted');
+  });
+
+  test('reset restores the value attribute', async () => {
+    const $ = fixture('<form id="f"><input type="range" id="r" value="20,80" multiple></form>');
+    $('r').values = [5, 10];
+    $('f').reset();
+    assertEqual($('r').value, '20,80', 'value');
+  });
+
+  test('removing multiple keeps the low value and removes the high thumb', async () => {
+    const $ = fixture('<input type="range" id="r" value="20,80" multiple>');
+    await settle();
+    $('r').multiple = false;
+    assertEqual($('r').value, '20', 'value');
+    await settle();
+    assertEqual($('r').nextElementSibling, null, 'high thumb');
+    $('r').multiple = true;
+    assertEqual($('r').value, '20,100', 'adding it back');
+  });
+
+  test('pressing nearer the high thumb moves it, and dragging stops at the other thumb', async () => {
+    const $ = fixture('<input type="range" id="r" step="10" value="20,50" multiple style="width: 200px">');
+    await settle();
+    const seen = [];
+    $('r').addEventListener('input', () => seen.push('input'));
+    $('r').addEventListener('change', () => seen.push('change'));
+    pointer($('r'), 'pointerdown', 0.9);
+    pointer($('r'), 'pointerup', 0.9);
+    assertEqual([$('r').value, seen], ['20,90', ['input', 'change']], 'high thumb');
+    pointer($('r'), 'pointerdown', 0.1);
+    pointer($('r'), 'pointermove', 1);
+    pointer($('r'), 'pointerup', 1);
+    assertEqual($('r').value, '90,90', 'low thumb dragged to the high one');
+  });
+
+  (async () => {
+    for (const [name, body] of tests) {
+      document.getElementById('fixture')?.remove();
+      try {
+        await body();
+        log.textContent += `PASS  ${name}\n`;
+      } catch (error) {
+        failed++;
+        log.textContent += `FAIL  ${name}\n      ${error.message}\n`;
+      }
+    }
+    log.textContent += failed ? `\n${failed} FAILED\n` : '\nALL PASSED\n';
+    document.title = failed ? 'FAIL' : 'PASS';
+  })();
+</script>

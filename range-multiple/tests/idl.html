@@ -1,0 +1,91 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Range inputs with two thumbs: values, valueAsNumber, stepUp(), and stepDown()</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-values-attribute">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple/spec/#other-idl">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script>
+  'use strict';
+
+  function input(type = 'range', attributes = {}) {
+    const el = document.createElement('input');
+    el.type = type;
+    for (const [name, value] of Object.entries(attributes)) el.setAttribute(name, value);
+    return el;
+  }
+  const multiple = (value = '20,80', attributes = {}) => input('range', { multiple: '', value, ...attributes });
+
+  test(() => {
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'values');
+    assert_equals(typeof descriptor?.get, 'function', 'getter');
+    assert_equals(typeof descriptor.set, 'function', 'setter');
+  }, 'HTMLInputElement.prototype has a values attribute');
+
+  test(() => {
+    const el = multiple();
+    assert_array_equals(el.values, [20, 80]);
+    assert_true(Object.isFrozen(el.values), 'frozen');
+    assert_equals(el.values, el.values, 'the same object while the numbers stay the same');
+    const before = el.values;
+    el.value = '30,80';
+    assert_not_equals(el.values, before, 'a new object after a change');
+    assert_array_equals(el.values, [30, 80]);
+  }, 'values on a multiple range is a frozen array of the low and high values');
+
+  test(() => {
+    const el = input('range', { value: '30' });
+    assert_array_equals(el.values, [30], 'one number');
+    el.values = [40, 70];
+    assert_equals(el.value, '40', 'setting uses the first number');
+    el.values = [];
+    assert_equals(el.value, '50', 'an empty list gives the default value');
+  }, 'values on a single range has one number');
+
+  test(() => {
+    const el = input('number', { value: '5' });
+    assert_array_equals(el.values, [], 'getter');
+    assert_throws_dom('InvalidStateError', () => { el.values = [1]; }, 'setter');
+  }, 'values on other inputs is empty and can\'t be set');
+
+  const sets = [[[10, 90], '10,90'], [[90, 10], '10,90'], [[30], '30,100'], [[], '0,100'],
+    [[10, 20, 30], '10,20'], [[-50, 500], '0,100'], [['40', '60'], '40,60']];
+  for (const [numbers, expected] of sets) {
+    test(() => {
+      const el = multiple();
+      el.values = numbers;
+      assert_equals(el.value, expected);
+    }, `setting values to ${JSON.stringify(numbers)} gives the value "${expected}"`);
+  }
+
+  test(() => {
+    const el = multiple();
+    assert_throws_js(TypeError, () => { el.values = [NaN, 50]; }, 'NaN');
+    assert_throws_js(TypeError, () => { el.values = [Infinity]; }, 'Infinity');
+    assert_throws_js(TypeError, () => { el.values = 5; }, 'not a sequence');
+    assert_equals(el.value, '20,80', 'unchanged');
+  }, 'setting values to something other than finite numbers throws a TypeError');
+
+  test(() => {
+    const el = multiple();
+    el.values = [30, 70];
+    el.setAttribute('value', '10,90');
+    assert_equals(el.value, '30,70');
+  }, 'setting values marks the value as changed');
+
+  test(() => {
+    const el = multiple();
+    assert_equals(el.valueAsNumber, NaN, 'getter');
+    assert_throws_dom('InvalidStateError', () => { el.valueAsNumber = 50; }, 'setter');
+    assert_throws_dom('InvalidStateError', () => el.stepUp(), 'stepUp');
+    assert_throws_dom('InvalidStateError', () => el.stepDown(), 'stepDown');
+    assert_equals(el.value, '20,80', 'unchanged');
+  }, 'valueAsNumber, stepUp(), and stepDown() don\'t apply to a multiple range');
+
+  test(() => {
+    const el = input('range', { value: '30' });
+    assert_equals(el.valueAsNumber, 30, 'valueAsNumber');
+    el.stepUp();
+    assert_equals(el.value, '31', 'stepUp');
+  }, 'a single range is unchanged');
+</script>

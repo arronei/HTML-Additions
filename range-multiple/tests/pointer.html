@@ -1,0 +1,73 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Range inputs with two thumbs: pointer</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple/spec/#pointer">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple/spec/#events">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // The control is 200px wide, so x is an offset from its center between -100 and 100. Thumb sizes vary, so the
+  // tests allow a step either way.
+  function fixture(t, value) {
+    const container = document.createElement('div');
+    container.innerHTML = `
+      <input type="range" id="price" min="0" max="100" step="10" value="${value}" multiple style="width: 200px">`;
+    document.body.append(container);
+    t.add_cleanup(() => container.remove());
+    return container.querySelector('#price');
+  }
+  const at = (input, x) => new test_driver.Actions().pointerMove(x, 0, { origin: input });
+  const near = (actual, expected, label) => assert_approx_equals(actual, expected, 10, label);
+  const RIGHT = '';
+
+  promise_test(async (t) => {
+    const input = fixture(t, '20,50');
+    await at(input, 80).pointerDown().pointerUp().send();
+    assert_equals(input.values[0], 20, 'low');
+    near(input.values[1], 90, 'high');
+    const high = input.values[1];
+    await new test_driver.Actions().keyDown(RIGHT).keyUp(RIGHT).send();
+    assert_array_equals(input.values, [20, high + 10], 'the high thumb has focus');
+  }, 'pressing nearer the high thumb moves and focuses it');
+
+  promise_test(async (t) => {
+    const input = fixture(t, '20,50');
+    await at(input, -100).pointerDown().pointerUp().send();
+    assert_array_equals(input.values, [0, 50]);
+  }, 'pressing nearer the low thumb moves it');
+
+  promise_test(async (t) => {
+    const input = fixture(t, '20,50');
+    await at(input, -60).pointerDown().pointerMove(80, 0, { origin: input }).pointerUp().send();
+    assert_array_equals(input.values, [50, 50]);
+  }, 'a dragged thumb stops at the other thumb');
+
+  promise_test(async (t) => {
+    const input = fixture(t, '50,50');
+    await at(input, 0).pointerDown().pointerMove(-80, 0, { origin: input }).pointerUp().send();
+    assert_equals(input.values[1], 50, 'dragging down from both thumbs keeps the high thumb');
+    near(input.values[0], 10, 'and moves the low one');
+    input.value = '50,50';
+    await at(input, 0).pointerDown().pointerMove(80, 0, { origin: input }).pointerUp().send();
+    assert_equals(input.values[0], 50, 'dragging up from both thumbs keeps the low thumb');
+    near(input.values[1], 90, 'and moves the high one');
+  }, 'when the thumbs meet, the drag direction picks the thumb');
+
+  promise_test(async (t) => {
+    const input = fixture(t, '20,50');
+    const seen = [];
+    input.addEventListener('input', () => seen.push('input'));
+    input.addEventListener('change', () => seen.push(`change ${input.value}`));
+    await at(input, 80).pointerDown().pointerMove(60, 0, { origin: input }).pointerUp().send();
+    assert_true(seen.length >= 2, 'events fired');
+    assert_equals(seen.at(-1), `change ${input.value}`, 'change comes last');
+    assert_array_equals(seen.slice(0, -1).filter((e) => e !== 'input'), [], 'only input events before it');
+  }, 'dragging fires input as the thumb moves and change on release');
+</script>

@@ -1,0 +1,111 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Range inputs with two thumbs: the value and its sanitization</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple/spec/#attribute-changes">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<body>
+<input type="range" id="parsed" value="80,20" multiple>
+<script>
+  'use strict';
+
+  function range(t, attributes = {}) {
+    const input = document.createElement('input');
+    input.type = 'range';
+    input.multiple = true;
+    for (const [name, value] of Object.entries(attributes)) input.setAttribute(name, value);
+    document.body.append(input);
+    t.add_cleanup(() => input.remove());
+    return input;
+  }
+
+  test(() => {
+    const input = document.getElementById('parsed');
+    assert_equals(input.value, '20,80');
+    assert_equals(input.defaultValue, '80,20', 'the value attribute is left as written');
+  }, 'a parsed multiple range sorts its value');
+
+  const cases = [
+    [{}, '0,100'],
+    [{ value: '20,80' }, '20,80'],
+    [{ value: '80,20' }, '20,80'],
+    [{ value: '30' }, '30,100'],
+    [{ value: ',30' }, '0,30'],
+    [{ value: ' 20 , 80 ' }, '20,80'],
+    [{ value: '20,80,90' }, '20,80'],
+    [{ value: '1e1,5e1' }, '10,50'],
+    [{ step: 'any', value: '20.0,80.50' }, '20,80.5'],
+    [{ value: '20.4,80.5' }, '20,81'],
+    [{ value: '-5,107' }, '0,100'],
+    [{ value: 'a,b' }, '0,100'],
+    [{ value: '+20,80' }, '0,80'],
+    [{ value: '20;80' }, '0,100'],
+    [{ min: '10', max: '50' }, '10,50'],
+    [{ min: '-10', value: '-5,5' }, '-5,5'],
+    [{ step: '5', value: '-5,7' }, '0,5'],
+    [{ step: '10', value: '14,15' }, '10,20'],
+    [{ min: '0', max: '7', step: '5' }, '0,5'],
+    [{ min: '3', step: '5', value: '9,100' }, '8,98'],
+    [{ step: 'any', value: '0.25,0.5' }, '0.25,0.5'],
+    [{ step: '0.1', value: '0.3,0.7' }, '0.3,0.7'],
+    [{ step: '0', value: '2.5,3.5' }, '3,4'],
+    [{ min: '50', max: '10' }, '50,50'],
+  ];
+  for (const [attributes, expected] of cases) {
+    test((t) => {
+      assert_equals(range(t, attributes).value, expected);
+    }, `${JSON.stringify(attributes)} gives the value "${expected}"`);
+  }
+
+  test((t) => {
+    const input = range(t);
+    input.value = '80,20';
+    assert_equals(input.value, '20,80', 'sorted');
+    input.value = '';
+    assert_equals(input.value, '0,100', 'empty');
+    input.value = null;
+    assert_equals(input.value, '0,100', 'null');
+  }, 'setting value sanitizes it');
+
+  test((t) => {
+    const input = range(t, { value: '20,80' });
+    input.max = '50';
+    assert_equals(input.value, '20,50', 'max lowered');
+    input.min = '30';
+    assert_equals(input.value, '30,50', 'min raised');
+    input.removeAttribute('min');
+    input.removeAttribute('max');
+    assert_equals(input.value, '30,50', 'removing them clamps nothing back');
+  }, 'changing min and max clamps the value');
+
+  test((t) => {
+    const input = range(t, { value: '21,79' });
+    input.step = '10';
+    assert_equals(input.value, '20,80');
+  }, 'changing step rounds the value to a step');
+
+  test((t) => {
+    const input = range(t, { value: '20,80' });
+    input.setAttribute('value', '10,90');
+    assert_equals(input.value, '10,90', 'before the value is changed');
+    input.value = '30,70';
+    input.setAttribute('value', '40,60');
+    assert_equals(input.value, '30,70', 'after');
+    assert_equals(input.defaultValue, '40,60', 'defaultValue');
+  }, 'the value follows the value attribute until it is changed');
+
+  test((t) => {
+    const input = range(t);
+    input.multiple = false;
+    input.value = '30';
+    input.multiple = true;
+    assert_equals(input.value, '30,100');
+  }, 'a range that gains multiple keeps its number as the low value');
+
+  test((t) => {
+    const input = range(t, { value: '20,80' });
+    input.multiple = false;
+    assert_equals(input.value, '20');
+  }, 'a range that loses multiple keeps its low value');
+</script>

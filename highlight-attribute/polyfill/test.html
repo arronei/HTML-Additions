@@ -1,0 +1,162 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>highlight attribute polyfill: tests</title>
+<script src="highlight-attribute.js"></script>
+<style>#fixture code::token(keyword) { color: rgb(1, 2, 3); }</style>
+<pre id="log"></pre>
+<script>
+  'use strict';
+  const log = document.getElementById('log');
+  let failed = 0;
+  const tests = [];
+  const test = (name, body) => tests.push([name, body]);
+  const settle = () => new Promise((resolve) => setTimeout(resolve));
+
+  function assertEqual(actual, expected, label) {
+    const a = JSON.stringify(actual);
+    const e = JSON.stringify(expected);
+    if (a !== e) throw new Error(`${label}: expected ${e}, got ${a}`);
+  }
+
+  async function fixture(html) {
+    const container = document.createElement('div');
+    container.id = 'fixture';
+    container.innerHTML = html;
+    document.body.append(container);
+    await settle();
+    return (id) => document.getElementById(id);
+  }
+
+  // The tokens painted in an element, in order, as [category, text] pairs.
+  function tokens(element) {
+    const found = [];
+    for (const [name, highlight] of CSS.highlights) {
+      if (!name.startsWith('token-')) continue;
+      for (const range of highlight) {
+        if (element.contains(range.startContainer)) found.push([name.slice(6), range]);
+      }
+    }
+    found.sort((a, b) => a[1].compareBoundaryPoints(Range.START_TO_START, b[1]));
+    return found.map(([category, range]) => [category, range.toString()]);
+  }
+  const rangeCount = () => [...CSS.highlights].reduce((sum, [, highlight]) => sum + highlight.size, 0);
+
+  test('JavaScript: keywords, functions, numbers, operators, punctuation, comments', async () => {
+    const $ = await fixture('<code id="c" highlight="js">const answer = add(40, 2); // sum</code>');
+    assertEqual(tokens($('c')), [['keyword', 'const'], ['operator', '='], ['function', 'add'], ['punctuation', '('],
+      ['number', '40'], ['punctuation', ','], ['number', '2'], ['punctuation', ')'], ['punctuation', ';'],
+      ['comment', '// sum']], 'tokens');
+  });
+
+  test('JavaScript: strings, regular expressions and division, literals, properties, types', async () => {
+    const $ = await fixture(`<code id="c" highlight="javascript">r = /a\\/b/g; d = x / 2;
+new Map().size; o?.go(true, null, \`t\`, 'q', 0x1F)</code>`);
+    const found = tokens($('c')).filter(([category]) => category !== 'punctuation' && category !== 'operator');
+    assertEqual(found, [['string', '/a\\/b/g'], ['number', '2'], ['keyword', 'new'], ['type', 'Map'],
+      ['property', 'size'], ['function', 'go'], ['literal', 'true'], ['literal', 'null'], ['string', '`t`'],
+      ['string', "'q'"], ['number', '0x1F']], 'tokens');
+    assertEqual(tokens($('c')).filter(([, text]) => text === '/').length, 1, 'division is one operator');
+    assertEqual(tokens($('c')).filter(([, text]) => text === '?.'), [['punctuation', '?.']], 'optional chaining');
+  });
+
+  test('CSS: at-rules, selectors, properties, values, nesting', async () => {
+    const $ = await fixture(`<code id="c" highlight="css">@media (min-width: 40em) {
+  a.b:hover, p { color: #fff !important; --x: calc(1px + 2%); /* c */ }
+  nav { & a { margin: 0 } }
+}</code>`);
+    const found = tokens($('c')).filter(([category]) => category !== 'punctuation');
+    assertEqual(found, [['keyword', '@media'], ['number', '40em'], ['selector', 'a.b:hover'], ['selector', 'p'],
+      ['property', 'color'], ['number', '#fff'], ['keyword', '!important'], ['property', '--x'], ['function', 'calc'],
+      ['number', '1px'], ['number', '2%'], ['comment', '/* c */'], ['selector', 'nav'], ['selector', '& a'],
+      ['property', 'margin'], ['number', '0']], 'tokens');
+  });
+
+  test('HTML: tags, attributes, comments, doctype, and script and style contents', async () => {
+    const $ = await fixture(`<code id="c" highlight="html">&lt;!doctype html>&lt;p class="x" hidden>Hi&lt;!-- c -->&lt;/p>
+&lt;script type="module">let a&lt;/script>&lt;style>p { }&lt;/style>&lt;script type="text/plain">let b&lt;/script></code>`);
+    const found = tokens($('c')).filter(([category]) => category !== 'punctuation');
+    assertEqual(found, [['keyword', '<!doctype html>'], ['tag', 'p'], ['attribute', 'class'], ['string', '"x"'],
+      ['attribute', 'hidden'], ['comment', '<!-- c -->'], ['tag', 'p'], ['tag', 'script'], ['attribute', 'type'],
+      ['string', '"module"'], ['keyword', 'let'], ['tag', 'script'], ['tag', 'style'], ['selector', 'p'], ['tag', 'style'],
+      ['tag', 'script'], ['attribute', 'type'], ['string', '"text/plain"'], ['tag', 'script']], 'tokens');
+  });
+
+  test('JSON: properties, strings, numbers, literals', async () => {
+    const $ = await fixture('<code id="c" highlight="json">{"a": [1, -2.5e3, "s", true, null]}</code>');
+    const found = tokens($('c')).filter(([category]) => category !== 'punctuation');
+    assertEqual(found, [['property', '"a"'], ['number', '1'], ['number', '-2.5e3'], ['string', '"s"'],
+      ['literal', 'true'], ['literal', 'null']], 'tokens');
+  });
+
+  test('language names: ASCII case-insensitive; unknown, empty, and non-code elements get no tokens', async () => {
+    const $ = await fixture(`<code id="upper" highlight="JSON">1</code><code id="unknown" highlight="rust">fn f()</code>
+      <code id="empty" highlight="">let</code><pre id="pre" highlight="js">let</pre><code id="none">let</code>`);
+    assertEqual(tokens($('upper')), [['number', '1']], 'JSON');
+    for (const id of ['unknown', 'empty', 'pre', 'none']) assertEqual(tokens($(id)), [], id);
+  });
+
+  test('tokens cross child elements, and the text is unchanged', async () => {
+    const $ = await fixture('<code id="c" highlight="js">con<mark>st</mark> x</code>');
+    assertEqual(tokens($('c')), [['keyword', 'const']], 'tokens');
+    assertEqual($('c').textContent, 'const x', 'textContent');
+  });
+
+  test('tokens update when the text, the attribute, or the tree changes', async () => {
+    await settle(); // Lets the polyfill see that the last test's fixture was removed.
+    const before = rangeCount();
+    const $ = await fixture('<code id="c" highlight="js">let</code>');
+    $('c').firstChild.data = 'null';
+    await settle();
+    assertEqual(tokens($('c')), [['literal', 'null']], 'after editing text');
+    $('c').highlight = 'css';
+    await settle();
+    assertEqual(tokens($('c')), [], 'after switching to CSS');
+    $('c').append(' { }');
+    $('c').highlight = 'CSS';
+    await settle();
+    assertEqual(tokens($('c')), [['selector', 'null'], ['punctuation', '{'], ['punctuation', '}']], 'CSS');
+    $('c').removeAttribute('highlight');
+    await settle();
+    assertEqual(tokens($('c')), [], 'after removing the attribute');
+    $('c').setAttribute('highlight', 'js');
+    await settle();
+    $('fixture').remove();
+    await settle();
+    assertEqual(rangeCount(), before, 'ranges released after removal');
+  });
+
+  test('highlight reflects; CSS.highlightLanguages lists the languages', async () => {
+    const code = document.createElement('code');
+    assertEqual(code.highlight, '', 'missing attribute');
+    code.highlight = 'JS';
+    assertEqual(code.getAttribute('highlight'), 'JS', 'setter');
+    assertEqual(document.createElement('div').highlight, '', 'on any element');
+    assertEqual(CSS.highlightLanguages, ['css', 'html', 'javascript', 'js', 'json'], 'languages');
+    assertEqual([Object.isFrozen(CSS.highlightLanguages), CSS.highlightLanguages === CSS.highlightLanguages],
+      [true, true], 'frozen, same object');
+  });
+
+  test('::token() in style sheets, CSS.supports(), getComputedStyle(), and the default theme', async () => {
+    const $ = await fixture('<code id="c" highlight="js">let</code><div style="color-scheme: dark"><code id="d">x</code></div>');
+    assertEqual(getComputedStyle($('c'), '::token(keyword)').color, 'rgb(1, 2, 3)', 'author rule wins');
+    assertEqual(getComputedStyle($('c'), '::token(string)').color, 'rgb(34, 134, 58)', 'theme, light');
+    assertEqual(getComputedStyle($('d'), '::token(string)').color, 'rgb(152, 195, 121)', 'theme, dark');
+    assertEqual([CSS.supports('selector(::token(keyword))'), CSS.supports('selector(::token(anything))'),
+      CSS.supports('selector(::token())')], [true, true, false], 'CSS.supports');
+  });
+
+  (async () => {
+    for (const [name, body] of tests) {
+      document.getElementById('fixture')?.remove();
+      try {
+        await body();
+        log.textContent += `PASS  ${name}\n`;
+      } catch (error) {
+        failed++;
+        log.textContent += `FAIL  ${name}\n      ${error.message}\n`;
+      }
+    }
+    log.textContent += failed ? `\n${failed} FAILED\n` : '\nALL PASSED\n';
+    document.title = failed ? 'FAIL' : 'PASS';
+  })();
+</script>

@@ -1,0 +1,68 @@
+# `highlight` attribute polyfill
+
+A working JavaScript implementation of [The Highlight Attribute](../spec/index.bs). It exists to show that the spec's
+behavior can be built and is useful. It isn't meant as a production library.
+
+| File | What it is |
+| --- | --- |
+| [highlight-attribute.js](highlight-attribute.js) | The polyfill. One script, no dependencies, no build step. It does nothing when the browser supports `::token()` natively, or when it lacks the CSS Custom Highlight API. |
+| [demo.html](demo.html) | JavaScript, CSS, HTML, and JSON blocks, an editable block, inline code, a color scheme switch, and an author theme. |
+| [test.html](test.html) | Self-checking tests for the normative behavior. Open the page and it prints `PASS`/`FAIL` lines. |
+
+## Use it
+
+```html
+<script src="highlight-attribute.js"></script>
+<style>
+  code::token(keyword) { color: purple; }
+</style>
+
+<pre><code highlight="js">const answer = add(40, 2);</code></pre>
+```
+
+Load it before your style sheets' `<style>` elements are parsed, or anywhere if they're added later: it rewrites
+`::token()` rules in `<style>` elements, and watches the document, so code added or edited later is highlighted too.
+
+## Run the tests
+
+Open `test.html` in a browser. All 10 tests pass in Chrome. `node tools/run-tests.mjs --polyfill highlight-attribute`
+runs the conformance tests against the polyfill, and they all pass too.
+
+## Spec-to-code map
+
+| Spec section | Code |
+| --- | --- |
+| 2.1 The content attribute | `highlightLanguage`, `LANGUAGES` |
+| 2.2 Code text and tokens | `updateTokens`, which gets the code text and maps token offsets to `Range`s, and the `MutationObserver` that calls it |
+| 2.3 Tokenizing | `tokenizeJavaScript`, `tokenizeCSS`, `tokenizeHTML`, `tokenizeJSON`, and `scriptLanguage` for `<script>` contents |
+| 2.4 The IDL attributes | the `highlight` getter and setter, and `CSS.highlightLanguages` |
+| 3.1 Syntax and matching | `rewriteStyle`, and the `CSS.supports()` wrapper |
+| 3.2 Painting | one `Highlight` per category, with `priority` -1 |
+| 3.3 The default theme | `THEME` |
+| 3.4 `getComputedStyle()` | the `getComputedStyle()` wrapper |
+
+## Where the polyfill differs from the spec
+
+1. **Tokens are custom highlights.** They're registered in `CSS.highlights` as `token-keyword`, `token-string`, and so
+   on, so script can see them, and a page highlight with one of those names would clash.
+2. **`::token()` works only in `<style>` elements.** The browser's CSS parser drops the rules it doesn't know, so the
+   polyfill rewrites `::token(x)` to `::highlight(token-x)` in each `<style>` element's text. Rules in linked style
+   sheets, adopted style sheets, and `insertRule()` are dropped.
+3. **The default theme is a page style sheet** in an anonymous cascade layer, first in the document, not a user agent
+   style sheet. Unlayered page styles still win, as they would over the user agent.
+4. **The tokenizers are small.** They handle the cases in the spec's token table, and simple approximations elsewhere:
+   a template literal is one string, including its `${}` substitutions, and a comma inside `:is()` splits a selector.
+5. **Shadow trees aren't watched**, so code in a shadow root isn't highlighted.
+6. **Tokens update from a mutation observer**, right after the script or edit that changed the code, rather than at the
+   next rendering update. Both happen before the user sees the change.
+
+## Notes for browser engines
+
+- **Painting.** Tokens are highlights in the sense of CSS Pseudo-Elements, painted below every other highlight. An
+  engine with the CSS Custom Highlight API can paint them with the same code, from a list of ranges per element that
+  isn't in the page's registry.
+- **Tokenizing.** Engines already have tokenizers for all four required languages, in their HTML, CSS, and JavaScript
+  parsers and in their developer tools. The highlighter needs to be forgiving, since code shown on a page is often
+  incomplete, and incremental, so that typing in a long editable block stays fast.
+- **Laziness.** Only code that is rendered needs tokens, so code in `display: none` subtrees, or far off screen, can
+  wait.

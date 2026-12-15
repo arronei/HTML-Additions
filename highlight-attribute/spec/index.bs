@@ -1,0 +1,625 @@
+<pre class=metadata>
+Title: The Highlight Attribute
+Shortname: highlight-attribute
+Level: none
+Status: LD
+ED: https://arronei.github.io/HTML-Additions/highlight-attribute/spec/
+Repository: arronei/HTML-Additions
+Editor: Arron Eicholz
+Abstract: This specification extends HTML with a <code>highlight</code> content attribute for the
+    <{code}> element. The attribute names the code's language, such as <code>js</code>, and the user
+    agent highlights the code's syntax: it splits the text into tokens, such as keywords, strings,
+    and comments, and colors them with a default theme that follows <code>color-scheme</code>.
+    Authors restyle each kind of token with a new <code>::token()</code> pseudo-element. Tokens are
+    painted like the CSS Custom Highlight API's highlights, so the DOM, the text, and the
+    accessibility tree don't change, and pages no longer need a highlighting library for common
+    languages.
+Markup Shorthands: markdown yes, css no
+Complain About: accidental-2119 no, missing-example-ids yes
+Assume Explicit For: yes
+</pre>
+
+<pre class=link-defaults>
+spec:html; type:element; text:code
+spec:html; type:element; text:pre
+spec:html; type:element; text:script
+spec:html; type:element; text:style
+spec:html; type:element; text:textarea
+spec:html; type:interface; text:HTMLElement
+spec:css-pseudo-4; type:dfn; text:highlight pseudo-element
+spec:cssom-1; type:namespace; text:CSS
+</pre>
+
+<pre class=anchors>
+spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
+    urlPrefix: rendering.html
+        type: dfn
+            text: rendering; url: #rendering
+    urlPrefix: webappapis.html
+        type: dfn
+            text: update the rendering; url: #update-the-rendering
+spec: css-highlight-api-1; urlPrefix: https://drafts.csswg.org/css-highlight-api-1/
+    type: selector
+        text: ::highlight(); url: #selectordef-highlight
+spec: css-pseudo-4; urlPrefix: https://drafts.csswg.org/css-pseudo-4/
+    type: dfn
+        text: highlight painting; url: #highlight-painting
+        text: applicable properties of highlight pseudo-elements; url: #highlight-styling
+        text: highlight inheritance; url: #highlight-inheritance
+spec: selectors-4; urlPrefix: https://drafts.csswg.org/selectors-4/
+    type: dfn
+        text: originating element; url: #originating-element
+spec: css-color-5; urlPrefix: https://drafts.csswg.org/css-color-5/
+    type: function
+        text: light-dark(); url: #funcdef-light-dark
+spec: ecmascript; urlPrefix: https://tc39.es/ecma262/
+    type: dfn
+        text: ECMAScript lexical grammar; url: #sec-ecmascript-language-lexical-grammar
+spec: css-syntax-3; urlPrefix: https://drafts.csswg.org/css-syntax-3/
+    type: dfn
+        text: CSS tokenization; url: #tokenization
+spec: rfc8259; urlPrefix: https://www.rfc-editor.org/rfc/rfc8259
+    type: dfn
+        text: JSON grammar; url: #section-2
+spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
+    urlPrefix: parsing.html
+        type: dfn
+            text: HTML tokenization; url: #tokenization
+</pre>
+
+
+<h2 id=intro>Introduction</h2>
+
+*This section is non-normative.*
+
+Most pages that show source code color it, so that keywords, strings, and comments stand out. Today
+that takes a script library, such as highlight.js or Prism, which ships a tokenizer for each
+language, wraps every token in a <code>&lt;span&gt;</code>, and runs again whenever the code changes.
+The spans bloat the DOM, can confuse copy and paste and screen readers, and the colors are lost when
+script doesn't run.
+
+The <{code/highlight}> attribute asks the user agent to do it instead.
+
+<div class=example id=example-intro>
+    <xmp highlight=html>
+    <pre><code highlight="js">
+    const answer = add(40, 2); // the sum
+    </code></pre>
+    </xmp>
+
+    The user agent splits the text into tokens: <code>const</code> is a keyword, <code>add</code> a
+    function, <code>40</code> and <code>2</code> numbers, and <code>// the sum</code> a comment. Each
+    kind gets a color from the default theme, which follows the page's <code>color-scheme</code>.
+    The DOM is unchanged: the <{code}> element still has one text node.
+
+    Authors restyle any kind of token with <a selector>::token()</a>:
+
+    <xmp highlight=css>
+    code::token(keyword) { color: purple; }
+    code::token(comment) { color: gray; }
+    </xmp>
+</div>
+
+Tokens are painted the way the CSS Custom Highlight API paints <a selector>::highlight()</a>
+ranges: they change the color of text, not its layout or its place in the DOM. Copying, selecting,
+editing, find in page, and assistive technologies see the same text as before.
+
+User agents that don't support this specification ignore the attribute and show the code as plain
+text, which is how it looked before a library colored it.
+
+
+<h2 id=the-highlight-attribute>The <code>highlight</code> attribute</h2>
+
+<h3 id=the-content-attribute>The content attribute</h3>
+
+The <dfn element-attr for=code>highlight</dfn> content attribute names the language of the code in
+a <{code}> element. If present, its value must be a [=supported highlight language=] name.
+
+A <{code}> element's <dfn export>highlight language</dfn> is the [=ASCII lowercase=] of the value of
+its <{code/highlight}> attribute, if the element has the attribute and that value is a
+[=supported highlight language=] name. Otherwise, the element has no highlight language, and its
+code is shown as plain text, as if the attribute were absent.
+
+The <dfn export>supported highlight languages</dfn> are the language names the user agent can
+tokenize. Every user agent must support these names:
+
+<table class=data>
+    <thead>
+        <tr><th>Name<th>Language<th>Grammar
+    <tbody>
+        <tr><td><code>css</code><td>CSS<td>[=CSS tokenization=] [[!CSS-SYNTAX-3]]
+        <tr><td><code>html</code><td>HTML<td>[=HTML tokenization=] [[!HTML]]
+        <tr><td><code>javascript</code>, <code>js</code><td>JavaScript<td>[=ECMAScript lexical grammar=] [[!ECMASCRIPT]]
+        <tr><td><code>json</code><td>JSON<td>[=JSON grammar=] [[!RFC8259]]
+</table>
+
+User agents may support more languages. Their names must be in [=ASCII lowercase=], and should be
+the names authors already use for the language, for example in the <code>language-</code> class
+names that Markdown renderers produce, such as <code>python</code> or <code>rust</code>.
+
+<div class=example id=example-unknown-language>
+    <xmp highlight=html>
+    <code highlight="JS">fetch(url)</code>      <!-- JavaScript: names are case-insensitive -->
+    <code highlight="cobol">MOVE A TO B.</code>  <!-- plain text, unless the user agent knows COBOL -->
+    <code highlight="">let x</code>              <!-- plain text -->
+    </xmp>
+</div>
+
+The attribute has no effect on any element other than <{code}>.
+
+<h3 id=code-text-and-tokens>Code text and tokens</h3>
+
+A <{code}> element's <dfn export>code text</dfn> is its [=descendant text content=]: the text of all
+its descendant text nodes, in [=tree order=]. Child elements,
+such as a <code>&lt;mark&gt;</code> the author added, don't break the code text, so a token can
+start in one text node and end in another.
+
+A <dfn export>token</dfn> is a part of the code text, given by a start and an end offset in
+[=code units=], and a <dfn export>token category</dfn>. The token categories are:
+
+<table class=data>
+    <thead>
+        <tr><th>Category<th>Meaning
+    <tbody>
+        <tr><td><dfn for=token>comment</dfn><td>A comment.
+        <tr><td><dfn for=token>keyword</dfn><td>A word or name with a fixed meaning in the language, such as <code>const</code> or <code>@media</code>.
+        <tr><td><dfn for=token>string</dfn><td>A string, or a literal written like one, such as a regular expression.
+        <tr><td><dfn for=token>number</dfn><td>A number, with its unit if it has one.
+        <tr><td><dfn for=token>literal</dfn><td>Another literal value, such as <code>true</code> or <code>null</code>.
+        <tr><td><dfn for=token>function</dfn><td>The name of a function that is called or declared.
+        <tr><td><dfn for=token>type</dfn><td>The name of a type or class.
+        <tr><td><dfn for=token>property</dfn><td>The name of a property or a key.
+        <tr><td><dfn for=token>operator</dfn><td>An operator.
+        <tr><td><dfn for=token>punctuation</dfn><td>Brackets, separators, and other punctuation.
+        <tr><td><dfn for=token>tag</dfn><td>The name of a markup element.
+        <tr><td><dfn for=token>attribute</dfn><td>The name of a markup attribute.
+        <tr><td><dfn for=token>selector</dfn><td>A selector.
+</table>
+
+Text that is in no token, such as whitespace and most identifiers, is shown as plain text.
+
+A <{code}> element's <dfn export>tokens</dfn> are the result of [=tokenize|tokenizing=] its
+[=code text=] in its [=highlight language=]. An element with no highlight language has no tokens.
+
+Tokens belong to [=rendering=], like computed style: whenever an element's [=code text=] or
+[=highlight language=] changes, for example because the user edits it or a script changes the
+attribute, its tokens change too, and the next time the user agent [=updates the rendering=], it
+paints the new ones. Nothing about the tokens is exposed to script, and when the user copies
+highlighted code, user agents must not add the tokens' styles to the copied data.
+
+Note: User agents can tokenize lazily and incrementally, for example only the lines that are
+visible or that changed. Only the painted result is defined.
+
+<h3 id=tokenizing>Tokenizing</h3>
+
+<div algorithm>
+    To <dfn export>tokenize</dfn> a [=string=] |text| in a [=supported highlight language=]
+    |language|, split |text| according to |language|'s grammar, and return a [=list=] of [=tokens=],
+    in order, that don't overlap. For the required languages, each kind of text in the table below
+    must be one token of the given category. Text that the table doesn't list isn't in a token.
+</div>
+
+<table class=data id=token-table>
+    <thead>
+        <tr><th>Category<th>JavaScript<th>CSS<th>HTML<th>JSON
+    <tbody>
+        <tr><td>[=token/comment=]
+            <td><code>//</code> and <code>/* */</code> comments
+            <td>Comments
+            <td>Comments, from <code>&lt;!--</code> to <code>--></code>
+            <td>
+        <tr><td>[=token/keyword=]
+            <td>Reserved words other than <code>true</code>, <code>false</code>, and <code>null</code>, and the contextual keywords <code>as</code>, <code>async</code>,
+                <code>from</code>, <code>get</code>, <code>let</code>, <code>of</code>,
+                <code>set</code>, and <code>static</code>
+            <td>At-rule names, such as <code>@media</code>, and <code>!important</code>
+            <td>The doctype, such as <code>&lt;!doctype html></code>
+            <td>
+        <tr><td>[=token/string=]
+            <td>String literals, template literals, and regular expression literals
+            <td>Strings
+            <td>Attribute values, with their quotes
+            <td>Strings that aren't property names
+        <tr><td>[=token/number=]
+            <td>Numeric literals, including BigInt literals
+            <td>Numbers, percentages, dimensions with their units, and hex colors
+            <td>
+            <td>Numbers
+        <tr><td>[=token/literal=]
+            <td><code>true</code>, <code>false</code>, <code>null</code>, <code>undefined</code>,
+                <code>NaN</code>, and <code>Infinity</code>
+            <td>
+            <td>
+            <td><code>true</code>, <code>false</code>, and <code>null</code>
+        <tr><td>[=token/function=]
+            <td>An identifier followed by <code>(</code>, other than a keyword
+            <td>The name of a function, such as <code>calc</code> in <code>calc(</code>
+            <td>
+            <td>
+        <tr><td>[=token/type=]
+            <td>An identifier after <code>class</code>, <code>extends</code>, <code>new</code>,
+                or <code>instanceof</code>
+            <td>
+            <td>
+            <td>
+        <tr><td>[=token/property=]
+            <td>An identifier after <code>.</code> or <code>?.</code> that isn't followed by
+                <code>(</code>, which makes it a [=token/function=]
+            <td>The property name of a declaration, including custom properties
+            <td>
+            <td>Strings that are property names
+        <tr><td>[=token/operator=]
+            <td>Operators, such as <code>=</code>, <code>+</code>, <code>=></code>, and
+                <code>...</code>
+            <td>
+            <td>
+            <td>
+        <tr><td>[=token/punctuation=]
+            <td><code>{ } ( ) [ ] ; , . :</code> and <code>?.</code>
+            <td><code>{ } ( ) ; : , /</code>
+            <td><code>&lt;</code>, <code>&lt;/</code>, <code>></code>, <code>/></code>, and the
+                <code>=</code> between an attribute's name and value
+            <td><code>{ } [ ] : ,</code>
+        <tr><td>[=token/tag=]
+            <td>
+            <td>
+            <td>Tag names, in start and end tags
+            <td>
+        <tr><td>[=token/attribute=]
+            <td>
+            <td>
+            <td>Attribute names
+            <td>
+        <tr><td>[=token/selector=]
+            <td>
+            <td>Each selector in a style rule's selector list, including nested rules
+            <td>
+            <td>
+</table>
+
+In HTML, the contents of a <{style}> element are tokenized as CSS, and the contents of a
+<{script}> element are tokenized as JavaScript if its <code>type</code> attribute is absent, empty,
+<code>module</code>, or a JavaScript MIME type, and as JSON if its <code>type</code> is
+<code>importmap</code>, <code>speculationrules</code>, or a JSON MIME type. Other script contents
+aren't tokenized.
+
+Code is often incomplete or wrong. Tokenizing must never fail: where the grammar and the table
+leave a case open, such as an unclosed string, which tokens result is implementation-defined, and
+the rest of the code is still tokenized. Tokenizing never runs the code.
+
+Note: The table defines the common cases, so that a page looks much the same in every user agent.
+Finer distinctions, such as telling a regular expression from a division in every context, or
+highlighting the code inside a template literal's <code>${}</code>, are left to the user agent.
+
+<h3 id=the-idl-attributes>The IDL attributes</h3>
+
+<xmp class=idl>
+partial interface HTMLElement {
+  [CEReactions, Reflect] attribute DOMString highlight;
+};
+
+partial namespace CSS {
+  readonly attribute FrozenArray<DOMString> highlightLanguages;
+};
+</xmp>
+
+The <dfn attribute for=HTMLElement>highlight</dfn> IDL attribute must [=reflect=] the
+<{code/highlight}> content attribute.
+
+The <dfn attribute for=CSS>highlightLanguages</dfn> attribute returns the names of the
+[=supported highlight languages=], each alias on its own, in [=ASCII lowercase=], sorted in
+[=code unit=] order. It returns the same frozen array each time.
+
+<div class=example id=example-idl>
+    <xmp highlight=js>
+    code.highlight = "css";                    // sets the highlight attribute
+    CSS.highlightLanguages;                     // ["css", "html", "javascript", "js", "json", ...]
+
+    // Load a library only for languages the browser can't highlight.
+    if (!CSS.highlightLanguages?.includes("rust")) loadHighlighter("rust");
+    </xmp>
+</div>
+
+
+<h2 id=the-token-pseudo-element>The <code>::token()</code> pseudo-element</h2>
+
+<h3 id=token-syntax>Syntax and matching</h3>
+
+The <dfn selector>::token()</dfn> pseudo-element is a [=highlight pseudo-element=] [[!CSS-PSEUDO-4]].
+Its syntax is:
+
+<pre>::token( <a href="https://drafts.csswg.org/css-values-4/#identifier-value">&lt;custom-ident></a> )</pre>
+
+<code>::token(<var>name</var>)</code> represents the parts of its [=originating element=]'s text
+that are in [=tokens=] whose [=token category=] is <var>name</var>. A <var>name</var> that isn't a
+token category is valid and matches no text, so a later version can add categories without
+breaking style sheets.
+
+Like the other highlight pseudo-elements, <a selector>::token()</a> takes part in
+[=highlight inheritance=], and only the [=applicable properties of highlight pseudo-elements=]
+apply to it, such as <code>color</code>, <code>background-color</code>,
+<code>text-decoration</code>, and <code>text-shadow</code>. It never changes layout.
+
+<div class=example id=example-token-css>
+    <xmp highlight=css>
+    pre code::token(keyword)  { color: #7c3aed; }
+    pre code::token(string)   { color: #15803d; }
+    pre code::token(comment)  { color: #6b7280; text-decoration: underline dotted; }
+    article ::token(function) { color: #1d4ed8; }  /* the code anywhere in an article */
+    </xmp>
+</div>
+
+<h3 id=token-painting>Painting</h3>
+
+Tokens are painted as described in [=highlight painting=] [[!CSS-PSEUDO-4]], below every other
+highlight: <code>::selection</code>, <code>::target-text</code>, <code>::spelling-error</code>,
+<code>::grammar-error</code>, and <a selector>::highlight()</a> all paint above them. A selected
+keyword therefore looks selected, and a page's own <a selector>::highlight()</a> ranges, such as
+search matches, show on top of the token colors.
+
+<h3 id=default-theme>The default theme</h3>
+
+The user agent style sheet should give each token category except [=token/operator=] and
+[=token/punctuation=] a color, using <a function>light-dark()</a> so that it follows the
+<code>color-scheme</code> of the code [[!CSS-COLOR-5]]. The colors are user agent defined, but each
+should have a contrast ratio of at least 4.5:1 with the user agent's default <code>Canvas</code>
+color in both color schemes. These rules are a suitable default:
+
+<pre class=lang-css>
+::token(comment)   { color: light-dark(#6a737d, #8b949e); }
+::token(keyword)   { color: light-dark(#a626a4, #c678dd); }
+::token(string)    { color: light-dark(#22863a, #98c379); }
+::token(number)    { color: light-dark(#b15c00, #d19a66); }
+::token(literal)   { color: light-dark(#b15c00, #d19a66); }
+::token(function)  { color: light-dark(#005cc5, #61afef); }
+::token(type)      { color: light-dark(#8a6100, #e5c07b); }
+::token(property)  { color: light-dark(#c4271b, #e06c75); }
+::token(tag)       { color: light-dark(#c4271b, #e06c75); }
+::token(attribute) { color: light-dark(#8a6100, #d19a66); }
+::token(selector)  { color: light-dark(#8a6100, #e5c07b); }
+</pre>
+
+The default theme matches every element, so a token's color is never inherited from an ancestor's
+<a selector>::token()</a>: <code>article ::token(function)</code>, with a space, colors the
+functions in the code in an article, but <code>article::token(function)</code> colors only text
+directly in the <code>article</code>. Properties the theme doesn't set, such as
+<code>background-color</code>, are inherited as usual.
+
+Note: Against white and against <code>#121212</code>, a common dark <code>Canvas</code>, every one
+of these colors has a contrast ratio between 4.6:1 and 10.9:1.
+
+<h3 id=token-cssom>Changes to <code>getComputedStyle()</code></h3>
+
+{{Window/getComputedStyle()}} accepts <a selector>::token()</a> as its <var ignore>pseudoElt</var>
+argument, as it does <a selector>::highlight()</a>, and returns the style that tokens of that
+category in the element get [[!CSSOM-1]].
+
+<div class=example id=example-computed-style>
+    <xmp highlight=js>
+    getComputedStyle(code, "::token(keyword)").color;   // "rgb(166, 38, 164)" with the default theme
+    </xmp>
+</div>
+
+
+<h2 id=interaction>Interaction with other features</h2>
+
+*This section is non-normative.*
+
+: Copy and paste
+:: Tokens aren't part of the DOM, so copying highlighted code copies the same text and markup as
+    copying it without highlighting.
+: Selection, find in page, and <a selector>::highlight()</a>
+:: They work on the text as before, and paint above the tokens.
+: Editing
+:: An editable <{code}> element, such as
+    <code>&lt;code contenteditable="plaintext-only" highlight="css"&gt;</code>, is tokenized again
+    as the user types. Tokens never move the caret or change the undo history.
+: <{textarea}>
+:: The attribute has no effect on a <{textarea}>. See [[#open-issues]].
+: Script turned off
+:: Highlighting needs no script, so it works when script is turned off.
+: Forced colors
+:: In forced colors mode, the user agent forces the colors of highlight pseudo-elements, so code
+    shows in the user's text color.
+: Printing
+:: Tokens print with their colors, like any other text color.
+
+
+<h2 id=changes-to-html>Changes to the HTML Standard</h2>
+
+To integrate this specification into the HTML Standard [[!HTML]], make these changes:
+
+1. In <a href="https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-code-element">the
+    <code>code</code> element</a>, add <{code/highlight}> to the element's content attributes, and
+    add the definitions in [[#the-content-attribute]], [[#code-text-and-tokens]], and [[#tokenizing]] after the
+    element's examples.
+1. In <a href="https://html.spec.whatwg.org/multipage/dom.html#htmlelement">the
+    <code>HTMLElement</code> interface</a>, add the {{HTMLElement/highlight}} attribute.
+1. In <a href="https://html.spec.whatwg.org/multipage/rendering.html#phrasing-content-3">the
+    rendering section for phrasing content</a>, add the rules in [[#default-theme]].
+1. In the index of element attributes, add a row: attribute <code>highlight</code>; element
+    <code>code</code>; description "Language to highlight the code's syntax in"; value "A supported
+    highlight language name".
+
+<h2 id=changes-to-css>Changes to CSS specifications</h2>
+
+1. In CSS Pseudo-Elements Level 4 [[!CSS-PSEUDO-4]], add <a selector>::token()</a> to the
+    highlight pseudo-elements, with the definitions in [[#token-syntax]], and add it to the bottom
+    of the painting order in [[#token-painting]].
+1. In CSSOM [[!CSSOM-1]], add {{CSS/highlightLanguages}} to the {{CSS}} namespace, and allow
+    <a selector>::token()</a> in {{Window/getComputedStyle()}}.
+
+
+<h2 id=a11y>Accessibility considerations</h2>
+
+* Tokens change only the color of text. They don't add elements, change roles, names, or text, or
+    change the accessibility tree, so assistive technologies read and navigate code exactly as
+    they would without highlighting. Library highlighters, by contrast, split code into many
+    <code>&lt;span&gt;</code> elements, which some screen readers announce in pieces.
+* Highlighting is decoration. Color is never the only way the code's meaning is conveyed: the
+    text is all there.
+* The default theme's colors have at least 4.5:1 contrast in both color schemes, so highlighted
+    code is as readable as plain text. Authors who restyle tokens should keep that contrast.
+* User style sheets can restyle <a selector>::token()</a> like any other pseudo-element, and
+    forced colors mode replaces the colors with the user's.
+* Whether tokens should also be exposed to assistive technologies, for example so a screen reader
+    can say "keyword" or let the user move by token, is an [[#open-issues|open issue]].
+
+
+<h2 id=security-privacy>Security and privacy considerations</h2>
+
+* Tokenizing reads text and never runs it. <code>&lt;code highlight="html"&gt;</code> containing
+    <code>&amp;lt;script&gt;</code> text shows colored text and runs nothing.
+* Highlighting fetches nothing.
+* Script can't read tokens. {{Window/getComputedStyle()}} with <a selector>::token()</a> returns
+    style, not which text is in a token.
+* {{CSS/highlightLanguages}} reveals which languages the user agent supports. That list is the
+    same for every user of a given user agent version, so it reveals little more than the version
+    does. User agents must not vary it by user, for example by extensions the user installed.
+* Tokenizing long code takes time. Tokenizers should take time linear in the length of the code,
+    and user agents may stop tokenizing very long code and show the rest as plain text.
+
+
+<h2 id=more-examples>More examples</h2>
+
+*This section is non-normative.*
+
+<div class=example id=example-markdown>
+    A Markdown renderer that writes the fence's language into the attribute gets highlighting with
+    no script:
+
+    <xmp highlight=html>
+    <!-- From ```css in the Markdown source -->
+    <pre><code highlight="css">.card { padding: 1rem; color: #333; }</code></pre>
+    </xmp>
+</div>
+
+<div class=example id=example-fallback>
+    A page that also shows languages the browser doesn't know loads a library only for those:
+
+    <xmp highlight=js>
+    for (const code of document.querySelectorAll("code[highlight]")) {
+      if (!CSS.highlightLanguages?.includes(code.highlight.toLowerCase())) {
+        highlightWithLibrary(code);
+      }
+    }
+    </xmp>
+</div>
+
+<div class=example id=example-editable>
+    An editable code block is tokenized again as the user types:
+
+    <xmp highlight=html>
+    <pre><code contenteditable="plaintext-only" highlight="css">
+    a { color: rebeccapurple; }
+    </code></pre>
+    </xmp>
+</div>
+
+<div class=example id=example-theme>
+    A page theme that follows the page's light and dark modes:
+
+    <xmp highlight=css>
+    :root { color-scheme: light dark; }
+    pre code::token(keyword) { color: light-dark(#9333ea, #d8b4fe); }
+    pre code::token(string)  { color: light-dark(#047857, #6ee7b7); }
+    </xmp>
+</div>
+
+<div class=example id=example-inline>
+    Inline code is highlighted too:
+
+    <xmp highlight=html>
+    <p>Call <code highlight="js">fetch(url, { method: "POST" })</code> to send it.</p>
+    </xmp>
+</div>
+
+
+<h2 id=alternate-proposals>Alternate proposals</h2>
+
+*This section is non-normative.*
+
+<h3 id=alt-language-name>Other ways to name the language</h3>
+
+<xmp highlight=html>
+<code lang="js">…</code>                          <!-- lang is for natural languages -->
+<code language="js" highlight>…</code>          <!-- two attributes -->
+<code class="language-js" highlight>…</code>    <!-- a class convention -->
+<code type="text/javascript" highlight>…</code> <!-- a MIME type -->
+</xmp>
+
+<code>lang</code> already means the natural language of the text, which matters for comments and
+strings in code. A separate <code>language</code> attribute plus a boolean <code>highlight</code>
+is longer for no gain. The <code>language-</code> class convention is what Markdown renderers
+already write, but HTML avoids giving classes meaning. MIME types are long, and many languages
+have none.
+
+<h3 id=alt-registry-highlights>Highlights in <code>CSS.highlights</code></h3>
+
+The user agent could register its tokens as ordinary custom highlights, styled with
+<code>::highlight(code-keyword)</code>, or unprefixed as <code>::highlight(keyword)</code>. That
+needs no new CSS, but the names would share the page's highlight registry, where an unprefixed
+name can clash with the page's own highlights, and script could change or remove the user agent's
+highlights. A dedicated pseudo-element keeps tokens separate and gives them a clear name.
+
+<h3 id=alt-languages>Which languages are required</h3>
+
+Requiring no language would leave authors unable to rely on any, so they would keep shipping a
+library. Requiring a longer list, such as TypeScript, Python, shell, SQL, Markdown, and XML, would
+be more useful, but is a much bigger ask of engines. The required four are the languages the web
+platform already parses.
+
+<h3 id=alt-elements>Other elements</h3>
+
+The attribute could also apply to <{pre}>, so that <code>&lt;pre highlight="js"&gt;</code> needs no
+inner <{code}>, or to every element. <code>&lt;pre&gt;&lt;code&gt;</code> is what authors and
+Markdown renderers already write, and limiting it to <{code}> keeps highlighting to text that is
+code.
+
+<h3 id=alt-idl>Less IDL</h3>
+
+Without IDL, pages could still detect support with
+<code>CSS.supports("selector(::token(keyword))")</code>, but couldn't tell which languages are
+supported. Reflecting the attribute without {{CSS/highlightLanguages}} has the same gap.
+
+<h3 id=alt-token-names>Other token names</h3>
+
+A smaller set (comment, keyword, string, number, literal, function, tag, attribute) leaves
+punctuation, operators, properties, and selectors plain, which most themes color. highlight.js's
+class names, such as <code>built_in</code>, <code>title</code>, <code>attr</code>, and
+<code>selector-tag</code>, would make existing themes easier to port, but the set is large and
+irregular.
+
+<h3 id=alt-script>Script</h3>
+
+Authors can already tokenize in script and paint with the CSS Custom Highlight API, without spans.
+That still ships a tokenizer for each language with each page, and doesn't work without script.
+This specification's polyfill does exactly that.
+
+
+<h2 id=open-issues>Open issues</h2>
+
+Issue: <strong>Languages from script.</strong> Should script be able to add a language, for
+example with <code>CSS.registerHighlightLanguage("rust", tokenizer)</code>, where the tokenizer
+returns tokens for a string? The user agent would then highlight and update those code blocks
+itself.
+
+Issue: <strong>Line numbers and line highlighting.</strong> Code blocks often show line numbers
+and highlight some lines, for example the lines a tutorial step changed. Possible designs include a
+<code>::line-number</code> pseudo-element, and an attribute such as <code>lines="3-5"</code> with a
+<code>::line()</code> pseudo-element. Diff views, with added and removed lines, could use the same
+mechanism.
+
+Issue: <strong>Text controls.</strong> Should <code>&lt;textarea highlight="css"&gt;</code>
+highlight its value, so code editors don't need a <code>contenteditable</code> element?
+
+Issue: <strong>Tokens and assistive technologies.</strong> Should tokens be exposed to
+assistive technologies, for example as a role description, so users can hear a token's category
+or move by token?
+
+Issue: <strong>Language names.</strong> Should there be a registry of language names and aliases,
+for example based on GitHub Linguist's, so that user agents that support more languages use the
+same names?
+
+Issue: <strong>More required languages.</strong> Should TypeScript, which authors often show
+alongside JavaScript, or other common languages be required?

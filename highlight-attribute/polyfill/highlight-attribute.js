@@ -1,0 +1,367 @@
+// Polyfill for the highlight attribute and the ::token() pseudo-element. See ../spec/index.bs.
+//
+// It tokenizes each <code highlight="..."> element with a small tokenizer per language and paints the tokens with the
+// CSS Custom Highlight API: one Highlight per token category, registered as "token-<category>". It rewrites ::token(x)
+// in <style> elements to ::highlight(token-x), so authors write the spec's CSS.
+(() => {
+  'use strict';
+  if (typeof CSS === 'undefined' || !CSS.highlights || CSS.supports('selector(::token(keyword))')) return;
+
+  const CATEGORIES = ['comment', 'keyword', 'string', 'number', 'literal', 'function', 'type', 'property', 'operator',
+    'punctuation', 'tag', 'attribute', 'selector'];
+
+  // The UA theme from the spec. An anonymous layer, first in the document, is as close to the UA origin as a page gets.
+  const THEME = {
+    comment: ['#6a737d', '#8b949e'], keyword: ['#a626a4', '#c678dd'], string: ['#22863a', '#98c379'],
+    number: ['#b15c00', '#d19a66'], literal: ['#b15c00', '#d19a66'], function: ['#005cc5', '#61afef'],
+    type: ['#8a6100', '#e5c07b'], property: ['#c4271b', '#e06c75'], tag: ['#c4271b', '#e06c75'],
+    attribute: ['#8a6100', '#d19a66'], selector: ['#8a6100', '#e5c07b'],
+  };
+
+  // TODO: arronei: the token-* names share CSS.highlights with the page, so an author highlight named token-keyword
+  // would clash. A browser keeps tokens out of the registry.
+  const highlights = new Map();
+  for (const category of CATEGORIES) {
+    const highlight = new Highlight();
+    highlight.priority = -1; // Below the page's own highlights, as the spec paints tokens.
+    highlights.set(category, highlight);
+    CSS.highlights.set(`token-${category}`, highlight);
+  }
+
+  // ---- Tokenizers. Each returns [category, start, end] triples in order, offsets into `text` plus `offset`. ----
+
+  const JS_KEYWORDS = new Set(('as async await break case catch class const continue debugger default delete do else ' +
+    'enum export extends finally for from function get if import in instanceof let new of return set static super switch ' +
+    'this throw try typeof var void while with yield').split(' '));
+  const JS_LITERALS = new Set(['true', 'false', 'null', 'undefined', 'NaN', 'Infinity']);
+  const JS_TYPE_AFTER = new Set(['class', 'extends', 'new', 'instanceof']);
+  const JS = new RegExp([
+    /(\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$))/, // 1 comment
+    /('(?:\\[\s\S]|[^'\\\n])*'?|"(?:\\[\s\S]|[^"\\\n])*"?|`(?:\\[\s\S]|[^`\\])*`?)/, // 2 string
+    /(\/(?![*/])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n])+\/[a-z]*)/, // 3 regular expression
+    /(0[xob][\da-f_]+n?|(?:\d[\d_]*\.?[\d_]*|\.\d[\d_]*)(?:e[+-]?\d+)?n?)/, // 4 number
+    /([a-z_$\u00a0-\uffff][\w$\u00a0-\uffff]*)/, // 5 identifier
+    /(=>|\.\.\.|(?:(?!\?\.\D)[+\-*/%=&|^!<>~?])+)/, // 6 operator, stopping before ?. (optional chaining)
+    /(\?\.(?!\d)|[{}()[\];,.:])/, // 7 punctuation
+    /\s+|[\s\S]/,
+  ].map((part) => part.source).join('|'), 'giy');
+
+  // TODO: arronei: a template literal is one string token; its ${} substitutions aren't tokenized as code.
+  function tokenizeJavaScript(text, offset = 0, tokens = []) {
+    let previous = ''; // The previous token that isn't a comment, for regular expressions, properties, and types.
+    JS.lastIndex = 0;
+    for (let match; JS.lastIndex < text.length && (match = JS.exec(text));) {
+      const [token, comment, string, regexp, number, identifier, operator, punctuation] = match;
+      const start = match.index;
+      let category = null;
+      if (comment) category = 'comment';
+      else if (string) category = 'string';
+      else if (regexp) {
+        // A slash after a value divides; anywhere else it starts a regular expression.
+        if (/^[\w$)\]]$|[\w$]$/.test(previous) && !JS_KEYWORDS.has(previous)) {
+          JS.lastIndex = start + 1;
+          category = 'operator';
+        } else category = 'string';
+      } else if (number) category = 'number';
+      else if (identifier) category = classifyIdentifier(text, identifier, JS.lastIndex, previous);
+      else if (operator) category = 'operator';
+      else if (punctuation) category = 'punctuation';
+      if (category) tokens.push([category, offset + start, offset + JS.lastIndex]);
+      if (category && category !== 'comment') previous = text.slice(start, JS.lastIndex);
+    }
+    return tokens;
+  }
+
+  function classifyIdentifier(text, name, end, previous) {
+    const call = /\s*\(/y;
+    call.lastIndex = end;
+    const isCall = call.test(text);
+    if (previous === '.' || previous === '?.') return isCall ? 'function' : 'property';
+    if (JS_LITERALS.has(name)) return 'literal';
+    if (JS_KEYWORDS.has(name)) return 'keyword';
+    if (JS_TYPE_AFTER.has(previous)) return 'type';
+    return isCall ? 'function' : null;
+  }
+
+  const CSS_VALUE = new RegExp([
+    /(\/\*[\s\S]*?(?:\*\/|$))/, // 1 comment
+    /("(?:\\[\s\S]|[^"\\\n])*"?|'(?:\\[\s\S]|[^'\\\n])*'?)/, // 2 string
+    /(#[\da-f]{3,8}\b|[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?(?:%|[a-z]+)?)/, // 3 number, with its unit
+    /(!\s*important\b)/, // 4 keyword
+    /(-?[a-z_-][\w-]*)(?=\()/, // 5 function
+    /(-?[a-z_-][\w-]*)/, // 6 other identifier
+    /([(),/:{};])/, // 7 punctuation
+    /\s+|[\s\S]/,
+  ].map((part) => part.source).join('|'), 'giy');
+  const CSS_VALUE_CATEGORIES = [null, 'comment', 'string', 'number', 'keyword', 'function', null, 'punctuation'];
+  // Everything up to the next {, ;, or } that isn't in a string or a comment.
+  const CSS_STATEMENT = /(?:"(?:\\[\s\S]|[^"\\])*"?|'(?:\\[\s\S]|[^'\\])*'?|\/\*[\s\S]*?(?:\*\/|$)|[^{};"'/]|\/)*/y;
+
+  function tokenizeValue(text, start, end, offset, tokens) {
+    CSS_VALUE.lastIndex = start;
+    for (let match; CSS_VALUE.lastIndex < end && (match = CSS_VALUE.exec(text));) {
+      const group = match.findIndex((value, index) => index > 0 && value !== undefined);
+      const category = CSS_VALUE_CATEGORIES[group] ?? null;
+      if (category) tokens.push([category, offset + match.index, offset + Math.min(CSS_VALUE.lastIndex, end)]);
+    }
+  }
+
+  // Each statement is a rule, whose prelude is a selector list; an at-rule; or a declaration. Which one is decided by
+  // whether a { comes before the next ; or }, which also handles nested rules.
+  function tokenizeCSS(text, offset = 0, tokens = []) {
+    let position = 0;
+    while (position < text.length) {
+      const space = /\s*/y;
+      space.lastIndex = position;
+      space.test(text);
+      position = space.lastIndex;
+      if (position >= text.length) break;
+      if ('{};'.includes(text[position])) {
+        tokens.push(['punctuation', offset + position, offset + ++position]);
+        continue;
+      }
+      if (text.startsWith('/*', position)) {
+        const close = text.indexOf('*/', position + 2);
+        const end = close < 0 ? text.length : close + 2;
+        tokens.push(['comment', offset + position, offset + end]);
+        position = end;
+        continue;
+      }
+      CSS_STATEMENT.lastIndex = position;
+      CSS_STATEMENT.test(text);
+      const end = CSS_STATEMENT.lastIndex;
+      const atRule = /@[\w-]+/y;
+      atRule.lastIndex = position;
+      if (atRule.test(text)) {
+        tokens.push(['keyword', offset + position, offset + atRule.lastIndex]);
+        tokenizeValue(text, atRule.lastIndex, end, offset, tokens);
+      } else if (text[end] === '{') {
+        tokenizeSelectorList(text, position, end, offset, tokens);
+      } else {
+        const property = /(--[\w-]*|-?[a-z_][\w-]*)\s*:/iy;
+        property.lastIndex = position;
+        const match = property.exec(text);
+        if (match) tokens.push(['property', offset + position, offset + position + match[1].length]);
+        tokenizeValue(text, match ? position + match[1].length : position, end, offset, tokens);
+      }
+      position = end;
+    }
+    return tokens;
+  }
+
+  // TODO: arronei: each selector in the list is one token, so a comment inside a selector is colored as the selector,
+  // and a comma inside :is() splits it.
+  function tokenizeSelectorList(text, start, end, offset, tokens) {
+    const part = /[^,]+|,/g;
+    const list = text.slice(start, end);
+    for (let match; (match = part.exec(list));) {
+      const at = offset + start + match.index;
+      if (match[0] === ',') tokens.push(['punctuation', at, at + 1]);
+      else if (match[0].trim()) {
+        const lead = match[0].search(/\S/);
+        tokens.push(['selector', at + lead, at + lead + match[0].trim().length]);
+      }
+    }
+  }
+
+  const HTML = /(<!--[\s\S]*?(?:-->|$))|(<!doctype\b[^>]*>?)|(<\/?)([a-z][^\s/>]*)|[^<]+|[\s\S]/giy;
+  const HTML_ATTRIBUTE = /\s+|(\/?>)|([^\s"'>/=]+)(?:(\s*=\s*)("[^"]*"?|'[^']*'?|[^\s>]+))?|[\s\S]/y;
+
+  function tokenizeHTML(text, offset = 0, tokens = []) {
+    let position = 0;
+    while (position < text.length) {
+      HTML.lastIndex = position;
+      const [token, comment, doctype, open, name] = HTML.exec(text);
+      const start = position;
+      position = HTML.lastIndex;
+      if (comment) tokens.push(['comment', offset + start, offset + position]);
+      else if (doctype) tokens.push(['keyword', offset + start, offset + position]);
+      if (!open) continue;
+
+      tokens.push(['punctuation', offset + start, offset + start + open.length]);
+      tokens.push(['tag', offset + start + open.length, offset + position]);
+      let type = null;
+      let closed = false;
+      while (position < text.length && !closed) {
+        HTML_ATTRIBUTE.lastIndex = position;
+        const [, end, attribute, equals, value] = HTML_ATTRIBUTE.exec(text);
+        if (end) {
+          tokens.push(['punctuation', offset + position, offset + HTML_ATTRIBUTE.lastIndex]);
+          closed = true;
+        } else if (attribute) {
+          tokens.push(['attribute', offset + position, offset + position + attribute.length]);
+          if (value !== undefined) {
+            const equalsAt = position + attribute.length + equals.indexOf('=');
+            tokens.push(['punctuation', offset + equalsAt, offset + equalsAt + 1]);
+            tokens.push(['string', offset + HTML_ATTRIBUTE.lastIndex - value.length, offset + HTML_ATTRIBUTE.lastIndex]);
+            if (attribute.toLowerCase() === 'type') type = value.replace(/^["']|["']$/g, '').trim().toLowerCase();
+          }
+        }
+        position = HTML_ATTRIBUTE.lastIndex;
+      }
+
+      // The contents of <script> and <style> are highlighted in their own language.
+      const element = name.toLowerCase();
+      if (open === '<' && closed && (element === 'script' || element === 'style')) {
+        const close = text.slice(position).search(new RegExp(`</${element}[\\s/>]`, 'i'));
+        const end = close < 0 ? text.length : position + close;
+        const tokenize = element === 'style' ? tokenizeCSS : scriptLanguage(type);
+        tokenize?.(text.slice(position, end), offset + position, tokens);
+        position = end;
+      }
+    }
+    return tokens;
+  }
+
+  function scriptLanguage(type) {
+    if (!type || type === 'module' || /^(text|application)\/(x-)?(java|ecma)script$/.test(type)) return tokenizeJavaScript;
+    if (type === 'importmap' || type === 'speculationrules' || /[/+]json$/.test(type)) return tokenizeJSON;
+    return null;
+  }
+
+  const JSON_TOKEN = /("(?:\\[\s\S]|[^"\\\n])*"?)|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|(true|false|null)\b|([{}[\]:,])|\s+|[\s\S]/y;
+
+  function tokenizeJSON(text, offset = 0, tokens = []) {
+    JSON_TOKEN.lastIndex = 0;
+    for (let match; JSON_TOKEN.lastIndex < text.length && (match = JSON_TOKEN.exec(text));) {
+      const [, string, number, literal, punctuation] = match;
+      let category = null;
+      if (string) category = /\s*:/y.test(text.slice(JSON_TOKEN.lastIndex)) ? 'property' : 'string';
+      else if (number) category = 'number';
+      else if (literal) category = 'literal';
+      else if (punctuation) category = 'punctuation';
+      if (category) tokens.push([category, offset + match.index, offset + JSON_TOKEN.lastIndex]);
+    }
+    return tokens;
+  }
+
+  const LANGUAGES = new Map([
+    ['css', tokenizeCSS], ['html', tokenizeHTML], ['javascript', tokenizeJavaScript], ['js', tokenizeJavaScript],
+    ['json', tokenizeJSON],
+  ]);
+
+  // ---- The spec's algorithms. ----
+
+  // Returns the element's highlight language, or null when it has none.
+  function highlightLanguage(element) {
+    if (element.localName !== 'code' || element.namespaceURI !== 'http://www.w3.org/1999/xhtml') return null;
+    const value = element.getAttribute('highlight')?.replace(/[A-Z]/g, (c) => c.toLowerCase());
+    return LANGUAGES.has(value) ? value : null;
+  }
+
+  const tokenRanges = new Map(); // code element -> [[category, Range], ...]
+
+  function removeTokens(code) {
+    for (const [category, range] of tokenRanges.get(code) ?? []) highlights.get(category).delete(range);
+    tokenRanges.delete(code);
+  }
+
+  function updateTokens(code) {
+    removeTokens(code);
+    const language = highlightLanguage(code);
+    if (!language || !code.isConnected) return;
+
+    // The code text is the element's descendant text, so tokens can cross child elements such as <mark>.
+    const nodes = [];
+    let text = '';
+    const walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
+    for (let node; (node = walker.nextNode());) {
+      nodes.push([node, text.length]);
+      text += node.data;
+    }
+    const locate = (offset) => {
+      let low = 0;
+      let high = nodes.length - 1;
+      while (low < high) {
+        const middle = (low + high + 1) >> 1;
+        if (nodes[middle][1] <= offset) low = middle;
+        else high = middle - 1;
+      }
+      return [nodes[low][0], offset - nodes[low][1]];
+    };
+
+    const ranges = [];
+    for (const [category, start, end] of LANGUAGES.get(language)(text)) {
+      if (start >= end) continue;
+      const range = new Range();
+      range.setStart(...locate(start));
+      range.setEnd(...locate(end));
+      highlights.get(category).add(range);
+      ranges.push([category, range]);
+    }
+    tokenRanges.set(code, ranges);
+  }
+
+  // ---- ::token() in style sheets, CSS.supports(), and getComputedStyle(). ----
+
+  const TOKEN = /::token\(\s*(-?[a-zA-Z_][\w-]*)\s*\)/g;
+  const toHighlight = (text) => String(text).replace(TOKEN, '::highlight(token-$1)');
+
+  // TODO: arronei: only <style> elements are rewritten. Linked style sheets, adopted style sheets, and insertRule()
+  // drop ::token() rules, because the browser's parser doesn't know them.
+  function rewriteStyle(style) {
+    const css = style.textContent;
+    const rewritten = toHighlight(css);
+    if (rewritten !== css) style.textContent = rewritten;
+  }
+
+  const supports = CSS.supports;
+  CSS.supports = function (...args) {
+    return supports.apply(CSS, args.map(toHighlight));
+  };
+  const getComputedStyle = window.getComputedStyle;
+  window.getComputedStyle = function (element, pseudo, ...rest) {
+    return getComputedStyle.call(window, element, pseudo == null ? pseudo : toHighlight(pseudo), ...rest);
+  };
+
+  // ---- IDL. ----
+
+  Object.defineProperty(HTMLElement.prototype, 'highlight', {
+    get() {
+      return this.getAttribute('highlight') ?? '';
+    },
+    set(value) {
+      this.setAttribute('highlight', value);
+    },
+    enumerable: true,
+    configurable: true,
+  });
+  const languageNames = Object.freeze([...LANGUAGES.keys()].sort());
+  Object.defineProperty(CSS, 'highlightLanguages', { get: () => languageNames, enumerable: true, configurable: true });
+
+  // ---- Keeping tokens up to date. ----
+
+  function update(records) {
+    const dirty = new Set();
+    for (const record of records) {
+      const target = record.target.nodeType === Node.ELEMENT_NODE ? record.target : record.target.parentElement;
+      if (!target) continue;
+      if (target.localName === 'style') rewriteStyle(target);
+      if (record.type === 'attributes' && tokenRanges.has(target)) dirty.add(target);
+      const code = target.closest('code[highlight]');
+      if (code) dirty.add(code);
+      for (const node of record.addedNodes) {
+        if (node.nodeType !== Node.ELEMENT_NODE) continue;
+        if (node.localName === 'style') rewriteStyle(node);
+        if (node.matches('code[highlight]')) dirty.add(node);
+        for (const style of node.querySelectorAll('style')) rewriteStyle(style);
+        for (const added of node.querySelectorAll('code[highlight]')) dirty.add(added);
+      }
+    }
+    for (const code of tokenRanges.keys()) if (!code.isConnected) removeTokens(code);
+    for (const code of dirty) updateTokens(code);
+  }
+
+  // TODO: arronei: code in shadow trees isn't observed.
+  new MutationObserver(update).observe(document, {
+    subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['highlight'],
+  });
+
+  const theme = document.createElement('style');
+  theme.textContent = `@layer {\n${Object.entries(THEME).map(([category, [light, dark]]) =>
+    `  ::highlight(token-${category}) { color: light-dark(${light}, ${dark}); }`).join('\n')}\n}`;
+  (document.head ?? document.documentElement).prepend(theme);
+
+  for (const style of document.querySelectorAll('style')) rewriteStyle(style);
+  for (const code of document.querySelectorAll('code[highlight]')) updateTokens(code);
+})();

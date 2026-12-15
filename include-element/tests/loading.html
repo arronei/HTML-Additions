@@ -1,0 +1,130 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>include element: loading</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/include-element/spec/#loading">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<include src="resources/header.html"><a href="/">Home</a></include>');
+    const include = $('include');
+    assert_equals(include.textContent, 'Home', 'fallback first');
+    let bubbled = false;
+    document.body.addEventListener('load', () => { bubbled = true; }, { once: true });
+    assert_equals(await loaded(include), 'load');
+    assert_equals(include.querySelector('header').textContent, 'Included header', 'content');
+    assert_false(!!include.querySelector('a'), 'fallback replaced');
+    assert_false(bubbled, 'load does not bubble');
+  }, 'the fragment replaces the fallback, and load fires at the include');
+
+  const errors = {
+    'a 404 response': 'resources/missing.html',
+    'a response that isn\'t HTML': 'resources/data.json',
+    'a URL that can\'t be parsed': 'http://example.com:port/',
+    'a cross-origin response without CORS headers': crossOrigin('resources/header.html'),
+  };
+  for (const [description, url] of Object.entries(errors)) {
+    promise_test(async (t) => {
+      const $ = fixture(t, `<include src="${url}">fallback</include>`);
+      assert_equals(await loaded($('include')), 'error', 'event');
+      assert_equals($('include').textContent, 'fallback', 'fallback kept');
+    }, `error fires for ${description}, and the fallback stays`);
+  }
+
+  promise_test(async (t) => {
+    const include = document.createElement('include');
+    include.src = 'http://example.com:port/';
+    const events = [];
+    include.addEventListener('error', () => events.push('error'));
+    document.body.append(include);
+    t.add_cleanup(() => include.remove());
+    assert_array_equals(events, [], 'synchronously');
+    await settle();
+    assert_array_equals(events, ['error'], 'later');
+  }, 'error for a URL that can\'t be parsed is fired from a task');
+
+  promise_test(async (t) => {
+    const include = document.createElement('include');
+    include.src = 'resources/header.html';
+    include.textContent = 'fallback';
+    const events = [];
+    include.addEventListener('load', () => events.push('load'));
+    t.add_cleanup(() => include.remove());
+    await settle();
+    assert_array_equals(events, [], 'not connected');
+    assert_equals(include.textContent, 'fallback');
+    document.body.append(include);
+    assert_equals(await loaded(include), 'load', 'connected');
+  }, 'an include loads when it becomes connected');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<section><include src="resources/header.html"></include></section><aside></aside>');
+    const include = $('include');
+    await loaded(include);
+    const header = include.firstElementChild;
+    const events = [];
+    include.addEventListener('load', () => events.push('load'));
+    $('aside').append(include);
+    await settle();
+    assert_array_equals(events, [], 'no second load');
+    assert_equals(include.firstElementChild, header, 'same content');
+  }, 'moving an include that has loaded doesn\'t load it again');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<include src="resources/header.html"></include>');
+    const include = $('include');
+    await loaded(include);
+    include.src = 'resources/page.html#site-footer';
+    assert_equals(include.querySelector('header').textContent, 'Included header', 'old content stays while loading');
+    assert_equals(await loaded(include), 'load');
+    assert_equals(include.textContent, 'Footer', 'new content');
+    include.src = 'resources/missing.html';
+    assert_equals(await loaded(include), 'error');
+    assert_equals(include.textContent, 'Footer', 'content stays after an error');
+  }, 'changing src loads the new fragment, and keeps the old one until it arrives');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<include src="resources/header.html">fallback</include>');
+    const include = $('include');
+    const events = [];
+    include.addEventListener('load', () => events.push('load'));
+    include.addEventListener('error', () => events.push('error'));
+    include.removeAttribute('src');
+    await new Promise((resolve) => t.step_timeout(resolve, 500));
+    assert_array_equals(events, [], 'no events');
+    assert_equals(include.textContent, 'fallback', 'children stay');
+  }, 'removing src cancels the load and keeps the children');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<include src="resources/header.html">fallback</include>');
+    const include = $('include');
+    const events = [];
+    include.addEventListener('load', () => events.push('load'));
+    include.remove();
+    await new Promise((resolve) => t.step_timeout(resolve, 500));
+    assert_array_equals(events, [], 'no events');
+    assert_equals(include.textContent, 'fallback', 'children stay');
+  }, 'disconnecting an include cancels the load');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <div style="height: 300vh"></div>
+      <include src="resources/header.html" loading="lazy"><p style="height: 5em">placeholder</p></include>`);
+    const include = $('include');
+    t.add_cleanup(() => scrollTo(0, 0));
+    await new Promise((resolve) => t.step_timeout(resolve, 500));
+    assert_equals(include.textContent, 'placeholder', 'not loaded far from the viewport');
+    const event = loaded(include);
+    include.firstElementChild.scrollIntoView();
+    assert_equals(await event, 'load', 'loaded near the viewport');
+  }, 'a lazy include loads when its fallback is near the viewport');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div style="height: 300vh"></div><include src="resources/header.html" loading="lazy"></include>');
+    assert_equals(await loaded($('include')), 'load');
+  }, 'a lazy include with no fallback loads at once');
+</script>

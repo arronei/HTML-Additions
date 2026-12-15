@@ -1,0 +1,130 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>include element polyfill: tests</title>
+<script src="include-element.js"></script>
+<pre id="log"></pre>
+<script>
+  'use strict';
+  const log = document.getElementById('log');
+  let failed = 0;
+  const tests = [];
+  const test = (name, body) => tests.push([name, body]);
+
+  function assertEqual(actual, expected, label) {
+    const a = JSON.stringify(actual);
+    const e = JSON.stringify(expected);
+    if (a !== e) throw new Error(`${label}: expected ${e}, got ${a}`);
+  }
+
+  function fixture(html) {
+    const container = document.createElement('div');
+    container.id = 'fixture';
+    container.innerHTML = html;
+    document.body.append(container);
+    return (selector) => container.querySelector(selector);
+  }
+
+  // data: URLs, so the tests run straight from disk.
+  const html = (markup) => 'data:text/html,' + encodeURIComponent(markup);
+  const HEADER = html('<style>.h { color: rgb(0, 128, 0); }</style><header class="h">Header</header>');
+  const PAGE = html('<!doctype html><title>Page</title><nav id="nav">Nav</nav><footer id="foot">Foot</footer>');
+  const SCRIPTED = html(`<script>window.runs = (window.runs ?? 0) + 1<\/script>
+    <a id="js" href="javascript:void 0">js</a><button id="b" onclick="1">b</button><iframe></iframe>
+    <p id="s" style="color: red">s</p>`);
+
+  // Resolves with "load", "error", or "no event" after 3 seconds.
+  const loaded = (include) => new Promise((resolve) => {
+    include.addEventListener('load', () => resolve('load'), { once: true });
+    include.addEventListener('error', () => resolve('error'), { once: true });
+    setTimeout(() => resolve('no event'), 3000);
+  });
+
+  test('the fragment replaces the fallback, and load fires', async () => {
+    const $ = fixture(`<include src="${HEADER}">fallback</include>`);
+    assertEqual($('include').textContent, 'fallback', 'before');
+    assertEqual(await loaded($('include')), 'load', 'event');
+    assertEqual([...$('include').children].map((e) => e.localName), ['style', 'header'], 'children');
+    assertEqual(getComputedStyle($('header')).color, 'rgb(0, 128, 0)', 'style applies');
+  });
+
+  test('a response that isn\'t HTML fires error and keeps the fallback', async () => {
+    const $ = fixture('<include src="data:application/json,{}">fallback</include>');
+    assertEqual(await loaded($('include')), 'error', 'event');
+    assertEqual($('include').textContent, 'fallback', 'fallback');
+  });
+
+  test('#id includes only that element', async () => {
+    const $ = fixture(`<include src="${PAGE}#nav"></include>`);
+    assertEqual(await loaded($('include')), 'load', 'event');
+    assertEqual($('include').innerHTML, '<nav id="nav">Nav</nav>', 'content');
+  });
+
+  test('a missing #id fires error', async () => {
+    const $ = fixture(`<include src="${PAGE}#none">fallback</include>`);
+    assertEqual(await loaded($('include')), 'error', 'event');
+  });
+
+  test('content is sanitized by default', async () => {
+    window.runs = 0;
+    const $ = fixture(`<include src="${SCRIPTED}"></include>`);
+    assertEqual(await loaded($('include')), 'load', 'event');
+    assertEqual(window.runs, 0, 'script ran');
+    assertEqual([$('include script'), $('include iframe')], [null, null], 'removed elements');
+    assertEqual([$('#js').hasAttribute('href'), $('#b').hasAttribute('onclick')], [false, false], 'removed attributes');
+    assertEqual($('#s').getAttribute('style'), 'color: red', 'style attribute kept');
+  });
+
+  test('unsafe inserts the content as written and runs its scripts', async () => {
+    window.runs = 0;
+    const $ = fixture(`<include src="${SCRIPTED}" unsafe></include>`);
+    assertEqual(await loaded($('include')), 'load', 'event');
+    assertEqual(window.runs, 1, 'script ran');
+    assertEqual($('#b').hasAttribute('onclick'), true, 'handler kept');
+  });
+
+  test('changing src loads again', async () => {
+    const $ = fixture(`<include src="${HEADER}"></include>`);
+    await loaded($('include'));
+    $('include').src = `${PAGE}#foot`;
+    assertEqual(await loaded($('include')), 'load', 'event');
+    assertEqual($('include').textContent, 'Foot', 'content');
+  });
+
+  test('16 include ancestors is too deep', async () => {
+    const deep = (n) => '<include>'.repeat(n) + `<include id="d" src="${HEADER}">x</include>` + '</include>'.repeat(n);
+    let $ = fixture(deep(15));
+    assertEqual(await loaded($('#d')), 'load', '15');
+    document.getElementById('fixture').remove();
+    $ = fixture(deep(16));
+    assertEqual(await loaded($('#d')), 'error', '16');
+  });
+
+  test('the DOM interface', async () => {
+    const include = document.createElement('include');
+    assertEqual(include instanceof HTMLIncludeElement, true, 'instanceof');
+    include.setAttribute('src', 'a.html');
+    assertEqual(include.src, new URL('a.html', document.baseURI).href, 'src');
+    assertEqual([include.loading, (include.loading = 'LAZY', include.loading)], ['eager', 'lazy'], 'loading');
+    include.blocking = 'render';
+    assertEqual(include.blocking.contains('render'), true, 'blocking');
+    include.unsafe = true;
+    assertEqual(include.hasAttribute('unsafe'), true, 'unsafe');
+    assertEqual(getComputedStyle(fixture('<include></include>')('include')).display, 'contents', 'display');
+  });
+
+  (async () => {
+    for (const [name, body] of tests) {
+      document.getElementById('fixture')?.remove();
+      try {
+        await body();
+        log.textContent += `PASS  ${name}\n`;
+      } catch (error) {
+        failed++;
+        log.textContent += `FAIL  ${name}\n      ${error.message}\n`;
+      }
+    }
+    document.getElementById('fixture')?.remove();
+    log.textContent += failed ? `\n${failed} FAILED\n` : '\nALL PASSED\n';
+    document.title = failed ? 'FAIL' : 'PASS';
+  })();
+</script>

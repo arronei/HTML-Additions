@@ -1,0 +1,41 @@
+# The `include` element
+
+The `<include>` element fetches a fragment of HTML from another URL and puts it in the page, so static sites can share
+headers, footers, and navigation without a build step or script:
+
+```html
+<include src="/partials/header.html">
+  <a href="/">Home</a>   <!-- shows until the header arrives, and if it fails -->
+</include>
+```
+
+- The fetch doesn't block the parser. `blocking="render"` holds the first paint until the fragment is in, and
+  `loading="lazy"` waits until the fallback is near the viewport.
+- The element stays in the page with `display: contents`, and the fragment replaces its children. `load` and `error`
+  fire at it, and changing `src` loads a new fragment.
+- `src="/index.html#main-nav"` includes only the element with that ID.
+- The fragment is sanitized as `setHTML()` sanitizes it: no scripts, event handlers, or `javascript:` URLs; styles stay.
+  The `unsafe` attribute inserts it as written and runs its scripts.
+- Requests use CORS, relative URLs in the fragment resolve against the page, and nested includes stop at a repeated
+  URL or 16 levels deep.
+
+| Folder | Contents |
+| --- | --- |
+| [spec/](spec/) | The specification. [index.bs](spec/index.bs) is the Bikeshed source, and [index.html](spec/index.html) is the rendered spec. |
+| [polyfill/](polyfill/) | A working JavaScript implementation, a live demo, tests, and notes for browser engines. |
+| [tests/](tests/) | Conformance tests for implementations, in [web-platform-tests](https://web-platform-tests.org/) format. See [Tests](../#tests). |
+
+To rebuild the spec after editing `index.bs`, run this from this folder:
+
+```sh
+pip install bikeshed
+bikeshed spec spec/index.bs spec/index.html
+```
+
+## License
+
+This document and all associated files in the github project are licensed under [CC0](https://creativecommons.org/publicdomain/zero/1.0/) ![](https://licensebuttons.net/p/zero/1.0/80x15.png).
+This means you can reuse, remix, or otherwise appropriate this project for your own use **without restriction**.
+(The actual legal meaning can be found at the above link.)
+Don't ask me for permission to use any part of this project, **just use it**.
+I would appreciate attribution, but that is not required by the license.

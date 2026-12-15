@@ -1,0 +1,895 @@
+<pre class=metadata>
+Title: The Include Element
+Shortname: include-element
+Level: none
+Status: LD
+ED: https://arronei.github.io/HTML-Additions/include-element/spec/
+Repository: arronei/HTML-Additions
+Editor: Arron Eicholz
+Abstract: This specification adds an <code>include</code> element to HTML. It fetches a fragment
+    of HTML from another URL and puts it in the page, so that static sites can share headers,
+    footers, and navigation without a build step or script. The element's children show until the
+    fragment arrives, and stay if it fails. The fragment is sanitized as {{Element/setHTML()}}
+    sanitizes, unless the author opts in with the <code>unsafe</code> attribute. A
+    <code>#fragment</code> in the URL picks one element out of the fetched document.
+Markup Shorthands: markdown yes, css no
+Complain About: accidental-2119 no, missing-example-ids yes
+Assume Explicit For: yes
+</pre>
+
+<pre class=link-defaults>
+spec:html; type:element; text:script
+spec:html; type:element; text:style
+spec:html; type:element; text:link
+spec:html; type:element; text:img
+spec:html; type:element; text:iframe
+spec:html; type:element; text:template
+spec:html; type:element; text:head
+spec:html; type:element; text:base
+spec:html; type:element; text:table
+spec:html; type:element-attr; for:img; text:loading
+spec:html; type:dfn; text:reflect
+spec:html; type:dfn; text:parser document
+spec:html; type:dfn; text:already started
+spec:dom; type:dfn; text:element
+spec:dom; type:dfn; text:ID; for:Element
+spec:dom; type:dfn; text:tree order
+spec:dom; type:interface; text:DocumentFragment
+spec:infra; type:dfn; text:list
+spec:html; type:dfn; text:sanitize
+spec:html; type:dfn; text:built-in safe default configuration
+spec:fetch; type:dfn; for:/; text:request
+spec:fetch; type:dfn; for:/; text:response
+spec:url; type:dfn; for:url; text:fragment
+</pre>
+
+<pre class=anchors>
+spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
+    urlPrefix: urls-and-fetching.html
+        type: dfn
+            text: valid non-empty URL potentially surrounded by spaces; url: #valid-non-empty-url-potentially-surrounded-by-spaces
+            text: lazy loading attribute; url: #lazy-loading-attribute
+            text: Lazy; for: lazy loading attribute; url: #attr-loading-lazy-state
+            text: Eager; for: lazy loading attribute; url: #attr-loading-eager-state
+    urlPrefix: dom.html
+        type: dfn
+            text: transparent; url: #transparent
+            text: flow content; url: #flow-content-2
+            text: phrasing content; url: #phrasing-content-2
+            text: palpable content; url: #palpable-content-2
+    urlPrefix: dynamic-markup-insertion.html
+        type: dfn
+            text: HTML fragment parsing algorithm; url: #html-fragment-parsing-algorithm
+    urlPrefix: parsing.html
+        type: dfn
+            text: create an element for a token; url: #create-an-element-for-the-token
+    urlPrefix: semantics.html
+        type: dfn
+            text: blocking attribute; url: #blocking-attribute
+            text: potentially render-blocking; url: #potentially-render-blocking
+            text: block rendering; url: #block-rendering
+            text: unblock rendering; url: #unblock-rendering
+            text: render-blocking element set; url: #render-blocking-element-set
+            text: allows adding render-blocking elements; url: #allows-adding-render-blocking-elements
+    urlPrefix: common-microsyntaxes.html
+        type: dfn
+            text: boolean attribute; url: #boolean-attribute
+    urlPrefix: common-dom-interfaces.html
+        type: dfn
+            text: limited to only known values; url: #limited-to-only-known-values
+    urlPrefix: parsing.html
+        type: dfn
+            text: delay the load event; url: #delay-the-load-event
+    urlPrefix: rendering.html
+        type: dfn
+            text: user agent style sheet; url: #the-css-user-agent-style-sheet-and-presentational-hints
+spec: dom; urlPrefix: https://dom.spec.whatwg.org/
+    type: dfn
+        text: connected; url: #connected
+        text: ancestor; url: #concept-tree-ancestor
+        text: descendant; url: #concept-tree-descendant
+        text: replace all; url: #concept-node-replace-all
+spec: mimesniff; urlPrefix: https://mimesniff.spec.whatwg.org/
+    type: dfn
+        text: HTML MIME type; url: #html-mime-type
+spec: fetch; urlPrefix: https://fetch.spec.whatwg.org/
+    type: dfn
+        text: extracting a MIME type; url: #concept-header-extract-mime-type
+spec: url; urlPrefix: https://url.spec.whatwg.org/
+    type: dfn
+        text: percent-decode; url: #percent-decode
+</pre>
+
+
+<h2 id=intro>Introduction</h2>
+
+*This section is non-normative.*
+
+Sites built from plain HTML files repeat the same header, navigation, and footer on every page.
+Changing a link means editing every file, or adding a build step or a server-side include. Doing it
+in the browser takes script: fetch the file, parse it, and insert it, on every page.
+
+The <{include}> element does that without script:
+
+<div class=example id=example-intro>
+    <xmp highlight=html>
+    <body>
+      <include src="/partials/header.html">
+        <a href="/">Home</a>
+      </include>
+
+      <main>…</main>
+
+      <include src="/partials/footer.html"></include>
+    </body>
+    </xmp>
+
+    <code>/partials/header.html</code> is a file of plain HTML:
+
+    <xmp highlight=html>
+    <style>
+      .site-header { display: flex; gap: 1em; }
+    </style>
+    <header class="site-header">
+      <a href="/">Home</a>
+      <a href="/blog/">Blog</a>
+      <a href="/about">About</a>
+    </header>
+    </xmp>
+
+    The page shows the "Home" link while the header loads, then the fetched header in its place. If
+    the header can't be loaded, the "Home" link stays.
+</div>
+
+The fetch doesn't block the parser. The page shows the <{include}> element's children until the
+fragment arrives, as a placeholder. Authors who'd rather not show the page before an important
+include arrives can add <code>blocking="render"</code>, and includes below the fold can wait until
+they're needed with <code>loading="lazy"</code>.
+
+<div class=example id=example-intro-part>
+    A <code>#fragment</code> in the URL takes one element out of the fetched page, so one page can
+    serve as the source of several parts:
+
+    <xmp highlight=html>
+    <include src="/index.html#main-nav" blocking="render"></include>
+    …
+    <include src="/index.html#site-footer" loading="lazy">
+      <p style="height: 10em">Loading the footer…</p>
+    </include>
+    </xmp>
+</div>
+
+The fetched markup is sanitized as {{Element/setHTML()}} sanitizes it: scripts, event handler
+attributes, and <code>javascript:</code> URLs are removed, and styles are kept. A fragment that
+needs its scripts, from a source the author trusts, can be included with the <{include/unsafe}>
+attribute.
+
+User agents that don't support this specification treat <{include}> as an unknown element, and show
+its children. Pages can put a working fallback there, such as a link to the site map.
+
+
+<h2 id=the-include-element>The <code>include</code> element</h2>
+
+<dl class=element>
+    <dt>Categories:
+    <dd>[=Flow content=].
+    <dd>[=Phrasing content=].
+    <dd>[=Palpable content=].
+    <dt>Contexts in which this element can be used:
+    <dd>Where [=phrasing content=] is expected.
+    <dt>Content model:
+    <dd>[=Transparent=].
+    <dt>Tag omission in text/html:
+    <dd>Neither tag is omissible.
+    <dt>Content attributes:
+    <dd>Global attributes
+    <dd><{include/src}> — Address of the fragment to include
+    <dd><{include/loading}> — Used when determining loading deferral
+    <dd><{include/blocking}> — Whether the element is potentially render-blocking
+    <dd><{include/unsafe}> — Whether to insert the fragment without sanitizing it
+    <dt>Accessibility considerations:
+    <dd>No corresponding role. See [[#a11y]].
+    <dt>DOM interface:
+    <dd>{{HTMLIncludeElement}}
+</dl>
+
+The <dfn element>include</dfn> element represents its children. Its children are first the
+author's <dfn export for=include>fallback content</dfn>, and are replaced by the
+<dfn export for=include>included content</dfn> when the fragment named by its <{include/src}>
+attribute loads.
+
+<h3 id=attributes>Content attributes</h3>
+
+The <dfn element-attr for=include>src</dfn> attribute gives the URL of the fragment to include. If
+present, its value must be a [=valid non-empty URL potentially surrounded by spaces=]. The URL's
+[=url/fragment=], if any, names the [=Element/ID=] of the one element to include from the fetched
+resource; see [[#inserting]].
+
+The <dfn element-attr for=include>loading</dfn> attribute is a [=lazy loading attribute=]. It says
+whether to fetch the fragment right away, or only when the element's [=include/fallback content=] is
+near the viewport.
+
+The <dfn element-attr for=include>blocking</dfn> attribute is a [=blocking attribute=]. With the
+<code>render</code> token, rendering of the document waits until the fragment has been inserted or
+has failed; see [[#render-blocking]].
+
+The <dfn element-attr for=include>unsafe</dfn> attribute is a [=boolean attribute=]. When present,
+the fragment is inserted without sanitizing it, and its scripts run.
+
+<div class=note>
+    The fetched resource is parsed as a fragment, with the <{include}> element as the context, as
+    {{Element/setHTML()}} parses its argument. Relative URLs in it, such as links and image sources,
+    resolve against the page's base URL when they're used, not against the fragment's URL. Shared
+    fragments should use root-relative URLs, such as <code>/about</code>, so that they work from every
+    page.
+</div>
+
+<h3 id=the-idl>The DOM interface</h3>
+
+<xmp class=idl>
+[Exposed=Window]
+interface HTMLIncludeElement : HTMLElement {
+  [HTMLConstructor] constructor();
+
+  [CEReactions, ReflectURL] attribute USVString src;
+  [CEReactions] attribute DOMString loading;
+  [SameObject, PutForwards=value] readonly attribute DOMTokenList blocking;
+  [CEReactions, Reflect] attribute boolean unsafe;
+};
+</xmp>
+
+The <dfn attribute for=HTMLIncludeElement>src</dfn> IDL attribute must [=reflect=] the
+<{include/src}> content attribute, as a URL.
+
+The <dfn attribute for=HTMLIncludeElement>loading</dfn> IDL attribute must [=reflect=] the
+<{include/loading}> content attribute, [=limited to only known values=].
+
+The <dfn attribute for=HTMLIncludeElement>blocking</dfn> IDL attribute must [=reflect=] the
+<{include/blocking}> content attribute. Its supported tokens are the ones a [=blocking attribute=]
+supports: <code>render</code>.
+
+The <dfn attribute for=HTMLIncludeElement>unsafe</dfn> IDL attribute must [=reflect=] the
+<{include/unsafe}> content attribute.
+
+<div class=example id=example-idl>
+    <xmp highlight=js>
+    const header = document.querySelector('include');
+
+    header.src;                       // "https://example.com/partials/header.html"
+    header.loading;                   // "eager"
+    header.blocking.contains('render');
+
+    header.addEventListener('load', () => console.log('header is in'));
+    header.src = '/partials/header-sale.html'; // loads the new fragment
+
+    // Feature detection.
+    const supported = 'HTMLIncludeElement' in window;
+    </xmp>
+</div>
+
+
+<h2 id=loading>Loading</h2>
+
+<h3 id=include-state>State</h3>
+
+Each <{include}> element has:
+
+* An <dfn for=include>include URL</dfn>, a [=URL=] or null, initially null. It is the URL whose
+    content the element last inserted.
+* A <dfn for=include>fetch controller</dfn>, a [=fetch controller=] or null, initially null.
+
+The <dfn export>include depth limit</dfn> is 16.
+
+<h3 id=when-to-load>When to load</h3>
+
+The user agent must [=update the include=] of an <{include}> element |element|:
+
+* When |element| [=becomes connected=], unless the result of [=encoding-parsing a URL=] given its
+    <{include/src}> attribute, relative to its [=Node/node document=], [=url/equals=] its
+    [=include/include URL=]. Moving an element that has already loaded its fragment doesn't load it
+    again.
+* When |element|'s <{include/src}> attribute is set, changed, or removed, if |element| is
+    [=connected=].
+
+When an <{include}> element becomes disconnected, the user agent must [=fetch controller/abort=] its
+[=include/fetch controller=], if it is not null, set it to null, [=unblock rendering=] on it, and
+stop it from [=delay the load event|delaying the load event=].
+
+<h3 id=updating-the-include>Updating the include</h3>
+
+<div algorithm>
+    To <dfn export>update the include</dfn> of an <{include}> element |element|:
+
+    1. If |element|'s [=include/fetch controller=] is not null, then [=fetch controller/abort=] it,
+        and set it to null.
+
+    1. If |element| is not [=connected=], or it does not have an <{include/src}> attribute, then
+        [=finish the include=] of |element|, and return.
+
+    1. Let |url| be the result of [=encoding-parsing a URL=] given the value of |element|'s
+        <{include/src}> attribute, relative to |element|'s [=Node/node document=].
+
+    1. If |url| is failure, or |element| [=is a repeated include=] of |url|, then [=fail the
+        include=] of |element|, and return.
+
+    1. If |element|'s <{include/blocking}> attribute contains <code>render</code>, then [=block
+        rendering=] on |element|. See [[#render-blocking]].
+
+    1. If |element|'s <{include/loading}> attribute is in the [=lazy loading attribute/Lazy=]
+        state, then wait until [=the fallback is near the viewport=]. If |element|'s
+        <{include/src}> attribute changes, or |element| becomes disconnected, while waiting, then
+        stop these steps; the change starts them again.
+
+    1. Set |element| to [=delay the load event=] of its [=Node/node document=].
+
+    1. Let |request| be a new [=request=] whose [=request/URL=] is |url|, [=request/client=] is
+        |element|'s [=Node/node document=]'s [=relevant settings object=], [=request/destination=]
+        is the empty string, [=request/mode=] is "<code>cors</code>", and
+        [=request/credentials mode=] is "<code>same-origin</code>".
+
+    1. Set |element|'s [=include/fetch controller=] to the result of [=fetching=] |request|, with
+        <i>[=fetch/processResponseConsumeBody=]</i> set to the following steps given a [=response=]
+        |response| and null, failure, or a [=byte sequence=] |bodyBytes|:
+
+        1. Set |element|'s [=include/fetch controller=] to null.
+
+        1. If any of the following are true, then [=fail the include=] of |element|, and return:
+
+            * |response| is a [=network error=].
+            * |response|'s [=response/status=] is not an [=ok status=].
+            * |bodyBytes| is null or failure.
+            * The result of [=extracting a MIME type=] from |response|'s [=response/header list=]
+                is not an [=HTML MIME type=].
+
+        1. Let |html| be the result of running [=UTF-8 decode=] on |bodyBytes|.
+
+        1. If [=insert the included content=] given |element|, |html|, and |url| returns failure,
+            then [=fail the include=] of |element|, and return.
+
+        1. [=Finish the include=] of |element|.
+
+        1. [=Fire an event=] named <code>load</code> at |element|.
+</div>
+
+<div algorithm>
+    An <{include}> element |element| <dfn>is a repeated include</dfn> of a [=URL=] |url| if either
+    of the following is true:
+
+    * |element| has at least the [=include depth limit=] [=ancestor|ancestors=] that are <{include}>
+        elements.
+    * One of |element|'s [=ancestor|ancestors=] is an <{include}> element whose [=include/include URL=]
+        [=url/equals=] |url|.
+
+    Note: Included content is inserted as the <{include}> element's children, so an include inside a
+    fragment is a [=descendant=] of the include that loaded it. A fragment that includes itself
+    stops at the second level, and a chain of different fragments stops at the 16th.
+</div>
+
+<div algorithm>
+    To <dfn>fail the include</dfn> of an <{include}> element |element|, [=queue an element task=]
+    on the [=DOM manipulation task source=] given |element| to run these steps:
+
+    1. [=Finish the include=] of |element|.
+
+    1. [=Fire an event=] named <code>error</code> at |element|.
+
+    Note: The element's children don't change, so its [=include/fallback content=], or the content
+    it included before <{include/src}> changed, stays.
+</div>
+
+<div algorithm>
+    To <dfn>finish the include</dfn> of an <{include}> element |element|, [=unblock rendering=] on
+    |element|, and stop |element| from [=delay the load event|delaying the load event=] of its [=Node/node document=].
+</div>
+
+<h3 id=lazy-loading>Lazy loading</h3>
+
+An <{include}> element usually has no box of its own; see [[#rendering]]. So
+<dfn>the fallback is near the viewport</dfn> when any box generated by one of the element's
+[=descendant|descendants=] intersects the viewport, expanded by the same implementation-defined margin that
+user agents use for <{img}> elements whose <{img/loading}> attribute is in the
+[=lazy loading attribute/Lazy=] state. If none of the element's descendants generates a box, the
+fallback is near the viewport at once, so the element loads as if it were
+[=lazy loading attribute/Eager=].
+
+Note: Give a lazy include fallback content with about the size of the fragment, such as a
+placeholder paragraph with a height. That keeps the page from jumping when the fragment arrives, and
+gives the user agent something to watch.
+
+<h3 id=render-blocking>Render-blocking</h3>
+
+An <{include}> element is [=potentially render-blocking=] if its <{include/blocking}> attribute
+contains <code>render</code>.
+
+[=Block rendering=] only adds an element to the [=render-blocking element set=] while the document
+[=allows adding render-blocking elements=], which ends when the parser creates the <code>body</code>
+element. Since <{include}> elements are usually in the body, this specification changes it:
+
+<blockquote>
+    To block rendering on an element |el|:
+
+    1. Let |document| be |el|'s [=Node/node document=].
+
+    1. If |document| [=allows adding render-blocking elements=], <ins>or |el| is an <{include}>
+        element that the parser created and |document| has not yet been rendered,</ins> then
+        [=set/append=] |el| to |document|'s [=render-blocking element set=].
+</blockquote>
+
+Note: Only an <{include}> element that is in the page from the start can hold back the first
+rendering. One that script inserts later, or that the parser reaches after the user agent has
+already rendered the page, loads like any other. As for other render-blocking elements, the user
+agent stops waiting after an implementation-defined timeout.
+
+<h3 id=load-event>The document's load event</h3>
+
+While it fetches, an <{include}> element [=delay the load event|delays the load event=] of its document, as an image
+does. A lazy include doesn't delay it until it starts fetching. Includes inside included content
+delay it too, so the <code>load</code> event fires at the window once every eager include, however
+deeply nested, has loaded or failed.
+
+
+<h2 id=inserting>Inserting the included content</h2>
+
+<div algorithm>
+    To <dfn export>insert the included content</dfn> given an <{include}> element |element|, a
+    [=string=] |html|, and a [=URL=] |url|:
+
+    1. Let |unsafe| be true if |element| has an <{include/unsafe}> attribute, and false otherwise.
+
+    1. Let |nodes| be the result of running the [=HTML fragment parsing algorithm=] given |element|
+        as the context element, |html|, and false.
+
+        Note: The nodes belong to a new, inert document until they're inserted, so nothing in them
+        loads or runs yet.
+
+    1. If |unsafe| is true, then for each <{script}> element |script| in |nodes| and their
+        [=descendant|descendants=], set |script|'s [=already started=] to false and its [=parser document=] to
+        null, as {{Range/createContextualFragment()}} does, so that it runs when it's inserted.
+
+    1. If |url|'s [=url/fragment=] is neither null nor the empty string:
+
+        1. Let |id| be the result of running [=UTF-8 decode without BOM=] on the
+            [=percent-decode|percent-decoding=] of |url|'s [=url/fragment=].
+
+        1. Let |target| be the first element, in [=tree order=], among |nodes| and their
+            [=descendant|descendants=], whose [=Element/ID=] is |id|.
+
+        1. If there is no such element, then return failure.
+
+        1. Set |nodes| to « |target| ».
+
+    1. Let |fragment| be a new {{DocumentFragment}} whose [=Node/node document=] is the
+        [=Node/node document=] of |nodes|' items, and [=list/for each=] |node| of |nodes|,
+        [=append=] |node| to |fragment|.
+
+    1. If |unsafe| is false, then [=sanitize=] |fragment| given the [=include sanitizer
+        configuration=] and true.
+
+    1. Set |element|'s [=include/include URL=] to |url|.
+
+        Note: This happens before the content is inserted, so that includes inside it, which start
+        loading as they're inserted, can tell that they're [=is a repeated include|repeated=].
+
+    1. [=Replace all=] with |fragment| within |element|.
+
+    1. Return success.
+</div>
+
+The <dfn>include sanitizer configuration</dfn> is the [=built-in safe default configuration=], with
+these elements and attributes also allowed:
+
+<table class=data>
+    <thead>
+        <tr><th>Element<th>Attributes
+    <tbody>
+        <tr><td><{include}><td><{include/src}>, <{include/loading}>, <{include/blocking}>
+        <tr><td><{style}><td><code>media</code>, <code>blocking</code>
+        <tr><td><{link}><td><code>rel</code>, <code>href</code>, <code>media</code>,
+            <code>crossorigin</code>, <code>integrity</code>, <code>blocking</code>
+        <tr><td>Any HTML element<td><code>style</code>
+</table>
+
+<div class=note>
+    A sanitized fragment keeps its styles and can include other fragments, but those are sanitized
+    too: an <{include/unsafe}> attribute in sanitized content is removed, so it can't escalate. The
+    safe [=sanitize=] steps still remove what is never safe, such as <{script}>, <{iframe}>, event
+    handler attributes, and <code>javascript:</code> URLs, whatever the configuration allows.
+</div>
+
+<div class=note>
+    With <code>#id</code>, the element with that ID is included with its whole subtree, the element
+    itself included. Without one, everything in the resource is included. A complete document,
+    parsed as a fragment, brings the contents of its <{head}> too, such as its <code>title</code>,
+    so use <code>#id</code> to take part of a page.
+</div>
+
+
+<h2 id=rendering>Rendering</h2>
+
+The [=user agent style sheet=] gets this rule:
+
+<xmp highlight=css>
+include { display: contents; }
+</xmp>
+
+The element has no box of its own, so the fragment's elements take part in the layout of the
+<{include}> element's parent. A fetched <code>&lt;header></code> is a flex item of a flex container
+around the include, and a fetched list of <code>&lt;li></code> elements, included in a
+<code>&lt;ul></code>, are its items. Authors can give an include a box with CSS.
+
+
+<h2 id=other-features>Interaction with other features</h2>
+
+*This section is non-normative.*
+
+: Base URL
+:: Included content uses the page's base URL. A <{base}> element in the fragment is removed by the
+    sanitizer; in <{include/unsafe}> content, it would change the page's base URL, as it would anywhere
+    else in the body.
+: Styles
+:: <{style}> and <{link}> stylesheets in the fragment apply to the whole page, as they would if they
+    were written there. Fragments shared across a site should scope their rules with class names.
+: IDs
+:: Included elements keep their IDs. If an ID is already in the page, the page has two.
+    <code>getElementById()</code> and fragment navigation find the first in tree order.
+: Fragment navigation
+:: A URL such as <code>/page.html#footer</code> scrolls to the element when the page loads. If the
+    element is in an include that hasn't loaded yet, the user agent scrolls when it appears, as it
+    does for elements the parser hasn't reached yet.
+: Focus
+:: If the focused element is in the fallback content when the fragment arrives, it is removed, and
+    focus moves to the body, as when script removes it.
+: Custom elements
+:: Custom elements in included content are upgraded when they're inserted, as with any insertion.
+: Changing <{include/src}>
+:: The element loads the new fragment and replaces its children when it arrives. Until then, and
+    if it fails, the previous fragment stays.
+: Removing <{include/src}>
+:: Any load in progress is canceled, and the current children stay.
+: Shadow trees
+:: An include in a shadow tree works the same, and its fragment's styles apply only in that tree.
+: Templates
+:: An include inside a <{template}>'s contents isn't connected, so it doesn't load until a copy of it
+    is inserted into the document.
+: Script inserted into the page
+:: An include created with <code>innerHTML</code> or <code>createElement()</code> loads when it is
+    connected, like an image.
+
+
+<h2 id=changes-to-html>Changes to the HTML Standard</h2>
+
+To integrate this specification into the HTML Standard [[!HTML]], make these changes:
+
+1. In <a href="https://html.spec.whatwg.org/multipage/embedded-content.html">Embedded content</a>,
+    add a section for the <{include}> element with [[#the-include-element]], [[#loading]], and
+    [[#inserting]].
+1. Add <{include}> to the lists of [=flow content=], [=phrasing content=], and
+    [=palpable content=].
+1. In the definition of the [=lazy loading attribute=], add <{include}> to the elements that have
+    one, and define its lazy behavior as in [[#lazy-loading]].
+1. In the definition of the [=blocking attribute=], add <{include}> to the elements that have one,
+    and apply the change to [=block rendering=] in [[#render-blocking]].
+1. In the list of things that [=delay the load event=], add <{include}> elements, as in
+    [[#load-event]].
+1. In <a href="https://html.spec.whatwg.org/multipage/rendering.html">Rendering</a>, add the rule in
+    [[#rendering]].
+1. Add <{include}> and its attributes to the index of elements, the index of element attributes, and
+    the index of element interfaces.
+1. Next to the [=built-in safe default configuration=], add the [=include sanitizer
+    configuration=].
+
+The HTML parser needs no change. It parses <code>&lt;include></code> as it parses any other element
+it doesn't know.
+
+
+<h2 id=a11y>Accessibility considerations</h2>
+
+The <{include}> element has no role, and isn't in the accessibility tree; its children are. Assistive
+technologies see the fallback content, and then the included content, as if they had been written
+in the page.
+
+* The user agent doesn't announce the change. A header or footer that arrives while the page loads
+    needs no announcement. Content that changes while the user reads, such as an include whose
+    <{include/src}> script changes, should be inside an element with <code>aria-live</code>, which
+    announces it as it does any other change.
+* Fallback content should make sense on its own, since some users will only ever get it: the
+    fragment can fail, and user agents without support show only the fallback.
+* An include that replaces content the user is reading, or that has focus, disrupts them. Load
+    shared parts, such as navigation, with the page, and use <code>blocking="render"</code> or a
+    fallback of the same size to keep the layout still.
+* Included navigation should use a <code>&lt;nav></code> element with a label, as it would in the
+    page itself, so that users can find it among landmarks.
+
+
+<h2 id=security-privacy>Security and privacy considerations</h2>
+
+Inserting HTML from another resource is the same thing that <code>innerHTML</code> and
+{{Element/setHTML()}} do with a string, and carries the same risks. This specification addresses
+them as follows:
+
+* **Sanitizing by default.** Without <{include/unsafe}>, content is sanitized as
+    {{Element/setHTML()}} sanitizes it: no scripts, event handler attributes, frames, plugins, or
+    <code>javascript:</code> URLs. A fragment that a third party controls, or that contains content
+    users submitted, can change how the page looks, but it can't run script.
+* **Styles.** Sanitized content keeps <{style}> elements, <{link}> stylesheets, and
+    <code>style</code> attributes, which can restyle the whole page, and CSS can be used to leak
+    information through selectors and URLs. Include fragments from sources you trust to style the
+    page.
+* **The <code>unsafe</code> attribute.** It inserts the fragment as written and runs its scripts,
+    with the page's origin, as if the page had included the scripts itself. Use it only for
+    fragments from a source the author controls. Content Security Policy still applies to the
+    scripts, as it would to scripts written in the page.
+* **Origins.** The request uses CORS. A fragment on another origin must opt in with
+    <code>Access-Control-Allow-Origin</code>, and credentials are sent only to the page's own
+    origin. The page can read nothing that <code>fetch()</code> couldn't already read.
+* **Content type.** Only responses with an [=HTML MIME type=] are inserted. A JSON file or an image
+    with an include pointed at it fails.
+* **Content Security Policy.** The request is subject to CSP like any other fetch. See
+    [[#open-issues]] for which directive governs it.
+* **Recursion.** An include that includes itself, directly or through other fragments, stops at the
+    second level, and nesting stops at the [=include depth limit=], so a fragment can't make the page
+    fetch without end.
+* **Privacy.** The request happens without script, like an image or a stylesheet, and reveals no more
+    about the user than they do.
+
+
+<h2 id=more-examples>More examples</h2>
+
+*This section is non-normative.*
+
+<div class=example id=example-list-items>
+    An include's children take part in the parent's layout, so a fragment can supply some items of a
+    list:
+
+    <xmp highlight=html>
+    <ul class="menu">
+      <li><a href="/">Home</a>
+      <include src="/partials/menu-items.html"></include>
+    </ul>
+    </xmp>
+
+    Note: <{include}> isn't allowed as a child of <code>&lt;ul></code> by the content models, which
+    is one of the [[#open-issues]]. The parser accepts it there.
+</div>
+
+<div class=example id=example-src-change>
+    Script can swap the fragment, for example to show a different promotion:
+
+    <xmp highlight=html>
+    <include id="promo" src="/promos/spring.html"></include>
+    <script>
+      document.getElementById('promo').src = '/promos/summer.html';
+    </script>
+    </xmp>
+
+    The spring promotion stays until the summer one arrives.
+</div>
+
+<div class=example id=example-unsafe>
+    A site's own widget needs its script:
+
+    <xmp highlight=html>
+    <include src="/widgets/search.html" unsafe>
+      <form action="/search"><input name="q"><button>Search</button></form>
+    </include>
+    </xmp>
+
+    <code>/widgets/search.html</code> holds a form and a <{script}> that adds suggestions to it. The
+    script runs when the fragment is inserted. Without <{include/unsafe}>, the form would be
+    included and the script removed.
+</div>
+
+<div class=example id=example-nested>
+    Fragments can include fragments. The site's footer includes the same legal text as its sign-up
+    page:
+
+    <xmp highlight=html>
+    <!-- /partials/footer.html -->
+    <footer>
+      <include src="/partials/legal.html"></include>
+      <p>© 2026 Example</p>
+    </footer>
+    </xmp>
+</div>
+
+
+<h2 id=alternate-proposals>Alternate proposals</h2>
+
+*This section is non-normative.*
+
+<h3 id=alt-template-src>A <code>src</code> attribute on <code>&lt;template></code> (rejected)</h3>
+
+**Status: rejected.**
+
+<xmp highlight=html>
+<template src="/partials/header.html"></template>
+</xmp>
+
+The <a href="https://github.com/WICG/declarative-partial-updates">declarative partial updates</a>
+work in the WICG plans this, as an extension of out-of-order streaming, which fills a named range in
+the page from a <code>&lt;template for></code> element. Its
+<a href="https://github.com/WICG/declarative-partial-updates/blob/main/fragment-include-explainer.md">fragment
+include explainer</a> and
+<a href="https://github.com/whatwg/html/issues/13195">whatwg/html#13195</a> propose
+<code>&lt;template for="header" src="/partials/header.fragment"></code>, sanitized by default, with a
+new <code>text/fragment</code> MIME type and a <code>fragment-src</code> CSP directive. A
+<{template}> parses anywhere, including in <{head}> and in tables, which an <{include}> element
+can't. It was rejected here because user agents without support show nothing, so there's no
+fallback, and because the template is replaced, so nothing is left to fire events at or to load a
+new URL. If that work goes ahead, this specification's loading and sanitizing steps could be shared
+with it.
+
+<h3 id=alt-template-for>Filling a marked range with <code>&lt;template for></code> (rejected)</h3>
+
+**Status: rejected.**
+
+<xmp highlight=html>
+<?start name="header">Loading…<?end>
+…
+<template for="header" src="/partials/header.html"></template>
+</xmp>
+
+This is the form the declarative partial updates work uses for streaming. It separates where the
+content goes from where the request is written, which suits a server streaming a response. For a
+static site, two pieces of markup do the work of one.
+
+<h3 id=alt-include-attribute>An <code>include</code> attribute (rejected)</h3>
+
+**Status: rejected.**
+
+<xmp highlight=html>
+<nav include="/partials/nav.html">
+  <a href="/">Home</a>
+</nav>
+</xmp>
+
+Any element could load its children from a URL, and keep its own semantics. It was rejected because
+a global attribute that fetches and replaces content affects every element, and its interface would
+need to go on {{HTMLElement}}. This is how <a href="https://htmx.org/attributes/hx-get/">htmx's
+<code>hx-get</code></a> works, with <code>hx-trigger="load"</code> and <code>hx-select</code>, in a
+library.
+
+<h3 id=alt-replace>Replacing the element (rejected)</h3>
+
+**Status: rejected.** The element would be removed, and the fragment's nodes would take its place,
+like a server-side include. The DOM would be cleaner, but nothing would be left to fire
+<code>load</code> at, to load a new URL, or to tell script where the fragment came from. With
+<code>display: contents</code>, the element that stays doesn't affect layout.
+
+<h3 id=alt-parser-blocking>Blocking the parser (rejected)</h3>
+
+**Status: rejected.**
+
+<xmp highlight=html>
+<include src="/partials/header.html"></include>   <!-- parsing waits -->
+<include src="/partials/ads.html" async></include>
+</xmp>
+
+The parser would wait for the fragment, as it waits for a classic <{script}>, so the fragment would be
+in place before anything after it. A
+2026 comment on <a href="https://github.com/whatwg/html/issues/2791">whatwg/html#2791</a>
+describes this as the default being considered. It was rejected because one slow fragment would stop
+the whole page, which Ian Hickson raised against an <code>&lt;include></code> element
+<a href="https://lists.whatwg.org/pipermail/whatwg-whatwg.org/2008-August/015779.html">in 2008</a>.
+<code>blocking="render"</code> gives the same first paint without stopping the parser.
+
+<h3 id=alt-select>A <code>select</code> attribute (rejected)</h3>
+
+**Status: rejected.**
+
+<xmp highlight=html>
+<include src="/index.html" select="nav.main"></include>
+</xmp>
+
+A CSS selector, like htmx's <code>hx-select</code>, could pick any element, or several. It was
+rejected for one more attribute; an <code>#id</code> in the URL covers the common case with syntax
+authors already know.
+
+<h3 id=alt-always-safe>Always sanitized (rejected)</h3>
+
+**Status: rejected.** With no <{include/unsafe}> opt-in, fragments could never run script, and pages
+would have to include a fragment's scripts themselves. It was rejected because self-contained
+widgets are a common reason to include a fragment.
+
+<h3 id=alt-scripts-run>Running scripts by default (rejected)</h3>
+
+**Status: rejected.** The fragment would be trusted as page markup, as
+<a href="https://www.w3.org/TR/html-imports/">HTML Imports</a> and server-side includes trust it.
+HTML Imports were removed from Chrome in 2020 and never shipped elsewhere, partly because of how
+they interacted with scripts and the document. Sanitizing by default makes the safe choice the easy
+one.
+
+<h3 id=alt-same-origin>Same origin only (rejected)</h3>
+
+**Status: rejected.** Requests to other origins would fail. That is safest, but sites that serve
+shared parts from another origin, such as a CDN, would need a proxy. CORS lets the other origin opt
+in.
+
+<h3 id=alt-fragment-base>Resolving URLs against the fragment (rejected)</h3>
+
+**Status: rejected.**
+
+<xmp highlight=html>
+<!-- /partials/nav.html -->
+<img src="logo.png">  <!-- would become /partials/logo.png -->
+</xmp>
+
+The user agent would rewrite relative URL attributes against the fragment's URL before inserting.
+That matches how files in a folder refer to each other, but needs a list of every attribute that
+holds a URL, including <code>srcset</code> and those of SVG, and the attributes would no longer read
+as the author wrote them. Server-side includes and <code>innerHTML</code> resolve against the page,
+too.
+
+<h3 id=alt-reload>A <code>reload()</code> method and a <code>ready</code> promise (rejected)</h3>
+
+**Status: rejected for now.** <code>include.reload()</code> would fetch the fragment again, and
+<code>include.ready</code> would settle on <code>load</code> or <code>error</code>. Setting
+<{include/src}> again, or listening for the events, does the same.
+
+<h3 id=alt-no-nesting>No nesting (rejected)</h3>
+
+**Status: rejected.** Includes inside a fragment would stay inert and show their fallback. Nested
+includes are useful, as in the <a href="#example-nested">footer example</a>, and the
+[=include depth limit=] and the check for [=is a repeated include|repeated includes=] keep them
+bounded.
+
+<h3 id=alt-iframe>An <code>&lt;iframe></code></h3>
+
+An <{iframe}> already loads another document without blocking. It shows a separate document, though,
+with its own styles, its own scrolling, and a fixed size, and links in it navigate the frame. The
+<code>seamless</code> attribute, which would have made the frame's content part of the page, was
+removed from HTML in 2016 without shipping.
+
+<h3 id=alt-custom-element>A custom element</h3>
+
+Libraries such as GitHub's
+<a href="https://github.com/github/include-fragment-element"><code>&lt;include-fragment></code></a>
+do this in script, and a WHATWG editor asked for it to be tried as a custom element first in
+<a href="https://github.com/whatwg/html/issues/2791">whatwg/html#2791</a>. A custom element needs its
+script loaded before it works, can't hold back the first render without script, and has nothing when
+script is off.
+
+<h3 id=alt-server>Server-side and edge includes</h3>
+
+Server-side includes, <code>&lt;esi:include></code> at a CDN, and static site generators assemble the
+page before it is sent, which needs no work in the browser and gives the fastest first paint. They
+need a server or a build step that the author controls, which is what this element avoids. Each
+page also carries the shared parts again, instead of sharing one cached copy.
+
+
+<h2 id=open-issues>Open issues</h2>
+
+Issue: <strong>Where the element can go.</strong> The parser treats <code>&lt;include></code> as an
+ordinary element, so it can't be in <{head}>, and in a <{table}> it is moved out of the table. Should
+the parser treat it like <{template}>, so that it can include <code>&lt;meta></code> and
+<code>&lt;link></code> in the head and rows in a table? Should its content model allow it in lists
+and tables?
+
+Issue: <strong>Content Security Policy.</strong> An empty [=request/destination=] puts the request
+under <code>connect-src</code>, as <code>fetch()</code> is. Should it have its own destination and
+directive, as the fragment include explainer's <code>fragment</code> and <code>fragment-src</code>?
+
+Issue: <strong>MIME type.</strong> Should fragments be served as <code>text/html</code>, as here,
+or as a new <code>text/fragment</code> type, so that a page can't be included by accident?
+
+Issue: <strong>Trusted Types.</strong> With Trusted Types enforced, should <{include/unsafe}>, or
+setting <{include/src}> on an unsafe include, need a trusted value, as
+<code>setHTMLUnsafe()</code> does?
+
+Issue: <strong>Encoding.</strong> Fragments are decoded as UTF-8. Should the user agent use the
+<code>charset</code> in the response's <code>Content-Type</code>?
+
+Issue: <strong>DOMContentLoaded.</strong> Includes delay the window's <code>load</code> event. Should
+eager includes also delay <code>DOMContentLoaded</code>, so scripts that run then see the included
+content?
+
+Issue: <strong>Streaming.</strong> Should the user agent insert the fragment as it arrives, as the
+parser does, instead of waiting for the whole response?
+
+Issue: <strong>setHTML().</strong> Should the default configuration of {{Element/setHTML()}} allow
+<{include}>, so that sanitized content anywhere can include fragments?
+
+Issue: <strong>Element name.</strong> Is <code>include</code> safe to add, given pages that already
+use an unknown <code>&lt;include></code> element, or style one?
+
+Issue: <strong>Depth limit.</strong> Is 16 the right [=include depth limit=]?

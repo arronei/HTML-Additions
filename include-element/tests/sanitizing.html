@@ -1,0 +1,57 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>include element: sanitizing</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/include-element/spec/#inserting">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  promise_test(async (t) => {
+    window.includeScriptRuns = 0;
+    window.includeHandlerRan = false;
+    const $ = fixture(t, '<include src="resources/scripted.html"></include>');
+    assert_equals(await loaded($('include')), 'load');
+    await settle();
+    assert_equals(window.includeScriptRuns, 0, 'script didn\'t run');
+    assert_equals($('include script'), null, 'script removed');
+    assert_equals($('include iframe'), null, 'iframe removed');
+    assert_false($('#handler').hasAttribute('onclick'), 'event handler removed');
+    $('#handler').click();
+    assert_false(window.includeHandlerRan, 'handler doesn\'t run');
+    assert_false($('#js-link').hasAttribute('href'), 'javascript: URL removed');
+    assert_equals($('#text').textContent, 'Plain text', 'text kept');
+  }, 'by default, scripts, frames, event handlers, and javascript: URLs are removed');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<include src="resources/scripted.html"></include><p class="scripted-styled">x</p>');
+    assert_equals(await loaded($('include')), 'load');
+    assert_not_equals($('#sheet'), null, 'style element kept');
+    assert_equals(getComputedStyle($('.scripted-styled')).color, 'rgb(0, 0, 255)', 'style element applies to the page');
+    assert_equals(getComputedStyle($('#styled')).color, 'rgb(255, 0, 0)', 'style attribute kept');
+  }, 'by default, styles are kept');
+
+  promise_test(async (t) => {
+    window.includeScriptRuns = 0;
+    const $ = fixture(t, '<include src="resources/scripted.html" unsafe></include>');
+    assert_equals(await loaded($('include')), 'load');
+    await settle();
+    assert_equals(window.includeScriptRuns, 1, 'script ran once');
+    assert_true($('#handler').hasAttribute('onclick'), 'event handler kept');
+    assert_not_equals($('include iframe'), null, 'iframe kept');
+  }, 'with unsafe, the fragment is inserted as written, and its scripts run');
+
+  promise_test(async (t) => {
+    window.includeScriptRuns = 0;
+    const $ = fixture(t, '<include src="resources/nested-unsafe.html"></include>');
+    assert_equals(await loaded($('include')), 'load');
+    const inner = $('#inner');
+    assert_not_equals(inner, null, 'nested include kept');
+    assert_false(inner.hasAttribute('unsafe'), 'unsafe removed');
+    assert_true(await until(t, () => inner.querySelector('#text')), 'nested include loaded');
+    await settle();
+    assert_equals(window.includeScriptRuns, 0, 'nested script didn\'t run');
+  }, 'sanitized content can include fragments, but can\'t make them unsafe');
+</script>

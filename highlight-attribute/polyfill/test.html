@@ -2,7 +2,10 @@
 <meta charset="utf-8">
 <title>highlight attribute polyfill: tests</title>
 <script src="highlight-attribute.js"></script>
-<style>#fixture code::token(keyword) { color: rgb(1, 2, 3); }</style>
+<style>
+  #fixture code::token(keyword) { color: rgb(1, 2, 3); }
+  #fixture code::token(keyword, javascript) { color: rgb(4, 5, 6); }
+</style>
 <pre id="log"></pre>
 <script>
   'use strict';
@@ -27,13 +30,15 @@
     return (id) => document.getElementById(id);
   }
 
-  // The tokens painted in an element, in order, as [category, text] pairs.
-  function tokens(element) {
+  // The tokens painted in an element, in order, as [category, text] pairs; with a language, only that language's.
+  function tokens(element, language) {
     const found = [];
+    const suffix = language ? `-in-${language}` : null;
     for (const [name, highlight] of CSS.highlights) {
-      if (!name.startsWith('token-')) continue;
+      if (!name.startsWith('token-') || (suffix ? !name.endsWith(suffix) : name.includes('-in-'))) continue;
+      const category = name.slice(6, suffix ? -suffix.length : undefined);
       for (const range of highlight) {
-        if (element.contains(range.startContainer)) found.push([name.slice(6), range]);
+        if (element.contains(range.startContainer)) found.push([category, range]);
       }
     }
     found.sort((a, b) => a[1].compareBoundaryPoints(Range.START_TO_START, b[1]));
@@ -88,6 +93,17 @@ new Map().size; o?.go(true, null, \`t\`, 'q', 0x1F)</code>`);
       ['literal', 'true'], ['literal', 'null']], 'tokens');
   });
 
+  test('TypeScript: JavaScript plus keywords before a name, and type names', async () => {
+    const $ = await fixture('<code id="c" highlight="ts">interface P extends Q { readonly x: number; type: string }\n' +
+      'let o = { type: 1 }, n = v as unknown satisfies R;</code>' +
+      '<code id="j" highlight="js">interface; let s = string;</code>');
+    const found = tokens($('c')).filter(([category]) => category === 'keyword' || category === 'type');
+    assertEqual(found, [['keyword', 'interface'], ['type', 'P'], ['keyword', 'extends'], ['type', 'Q'],
+      ['keyword', 'readonly'], ['type', 'number'], ['type', 'string'], ['keyword', 'let'], ['keyword', 'as'],
+      ['type', 'unknown'], ['keyword', 'satisfies'], ['type', 'R']], 'keywords and types');
+    assertEqual(tokens($('j')).filter(([category]) => category === 'type'), [], 'not in JavaScript');
+  });
+
   test('language names: ASCII case-insensitive; unknown, empty, and non-code elements get no tokens', async () => {
     const $ = await fixture(`<code id="upper" highlight="JSON">1</code><code id="unknown" highlight="rust">fn f()</code>
       <code id="empty" highlight="">let</code><pre id="pre" highlight="js">let</pre><code id="none">let</code>`);
@@ -131,7 +147,7 @@ new Map().size; o?.go(true, null, \`t\`, 'q', 0x1F)</code>`);
     code.highlight = 'JS';
     assertEqual(code.getAttribute('highlight'), 'JS', 'setter');
     assertEqual(document.createElement('div').highlight, '', 'on any element');
-    assertEqual(CSS.highlightLanguages, ['css', 'html', 'javascript', 'js', 'json'], 'languages');
+    assertEqual(CSS.highlightLanguages, ['css', 'html', 'javascript', 'js', 'json', 'ts', 'typescript'], 'languages');
     assertEqual([Object.isFrozen(CSS.highlightLanguages), CSS.highlightLanguages === CSS.highlightLanguages],
       [true, true], 'frozen, same object');
   });
@@ -143,6 +159,16 @@ new Map().size; o?.go(true, null, \`t\`, 'q', 0x1F)</code>`);
     assertEqual(getComputedStyle($('d'), '::token(string)').color, 'rgb(152, 195, 121)', 'theme, dark');
     assertEqual([CSS.supports('selector(::token(keyword))'), CSS.supports('selector(::token(anything))'),
       CSS.supports('selector(::token())')], [true, true, false], 'CSS.supports');
+  });
+
+  test('::token() with a language: every name, any case, and code embedded in HTML', async () => {
+    const $ = await fixture('<code id="c" highlight="js">let</code>' +
+      '<code id="h" highlight="html">&lt;style&gt;a{}&lt;/style&gt;&lt;script&gt;let x&lt;/script&gt;</code>');
+    assertEqual(getComputedStyle($('c'), '::token(keyword, JS)').color, 'rgb(4, 5, 6)', 'js matches javascript');
+    assertEqual(tokens($('h'), 'css'), [['selector', 'a'], ['punctuation', '{'], ['punctuation', '}']], 'CSS in <style>');
+    assertEqual(tokens($('h'), 'javascript'), [['keyword', 'let']], 'JavaScript in <script>');
+    assertEqual(tokens($('h'), 'html').map(([, text]) => text).includes('let'), false, 'not in HTML');
+    assertEqual(CSS.supports('selector(::token(keyword, rust))'), true, 'unknown language is valid');
   });
 
   (async () => {

@@ -61,8 +61,8 @@ runs the conformance tests against the polyfill, and they all pass too.
 - **Painting.** Tokens are highlights in the sense of CSS Pseudo-Elements, painted below every other highlight. An
   engine with the CSS Custom Highlight API can paint them with the same code, from a list of ranges per element that
   isn't in the page's registry.
-- **Tokenizing.** Engines already have tokenizers for all four required languages, in their HTML, CSS, and JavaScript
-  parsers and in their developer tools. The highlighter needs to be forgiving, since code shown on a page is often
+- **Tokenizing.** Engines already have tokenizers for HTML, CSS, JavaScript, and JSON, in their parsers and in their
+  developer tools. TypeScript is JavaScript's tokenizer plus the keywords and type names in the spec's TypeScript table. The highlighter needs to be forgiving, since code shown on a page is often
   incomplete, and incremental, so that typing in a long editable block stays fast.
 - **Laziness.** Only code that is rendered needs tokens, so code in `display: none` subtrees, or far off screen, can
   wait.

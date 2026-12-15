@@ -1,8 +1,9 @@
 // Polyfill for the highlight attribute and the ::token() pseudo-element. See ../spec/index.bs.
 //
 // It tokenizes each <code highlight="..."> element with a small tokenizer per language and paints the tokens with the
-// CSS Custom Highlight API: one Highlight per token category, registered as "token-<category>". It rewrites ::token(x)
-// in <style> elements to ::highlight(token-x), so authors write the spec's CSS.
+// CSS Custom Highlight API: one Highlight per token category, registered as "token-<category>", and one per category
+// and language, registered as "token-<category>-in-<language>". It rewrites ::token(x) in <style> elements to
+// ::highlight(token-x), and ::token(x, js) to ::highlight(token-x-in-javascript), so authors write the spec's CSS.
 (() => {
   'use strict';
   if (typeof CSS === 'undefined' || !CSS.highlights || CSS.supports('selector(::token(keyword))')) return;
@@ -20,12 +21,17 @@
 
   // TODO: arronei: the token-* names share CSS.highlights with the page, so an author highlight named token-keyword
   // would clash. A browser keeps tokens out of the registry.
+  // TODO: arronei: a ::token(x, js) rule always paints above a ::token(x) rule, because its highlight is registered
+  // later; in a browser the cascade decides, and getComputedStyle() with a language sees only the language's rules.
   const highlights = new Map();
-  for (const category of CATEGORIES) {
+  const names = [...CATEGORIES.map((category) => `token-${category}`),
+    ...['css', 'html', 'javascript', 'json', 'typescript'].flatMap((language) =>
+      CATEGORIES.map((category) => `token-${category}-in-${language}`))];
+  for (const name of names) {
     const highlight = new Highlight();
     highlight.priority = -1; // Below the page's own highlights, as the spec paints tokens.
-    highlights.set(category, highlight);
-    CSS.highlights.set(`token-${category}`, highlight);
+    highlights.set(name, highlight);
+    CSS.highlights.set(name, highlight);
   }
 
   // ---- Tokenizers. Each returns [category, start, end] triples in order, offsets into `text` plus `offset`. ----
@@ -46,8 +52,16 @@
     /\s+|[\s\S]/,
   ].map((part) => part.source).join('|'), 'giy');
 
+  // TypeScript's additions; see the spec's TypeScript table.
+  const TS_KEYWORDS = new Set(('abstract declare implements infer interface keyof namespace override private protected ' +
+    'public readonly satisfies type').split(' '));
+  const TS_TYPE_AFTER = new Set(['as', 'enum', 'implements', 'interface', 'keyof', 'satisfies', 'type']);
+  const TS_TYPES = new Set('any bigint boolean never number object string symbol unknown'.split(' '));
+
+  const tokenizeTypeScript = (text, offset = 0, tokens = []) => tokenizeJavaScript(text, offset, tokens, true);
+
   // TODO: arronei: a template literal is one string token; its ${} substitutions aren't tokenized as code.
-  function tokenizeJavaScript(text, offset = 0, tokens = []) {
+  function tokenizeJavaScript(text, offset = 0, tokens = [], typescript = false) {
     let previous = ''; // The previous token that isn't a comment, for regular expressions, properties, and types.
     JS.lastIndex = 0;
     for (let match; JS.lastIndex < text.length && (match = JS.exec(text));) {
@@ -63,7 +77,7 @@
           category = 'operator';
         } else category = 'string';
       } else if (number) category = 'number';
-      else if (identifier) category = classifyIdentifier(text, identifier, JS.lastIndex, previous);
+      else if (identifier) category = classifyIdentifier(text, identifier, JS.lastIndex, previous, typescript);
       else if (operator) category = 'operator';
       else if (punctuation) category = 'punctuation';
       if (category) tokens.push([category, offset + start, offset + JS.lastIndex]);
@@ -72,14 +86,19 @@
     return tokens;
   }
 
-  function classifyIdentifier(text, name, end, previous) {
-    const call = /\s*\(/y;
-    call.lastIndex = end;
-    const isCall = call.test(text);
+  function classifyIdentifier(text, name, end, previous, typescript) {
+    const next = (pattern) => {
+      pattern.lastIndex = end;
+      return pattern.test(text);
+    };
+    const isCall = next(/\s*\(/y);
     if (previous === '.' || previous === '?.') return isCall ? 'function' : 'property';
     if (JS_LITERALS.has(name)) return 'literal';
     if (JS_KEYWORDS.has(name)) return 'keyword';
-    if (JS_TYPE_AFTER.has(previous)) return 'type';
+    // A TypeScript keyword is one only before a name, so { type: 1 } and type = 1 keep type as a name.
+    if (typescript && TS_KEYWORDS.has(name) && next(/\s*[a-z_$ -￿]/iy)) return 'keyword';
+    if (JS_TYPE_AFTER.has(previous) || (typescript && TS_TYPE_AFTER.has(previous))) return 'type';
+    if (typescript && TS_TYPES.has(name) && !next(/\s*:/y)) return 'type';
     return isCall ? 'function' : null;
   }
 
@@ -206,7 +225,9 @@
         const close = text.slice(position).search(new RegExp(`</${element}[\\s/>]`, 'i'));
         const end = close < 0 ? text.length : position + close;
         const tokenize = element === 'style' ? tokenizeCSS : scriptLanguage(type);
+        const first = tokens.length;
         tokenize?.(text.slice(position, end), offset + position, tokens);
+        for (let i = first; i < tokens.length; i++) tokens[i][3] = MAIN_NAME.get(tokenize); // The token language.
         position = end;
       }
     }
@@ -237,8 +258,17 @@
 
   const LANGUAGES = new Map([
     ['css', tokenizeCSS], ['html', tokenizeHTML], ['javascript', tokenizeJavaScript], ['js', tokenizeJavaScript],
-    ['json', tokenizeJSON],
+    ['json', tokenizeJSON], ['typescript', tokenizeTypeScript], ['ts', tokenizeTypeScript],
   ]);
+  const MAIN_NAME = new Map([
+    [tokenizeCSS, 'css'], [tokenizeHTML, 'html'], [tokenizeJavaScript, 'javascript'], [tokenizeJSON, 'json'],
+    [tokenizeTypeScript, 'typescript'],
+  ]);
+  // A language name, in any case, to its main name; an unknown name is returned lowercased and matches nothing.
+  const mainName = (name) => {
+    const lower = name.replace(/[A-Z]/g, (c) => c.toLowerCase());
+    return MAIN_NAME.get(LANGUAGES.get(lower)) ?? lower;
+  };
 
   // ---- The spec's algorithms. ----
 
@@ -249,10 +279,12 @@
     return LANGUAGES.has(value) ? value : null;
   }
 
-  const tokenRanges = new Map(); // code element -> [[category, Range], ...]
+  const tokenRanges = new Map(); // code element -> [[highlight names, Range], ...]
 
   function removeTokens(code) {
-    for (const [category, range] of tokenRanges.get(code) ?? []) highlights.get(category).delete(range);
+    for (const [names, range] of tokenRanges.get(code) ?? []) {
+      for (const name of names) highlights.get(name).delete(range);
+    }
     tokenRanges.delete(code);
   }
 
@@ -281,21 +313,23 @@
     };
 
     const ranges = [];
-    for (const [category, start, end] of LANGUAGES.get(language)(text)) {
+    for (const [category, start, end, tokenLanguage = mainName(language)] of LANGUAGES.get(language)(text)) {
       if (start >= end) continue;
       const range = new Range();
       range.setStart(...locate(start));
       range.setEnd(...locate(end));
-      highlights.get(category).add(range);
-      ranges.push([category, range]);
+      const rangeNames = [`token-${category}`, `token-${category}-in-${tokenLanguage}`];
+      for (const name of rangeNames) highlights.get(name).add(range);
+      ranges.push([rangeNames, range]);
     }
     tokenRanges.set(code, ranges);
   }
 
   // ---- ::token() in style sheets, CSS.supports(), and getComputedStyle(). ----
 
-  const TOKEN = /::token\(\s*(-?[a-zA-Z_][\w-]*)\s*\)/g;
-  const toHighlight = (text) => String(text).replace(TOKEN, '::highlight(token-$1)');
+  const TOKEN = /::token\(\s*(-?[a-zA-Z_][\w-]*)\s*(?:,\s*(-?[a-zA-Z_][\w-]*)\s*)?\)/g;
+  const toHighlight = (text) => String(text).replace(TOKEN, (_, category, language) =>
+    `::highlight(token-${category}${language ? `-in-${mainName(language)}` : ''})`);
 
   // TODO: arronei: only <style> elements are rewritten. Linked style sheets, adopted style sheets, and insertRule()
   // drop ::token() rules, because the browser's parser doesn't know them.

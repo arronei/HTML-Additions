@@ -13,7 +13,7 @@ test to read it.
 | Test | What it checks |
 | --- | --- |
 | [dom.html](https://github.com/arronei/HTML-Additions/blob/main/highlight-attribute/tests/dom.html) | Highlighting adds no elements and changes no text, `textContent`, `innerText`, selected text, layout, role, or accessible name. |
-| [idl.html](https://github.com/arronei/HTML-Additions/blob/main/highlight-attribute/tests/idl.html) | `highlight` reflects its content attribute on every HTML element. `CSS.highlightLanguages` is a frozen, sorted, lowercase list without duplicates, returned as the same object each time, that includes `css`, `html`, `javascript`, `js`, and `json`. |
+| [idl.html](https://github.com/arronei/HTML-Additions/blob/main/highlight-attribute/tests/idl.html) | `highlight` reflects its content attribute on every HTML element. `CSS.highlightLanguages` is a frozen, sorted, lowercase list without duplicates, returned as the same object each time, that includes `css`, `html`, `javascript`, `js`, `json`, `ts`, and `typescript`. |
 | [token-pseudo-element.html](https://github.com/arronei/HTML-Additions/blob/main/highlight-attribute/tests/token-pseudo-element.html) | `::token()` is a valid selector for each token category and for unknown names, and invalid without exactly one identifier. Author rules style it, properties the theme doesn't set are inherited, and the default theme colors every category but `operator` and `punctuation`, differently in light and dark color schemes. |
 
 ## Reftests
@@ -29,6 +29,7 @@ gives every token category its own color with `::token()`, and its `-ref.html` f
 | [css.html](https://github.com/arronei/HTML-Additions/blob/main/highlight-attribute/tests/reftests/css.html) | CSS comments, at-rules, dimensions, selector lists, properties, hex colors, `!important`, functions, and percentages. |
 | [html.html](https://github.com/arronei/HTML-Additions/blob/main/highlight-attribute/tests/reftests/html.html) | The doctype, tags, attributes, attribute values, comments, and `<style>` and `<script>` contents tokenized as CSS and JavaScript. |
 | [json.html](https://github.com/arronei/HTML-Additions/blob/main/highlight-attribute/tests/reftests/json.html) | JSON property names, strings, numbers, literals, and punctuation. |
+| [typescript.html](https://github.com/arronei/HTML-Additions/blob/main/highlight-attribute/tests/reftests/typescript.html) | TypeScript keywords before a name, an ordinary `type` property, and type names after `interface` and `as` and predefined types. |
 | [unknown-language.html](https://github.com/arronei/HTML-Additions/blob/main/highlight-attribute/tests/reftests/unknown-language.html) | An unknown language, an empty value, and the attribute on `<pre>` give plain text. Language names are case-insensitive. |
 | [dynamic.html](https://github.com/arronei/HTML-Additions/blob/main/highlight-attribute/tests/reftests/dynamic.html) | Tokens follow a change of the attribute and of the text, and a token can cross a child element. |
 

@@ -1,0 +1,56 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>note element: accessibility</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/note-element/spec/#a11y">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/fixture.js"></script>
+<style>
+  @counter-style daggers { system: symbolic; symbols: "*" "\2020" "\2021"; suffix: ""; }
+</style>
+<body>
+<script>
+  'use strict';
+  const label = (element) => test_driver.get_computed_label(element);
+  const role = (element) => test_driver.get_computed_role(element);
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article>
+        <p>One.<note id="a">A</note> Two.<note id="b">B</note></p>
+        <section><p>Three.<note id="c">C</note></p></section>
+        <p>Four.<note id="d">D</note></p>
+      </article>`);
+    assert_equals(await role($('#a')), 'doc-footnote', 'role');
+    assert_array_equals(await Promise.all(['#a', '#b', '#c', '#d'].map((id) => label($(id)))),
+      ['Footnote 1', 'Footnote 2', 'Footnote 1', 'Footnote 3'], 'names');
+  }, 'a footnote is a doc-footnote named by its number, which counts within its footnote scope');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article>
+        <p>One.<note>A</note> Two.<note id="alpha" style="list-style-type: lower-alpha">B</note>
+          Three.<note id="dagger" style="list-style-type: daggers">C</note>
+          Four.<note id="none" style="list-style-type: none">D</note></p>
+      </article>`);
+    assert_equals(await label($('#alpha')), 'Footnote b', 'lower-alpha');
+    assert_equals(await label($('#dagger')), 'Footnote \u2021', '@counter-style');
+    assert_equals((await label($('#none'))).trim(), 'Footnote', 'none');
+  }, 'list-style-type picks the note mark used in the name');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <style>.side note { float: sidenote; }</style>
+      <article class="side"><p>A<note id="n">Side.</note><note id="labeled" aria-label="Source">Cited.</note></p></article>`);
+    assert_equals(await role($('#n')), 'doc-footnote', 'role');
+    assert_equals(await label($('#n')), 'Footnote 1', 'name');
+    assert_equals(await label($('#labeled')), 'Source', 'aria-label wins');
+  }, 'a sidenote is a doc-footnote too, and aria-label overrides its name');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<article><p>A<note id="n" style="float: none">in place</note></p></article>');
+    assert_not_equals(await role($('#n')), 'doc-footnote');
+  }, 'a note in place has no doc-footnote role');
+</script>

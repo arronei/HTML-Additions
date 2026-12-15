@@ -1,0 +1,654 @@
+<pre class=metadata>
+Title: The Note Element
+Shortname: note-element
+Level: none
+Status: LD
+ED: https://arronei.github.io/HTML-Additions/note-element/spec/
+Repository: arronei/HTML-Additions
+Editor: Arron Eicholz
+Abstract: This specification extends HTML with a <code>note</code> element for footnotes and
+    sidenotes, written where they apply: <code>&lt;p>Text&lt;note>The footnote.&lt;/note>&lt;/p></code>.
+    The user agent numbers each note, puts a reference mark where the note was written that links to
+    the note, and gives the note a marker that links back. CSS chooses how notes are shown: as
+    footnotes collected at the end of their section or in an optional <code>notes</code> element,
+    as sidenotes in the margin, as popovers, or in place. It extends the <code>float</code> property
+    from CSS Generated Content for Paged Media with <code>sidenote</code> and <code>popover</code>,
+    and uses that specification's <code>::footnote-call</code> and <code>::footnote-marker</code>
+    pseudo-elements.
+Markup Shorthands: markdown yes, css no
+Complain About: accidental-2119 no, missing-example-ids yes
+Assume Explicit For: yes
+</pre>
+
+<pre class=link-defaults>
+spec:html; type:element; text:p
+spec:html; type:element; text:span
+spec:html; type:element; text:aside
+spec:html; type:element; text:a
+spec:html; type:element; text:body
+spec:html; type:element; text:small
+spec:html; type:element; text:br
+</pre>
+
+<pre class=anchors>
+spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
+    urlPrefix: dom.html
+        type: dfn
+            text: flow content; url: #flow-content-2
+            text: phrasing content; url: #phrasing-content-2
+            text: palpable content; url: #palpable-content-2
+            text: sectioning content; url: #sectioning-content-2
+            text: represents; url: #represents
+            text: nothing; url: #concept-content-nothing
+    urlPrefix: interaction.html
+        type: dfn
+            text: sequential focus navigation order; url: #sequential-focus-navigation-order
+            text: focusing steps; url: #focusing-steps
+            text: focusable area; url: #focusable-area
+            text: DOM anchor; url: #dom-anchor
+    urlPrefix: popover.html
+        type: dfn
+            text: auto; for: popover; url: #attr-popover-auto
+            text: show popover; url: #show-popover
+            text: hide popover algorithm; url: #hide-popover-algorithm
+            text: light dismiss; url: #popover-light-dismiss
+    urlPrefix: parsing.html
+        type: dfn
+            text: close a p element; url: #close-a-p-element
+    urlPrefix: rendering.html
+        type: dfn
+            text: rendering; url: #rendering
+    urlPrefix: infrastructure.html
+        type: dfn
+            text: activation behavior; url: #activation-behaviour
+spec: css-gcpm-3; urlPrefix: https://www.w3.org/TR/css-gcpm-3/
+    type: dfn
+        text: footnote area; url: #footnote-area
+    type: selector
+        text: ::footnote-call; url: #selectordef-footnote-call
+        text: ::footnote-marker; url: #selectordef-footnote-marker
+</pre>
+
+
+<h2 id=intro>Introduction</h2>
+
+*This section is non-normative.*
+
+Footnotes are common on the web, but HTML has no element for them. Authors write a numbered link,
+an ID on the note, a list of notes at the end, and a link back, and keep the numbers right by hand
+or with script. Sidenotes, which many readers prefer on wide screens, need more script still, and a
+page can't switch between the two without rewriting its markup.
+
+The <{note}> element lets authors write the note where it applies. The user agent does the rest.
+
+<div class=example id=example-intro>
+    <xmp highlight=html>
+    <article>
+      <p>Rust was first released in 2015.<note>Version 1.0. Earlier builds date from
+        2012.</note> It is now used in two major browser engines.</p>
+    </article>
+    </xmp>
+
+    The user agent shows a superscript <sup>1</sup> after "2015.", and the note at the end of the
+    article, starting with a matching <sup>1</sup>. Activating the first <sup>1</sup> moves to the
+    note, and activating the second moves back.
+</div>
+
+CSS chooses where notes go. The default is a footnote at the end of the section. Wide screens can
+show sidenotes, narrow screens can show popovers, and printed pages put footnotes at the bottom of
+the page:
+
+<div class=example id=example-intro-css>
+    <xmp highlight=css>
+    @media (min-width: 60em) {
+      note { float: sidenote; }
+    }
+    @media (max-width: 30em) {
+      note { float: popover; }
+    }
+    </xmp>
+</div>
+
+User agents that don't support this specification show the note's text in place, as part of the
+paragraph.
+
+
+<h2 id=elements>Elements</h2>
+
+<h3 id=the-note-element>The <code>note</code> element</h3>
+
+<dl class=element>
+    <dt>Categories:
+    <dd>[=Flow content=].
+    <dd>[=Phrasing content=].
+    <dd>[=Palpable content=].
+
+    <dt>Contexts in which this element can be used:
+    <dd>Where [=phrasing content=] is expected.
+
+    <dt>Content model:
+    <dd>[=Phrasing content=], but there must be no <{note}> element descendants.
+
+    <dt>Content attributes:
+    <dd>Global attributes
+
+    <dt>DOM interface:
+    <dd>{{HTMLElement}}
+</dl>
+
+The <dfn element>note</dfn> element [=represents=] a note about the text around it, such as a
+citation, a comment, or a definition, that readers can skip and come back to.
+
+Note: The content model is phrasing content, so a note can't hold paragraphs or lists. The HTML
+parser is unchanged: a <{p}> start tag inside a <{note}> inside a paragraph runs the steps to
+[=close a p element=], which closes the note and the paragraph. Authors can use <{br}> elements for
+line breaks inside a note.
+
+The <dfn export>footnote scope</dfn> of a <{note}> or <{notes}> element is its nearest ancestor
+that is [=sectioning content=] or a <{body}> element. If there is none, it is the element's
+[=tree/root=].
+
+The <dfn export>note number</dfn> of a <{note}> element is one more than the number of <{note}>
+elements that precede it in [=tree order=] and have the same [=footnote scope=].
+
+The <dfn export>note mark</dfn> of a <{note}> element is its [=note number=] represented in the
+counter style given by the note's computed <code>list-style-type</code> [[!CSS-LISTS-3]], without
+the counter style's prefix or suffix. If <code>list-style-type</code> is a string, the note mark is
+that string. If it is <code>none</code>, the note mark is the empty string.
+
+<div class=example id=example-numbering>
+    <xmp highlight=html>
+    <article>
+      <p>One.<note>A</note> Two.<note>B</note></p>
+      <section>
+        <p>Three.<note>C</note></p>
+      </section>
+      <p>Four.<note>D</note></p>
+    </article>
+    </xmp>
+
+    Notes A, B, and D are numbered 1, 2, and 3 in the article. Note C is numbered 1 in the section.
+</div>
+
+<div class=example id=example-marks>
+    Notes use counter styles, as list items do [[CSS-COUNTER-STYLES-3]]:
+
+    <xmp highlight=css>
+    @counter-style daggers {
+      system: symbolic;
+      symbols: "*" "\2020" "\2021";
+      suffix: "";
+    }
+    aside note { list-style-type: daggers; }   /* *, †, ‡, **, ††, ‡‡ */
+    .appendix note { list-style-type: lower-alpha; }   /* a, b, c */
+    </xmp>
+</div>
+
+<h3 id=the-notes-element>The <code>notes</code> element</h3>
+
+<dl class=element>
+    <dt>Categories:
+    <dd>[=Flow content=].
+
+    <dt>Contexts in which this element can be used:
+    <dd>Where [=flow content=] is expected.
+
+    <dt>Content model:
+    <dd>[=Nothing=].
+
+    <dt>Content attributes:
+    <dd>Global attributes
+
+    <dt>DOM interface:
+    <dd>{{HTMLElement}}
+</dl>
+
+The <dfn element>notes</dfn> element [=represents=] the place where the footnotes of its
+[=footnote scope=] are shown.
+
+The <dfn export>notes area</dfn> of a [=footnote scope=] is the first <{notes}> element in
+[=tree order=] whose footnote scope is that scope. If there is none, it is an anonymous block box
+that the user agent generates as the last child of the scope's principal box.
+
+<div class=example id=example-notes-element>
+    The notes go after a heading and before the article's footer:
+
+    <xmp highlight=html>
+    <article>
+      <p>Rust was first released in 2015.<note>Version 1.0.</note></p>
+      <h2>Notes</h2>
+      <notes></notes>
+      <footer>Posted on 14 December 2026</footer>
+    </article>
+    </xmp>
+</div>
+
+A <{notes}> element whose footnote scope has no notes shown as footnotes is still rendered, with
+no content. Other <{notes}> elements in the same scope stay empty.
+
+
+<h2 id=rendering>Rendering</h2>
+
+<h3 id=presentations>Choosing a presentation</h3>
+
+The <code>float</code> property [[!CSS-GCPM-3]] chooses how a <{note}> element is shown. This
+specification adds two values to it:
+
+<pre class=propdef partial>
+Name: float
+New values: sidenote | popover
+</pre>
+
+A note's <dfn>presentation</dfn> is given by its computed <code>float</code>:
+
+<table class=data>
+    <thead>
+        <tr><th><code>float</code><th>Presentation<th>What the user sees
+    <tbody>
+        <tr><td><code>footnote</code><td><dfn>footnote</dfn><td>A call in the text. The note is in
+            the [=notes area=] of its [=footnote scope=], or in the page's [=footnote area=] in
+            paged media.
+        <tr><td><code>sidenote</code><td><dfn>sidenote</dfn><td>A call in the text. The note is
+            in the margin, beside the line with the call.
+        <tr><td><code>popover</code><td><dfn>popover</dfn><td>A call in the text. The note
+            opens beside the call when the user activates the call.
+        <tr><td>Any other value<td><dfn>in place</dfn><td>No call. The note is rendered where it
+            was written, like any other element.
+</table>
+
+The values <code>sidenote</code> and <code>popover</code> apply only to <{note}> elements. On other
+elements they compute to <code>none</code>.
+
+The [=footnote=], [=sidenote=], and [=popover=] presentations are together called
+<dfn>moved presentations</dfn>. A note in a moved presentation has a call and a marker.
+
+<h3 id=footnote-presentation>Footnotes</h3>
+
+A note in the [=footnote=] presentation generates a block box, which is placed in its [=notes
+area=] after the boxes of earlier notes in [=tree order=]. Its <code>display</code> is
+<code>block</code>, whatever its computed value.
+
+In paged media, user agents that support the [=footnote area=] place the note there instead, as
+CSS GCPM defines [[CSS-GCPM-3]]. The [=notes area=] is then empty.
+
+<h3 id=sidenote-presentation>Sidenotes</h3>
+
+A note in the [=sidenote=] presentation generates a block box that floats outside its containing
+block, on the inline-end side. Its block-start edge is level with the top of the line box that holds
+its call. If that would overlap an earlier sidenote with the same containing block, it moves down
+until it doesn't.
+
+Its inline-start margin edge is at the inline-end edge of its containing block's content box, so it
+sits in the containing block's inline-end margin. The user agent style sheet gives it a width of
+<code>12em</code> and a gap of <code>1em</code>. It takes no room from the text, which doesn't wrap around it.
+
+Note: Sidenotes need room in the margin. Authors give the text a margin or a maximum width, and
+switch to sidenotes with a media query, as in <a href="#example-intro-css">the introduction</a>.
+
+<h3 id=popover-presentation>Popovers</h3>
+
+A note in the [=popover=] presentation behaves as if it had a <code>popover</code> attribute in the
+[=popover/auto=] state, and as if its call were the element that shows it. It is not rendered until
+it is shown. When shown, it is in the top layer, positioned below its call, or above if there is no
+room below. Its call is its implicit anchor element, so the user agent style sheet positions it with
+<code>position-area</code>.
+
+[=Light dismiss=] and the <kbd>Escape</kbd> key hide it, as they hide other popovers.
+
+<h3 id=calls-and-markers>The call and the marker</h3>
+
+A note in a [=moved presentation=] has a <dfn>call</dfn>, the <a selector>::footnote-call</a>
+pseudo-element [[!CSS-GCPM-3]]. It is an inline box in the note's parent, at the place where the
+note was written.
+
+The note also has a <dfn>marker</dfn>, the <a selector>::footnote-marker</a> pseudo-element. It is an
+inline box at the start of the note's content.
+
+In both pseudo-elements, the value <code>normal</code> of the <code>content</code> property
+computes to the [=note mark=], and the <code>footnote</code> counter has the value of the note's
+[=note number=].
+
+<div class=example id=example-call-styles>
+    <xmp highlight=css>
+    note::footnote-call { content: "[" counter(footnote) "]"; vertical-align: baseline; }
+    note::footnote-marker { content: normal ". "; vertical-align: baseline; }
+    </xmp>
+
+    The call shows <code>[1]</code>, and the note starts with <code>1. </code>.
+</div>
+
+A note [=in place=] has no call and no marker.
+
+<h3 id=user-agent-styles>User agent style sheet</h3>
+
+The user agent style sheet contains these rules:
+
+<xmp highlight=css>
+@namespace "http://www.w3.org/1999/xhtml";
+
+note { float: footnote; list-style-type: decimal; }
+notes { display: block; }
+
+note::footnote-call, note::footnote-marker {
+  vertical-align: super;
+  font-size: smaller;
+  line-height: normal;
+}
+note::footnote-marker { margin-inline-end: 0.25em; }
+
+note::footnote-call:focus-visible, note::footnote-marker:focus-visible {
+  outline: auto;
+}
+</xmp>
+
+The user agent styles notes in the [=sidenote=] and [=popover=] presentations as if the style sheet
+also had these rules, which can't be written with selectors:
+
+<xmp highlight=css>
+/* For notes in the sidenote presentation */
+note { width: 12em; margin-inline-start: 1em; }
+
+/* For notes in the popover presentation */
+note {
+  position-area: block-end span-inline-end;
+  position-try-fallbacks: flip-block;
+  margin: 0;
+  max-inline-size: 30em;
+}
+</xmp>
+
+Note: Authors who switch to sidenotes or popovers with a media query can add <code>screen and</code>
+to it, so printed pages keep footnotes.
+
+
+<h2 id=interaction>Interaction</h2>
+
+<h3 id=focus-and-activation>Focus and activation</h3>
+
+The [=call=] and the [=marker=] of a note are each a [=focusable area=] whose [=DOM anchor=] is the
+<{note}> element. Both are in the [=sequential focus navigation order=]: the call at the note's
+place in the text, and the marker at the note's place in its [=notes area=] or beside its call.
+
+When the [=call=] is activated, by a click or by pressing <kbd>Enter</kbd> while it is focused:
+
+1. If the note is in the [=popover=] presentation, then toggle it: [=show popover|show=] it if it
+    is hidden, and run the [=hide popover algorithm=] if it is shown.
+
+1. Otherwise, scroll the note's [=marker=] into view, and run the [=focusing steps=] for it.
+
+When the [=marker=] is activated:
+
+1. If the note is in the [=popover=] presentation and is shown, then run the
+    [=hide popover algorithm=] for it.
+
+1. Scroll the note's [=call=] into view, and run the [=focusing steps=] for it.
+
+Note: Because the <{note}> element is the DOM anchor of both, <code>document.activeElement</code>
+is the note when either has focus, and <code>focus</code> and <code>blur</code> events fire at the
+note.
+
+<div class=example id=example-keyboard>
+    A keyboard user presses <kbd>Tab</kbd> to reach the call after "2015.", and presses
+    <kbd>Enter</kbd>. The page scrolls to the note, and focus moves to its marker. They read the note,
+    press <kbd>Enter</kbd> again, and are back in the paragraph, with focus on the call.
+</div>
+
+<h3 id=dynamic-changes>Dynamic changes</h3>
+
+When notes are inserted, removed, or moved, or when their styles change, the user agent updates
+their [=note numbers=], [=note marks=], [=presentations=], and [=notes areas=]. If a note leaves the
+[=popover=] presentation while it is shown, it is hidden. If its [=call=] or [=marker=] has focus
+when the note stops having one, the note itself loses focus, as when a focused element stops being
+rendered.
+
+
+<h2 id=dom-interface>The DOM interface</h2>
+
+The <{note}> and <{notes}> elements use the {{HTMLElement}} interface. This specification adds no
+new IDL.
+
+<div class=example id=example-feature-detection>
+    <xmp highlight=js>
+    // Feature detection.
+    const supported = CSS.supports("float", "sidenote");
+    </xmp>
+</div>
+
+
+<h2 id=changes>Changes to other specifications</h2>
+
+<h3 id=changes-to-html>Changes to the HTML Standard</h3>
+
+To integrate this specification into the HTML Standard [[!HTML]], make these changes:
+
+1. Add [[#the-note-element]] to "Text-level semantics", after
+    <a href="https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-small-element">the
+    <code>small</code> element</a>, and [[#the-notes-element]] to "Grouping content".
+1. Add <{note}> to the lists of [=flow content=], [=phrasing content=], and [=palpable content=],
+    and <{notes}> to the list of [=flow content=].
+1. In "Rendering", add the rules in [[#user-agent-styles]].
+1. In the indices, add the <{note}> and <{notes}> elements.
+
+The parser doesn't change. Both elements parse as ordinary elements.
+
+<h3 id=changes-to-css>Changes to CSS GCPM</h3>
+
+In CSS Generated Content for Paged Media [[!CSS-GCPM-3]], make these changes:
+
+1. Add <code>sidenote</code> and <code>popover</code> to the values of <code>float</code>, as in
+    [[#presentations]].
+1. Say that <code>float: footnote</code> applies in continuous media too, where a note goes to its
+    [=notes area=], as in [[#footnote-presentation]].
+1. Say that <code>content: normal</code> on <a selector>::footnote-call</a> and
+    <a selector>::footnote-marker</a> computes to the note mark, as in [[#calls-and-markers]].
+
+
+<h2 id=a11y>Accessibility considerations</h2>
+
+* A <{note}> in a [=moved presentation=] maps to the <code>doc-footnote</code> role
+    [[DPUB-ARIA-1.1]]. Its accessible name is "Footnote" followed by its [=note mark=], such as
+    "Footnote 1", in the user's language, unless <code>aria-label</code> or
+    <code>aria-labelledby</code> is specified. A note [=in place=] has no role, like a <{span}>.
+* The [=call=] maps to the <code>doc-noteref</code> role, a kind of link. Its accessible name is
+    also "Footnote" followed by the note mark. In the [=popover=] presentation it is exposed as
+    expanded or collapsed, as other popover invokers are.
+* The [=marker=] maps to the <code>link</code> role. Its accessible name is "Back to reference"
+    followed by the note mark.
+* In the accessibility tree, a note in the [=footnote=] presentation is a child of its
+    [=notes area=], in place of where it was written, so a screen reader reading the paragraph hears
+    the call, not the whole note. A note in the [=sidenote=] presentation follows its call. A note
+    in the [=popover=] presentation follows its call while it is shown.
+* The <{notes}> element has no role.
+* The call and the marker are in the tab order and work with <kbd>Enter</kbd>, so keyboard users can
+    go to a note and come back without losing their place.
+
+Note: The call's visible text is often a single small digit. User agents should make it a large
+enough target, for example by extending its hit area, and authors can add padding to it.
+
+Issue: Define how <{note}> elements, calls, and markers map to platform accessibility APIs in
+[[HTML-AAM-1.0]].
+
+
+<h2 id=print-and-reader-mode>Print and reader modes</h2>
+
+* In paged media, user agents that support the [=footnote area=] put notes in the
+    [=footnote=] presentation at the foot of the page that has their call [[CSS-GCPM-3]]. The user
+    agent style sheet makes every note a footnote unless the author's styles say otherwise.
+* A note in the [=popover=] presentation can't be opened on paper. In paged media it is rendered as
+    if it were in the [=footnote=] presentation.
+* Reader modes and other user agents that restyle pages should keep notes and calls, and may show
+    notes in whichever presentation suits them, such as popovers on small screens.
+* Notes are text in the document, so translation, search, and text extraction see them where they
+    were written.
+
+
+<h2 id=security-privacy>Security and privacy considerations</h2>
+
+* This specification exposes no new information. Notes contain only text that is already in the
+    document.
+* A note fetches nothing and runs no script.
+* Activating a call or a marker scrolls and moves focus within the document only, and only in
+    response to the user. A popover note can't open itself.
+
+
+<h2 id=more-examples>More examples</h2>
+
+*This section is non-normative.*
+
+<div class=example id=example-fallback>
+    Browsers without support show the note's text in the middle of the sentence. Authors can set it
+    off with parentheses until notes are supported:
+
+    <xmp highlight=css>
+    @supports not (float: sidenote) {
+      note::before { content: " ("; }
+      note::after { content: ")"; }
+    }
+    </xmp>
+</div>
+
+<div class=example id=example-tufte>
+    A long-form article with sidenotes on wide screens, footnotes on medium screens, and popovers on
+    phones:
+
+    <xmp highlight=html>
+    <style>
+      article { max-width: 36em; margin-inline-end: 16em; }
+      note { float: footnote; }
+      @media (min-width: 64em) { note { float: sidenote; width: 14em; } }
+      @media (max-width: 30em) {
+        article { margin-inline-end: 0; }
+        note { float: popover; }
+      }
+    </style>
+    <article>
+      <h1>On the history of the comma</h1>
+      <p>The comma began as a dot placed at mid-height.<note>Aristophanes of Byzantium,
+        about 200 BCE.</note> Its modern shape came later.</p>
+    </article>
+    </xmp>
+</div>
+
+<div class=example id=example-cite>
+    A citation with a link inside the note:
+
+    <xmp highlight=html>
+    <p>Most users never change the default.<note>See <cite><a href="/defaults">The Power of
+      Defaults</a></cite>, page 12.</note></p>
+    </xmp>
+</div>
+
+<div class=example id=example-table-notes>
+    Notes in a table, marked with letters so they aren't confused with the numbers in the cells:
+
+    <xmp highlight=html>
+    <style>
+      table note { list-style-type: lower-alpha; }
+    </style>
+    <section>
+      <table>
+        <tr><th>Year<th>Revenue
+        <tr><td>2025<td>12.4<note>Restated in March 2026.</note>
+      </table>
+      <notes></notes>
+    </section>
+    </xmp>
+
+    The call shows <sup>a</sup>, and the note appears below the table.
+</div>
+
+
+<h2 id=alternate-proposals>Alternate proposals</h2>
+
+*This section is non-normative.*
+
+<h3 id=alt-block-notes>Notes with block content</h3>
+
+A note could hold paragraphs and lists if the parser stopped <{p}> and list start tags from closing
+an open paragraph while inside a <{note}>:
+
+<xmp highlight=html>
+<p>Rust was first released in 2015.<note>
+  <p>Version 1.0.</p>
+  <ul><li>0.1 in 2012</li><li>0.12 in 2014</li></ul>
+</note> It is ...</p>
+</xmp>
+
+That changes how existing pages that use an unknown <code>note</code> element parse, and can't be
+polyfilled. Most notes are a sentence or two, so this version keeps the parser as it is.
+
+<h3 id=alt-attribute>An attribute on existing elements</h3>
+
+A boolean <code>note</code> attribute could make any phrasing element a note:
+<code>&lt;span note>The footnote.&lt;/span></code>. It needs no new element, but has the same
+phrasing-only limit, and a <{span}> or <{small}> with an attribute is easy to miss when reading
+markup. An <{aside}> can't be used inside a paragraph, because its start tag closes the paragraph.
+
+<h3 id=alt-reference-pair>A reference and a body</h3>
+
+Today's pattern, from DPUB-ARIA, could be kept, with the user agent numbering both parts and adding
+the backlink:
+
+<xmp highlight=html>
+<p>Rust was first released in 2015.<a href="#n1" rel="note"></a> It is ...</p>
+...
+<aside id="n1" role="doc-footnote"><p>Version 1.0.</p></aside>
+</xmp>
+
+Block content works, and one note can be referenced twice. But authors still keep IDs and two
+places in step, and CSS can't move a separate <{aside}> into the margin beside its reference.
+
+<h3 id=alt-collect>Where footnotes collect</h3>
+
+Footnotes could always collect at the end of their section, with no <{notes}> element, or at the end
+of the document, numbered through the whole page. The first gives authors no way to put the notes
+before a footer or after a heading. The second separates notes from their articles on pages with
+many articles, such as blogs and news front pages.
+
+<h3 id=alt-note-display>A <code>note-display</code> property</h3>
+
+A new property could choose the presentation:
+<code>note { note-display: sidenote; }</code>, with pseudo-elements named <code>::note-call</code> and
+<code>::note-marker</code>. That reads more clearly for sidenotes and popovers, but adds a second way
+to make a footnote next to GCPM's <code>float: footnote</code>, which print formatters already
+support.
+
+<h3 id=alt-mark-attribute>A <code>mark</code> attribute</h3>
+
+A <code>mark</code> attribute could set one note's mark by hand, as in
+<code>&lt;note mark="*"></code>, without advancing the count. Counter styles already cover symbols
+such as *, †, and ‡, and CSS can set a single note's <code>list-style-type</code>.
+
+<h3 id=alt-content-only>Counters and <code>content</code> only</h3>
+
+Authors could style marks only with <code>content: counter(footnote, lower-alpha)</code> on both
+pseudo-elements, as in GCPM. That still works, but means writing the same counter style twice. Using
+<code>list-style-type</code> sets both, as it does for list items.
+
+
+<h2 id=open-issues>Open issues</h2>
+
+Issue: <strong>Element names.</strong> The names <code>note</code> and <code>notes</code> need
+checking against existing content that uses them as unknown elements.
+
+Issue: <strong>More than one <code>notes</code> element.</strong> Only the first <{notes}> element in
+a scope gets notes. Should each one collect the notes before it, for endnotes after each part of a
+long section?
+
+Issue: <strong>Referencing a note twice.</strong> Academic writing often cites the same note from two
+places. Should a second call be able to refer to an existing note, for example with
+<code>&lt;a href="#n1" rel="note"></code>?
+
+Issue: <strong>Page-based numbering.</strong> Print often restarts numbers on each page. Should
+<code>counter-reset: footnote</code> in an <code>@page</code> rule restart [=note numbers=], as in
+GCPM?
+
+Issue: <strong>Sidenote width and room.</strong> A sidenote's default width is 12em. Should it use
+the space in the margin instead, and should the user agent fall back to a footnote when there is no
+room?
+
+Issue: <strong>Focus styles.</strong> Pseudo-elements that take focus are new, as are
+<code>::scroll-marker</code> pseudo-elements. Should <code>:focus-visible</code> on
+<a selector>::footnote-call</a> match the pseudo-element, the note, or both?
+
+Issue: <strong>Block content.</strong> See [[#alt-block-notes]]. Is a phrasing-only note enough?

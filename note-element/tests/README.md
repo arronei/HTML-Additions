@@ -1,0 +1,24 @@
+# Note element: tests
+
+Conformance tests for the [Note element spec](../spec/), for browsers that implement it. They test the spec, not the
+polyfill, and load no polyfill unless the URL has `?polyfill`. The polyfill has its own self-checking tests: see
+[the polyfill](../polyfill/).
+
+## Automated tests
+
+These use [testharness.js](https://web-platform-tests.org/writing-tests/testharness.html), so they run from this
+repository's test runner or a web-platform-tests server, not from this site. [Tests](../../#tests) says how. Select a
+test to read it.
+
+`accessibility.html`, `dynamic.html`, and `keyboard.html` use [testdriver.js](https://web-platform-tests.org/writing-tests/testdriver.html) to send
+trusted input or read the accessibility tree.
+
+`resources/` has helpers that the tests share.
+
+| Test | What it checks |
+| --- | --- |
+| [accessibility.html](https://github.com/arronei/HTML-Additions/blob/main/note-element/tests/accessibility.html) | Footnotes and sidenotes are `doc-footnote`s named "Footnote" and their mark. Numbers count within each section, `list-style-type` and `@counter-style` pick the mark, `aria-label` overrides the name, and a note in place has no role. |
+| [dynamic.html](https://github.com/arronei/HTML-Additions/blob/main/note-element/tests/dynamic.html) | Inserting and removing notes renumbers the others, changing styles changes a note's presentation and mark, and removing a note's paragraph removes the note. |
+| [keyboard.html](https://github.com/arronei/HTML-Additions/blob/main/note-element/tests/keyboard.html) | Enter on the call scrolls to the footnote, and Enter on its marker scrolls back. The call and the marker are in the tab order where each is shown. The call toggles a popover note, and Escape closes it. A note in place has no call. |
+| [parsing.html](https://github.com/arronei/HTML-Additions/blob/main/note-element/tests/parsing.html) | `<note>` and `<notes>` parse as ordinary elements, and a `<p>` start tag inside a note still closes the paragraph. |
+| [rendering.html](https://github.com/arronei/HTML-Additions/blob/main/note-element/tests/rendering.html) | Footnotes collect at the end of their section or in its first `<notes>` element. Sidenotes sit in the inline-end margin, level with their call, at 12em wide unless styled, without narrowing the text, and in the left margin for right-to-left text. Popover notes are hidden, and `float: none` leaves a note in place. |

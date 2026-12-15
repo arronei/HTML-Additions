@@ -1,0 +1,35 @@
+# Proposal stages
+
+Each proposal in HTML Additions is at one of three stages, or shelved. The stages are a simpler take on the
+[TC39 process](https://tc39.es/process-document/): they say how far a proposal has got toward a standard, not whether
+it will ship. The [README](../) lists the proposals under a heading for each stage.
+
+| Stage | Status | Entrance criteria | Purpose |
+| --- | --- | --- | --- |
+| 0 | Proposal | • A folder in this repository with a README that explains the problem and the solution<br>• A spec in Bikeshed<br>• A polyfill and a demo<br>• Conformance tests in web-platform-tests format<br>• A row in the README | Write the idea down in enough detail to discuss, try, and test. Nobody else has agreed to anything. |
+| 1 | Under consideration | • Everything for stage 0<br>• An issue or proposal filed with the [group that would own it](#where-proposals-go)<br>• The group has responded: a reply from an editor or chair, a label, or a place on an agenda<br>• The README row links to that discussion | Find out whether a standards group wants to solve the problem, and change the design based on what it says. The design may change a lot. |
+| 2 | Complete | • Everything for stage 1<br>• The group has taken over the work, such as WHATWG stage 2 or later or a draft in the group's own repository, or the change has landed in a standard<br>• The tests are in [web-platform-tests](https://github.com/web-platform-tests/wpt), or in a pull request to it | Nothing more happens here. The spec here stays as a record and points to where the work continues. |
+| -1 | Shelved | • A group decided not to pursue it, or it was withdrawn here<br>• The README row links to the decision and says why | Keep the idea and the reasons it stopped. It can go back to stage 0 or 1 if the reasons change, such as a new use case or a group's change of mind. |
+
+A proposal can skip a stage, such as one that goes straight to a group that adopts it.
+
+## Where proposals go
+
+Stage 1 needs a discussion in the group that owns the part of the platform the proposal changes. Most proposals touch
+more than one: file in the group that owns the main feature, and link from there to the others.
+
+| What the proposal changes | Group | Where to file |
+| --- | --- | --- |
+| HTML elements, attributes, forms, and their DOM APIs | WHATWG | [whatwg/html issues](https://github.com/whatwg/html/issues/new/choose), following the [WHATWG stages](https://whatwg.org/stages). Its `stage: 0` to `stage: 4` labels track the issue there. |
+| Form controls and other components, and their parts, states, and styling | Open UI | [openui/open-ui issues](https://github.com/openui/open-ui/issues) |
+| CSS properties, pseudo-elements, and pseudo-classes | CSS Working Group | [w3c/csswg-drafts issues](https://github.com/w3c/csswg-drafts/issues) |
+| Roles, states, and how elements map to accessibility APIs | ARIA Working Group | [w3c/aria issues](https://github.com/w3c/aria/issues) and [w3c/html-aam issues](https://github.com/w3c/html-aam/issues) |
+| A new API with no group yet | WICG | [WICG/proposals issues](https://github.com/WICG/proposals/issues) |
+
+## Moving a proposal
+
+1. Check the entrance criteria for the next stage.
+2. Move the proposal's row in the [README](../) to the table under that stage's heading, and add the heading if it's
+   the first proposal at that stage. The stage sections go most advanced first, in the order 2, 1, 0, and then -1, which is always last. From stage 1, the table has a Discussion column that links to the issue in each
+   group.
+3. Add a line under the title of the proposal's README that says its stage and links to the discussion.

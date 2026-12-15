@@ -1,0 +1,72 @@
+# Built-in commands polyfill
+
+A working JavaScript implementation of [More Built-in Commands](../spec/index.bs). It exists to show that the spec's
+behavior can be built and is useful. It isn't meant as a production library.
+
+| File | What it is |
+| --- | --- |
+| [builtin-commands.js](builtin-commands.js) | The polyfill. One script, no dependencies, no build step. It does nothing when the browser supports the new commands natively. |
+| [demo.html](demo.html) | The spec's examples, running live: copy, share, fullscreen, print, media, and details buttons with no script of their own. |
+| [test.html](test.html) | Self-checking tests for the normative behavior. Open the page and it prints `PASS`/`FAIL` lines. |
+
+## Use it
+
+```html
+<script src="builtin-commands.js"></script>
+
+<pre id="install">npm install html-additions</pre>
+<button commandfor="install" command="copy-text">Copy</button>
+```
+
+The polyfill builds on the browser's own `command` and `commandfor` support, which ships in current browsers. It
+listens on `window`, so buttons added later work without any setup.
+
+## Run the tests
+
+Open `test.html` in a browser, or run it headless:
+
+```sh
+chrome --headless=new --virtual-time-budget=10000 --dump-dom builtin-commands/polyfill/test.html | grep -E "PASS|FAIL"
+```
+
+All 9 tests pass in Chrome. They click buttons from script, which gives no user activation, so they stand in for the
+clipboard, sharing, fullscreen, and printing. The conformance tests in [../tests/](../tests/) use real clicks and the
+real features: `node tools/run-tests.mjs --polyfill builtin-commands`.
+
+## Spec-to-code map
+
+| Spec section | Code |
+| --- | --- |
+| 2.1 New keywords, 2.2 Valid commands | `ANY_ELEMENT`, `MEDIA`, `DETAILS`, `isValidCommand` |
+| 2.3 Changes to the button's activation behavior | the `click` listener on `window` |
+| 2.4 Copying text | `copyTheTextOfAnElement` |
+| 2.5 Sharing a link | `shareALinkToAnElement` |
+| 2.6 Fullscreen | `runTheFullscreenCommand` |
+| 2.7 Printing | `runThePrintCommand` |
+| 2.8 Media, Details | `runTheMediaCommand`, `runTheDetailsCommand` |
+| 2.9 The `command` IDL attribute | the `command` getter on `HTMLButtonElement` |
+| 4 Accessibility considerations | `exposedState`, `updateExposedState` |
+
+## Where the polyfill differs from the spec
+
+1. **The event is untrusted.** Script can't fire a trusted `command` event, so `event.isTrusted` is `false` for the
+   new commands.
+2. **Click listeners run first.** The polyfill acts in a `click` listener on `window`, so a page listener that calls
+   `stopPropagation()` on the click also stops the command. `preventDefault()` on the click stops it, as it does
+   natively.
+3. **ARIA attributes.** The polyfill exposes the button's state by setting `aria-expanded` or `aria-pressed` on it,
+   which scripts can see. It leaves an attribute the author set alone. It doesn't set `aria-controls`.
+4. **Announcements** use `document.ariaNotify()` where it exists, in English.
+5. **Cross-origin frames** can't be printed from script, so `print` on one does nothing.
+6. **Copying** uses `navigator.clipboard.writeText()`, which may ask for permission where the spec says it
+   mustn't.
+7. **Browsers without `commandfor`.** The polyfill reads `commandfor` itself, but it doesn't add the popover and
+   dialog commands or `commandForElement`.
+
+## Notes for browser engines
+
+- **Every command is a call the engine already has:** `writeText()`, `share()`, `requestFullscreen()`,
+  `exitFullscreen()`, the printing steps, `play()`, `pause()`, `muted`, and the `open` attribute. The new code is the
+  keyword table, the validity rules, and the step that picks the call.
+- **Activation** comes from the button's own activation behavior, so the checks those calls already make for
+  transient activation pass when, and only when, the user activated the button.

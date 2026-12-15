@@ -1,0 +1,186 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>built-in commands polyfill: tests</title>
+<script src="builtin-commands.js"></script>
+<pre id="log"></pre>
+<script type="module">
+  // These tests click buttons from script, which gives no user activation, so they stand in for the platform
+  // features that need it (the clipboard, sharing, fullscreen, printing) and check what the polyfill asks for.
+  // The conformance tests in ../tests/ use real clicks and the real features.
+  const log = document.getElementById('log');
+  let failed = 0;
+  const calls = [];
+  const record = (name) => (...args) => { calls.push([name, ...args]); return Promise.resolve(); };
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: record('writeText') } });
+  navigator.share = record('share');
+  navigator.canShare = () => true;
+  window.print = record('print');
+  Object.defineProperty(navigator, 'userActivation', { configurable: true, value: { isActive: true } });
+  HTMLElement.prototype.requestFullscreen = function () { calls.push(['requestFullscreen', this.id]); return Promise.resolve(); };
+
+  async function test(name, body) {
+    document.getElementById('fixture')?.remove();
+    calls.length = 0;
+    try {
+      await body();
+      log.textContent += `PASS  ${name}\n`;
+    } catch (error) {
+      failed++;
+      log.textContent += `FAIL  ${name}\n      ${error.message}\n`;
+    }
+  }
+
+  function assertEqual(actual, expected, label) {
+    const a = JSON.stringify(actual);
+    const e = JSON.stringify(expected);
+    if (a !== e) throw new Error(`${label}: expected ${e}, got ${a}`);
+  }
+
+  function fixture(html) {
+    const container = document.createElement('div');
+    container.id = 'fixture';
+    container.innerHTML = html;
+    document.body.append(container);
+    return (id) => document.getElementById(id);
+  }
+
+  const settle = () => new Promise((resolve) => setTimeout(resolve));
+
+  await test('command returns the new keywords, lowercased, and keeps the built-in ones', () => {
+    const button = document.createElement('button');
+    const read = (value) => { button.setAttribute('command', value); return button.command; };
+    assertEqual(['copy-text', 'SHARE', 'Toggle-Muted', 'open', 'close', 'show-modal', '--custom', 'bogus'].map(read),
+      ['copy-text', 'share', 'toggle-muted', 'open', 'close', 'show-modal', '--custom', ''], 'command');
+  });
+
+  await test('copy-text copies a control\'s value, an element\'s text, or the button\'s own value', async () => {
+    const $ = fixture(`
+      <pre id="code">npm  install</pre><button id="b1" commandfor="code" command="copy-text"></button>
+      <input id="name" value="Ada"><button id="b2" commandfor="name" command="copy-text"></button>
+      <select id="pick" multiple><option selected>A</option><option>B</option><option selected label="C!">C</option></select>
+      <button id="b3" commandfor="pick" command="copy-text"></button>
+      <button id="b4" commandfor="b4" command="copy-text" value="SAVE20"></button>
+      <input id="pw" type="password" value="secret"><button id="b5" commandfor="pw" command="copy-text"></button>
+      <input id="box" type="checkbox"><button id="b6" commandfor="box" command="copy-text"></button>`);
+    for (const id of ['b1', 'b2', 'b3', 'b4', 'b5', 'b6']) $(id).click();
+    await settle();
+    assertEqual(calls, [['writeText', 'npm  install'], ['writeText', 'Ada'], ['writeText', 'A\nC!'], ['writeText', 'SAVE20']], 'copied');
+  });
+
+  await test('share sends a link to the target', async () => {
+    const $ = fixture(`
+      <section id="install">…</section><button id="b1" commandfor="install" command="share"></button>
+      <a id="app" href="/app.zip"> Download   the app </a><button id="b2" commandfor="app" command="share"></button>
+      <p></p><button id="b3" command="share"></button>`);
+    $('b3').commandForElement = document.querySelector('#fixture p');
+    for (const id of ['b1', 'b2', 'b3']) $(id).click();
+    await settle();
+    const page = new URL(location.href);
+    page.hash = 'install';
+    const bare = new URL(location.href);
+    bare.hash = '';
+    assertEqual(calls, [
+      ['share', { url: page.href, title: document.title }],
+      ['share', { url: new URL('/app.zip', location.href).href, text: 'Download the app' }],
+      ['share', { url: bare.href, title: document.title }],
+    ], 'shared');
+  });
+
+  await test('share copies the link when the page can\'t share', async () => {
+    const $ = fixture('<p id="p"></p><button id="b" commandfor="p" command="share"></button>');
+    const share = navigator.share;
+    navigator.share = undefined;
+    try {
+      $('b').click();
+      await settle();
+    } finally {
+      navigator.share = share;
+    }
+    const url = new URL(location.href);
+    url.hash = 'p';
+    assertEqual(calls, [['writeText', url.href]], 'copied instead');
+  });
+
+  await test('fullscreen and print', async () => {
+    const $ = fixture(`<div id="d"></div>
+      <button id="b1" commandfor="d" command="toggle-fullscreen"></button>
+      <button id="b2" commandfor="d" command="request-fullscreen"></button>
+      <button id="b3" commandfor="d" command="exit-fullscreen"></button>
+      <button id="b4" commandfor="d" command="print"></button>`);
+    for (const id of ['b1', 'b2', 'b3', 'b4']) $(id).click();
+    await settle();
+    assertEqual(calls, [['requestFullscreen', 'd'], ['requestFullscreen', 'd'], ['print']], 'calls');
+  });
+
+  await test('details: toggle, open, and close, with aria-expanded on the button', async () => {
+    const $ = fixture(`<details id="d"><summary>Q</summary>A</details>
+      <button id="t" commandfor="d" command="toggle"></button>
+      <button id="o" commandfor="d" command="open"></button>
+      <button id="c" commandfor="d" command="close"></button>`);
+    await settle();
+    const seen = [];
+    $('t').click(); seen.push($('d').open);
+    $('t').click(); seen.push($('d').open);
+    $('o').click(); $('o').click(); seen.push($('d').open);
+    await settle();
+    seen.push($('t').getAttribute('aria-expanded'));
+    $('c').click(); seen.push($('d').open);
+    await settle();
+    seen.push($('t').getAttribute('aria-expanded'));
+    assertEqual(seen, [true, false, true, 'true', false, 'false'], 'states');
+  });
+
+  await test('media: play-pause, pause, and toggle-muted, with aria-pressed', async () => {
+    const $ = fixture(`<video id="v" muted loop></video>
+      <button id="pp" commandfor="v" command="play-pause"></button>
+      <button id="m" commandfor="v" command="toggle-muted"></button>`);
+    $('v').src = URL.createObjectURL(silentWav());
+    await new Promise((resolve) => $('v').addEventListener('loadeddata', resolve, { once: true }));
+    $('pp').click();
+    await settle();
+    const playing = !$('v').paused;
+    $('pp').click();
+    $('m').click();
+    await settle();
+    assertEqual([playing, $('v').paused, $('v').muted, $('pp').getAttribute('aria-pressed'), $('m').getAttribute('aria-pressed')],
+      [true, true, false, 'false', 'false'], 'states');
+  });
+
+  await test('invalid targets, canceled events, and the author\'s ARIA are left alone', async () => {
+    const $ = fixture(`<div id="d"></div><details id="det"></details>
+      <button id="b1" commandfor="d" command="play"></button>
+      <button id="b2" commandfor="d" command="toggle"></button>
+      <button id="b3" commandfor="det" command="toggle" aria-expanded="mixed"></button>
+      <button id="b4" commandfor="d" command="copy-text" disabled></button>`);
+    const events = [];
+    $('d').addEventListener('command', (event) => events.push(event.command));
+    $('det').addEventListener('command', (event) => { events.push(event.command); event.preventDefault(); });
+    for (const id of ['b1', 'b2', 'b3', 'b4']) $(id).click();
+    await settle();
+    assertEqual([events, $('det').open, $('b3').getAttribute('aria-expanded')], [['toggle'], false, 'mixed'], 'state');
+  });
+
+  await test('the command event carries the command and the source', () => {
+    const $ = fixture('<details id="d"></details><button id="b" commandfor="d" command="Open"></button>');
+    let seen;
+    $('d').addEventListener('command', (event) => { seen = [event.command, event.source.id, event.cancelable, event.bubbles]; });
+    $('b').click();
+    assertEqual(seen, ['open', 'b', true, false], 'event');
+  });
+
+  // A tiny silent WAV, so the media test needs no file.
+  function silentWav() {
+    const samples = 8000;
+    const view = new DataView(new ArrayBuffer(44 + samples));
+    const text = (offset, s) => [...s].forEach((c, i) => view.setUint8(offset + i, c.charCodeAt(0)));
+    text(0, 'RIFF'); view.setUint32(4, 36 + samples, true); text(8, 'WAVEfmt ');
+    view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+    view.setUint32(24, 8000, true); view.setUint32(28, 8000, true); view.setUint16(32, 1, true); view.setUint16(34, 8, true);
+    text(36, 'data'); view.setUint32(40, samples, true);
+    for (let i = 0; i < samples; i++) view.setUint8(44 + i, 128);
+    return new Blob([view], { type: 'audio/wav' });
+  }
+
+  log.textContent += failed ? `\n${failed} FAILED\n` : '\nALL PASSED\n';
+  document.title = failed ? 'FAIL' : 'PASS';
+</script>

@@ -1,0 +1,83 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Built-in commands: fullscreen</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#fullscreen">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/commands.js"></script>
+<style>button { position: relative; z-index: 1; }</style>
+<body>
+<script>
+  'use strict';
+
+  // Whether this browser lets a page enter fullscreen at all, checked once with a direct call from a real click.
+  // Some automation, such as headless Chrome, refuses every request.
+  let canFullscreen;
+  function fullscreenWorks() {
+    canFullscreen ??= (async () => {
+      const probe = document.createElement('button');
+      probe.textContent = 'Probe';
+      document.body.append(probe);
+      const result = new Promise((resolve) => {
+        probe.onclick = () => document.documentElement.requestFullscreen().then(() => resolve(true), () => resolve(false));
+      });
+      await test_driver.click(probe);
+      const works = await result;
+      probe.remove();
+      if (document.fullscreenElement) await document.exitFullscreen();
+      return works;
+    })();
+    return canFullscreen;
+  }
+
+  async function setup(t) {
+    assert_implements_optional(await fullscreenWorks(), 'This browser refuses fullscreen requests here.');
+    if (document.fullscreenElement) await document.exitFullscreen();
+    const $ = fixture(t, `<div id="stage">
+        <button id="toggle" commandfor="stage" command="toggle-fullscreen">Toggle</button>
+        <button id="exit" commandfor="stage" command="exit-fullscreen">Exit</button>
+      </div>
+      <button id="request" commandfor="stage" command="request-fullscreen">Request</button>`);
+    return $;
+  }
+
+  promise_test(async (t) => {
+    const $ = await setup(t);
+    let change = eventFired(document, 'fullscreenchange', 2000);
+    await test_driver.click($('toggle'));
+    assert_true(await change, 'entered');
+    assert_equals(document.fullscreenElement, $('stage'), 'fullscreen element');
+    change = eventFired(document, 'fullscreenchange', 2000);
+    await test_driver.click($('toggle'));
+    assert_true(await change, 'left');
+    assert_equals(document.fullscreenElement, null, 'no fullscreen element');
+  }, 'toggle-fullscreen enters and leaves fullscreen');
+
+  promise_test(async (t) => {
+    const $ = await setup(t);
+    const change = eventFired(document, 'fullscreenchange', 2000);
+    await test_driver.click($('request'));
+    assert_true(await change, 'entered');
+    const left = eventFired(document, 'fullscreenchange', 2000);
+    await test_driver.click($('exit'));
+    assert_true(await left, 'left');
+    assert_equals(document.fullscreenElement, null);
+  }, 'request-fullscreen and exit-fullscreen');
+
+  promise_test(async (t) => {
+    const $ = await setup(t);
+    const change = eventFired(document, 'fullscreenchange', 500);
+    $('request').click();
+    assert_false(await change, 'no change');
+    assert_equals(document.fullscreenElement, null);
+  }, 'A click from script, without user activation, doesn\'t enter fullscreen');
+
+  promise_test(async (t) => {
+    const $ = await setup(t);
+    const change = eventFired(document, 'fullscreenchange', 500);
+    await test_driver.click($('exit'));
+    assert_false(await change, 'no change');
+  }, 'exit-fullscreen does nothing when the target isn\'t fullscreen');
+</script>

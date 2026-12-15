@@ -1,0 +1,86 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Built-in commands: copy-text</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#copy-text">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/commands.js"></script>
+<body>
+<script>
+  'use strict';
+  const SENTINEL = 'clipboard before the test';
+
+  promise_setup(async () => {
+    await test_driver.set_permission({ name: 'clipboard-write' }, 'granted');
+    await test_driver.set_permission({ name: 'clipboard-read' }, 'granted');
+  });
+
+  // Clicks the button for real, and returns what is on the clipboard afterward.
+  // The fixture is removed right away, so one test can copy several times. The system clipboard may use CRLF.
+  async function copied(t, html, how = 'click') {
+    const container = document.createElement('div');
+    container.innerHTML = html;
+    document.body.append(container);
+    try {
+      await navigator.clipboard.writeText(SENTINEL);
+      if (how === 'click') await test_driver.click(container.querySelector('#b'));
+      else container.querySelector('#b').click();
+      await tick();
+    } finally {
+      container.remove();
+    }
+    return (await navigator.clipboard.readText()).replace(/\r\n/g, '\n');
+  }
+
+  // First, before any real click gives the page user activation.
+  promise_test(async (t) => {
+    assert_equals(await copied(t, '<p id="t">text</p><button id="b" commandfor="t" command="copy-text">Copy</button>', 'script'),
+      SENTINEL);
+  }, 'A click from script, without user activation, doesn\'t copy');
+
+  promise_test(async (t) => {
+    assert_equals(await copied(t, '<pre id="t">npm  install\nnext line</pre><button id="b" commandfor="t" command="copy-text">Copy</button>'),
+      'npm  install\nnext line');
+  }, 'Copies an element\'s rendered text');
+
+  promise_test(async (t) => {
+    assert_equals(await copied(t, '<p id="t">Shown<span hidden> hidden</span></p><button id="b" commandfor="t" command="copy-text">Copy</button>'),
+      'Shown');
+  }, 'Copies only the text the user sees');
+
+  promise_test(async (t) => {
+    assert_equals(await copied(t, '<input id="t" value="Ada"><button id="b" commandfor="t" command="copy-text">Copy</button>'), 'Ada', 'input');
+    assert_equals(await copied(t, '<textarea id="t">two\nlines</textarea><button id="b" commandfor="t" command="copy-text">Copy</button>'), 'two\nlines', 'textarea');
+    assert_equals(await copied(t, '<output id="t">42</output><button id="b" commandfor="t" command="copy-text">Copy</button>'), '42', 'output');
+  }, 'Copies a control\'s value');
+
+  promise_test(async (t) => {
+    assert_equals(await copied(t, `<select id="t" multiple><option selected>A</option><option>B</option>
+      <option selected label="C label">C</option></select><button id="b" commandfor="t" command="copy-text">Copy</button>`), 'A\nC label');
+  }, 'Copies the labels of a select\'s selected options, one per line');
+
+  promise_test(async (t) => {
+    assert_equals(await copied(t, '<button id="b" commandfor="b" command="copy-text" value="SAVE20">Copy coupon</button>'), 'SAVE20');
+  }, 'A button that targets itself copies its value');
+
+  promise_test(async (t) => {
+    assert_equals(await copied(t, '<input id="t" type="password" value="secret"><button id="b" commandfor="t" command="copy-text">Copy</button>'),
+      SENTINEL, 'password');
+    assert_equals(await copied(t, '<input id="t" type="checkbox"><button id="b" commandfor="t" command="copy-text">Copy</button>'),
+      SENTINEL, 'checkbox');
+    assert_equals(await copied(t, '<p id="t"></p><button id="b" commandfor="t" command="copy-text">Copy</button>'),
+      SENTINEL, 'empty');
+  }, 'Passwords, inputs without text, and empty text are not copied');
+
+  promise_test(async (t) => {
+    const html = '<p id="t">text</p><button id="b" commandfor="t" command="copy-text">Copy</button>';
+    const $ = fixture(t, html);
+    $('t').addEventListener('command', (event) => event.preventDefault());
+    await navigator.clipboard.writeText(SENTINEL);
+    await test_driver.click($('b'));
+    await tick();
+    assert_equals(await navigator.clipboard.readText(), SENTINEL);
+  }, 'Canceling the command event doesn\'t copy');
+</script>

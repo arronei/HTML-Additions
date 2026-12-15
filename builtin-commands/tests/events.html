@@ -1,0 +1,91 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Built-in commands: valid targets and the command event</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#valid-commands">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/commands.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // Clicks a button that targets an element, and returns the commands the target received.
+  function commandsFor(t, targetHTML, keyword) {
+    const container = document.createElement('div');
+    container.innerHTML = `${targetHTML}<button id="b" commandfor="t" command="${keyword}"></button>`;
+    document.body.append(container);
+    const seen = [];
+    container.querySelector('#t').addEventListener('command', (event) => {
+      seen.push(event.command);
+      event.preventDefault(); // Keep the effect, such as fullscreen or printing, from happening.
+    });
+    container.querySelector('#b').click();
+    container.remove();
+    return seen;
+  }
+
+  const ANY = ['copy-text', 'share', 'toggle-fullscreen', 'request-fullscreen', 'exit-fullscreen', 'print'];
+  const MEDIA = ['play-pause', 'play', 'pause', 'toggle-muted'];
+  const DETAILS = ['toggle', 'open', 'close'];
+
+  for (const keyword of ANY) {
+    test((t) => {
+      assert_array_equals(commandsFor(t, '<div id="t"></div>', keyword), [keyword], 'div');
+      assert_array_equals(commandsFor(t, '<video id="t"></video>', keyword), [keyword], 'video');
+    }, `${keyword} is valid for any HTML element`);
+  }
+
+  for (const keyword of MEDIA) {
+    test((t) => {
+      assert_array_equals(commandsFor(t, '<video id="t"></video>', keyword), [keyword], 'video');
+      assert_array_equals(commandsFor(t, '<audio id="t"></audio>', keyword), [keyword], 'audio');
+      assert_array_equals(commandsFor(t, '<div id="t"></div>', keyword), [], 'div');
+      assert_array_equals(commandsFor(t, '<details id="t"></details>', keyword), [], 'details');
+    }, `${keyword} is valid only for media elements`);
+  }
+
+  for (const keyword of DETAILS) {
+    test((t) => {
+      assert_array_equals(commandsFor(t, '<details id="t"></details>', keyword), [keyword], 'details');
+      assert_array_equals(commandsFor(t, '<video id="t"></video>', keyword), [], 'video');
+      if (keyword !== 'close') assert_array_equals(commandsFor(t, '<dialog id="t"></dialog>', keyword), [], 'dialog');
+    }, `${keyword} is valid for details elements`);
+  }
+
+  test((t) => {
+    const $ = fixture(t, '<details id="d"></details><button id="b" commandfor="d" command="Open"></button>');
+    let event;
+    $('d').addEventListener('command', (e) => { event = e; });
+    $('b').click();
+    assert_true(event instanceof CommandEvent, 'CommandEvent');
+    assert_equals(event.command, 'open', 'command');
+    assert_equals(event.source, $('b'), 'source');
+    assert_true(event.cancelable, 'cancelable');
+    assert_false(event.bubbles, 'bubbles');
+    assert_true($('d').open, 'opened');
+  }, 'The command event carries the lowercased command and the button');
+
+  test((t) => {
+    const $ = fixture(t, '<details id="d"></details><button id="b" commandfor="d" command="toggle"></button>');
+    $('d').addEventListener('command', (event) => event.preventDefault());
+    $('b').click();
+    assert_false($('d').open);
+  }, 'Canceling the command event stops the command');
+
+  test((t) => {
+    const $ = fixture(t, '<details id="d"></details><button id="b" commandfor="d" command="toggle" disabled></button>');
+    let fired = false;
+    $('d').addEventListener('command', () => { fired = true; });
+    $('b').click();
+    assert_false(fired, 'no event');
+    assert_false($('d').open, 'not opened');
+  }, 'A disabled button runs no command');
+
+  test((t) => {
+    const $ = fixture(t, `<form id="f" action="javascript:void 0">
+      <details id="d"></details><button id="b" type="submit" commandfor="d" command="toggle"></button></form>`);
+    $('f').addEventListener('submit', (event) => event.preventDefault());
+    $('b').click();
+    assert_false($('d').open);
+  }, 'A submit button in a form submits instead of running the command');
+</script>

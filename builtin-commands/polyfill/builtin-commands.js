@@ -1,0 +1,206 @@
+/**
+ * Polyfill for more built-in invoker commands, as defined in ../spec/index.bs ("More Built-in Commands"):
+ * copy-text, share, toggle-fullscreen, request-fullscreen, exit-fullscreen, print, play-pause, play, pause,
+ * toggle-muted, and toggle, open, and close on <details>.
+ *
+ * Load it once, anywhere in the page:  <script src="builtin-commands.js"></script>
+ *
+ * It builds on the browser's own `command` and `commandfor` support, which runs the popover and dialog commands.
+ * Function names follow the spec's algorithm names. Where script can't do what a browser engine can, the code
+ * approximates; those spots are marked `TODO: arronei:` and listed in README.md.
+ */
+(() => {
+  'use strict';
+  const probe = document.createElement('button');
+  probe.setAttribute('command', 'copy-text');
+  if (probe.command === 'copy-text') return; // Native support.
+
+  const asciiLowercase = (s) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
+
+  // §2.1 New keywords, grouped by their valid targets (§2.2).
+  const ANY_ELEMENT = new Set(['copy-text', 'share', 'toggle-fullscreen', 'request-fullscreen', 'exit-fullscreen', 'print']);
+  const MEDIA = new Set(['play-pause', 'play', 'pause', 'toggle-muted']);
+  const DETAILS = new Set(['toggle', 'open', 'close']);
+  const NEW_KEYWORDS = new Set([...ANY_ELEMENT, ...MEDIA, 'toggle', 'open']); // close is already built in, for dialogs.
+
+  const keywordOf = (button) => asciiLowercase(button.getAttribute('command') ?? '');
+
+  function isValidCommand(keyword, target) {
+    if (!(target instanceof HTMLElement)) return false;
+    if (ANY_ELEMENT.has(keyword)) return true;
+    if (MEDIA.has(keyword)) return target instanceof HTMLMediaElement;
+    if (DETAILS.has(keyword)) return target instanceof HTMLDetailsElement;
+    return false;
+  }
+
+  // §2.9 The command IDL attribute returns the new keywords.
+  const nativeCommand = Object.getOwnPropertyDescriptor(HTMLButtonElement.prototype, 'command');
+  Object.defineProperty(HTMLButtonElement.prototype, 'command', {
+    configurable: true,
+    enumerable: true,
+    get() {
+      const keyword = keywordOf(this);
+      return NEW_KEYWORDS.has(keyword) ? keyword : (nativeCommand?.get.call(this) ?? '');
+    },
+    set(value) { this.setAttribute('command', value); },
+  });
+
+  function commandTarget(button) {
+    if ('commandForElement' in button) return button.commandForElement;
+    const id = button.getAttribute('commandfor'); // TODO: arronei: browsers without commandfor support.
+    return id ? button.getRootNode().getElementById?.(id) ?? null : null;
+  }
+
+  // Tells assistive technology, since nothing on screen changes. TODO: arronei: English only.
+  const announce = (message) => document.ariaNotify?.(message);
+  const hasActivation = () => navigator.userActivation?.isActive ?? true;
+  const writeText = (text) => navigator.clipboard?.writeText(text) ?? Promise.reject(new Error('No clipboard'));
+
+  // §2.4 Copying text
+  const VALUE_MODE_TYPES = new Set(['text', 'search', 'tel', 'url', 'email', 'password', 'date', 'month', 'week',
+    'time', 'datetime-local', 'number', 'range', 'color']);
+
+  function copyTheTextOfAnElement(target, button) {
+    if (!hasActivation()) return;
+    let text;
+    if (target === button && button.hasAttribute('value')) text = button.getAttribute('value');
+    else if (target instanceof HTMLInputElement) {
+      if (target.type === 'password' || !VALUE_MODE_TYPES.has(target.type)) return;
+      text = target.value;
+    } else if (target instanceof HTMLTextAreaElement) text = target.value;
+    else if (target instanceof HTMLSelectElement) text = [...target.selectedOptions].map((option) => option.label).join('\n');
+    else if (target instanceof HTMLOutputElement) text = target.value;
+    else text = target.innerText;
+    if (!text) return;
+    writeText(text).then(() => announce('Copied'), () => {});
+  }
+
+  // §2.5 Sharing a link
+  function shareALinkToAnElement(target, button) {
+    if (!hasActivation()) return;
+    const document = button.ownerDocument;
+    const href = target.getAttribute('href');
+    let data;
+    if ((target instanceof HTMLAnchorElement || target instanceof HTMLAreaElement) && href !== null &&
+        URL.canParse(href, document.baseURI)) {
+      data = { url: new URL(href, document.baseURI).href };
+      const text = target.innerText.replace(/[\t\n\f\r ]+/g, ' ').trim();
+      if (text) data.text = text;
+    } else {
+      const url = new URL(document.URL);
+      url.hash = target.id; // An empty id removes the fragment.
+      data = { url: url.href, title: document.title };
+    }
+    if (navigator.share && (!navigator.canShare || navigator.canShare(data))) {
+      navigator.share(data).catch(() => {});
+    } else {
+      writeText(data.url).then(() => announce('Link copied'), () => {});
+    }
+  }
+
+  // §2.6 Fullscreen
+  function runTheFullscreenCommand(keyword, target) {
+    const document = target.ownerDocument;
+    const isFullscreen = document.fullscreenElement === target;
+    if (keyword === 'exit-fullscreen' || (keyword === 'toggle-fullscreen' && isFullscreen)) {
+      if (isFullscreen) document.exitFullscreen().catch(() => {});
+      return;
+    }
+    if (!isFullscreen) target.requestFullscreen().catch(() => {});
+  }
+
+  // §2.7 Printing
+  function runThePrintCommand(target, button) {
+    if (target instanceof HTMLIFrameElement && target.contentWindow) {
+      try {
+        target.contentWindow.print();
+      } catch {
+        // TODO: arronei: script can't print a cross-origin frame, so the command does nothing for one.
+      }
+      return;
+    }
+    button.ownerDocument.defaultView.print();
+  }
+
+  // §2.8 Media and details
+  function runTheMediaCommand(keyword, target) {
+    const play = () => target.play().catch(() => {});
+    if (keyword === 'play-pause') target.paused ? play() : target.pause();
+    if (keyword === 'play') play();
+    if (keyword === 'pause') target.pause();
+    if (keyword === 'toggle-muted') target.muted = !target.muted;
+  }
+
+  function runTheDetailsCommand(keyword, target) {
+    if (keyword === 'toggle') target.open = !target.open;
+    if (keyword === 'open') target.open = true;
+    if (keyword === 'close') target.open = false;
+  }
+
+  // §2.3 Changes to the button's activation behavior. TODO: arronei: a click listener runs after the page's own
+  // listeners on the way up, so a listener that stops propagation also stops the command.
+  addEventListener('click', (event) => {
+    if (event.defaultPrevented) return;
+    const button = event.target instanceof Element ? event.target.closest('button') : null;
+    if (!button || button.disabled || !button.hasAttribute('command')) return;
+    const type = asciiLowercase(button.getAttribute('type') ?? '');
+    if (button.form && (type === 'submit' || type === 'reset')) return; // The button submits or resets instead.
+    const keyword = keywordOf(button);
+    if (!NEW_KEYWORDS.has(keyword) && keyword !== 'close') return;
+    const target = commandTarget(button);
+    if (!target || !isValidCommand(keyword, target)) return;
+    if (keyword === 'close' && !(target instanceof HTMLDetailsElement)) return; // The browser closes dialogs.
+
+    const init = { command: keyword, source: button, cancelable: true };
+    const commandEvent = typeof CommandEvent === 'function'
+      ? new CommandEvent('command', init)
+      : Object.assign(new Event('command', { cancelable: true }), { command: keyword, source: button });
+    if (!target.dispatchEvent(commandEvent) || !target.isConnected) return;
+
+    if (keyword === 'copy-text') copyTheTextOfAnElement(target, button);
+    else if (keyword === 'share') shareALinkToAnElement(target, button);
+    else if (keyword.endsWith('-fullscreen')) runTheFullscreenCommand(keyword, target);
+    else if (keyword === 'print') runThePrintCommand(target, button);
+    else if (MEDIA.has(keyword)) runTheMediaCommand(keyword, target);
+    else runTheDetailsCommand(keyword, target);
+  });
+
+  // §4 Accessibility: expose the state each toggling button controls. TODO: arronei: the polyfill sets
+  // aria-expanded and aria-pressed attributes; one the author set is left alone.
+  const managed = new WeakMap(); // button -> { name, value } the polyfill last set
+
+  function exposedState(button) {
+    const keyword = keywordOf(button);
+    const target = commandTarget(button);
+    if (!target || !isValidCommand(keyword, target)) return null;
+    if (DETAILS.has(keyword)) return ['aria-expanded', String(target.open)];
+    if (keyword === 'play-pause') return ['aria-pressed', String(!target.paused)];
+    if (keyword === 'toggle-muted') return ['aria-pressed', String(target.muted)];
+    if (keyword === 'toggle-fullscreen') return ['aria-pressed', String(target.ownerDocument.fullscreenElement === target)];
+    return null;
+  }
+
+  function updateExposedState(button) {
+    const state = exposedState(button);
+    const last = managed.get(button);
+    if (last && last.name !== state?.[0]) { // The command changed: take back what the polyfill set.
+      if (button.getAttribute(last.name) === last.value) button.removeAttribute(last.name);
+      managed.delete(button);
+    }
+    if (!state) return;
+    const [name, value] = state;
+    const current = button.getAttribute(name);
+    if (current !== null && current !== managed.get(button)?.value) return; // The author's own value wins.
+    if (current !== value) button.setAttribute(name, value);
+    managed.set(button, { name, value });
+  }
+
+  const updateAll = () => document.querySelectorAll('button[commandfor][command]').forEach(updateExposedState);
+  for (const type of ['toggle', 'play', 'pause', 'ended', 'volumechange', 'emptied', 'fullscreenchange']) {
+    document.addEventListener(type, updateAll, true); // These don't all bubble, so listen while capturing.
+  }
+  new MutationObserver(updateAll).observe(document, {
+    subtree: true, childList: true, attributes: true, attributeFilter: ['command', 'commandfor', 'id'],
+  });
+  updateAll();
+})();

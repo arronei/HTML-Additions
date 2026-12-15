@@ -1,0 +1,53 @@
+# More built-in commands
+
+New keywords for the `command` attribute on `<button>`, so buttons can copy, share, go fullscreen, print, control
+media, and open and close `<details>` elements without script:
+
+```html
+<pre id="install">npm install html-additions</pre>
+<button commandfor="install" command="copy-text">Copy</button>
+
+<video id="talk" src="talk.mp4"></video>
+<button commandfor="talk" command="play-pause">Play</button>
+<button commandfor="talk" command="toggle-muted">Mute</button>
+<button commandfor="talk" command="toggle-fullscreen">Fullscreen</button>
+
+<details id="faq-1"><summary>Is it free?</summary>Yes.</details>
+<button commandfor="faq-1" command="toggle">Show the answer</button>
+```
+
+| Keywords | Target | What they do |
+| --- | --- | --- |
+| `copy-text` | Any element | Copies a control's value, an element's rendered text, or the button's own `value` when it targets itself. Never a password. |
+| `share` | Any element | Shares a link to the target: a link's own URL, or the page's URL with the target's `id` as the fragment. Copies the link where there's no share sheet. |
+| `toggle-fullscreen`, `request-fullscreen`, `exit-fullscreen` | Any element | Shows the target fullscreen, or leaves fullscreen. |
+| `print` | Any element | Prints the page, or an `<iframe>`'s document. |
+| `play-pause`, `play`, `pause`, `toggle-muted` | `<video>`, `<audio>` | Plays, pauses, mutes, and unmutes. |
+| `toggle`, `open`, `close` | `<details>` | Opens and closes it. `close` still closes dialogs too. |
+
+- The names are the ones the Open UI community group lists for future commands. Shorter names are an open issue.
+- Each command fires the `command` event first, which the page can cancel.
+- Each command needs the same user activation as the script it replaces, so `button.click()` from script can't copy
+  or go fullscreen.
+- Buttons for toggles expose their state, such as expanded or pressed, without ARIA attributes from the author.
+
+| Folder | Contents |
+| --- | --- |
+| [spec/](spec/) | The specification. [index.bs](spec/index.bs) is the Bikeshed source, and [index.html](spec/index.html) is the rendered spec. |
+| [polyfill/](polyfill/) | A working JavaScript implementation, a live demo, tests, and notes for browser engines. |
+| [tests/](tests/) | Conformance tests for implementations, in [web-platform-tests](https://web-platform-tests.org/) format. See [Tests](../#tests). |
+
+To rebuild the spec after editing `index.bs`, run this from this folder:
+
+```sh
+pip install bikeshed
+bikeshed spec spec/index.bs spec/index.html
+```
+
+## License
+
+This document and all associated files in the github project are licensed under [CC0](https://creativecommons.org/publicdomain/zero/1.0/) ![](https://licensebuttons.net/p/zero/1.0/80x15.png).
+This means you can reuse, remix, or otherwise appropriate this project for your own use **without restriction**.
+(The actual legal meaning can be found at the above link.)
+Don't ask me for permission to use any part of this project, **just use it**.
+I would appreciate attribution, but that is not required by the license.

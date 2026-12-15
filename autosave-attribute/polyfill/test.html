@@ -1,0 +1,179 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>autosave attribute polyfill: tests</title>
+<script src="autosave-attribute.js"></script>
+<pre id="log"></pre>
+<script>
+  'use strict';
+  const log = document.getElementById('log');
+  const KEY = 'autosave-attribute:';
+  let failed = 0;
+  const tests = [];
+  const test = (name, body) => tests.push([name, body]);
+
+  function assertEqual(actual, expected, label) {
+    const a = JSON.stringify(actual);
+    const e = JSON.stringify(expected);
+    if (a !== e) throw new Error(`${label}: expected ${e}, got ${a}`);
+  }
+
+  // Inserts a form, then waits for the polyfill's MutationObserver to restore it.
+  async function fixture(html) {
+    document.getElementById('fixture')?.remove();
+    const container = document.createElement('div');
+    container.id = 'fixture';
+    container.innerHTML = html;
+    document.body.append(container);
+    await Promise.resolve();
+    return container.querySelector('form');
+  }
+
+  const stored = (name) => JSON.parse(localStorage.getItem(KEY + JSON.stringify([name, null, null])));
+  const store = (name, entries, savedTime = Date.now()) =>
+    localStorage.setItem(KEY + JSON.stringify([name, null, null]), JSON.stringify({ savedTime, entries }));
+  const type = (control, value) => {
+    control.value = value;
+    control.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+
+  test('autosave reflects the attribute, and clearDraft() is a method', async () => {
+    const form = await fixture('<form autosave="t1"></form>');
+    assertEqual(form.autosave, 't1', 'getter');
+    form.autosave = 't2';
+    assertEqual(form.getAttribute('autosave'), 't2', 'setter');
+    assertEqual(document.createElement('form').autosave, '', 'missing attribute');
+    assertEqual(typeof form.clearDraft, 'function', 'clearDraft');
+  });
+
+  test('an input event saves the changed, saveable controls', async () => {
+    localStorage.clear();
+    const form = await fixture(`
+      <form autosave="save">
+        <input name="name" value="server">
+        <input name="email">
+        <input type="password" name="pw">
+        <input name="coupon" autocomplete="off">
+        <input name="card" autocomplete="billing cc-number">
+        <input name="code" autocomplete="one-time-code">
+        <input type="hidden" name="cart" value="1">
+        <input class="unnamed">
+        <input type="checkbox" name="gift" checked>
+        <textarea name="note"></textarea>
+        <select name="ship"><option>ground</option><option>air</option></select>
+      </form>`);
+    for (const name of ['pw', 'coupon', 'card', 'code']) form.elements[name].value = 'secret';
+    form.elements.cart.value = 'changed';
+    form.querySelector('.unnamed').value = 'no name';
+    form.elements.gift.checked = false;
+    form.elements.ship.value = 'air';
+    form.elements.note.value = 'ring twice';
+    type(form.elements.email, 'a@example.com');
+    assertEqual(stored('save').entries, [['email', 0, 'a@example.com'], ['gift', 0, false], ['note', 0, 'ring twice'],
+      ['ship', 0, ['air']]], 'entries');
+  });
+
+  test('a form with autocomplete=off saves only controls that turn it back on', async () => {
+    localStorage.clear();
+    const form = await fixture(`
+      <form autosave="off" autocomplete="off"><input name="a"><input name="b" autocomplete="on"></form>`);
+    form.elements.a.value = 'x';
+    type(form.elements.b, 'y');
+    assertEqual(stored('off').entries, [['b', 0, 'y']], 'entries');
+  });
+
+  test('a draft is restored on insertion, after a cancelable restore event', async () => {
+    localStorage.clear();
+    store('restore', [['email', 0, 'a@example.com'], ['n', 1, 'second'], ['gift', 0, true], ['ship', 0, ['air']],
+      ['gone', 0, 'x'], ['email', 3, 'x']]);
+    const seen = [];
+    const listener = (event) => seen.push(`${event.type}:${event.target.name || 'form'}:${event.target.elements?.email.value ?? ''}`);
+    for (const t of ['restore', 'input', 'change']) document.addEventListener(t, listener);
+    const form = await fixture(`
+      <form autosave="restore">
+        <input name="email"><input name="n"><input name="n"><input type="checkbox" name="gift">
+        <select name="ship"><option>ground</option><option>air</option></select>
+      </form>`);
+    for (const t of ['restore', 'input', 'change']) document.removeEventListener(t, listener);
+    assertEqual([form.elements.email.value, form.elements.n[1].value, form.elements.gift.checked, form.elements.ship.value],
+      ['a@example.com', 'second', true, 'air'], 'values');
+    assertEqual(seen, ['restore:form:', 'input:email:', 'change:email:', 'input:n:', 'change:n:', 'input:gift:',
+      'change:gift:', 'input:ship:', 'change:ship:'], 'events');
+  });
+
+  test('canceling restore leaves the form alone and keeps the draft', async () => {
+    localStorage.clear();
+    store('veto', [['a', 0, 'draft']]);
+    const veto = (event) => event.preventDefault();
+    document.addEventListener('restore', veto);
+    const form = await fixture('<form autosave="veto"><input name="a" value="page"></form>');
+    document.removeEventListener('restore', veto);
+    assertEqual(form.elements.a.value, 'page', 'value');
+    assertEqual(stored('veto').entries, [['a', 0, 'draft']], 'draft kept');
+  });
+
+  test('reset and clearDraft() clear the draft; a canceled reset doesn\'t', async () => {
+    localStorage.clear();
+    const form = await fixture('<form autosave="clear"><input name="a"></form>');
+    type(form.elements.a, 'x');
+    form.addEventListener('reset', (event) => event.preventDefault(), { once: true });
+    form.reset();
+    assertEqual(stored('clear') !== null, true, 'kept after a canceled reset');
+    form.reset();
+    assertEqual(stored('clear'), null, 'cleared by reset');
+    type(form.elements.a, 'y');
+    form.clearDraft();
+    assertEqual(stored('clear'), null, 'cleared by clearDraft()');
+  });
+
+  test('submitting clears the draft', async () => {
+    localStorage.clear();
+    const form = await fixture('<form autosave="submit" target="sink" action="about:blank"><input name="a"></form>');
+    const sink = Object.assign(document.createElement('iframe'), { name: 'sink', hidden: true });
+    document.body.append(sink);
+    type(form.elements.a, 'x');
+    assertEqual(stored('submit') !== null, true, 'saved');
+    form.requestSubmit();
+    assertEqual(stored('submit'), null, 'cleared');
+    sink.remove();
+  });
+
+  test('an expired draft is discarded without a restore event', async () => {
+    localStorage.clear();
+    store('old', [['a', 0, 'x']], Date.now() - 8 * 24 * 60 * 60 * 1000);
+    let fired = false;
+    const listener = () => { fired = true; };
+    document.addEventListener('restore', listener);
+    const form = await fixture('<form autosave="old"><input name="a"></form>');
+    document.removeEventListener('restore', listener);
+    assertEqual([form.elements.a.value, fired, stored('old')], ['', false, null], 'value, event, draft');
+  });
+
+  test('empty autosave keys on the page URL and the form\'s position', async () => {
+    localStorage.clear();
+    const form = await fixture('<form autosave><input name="a"></form><form autosave><input name="a"></form>');
+    const second = document.querySelectorAll('#fixture form')[1];
+    type(second.elements.a, 'x');
+    const page = location.href.replace(/[?#].*/, '');
+    assertEqual(JSON.parse(localStorage.getItem(KEY + JSON.stringify(['', page, 1]))).entries, [['a', 0, 'x']], 'second');
+    assertEqual(localStorage.getItem(KEY + JSON.stringify(['', page, 0])), null, 'first');
+    form.clearDraft();
+    second.clearDraft();
+  });
+
+  // Forms inserted while the document is loading are restored when parsing ends, so start after that.
+  window.addEventListener('load', async () => {
+    for (const [name, body] of tests) {
+      try {
+        await body();
+        log.textContent += `PASS  ${name}\n`;
+      } catch (error) {
+        failed++;
+        log.textContent += `FAIL  ${name}\n      ${error.message}\n`;
+      }
+    }
+    localStorage.clear();
+    document.getElementById('fixture')?.remove();
+    log.textContent += failed ? `\n${failed} FAILED\n` : '\nALL PASSED\n';
+    document.title = failed ? 'FAIL' : 'PASS';
+  });
+</script>

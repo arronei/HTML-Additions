@@ -1,0 +1,150 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>autosave attribute: saving and restoring a draft</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#restoring">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#autosave-keys">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/frame.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const SPACE = '';
+  const FORM = (key) => `
+    <form autosave="${key}">
+      <input name="name">
+      <textarea name="note"></textarea>
+      <input type="checkbox" name="gift">
+      <select name="ship"><option>ground</option><option>air</option></select>
+    </form>`;
+
+  // Types into every control of FORM, then closes the frame.
+  async function fillForm(t, key) {
+    const frame = await openFrame(t, FORM(key));
+    const form = frame.contentDocument.forms[0];
+    await typeInto(form.elements.name, 'Ada');
+    await typeInto(form.elements.note, 'Ring twice');
+    await typeInto(form.elements.gift, SPACE);
+    await typeInto(form.elements.ship, 'a');
+    assert_array_equals(values(frame.contentDocument), ['Ada', 'Ring twice', true, 'air'], 'typed');
+    frame.remove();
+  }
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await fillForm(t, key);
+    const frame = await openFrame(t, FORM(key));
+    const win = frame.contentWindow;
+    assert_array_equals(values(frame.contentDocument), ['Ada', 'Ring twice', true, 'air'], 'restored');
+    assert_array_equals(win.valuesAtLoad, ['Ada', 'Ring twice', true, 'air'], 'already restored at DOMContentLoaded');
+    assert_array_equals(win.events, ['restore form', 'input name', 'change name', 'input note', 'change note',
+      'input gift', 'change gift', 'input ship', 'change ship'], 'events');
+  }, 'typed values come back in a new page, before DOMContentLoaded, followed by input and change events');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await fillForm(t, key);
+    const frame = await openFrame(t, `
+      <script>
+        document.addEventListener('restore', (event) => {
+          window.seen = [event.constructor.name, event.bubbles, event.cancelable,
+            event.target.elements.name.value, event.target.elements.gift.checked];
+          window.trusted = event.isTrusted;
+        });
+      <\/script>` + FORM(key));
+    assert_array_equals(frame.contentWindow.seen, ['Event', true, true, '', false]);
+    window.restoreWasTrusted = frame.contentWindow.trusted;
+  }, 'restore is an Event that bubbles, can be canceled, and fires before any value changes');
+
+  promise_test(async () => {
+    assert_equals(window.restoreWasTrusted, true);
+  }, 'restore is trusted');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await fillForm(t, key);
+    const veto = '<script>document.addEventListener("restore", (event) => event.preventDefault());<\/script>';
+    let frame = await openFrame(t, veto + FORM(key));
+    assert_array_equals(values(frame.contentDocument), ['', '', false, 'ground'], 'not restored');
+    assert_array_equals(frame.contentWindow.events, ['restore form'], 'events');
+    frame.remove();
+    frame = await openFrame(t, FORM(key));
+    assert_array_equals(values(frame.contentDocument), ['Ada', 'Ring twice', true, 'air'], 'the draft was kept');
+  }, 'canceling restore leaves the form as it is and keeps the draft');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await fillForm(t, key);
+    for (const html of [FORM(uniqueKey()), FORM(key.toUpperCase()), FORM(key).replace(/autosave="[^"]*"/, '')]) {
+      const frame = await openFrame(t, html);
+      assert_array_equals(values(frame.contentDocument), ['', '', false, 'ground'], html);
+      assert_array_equals(frame.contentWindow.events, [], 'no events');
+      frame.remove();
+    }
+  }, 'a form with another key, a key in another case, or no autosave attribute restores nothing');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await fillForm(t, key);
+    const frame = await openFrame(t, `
+      <h1>Another page</h1>
+      <form autosave="${key}" action="/elsewhere">
+        <fieldset><legend>Shipping</legend><select name="ship"><option>ground</option><option>air</option></select></fieldset>
+        <input name="phone">
+        <input name="name">
+      </form>`);
+    assert_array_equals(values(frame.contentDocument), ['air', '', 'Ada']);
+  }, 'forms with the same key share a draft, on any page, matched by control name');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    let frame = await openFrame(t, `<form autosave="${key}"><input name="a" value="old"><input name="b"></form>`);
+    await typeInto(frame.contentDocument.forms[0].elements.b, 'typed');
+    frame.remove();
+    frame = await openFrame(t, `<form autosave="${key}"><input name="a" value="new"><input name="b"></form>`);
+    assert_array_equals(values(frame.contentDocument), ['new', 'typed']);
+  }, 'a value the user never changed is not saved, so it isn\'t restored over a newer one');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    let frame = await openFrame(t, `<form autosave="${key}"><input name="n"><input name="n"><input name="m"></form>`);
+    await typeInto(frame.contentDocument.forms[0].elements.n[1], 'second');
+    frame.remove();
+    frame = await openFrame(t, `
+      <form autosave="${key}"><input name="m"><input name="n"><input type="password" name="n"><input name="n"><input name="n"></form>`);
+    assert_array_equals(values(frame.contentDocument), ['', '', '', 'second', '']);
+  }, 'controls are matched by name and by position among the saveable controls with that name');
+
+  promise_test(async (t) => {
+    const two = '<form autosave><input name="a"></form><form autosave=""><input name="a"></form>';
+    let frame = await openFrame(t, two);
+    await typeInto(frame.contentDocument.forms[1].elements.a, 'second form');
+    frame.remove();
+    frame = await openFrame(t, two);
+    const forms = frame.contentDocument.forms;
+    t.add_cleanup(() => { forms[0].clearDraft(); forms[1].clearDraft(); });
+    assert_array_equals(values(frame.contentDocument), ['', 'second form']);
+  }, 'an empty autosave attribute keeps a draft for the page, one for each form by position');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await fillForm(t, key);
+    const frame = await openFrame(t, '<p>Loading</p>');
+    const doc = frame.contentDocument;
+    const form = doc.createElement('form');
+    form.innerHTML = FORM(key).replace(/<\/?form[^>]*>/g, '');
+    form.setAttribute('autosave', key);
+    doc.body.append(form);
+    await new Promise((resolve) => frame.contentWindow.setTimeout(resolve));
+    assert_array_equals(values(doc), ['Ada', 'Ring twice', true, 'air'], 'restored when inserted');
+    form.remove();
+    doc.body.append(form);
+    await new Promise((resolve) => frame.contentWindow.setTimeout(resolve));
+    assert_equals(frame.contentWindow.events.filter((event) => event === 'restore form').length, 1, 'one restore event');
+  }, 'a form inserted after the page loads is restored when it is inserted, and only once');
+</script>

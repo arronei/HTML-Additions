@@ -1,0 +1,40 @@
+# The `autosave` attribute
+
+The `autosave` attribute on a `<form>` keeps a draft of what the user typed, and restores it the next time the form
+is shown: after a reload, a crash, or closing the tab.
+
+```html
+<form action="/order" method="post" autosave="checkout">
+  <input name="name">                           <!-- saved -->
+  <input name="card" autocomplete="cc-number">  <!-- never saved -->
+</form>
+```
+
+- Forms with the same name share a draft on any page of the site. An empty `autosave` keeps a draft for the page.
+- Passwords, hidden and file inputs, payment card fields, one-time codes, and controls with `autocomplete="off"` are
+  never saved. Only controls the user changed are.
+- A cancelable `restore` event fires at the form before the draft is restored, then `input` and `change` fire at each
+  restored control.
+- The draft is cleared when the form is submitted and the response isn't an error, when it's reset, when
+  `form.clearDraft()` is called, when it expires, and when the site's data is cleared.
+
+| Folder | Contents |
+| --- | --- |
+| [spec/](spec/) | The specification. [index.bs](spec/index.bs) is the Bikeshed source, and [index.html](spec/index.html) is the rendered spec. |
+| [polyfill/](polyfill/) | A working JavaScript implementation, a live demo, tests, and notes for browser engines. |
+| [tests/](tests/) | Conformance tests for implementations, in [web-platform-tests](https://web-platform-tests.org/) format. See [Tests](../#tests). |
+
+To rebuild the spec after editing `index.bs`, run this from this folder:
+
+```sh
+pip install bikeshed
+bikeshed spec spec/index.bs spec/index.html
+```
+
+## License
+
+This document and all associated files in the github project are licensed under [CC0](https://creativecommons.org/publicdomain/zero/1.0/) ![](https://licensebuttons.net/p/zero/1.0/80x15.png).
+This means you can reuse, remix, or otherwise appropriate this project for your own use **without restriction**.
+(The actual legal meaning can be found at the above link.)
+Don't ask me for permission to use any part of this project, **just use it**.
+I would appreciate attribution, but that is not required by the license.

@@ -1,0 +1,83 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>autosave attribute: controls that are never saved</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saveable-controls">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/frame.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // Types "x" into every text field of the markup, plus "saved" into a control that is always saved, then opens the
+  // markup again and returns the values of its controls.
+  async function typeAndReopen(t, controls, formAttributes = '') {
+    const key = uniqueKey();
+    const html = `<form autosave="${key}" ${formAttributes}>${controls}<input name="saved"></form>`;
+    let frame = await openFrame(t, html);
+    const form = frame.contentDocument.forms[0];
+    for (const control of form.querySelectorAll('input:not([type=hidden])')) {
+      await typeInto(control, control.name === 'saved' ? 'saved' : 'x');
+    }
+    frame.remove();
+    frame = await openFrame(t, html);
+    return values(frame.contentDocument);
+  }
+
+  const NEVER_SAVED = {
+    'type=password': '<input type="password" name="c">',
+    'autocomplete=off': '<input name="c" autocomplete="off">',
+    'autocomplete=OFF': '<input name="c" autocomplete=" OFF ">',
+    'autocomplete=current-password': '<input name="c" autocomplete="current-password">',
+    'autocomplete=new-password': '<input name="c" autocomplete="new-password">',
+    'autocomplete=one-time-code': '<input name="c" autocomplete="one-time-code">',
+    'autocomplete=cc-number': '<input name="c" autocomplete="cc-number">',
+    'autocomplete=cc-csc': '<input name="c" autocomplete="cc-csc">',
+    'autocomplete=cc-exp': '<input name="c" autocomplete="cc-exp">',
+    'autocomplete=cc-name': '<input name="c" autocomplete="cc-name">',
+    'autocomplete="section-pay billing cc-number"': '<input name="c" autocomplete="section-pay billing cc-number">',
+    'no name attribute': '<input>',
+    'an empty name': '<input name="">',
+  };
+  for (const [label, control] of Object.entries(NEVER_SAVED)) {
+    promise_test(async (t) => {
+      assert_array_equals(await typeAndReopen(t, control), ['', 'saved']);
+    }, `a control with ${label} is not saved`);
+  }
+
+  promise_test(async (t) => {
+    assert_array_equals(await typeAndReopen(t, '<input name="c" autocomplete="name">'), ['x', 'saved']);
+  }, 'a control with another autocomplete token is saved');
+
+  promise_test(async (t) => {
+    const controls = '<input name="c"><input name="d" autocomplete="on"><input name="e" autocomplete="email">';
+    assert_array_equals(await typeAndReopen(t, controls, 'autocomplete="off"'), ['', 'x', 'x', '']);
+  }, 'in a form with autocomplete=off, only controls with their own autocomplete value are saved');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const html = `<form autosave="${key}"><input type="hidden" name="h" value="page"><input name="saved"></form>`;
+    let frame = await openFrame(t, html);
+    const form = frame.contentDocument.forms[0];
+    form.elements.h.value = 'changed by script';
+    await typeInto(form.elements.saved, 'saved');
+    frame.remove();
+    frame = await openFrame(t, html);
+    assert_array_equals(values(frame.contentDocument), ['page', 'saved']);
+  }, 'a hidden input is not saved');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const html = `<input name="outside" form="f"><form id="f" autosave="${key}"><input name="inside"></form>
+      <form autosave="${key}-other"><input name="other" form="f"></form>`;
+    let frame = await openFrame(t, html);
+    const doc = frame.contentDocument;
+    for (const name of ['outside', 'inside', 'other']) await typeInto(doc.querySelector(`[name=${name}]`), name);
+    frame.remove();
+    frame = await openFrame(t, html);
+    assert_array_equals(values(frame.contentDocument), ['outside', 'inside', 'other']);
+  }, 'controls are saved with their form owner, including through the form attribute');
+</script>

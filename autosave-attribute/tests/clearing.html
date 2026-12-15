@@ -1,0 +1,112 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>autosave attribute: clearing a draft</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#clearing">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#patch-form-submission">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/frame.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const FORM = (key, action = 'resources/submitted.html') =>
+    `<form autosave="${key}" action="${action}"><input name="a"></form>`;
+
+  // Opens the form, types into it, and runs `then` on the form. Returns the frame.
+  async function typeThen(t, key, then = () => {}, html = FORM(key)) {
+    const frame = await openFrame(t, html);
+    const form = frame.contentDocument.forms[0];
+    await typeInto(form.elements.a, 'draft');
+    await then(form, frame);
+    return frame;
+  }
+
+  // Opens the form again, as a new page, and returns its value.
+  async function reopen(t, key) {
+    const frame = await openFrame(t, FORM(key));
+    return frame.contentDocument.forms[0].elements.a.value;
+  }
+
+  const navigated = (frame) => new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }));
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    (await typeThen(t, key, (form) => form.reset())).remove();
+    assert_equals(await reopen(t, key), '');
+  }, 'resetting the form clears its draft');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    (await typeThen(t, key, (form) => {
+      form.addEventListener('reset', (event) => event.preventDefault());
+      form.reset();
+    })).remove();
+    assert_equals(await reopen(t, key), 'draft');
+  }, 'a canceled reset keeps the draft');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    (await typeThen(t, key, (form) => form.clearDraft())).remove();
+    assert_equals(await reopen(t, key), '');
+  }, 'clearDraft() clears the draft, and nothing is saved again when the page is closed');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    (await typeThen(t, key, (form) => form.ownerDocument.forms[1].clearDraft(),
+      FORM(key) + `<form autosave="${key}-other"></form>`)).remove();
+    assert_equals(await reopen(t, key), 'draft');
+  }, 'clearDraft() on a form with another key leaves the draft alone');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await typeThen(t, key, async (form, frame) => {
+      form.clearDraft();
+      await typeInto(form.elements.a, ' again');
+      frame.remove();
+    });
+    assert_equals(await reopen(t, key), 'draft again');
+  }, 'after clearDraft(), new typing saves a new draft');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await typeThen(t, key, async (form, frame) => {
+      const done = navigated(frame);
+      form.requestSubmit();
+      await done;
+    });
+    assert_equals(await reopen(t, key), '');
+  }, 'submitting the form clears its draft when the response succeeds');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await typeThen(t, key, async (form, frame) => {
+      const done = navigated(frame);
+      form.submit();
+      await done;
+    });
+    assert_equals(await reopen(t, key), '');
+  }, 'form.submit() clears the draft when the response succeeds');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    (await typeThen(t, key, (form) => {
+      form.addEventListener('submit', (event) => event.preventDefault());
+      form.requestSubmit();
+    })).remove();
+    assert_equals(await reopen(t, key), 'draft');
+  }, 'a canceled submission keeps the draft');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await typeThen(t, key, async (form, frame) => {
+      const done = navigated(frame);
+      form.requestSubmit();
+      await done;
+    }, FORM(key, 'resources/does-not-exist.html'));
+    assert_equals(await reopen(t, key), 'draft');
+  }, 'a submission whose response is an error (404) keeps the draft');
+</script>

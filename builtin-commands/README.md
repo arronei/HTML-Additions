@@ -1,5 +1,7 @@
 # More built-in commands
 
+**Stage 0: Proposal.** [What the stages mean](../process/)
+
 New keywords for the `command` attribute on `<button>`, so buttons can copy, share, go fullscreen, print, control
 media, and open and close `<details>` elements without script:
 

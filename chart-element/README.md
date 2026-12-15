@@ -1,5 +1,7 @@
 # The `<chart>` element
 
+**Stage 0: Proposal.** [What the stages mean](../process/)
+
 The `<chart>` element draws a pie, line, bar, or area chart from the `<data>` elements inside it. Each `<data>`
 element is a point: its text is the name and its `value` attribute is the number.
 

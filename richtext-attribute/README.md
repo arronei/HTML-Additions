@@ -1,5 +1,7 @@
 # The `richtext` attribute
 
+**Stage 0: Proposal.** [What the stages mean](../process/)
+
 The `richtext` attribute turns a `<textarea>` into a rich text field that is still a form control. The user formats
 what they type, and the element's `value` is the whole content, serialized as HTML or Markdown.
 

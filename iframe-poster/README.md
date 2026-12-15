@@ -1,5 +1,7 @@
 # Click-to-load iframes
 
+**Stage 0: Proposal.** [What the stages mean](../process/)
+
 `loading="interaction"` on an `<iframe>` loads nothing, and sends no request to the embedded page's server, until
 the user activates it. Until then the browser shows a facade: the `poster` image, the iframe's `title`, and a play
 button.

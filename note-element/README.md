@@ -1,5 +1,7 @@
 # The `note` element
 
+**Stage 0: Proposal.** [What the stages mean](../process/)
+
 The `<note>` element is a footnote or sidenote, written where it applies. The browser numbers it, puts a
 reference mark where it was written, and links the mark and the note both ways:
 

@@ -1,5 +1,7 @@
 # Linked form controls: the `link` attribute
 
+**Stage 0: Proposal.** [What the stages mean](../process/)
+
 The `link` attribute lets text-entry `<input>` and `<select>` elements that hold pieces of one value, such as a
 phone number, a one-time code, or a card number, work as a unit without script:
 

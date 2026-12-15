@@ -1,5 +1,7 @@
 # The `scrollsync` attribute
 
+**Stage 0: Proposal.** [What the stages mean](../process/)
+
 The `scrollsync` attribute makes scroll containers scroll together. Every element with the same value is in one
 group, and scrolling any of them scrolls the rest, in the same frame.
 

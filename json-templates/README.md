@@ -1,5 +1,7 @@
 # JSON templates
 
+**Stage 0: Proposal.** [What the stages mean](../process/)
+
 The `json` attribute on a `<template>` element loads JSON data. The `template` attribute on any element renders that
 template into it, once for each item in the data. Each element in the template with a `key` attribute receives the
 item's property with the same name:

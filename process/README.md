@@ -32,4 +32,5 @@ more than one: file in the group that owns the main feature, and link from there
 2. Move the proposal's row in the [README](../) to the table under that stage's heading, and add the heading if it's
    the first proposal at that stage. The stage sections go most advanced first, in the order 2, 1, 0, and then -1, which is always last. From stage 1, the table has a Discussion column that links to the issue in each
    group.
-3. Add a line under the title of the proposal's README that says its stage and links to the discussion.
+3. Update the stage line under the title of the proposal's README, and from stage 1 link the discussion:
+   `**Stage 1: Under consideration** at [WHATWG](https://github.com/whatwg/html/issues/…). [What the stages mean](../process/)`

@@ -1,5 +1,7 @@
 # Image placeholders
 
+**Stage 0: Proposal.** [What the stages mean](../process/)
+
 The `placeholder` attribute on `<img>` and `<video>` elements says what to show in the element's box until its image
 arrives: a color, a tiny preview image, or a built-in loading indicator.
 

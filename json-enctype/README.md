@@ -1,5 +1,7 @@
 # JSON form submission
 
+**Stage 0: Proposal.** [What the stages mean](../process/)
+
 `enctype="application/json"` makes a form submit its controls as a JSON object, without script:
 
 ```html

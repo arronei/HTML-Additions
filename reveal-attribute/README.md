@@ -1,5 +1,7 @@
 # The `reveal` attribute
 
+**Stage 0: Proposal.** [What the stages mean](../process/)
+
 The `reveal` attribute on `<input type="password">` asks the browser for a button that shows and hides the password.
 
 ```html

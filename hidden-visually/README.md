@@ -1,5 +1,7 @@
 # Visually hidden content
 
+**Stage 0: Proposal.** [What the stages mean](../process/)
+
 Two new keywords of the `hidden` attribute hide content from sight but leave it in the accessibility tree, so screen
 readers still read it:
 

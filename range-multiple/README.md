@@ -1,5 +1,7 @@
 # Range inputs with two thumbs
 
+**Stage 0: Proposal.** [What the stages mean](../process/)
+
 The `multiple` attribute on a range input gives it two thumbs, a low one and a high one, for picking a range such
 as a price filter:
 

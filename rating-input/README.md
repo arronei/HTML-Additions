@@ -1,5 +1,7 @@
 # The `rating` input type
 
+**Stage 0: Proposal.** [What the stages mean](../process/)
+
 `<input type="rating">` is a row of symbols, stars by default, that the user picks a rating from with the mouse,
 touch, or keyboard.
 

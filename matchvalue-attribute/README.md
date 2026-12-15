@@ -1,5 +1,7 @@
 # The `matchvalue` attribute
 
+**Stage 0: Proposal.** [What the stages mean](../process/)
+
 The `matchvalue` attribute on `<input>` elements names another control by its ID. The control with the attribute is
 invalid until its value equals the other control's value, which gives "confirm password" and "confirm email" fields
 built-in validation:

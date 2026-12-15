@@ -1,5 +1,7 @@
 # The `formatter` attribute
 
+**Stage 0: Proposal.** [What the stages mean](../process/)
+
 The `formatter` attribute on `<input>` and `<select>` elements formats the value when the form is submitted.
 `{value}` stands for the control's value:
 

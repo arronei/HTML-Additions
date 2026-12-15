@@ -1,5 +1,7 @@
 # The `confirm` attribute
 
+**Stage 0: Proposal.** [What the stages mean](../process/)
+
 The `confirm` attribute on buttons and links asks the user to confirm, in a modal prompt, before the element's action
 runs:
 

@@ -1,5 +1,7 @@
 # The `highlight` attribute
 
+**Stage 0: Proposal.** [What the stages mean](../process/)
+
 The `highlight` attribute on a `<code>` element names the code's language, and the browser highlights its syntax:
 
 ```html

@@ -1,5 +1,7 @@
 # The `<collector>` element
 
+**Stage 0: Proposal.** [What the stages mean](../process/)
+
 The `<collector>` element combines the `<input>` and `<select>` elements inside it into one submitted value.
 Its `pattern` attribute says how, with each `{identifier}` replaced by the value of the control with that `name`:
 

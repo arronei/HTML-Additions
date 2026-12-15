@@ -1,5 +1,7 @@
 # The `autosave` attribute
 
+**Stage 0: Proposal.** [What the stages mean](../process/)
+
 The `autosave` attribute on a `<form>` keeps a draft of what the user typed, and restores it the next time the form
 is shown: after a reload, a crash, or closing the tab.
 

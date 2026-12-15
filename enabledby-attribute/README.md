@@ -1,5 +1,7 @@
 # The `enabledby` attribute
 
+**Stage 0: Proposal.** [What the stages mean](../process/)
+
 The `enabledby` attribute names the control that an element depends on. Until that control is on, the element is
 dormant: it's hidden, and the form controls in it are disabled, so they aren't submitted and their `required`
 attributes don't block the form.

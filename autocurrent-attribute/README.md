@@ -1,5 +1,7 @@
 # The `autocurrent` attribute
 
+**Stage 0: Proposal.** [What the stages mean](../process/)
+
 The `autocurrent` attribute marks the links to the current page, so sites stop marking them by hand. Put it on any
 element, and the browser sets `aria-current="page"` on the links inside it that point at the page:
 

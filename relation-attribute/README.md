@@ -1,5 +1,7 @@
 # The `relation` attribute
 
+**Stage 0: Proposal.** [What the stages mean](../process/)
+
 The `relation` attribute on `<input type="checkbox">` relates checkboxes that share a `name`, the same way radio
 buttons are grouped.
 

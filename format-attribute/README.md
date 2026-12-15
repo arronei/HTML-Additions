@@ -1,5 +1,7 @@
 # The `format` attribute
 
+**Stage 0: Proposal.** [What the stages mean](../process/)
+
 The `format` attribute on `<data>` and `<time>` elements shows the element's machine-readable value in a
 human-readable format, in the language of the page and the reader's own regional conventions:
 

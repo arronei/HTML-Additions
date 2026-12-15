@@ -1,5 +1,7 @@
 # The `include` element
 
+**Stage 0: Proposal.** [What the stages mean](../process/)
+
 The `<include>` element fetches a fragment of HTML from another URL and puts it in the page, so static sites can share
 headers, footers, and navigation without a build step or script:
 

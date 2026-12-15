@@ -1,0 +1,142 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>enabledby attribute polyfill: tests</title>
+<script src="enabledby-attribute.js"></script>
+<pre id="log"></pre>
+<script>
+  'use strict';
+  const log = document.getElementById('log');
+  let failed = 0;
+  const tests = [];
+  const test = (name, body) => tests.push([name, body]);
+
+  function assertEqual(actual, expected, label) {
+    const a = JSON.stringify(actual);
+    const e = JSON.stringify(expected);
+    if (a !== e) throw new Error(`${label}: expected ${e}, got ${a}`);
+  }
+
+  // The polyfill sees markup and attribute changes a microtask late, and resets a task late.
+  const settle = () => new Promise((resolve) => setTimeout(resolve));
+
+  async function fixture(html) {
+    const container = document.createElement('div');
+    container.id = 'fixture';
+    container.innerHTML = html;
+    document.body.append(container);
+    await settle();
+    return (id) => document.getElementById(id);
+  }
+
+  const dormant = (el) => el.matches(':dormant');
+  const entries = (form) => [...new FormData(form)].map(([name, value]) => `${name}=${value}`).join('&');
+
+  const SHIPPING = `
+    <form id="form">
+      <input type="checkbox" id="ship" name="ship" value="y">
+      <fieldset id="address" enabledby="ship">
+        <legend><input id="in-legend" name="legend" value="l"></legend>
+        <input id="street" name="street" value="1 Main" required>
+      </fieldset>
+    </form>`;
+
+  test('enabledBy and enabledByElement reflect the enabledby attribute', async () => {
+    const $ = await fixture('<input type="checkbox" id="c"><input type="checkbox" id="d"><p id="p" enabledby="c"></p>');
+    assertEqual($('p').enabledBy, 'c', 'enabledBy');
+    assertEqual($('p').enabledByElement === $('c'), true, 'enabledByElement by ID');
+    $('d').removeAttribute('id');
+    const d = document.querySelector('#fixture input:not([id])');
+    $('p').enabledByElement = d;
+    assertEqual([$('p').getAttribute('enabledby'), $('p').enabledByElement === d], ['', true], 'set by element');
+    $('p').enabledByElement = null;
+    assertEqual($('p').hasAttribute('enabledby'), false, 'null removes it');
+  });
+
+  test('checkboxes, radios, options, and values turn elements on', async () => {
+    const $ = await fixture(`
+      <input type="checkbox" id="c"><p id="pc" enabledby="c"></p>
+      <input type="radio" name="r" id="r1"><input type="radio" name="r" id="r2"><p id="pr" enabledby="r1"></p>
+      <select id="s"><option value="">-</option><option id="o" value="US">US</option></select><p id="po" enabledby="o"></p>
+      <input id="t"><p id="pt" enabledby="t"></p>
+      <p id="pm" enabledby="missing"></p>`);
+    const all = () => ['pc', 'pr', 'po', 'pt', 'pm'].map((id) => dormant($(id)));
+    assertEqual(all(), [true, true, true, true, true], 'all off');
+    $('c').click();
+    $('r1').click();
+    $('s').value = 'US';
+    $('t').value = 'x';
+    assertEqual(all(), [false, false, false, false, true], 'all on');
+    $('r2').click();
+    assertEqual(dormant($('pr')), true, 'another radio checked');
+  });
+
+  test('dormant controls are disabled, not submitted, and not validated', async () => {
+    const $ = await fixture(SHIPPING);
+    $('street').value = '';
+    assertEqual([$('street').matches(':disabled'), $('in-legend').matches(':disabled'), $('street').disabled],
+      [true, true, false], 'disabled, but not the IDL attribute');
+    assertEqual([entries($('form')), $('form').checkValidity()], ['', true], 'dormant');
+    $('ship').click();
+    assertEqual([entries($('form')), $('form').checkValidity()], ['ship=y&legend=l&street=', false], 'on');
+  });
+
+  test('author disabled attributes are kept', async () => {
+    const $ = await fixture('<input type="checkbox" id="c"><input id="a" disabled enabledby="c"><input id="b" enabledby="c">');
+    $('b').disabled = true;
+    $('c').click();
+    await settle();
+    assertEqual([$('a').disabled, $('b').disabled], [true, true], 'still disabled');
+  });
+
+  test('nesting, chains, and cycles', async () => {
+    const $ = await fixture(`
+      <input type="checkbox" id="gift">
+      <fieldset id="f" enabledby="gift"><input type="checkbox" id="wrap" checked><p id="m" enabledby="wrap"></p></fieldset>
+      <div id="x" enabledby="y"></div><div id="y" enabledby="x"></div>`);
+    assertEqual([dormant($('f')), dormant($('m'))], [true, true], 'gift unchecked');
+    $('gift').click();
+    assertEqual([dormant($('f')), dormant($('m'))], [false, false], 'gift checked');
+    assertEqual([dormant($('x')), dormant($('y'))], [true, true], 'cycle');
+  });
+
+  test('dormant elements are hidden, and author rules can show them', async () => {
+    const $ = await fixture(`<style>#shown { display: block; }</style>
+      <input type="checkbox" id="c"><fieldset id="f" enabledby="c"></fieldset><fieldset id="shown" enabledby="c"></fieldset>`);
+    assertEqual([getComputedStyle($('f')).display, getComputedStyle($('shown')).display], ['none', 'block'], 'dormant');
+    $('c').click();
+    assertEqual(getComputedStyle($('f')).display, 'block', 'on');
+  });
+
+  test('focus moves to the controlling element', async () => {
+    const $ = await fixture(SHIPPING);
+    $('ship').click();
+    $('street').focus();
+    $('ship').checked = false;
+    await settle();
+    assertEqual(document.activeElement?.id, 'ship', 'focused');
+  });
+
+  test('a form reset updates dormancy', async () => {
+    const $ = await fixture(SHIPPING);
+    $('ship').click();
+    $('form').reset();
+    await settle();
+    assertEqual(dormant($('address')), true, 'reset');
+  });
+
+  (async () => {
+    for (const [name, body] of tests) {
+      document.getElementById('fixture')?.remove();
+      try {
+        await body();
+        log.textContent += `PASS  ${name}\n`;
+      } catch (error) {
+        failed++;
+        log.textContent += `FAIL  ${name}\n      ${error.message}\n`;
+      }
+    }
+    document.getElementById('fixture')?.remove();
+    log.textContent += failed ? `\n${failed} FAILED\n` : '\nALL PASSED\n';
+    document.title = failed ? 'FAIL' : 'PASS';
+  })();
+</script>

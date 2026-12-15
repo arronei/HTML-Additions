@@ -1,0 +1,171 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>enabledby attribute: when an element is dormant</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#dormant-elements">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<body>
+<input type="checkbox" id="parsed-on" checked>
+<div id="parsed" enabledby="parsed-on"></div>
+<div id="parsed-off" enabledby="parsed-missing"></div>
+<script>
+  'use strict';
+
+  // Inserted markup may take effect a task late in the polyfill; native support is immediate.
+  async function fixture(t, html) {
+    const container = document.createElement('div');
+    container.innerHTML = html;
+    document.body.append(container);
+    t.add_cleanup(() => container.remove());
+    await new Promise((resolve) => t.step_timeout(resolve, 0));
+    return (id) => container.querySelector(`#${id}`);
+  }
+
+  const dormant = (el) => el.matches(':dormant');
+  const settled = (t) => new Promise((resolve) => t.step_timeout(resolve, 0));
+
+  test(() => {
+    assert_false(dormant(document.getElementById('parsed')), 'checked');
+    assert_true(dormant(document.getElementById('parsed-off')), 'missing');
+  }, 'parsed elements are dormant or not from the start');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="checkbox" id="c"><div id="d" enabledby="c"><span id="s"></span></div><p id="p"></p>');
+    assert_true(dormant($('d')), 'unchecked');
+    assert_false(dormant($('s')), 'descendants are not dormant themselves');
+    assert_false(dormant($('p')), 'elements without the attribute');
+    $('c').click();
+    assert_false(dormant($('d')), 'clicked');
+    $('c').checked = false;
+    assert_true(dormant($('d')), 'unchecked by script');
+  }, 'a checkbox is on when it is checked');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <input type="radio" name="pay" id="card"><input type="radio" name="pay" id="invoice">
+      <fieldset id="f" enabledby="card"></fieldset>`);
+    assert_true(dormant($('f')), 'none checked');
+    $('card').click();
+    assert_false(dormant($('f')), 'card checked');
+    $('invoice').click();
+    assert_true(dormant($('f')), 'another radio in the group checked');
+  }, 'a radio button is on when it is checked');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <select id="s"><option value="">Choose</option><option value="US" id="us">US</option><option value="CA">CA</option></select>
+      <input id="state" enabledby="us"><input id="any" enabledby="s">`);
+    assert_true(dormant($('state')), 'placeholder selected: option');
+    assert_true(dormant($('any')), 'placeholder selected: select');
+    $('s').value = 'US';
+    assert_false(dormant($('state')), 'US selected: option');
+    assert_false(dormant($('any')), 'US selected: select');
+    $('s').selectedIndex = 2;
+    assert_true(dormant($('state')), 'CA selected: option');
+    assert_false(dormant($('any')), 'CA selected: select');
+  }, 'an option is on when it is selected, and a select when its value is not empty');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <input id="coupon"><button id="apply" enabledby="coupon">Apply</button>
+      <textarea id="notes"></textarea><p id="hint" enabledby="notes"></p>
+      <input type="hidden" id="token" value="x"><p id="secret" enabledby="token"></p>`);
+    assert_true(dormant($('apply')), 'empty input');
+    $('coupon').value = 'SAVE';
+    assert_false(dormant($('apply')), 'input with a value');
+    assert_true(dormant($('hint')), 'empty textarea');
+    $('notes').value = 'Leave it at the door';
+    assert_false(dormant($('hint')), 'textarea with a value');
+    assert_false(dormant($('secret')), 'hidden input with a value');
+    $('token').value = '';
+    assert_true(dormant($('secret')), 'hidden input emptied');
+  }, 'other inputs, and textareas, are on when their value is not empty');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <div id="div">text</div><button id="button" value="x">B</button><details id="details" open></details>
+      <p id="a" enabledby="div"></p><p id="b" enabledby="button"></p><p id="c" enabledby="details"></p>
+      <p id="missing" enabledby="nothing"></p><p id="empty" enabledby=""></p>`);
+    for (const id of ['a', 'b', 'c']) assert_true(dormant($(id)), `controlled by ${id}`);
+    assert_true(dormant($('missing')), 'no element has the ID');
+    assert_true(dormant($('empty')), 'empty attribute');
+  }, 'other controlling elements are off, and a missing controlling element makes the element dormant');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <input type="checkbox" id="a" checked disabled><p id="pa" enabledby="a"></p>
+      <fieldset disabled>
+        <legend><input type="checkbox" id="in-legend" checked></legend>
+        <input type="checkbox" id="b" checked>
+      </fieldset>
+      <p id="pb" enabledby="b"></p><p id="pl" enabledby="in-legend"></p>
+      <select id="s" disabled><option id="o" selected>x</option></select><p id="po" enabledby="o"></p>`);
+    assert_true(dormant($('pa')), 'disabled checkbox');
+    assert_true(dormant($('pb')), 'checkbox in a disabled fieldset');
+    assert_false(dormant($('pl')), 'checkbox in the first legend of a disabled fieldset');
+    assert_true(dormant($('po')), 'option in a disabled select');
+    $('a').disabled = false;
+    assert_false(dormant($('pa')), 'enabled again');
+  }, 'a disabled controlling element is off');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <input type="checkbox" id="gift">
+      <fieldset id="outer" enabledby="gift">
+        <input type="checkbox" id="wrap" checked>
+        <label id="message" enabledby="wrap"><textarea></textarea></label>
+      </fieldset>`);
+    assert_true(dormant($('outer')), 'outer');
+    assert_true(dormant($('message')), 'a checked controller in a dormant subtree is off');
+    $('gift').click();
+    assert_false(dormant($('message')), 'gift checked');
+    $('wrap').click();
+    assert_true(dormant($('message')), 'wrap unchecked');
+  }, 'nesting: a controlling element in a dormant subtree is off');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <input type="checkbox" id="c" checked>
+      <div id="a" enabledby="b"><input type="checkbox" id="x" checked></div>
+      <div id="b" enabledby="x"></div>
+      <fieldset id="self" enabledby="inside"><input type="checkbox" id="inside" checked></fieldset>
+      <div id="me" enabledby="me"></div>`);
+    assert_true(dormant($('a')), 'a names b, which names a checkbox inside a');
+    assert_true(dormant($('b')), 'b');
+    assert_true(dormant($('self')), 'controlling element inside the element');
+    assert_true(dormant($('me')), 'names itself');
+  }, 'elements that depend on themselves are dormant');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="checkbox" id="c" checked><input type="checkbox" id="d"><p id="p" enabledby="c"></p>');
+    const [c, d] = [$('c'), $('d')];
+    assert_false(dormant($('p')), 'before');
+    $('p').setAttribute('enabledby', 'd');
+    await settled(t);
+    assert_true(dormant($('p')), 'attribute changed');
+    d.id = 'other';
+    c.id = 'd';
+    await settled(t);
+    assert_false(dormant($('p')), 'IDs changed');
+    c.remove();
+    await settled(t);
+    assert_true(dormant($('p')), 'controlling element removed');
+    $('p').enabledByElement = d;
+    await settled(t);
+    assert_true(dormant($('p')), 'set by element, unchecked');
+    $('p').enabledByElement.checked = true;
+    assert_false(dormant($('p')), 'set by element, checked');
+    $('p').removeAttribute('enabledby');
+    await settled(t);
+    assert_false(dormant($('p')), 'attribute removed');
+  }, 'dormancy follows changes to the attribute, IDs, and the tree');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<form id="f"><input type="checkbox" id="c"><p id="p" enabledby="c"></p></form>');
+    $('c').click();
+    assert_false(dormant($('p')), 'checked');
+    $('f').reset();
+    await settled(t);
+    assert_true(dormant($('p')), 'reset');
+  }, 'resetting the form resets dormancy with the controlling element');
+</script>

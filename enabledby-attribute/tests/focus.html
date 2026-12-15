@@ -1,0 +1,91 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>enabledby attribute: focus leaves a dormant subtree for its controlling element</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#focus">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // Inserted markup may take effect a task late in the polyfill; native support is immediate.
+  async function fixture(t, html) {
+    const container = document.createElement('div');
+    container.innerHTML = html;
+    document.body.append(container);
+    t.add_cleanup(() => container.remove());
+    await new Promise((resolve) => t.step_timeout(resolve, 0));
+    return (id) => container.querySelector(`#${id}`);
+  }
+
+  // Focus moves in "update the rendering", after animation frame callbacks, so wait for two frames.
+  const rendered = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+  const GIFT = `
+    <form id="form">
+      <input type="checkbox" id="gift">
+      <fieldset enabledby="gift">
+        <input type="checkbox" id="wrap">
+        <label enabledby="wrap"><textarea id="message"></textarea></label>
+        <input id="from">
+      </fieldset>
+    </form>`;
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, GIFT);
+    $('gift').checked = true;
+    $('from').focus();
+    assert_equals(document.activeElement, $('from'), 'focused');
+    $('gift').checked = false;
+    await rendered();
+    assert_equals(document.activeElement, $('gift'));
+  }, 'focus moves to the controlling element when the focused control becomes dormant');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, GIFT);
+    $('gift').checked = true;
+    $('wrap').checked = true;
+    $('message').focus();
+    $('gift').checked = false;
+    await rendered();
+    assert_equals(document.activeElement, $('gift'));
+  }, 'with nesting, focus skips a controlling element that is itself disabled');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, GIFT);
+    $('gift').checked = true;
+    $('wrap').checked = true;
+    $('message').focus();
+    $('wrap').checked = false;
+    await rendered();
+    assert_equals(document.activeElement, $('wrap'));
+  }, 'focus moves to the nearest controlling element that can take it');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, GIFT);
+    $('gift').checked = true;
+    $('from').focus();
+    $('wrap').checked = true;
+    await rendered();
+    assert_equals(document.activeElement, $('from'));
+  }, 'focus stays when the focused control is not in a dormant subtree');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="hidden" id="token" value="x"><input id="field" enabledby="token">');
+    $('field').focus();
+    assert_equals(document.activeElement, $('field'), 'focused');
+    $('token').value = '';
+    await rendered();
+    assert_not_equals(document.activeElement, $('field'), 'not the dormant field');
+    assert_not_equals(document.activeElement, $('token'), 'not the hidden input');
+  }, 'when the controlling element cannot take focus, the focus fixup rule applies');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, GIFT);
+    $('gift').click();
+    $('from').focus();
+    $('form').reset();
+    await rendered();
+    assert_equals(document.activeElement, $('gift'));
+  }, 'focus moves when a form reset makes the focused control dormant');
+</script>

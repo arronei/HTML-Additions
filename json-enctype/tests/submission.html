@@ -1,0 +1,76 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>application/json form submission: when JSON is sent</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#form-submission">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  promise_setup(() => registerEcho());
+
+  promise_test(async (t) => {
+    const report = await submitted(t, `
+      <form method="post" action="echo"><input name="a" value="1">
+        <button id="json" formenctype="application/json">JSON</button><button id="plain">Plain</button>
+      </form>`, '#json');
+    assert_equals(report.type, 'application/json', 'content type');
+    assert_equals(report.body, '{"a":"1"}', 'body');
+  }, 'formenctype on the submitter submits JSON');
+
+  promise_test(async (t) => {
+    const report = await submitted(t, `
+      <form method="post" action="echo" enctype="application/json"><input name="a" value="1">
+        <button id="plain" formenctype="application/x-www-form-urlencoded">Plain</button>
+      </form>`, '#plain');
+    assert_equals(report.type, 'application/x-www-form-urlencoded', 'content type');
+    assert_equals(report.body, 'a=1', 'body');
+  }, 'formenctype on the submitter can turn JSON off');
+
+  promise_test(async (t) => {
+    const win = await frame(t, '<form method="post" action="echo" enctype="application/json"><input name="a" value="1"></form>');
+    const report = echoed(win);
+    win.document.querySelector('form').submit();
+    assert_equals((await report).body, '{"a":"1"}');
+  }, 'form.submit() submits JSON');
+
+  promise_test(async (t) => {
+    const report = await submitted(t, '<form method="get" action="echo" enctype="application/json"><input name="a" value="1"><input name="b[]" value="2"></form>');
+    assert_equals(report.method, 'GET', 'method');
+    assert_equals(report.query, '?a=1&b%5B%5D=2', 'query');
+  }, 'a GET form ignores application/json');
+
+  promise_test(async (t) => {
+    const other = await registerCrossOriginEcho(t);
+    const form = document.createElement('form');
+    form.innerHTML = `<input name="a" value="1"><input type="number" name="n" value="2">
+      <input type="checkbox" name="c" submitunchecked>`;
+    Object.assign(form, { method: 'post', action: crossOrigin('resources/echo'), enctype: 'application/json', target: 'other' });
+    document.body.append(form);
+    t.add_cleanup(() => form.remove());
+    const report = echoed(other);
+    form.requestSubmit();
+    assert_equals((await report).type, 'application/x-www-form-urlencoded', 'content type');
+    assert_equals((await report).body, 'a=1&n=2', 'body, without unchecked checkboxes');
+  }, 'a form whose action is on another origin falls back to application/x-www-form-urlencoded');
+
+  promise_test(async (t) => {
+    const win = await frame(t, '<form method="post" action="echo" enctype="application/json"><input name="a" value="1"></form>');
+    win.document.addEventListener('submit', (event) => event.preventDefault());
+    const report = echoed(win, 1000);
+    win.document.querySelector('form').requestSubmit();
+    assert_equals(await report, 'nothing');
+  }, 'a canceled submit event submits nothing');
+
+  promise_test(async (t) => {
+    const win = await frame(t, `
+      <form method="post" action="echo" enctype="application/json">
+        <input type="number" name="n" value="1"><input type="checkbox" name="c" submitunchecked><input type="checkbox" name="d">
+      </form>`);
+    assert_array_equals([...new win.FormData(win.document.querySelector('form'))].map((entry) => entry.join('=')), ['n=1']);
+  }, 'new FormData(form) is unchanged: strings, and no entries for unchecked checkboxes');
+
+  // TODO: arronei: test that a 307 redirect to another origin is a network error; that needs a server that redirects.
+</script>

@@ -1,0 +1,47 @@
+# JSON form submission
+
+`enctype="application/json"` makes a form submit its controls as a JSON object, without script:
+
+```html
+<form method="post" action="/pets" enctype="application/json">
+  <input name="name" value="Bender">
+  <input type="number" name="age" value="7">
+  <input name="address[city]" value="Paris">
+  <input type="checkbox" name="vaccinated" checked submitunchecked>
+  <input type="checkbox" name="toys[]" value="ball" checked>
+</form>
+<!-- {"name":"Bender","age":7,"address":{"city":"Paris"},"vaccinated":true,"toys":["ball"]} -->
+```
+
+- Names are paths: `a[b]` is a key, `a[0]` an index, and `a[]` always makes an array. A repeated name becomes an
+  array. A name that isn't a valid path is one key.
+- Number and range inputs submit numbers, and an empty one submits `null`. A checked checkbox without a `value`
+  submits `true`, and `submitunchecked` makes an unchecked one submit `false`. Everything else is a string.
+- A file is `{"type", "name", "body"}`, with the body in base64.
+- JSON is only sent with `POST` to the form's own origin. A form that posts to another origin, and a browser without
+  support, submit `application/x-www-form-urlencoded` as today, so JSON forms open no new cross-site requests.
+- `GET` forms, `new FormData(form)`, and the `formdata` event are unchanged.
+
+It builds on the [HTML JSON form submission](https://www.w3.org/TR/html-json-forms/) draft that the W3C abandoned
+in 2015. [The spec](spec/index.bs#alt-2014) says how it differs.
+
+| Folder | Contents |
+| --- | --- |
+| [spec/](spec/) | The specification. [index.bs](spec/index.bs) is the Bikeshed source, and [index.html](spec/index.html) is the rendered spec. |
+| [polyfill/](polyfill/) | A working JavaScript implementation, a live demo, tests, and notes for browser engines. |
+| [tests/](tests/) | Conformance tests for implementations, in [web-platform-tests](https://web-platform-tests.org/) format. See [Tests](../#tests). |
+
+To rebuild the spec after editing `index.bs`, run this from this folder:
+
+```sh
+pip install bikeshed
+bikeshed spec spec/index.bs spec/index.html
+```
+
+## License
+
+This document and all associated files in the github project are licensed under [CC0](https://creativecommons.org/publicdomain/zero/1.0/) ![](https://licensebuttons.net/p/zero/1.0/80x15.png).
+This means you can reuse, remix, or otherwise appropriate this project for your own use **without restriction**.
+(The actual legal meaning can be found at the above link.)
+Don't ask me for permission to use any part of this project, **just use it**.
+I would appreciate attribution, but that is not required by the license.

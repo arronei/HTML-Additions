@@ -1,0 +1,222 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>application/json form submission polyfill: tests</title>
+<script src="json-enctype.js"></script>
+<pre id="log"></pre>
+<iframe name="sink" hidden></iframe>
+<script>
+  'use strict';
+  const log = document.getElementById('log');
+  let failed = 0;
+
+  async function test(name, body) {
+    document.getElementById('fixture')?.remove();
+    try {
+      await body();
+      log.textContent += `PASS  ${name}\n`;
+    } catch (error) {
+      failed++;
+      log.textContent += `FAIL  ${name}\n      ${error.message}\n`;
+    }
+  }
+
+  function assertEqual(actual, expected, label) {
+    const a = JSON.stringify(actual);
+    const e = JSON.stringify(expected);
+    if (a !== e) throw new Error(`${label}: expected ${e}, got ${a}`);
+  }
+
+  function fixture(html) {
+    document.getElementById('fixture')?.remove();
+    const container = document.createElement('div');
+    container.id = 'fixture';
+    container.innerHTML = html;
+    document.body.append(container);
+    return (selector) => container.querySelector(selector);
+  }
+
+  // The polyfill sends JSON with fetch(); catch the request here instead of sending it.
+  let requests = [];
+  window.fetch = async (url, init) => {
+    requests.push({ url: String(url), ...init });
+    return new Response('<p>ok</p>', { headers: { 'content-type': 'text/html' } });
+  };
+  // Runs after the polyfill's listener: records whether it took the submission, and stops any real navigation.
+  let taken = null;
+  window.addEventListener('submit', (event) => { taken = event.defaultPrevented; event.preventDefault(); });
+
+  // Submits a JSON form whose markup is html, and resolves with the parsed body, or with the request when raw is set.
+  async function submitted(html, { submitter, raw = false } = {}) {
+    const $ = fixture(`<form method="post" enctype="application/json" target="sink">${html}</form>`);
+    requests = [];
+    $('form').requestSubmit(submitter ? $(submitter) : null);
+    for (let i = 0; i < 50 && !requests.length; i++) await new Promise((resolve) => setTimeout(resolve, 10));
+    if (!requests.length) throw new Error('nothing was sent');
+    return raw ? requests[0] : JSON.parse(requests[0].body);
+  }
+
+  (async () => {
+    await test('enctype, encoding, formEnctype, and submitUnchecked reflect their attributes', () => {
+      const $ = fixture('<form enctype="Application/JSON"><button formenctype="application/json"></button><input type="checkbox"></form>');
+      assertEqual([$('form').enctype, $('form').encoding, $('button').formEnctype], ['application/json', 'application/json', 'application/json'], 'getters');
+      $('form').enctype = 'bogus';
+      assertEqual($('form').enctype, 'application/x-www-form-urlencoded', 'invalid value');
+      $('input').submitUnchecked = true;
+      assertEqual([$('input').hasAttribute('submitunchecked'), $('input').submitUnchecked], [true, true], 'submitUnchecked');
+    });
+
+    await test('the spec\'s introduction example', async () => {
+      const request = await submitted(`
+        <input name="name" value="Bender">
+        <input type="number" name="age" value="7">
+        <input name="address[city]" value="Paris">
+        <input type="checkbox" name="vaccinated" checked submitunchecked>
+        <input type="checkbox" name="toys[]" value="ball" checked>
+        <input type="checkbox" name="toys[]" value="rope">`, { raw: true });
+      assertEqual([request.method, request.headers['Content-Type'], request.mode], ['POST', 'application/json', 'same-origin'], 'request');
+      assertEqual(request.body, '{"name":"Bender","age":7,"address":{"city":"Paris"},"vaccinated":true,"toys":["ball"]}', 'body');
+    });
+
+    await test('every row of the spec\'s repeated names table', async () => {
+      const hidden = (pairs) => pairs.map(([name, value]) => `<input type="hidden" name="${name}" value="${value}">`).join('');
+      const rows = [
+        [[['color', 'red']], { color: 'red' }],
+        [[['color', 'red'], ['color', 'blue']], { color: ['red', 'blue'] }],
+        [[['size[]', 'S']], { size: ['S'] }],
+        [[['kids[1]', 'Thelma'], ['kids[0]', 'Ashley']], { kids: ['Ashley', 'Thelma'] }],
+        [[['beat[0]', 'a'], ['beat[2]', 'b'], ['tempo', 'fast']], { beat: ['a', null, 'b'], tempo: 'fast' }],
+        [[['beat[0]', 'a'], ['beat[2]', 'b']], { beat: ['a'], 'beat[2]': 'b' }],
+        [[['pets[0][species]', 'cat'], ['pets[0][name]', 'Felix'], ['pets[1][species]', 'dog']], { pets: [{ species: 'cat', name: 'Felix' }, { species: 'dog' }] }],
+        [[['error[bad', 'x']], { 'error[bad': 'x' }],
+        [[['mix', '1'], ['mix[a]', '2']], { mix: { '': '1', a: '2' } }],
+      ];
+      for (const [pairs, expected] of rows) assertEqual(await submitted(hidden(pairs)), expected, JSON.stringify(pairs));
+    });
+
+    await test('invalid paths are one key, and indexes are limited to the number of entries', async () => {
+      const names = ['[a]', 'a[]b', 'a[][b]', 'a[b]c', 'n[2]'];
+      const body = await submitted(names.map((name) => `<input type="hidden" name="${name}" value="x">`).join(''));
+      assertEqual(Object.keys(body), ['[a]', 'a[]b', 'a[][b]', 'a[b]c', 'n'], 'keys');
+      assertEqual(body.n, [null, null, 'x'], 'n[2] fits in 5 entries');
+      assertEqual(await submitted('<input type="hidden" name="n[1]" value="x">'), { 'n[1]': 'x' }, 'n[1] in 1 entry');
+    });
+
+    await test('a list becomes a map, with index keys as strings, when a later name needs a key', async () => {
+      const body = await submitted(`
+        <input type="hidden" name="a[0]" value="x"><input type="hidden" name="a[b]" value="y">
+        <input type="hidden" name="m[b]" value="1"><input type="hidden" name="m[0]" value="2">`);
+      assertEqual(body, { a: { 0: 'x', b: 'y' }, m: { b: '1', 0: '2' } }, 'body');
+    });
+
+    await test('object keys keep their order even when they look like numbers', async () => {
+      const request = await submitted('<input type="hidden" name="m[b]" value="1"><input type="hidden" name="m[0]" value="2">', { raw: true });
+      assertEqual(request.body, '{"m":{"b":"1","0":"2"}}', 'body');
+    });
+
+    await test('numbers, null, and booleans come from the controls; everything else is a string', async () => {
+      const body = await submitted(`
+        <input type="number" name="age" value="42"><input type="number" name="height">
+        <input type="number" name="exp" value="1e3"><input type="range" name="volume" min="0" max="10" value="7">
+        <input type="checkbox" name="shiny" checked><input type="checkbox" name="fruit" value="apple" checked>
+        <input type="checkbox" name="on" value="on" checked><input type="radio" name="r" checked>
+        <input name="zip" value="02134"><select name="s"><option>3</option></select><textarea name="t">4</textarea>`);
+      assertEqual(body, { age: 42, height: null, exp: 1000, volume: 7, shiny: true, fruit: 'apple', on: 'on', r: 'on', zip: '02134', s: '3', t: '4' }, 'body');
+    });
+
+    await test('submitunchecked: false for an unchecked box, an empty array for a [] name, in tree order', async () => {
+      const request = await submitted(`
+        <input type="checkbox" name="newsletter" submitunchecked>
+        <input type="checkbox" name="terms" submitunchecked checked>
+        <input type="checkbox" name="days[]" value="sat" submitunchecked>
+        <input type="checkbox" name="days[]" value="sun" submitunchecked>
+        <input type="checkbox" name="plain">
+        <input type="checkbox" name="off" submitunchecked disabled>
+        <input name="last" value="z">`, { raw: true });
+      assertEqual(request.body, '{"newsletter":false,"terms":true,"days":[],"last":"z"}', 'body');
+      assertEqual(document.querySelectorAll('#fixture input').length, 7, 'stand-in inputs are removed');
+    });
+
+    await test('submitunchecked in an array of booleans keeps its place, and checked boxes still append', async () => {
+      const body = await submitted(`
+        <input type="checkbox" name="b" checked submitunchecked><input type="checkbox" name="b" submitunchecked>
+        <input type="checkbox" name="d[]" value="1" submitunchecked><input type="checkbox" name="d[]" value="2" checked submitunchecked>`);
+      assertEqual(body, { b: [true, false], d: ['2'] }, 'body');
+    });
+
+    await test('a file is an object with its type, name, and base64 body', async () => {
+      const $ = fixture('<input type="file" name="avatar" id="f"><input type="file" name="none">');
+      const transfer = new DataTransfer();
+      transfer.items.add(new File(['hi'], 'hi.txt', { type: 'text/plain' }));
+      const file = $('#f');
+      file.files = transfer.files;
+      const form = Object.assign(document.createElement('form'), { method: 'post', enctype: 'application/json', target: 'sink' });
+      form.append(...document.getElementById('fixture').children);
+      document.body.append(form);
+      requests = [];
+      form.requestSubmit();
+      for (let i = 0; i < 50 && !requests.length; i++) await new Promise((resolve) => setTimeout(resolve, 10));
+      form.remove();
+      assertEqual(JSON.parse(requests[0].body), {
+        avatar: { type: 'text/plain', name: 'hi.txt', body: 'aGk=' },
+        none: { type: 'application/octet-stream', name: '', body: '' },
+      }, 'body');
+    });
+
+    await test('entries a formdata listener adds or changes are strings', async () => {
+      const listener = (event) => { event.formData.set('age', event.formData.get('age') + ' years'); event.formData.append('extra', 5); };
+      document.addEventListener('formdata', listener);
+      try {
+        assertEqual(await submitted('<input type="number" name="age" value="7"><input type="number" name="n" value="1">'),
+          { age: '7 years', n: 1, extra: '5' }, 'body');
+      } finally {
+        document.removeEventListener('formdata', listener);
+      }
+    });
+
+    await test('new FormData(form) is unchanged: strings, and no entries for unchecked boxes', () => {
+      const $ = fixture('<form enctype="application/json" method="post"><input type="number" name="n" value="1"><input type="checkbox" name="c" submitunchecked></form>');
+      assertEqual([...new FormData($('form'))], [['n', '1']], 'entries');
+    });
+
+    await test('formenctype on the submitter, and form.submit(), submit JSON', async () => {
+      const $ = fixture(`
+        <form method="post" target="sink"><input name="a" value="1">
+          <button id="b" formenctype="application/json">JSON</button></form>`);
+      requests = [];
+      $('form').requestSubmit($('#b'));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      assertEqual(requests.map((r) => r.body), ['{"a":"1"}'], 'formenctype');
+      requests = [];
+      $('form').enctype = 'application/json';
+      $('form').submit();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      assertEqual(requests.map((r) => r.body), ['{"a":"1"}'], 'submit()');
+    });
+
+    await test('GET, other origins, and other enctypes are left to the browser', () => {
+      for (const attributes of ['method="get" enctype="application/json"', 'method="post" enctype="application/json" action="https://example.com/"',
+        'method="post" enctype="application/json" action="data:text/plain,x"', 'method="post"', 'method="dialog" enctype="application/json"']) {
+        const $ = fixture(`<form ${attributes} target="sink"><input name="a" value="1"></form>`);
+        taken = null;
+        $('form').requestSubmit();
+        assertEqual(taken, false, attributes);
+      }
+    });
+
+    await test('a canceled submit event sends nothing', async () => {
+      const cancel = (event) => event.preventDefault();
+      document.addEventListener('submit', cancel);
+      try {
+        const $ = fixture('<form method="post" enctype="application/json" target="sink"><input name="a" value="1"></form>');
+        requests = [];
+        $('form').requestSubmit();
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        assertEqual(requests.length, 0, 'requests');
+      } finally {
+        document.removeEventListener('submit', cancel);
+      }
+    });
+
+    log.textContent += failed ? `\n${failed} failed\n` : '\nAll passed\n';
+  })();
+</script>

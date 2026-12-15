@@ -1,0 +1,176 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>application/json form submission: the encoding</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#encoding">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  promise_setup(() => registerEcho());
+
+  const hidden = (pairs) => pairs.map(([name, value]) => `<input type="hidden" name="${name}" value="${value}">`).join('');
+  async function body(t, html) {
+    const report = await submitted(t, `<form method="post" action="echo" enctype="application/json">${html}</form>`);
+    assert_equals(report.method, 'POST', 'method');
+    assert_equals(report.type, 'application/json', 'content type');
+    return report.body;
+  }
+
+  promise_test(async (t) => {
+    assert_equals(await body(t, `
+      <input name="name" value="Bender">
+      <input type="number" name="age" value="7">
+      <input name="address[city]" value="Paris">
+      <input type="checkbox" name="vaccinated" checked submitunchecked>
+      <input type="checkbox" name="toys[]" value="ball" checked>
+      <input type="checkbox" name="toys[]" value="rope">`),
+    '{"name":"Bender","age":7,"address":{"city":"Paris"},"vaccinated":true,"toys":["ball"]}');
+  }, 'the introduction example');
+
+  const PATHS = [
+    [[['color', 'red']], '{"color":"red"}'],
+    [[['color', 'red'], ['color', 'blue']], '{"color":["red","blue"]}'],
+    [[['size[]', 'S']], '{"size":["S"]}'],
+    [[['size[]', 'S'], ['size[]', 'M']], '{"size":["S","M"]}'],
+    [[['kids[1]', 'Thelma'], ['kids[0]', 'Ashley']], '{"kids":["Ashley","Thelma"]}'],
+    [[['beat[0]', 'a'], ['beat[2]', 'b'], ['tempo', 'fast']], '{"beat":["a",null,"b"],"tempo":"fast"}'],
+    [[['beat[0]', 'a'], ['beat[2]', 'b']], '{"beat":["a"],"beat[2]":"b"}'],
+    [[['pets[0][species]', 'cat'], ['pets[0][name]', 'Felix'], ['pets[1][species]', 'dog']],
+      '{"pets":[{"species":"cat","name":"Felix"},{"species":"dog"}]}'],
+    [[['a[b][]', 'x'], ['a[b][]', 'y']], '{"a":{"b":["x","y"]}}'],
+    [[['a[0][]', 'x']], '{"a":[["x"]]}'],
+    [[['mix', '1'], ['mix[a]', '2']], '{"mix":{"":"1","a":"2"}}'],
+    [[['a[0]', 'x'], ['a[b]', 'y']], '{"a":{"0":"x","b":"y"}}'],
+    [[['m[b]', '1'], ['m[0]', '2']], '{"m":{"b":"1","0":"2"}}'],
+    [[['a[2]', 'x'], ['a[b]', 'y'], ['z', 'z']], '{"a":{"2":"x","b":"y"},"z":"z"}'],
+    [[['a', '1'], ['a[]', '2']], '{"a":["1","2"]}'],
+    [[['n[007]', 'x'], ['n[1]', 'y'], ['p', ''], ['q', ''], ['r', ''], ['s', ''], ['t', ''], ['u', '']],
+      '{"n":[null,"y",null,null,null,null,null,"x"],"p":"","q":"","r":"","s":"","t":"","u":""}'],
+  ];
+  for (const [pairs, expected] of PATHS) {
+    promise_test(async (t) => {
+      assert_equals(await body(t, hidden(pairs)), expected);
+    }, `paths: ${pairs.map((pair) => pair.join('=')).join(', ')}`);
+  }
+
+  promise_test(async (t) => {
+    const names = ['[a]', 'a[]b', 'a[][b]', 'a[b]c', 'a[b', 'a]', 'a[[b]]', 'a[]]', 'ü[ß]'];
+    assert_equals(await body(t, hidden(names.map((name) => [name, 'x']))),
+      '{"[a]":"x","a[]b":"x","a[][b]":"x","a[b]c":"x","a[b":"x","a]":"x","a[[b]]":"x","a[]]":"x","ü":{"ß":"x"}}');
+  }, 'a name that is not a valid path is one key');
+
+  promise_test(async (t) => {
+    assert_equals(await body(t, hidden([['n[1]', 'x']])), '{"n[1]":"x"}', 'one entry');
+    assert_equals(await body(t, hidden([['n[4294967295]', 'x'], ['m', 'y']])), '{"n[4294967295]":"x","m":"y"}', 'huge index');
+  }, 'an index must be less than the number of entries');
+
+  promise_test(async (t) => {
+    assert_equals(await body(t, `
+      <input type="number" name="age" value="42">
+      <input type="number" name="height">
+      <input type="number" name="exp" value="1e3">
+      <input type="number" name="neg" value="-0.5">
+      <input type="number" name="bad" value="abc">
+      <input type="range" name="volume" min="0" max="10" value="7">
+      <input type="range" name="mid">`),
+    '{"age":42,"height":null,"exp":1000,"neg":-0.5,"bad":null,"volume":7,"mid":50}');
+  }, 'number and range inputs submit numbers, and an empty number submits null');
+
+  promise_test(async (t) => {
+    assert_equals(await body(t, `
+      <input type="checkbox" name="shiny" checked>
+      <input type="checkbox" name="fruit" value="apple" checked>
+      <input type="checkbox" name="on" value="on" checked>
+      <input type="radio" name="r" checked>
+      <input type="checkbox" name="plain">`),
+    '{"shiny":true,"fruit":"apple","on":"on","r":"on"}');
+  }, 'a checked checkbox without a value attribute submits true; other checkboxes and radios submit strings');
+
+  promise_test(async (t) => {
+    assert_equals(await body(t, `
+      <input name="zip" value="02134">
+      <input type="date" name="d" value="2026-12-14">
+      <input type="hidden" name="h" value="3">
+      <select name="s"><option>4</option></select>
+      <textarea name="t">5</textarea>`),
+    '{"zip":"02134","d":"2026-12-14","h":"3","s":"4","t":"5"}');
+  }, 'every other control submits a string');
+
+  promise_test(async (t) => {
+    assert_equals(await body(t, `
+      <input type="checkbox" name="newsletter" submitunchecked>
+      <input type="checkbox" name="terms" submitunchecked checked>
+      <input type="checkbox" name="days[]" value="sat" submitunchecked>
+      <input type="checkbox" name="days[]" value="sun" submitunchecked>
+      <input type="checkbox" name="off" submitunchecked disabled>
+      <input type="radio" name="radio" submitunchecked>
+      <input name="last" value="z">`),
+    '{"newsletter":false,"terms":true,"days":[],"last":"z"}');
+  }, 'submitunchecked: an unchecked checkbox submits false, or an empty array for a [] name');
+
+  promise_test(async (t) => {
+    assert_equals(await body(t, `
+      <input type="checkbox" name="b" checked submitunchecked>
+      <input type="checkbox" name="b" submitunchecked>
+      <input type="checkbox" name="d[]" value="1" submitunchecked>
+      <input type="checkbox" name="d[]" value="2" checked submitunchecked>
+      <input type="checkbox" name="v" value="pro" submitunchecked>`),
+    '{"b":[true,false],"d":["2"],"v":false}');
+  }, 'submitunchecked entries keep their place in tree order');
+
+  promise_test(async (t) => {
+    const win = await frame(t, `
+      <form method="post" action="echo" enctype="application/json">
+        <input type="file" name="avatar"><input type="file" name="none"><input type="file" name="two" multiple>
+      </form>`);
+    const transfer = (...files) => {
+      const data = new win.DataTransfer();
+      for (const file of files) data.items.add(file);
+      return data.files;
+    };
+    const [avatar, , two] = win.document.querySelectorAll('input');
+    avatar.files = transfer(new win.File(['hi'], 'hi.txt', { type: 'text/plain' }));
+    two.files = transfer(new win.File(['a'], 'a.bin'), new win.File([new Uint8Array([0, 255])], 'b.bin'));
+    const report = echoed(win);
+    win.document.querySelector('form').requestSubmit();
+    assert_equals((await report).body, '{"avatar":{"type":"text/plain","name":"hi.txt","body":"aGk="},' +
+      '"none":{"type":"application/octet-stream","name":"","body":""},' +
+      '"two":[{"type":"","name":"a.bin","body":"YQ=="},{"type":"","name":"b.bin","body":"AP8="}]}');
+  }, 'a file submits an object with its type, name, and base64 body');
+
+  promise_test(async (t) => {
+    assert_equals(await body(t, `
+      <input type="hidden" name="_charset_">
+      <input name="text" value="é€😀 &quot;\\">`),
+    '{"_charset_":"UTF-8","text":"é€😀 \\"\\\\"}');
+  }, 'the body is UTF-8, and strings are escaped as JSON');
+
+  promise_test(async (t) => {
+    const report = await submitted(t, `
+      <form method="post" action="echo" enctype="application/json" accept-charset="windows-1252">
+        <input type="hidden" name="_charset_"><input name="text" value="é€">
+      </form>`);
+    assert_equals(report.body, '{"_charset_":"UTF-8","text":"é€"}');
+  }, 'accept-charset does not change the encoding');
+
+  promise_test(async (t) => {
+    const win = await frame(t, `
+      <form method="post" action="echo" enctype="application/json">
+        <input type="number" name="age" value="7"><input type="number" name="n" value="1">
+        <input type="checkbox" name="c" submitunchecked>
+      </form>`);
+    const seen = [];
+    win.document.addEventListener('formdata', (event) => {
+      seen.push(...event.formData);
+      event.formData.set('age', `${event.formData.get('age')} years`);
+      event.formData.append('extra', 5);
+    });
+    const report = echoed(win);
+    win.document.querySelector('form').requestSubmit();
+    assert_equals((await report).body, '{"age":"7 years","n":1,"c":false,"extra":"5"}', 'body');
+    assert_array_equals(seen.map((entry) => entry.join('=')), ['age=7', 'n=1', 'c='], 'the formdata event sees strings');
+  }, 'entries that a formdata listener adds or replaces submit strings');
+</script>

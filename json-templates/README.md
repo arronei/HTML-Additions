@@ -40,6 +40,7 @@ item's property with the same name:
 - Values are inserted as text, never as markup.
 - A JSON array renders one copy per object. A single object renders one copy.
 - The template fires `load` when rendering finishes and `error` if the data can't be loaded or parsed.
+- `templateElement` sets the template from script, like `commandForElement`, so the template needs no ID.
 
 | Folder | Contents |
 | --- | --- |

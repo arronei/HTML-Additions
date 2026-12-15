@@ -31,6 +31,43 @@
     });
   }
 
+  // §3.2 templateElement. explicitlySet holds the element set through it.
+  const explicitlySet = new WeakMap();
+  Object.defineProperty(HTMLElement.prototype, 'templateElement', {
+    configurable: true,
+    enumerable: true,
+    get() { return getTheAttrAssociatedElement(this); },
+    set(element) {
+      if (element === null || element === undefined) {
+        explicitlySet.delete(this);
+        this.removeAttribute('template');
+      } else {
+        if (!(element instanceof Element)) throw new TypeError('templateElement must be an Element or null.');
+        explicitlySet.set(this, element);
+        this.setAttribute('template', ''); // The observer renders it.
+      }
+    },
+  });
+
+  // HTML's "get the attr-associated element", for the template attribute.
+  function getTheAttrAssociatedElement(element) {
+    const explicit = explicitlySet.get(element);
+    // TODO: arronei: setting the attribute clears the explicit element in HTML. Script can't see an attribute change
+    // synchronously, so an explicit element counts only while the attribute is still "".
+    if (explicit && element.getAttribute('template') === '') {
+      for (let root = element.getRootNode(); ; root = root.host.getRootNode()) {
+        if (root.contains(explicit)) return explicit;
+        if (!(root instanceof ShadowRoot)) return null;
+      }
+    }
+    explicitlySet.delete(element);
+    const id = element.getAttribute('template');
+    if (!id) return null;
+    const root = element.getRootNode();
+    if (root instanceof Element) return root.id === id ? root : root.querySelector(`#${CSS.escape(id)}`);
+    return root.getElementById?.(id) ?? null;
+  }
+
   // §2.1 Each template's JSON data (a list, or undefined while loading) and fetch controller.
   const jsonData = new WeakMap();
   const controllers = new WeakMap();
@@ -65,15 +102,15 @@
 
   // §3.1 Referenced template and template hosts
   function referencedTemplate(host) {
-    const name = host.getAttribute('template');
-    if (!name || !host.isConnected) return null;
-    const candidate = host.getRootNode().getElementById(name);
+    if (!host.isConnected) return null;
+    const candidate = getTheAttrAssociatedElement(host);
     return candidate instanceof HTMLTemplateElement ? candidate : null;
   }
 
+  // TODO: arronei: searches the template's own tree, not the shadow trees inside it.
   function templateHosts(template) {
     const root = template.getRootNode();
-    if (!template.id || !root.querySelectorAll) return [];
+    if (!root.querySelectorAll) return [];
     return [...root.querySelectorAll('[template]')].filter((host) => referencedTemplate(host) === template);
   }
 
@@ -82,9 +119,8 @@
     const template = referencedTemplate(host);
     const items = template && jsonData.get(template);
     if (!items) return;
-    const name = host.getAttribute('template');
     for (let ancestor = host.parentElement; ancestor; ancestor = ancestor.parentElement) {
-      if (ancestor.getAttribute('template') === name) return;
+      if (ancestor.hasAttribute('template') && referencedTemplate(ancestor) === template) return;
     }
 
     const fragment = new DocumentFragment();

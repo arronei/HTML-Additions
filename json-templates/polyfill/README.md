@@ -50,7 +50,7 @@ python -m http.server
 | 2.2 The IDL attribute | `json` getter and setter |
 | 2.3 Loading the data | `updateJsonData` |
 | 3.1 The content attribute | `referencedTemplate`, `templateHosts` |
-| 3.2 and 4.2 The IDL attributes | `template` and `key` getters and setters |
+| 3.2 and 4.2 The IDL attributes | `template`, `templateElement`, and `key` getters and setters, `getTheAttrAssociatedElement` |
 | 5.1 When to render | `connected` and the `MutationObserver` |
 | 5.2 Rendering a template | `renderTemplate` |
 | 5.3 Binding values | `bindValue`, `bindText`, `bindAttribute` |

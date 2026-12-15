@@ -1,0 +1,54 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Click-to-load iframes: nothing loads until activation</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/iframe-poster/spec/#waiting-for-interaction">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<iframe id="parsed" src="resources/frame.html?parsed" loading="interaction" title="Parsed"></iframe>
+<iframe id="parsed-srcdoc" srcdoc="<script>parent.postMessage({ type: 'frame-ran' }, '*')</script>"
+        loading="interaction" title="Parsed srcdoc"></iframe>
+<script>
+  'use strict';
+
+  const parsed = document.getElementById('parsed');
+  const parsedSrcdoc = document.getElementById('parsed-srcdoc');
+  const records = new Map([parsed, parsedSrcdoc].map((frame) => [frame, watch(frame)]));
+
+  promise_test(async (t) => {
+    await settle(t);
+    assert_unloaded(parsed, records.get(parsed), parsed.src);
+  }, 'a parsed iframe with loading=interaction loads nothing');
+
+  promise_test(async (t) => {
+    await settle(t);
+    assert_unloaded(parsedSrcdoc, records.get(parsedSrcdoc));
+  }, 'a parsed srcdoc iframe with loading=interaction runs nothing');
+
+  promise_test(async (t) => {
+    const frame = document.createElement('iframe');
+    frame.loading = 'interaction';
+    frame.src = `${FRAME}?inserted`;
+    const record = watch(frame);
+    document.body.append(frame);
+    t.add_cleanup(() => frame.remove());
+    await settle(t);
+    assert_unloaded(frame, record, frame.src);
+  }, 'an iframe inserted by script with loading=interaction loads nothing');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<iframe id="f" src="${FRAME}?first" loading="interaction"></iframe>`);
+    const record = watch($('f'));
+    await settle(t);
+    $('f').src = `${FRAME}?second`;
+    await settle(t);
+    assert_unloaded($('f'), record, $('f').src);
+  }, 'changing src while waiting loads nothing');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<iframe id="f" src="${FRAME}?eager"></iframe>`);
+    const ran = frameRan($('f'));
+    assert_equals((await ran).href, $('f').src);
+  }, 'an iframe without loading=interaction loads as usual');
+</script>

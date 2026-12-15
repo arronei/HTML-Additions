@@ -1,0 +1,78 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Click-to-load iframes: loading from script and later changes</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/iframe-poster/spec/#changing-the-loading-attribute">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+
+  async function waitingFrame(t) {
+    const $ = fixture(t, `<iframe id="f" src="${FRAME}?${Math.random()}" loading="interaction"></iframe>`);
+    const record = watch($('f'));
+    await settle(t);
+    assert_unloaded($('f'), record);
+    return [$('f'), record];
+  }
+
+  for (const [name, change] of [
+    ['setting loading to eager', (frame) => { frame.loading = 'eager'; }],
+    ['removing the loading attribute', (frame) => frame.removeAttribute('loading')],
+    ['setting loading to lazy, in the viewport,', (frame) => { frame.loading = 'lazy'; }],
+  ]) {
+    promise_test(async (t) => {
+      const [frame] = await waitingFrame(t);
+      const ran = frameRan(frame);
+      change(frame);
+      const message = await ran;
+      assert_equals(message.href, frame.src, 'loads');
+      assert_false(message.active, 'no activation is passed');
+    }, `${name} loads the frame`);
+  }
+
+  promise_test(async (t) => {
+    const [frame, record] = await waitingFrame(t);
+    frame.loading = 'eager';
+    await frameRan(frame);
+    frame.loading = 'interaction';
+    await settle(t);
+    assert_equals(record.ran.length, 1, 'the frame did not load again');
+    assert_not_equals(frame.contentDocument?.URL, 'about:blank', 'the frame keeps its document');
+  }, 'setting loading back to interaction after the frame loaded has no effect');
+
+  promise_test(async (t) => {
+    const [frame] = await waitingFrame(t);
+    frame.loading = 'eager';
+    await frameRan(frame);
+    frame.loading = 'interaction';
+    const ran = frameRan(frame);
+    frame.src = `${FRAME}?next`;
+    assert_equals((await ran).href, frame.src);
+  }, 'once loaded, changing src loads the new URL at once');
+
+  promise_test(async (t) => {
+    const [frame, record] = await waitingFrame(t);
+    frame.loading = 'eager';
+    await frameRan(frame);
+    frame.loading = 'interaction';
+    const parent = frame.parentNode;
+    frame.remove();
+    record.ran.length = 0;
+    record.loads = 0;
+    parent.append(frame);
+    await settle(t);
+    assert_unloaded(frame, record);
+  }, 'an iframe that is removed and inserted again waits again');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<iframe id="f" loading="interaction"></iframe>');
+    const loaded = new Promise((resolve) => $('f').addEventListener('load', resolve, { once: true }));
+    $('f').srcdoc = '<p>hi';
+    await settle(t);
+    $('f').loading = 'eager';
+    await loaded;
+    assert_equals($('f').contentDocument.body.textContent, 'hi');
+  }, 'setting loading to eager loads a srcdoc set while waiting');
+</script>

@@ -1,0 +1,168 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>iframe poster polyfill: tests</title>
+<script src="iframe-poster.js"></script>
+<pre id="log"></pre>
+<script>
+  'use strict';
+  const log = document.getElementById('log');
+  let failed = 0;
+  const tests = [];
+  const test = (name, body) => tests.push([name, body]);
+  const EMBED = new URL('embed.html', location.href).href;
+
+  function assertEqual(actual, expected, label) {
+    const a = JSON.stringify(actual);
+    const e = JSON.stringify(expected);
+    if (a !== e) throw new Error(`${label}: expected ${e}, got ${a}`);
+  }
+
+  function fixture(html) {
+    const container = document.createElement('div');
+    container.id = 'fixture';
+    container.innerHTML = html;
+    document.body.append(container);
+    return (id) => document.getElementById(id);
+  }
+
+  // Messages from documents that run in frames, by frame.
+  const ran = new Map();
+  window.addEventListener('message', (event) => {
+    if (event.data?.type !== 'frame-ran') return;
+    for (const frame of document.querySelectorAll('iframe')) {
+      if (frame.contentWindow === event.source) ran.set(frame, [...(ran.get(frame) ?? []), event.data]);
+    }
+  });
+  const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  async function until(condition, label) {
+    for (let i = 0; i < 100 && !condition(); i++) await delay(20);
+    if (!condition()) throw new Error(`timed out: ${label}`);
+  }
+  // Long enough for a local frame that wasn't stopped to run.
+  const settle = () => delay(300);
+  const loaded = (frame) => until(() => ran.get(frame)?.length, 'the frame loads');
+
+  function assertWaiting(frame) {
+    assertEqual(ran.get(frame)?.length ?? 0, 0, 'documents that ran');
+    assertEqual(frame.contentDocument?.URL, 'about:blank', 'frame URL');
+  }
+
+  test('poster reflects as a URL, and loading knows interaction', async () => {
+    const frame = document.createElement('iframe');
+    assertEqual(frame.poster, '', 'missing');
+    frame.setAttribute('poster', 'thumb.jpg');
+    assertEqual(frame.poster, new URL('thumb.jpg', location.href).href, 'relative');
+    frame.setAttribute('loading', 'Interaction');
+    assertEqual(frame.loading, 'interaction', 'loading');
+    frame.loading = 'lazy';
+    assertEqual([frame.getAttribute('loading'), frame.loading], ['lazy', 'lazy'], 'loading setter');
+  });
+
+  test('an iframe with loading=interaction runs nothing, and shows a facade', async () => {
+    const $ = fixture(`<iframe id="f" src="${EMBED}?a" loading="interaction" title="Keynote" poster="thumb.jpg"></iframe>`);
+    await settle();
+    assertWaiting($('f'));
+    const doc = $('f').contentDocument;
+    assertEqual(doc.querySelector('p').textContent, 'Keynote', 'caption');
+    assertEqual(doc.querySelector('img').src, $('f').poster, 'poster');
+    assertEqual(doc.querySelectorAll('div').length, 1, 'button');
+  });
+
+  test('a srcdoc iframe with loading=interaction runs nothing', async () => {
+    const $ = fixture(`<iframe id="f" loading="interaction"
+      srcdoc="<script>parent.postMessage({ type: 'frame-ran' }, '*')<\/script>"></iframe>`);
+    await settle();
+    assertWaiting($('f'));
+  });
+
+  test('the iframe is a focusable button named by its title, or by the host', async () => {
+    const $ = fixture(`<iframe id="f" src="${EMBED}?b" loading="interaction" title="Map"></iframe>
+      <iframe id="g" src="${EMBED}?c" loading="interaction"></iframe>`);
+    await settle();
+    assertEqual(['role', 'tabindex', 'aria-label'].map((name) => $('f').getAttribute(name)), ['button', '0', 'Map'], 'titled');
+    assertEqual($('g').getAttribute('aria-label'), `Load content from ${location.host}`, 'untitled');
+  });
+
+  test('a click on the facade fires a click at the iframe and loads it', async () => {
+    const $ = fixture(`<iframe id="f" src="${EMBED}?d" loading="interaction" title="Video" tabindex="-1"></iframe>`);
+    await settle();
+    let clicks = 0;
+    $('f').addEventListener('click', () => clicks++);
+    $('f').contentDocument.body.click();
+    await loaded($('f'));
+    assertEqual(clicks, 1, 'click events at the iframe');
+    assertEqual([$('f').getAttribute('role'), $('f').getAttribute('tabindex')], [null, '-1'], 'only added attributes are removed');
+  });
+
+  test('a canceled click keeps the iframe waiting', async () => {
+    const $ = fixture(`<iframe id="f" src="${EMBED}?e" loading="interaction"></iframe>`);
+    await settle();
+    $('f').addEventListener('click', (event) => event.preventDefault());
+    $('f').contentDocument.body.click();
+    $('f').click();
+    await settle();
+    assertWaiting($('f'));
+  });
+
+  test('Enter and Space on the facade load the iframe', async () => {
+    const $ = fixture(`<iframe id="f" src="${EMBED}?f" loading="interaction"></iframe>
+      <iframe id="g" src="${EMBED}?g" loading="interaction"></iframe>`);
+    await settle();
+    const key = (frame, type, key) => frame.contentDocument.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true }));
+    key($('f'), 'keydown', 'Enter');
+    key($('g'), 'keydown', ' ');
+    await settle();
+    assertEqual(ran.get($('g'))?.length ?? 0, 0, 'Space waits for key up');
+    key($('g'), 'keyup', ' ');
+    await loaded($('f'));
+    await loaded($('g'));
+  });
+
+  test('iframe.click() and setting loading to eager load the iframe', async () => {
+    const $ = fixture(`<iframe id="f" src="${EMBED}?h" loading="interaction"></iframe>
+      <iframe id="g" src="${EMBED}?i" loading="interaction"></iframe>`);
+    await settle();
+    $('f').click();
+    $('g').loading = 'eager';
+    await loaded($('f'));
+    await loaded($('g'));
+  });
+
+  test('changing src while waiting keeps waiting; after loading, it loads at once', async () => {
+    const $ = fixture(`<iframe id="f" src="${EMBED}?j" loading="interaction"></iframe>`);
+    await settle();
+    $('f').src = `${EMBED}?k`;
+    await settle();
+    assertWaiting($('f'));
+    $('f').click();
+    await loaded($('f'));
+    $('f').src = `${EMBED}?l`;
+    await until(() => ran.get($('f')).length === 2, 'the new URL loads');
+  });
+
+  test('an iframe moved to another place waits again', async () => {
+    const $ = fixture(`<iframe id="f" src="${EMBED}?m" loading="interaction"></iframe><div id="there"></div>`);
+    await settle();
+    $('f').click();
+    await loaded($('f'));
+    ran.delete($('f'));
+    $('there').append($('f'));
+    await settle();
+    assertWaiting($('f'));
+  });
+
+  (async () => {
+    for (const [name, body] of tests) {
+      document.getElementById('fixture')?.remove();
+      try {
+        await body();
+        log.textContent += `PASS  ${name}\n`;
+      } catch (error) {
+        failed++;
+        log.textContent += `FAIL  ${name}\n      ${error.message}\n`;
+      }
+    }
+    log.textContent += failed ? `\n${failed} FAILED\n` : '\nALL PASSED\n';
+    document.title = failed ? 'FAIL' : 'PASS';
+  })();
+</script>

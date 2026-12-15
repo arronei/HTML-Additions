@@ -1,0 +1,731 @@
+<pre class=metadata>
+Title: Click-to-Load Iframes
+Shortname: iframe-poster
+Level: none
+Status: LD
+ED: https://arronei.github.io/HTML-Additions/iframe-poster/spec/
+Repository: arronei/HTML-Additions
+Editor: Arron Eicholz
+Abstract: This specification extends HTML with an <code>interaction</code> keyword for the
+    <{iframe}> element's <code>loading</code> attribute, and a <code>poster</code> attribute. An
+    iframe with <code>loading="interaction"</code> doesn't load anything, and sends no request to the
+    embedded page's server, until the user activates it. Until then, the user agent shows a facade in
+    its place: the poster image, the iframe's title, and a play button. One click loads the frame and
+    passes the click's user activation into it, so an embedded video can start playing at once. This
+    is the "facade" pattern that sites build with script today for video players, maps, and social
+    media embeds, built into the platform for privacy and performance.
+Markup Shorthands: markdown yes, css no
+Complain About: accidental-2119 no, missing-example-ids yes
+Assume Explicit For: yes
+</pre>
+
+<pre class=link-defaults>
+spec:html; type:element; text:iframe
+spec:html; type:element; text:img
+spec:html; type:element; text:video
+spec:html; type:element; text:button
+spec:html; type:element; text:a
+spec:html; type:element-attr; for:iframe; text:src
+spec:html; type:element-attr; for:iframe; text:srcdoc
+spec:html; type:element-attr; for:iframe; text:name
+spec:html; type:element-attr; for:iframe; text:sandbox
+spec:html; type:element-attr; for:iframe; text:allow
+spec:html; type:element-attr; for:video; text:poster
+spec:html; type:attribute; for:HTMLIFrameElement; text:loading
+spec:html; type:attribute; for:HTMLIFrameElement; text:contentWindow
+spec:html; type:attribute; for:HTMLVideoElement; text:poster
+spec:html; type:dfn; text:reflect
+</pre>
+
+<pre class=anchors>
+spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
+    urlPrefix: common-microsyntaxes.html
+        type: dfn
+            text: enumerated attribute; url: #enumerated-attribute
+            text: keyword; url: #enumerated-attribute
+            text: invalid value default; url: #invalid-value-default
+            text: valid non-empty URL potentially surrounded by spaces; url: #valid-non-empty-url-potentially-surrounded-by-spaces
+    urlPrefix: urls-and-fetching.html
+        type: dfn
+            text: lazy loading attribute; url: #lazy-loading-attribute
+            text: Eager; for: lazy loading attribute; url: #attr-loading-eager-state
+            text: Lazy; for: lazy loading attribute; url: #attr-loading-lazy-state
+            text: will lazy load element steps; url: #will-lazy-load-element-steps
+            text: lazy load resumption steps; url: #lazy-load-resumption-steps
+            text: start intersection-observing a lazy loading element; url: #start-intersection-observing-a-lazy-loading-element
+            text: stop intersection-observing a lazy loading element; url: #stop-intersection-observing-a-lazy-loading-element
+            text: encoding-parsing a URL; url: #encoding-parsing-a-url
+    urlPrefix: iframe-embed-object.html
+        type: dfn
+            text: process the iframe attributes; url: #process-the-iframe-attributes
+            text: navigate an iframe or frame; url: #navigate-an-iframe-or-frame
+            text: iframe load event steps; url: #iframe-load-event-steps
+            text: current navigation was lazy loaded; url: #iframe-navigation-lazy-loaded
+    urlPrefix: document-sequences.html
+        type: dfn
+            text: content navigable; url: #content-navigable
+            text: container; for: navigable; url: #nav-container
+    urlPrefix: document-lifecycle.html
+        type: dfn
+            text: create and initialize a Document object; url: #initialise-the-document-object
+    urlPrefix: interaction.html
+        type: dfn
+            text: last activation timestamp; url: #last-activation-timestamp
+            text: transient activation; url: #transient-activation
+            text: transient activation duration; url: #transient-activation-duration
+            text: focusable area; url: #focusable-area
+            text: sequentially focusable; url: #sequentially-focusable
+            text: activation-triggering input event; url: #activation-triggering-input-event
+    urlPrefix: webappapis.html
+        type: dfn
+            text: fire a click event; url: #fire-a-click-event
+            text: scripting is disabled; url: #concept-n-noscript
+    urlPrefix: media.html
+        type: dfn
+            text: poster frame; url: #poster-frame
+    urlPrefix: rendering.html
+        type: dfn
+            text: user agent style sheet; url: #the-css-user-agent-style-sheet-and-presentational-hints
+spec: html-aam; urlPrefix: https://w3c.github.io/html-aam/
+    type: dfn
+        text: HTML Accessibility API Mappings; url: #
+spec: capability-delegation; urlPrefix: https://wicg.github.io/capability-delegation/spec.html
+    type: dfn
+        text: Capability Delegation; url: #
+</pre>
+
+
+<h2 id=intro>Introduction</h2>
+
+*This section is non-normative.*
+
+A video player, a map, or a social media post embedded with an <{iframe}> loads its provider's
+page, scripts, fonts, and trackers as soon as the iframe is on the page, even if the user never
+plays the video. A single video embed can cost hundreds of kilobytes of script, and the request
+tells the provider who visited the page.
+
+Sites work around this with a <em>facade</em>: a static image that looks like the embed,
+which script replaces with the real iframe when the user clicks it. Libraries such as
+<a href="https://github.com/paulirish/lite-youtube-embed">lite-youtube-embed</a> do this for one
+provider at a time, and performance tools recommend the pattern. Each facade has to get the
+details right on its own: a real button, an accessible name, keyboard activation, and a second
+click that the user shouldn't have to make once the real player appears.
+
+<code>loading="interaction"</code> builds the facade into the platform. The iframe keeps its
+<{iframe/src}>, its <{iframe/allow}> and <{iframe/sandbox}> attributes, and its place in the page,
+but loads nothing until the user activates it.
+
+<div class=example id=example-intro-video>
+    <xmp highlight=html>
+    <iframe src="https://video.example/embed/123?autoplay=1"
+            title="Launch day keynote"
+            poster="keynote-thumbnail.jpg"
+            loading="interaction"
+            allow="autoplay; fullscreen"
+            width="560" height="315"></iframe>
+    </xmp>
+
+    The page shows <code>keynote-thumbnail.jpg</code> with the caption "Launch day keynote" and a
+    play button. No request goes to <code>video.example</code>. When the user clicks it, or focuses
+    it and presses <kbd>Enter</kbd> or <kbd>Space</kbd>, the frame loads, and the click's user
+    activation carries into the player, so it can start playing with sound at once.
+</div>
+
+User agents that don't support this specification treat <code>interaction</code> as an invalid
+value, which means <code>eager</code>, and load the frame at once, as they do today.
+
+
+<h2 id=click-to-load>Click-to-load iframes</h2>
+
+<h3 id=the-interaction-keyword>The <code>interaction</code> keyword</h3>
+
+For <{iframe}> elements, the [=lazy loading attribute=] gets one more [=keyword=] and state:
+
+<table class=data>
+    <thead>
+        <tr><th>Keyword<th>State<th>Brief description
+    <tbody>
+        <tr><td><dfn attr-value for=iframe/loading>interaction</dfn>
+            <td><dfn for="lazy loading attribute">Interaction</dfn>
+            <td>Don't load the frame until the user activates it, and show a [=facade=] until then.
+</table>
+
+The keyword is only valid on <{iframe}> elements. On an <{img}> element,
+<code>loading="interaction"</code> is an invalid value, and the attribute is in the
+[=lazy loading attribute/Eager=] state, its [=invalid value default=], as it is today.
+
+<h3 id=the-poster-attribute>The <code>poster</code> attribute</h3>
+
+The <dfn element-attr for=iframe>poster</dfn> content attribute gives the address of an image that
+the [=facade=] shows. If present, its value must be a
+[=valid non-empty URL potentially surrounded by spaces=].
+
+The attribute only has an effect while the element is [=iframe/waiting for interaction=]. Authors should
+use an image that shows what the frame will load, such as the video's first frame or a static map
+of the same place.
+
+The user agent fetches the poster image as if it were an <{img}> element whose
+[=lazy loading attribute=] is in the [=lazy loading attribute/Lazy=] state: only when the element
+is close to the viewport. The poster doesn't delay the document's <code>load</code> event.
+
+<h3 id=waiting-for-interaction>Waiting for interaction</h3>
+
+Each <{iframe}> element has:
+
+* A boolean <dfn export for=iframe>waiting for interaction</dfn>, initially false. While it is true,
+    the element shows a [=facade=] instead of its content.
+* An <dfn for=iframe>interaction resumption steps</dfn>, initially null. When not null, they are
+    the steps that load the frame.
+* A boolean <dfn for=iframe>interacted</dfn>, initially false. It is set when the frame loads
+    because of the user or a script, and it lets later navigations of the same element go ahead.
+* A <dfn for=iframe>pending activation timestamp</dfn>, initially null, which carries a user's
+    activation into the frame.
+
+<div algorithm>
+    The <dfn export>will wait for interaction steps</dfn>, given an <{iframe}> element |element|,
+    are:
+
+    1. If |element|'s [=lazy loading attribute=] is not in the
+        [=lazy loading attribute/Interaction=] state, then return false.
+
+    1. If |element|'s [=iframe/interacted=] is true, then return false.
+
+    1. Return true.
+</div>
+
+Note: Unlike the [=will lazy load element steps=], these steps don't check whether
+[=scripting is disabled=]. Lazy loading is turned off without script because a page could track
+scrolling through the requests lazy images make. A frame that is waiting for interaction loads only
+when the user activates it, so its request tells the server nothing a link wouldn't.
+
+When an <{iframe}> element is removed from a document, set its [=iframe/waiting for interaction=]
+and [=iframe/interacted=] to false, and its [=iframe/interaction resumption steps=] and
+[=iframe/pending activation timestamp=] to null. An <{iframe}> that is inserted again waits again.
+
+<h3 id=patch-process-iframe-attributes>Changes to processing the iframe attributes</h3>
+
+The algorithm to [=process the iframe attributes=] [[!HTML]] is changed as follows. Inserted text is
+<ins>marked like this</ins>. Steps that don't change are summarized in brackets.
+
+<div algorithm="process the iframe attributes (patched)">
+    1. If |element|'s <{iframe/srcdoc}> attribute is specified, then:
+
+        1. [Set |element|'s [=current navigation was lazy loaded=] to false.]
+
+        1. [If the [=will lazy load element steps=] given |element| return true, then set
+            |element|'s [=lazy load resumption steps=] to navigate to the srcdoc resource, and
+            return.]
+
+        1. <ins>If the [=will wait for interaction steps=] given |element| return true, then set
+            |element|'s [=iframe/interaction resumption steps=] to navigate to the srcdoc resource,
+            set |element|'s [=iframe/waiting for interaction=] to true, and return.</ins>
+
+        1. [Navigate to the srcdoc resource.]
+
+    1. Otherwise:
+
+        1. [The steps that compute |url| and <var ignore>referrerPolicy</var>, and that run the
+            [=iframe load event steps=] for <code>about:blank</code> on initial insertion, are
+            unchanged.]
+
+        1. [If the [=will lazy load element steps=] given |element| return true, then set
+            |element|'s [=lazy load resumption steps=] to the rest of this algorithm starting with
+            the step labeled <i>navigate</i>, start intersection-observing it, and return.]
+
+        1. <ins>If the [=will wait for interaction steps=] given |element| return true, then set
+            |element|'s [=iframe/interaction resumption steps=] to the rest of this algorithm
+            starting with the step labeled <i>navigate</i>, set |element|'s
+            [=iframe/waiting for interaction=] to true, and return.</ins>
+
+        1. <i>Navigate</i>: [=Navigate an iframe or frame=] given |element|, |url|, and
+            <var ignore>referrerPolicy</var>.
+</div>
+
+Note: An <{iframe}> without <{iframe/src}> and <{iframe/srcdoc}>, or whose <{iframe/src}> is
+<code>about:blank</code> on initial insertion, has nothing to load, so it never waits. Changing
+<{iframe/src}> or <{iframe/srcdoc}> while the element is waiting runs these steps again: the
+element keeps waiting, now for the new resource.
+
+While it waits, the element's [=content navigable=] keeps its initial <code>about:blank</code>
+document, as a lazy loading iframe does. No request is made to the frame's URL, and the
+[=iframe load event steps=] don't run, so the element fires no <code>load</code> event.
+
+<h3 id=activation>Activation</h3>
+
+While an <{iframe}> element is [=iframe/waiting for interaction=], its [=EventTarget/activation behavior=],
+given |event|, is:
+
+1. If |event|'s {{Event/isTrusted}} attribute is true, and |element|'s [=Node/node document=]'s
+    [=relevant global object=] has [=transient activation=], then set |element|'s
+    [=iframe/pending activation timestamp=] to that object's [=last activation timestamp=].
+
+1. [=Load an iframe waiting for interaction=] given |element|.
+
+While an <{iframe}> element is [=iframe/waiting for interaction=], it is a [=focusable area=] and
+is [=sequentially focusable=], as if its <code>tabindex</code> attribute were 0, unless that
+attribute says otherwise. Its [=content navigable=] has nothing to focus. The user agent must let
+the user activate the element as it would a <{button}> element, for example by pressing
+<kbd>Enter</kbd> or <kbd>Space</kbd> while it is focused, by [=fire a click event|firing a
+<code>click</code> event=] at it. A click anywhere on the [=facade=], not only on its button,
+activates it.
+
+If a <code>click</code> event listener cancels the event, the element keeps waiting. This lets a
+page ask for consent first.
+
+<div algorithm>
+    To <dfn export>load an iframe waiting for interaction</dfn> given an <{iframe}> element
+    |element|:
+
+    1. If |element|'s [=iframe/waiting for interaction=] is false, then return.
+
+    1. Set |element|'s [=iframe/waiting for interaction=] to false, and its
+        [=iframe/interacted=] to true.
+
+    1. Let |steps| be |element|'s [=iframe/interaction resumption steps=].
+
+    1. Set |element|'s [=iframe/interaction resumption steps=] to null.
+
+    1. Run |steps|.
+</div>
+
+<h3 id=passing-activation>Passing the activation into the frame</h3>
+
+One click on a video's facade should load the player and start the video. Autoplay with sound,
+fullscreen, and similar features need [=transient activation=], which the new document in the frame
+doesn't have: the user clicked the parent's facade, not the player.
+
+The [=create and initialize a Document object=] algorithm [[!HTML]] is changed so that, after the
+new {{Window}} object |window| is created, the user agent runs these steps:
+
+1. Let |container| be the [=navigable/container=] of the navigable being navigated.
+
+1. If |container| is an <{iframe}> element whose [=iframe/pending activation timestamp=] is not
+    null, then:
+
+    1. Set |window|'s [=last activation timestamp=] to |container|'s
+        [=iframe/pending activation timestamp=].
+
+    1. Set |container|'s [=iframe/pending activation timestamp=] to null.
+
+Because the timestamp is the time of the user's click, the new document has [=transient activation=]
+only if it is created within the [=transient activation duration=] of that click, and only the
+first document created in the frame gets it.
+
+<h3 id=changing-the-loading-attribute>Changing the <code>loading</code> attribute</h3>
+
+When an <{iframe}> element's [=lazy loading attribute=] changes from the
+[=lazy loading attribute/Interaction=] state to another state, and the element is
+[=iframe/waiting for interaction=], the user agent must run these steps:
+
+1. If the new state is [=lazy loading attribute/Lazy=], and the [=will lazy load element steps=]
+    given the element return true, then:
+
+    1. Set the element's [=iframe/waiting for interaction=] to false, and its
+        [=iframe/interacted=] to true.
+
+    1. Set the element's [=lazy load resumption steps=] to its
+        [=iframe/interaction resumption steps=], and set its
+        [=iframe/interaction resumption steps=] to null.
+
+    1. [=Start intersection-observing a lazy loading element=] given the element, and return.
+
+1. [=Load an iframe waiting for interaction=] given the element.
+
+So <code>iframe.loading = "eager"</code>, or removing the attribute, loads the frame at once.
+Changing the attribute to <code>interaction</code> after the frame has loaded has no effect until
+the frame's resource changes.
+
+<h3 id=the-idl-attributes>The IDL attributes</h3>
+
+<xmp class=idl>
+partial interface HTMLIFrameElement {
+  [CEReactions, ReflectURL] attribute USVString poster;
+};
+</xmp>
+
+The <dfn attribute for=HTMLIFrameElement>poster</dfn> IDL attribute must [=reflect=] the
+<{iframe/poster}> content attribute, as a URL, like the <{video}> element's
+{{HTMLVideoElement/poster}}.
+
+The existing {{HTMLIFrameElement/loading}} IDL attribute reflects the content attribute,
+limited to only known values, so it returns <code>"interaction"</code> when the attribute is in the
+[=lazy loading attribute/Interaction=] state.
+
+<div class=example id=example-idl>
+    <xmp highlight=js>
+    const frame = document.querySelector("iframe");
+
+    frame.poster;               // "https://site.example/keynote-thumbnail.jpg"
+    frame.loading;              // "interaction"
+    frame.loading = "eager";    // loads the frame now, without a click
+
+    // Feature detection.
+    const supported = "poster" in HTMLIFrameElement.prototype;
+    </xmp>
+</div>
+
+
+<h2 id=rendering>Rendering</h2>
+
+<h3 id=the-facade>The facade</h3>
+
+While an <{iframe}> element is [=iframe/waiting for interaction=], the user agent renders a
+<dfn export>facade</dfn> in place of its content navigable. The facade fills the element's
+content box and is drawn in this order:
+
+1. The poster image, if the element has a <{iframe/poster}> attribute and the image is available,
+    sized and placed in the content box using the element's <code>object-fit</code> and
+    <code>object-position</code> properties, as if it were the element's replaced content.
+
+1. A caption with the element's <code>title</code>, at the block-start edge, using the element's
+    computed <code>font</code> and <code>color</code>. The user agent should keep the caption
+    legible over the image, for example with a shadow or a translucent band behind it.
+
+1. The element's <a selector>::poster-button</a> pseudo-element, in the center.
+
+The element's own <code>background</code> shows wherever the poster doesn't cover the box, and its
+borders and padding are drawn as usual.
+
+<h3 id=the-pseudo-class>The <code>:waiting-for-interaction</code> pseudo-class</h3>
+
+The <dfn selector>:waiting-for-interaction</dfn> pseudo-class matches an <{iframe}> element whose
+[=iframe/waiting for interaction=] is true.
+
+<h3 id=the-pseudo-element>The <code>::poster-button</code> pseudo-element</h3>
+
+The <dfn selector>::poster-button</dfn> pseudo-element represents the play button of an <{iframe}>
+element's [=facade=]. It exists only while the element is [=iframe/waiting for interaction=]. Like
+<code>::file-selector-button</code>, it is a part of the element that authors can style with any
+property, and its look is up to the user agent by default. It is not focusable on its own: the
+<{iframe}> element is the button.
+
+<h3 id=ua-style-sheet>User agent style sheet</h3>
+
+Add this to the [=user agent style sheet=]:
+
+<xmp highlight=css>
+iframe:waiting-for-interaction {
+  object-fit: cover;
+  cursor: pointer;
+}
+</xmp>
+
+<div class=example id=example-styling>
+    A page restyles its video facades to match its brand.
+
+    <xmp highlight=css>
+    iframe:waiting-for-interaction {
+      background: black;
+      color: white;
+      font: 600 1.25rem system-ui, sans-serif;
+    }
+    iframe::poster-button {
+      background: crimson;
+      border-radius: 12px;
+    }
+    </xmp>
+</div>
+
+
+<h2 id=other-features>Interaction with other features</h2>
+
+*This section is non-normative.*
+
+: <code>loading="lazy"</code>
+:: The attribute has one value, so an iframe is either lazy or waiting for interaction. The poster
+    is always fetched lazily, so a page full of facades costs only the posters near the viewport.
+: <{iframe/srcdoc}>
+:: Works the same way: the inline document isn't created, and its scripts don't run, until the user
+    activates the iframe.
+: <{iframe/allow}>, <{iframe/sandbox}>, <code>referrerpolicy</code>, <code>credentialless</code>
+:: Unchanged. They apply when the frame loads. The facade is drawn by the user agent, outside the
+    frame, so <{iframe/sandbox}> doesn't restrict it.
+: The <code>load</code> event
+:: The iframe fires no <code>load</code> event while it waits, and it doesn't delay its document's
+    <code>load</code> event. It fires one when the frame loads after activation.
+: {{HTMLIFrameElement/contentWindow}} and <code>contentDocument</code>
+:: They return the initial <code>about:blank</code> document while the iframe waits, as for a lazy
+    loading iframe.
+: Later navigations
+:: Once the user activates the iframe, changing its <{iframe/src}> loads the new URL at once. Moving
+    the iframe to another place in the document, which removes and inserts it, makes it wait again.
+: Script with <code>click()</code>
+:: <code>iframe.click()</code> loads the frame, as setting <code>loading</code> to
+    <code>eager</code> does, but passes no activation into it.
+: <code>display: none</code>
+:: A hidden iframe can't be activated by the user, so it stays unloaded until script loads it.
+: Printing
+:: The facade prints in place of the frame.
+
+
+<h2 id=changes-to-html>Changes to the HTML Standard</h2>
+
+To integrate this specification into the HTML Standard [[!HTML]], make these changes:
+
+1. In "Lazy loading attributes", add the [=lazy loading attribute/Interaction=] state and its
+    <code>interaction</code> keyword, valid only for <{iframe}> elements, as described in
+    [[#the-interaction-keyword]].
+1. In <a href="https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element">the
+    <code>iframe</code> element</a>:
+    * Add <{iframe/poster}> to the element's content attributes, and the {{HTMLIFrameElement/poster}}
+        IDL attribute to its DOM interface.
+    * Add the concepts and algorithms in [[#waiting-for-interaction]], [[#activation]], and
+        [[#changing-the-loading-attribute]].
+    * Apply the change in [[#patch-process-iframe-attributes]].
+1. In "Create and initialize a Document object", apply the change in [[#passing-activation]].
+1. In "Embedded content" in the Rendering section, add [[#the-facade]] and the rules in
+    [[#ua-style-sheet]].
+1. In "Pseudo-classes", add <a selector>:waiting-for-interaction</a>.
+1. In the index of element attributes, add a row: attribute <code>poster</code>; element
+    <code>iframe</code>; description "Poster image shown until the user activates the iframe";
+    value "Valid non-empty URL potentially surrounded by spaces". Add <code>interaction</code> to
+    the <code>loading</code> row for <code>iframe</code>.
+
+The <a selector>::poster-button</a> pseudo-element belongs in CSS Pseudo-Elements, next to
+<code>::file-selector-button</code>.
+
+
+<h2 id=a11y>Accessibility considerations</h2>
+
+While an <{iframe}> is [=iframe/waiting for interaction=], user agents must expose it to
+accessibility APIs as a button, not as a frame, in the [[HTML-AAM inline]]. Its accessible name is
+its <code>title</code> attribute. If it has no title, the user agent supplies a name that includes the
+host of the frame's URL, such as "Load content from video.example". Once the frame loads, the
+element is exposed as a frame again, as it is today.
+
+Authors should always give a click-to-load iframe a <code>title</code>. It names the button, and it is
+the facade's caption, so every user knows what the frame will load before they choose to load it.
+
+The poster is decoration: the title already says what it shows, so it has no alternative text.
+
+The iframe is a single tab stop and a single button. A facade built with script often ends up as an
+image, a link, and a separate button, or as a <code>div</code> that keyboard users can't reach.
+
+
+<h2 id=security-privacy>Security and privacy considerations</h2>
+
+* Until the user activates the iframe, the user agent must not send any request to the frame's
+    origin for it: no DNS lookup, no preconnection, no prefetch, and no request for the URL itself.
+    Some script facades preconnect when the pointer hovers over them; a user agent must not, since a
+    preconnection reveals the user's address to that server. A page that wants that trade-off can
+    add <code>&lt;link rel=preconnect&gt;</code> itself.
+* The poster is fetched from wherever its URL points. If authors point it at the embed provider's
+    image server, the provider still learns about the visit. Authors who want the privacy benefit
+    should serve the poster themselves.
+* Passing the activation into the frame gives a document that the user didn't click one
+    [=transient activation=]. The parent page can already do this with
+    [[CAPABILITY-DELEGATION inline]], by posting a message with a delegated capability, and here
+    the user clicked the area the frame occupies, to load that frame. The activation is passed only
+    for trusted events, only to the first document created in the frame, and only within the
+    [=transient activation duration=] of the click.
+* The page styles the facade, so it can make the facade look like something else. This is no
+    different from a script facade today, and the only thing a click does is load the frame the
+    page already chose.
+* This specification exposes no new information. The page can already tell whether a frame has
+    loaded.
+
+
+<h2 id=more-examples>More examples</h2>
+
+*This section is non-normative.*
+
+<div class=example id=example-map>
+    A map without a poster. The facade shows the title on the iframe's background.
+
+    <xmp highlight=html>
+    <iframe src="https://maps.example/embed?q=Pike+Place+Market"
+            title="Map of Pike Place Market"
+            loading="interaction"
+            style="background: #e8eef4; color: #123"
+            width="600" height="400"></iframe>
+    </xmp>
+</div>
+
+<div class=example id=example-consent>
+    A page asks for consent before loading a third-party embed, by canceling the click until the
+    user agrees.
+
+    <xmp highlight=html>
+    <iframe id="post" src="https://social.example/embed/post/42"
+            title="Post by @city on social.example"
+            poster="post-42.png" loading="interaction"></iframe>
+    <script>
+      post.addEventListener("click", (event) => {
+        if (!confirm("Load content from social.example?")) event.preventDefault();
+      });
+    </script>
+    </xmp>
+</div>
+
+<div class=example id=example-load-all>
+    A "load all embeds" button loads every facade on the page.
+
+    <xmp highlight=js>
+    loadAll.onclick = () => {
+      for (const frame of document.querySelectorAll("iframe:waiting-for-interaction")) {
+        frame.loading = "eager";
+      }
+    };
+    </xmp>
+</div>
+
+<div class=example id=example-srcdoc>
+    An inline demo that runs its script only when the reader asks for it.
+
+    <xmp highlight=html>
+    <iframe srcdoc="<script src='https://cdn.example/heavy-demo.js'></script>"
+            title="Interactive demo (loads cdn.example)"
+            poster="demo.png" loading="interaction"></iframe>
+    </xmp>
+</div>
+
+
+<h2 id=prior-art>Prior art</h2>
+
+*This section is non-normative.*
+
+: <a href="https://github.com/paulirish/lite-youtube-embed">lite-youtube-embed</a>
+:: A custom element that shows a video thumbnail and a play button, and replaces itself with the
+    real iframe on click. It adds <code>autoplay=1</code> to the URL so the player starts, but
+    browsers that need activation for sound still make some users click twice. It preconnects on
+    hover, which this specification forbids the user agent to do.
+: The <{video}> element's <{video/poster}> attribute
+:: Shows an image until playback starts. This specification borrows the name and the URL
+    reflection. A <{video}> element still fetches its metadata unless <code>preload</code> says
+    otherwise; a click-to-load iframe fetches nothing.
+: <code>loading="lazy"</code> on iframes
+:: Defers loading until the iframe is near the viewport. It saves work for iframes below the fold,
+    but an embed the user scrolls past still loads, and still sends the request.
+: Lighthouse's "Lazy load third-party resources with facades" audit and web.dev's
+    <a href="https://web.dev/articles/embed-best-practices">Best practices for using third-party
+    embeds</a>
+:: Recommend facades for video, chat, and map embeds.
+: Click-to-load in privacy tools
+:: DuckDuckGo's "Click to Load" and Firefox's SmartBlock replace some social media embeds with a
+    placeholder that loads the embed on click. They work for a fixed list of providers; this
+    specification lets every page opt in for every provider.
+: <a href="https://github.com/nyaxt/lazyembeds">Lazy embeds</a>
+:: An exploration in Chromium of loading third-party embeds on a different schedule, decided by the
+    user agent from the embed's origin and size.
+
+
+<h2 id=alternate-proposals>Alternate proposals</h2>
+
+*This section is non-normative.*
+
+<h3 id=alt-loading-click>A <code>click</code> keyword</h3>
+
+<xmp highlight=html>
+<iframe src="https://video.example/embed/123" poster="thumb.jpg" loading="click"></iframe>
+</xmp>
+
+Shorter, but it names the pointer. Keyboards and assistive technology activate the iframe too, so
+<code>interaction</code> describes it better.
+
+<h3 id=alt-poster-alone>The <code>poster</code> attribute alone</h3>
+
+<xmp highlight=html>
+<iframe src="https://video.example/embed/123" poster="thumb.jpg"></iframe>
+</xmp>
+
+Any iframe with a poster would wait for interaction, like <{video}>. This needs no new keyword,
+but every facade would need an image, and a <{video}> poster doesn't stop loading, so the two
+attributes would mean different things.
+
+<h3 id=alt-boolean>A separate boolean attribute</h3>
+
+<xmp highlight=html>
+<iframe src="https://video.example/embed/123" poster="thumb.jpg" clicktoload></iframe>
+</xmp>
+
+A boolean such as <code>clicktoload</code> could combine with <code>loading="lazy"</code>. But the
+combination means nothing more than <code>interaction</code> alone, since the poster is always
+fetched lazily, and a second attribute about when to load would overlap <code>loading</code>.
+
+<h3 id=alt-author-content>Author content for the facade</h3>
+
+<xmp highlight=html>
+<iframe src="https://video.example/embed/123" title="Launch day keynote"
+        loading="interaction" facade="keynote-facade"></iframe>
+<template id="keynote-facade">
+  <img src="thumb.jpg" alt="">
+  <p>Watch the keynote (loads video.example)</p>
+</template>
+</xmp>
+
+The most flexible, but an iframe's children are parsed as text, so the content would have to live
+in another element, named by another attribute. The user agent would also lose control of the
+button's semantics. Pseudo-elements cover most of the styling.
+
+<h3 id=alt-no-caption>Poster and button, without a caption</h3>
+
+Less over the image, but if the poster has no text, sighted users don't know what will load until
+they load it. Authors can hide the caption with <code>color: transparent</code>.
+
+<h3 id=alt-pseudo-elements>Three pseudo-elements</h3>
+
+<xmp highlight=css>
+iframe::poster-image  { object-fit: contain; }
+iframe::poster-title  { font: 600 1.25rem system-ui; }
+iframe::poster-button { background: red; }
+</xmp>
+
+More control, but <code>object-fit</code>, <code>font</code>, and <code>color</code> on the
+iframe already place the image and style the caption, and without a pseudo-class authors can't
+style the iframe's own box differently while it waits.
+
+<h3 id=alt-no-css>No new CSS</h3>
+
+Only <code>object-fit</code>, <code>object-position</code>, <code>color</code>, and
+<code>font</code> on the iframe. The smallest addition, but the play button couldn't match a site's
+design, which is the main reason sites build their own facades.
+
+<h3 id=alt-load-method>An <code>iframe.load()</code> method</h3>
+
+<xmp highlight=js>
+frame.load();
+frame.loading;   // still "interaction"
+</xmp>
+
+Clearer intent, but easy to confuse with the <code>load</code> event, and setting
+<code>loading</code> to <code>eager</code> already does the same thing, as it does for lazy
+iframes today.
+
+<h3 id=alt-no-idl>No <code>poster</code> IDL attribute</h3>
+
+Authors could use <code>getAttribute("poster")</code>, but every other URL attribute reflects, and
+the IDL attribute gives pages a simple feature test.
+
+<h3 id=alt-no-activation>Not passing the activation</h3>
+
+The frame would load without activation, and embeds would rely on URL parameters such as
+<code>autoplay=1</code> and the user agent's autoplay policy. Many users would have to click twice:
+once on the facade, and again on the player.
+
+
+<h2 id=open-issues>Open issues</h2>
+
+Issue: <strong>Keyword.</strong> Alternatives include <code>click</code>, <code>activation</code>,
+and <code>manual</code>.
+
+Issue: <strong>Changing origin.</strong> After the user activates an iframe, should changing its
+<{iframe/src}> to a different origin show the facade again, since the user agreed only to the first
+one?
+
+Issue: <strong>Showing the origin.</strong> Should the facade always show the host the frame will
+load from, like "Loads video.example", so users can decide before they click? The accessible name
+does when there is no title.
+
+Issue: <strong>Navigation by name.</strong> A link whose <code>target</code> is the iframe's
+<{iframe/name}> navigates the frame while it waits. Should that end the wait, or be blocked until
+the user activates the iframe?
+
+Issue: <strong>User choice.</strong> Should user agents let users load every click-to-load iframe
+from an origin they trust, or make every third-party iframe wait for interaction in a data saver
+mode?
+
+Issue: <strong>Responsive posters.</strong> Should <{iframe/poster}> accept a <code>srcset</code>,
+or should there be a way to use a <code>&lt;picture&gt;</code>?
+
+Issue: <strong>Other elements.</strong> Should <code>&lt;embed&gt;</code> and
+<code>&lt;object&gt;</code> accept the keyword?

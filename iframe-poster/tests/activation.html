@@ -1,0 +1,91 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Click-to-load iframes: activation</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/iframe-poster/spec/#activation">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<style>
+  iframe { inline-size: 320px; block-size: 180px; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  const ENTER = '\uE007';
+  const SPACE = '\uE00D';
+  const press = (key) => new test_driver.Actions().keyDown(key).keyUp(key).send();
+
+  // An iframe that waits for interaction, once the user agent has had time to start (and cancel) its load.
+  async function waitingFrame(t, attributes = '') {
+    const $ = fixture(t, `<iframe id="f" src="${FRAME}?${Math.random()}" loading="interaction" title="Video" ${attributes}></iframe>`);
+    const record = watch($('f'));
+    await settle(t);
+    return [$('f'), record];
+  }
+
+  promise_test(async (t) => {
+    const [frame, record] = await waitingFrame(t);
+    const clicks = [];
+    frame.addEventListener('click', (event) => clicks.push(event.target));
+    const ran = frameRan(frame);
+    const loaded = new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }));
+    await test_driver.click(frame);
+    assert_equals((await ran).href, frame.src, 'the frame loads its URL');
+    await loaded;
+    assert_array_equals(clicks, [frame], 'a click event fires at the iframe');
+    assert_equals(record.loads, 1, 'one load event');
+    assert_equals(frame.loading, 'interaction', 'the loading attribute is unchanged');
+  }, 'clicking the facade loads the frame and fires its load event');
+
+  promise_test(async (t) => {
+    const [frame] = await waitingFrame(t);
+    const ran = frameRan(frame);
+    await test_driver.click(frame);
+    assert_true((await ran).active, 'the new document has transient activation');
+  }, "the click's user activation carries into the frame's new document");
+
+  promise_test(async (t) => {
+    const [frame, record] = await waitingFrame(t);
+    frame.addEventListener('click', (event) => event.preventDefault());
+    await test_driver.click(frame);
+    await settle(t);
+    assert_unloaded(frame, record);
+  }, 'canceling the click keeps the iframe waiting');
+
+  promise_test(async (t) => {
+    const [frame] = await waitingFrame(t);
+    const ran = frameRan(frame);
+    frame.focus();
+    assert_equals(document.activeElement, frame, 'the iframe is focusable');
+    await press(ENTER);
+    assert_equals((await ran).href, frame.src);
+  }, 'Enter on the focused iframe loads the frame');
+
+  promise_test(async (t) => {
+    const [frame] = await waitingFrame(t);
+    const ran = frameRan(frame);
+    frame.focus();
+    await press(SPACE);
+    assert_equals((await ran).href, frame.src);
+  }, 'Space on the focused iframe loads the frame');
+
+  promise_test(async (t) => {
+    const [frame] = await waitingFrame(t);
+    const ran = frameRan(frame);
+    frame.click();
+    const message = await ran;
+    assert_equals(message.href, frame.src, 'loads');
+    assert_false(message.active, 'no activation is passed for a synthetic click');
+  }, 'iframe.click() loads the frame without passing activation');
+
+  promise_test(async (t) => {
+    const [frame] = await waitingFrame(t, 'srcdoc="<script>parent.postMessage({ type: \'frame-ran\', href: \'srcdoc\' }, \'*\')<\/script>"');
+    const ran = frameRan(frame);
+    await test_driver.click(frame);
+    assert_equals((await ran).href, 'srcdoc');
+  }, 'clicking a srcdoc facade runs the inline document');
+</script>

@@ -1,0 +1,65 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>hidden attribute: rendering of visually hidden content</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/hidden-visually/spec/#rendering">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<body>
+<script>
+  'use strict';
+
+  function fixture(t, html) {
+    const container = document.createElement('div');
+    container.innerHTML = html;
+    document.body.append(container);
+    t.add_cleanup(() => container.remove());
+    return (id) => container.querySelector(`#${id}`);
+  }
+
+  function assert_visually_hidden(el, description) {
+    const style = getComputedStyle(el);
+    const rect = el.getBoundingClientRect();
+    assert_not_equals(style.display, 'none', `${description}: display`);
+    assert_equals(style.position, 'absolute', `${description}: position`);
+    assert_less_than_equal(rect.width, 1, `${description}: width`);
+    assert_less_than_equal(rect.height, 1, `${description}: height`);
+    assert_equals(style.overflow, 'hidden', `${description}: overflow`);
+    assert_equals(style.clipPath, 'inset(50%)', `${description}: clip-path`);
+    assert_equals(style.whiteSpace, 'nowrap', `${description}: white-space`);
+  }
+
+  test((t) => {
+    const $ = fixture(t, `
+      <span id="a" hidden="visually">text</span>
+      <div id="b" hidden="VISUALLY">text</div>
+      <span id="c" hidden="visually-until-focus">text</span>`);
+    assert_visually_hidden($('a'), 'span');
+    assert_visually_hidden($('b'), 'div, uppercase keyword');
+    assert_visually_hidden($('c'), 'visually-until-focus without focus');
+  }, 'visually hidden elements are rendered as a clipped 1px box out of the flow');
+
+  test((t) => {
+    const $ = fixture(t, '<p><span id="before">Report</span><span hidden="visually">(opens in a new tab)</span><span id="after">.</span></p>');
+    assert_equals($('after').getBoundingClientRect().left, $('before').getBoundingClientRect().right);
+  }, 'visually hidden content takes up no space');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <span id="a" hidden>x</span>
+      <span id="b" hidden="">x</span>
+      <span id="c" hidden="visual">x</span>
+      <span id="d" hidden="until-found">x</span>
+      <div hidden><span id="e" hidden="visually">x</span></div>`);
+    for (const id of ['a', 'b', 'c']) assert_equals(getComputedStyle($(id)).display, 'none', id);
+    assert_equals($('e').getClientRects().length, 0, 'inside a hidden element');
+    assert_equals(getComputedStyle($('d')).contentVisibility, 'hidden', 'until-found');
+  }, 'the other states are unchanged, and a hidden ancestor still hides everything');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <style>.shown { position: static; width: auto; height: auto; clip-path: none; }</style>
+      <span id="a" hidden="visually" class="shown">x</span>`);
+    assert_equals(getComputedStyle($('a')).position, 'static', 'position');
+    assert_greater_than($('a').getBoundingClientRect().width, 1, 'width');
+  }, 'author rules override the user agent rule');
+</script>

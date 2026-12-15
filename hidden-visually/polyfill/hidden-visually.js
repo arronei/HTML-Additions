@@ -1,0 +1,73 @@
+/**
+ * Polyfill for hidden="visually" and hidden="visually-until-focus", as defined in ../spec/index.bs
+ * ("Visually Hidden Content").
+ *
+ * Load it once, in the <head>:  <script src="hidden-visually.js"></script>
+ *
+ * Names follow the spec's section names, so the two can be read side by side. Where script can't do what a
+ * browser engine can, the code approximates; those spots are marked `TODO: arronei:` and listed in README.md.
+ */
+(() => {
+  'use strict';
+  const probe = document.createElement('span');
+  probe.hidden = 'visually';
+  if (probe.hidden === 'visually') return; // Native support.
+
+  // §2.1 The content attribute: the two new states. Keywords match ASCII case-insensitively.
+  const STATES = ['visually', 'visually-until-focus'];
+  const visuallyHiddenState = (el) => STATES.find((k) => k === el.getAttribute('hidden')?.toLowerCase()) ?? null;
+
+  // §2.3 The IDL attribute: the getter returns the keyword, and the setter accepts it.
+  const native = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'hidden');
+  Object.defineProperty(HTMLElement.prototype, 'hidden', {
+    ...native,
+    get() { return visuallyHiddenState(this) ?? native.get.call(this); },
+    set(value) {
+      const keyword = typeof value === 'string' && STATES.find((k) => k === value.toLowerCase());
+      if (keyword) this.setAttribute('hidden', keyword);
+      else native.set.call(this, value);
+    },
+  });
+
+  // §2.2 Rendering. The browser's own [hidden] { display: none } rule still matches, so this style sheet has to set
+  // display back. An author rule can't revert to the element's natural display without reverting to that rule too,
+  // so the polyfill lists the elements that HTML's user agent style sheet doesn't render inline.
+  // TODO: arronei: this list misses custom elements styled as blocks and author display values set in the user agent
+  // origin; a visually hidden element is blockified anyway, so this only matters for visually-until-focus once shown.
+  const VH = ':is([hidden=visually i], [hidden=visually-until-focus i]):not(embed)';
+  const DISPLAY = {
+    block: 'address, article, aside, blockquote, body, center, dd, details, dialog, dir, div, dl, dt, fieldset, figcaption, figure, footer, form, h1, h2, h3, h4, h5, h6, header, hgroup, hr, html, legend, listing, main, menu, nav, ol, p, plaintext, pre, search, section, summary, ul, xmp',
+    'list-item': 'li',
+    table: 'table',
+    'table-caption': 'caption',
+    'table-column-group': 'colgroup',
+    'table-column': 'col',
+    'table-header-group': 'thead',
+    'table-row-group': 'tbody',
+    'table-footer-group': 'tfoot',
+    'table-row': 'tr',
+    'table-cell': 'td, th',
+    'inline-block': 'button, input, select, textarea, meter, progress',
+  };
+  // Everything sits in a layer declared before the page's own styles, with no specificity, so any author rule wins,
+  // as it does over the user agent style sheet.
+  const css = `@layer hidden-visually {
+  :where(${VH}) { display: inline; }
+  ${Object.entries(DISPLAY).map(([display, tags]) => `:where(:is(${tags}):is(${VH})) { display: ${display}; }`).join('\n  ')}
+  :where(:is([hidden=visually i], [hidden=visually-until-focus i]:not(:focus-within)):not(embed)) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}`;
+  // TODO: arronei: the style sheet doesn't reach into shadow trees; adopt it into each shadow root to support them.
+  const style = document.createElement('style');
+  style.textContent = css;
+  (document.head ?? document.documentElement).prepend(style);
+
+  // §3.1 Find-in-page
+  // TODO: arronei: script can't keep the browser's find-in-page from matching visually hidden text.
+})();

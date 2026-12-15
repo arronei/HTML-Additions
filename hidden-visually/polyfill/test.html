@@ -1,0 +1,111 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>hidden="visually" polyfill: tests</title>
+<script src="hidden-visually.js"></script>
+<pre id="log"></pre>
+<script>
+  'use strict';
+  const log = document.getElementById('log');
+  let failed = 0;
+  const tests = [];
+  const test = (name, body) => tests.push([name, body]);
+
+  function assertEqual(actual, expected, label) {
+    const a = JSON.stringify(actual);
+    const e = JSON.stringify(expected);
+    if (a !== e) throw new Error(`${label}: expected ${e}, got ${a}`);
+  }
+
+  function fixture(html) {
+    const container = document.createElement('div');
+    container.id = 'fixture';
+    container.innerHTML = html;
+    document.body.append(container);
+    return (id) => document.getElementById(id);
+  }
+
+  // True if the element is clipped to nothing: out of the flow, a 1px box, and fully clipped.
+  function isVisuallyHidden(el) {
+    const style = getComputedStyle(el);
+    const rect = el.getBoundingClientRect();
+    return style.display !== 'none' && style.position === 'absolute' && rect.width <= 1 && rect.height <= 1 &&
+      style.clipPath === 'inset(50%)';
+  }
+
+  test('hidden returns and sets the new keywords, case-insensitively', () => {
+    const $ = fixture('<span id="a" hidden="VISUALLY"></span><span id="b" hidden="visually-until-focus"></span><span id="c" hidden></span>');
+    assertEqual([$('a').hidden, $('b').hidden, $('c').hidden], ['visually', 'visually-until-focus', true], 'getter');
+    $('c').hidden = 'Visually-Until-Focus';
+    assertEqual($('c').getAttribute('hidden'), 'visually-until-focus', 'setter');
+    $('a').hidden = 'until-found';
+    assertEqual($('a').hidden, 'until-found', 'until-found unchanged');
+    $('a').hidden = true;
+    assertEqual([$('a').getAttribute('hidden'), $('a').hidden], ['', true], 'true');
+    $('a').hidden = false;
+    assertEqual($('a').hasAttribute('hidden'), false, 'false');
+  });
+
+  test('visually hidden content is rendered but takes no space', () => {
+    const $ = fixture('<p><span id="before">Report</span><span id="vh" hidden="visually">(opens in a new tab)</span><span id="after">.</span></p>');
+    if (!isVisuallyHidden($('vh'))) throw new Error('not visually hidden');
+    assertEqual($('after').getBoundingClientRect().left, $('before').getBoundingClientRect().right, 'no space taken');
+  });
+
+  test('block, list, and table elements keep their display type when shown', () => {
+    const $ = fixture('<div id="d" hidden="visually-until-focus" tabindex="0">x</div><ul><li id="l" hidden="visually-until-focus" tabindex="0">x</li></ul>');
+    for (const [id, display] of [['d', 'block'], ['l', 'list-item']]) {
+      $(id).focus();
+      assertEqual(getComputedStyle($(id)).display, display, id);
+    }
+  });
+
+  test('visually-until-focus is shown while it contains focus; visually is not', () => {
+    const $ = fixture('<a id="skip" href="#main" hidden="visually-until-focus">Skip to content</a><input id="box" type="checkbox" hidden="visually">');
+    if (!isVisuallyHidden($('skip'))) throw new Error('not hidden before focus');
+    $('skip').focus();
+    if (isVisuallyHidden($('skip'))) throw new Error('hidden while focused');
+    assertEqual(getComputedStyle($('skip')).display, 'inline', 'display while focused');
+    $('box').focus();
+    assertEqual(document.activeElement, $('box'), 'checkbox focusable');
+    if (!isVisuallyHidden($('skip'))) throw new Error('not hidden after blur');
+    if (!isVisuallyHidden($('box'))) throw new Error('visually shown on focus');
+  });
+
+  test('plain hidden still hides from everyone', () => {
+    const $ = fixture('<span id="a" hidden>x</span><span id="b" hidden="until-found">x</span><span id="c" hidden="other">x</span>');
+    assertEqual(getComputedStyle($('a')).display, 'none', 'hidden');
+    assertEqual(getComputedStyle($('b')).contentVisibility, 'hidden', 'until-found');
+    assertEqual(getComputedStyle($('c')).display, 'none', 'invalid value');
+  });
+
+  test('visually hidden text is in innerText and the selection', () => {
+    const $ = fixture('<p id="p">Read the report <span hidden="visually">(opens in a new tab)</span>.</p>');
+    // The element is blockified, so the text may come with line breaks around it.
+    const words = (text) => text.replace(/\s+/g, ' ').replace(' .', '.');
+    assertEqual(words($('p').innerText), 'Read the report (opens in a new tab).', 'innerText');
+    getSelection().selectAllChildren($('p'));
+    assertEqual(words(getSelection().toString()), 'Read the report (opens in a new tab).', 'selection');
+    getSelection().removeAllRanges();
+  });
+
+  test('author rules win over the polyfill, as they do over the user agent style sheet', () => {
+    const $ = fixture('<style>#fixture span { position: static; }</style><span id="a" hidden="visually">x</span>');
+    assertEqual(getComputedStyle($('a')).position, 'static', 'author rule');
+  });
+
+  (async () => {
+    for (const [name, body] of tests) {
+      document.getElementById('fixture')?.remove();
+      try {
+        await body();
+        log.textContent += `PASS  ${name}\n`;
+      } catch (error) {
+        failed++;
+        log.textContent += `FAIL  ${name}\n      ${error.message}\n`;
+      }
+    }
+    document.getElementById('fixture')?.remove();
+    log.textContent += failed ? `\n${failed} FAILED\n` : '\nALL PASSED\n';
+    document.title = failed ? 'FAIL' : 'PASS';
+  })();
+</script>

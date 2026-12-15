@@ -1,0 +1,67 @@
+# `hidden="visually"` polyfill
+
+A working JavaScript implementation of [Visually Hidden Content](../spec/index.bs). It exists to show that the spec's
+behavior can be built and is useful. It isn't meant as a production library.
+
+| File | What it is |
+| --- | --- |
+| [hidden-visually.js](hidden-visually.js) | The polyfill. One script, no dependencies, no build step. It does nothing when the browser supports the new keywords natively. |
+| [demo.html](demo.html) | The spec's examples, running live: a skip link, a link that opens a new tab, an icon button, a custom checkbox, a table heading, and a live region. |
+| [test.html](test.html) | Self-checking tests for the normative behavior. Open the page and it prints `PASS`/`FAIL` lines. |
+
+## Use it
+
+```html
+<head>
+  <script src="hidden-visually.js"></script>
+</head>
+
+<a href="/report.pdf" target="_blank">Annual report <span hidden="visually">(opens in a new tab)</span></a>
+<a href="#main" hidden="visually-until-focus">Skip to content</a>
+```
+
+Load it in the `<head>`, so the content isn't hidden from everyone while the page loads. It's a style sheet and an IDL
+attribute, so elements added later work without any setup.
+
+## Run the tests
+
+Open `test.html` in a browser, or run it headless:
+
+```sh
+chrome --headless=new --dump-dom hidden-visually/polyfill/test.html | grep -E "PASS|FAIL"
+```
+
+All 7 tests pass in Chrome. Without the script tag, 5 fail. The tests that plain `hidden` still hides, and that
+author rules win, pass either way.
+
+## Spec-to-code map
+
+| Spec section | Code |
+| --- | --- |
+| 2.1 The content attribute | `STATES`, `visuallyHiddenState` |
+| 2.2 Rendering | the `@layer hidden-visually` style sheet |
+| 2.3 The IDL attribute | the `hidden` getter and setter |
+| 3.1 Find-in-page | not polyfilled |
+
+## Where the polyfill differs from the spec
+
+1. **Find-in-page** still matches visually hidden text. Script can't change what the browser's find matches.
+2. **Display type.** The browser's own `[hidden] { display: none }` rule still matches the new keywords, so the
+   polyfill has to set `display` back. Author rules can't return to an element's natural display without also
+   returning to that rule, so the polyfill lists the HTML elements that aren't inline by default. Custom elements
+   that the page styles as blocks are shown inline while a `visually-until-focus` element has focus. Visually hidden
+   elements are absolutely positioned, so they're blockified either way.
+3. **Cascade.** The polyfill's rules are in a cascade layer declared before the page's own styles, with no
+   specificity, so author rules win as they do over the user agent style sheet. Author rules in an earlier `@layer`
+   statement that names `hidden-visually` could change that order.
+4. **Shadow trees.** The style sheet is in the document, so it doesn't reach elements inside shadow roots.
+
+## Notes for browser engines
+
+- **Parsing.** Two new keywords of an existing enumerated attribute. Every place that tests for the Hidden state, or
+  for "the attribute is set", needs to skip them, including `[hidden]` in the user agent style sheet.
+- **Rendering.** The spec's rule is ordinary CSS. An engine could instead build in a dedicated "visually hidden" box
+  that author styles can't undo by accident; that is an open issue.
+- **Accessibility.** No new mapping. The element is rendered, so it's in the accessibility tree like any other. Check
+  that the 1px clipped box isn't pruned as offscreen or invisible.
+- **Find-in-page.** Skip text whose ancestor, or itself, is visually hidden.

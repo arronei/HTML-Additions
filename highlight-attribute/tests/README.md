@@ -14,7 +14,7 @@ test to read it.
 | --- | --- |
 | [dom.html](https://github.com/arronei/HTML-Additions/blob/main/highlight-attribute/tests/dom.html) | Highlighting adds no elements and changes no text, `textContent`, `innerText`, selected text, layout, role, or accessible name. |
 | [idl.html](https://github.com/arronei/HTML-Additions/blob/main/highlight-attribute/tests/idl.html) | `highlight` reflects its content attribute on every HTML element. `CSS.highlightLanguages` is a frozen, sorted, lowercase list without duplicates, returned as the same object each time, that includes `css`, `html`, `javascript`, `js`, `json`, `ts`, and `typescript`. |
-| [token-pseudo-element.html](https://github.com/arronei/HTML-Additions/blob/main/highlight-attribute/tests/token-pseudo-element.html) | `::token()` is a valid selector for each token category and for unknown names, and invalid without exactly one identifier. Author rules style it, properties the theme doesn't set are inherited, and the default theme colors every category but `operator` and `punctuation`, differently in light and dark color schemes. |
+| [token-pseudo-element.html](https://github.com/arronei/HTML-Additions/blob/main/highlight-attribute/tests/token-pseudo-element.html) | `::token()` is a valid selector for each token category and for unknown names, takes an optional language after a comma, including an unknown one, and is invalid otherwise. A language matches every name of the language, in any case. Author rules style it, properties the theme doesn't set are inherited, and the default theme colors every category but `operator` and `punctuation`, differently in light and dark color schemes. |
 
 ## Reftests
 

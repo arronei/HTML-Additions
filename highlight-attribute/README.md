@@ -15,11 +15,11 @@ code::token(comment) { color: gray; }
 
 - The browser splits the text into tokens, such as keywords, strings, and comments, and colors them with a default
   theme that follows `color-scheme`. Pages no longer need highlight.js or Prism for common languages.
-- Every browser supports `html`, `css`, `javascript` (or `js`), `json`, and `typescript` (or `ts`). Other languages use the names in the
-  [language registry](languages.md). An unknown language shows as plain text.
+- Every browser supports `html`, `css`, `javascript` (or `js`), `json`, and `typescript` (or `ts`). Other languages
+  use the names in the [language registry](languages.md). An unknown language shows as plain text.
 - `::token(name)` restyles one kind of token, and `::token(name, js)` only that kind in one language, including
-  JavaScript inside a `<script>` in highlighted HTML. The 13 names are `comment`, `keyword`, `string`, `number`, `literal`,
-  `function`, `type`, `property`, `operator`, `punctuation`, `tag`, `attribute`, and `selector`.
+  JavaScript inside a `<script>` in highlighted HTML. The 13 names are `comment`, `keyword`, `string`, `number`,
+  `literal`, `function`, `type`, `property`, `operator`, `punctuation`, `tag`, `attribute`, and `selector`.
 - Tokens are painted like the CSS Custom Highlight API's highlights. The DOM, the text, copy and paste, and the
   accessibility tree don't change, and editable code is highlighted again as the user types.
 - `code.highlight` reflects the attribute, and `CSS.highlightLanguages` lists the languages the browser supports.

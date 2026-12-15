@@ -15,45 +15,54 @@ behavior can be built and is useful. It isn't meant as a production library.
 <script src="highlight-attribute.js"></script>
 <style>
   code::token(keyword) { color: purple; }
+  code::token(keyword, ts) { color: teal; } /* only TypeScript keywords, whether highlight="ts" or "typescript" */
 </style>
 
 <pre><code highlight="js">const answer = add(40, 2);</code></pre>
 ```
+
+`::token(name, language)` styles only tokens of one language. It matches every name of the language, in any case, and
+also code embedded in HTML, such as the CSS in a `<style>` element in `<code highlight="html">`.
 
 Load it before your style sheets' `<style>` elements are parsed, or anywhere if they're added later: it rewrites
 `::token()` rules in `<style>` elements, and watches the document, so code added or edited later is highlighted too.
 
 ## Run the tests
 
-Open `test.html` in a browser. All 10 tests pass in Chrome. `node tools/run-tests.mjs --polyfill highlight-attribute`
+Open `test.html` in a browser. All 12 tests pass in Chrome. `node tools/run-tests.mjs --polyfill highlight-attribute`
 runs the conformance tests against the polyfill, and they all pass too.
 
 ## Spec-to-code map
 
 | Spec section | Code |
 | --- | --- |
-| 2.1 The content attribute | `highlightLanguage`, `LANGUAGES` |
+| 2.1 The content attribute | `highlightLanguage`, `LANGUAGES`, and `MAIN_NAME` and `mainName`, which map every name of a language to one |
 | 2.2 Code text and tokens | `updateTokens`, which gets the code text and maps token offsets to `Range`s, and the `MutationObserver` that calls it |
-| 2.3 Tokenizing | `tokenizeJavaScript`, `tokenizeCSS`, `tokenizeHTML`, `tokenizeJSON`, and `scriptLanguage` for `<script>` contents |
+| 2.3 Tokenizing | `tokenizeJavaScript`, `tokenizeTypeScript`, `tokenizeCSS`, `tokenizeHTML`, `tokenizeJSON`, and `scriptLanguage` for `<script>` contents. `tokenizeHTML` sets the token language of embedded code. |
 | 2.4 The IDL attributes | the `highlight` getter and setter, and `CSS.highlightLanguages` |
-| 3.1 Syntax and matching | `rewriteStyle`, and the `CSS.supports()` wrapper |
-| 3.2 Painting | one `Highlight` per category, with `priority` -1 |
+| 3.1 Syntax and matching | `toHighlight` and `rewriteStyle`, and the `CSS.supports()` wrapper |
+| 3.2 Painting | one `Highlight` per category, and one per category and language, all with `priority` -1 |
 | 3.3 The default theme | `THEME` |
 | 3.4 `getComputedStyle()` | the `getComputedStyle()` wrapper |
 
 ## Where the polyfill differs from the spec
 
 1. **Tokens are custom highlights.** They're registered in `CSS.highlights` as `token-keyword`, `token-string`, and so
-   on, so script can see them, and a page highlight with one of those names would clash.
+   on, and for each language as `token-keyword-in-javascript` and so on, so script can see them, and a page highlight
+   with one of those names would clash.
 2. **`::token()` works only in `<style>` elements.** The browser's CSS parser drops the rules it doesn't know, so the
-   polyfill rewrites `::token(x)` to `::highlight(token-x)` in each `<style>` element's text. Rules in linked style
-   sheets, adopted style sheets, and `insertRule()` are dropped.
-3. **The default theme is a page style sheet** in an anonymous cascade layer, first in the document, not a user agent
+   polyfill rewrites `::token(x)` to `::highlight(token-x)`, and `::token(x, js)` to
+   `::highlight(token-x-in-javascript)`, in each `<style>` element's text. Rules in linked style sheets, adopted style
+   sheets, and `insertRule()` are dropped.
+3. **A rule with a language always wins.** `::token(x, js)` and `::token(x)` are separate highlights, and the one with
+   a language paints on top, whatever the cascade says. `getComputedStyle()` with a language sees only the rules with
+   that language.
+4. **The default theme is a page style sheet** in an anonymous cascade layer, first in the document, not a user agent
    style sheet. Unlayered page styles still win, as they would over the user agent.
-4. **The tokenizers are small.** They handle the cases in the spec's token table, and simple approximations elsewhere:
+5. **The tokenizers are small.** They handle the cases in the spec's token table, and simple approximations elsewhere:
    a template literal is one string, including its `${}` substitutions, and a comma inside `:is()` splits a selector.
-5. **Shadow trees aren't watched**, so code in a shadow root isn't highlighted.
-6. **Tokens update from a mutation observer**, right after the script or edit that changed the code, rather than at the
+6. **Shadow trees aren't watched**, so code in a shadow root isn't highlighted.
+7. **Tokens update from a mutation observer**, right after the script or edit that changed the code, rather than at the
    next rendering update. Both happen before the user sees the change.
 
 ## Notes for browser engines
@@ -62,7 +71,10 @@ runs the conformance tests against the polyfill, and they all pass too.
   engine with the CSS Custom Highlight API can paint them with the same code, from a list of ranges per element that
   isn't in the page's registry.
 - **Tokenizing.** Engines already have tokenizers for HTML, CSS, JavaScript, and JSON, in their parsers and in their
-  developer tools. TypeScript is JavaScript's tokenizer plus the keywords and type names in the spec's TypeScript table. The highlighter needs to be forgiving, since code shown on a page is often
-  incomplete, and incremental, so that typing in a long editable block stays fast.
+  developer tools. TypeScript is JavaScript's tokenizer plus the keywords and type names in the spec's TypeScript
+  table. The highlighter needs to be forgiving, since code shown on a page is often incomplete, and incremental, so
+  that typing in a long editable block stays fast.
+- **Token languages.** Each token needs its language as well as its category, so that `::token(x, css)` can match the
+  CSS in a `<style>` element inside highlighted HTML.
 - **Laziness.** Only code that is rendered needs tokens, so code in `display: none` subtrees, or far off screen, can
   wait.

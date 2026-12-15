@@ -1,0 +1,126 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>reveal attribute polyfill: tests</title>
+<script src="reveal-attribute.js"></script>
+<pre id="log"></pre>
+<script>
+  'use strict';
+  // Revealing needs a real click, which this page can't make. These tests check what works without one. The
+  // conformance tests in ../tests/ click for real: run them with `node tools/run-tests.mjs --polyfill reveal-attribute`.
+  const log = document.getElementById('log');
+  let failed = 0;
+  const tests = [];
+  const test = (name, body) => tests.push([name, body]);
+
+  function assertEqual(actual, expected, label) {
+    const a = JSON.stringify(actual);
+    const e = JSON.stringify(expected);
+    if (a !== e) throw new Error(`${label}: expected ${e}, got ${a}`);
+  }
+
+  function fixture(html) {
+    const container = document.createElement('div');
+    container.id = 'fixture';
+    container.innerHTML = html;
+    document.body.append(container);
+    return (id) => document.getElementById(id);
+  }
+
+  // The polyfill sees markup and attribute changes a microtask late.
+  const settle = () => new Promise((resolve) => setTimeout(resolve));
+
+  const button = (input) => (input.nextElementSibling?.localName === 'button' ? input.nextElementSibling : null);
+
+  test('reveal reflects the reveal attribute', async () => {
+    const input = document.createElement('input');
+    assertEqual(input.reveal, false, 'missing');
+    input.reveal = true;
+    assertEqual([input.getAttribute('reveal'), input.reveal], ['', true], 'set');
+    input.reveal = false;
+    assertEqual(input.hasAttribute('reveal'), false, 'removed');
+  });
+
+  test('revealed is false, and setting it to true without a click does nothing', async () => {
+    const $ = fixture('<input type="password" id="p" value="hunter2" reveal>');
+    assertEqual($('p').revealed, false, 'at first');
+    $('p').revealed = true;
+    assertEqual([$('p').revealed, $('p').getAttribute('type')], [false, 'password'], 'after setting');
+  });
+
+  test('a field with reveal gets a toggle button named "Show password" after it', async () => {
+    const $ = fixture('<input type="password" id="p" reveal><input type="password" id="q">');
+    await settle();
+    const b = button($('p'));
+    assertEqual([b?.type, b?.getAttribute('aria-label'), b?.getAttribute('aria-pressed'), b?.disabled],
+      ['button', 'Show password', 'false', false], 'button');
+    assertEqual(button($('q')), null, 'no button without reveal');
+  });
+
+  test('fields added or changed later get a button, and lose it again', async () => {
+    const $ = fixture('<input type="text" id="p" reveal>');
+    await settle();
+    assertEqual(button($('p')), null, 'text field');
+    $('p').type = 'password';
+    await settle();
+    assertEqual(Boolean(button($('p'))), true, 'type changed to password');
+    $('p').removeAttribute('reveal');
+    await settle();
+    assertEqual(button($('p')), null, 'reveal removed');
+  });
+
+  test('the button is disabled while the field is', async () => {
+    const $ = fixture('<fieldset id="f"><input type="password" id="p" reveal disabled></fieldset>');
+    await settle();
+    assertEqual(button($('p')).disabled, true, 'field disabled');
+    $('p').disabled = false;
+    await settle();
+    assertEqual(button($('p')).disabled, false, 'field enabled');
+    $('f').disabled = true;
+    await settle();
+    assertEqual(button($('p')).disabled, true, 'fieldset disabled');
+  });
+
+  test('script clicking the button does nothing', async () => {
+    const $ = fixture('<input type="password" id="p" value="hunter2" reveal>');
+    await settle();
+    let events = 0;
+    $('p').addEventListener('beforetoggle', () => events++);
+    button($('p')).click();
+    assertEqual([$('p').revealed, events], [false, 0], 'revealed and events');
+  });
+
+  test('a field removed from the document takes its button with it', async () => {
+    const $ = fixture('<input type="password" id="p" reveal>');
+    await settle();
+    const b = button($('p'));
+    $('p').remove();
+    await settle();
+    assertEqual(b.isConnected, false, 'button connected');
+  });
+
+  test('hiding a password that shows nothing fires no events', async () => {
+    const $ = fixture('<input type="password" id="p" reveal>');
+    let events = 0;
+    $('p').addEventListener('beforetoggle', () => events++);
+    $('p').addEventListener('toggle', () => events++);
+    $('p').revealed = false;
+    $('p').value = 'x';
+    await settle();
+    assertEqual(events, 0, 'events');
+  });
+
+  (async () => {
+    for (const [name, body] of tests) {
+      document.getElementById('fixture')?.remove();
+      try {
+        await body();
+        log.textContent += `PASS  ${name}\n`;
+      } catch (error) {
+        failed++;
+        log.textContent += `FAIL  ${name}\n      ${error.message}\n`;
+      }
+    }
+    log.textContent += failed ? `\n${failed} FAILED\n` : '\nALL PASSED\n';
+    document.title = failed ? 'FAIL' : 'PASS';
+  })();
+</script>

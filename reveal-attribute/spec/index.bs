@@ -1,0 +1,595 @@
+<pre class=metadata>
+Title: The Reveal Attribute
+Shortname: reveal-attribute
+Level: none
+Status: LD
+ED: https://arronei.github.io/HTML-Additions/reveal-attribute/spec/
+Repository: arronei/HTML-Additions
+Editor: Arron Eicholz
+Abstract: This specification extends HTML with a <code>reveal</code> boolean content attribute for
+    <{input}> elements in the Password state. It asks the user agent to draw a button in the field
+    that shows and hides the password. The field stays a password field while its value shows, so
+    password managers, spell checkers, and input methods treat it the same. The user agent hides the
+    value again when the field loses focus, when the form is submitted, and when the page is hidden.
+    Script can read and set the state, but only the user can reveal a value that the browser filled
+    in.
+Markup Shorthands: markdown yes, css no
+Complain About: accidental-2119 no, missing-example-ids yes
+Assume Explicit For: yes
+</pre>
+
+<pre class=link-defaults>
+spec:html; type:element; text:input
+spec:html; type:element; text:form
+spec:html; type:element; text:label
+spec:html; type:element-attr; for:input; text:type
+spec:html; type:element-attr; for:input; text:disabled
+spec:html; type:element-attr; for:input; text:autocomplete
+spec:html; type:element-attr; for:html-global; text:spellcheck
+spec:html; type:element-attr; for:html-global; text:autocapitalize
+spec:html; type:attribute; for:HTMLInputElement; text:type
+spec:html; type:attribute; for:HTMLInputElement; text:value
+spec:html; type:interface; text:ToggleEvent
+spec:html; type:dfn; text:transient activation
+spec:html; type:dfn; text:relevant global object
+spec:html; type:dfn; text:focused area of the document
+spec:html; type:dfn; text:reflect
+spec:dom; type:dfn; text:connected
+spec:dom; type:dfn; for:Node; text:node document
+spec:dom; type:dfn; text:fire an event
+</pre>
+
+<pre class=anchors>
+spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
+    urlPrefix: common-microsyntaxes.html
+        type: dfn
+            text: boolean attribute; url: #boolean-attribute
+    urlPrefix: input.html
+        type: dfn
+            text: Password; url: #password-state-(type=password)
+            text: input activation behavior; url: #input-activation-behavior
+    urlPrefix: form-control-infrastructure.html
+        type: dfn
+            text: value; for: form control; url: #concept-fe-value
+            text: actually disabled; url: #concept-fe-disabled
+            text: form owner; url: #form-owner
+            text: dirty value flag; url: #concept-fe-dirty
+    urlPrefix: form-control-infrastructure.html
+        type: dfn
+            text: submit; url: #concept-form-submit
+    urlPrefix: interaction.html
+        type: dfn
+            text: focus update steps; url: #focus-update-steps
+    urlPrefix: page-visibility.html
+        type: dfn
+            text: update the visibility state; url: #update-the-visibility-state
+    urlPrefix: popover.html
+        type: dfn
+            text: queue a popover toggle event task; url: #queue-a-popover-toggle-event-task
+spec: selectors-4; urlPrefix: https://drafts.csswg.org/selectors-4/
+    type: dfn
+        text: pseudo-class; url: #pseudo-class
+spec: css-pseudo-4; urlPrefix: https://drafts.csswg.org/css-pseudo-4/
+    type: dfn
+        text: part-like pseudo-element; url: #part-like-pseudo-element
+    type: selector
+        text: ::file-selector-button; url: #selectordef-file-selector-button
+</pre>
+
+
+<h2 id=intro>Introduction</h2>
+
+*This section is non-normative.*
+
+Password fields hide what the user types. That stops someone looking over the user's shoulder, but
+it also hides typing mistakes, and long or generated passwords are hard to type blind. So many sign-in
+and sign-up forms add a "Show password" button. Each one is written by hand, and most work by
+changing the field's <{input/type}> to <code>text</code>. That has side effects: password managers may
+stop recognizing the field, spell checkers and input methods start reading the password, and the
+value can stay visible after the user leaves the page.
+
+Some browsers already draw their own button, such as Microsoft Edge's <code>::-ms-reveal</code>, but
+it isn't standardized, authors can't rely on it, and it can't be styled or detected.
+
+The <{input/reveal}> attribute asks the user agent for that button.
+
+<div class=example id=example-intro>
+    <xmp highlight=html>
+    <label>Password <input type="password" name="password" autocomplete="current-password" reveal></label>
+    </xmp>
+
+    The field gets a button that shows the password, and pressing it again hides it. The value hides
+    again when the field loses focus, when the form is submitted, and when the user switches tabs.
+</div>
+
+User agents that don't support this specification ignore the attribute. The field still works as an
+ordinary password field.
+
+
+<h2 id=the-reveal-attribute>The <code>reveal</code> attribute</h2>
+
+<h3 id=the-content-attribute>The content attribute</h3>
+
+The <dfn element-attr for=input>reveal</dfn> content attribute is a [=boolean attribute=]. When
+specified, the user agent provides a [=reveal button=] that lets the user see the field's value.
+
+The attribute may be specified on <{input}> elements whose <{input/type}> attribute is in the
+[=Password=] state. On any other element, it does not apply and has no effect.
+
+Note: The attribute is opt-in. A password field without it gets no button from this specification.
+A user agent may still offer its own way to see a password, as some do today.
+
+<h3 id=the-revealed-state>The revealed state</h3>
+
+Each <{input}> element has a <dfn export for=input>revealed state</dfn>, a boolean, initially false.
+While it is true, the user agent renders the element's [=form control/value=] as plain text instead
+of obscuring it.
+
+Each <{input}> element also has a <dfn for=input>pending reveal toggle event task</dfn>, null or a
+[=struct=] with a task and an <dfn for="pending reveal toggle event task">old state</dfn> string,
+initially null.
+
+An <{input}> element |element| <dfn export>can be revealed</dfn> if all of the following are true:
+
+* |element| has a <{input/reveal}> attribute.
+* |element|'s <{input/type}> attribute is in the [=Password=] state.
+* |element| is [=connected=].
+* |element| is not [=actually disabled=].
+* |element|'s [=form control/value=] was not filled in by the user agent's autofill feature, or the
+    user has edited it since. See [[#autofill]].
+
+<div algorithm>
+    To <dfn export>reveal the password</dfn> of an <{input}> element |element|:
+
+    1. If |element| [=can be revealed|cannot be revealed=], or its [=input/revealed state=] is true,
+        then return.
+
+    1. Let |continue| be the result of [=firing an event=] named <code>beforetoggle</code>, using
+        {{ToggleEvent}}, at |element|, with the {{Event/cancelable}} attribute initialized to true,
+        the {{ToggleEvent/oldState}} attribute initialized to "<code>hidden</code>", and the
+        {{ToggleEvent/newState}} attribute initialized to "<code>revealed</code>".
+
+    1. If |continue| is false, then return.
+
+    1. If |element| [=can be revealed|cannot be revealed=], or its [=input/revealed state=] is true,
+        then return.
+
+        Note: A <code>beforetoggle</code> listener could have changed the element.
+
+    1. Set |element|'s [=input/revealed state=] to true.
+
+    1. [=Queue a reveal toggle event task=] given |element|, "<code>hidden</code>", and
+        "<code>revealed</code>".
+</div>
+
+<div algorithm>
+    To <dfn export>hide the password</dfn> of an <{input}> element |element|:
+
+    1. If |element|'s [=input/revealed state=] is false, then return.
+
+    1. [=Fire an event=] named <code>beforetoggle</code>, using {{ToggleEvent}}, at |element|, with
+        the {{ToggleEvent/oldState}} attribute initialized to "<code>revealed</code>" and the
+        {{ToggleEvent/newState}} attribute initialized to "<code>hidden</code>".
+
+    1. Set |element|'s [=input/revealed state=] to false.
+
+    1. [=Queue a reveal toggle event task=] given |element|, "<code>revealed</code>", and
+        "<code>hidden</code>".
+</div>
+
+Note: Hiding can't be canceled, and it happens even if a <code>beforetoggle</code> listener throws.
+
+<div algorithm>
+    To <dfn>queue a reveal toggle event task</dfn> given an <{input}> element |element|, a string
+    |oldState|, and a string |newState|:
+
+    1. If |element|'s [=input/pending reveal toggle event task=] is not null, then:
+
+        1. Set |oldState| to |element|'s [=input/pending reveal toggle event task=]'s
+            [=pending reveal toggle event task/old state=].
+
+        1. Remove |element|'s [=input/pending reveal toggle event task=]'s task from its task queue.
+
+        1. Set |element|'s [=input/pending reveal toggle event task=] to null.
+
+    1. [=Queue an element task=] given the [=DOM manipulation task source=] and |element| to run the
+        following steps:
+
+        1. [=Fire an event=] named <code>toggle</code>, using {{ToggleEvent}}, at |element|, with the
+            {{ToggleEvent/oldState}} attribute initialized to |oldState| and the
+            {{ToggleEvent/newState}} attribute initialized to |newState|.
+
+        1. Set |element|'s [=input/pending reveal toggle event task=] to null.
+
+    1. Set |element|'s [=input/pending reveal toggle event task=] to a [=struct=] with the task just
+        queued and an [=pending reveal toggle event task/old state=] of |oldState|.
+</div>
+
+Note: This is how popovers coalesce their <code>toggle</code> events, in [=queue a popover toggle
+event task=]. Revealing and hiding in the same task fires one <code>toggle</code> event, whose
+{{ToggleEvent/oldState}} and {{ToggleEvent/newState}} can be the same.
+
+<h3 id=the-reveal-button>The reveal button</h3>
+
+While an <{input}> element has a <{input/reveal}> attribute and its <{input/type}> attribute is in
+the [=Password=] state, the user agent renders a <dfn export>reveal button</dfn> inside the field,
+usually at its inline end. The button shows whether the [=input/revealed state=] is true, typically
+with an icon of an eye that is open or crossed out.
+
+When the user activates the [=reveal button=] of an element |element|:
+
+1. If |element|'s [=input/revealed state=] is true, then [=hide the password=] of |element|.
+1. Otherwise, [=reveal the password=] of |element|.
+
+The [=reveal button=] must not be activatable while |element| [=can be revealed|cannot be
+revealed=]. The user agent may also stop drawing it then, and while |element|'s [=form
+control/value=] is empty.
+
+The user must be able to activate the [=reveal button=] with the keyboard. The button is part of the
+field, so focusing it doesn't move focus away from the element. See [[#a11y]].
+
+Note: Activating the button doesn't run the element's [=input activation behavior=], and doesn't
+fire <code>click</code>, <code>input</code>, or <code>change</code> at the element.
+
+<h3 id=hiding-again>Hiding the password again</h3>
+
+The user agent must [=hide the password=] of an <{input}> element |element| whose
+[=input/revealed state=] is true when any of the following occur:
+
+: |element| [=can be revealed|can no longer be revealed=]
+:: For example, its <{input/reveal}> attribute is removed, its <{input/type}> attribute changes to
+    another state, it is removed from the document, or it becomes [=actually disabled=].
+: Focus leaves |element|
+:: The [=focus update steps=] run, |element| is in the old chain, and it is not in the new chain.
+    Focus moving to its own [=reveal button=] does not count.
+: |element|'s [=form owner=] is submitted
+:: In the [=submit=] algorithm, at the point where the <code>submit</code> event fires, or would fire.
+    The password is hidden even if the event is canceled, and when <code>submit()</code> skips the
+    event.
+: |element|'s [=node document=] is hidden
+:: The [=update the visibility state=] steps run with "<code>hidden</code>".
+: |element|'s [=form control/value=] changes other than by the user editing it
+:: For example, script sets {{HTMLInputElement/value}}, the form is reset, or the user agent's
+    autofill feature fills the field.
+
+<div class=note>
+    Each of these limits how long a password stays on screen:
+
+    * Hiding on blur stops a password from staying visible after the user moves on.
+    * Hiding on submit and on page hide stops it from showing when the user comes back to the page,
+        including from the back-forward cache.
+    * Hiding when the value changes stops script from revealing a value and then replacing it with
+        one the user didn't choose to see.
+</div>
+
+<h3 id=autofill>Autofilled values</h3>
+
+A user agent must not reveal a [=form control/value=] that its autofill feature, such as a password
+manager, filled in, until the user edits it. Until then the element [=can be revealed|cannot be
+revealed=], by the user or by script. Once the user changes the value, by typing or deleting, the
+element can be revealed again.
+
+Note: Without this rule, anyone with brief access to a computer could open a sign-in page, let the
+password manager fill it, and press the reveal button. User agents that want to let the user see a
+saved password should do it in their own password manager, behind its own checks.
+
+<h3 id=the-idl-attributes>The IDL attributes</h3>
+
+<xmp class=idl>
+partial interface HTMLInputElement {
+  [CEReactions] attribute boolean reveal;
+  attribute boolean revealed;
+};
+</xmp>
+
+The <dfn attribute for=HTMLInputElement>reveal</dfn> IDL attribute must [=reflect=] the
+<{input/reveal}> content attribute.
+
+The <dfn attribute for=HTMLInputElement>revealed</dfn> getter steps are to return [=this=]'s
+[=input/revealed state=].
+
+<div algorithm="HTMLInputElement.revealed setter">
+    The {{HTMLInputElement/revealed}} setter steps are:
+
+    1. If the given value is false, then [=hide the password=] of [=this=] and return.
+
+    1. If [=this=]'s [=relevant global object=] does not have [=transient activation=], then return.
+
+    1. [=Reveal the password=] of [=this=].
+</div>
+
+Note: Script can always hide a password, but can reveal one only in response to the user, for
+example from the <code>click</code> listener of a "Show password" checkbox. Setting
+{{HTMLInputElement/revealed}} doesn't throw when it does nothing; read it back to see whether the
+value shows.
+
+<div class=example id=example-idl>
+    <xmp highlight=js>
+    const password = form.elements.password;
+
+    password.reveal;    // true: the attribute is present
+    password.revealed;  // false: the value is hidden
+
+    password.addEventListener('toggle', (event) => {
+      console.log(event.newState);  // "revealed" or "hidden"
+    });
+
+    // Feature detection.
+    const supported = 'revealed' in HTMLInputElement.prototype;
+    </xmp>
+</div>
+
+<h3 id=events>Events</h3>
+
+The <code>beforetoggle</code> and <code>toggle</code> events use the existing {{ToggleEvent}}
+interface, with the states "<code>hidden</code>" and "<code>revealed</code>". Neither event bubbles.
+
+* <code>beforetoggle</code> fires synchronously before the state changes. It is cancelable when the
+    value is about to be revealed, so a page can refuse, and not when it is about to be hidden.
+* <code>toggle</code> fires in a later task, after the state has changed. Several changes in one task
+    fire one event.
+
+The events fire for every change: from the [=reveal button=], from {{HTMLInputElement/revealed}}, and
+when the user agent [[#hiding-again|hides the password again]]. A page that draws its own control
+can listen for <code>toggle</code> to keep it in step.
+
+Note: Neither event carries the value, and neither does the {{HTMLInputElement/revealed}} attribute.
+See [[#security-privacy]].
+
+
+<h2 id=css>CSS</h2>
+
+<h3 id=the-reveal-pseudo-element>The <code>::reveal</code> pseudo-element</h3>
+
+The <dfn selector>::reveal</dfn> pseudo-element is a [=part-like pseudo-element=] that represents an
+<{input}> element's [=reveal button=]. It exists only while the element has one. All properties that
+apply to a <code>button</code> apply to it, as for <a selector>::file-selector-button</a>.
+
+<div class=example id=example-reveal-pseudo-element>
+    <xmp highlight=css>
+    input::reveal {
+      color: rebeccapurple;
+      border-radius: 50%;
+    }
+    </xmp>
+</div>
+
+Note: This standardizes Microsoft Edge's <code>::-ms-reveal</code>. Edge also shows its button on
+fields without the attribute; see [[#open-issues]].
+
+<h3 id=the-revealed-pseudo-class>The <code>:revealed</code> pseudo-class</h3>
+
+The <dfn selector>:revealed</dfn> [=pseudo-class=] matches an <{input}> element whose
+[=input/revealed state=] is true.
+
+<div class=example id=example-revealed-pseudo-class>
+    <xmp highlight=css>
+    /* Make look-alike characters easier to tell apart while the password shows. */
+    input:revealed {
+      font-family: ui-monospace, monospace;
+      letter-spacing: 0.1em;
+    }
+    </xmp>
+</div>
+
+
+<h2 id=not-a-text-field>How revealing differs from changing the type</h2>
+
+While its [=input/revealed state=] is true, an element is still in the [=Password=] state. Only its
+rendering changes. In particular:
+
+* The <{input/type}> attribute and the {{HTMLInputElement/type}} IDL attribute don't change, and
+    selectors such as <code>[type=password]</code> still match.
+* Autofill and password managers treat the field as a password field, and <{input/autocomplete}>
+    tokens such as <code>current-password</code> and <code>new-password</code> keep their meaning. The
+    user agent still offers to save the password on submission.
+* Spelling and grammar checking stay off, whatever the <{html-global/spellcheck}> attribute says. The value
+    is not sent to a spelling or grammar service.
+* Automatic capitalization, autocorrection, and predictive text stay off, whatever the
+    <{html-global/autocapitalize}> attribute says. Input methods and on-screen keyboards keep their
+    password behavior, such as not learning the typed words.
+* Copying and cutting the value stay as they are for password fields. Where the user agent blocks
+    them, it still does.
+* The value is not saved in form history, and is not restored in session history, as for any
+    password field.
+
+<div class=note>
+    Pages that switch <{input/type}> to <code>text</code> lose all of these. That is the main reason to
+    use <{input/reveal}> instead, even on pages that draw their own button: a "Show password" checkbox
+    can set {{HTMLInputElement/revealed}} and keep the field a password field.
+</div>
+
+
+<h2 id=changes-to-html>Changes to the HTML Standard</h2>
+
+To integrate this specification into the HTML Standard [[!HTML]], make these changes:
+
+1. In <a href="https://html.spec.whatwg.org/multipage/input.html#the-input-element">the
+    <code>input</code> element</a>:
+    * Add <{input/reveal}> to the element's content attributes.
+    * Add the {{HTMLInputElement/reveal}} and {{HTMLInputElement/revealed}} IDL attributes to the DOM
+        interface.
+    * Add a <{input/reveal}> row to the table that summarizes which content attributes apply to each
+        <{input/type}> state. Mark it "Yes" for the [=Password=] state only.
+    * Add a {{HTMLInputElement/revealed}} row to the table of IDL attributes that apply to each state.
+        Mark it "Yes" for the [=Password=] state only.
+1. In <a href="https://html.spec.whatwg.org/multipage/input.html#password-state-(type=password)">the
+    Password state</a>, add the definitions in [[#the-reveal-attribute]] and
+    [[#not-a-text-field]].
+1. In the [=submit=] algorithm, and in the [=update the visibility state=] and [=focus update steps=],
+    add the steps in [[#hiding-again]].
+1. In the index of element attributes, add a row: attribute <code>reveal</code>; element
+    <code>input</code>; description "Whether the user agent offers a button that shows the
+    password"; value "[=Boolean attribute=]".
+1. In the index of events, add <code>input</code> to the elements that <code>beforetoggle</code> and
+    <code>toggle</code> fire at.
+1. In <a href="https://html.spec.whatwg.org/multipage/semantics-other.html#pseudo-classes">Pseudo-classes</a>,
+    add <a selector>:revealed</a>.
+
+To integrate it into CSS, add <a selector>::reveal</a> to CSS Pseudo-Elements [[CSS-PSEUDO-4]], next
+to <a selector>::file-selector-button</a>.
+
+
+<h2 id=a11y>Accessibility considerations</h2>
+
+* The [=reveal button=] is exposed to assistive technologies as a toggle button, a child of the field,
+    with a localized name such as "Show password" and a pressed state that is true while the
+    [=input/revealed state=] is true.
+* It must be operable with the keyboard. The user agent can make it its own focus stop, after the
+    text, or give it a shortcut, such as Alt+F8 in Microsoft Edge. Either way, focusing the button
+    doesn't hide the password.
+* When the [=input/revealed state=] changes, the user agent should make assistive technologies
+    announce it, for example "Password shown", even when the change didn't come from the button.
+* While the value shows, assistive technologies may read it aloud, character by character, instead
+    of "dot" or "star". Users with screen readers should know that, and the announcement above helps.
+    Because the user agent hides the value again on blur, it isn't read out later by accident.
+* The button must be large enough to press. The <a selector>::reveal</a> pseudo-element lets authors
+    make it larger, and they must not make it invisible or too small to use.
+* Authors who draw their own control should use a real <code>&lt;input type="checkbox"></code> or
+    <code>&lt;button aria-pressed></code>, set {{HTMLInputElement/revealed}} from it, and keep it in
+    step with the <code>toggle</code> event.
+
+
+<h2 id=security-privacy>Security and privacy considerations</h2>
+
+* **The value isn't exposed to script.** {{HTMLInputElement/revealed}}, <code>beforetoggle</code>,
+    <code>toggle</code>, and <a selector>:revealed</a> expose only whether the value shows. Script can
+    already read the value of a password field it or the user filled in, through
+    {{HTMLInputElement/value}}.
+* **Autofilled values stay hidden.** A value that the user agent filled in can't be revealed, by the
+    user or by script, until the user edits it. User agents often keep such values from script until
+    the user interacts with the page. If revealing them were allowed, script could measure the revealed
+    text's layout to learn the characters. See [[#autofill]].
+* **Only the user can reveal.** Script can set {{HTMLInputElement/revealed}} to true only with
+    [=transient activation=], so a page can't flash a password on screen on its own. It can always hide
+    one.
+* **Passwords don't stay on screen.** The user agent hides the value on blur, on submit, when the
+    page is hidden, and when the value changes other than by the user. See [[#hiding-again]].
+* **Nothing else leaks.** The field stays a password field, so the value isn't sent to spelling
+    services, kept in form history, or learned by on-screen keyboards. See [[#not-a-text-field]].
+* **Shoulder surfing.** The value shows only when the user asks. Pages shouldn't set
+    {{HTMLInputElement/revealed}} from a click that the user wouldn't expect to show a password.
+* **Fingerprinting.** Whether a value is autofilled can be learned from trying to reveal it, as it
+    already can from the <code>:autofill</code> pseudo-class. The attribute exposes nothing else.
+
+
+<h2 id=more-examples>More examples</h2>
+
+*This section is non-normative.*
+
+<div class=example id=example-new-password>
+    A sign-up form where the user chooses a new password. The button lets them check what they typed,
+    so the form doesn't need a second "Confirm password" field.
+
+    <xmp highlight=html>
+    <form action="/signup" method="post">
+      <label>Email <input type="email" name="email" autocomplete="username"></label>
+      <label>Password <input type="password" name="password" autocomplete="new-password" minlength="12" reveal></label>
+      <button>Create account</button>
+    </form>
+    </xmp>
+</div>
+
+<div class=example id=example-checkbox>
+    A page that wants a "Show password" checkbox under the field, instead of the button. It sets
+    {{HTMLInputElement/revealed}} from the checkbox, and keeps the checkbox in step when the user agent
+    hides the password again.
+
+    <xmp highlight=html>
+    <input type="password" id="password" name="password" autocomplete="current-password" reveal>
+    <label><input type="checkbox" id="show"> Show password</label>
+
+    <style>
+      #password::reveal { display: none; }
+    </style>
+    <script>
+      show.addEventListener('change', () => { password.revealed = show.checked; });
+      password.addEventListener('toggle', () => { show.checked = password.revealed; });
+    </script>
+    </xmp>
+
+    The checkbox's <code>change</code> event follows a click or a key press, so the page has
+    [=transient activation=] and the value shows. If the user then types in the field and moves on, the
+    field loses focus, the password hides, and the <code>toggle</code> listener unchecks the box.
+</div>
+
+<div class=example id=example-cancel>
+    A page that only lets the user see the password on a secure connection.
+
+    <xmp highlight=js>
+    password.addEventListener('beforetoggle', (event) => {
+      if (event.newState === 'revealed' && !isSecureContext) event.preventDefault();
+    });
+    </xmp>
+</div>
+
+
+<h2 id=alternate-proposals>Alternate proposals</h2>
+
+*This section is non-normative.*
+
+<h3 id=alt-default-on>A button by default, with an opt-out</h3>
+
+Every password field could get the button, with <code>reveal=off</code> to remove it. Users would
+get it everywhere without authors doing anything. But pages that already draw their own button would
+show two, and a page that doesn't want one, such as a kiosk, would have to know to turn it off. An
+opt-in attribute changes nothing for existing pages.
+
+<h3 id=alt-enumerated>An enumerated attribute</h3>
+
+<code>reveal="button"</code> could ask for the user agent's button, and <code>reveal="manual"</code>
+for no button but the same state and rules, for pages that draw their own. The boolean attribute
+covers both: a page that draws its own control hides the button with <a selector>::reveal</a> and sets
+{{HTMLInputElement/revealed}}, as in <a href="#example-checkbox">the checkbox example</a>.
+
+<h3 id=alt-revealchange>A <code>revealchange</code> event</h3>
+
+A new plain event named <code>revealchange</code> could fire when the state changes. Reusing
+{{ToggleEvent}} matches <{details}>, popovers, and dialogs, gives a cancelable
+<code>beforetoggle</code> for free, and says the old and new states.
+
+<h3 id=alt-methods>Methods instead of a setter</h3>
+
+<code>showPassword()</code>, <code>hidePassword()</code>, and <code>togglePassword()</code>, with a
+read-only {{HTMLInputElement/revealed}}, would be like <code>showPopover()</code>. A settable boolean
+is shorter and matches {{HTMLInputElement/checked}}. Methods could throw when the user agent refuses;
+see [[#open-issues]].
+
+<h3 id=alt-reveal-button-name>Other CSS names</h3>
+
+The pseudo-element could be <code>::reveal-button</code>, like
+<a selector>::file-selector-button</a>, and the state could be a built-in custom state,
+<code>:state(revealed)</code>, instead of a new pseudo-class. <a selector>::reveal</a> matches
+Edge's <code>::-ms-reveal</code>, which pages already use, and <a selector>:revealed</a> is shorter
+and like <code>:checked</code> and <code>:open</code>.
+
+<h3 id=alt-type-text>Switching the type to text</h3>
+
+This is what pages do today, and what the polyfill does. It loses password-field behavior, as listed
+in [[#not-a-text-field]], and nothing hides the value again.
+
+
+<h2 id=open-issues>Open issues</h2>
+
+Issue: <strong>Refusals.</strong> Setting {{HTMLInputElement/revealed}} to true does nothing without
+[=transient activation=] or when the element [=can be revealed|cannot be revealed=]. Should it throw a
+"{{NotAllowedError}}" {{DOMException}} instead, so that authors notice?
+
+Issue: <strong>User agents' own buttons.</strong> Edge shows its button on every password field. Should
+this specification say whether user agents may show the button on fields without <{input/reveal}>,
+and should there be a way to turn that off?
+
+Issue: <strong>Focus.</strong> Should the [=reveal button=] be its own focus stop, or only reachable by a
+shortcut? A focus stop is easier to find, but adds a tab stop to every sign-in form.
+
+Issue: <strong>Copying.</strong> Should the user be able to copy a revealed password? It is visible, but
+copying puts it on the clipboard, where other applications can read it.
+
+Issue: <strong>The button's name.</strong> Should authors be able to change the button's accessible name
+and tooltip, for example to match the page's language?
+
+Issue: <strong>Press and hold.</strong> Some platforms show a password only while a button is held
+down. Should user agents be allowed to do that instead of a toggle?
+
+Issue: <strong>Other types.</strong> Should <{input/reveal}> also apply to fields that obscure their value
+some other way, for example a one-time code field styled with <code>-webkit-text-security</code>?

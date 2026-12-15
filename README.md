@@ -13,8 +13,10 @@ demo and self-checking tests in `polyfill/`, and conformance tests for browsers 
 how to use it.
 
 Proposals move through three [stages](process/): 0, Proposal; 1, Under consideration by a standards group; and 2,
-Complete. Proposals that stop are moved to stage -1, Shelved. [Daily patches](daily-patch/) from Project Incubator build proposals into a browser so you can try them
-without a polyfill.
+Complete. Proposals that stop are moved to stage -1, Shelved.
+
+[Daily patches](daily-patch/) from Project Incubator build proposals into a browser so you can try them without a
+polyfill.
 
 ## Stage 0: Proposal
 

@@ -1,0 +1,186 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Image placeholders polyfill: tests</title>
+<script src="placeholder-attribute.js"></script>
+<pre id="log"></pre>
+<script>
+  'use strict';
+  const log = document.getElementById('log');
+  let failed = 0;
+  let serial = 0;
+
+  async function test(name, body) {
+    document.getElementById('fixture')?.remove();
+    try {
+      await body();
+      log.textContent += `PASS  ${name}\n`;
+    } catch (error) {
+      failed++;
+      log.textContent += `FAIL  ${name}\n      ${error.message}\n`;
+    }
+  }
+
+  function assertEqual(actual, expected, label) {
+    const a = JSON.stringify(actual);
+    const e = JSON.stringify(expected);
+    if (a !== e) throw new Error(`${label}: expected ${e}, got ${a}`);
+  }
+
+  // Images far below the viewport with loading="lazy" never load, so they wait until a test sets loading="eager".
+  function fixture(html) {
+    const container = document.createElement('div');
+    container.id = 'fixture';
+    container.innerHTML = `<div style="position: absolute; top: 100000px">${html}</div>`;
+    document.body.append(container);
+    return (id) => document.getElementById(id);
+  }
+
+  // A new image URL each time, so no image is already in the cache.
+  const image = () => `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3"><!--${++serial}--></svg>`)}`;
+  const BROKEN = 'data:image/png;base64,AAAA';
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const loaded = (el, type = 'load') => new Promise((resolve) => el.addEventListener(type, () => settle().then(resolve), { once: true }));
+  const placeholder = (el) => getComputedStyle(el).imagePlaceholder;
+  const shown = (el) => [el.matches(':placeholder-shown'), el.classList.contains('placeholder-polyfill')];
+
+  (async () => {
+    await test('placeholder reflects the placeholder attribute on img and video', () => {
+      const img = document.createElement('img');
+      assertEqual(img.placeholder, '', 'missing attribute');
+      img.setAttribute('placeholder', 'Spinner');
+      assertEqual(img.placeholder, 'Spinner', 'getter');
+      const video = document.createElement('video');
+      video.placeholder = '#123';
+      assertEqual(video.getAttribute('placeholder'), '#123', 'setter');
+    });
+
+    await test('the value parses as a keyword, then a color, then a URL', () => {
+      const base = new URL('.', location.href).href;
+      const cases = [
+        ['spinner', 'spinner'], [' SHIMMER\n', 'shimmer'], ['none', 'none'], ['', 'none'],
+        ['#7a8b9c', 'rgb(122, 139, 156)'], ['transparent', 'rgba(0, 0, 0, 0)'], ['currentColor', 'currentcolor'],
+        ['data:image/png;base64,iVBORw0KGgo=', 'url("data:image/png;base64,iVBORw0KGgo=")'],
+        ['thumbs/a.jpg', `url("${base}thumbs/a.jpg")`], ['./spinner', `url("${base}spinner")`],
+        ['blur', `url("${base}blur")`], ['inherit', `url("${base}inherit")`], ['http://[', 'none'],
+      ];
+      for (const [value, expected] of cases) {
+        const img = document.createElement('img');
+        img.setAttribute('placeholder', value);
+        assertEqual(placeholder(img), expected, JSON.stringify(value));
+      }
+      assertEqual(placeholder(document.createElement('img')), 'none', 'no attribute');
+    });
+
+    await test('a waiting image shows its placeholder until it loads', async () => {
+      const $ = fixture(`<img id="a" loading="lazy" width="40" height="30" src="${image()}" placeholder="#7a8b9c">`);
+      await settle();
+      assertEqual(shown($('a')), [true, true], 'while waiting');
+      assertEqual(getComputedStyle($('a')).backgroundColor, 'rgb(122, 139, 156)', 'color fills the box');
+      assertEqual(getComputedStyle($('a')).backgroundClip, 'content-box', 'only the content box');
+      const done = loaded($('a'));
+      $('a').loading = 'eager';
+      await done;
+      assertEqual(shown($('a')), [false, false], 'after load');
+      assertEqual(getComputedStyle($('a')).backgroundColor, 'rgba(0, 0, 0, 0)', 'background restored');
+      assertEqual($('a').hasAttribute('class'), false, 'no class left behind');
+    });
+
+    await test('a new src that has to wait shows the placeholder again', async () => {
+      const $ = fixture(`<img id="a" width="40" height="30" src="${image()}" placeholder="spinner">`);
+      await loaded($('a'));
+      assertEqual(shown($('a')), [false, false], 'loaded');
+      $('a').loading = 'lazy';
+      $('a').src = image();
+      await settle();
+      await settle();
+      assertEqual([$('a').complete, $('a').naturalWidth, ...shown($('a'))], [false, 0, true, true], 'new source waiting');
+    });
+
+    await test('a broken image, or one with no source, shows no placeholder', async () => {
+      const $ = fixture(`<img id="a" src="${BROKEN}" placeholder="spinner"><img id="b" placeholder="spinner">`);
+      await loaded($('a'), 'error');
+      assertEqual(shown($('a')), [false, false], 'broken');
+      assertEqual(shown($('b')), [false, false], 'no src');
+    });
+
+    await test('none shows nothing, but the image still matches :placeholder-shown', async () => {
+      const $ = fixture(`<img id="a" loading="lazy" src="${image()}" placeholder="none"><img id="b" loading="lazy" src="${image()}">`);
+      await settle();
+      assertEqual(shown($('a')), [true, false], 'none');
+      assertEqual(shown($('b')), [true, false], 'no attribute');
+    });
+
+    await test('a URL is drawn like the image, following object-fit and object-position', async () => {
+      const preview = image();
+      const $ = fixture(`
+        <img id="a" loading="lazy" width="40" height="40" src="${image()}" placeholder="${preview}"
+             style="object-fit: cover; object-position: left top">
+        <img id="b" loading="lazy" width="40" height="40" src="${image()}" placeholder="${preview}">`);
+      await settle();
+      const a = getComputedStyle($('a'));
+      assertEqual([a.backgroundImage, a.backgroundSize, a.backgroundPosition, a.backgroundRepeat],
+        [`url("${preview}")`, 'cover', '0% 0%', 'no-repeat'], 'cover');
+      assertEqual(getComputedStyle($('b')).backgroundSize, '100% 100%', 'fill');
+    });
+
+    await test('spinner and shimmer draw in the placeholder color', async () => {
+      const $ = fixture(`
+        <img id="a" loading="lazy" width="80" height="60" src="${image()}" placeholder="spinner"
+             style="--image-placeholder-color: rgb(1, 2, 3)">
+        <img id="b" loading="lazy" width="80" height="60" src="${image()}" placeholder="shimmer">`);
+      await settle();
+      const spinner = decodeURIComponent(getComputedStyle($('a')).backgroundImage);
+      assertEqual(spinner.includes('stroke="rgb(1, 2, 3)"'), true, 'spinner color');
+      assertEqual(getComputedStyle($('a')).backgroundSize, '32px auto', 'spinner is 2em across');
+      assertEqual(decodeURIComponent(getComputedStyle($('b')).backgroundImage).includes('<rect'), true, 'shimmer');
+    });
+
+    await test('--image-placeholder, the stand-in for the property, wins over the attribute and is not inherited', async () => {
+      const $ = fixture(`
+        <div style="--image-placeholder: spinner">
+          <img id="a" loading="lazy" src="${image()}" placeholder="#000" style="--image-placeholder: shimmer">
+          <img id="b" loading="lazy" src="${image()}" placeholder="#000">
+          <img id="c" loading="lazy" src="${image()}" style="--image-placeholder: linear-gradient(red, blue)">
+        </div>`);
+      await settle();
+      assertEqual(placeholder($('a')), 'shimmer', 'property wins');
+      assertEqual(placeholder($('b')), 'rgb(0, 0, 0)', 'not inherited');
+      assertEqual(getComputedStyle($('c')).backgroundImage, 'linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255))', 'any image');
+    });
+
+    await test('an img in a picture uses its own placeholder', async () => {
+      const $ = fixture(`<picture><source srcset="${image()}"><img id="a" loading="lazy" src="${image()}" placeholder="shimmer"></picture>`);
+      await settle();
+      assertEqual(shown($('a')), [true, true], 'waiting');
+    });
+
+    await test('a video waits for its poster, and without one for its first frame', async () => {
+      const $ = fixture(`
+        <video id="a" poster="${image()}" placeholder="#111"></video>
+        <video id="b" placeholder="#111"></video>
+        <video id="c" src="${BROKEN}" placeholder="#111"></video>`);
+      await null; // A data: URL poster loads within a task, so check after the polyfill's microtask only.
+      assertEqual(shown($('a')), [true, true], 'poster loading');
+      const poster = new Image();
+      poster.src = $('a').poster;
+      await poster.decode();
+      await settle();
+      assertEqual(shown($('a')), [false, false], 'poster loaded');
+      assertEqual(shown($('b')), [false, false], 'no source');
+      await new Promise((resolve) => $('c').error ? resolve() : $('c').addEventListener('error', resolve, { once: true }));
+      await settle();
+      assertEqual(shown($('c')), [false, false], 'error');
+    });
+
+    await test('other elements are left alone', () => {
+      const $ = fixture('<input id="a" placeholder="spinner"><div id="b" placeholder="spinner"></div>');
+      assertEqual([$('a').placeholder, $('a').matches(':placeholder-shown')], ['spinner', true], 'input keeps its own');
+      assertEqual($('b').matches(':placeholder-shown'), false, 'div');
+    });
+
+    document.getElementById('fixture')?.remove();
+    log.textContent += failed ? `\n${failed} FAILED\n` : '\nALL PASSED\n';
+    document.title = failed ? 'FAIL' : 'PASS';
+  })();
+</script>

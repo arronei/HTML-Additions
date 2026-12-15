@@ -1,0 +1,675 @@
+<pre class=metadata>
+Title: Image Placeholders
+Shortname: placeholder-attribute
+Level: none
+Status: LD
+ED: https://arronei.github.io/HTML-Additions/placeholder-attribute/spec/
+Repository: arronei/HTML-Additions
+Editor: Arron Eicholz
+Abstract: This specification extends HTML with a <code>placeholder</code> content attribute for
+    <{img}> and <{video}> elements, and CSS with an <code>image-placeholder</code> property and an
+    <code>::image-placeholder</code> pseudo-element. A placeholder is shown in the element's box
+    until its image arrives: a color, a small preview image such as a <code>data:</code> URL, or a
+    built-in loading indicator such as a spinner. Authors get the common "blur-up" and skeleton
+    patterns without script.
+Markup Shorthands: markdown yes, css no
+Complain About: accidental-2119 no, missing-example-ids yes
+Assume Explicit For: yes
+</pre>
+
+<pre class=link-defaults>
+spec:html; type:element; text:img
+spec:html; type:element; text:video
+spec:html; type:element; text:picture
+spec:html; type:element; text:source
+spec:html; type:element; text:iframe
+spec:html; type:element-attr; for:img; text:src
+spec:html; type:element-attr; for:img; text:alt
+spec:html; type:element-attr; for:img; text:width
+spec:html; type:element-attr; for:img; text:height
+spec:html; type:element-attr; for:img; text:loading
+spec:html; type:element-attr; for:video; text:poster
+spec:html; type:element-attr; for:media; text:preload
+</pre>
+
+<pre class=anchors>
+spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
+    urlPrefix: images.html
+        type: dfn
+            text: current request; url: #current-request
+            text: state; for: image request; url: #img-req-state
+            text: unavailable; for: image request; url: #img-error
+            text: partially available; for: image request; url: #img-inc
+            text: completely available; for: image request; url: #img-all
+            text: broken; for: image request; url: #img-error
+    urlPrefix: media.html
+        type: dfn
+            text: poster frame; url: #poster-frame
+            text: error; for: media element; url: #dom-media-error
+            text: networkState; for: media element; url: #dom-media-networkstate
+            text: readyState; for: media element; url: #dom-media-readystate
+    urlPrefix: rendering.html
+        type: dfn
+            text: presentational hints; url: #presentational-hints
+    urlPrefix: common-microsyntaxes.html
+        type: dfn
+            text: parse a CSS color value; url: #parsing-a-css-color-value
+    urlPrefix: urls-and-fetching.html
+        type: dfn
+            text: encoding-parsing a URL; url: #encoding-parsing-a-url
+            text: valid non-empty URL potentially surrounded by spaces; url: #valid-non-empty-url-potentially-surrounded-by-spaces
+spec: css-images-4; urlPrefix: https://drafts.csswg.org/css-images-4/
+    type: dfn
+        text: loading image; url: #loading-image
+spec: css-color-4; urlPrefix: https://drafts.csswg.org/css-color-4/
+    type: type
+        text: <color>; url: #typedef-color
+spec: css-images-3; urlPrefix: https://drafts.csswg.org/css-images-3/
+    type: type
+        text: <image>; url: #typedef-image
+spec: selectors-4; urlPrefix: https://drafts.csswg.org/selectors-4/
+    type: selector
+        text: :placeholder-shown; url: #placeholder
+spec: mediaqueries-5; urlPrefix: https://drafts.csswg.org/mediaqueries-5/
+    type: descriptor
+        text: prefers-reduced-motion; url: #descdef-media-prefers-reduced-motion
+</pre>
+
+
+<h2 id=intro>Introduction</h2>
+
+*This section is non-normative.*
+
+An image can take seconds to arrive on a slow network, and a lazily loaded image doesn't start
+until it nears the viewport. Until then its box is empty, or shows a broken-image icon, or its
+<{img/alt}> text, depending on the browser. Sites fill the gap with script: they paint the box a
+color taken from the image, show a tiny blurred preview and swap in the real image when it loads,
+or draw a spinner or a "skeleton" shimmer.
+
+The <{img/placeholder}> attribute declares what to show instead:
+
+<div class=example id=example-intro>
+    <xmp highlight=html>
+    <img src="photo.jpg" width="800" height="600" alt="Mount Rainier at dawn"
+         placeholder="#7a8b9c">
+
+    <img src="photo.jpg" width="800" height="600" alt="Mount Rainier at dawn"
+         placeholder="data:image/webp;base64,UklGRkQAAABXRUJQVlA4IDgAAAD…">
+
+    <img src="avatar.png" width="64" height="64" alt="Sam" placeholder="spinner">
+    </xmp>
+
+    The first image shows a gray-blue box, the second a tiny preview stretched to fill the box, and
+    the third a spinner. Each disappears when its image has loaded.
+</div>
+
+The value is a keyword, a color, or a URL, tried in that order:
+
+<table class=data>
+    <thead>
+        <tr><th>Value<th>Shows
+    <tbody>
+        <tr><td><code>spinner</code><td>A spinning loading indicator, centered in the box.
+        <tr><td><code>shimmer</code><td>A "skeleton" box with a light band sweeping across it.
+        <tr><td><code>none</code><td>Nothing, as today.
+        <tr><td>A color, such as <code>#7a8b9c</code> or <code>transparent</code><td>The box
+            filled with the color.
+        <tr><td>Anything else, such as <code>data:image/webp;base64,…</code> or
+            <code>thumb.jpg</code><td>The image at that URL, scaled like the real image.
+</table>
+
+The attribute is a shorthand for the <code>image-placeholder</code> CSS property, which also works
+on background images and lets a site set one default for all its images:
+
+<div class=example id=example-intro-css>
+    <xmp highlight=css>
+    img { image-placeholder: shimmer; }
+    .hero { background-image: url(big.jpg); image-placeholder: #34404c; }
+    img::image-placeholder { color: steelblue; transition: opacity 0.5s; }
+    </xmp>
+</div>
+
+User agents that don't support this specification ignore the attribute and the property, and show
+what they show today.
+
+<h3 id=prior-art>Prior art</h3>
+
+* **LQIP**, "low-quality image placeholders": a tiny version of the image, often 20 pixels wide
+    and a few hundred bytes, inlined as a <code>data:</code> URL and swapped for the real image by
+    script. Medium and Facebook popularized the blurred "blur-up" variant.
+* **Next.js** <code>&lt;Image placeholder></code> takes <code>empty</code>, <code>blur</code>
+    (with a <code>blurDataURL</code> attribute), or a <code>data:image/…</code> URL. Gatsby's image
+    component offers a dominant color, a blurred image, or a traced SVG.
+* **BlurHash** and **ThumbHash** encode a blurry preview in 20 to 30 characters, which script
+    decodes into a canvas or a <code>data:</code> URL.
+* **Skeleton screens and spinners**: almost every component library ships one.
+* <a href="https://github.com/whatwg/html/issues/3631">whatwg/html#3631</a>, "Controlling the
+    appearance of images being loaded", asks for this, and suggests a blurhash attribute and a
+    transition property among other ideas.
+    <a href="https://discourse.wicg.io/t/proposal-blurhash-support/4985">A WICG thread</a> proposes
+    BlurHash support.
+* <a href="https://github.com/w3c/csswg-drafts/issues/1984">csswg-drafts#1984</a> resolved that a
+    [=loading image=] is treated much like an invalid one, which leaves what is painted up to the
+    user agent. <a href="https://github.com/w3c/csswg-drafts/issues/7467">csswg-drafts#7467</a>
+    proposes pseudo-classes for an image's loading state, and
+    <a href="https://github.com/w3c/csswg-drafts/issues/13345">csswg-drafts#13345</a> proposes
+    widening <code>::placeholder</code> to an image's fallback text.
+* The obsolete <code>lowsrc</code> attribute of early Netscape loaded a small image first.
+
+
+<h2 id=the-placeholder-attribute>The <code>placeholder</code> attribute</h2>
+
+<h3 id=the-content-attribute>The content attribute</h3>
+
+The <dfn element-attr for="img, video">placeholder</dfn> content attribute says what the element
+shows while it is [=waiting for its image=]. It can be specified on <{img}> and <{video}> elements.
+An <{img}> in a <{picture}> element uses its own <{img/placeholder}> attribute, whichever
+<{source}> is chosen.
+
+If present, the attribute's value must be one of:
+
+* an [=ASCII case-insensitive=] match for <code>none</code>, <code>spinner</code>, or
+    <code>shimmer</code>;
+* a CSS <a type>&lt;color></a> [[!CSS-COLOR-4]]; or
+* a [=valid non-empty URL potentially surrounded by spaces=] that isn't one of the above, such as a
+    <code>data:</code> URL.
+
+<div algorithm>
+    To <dfn export>parse a placeholder value</dfn> given a [=string=] |input| and an element
+    |element|, run these steps. They return a keyword, a color, a [=URL=], or nothing.
+
+    1. Let |value| be |input|, with [=strip leading and trailing ASCII whitespace|leading and
+        trailing ASCII whitespace stripped=].
+
+    1. If |value| is the empty string, return nothing.
+
+    1. If |value| is an [=ASCII case-insensitive=] match for <code>none</code>,
+        <code>spinner</code>, or <code>shimmer</code>, return that keyword, in
+        [=ASCII lowercase=].
+
+    1. Let |color| be the result of [=parse a CSS color value|parsing=] |value| as a CSS <a type>&lt;color></a>
+        value. If |color| is not failure, return |color|.
+
+    1. Let |url| be the result of [=encoding-parsing a URL=] given |value|, relative to |element|'s
+        [=Node/node document=].
+
+    1. If |url| is failure, return nothing.
+
+    1. Return |url|.
+</div>
+
+Note: Keywords win over colors, and colors win over URLs. None of the keywords is a CSS color name,
+so <code>transparent</code> and <code>currentcolor</code> are colors. A relative URL that looks like
+a keyword or a color, such as a file named <code>spinner</code> or <code>red</code>, needs a path in
+front: <code>./spinner</code>.
+
+<div class=example id=example-parsing>
+    <table class=data>
+        <thead>
+            <tr><th><{img/placeholder}><th>Parsed as
+        <tbody>
+            <tr><td><code>Spinner</code><td>The keyword <code>spinner</code>
+            <tr><td><code>#7a8b9c</code><td>The color rgb(122, 139, 156)
+            <tr><td><code>transparent</code><td>The color rgba(0, 0, 0, 0)
+            <tr><td><code>oklch(60% 0.1 250)</code><td>A color
+            <tr><td><code>data:image/png;base64,iVBORw0…</code><td>That URL
+            <tr><td><code>thumbs/photo.jpg</code><td>That URL, resolved against the document's
+                base URL
+            <tr><td><code>./spinner</code><td>A URL ending in <code>/spinner</code>
+            <tr><td><code>blur</code><td>A URL ending in <code>/blur</code>
+            <tr><td>(empty)<td>Nothing
+    </table>
+</div>
+
+The attribute is a [=presentational hint=] for the <a href=#propdef-image-placeholder>image-placeholder</a>
+property. If an <{img}> or <{video}> element has a <{img/placeholder}> attribute, and
+[=parse a placeholder value|parsing=] its value given the element doesn't return nothing, the user
+agent is expected to use a presentational hint setting the element's
+<a href=#propdef-image-placeholder>image-placeholder</a> property to:
+
+* the keyword, if the result is a keyword;
+* the color, if the result is a color; or
+* <code>url(<var ignore>u</var>)</code>, where <var ignore>u</var> is the result,
+    [=URL serializer|serialized=], if the result is a URL.
+
+Note: Like every presentational hint, the attribute loses to any author style sheet that sets
+<a href=#propdef-image-placeholder>image-placeholder</a> on the element.
+
+<h3 id=the-idl-attribute>The IDL attribute</h3>
+
+<xmp class=idl>
+interface mixin ImagePlaceholder {
+  [CEReactions, Reflect] attribute DOMString placeholder;
+};
+HTMLImageElement includes ImagePlaceholder;
+HTMLVideoElement includes ImagePlaceholder;
+</xmp>
+
+The <dfn attribute for=ImagePlaceholder>placeholder</dfn> IDL attribute must [=reflect=] the
+<{img/placeholder}> content attribute.
+
+<div class=example id=example-idl>
+    <xmp highlight=js>
+    const img = document.querySelector("img");
+    img.placeholder = "spinner";
+    img.placeholder;          // "spinner"
+
+    // Feature detection.
+    const supported = "placeholder" in HTMLImageElement.prototype;
+    </xmp>
+</div>
+
+
+<h2 id=the-image-placeholder-property>The <code>image-placeholder</code> property</h2>
+
+Note: This property belongs in CSS Images. It is specified here so the proposal is complete, and is
+noted for <a href="https://github.com/arronei/CSS-Additions">CSS Additions</a>.
+
+<pre class=propdef>
+Name: image-placeholder
+Value: none | spinner | shimmer | <a type>&lt;color></a> | <a type>&lt;image></a>
+Initial: none
+Applies to: replaced elements, and elements with a <code>background-image</code>
+Inherited: no
+Percentages: n/a
+Computed value: as specified, with colors computed and URLs made absolute
+Canonical order: per grammar
+Animation type: discrete
+</pre>
+
+The <a href=#propdef-image-placeholder>image-placeholder</a> property says what the user agent
+paints in an element's box while the element is [=waiting for its image=]. The value
+<code>none</code> paints nothing, which is what user agents do without this specification.
+
+<h3 id=waiting>Waiting for an image</h3>
+
+An element is <dfn export>waiting for its image</dfn> when:
+
+: an <{img}> element
+:: Its [=current request=]'s [=image request/state=] is [=image request/unavailable=] or
+    [=image request/partially available=], and the element's <{img/src}> or
+    <code>srcset</code> attribute selected a source.
+
+: a <{video}> element
+:: If the element has a [=poster frame=] URL: the poster image hasn't finished loading and hasn't
+    failed. Otherwise: its [=media element/error=] is null, its
+    [=media element/networkState=] is <code>NETWORK_IDLE</code> or <code>NETWORK_LOADING</code>, and
+    its [=media element/readyState=] is less than <code>HAVE_CURRENT_DATA</code>.
+
+: other replaced elements
+:: Never, for now. See [[#open-issues]].
+
+: any element, for its backgrounds
+:: Any of the element's <code>background-image</code> layers is a [=loading image=].
+
+An element that isn't waiting for its image because loading failed, such as an <{img}> whose
+request is [=image request/broken=], shows what it would show without a placeholder: for example,
+its <{img/alt}> text or a broken-image icon. A spinner never spins forever over an image that has
+failed.
+
+Note: When an <{img}> that has loaded gets a new <{img/src}>, HTML keeps showing the old image until
+the new one is available, in the element's pending request. The current request is still
+[=image request/completely available=], so the placeholder doesn't come back.
+
+Note: An <{img}> with <code>loading="lazy"</code> is waiting for its image from the start, so its
+placeholder shows until it scrolls near the viewport and finishes loading. This is where
+placeholders help most.
+
+<h3 id=painting>Painting the placeholder</h3>
+
+While an element is [=waiting for its image=] and its
+<a href=#propdef-image-placeholder>image-placeholder</a> isn't <code>none</code>, the user agent
+paints its <a selector>::image-placeholder</a> pseudo-element. The value is painted into the pseudo-element's
+box as follows:
+
+: <a type>&lt;color></a>
+:: The box is filled with the color.
+
+: <a type>&lt;image></a>
+:: For a replaced element, the image is sized and positioned in the box as the element's
+    <code>object-fit</code> and <code>object-position</code> say, as if it were the element's own
+    content. For backgrounds, it is sized to cover the box and centered. Until the placeholder image
+    itself has loaded, nothing is painted.
+
+: <code>spinner</code>
+:: A user-agent-defined indicator that turns continuously, centered in the box, drawn in the
+    pseudo-element's <code>color</code>. It should be about 2em across, and never larger than the
+    box.
+
+: <code>shimmer</code>
+:: The box is filled with the pseudo-element's <code>color</code> at low opacity, with a lighter
+    band that sweeps across it repeatedly in the inline direction.
+
+When the user prefers reduced motion, as the <a descriptor>prefers-reduced-motion</a> media feature reports, the
+user agent must not animate <code>spinner</code> or <code>shimmer</code>. It draws them still
+instead: for example, a spinner as a ring with a gap, and a shimmer as a flat box.
+
+The placeholder never changes the element's size or its natural dimensions. A placeholder in a box
+with no size isn't seen, so authors should give images <{img/width}> and <{img/height}> attributes,
+or an <code>aspect-ratio</code>, as they already should to avoid layout shifts.
+
+<div class=example id=example-object-fit>
+    A preview with the image's own aspect ratio lines up with the image, whatever
+    <code>object-fit</code> says.
+
+    <xmp highlight=html>
+    <img src="wide.jpg" width="400" height="400" style="object-fit: cover"
+         placeholder="data:image/png;base64,iVBORw0KGgo…" alt="…">
+    </xmp>
+
+    The 16-by-9 preview is scaled to cover the square box and cropped exactly where the real image
+    will be.
+</div>
+
+<h3 id=fetching>Fetching placeholder images</h3>
+
+A placeholder URL is fetched like any other CSS image, when the element is rendered. It is not
+delayed by <code>loading="lazy"</code>. A <code>data:</code> URL needs no fetch, so it is shown at
+once; a placeholder that loads more slowly than the image it stands for is never seen.
+
+Note: A <code>data:</code> URL is part of the document, so its bytes are paid by every visitor. A
+preview of a few hundred bytes, such as a 16-pixel-wide WebP or AVIF, is enough, because the
+placeholder is shown scaled up.
+
+
+<h2 id=styling>Styling the placeholder</h2>
+
+<h3 id=the-pseudo-element>The <code>::image-placeholder</code> pseudo-element</h3>
+
+The <dfn selector>::image-placeholder</dfn> pseudo-element represents the placeholder of an element
+whose <a href=#propdef-image-placeholder>image-placeholder</a> is not <code>none</code>. It is
+generated whether or not the element is [=waiting for its image=], so that it can fade out.
+
+Its box covers the element's content box for a replaced element, and its padding box otherwise. It
+is painted above the element's content and below its outline, or, for a placeholder of background
+images, directly above the element's backgrounds. It doesn't take part in layout or hit testing.
+
+These properties apply to it: <code>color</code>, <code>opacity</code>, <code>filter</code>,
+<code>mix-blend-mode</code>, <code>border-radius</code>, the <code>transition</code> properties, and
+the <code>animation</code> properties. Other properties are ignored.
+
+<div class=example id=example-pseudo-element>
+    <xmp highlight=css>
+    /* Blur a tiny preview, and fade it out over half a second. */
+    img::image-placeholder {
+      filter: blur(12px);
+      transition: opacity 0.5s;
+    }
+
+    /* A white spinner on photos with dark backgrounds. */
+    .dark img::image-placeholder { color: white; }
+    </xmp>
+</div>
+
+<h3 id=placeholder-shown>The <code>:placeholder-shown</code> pseudo-class</h3>
+
+The <a selector>:placeholder-shown</a> pseudo-class [[!SELECTORS-4]], which today matches an
+<code>input</code> or <code>textarea</code> showing its placeholder text, also matches an <{img}>
+or <{video}> element that is [=waiting for its image=].
+
+Note: It matches whether or not the element has a placeholder, because a selector can't depend on
+a property's value. For backgrounds, which depend on style, it never matches.
+
+<h3 id=ua-styles>User agent styles</h3>
+
+The user agent style sheet includes these rules:
+
+<xmp highlight=css>
+::image-placeholder {
+  color: GrayText;
+  transition: opacity 0.2s;
+}
+:not(:placeholder-shown)::image-placeholder {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::image-placeholder { transition: none; }
+}
+</xmp>
+
+When the image arrives, the element stops matching <a selector>:placeholder-shown</a>, and the
+placeholder fades out over 0.2 seconds above the image. An image that is already available, for
+example from the cache, never shows its placeholder. Authors change the fade with
+<code>transition</code>, or remove it with <code>transition: none</code>.
+
+Note: A user agent can stop painting, and stop animating, a placeholder whose opacity has reached
+0.
+
+
+<h2 id=changes-to-html>Changes to the HTML Standard</h2>
+
+To integrate this specification into the HTML Standard [[!HTML]], make these changes:
+
+1. In <a href="https://html.spec.whatwg.org/multipage/embedded-content.html#the-img-element">the
+    <code>img</code> element</a> and
+    <a href="https://html.spec.whatwg.org/multipage/media.html#the-video-element">the
+    <code>video</code> element</a>, add <{img/placeholder}> to the content attributes, and
+    <code>includes ImagePlaceholder;</code> to the DOM interface.
+1. Add the definitions in [[#the-placeholder-attribute]] to "Images", with a cross-reference from
+    the <code>video</code> element.
+1. In "Presentational hints" in the Rendering section, under "Images", add the mapping in
+    [[#the-content-attribute]].
+1. In the index of element attributes, add a row: attribute <code>placeholder</code>; elements
+    <code>img</code>, <code>video</code>; description "What to show until the image loads"; value
+    "<code>none</code>, <code>spinner</code>, <code>shimmer</code>, a CSS color, or a valid
+    non-empty URL potentially surrounded by spaces".
+1. In "Pseudo-classes", extend <a selector>:placeholder-shown</a> as in [[#placeholder-shown]].
+
+CSS Images gets the property, CSS Pseudo-Elements gets the pseudo-element, and the HTML user agent
+style sheet gets the rules in [[#ua-styles]].
+
+
+<h2 id=a11y>Accessibility considerations</h2>
+
+* The placeholder is decoration. It has no text alternative of its own, and it changes nothing in
+    the accessibility tree: an <{img}> is still named by its <{img/alt}> attribute while it waits.
+* A <code>spinner</code> or <code>shimmer</code> tells sighted users that something is loading.
+    It isn't announced. See [[#open-issues]] for whether a busy state should be exposed.
+* Animated placeholders stop under <a descriptor>prefers-reduced-motion</a>, and so does the fade.
+* The default color, <code>GrayText</code>, follows the user's colors in forced colors mode.
+    Authors who set <code>color</code> on <a selector>::image-placeholder</a> should keep enough contrast with
+    the background.
+* When loading fails, the placeholder goes away, so the <{img/alt}> text and the broken-image icon
+    are shown as they are today.
+
+
+<h2 id=security-privacy>Security and privacy considerations</h2>
+
+* A placeholder URL is fetched like a CSS background image, with the same referrer policy, Content
+    Security Policy (<code>img-src</code>), and cross-origin rules. Painting it doesn't expose its
+    pixels to script.
+* <code>drawImage()</code> and other APIs that read an image's content never see the placeholder.
+* <a selector>:placeholder-shown</a> lets a style sheet react to whether an image has loaded, so a
+    page without script could, for example, request a different background once it has. Script can
+    already learn this from <code>complete</code> and <code>load</code> events, and caches are
+    partitioned by site, so this exposes nothing new.
+* A <code>data:</code> URL in the attribute is never treated as a navigation or a document. It is
+    only decoded as an image.
+
+
+<h2 id=more-examples>More examples</h2>
+
+*This section is non-normative.*
+
+<div class=example id=example-lazy-gallery>
+    A gallery of lazily loaded photos, each with a 200-byte preview:
+
+    <xmp highlight=html>
+    <style>
+      .gallery img::image-placeholder { filter: blur(8px); }
+    </style>
+    <div class="gallery">
+      <img src="1.jpg" loading="lazy" width="300" height="200" alt="…"
+           placeholder="data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAAD…">
+      <img src="2.jpg" loading="lazy" width="300" height="200" alt="…"
+           placeholder="data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAAD…">
+    </div>
+    </xmp>
+</div>
+
+<div class=example id=example-picture>
+    In a <{picture}> element, the placeholder goes on the <{img}>.
+
+    <xmp highlight=html>
+    <picture>
+      <source srcset="photo.avif" type="image/avif">
+      <img src="photo.jpg" width="800" height="600" alt="…" placeholder="#7a8b9c">
+    </picture>
+    </xmp>
+</div>
+
+<div class=example id=example-video>
+    A video shows its placeholder until its poster has loaded, or, with no poster, until its first
+    frame is available.
+
+    <xmp highlight=html>
+    <video src="talk.mp4" poster="talk.jpg" width="640" height="360" controls
+           placeholder="#1b1b1b"></video>
+    </xmp>
+</div>
+
+<div class=example id=example-site-default>
+    A site-wide default, turned off for one image:
+
+    <xmp highlight=html>
+    <style>
+      img { image-placeholder: shimmer; }
+    </style>
+    <img src="logo.svg" width="120" height="40" alt="Example Corp" placeholder="none">
+    </xmp>
+
+    The attribute is a presentational hint, so it loses to the author's style sheet here. The
+    logo still shows a shimmer. To turn the default off for one image, use a more specific style
+    rule, such as <code>.logo { image-placeholder: none; }</code>.
+</div>
+
+<div class=example id=example-background>
+    A hero section whose background image is large:
+
+    <xmp highlight=css>
+    .hero {
+      background: url(hero.jpg) center / cover;
+      image-placeholder: url("data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAAD…");
+    }
+    .hero::image-placeholder { filter: blur(20px); }
+    </xmp>
+</div>
+
+
+<h2 id=alternate-proposals>Alternate proposals</h2>
+
+*This section is non-normative.*
+
+<h3 id=alt-css-syntax>CSS value syntax in the attribute</h3>
+
+The attribute could take exactly what the property takes, with URLs in <code>url()</code>:
+
+<xmp highlight=html>
+<img src="photo.jpg" placeholder="url(data:image/webp;base64,UklGRk…)" alt="…">
+<img src="photo.jpg" placeholder="linear-gradient(#7a8b9c, #34404c)" alt="…">
+</xmp>
+
+This has no ambiguity and allows gradients, but every URL needs wrapping, and HTML attributes
+elsewhere take bare URLs. Gradients are still available through the property.
+
+<h3 id=alt-split-attributes>Separate attributes</h3>
+
+Next.js splits the keyword from the data:
+
+<xmp highlight=html>
+<img src="photo.jpg" placeholder="blur" placeholdersrc="data:image/webp;base64,UklGRk…" alt="…">
+<img src="photo.jpg" placeholdercolor="#7a8b9c" alt="…">
+</xmp>
+
+This avoids telling keywords, colors, and URLs apart, but needs three attributes for one idea.
+
+<h3 id=alt-blur>A <code>blur</code> keyword</h3>
+
+<code>placeholder="blur data:…"</code> would draw the preview blurred, as Next.js does. The
+<a selector>::image-placeholder</a> pseudo-element's <code>filter</code> does the same, and lets authors choose
+how much.
+
+<h3 id=alt-auto-color>A dominant color picked by the user agent</h3>
+
+A keyword such as <code>auto</code> or <code>dominant</code> could fill the box with the image's
+main color. The user agent can't know the color before the image's bytes arrive, and by then it can
+show the image itself. Authors who know the color can write it.
+
+<h3 id=alt-hashes>BlurHash and ThumbHash values</h3>
+
+<xmp highlight=html>
+<img src="photo.jpg" placeholder="thumbhash(1QcSHQRnh493V4dIh4eXh1h4kJUI)" alt="…">
+<img src="photo.jpg" placeholder="blurhash(LEHV6nWB2yk8pyo0adR*.7kCMdnj)" alt="…">
+</xmp>
+
+A hash is 20 to 30 characters, against a few hundred for a <code>data:</code> URL. But every engine
+would have to ship and freeze a decoder for a third-party format, and the formats keep changing:
+ThumbHash was made to fix BlurHash's missing alpha and aspect ratio. A build step can turn a hash
+into a <code>data:</code> URL, and HTTP compression narrows the size gap.
+
+<h3 id=alt-placeholder-pseudo>Reusing <code>::placeholder</code></h3>
+
+<xmp highlight=css>
+img::placeholder { color: steelblue; transition: opacity 0.5s; }
+</xmp>
+
+One name to learn, and csswg-drafts#13345 already proposes widening it to images. But existing
+style sheets have bare <code>::placeholder</code> rules written for text fields, which would start
+styling image placeholders.
+
+<h3 id=alt-transition-property>Properties only</h3>
+
+<xmp highlight=css>
+img {
+  image-placeholder: spinner;
+  image-placeholder-transition: 0.5s;
+  color: steelblue;
+}
+</xmp>
+
+No pseudo-element: the spinner uses the element's own color, and a second property sets the fade.
+It can't blur a preview, and it can't style the placeholder apart from the element.
+
+<h3 id=alt-lowsrc>A low-resolution source</h3>
+
+<code>lowsrc</code>, or a progressive JPEG in <code>src</code>, loads a rough image first. Both
+need a second request or a particular file format, and neither offers a color or a loading
+indicator.
+
+<h3 id=alt-script>Script</h3>
+
+Libraries do all of this today, with <code>load</code> events and wrapper elements. They need
+script before the first paint to avoid a flash, and they can't style the browser's own broken-image
+rendering.
+
+
+<h2 id=open-issues>Open issues</h2>
+
+Issue: <strong>Placeholder sizing.</strong> Should a URL placeholder's aspect ratio size an image
+that has no <{img/width}> and <{img/height}>, to avoid a layout shift?
+
+Issue: <strong>Progressive images.</strong> The placeholder covers a partially loaded image. Should
+it fade out at the first progressive pass instead?
+
+Issue: <strong>Busy state.</strong> Should an element showing a <code>spinner</code> or
+<code>shimmer</code> be exposed as busy to assistive technology, like <code>aria-busy</code>?
+
+Issue: <strong>Per-source placeholders.</strong> With art direction, the <{source}> elements of a
+<{picture}> can have different aspect ratios. Should <{source}> accept its own
+<{img/placeholder}>?
+
+Issue: <strong>More elements.</strong> Should <{iframe}>, <code>object</code>, <code>embed</code>,
+<code>input type=image</code>, and SVG <code>image</code> accept placeholders?
+
+Issue: <strong>Video without preload.</strong> A <{video}> with <code>preload="none"</code> and no
+poster waits until it is played, so a spinner would spin until then. Should
+<code>spinner</code> and <code>shimmer</code> wait for the first frame only once loading has
+started?
+
+Issue: <strong>Attribute versus style sheets.</strong> As a presentational hint, the attribute
+loses to any author rule, so <code>placeholder="none"</code> can't turn off a site-wide
+<code>img { image-placeholder: shimmer; }</code>. Should the attribute win instead, as the
+<code>style</code> attribute does?
+
+Issue: <strong>More keywords.</strong> Should there be others, such as a pulsing box or a
+broken-image icon for the error state?

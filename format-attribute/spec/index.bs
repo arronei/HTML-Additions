@@ -1,0 +1,928 @@
+<pre class=metadata>
+Title: The Format Attribute
+Shortname: format-attribute
+Level: none
+Status: LD
+ED: https://arronei.github.io/HTML-Additions/format-attribute/spec/
+Repository: arronei/HTML-Additions
+Editor: Arron Eicholz
+Abstract: This specification extends HTML with a <code>format</code> content attribute for
+    <{data}> and <{time}> elements. The attribute names a format, such as
+    <code>currency EUR</code>, <code>date long</code>, or <code>relative</code>, and the user agent
+    shows the element's machine-readable value in that format, in the language of the surrounding
+    text and the reader's own regional conventions. The element's contents become fallback for user
+    agents without support. Numbers, currencies, units, percentages, dates, times, durations, and
+    relative times are formatted without script.
+Markup Shorthands: markdown yes, css no
+Complain About: accidental-2119 no, missing-example-ids yes
+Assume Explicit For: yes
+</pre>
+
+<pre class=link-defaults>
+spec:html; type:element; text:data
+spec:html; type:element; text:time
+spec:html; type:element; text:output
+spec:html; type:element; text:meter
+</pre>
+
+<pre class=anchors>
+spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
+    urlPrefix: dom.html
+        type: dfn
+            text: language; for: node; url: #language
+    urlPrefix: common-microsyntaxes.html
+        type: dfn
+            text: valid floating-point number; url: #valid-floating-point-number
+    urlPrefix: text-level-semantics.html
+        type: element-attr
+            for: data
+                text: value; url: #attr-data-value
+            for: time
+                text: datetime; url: #attr-time-datetime
+        type: dfn
+            text: datetime value; url: #datetime-value
+            text: machine-readable equivalent of the element's contents; url: #the-time-element
+    urlPrefix: system-state.html
+        type: attribute
+            for: NavigatorLanguage
+                text: languages; url: #dom-navigator-languages
+spec: ecma-402; urlPrefix: https://tc39.es/ecma402/
+    type: dfn
+        text: Intl.NumberFormat; url: #numberformat-objects
+        text: Intl.DateTimeFormat; url: #datetimeformat-objects
+        text: Intl.RelativeTimeFormat; url: #relativetimeformat-objects
+        text: Intl.DurationFormat; url: #durationformat-objects
+        text: Intl.Locale; url: #locale-objects
+    type: dfn
+        text: IsStructurallyValidLanguageTag; url: #sec-isstructurallyvalidlanguagetag
+        text: IsWellFormedUnitIdentifier; url: #sec-iswellformedunitidentifier
+        text: IsWellFormedCurrencyCode; url: #sec-iswellformedcurrencycode
+        text: DefaultTimeZone; url: #sup-defaulttimezone
+        text: Intl mathematical value; url: #intl-mathematical-value
+</pre>
+
+
+<h2 id=intro>Introduction</h2>
+
+*This section is non-normative.*
+
+A server can't know who will read its page. It writes <code>03/04/2026</code>, and a reader in the
+United States reads March 4 while a reader in the United Kingdom reads 3 April. It writes
+<code>1.234</code>, and half the world reads a thousand while the other half reads one and a bit. It writes "3 hours ago", and the page goes stale the moment
+it's cached. Today authors fix this with script: a date library, a number library, or a custom
+element, all of them shipping locale data that the browser already has.
+
+HTML already has the machine-readable half. <{data}> holds a number in its <{data/value}>
+attribute, and <{time}> holds a date, a time, or a duration in its <{time/datetime}> attribute. The
+<{data/format}> attribute adds the human-readable half: it says how to show that value, and the user
+agent does the rest.
+
+<div class=example id=example-intro>
+    <xmp highlight=html>
+    <html lang="en">
+    <p>
+      Total: <data value="1234.5" format="currency EUR">1234.50 EUR</data>,
+      due <time datetime="2026-12-14" format="date long">2026-12-14</time>.
+      Updated <time datetime="2026-12-14T09:00Z" format="relative">2026-12-14 09:00 UTC</time>.
+    </p>
+    </xmp>
+
+    A reader whose browser prefers British English sees:
+
+    <blockquote>Total: €1,234.50, due 14 December 2026. Updated 3 hours ago.</blockquote>
+
+    A reader whose browser prefers American English sees:
+
+    <blockquote>Total: €1,234.50, due December 14, 2026. Updated 3 hours ago.</blockquote>
+
+    "3 hours ago" keeps itself up to date. A user agent without support shows the fallback text
+    inside each element.
+</div>
+
+The design follows three rules:
+
+1. **The value is the source of truth.** The format never changes the value, and the precision
+    shown comes from the value: <code>value="3.10"</code> shows two decimal places, and a time with
+    seconds shows its seconds.
+1. **The words follow the page, and the conventions follow the reader.** Month names and phrases
+    are in the language of the surrounding text, given by <code>lang</code>. Where the reader
+    prefers a regional variant of that same language, its region decides the order of day and
+    month, separators, and the clock. See [[#localization]].
+1. **The contents are fallback.** The user agent shows the formatted text in place of the
+    element's contents without changing the DOM, so older user agents, search engines, and
+    server-side code see what the author wrote.
+
+
+<h2 id=the-format-attribute>The <code>format</code> attribute</h2>
+
+<h3 id=the-content-attribute>The content attribute</h3>
+
+The <dfn element-attr for="data, time">format</dfn> content attribute can be specified on <{data}>
+and <{time}> elements. Its value is a <dfn export>format token list</dfn>: a list of tokens separated
+by [=ASCII whitespace=]. The first token is the <dfn export>format keyword</dfn>, which names the format.
+The other tokens are <dfn export>format options</dfn>, in any order.
+
+The format keywords for each element, the values they accept, and their options are:
+
+<table class=data id=keyword-table>
+    <thead>
+        <tr><th>Element<th>Keyword<th>Value<th>Options
+    <tbody>
+        <tr><td rowspan=5><{data}>
+            <td><code>number</code>
+            <td rowspan=5>The <{data/value}> attribute, a [=valid floating-point number=]
+            <td><code>signed</code>
+        <tr><td><code>percent</code>
+            <td><code>signed</code>
+        <tr><td><code>currency</code>
+            <td>A currency code (required); one of <code>symbol</code>, <code>narrow</code>,
+                <code>code</code>, <code>name</code>; <code>signed</code>
+        <tr><td><code>unit</code>
+            <td>A unit identifier (required); one of <code>short</code>, <code>long</code>,
+                <code>narrow</code>; <code>signed</code>
+        <tr><td><code>compact</code>
+            <td>One of <code>short</code>, <code>long</code>; <code>signed</code>
+        <tr><td rowspan=5><{time}>
+            <td><code>date</code>
+            <td>A year, month, date, yearless date, local date and time, or global date and time
+            <td rowspan=3>One of <code>short</code>, <code>medium</code>, <code>long</code>,
+                <code>full</code>; a time zone
+        <tr><td><code>time</code>
+            <td>A time, local date and time, or global date and time
+        <tr><td><code>datetime</code>
+            <td>Any value that <code>date</code> or <code>time</code> accepts
+        <tr><td><code>relative</code>
+            <td>A year, month, date, local date and time, or global date and time
+            <td>One of <code>long</code>, <code>short</code>, <code>narrow</code>
+        <tr><td><code>duration</code>
+            <td>A duration
+            <td>One of <code>long</code>, <code>short</code>, <code>narrow</code>,
+                <code>digital</code>
+</table>
+
+The <{time}> element's value is its [=datetime value=]: its <{time/datetime}> attribute if it has
+one, or its text otherwise. The kinds of value, such as "yearless date" and "global date and time",
+are those of the [=machine-readable equivalent of the element's contents=] [[!HTML]].
+
+A <dfn>currency code</dfn> is three [=ASCII alpha=] code points, an ISO 4217 code such as
+<code>EUR</code>. A <dfn>unit identifier</dfn> is a string for which [=IsWellFormedUnitIdentifier=]
+returns true, such as <code>kilometer</code>, <code>megabyte</code>, or
+<code>kilometer-per-hour</code> [[!ECMA-402]]. A <dfn>time zone</dfn> option is a time zone
+identifier that the user agent's [=Intl.DateTimeFormat=] accepts, such as
+<code>America/New_York</code>, <code>UTC</code>, or <code>+05:30</code>.
+
+If present, the attribute's value must be a format token list whose format keyword is listed for the
+element in the table above, ASCII case-insensitively; whose options are each listed for that keyword;
+in which no two options are of the same kind; and which includes every required option. The
+element's value must be of a kind that the keyword accepts.
+
+<div algorithm>
+    To <dfn export>parse a format attribute</dfn> given a [=string=] |input|:
+
+    1. Let |tokens| be the result of [=split on ASCII whitespace|splitting=] |input| on ASCII
+        whitespace.
+
+    1. If |tokens| is empty, return failure.
+
+    1. Let |keyword| be |tokens|[0], [=ASCII lowercase|ASCII lowercased=].
+
+    1. Let |options| be an empty [=map=].
+
+    1. [=list/For each=] |token| of |tokens|, after the first:
+
+        1. Let |kind| and |option| be the result of [=classify a format option|classifying=]
+            |token| for |keyword|.
+
+        1. If |kind| is not null and |options|[|kind|] does not [=map/exist=], then set
+            |options|[|kind|] to |option|.
+
+    1. Return |keyword| and |options|.
+</div>
+
+<div algorithm>
+    To <dfn>classify a format option</dfn> |token| for a format keyword <var ignore>keyword</var>, return the first
+    row of this table that matches, comparing ASCII case-insensitively. Each row gives the option's
+    kind and the option's value. If no row matches, return null and null.
+
+    <table class=data>
+        <thead>
+            <tr><th>Keyword<th>Token<th>Kind<th>Value
+        <tbody>
+            <tr><td>any <{data}> keyword
+                <td><code>signed</code><td>sign<td><code>signed</code>
+            <tr><td><code>currency</code>
+                <td><code>symbol</code>, <code>narrow</code>, <code>code</code>, or
+                    <code>name</code>
+                <td>display<td>|token|, lowercased
+            <tr><td><code>currency</code>
+                <td>a [=currency code=]<td>currency<td>|token|, [=ASCII uppercase|uppercased=]
+            <tr><td><code>unit</code>, <code>relative</code>
+                <td><code>short</code>, <code>long</code>, or <code>narrow</code>
+                <td>display<td>|token|, lowercased
+            <tr><td><code>unit</code>
+                <td>a [=unit identifier=], after [=ASCII lowercase|lowercasing=]<td>unit
+                <td>|token|, lowercased
+            <tr><td><code>compact</code>
+                <td><code>short</code> or <code>long</code><td>display<td>|token|, lowercased
+            <tr><td><code>date</code>, <code>time</code>, <code>datetime</code>
+                <td><code>short</code>, <code>medium</code>, <code>long</code>, or
+                    <code>full</code>
+                <td>style<td>|token|, lowercased
+            <tr><td><code>date</code>, <code>time</code>, <code>datetime</code>
+                <td>a [=time zone=]<td>zone<td>|token|
+            <tr><td><code>duration</code>
+                <td><code>long</code>, <code>short</code>, <code>narrow</code>, or
+                    <code>digital</code>
+                <td>display<td>|token|, lowercased
+    </table>
+</div>
+
+Note: User agents are lenient. Unknown options, and second options of a kind already given, are
+ignored, so new options can be added later without breaking older user agents. A missing required
+option, an unknown keyword, or a value of the wrong kind leaves the element unformatted, showing its
+contents. An amount with no currency is never shown as a bare number.
+
+<h3 id=the-formatted-value>The formatted value</h3>
+
+Each <{data}> and <{time}> element has a <dfn export>formatted value</dfn>, a
+[=string=]. It is the empty string when the element has no <{data/format}> attribute, or when the
+attribute or the element's value can't be formatted. An element whose formatted value isn't the
+empty string is <dfn export>formatted</dfn>.
+
+<div algorithm>
+    To <dfn export>compute the formatted value</dfn> of a <{data}> or <{time}> element |element|:
+
+    1. If |element| has no <{data/format}> attribute, return the empty string.
+
+    1. Let |result| be the result of [=parse a format attribute|parsing=] the value of
+        |element|'s <{data/format}> attribute.
+
+    1. If |result| is failure, return the empty string.
+
+    1. Let |keyword| and |options| be |result|'s keyword and options.
+
+    1. Let |locale| be the [=formatting locale=] of |element|.
+
+    1. If |element| is a <{data}> element, return the result of [=format a number=] given
+        |element|, |keyword|, |options|, and |locale|.
+
+    1. Return the result of [=format a date or time=] given |element|, |keyword|, |options|, and
+        |locale|.
+</div>
+
+<h3 id=numbers>Numbers</h3>
+
+<div algorithm>
+    The <dfn>fraction digits</dfn> of a [=valid floating-point number=] |value| are computed as
+    follows:
+
+    1. Let |f| be the number of [=ASCII digits=] after the U+002E (.) in |value|, or 0 if
+        there is none. Digits in an exponent don't count.
+
+    1. Let |e| be the exponent, the integer after U+0065 (e) or U+0045 (E) in |value|, or 0 if
+        there is none.
+
+    1. Return |f| &minus; |e|, clamped to the range 0 to 100.
+</div>
+
+<div class=example id=example-fraction-digits>
+    <table class=data>
+        <thead><tr><th><{data/value}><th>Fraction digits
+        <tbody>
+            <tr><td><code>1234</code><td>0
+            <tr><td><code>3.10</code><td>2
+            <tr><td><code>1.5e3</code><td>0
+            <tr><td><code>25e-3</code><td>3
+    </table>
+</div>
+
+<div algorithm>
+    To <dfn>format a number</dfn> given a <{data}> element |element|, a format keyword |keyword|, a
+    [=map=] of format options |options|, and a locale |locale|:
+
+    1. Let |value| be the value of |element|'s <{data/value}> attribute. If it has none, or |value|
+        is not a [=valid floating-point number=], return the empty string.
+
+    1. Let |digits| be the [=fraction digits=] of |value|.
+
+    1. Let |intl| be a new [=map=] of [=Intl.NumberFormat=] options.
+
+    1. If |options|["sign"] [=map/exists=], set |intl|["signDisplay"] to "<code>exceptZero</code>".
+
+    1. Switch on |keyword|:
+
+        : "<code>number</code>"
+        :: Set |intl|["minimumFractionDigits"] and |intl|["maximumFractionDigits"] to |digits|.
+
+        : "<code>percent</code>"
+        :: Set |intl|["style"] to "<code>percent</code>". Set |intl|["minimumFractionDigits"] and
+            |intl|["maximumFractionDigits"] to |digits| &minus; 2, or 0 if that is negative.
+
+        : "<code>currency</code>"
+        :: 1. If |options|["currency"] does not [=map/exist=], return the empty string.
+            1. Set |intl|["style"] to "<code>currency</code>" and |intl|["currency"] to
+                |options|["currency"].
+            1. Set |intl|["currencyDisplay"] to "<code>narrowSymbol</code>" if
+                |options|["display"] is "<code>narrow</code>", or to |options|["display"] if it
+                [=map/exists=] otherwise.
+            1. Let |minor| be the number of fraction digits the currency uses by default, as
+                [=Intl.NumberFormat=] resolves it for |intl|.
+            1. Set |intl|["maximumFractionDigits"] to the larger of |minor| and |digits|.
+
+        : "<code>unit</code>"
+        :: 1. If |options|["unit"] does not [=map/exist=], return the empty string.
+            1. Set |intl|["style"] to "<code>unit</code>" and |intl|["unit"] to |options|["unit"].
+            1. If |options|["display"] [=map/exists=], set |intl|["unitDisplay"] to it.
+            1. Set |intl|["minimumFractionDigits"] and |intl|["maximumFractionDigits"] to |digits|.
+
+        : "<code>compact</code>"
+        :: Set |intl|["notation"] to "<code>compact</code>". If |options|["display"]
+            [=map/exists=], set |intl|["compactDisplay"] to it.
+
+        : Anything else
+        :: Return the empty string.
+
+    1. Let |formatter| be a new [=Intl.NumberFormat=] for |locale| and |intl| [[!ECMA-402]].
+
+    1. Return the result of formatting |value| with |formatter|, where |value| is converted to an
+        [=Intl mathematical value=] as an exact decimal, not rounded to a double first.
+</div>
+
+Note: Because the value is formatted as an exact decimal and its precision is kept, a value of
+<code>19.90</code> shows <code>19.90</code>, and a value of <code>12345678901234567890</code>
+shows every digit. Currencies always show at least their usual minor digits, so
+<code>value="5"</code> with <code>currency USD</code> shows <code>$5.00</code>, and a price per unit
+such as <code>0.1234</code> keeps its four digits.
+
+<h3 id=dates-and-times>Dates and times</h3>
+
+<div algorithm>
+    To <dfn>format a date or time</dfn> given a <{time}> element |element|, a format keyword
+    |keyword|, a [=map=] of format options |options|, and a locale |locale|:
+
+    1. Let |parsed| be the result of parsing |element|'s [=datetime value=] to obtain its
+        [=machine-readable equivalent of the element's contents|machine-readable equivalent=]
+        [[!HTML]]. If that fails, return the empty string.
+
+    1. Switch on |keyword|:
+
+        : "<code>date</code>", "<code>time</code>", or "<code>datetime</code>"
+        :: Return the result of [=format date fields=] given |parsed|, |keyword|, |options|, and
+            |locale|.
+
+        : "<code>relative</code>"
+        :: Return the result of [=format a relative time=] given |parsed|, |options|, and |locale|.
+
+        : "<code>duration</code>"
+        :: Return the result of [=format a duration=] given |parsed|, |options|, and |locale|.
+
+        : Anything else
+        :: Return the empty string.
+</div>
+
+<div algorithm>
+    To <dfn>format date fields</dfn> given a parsed value |parsed|, a format keyword |keyword|, a
+    [=map=] of format options |options|, and a locale |locale|:
+
+    1. Let |style| be |options|["style"] if it [=map/exists=], or "<code>medium</code>" otherwise.
+
+    1. Let |hasDate| be true if |parsed| is a year, a month, a date, a yearless date, a local date
+        and time, or a global date and time.
+
+    1. Let |hasTime| be true if |parsed| is a time, a local date and time, or a global date and time.
+
+    1. If |keyword| is "<code>date</code>", set |hasTime| to false. If |keyword| is
+        "<code>time</code>", set |hasDate| to false.
+
+    1. If |hasDate| and |hasTime| are both false, return the empty string. This happens for weeks,
+        time-zone offsets, durations, and values of the wrong kind.
+
+    1. Let |intl| be a new [=map=] of [=Intl.DateTimeFormat=] options.
+
+    1. If |hasDate| is true, add the date fields in the row of this table for |style|, leaving out
+        any field that |parsed| doesn't have: a month has no day or weekday, a yearless date has no
+        year or weekday, and a year has only a year.
+
+        <table class=data>
+            <thead>
+                <tr><th>Style<th>weekday<th>year<th>month<th>day
+            <tbody>
+                <tr><td><code>short</code><td>&mdash;<td>numeric<td>numeric<td>numeric
+                <tr><td><code>medium</code><td>&mdash;<td>numeric<td>short<td>numeric
+                <tr><td><code>long</code><td>&mdash;<td>numeric<td>long<td>numeric
+                <tr><td><code>full</code><td>long<td>numeric<td>long<td>numeric
+        </table>
+
+    1. If |hasTime| is true:
+
+        1. Set |intl|["hour"] to "<code>numeric</code>" and |intl|["minute"] to
+            "<code>2-digit</code>".
+
+        1. If |parsed| has a seconds component that is not zero, set |intl|["second"] to
+            "<code>2-digit</code>". If its seconds have a fractional part, set
+            |intl|["fractionalSecondDigits"] to the number of digits written in that part.
+
+    1. If |parsed| is a global date and time:
+
+        1. If |options|["zone"] [=map/exists=], set |intl|["timeZone"] to it and
+            |intl|["timeZoneName"] to "<code>short</code>".
+
+        1. Otherwise, set |intl|["timeZone"] to the reader's time zone, the
+            [=DefaultTimeZone=] [[!ECMA-402]].
+
+        1. Let |instant| be the moment |parsed| represents.
+
+    1. Otherwise, the value has no time zone. Set |intl|["timeZone"] to "<code>UTC</code>", and let
+        |instant| be the moment at which the date and time written in |parsed| occur in UTC, with a
+        leap year, January 1, and midnight standing in for the fields |parsed| doesn't have.
+
+    1. Return the result of formatting |instant| with a new [=Intl.DateTimeFormat=] for |locale| and
+        |intl|.
+</div>
+
+Note: A date, a time, or a local date and time is shown exactly as written. It is never converted
+between time zones, so a birthday or a shop's opening time reads the same everywhere. A global date
+and time is a moment, so it is shown in the reader's own time zone, unless the author names a zone.
+
+<div class=example id=example-date-fields>
+    For a reader whose [=formatting locale=] is <code>en-US</code>:
+
+    <table class=data>
+        <thead><tr><th>Markup<th>Shows
+        <tbody>
+            <tr><td><code>&lt;time datetime="2026-12-14" format="date"></code>
+                <td>Dec 14, 2026
+            <tr><td><code>&lt;time datetime="2026-12-14" format="date full"></code>
+                <td>Monday, December 14, 2026
+            <tr><td><code>&lt;time datetime="2026-12" format="date long"></code>
+                <td>December 2026
+            <tr><td><code>&lt;time datetime="12-25" format="date long"></code>
+                <td>December 25
+            <tr><td><code>&lt;time datetime="17:30" format="time"></code>
+                <td>5:30 PM
+            <tr><td><code>&lt;time datetime="17:30:15" format="time"></code>
+                <td>5:30:15 PM
+            <tr><td><code>&lt;time datetime="2026-12-14T17:00Z" format="datetime long America/New_York"></code>
+                <td>December 14, 2026 at 12:00 PM EST
+    </table>
+</div>
+
+<h3 id=relative-times>Relative times</h3>
+
+<div algorithm>
+    To <dfn>format a relative time</dfn> given a parsed value |parsed|, a [=map=] of format options
+    |options|, and a locale |locale|:
+
+    1. Let |now| be the current time, and let |zone| be the reader's time zone, the
+        [=DefaultTimeZone=].
+
+    1. If |parsed| is a global date and time, or a local date and time:
+
+        1. Let |instant| be the moment |parsed| represents. For a local date and time, that is the
+            moment it occurs in |zone|.
+
+        1. Let |d| be the number of seconds from |now| to |instant|, negative if |instant| is in the
+            past.
+
+        1. Let |n| and |unit| be given by the first row of this table where the magnitude of |d| is
+            less than the limit, with |n| rounded toward zero:
+
+            <table class=data>
+                <thead><tr><th>Limit<th>|n|<th>|unit|
+                <tbody>
+                    <tr><td>1 minute<td>0<td>second
+                    <tr><td>1 hour<td>|d| &divide; 60<td>minute
+                    <tr><td>1 day<td>|d| &divide; 3,600<td>hour
+                    <tr><td>7 days<td>|d| &divide; 86,400<td>day
+                    <tr><td>30 days<td>|d| &divide; 604,800<td>week
+                    <tr><td>365 days<td>|d| &divide; 2,592,000<td>month
+                    <tr><td>none<td>|d| &divide; 31,536,000<td>year
+            </table>
+
+    1. If |parsed| is a date:
+
+        1. Let |d| be the number of calendar days from today's date in |zone| to |parsed|.
+
+        1. Let |n| and |unit| be given by the first row of this table where the magnitude of |d| is
+            less than the limit, with |n| rounded toward zero:
+
+            <table class=data>
+                <thead><tr><th>Limit<th>|n|<th>|unit|
+                <tbody>
+                    <tr><td>7<td>|d|<td>day
+                    <tr><td>30<td>|d| &divide; 7<td>week
+                    <tr><td>365<td>|d| &divide; 30<td>month
+                    <tr><td>none<td>|d| &divide; 365<td>year
+            </table>
+
+    1. If |parsed| is a month, let |m| be the number of calendar months from the current month in
+        |zone| to |parsed|. If the magnitude of |m| is less than 12, let |n| be |m| and |unit| be
+        month. Otherwise, let |n| be |m| &divide; 12, rounded toward zero, and |unit| be year.
+
+    1. If |parsed| is a year, let |n| be |parsed| minus the current year in |zone|, and |unit| be
+        year.
+
+    1. If |parsed| is anything else, return the empty string.
+
+    1. Let |formatter| be a new [=Intl.RelativeTimeFormat=] for |locale| with "numeric" set to
+        "<code>auto</code>" and "style" set to |options|["display"] if it [=map/exists=].
+
+    1. Return the result of formatting |n| and |unit| with |formatter|.
+</div>
+
+Note: With "numeric" set to "auto", the formatter says "now", "yesterday", "tomorrow", "today",
+"last month", and "next year" instead of "0 seconds ago", "1 day ago", and so on.
+
+<div class=example id=example-relative>
+    If it is now 12:00 UTC on Monday 14 December 2026, and the [=formatting locale=] is
+    <code>en</code>:
+
+    <table class=data>
+        <thead><tr><th><{time/datetime}><th>Shows
+        <tbody>
+            <tr><td><code>2026-12-14T11:59:30Z</code><td>now
+            <tr><td><code>2026-12-14T09:00Z</code><td>3 hours ago
+            <tr><td><code>2026-12-16T12:00Z</code><td>in 2 days
+            <tr><td><code>2026-12-13</code><td>yesterday
+            <tr><td><code>2026-11-20</code><td>3 weeks ago
+            <tr><td><code>2027-01</code><td>next month
+            <tr><td><code>2026</code><td>this year
+    </table>
+</div>
+
+<h3 id=durations>Durations</h3>
+
+<div algorithm>
+    To <dfn>format a duration</dfn> given a parsed value |parsed|, a [=map=] of format options
+    |options|, and a locale |locale|:
+
+    1. If |parsed| is not a duration, return the empty string.
+
+    1. Split the duration's number of seconds into whole days, hours, minutes, and seconds, and
+        milliseconds from what is left.
+
+    1. Let |formatter| be a new [=Intl.DurationFormat=] for |locale| with "style" set to
+        |options|["display"] if it [=map/exists=].
+
+    1. Return the result of formatting a duration record of those days, hours, minutes, seconds, and
+        milliseconds with |formatter|.
+</div>
+
+<div class=example id=example-duration>
+    For the [=formatting locale=] <code>en</code>, <code>&lt;time datetime="PT1H30M"
+    format="duration"></code> shows "1 hr, 30 min". With <code>long</code> it shows "1 hour, 30
+    minutes", and with <code>digital</code> it shows "1:30:00".
+</div>
+
+<h3 id=the-idl-attributes>The IDL attributes</h3>
+
+<xmp class=idl>
+interface mixin FormatAttribute {
+  [CEReactions, Reflect] attribute DOMString format;
+  readonly attribute DOMString formattedValue;
+};
+HTMLDataElement includes FormatAttribute;
+HTMLTimeElement includes FormatAttribute;
+</xmp>
+
+The <dfn attribute for=FormatAttribute>format</dfn> IDL attribute must [=reflect=] the
+<{data/format}> content attribute.
+
+The <dfn attribute for=FormatAttribute>formattedValue</dfn> getter steps are to return the result
+of [=compute the formatted value|computing the formatted value=] of [=this=].
+
+<div class=example id=example-idl>
+    <xmp highlight=js>
+    const total = document.querySelector("data");
+
+    total.value;             // "1234.5"
+    total.format;            // "currency EUR"
+    total.formattedValue;    // "€1,234.50", for a reader whose formatting locale is en-GB
+    total.textContent;       // "1234.50 EUR", the fallback, unchanged
+
+    // Feature detection.
+    const supported = "formattedValue" in HTMLDataElement.prototype;
+    </xmp>
+</div>
+
+
+<h2 id=localization>Localization</h2>
+
+<h3 id=the-formatting-locale>The formatting locale</h3>
+
+Formatting needs a locale. Using only the page's language would show every reader the same
+conventions, and an American date to a British reader. Using only the reader's language would put
+German month names in the middle of an English sentence. This specification takes the language from
+the page and the region from the reader, when they share a language.
+
+<div algorithm>
+    The <dfn export>formatting locale</dfn> of an element |element| is computed as follows:
+
+    1. Let |preferences| be the user's preferred languages, as exposed by
+        {{NavigatorLanguage/languages|navigator.languages}}.
+
+    1. Let |tag| be |element|'s [=node/language=] [[!HTML]].
+
+    1. If |tag| is the empty string (unknown), or [=IsStructurallyValidLanguageTag=] returns false
+        for |tag|, then return |preferences|[0], or the user agent's default locale if
+        |preferences| is empty.
+
+    1. Let |locale| be a new [=Intl.Locale=] for |tag|.
+
+    1. If |locale| has a region subtag, return |locale|.
+
+    1. [=list/For each=] |preference| of |preferences|:
+
+        1. If [=IsStructurallyValidLanguageTag=] returns false for |preference|, or
+            |preference| has no region subtag, [=iteration/continue=].
+
+        1. If the language and script of |preference|, after adding likely subtags, are the same as
+            those of |locale|, after adding likely subtags, then return |locale| with its region
+            subtag set to |preference|'s region subtag.
+
+    1. Return |locale|.
+</div>
+
+<div class=example id=example-formatting-locale>
+    <table class=data>
+        <thead><tr><th>Element's language<th>User's preferred languages<th>Formatting locale
+        <tbody>
+            <tr><td><code>en</code><td><code>en-GB</code>, <code>en</code><td><code>en-GB</code>
+            <tr><td><code>en</code><td><code>de-DE</code>, <code>en</code><td><code>en</code>,
+                which formats like <code>en-US</code>
+            <tr><td><code>en-US</code><td><code>en-GB</code><td><code>en-US</code>
+            <tr><td><code>pt</code><td><code>pt-BR</code><td><code>pt-BR</code>
+            <tr><td><code>zh-Hant</code><td><code>zh-TW</code><td><code>zh-Hant-TW</code>
+            <tr><td><code>zh-Hans</code><td><code>zh-TW</code><td><code>zh-Hans</code>, because
+                <code>zh-TW</code> is written in the traditional script
+            <tr><td>unknown<td><code>fr-CA</code><td><code>fr-CA</code>
+    </table>
+</div>
+
+Note: Unicode extension keywords in <code>lang</code> are kept, so authors who need to can pin the
+hour cycle, the numbering system, or the calendar for a part of the page:
+<code>lang="en-u-hc-h23"</code> shows a 24-hour clock, and <code>lang="ar-EG-u-nu-latn"</code>
+shows Arabic with Latin digits. Authors should use this sparingly, because it overrides the
+reader's conventions.
+
+<h3 id=what-is-localized>What is localized, and what isn't</h3>
+
+*This section is non-normative.*
+
+: Language
+:: Month and weekday names, phrases such as "3 hours ago", and unit names follow the element's
+    language, so they match the surrounding text and the speech synthesizer that reads it.
+: Regional conventions
+:: Order of day, month, and year, separators, digit grouping, currency symbol placement, and the
+    12- or 24-hour clock follow the region of the formatting locale.
+: Time zone
+:: Global dates and times are shown in the reader's time zone, unless a time zone option names
+    another.
+: Calendar and numbering system
+:: The formatting locale's defaults, or the ones that <code>lang</code> sets with Unicode extension
+    keywords.
+: Not localized
+:: The value itself. A currency amount is never converted to another currency, and a distance is
+    never converted to another unit system. Text around the element is not translated. Settings
+    the reader made only in their operating system, such as a 24-hour clock in an otherwise
+    12-hour region, are not used; see [[#security-privacy]] and [[#open-issues]].
+
+
+<h2 id=rendering>Rendering</h2>
+
+When a <{data}> or <{time}> element is [=formatted=], the user agent must render it as if its only
+child were a {{Text}} node whose data is its [=formatted value=]. Its children are not rendered. The
+element's own box, styles, and events are unchanged, and the formatted text inherits the element's
+styles like any other text in it.
+
+The formatted text is real rendered text to the user: users can select it, copy it, and find it in
+the page, and the accessibility tree exposes it in place of the element's children.
+
+The user agent must update the rendering whenever the [=formatted value=] would change: when the
+<{data/format}>, <{data/value}>, or <{time/datetime}> attribute changes; when the text of a
+<{time}> element without a <{time/datetime}> attribute changes; when the element's
+[=node/language=] changes; when the user's preferred languages or time zone change; and, while a
+<{time}> element whose format keyword is <code>relative</code> is being rendered, as time passes,
+at least once a minute.
+
+User agents should make the absolute date and time of a relative time available to the user, for
+example in a tooltip, and to assistive technology as the element's accessible description.
+
+The user agent style sheet includes this rule, because the formatted text can include characters,
+such as currency symbols and right-to-left digits, that would otherwise reorder with the text around
+it:
+
+<pre highlight=css>
+data[format], time[format] {
+  unicode-bidi: isolate;
+}
+</pre>
+
+
+<h2 id=changes-to-html>Changes to the HTML Standard</h2>
+
+To integrate this specification into the HTML Standard [[!HTML]], make these changes:
+
+1. In <a href="https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-data-element">the
+    <code>data</code> element</a> and
+    <a href="https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-time-element">the
+    <code>time</code> element</a>, add <{data/format}> to the content attributes, and
+    <code>includes FormatAttribute</code> to the DOM interfaces.
+1. Add [[#the-format-attribute]] and [[#localization]] as a new subsection of "Text-level
+    semantics", after the <code>time</code> element.
+1. In "Rendering", add the rules in [[#rendering]] and the style sheet rule to the user agent style
+    sheet for phrasing content.
+1. In the index of element attributes, add a row: attribute <code>format</code>; elements
+    <code>data</code>, <code>time</code>; description "How to show the element's value"; value
+    "A format token list".
+
+
+<h2 id=a11y>Accessibility considerations</h2>
+
+* Numbers and dates in the reader's conventions are easier to read for everyone, and less
+    ambiguous: a screen reader can't know whether <code>1.234</code> is a thousand or one and a bit
+    when the page's conventions differ from the reader's.
+* The formatted text is in the element's language, so speech synthesizers that follow
+    <code>lang</code> pronounce it correctly.
+* Relative times are vague by design. User agents should expose the absolute date and time, as
+    described in [[#rendering]].
+* Relative times update at most once a minute and don't move focus, so they don't cause frequent
+    announcements. Authors shouldn't put them in live regions.
+
+
+<h2 id=security-privacy>Security and privacy considerations</h2>
+
+* The formatted value depends on the user's preferred languages, the user agent's default time
+    zone, and the current time. Scripts can already read all three, through
+    {{NavigatorLanguage/languages|navigator.languages}}, [=Intl.DateTimeFormat=], and
+    <code>Date</code>, so {{FormatAttribute/formattedValue}} and the rendering expose nothing new.
+* For the same reason, the formatting locale doesn't use preferences that only the operating system
+    knows, such as a custom date order. Those would add fingerprinting surface, because a page could
+    measure the rendered text.
+* The <{data/format}> attribute can't run script, fetch resources, or evaluate expressions.
+
+
+<h2 id=more-examples>More examples</h2>
+
+*This section is non-normative.*
+
+<div class=example id=example-prices>
+    A price list. Each price keeps its own precision.
+
+    <xmp highlight=html>
+    <ul lang="en">
+      <li>Coffee <data value="3.5" format="currency USD">$3.50</data>
+      <li>Electricity <data value="0.1234" format="currency USD">$0.1234</data> per kWh
+    </ul>
+    </xmp>
+
+    Shows "Coffee $3.50" and "Electricity $0.1234 per kWh".
+</div>
+
+<div class=example id=example-stats>
+    A profile with counts, a change, and a file size.
+
+    <xmp highlight=html>
+    <data value="1520000" format="compact">1520000</data> followers,
+    <data value="0.042" format="percent signed">+4.2%</data> this week.
+    Backup size: <data value="2.5" format="unit gigabyte">2.5 GB</data>.
+    </xmp>
+
+    For the formatting locale <code>en-US</code>, shows "1.5M followers, +4.2% this week. Backup
+    size: 2.5 GB." For <code>de-DE</code>, with <code>lang="de"</code>, shows "1,5 Mio. followers,
+    +4,2 % this week. Backup size: 2,5 GB."
+</div>
+
+<div class=example id=example-event>
+    An event that happens in a particular place, shown in that place's time zone, with the zone
+    named so that readers elsewhere aren't confused.
+
+    <xmp highlight=html>
+    Doors open <time datetime="2026-12-31T23:00Z" format="datetime long Europe/London">
+      31 December 2026, 23:00 GMT</time>.
+    </xmp>
+</div>
+
+<div class=example id=example-comments>
+    Comment timestamps that stay up to date, with the full date available in a tooltip.
+
+    <xmp highlight=html>
+    <article>
+      <p>Great post!
+      <footer>Posted <time datetime="2026-12-14T09:00Z" format="relative">on 14 December
+        2026</time></footer>
+    </article>
+    </xmp>
+</div>
+
+<div class=example id=example-video>
+    A video's running time.
+
+    <xmp highlight=html>
+    <time datetime="PT1H52M" format="duration long">1h 52m</time>
+    </xmp>
+
+    Shows "1 hour, 52 minutes" for the formatting locale <code>en</code>.
+</div>
+
+<div class=example id=example-no-datetime>
+    A <{time}> element without a <{time/datetime}> attribute formats its own text, so an author can
+    write the ISO date once.
+
+    <xmp highlight=html>
+    <time format="date long">2026-12-14</time>
+    </xmp>
+</div>
+
+
+<h2 id=alternate-proposals>Alternate proposals</h2>
+
+*This section is non-normative.*
+
+<h3 id=alt-separate-attributes>Separate option attributes</h3>
+
+Each option could be its own attribute, with <{data/format}> holding only the keyword:
+
+<xmp highlight=html>
+<data value="1234.5" format="currency" currency="EUR">
+<data value="88" format="unit" unit="kilometer-per-hour">
+<time datetime="2026-12-14" format="date" formatstyle="long">
+</xmp>
+
+Each attribute is a plain value with no microsyntax, but there are many more attributes to define,
+reflect, and remember, and most of them apply to only one keyword. A token list is shorter and
+reads like the format it describes.
+
+<h3 id=alt-user-locale>Always the user's locale</h3>
+
+The user agent could ignore <code>lang</code> and always format in the user's first preferred
+language. Every reader would see their own conventions, but a German reader of an English page
+would see "14. Dezember 2026" in the middle of an English sentence, and a speech synthesizer
+following <code>lang</code> would mispronounce it.
+
+<h3 id=alt-lang-only>Only <code>lang</code></h3>
+
+The user agent could use only the element's language, so every reader sees the same text. That is
+predictable and needs no negotiation, but it shows American dates to British readers of a page
+marked <code>lang="en"</code>, which is most of the problem this specification sets out to fix.
+Authors who want this can write a region in <code>lang</code>.
+
+<h3 id=alt-replace-text>Replacing the element's text</h3>
+
+The user agent could write the formatted text into the DOM, as <{output}> does. Scripts could read it
+with <code>textContent</code>, but mutation observers would fire on every update, frameworks that
+hydrate server-rendered markup would see text they didn't write, the author's fallback text would be
+lost, and the value of a <{time}> element without a <{time/datetime}> attribute would be overwritten
+by its own formatted text.
+
+<h3 id=alt-output>Formatting <code>output</code></h3>
+
+The <{output}> element could take the attribute too, so a calculator could set a number and have it
+shown formatted:
+
+<xmp highlight=html>
+<output name="total" format="currency USD"></output>
+</xmp>
+
+The value of <{output}> is its text, so this needs a separate numeric value first. It is left for a
+later version.
+
+<h3 id=alt-script>Script</h3>
+
+Authors can call <code>Intl.NumberFormat</code> and its siblings from script, and custom elements
+such as GitHub's <code>relative-time</code> wrap them. Every page has to load and run that code,
+nothing is formatted until it runs, and every page picks its own locale rules.
+
+
+<h2 id=open-issues>Open issues</h2>
+
+Issue: <strong>Attribute name.</strong> <code>format</code> is short, but the
+<a href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/">formatter
+attribute</a> proposal uses <code>formatter</code> for a different job on form controls.
+Alternatives include <code>display</code> and <code>show</code>.
+
+Issue: <strong>Operating system preferences.</strong> Readers can set a 24-hour clock, a first day
+of the week, or a date order in their operating system. Using them would help those readers, but
+would expose new fingerprinting surface. Should user agents use them when they are already exposed
+by other means, such as a <code>Sec-CH-Locale-Preferences</code> client hint?
+
+Issue: <strong>Measurement systems.</strong> Should <code>unit</code> convert between unit systems
+for the reader's region, showing miles to a reader in the United States? That changes the value, not
+only how it is shown.
+
+Issue: <strong>More number formats.</strong> Ordinals ("1st"), accounting negatives
+("($5.00)"), turning grouping off, scientific notation, and ranges (<code>10–20</code>, perhaps
+with an <code>end</code> attribute and <code>formatRange</code>).
+
+Issue: <strong>More time values.</strong> Weeks and time-zone offsets are valid
+<{time/datetime}> values but aren't formatted.
+
+Issue: <strong>Relative time thresholds.</strong> Should values round to the nearest unit instead of
+toward zero, and should authors be able to fall back to an absolute date after a limit, as many
+sites switch to a date after a week?
+
+Issue: <strong><code>innerText</code>.</strong> Should <code>innerText</code> return the formatted
+value, the way it follows other rendering?
+
+Issue: <strong>Lists.</strong> <code>Intl.ListFormat</code> could format a list of items, such as
+"Alice, Bob, and Carol", from a <code>ul</code> or a set of <{data}> elements.

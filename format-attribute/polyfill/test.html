@@ -1,0 +1,203 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>format attribute polyfill: tests</title>
+<script src="format-attribute.js"></script>
+<pre id="log"></pre>
+<script type="module">
+  const log = document.getElementById('log');
+  let failed = 0;
+
+  async function test(name, body) {
+    document.getElementById('fixture')?.remove();
+    try {
+      await body();
+      log.textContent += `PASS  ${name}\n`;
+    } catch (error) {
+      failed++;
+      log.textContent += `FAIL  ${name}\n      ${error.message}\n`;
+    }
+  }
+
+  function assertEqual(actual, expected, label) {
+    const a = JSON.stringify(actual);
+    const e = JSON.stringify(expected);
+    if (a !== e) throw new Error(`${label}: expected ${e}, got ${a}`);
+  }
+
+  function fixture(html) {
+    const container = document.createElement('div');
+    container.id = 'fixture';
+    container.innerHTML = html;
+    document.body.append(container);
+    return (id) => document.getElementById(id);
+  }
+
+  const mutations = () => new Promise((resolve) => queueMicrotask(resolve)); // MutationObserver callbacks run first.
+  const dtf = (locale, options, date) => new Intl.DateTimeFormat(locale, options).format(date);
+  const iso = (date) => date.toISOString().replace(/\.\d+Z$/, 'Z');
+
+  await test('format reflects, formattedValue is read-only', () => {
+    const $ = fixture('<data id="d" value="1" format="number"></data><time id="t"></time>');
+    assertEqual($('d').format, 'number', 'data getter');
+    $('t').format = 'date long';
+    assertEqual($('t').getAttribute('format'), 'date long', 'time setter');
+    assertEqual(Object.getOwnPropertyDescriptor(HTMLDataElement.prototype, 'formattedValue').set, undefined, 'no setter');
+    assertEqual($('t').formattedValue, '', 'unformatted time');
+  });
+
+  await test('numbers keep the value\'s precision', () => {
+    const $ = fixture(`<div lang="en-US">
+      <data id="a" value="1234.5" format="currency USD"></data>
+      <data id="b" value="1234.5" format="Currency eur"></data>
+      <data id="c" value="0.256" format="percent"></data>
+      <data id="d" value="3.10" format="number"></data>
+      <data id="e" value="1.5e3" format="number"></data>
+      <data id="f" value="0.1234" format="currency USD"></data>
+      <data id="g" value="1520000" format="compact"></data>
+      <data id="h" value="88" format="unit kilometer-per-hour"></data>
+      <data id="i" value="0.042" format="percent signed"></data>
+      <data id="j" value="12345678901234567890" format="number"></data>
+      <data id="k" value=".5" format="number"></data>
+    </div>`);
+    assertEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k'].map((id) => $(id).formattedValue),
+      ['$1,234.50', '€1,234.50', '25.6%', '3.10', '1,500', '$0.1234', '1.5M', '88 km/h', '+4.2%',
+        '12,345,678,901,234,567,890', '0.5'], 'formatted');
+  });
+
+  await test('options: display, unknown tokens, first of a kind wins', () => {
+    const $ = fixture(`<div lang="en-US">
+      <data id="a" value="5" format="currency USD name"></data>
+      <data id="b" value="5" format="currency EUR USD code bogus"></data>
+      <data id="c" value="5" format="unit kilometer long"></data>
+      <data id="d" value="1520000" format="compact long"></data>
+    </div>`);
+    assertEqual(['a', 'b', 'c', 'd'].map((id) => $(id).formattedValue.replace(/\s/g, ' ')),
+      ['5.00 US dollars', 'EUR 5.00', '5 kilometers', '1.5 million'], 'formatted');
+  });
+
+  await test('values and attributes that can\'t be formatted give the empty string', () => {
+    const $ = fixture(`<div lang="en-US">
+      <data id="a" value="5" format="currency"></data>
+      <data id="b" value="1,234" format="number"></data>
+      <data id="c" format="number"></data>
+      <data id="d" value="5" format="bogus"></data>
+      <data id="e" value="5" format="unit furlong"></data>
+      <data id="f" value="5" format="  "></data>
+      <time id="g" datetime="2026-W51" format="date"></time>
+      <time id="h" datetime="PT1H" format="date"></time>
+      <time id="i" datetime="2026-02-30" format="date"></time>
+      <time id="j" datetime="17:30" format="date"></time>
+    </div>`);
+    assertEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'].map((id) => $(id).formattedValue),
+      ['', '', '', '', '', '', '', '', '', ''], 'formatted');
+  });
+
+  await test('dates and times are shown as written; fields follow the style and the value', () => {
+    const $ = fixture(`<div lang="en-US">
+      <time id="a" datetime="2026-12-14" format="date"></time>
+      <time id="b" datetime="2026-12-14" format="date full"></time>
+      <time id="c" datetime="2026-12" format="date long"></time>
+      <time id="d" datetime="12-25" format="date long"></time>
+      <time id="e" datetime="2026" format="date"></time>
+      <time id="f" datetime="17:30" format="time"></time>
+      <time id="g" datetime="17:30:15.25" format="time"></time>
+      <time id="h" datetime="2026-12-14T17:30" format="datetime short"></time>
+    </div>`);
+    const utc = { timeZone: 'UTC' };
+    const at = (...args) => new Date(Date.UTC(...args));
+    assertEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((id) => $(id).formattedValue), [
+      'Dec 14, 2026', 'Monday, December 14, 2026', 'December 2026', 'December 25', '2026',
+      dtf('en-US', { ...utc, hour: 'numeric', minute: '2-digit' }, at(2000, 0, 1, 17, 30)),
+      dtf('en-US', { ...utc, hour: 'numeric', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 2 }, at(2000, 0, 1, 17, 30, 15, 250)),
+      dtf('en-US', { ...utc, year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }, at(2026, 11, 14, 17, 30)),
+    ], 'formatted');
+  });
+
+  await test('a global date and time is shown in the reader\'s zone, or the named zone', () => {
+    const $ = fixture(`<div lang="en-US">
+      <time id="a" datetime="2026-12-14T17:00Z" format="datetime long"></time>
+      <time id="b" datetime="2026-12-14 12:00-05:00" format="datetime long America/New_York"></time>
+    </div>`);
+    const moment = new Date(Date.UTC(2026, 11, 14, 17));
+    const fields = { year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' };
+    assertEqual([$('a').formattedValue, $('b').formattedValue], [
+      dtf('en-US', fields, moment),
+      dtf('en-US', { ...fields, timeZone: 'America/New_York', timeZoneName: 'short' }, moment),
+    ], 'formatted');
+  });
+
+  await test('relative times', () => {
+    const now = Date.now();
+    const local = (days) => { const d = new Date(now + days * 86400000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+    const $ = fixture(`<div lang="en-US">
+      <time id="a" datetime="${iso(new Date(now - 3 * 3600000 - 60000))}" format="relative"></time>
+      <time id="b" datetime="${iso(new Date(now + 10000))}" format="relative"></time>
+      <time id="c" datetime="${local(-1)}" format="relative"></time>
+      <time id="d" datetime="${local(21)}" format="relative short"></time>
+      <time id="e" datetime="${new Date(now).getFullYear()}" format="relative"></time>
+    </div>`);
+    assertEqual(['a', 'b', 'c', 'd', 'e'].map((id) => $(id).formattedValue),
+      ['3 hours ago', 'now', 'yesterday', 'in 3 wk.', 'this year'], 'formatted');
+  });
+
+  await test('durations', () => {
+    if (!Intl.DurationFormat) return;
+    const $ = fixture(`<div lang="en">
+      <time id="a" datetime="PT1H30M" format="duration long"></time>
+      <time id="b" datetime="1h 30m" format="duration digital"></time>
+    </div>`);
+    assertEqual([$('a').formattedValue, $('b').formattedValue], ['1 hour, 30 minutes', '1:30:00'], 'formatted');
+  });
+
+  await test('the formatting locale: lang, refined by the region of a matching preference', () => {
+    const $ = fixture(`
+      <time id="a" lang="en-GB" datetime="2026-12-14" format="date long"></time>
+      <time id="b" lang="" datetime="2026-12-14" format="date long"></time>
+      <time id="c" lang="en" datetime="2026-12-14" format="date long"></time>
+      <time id="d" lang="en-US-u-hc-h23" datetime="17:30" format="time"></time>`);
+    const date = new Date(Date.UTC(2026, 11, 14));
+    const long = { timeZone: 'UTC', year: 'numeric', month: 'long', day: 'numeric' };
+    const region = navigator.languages.map((tag) => new Intl.Locale(tag)).find((l) => l.language === 'en' && l.region)?.region;
+    assertEqual([$('a').formattedValue, $('b').formattedValue, $('c').formattedValue, $('d').formattedValue], [
+      '14 December 2026',
+      dtf(navigator.languages[0], long, date),
+      dtf(region ? `en-${region}` : 'en', long, date),
+      '17:30',
+    ], 'formatted');
+  });
+
+  await test('the children are fallback, and come back when the element is not formatted', async () => {
+    const $ = fixture('<p lang="en-US"><data id="d" value="5" format="currency USD"><b>5 dollars</b></data></p>');
+    await mutations();
+    assertEqual($('d').textContent, '$5.00', 'rendered text');
+    $('d').removeAttribute('format');
+    await mutations();
+    assertEqual($('d').innerHTML, '<b>5 dollars</b>', 'fallback restored');
+    $('d').format = 'currency EUR';
+    await mutations();
+    assertEqual($('d').textContent, '€5.00', 'formatted again');
+    assertEqual(getComputedStyle($('d')).unicodeBidi, 'isolate', 'isolated');
+  });
+
+  await test('a time without a datetime attribute formats its text, and follows changes to it', async () => {
+    const $ = fixture('<p lang="en-US"><time id="t" format="date long">2026-12-14</time></p>');
+    await mutations();
+    assertEqual($('t').textContent, 'December 14, 2026', 'formatted');
+    assertEqual($('t').formattedValue, 'December 14, 2026', 'formattedValue');
+    $('t').textContent = '2027-01-02';
+    await mutations();
+    assertEqual($('t').textContent, 'January 2, 2027', 'author changed the text');
+  });
+
+  await test('changes to lang re-render descendants; relative times get a tooltip', async () => {
+    const $ = fixture(`<div id="root" lang="en-US"><data id="d" value="1234.5" format="number"></data>
+      <time id="t" datetime="${iso(new Date(Date.now() - 7200000))}" format="relative"></time></div>`);
+    $('root').lang = 'de-DE';
+    await mutations();
+    assertEqual($('d').textContent, '1.234,5', 'German grouping');
+    assertEqual($('t').title !== '', true, 'tooltip');
+  });
+
+  log.textContent += failed ? `\n${failed} FAILED\n` : '\nALL PASSED\n';
+  document.title = failed ? 'FAIL' : 'PASS';
+</script>

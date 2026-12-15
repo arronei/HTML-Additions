@@ -1,0 +1,81 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>format attribute: rendering</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/format-attribute/spec/#rendering">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/format.js"></script>
+<style>
+  body { font: 16px/1 monospace; }
+  .line { white-space: pre; }
+</style>
+<body>
+<div id="host" lang="en-US"></div>
+<script>
+  'use strict';
+  const host = document.getElementById('host');
+
+  // A line with the element, and a line with the text it should render, so their widths can be compared.
+  function setup(t, html, expected) {
+    host.innerHTML = `<div class="line">${html}</div><div class="line"><span id="reference"></span></div>`;
+    host.querySelector('#reference').textContent = expected;
+    t.add_cleanup(() => { host.innerHTML = ''; });
+    return [host.querySelector('data, time'), host.querySelector('#reference')];
+  }
+  const width = (element) => element.getBoundingClientRect().width;
+  const usd = (value) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(value);
+
+  promise_test(async (t) => {
+    const [element, reference] = setup(t, '<data value="1234.5" format="currency USD">1234.50 dollars</data>', usd('1234.5'));
+    await nextFrame();
+    assert_equals(width(element), width(reference));
+  }, 'The formatted value is rendered in place of the children');
+
+  promise_test(async (t) => {
+    const [element] = setup(t, '<data value="5" format="currency USD"><b id="inner">five dollars</b></data>', '');
+    await nextFrame();
+    assert_equals(document.getElementById('inner')?.getClientRects().length ?? 0, 0);
+  }, 'The children are not rendered');
+
+  promise_test(async (t) => {
+    const [element] = setup(t, '<data value="5" format="currency USD"><b>five</b> dollars</data>', '');
+    await nextFrame();
+    assert_equals(element.innerHTML, '<b>five</b> dollars', 'innerHTML');
+    assert_equals(element.textContent, 'five dollars', 'textContent');
+    assert_equals(element.childNodes.length, 2, 'child nodes');
+  }, 'The DOM is not changed');
+
+  promise_test(async (t) => {
+    const [element, reference] = setup(t, '<data value="5" format="currency">five dollars</data>', 'five dollars');
+    await nextFrame();
+    assert_equals(width(element), width(reference));
+  }, 'An element that can\'t be formatted renders its children');
+
+  promise_test(async (t) => {
+    const [element, reference] = setup(t, '<data value="5" format="currency USD">five dollars</data>', usd('12'));
+    await nextFrame();
+    element.value = '12';
+    await nextFrame();
+    assert_equals(width(element), width(reference), 'value changed');
+    reference.textContent = 'five dollars';
+    element.removeAttribute('format');
+    await nextFrame();
+    assert_equals(width(element), width(reference), 'format removed');
+  }, 'The rendering updates when the value or the format attribute changes');
+
+  promise_test(async (t) => {
+    const [element, reference] = setup(t, '<time datetime="2026-12-14" format="date long">2026-12-14</time>',
+      new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', dateStyle: 'long' }).format(Date.UTC(2026, 11, 14)));
+    await nextFrame();
+    host.lang = 'en-GB';
+    t.add_cleanup(() => { host.lang = 'en-US'; });
+    await nextFrame();
+    assert_equals(width(element), width(reference));
+  }, 'The rendering updates when the element\'s language changes');
+
+  promise_test(async (t) => {
+    const [element] = setup(t, '<data value="5" format="number">5</data><time format="bogus">x</time>', '');
+    await nextFrame();
+    for (const e of host.querySelectorAll('data, time')) assert_equals(getComputedStyle(e).unicodeBidi, 'isolate', e.localName);
+  }, 'Elements with a format attribute are bidi-isolated');
+</script>

@@ -1,0 +1,78 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>format attribute: the formatting locale</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/format-attribute/spec/#the-formatting-locale">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/format.js"></script>
+<body>
+<script>
+  'use strict';
+  // This document has no lang attribute, so an element's language comes from its own lang, if any.
+  const LONG = { timeZone: 'UTC', year: 'numeric', month: 'long', day: 'numeric' };
+  const date = new Date(Date.UTC(2026, 11, 14));
+  const longDate = (locale) => new Intl.DateTimeFormat(locale, LONG).format(date);
+  const time = (locale) => new Intl.DateTimeFormat(locale, { timeZone: 'UTC', hour: 'numeric', minute: '2-digit' })
+    .format(new Date(Date.UTC(2000, 0, 1, 17, 30)));
+
+  // The region of the user's first preferred language that is the same language and script as tag.
+  function preferredRegion(tag) {
+    const likely = new Intl.Locale(tag).maximize();
+    for (const preference of navigator.languages) {
+      const candidate = new Intl.Locale(preference);
+      const candidateLikely = candidate.maximize();
+      if (candidate.region && candidateLikely.language === likely.language && candidateLikely.script === likely.script) {
+        return candidate.region;
+      }
+    }
+    return null;
+  }
+
+  test(() => {
+    assert_equals(formattedTime('2026-12-14', 'date long', 'en-GB'), longDate('en-GB'), 'en-GB');
+    assert_equals(formattedTime('2026-12-14', 'date long', 'en-US'), longDate('en-US'), 'en-US');
+    assert_equals(formattedTime('2026-12-14', 'date long', 'de-AT'), longDate('de-AT'), 'de-AT');
+    assert_equals(formattedTime('2026-12-14', 'date long', 'ja-JP'), longDate('ja-JP'), 'ja-JP');
+  }, 'A lang with a region is used as is');
+
+  test(() => {
+    for (const lang of ['en', 'de', 'fr', 'pt', 'zh-Hant', 'zh-Hans', 'sr-Latn']) {
+      const region = preferredRegion(lang);
+      const expected = region ? new Intl.Locale(lang, { region }).toString() : lang;
+      assert_equals(formattedTime('2026-12-14', 'date long', lang), longDate(expected), `${lang} (expects ${expected})`);
+    }
+  }, 'A lang without a region takes the region of a matching preferred language');
+
+  test(() => {
+    assert_equals(formattedTime('2026-12-14', 'date long', null), longDate(navigator.languages[0]), 'no lang');
+    assert_equals(formattedTime('2026-12-14', 'date long', ''), longDate(navigator.languages[0]), 'lang=""');
+    assert_equals(formattedTime('2026-12-14', 'date long', 'not a tag'), longDate(navigator.languages[0]), 'invalid tag');
+  }, 'An unknown or invalid language uses the user\'s first preferred language');
+
+  test(() => {
+    assert_equals(formattedTime('17:30', 'time', 'en-US-u-hc-h23'), time('en-US-u-hc-h23'), 'hour cycle');
+    assert_equals(formattedData('1234.5', 'number', 'ar-EG-u-nu-latn'),
+      new Intl.NumberFormat('ar-EG-u-nu-latn', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format('1234.5'),
+      'numbering system');
+    const region = preferredRegion('en');
+    if (region) {
+      assert_equals(formattedTime('17:30', 'time', 'en-u-hc-h23'), time(`en-${region}-u-hc-h23`), 'kept with the borrowed region');
+    }
+  }, 'Unicode extension keywords in lang are kept');
+
+  test(() => {
+    const outer = document.createElement('div');
+    outer.lang = 'en-GB';
+    const inner = document.createElement('span');
+    const element = document.createElement('time');
+    element.dateTime = '2026-12-14';
+    element.format = 'date long';
+    inner.append(element);
+    outer.append(inner);
+    document.body.append(outer);
+    assert_equals(element.formattedValue, longDate('en-GB'), 'inherited');
+    inner.lang = 'fr-FR';
+    assert_equals(element.formattedValue, longDate('fr-FR'), 'nearest lang wins');
+    outer.remove();
+  }, 'The element\'s language is inherited');
+</script>

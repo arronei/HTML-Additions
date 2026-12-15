@@ -1,0 +1,95 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>format attribute: dates and times on the time element</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/format-attribute/spec/#dates-and-times">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/format.js"></script>
+<body>
+<script>
+  'use strict';
+  const dtf = (options, date) => new Intl.DateTimeFormat('en-US', options).format(date);
+  const asWritten = (...args) => { const d = new Date(Date.UTC(2000, ...args.slice(1))); d.setUTCFullYear(args[0]); return d; };
+  const UTC = { timeZone: 'UTC' };
+  const STYLES = {
+    short: { year: 'numeric', month: 'numeric', day: 'numeric' },
+    medium: { year: 'numeric', month: 'short', day: 'numeric' },
+    long: { year: 'numeric', month: 'long', day: 'numeric' },
+    full: { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' },
+  };
+  const HM = { hour: 'numeric', minute: '2-digit' };
+
+  test(() => {
+    const date = asWritten(2026, 11, 14);
+    assert_equals(formattedTime('2026-12-14', 'date'), dtf({ ...UTC, ...STYLES.medium }, date), 'medium by default');
+    for (const style of ['short', 'medium', 'long', 'full']) {
+      assert_equals(formattedTime('2026-12-14', `date ${style}`), dtf({ ...UTC, ...STYLES[style] }, date), style);
+    }
+    assert_equals(formattedTime('2026-12-14', 'DATE Long'), dtf({ ...UTC, ...STYLES.long }, date), 'case-insensitive');
+  }, 'date styles on a date');
+
+  test(() => {
+    assert_equals(formattedTime('2026-12', 'date long'), dtf({ ...UTC, year: 'numeric', month: 'long' }, asWritten(2026, 11)), 'month');
+    assert_equals(formattedTime('2026-12', 'date full'), dtf({ ...UTC, year: 'numeric', month: 'long' }, asWritten(2026, 11)), 'month has no weekday');
+    assert_equals(formattedTime('12-25', 'date long'), dtf({ ...UTC, month: 'long', day: 'numeric' }, asWritten(2000, 11, 25)), 'yearless date');
+    assert_equals(formattedTime('--02-29', 'date'), dtf({ ...UTC, month: 'short', day: 'numeric' }, asWritten(2000, 1, 29)), 'February 29');
+    assert_equals(formattedTime('2026', 'date'), dtf({ ...UTC, year: 'numeric' }, asWritten(2026, 0)), 'year');
+    assert_equals(formattedTime('0800', 'date'), dtf({ ...UTC, year: 'numeric' }, asWritten(800, 0)), 'a year before 1000');
+  }, 'date drops the fields a value doesn\'t have');
+
+  test(() => {
+    assert_equals(formattedTime('17:30', 'time'), dtf({ ...UTC, ...HM }, asWritten(2000, 0, 1, 17, 30)), 'hours and minutes');
+    assert_equals(formattedTime('17:30:00', 'time'), dtf({ ...UTC, ...HM }, asWritten(2000, 0, 1, 17, 30)), 'zero seconds');
+    assert_equals(formattedTime('17:30:15', 'time'), dtf({ ...UTC, ...HM, second: '2-digit' }, asWritten(2000, 0, 1, 17, 30, 15)), 'seconds');
+    assert_equals(formattedTime('17:30:15.25', 'time'),
+      dtf({ ...UTC, ...HM, second: '2-digit', fractionalSecondDigits: 2 }, asWritten(2000, 0, 1, 17, 30, 15, 250)), 'fraction');
+    assert_equals(formattedTime('17:30', 'time long'), dtf({ ...UTC, ...HM }, asWritten(2000, 0, 1, 17, 30)), 'style doesn\'t change the time');
+  }, 'time shows seconds only when the value has them');
+
+  test(() => {
+    const date = asWritten(2026, 11, 14, 17, 30);
+    assert_equals(formattedTime('2026-12-14T17:30', 'datetime'), dtf({ ...UTC, ...STYLES.medium, ...HM }, date), 'datetime');
+    assert_equals(formattedTime('2026-12-14 17:30', 'datetime short'), dtf({ ...UTC, ...STYLES.short, ...HM }, date), 'space separator');
+    assert_equals(formattedTime('2026-12-14T17:30', 'date long'), dtf({ ...UTC, ...STYLES.long }, date), 'date part');
+    assert_equals(formattedTime('2026-12-14T17:30', 'time'), dtf({ ...UTC, ...HM }, date), 'time part');
+    assert_equals(formattedTime('2026-12-14', 'datetime'), dtf({ ...UTC, ...STYLES.medium }, date), 'datetime on a date');
+    assert_equals(formattedTime('17:30', 'datetime'), dtf({ ...UTC, ...HM }, date), 'datetime on a time');
+  }, 'A local date and time is shown as written');
+
+  test(() => {
+    const moment = new Date(Date.UTC(2026, 11, 14, 17));
+    assert_equals(formattedTime('2026-12-14T17:00Z', 'datetime long'), dtf({ ...STYLES.long, ...HM }, moment), 'Z');
+    assert_equals(formattedTime('2026-12-14T22:30+05:30', 'datetime long'), dtf({ ...STYLES.long, ...HM }, moment), 'offset');
+    assert_equals(formattedTime('2026-12-14T12:00-0500', 'time'), dtf(HM, moment), 'offset without a colon');
+    assert_equals(formattedTime('2026-12-14T17:00Z', 'date'), dtf(STYLES.medium, moment), 'date in the reader\'s zone');
+  }, 'A global date and time is shown in the reader\'s time zone');
+
+  test(() => {
+    const moment = new Date(Date.UTC(2026, 11, 14, 17));
+    assert_equals(formattedTime('2026-12-14T17:00Z', 'datetime long America/New_York'),
+      dtf({ ...STYLES.long, ...HM, timeZone: 'America/New_York', timeZoneName: 'short' }, moment), 'named zone');
+    assert_equals(formattedTime('2026-12-14T17:00Z', 'time utc'),
+      dtf({ ...HM, timeZone: 'UTC', timeZoneName: 'short' }, moment), 'UTC');
+    assert_equals(formattedTime('2026-12-14T17:00Z', 'time +05:30'),
+      dtf({ ...HM, timeZone: '+05:30', timeZoneName: 'short' }, moment), 'offset zone');
+    assert_equals(formattedTime('2026-12-14T17:00Z', 'time Not/AZone'), dtf(HM, moment), 'an unknown zone is ignored');
+    assert_equals(formattedTime('2026-12-14T17:30', 'datetime America/New_York'),
+      dtf({ ...UTC, ...STYLES.medium, ...HM }, asWritten(2026, 11, 14, 17, 30)), 'a zone doesn\'t apply to a local date and time');
+  }, 'A time zone option');
+
+  test(() => {
+    for (const [value, format] of [['2026-W51', 'date'], ['+05:00', 'time'], ['Z', 'datetime'], ['PT1H', 'date'],
+      ['17:30', 'date'], ['2026-12-14', 'time'], ['2026', 'time'], ['2026-02-30', 'date'], ['2026-13', 'date'],
+      ['24:00', 'time'], ['2026-12-14T17:00+24:00', 'datetime'], ['2026-12-14T', 'date'], ['', 'date'],
+      [' 2026-12-14', 'date'], ['26-12-14', 'date'], ['2026-12-14', 'number'], ['2026-12-14', 'dates']]) {
+      assert_equals(formattedTime(value, format), '', `${value} with ${format}`);
+    }
+  }, 'Values of the wrong kind, invalid values, and unknown keywords are not formatted');
+
+  test(() => {
+    assert_equals(formatted('time', { format: 'date long' }, 'en-US', '2026-12-14'),
+      dtf({ ...UTC, ...STYLES.long }, asWritten(2026, 11, 14)), 'text');
+    assert_equals(formatted('time', { format: 'date long', datetime: '2027-01-02' }, 'en-US', '2026-12-14'),
+      dtf({ ...UTC, ...STYLES.long }, asWritten(2027, 0, 2)), 'the attribute wins');
+  }, 'Without a datetime attribute, the element\'s text is the value');
+</script>

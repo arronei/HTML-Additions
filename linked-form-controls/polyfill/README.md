@@ -5,7 +5,7 @@ spec's behavior can be built and is useful. It isn't meant as a production libra
 
 | File | What it is |
 | --- | --- |
-| [link-attribute.js](link-attribute.js) | The polyfill. One script, no dependencies, no build step. It does nothing when the browser supports `linkElement` natively. |
+| [link-attribute.js](link-attribute.js) | The polyfill. One script, no dependencies, no build step. It does nothing when the browser supports `link` natively. |
 | [demo.html](demo.html) | The spec's examples, running live. Each form shows its submitted entries as you type. |
 | [test.html](test.html) | Self-checking tests for every normative behavior. Open the page and it prints `PASS`/`FAIL` lines. |
 
@@ -14,9 +14,9 @@ spec's behavior can be built and is useful. It isn't meant as a production libra
 ```html
 <script src="link-attribute.js"></script>
 
-<input type="tel" id="areaCode" name="phoneNumber" maxlength="3" link="centralOfficeCode">
-<input type="tel" id="centralOfficeCode" name="phoneNumber" maxlength="3" link="lineNumber">
-<input type="tel" id="lineNumber" name="phoneNumber" maxlength="4">
+<input type="tel" name="phoneNumber" maxlength="3" link="phone">
+<input type="tel" name="phoneNumber" maxlength="3" link="phone">
+<input type="tel" name="phoneNumber" maxlength="4" link="phone">
 <!-- submits phoneNumber=5551234567 -->
 ```
 
@@ -37,8 +37,8 @@ All 11 tests pass in Chrome. Without the script tag, all 11 fail.
 | Spec section | Code |
 | --- | --- |
 | 2.1 Linkable elements | `isLinkable`, `isTextControl` |
-| 2.3 The IDL attribute | `linkElement` getter and setter |
-| 2.4 Link targets and link chains | `linkTarget`, `linkSource`, `tentativeNextControl`, `inLinkCycle`, `nextLinkedControl`, `previousLinkedControl`, `linkChain`, `isAvailable` |
+| 2.3 The IDL attribute | `link` getter and setter |
+| 2.4 Link groups | `linkGroup`, `nextLinkedControl`, `previousLinkedControl`, `isAvailable` |
 | 3.1 Advancing focus | `advanceFocus`, `checkForAutomaticAdvance`, and the `input`, `compositionend`, and `select` `change` listeners |
 | 3.2 Distributing text | `distributeText` and the `beforeinput` listener |
 | 3.3 Moving between linked text controls | the `keydown` listener and `deleteBackward` |
@@ -65,16 +65,15 @@ Script can't see everything a browser engine can. Each difference below is marke
 7. **Joined submission** has to work out which control each `FormData` entry came from. Forms that contain
    form-associated custom elements are left unjoined, with a console warning. `new FormData(form, submitter)`
    can mismatch if the submitter's name is also used by a joined group.
-8. **Performance.** Chain lookups scan every `[link]` element on each event. That's fine for forms. Cache per
+8. **Performance.** Group lookups scan every `[link]` element on each event. That's fine for forms. Cache per
    event if a page has thousands of linked controls.
 
 ## Notes for browser engines
 
-- **Resolving chains.** Link targets resolve like `commandfor`, through element reflection. Cache each
-  tree's chains, and throw the cache away when a `link` or `id` attribute changes, or when a linkable element
-  is inserted, removed, or changes `type` or `multiple`. The rules that make the chains well defined (the
-  first source wins, cycles unlink, and roots must match) all work from the element graph, so the cache never
-  depends on focus or values.
+- **Resolving groups.** Link groups form like radio button groups, keyed by the `link` value instead of
+  `name`, and engines can reuse that bookkeeping. Throw a tree's groups away when a `link` attribute or a form
+  owner changes, or when a linkable element is inserted, removed, or changes `type` or `multiple`. Groups never
+  depend on focus or values.
 - **Editing.** Distribution belongs where the engine applies a text insertion to a text control, after
   `beforeinput` and before `maxlength` truncation. Engines already make that same decision there when they
   truncate pasted text. Backspace and arrow crossing belong in the default handling of those editing commands,
@@ -83,5 +82,5 @@ Script can't see everything a browser engine can. Each difference below is marke
   the drop-down. It must not hook every selection change.
 - **Submission.** Only one step changes in "construct the entry list". `FormData`, the `formdata` event, and
   navigation all pick it up.
-- **Accessibility.** Expose each linked control's position in its chain, and a flows-to relation, to the
+- **Accessibility.** Expose each linked control's position in its group, and a flows-to relation, to the
   platform accessibility API. Also add a user setting that turns automatic advance off.

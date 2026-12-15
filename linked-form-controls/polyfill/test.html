@@ -71,33 +71,32 @@
 
   const PHONE = `
     <form id="form">
-      <input type="tel" id="area" name="phone" maxlength="3" link="office">
-      <input type="tel" id="office" name="phone" maxlength="3" link="line">
-      <input type="tel" id="line" name="phone" maxlength="4">
+      <input type="tel" id="area" name="phone" maxlength="3" link="phone">
+      <input type="tel" id="office" name="phone" maxlength="3" link="phone">
+      <input type="tel" id="line" name="phone" maxlength="4" link="phone">
     </form>`;
 
-  test('linkElement reflects the link attribute', () => {
+  test('link reflects the link attribute', () => {
     const $ = fixture(PHONE);
-    assertEqual($('area').linkElement === $('office'), true, 'getter');
-    $('area').linkElement = $('line');
-    assertEqual([$('area').getAttribute('link'), $('area').linkElement === $('line')], ['', true], 'setter');
-    $('area').linkElement = null;
-    assertEqual($('area').hasAttribute('link'), false, 'setting null removes the attribute');
+    assertEqual($('area').link, 'phone', 'getter');
+    $('area').link = 'other';
+    assertEqual($('area').getAttribute('link'), 'other', 'setter');
+    $('area').removeAttribute('link');
+    assertEqual($('area').link, '', 'missing attribute');
+    assertEqual('link' in document.createElement('select'), true, 'on select');
   });
 
-  test('any change to the link attribute forgets an element that was set directly', () => {
-    const $ = fixture(PHONE);
-    $('area').linkElement = $('line');
-    $('area').setAttribute('link', '');
-    assertEqual($('area').linkElement, null, 'set to the same empty value');
-    $('area').linkElement = $('line');
-    $('area').removeAttribute('link');
-    $('area').setAttribute('link', '');
-    assertEqual($('area').linkElement, null, 'removed, then added back');
-    $('area').linkElement = $('line');
-    $('area').setAttribute('link', '');
-    $('office').linkElement = $('area');
-    assertEqual([$('area').linkElement, $('office').linkElement === $('area')], [null, true], 'another element\'s setter');
+  test('a group is every control with the same link value, in tree order', () => {
+    const $ = fixture(`
+      <input id="a" maxlength="1" link="g"><input id="other" maxlength="1" link="G">
+      <input id="b" maxlength="1" link="g"><input id="c" maxlength="1" link="g">`);
+    $('a').focus();
+    typeText('12');
+    assertEqual([values($('a'), $('other'), $('b')), focusedId()], [['1', '', '2'], 'c'], 'skips a different, case-sensitive value');
+    $('b').remove();
+    focusAt($('a'), 1);
+    press('ArrowRight');
+    assertEqual(focusedId(), 'c', 'removing a control leaves the rest linked');
   });
 
   test('typing fills each control and advances focus', () => {
@@ -151,9 +150,9 @@
 
   test('distribution stops at password and select boundaries', () => {
     const $ = fixture(`
-      <input id="a" maxlength="2" link="b"><input id="b" type="password" maxlength="2">
-      <input id="x" maxlength="2" link="y"><input id="y" maxlength="2" link="s">
-      <select id="s"><option>1</option></select>`);
+      <input id="a" maxlength="2" link="g1"><input id="b" type="password" maxlength="2" link="g1">
+      <input id="x" maxlength="2" link="g2"><input id="y" maxlength="2" link="g2">
+      <select id="s" link="g2"><option>1</option></select>`);
     $('a').focus();
     paste('123456');
     assertEqual(values($('a'), $('b')), ['12', ''], 'password boundary');
@@ -164,7 +163,7 @@
   });
 
   test('surrogate pairs are never split', () => {
-    const $ = fixture('<input id="a" maxlength="3" link="b"><input id="b" maxlength="4">');
+    const $ = fixture('<input id="a" maxlength="3" link="g"><input id="b" maxlength="4" link="g">');
     $('a').focus();
     paste('😀😀');
     assertEqual(values($('a'), $('b')), ['😀', '😀'], 'values');
@@ -182,7 +181,7 @@
   });
 
   test('picking a select option advances; arrow keys on a closed select do not', () => {
-    const $ = fixture('<select id="s" link="t"><option>1</option><option>2</option></select><input id="t">');
+    const $ = fixture('<select id="s" link="g"><option>1</option><option>2</option></select><input id="t" link="g">');
     $('s').focus();
     $('s').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
     $('s').value = '2';
@@ -195,14 +194,14 @@
     assertEqual(focusedId(), 's', 'changed with an arrow key');
   });
 
-  test('linked controls that share a name submit one entry, in link order', () => {
+  test('linked controls that share a name submit one entry, in tree order', () => {
     const $ = fixture(`
       <form id="form">
         <input name="before" value="b">
-        <input name="phone" id="line" maxlength="4" value="4567">
-        <select name="phone" link="area"><option value="+1" selected>+1</option></select>
-        <input name="phone" id="area" maxlength="3" link="office" value="555">
-        <input name="phone" id="office" maxlength="3" link="line" value="123">
+        <select name="phone" link="p"><option value="+1" selected>+1</option></select>
+        <input name="phone" maxlength="3" link="p" value="555">
+        <input name="phone" maxlength="3" link="p" value="123">
+        <input name="phone" maxlength="4" link="p" value="4567">
         <input name="after" value="a">
       </form>`);
     assertEqual([...new FormData($('form'))], [['before', 'b'], ['phone', '+15551234567'], ['after', 'a']], 'entries');
@@ -211,27 +210,34 @@
   test('names decide joining, and disabled members contribute nothing', () => {
     const $ = fixture(`
       <form id="form">
-        <input name="cc" maxlength="2" link="c2" value="41">
-        <input name="cc" id="c2" maxlength="2" link="m" value="11">
-        <select name="exp" id="m" link="y"><option value="12" selected>12</option></select>
-        <select name="exp" id="y"><option value="30" selected>30</option></select>
-        <input name="x" link="x2" value="A">
-        <input name="x" id="x2" link="x3" value="B" disabled>
-        <input name="x" id="x3" value="C">
+        <input name="cc" maxlength="2" link="card" value="41">
+        <input name="cc" maxlength="2" link="card" value="11">
+        <select name="exp" link="card"><option value="12" selected>12</option></select>
+        <select name="exp" link="card"><option value="30" selected>30</option></select>
+        <input name="x" link="x" value="A">
+        <input name="x" link="x" value="B" disabled>
+        <input name="x" link="x" value="C">
       </form>`);
     assertEqual([...new FormData($('form'))], [['cc', '4111'], ['exp', '1230'], ['x', 'AC']], 'entries');
   });
 
-  test('cycles, duplicate targets, and non-linkable targets are ignored', () => {
+  test('empty values, different values, and non-linkable controls are not linked', () => {
     const $ = fixture(`
       <form id="form">
-        <input name="cycle" id="c1" link="c2" value="1"><input name="cycle" id="c2" link="c1" value="2">
-        <input name="dup" id="p" link="z" value="P"><input name="dup" id="q" link="z" value="Q">
-        <input name="dup" id="z" value="Z">
-        <input name="t" link="notes" value="I"><textarea name="t" id="notes">T</textarea>
+        <input name="e" link="" value="1"><input name="e" link="" value="2">
+        <input name="c" link="C" value="1"><input name="c" link="c" value="2">
+        <input name="t" link="t" value="I"><textarea name="t" link="t">T</textarea>
       </form>`);
     assertEqual([...new FormData($('form'))],
-      [['cycle', '1'], ['cycle', '2'], ['dup', 'PZ'], ['dup', 'Q'], ['t', 'I'], ['t', 'T']], 'entries');
+      [['e', '1'], ['e', '2'], ['c', '1'], ['c', '2'], ['t', 'I'], ['t', 'T']], 'entries');
+  });
+
+  test('a group only holds controls with the same form owner', () => {
+    const $ = fixture(`
+      <form id="form"><input name="p" link="g" value="A"><input name="p" link="g" value="B" form="f2"></form>
+      <form id="f2"><input name="p" link="g" value="C"></form>`);
+    assertEqual([...new FormData($('form'))], [['p', 'A']], 'first form');
+    assertEqual([...new FormData($('f2'))], [['p', 'BC']], 'second form');
   });
 
   log.textContent += failed ? `\n${failed} FAILED\n` : '\nALL PASSED\n';

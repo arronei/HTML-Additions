@@ -9,90 +9,45 @@
  */
 (() => {
   'use strict';
-  if ('linkElement' in HTMLInputElement.prototype) return; // Native support.
+  if ('link' in HTMLInputElement.prototype) return; // Native support.
 
   // §2.1 Linkable elements
   const TEXT_TYPES = new Set(['text', 'search', 'tel', 'password']);
   const isTextControl = (el) => el instanceof HTMLInputElement && TEXT_TYPES.has(el.type);
   const isLinkable = (el) => isTextControl(el) || (el instanceof HTMLSelectElement && !el.multiple);
 
-  // §2.3 The IDL attribute: linkElement reflects link, including elements set directly.
-  // Any change to the link attribute forgets a directly set element. An observer on each such element sees every
-  // change; the getter and setter take its pending records first, so they're never a microtask behind.
-  const explicitlySet = new WeakMap();
-  const forget = (records) => records.forEach((record) => explicitlySet.delete(record.target));
-  const linkObserver = new MutationObserver(forget);
+  // §2.3 The IDL attribute
   for (const proto of [HTMLInputElement.prototype, HTMLSelectElement.prototype]) {
-    Object.defineProperty(proto, 'linkElement', {
+    Object.defineProperty(proto, 'link', {
       configurable: true,
       enumerable: true,
-      get() {
-        forget(linkObserver.takeRecords());
-        const id = this.getAttribute('link');
-        if (id === null) return null;
-        const element = explicitlySet.get(this)?.deref();
-        if (element) {
-          // Only an element in this element's tree, or in a tree that contains it, is returned.
-          for (let root = this.getRootNode(); root; root = root.host?.getRootNode()) {
-            if (element.getRootNode() === root) return element;
-          }
-          return null;
-        }
-        return this.getRootNode().getElementById?.(id) ?? null;
-      },
-      set(element) {
-        explicitlySet.delete(this);
-        if (element == null) return this.removeAttribute('link');
-        this.setAttribute('link', '');
-        forget(linkObserver.takeRecords()); // Includes this change, which mustn't forget the element set below.
-        explicitlySet.set(this, new WeakRef(element));
-        linkObserver.observe(this, { attributes: true, attributeFilter: ['link'] });
-      },
+      get() { return this.getAttribute('link') ?? ''; },
+      set(value) { this.setAttribute('link', value); },
     });
   }
 
-  // §2.4 Link targets and link chains
-  function linkTarget(element) {
-    if (!isLinkable(element)) return null;
-    const target = element.linkElement;
-    if (!target || target === element || !isLinkable(target)) return null;
-    return target.getRootNode() === element.getRootNode() ? target : null;
-  }
-
+  // §2.4 Link groups: the same link value, in the same tree, with the same form owner, in tree order.
   // TODO: arronei: scans every [link] element in the tree on each call; cache per event if forms get very large.
-  function linkSource(element) {
-    for (const candidate of element.getRootNode().querySelectorAll?.('[link]') ?? []) {
-      if (linkTarget(candidate) === element) return candidate;
-    }
-    return null;
+  function linkGroup(element) {
+    const name = element.getAttribute('link');
+    if (!name) return [element];
+    const root = element.getRootNode();
+    const candidates = [...(root instanceof Element ? [root] : []), ...root.querySelectorAll?.('[link]') ?? []];
+    return candidates.filter((candidate) =>
+      isLinkable(candidate) && candidate.getAttribute('link') === name && candidate.form === element.form);
   }
 
-  function tentativeNextControl(element) {
-    const target = linkTarget(element);
-    return target && linkSource(target) === element ? target : null;
+  function nextLinkedControl(element) {
+    const group = linkGroup(element);
+    return group[group.indexOf(element) + 1] ?? null;
   }
 
-  // Terminates: an element is the tentative next control of at most one element.
-  function inLinkCycle(element) {
-    for (let current = tentativeNextControl(element); current; current = tentativeNextControl(current)) {
-      if (current === element) return true;
-    }
-    return false;
+  function previousLinkedControl(element) {
+    const group = linkGroup(element);
+    return group[group.indexOf(element) - 1] ?? null;
   }
 
-  const nextLinkedControl = (el) => (inLinkCycle(el) ? null : tentativeNextControl(el));
-  const previousLinkedControl = (el) => (inLinkCycle(el) ? null : linkSource(el));
-
-  function linkChain(element) {
-    let head = element;
-    for (let previous = previousLinkedControl(head); previous; previous = previousLinkedControl(head)) head = previous;
-    const chain = [head];
-    for (let next = nextLinkedControl(head); next; next = nextLinkedControl(next)) chain.push(next);
-    return chain;
-  }
-
-  const isLinkedControl = (el) =>
-    isLinkable(el) && (nextLinkedControl(el) !== null || previousLinkedControl(el) !== null);
+  const isLinkedControl = (el) => isLinkable(el) && linkGroup(el).length > 1;
   const isLinkedTextControl = (el) => isTextControl(el) && isLinkedControl(el);
 
   // TODO: arronei: approximates "focusable" with :disabled, inert, and checkVisibility().
@@ -289,7 +244,7 @@
   const enabledSelectedOptions = (select) => [...select.selectedOptions].filter((option) => !option.matches(':disabled'));
 
   function joinedGroup(control) {
-    return linkChain(control).filter((member) =>
+    return linkGroup(control).filter((member) =>
       member.getAttribute('name') === control.getAttribute('name') && member.form && member.form === control.form &&
       !member.matches(':disabled') && !member.closest('datalist'));
   }
@@ -349,7 +304,7 @@
       }
       joined = true;
       if (dir) continue; // Only the group's first member submits a dirname entry.
-      // The joined entry goes where the group's first member (in link order) would have put its entry.
+      // The joined entry goes where the group's first member would have put its entry.
       if (done.has(group[0]) || (field !== group[0] && entryCount(group[0]) > 0)) continue;
       done.add(group[0]);
       result.push([name, joinedValue(group)]);

@@ -6,11 +6,13 @@ The `link` attribute lets text-entry `<input>` and `<select>` elements that hold
 phone number, a one-time code, or a card number, work as a unit without script:
 
 ```html
-<input type="tel" id="areaCode" name="phoneNumber" maxlength="3" link="centralOfficeCode">
-<input type="tel" id="centralOfficeCode" name="phoneNumber" maxlength="3" link="lineNumber">
-<input type="tel" id="lineNumber" name="phoneNumber" maxlength="4">
+<input type="tel" name="phoneNumber" maxlength="3" link="phone">
+<input type="tel" name="phoneNumber" maxlength="3" link="phone">
+<input type="tel" name="phoneNumber" maxlength="4" link="phone">
 ```
 
+- Controls with the same `link` value are one group, in tree order, like a radio button group: the same tree and
+  the same form. They need no IDs.
 - Focus moves to the next control when one fills.
 - Backspace, the arrow keys, pasting, and autofill all work across the controls.
 - Linked controls that share a `name` submit one joined entry: `phoneNumber=5551234567`.

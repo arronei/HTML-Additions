@@ -1,0 +1,133 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>confirm attribute: reset, command, popover, and link actions</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#the-content-attribute">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // Clicks the element, answers the prompt, and waits for the answer's event.
+  async function clickAndAnswer(el, answer) {
+    await test_driver.click(el);
+    const event = answered(el);
+    await answer();
+    return event;
+  }
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <form id="f">
+        <input id="i" value="default">
+        <button type="reset" id="b" confirm="Clear the form?">Clear</button>
+        <input type="reset" id="r" confirm="Clear the form?">
+      </form>`);
+    const events = record(t);
+    $('i').value = 'typed';
+    assert_equals(await clickAndAnswer($('b'), decline), 'cancel');
+    assert_equals($('i').value, 'typed', 'declined');
+    assert_equals(await clickAndAnswer($('b'), accept), 'confirm');
+    assert_equals($('i').value, 'default', 'confirmed');
+    $('i').value = 'typed';
+    await clickAndAnswer($('r'), accept);
+    assert_equals($('i').value, 'default', 'input type=reset');
+    assert_array_equals(events, ['click:b', 'cancel:b', 'click:b', 'confirm:b', 'reset:f', 'click:r', 'confirm:r', 'reset:f']);
+  }, 'a reset button resets only after the user confirms');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <button id="b" commandfor="list" command="--clear" confirm="Clear the list?">Clear</button>
+      <ul id="list"></ul>`);
+    const events = record(t);
+    await clickAndAnswer($('b'), decline);
+    await clickAndAnswer($('b'), accept);
+    await settle();
+    assert_array_equals(events, ['click:b', 'cancel:b', 'click:b', 'confirm:b', 'command:list']);
+  }, 'a custom command fires only after the user confirms');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <button id="b" commandfor="d" command="show-modal" confirm="Open the editor?">Edit</button>
+      <dialog id="d">Editor</dialog>`);
+    await clickAndAnswer($('b'), decline);
+    assert_false($('d').open, 'declined');
+    await clickAndAnswer($('b'), accept);
+    assert_true($('d').open, 'confirmed');
+    $('d').close();
+  }, 'a built-in command runs only after the user confirms');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <form><button type="button" id="b" commandfor="list" command="--clear" confirm="Clear the list?">Clear</button></form>
+      <ul id="list"></ul>`);
+    const events = record(t);
+    await clickAndAnswer($('b'), accept);
+    await settle();
+    assert_array_equals(events, ['click:b', 'confirm:b', 'command:list']);
+  }, 'a command button in a form asks before its command, and doesn\'t submit');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <button id="b" popovertarget="p" confirm="Show the menu?">Menu</button>
+      <input type="button" id="i" value="Menu" popovertarget="p" confirm="Show the menu?">
+      <div id="p" popover="manual">Menu</div>`);
+    await clickAndAnswer($('b'), decline);
+    assert_false($('p').matches(':popover-open'), 'declined');
+    await clickAndAnswer($('b'), accept);
+    assert_true($('p').matches(':popover-open'), 'confirmed');
+    await clickAndAnswer($('i'), accept);
+    assert_false($('p').matches(':popover-open'), 'input type=button toggled it again');
+  }, 'a popover target button shows or hides the popover only after the user confirms');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<a id="a" href="#signed-out" confirm="Sign out?">Sign out</a>`);
+    const events = record(t);
+    t.add_cleanup(() => history.replaceState(null, '', location.pathname + location.search));
+    await clickAndAnswer($('a'), decline);
+    await settle();
+    assert_equals(location.hash, '', 'declined');
+    await clickAndAnswer($('a'), accept);
+    await settle();
+    assert_equals(location.hash, '#signed-out', 'confirmed');
+    assert_array_equals(events, ['click:a', 'cancel:a', 'click:a', 'confirm:a'], 'one click per activation');
+  }, 'a link is followed only after the user confirms');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <button type="button" id="b" confirm="Empty the trash?">Empty trash</button>
+      <input type="button" id="i" value="Empty trash" confirm="Empty the trash?">`);
+    const events = record(t);
+    assert_equals(await clickAndAnswer($('b'), accept), 'confirm');
+    assert_equals(await clickAndAnswer($('i'), decline), 'cancel');
+    assert_array_equals(events, ['click:b', 'confirm:b', 'click:i', 'cancel:i']);
+  }, 'a button with no action of its own asks, and fires confirm or cancel');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="outer"><button type="button" id="b" confirm="Go?">Go</button></div>`);
+    let confirmEvent;
+    $('outer').addEventListener('confirm', (e) => { confirmEvent = e; });
+    await clickAndAnswer($('b'), accept);
+    assert_true(confirmEvent instanceof Event, 'bubbled to the parent');
+    assert_equals(confirmEvent.target, $('b'), 'target');
+    assert_false(confirmEvent.cancelable, 'cancelable');
+  }, 'confirm bubbles and can\'t be canceled');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="c" confirm="Check?">
+      <button type="button" id="d" disabled confirm="Go?">Go</button>`);
+    const events = record(t);
+    await test_driver.click($('c'));
+    await test_driver.click($('d'));
+    await press(ESC);
+    await settle();
+    assert_true($('c').checked, 'checkbox checked at once');
+    assert_array_equals(events, ['click:c'], 'no prompt');
+  }, 'checkboxes and disabled buttons don\'t ask');
+</script>

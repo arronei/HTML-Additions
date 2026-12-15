@@ -1,0 +1,92 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>confirm attribute: the prompt</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#asking">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<style>
+  button { inline-size: 8rem; block-size: 2rem; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  const BUTTON = `<button type="button" id="b" confirm="Delete this file?">Delete</button>`;
+
+  promise_test(async (t) => {
+    const $ = fixture(t, BUTTON);
+    await test_driver.click($('b'));
+    const answer = answered($('b'));
+    await press(ENTER);
+    assert_equals(await answer, 'cancel');
+  }, 'focus starts on the cancel button, so Enter declines');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, BUTTON);
+    await test_driver.click($('b'));
+    const answer = answered($('b'));
+    await press(TAB, ENTER);
+    assert_equals(await answer, 'confirm');
+  }, 'Tab, then Enter, confirms');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, BUTTON);
+    await test_driver.click($('b'));
+    const answer = answered($('b'));
+    await press(ESC);
+    assert_equals(await answer, 'cancel');
+  }, 'Esc declines');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, BUTTON);
+    await test_driver.click($('b'));
+    assert_not_equals(document.activeElement, $('b'), 'focus is in the prompt');
+    const answer = answered($('b'));
+    await press(ESC);
+    await answer;
+    assert_equals(document.activeElement, $('b'), 'focus is back');
+  }, 'focus moves into the prompt, and back to the element when it closes');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, BUTTON + `<button type="button" id="other">Other</button>`);
+    const events = record(t);
+    await test_driver.click($('b'));
+    // test_driver.click() refuses an element that something covers, so click where it is.
+    await new test_driver.Actions().pointerMove(0, 0, { origin: $('other') }).pointerDown().pointerUp().send();
+    const answer = answered($('b'));
+    await press(ESC);
+    await answer;
+    assert_array_equals(events, ['click:b', 'cancel:b']);
+  }, 'the rest of the page is inert while the prompt is open');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, BUTTON);
+    let confirms = 0;
+    $('b').addEventListener('confirm', () => confirms++);
+    await test_driver.click($('b'));
+    $('b').click();
+    const answer = answered($('b'));
+    await press(TAB, ENTER);
+    await answer;
+    await press(ESC);
+    await settle();
+    assert_equals(confirms, 1);
+  }, 'activating the element again while its prompt is open doesn\'t open another');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, BUTTON);
+    let ran = false;
+    $('b').addEventListener('confirm', () => { ran = true; });
+    $('b').addEventListener('cancel', () => { ran = true; });
+    await test_driver.click($('b'));
+    $('b').remove();
+    await press(TAB, ENTER);
+    await settle();
+    assert_false(ran);
+  }, 'removing the element closes its prompt without an answer');
+</script>

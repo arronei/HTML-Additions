@@ -1,0 +1,756 @@
+<pre class=metadata>
+Title: The Confirm Attribute
+Shortname: confirm-attribute
+Level: none
+Status: LD
+ED: https://arronei.github.io/HTML-Additions/confirm-attribute/spec/
+Repository: arronei/HTML-Additions
+Editor: Arron Eicholz
+Abstract: This specification extends HTML with a <code>confirm</code> content attribute for
+    buttons and links. Its value is a question, such as <code>Delete this file?</code>. When the
+    user activates the element, the user agent first shows the question in a modal prompt, and
+    submits the form, runs the command, or follows the link only if the user confirms. Pages no
+    longer need <code>window.confirm()</code> or a dialog of their own for this.
+Markup Shorthands: markdown yes, css no
+Complain About: accidental-2119 no, missing-example-ids yes
+Assume Explicit For: yes
+</pre>
+
+<pre class=link-defaults>
+spec:html; type:element; text:button
+spec:html; type:element; text:input
+spec:html; type:element; text:a
+spec:html; type:element; text:area
+spec:html; type:element; text:form
+spec:html; type:element; text:dialog
+spec:html; type:element-attr; for:input; text:type
+spec:html; type:element-attr; for:input; text:value
+spec:html; type:element-attr; for:button; text:type
+spec:html; type:element-attr; for:a; text:href
+spec:html; type:element-attr; for:area; text:href
+spec:dom; type:dfn; text:fire an event
+spec:dom; type:dfn; for:Node; text:node document
+</pre>
+
+<pre class=anchors>
+spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
+    urlPrefix: form-control-infrastructure.html
+        type: dfn
+            text: form owner; url: #form-owner
+            text: submit; url: #concept-form-submit
+            text: firing submission events; url: #firing-submission-events
+            text: interactively validate the constraints; url: #interactively-validate-the-constraints
+            text: reset; for: form; url: #concept-form-reset
+            text: implicit submission; url: #implicit-submission
+    urlPrefix: forms.html
+        type: dfn
+            text: submit button; url: #concept-submit-button
+    urlPrefix: form-elements.html
+        type: dfn
+            text: button activation behavior; url: #the-button-element:activation-behaviour
+            text: Submit Button; for: button; url: #attr-button-type-submit-state
+            text: Reset Button; for: button; url: #attr-button-type-reset-state
+    urlPrefix: input.html
+        type: dfn
+            text: input activation behavior; url: #input-activation-behavior
+            text: input element activation behavior; url: #the-input-element:activation-behaviour
+            text: Submit Button; for: input; url: #submit-button-state-(type=submit)
+            text: Image Button; for: input; url: #image-button-state-(type=image)
+            text: Reset Button; for: input; url: #reset-button-state-(type=reset)
+            text: Button; for: input; url: #button-state-(type=button)
+    urlPrefix: links.html
+        type: dfn
+            text: hyperlink activation behavior; url: #links-created-by-a-and-area-elements
+            text: follow the hyperlink; url: #following-hyperlinks-2
+            text: download the hyperlink; url: #downloading-hyperlinks
+    urlPrefix: popover.html
+        type: dfn
+            text: popover target attribute activation behavior; url: #popover-target-attribute-activation-behavior
+    urlPrefix: interactive-elements.html
+        type: dfn
+            text: modal dialog; url: #modal-dialogs-and-inert-subtrees
+            text: blocked by a modal dialog; url: #modal-dialogs-and-inert-subtrees
+    urlPrefix: interaction.html
+        type: dfn
+            text: inert; url: #inert
+            text: focusing steps; url: #focusing-steps
+            text: close request; url: #close-request
+    urlPrefix: document-sequences.html
+        type: dfn
+            text: fully active; url: #fully-active
+    urlPrefix: webappapis.html
+        type: dfn
+            text: GlobalEventHandlers; url: #globaleventhandlers
+            text: event handler IDL attribute; url: #event-handler-idl-attributes
+    urlPrefix: common-dom-interfaces.html
+        type: dfn
+            text: reflect; url: #reflect
+spec: accname; urlPrefix: https://w3c.github.io/accname/
+    type: dfn
+        text: accessible name; url: #dfn-accessible-name
+spec: css-position-4; urlPrefix: https://drafts.csswg.org/css-position-4/
+    type: dfn
+        text: top layer; url: #top-layer
+    type: selector
+        text: ::backdrop; url: #selectordef-backdrop
+</pre>
+
+
+<h2 id=intro>Introduction</h2>
+
+*This section is non-normative.*
+
+Some buttons and links do things that are hard to undo: delete a file, send an email to a whole
+list, sign out, clear a form. Pages ask the user to confirm these first. Today they either call
+<code>window.confirm()</code>, which blocks the page's script and can't say anything but "OK" and
+"Cancel", or build a dialog of their own and the script to wire it to the button.
+
+The <{button/confirm}> attribute lets authors declare the question instead.
+
+<div class=example id=example-intro>
+    <xmp highlight=html>
+    <form action="/files/report.pdf/delete" method="post">
+      <button confirm="Delete report.pdf? You can't undo this.">Delete</button>
+    </form>
+    </xmp>
+
+    Clicking Delete shows a modal prompt with the question and two buttons, Cancel and Delete. Focus
+    starts on Cancel. The form is submitted only if the user chooses Delete.
+
+    <pre>
+    ┌─────────────────────────────────────────┐
+    │ Delete report.pdf? You can't undo this. │
+    │                       [Cancel] [Delete] │
+    └─────────────────────────────────────────┘
+    </pre>
+</div>
+
+The same attribute works on reset buttons, on buttons that run a command or open a popover, and on
+links.
+
+<div class=example id=example-intro-others>
+    <xmp highlight=html>
+    <button type="reset" confirm="Clear everything you've typed?">Clear</button>
+    <button commandfor="cart" command="--empty" confirm="Remove every item from your cart?">Empty cart</button>
+    <a href="/logout" confirm="Sign out of every device?">Sign out</a>
+    </xmp>
+</div>
+
+User agents that don't support this specification ignore the attribute. The action then runs at
+once, as it does today, so a page that needs the question asked everywhere should keep a script
+fallback, such as the polyfill.
+
+
+<h2 id=the-confirm-attribute>The <code>confirm</code> attribute</h2>
+
+<h3 id=the-content-attribute>The content attribute</h3>
+
+The <dfn element-attr for=button,input,a,area>confirm</dfn> content attribute gives a question to
+ask the user before the element's action runs. Its value is text. Line breaks in it are kept when
+it is shown.
+
+The attribute <dfn>applies</dfn> to:
+
+* <{button}> elements;
+* <{input}> elements whose <{input/type}> attribute is in the [=input/Submit Button=],
+    [=input/Image Button=], [=input/Reset Button=], or [=input/Button=] state;
+* <{a}> and <{area}> elements that have an <{a/href}> attribute.
+
+On any other element it has no effect.
+
+An element <dfn export>needs confirmation</dfn> if the <{button/confirm}> attribute [=applies=] to
+it, and it has a <{button/confirm}> attribute whose value is not the empty string.
+
+The element's <dfn>action</dfn> is what its activation behavior does today: submitting or resetting
+its [=form owner=], running the command given by its <code>commandfor</code> and
+<code>command</code> attributes, showing or hiding the popover given by its
+<code>popovertarget</code> attribute, or following or downloading its hyperlink. While the user
+agent asks for confirmation, the action waits. A <{button}> or <{input}> with none of these
+actions, such as <code>&lt;button type="button"></code> with no command, still asks; script can
+listen for the <code>confirm</code> event to act.
+
+<div class=note>
+    The attribute holds back the action, not the <code>click</code> event. <code>click</code> listeners
+    run before the prompt shows, and a listener that cancels the event stops the prompt from showing
+    at all.
+</div>
+
+<h3 id=the-idl-attributes>The IDL attributes</h3>
+
+<xmp class=idl>
+partial interface HTMLButtonElement {
+  [CEReactions] attribute DOMString confirmMessage;
+};
+
+partial interface HTMLInputElement {
+  [CEReactions] attribute DOMString confirmMessage;
+};
+
+partial interface HTMLAnchorElement {
+  [CEReactions] attribute DOMString confirmMessage;
+};
+
+partial interface HTMLAreaElement {
+  [CEReactions] attribute DOMString confirmMessage;
+};
+
+partial interface mixin GlobalEventHandlers {
+  attribute EventHandler onconfirm;
+};
+</xmp>
+
+The <dfn attribute for=HTMLButtonElement,HTMLInputElement,HTMLAnchorElement,HTMLAreaElement>confirmMessage</dfn>
+IDL attribute must [=reflect=] the <{button/confirm}> content attribute.
+
+The <dfn attribute for=GlobalEventHandlers>onconfirm</dfn> attribute is the
+[=event handler IDL attribute=] for the <code>confirm</code> event type.
+
+<div class=note>
+    The IDL attribute isn't named <code>confirm</code>. Inline event handlers look names up on the
+    element first, so a <code>confirm</code> property on buttons would hide <code>window.confirm()</code>
+    from the many pages that write <code>&lt;button onclick="return confirm('Sure?')"></code>.
+</div>
+
+<div class=example id=example-idl>
+    <xmp highlight=js>
+    button.confirmMessage = "Delete report.pdf?";
+    button.getAttribute("confirm");   // "Delete report.pdf?"
+
+    // Feature detection.
+    const supported = "confirmMessage" in HTMLButtonElement.prototype;
+    </xmp>
+</div>
+
+<h3 id=events>Events</h3>
+
+When the user answers the prompt, the user agent fires one of two events at the element. Both
+bubble, and neither can be canceled.
+
+: <dfn event for=HTMLElement>confirm</dfn>
+:: The user confirmed. It fires just before the [=action=] runs, so listeners see the page as it
+    was before the action.
+: <dfn event for=HTMLElement>cancel</dfn>
+:: The user declined, by choosing the cancel button, pressing <kbd>Esc</kbd>, or another
+    [=close request=]. The action doesn't run. This is the same event type that <{input}> elements
+    in the File Upload state fire when the user closes the file picker without choosing a file.
+
+
+<h2 id=asking>Asking for confirmation</h2>
+
+<h3 id=the-confirm-prompt>The confirm prompt</h3>
+
+Each element has a <dfn>confirm prompt</dfn>, which is null or a [=struct=] with an
+<dfn for="confirm prompt">action</dfn>, an algorithm. It is initially null. A non-null confirm
+prompt is <dfn for="confirm prompt">open</dfn>.
+
+An open confirm prompt is shown as a modal box in the [=top layer=] holding three things, in an
+order the user agent chooses that suits the platform:
+
+* the <dfn for="confirm prompt">message</dfn>: the element's <{button/confirm}> attribute value
+    when the prompt opened;
+* the <dfn for="confirm prompt">cancel button</dfn>, labeled with a localized string for "Cancel";
+* the <dfn for="confirm prompt">confirm button</dfn>, labeled with the element's
+    [=accessible name=], or with a localized string for "OK" if that is empty.
+
+The box is the element's <a selector>::confirm</a> pseudo-element. See [[#styling]].
+
+While the prompt is open, the rest of the element's [=node document=] is [=inert=], as it is under
+a [=modal dialog=]. Script keeps running; showing the prompt doesn't block it.
+
+<h3 id=asking-steps>Asking</h3>
+
+<div algorithm>
+    To <dfn export>ask for confirmation</dfn> given an element |element| and an algorithm |action|:
+
+    1. If |element| doesn't [=need confirmation=], then run |action| and return.
+
+    1. If |element|'s [=confirm prompt=] is [=confirm prompt/open=], then return.
+
+    1. Set |element|'s [=confirm prompt=] to a new confirm prompt whose
+        [=confirm prompt/action=] is |action|.
+
+    1. Show the prompt, as described in [[#the-confirm-prompt]], and remember the element that was
+        focused before it, as a modal <{dialog}> does.
+
+    1. Run the [=focusing steps=] for the prompt's [=confirm prompt/cancel button=].
+</div>
+
+When the user activates the [=confirm prompt/confirm button=], the user agent must
+[=close the confirm prompt=] of |element| with true. When the user activates the
+[=confirm prompt/cancel button=], or the prompt receives a [=close request=], the user agent must
+[=close the confirm prompt=] of |element| with false.
+
+<div algorithm>
+    To <dfn export>close the confirm prompt</dfn> of an element |element| with a boolean |confirmed|:
+
+    1. Let |prompt| be |element|'s [=confirm prompt=]. If |prompt| is null, then return.
+
+    1. Set |element|'s [=confirm prompt=] to null.
+
+    1. Remove the prompt from the [=top layer=], stop making the document [=inert=], and move focus
+        back to the element that was focused before the prompt opened, as a modal <{dialog}> does
+        when it closes.
+
+    1. If |confirmed| is false, then [=fire an event=] named <code>cancel</code> at |element|, with
+        the {{Event/bubbles}} attribute initialized to true, and return.
+
+    1. [=Fire an event=] named <code>confirm</code> at |element|, with the {{Event/bubbles}}
+        attribute initialized to true.
+
+    1. Run |prompt|'s [=confirm prompt/action=].
+</div>
+
+When an element is removed from its document while its [=confirm prompt=] is
+[=confirm prompt/open=], the user agent must set its confirm prompt to null and remove the prompt
+as in step 3 above, without firing any event and without running the action.
+
+Note: The action runs after the user activates the confirm button, so it has transient activation.
+A link with <code>target="_blank"</code> opens its window without being blocked as a popup.
+
+<h3 id=patch-button>Changes to the <code>button</code> element's activation behavior</h3>
+
+The [=button activation behavior=] [[!HTML]] is changed as follows. Inserted text is
+<ins>marked like this</ins>.
+
+<div algorithm="button activation behavior (patched)">
+    A <{button}> element |element|'s activation behavior given <var ignore>event</var> is:
+
+    1. If |element| is disabled, then return.
+
+    1. If |element|'s [=node document=] is not [=fully active=], then return.
+
+    1. <ins>If |element| has a [=form owner=] and |element| is a [=submit button=], then run the
+        remaining steps and return. The prompt, if any, is shown by [=submit=], after constraint
+        validation; see [[#patch-submit]].</ins>
+
+    1. <ins>[=Ask for confirmation=] given |element| and the remaining steps, and return.</ins>
+
+    1. The rest of the existing steps: submit or reset |element|'s [=form owner=]; run the command
+        for |element|'s <code>commandfor</code>-associated element; or run the
+        [=popover target attribute activation behavior=].
+</div>
+
+<h3 id=patch-input>Changes to the <code>input</code> element's activation behavior</h3>
+
+The [=input element activation behavior=] [[!HTML]] is changed as follows:
+
+<div algorithm="input activation behavior (patched)">
+    An <{input}> element |element|'s activation behavior given |event| is:
+
+    1. If |element| is not mutable and is not in the Checkbox state and is not in the Radio state,
+        then return.
+
+    1. <ins>If |element|'s <{input/type}> attribute is in the [=input/Reset Button=] or
+        [=input/Button=] state, or is in the [=input/Submit Button=] or [=input/Image Button=]
+        state and |element| has no [=form owner=], then [=ask for confirmation=] given |element| and
+        the remaining steps, and return.</ins>
+
+    1. Run |element|'s [=input activation behavior=], if any, and do nothing otherwise.
+
+    1. Run the [=popover target attribute activation behavior=] given |element| and |event|'s
+        target.
+</div>
+
+Note: A submit or image button with a [=form owner=] asks in [=submit=], like a submit
+<{button}>.
+
+<h3 id=patch-hyperlinks>Changes to the activation behavior of links</h3>
+
+The [=hyperlink activation behavior=] of <{a}> and <{area}> elements [[!HTML]] is changed as follows:
+
+<div algorithm="hyperlink activation behavior (patched)">
+    1. If |element| has no <{a/href}> attribute, then return.
+
+    1. Let |hyperlinkSuffix| be null, and set it from an <{img}> with <code>ismap</code>, as
+        today.
+
+    1. Let |userInvolvement| be <var ignore>event</var>'s user navigation involvement, and adjust it for a user's
+        preference to download, as today.
+
+    1. <ins>[=Ask for confirmation=] given |element| and the following step, and return:</ins>
+
+        1. If |element| has a <code>download</code> attribute, or the user has indicated a
+            preference to download the hyperlink, then [=download the hyperlink=] created by
+            |element| with |hyperlinkSuffix| and |userInvolvement|. Otherwise,
+            [=follow the hyperlink=] created by |element| with |hyperlinkSuffix| and
+            |userInvolvement|.
+</div>
+
+<h3 id=patch-submit>Changes to form submission</h3>
+
+The [=submit=] algorithm [[!HTML]] takes a new boolean <ins><var ignore>confirmed</var></ins>, which is false
+unless given. Its step for the case where <var ignore>submitted from <code>submit()</code>
+method</var> is false is changed as follows:
+
+<div algorithm="form submission (patched)">
+    1. If |form|'s [=firing submission events=] is true, then return.
+
+    1. Set |form|'s [=firing submission events=] to true.
+
+    1. For each submittable element whose form owner is |form|, set its user validity to true.
+
+    1. If |submitter|'s no-validate state is false, then [=interactively validate the constraints=]
+        of |form| and examine the result. If the result is negative, then set |form|'s
+        [=firing submission events=] to false and return.
+
+    1. <ins>If |confirmed| is false, |submitter| is not |form|, and |submitter|
+        [=needs confirmation=], then:</ins>
+
+        1. <ins>Set |form|'s [=firing submission events=] to false.</ins>
+
+        1. <ins>[=Ask for confirmation=] given |submitter| and these steps: [=submit=] |form|
+            from |submitter|, with <var ignore>submitted from <code>submit()</code> method</var>
+            false, the same <var ignore>userInvolvement</var>, and |confirmed| true.</ins>
+
+        1. <ins>Return.</ins>
+
+    1. Fire the <code>submit</code> event, and continue, as today.
+</div>
+
+So the order for a submit button is: <code>click</code>, constraint validation, the prompt,
+<code>confirm</code>, <code>submit</code>, and then navigation. If the form is invalid, the user
+sees what to fix and no prompt. Constraint validation runs again after the user confirms; it
+passes unless script changed the form in the meantime.
+
+<h3 id=other-features>Interaction with other features</h3>
+
+*This section is non-normative.*
+
+: Invoker commands
+:: On a button with <code>commandfor</code> and <code>command</code>, the <code>command</code> event
+    fires at the target after the user confirms, and only then. This works the same for the
+    built-in commands, such as <code>show-modal</code>, and for custom ones, such as
+    <code>--empty</code>.
+: Popovers
+:: On a button with <code>popovertarget</code>, the popover is shown, hidden, or toggled after the
+    user confirms.
+: <code>click()</code>, <code>requestSubmit()</code>, and implicit submission
+:: Anything that runs the activation behavior or [=submit=] with a submitter asks. So
+    <code>button.click()</code> and <code>form.requestSubmit(button)</code> show the prompt, and so
+    does pressing <kbd>Enter</kbd> in a text field when the form's default button has a
+    <{button/confirm}> attribute (see [=implicit submission=]). <code>form.submit()</code> doesn't
+    ask, because it skips validation and the <code>submit</code> event too.
+: Context menus
+:: Opening a link from its context menu, dragging it, or copying its address doesn't run its
+    activation behavior, so it doesn't ask.
+: The <code>cancel</code> event on dialogs
+:: The <code>cancel</code> event bubbles, so a <code>cancel</code> listener on a <{dialog}> also
+    hears a declined prompt from a button inside it. Such listeners should check
+    {{Event/target}}, as they already need to for file inputs.
+: <code>window.confirm()</code>
+:: Nothing changes. Inline handlers such as <code>onclick="return confirm('Sure?')"</code> still
+    reach it; see [[#the-idl-attributes]].
+
+
+<h2 id=styling>Styling: the <code>::confirm</code> pseudo-element</h2>
+
+The <dfn selector>::confirm</dfn> pseudo-element represents an element's [=confirm prompt=]. It
+exists only while the prompt is [=confirm prompt/open=]. Its originating element is the element
+that asked.
+
+* It is rendered in the [=top layer=], and has a <a selector>::backdrop</a>, like a modal
+    <{dialog}>.
+* It inherits from its originating element, so a prompt for a button uses the button's font and
+    color unless styled otherwise.
+* The properties that apply to it are those that apply to a <{dialog}> element.
+* Its contents, the [=confirm prompt/message=] and the two buttons, are not exposed to selectors.
+    The user agent renders the message with <code>white-space: pre-line</code>, so line breaks in
+    the attribute value are kept.
+
+The user agent style sheet includes these rules, which match those for a modal <{dialog}>:
+
+<pre highlight=css>
+::confirm {
+  position: fixed;
+  inset-block: 0;
+  max-inline-size: calc(100% - 6px - 2em);
+  max-block-size: calc(100% - 6px - 2em);
+  margin: auto;
+  overflow: auto;
+  border: solid;
+  padding: 1em;
+  background-color: Canvas;
+  color: CanvasText;
+}
+
+::confirm::backdrop {
+  background: rgba(0, 0, 0, 0.1);
+}
+</pre>
+
+<div class=example id=example-styling>
+    <xmp highlight=css>
+    button.danger::confirm {
+      border: none;
+      border-radius: 1rem;
+      padding: 1.5rem;
+      box-shadow: 0 0.5rem 2rem #0004;
+    }
+    button.danger::confirm::backdrop {
+      background: #0006;
+    }
+    </xmp>
+</div>
+
+
+<h2 id=changes-to-html>Changes to the HTML Standard</h2>
+
+To integrate this specification into the HTML Standard [[!HTML]], make these changes:
+
+1. In <a href="https://html.spec.whatwg.org/multipage/form-elements.html#the-button-element">the
+    <code>button</code> element</a>, <a href="https://html.spec.whatwg.org/multipage/input.html#the-input-element">the
+    <code>input</code> element</a>, <a href="https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-a-element">the
+    <code>a</code> element</a>, and <a href="https://html.spec.whatwg.org/multipage/image-maps.html#the-area-element">the
+    <code>area</code> element</a>:
+    * Add <{button/confirm}> to the element's content attributes.
+    * Add the {{HTMLButtonElement/confirmMessage}} IDL attribute to the element's DOM interface.
+1. In the <code>input</code> element, add a <{button/confirm}> row to the table that summarizes
+    which content attributes apply to each <{input/type}> state. Mark it "Yes" for the Submit
+    Button, Image Button, Reset Button, and Button states.
+1. Add a new section, "Confirming actions", under
+    <a href="https://html.spec.whatwg.org/multipage/interaction.html">User interaction</a>, with
+    the definitions in [[#the-confirm-attribute]] and [[#asking]].
+1. Apply the changes in [[#patch-button]], [[#patch-input]], [[#patch-hyperlinks]], and
+    [[#patch-submit]].
+1. Add {{GlobalEventHandlers/onconfirm}} to {{GlobalEventHandlers}}, and <code>confirm</code> to the
+    index of events, fired at buttons and links "When the user confirms the element's
+    <code>confirm</code> prompt". Add buttons and links to the targets of <code>cancel</code>.
+1. In the index of element attributes, add a row: attribute <code>confirm</code>; elements
+    <code>a</code>, <code>area</code>, <code>button</code>, <code>input</code>; description
+    "Question to ask before the element's action runs"; value "Text".
+1. In the rendering section, add the user agent style sheet rules in [[#styling]].
+
+The <a selector>::confirm</a> pseudo-element also needs a definition in CSS Pseudo-Elements
+[[CSS-PSEUDO-4]], next to <a selector>::backdrop</a>.
+
+
+<h2 id=a11y>Accessibility considerations</h2>
+
+* The prompt has the <code>alertdialog</code> role. Its accessible name is the
+    [=confirm prompt/message=], and it is modal, so assistive technologies read the question when it
+    opens and keep the user inside it.
+* Focus starts on the [=confirm prompt/cancel button=], so a stray <kbd>Enter</kbd> or
+    <kbd>Space</kbd>, or a double click, doesn't run the action. Confirming takes a deliberate move
+    to the other button. This follows platform guidance for destructive actions, which are the main
+    use of this attribute.
+* The confirm button repeats the element's accessible name, such as "Delete" or "Sign out", so it
+    says what will happen. Platform guidelines prefer this to "OK". Authors should keep that name
+    short and make it a verb; an icon-only button needs an accessible name anyway, for example from
+    <code>aria-label</code>.
+* <kbd>Esc</kbd>, and other [=close requests=] such as the Android back gesture, decline.
+* When the prompt closes, focus goes back to where it was, usually the element itself.
+* Authors should still make the element's own label say what it does. The prompt asks the user to
+    confirm an action they already chose, not to learn what it is.
+
+
+<h2 id=security-privacy>Security and privacy considerations</h2>
+
+* The prompt belongs to the page, not to the browser. It shows the page's text in the page's area
+    and can be styled by the page, so it says nothing the page couldn't say with a <{dialog}>. It
+    must not look like browser UI, such as a permission prompt, and the user agent should not show
+    the page's origin in it as if vouching for it.
+* Script can open a prompt without user activation, by calling <code>click()</code> or
+    <code>requestSubmit()</code>. This is no more than <code>dialog.showModal()</code> already
+    allows. The prompt is in the page, can be closed, and doesn't block other pages or the browser.
+* A prompt is not a safeguard that servers can rely on. User agents without support, clients that
+    aren't browsers, and script can all submit forms and follow links without asking. Links should
+    still not change state on the server; actions such as deleting belong in forms that use
+    <code>POST</code>.
+* This specification exposes no new information about the user.
+
+
+<h2 id=more-examples>More examples</h2>
+
+*This section is non-normative.*
+
+<div class=example id=example-validation>
+    A confirm prompt waits for constraint validation, so the user isn't asked to confirm a form they
+    then have to fix.
+
+    <xmp highlight=html>
+    <form action="/account/close" method="post">
+      <label>Type your username to confirm <input name="username" required></label>
+      <button confirm="Close your account? Your data will be deleted after 30 days.">Close account</button>
+    </form>
+    </xmp>
+
+    With the field empty, clicking the button shows "Please fill in this field" and no prompt. With
+    it filled in, the prompt shows, and the form is submitted only if the user chooses "Close
+    account".
+</div>
+
+<div class=example id=example-script-form>
+    A form submitted with <code>fetch()</code> gets the prompt too, because the <code>submit</code>
+    event fires only after the user confirms.
+
+    <xmp highlight=html>
+    <form id="send" action="/messages" method="post">
+      …
+      <button confirm="Send this message to all 2,400 members?">Send to everyone</button>
+    </form>
+    <script>
+      send.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        await fetch(send.action, { method: "post", body: new FormData(send) });
+      });
+    </script>
+    </xmp>
+</div>
+
+<div class=example id=example-command>
+    A custom command runs only after the user confirms.
+
+    <xmp highlight=html>
+    <button commandfor="history" command="--clear" confirm="Clear your search history?">Clear history</button>
+    <ul id="history">…</ul>
+    <script>
+      history.addEventListener("command", (event) => {
+        if (event.command === "--clear") history.replaceChildren();
+      });
+    </script>
+    </xmp>
+</div>
+
+<div class=example id=example-plain-button>
+    A button with no action of its own uses the <code>confirm</code> and <code>cancel</code> events.
+
+    <xmp highlight=html>
+    <button type="button" id="empty" confirm="Permanently delete the 14 items in the trash?">Empty trash</button>
+    <output id="status"></output>
+    <script>
+      empty.addEventListener("confirm", () => emptyTrash());
+      empty.addEventListener("cancel", () => { status.value = "The trash wasn't emptied."; });
+    </script>
+    </xmp>
+</div>
+
+<div class=example id=example-icon-button>
+    The confirm button takes the element's accessible name, so an icon button names it with
+    <code>aria-label</code>. Line breaks in the message are kept.
+
+    <xmp highlight=html>
+    <button aria-label="Remove" confirm="Remove Ana from this project?
+    She'll lose access to its files.">
+      <svg aria-hidden="true">…</svg>
+    </button>
+    </xmp>
+
+    <pre>
+    ┌─────────────────────────────────────┐
+    │ Remove Ana from this project?       │
+    │ She'll lose access to its files.    │
+    │                   [Cancel] [Remove] │
+    └─────────────────────────────────────┘
+    </pre>
+</div>
+
+
+<h2 id=alternate-proposals>Alternate proposals</h2>
+
+*This section is non-normative.*
+
+<h3 id=alt-own-dialog>Pointing at the author's own dialog</h3>
+
+A <code>confirmdialog</code> attribute could name a <{dialog}> to show instead, with the action
+running if the dialog closes with a {{HTMLDialogElement/returnValue}} of <code>confirm</code>:
+
+<xmp highlight=html>
+<button confirmdialog="ask">Delete</button>
+<dialog id="ask">
+  <form method="dialog">
+    <p>Delete <b>report.pdf</b>?</p>
+    <button value="cancel">Cancel</button>
+    <button value="confirm">Delete</button>
+  </form>
+</dialog>
+</xmp>
+
+It isn't needed. Invoker commands already let a button open a dialog, and the real action can go
+inside it:
+
+<xmp highlight=html>
+<button commandfor="ask" command="show-modal">Delete</button>
+<dialog id="ask">
+  <form method="post" action="/delete">
+    <p>Delete <b>report.pdf</b>?</p>
+    <button type="button" commandfor="ask" command="close">Cancel</button>
+    <button>Delete</button>
+  </form>
+</dialog>
+</xmp>
+
+<h3 id=alt-labels>Labels for the prompt's buttons</h3>
+
+* **Always "OK" and "Cancel"**, as <code>window.confirm()</code> does. Rejected because platform
+    guidelines ask for a button that says what it does, and the element already has that label.
+* **<code>confirmlabel</code> and <code>cancellabel</code> attributes**, as in
+    <code>&lt;button confirm="Delete this file?" confirmlabel="Delete" cancellabel="Keep it"></code>.
+    Rejected for now as two more attributes for a small gain; the confirm label repeats the element's
+    name, and "Cancel" is clear. See [[#open-issues]].
+
+<h3 id=alt-order>When the prompt shows for a submit button</h3>
+
+* **Before constraint validation**: the whole activation behavior waits for the prompt. Simpler, but
+    the user may confirm and then be told to fix the form.
+* **After the <code>submit</code> event**: the prompt holds back only navigation. Pages that cancel
+    <code>submit</code> and use <code>fetch()</code> would never see a prompt.
+
+<h3 id=alt-events>Other events</h3>
+
+* **A cancelable <code>beforeconfirm</code> event** before the prompt shows, to skip it, for example
+    after "Don't ask again". Canceling <code>click</code> already skips both the prompt and the
+    action, and removing the attribute skips just the prompt, so it isn't needed.
+* **No new events.** Then <{button/confirm}> would do nothing on a button with no action of its
+    own, and script couldn't tell whether the user declined.
+
+<h3 id=alt-focus>Focus on the confirm button</h3>
+
+<code>window.confirm()</code> starts on its OK button, so <kbd>Enter</kbd> confirms. Rejected
+because the attribute is mostly for actions that are hard to undo.
+
+<h3 id=alt-idl>Naming the IDL attribute <code>confirm</code></h3>
+
+<code>button.confirm</code> would hide <code>window.confirm()</code> in inline event handlers.
+<code>[Unscopable]</code>, which the DOM uses for <code>append()</code> and <code>remove()</code>,
+would fix that, but <code>confirmMessage</code> avoids the problem without it. Leaving out the IDL
+attribute was also considered; reflecting it matches the other attributes.
+
+<h3 id=alt-ua-look>A prompt the page can't style</h3>
+
+The user agent could draw the prompt itself, as it does for <code>window.confirm()</code>, with no
+pseudo-element. Pages that wanted their own look would have to build a dialog again.
+
+<h3 id=alt-scope>Fewer elements</h3>
+
+The attribute could apply only to submit buttons, or only to submit buttons and links. Reset,
+command, and popover buttons have the same need, and holding back the activation behavior covers
+them all with one rule.
+
+<h3 id=alt-script>Script</h3>
+
+Authors can already cancel the <code>click</code> and show a dialog, as the polyfill does. Doing it
+right means handling constraint validation, <code>submit</code> listeners, implicit submission,
+commands, popovers, links with modifier keys, focus, and the dialog's accessibility, on every page.
+
+
+<h2 id=open-issues>Open issues</h2>
+
+Issue: <strong>Attribute name.</strong> <code>confirm</code> matches <code>window.confirm()</code>.
+Alternatives include <code>confirmation</code> and <code>ask</code>.
+
+Issue: <strong>Styling the contents.</strong> <a selector>::confirm</a> styles the box, but not the
+message or the buttons. Should there be parts, such as <code>::confirm-button</code>, or should the
+prompt use <code>appearance: base</code> like a customizable <code>&lt;select></code>?
+
+Issue: <strong>Custom labels.</strong> Should authors be able to set the buttons' labels, for
+example for a cancel button that says "Keep editing"? See [[#alt-labels]].
+
+Issue: <strong>Actions that aren't destructive.</strong> For "Send now?", starting on the confirm
+button may be better. Should a keyword choose which button has focus?
+
+Issue: <strong>Script-initiated prompts.</strong> Should <code>click()</code> and
+<code>requestSubmit()</code> ask, or only user activation? Asking keeps them equal to a click, and
+<code>form.submit()</code> remains for script that must not ask.
+
+Issue: <strong>Changes while open.</strong> If the attribute is removed, or the element becomes
+disabled, while its prompt is open, should the prompt close?

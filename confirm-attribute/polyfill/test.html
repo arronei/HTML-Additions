@@ -1,0 +1,259 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>confirm attribute polyfill: tests</title>
+<script src="confirm-attribute.js"></script>
+<pre id="log"></pre>
+<script>
+  'use strict';
+  const log = document.getElementById('log');
+  let failed = 0;
+  const tests = [];
+  const test = (name, body) => tests.push([name, body]);
+
+  function assertEqual(actual, expected, label) {
+    const a = JSON.stringify(actual);
+    const e = JSON.stringify(expected);
+    if (a !== e) throw new Error(`${label}: expected ${e}, got ${a}`);
+  }
+
+  function fixture(html) {
+    const container = document.createElement('div');
+    container.id = 'fixture';
+    container.innerHTML = html;
+    document.body.append(container);
+    return (id) => document.getElementById(id);
+  }
+
+  // Records the named events at the fixture, in order, as "type:target id".
+  function record(types = ['click', 'confirm', 'cancel', 'submit', 'reset', 'command']) {
+    const events = [];
+    for (const type of types) {
+      document.getElementById('fixture').addEventListener(type, (e) => {
+        events.push(`${type}:${e.target.id}`);
+        if (type === 'submit') e.preventDefault();
+      }, true); // Captured, because command doesn't bubble.
+    }
+    return events;
+  }
+
+  const prompt = () => document.querySelector('dialog.confirm-prompt');
+  // Chooses a prompt button, or Esc with "esc", and waits for the prompt to finish closing.
+  async function answer(choice) {
+    const dialog = prompt();
+    if (!dialog) throw new Error('no prompt is open');
+    const closed = new Promise((resolve) => dialog.addEventListener('close', () => setTimeout(resolve), { once: true }));
+    if (choice === 'esc') dialog.requestClose();
+    else dialog.querySelector(`button[value=${choice}]`).click();
+    await closed;
+  }
+
+  test('confirmMessage reflects the confirm attribute on buttons, inputs, and links only', async () => {
+    for (const tag of ['button', 'input', 'a', 'area']) {
+      const el = document.createElement(tag);
+      assertEqual(el.confirmMessage, '', `${tag} missing`);
+      el.confirmMessage = 'Sure?';
+      assertEqual(el.getAttribute('confirm'), 'Sure?', `${tag} setter`);
+    }
+    assertEqual('confirmMessage' in document.createElement('div'), false, 'div');
+    assertEqual('confirm' in document.createElement('button'), false, 'no confirm property');
+    const $ = fixture('<button id="b" onclick="window.seen = typeof confirm">x</button>');
+    $('b').click();
+    assertEqual(window.seen, 'function', 'inline handlers still reach window.confirm');
+  });
+
+  test('onconfirm is an event handler IDL attribute', async () => {
+    const $ = fixture('<button type="button" id="b" confirm="Sure?">Go</button>');
+    let calls = 0;
+    $('b').onconfirm = () => calls++;
+    assertEqual(typeof $('b').onconfirm, 'function', 'getter');
+    $('b').click();
+    await answer('confirm');
+    $('b').onconfirm = null;
+    $('b').click();
+    await answer('confirm');
+    assertEqual(calls, 1, 'calls');
+    assertEqual(['onconfirm' in window, 'onconfirm' in document], [true, true], 'window and document');
+  });
+
+  test('the prompt is an alertdialog named by the message, with focus on Cancel', async () => {
+    const $ = fixture('<form><button id="b" confirm="Delete this file?">Delete</button></form>');
+    record();
+    $('b').click();
+    const dialog = prompt();
+    assertEqual([dialog.open, dialog.matches(':modal'), dialog.getAttribute('role')], [true, true, 'alertdialog'], 'dialog');
+    assertEqual(document.getElementById(dialog.getAttribute('aria-labelledby')).textContent, 'Delete this file?', 'name');
+    assertEqual([...dialog.querySelectorAll('button')].map((b) => b.textContent), ['Cancel', 'Delete'], 'buttons');
+    assertEqual(document.activeElement.textContent, 'Cancel', 'focus');
+    await answer('esc');
+    assertEqual(prompt(), null, 'removed after closing');
+  });
+
+  test('a submit button asks after validation and before the submit event', async () => {
+    const $ = fixture('<form id="f"><input id="i" required><button id="b" confirm="Send?">Send</button></form>');
+    const events = record();
+    $('b').click();
+    assertEqual(prompt(), null, 'invalid form: no prompt');
+    $('i').value = 'x';
+    $('b').click();
+    assertEqual(events, ['click:b', 'click:b'], 'nothing else before the answer');
+    await answer('cancel');
+    assertEqual(events.slice(2), ['cancel:b'], 'declined');
+    $('b').click();
+    await answer('confirm');
+    assertEqual(events.slice(3), ['click:b', 'confirm:b', 'submit:f'], 'confirmed');
+  });
+
+  test('requestSubmit(button) asks; submit() and requestSubmit() do not', async () => {
+    const $ = fixture('<form id="f"><button id="b" confirm="Send?">Send</button></form>');
+    const events = record();
+    $('f').requestSubmit($('b'));
+    await answer('confirm');
+    $('f').requestSubmit();
+    assertEqual(events, ['confirm:b', 'submit:f', 'submit:f'], 'events');
+  });
+
+  test('Esc declines', async () => {
+    const $ = fixture('<form id="f"><button id="b" confirm="Send?">Send</button></form>');
+    const events = record();
+    $('b').click();
+    await answer('esc');
+    assertEqual(events, ['click:b', 'cancel:b'], 'events');
+  });
+
+  test('a reset button resets only after the user confirms', async () => {
+    const $ = fixture('<form id="f"><input id="i" value="a"><button type="reset" id="b" confirm="Clear?">Clear</button></form>');
+    const events = record();
+    $('i').value = 'typed';
+    $('b').click();
+    await answer('cancel');
+    assertEqual($('i').value, 'typed', 'declined');
+    $('b').click();
+    await answer('confirm');
+    assertEqual($('i').value, 'a', 'confirmed');
+    assertEqual(events, ['click:b', 'cancel:b', 'click:b', 'confirm:b', 'reset:f'], 'events');
+  });
+
+  test('a link is followed only after the user confirms, and its click fires once', async () => {
+    const $ = fixture('<a id="a" href="#confirmed" confirm="Go?">Go</a>');
+    const events = record();
+    $('a').click();
+    await answer('cancel');
+    assertEqual(location.hash, '', 'declined');
+    $('a').click();
+    await answer('confirm');
+    assertEqual(location.hash, '#confirmed', 'confirmed');
+    assertEqual(events, ['click:a', 'cancel:a', 'click:a', 'confirm:a'], 'events');
+    history.replaceState(null, '', location.pathname);
+  });
+
+  test('a command runs only after the user confirms', async () => {
+    const $ = fixture(`
+      <button id="clear" commandfor="list" command="--clear" confirm="Clear?">Clear</button>
+      <button id="show" commandfor="dlg" command="show-modal" confirm="Open?">Open</button>
+      <ul id="list"></ul><dialog id="dlg"></dialog>`);
+    const events = record();
+    $('clear').click();
+    await answer('cancel');
+    $('clear').click();
+    await answer('confirm');
+    assertEqual(events, ['click:clear', 'cancel:clear', 'click:clear', 'confirm:clear', 'command:list'], 'custom command');
+    $('show').click();
+    await answer('confirm');
+    assertEqual($('dlg').open, true, 'built-in command');
+    $('dlg').close();
+  });
+
+  test('a popover target opens only after the user confirms', async () => {
+    const $ = fixture('<button id="b" popovertarget="p" confirm="Open?">Open</button><div id="p" popover>Hi</div>');
+    $('b').click();
+    await answer('cancel');
+    assertEqual($('p').matches(':popover-open'), false, 'declined');
+    $('b').click();
+    await answer('confirm');
+    assertEqual($('p').matches(':popover-open'), true, 'confirmed');
+    $('p').hidePopover();
+  });
+
+  test('a button with no action of its own fires confirm and cancel', async () => {
+    const $ = fixture('<button type="button" id="b" confirm="Empty the trash?">Empty</button><input type="button" id="i" value="Go" confirm="Go?">');
+    const events = record();
+    $('b').click();
+    await answer('confirm');
+    $('i').click();
+    await answer('cancel');
+    assertEqual(events, ['click:b', 'confirm:b', 'click:i', 'cancel:i'], 'events');
+  });
+
+  test('a canceled click, an empty attribute, or a checkbox shows no prompt', async () => {
+    const $ = fixture(`
+      <form id="f"><button id="b" confirm="Send?">Send</button><button id="e" confirm="">Empty</button>
+      <input type="checkbox" id="c" confirm="Check?"></form>`);
+    const events = record();
+    $('b').addEventListener('click', (e) => e.preventDefault());
+    $('b').click();
+    $('e').click();
+    $('c').click();
+    assertEqual(prompt(), null, 'no prompt');
+    assertEqual(events, ['click:b', 'click:e', 'submit:f', 'click:c'], 'events');
+  });
+
+  test('the confirm button uses the element\'s accessible name, or OK', async () => {
+    const $ = fixture(`
+      <button type="button" id="label" aria-label="Remove" confirm="?"><svg></svg></button>
+      <input type="submit" id="submit" confirm="?">
+      <input type="button" id="value" value="Send  now" confirm="?">
+      <a href="#" id="link" confirm="?"> Sign <b>out</b> </a>
+      <button type="button" id="empty" confirm="?"></button>`);
+    const labels = [];
+    for (const id of ['label', 'submit', 'value', 'link', 'empty']) {
+      $(id).click();
+      labels.push(prompt().querySelector('button[value=confirm]').textContent);
+      await answer('cancel');
+    }
+    assertEqual(labels, ['Remove', 'Submit', 'Send now', 'Sign out', 'OK'], 'labels');
+  });
+
+  test('the message keeps its line breaks; a second click while open does nothing', async () => {
+    const $ = fixture('<button type="button" id="b" confirm="One\nTwo">Go</button>');
+    $('b').click();
+    $('b').click();
+    assertEqual(document.querySelectorAll('dialog.confirm-prompt').length, 1, 'one prompt');
+    const message = prompt().querySelector('p');
+    assertEqual([message.textContent, getComputedStyle(message).whiteSpace], ['One\nTwo', 'pre-line'], 'message');
+    await answer('cancel');
+  });
+
+  test('focus returns to the element when the prompt closes', async () => {
+    const $ = fixture('<button type="button" id="b" confirm="Go?">Go</button>');
+    $('b').focus();
+    $('b').click();
+    await answer('confirm');
+    assertEqual(document.activeElement, $('b'), 'focus');
+  });
+
+  test('removing the element while its prompt is open fires nothing', async () => {
+    const $ = fixture('<form id="f"><button id="b" confirm="Send?">Send</button></form>');
+    const events = record();
+    const b = $('b');
+    b.click();
+    b.remove();
+    await answer('confirm');
+    assertEqual(events, ['click:b'], 'events');
+  });
+
+  (async () => {
+    for (const [name, body] of tests) {
+      document.getElementById('fixture')?.remove();
+      try {
+        await body();
+        log.textContent += `PASS  ${name}\n`;
+      } catch (error) {
+        failed++;
+        log.textContent += `FAIL  ${name}\n      ${error.message}\n`;
+      }
+      while (prompt()) prompt().remove();
+    }
+    log.textContent += failed ? `\n${failed} FAILED\n` : '\nALL PASSED\n';
+    document.title = failed ? 'FAIL' : 'PASS';
+  })();
+</script>

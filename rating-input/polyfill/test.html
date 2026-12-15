@@ -1,0 +1,140 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Rating input polyfill: tests</title>
+<script src="rating-input.js"></script>
+<pre id="log"></pre>
+<script>
+  'use strict';
+  const log = document.getElementById('log');
+  let failed = 0;
+  const tests = [];
+  const test = (name, body) => tests.push([name, body]);
+
+  function assertEqual(actual, expected, label) {
+    const a = JSON.stringify(actual);
+    const e = JSON.stringify(expected);
+    if (a !== e) throw new Error(`${label}: expected ${e}, got ${a}`);
+  }
+
+  // The polyfill sees new markup and attribute changes a microtask late.
+  async function fixture(html) {
+    const container = document.createElement('div');
+    container.id = 'fixture';
+    container.innerHTML = html;
+    document.body.append(container);
+    await Promise.resolve();
+    return (id) => document.getElementById(id);
+  }
+
+  // The radios that stand for a rating in the accessibility tree: [name, checked] for each.
+  const radios = (input) => [...document.getElementById(input.getAttribute('aria-activedescendant')).parentNode.children]
+    .map((radio) => [radio.getAttribute('aria-label'), radio.getAttribute('aria-checked') === 'true']);
+  const active = (input) => document.getElementById(input.getAttribute('aria-activedescendant')).getAttribute('aria-label');
+
+  test('type, value sanitization, and valueAsNumber', async () => {
+    const $ = await fixture('<input id="r" type="RATING" value="4.4"><input id="t" type="text" value="9">');
+    assertEqual([$('r').type, $('r').value, $('r').valueAsNumber], ['rating', '4', 4], 'parsed');
+    $('r').value = '2.5';
+    assertEqual($('r').value, '3', 'halves round up');
+    $('r').value = 'x';
+    assertEqual($('r').value, '', 'not a number');
+    assertEqual([$('t').type, $('t').value], ['text', '9'], 'other inputs are untouched');
+  });
+
+  test('each rating value is a radio named "N of M", and the checked one is the active descendant', async () => {
+    const $ = await fixture('<input id="r" type="rating" max="3" value="2">');
+    assertEqual($('r').getAttribute('role'), 'radiogroup', 'role');
+    assertEqual(radios($('r')), [['1 of 3', false], ['2 of 3', true], ['3 of 3', false]], 'radios');
+    assertEqual(active($('r')), '2 of 3', 'active descendant');
+    $('r').value = '';
+    assertEqual(active($('r')), '1 of 3', 'the first radio when there is no rating');
+  });
+
+  test('half steps give a radio per half', async () => {
+    const $ = await fixture('<input id="r" type="rating" max="2" step="0.5" min="0.5">');
+    assertEqual(radios($('r')).map(([name]) => name), ['0.5 of 2', '1 of 2', '1.5 of 2', '2 of 2'], 'radios');
+  });
+
+  test('a datalist option\'s label names the radio with its value', async () => {
+    const $ = await fixture(`
+      <input id="r" type="rating" max="3" list="words">
+      <datalist id="words"><option value="1" label="Poor"><option value="3">Great</option><option value="9" label="Off the scale"></datalist>`);
+    assertEqual(radios($('r')).map(([name]) => name), ['Poor', '2 of 3', 'Great'], 'radios');
+    document.querySelector('option').label = 'Bad';
+    await Promise.resolve();
+    assertEqual(radios($('r'))[0][0], 'Bad', 'updated');
+  });
+
+  test('a read-only rating describes its value', async () => {
+    const $ = await fixture('<input id="r" type="rating" readonly step="any" value="3.7"><input id="e" type="rating" readonly>');
+    assertEqual($('r').getAttribute('aria-description'), '3.7 of 5', 'rated');
+    assertEqual($('e').getAttribute('aria-description'), 'No rating', 'not rated');
+    assertEqual(radios($('r')).some(([, checked]) => checked), false, 'no radio is checked');
+  });
+
+  test('the radios are outside any label', async () => {
+    const $ = await fixture('<label id="l">Rate it <input id="r" type="rating"></label>');
+    const radio = document.getElementById($('r').getAttribute('aria-activedescendant'));
+    assertEqual([radio?.getAttribute('role'), $('l').contains(radio)], ['radio', false], 'the active radio');
+  });
+
+  test('clicking a radio, as assistive technologies do, picks its rating', async () => {
+    const $ = await fixture('<input id="r" type="rating">');
+    const events = [];
+    $('r').addEventListener('input', () => events.push('input'));
+    document.getElementById($('r').getAttribute('aria-activedescendant')).nextSibling.click();
+    assertEqual([$('r').value, events, document.activeElement.id], ['2', ['input'], 'r'], 'after');
+  });
+
+  test('the symbols are drawn as the background, filled up to the value', async () => {
+    const $ = await fixture('<input id="r" type="rating" max="4" value="2.5" step="0.5" style="accent-color: rgb(1, 2, 3)">');
+    const svg = decodeURIComponent($('r').style.backgroundImage);
+    assertEqual($('r').style.getPropertyValue('--rating-symbols'), '4', 'symbol count');
+    assertEqual(svg.match(/★/g).length, 4 + 3, 'four empty symbols, three filled ones');
+    assertEqual(svg.includes('rgb(1, 2, 3)'), true, 'filled with the accent color');
+    assertEqual(/width="50"/.test(svg), true, 'the third is half filled');
+  });
+
+  test('--rating-symbol picks the symbol', async () => {
+    const $ = await fixture('<input id="r" type="rating" style="--rating-symbol: \'♥\'">');
+    assertEqual(decodeURIComponent($('r').style.backgroundImage).match(/♥/g).length, 5, 'hearts');
+  });
+
+  test('changing the type away from rating removes the polyfill\'s attributes and radios', async () => {
+    const $ = await fixture('<input id="r" type="rating" value="3">');
+    const box = document.getElementById($('r').getAttribute('aria-activedescendant')).parentNode;
+    $('r').type = 'text';
+    await Promise.resolve();
+    assertEqual([$('r').getAttribute('role'), $('r').hasAttribute('aria-activedescendant'), box.isConnected], [null, false, false], 'after');
+  });
+
+  test('form submission leaves out an empty rating but keeps the order of the others', async () => {
+    const $ = await fixture(`
+      <form id="f"><input name="x" value="1"><input type="rating" name="x"><input name="y" value="2">
+      <input type="rating" name="x" value="3"><input name="x" value=""></form>`);
+    assertEqual([...new FormData($('f'))], [['x', '1'], ['y', '2'], ['x', '3'], ['x', '']], 'entries');
+  });
+
+  test('a form reset redraws the rating', async () => {
+    const $ = await fixture('<form id="f"><input id="r" type="rating" value="2"></form>');
+    $('r').value = '5';
+    $('f').reset();
+    await new Promise((resolve) => setTimeout(resolve));
+    assertEqual([$('r').value, active($('r'))], ['2', '2 of 5'], 'after reset');
+  });
+
+  (async () => {
+    for (const [name, body] of tests) {
+      document.getElementById('fixture')?.remove();
+      try {
+        await body();
+        log.textContent += `PASS  ${name}\n`;
+      } catch (error) {
+        failed++;
+        log.textContent += `FAIL  ${name}\n      ${error.message}\n`;
+      }
+    }
+    log.textContent += failed ? `\n${failed} FAILED\n` : '\nALL PASSED\n';
+    document.title = failed ? 'FAIL' : 'PASS';
+  })();
+</script>

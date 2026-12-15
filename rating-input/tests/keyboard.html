@@ -1,0 +1,90 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Rating input: keyboard</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/rating-input/spec/#keyboard">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const [TAB, LEFT, UP, RIGHT, DOWN, HOME, END, DELETE, BACKSPACE] =
+    ['', '', '', '', '', '', '', '', ''];
+  const press = (key) => new test_driver.Actions().keyDown(key).keyUp(key).send();
+  // Presses each key in turn and returns the value after each one.
+  async function values(input, ...keys) {
+    input.focus();
+    const result = [];
+    for (const key of keys) {
+      await press(key);
+      result.push(input.value);
+    }
+    return result;
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<button id="before">Before</button><input type="rating" id="r" value="3"><button id="after">After</button>');
+    $('#before').focus();
+    await press(TAB);
+    assert_equals(document.activeElement, $('#r'), 'Tab moves to the rating');
+    await press(TAB);
+    assert_equals(document.activeElement, $('#after'), 'and the next Tab moves past it');
+  }, 'a rating is one stop in the tab order');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="r">');
+    assert_array_equals(await values($('#r'), RIGHT, RIGHT, RIGHT, LEFT, UP, DOWN),
+      ['1', '2', '3', '2', '3', '2']);
+  }, 'Right and Up select the next rating, and Left and Down the previous one, starting from the minimum');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="r">');
+    assert_array_equals(await values($('#r'), LEFT, DOWN), ['', '']);
+  }, 'Left and Down do nothing when there is no rating');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="r" value="2">');
+    assert_array_equals(await values($('#r'), END, RIGHT, UP, HOME, LEFT, DOWN), ['5', '5', '5', '1', '1', '1']);
+  }, 'Home and End select the minimum and maximum, and the arrows stop there without wrapping');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="r" value="4">');
+    assert_array_equals(await values($('#r'), DELETE, RIGHT, RIGHT, BACKSPACE), ['', '1', '2', '']);
+  }, 'Delete and Backspace clear the rating');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="r" step="0.5">');
+    assert_array_equals(await values($('#r'), RIGHT, RIGHT, END, LEFT), ['1', '1.5', '5', '4.5']);
+  }, 'the arrows move by the step');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="r" dir="rtl" value="3">');
+    assert_array_equals(await values($('#r'), LEFT, RIGHT, RIGHT, UP), ['4', '3', '2', '3']);
+  }, 'in a right-to-left rating, Left selects the next rating and Right the previous one');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="r" readonly value="3">');
+    assert_array_equals(await values($('#r'), RIGHT, LEFT, HOME, END, DELETE), ['3', '3', '3', '3', '3']);
+  }, 'a read-only rating can be focused but not changed');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="r" value="3">');
+    await test_driver.send_keys($('#r'), '4x');
+    assert_equals($('#r').value, '3');
+  }, 'typing doesn\'t change the rating');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="r" value="4">');
+    const events = recordEvents($('#r'));
+    $('#r').addEventListener('input', t.step_func(() => assert_equals($('#r').value, '5', 'value in the input event')));
+    await values($('#r'), RIGHT);
+    assert_array_equals(events, ['input', 'change'], 'a change');
+    await values($('#r'), RIGHT);
+    assert_array_equals(events, ['input', 'change'], 'no change at the maximum');
+  }, 'a change from the keyboard fires input, then change');
+</script>

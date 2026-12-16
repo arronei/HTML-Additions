@@ -24,9 +24,11 @@ Proposals that Project Incubator has built into Chromium. Each patch's page says
 **View diff** shows its changes side by side with a list of the changed files, and **Download** saves the `.patch` file.
 
 <!-- patch-index:start -->
+
 | Proposal | Patch | Last verified |
 | --- | --- | --- |
 | [Visually hidden content](hidden-visually/patch/) | [View diff](https://arronei.github.io/HTML-Additions/diff/?patch=hidden-visually) · <a href="hidden-visually/patch/hidden-visually.patch" download>Download</a> | 2026-12-16, 16 of 16 tests pass |
+
 <!-- patch-index:end -->
 
 ## Stage 0: Proposal

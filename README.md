@@ -17,19 +17,8 @@ Complete. Proposals that stop are moved to stage -1, Shelved.
 
 [Daily patches](daily-patch/) from Project Incubator build proposals into a browser so you can try them without a
 polyfill.
-
-## Chromium patches
-
-Proposals that Project Incubator has built into Chromium. Each patch's page says how to apply and build it,
-**View diff** shows its changes side by side with a list of the changed files, and **Download** saves the `.patch` file.
-
-<!-- patch-index:start -->
-
-| Proposal | Patch | Last verified |
-| --- | --- | --- |
-| [Visually hidden content](hidden-visually/patch/) | [View diff](https://arronei.github.io/HTML-Additions/diff/?patch=hidden-visually) · <a href="hidden-visually/patch/hidden-visually.patch" download>Download</a> | 2026-12-16, 16 of 16 tests pass |
-
-<!-- patch-index:end -->
+A proposal with a patch links it in the table below: **Patch** says how to apply and build it, **View diff** shows its
+changes side by side, and **Download patch** saves the `.patch` file.
 
 ## Stage 0: Proposal
 
@@ -51,7 +40,7 @@ Written up here, with a spec, a polyfill, a demo, and tests. No standards group 
 | [JSON templates](json-templates/) | A `json` attribute that loads JSON data into a `<template>`, a `template` attribute that renders that template into any element once per item, and a `key` attribute that fills in each element's text and attributes. | [Spec](json-templates/spec/) · [Polyfill](json-templates/polyfill/) · [Demo](json-templates/polyfill/demo.html) · [Tests](json-templates/tests/) |
 | [Scrollsync attribute](scrollsync-attribute/) | A `scrollsync` attribute that makes scroll containers with the same value scroll together, like the two panes of a side-by-side diff, with `scrollsyncaxis` to limit it to one axis and `scrollsyncmode` to keep the same proportion instead of the same offset. Compare the CSS version, [CSS Scroll Synchronization](https://github.com/arronei/CSS-Additions/tree/main/scroll-sync). | [Spec](scrollsync-attribute/spec/) · [Polyfill](scrollsync-attribute/polyfill/) · [Demo](scrollsync-attribute/polyfill/demo.html) · [Tests](scrollsync-attribute/tests/) |
 | [Richtext attribute](richtext-attribute/) | A `richtext` attribute for `<textarea>` that makes it a rich text field and keeps it a form control: `<textarea name="body" richtext="markdown" required>`. `value` is the whole content as HTML or GitHub Flavored Markdown, in a canonical, always-sanitized form, so it submits, resets, and validates like any textarea, and `maxlength` and `required` count the visible text. `textarea.format("formatBold")` and `textarea.formats` let a page build its own toolbar, and `richtext-allow` limits the formats. Includes a polyfill. | [Spec](richtext-attribute/spec/) · [Polyfill](richtext-attribute/polyfill/) · [Demo](richtext-attribute/polyfill/demo.html) · [Tests](richtext-attribute/tests/) · [Research](richtext-attribute/RESEARCH.md) |
-| [Visually hidden content](hidden-visually/) | Two new `hidden` keywords that hide content from sight but keep it in the accessibility tree, replacing the `.sr-only` CSS class: `<span hidden="visually">(opens in a new tab)</span>`, and `hidden="visually-until-focus"` for skip links that appear when focused. Compare the CSS version, [`visibility: visually-hidden`](https://github.com/arronei/CSS-Additions/tree/main/visibility-visually-hidden). | [Spec](hidden-visually/spec/) · [Polyfill](hidden-visually/polyfill/) · [Demo](hidden-visually/polyfill/demo.html) · [Tests](hidden-visually/tests/) |
+| [Visually hidden content](hidden-visually/) | Two new `hidden` keywords that hide content from sight but keep it in the accessibility tree, replacing the `.sr-only` CSS class: `<span hidden="visually">(opens in a new tab)</span>`, and `hidden="visually-until-focus"` for skip links that appear when focused. Compare the CSS version, [`visibility: visually-hidden`](https://github.com/arronei/CSS-Additions/tree/main/visibility-visually-hidden). Chromium patch last verified 2026-12-16: 16 of 16 tests pass. | [Spec](hidden-visually/spec/) · [Polyfill](hidden-visually/polyfill/) · [Demo](hidden-visually/polyfill/demo.html) · [Tests](hidden-visually/tests/) · [Patch](hidden-visually/patch/) · [View diff](https://arronei.github.io/HTML-Additions/diff/?patch=hidden-visually) · <a href="hidden-visually/patch/hidden-visually.patch" download>Download patch</a> |
 | [Matchvalue attribute](matchvalue-attribute/) | A `matchvalue` attribute that makes a "confirm password" or "confirm email" field invalid until its value equals another control's: `<input type="password" matchvalue="pw">`. A mismatch sets the new `validity.valueMismatch` flag and blocks submission, even when the confirm field is empty, and validity updates as either field changes. | [Spec](matchvalue-attribute/spec/) · [Polyfill](matchvalue-attribute/polyfill/) · [Demo](matchvalue-attribute/polyfill/demo.html) · [Tests](matchvalue-attribute/tests/) |
 | [Highlight attribute](highlight-attribute/) | A `highlight` attribute for `<code>` that names the code's language, such as `<code highlight="js">`, so the browser highlights its syntax without a script library. `::token(keyword)` and 12 other token names restyle each kind of token, `::token(keyword, css)` only one language's, a default theme follows `color-scheme`, and `CSS.highlightLanguages` lists the supported languages (at least HTML, CSS, JavaScript, JSON, and TypeScript). | [Spec](highlight-attribute/spec/) · [Polyfill](highlight-attribute/polyfill/) · [Demo](highlight-attribute/polyfill/demo.html) · [Tests](highlight-attribute/tests/) |
 | [Image placeholders](placeholder-attribute/) | A `placeholder` attribute for `<img>` and `<video>` that shows a color, a tiny preview such as a `data:` URL, or a built-in `spinner` or `shimmer` until the image loads. It maps to an `image-placeholder` CSS property, which also works for background images, and `::image-placeholder` styles it. | [Spec](placeholder-attribute/spec/) · [Polyfill](placeholder-attribute/polyfill/) · [Demo](placeholder-attribute/polyfill/demo.html) · [Tests](placeholder-attribute/tests/) |

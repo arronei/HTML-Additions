@@ -7,6 +7,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | | |
 | --- | --- |
 | Patch | [`hidden-visually.patch`](hidden-visually.patch) |
+| View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=hidden-visually), with the changed files listed on the left |
 | Chromium revision | [`1e0e8cc03e61c0029281d3878fa1d25c2400d044`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044) |
 | Last verified | 2026-12-16: it applied, built, and passed 16 of 16 tests |
 | Runtime flag | `HiddenVisually` |

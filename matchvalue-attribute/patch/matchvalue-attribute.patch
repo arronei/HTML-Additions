@@ -1,0 +1,1033 @@
+From 8106a68c669490dfe7b1413b18bf1908c8233e4e Mon Sep 17 00:00:00 2001
+From: Arron Eicholz <arronei@me.com>
+Date: Wed, 16 Dec 2026 09:52:33 -0800
+Subject: [PATCH] [Project Incubator] The matchvalue attribute on <input>
+
+Adds the matchvalue attribute from the HTML Additions proposal:
+https://arronei.github.io/HTML-Additions/matchvalue-attribute/
+
+- MatchValueAttribute runtime feature, implied by HTMLAdditions, which the
+  Enable HTML Additions switch in chrome://flags turns on.
+- An input of a text-like type whose matchvalue names another such input
+  suffers from a value mismatch while the two values differ:
+  validity.valueMismatch is true, the control is :invalid, and the form
+  doesn't submit.
+- matchValue and matchValueElement reflect the attribute.
+- Validity follows changes to either value, the attribute, the ID, the
+  type, the tree, and form reset.
+- Tests in wpt_internal/matchvalue-attribute: the proposal's conformance
+  tests plus edge cases.
+
+Not upstreamed: an experiment published by Project Incubator.
+---
+ chrome/browser/about_flags.cc                 |   3 +
+ chrome/browser/flag-metadata.json             |   7 +
+ chrome/browser/flag_descriptions.h            |   6 +
+ .../blink/renderer/core/dom/element.cc        |   4 +
+ .../core/html/forms/html_input_element.cc     | 108 ++++++++++++
+ .../core/html/forms/html_input_element.h      |  17 +-
+ .../core/html/forms/html_input_element.idl    |   2 +
+ .../renderer/core/html/forms/input_type.cc    |   7 +
+ .../core/html/forms/listed_element.cc         |   6 +-
+ .../renderer/core/html/forms/listed_element.h |   2 +
+ .../core/html/forms/validity_state.cc         |   4 +
+ .../renderer/core/html/forms/validity_state.h |   1 +
+ .../core/html/forms/validity_state.idl        |   1 +
+ .../core/html/html_attribute_names.json5      |   1 +
+ .../platform/runtime_enabled_features.json5   |  14 ++
+ .../matchvalue-attribute/edge-cases.html      | 106 ++++++++++++
+ .../matchvalue-attribute/form-submission.html |  55 +++++++
+ .../matchvalue-attribute/idl.html             |  72 ++++++++
+ .../matchvalue-attribute/live-updates.html    |  96 +++++++++++
+ .../matchvalue-attribute/validity.html        | 155 ++++++++++++++++++
+ tools/metrics/histograms/enums.xml            |   2 +
+ 21 files changed, 667 insertions(+), 2 deletions(-)
+ create mode 100644 third_party/blink/web_tests/wpt_internal/matchvalue-attribute/edge-cases.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/matchvalue-attribute/form-submission.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/matchvalue-attribute/idl.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/matchvalue-attribute/live-updates.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/matchvalue-attribute/validity.html
+
+diff --git a/chrome/browser/about_flags.cc b/chrome/browser/about_flags.cc
+index bc5abb7d696d5..1899818be57dd 100644
+--- a/chrome/browser/about_flags.cc
++++ b/chrome/browser/about_flags.cc
+@@ -5356,6 +5356,9 @@ const FeatureEntry kFeatureEntries[] = {
+      flag_descriptions::kExperimentalWebPlatformFeaturesName,
+      flag_descriptions::kExperimentalWebPlatformFeaturesDescription, kOsAll,
+      SINGLE_VALUE_TYPE(switches::kEnableExperimentalWebPlatformFeatures)},
++    {"enable-html-additions", flag_descriptions::kHTMLAdditionsName,
++     flag_descriptions::kHTMLAdditionsDescription, kOsAll,
++     FEATURE_VALUE_TYPE(blink::features::kHTMLAdditions)},
+     {"top-chrome-touch-ui", flag_descriptions::kTopChromeTouchUiName,
+      flag_descriptions::kTopChromeTouchUiDescription, kOsDesktop,
+      MULTI_VALUE_TYPE(kTopChromeTouchUiChoices)},
+diff --git a/chrome/browser/flag-metadata.json b/chrome/browser/flag-metadata.json
+index 2e968a27a727d..48603fbc58d1e 100644
+--- a/chrome/browser/flag-metadata.json
++++ b/chrome/browser/flag-metadata.json
+@@ -4197,6 +4197,13 @@
+     "owners": [ "liberato@chromium.org", "media-dev@chromium.org" ],
+     "expiry_milestone": 170
+   },
++  {
++    "name": "enable-html-additions",
++    "owners": [ "//third_party/blink/renderer/OWNERS" ],
++    // Project Incubator: turns on the HTML Additions proposals patched into
++    // this build. Never upstreamed, so it doesn't expire.
++    "expiry_milestone": -1
++  },
+   {
+     "name": "enable-http-headers-injection",
+     "owners": [ "antoli@google.com", "cbe-cep-eng@google.com" ],
+diff --git a/chrome/browser/flag_descriptions.h b/chrome/browser/flag_descriptions.h
+index 9d7bff4c1477c..fe9c881d4f9b3 100644
+--- a/chrome/browser/flag_descriptions.h
++++ b/chrome/browser/flag_descriptions.h
+@@ -2649,6 +2649,12 @@ inline constexpr char kExperimentalWebPlatformFeaturesName[] =
+ inline constexpr char kExperimentalWebPlatformFeaturesDescription[] =
+     "Enables experimental Web Platform features that are in development.";
+ 
++inline constexpr char kHTMLAdditionsName[] = "Enable HTML Additions";
++inline constexpr char kHTMLAdditionsDescription[] =
++    "Turns on the HTML Additions proposals patched into this build: new HTML "
++    "elements and attributes being explored by Project Incubator. See "
++    "https://arronei.github.io/HTML-Additions/";
++
+ inline constexpr char
+     kSafeBrowsingHashPrefixRealTimeLookupsOnIncognitoAndGuestName[] =
+         "Safe Browsing Hash Prefix Real Time Lookups on Incognito and Guest";
+diff --git a/third_party/blink/renderer/core/dom/element.cc b/third_party/blink/renderer/core/dom/element.cc
+index 491bd638917d8..67babbc7e4534 100644
+--- a/third_party/blink/renderer/core/dom/element.cc
++++ b/third_party/blink/renderer/core/dom/element.cc
+@@ -518,6 +518,10 @@ bool HasUpwardDirection(const Element& element) {
+ // TODO(meredithl): Automatically generate this method once the IDL compiler has
+ // been refactored. See http://crbug.com/839389 for details.
+ bool IsElementReflectionAttribute(const QualifiedName& name) {
++  // Project Incubator: HTMLInputElement.matchValueElement.
++  if (name == html_names::kMatchvalueAttr) {
++    return true;
++  }
+   if (name == html_names::kAriaActivedescendantAttr) {
+     return true;
+   }
+diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.cc b/third_party/blink/renderer/core/html/forms/html_input_element.cc
+index bd4e89cd4c321..9448dcad90bd3 100644
+--- a/third_party/blink/renderer/core/html/forms/html_input_element.cc
++++ b/third_party/blink/renderer/core/html/forms/html_input_element.cc
+@@ -150,6 +150,46 @@ class ListAttributeTargetObserver : public IdTargetObserver {
+   Member<HTMLInputElement> element_;
+ };
+ 
++// Rechecks a matchvalue control's validity when the element its ID names
++// changes (Project Incubator).
++class MatchValueTargetObserver : public IdTargetObserver {
++ public:
++  MatchValueTargetObserver(const AtomicString& id, HTMLInputElement* element)
++      : IdTargetObserver(
++            element->GetTreeScope().EnsureIdTargetObserverRegistry(),
++            id),
++        element_(element) {}
++
++  void Trace(Visitor* visitor) const override {
++    visitor->Trace(element_);
++    IdTargetObserver::Trace(visitor);
++  }
++  void IdTargetChanged() override { element_->MatchValueTargetChanged(); }
++
++ private:
++  Member<HTMLInputElement> element_;
++};
++
++namespace {
++
++// The input types that matchvalue applies to: those the pattern attribute
++// applies to.
++bool IsMatchable(const HTMLInputElement& element) {
++  switch (element.FormControlType()) {
++    case FormControlType::kInputEmail:
++    case FormControlType::kInputPassword:
++    case FormControlType::kInputSearch:
++    case FormControlType::kInputTelephone:
++    case FormControlType::kInputText:
++    case FormControlType::kInputUrl:
++      return true;
++    default:
++      return false;
++  }
++}
++
++}  // namespace
++
+ HTMLInputElement::HTMLInputElement(Document& document,
+                                    const CreateElementFlags flags)
+     : TextControlElement(html_names::kInputTag, document),
+@@ -178,6 +218,8 @@ void HTMLInputElement::Trace(Visitor* visitor) const {
+   visitor->Trace(input_type_);
+   visitor->Trace(input_type_view_);
+   visitor->Trace(list_attribute_target_observer_);
++  visitor->Trace(match_value_target_observer_);
++  visitor->Trace(matching_controls_);
+   visitor->Trace(image_loader_);
+   visitor->Trace(nearest_ancestor_select_);
+   visitor->Trace(nearest_ancestor_select_child_);
+@@ -251,6 +293,62 @@ bool HTMLInputElement::PatternMismatch() const {
+   return input_type_->PatternMismatch(Value());
+ }
+ 
++HTMLInputElement* HTMLInputElement::MatchedControl() const {
++  if (!RuntimeEnabledFeatures::MatchValueAttributeEnabled() ||
++      !IsMatchable(*this) || !FastHasAttribute(html_names::kMatchvalueAttr)) {
++    return nullptr;
++  }
++  auto* target = DynamicTo<HTMLInputElement>(
++      GetElementAttribute(html_names::kMatchvalueAttr));
++  if (!target || target == this || !IsMatchable(*target)) {
++    return nullptr;
++  }
++  // Ask to be told when the target's value changes.
++  if (!target->matching_controls_) {
++    target->matching_controls_ =
++        MakeGarbageCollected<GCedHeapHashSet<WeakMember<HTMLInputElement>>>();
++  }
++  target->matching_controls_->insert(const_cast<HTMLInputElement*>(this));
++  return target;
++}
++
++bool HTMLInputElement::ValueMismatch() const {
++  HTMLInputElement* target = MatchedControl();
++  return target && Value() != target->Value();
++}
++
++void HTMLInputElement::MatchValueTargetChanged() {
++  SetNeedsValidityCheck();
++}
++
++void HTMLInputElement::ResetMatchValueTargetObserver() {
++  if (match_value_target_observer_) {
++    match_value_target_observer_->Unregister();
++    match_value_target_observer_ = nullptr;
++  }
++  const AtomicString& value = FastGetAttribute(html_names::kMatchvalueAttr);
++  if (!RuntimeEnabledFeatures::MatchValueAttributeEnabled() || value.empty() ||
++      !isConnected()) {
++    return;
++  }
++  match_value_target_observer_ =
++      MakeGarbageCollected<MatchValueTargetObserver>(value, this);
++}
++
++void HTMLInputElement::NotifyMatchingControls() {
++  if (!matching_controls_) {
++    return;
++  }
++  // Copy first: rechecking validity can change the set.
++  HeapVector<Member<HTMLInputElement>> controls;
++  for (HTMLInputElement* control : *matching_controls_) {
++    controls.push_back(control);
++  }
++  for (HTMLInputElement* control : controls) {
++    control->SetNeedsValidityCheck();
++  }
++}
++
+ bool HTMLInputElement::TooLong(const String& value,
+                                NeedsToCheckDirtyFlag check) const {
+   return input_type_->TooLong(value, check);
+@@ -953,6 +1051,7 @@ void HTMLInputElement::ParseAttribute(
+       needs_to_update_view_value_ = true;
+     }
+     SetNeedsValidityCheck();
++    NotifyMatchingControls();
+     input_type_->WarnIfValueIsInvalidAndElementIsVisible(value);
+     input_type_->InRangeChanged();
+     if (input_type_view_->HasCreatedShadowSubtree() ||
+@@ -1040,6 +1139,9 @@ void HTMLInputElement::ParseAttribute(
+     input_type_view_->StepAttributeChanged();
+     SetNeedsValidityCheck();
+     UseCounter::Count(GetDocument(), WebFeature::kStepAttribute);
++  } else if (name == html_names::kMatchvalueAttr) {
++    ResetMatchValueTargetObserver();
++    SetNeedsValidityCheck();
+   } else if (name == html_names::kPatternAttr) {
+     SetNeedsValidityCheck();
+     UseCounter::Count(GetDocument(), WebFeature::kPatternAttribute);
+@@ -1156,6 +1258,7 @@ void HTMLInputElement::ResetImpl() {
+   if (input_type_->GetValueMode() == ValueMode::kValue) {
+     SetNonDirtyValue(DefaultValue());
+     SetNeedsValidityCheck();
++    NotifyMatchingControls();
+   } else if (input_type_->GetValueMode() == ValueMode::kFilename) {
+     SetNonDirtyValue(String());
+     SetNeedsValidityCheck();
+@@ -1486,6 +1589,7 @@ void HTMLInputElement::SetNonAttributeValue(const String& sanitized_value) {
+   non_attribute_value_ = sanitized_value;
+   has_dirty_value_ = true;
+   SetNeedsValidityCheck();
++  NotifyMatchingControls();
+   input_type_->InRangeChanged();
+ }
+ 
+@@ -1584,6 +1688,7 @@ void HTMLInputElement::SetValueFromRenderer(const String value) {
+   NotifyFormStateChanged();
+ 
+   SetNeedsValidityCheck();
++  NotifyMatchingControls();
+ 
+   // Clear autofill flag (and yellow background) on user edit.
+   SetAutofillState(WebAutofillState::kNotFilled);
+@@ -1987,6 +2092,7 @@ Node::InsertionNotificationRequest HTMLInputElement::InsertedInto(
+   }
+   if (insertion_point.isConnected()) {
+     ResetListAttributeTargetObserver();
++    ResetMatchValueTargetObserver();
+   } else {
+     // The observer is only ever registered while connected.
+     DCHECK(!list_attribute_target_observer_);
+@@ -2048,6 +2154,8 @@ void HTMLInputElement::RemovedFrom(ContainerNode& insertion_point) {
+   TextControlElement::RemovedFrom(insertion_point);
+   DCHECK(!isConnected());
+   SetListAttributeTargetObserver(nullptr);
++  ResetMatchValueTargetObserver();
++  NotifyMatchingControls();
+ 
+   if (RuntimeEnabledFeatures::FilterableSelectEnabled()) {
+     HTMLSelectElement::SelectOptgroupDatalist result =
+diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.h b/third_party/blink/renderer/core/html/forms/html_input_element.h
+index fde816b895617..08e5ff1496e3c 100644
+--- a/third_party/blink/renderer/core/html/forms/html_input_element.h
++++ b/third_party/blink/renderer/core/html/forms/html_input_element.h
+@@ -51,6 +51,7 @@ class InputType;
+ class InputTypeView;
+ class KURL;
+ class ListAttributeTargetObserver;
++class MatchValueTargetObserver;
+ class RadioButtonGroupScope;
+ class ScriptObject;
+ class UIEvent;
+@@ -85,6 +86,12 @@ class CORE_EXPORT HTMLInputElement
+   // For ValidityState
+   bool HasBadInput() const final;
+   bool PatternMismatch() const final;
++  // Project Incubator: the matchvalue attribute
++  // (https://arronei.github.io/HTML-Additions/matchvalue-attribute/).
++  bool ValueMismatch() const final;
++  // The control this one's value must equal, or null.
++  HTMLInputElement* MatchedControl() const;
++  void MatchValueTargetChanged();
+   bool RangeUnderflow() const final;
+   bool RangeOverflow() const final;
+   bool StepMismatch() const final;
+@@ -544,6 +551,9 @@ class CORE_EXPORT HTMLInputElement
+ 
+   void SetListAttributeTargetObserver(ListAttributeTargetObserver*);
+   void ResetListAttributeTargetObserver();
++  void ResetMatchValueTargetObserver();
++  // Tells the controls whose matched control is this one to recheck validity.
++  void NotifyMatchingControls();
+ 
+   void AddToRadioButtonGroup();
+   void RemoveFromRadioButtonGroup();
+@@ -589,7 +599,12 @@ class CORE_EXPORT HTMLInputElement
+   // element lives on.
+   Member<HTMLImageLoader> image_loader_;
+   Member<ListAttributeTargetObserver> list_attribute_target_observer_;
+-  // nearest_ancestor_select_ is the select element ancestor of this element. If
++  Member<MatchValueTargetObserver> match_value_target_observer_;
++  // The controls that named this one as their matched control. Weak, and
++  // possibly stale: a stale entry only costs an extra validity check.
++  mutable Member<GCedHeapHashSet<WeakMember<HTMLInputElement>>>
++      matching_controls_;  // nearest_ancestor_select_ is the select element
++                           // ancestor of this element. If
+   // there are more than one select element ancestor, the nearest of them is
+   // chosen. This is updated in HTMLInputElement::InsertedInto for the
+   // FilterableSelect feature.
+diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.idl b/third_party/blink/renderer/core/html/forms/html_input_element.idl
+index aed36b56fff9a..638590f0911b3 100644
+--- a/third_party/blink/renderer/core/html/forms/html_input_element.idl
++++ b/third_party/blink/renderer/core/html/forms/html_input_element.idl
+@@ -52,6 +52,8 @@ enum SelectionMode { "select", "start", "end", "preserve" };
+     [CEReactions, Reflect, RuntimeEnabled=InputDefaultIndeterminateAttribute] attribute boolean defaultIndeterminate;
+     attribute boolean indeterminate;
+     [ImplementedAs=listForBinding] readonly attribute HTMLElement? list;
++    [CEReactions, Reflect=matchvalue, RuntimeEnabled=MatchValueAttribute] attribute DOMString matchValue;
++    [CEReactions, Reflect=matchvalue, RuntimeEnabled=MatchValueAttribute] attribute Element? matchValueElement;
+     [CEReactions, Reflect] attribute DOMString max;
+     [CEReactions, RaisesException=Setter] attribute long maxLength;
+     [CEReactions, Reflect] attribute DOMString min;
+diff --git a/third_party/blink/renderer/core/html/forms/input_type.cc b/third_party/blink/renderer/core/html/forms/input_type.cc
+index 3b227717c6e68..fefd1dc973932 100644
+--- a/third_party/blink/renderer/core/html/forms/input_type.cc
++++ b/third_party/blink/renderer/core/html/forms/input_type.cc
+@@ -662,6 +662,13 @@ std::pair<String, String> InputType::ValidationMessage(
+                           g_empty_string);
+   }
+ 
++  if (GetElement().ValueMismatch()) {
++    // TODO: arronei: English only. A real implementation adds a localized
++    // IDS_FORM_VALIDATION_VALUE_MISMATCH string.
++    return std::make_pair(String("Please enter the same value again."),
++                          g_empty_string);
++  }
++
+   if (!IsSteppable())
+     return std::make_pair(g_empty_string, g_empty_string);
+ 
+diff --git a/third_party/blink/renderer/core/html/forms/listed_element.cc b/third_party/blink/renderer/core/html/forms/listed_element.cc
+index 3b3977bd454ec..270fd84229c15 100644
+--- a/third_party/blink/renderer/core/html/forms/listed_element.cc
++++ b/third_party/blink/renderer/core/html/forms/listed_element.cc
+@@ -522,6 +522,10 @@ bool ListedElement::PatternMismatch() const {
+   return false;
+ }
+ 
++bool ListedElement::ValueMismatch() const {
++  return false;
++}
++
+ bool ListedElement::RangeOverflow() const {
+   return false;
+ }
+@@ -550,7 +554,7 @@ bool ListedElement::Valid() const {
+   bool some_error = TypeMismatch() || StepMismatch() || RangeUnderflow() ||
+                     RangeOverflow() || TooLong() || TooShort() ||
+                     PatternMismatch() || ValueMissing() || HasBadInput() ||
+-                    CustomError();
++                    ValueMismatch() || CustomError();
+   return !some_error;
+ }
+ 
+diff --git a/third_party/blink/renderer/core/html/forms/listed_element.h b/third_party/blink/renderer/core/html/forms/listed_element.h
+index 342e494663ddd..fd71240ac7dc2 100644
+--- a/third_party/blink/renderer/core/html/forms/listed_element.h
++++ b/third_party/blink/renderer/core/html/forms/listed_element.h
+@@ -107,6 +107,8 @@ class CORE_EXPORT ListedElement : public GarbageCollectedMixin {
+   // method.
+   virtual bool HasBadInput() const;
+   virtual bool PatternMismatch() const;
++  // Project Incubator: the matchvalue attribute.
++  virtual bool ValueMismatch() const;
+   virtual bool RangeOverflow() const;
+   virtual bool RangeUnderflow() const;
+   virtual bool StepMismatch() const;
+diff --git a/third_party/blink/renderer/core/html/forms/validity_state.cc b/third_party/blink/renderer/core/html/forms/validity_state.cc
+index d5b64098f7833..8dc1ddc6fdc06 100644
+--- a/third_party/blink/renderer/core/html/forms/validity_state.cc
++++ b/third_party/blink/renderer/core/html/forms/validity_state.cc
+@@ -41,6 +41,10 @@ bool ValidityState::patternMismatch() const {
+   return control_->PatternMismatch();
+ }
+ 
++bool ValidityState::valueMismatch() const {
++  return control_->ValueMismatch();
++}
++
+ bool ValidityState::tooLong() const {
+   return control_->TooLong();
+ }
+diff --git a/third_party/blink/renderer/core/html/forms/validity_state.h b/third_party/blink/renderer/core/html/forms/validity_state.h
+index faabdd8772bb9..19e85ebf003d4 100644
+--- a/third_party/blink/renderer/core/html/forms/validity_state.h
++++ b/third_party/blink/renderer/core/html/forms/validity_state.h
+@@ -47,6 +47,7 @@ class ValidityState final : public ScriptWrappable {
+   bool valueMissing() const;
+   bool typeMismatch() const;
+   bool patternMismatch() const;
++  bool valueMismatch() const;
+   bool tooLong() const;
+   bool tooShort() const;
+   bool rangeUnderflow() const;
+diff --git a/third_party/blink/renderer/core/html/forms/validity_state.idl b/third_party/blink/renderer/core/html/forms/validity_state.idl
+index b5c520470a92c..1746537e6cea2 100644
+--- a/third_party/blink/renderer/core/html/forms/validity_state.idl
++++ b/third_party/blink/renderer/core/html/forms/validity_state.idl
+@@ -27,6 +27,7 @@ interface ValidityState {
+     readonly attribute boolean valueMissing;
+     readonly attribute boolean typeMismatch;
+     readonly attribute boolean patternMismatch;
++    [RuntimeEnabled=MatchValueAttribute] readonly attribute boolean valueMismatch;
+     readonly attribute boolean tooLong;
+     readonly attribute boolean tooShort;
+     readonly attribute boolean rangeUnderflow;
+diff --git a/third_party/blink/renderer/core/html/html_attribute_names.json5 b/third_party/blink/renderer/core/html/html_attribute_names.json5
+index bf29267d3f50d..091540569987c 100644
+--- a/third_party/blink/renderer/core/html/html_attribute_names.json5
++++ b/third_party/blink/renderer/core/html/html_attribute_names.json5
+@@ -165,6 +165,7 @@
+     "marginheight",
+     "marginwidth",
+     "marker",
++    "matchvalue",
+     "max",
+     "maxlength",
+     "mayscript",
+diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+index 89014c92ad338..d890c55763f37 100644
+--- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
++++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+@@ -4090,6 +4090,13 @@
+       status: "experimental",
+       base_feature: "none",
+     },
++    // Project Incubator: the Enable HTML Additions switch in chrome://flags.
++    // Turns on every HTML Additions proposal patched into this build.
++    // https://arronei.github.io/HTML-Additions/
++    {
++      name: "HTMLAdditions",
++      status: "experimental",
++    },
+     // Extra steps in HTML Agency Adoption algorithm to remove elements from the
+     // formatting list when the internal loop reached the maximum number of
+     // iterations. This shipped in M148 and the flag can be removed in M150.
+@@ -4849,6 +4856,13 @@
+       name: "MaskWaitForAllImages",
+       status: "stable",
+     },
++    // Project Incubator: the matchvalue attribute on <input>.
++    // https://arronei.github.io/HTML-Additions/matchvalue-attribute/
++    {
++      name: "MatchValueAttribute",
++      status: "experimental",
++      implied_by: ["HTMLAdditions"],
++    },
+     {
+       // Enables MathMLAnchorElement
+       name: "MathMLAnchorElement",
+diff --git a/third_party/blink/web_tests/wpt_internal/matchvalue-attribute/edge-cases.html b/third_party/blink/web_tests/wpt_internal/matchvalue-attribute/edge-cases.html
+new file mode 100644
+index 0000000000000..9dd8ca3404a7a
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/matchvalue-attribute/edge-cases.html
+@@ -0,0 +1,106 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>matchvalue attribute: edge cases</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<body>
++<script>
++  'use strict';
++  // Edge cases beyond the proposal's own tests: removal, garbage collection of either control, cycles, odd
++  // values, and many controls naming one.
++
++  function fixture(t, html) {
++    const container = document.createElement('div');
++    container.innerHTML = html;
++    document.body.append(container);
++    t.add_cleanup(() => container.remove());
++    return (id) => container.querySelector(`#${id}`);
++  }
++
++  test((t) => {
++    const $ = fixture(t, '<input id="a" value="x"><input id="b" matchvalue="a" value="y">');
++    assert_true($('b').validity.valueMismatch);
++    $('a').remove();
++    assert_false($('b').validity.valueMismatch, 'no matched control once it is removed');
++    $('b').before(document.createRange().createContextualFragment('<input id="a" value="y">'));
++    assert_false($('b').validity.valueMismatch, 'a new element with the ID matches');
++    $('a').value = 'z';
++    assert_true($('b').validity.valueMismatch, 'and is watched for changes');
++  }, 'removing and replacing the matched control');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="a" value="x"><input id="b" matchvalue="a" value="y">');
++    const b = $('b');
++    b.remove();
++    $('a').value = 'y';
++    document.body.append(b);
++    t.add_cleanup(() => b.remove());
++    assert_false(b.validity.valueMismatch, 'rechecked when reinserted');
++  }, 'changing the matched control while the matching control is disconnected');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="a" matchvalue="b" value="1"><input id="b" matchvalue="a" value="2">');
++    assert_true($('a').validity.valueMismatch && $('b').validity.valueMismatch);
++    $('a').value = '2';
++    assert_false($('a').validity.valueMismatch || $('b').validity.valueMismatch, 'a cycle settles without looping');
++    const $$ = fixture(t, '<input id="c" matchvalue="c" value="1">');
++    assert_false($$('c').validity.valueMismatch, 'naming itself is no matched control');
++  }, 'cycles and self references');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="a" value="p">');
++    const many = [];
++    for (let i = 0; i < 200; i++) {
++      const input = document.createElement('input');
++      input.setAttribute('matchvalue', 'a');
++      input.value = i % 2 ? 'p' : 'q';
++      $('a').after(input);
++      many.push(input);
++    }
++    assert_equals(many.filter((input) => input.validity.valueMismatch).length, 100);
++    $('a').value = 'q';
++    assert_equals(many.filter((input) => input.validity.valueMismatch).length, 100, 'every control rechecked');
++    assert_true(many[0].matches(':valid') && many[1].matches(':invalid'), 'pseudo-classes follow');
++  }, 'many controls naming one');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="a" value="é"><input id="b" matchvalue="a" value="é">');
++    assert_true($('b').validity.valueMismatch, 'no Unicode normalization');
++    $('b').value = 'é';
++    assert_false($('b').validity.valueMismatch);
++    $('a').value = 'x'.repeat(100000);
++    $('b').value = 'x'.repeat(100000);
++    assert_false($('b').validity.valueMismatch, 'long values');
++  }, 'values are compared code unit for code unit');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="a" value="x"><input id="b" value="y">');
++    for (const value of ['', ' a', 'a ', 'A', '#a', 'a\u0000']) {
++      $('b').setAttribute('matchvalue', value);
++      assert_false($('b').validity.valueMismatch, JSON.stringify(value));
++    }
++    $('b').setAttribute('matchvalue', 'a');
++    assert_true($('b').validity.valueMismatch);
++  }, 'only the exact ID names a control');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="a" value="x"><input id="b" matchvalue="a" value="y">');
++    $('b').matchValueElement = null;
++    assert_false($('b').hasAttribute('matchvalue'), 'setting null removes the attribute');
++    assert_false($('b').validity.valueMismatch);
++    $('b').matchValueElement = document.createElement('input');
++    assert_false($('b').validity.valueMismatch, 'a disconnected element is no matched control');
++  }, 'matchValueElement edge cases');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="a" value="x"><input id="b" matchvalue="a" value="y">');
++    for (const type of ['number', 'checkbox', 'hidden', 'date', 'color', 'range']) {
++      $('b').type = type;
++      assert_false($('b').validity.valueMismatch, type);
++    }
++    $('b').type = 'text';
++    $('b').value = 'y';
++    assert_true($('b').validity.valueMismatch, 'back to text');
++  }, 'switching through every non-matchable type');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/matchvalue-attribute/form-submission.html b/third_party/blink/web_tests/wpt_internal/matchvalue-attribute/form-submission.html
+new file mode 100644
+index 0000000000000..027733009ed9d
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/matchvalue-attribute/form-submission.html
+@@ -0,0 +1,55 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>matchvalue attribute: form submission</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#the-validitystate-flag">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<body>
++<script>
++  'use strict';
++
++  function form(t, html) {
++    const element = document.createElement('form');
++    element.innerHTML = html;
++    document.body.append(element);
++    t.add_cleanup(() => element.remove());
++    let submits = 0;
++    element.addEventListener('submit', (event) => { submits++; event.preventDefault(); });
++    return { element, submits: () => submits };
++  }
++  const PAIR = '<input type="password" id="pw" name="password"><input type="password" id="confirm" matchvalue="pw">';
++
++  test((t) => {
++    const f = form(t, PAIR);
++    f.element.elements.pw.value = 'hunter2';
++    assert_false(f.element.checkValidity(), 'checkValidity');
++    f.element.requestSubmit();
++    assert_equals(f.submits(), 0, 'blocked');
++    f.element.elements.confirm.value = 'hunter2';
++    assert_true(f.element.checkValidity(), 'checkValidity after fixing');
++    f.element.requestSubmit();
++    assert_equals(f.submits(), 1, 'submitted');
++  }, 'a mismatch blocks submission, even when the matching control is empty');
++
++  test((t) => {
++    const f = form(t, PAIR);
++    assert_true(f.element.checkValidity(), 'checkValidity');
++    f.element.requestSubmit();
++    assert_equals(f.submits(), 1, 'submitted');
++  }, 'two empty controls submit');
++
++  test((t) => {
++    const f = form(t, PAIR);
++    f.element.noValidate = true;
++    f.element.elements.pw.value = 'hunter2';
++    f.element.requestSubmit();
++    assert_equals(f.submits(), 1, 'submitted');
++  }, 'novalidate skips the check');
++
++  test((t) => {
++    const f = form(t, PAIR);
++    f.element.elements.pw.value = 'hunter2';
++    f.element.elements.confirm.value = 'hunter2';
++    assert_array_equals([...new FormData(f.element)].flat(), ['password', 'hunter2'], 'entries');
++  }, 'a matching control without a name is not submitted');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/matchvalue-attribute/idl.html b/third_party/blink/web_tests/wpt_internal/matchvalue-attribute/idl.html
+new file mode 100644
+index 0000000000000..0cd5d2101c661
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/matchvalue-attribute/idl.html
+@@ -0,0 +1,72 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>matchvalue attribute: IDL attributes</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#the-idl-attributes">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<body>
++<script>
++  'use strict';
++
++  function fixture(t, html) {
++    const element = document.createElement('div');
++    element.innerHTML = html;
++    document.body.append(element);
++    t.add_cleanup(() => element.remove());
++    return (id) => document.getElementById(id);
++  }
++
++  test(() => {
++    assert_true('matchValue' in HTMLInputElement.prototype, 'matchValue');
++    assert_true('matchValueElement' in HTMLInputElement.prototype, 'matchValueElement');
++    assert_true('valueMismatch' in ValidityState.prototype, 'valueMismatch');
++  }, 'the IDL attributes exist');
++
++  test(() => {
++    const input = document.createElement('input');
++    assert_equals(input.matchValue, '', 'missing attribute');
++    input.matchValue = 'pw';
++    assert_equals(input.getAttribute('matchvalue'), 'pw', 'setter');
++    input.setAttribute('matchvalue', 'other');
++    assert_equals(input.matchValue, 'other', 'getter');
++    const checkbox = document.createElement('input');
++    checkbox.type = 'checkbox';
++    checkbox.matchValue = 'pw';
++    assert_equals(checkbox.matchValue, 'pw', 'reflects on types it does not apply to');
++  }, 'matchValue reflects the matchvalue content attribute');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <input id="pw"><input id="pw" class="second">
++      <input type="checkbox" id="box">
++      <input id="confirm" matchvalue="pw">`);
++    assert_equals($('confirm').matchValueElement, document.querySelector('#pw'), 'first element with the ID');
++    $('confirm').matchValue = 'box';
++    assert_equals($('confirm').matchValueElement, $('box'), 'returns elements that are not matchable');
++    $('confirm').matchValue = 'nowhere';
++    assert_equals($('confirm').matchValueElement, null, 'no element with the ID');
++    $('confirm').removeAttribute('matchvalue');
++    assert_equals($('confirm').matchValueElement, null, 'no attribute');
++  }, 'matchValueElement returns the element the ID refers to');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="pw"><input id="confirm" matchvalue="pw">');
++    const other = document.createElement('input');
++    document.body.append(other);
++    t.add_cleanup(() => other.remove());
++    $('confirm').matchValueElement = other;
++    assert_equals($('confirm').getAttribute('matchvalue'), '', 'the attribute becomes empty');
++    assert_equals($('confirm').matchValueElement, other, 'getter');
++    $('confirm').setAttribute('matchvalue', 'pw');
++    assert_equals($('confirm').matchValueElement, $('pw'), 'setting the attribute forgets the element');
++    $('confirm').matchValueElement = null;
++    assert_false($('confirm').hasAttribute('matchvalue'), 'null removes the attribute');
++  }, 'matchValueElement can be set to an element');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="confirm">');
++    const detached = document.createElement('input');
++    $('confirm').matchValueElement = detached;
++    assert_equals($('confirm').matchValueElement, null, 'an element in another tree');
++  }, 'matchValueElement returns null for an element in another tree');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/matchvalue-attribute/live-updates.html b/third_party/blink/web_tests/wpt_internal/matchvalue-attribute/live-updates.html
+new file mode 100644
+index 0000000000000..4f6a98b98cf81
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/matchvalue-attribute/live-updates.html
+@@ -0,0 +1,96 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>matchvalue attribute: keeping validity current</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#keeping-validity-current">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<body>
++<script>
++  'use strict';
++
++  function fixture(t, html) {
++    const element = document.createElement('form');
++    element.innerHTML = html;
++    document.body.append(element);
++    t.add_cleanup(() => element.remove());
++    return (id) => element.querySelector(`#${id}`);
++  }
++  const PAIR = '<input type="password" id="pw"><input type="password" id="confirm" matchvalue="pw">';
++  // Style updates after DOM changes are checked at the next frame.
++  const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
++
++  test((t) => {
++    const $ = fixture(t, PAIR);
++    $('pw').value = 'hunter2';
++    $('confirm').value = 'hunter2';
++    assert_true($('confirm').matches(':valid'), 'before');
++    $('pw').value = 'hunter3';
++    assert_true($('confirm').matches(':invalid'), 'after the matched control changes');
++  }, 'changing the matched control\'s value updates the matching control');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, PAIR);
++    await test_driver.send_keys($('pw'), 'ab');
++    await test_driver.send_keys($('confirm'), 'ab');
++    assert_true($('confirm').matches(':valid'), 'typed the same value');
++    await test_driver.send_keys($('pw'), 'c');
++    assert_true($('confirm').matches(':invalid'), ':invalid');
++    assert_true($('confirm').matches(':user-invalid'), ':user-invalid');
++    await test_driver.send_keys($('confirm'), 'c');
++    assert_true($('confirm').matches(':valid'), 'typed the same value again');
++  }, 'typing in either field updates :invalid and :user-invalid');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `${PAIR}<input type="password" id="other">`);
++    $('pw').value = 'a';
++    $('other').value = 'b';
++    $('confirm').value = 'b';
++    assert_true($('confirm').validity.valueMismatch, 'before');
++    $('confirm').matchValue = 'other';
++    assert_false($('confirm').validity.valueMismatch, 'after changing matchvalue');
++    $('other').id = 'renamed';
++    assert_false($('confirm').validity.valueMismatch, 'after the matched control loses its ID');
++    $('pw').id = 'other';
++    assert_true($('confirm').validity.valueMismatch, 'after another control takes the ID');
++    await frame();
++    assert_true($('confirm').matches(':invalid'), ':invalid');
++  }, 'changing an ID or the matchvalue attribute changes the matched control');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, PAIR);
++    const pw = $('pw');
++    pw.value = 'a';
++    assert_true($('confirm').validity.valueMismatch, 'before');
++    pw.remove();
++    assert_false($('confirm').validity.valueMismatch, 'after removing the matched control');
++    await frame();
++    assert_true($('confirm').matches(':valid'), ':valid after removing');
++    $('confirm').before(pw);
++    assert_true($('confirm').validity.valueMismatch, 'after inserting it again');
++    pw.type = 'number';
++    assert_false($('confirm').validity.valueMismatch, 'after the matched control stops being matchable');
++    await frame();
++    assert_true($('confirm').matches(':valid'), ':valid after changing the type');
++  }, 'inserting, removing, and retyping the matched control');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<input type="password" id="pw" value="a"><input type="password" id="confirm" matchvalue="pw" value="a">');
++    $('pw').value = 'b';
++    assert_true($('confirm').validity.valueMismatch, 'before reset');
++    $('pw').form.reset();
++    await frame();
++    assert_false($('confirm').validity.valueMismatch, 'after reset');
++    assert_true($('confirm').matches(':valid'), ':valid after reset');
++  }, 'resetting the form updates the matching control');
++
++  test((t) => {
++    const $ = fixture(t, '<input type="password" id="pw" value="a"><input type="password" id="confirm" matchvalue="pw" value="a">');
++    $('pw').type = 'text';
++    $('confirm').type = 'text';
++    assert_false($('confirm').validity.valueMismatch, 'match');
++    $('pw').value = 'b';
++    assert_true($('confirm').validity.valueMismatch, 'mismatch');
++  }, 'showing the password keeps the check');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/matchvalue-attribute/validity.html b/third_party/blink/web_tests/wpt_internal/matchvalue-attribute/validity.html
+new file mode 100644
+index 0000000000000..f6ee48f183c7b
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/matchvalue-attribute/validity.html
+@@ -0,0 +1,155 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>matchvalue attribute: suffering from a value mismatch</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#constraint-validation">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<body>
++<script>
++  'use strict';
++
++  function fixture(t, html) {
++    const element = document.createElement('form');
++    element.innerHTML = html;
++    document.body.append(element);
++    t.add_cleanup(() => element.remove());
++    return (id) => element.querySelector(`#${id}`);
++  }
++  const PAIR = '<input type="password" id="pw"><input type="password" id="confirm" matchvalue="pw">';
++
++  test((t) => {
++    const $ = fixture(t, PAIR);
++    $('pw').value = 'hunter2';
++    $('confirm').value = 'hunter3';
++    const { validity } = $('confirm');
++    assert_true(validity.valueMismatch, 'valueMismatch');
++    assert_false(validity.valid, 'valid');
++    assert_false(validity.customError, 'customError');
++    assert_false(validity.patternMismatch, 'patternMismatch');
++    assert_not_equals($('confirm').validationMessage, '', 'validationMessage');
++    assert_true($('confirm').matches(':invalid'), ':invalid');
++    assert_true($('pw').validity.valid, 'the matched control stays valid');
++  }, 'different values are a value mismatch');
++
++  test((t) => {
++    const $ = fixture(t, PAIR);
++    $('pw').value = 'hunter2';
++    $('confirm').value = 'hunter2';
++    assert_false($('confirm').validity.valueMismatch, 'valueMismatch');
++    assert_true($('confirm').validity.valid, 'valid');
++    assert_equals($('confirm').validationMessage, '', 'validationMessage');
++    assert_true($('confirm').matches(':valid'), ':valid');
++  }, 'equal values are valid');
++
++  const CASES = [
++    ['', '', false], ['hunter2', '', true], ['', 'hunter2', true], ['hunter2', 'Hunter2', true],
++    ['hunter2', 'hunter2 ', true], ['é', 'é', true],
++  ];
++  for (const [pw, confirm, expected] of CASES) {
++    test((t) => {
++      const $ = fixture(t, PAIR);
++      $('pw').value = pw;
++      $('confirm').value = confirm;
++      assert_equals($('confirm').validity.valueMismatch, expected);
++    }, `${JSON.stringify(pw)} and ${JSON.stringify(confirm)} ${expected ? 'mismatch' : 'match'}`);
++  }
++
++  for (const type of ['text', 'search', 'tel', 'url', 'email', 'password']) {
++    test((t) => {
++      const $ = fixture(t, `<input type="${type}" id="a" value="x@example.com"><input type="${type}" id="b" matchvalue="a">`);
++      assert_true($('b').validity.valueMismatch, 'mismatch');
++      $('b').value = 'x@example.com';
++      assert_false($('b').validity.valueMismatch, 'match');
++    }, `matchvalue applies to type=${type}`);
++  }
++
++  test((t) => {
++    const $ = fixture(t, '<input type="email" id="a" value=" a@example.com "><input type="email" id="b" matchvalue="a" value="a@example.com">');
++    assert_false($('b').validity.valueMismatch);
++  }, 'values are compared after value sanitization');
++
++  test((t) => {
++    const $ = fixture(t, '<input type="password" id="a" value="x"><input type="text" id="b" matchvalue="a" value="x">');
++    assert_false($('b').validity.valueMismatch, 'equal');
++    $('b').value = 'y';
++    assert_true($('b').validity.valueMismatch, 'different');
++  }, 'the two controls can have different matchable types');
++
++  for (const type of ['number', 'date', 'checkbox', 'hidden', 'color']) {
++    test((t) => {
++      const $ = fixture(t, `<input id="a" value="1"><input type="${type}" id="b" matchvalue="a">`);
++      assert_false($('b').validity.valueMismatch, 'valueMismatch');
++      assert_true($('b').validity.valid, 'valid');
++    }, `matchvalue does not apply to type=${type}`);
++  }
++
++  test((t) => {
++    const $ = fixture(t, `
++      <input type="number" id="n" value="1"><input id="a" matchvalue="n" value="2">
++      <textarea id="t">1</textarea><input id="b" matchvalue="t" value="2">
++      <input id="c" matchvalue="c" value="x">
++      <input id="d" matchvalue="nowhere" value="x">
++      <input id="e" matchvalue="" value="x">`);
++    for (const id of ['a', 'b', 'c', 'd', 'e']) assert_false($(id).validity.valueMismatch, id);
++  }, 'there is no mismatch without a matched control');
++
++  test((t) => {
++    const $ = fixture(t, PAIR);
++    $('pw').value = 'a';
++    $('confirm').setCustomValidity('');
++    assert_true($('confirm').validity.valueMismatch, 'setCustomValidity("") keeps the mismatch');
++    $('confirm').setCustomValidity('Custom');
++    assert_true($('confirm').validity.customError, 'customError');
++    assert_true($('confirm').validity.valueMismatch, 'valueMismatch');
++    assert_equals($('confirm').validationMessage, 'Custom', 'the custom message is used');
++    $('confirm').value = 'a';
++    assert_false($('confirm').validity.valueMismatch, 'fixed');
++    assert_false($('confirm').validity.valid, 'the custom error stays');
++  }, 'a value mismatch is independent of a custom error');
++
++  test((t) => {
++    const $ = fixture(t, `<input id="pw" value="a" pattern="[0-9]+"><input id="confirm" matchvalue="pw" pattern="[0-9]+" value="b">`);
++    assert_true($('confirm').validity.valueMismatch, 'valueMismatch');
++    assert_true($('confirm').validity.patternMismatch, 'patternMismatch');
++  }, 'other constraints still apply');
++
++  test((t) => {
++    const $ = fixture(t, PAIR);
++    $('pw').value = 'a';
++    let invalid = 0;
++    $('confirm').addEventListener('invalid', () => invalid++);
++    assert_false($('confirm').checkValidity(), 'checkValidity');
++    assert_equals(invalid, 1, 'invalid event');
++    $('confirm').readOnly = true;
++    assert_false($('confirm').willValidate, 'willValidate');
++    assert_true($('confirm').checkValidity(), 'read-only controls are barred');
++    $('confirm').readOnly = false;
++    $('confirm').disabled = true;
++    assert_true($('confirm').checkValidity(), 'disabled controls are barred');
++  }, 'checkValidity() and barred controls');
++
++  test((t) => {
++    const $ = fixture(t, PAIR);
++    $('pw').value = 'a';
++    $('pw').disabled = true;
++    assert_true($('confirm').validity.valueMismatch);
++  }, 'a disabled matched control is still compared');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="a" matchvalue="b" value="1"><input id="b" matchvalue="a" value="2">');
++    assert_true($('a').validity.valueMismatch, 'a');
++    assert_true($('b').validity.valueMismatch, 'b');
++  }, 'controls can match each other');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="confirm" value="x">');
++    const outside = document.createElement('input');
++    outside.value = 'y';
++    document.body.append(outside);
++    t.add_cleanup(() => outside.remove());
++    $('confirm').matchValueElement = outside;
++    assert_true($('confirm').validity.valueMismatch, 'mismatch');
++    outside.value = 'x';
++    assert_false($('confirm').validity.valueMismatch, 'match');
++  }, 'matchValueElement sets the matched control, even outside the form');
++</script>
+diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
+index 97a01b03286e6..339c4337a7270 100644
+--- a/tools/metrics/histograms/enums.xml
++++ b/tools/metrics/histograms/enums.xml
+@@ -10957,6 +10957,7 @@ from previous Chrome versions.
+   <int value="-1221040370" label="OsSettingsAppBadgingToggle:enabled"/>
+   <int value="-1220815756" label="WebAppShortEdgesCutoutMode:disabled"/>
+   <int value="-1220675698" label="OmniboxDeferredKeyboardPopup:enabled"/>
++  <int value="-1219783074" label="HTMLAdditions:disabled"/>
+   <int value="-1219547098" label="SearchWebInSidePanel:disabled"/>
+   <int value="-1218608640" label="disable-offline-load-stale-cache"/>
+   <int value="-1218110631"
+@@ -22321,6 +22322,7 @@ from previous Chrome versions.
+   <int value="2108402242"
+       label="FillingAcrossAffiliatedWebsitesAndroid:disabled"/>
+   <int value="2108461166" label="LanguagePacksInSettings:disabled"/>
++  <int value="2109294321" label="HTMLAdditions:enabled"/>
+   <int value="2109456245" label="MobilePromoOnDesktopWithReminder:disabled"/>
+   <int value="2109483186" label="OmniboxSteadyStateTextColor:disabled"/>
+   <int value="2109769029"
+-- 
+2.54.0.windows.1
+

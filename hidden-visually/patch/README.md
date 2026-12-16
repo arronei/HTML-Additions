@@ -1,0 +1,145 @@
+# Try Visually hidden content in Chromium
+
+This folder holds a Chromium patch that implements [Visually hidden content](../) natively, behind a runtime flag. Build Chromium
+with it to try the proposal without its polyfill and to run its conformance tests against a real implementation.
+Project Incubator updates the patch every day so that it still applies to the latest Chromium.
+
+| | |
+| --- | --- |
+| Patch | [`hidden-visually.patch`](hidden-visually.patch) |
+| Chromium revision | [`1e0e8cc03e61c0029281d3878fa1d25c2400d044`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044) |
+| Last verified | 2026-12-16: it applied, built, and passed 16 of 16 tests |
+| Runtime flag | `HiddenVisually` |
+
+## Checks
+
+Project Incubator publishes a patch only when it passes all of these on the revision above. Its
+[quality gates](https://github.com/arronei/project-incubator#quality-gates) say what each check covers and what none of
+them cover yet.
+
+| Check | Result |
+| --- | --- |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 16/16 proposal tests; web_tests: All 6 tests ran as expected. |
+| Memory safety: no errors under AddressSanitizer | Passed: All 177 tests ran as expected (176 passed, 1 didn't). |
+| No regressions in existing Chromium tests | Passed: All 171 tests ran as expected (170 passed, 1 didn't). |
+| Performance: no more than 10% slower (coarse screen) | Passed: blink_perf.css -0.3% overall (slowest story MixinInvalidationOneShadow_html_1 8.3%); blink_perf.dom 0.1% overall (slowest story deep_tree_clonenode_html_1 2%). Medians of 3 rounds on a shared PC; fails above 10%. |
+| Security review | Passed: No new parsing beyond ASCII case-insensitive comparison against two fixed keywords, and the IDL setter stores a lowercased copy of one of them. No new allocations, IPC or cross-origin behavior. The rendering change is a user agent CSS rule using existing properties and selectors plus one new internal pseudo-class, :-internal-popover-invoker-open, which only parses in UA style sheets and reads the existing garbage-collected invoker/popover links through Element::GetOpenPopoverTarget(); SetPopoverInvoker invalidates the old and new invoker with PseudoStateChanged, adding no new stored pointers. No script runs during style or layout. Setting hidden to a visually keyword no longer blurs the element, which matches the spec: it stays rendered and focusable. |
+
+## What the patch implements
+
+Adds the `visually` and `visually-until-focus` keywords to the `hidden` attribute. With the feature on, they no longer map to `display: none`. A user agent style rule clips the element to a 1px box out of the flow, so it takes up no space and paints nothing but stays in the accessibility tree. `visually-until-focus` is shown while it, or something inside it, has focus, while it is or contains the fragment target, and while a popover it, or something inside it, opened is showing. Setting a visually keyword doesn't take focus away. `element.hidden` returns and stores the keywords, lowercased.
+
+### Not implemented yet
+
+- Find-in-page still matches visually hidden text.
+
+## Before you start
+
+You need a Chromium checkout that builds. Follow Chromium's
+[Get the code](https://www.chromium.org/developers/how-tos/get-the-code/) guide for your platform. A first build
+takes hours and needs about 100 GB of disk. These GN args keep the build smaller and faster:
+
+```
+is_debug = false
+dcheck_always_on = true
+is_component_build = true
+symbol_level = 1
+blink_symbol_level = 0
+v8_symbol_level = 0
+```
+
+## Apply the patch
+
+In your Chromium `src` folder, start a branch at the revision the patch was made against, then apply it with `git am`,
+which keeps the patch's commit message and author:
+
+```sh
+git fetch origin 1e0e8cc03e61c0029281d3878fa1d25c2400d044
+git checkout -b incubator/hidden-visually 1e0e8cc03e61c0029281d3878fa1d25c2400d044
+gclient sync
+python3 path/to/apply-patches.py path/to/hidden-visually.patch
+```
+
+[`apply-patches.py`](../../tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
+with other HTML Additions patches made on the same day: list them all in one command, or run it again for each. Every patch
+carries the same **Enable HTML Additions** switch for `chrome://flags`, and where two patches add entries to the same spot in
+one of Chromium's lists, the script keeps both. It stops only on a conflict that needs a person.
+
+The patch may also apply to a newer Chromium. If the script stops on a conflict, run `git am --abort` and use the
+revision above.
+
+The patch changes these files:
+
+- `chrome/browser/about_flags.cc`
+- `chrome/browser/flag-metadata.json`
+- `chrome/browser/flag_descriptions.h`
+- `third_party/blink/renderer/core/css/css_selector.cc`
+- `third_party/blink/renderer/core/css/css_selector.h`
+- `third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc`
+- `third_party/blink/renderer/core/css/selector_checker.cc`
+- `third_party/blink/renderer/core/html/html_element.cc`
+- `third_party/blink/renderer/core/html/keywords.json5`
+- `third_party/blink/renderer/core/html/resources/html.css`
+- `third_party/blink/renderer/platform/runtime_enabled_features.json5`
+- `third_party/blink/web_tests/wpt_internal/hidden-visually/accessibility.html`
+- `third_party/blink/web_tests/wpt_internal/hidden-visually/dynamic.html`
+- `third_party/blink/web_tests/wpt_internal/hidden-visually/focus.html`
+- `third_party/blink/web_tests/wpt_internal/hidden-visually/idl.html`
+- `third_party/blink/web_tests/wpt_internal/hidden-visually/rendering.html`
+- `third_party/blink/web_tests/wpt_internal/hidden-visually/text.html`
+- `tools/metrics/histograms/enums.xml`
+
+## Build
+
+```sh
+autoninja -C out/Default chrome
+```
+
+To run the tests with Chromium's own runner, also build `blink_tests`.
+
+## Turn on the feature
+
+The feature is off until you turn it on. In your build of Chrome, open `chrome://flags`, search for
+**Enable HTML Additions**, set it to Enabled, and restart. That one switch turns on every HTML Additions proposal whose patch
+you applied.
+
+To turn on only this proposal, or in `content_shell`, which has no flags page, use its Blink feature from the command
+line:
+
+```sh
+out/Default/chrome --enable-blink-features=HiddenVisually
+```
+
+On Windows the browser is `out\Default\chrome.exe`, and on macOS it is
+`out/Default/Chromium.app/Contents/MacOS/Chromium`.
+
+## Try it
+
+- [Demo](../polyfill/demo.html): open it in your build with the flag on. Without the polyfill, what you see comes from
+  the patch.
+- [Spec](../spec/): what the feature should do.
+- [Polyfill](../polyfill/): compare your build against it in another browser.
+
+## Run the tests
+
+Run the proposal's [tests](../tests/) against your build:
+
+```sh
+CHROME=/path/to/chromium/src/out/Default/chrome CHROME_ARGS=--enable-blink-features=HiddenVisually node tools/run-tests.mjs hidden-visually
+```
+
+To run them with Chromium's own runner, copy them into `third_party/blink/web_tests/wpt_internal/hidden-visually/` and run:
+
+```sh
+vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver-flag=--enable-blink-features=HiddenVisually wpt_internal/hidden-visually
+```
+
+## Changes since the last patch
+
+First patch.
+
+## Feedback
+
+Report problems with the patch, such as a crash or a difference from the spec, in this repository's
+[issues](https://github.com/arronei/HTML-Additions/issues) with "hidden-visually patch" in the title. Say which patch and revision you used. Feedback on
+the design goes in the proposal's issues too, without "patch" in the title.

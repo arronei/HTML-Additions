@@ -1,0 +1,808 @@
+From a9dcdfe2b98c0c55c3faab0826b4c3eefba2dd65 Mon Sep 17 00:00:00 2001
+From: Arron Eicholz <arronei@me.com>
+Date: Tue, 15 Dec 2026 18:50:01 -0800
+Subject: [PATCH] [Project Incubator] hidden="visually" and
+ hidden="visually-until-focus"
+
+Adds two keywords to the hidden attribute that hide content from sight but
+leave it in the accessibility tree, from the HTML Additions proposal:
+https://arronei.github.io/HTML-Additions/hidden-visually/
+
+- HiddenVisually runtime feature, implied by HTMLAdditions, which the
+  Enable HTML Additions switch in chrome://flags turns on.
+- With the feature on, the keywords don't map to display: none; a UA rule
+  in html.css clips the element to a 1px box out of the flow instead, and
+  visually-until-focus is shown while it has focus within or is or contains
+  the fragment target.
+- element.hidden returns and stores the keywords, lowercased.
+- Tests in wpt_internal/hidden-visually: the proposal's conformance tests
+  plus dynamic edge cases.
+
+Not upstreamed: an experiment published by Project Incubator.
+---
+ chrome/browser/about_flags.cc                 |   3 +
+ chrome/browser/flag-metadata.json             |   7 +
+ chrome/browser/flag_descriptions.h            |   6 +
+ .../blink/renderer/core/css/css_selector.cc   |   5 +
+ .../blink/renderer/core/css/css_selector.h    |   1 +
+ .../rule_invalidation_data_visitor.cc         |   1 +
+ .../renderer/core/css/selector_checker.cc     |   5 +
+ .../blink/renderer/core/html/html_element.cc  |  37 +++++-
+ .../blink/renderer/core/html/keywords.json5   |   4 +
+ .../renderer/core/html/resources/html.css     |  16 +++
+ .../platform/runtime_enabled_features.json5   |  14 ++
+ .../hidden-visually/accessibility.html        |  52 ++++++++
+ .../wpt_internal/hidden-visually/dynamic.html | 124 ++++++++++++++++++
+ .../wpt_internal/hidden-visually/focus.html   |  85 ++++++++++++
+ .../wpt_internal/hidden-visually/idl.html     |  40 ++++++
+ .../hidden-visually/rendering.html            |  65 +++++++++
+ .../wpt_internal/hidden-visually/text.html    |  32 +++++
+ tools/metrics/histograms/enums.xml            |   2 +
+ 18 files changed, 496 insertions(+), 3 deletions(-)
+ create mode 100644 third_party/blink/web_tests/wpt_internal/hidden-visually/accessibility.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/hidden-visually/dynamic.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/hidden-visually/focus.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/hidden-visually/idl.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/hidden-visually/rendering.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/hidden-visually/text.html
+
+diff --git a/chrome/browser/about_flags.cc b/chrome/browser/about_flags.cc
+index bc5abb7d696d5..1899818be57dd 100644
+--- a/chrome/browser/about_flags.cc
++++ b/chrome/browser/about_flags.cc
+@@ -5356,6 +5356,9 @@ const FeatureEntry kFeatureEntries[] = {
+      flag_descriptions::kExperimentalWebPlatformFeaturesName,
+      flag_descriptions::kExperimentalWebPlatformFeaturesDescription, kOsAll,
+      SINGLE_VALUE_TYPE(switches::kEnableExperimentalWebPlatformFeatures)},
++    {"enable-html-additions", flag_descriptions::kHTMLAdditionsName,
++     flag_descriptions::kHTMLAdditionsDescription, kOsAll,
++     FEATURE_VALUE_TYPE(blink::features::kHTMLAdditions)},
+     {"top-chrome-touch-ui", flag_descriptions::kTopChromeTouchUiName,
+      flag_descriptions::kTopChromeTouchUiDescription, kOsDesktop,
+      MULTI_VALUE_TYPE(kTopChromeTouchUiChoices)},
+diff --git a/chrome/browser/flag-metadata.json b/chrome/browser/flag-metadata.json
+index 2e968a27a727d..48603fbc58d1e 100644
+--- a/chrome/browser/flag-metadata.json
++++ b/chrome/browser/flag-metadata.json
+@@ -4197,6 +4197,13 @@
+     "owners": [ "liberato@chromium.org", "media-dev@chromium.org" ],
+     "expiry_milestone": 170
+   },
++  {
++    "name": "enable-html-additions",
++    "owners": [ "//third_party/blink/renderer/OWNERS" ],
++    // Project Incubator: turns on the HTML Additions proposals patched into
++    // this build. Never upstreamed, so it doesn't expire.
++    "expiry_milestone": -1
++  },
+   {
+     "name": "enable-http-headers-injection",
+     "owners": [ "antoli@google.com", "cbe-cep-eng@google.com" ],
+diff --git a/chrome/browser/flag_descriptions.h b/chrome/browser/flag_descriptions.h
+index 9d7bff4c1477c..fe9c881d4f9b3 100644
+--- a/chrome/browser/flag_descriptions.h
++++ b/chrome/browser/flag_descriptions.h
+@@ -2649,6 +2649,12 @@ inline constexpr char kExperimentalWebPlatformFeaturesName[] =
+ inline constexpr char kExperimentalWebPlatformFeaturesDescription[] =
+     "Enables experimental Web Platform features that are in development.";
+ 
++inline constexpr char kHTMLAdditionsName[] = "Enable HTML Additions";
++inline constexpr char kHTMLAdditionsDescription[] =
++    "Turns on the HTML Additions proposals patched into this build: new HTML "
++    "elements and attributes being explored by Project Incubator. See "
++    "https://arronei.github.io/HTML-Additions/";
++
+ inline constexpr char
+     kSafeBrowsingHashPrefixRealTimeLookupsOnIncognitoAndGuestName[] =
+         "Safe Browsing Hash Prefix Real Time Lookups on Incognito and Guest";
+diff --git a/third_party/blink/renderer/core/css/css_selector.cc b/third_party/blink/renderer/core/css/css_selector.cc
+index 79f07052f9900..5910c4bb2eeff 100644
+--- a/third_party/blink/renderer/core/css/css_selector.cc
++++ b/third_party/blink/renderer/core/css/css_selector.cc
+@@ -569,6 +569,7 @@ PseudoId CSSSelector::GetPseudoId(PseudoType type) {
+     case kPseudoPlaceholderShown:
+     case kPseudoPlaying:
+     case kPseudoPopoverInTopLayer:
++    case kPseudoPopoverInvokerOpen:
+     case kPseudoPopoverOpen:
+     case kPseudoReadOnly:
+     case kPseudoReadWrite:
+@@ -673,6 +674,7 @@ constexpr static NameToPseudoStruct kPseudoTypeWithoutArgumentsMap[] = {
+      CSSSelector::kPseudoMenulistPopoverWithMenulistAnchor},
+     {"-internal-multi-select-focus", CSSSelector::kPseudoMultiSelectFocus},
+     {"-internal-popover-in-top-layer", CSSSelector::kPseudoPopoverInTopLayer},
++    {"-internal-popover-invoker-open", CSSSelector::kPseudoPopoverInvokerOpen},
+     {"-internal-relative-anchor", CSSSelector::kPseudoRelativeAnchor},
+     {"-internal-select-contains-input",
+      CSSSelector::kPseudoSelectContainsInput},
+@@ -1197,6 +1199,7 @@ void CSSSelector::UpdatePseudoType(AtomicString value,
+     case kPseudoPlaceholderShown:
+     case kPseudoPlaying:
+     case kPseudoPopoverInTopLayer:
++    case kPseudoPopoverInvokerOpen:
+     case kPseudoPopoverOpen:
+     case kPseudoReadOnly:
+     case kPseudoReadWrite:
+@@ -2032,6 +2035,7 @@ bool CSSSelector::IsAllowedAfterPart() const {
+     case kPseudoOpen:
+     case kPseudoPastCue:
+     case kPseudoPopoverInTopLayer:
++    case kPseudoPopoverInvokerOpen:
+     case kPseudoPopoverOpen:
+     case kPseudoRelativeAnchor:
+     case kPseudoSpatialNavigationFocus:
+@@ -2365,6 +2369,7 @@ bool CSSSelector::SupportsPseudoStateChange(PseudoType type) {
+     case CSSSelector::kPseudoPlaceholderShown:
+     case CSSSelector::kPseudoPlaying:
+     case CSSSelector::kPseudoPopoverInTopLayer:
++    case CSSSelector::kPseudoPopoverInvokerOpen:
+     case CSSSelector::kPseudoPopoverOpen:
+     case CSSSelector::kPseudoReadOnly:
+     case CSSSelector::kPseudoReadWrite:
+diff --git a/third_party/blink/renderer/core/css/css_selector.h b/third_party/blink/renderer/core/css/css_selector.h
+index 3390bef3e9234..121896411735c 100644
+--- a/third_party/blink/renderer/core/css/css_selector.h
++++ b/third_party/blink/renderer/core/css/css_selector.h
+@@ -387,6 +387,7 @@ class CORE_EXPORT CSSSelector {
+     kPseudoOpen,
+     kPseudoPastCue,
+     kPseudoPopoverInTopLayer,
++    kPseudoPopoverInvokerOpen,
+     kPseudoPopoverOpen,
+     kPseudoRelativeAnchor,
+     kPseudoSlotted,
+diff --git a/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc b/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc
+index e363eba9e8107..9acfe649b386e 100644
+--- a/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc
++++ b/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc
+@@ -165,6 +165,7 @@ bool SupportsInvalidation(CSSSelector::PseudoType type) {
+     case CSSSelector::kPseudoPicker:
+     case CSSSelector::kPseudoSelectListbox:
+     case CSSSelector::kPseudoPopoverInTopLayer:
++    case CSSSelector::kPseudoPopoverInvokerOpen:
+     case CSSSelector::kPseudoPopoverOpen:
+     case CSSSelector::kPseudoMenulistPopoverWithMenulistAnchor:
+     case CSSSelector::kPseudoSelectContainsInput:
+diff --git a/third_party/blink/renderer/core/css/selector_checker.cc b/third_party/blink/renderer/core/css/selector_checker.cc
+index 500caedb2719f..0e233132797d9 100644
+--- a/third_party/blink/renderer/core/css/selector_checker.cc
++++ b/third_party/blink/renderer/core/css/selector_checker.cc
+@@ -815,6 +815,7 @@ SelectorChecker::FeaturelessMatch SelectorChecker::MatchShadowHost(
+     case CSSSelector::kPseudoOpen:
+     case CSSSelector::kPseudoPastCue:
+     case CSSSelector::kPseudoPopoverInTopLayer:
++    case CSSSelector::kPseudoPopoverInvokerOpen:
+     case CSSSelector::kPseudoPopoverOpen:
+     case CSSSelector::kPseudoRelativeAnchor:
+     case CSSSelector::kPseudoSeeking:
+@@ -3019,6 +3020,10 @@ bool SelectorChecker::CheckPseudoClass(const SelectorCheckingContext& context,
+       return element.IsDialogInTopLayer();
+     case CSSSelector::kPseudoPopoverInTopLayer:
+       return element.IsPopoverInTopLayer();
++    case CSSSelector::kPseudoPopoverInvokerOpen:
++      // The element opened a popover that is still showing (Project
++      // Incubator: hidden="visually-until-focus" stays shown meanwhile).
++      return element.GetOpenPopoverTarget();
+     case CSSSelector::kPseudoPopoverOpen:
+       if (auto* html_element = DynamicTo<HTMLElement>(element);
+           html_element && html_element->IsPopover()) {
+diff --git a/third_party/blink/renderer/core/html/html_element.cc b/third_party/blink/renderer/core/html/html_element.cc
+index 2175e7788cf3e..1298b1d5579a2 100644
+--- a/third_party/blink/renderer/core/html/html_element.cc
++++ b/third_party/blink/renderer/core/html/html_element.cc
+@@ -187,6 +187,15 @@ struct AttributeTriggers {
+ 
+ namespace {
+ 
++// hidden="visually" and hidden="visually-until-focus", from
++// https://arronei.github.io/HTML-Additions/hidden-visually/. Without the
++// feature they are ordinary hidden values.
++bool IsHiddenVisuallyKeyword(const String& value) {
++  return RuntimeEnabledFeatures::HiddenVisuallyEnabled() &&
++         (EqualIgnoringAsciiCase(value, keywords::kVisually) ||
++          EqualIgnoringAsciiCase(value, keywords::kVisuallyUntilFocus));
++}
++
+ // https://html.spec.whatwg.org/multipage/interaction.html#editing-host
+ // An editing host is either an HTML element with its contenteditable attribute
+ // in the true state, or a child HTML element of a Document whose design mode
+@@ -502,6 +511,9 @@ void HTMLElement::CollectStyleForPresentationAttribute(
+       AddPropertyToPresentationAttributeStyle(
+           style, CSSPropertyID::kContentVisibility, CSSValueID::kHidden);
+       UseCounter::Count(GetDocument(), WebFeature::kHiddenUntilFoundAttribute);
++    } else if (IsHiddenVisuallyKeyword(value)) {
++      // Hidden from sight only: html.css clips the element to nothing, and it
++      // stays rendered so it stays in the accessibility tree.
+     } else {
+       AddPropertyToPresentationAttributeStyle(style, CSSPropertyID::kDisplay,
+                                               CSSValueID::kNone);
+@@ -992,7 +1004,9 @@ void HTMLElement::AttributeChanged(const AttributeModificationParams& params) {
+   // adjustedFocusedElementInTreeScope() is not trivial. We should check
+   // attribute names, then call adjustedFocusedElementInTreeScope().
+   if (params.name == html_names::kHiddenAttr && !params.new_value.IsNull()) {
+-    if (AdjustedFocusedElementInTreeScope() == this)
++    // A visually hidden element stays rendered and focusable.
++    if (!IsHiddenVisuallyKeyword(params.new_value) &&
++        AdjustedFocusedElementInTreeScope() == this)
+       blur();
+   } else if (params.name == html_names::kSpellcheckAttr) {
+     if (GetDocument().GetFrame()) {
+@@ -1330,6 +1344,10 @@ V8UnionBooleanOrStringOrUnrestrictedDouble::Ret HTMLElement::hidden(
+     return V8UnionBooleanOrStringOrUnrestrictedDouble::Ret(
+         script_state, String(keywords::kUntilFound));
+   }
++  if (IsHiddenVisuallyKeyword(attribute)) {
++    return V8UnionBooleanOrStringOrUnrestrictedDouble::Ret(
++        script_state, attribute.ToAsciiLower().GetString());
++  }
+   return V8UnionBooleanOrStringOrUnrestrictedDouble::Ret(script_state, true);
+ }
+ 
+@@ -1351,6 +1369,9 @@ void HTMLElement::setHidden(
+       if (EqualIgnoringAsciiCase(value->GetAsString(), keywords::kUntilFound)) {
+         setAttribute(html_names::kHiddenAttr,
+                      AtomicString(keywords::kUntilFound));
++      } else if (IsHiddenVisuallyKeyword(value->GetAsString())) {
++        setAttribute(html_names::kHiddenAttr,
++                     AtomicString(value->GetAsString().ToAsciiLower()));
+       } else if (value->GetAsString() == "") {
+         removeAttribute(html_names::kHiddenAttr);
+       } else {
+@@ -2506,14 +2527,24 @@ void HTMLElement::ShowPopoverInternal(Element* invoker,
+ 
+ void HTMLElement::SetPopoverInvoker(Element* invoker,
+                                     PopoverInvokedVia invoked_via) {
+-  if (Element* oldInvoker = GetPopoverData()->invoker()) {
+-    oldInvoker->GetInvokerData()->SetInvokedPopover(nullptr);
++  Element* old_invoker = GetPopoverData()->invoker();
++  if (old_invoker) {
++    old_invoker->GetInvokerData()->SetInvokedPopover(nullptr);
+   }
+   GetPopoverData()->setInvoker(invoker);
+   GetPopoverData()->setInvokedVia(invoked_via);
+   if (invoker) {
+     invoker->EnsureInvokerData().SetInvokedPopover(this);
+   }
++  // Both invokers may change whether they match
++  // :-internal-popover-invoker-open, which html.css uses for
++  // hidden="visually-until-focus" (Project Incubator).
++  if (old_invoker && old_invoker != invoker) {
++    old_invoker->PseudoStateChanged(CSSSelector::kPseudoPopoverInvokerOpen);
++  }
++  if (invoker) {
++    invoker->PseudoStateChanged(CSSSelector::kPseudoPopoverInvokerOpen);
++  }
+ }
+ 
+ // static
+diff --git a/third_party/blink/renderer/core/html/keywords.json5 b/third_party/blink/renderer/core/html/keywords.json5
+index 5ca5cafe81544..da56980ca9abe 100644
+--- a/third_party/blink/renderer/core/html/keywords.json5
++++ b/third_party/blink/renderer/core/html/keywords.json5
+@@ -147,6 +147,10 @@
+     // https://html.spec.whatwg.org/#the-hidden-attribute
+     "until-found",
+ 
++    // hidden=visually and hidden=visually-until-focus (Project Incubator)
++    "visually",
++    "visually-until-focus",
++
+     // dialog closedby attribute
+     // See https://github.com/whatwg/html/pull/10737.
+     "any",
+diff --git a/third_party/blink/renderer/core/html/resources/html.css b/third_party/blink/renderer/core/html/resources/html.css
+index 777cfb66242b4..973b862fd04f9 100644
+--- a/third_party/blink/renderer/core/html/resources/html.css
++++ b/third_party/blink/renderer/core/html/resources/html.css
+@@ -1784,6 +1784,22 @@ nobr {
+     white-space: nowrap
+ }
+ 
++/* hidden="visually" and hidden="visually-until-focus" (Project Incubator,
++   https://arronei.github.io/HTML-Additions/hidden-visually/). Without the
++   HiddenVisually feature, HTMLElement maps these values to display: none, which
++   makes this rule moot. */
++/* Two selectors rather than one :is(), so each is bucketed by the hidden
++   attribute and other elements never test them. */
++[hidden=visually i]:not(embed),
++[hidden=visually-until-focus i]:not(:focus-within, :target, :has(:target), :-internal-popover-invoker-open, :has(:-internal-popover-invoker-open), embed) {
++    position: absolute;
++    width: 1px;
++    height: 1px;
++    overflow: hidden;
++    clip-path: inset(50%);
++    white-space: nowrap;
++}
++
+ /* states */
+ 
+ :focus-visible {
+diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+index 89014c92ad338..caceb4db2ac4e 100644
+--- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
++++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+@@ -4018,6 +4018,13 @@
+       name: "HeadingOffset",
+       status: "experimental",
+     },
++    // Project Incubator: hidden="visually" and hidden="visually-until-focus".
++    // https://arronei.github.io/HTML-Additions/hidden-visually/
++    {
++      name: "HiddenVisually",
++      status: "experimental",
++      implied_by: ["HTMLAdditions"],
++    },
+     {
+       // Kill switch for hiding the selection of a readonly text control
+       // once the control is no longer focused, matching editable controls.
+@@ -4090,6 +4097,13 @@
+       status: "experimental",
+       base_feature: "none",
+     },
++    // Project Incubator: the Enable HTML Additions switch in chrome://flags.
++    // Turns on every HTML Additions proposal patched into this build.
++    // https://arronei.github.io/HTML-Additions/
++    {
++      name: "HTMLAdditions",
++      status: "experimental",
++    },
+     // Extra steps in HTML Agency Adoption algorithm to remove elements from the
+     // formatting list when the internal loop reached the maximum number of
+     // iterations. This shipped in M148 and the flag can be removed in M150.
+diff --git a/third_party/blink/web_tests/wpt_internal/hidden-visually/accessibility.html b/third_party/blink/web_tests/wpt_internal/hidden-visually/accessibility.html
+new file mode 100644
+index 0000000000000..896e38e80d782
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/hidden-visually/accessibility.html
+@@ -0,0 +1,52 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>hidden attribute: visually hidden content in the accessibility tree</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/hidden-visually/spec/#other-features">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<body>
++<script>
++  'use strict';
++
++  function fixture(t, html) {
++    const container = document.createElement('div');
++    container.innerHTML = html;
++    document.body.append(container);
++    t.add_cleanup(() => container.remove());
++    return (id) => container.querySelector(`#${id}`);
++  }
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <a id="visually" href="#">Annual report <span hidden="visually">(opens in a new tab)</span></a>
++      <a id="until-focus" href="#">Annual report <span hidden="visually-until-focus">(opens in a new tab)</span></a>
++      <a id="hidden" href="#">Annual report <span hidden>(opens in a new tab)</span></a>
++      <button id="icon"><svg aria-hidden="true" width="16" height="16"></svg><span hidden="visually">Close</span></button>`);
++    assert_equals(await test_driver.get_computed_label($('visually')), 'Annual report (opens in a new tab)', 'visually');
++    assert_equals(await test_driver.get_computed_label($('until-focus')), 'Annual report (opens in a new tab)', 'visually-until-focus');
++    assert_equals((await test_driver.get_computed_label($('hidden'))).trim(), 'Annual report', 'plain hidden');
++    assert_equals(await test_driver.get_computed_label($('icon')), 'Close', 'icon button');
++  }, 'visually hidden text contributes to its ancestor\'s accessible name');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <button id="button" hidden="visually">Close</button>
++      <input id="box" type="checkbox" hidden="visually" aria-label="Agree">
++      <a id="skip" href="#main" hidden="visually-until-focus">Skip to content</a>`);
++    assert_equals(await test_driver.get_computed_role($('button')), 'button', 'button role');
++    assert_equals(await test_driver.get_computed_label($('button')), 'Close', 'button label');
++    assert_equals(await test_driver.get_computed_role($('box')), 'checkbox', 'checkbox role');
++    assert_equals(await test_driver.get_computed_role($('skip')), 'link', 'skip link role');
++    assert_equals(await test_driver.get_computed_label($('skip')), 'Skip to content', 'skip link label');
++  }, 'visually hidden elements keep their role and name');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <span id="desc" hidden="visually">Opens a dialog</span>
++      <button id="b" aria-describedby="desc" aria-labelledby="name"></button>
++      <span id="name" hidden="visually">Settings</span>`);
++    assert_equals(await test_driver.get_computed_label($('b')), 'Settings');
++  }, 'aria-labelledby can point at visually hidden text');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/hidden-visually/dynamic.html b/third_party/blink/web_tests/wpt_internal/hidden-visually/dynamic.html
+new file mode 100644
+index 0000000000000..c461f824b51e7
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/hidden-visually/dynamic.html
+@@ -0,0 +1,124 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>hidden attribute: visually hidden content under dynamic changes</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/hidden-visually/spec/">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<body>
++<script>
++  'use strict';
++  // Edge cases beyond the proposal's own tests: changing and removing the attribute, removing elements while they
++  // are focused or the fragment target, odd values, and elements the rule must skip.
++
++  function fixture(t, html) {
++    const container = document.createElement('div');
++    container.innerHTML = html;
++    document.body.append(container);
++    t.add_cleanup(() => { container.remove(); history.replaceState(null, '', location.pathname); });
++    return (id) => container.querySelector(`#${id}`);
++  }
++  const clipped = (el) => getComputedStyle(el).position === 'absolute' && getComputedStyle(el).clipPath === 'inset(50%)';
++  const hiddenFromAll = (el) => getComputedStyle(el).display === 'none';
++
++  test((t) => {
++    const $ = fixture(t, '<span id="a">text</span>');
++    const a = $('a');
++    const states = [
++      ['visually', clipped], ['', hiddenFromAll], ['visually-until-focus', clipped], ['until-found', (el) =>
++        getComputedStyle(el).contentVisibility === 'hidden'], ['Visually', clipped], ['bogus', hiddenFromAll]];
++    for (const [value, check] of states) {
++      a.setAttribute('hidden', value);
++      assert_true(check(a), `after setting hidden="${value}"`);
++    }
++    a.removeAttribute('hidden');
++    assert_false(clipped(a) || hiddenFromAll(a), 'after removing the attribute');
++  }, 'switching between every state restyles the element each time');
++
++  test((t) => {
++    const $ = fixture(t, '<span id="a" hidden="visually">text</span>');
++    for (const value of ['visually ', ' visually', 'visually\u0000', 'visuİlly', 'visually-until-focus-x']) {
++      $('a').setAttribute('hidden', value);
++      assert_true(hiddenFromAll($('a')), JSON.stringify(value));
++      assert_equals($('a').hidden, true, `${JSON.stringify(value)}: IDL`);
++    }
++  }, 'near-miss values, including whitespace, NUL and non-ASCII case folding, are plain hidden');
++
++  test((t) => {
++    const $ = fixture(t, '<span id="a">x</span>');
++    for (const value of ['VISUALLY', 'Visually-Until-Focus']) {
++      $('a').hidden = value;
++      assert_equals($('a').getAttribute('hidden'), value.toLowerCase());
++      assert_equals($('a').hidden, value.toLowerCase());
++    }
++    for (const [value, attribute] of [[true, ''], [1, ''], ['x', '']]) {
++      $('a').hidden = value;
++      assert_equals($('a').getAttribute('hidden'), attribute, String(value));
++    }
++    for (const value of [false, 0, NaN, '', null]) {
++      $('a').hidden = 'visually';
++      $('a').hidden = value;
++      assert_false($('a').hasAttribute('hidden'), String(value));
++    }
++  }, 'the IDL setter stores the keywords lowercased and keeps the old behavior for everything else');
++
++  test((t) => {
++    const $ = fixture(t, '<a id="a" href="#x" hidden="visually-until-focus">Skip <b id="b">now</b></a><button id="c">c</button>');
++    $('a').focus();
++    assert_false(clipped($('a')), 'shown while focused');
++    const a = $('a');
++    a.remove();
++    assert_not_equals(document.activeElement, a, 'focus moved off the removed element');
++    $('c').append(a);
++    assert_true(clipped(a), 'hidden again when reinserted without focus');
++  }, 'removing a focused visually-until-focus element is safe');
++
++  test((t) => {
++    const $ = fixture(t, '<div id="a" hidden="visually-until-focus"><button id="b">b</button></div><button id="c">c</button>');
++    $('b').focus();
++    assert_false(clipped($('a')), 'shown while a descendant has focus');
++    $('b').remove();
++    assert_true(clipped($('a')), 'hidden again once the focused descendant is removed');
++  }, 'removing the focused descendant hides the element again');
++
++  test((t) => {
++    const $ = fixture(t, '<div id="a" hidden="visually-until-focus"><span id="target-hv">t</span></div>');
++    location.hash = 'target-hv';
++    assert_false(clipped($('a')), 'shown while a descendant is the target');
++    $('target-hv').remove();
++    assert_true(clipped($('a')), 'hidden again once the target is removed');
++  }, 'removing the fragment target hides the element again');
++
++  test((t) => {
++    const $ = fixture(t, '<button id="a" hidden="visually">b</button>');
++    $('a').focus();
++    assert_equals(document.activeElement, $('a'), 'focusable');
++    assert_true(clipped($('a')), 'still hidden while focused');
++    $('a').setAttribute('hidden', 'visually-until-focus');
++    assert_false(clipped($('a')), 'shown after switching to visually-until-focus while focused');
++    $('a').setAttribute('hidden', 'visually');
++    assert_true(clipped($('a')), 'hidden again after switching back');
++  }, 'changing the keyword while focused restyles the element');
++
++  test((t) => {
++    const $ = fixture(t, '<embed id="a" hidden="visually"><span id="b" hidden="visually"><span id="c" hidden="visually">x</span></span>');
++    assert_false(clipped($('a')), 'embed is never clipped by the rule');
++    assert_true(clipped($('b')) && clipped($('c')), 'nested visually hidden elements are both clipped');
++  }, 'the rule skips embed and handles nesting');
++
++  test((t) => {
++    const $ = fixture(t, '<div id="a"></div>');
++    const root = $('a').attachShadow({ mode: 'open' });
++    root.innerHTML = '<span hidden="visually">x</span><slot></slot>';
++    assert_true(clipped(root.firstChild), 'in a shadow tree');
++    const svgDoc = document.implementation.createDocument('http://www.w3.org/2000/svg', 'svg');
++    const html = svgDoc.createElementNS('http://www.w3.org/1999/xhtml', 'span');
++    html.setAttribute('hidden', 'visually');
++    assert_equals(html.hidden, 'visually', 'in a document with no browsing context');
++  }, 'shadow trees and documents without a window work');
++
++  test((t) => {
++    const $ = fixture(t, '<span id="a" hidden="visually">x</span>');
++    for (let i = 0; i < 1000; i++) $('a').setAttribute('hidden', i % 2 ? 'visually' : 'visually-until-focus');
++    assert_true(clipped($('a')));
++  }, 'toggling many times stays consistent');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/hidden-visually/focus.html b/third_party/blink/web_tests/wpt_internal/hidden-visually/focus.html
+new file mode 100644
+index 0000000000000..1bc763ab5d4d0
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/hidden-visually/focus.html
+@@ -0,0 +1,85 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>hidden attribute: visually hidden content and focus</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/hidden-visually/spec/#the-content-attribute">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<body>
++<button id="start">Start</button>
++<script>
++  'use strict';
++  // content_shell doesn't Tab to links unless asked; Chrome does by default.
++  if (window.testRunner) testRunner.overridePreference('WebKitTabToLinksPreferenceKey', true);
++
++  function fixture(t, html) {
++    const container = document.createElement('div');
++    container.innerHTML = html;
++    document.body.append(container);
++    t.add_cleanup(() => container.remove());
++    return (id) => container.querySelector(`#${id}`);
++  }
++  const isClipped = (el) => getComputedStyle(el).clipPath === 'inset(50%)' && el.getBoundingClientRect().width <= 1;
++  const TAB = '\uE004';
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<a id="skip" href="#main" hidden="visually-until-focus">Skip to content</a><button id="next">Next</button>');
++    assert_true(isClipped($('skip')), 'hidden before focus');
++    document.getElementById('start').focus();
++    await test_driver.send_keys(document.body, TAB);
++    assert_equals(document.activeElement, $('skip'), 'reached with Tab');
++    assert_false(isClipped($('skip')), 'shown while focused');
++    assert_equals(getComputedStyle($('skip')).position, 'static', 'back in the flow');
++    await test_driver.send_keys(document.body, TAB);
++    assert_equals(document.activeElement, $('next'), 'Tab moves on');
++    assert_true(isClipped($('skip')), 'hidden again');
++  }, 'visually-until-focus is shown while it has focus');
++
++  test((t) => {
++    const $ = fixture(t, '<div id="menu" hidden="visually-until-focus"><a id="link" href="#a">Skip to search</a></div>');
++    $('link').focus();
++    assert_false(isClipped($('menu')), 'shown while a descendant is focused');
++    $('link').blur();
++    assert_true(isClipped($('menu')), 'hidden again');
++  }, 'visually-until-focus is shown while a descendant has focus');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <a id="skip" hidden="visually-until-focus">Skip</a>
++      <div id="menu" hidden="visually-until-focus"><span id="inner">x</span></div>
++      <span id="v" hidden="visually">x</span>`);
++    const hash = location.hash;
++    t.add_cleanup(() => history.replaceState(null, '', hash || location.pathname));
++    location.hash = 'skip';
++    assert_false(isClipped($('skip')), 'shown while it is the target');
++    location.hash = 'inner';
++    assert_false(isClipped($('menu')), 'shown while a descendant is the target');
++    assert_true(isClipped($('skip')), 'hidden again');
++    location.hash = 'v';
++    assert_true(isClipped($('v')), 'visually stays hidden');
++  }, 'visually-until-focus is shown while it, or a descendant, is the fragment target');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <div id="holder" hidden="visually-until-focus"><button id="opener" popovertarget="pop">Menu</button></div>
++      <div id="pop" popover><button id="item">Item</button></div>`);
++    document.getElementById('start').focus();
++    await test_driver.send_keys(document.body, TAB);
++    assert_equals(document.activeElement, $('opener'), 'reached with Tab');
++    await test_driver.send_keys(document.body, '\uE007');
++    assert_true($('pop').matches(':popover-open'), 'popover open');
++    $('item').focus();
++    assert_false(isClipped($('holder')), 'shown while its popover is showing');
++    $('pop').hidePopover(); // Focus returns to the opener, which reveals the holder on its own.
++    document.activeElement.blur();
++    assert_true(isClipped($('holder')), 'hidden again');
++  }, 'visually-until-focus is shown while a popover it opened is showing');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="box" type="checkbox" hidden="visually"><label for="box">Agree</label>');
++    $('box').focus();
++    assert_equals(document.activeElement, $('box'), 'focusable');
++    assert_true(isClipped($('box')), 'still hidden');
++  }, 'visually stays hidden, and focusable, while it has focus');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/hidden-visually/idl.html b/third_party/blink/web_tests/wpt_internal/hidden-visually/idl.html
+new file mode 100644
+index 0000000000000..13c492d55beef
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/hidden-visually/idl.html
+@@ -0,0 +1,40 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>hidden attribute: visually hidden keywords in the IDL attribute</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/hidden-visually/spec/#the-idl-attribute">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<body>
++<script>
++  'use strict';
++
++  test(() => {
++    const el = document.createElement('span');
++    for (const [value, expected] of [
++      ['visually', 'visually'], ['VISUALLY', 'visually'], ['visually-until-focus', 'visually-until-focus'],
++      ['Visually-Until-Focus', 'visually-until-focus'], ['until-found', 'until-found'], ['', true], ['hidden', true],
++      ['visually ', true], ['visual', true], ['until-focus', true],
++    ]) {
++      el.setAttribute('hidden', value);
++      assert_equals(el.hidden, expected, JSON.stringify(value));
++    }
++    el.removeAttribute('hidden');
++    assert_false(el.hidden, 'missing');
++  }, 'the getter returns the keyword for the visually hidden states');
++
++  test(() => {
++    const el = document.createElement('span');
++    el.hidden = 'VISUALLY';
++    assert_equals(el.getAttribute('hidden'), 'visually', 'visually');
++    el.hidden = 'visually-UNTIL-focus';
++    assert_equals(el.getAttribute('hidden'), 'visually-until-focus', 'visually-until-focus');
++    el.hidden = 'visually-until-found';
++    assert_equals(el.getAttribute('hidden'), '', 'other strings');
++    el.hidden = 'visually';
++    el.hidden = true;
++    assert_equals(el.getAttribute('hidden'), '', 'true');
++    el.hidden = 'visually';
++    el.hidden = false;
++    assert_false(el.hasAttribute('hidden'), 'false');
++  }, 'the setter stores the keyword, lowercased; other values behave as before');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/hidden-visually/rendering.html b/third_party/blink/web_tests/wpt_internal/hidden-visually/rendering.html
+new file mode 100644
+index 0000000000000..829752eaf9d37
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/hidden-visually/rendering.html
+@@ -0,0 +1,65 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>hidden attribute: rendering of visually hidden content</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/hidden-visually/spec/#rendering">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<body>
++<script>
++  'use strict';
++
++  function fixture(t, html) {
++    const container = document.createElement('div');
++    container.innerHTML = html;
++    document.body.append(container);
++    t.add_cleanup(() => container.remove());
++    return (id) => container.querySelector(`#${id}`);
++  }
++
++  function assert_visually_hidden(el, description) {
++    const style = getComputedStyle(el);
++    const rect = el.getBoundingClientRect();
++    assert_not_equals(style.display, 'none', `${description}: display`);
++    assert_equals(style.position, 'absolute', `${description}: position`);
++    assert_less_than_equal(rect.width, 1, `${description}: width`);
++    assert_less_than_equal(rect.height, 1, `${description}: height`);
++    assert_equals(style.overflow, 'hidden', `${description}: overflow`);
++    assert_equals(style.clipPath, 'inset(50%)', `${description}: clip-path`);
++    assert_equals(style.whiteSpace, 'nowrap', `${description}: white-space`);
++  }
++
++  test((t) => {
++    const $ = fixture(t, `
++      <span id="a" hidden="visually">text</span>
++      <div id="b" hidden="VISUALLY">text</div>
++      <span id="c" hidden="visually-until-focus">text</span>`);
++    assert_visually_hidden($('a'), 'span');
++    assert_visually_hidden($('b'), 'div, uppercase keyword');
++    assert_visually_hidden($('c'), 'visually-until-focus without focus');
++  }, 'visually hidden elements are rendered as a clipped 1px box out of the flow');
++
++  test((t) => {
++    const $ = fixture(t, '<p><span id="before">Report</span><span hidden="visually">(opens in a new tab)</span><span id="after">.</span></p>');
++    assert_equals($('after').getBoundingClientRect().left, $('before').getBoundingClientRect().right);
++  }, 'visually hidden content takes up no space');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <span id="a" hidden>x</span>
++      <span id="b" hidden="">x</span>
++      <span id="c" hidden="visual">x</span>
++      <span id="d" hidden="until-found">x</span>
++      <div hidden><span id="e" hidden="visually">x</span></div>`);
++    for (const id of ['a', 'b', 'c']) assert_equals(getComputedStyle($(id)).display, 'none', id);
++    assert_equals($('e').getClientRects().length, 0, 'inside a hidden element');
++    assert_equals(getComputedStyle($('d')).contentVisibility, 'hidden', 'until-found');
++  }, 'the other states are unchanged, and a hidden ancestor still hides everything');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <style>.shown { position: static; width: auto; height: auto; clip-path: none; }</style>
++      <span id="a" hidden="visually" class="shown">x</span>`);
++    assert_equals(getComputedStyle($('a')).position, 'static', 'position');
++    assert_greater_than($('a').getBoundingClientRect().width, 1, 'width');
++  }, 'author rules override the user agent rule');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/hidden-visually/text.html b/third_party/blink/web_tests/wpt_internal/hidden-visually/text.html
+new file mode 100644
+index 0000000000000..a067f4772cdc8
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/hidden-visually/text.html
+@@ -0,0 +1,32 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>hidden attribute: visually hidden text in innerText and the selection</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/hidden-visually/spec/#other-features">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<body>
++<script>
++  'use strict';
++
++  function fixture(t, html) {
++    const container = document.createElement('div');
++    container.innerHTML = html;
++    document.body.append(container);
++    t.add_cleanup(() => container.remove());
++    return (id) => container.querySelector(`#${id}`);
++  }
++  // The element is blockified, so the text may have line breaks around it.
++  const words = (text) => text.replace(/\s+/g, ' ').replace(' .', '.').trim();
++
++  test((t) => {
++    const $ = fixture(t, '<p id="p">Read the report <span hidden="visually">(opens in a new tab)</span>.</p>');
++    assert_equals(words($('p').innerText), 'Read the report (opens in a new tab).');
++  }, 'innerText includes visually hidden text');
++
++  test((t) => {
++    const $ = fixture(t, '<p id="p">Read the report <span hidden="visually">(opens in a new tab)</span>.</p>');
++    getSelection().selectAllChildren($('p'));
++    t.add_cleanup(() => getSelection().removeAllRanges());
++    assert_equals(words(getSelection().toString()), 'Read the report (opens in a new tab).');
++  }, 'the selection includes visually hidden text');
++</script>
+diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
+index 97a01b03286e6..339c4337a7270 100644
+--- a/tools/metrics/histograms/enums.xml
++++ b/tools/metrics/histograms/enums.xml
+@@ -10957,6 +10957,7 @@ from previous Chrome versions.
+   <int value="-1221040370" label="OsSettingsAppBadgingToggle:enabled"/>
+   <int value="-1220815756" label="WebAppShortEdgesCutoutMode:disabled"/>
+   <int value="-1220675698" label="OmniboxDeferredKeyboardPopup:enabled"/>
++  <int value="-1219783074" label="HTMLAdditions:disabled"/>
+   <int value="-1219547098" label="SearchWebInSidePanel:disabled"/>
+   <int value="-1218608640" label="disable-offline-load-stale-cache"/>
+   <int value="-1218110631"
+@@ -22321,6 +22322,7 @@ from previous Chrome versions.
+   <int value="2108402242"
+       label="FillingAcrossAffiliatedWebsitesAndroid:disabled"/>
+   <int value="2108461166" label="LanguagePacksInSettings:disabled"/>
++  <int value="2109294321" label="HTMLAdditions:enabled"/>
+   <int value="2109456245" label="MobilePromoOnDesktopWithReminder:disabled"/>
+   <int value="2109483186" label="OmniboxSteadyStateTextColor:disabled"/>
+   <int value="2109769029"
+-- 
+2.54.0.windows.1
+

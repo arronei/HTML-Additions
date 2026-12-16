@@ -18,13 +18,13 @@ Project Incubator publishes a patch only when it passes all of these on the revi
 [quality gates](https://github.com/arronei/project-incubator#quality-gates) say what each check covers and what none of
 them cover yet.
 
-| Check | Result |
-| --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Passed: 43/43 proposal tests; web_tests: All 5 tests ran as expected. |
-| Memory safety: no errors under AddressSanitizer | Passed: 265 tests ran as expected (264 passed, 1 didn't), 3 didn't: 3 of them fail on this PC without any patch. |
-| No regressions in existing Chromium tests | Passed: 260 tests ran as expected; 3 others fail on this PC without any patch. |
-| Performance: no more than 10% slower (coarse screen) | Passed: blink_perf.dom -0.7% overall (slowest story clone_node_containing_form_elements_inserted_into_collection_html_1 1.6%); blink_perf.parser -0.2% overall (slowest story query_selector_all_id_deep_html_1 8.8%). Medians of 3 rounds on a shared PC; fails above 10%. |
-| Security review | Passed: No new parsing: the attribute value is an ID looked up through the existing element-reference machinery (GetElementAttribute, IdTargetObserver), and values are compared with String equality. The only new state is a lazily created, garbage-collected set of weak references from a matched control to its matching controls; entries can go stale, which only costs an extra validity check. Notifications are not reentrant across controls: a value change asks each matching control to recheck validity, and a validity check never changes a value, so cycles terminate. matchvalue is registered as an element-reflection attribute, which a DCHECK enforced. No IPC, cross-origin access or script during style or layout. The validation message is a fixed string. |
+| Check | Result | |
+| --- | --- | --- |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 43/43 proposal tests; web_tests: All 5 tests ran as expected. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Passed: 265 tests ran as expected (264 passed, 1 didn't), 3 didn't: 3 of them fail on this PC without any patch. | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Passed: 260 tests ran as expected; 3 others fail on this PC without any patch. | [Details](RESULTS.md#regressions) |
+| Performance: no more than 10% slower (coarse screen) | Passed: blink_perf.dom -0.7% overall (slowest story clone_node_containing_form_elements_inserted_into_collection_html_1 1.6%); blink_perf.parser -0.2% overall (slowest story query_selector_all_id_deep_html_1 8.8%). Medians of 3 rounds on a shared PC; fails above 10%. | [Details](RESULTS.md#performance) |
+| Security review | Passed: No new parsing: the attribute value is an ID looked up through the existing element-reference machinery (GetElementAttribute, IdTargetObserver), and values are compared with String equality. The only new state is a lazily created, garbage-collected set of weak references from a matched control to its matching controls; entries can go stale, which only costs an extra validity check. Notifications are not reentrant across controls: a value change asks each matching control to recheck validity, and a validity check never changes a value, so cycles terminate. matchvalue is registered as an element-reflection attribute, which a DCHECK enforced. No IPC, cross-origin access or script during style or layout. The validation message is a fixed string. | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 

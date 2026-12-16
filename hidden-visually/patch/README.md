@@ -18,13 +18,13 @@ Project Incubator publishes a patch only when it passes all of these on the revi
 [quality gates](https://github.com/arronei/project-incubator#quality-gates) say what each check covers and what none of
 them cover yet.
 
-| Check | Result |
-| --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Passed: 16/16 proposal tests; web_tests: All 6 tests ran as expected. |
-| Memory safety: no errors under AddressSanitizer | Passed: All 177 tests ran as expected (176 passed, 1 didn't). |
-| No regressions in existing Chromium tests | Passed: All 171 tests ran as expected (170 passed, 1 didn't). |
-| Performance: no more than 10% slower (coarse screen) | Passed: blink_perf.css -0.3% overall (slowest story MixinInvalidationOneShadow_html_1 8.3%); blink_perf.dom 0.1% overall (slowest story deep_tree_clonenode_html_1 2%). Medians of 3 rounds on a shared PC; fails above 10%. |
-| Security review | Passed: No new parsing beyond ASCII case-insensitive comparison against two fixed keywords, and the IDL setter stores a lowercased copy of one of them. No new allocations, IPC or cross-origin behavior. The rendering change is a user agent CSS rule using existing properties and selectors plus one new internal pseudo-class, :-internal-popover-invoker-open, which only parses in UA style sheets and reads the existing garbage-collected invoker/popover links through Element::GetOpenPopoverTarget(); SetPopoverInvoker invalidates the old and new invoker with PseudoStateChanged, adding no new stored pointers. No script runs during style or layout. Setting hidden to a visually keyword no longer blurs the element, which matches the spec: it stays rendered and focusable. |
+| Check | Result | |
+| --- | --- | --- |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 16/16 proposal tests; web_tests: All 6 tests ran as expected. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Passed: All 177 tests ran as expected (176 passed, 1 didn't). | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Passed: All 171 tests ran as expected (170 passed, 1 didn't). | [Details](RESULTS.md#regressions) |
+| Performance: no more than 10% slower (coarse screen) | Passed: blink_perf.css -0.3% overall (slowest story MixinInvalidationOneShadow_html_1 8.3%); blink_perf.dom 0.1% overall (slowest story deep_tree_clonenode_html_1 2%). Medians of 3 rounds on a shared PC; fails above 10%. | [Details](RESULTS.md#performance) |
+| Security review | Passed: No new parsing beyond ASCII case-insensitive comparison against two fixed keywords, and the IDL setter stores a lowercased copy of one of them. No new allocations, IPC or cross-origin behavior. The rendering change is a user agent CSS rule using existing properties and selectors plus one new internal pseudo-class, :-internal-popover-invoker-open, which only parses in UA style sheets and reads the existing garbage-collected invoker/popover links through Element::GetOpenPopoverTarget(); SetPopoverInvoker invalidates the old and new invoker with PseudoStateChanged, adding no new stored pointers. No script runs during style or layout. Setting hidden to a visually keyword no longer blurs the element, which matches the spec: it stays rendered and focusable. | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 

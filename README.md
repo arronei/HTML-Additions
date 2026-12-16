@@ -18,6 +18,17 @@ Complete. Proposals that stop are moved to stage -1, Shelved.
 [Daily patches](daily-patch/) from Project Incubator build proposals into a browser so you can try them without a
 polyfill.
 
+## Chromium patches
+
+Proposals that Project Incubator has built into Chromium. Each patch's page says how to apply and build it,
+**View diff** shows its changes side by side with a list of the changed files, and **Download** saves the `.patch` file.
+
+<!-- patch-index:start -->
+| Proposal | Patch | Last verified |
+| --- | --- | --- |
+| [Visually hidden content](hidden-visually/patch/) | [View diff](https://arronei.github.io/HTML-Additions/diff/?patch=hidden-visually) · <a href="hidden-visually/patch/hidden-visually.patch" download>Download</a> | 2026-12-16, 16 of 16 tests pass |
+<!-- patch-index:end -->
+
 ## Stage 0: Proposal
 
 Written up here, with a spec, a polyfill, a demo, and tests. No standards group is considering them yet.

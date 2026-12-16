@@ -72,28 +72,27 @@ revision above.
 
 The patch changes these files:
 
- chrome/browser/about_flags.cc                                                      |   3 +++
- chrome/browser/flag-metadata.json                                                  |   7 +++++
- chrome/browser/flag_descriptions.h                                                 |   6 +++++
- third_party/blink/renderer/core/dom/element.cc                                     |   4 +++
- third_party/blink/renderer/core/html/forms/html_input_element.cc                   | 108 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
- third_party/blink/renderer/core/html/forms/html_input_element.h                    |  17 +++++++++++-
- third_party/blink/renderer/core/html/forms/html_input_element.idl                  |   2 ++
- third_party/blink/renderer/core/html/forms/input_type.cc                           |   7 +++++
- third_party/blink/renderer/core/html/forms/listed_element.cc                       |   6 ++++-
- third_party/blink/renderer/core/html/forms/listed_element.h                        |   2 ++
- third_party/blink/renderer/core/html/forms/validity_state.cc                       |   4 +++
- third_party/blink/renderer/core/html/forms/validity_state.h                        |   1 +
- third_party/blink/renderer/core/html/forms/validity_state.idl                      |   1 +
- third_party/blink/renderer/core/html/html_attribute_names.json5                    |   1 +
- third_party/blink/renderer/platform/runtime_enabled_features.json5                 |  14 ++++++++++
- third_party/blink/web_tests/wpt_internal/matchvalue-attribute/edge-cases.html      | 106 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
- third_party/blink/web_tests/wpt_internal/matchvalue-attribute/form-submission.html |  55 +++++++++++++++++++++++++++++++++++++++
- third_party/blink/web_tests/wpt_internal/matchvalue-attribute/idl.html             |  72 +++++++++++++++++++++++++++++++++++++++++++++++++++
- third_party/blink/web_tests/wpt_internal/matchvalue-attribute/live-updates.html    |  96 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
- third_party/blink/web_tests/wpt_internal/matchvalue-attribute/validity.html        | 155 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
- tools/metrics/histograms/enums.xml                                                 |   2 ++
- 21 files changed, 667 insertions(+), 2 deletions(-)
+- `chrome/browser/about_flags.cc`
+- `chrome/browser/flag-metadata.json`
+- `chrome/browser/flag_descriptions.h`
+- `third_party/blink/renderer/core/dom/element.cc`
+- `third_party/blink/renderer/core/html/forms/html_input_element.cc`
+- `third_party/blink/renderer/core/html/forms/html_input_element.h`
+- `third_party/blink/renderer/core/html/forms/html_input_element.idl`
+- `third_party/blink/renderer/core/html/forms/input_type.cc`
+- `third_party/blink/renderer/core/html/forms/listed_element.cc`
+- `third_party/blink/renderer/core/html/forms/listed_element.h`
+- `third_party/blink/renderer/core/html/forms/validity_state.cc`
+- `third_party/blink/renderer/core/html/forms/validity_state.h`
+- `third_party/blink/renderer/core/html/forms/validity_state.idl`
+- `third_party/blink/renderer/core/html/html_attribute_names.json5`
+- `third_party/blink/renderer/platform/runtime_enabled_features.json5`
+- `third_party/blink/web_tests/wpt_internal/matchvalue-attribute/edge-cases.html`
+- `third_party/blink/web_tests/wpt_internal/matchvalue-attribute/form-submission.html`
+- `third_party/blink/web_tests/wpt_internal/matchvalue-attribute/idl.html`
+- `third_party/blink/web_tests/wpt_internal/matchvalue-attribute/live-updates.html`
+- `third_party/blink/web_tests/wpt_internal/matchvalue-attribute/validity.html`
+- `tools/metrics/histograms/enums.xml`
 
 ## Build
 
@@ -121,8 +120,8 @@ On Windows the browser is `out\Default\chrome.exe`, and on macOS it is
 
 ## Try it
 
-- [Demo](../polyfill/demo.html): open it in your build with the flag on. Without the polyfill, what you see comes from
-  the patch.
+- [Demo](../polyfill/demo.html?polyfill=off): open it in your build with the flag on. This link turns the polyfill off,
+  so what you see comes from the patch, and the badge in the corner says whether your build implements the feature.
 - [Spec](../spec/): what the feature should do.
 - [Polyfill](../polyfill/): compare your build against it in another browser.
 

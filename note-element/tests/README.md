@@ -15,6 +15,8 @@ trusted input or read the accessibility tree.
 
 `resources/` has helpers that the tests share.
 
+The spec has two levels. Subtests whose names mention sidenotes or popovers are level 2. Everything else is level 1.
+
 | Test | What it checks |
 | --- | --- |
 | [accessibility.html](https://github.com/arronei/HTML-Additions/blob/main/note-element/tests/accessibility.html) | Footnotes and sidenotes are `doc-footnote`s named "Footnote" and their mark. Numbers count within each section, `list-style-type` and `@counter-style` pick the mark, `aria-label` overrides the name, and a note in place has no role. |

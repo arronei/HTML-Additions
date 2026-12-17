@@ -23,6 +23,9 @@ reference mark where it was written, and links the mark and the note both ways:
 - The mark and the note's own number are in the tab order. Enter on the mark goes to the note, and Enter on the
   note's number comes back.
 - A note holds phrasing content, like a `<span>`. The parser doesn't change.
+- The spec has two levels. Level 1 is the elements, numbering, and footnotes at the end of a section. Level 2 adds
+  sidenotes, popovers, and the page footnote area in print, which need layout no browser has yet. A browser with
+  only level 1 drops `float: sidenote` and shows a footnote.
 
 | Folder | Contents |
 | --- | --- |

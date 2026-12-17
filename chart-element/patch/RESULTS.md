@@ -4,11 +4,11 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 32/62 proposal tests; web_tests: 0 tests ran as expected, 8 didn't: New failures: wpt_internal/chart-element/edge-cases.html, wpt_internal/chart-element/ua-styles.html, wpt_internal/chart-element/keyboard.html, wpt_internal/chart-element/layout.html, wpt_internal/chart-element/hit-testing.html, wpt_internal/chart-element/interface.html, wpt_internal/chart-element/dynamic.html, wpt_internal/chart-element/accessibility.html
+**Not passed**: 32/62 proposal tests; web_tests: 0 tests ran as expected, 8 didn't: New failures: wpt_internal/chart-element/hit-testing.html, wpt_internal/chart-element/layout.html, wpt_internal/chart-element/dynamic.html, wpt_internal/chart-element/interface.html, wpt_internal/chart-element/ua-styles.html, wpt_internal/chart-element/keyboard.html, wpt_internal/chart-element/accessibility.html, wpt_internal/chart-element/edge-cases.html
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/chart-element`.
 
-Ran 2026-12-17 23:23 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 1.3 minutes.
+Ran 2026-12-17 23:49 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 1.3 minutes.
 
 15 tests: 2 passed, 13 failed.
 
@@ -104,70 +104,26 @@ Ran 2026-12-17 23:23 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
   assert_array_equals: a1 expected property 0 to be 21.34375 but got 1005 (expected array [21.34375, 17] got [1005, 11])
   ```
   </details>
-- `wpt_internal/chart-element/edge-cases.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
+- `wpt_internal/chart-element/hit-testing.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
   <details><summary>Log excerpt</summary>
 
   ```text
   Crash log:
   crash log for renderer (pid <unknown>):
   STDOUT: #CRASHED - renderer
-  STDERR: [33316:22100:1217/152243.233:FATAL:third_party\blink\renderer\core\css\media_query_evaluator.cc:1696] NOTREACHED hit. 
-  STDERR: 	base!base::debug::CollectStackTrace [0x7fffff462435+15] (o:\base\debug\stack_trace_win.cc:413)
-  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7fffff43cf92+112] (o:\base\debug\stack_trace.cc:282)
-  STDERR: 	base!logging::LogMessage::Flush [0x7fffff29e5be+be] (o:\base\logging.cc:689)
-  STDERR: 	base!logging::LogMessage::~LogMessage [0x7fffff29e499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::NotReachedLogMessage::~NotReachedLogMessage [0x7fffff2696eb+5b] (o:\base\check.cc:170)
-  STDERR: 	base!logging::NotReachedNoreturnError::~NotReachedNoreturnError [0x7fffff26917b+b] (o:\base\check.cc:459)
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::EvalFeature [0x7fff924bc9ea+113a]
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b0f95+105]
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b0e22+52]
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b12a3+c3]
-  STDERR: 	blink_core!blink::RuleSet::MatchMediaForAddRules [0x7fff927b395e+3e]
-  STDERR: 	blink_core!blink::RuleSet::AddChildRules [0x7fff927b1acb+5ab]
-  ```
-  </details>
-- `wpt_internal/chart-element/ua-styles.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
-  <details><summary>Log excerpt</summary>
-
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
-  STDOUT: #CRASHED - renderer
-  STDERR: [44332:44756:1217/152245.205:FATAL:third_party\blink\renderer\core\css\media_query_evaluator.cc:1696] NOTREACHED hit. 
-  STDERR: 	base!base::debug::CollectStackTrace [0x7fffff462435+15] (o:\base\debug\stack_trace_win.cc:413)
-  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7fffff43cf92+112] (o:\base\debug\stack_trace.cc:282)
-  STDERR: 	base!logging::LogMessage::Flush [0x7fffff29e5be+be] (o:\base\logging.cc:689)
-  STDERR: 	base!logging::LogMessage::~LogMessage [0x7fffff29e499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::NotReachedLogMessage::~NotReachedLogMessage [0x7fffff2696eb+5b] (o:\base\check.cc:170)
-  STDERR: 	base!logging::NotReachedNoreturnError::~NotReachedNoreturnError [0x7fffff26917b+b] (o:\base\check.cc:459)
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::EvalFeature [0x7fff924bc9ea+113a]
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b0f95+105]
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b0e22+52]
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b12a3+c3]
-  STDERR: 	blink_core!blink::RuleSet::MatchMediaForAddRules [0x7fff927b395e+3e]
-  STDERR: 	blink_core!blink::RuleSet::AddChildRules [0x7fff927b1acb+5ab]
-  ```
-  </details>
-- `wpt_internal/chart-element/keyboard.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
-  <details><summary>Log excerpt</summary>
-
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
-  STDOUT: #CRASHED - renderer
-  STDOUT: Content-Type: text/plain
-  STDOUT: #EOF
-  STDOUT: #EOF
-  STDERR: [28352:42956:1217/152247.254:FATAL:third_party\blink\renderer\core\css\media_query_evaluator.cc:1696] NOTREACHED hit. 
-  STDERR: 	base!base::debug::CollectStackTrace [0x7fffff462435+15] (o:\base\debug\stack_trace_win.cc:413)
-  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7fffff43cf92+112] (o:\base\debug\stack_trace.cc:282)
-  STDERR: 	base!logging::LogMessage::Flush [0x7fffff29e5be+be] (o:\base\logging.cc:689)
-  STDERR: 	base!logging::LogMessage::~LogMessage [0x7fffff29e499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::NotReachedLogMessage::~NotReachedLogMessage [0x7fffff2696eb+5b] (o:\base\check.cc:170)
-  STDERR: 	base!logging::NotReachedNoreturnError::~NotReachedNoreturnError [0x7fffff26917b+b] (o:\base\check.cc:459)
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::EvalFeature [0x7fff924bc9ea+113a]
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b0f95+105]
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b0e22+52]
+  STDERR: [9852:24112:1217/154840.303:FATAL:third_party\blink\renderer\core\css\css_default_style_sheets.cc:213] DCHECK failed: default_html_style_->UniversalRules().empty(). 
+  STDERR: 	base!base::debug::CollectStackTrace [0x7fffff042435+15] (o:\base\debug\stack_trace_win.cc:413)
+  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7fffff01cf92+112] (o:\base\debug\stack_trace.cc:282)
+  STDERR: 	base!logging::LogMessage::Flush [0x7ffffee7e5be+be] (o:\base\logging.cc:689)
+  STDERR: 	base!logging::LogMessage::~LogMessage [0x7ffffee7e499+19] (o:\base\logging.cc:678)
+  STDERR: 	base!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ffffee4956a+5a] (o:\base\check.cc:187)
+  STDERR: 	base!logging::CheckError::~CheckError [0x7ffffee48bcc+2c] (o:\base\check.cc:352)
+  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::VerifyUniversalRuleCount [0x7fff9211f73f+15f]
+  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::InitializeDefaultStyles [0x7fff9211d811+591]
+  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::CSSDefaultStyleSheets [0x7fff9211d00b+2eb]
+  STDERR: 	blink_core!blink::MakeGarbageCollected<blink::CSSDefaultStyleSheets> [0x7fff9211c872+32]
+  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::Instance [0x7fff9211c7ea+7a]
+  STDERR: 	blink_core!blink::CoreInitializer::Initialize [0x7fff91e38e0d+1cd]
   ```
   </details>
 - `wpt_internal/chart-element/layout.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
@@ -177,63 +133,19 @@ Ran 2026-12-17 23:23 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
   Crash log:
   crash log for renderer (pid <unknown>):
   STDOUT: #CRASHED - renderer
-  STDERR: [43944:12756:1217/152249.225:FATAL:third_party\blink\renderer\core\css\media_query_evaluator.cc:1696] NOTREACHED hit. 
-  STDERR: 	base!base::debug::CollectStackTrace [0x7fffff462435+15] (o:\base\debug\stack_trace_win.cc:413)
-  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7fffff43cf92+112] (o:\base\debug\stack_trace.cc:282)
-  STDERR: 	base!logging::LogMessage::Flush [0x7fffff29e5be+be] (o:\base\logging.cc:689)
-  STDERR: 	base!logging::LogMessage::~LogMessage [0x7fffff29e499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::NotReachedLogMessage::~NotReachedLogMessage [0x7fffff2696eb+5b] (o:\base\check.cc:170)
-  STDERR: 	base!logging::NotReachedNoreturnError::~NotReachedNoreturnError [0x7fffff26917b+b] (o:\base\check.cc:459)
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::EvalFeature [0x7fff924bc9ea+113a]
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b0f95+105]
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b0e22+52]
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b12a3+c3]
-  STDERR: 	blink_core!blink::RuleSet::MatchMediaForAddRules [0x7fff927b395e+3e]
-  STDERR: 	blink_core!blink::RuleSet::AddChildRules [0x7fff927b1acb+5ab]
-  ```
-  </details>
-- `wpt_internal/chart-element/hit-testing.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
-  <details><summary>Log excerpt</summary>
-
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
-  STDOUT: #CRASHED - renderer
-  STDERR: [3816:32408:1217/152251.272:FATAL:third_party\blink\renderer\core\css\media_query_evaluator.cc:1696] NOTREACHED hit. 
-  STDERR: 	base!base::debug::CollectStackTrace [0x7fffff462435+15] (o:\base\debug\stack_trace_win.cc:413)
-  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7fffff43cf92+112] (o:\base\debug\stack_trace.cc:282)
-  STDERR: 	base!logging::LogMessage::Flush [0x7fffff29e5be+be] (o:\base\logging.cc:689)
-  STDERR: 	base!logging::LogMessage::~LogMessage [0x7fffff29e499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::NotReachedLogMessage::~NotReachedLogMessage [0x7fffff2696eb+5b] (o:\base\check.cc:170)
-  STDERR: 	base!logging::NotReachedNoreturnError::~NotReachedNoreturnError [0x7fffff26917b+b] (o:\base\check.cc:459)
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::EvalFeature [0x7fff924bc9ea+113a]
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b0f95+105]
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b0e22+52]
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b12a3+c3]
-  STDERR: 	blink_core!blink::RuleSet::MatchMediaForAddRules [0x7fff927b395e+3e]
-  STDERR: 	blink_core!blink::RuleSet::AddChildRules [0x7fff927b1acb+5ab]
-  ```
-  </details>
-- `wpt_internal/chart-element/interface.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
-  <details><summary>Log excerpt</summary>
-
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
-  STDOUT: #CRASHED - renderer
-  STDERR: [39996:32376:1217/152253.226:FATAL:third_party\blink\renderer\core\css\media_query_evaluator.cc:1696] NOTREACHED hit. 
-  STDERR: 	base!base::debug::CollectStackTrace [0x7fffff462435+15] (o:\base\debug\stack_trace_win.cc:413)
-  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7fffff43cf92+112] (o:\base\debug\stack_trace.cc:282)
-  STDERR: 	base!logging::LogMessage::Flush [0x7fffff29e5be+be] (o:\base\logging.cc:689)
-  STDERR: 	base!logging::LogMessage::~LogMessage [0x7fffff29e499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::NotReachedLogMessage::~NotReachedLogMessage [0x7fffff2696eb+5b] (o:\base\check.cc:170)
-  STDERR: 	base!logging::NotReachedNoreturnError::~NotReachedNoreturnError [0x7fffff26917b+b] (o:\base\check.cc:459)
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::EvalFeature [0x7fff924bc9ea+113a]
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b0f95+105]
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b0e22+52]
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b12a3+c3]
-  STDERR: 	blink_core!blink::RuleSet::MatchMediaForAddRules [0x7fff927b395e+3e]
-  STDERR: 	blink_core!blink::RuleSet::AddChildRules [0x7fff927b1acb+5ab]
+  STDERR: [31728:12472:1217/154842.390:FATAL:third_party\blink\renderer\core\css\css_default_style_sheets.cc:213] DCHECK failed: default_html_style_->UniversalRules().empty(). 
+  STDERR: 	base!base::debug::CollectStackTrace [0x7fffff042435+15] (o:\base\debug\stack_trace_win.cc:413)
+  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7fffff01cf92+112] (o:\base\debug\stack_trace.cc:282)
+  STDERR: 	base!logging::LogMessage::Flush [0x7ffffee7e5be+be] (o:\base\logging.cc:689)
+  STDERR: 	base!logging::LogMessage::~LogMessage [0x7ffffee7e499+19] (o:\base\logging.cc:678)
+  STDERR: 	base!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ffffee4956a+5a] (o:\base\check.cc:187)
+  STDERR: 	base!logging::CheckError::~CheckError [0x7ffffee48bcc+2c] (o:\base\check.cc:352)
+  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::VerifyUniversalRuleCount [0x7fff9211f73f+15f]
+  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::InitializeDefaultStyles [0x7fff9211d811+591]
+  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::CSSDefaultStyleSheets [0x7fff9211d00b+2eb]
+  STDERR: 	blink_core!blink::MakeGarbageCollected<blink::CSSDefaultStyleSheets> [0x7fff9211c872+32]
+  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::Instance [0x7fff9211c7ea+7a]
+  STDERR: 	blink_core!blink::CoreInitializer::Initialize [0x7fff91e38e0d+1cd]
   ```
   </details>
 - `wpt_internal/chart-element/dynamic.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
@@ -243,19 +155,85 @@ Ran 2026-12-17 23:23 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
   Crash log:
   crash log for renderer (pid <unknown>):
   STDOUT: #CRASHED - renderer
-  STDERR: [36360:28064:1217/152255.227:FATAL:third_party\blink\renderer\core\css\media_query_evaluator.cc:1696] NOTREACHED hit. 
-  STDERR: 	base!base::debug::CollectStackTrace [0x7fffff462435+15] (o:\base\debug\stack_trace_win.cc:413)
-  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7fffff43cf92+112] (o:\base\debug\stack_trace.cc:282)
-  STDERR: 	base!logging::LogMessage::Flush [0x7fffff29e5be+be] (o:\base\logging.cc:689)
-  STDERR: 	base!logging::LogMessage::~LogMessage [0x7fffff29e499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::NotReachedLogMessage::~NotReachedLogMessage [0x7fffff2696eb+5b] (o:\base\check.cc:170)
-  STDERR: 	base!logging::NotReachedNoreturnError::~NotReachedNoreturnError [0x7fffff26917b+b] (o:\base\check.cc:459)
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::EvalFeature [0x7fff924bc9ea+113a]
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b0f95+105]
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b0e22+52]
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b12a3+c3]
-  STDERR: 	blink_core!blink::RuleSet::MatchMediaForAddRules [0x7fff927b395e+3e]
-  STDERR: 	blink_core!blink::RuleSet::AddChildRules [0x7fff927b1acb+5ab]
+  STDERR: [42556:8184:1217/154844.516:FATAL:third_party\blink\renderer\core\css\css_default_style_sheets.cc:213] DCHECK failed: default_html_style_->UniversalRules().empty(). 
+  STDERR: 	base!base::debug::CollectStackTrace [0x7fffff042435+15] (o:\base\debug\stack_trace_win.cc:413)
+  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7fffff01cf92+112] (o:\base\debug\stack_trace.cc:282)
+  STDERR: 	base!logging::LogMessage::Flush [0x7ffffee7e5be+be] (o:\base\logging.cc:689)
+  STDERR: 	base!logging::LogMessage::~LogMessage [0x7ffffee7e499+19] (o:\base\logging.cc:678)
+  STDERR: 	base!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ffffee4956a+5a] (o:\base\check.cc:187)
+  STDERR: 	base!logging::CheckError::~CheckError [0x7ffffee48bcc+2c] (o:\base\check.cc:352)
+  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::VerifyUniversalRuleCount [0x7fff9211f73f+15f]
+  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::InitializeDefaultStyles [0x7fff9211d811+591]
+  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::CSSDefaultStyleSheets [0x7fff9211d00b+2eb]
+  STDERR: 	blink_core!blink::MakeGarbageCollected<blink::CSSDefaultStyleSheets> [0x7fff9211c872+32]
+  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::Instance [0x7fff9211c7ea+7a]
+  STDERR: 	blink_core!blink::CoreInitializer::Initialize [0x7fff91e38e0d+1cd]
+  ```
+  </details>
+- `wpt_internal/chart-element/interface.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
+  <details><summary>Log excerpt</summary>
+
+  ```text
+  Crash log:
+  crash log for renderer (pid <unknown>):
+  STDOUT: #CRASHED - renderer
+  STDERR: [20476:5868:1217/154846.613:FATAL:third_party\blink\renderer\core\css\css_default_style_sheets.cc:213] DCHECK failed: default_html_style_->UniversalRules().empty(). 
+  STDERR: 	base!base::debug::CollectStackTrace [0x7fffff042435+15] (o:\base\debug\stack_trace_win.cc:413)
+  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7fffff01cf92+112] (o:\base\debug\stack_trace.cc:282)
+  STDERR: 	base!logging::LogMessage::Flush [0x7ffffee7e5be+be] (o:\base\logging.cc:689)
+  STDERR: 	base!logging::LogMessage::~LogMessage [0x7ffffee7e499+19] (o:\base\logging.cc:678)
+  STDERR: 	base!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ffffee4956a+5a] (o:\base\check.cc:187)
+  STDERR: 	base!logging::CheckError::~CheckError [0x7ffffee48bcc+2c] (o:\base\check.cc:352)
+  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::VerifyUniversalRuleCount [0x7fff9211f73f+15f]
+  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::InitializeDefaultStyles [0x7fff9211d811+591]
+  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::CSSDefaultStyleSheets [0x7fff9211d00b+2eb]
+  STDERR: 	blink_core!blink::MakeGarbageCollected<blink::CSSDefaultStyleSheets> [0x7fff9211c872+32]
+  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::Instance [0x7fff9211c7ea+7a]
+  STDERR: 	blink_core!blink::CoreInitializer::Initialize [0x7fff91e38e0d+1cd]
+  ```
+  </details>
+- `wpt_internal/chart-element/ua-styles.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
+  <details><summary>Log excerpt</summary>
+
+  ```text
+  Crash log:
+  crash log for renderer (pid <unknown>):
+  STDOUT: #CRASHED - renderer
+  STDERR: [18012:35052:1217/154848.911:FATAL:third_party\blink\renderer\core\css\css_default_style_sheets.cc:213] DCHECK failed: default_html_style_->UniversalRules().empty(). 
+  STDERR: 	base!base::debug::CollectStackTrace [0x7fffff042435+15] (o:\base\debug\stack_trace_win.cc:413)
+  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7fffff01cf92+112] (o:\base\debug\stack_trace.cc:282)
+  STDERR: 	base!logging::LogMessage::Flush [0x7ffffee7e5be+be] (o:\base\logging.cc:689)
+  STDERR: 	base!logging::LogMessage::~LogMessage [0x7ffffee7e499+19] (o:\base\logging.cc:678)
+  STDERR: 	base!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ffffee4956a+5a] (o:\base\check.cc:187)
+  STDERR: 	base!logging::CheckError::~CheckError [0x7ffffee48bcc+2c] (o:\base\check.cc:352)
+  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::VerifyUniversalRuleCount [0x7fff9211f73f+15f]
+  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::InitializeDefaultStyles [0x7fff9211d811+591]
+  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::CSSDefaultStyleSheets [0x7fff9211d00b+2eb]
+  STDERR: 	blink_core!blink::MakeGarbageCollected<blink::CSSDefaultStyleSheets> [0x7fff9211c872+32]
+  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::Instance [0x7fff9211c7ea+7a]
+  STDERR: 	blink_core!blink::CoreInitializer::Initialize [0x7fff91e38e0d+1cd]
+  ```
+  </details>
+- `wpt_internal/chart-element/keyboard.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
+  <details><summary>Log excerpt</summary>
+
+  ```text
+  Crash log:
+  crash log for renderer (pid <unknown>):
+  STDOUT: #CRASHED - renderer
+  STDERR: [33812:40508:1217/154850.950:FATAL:third_party\blink\renderer\core\css\css_default_style_sheets.cc:213] DCHECK failed: default_html_style_->UniversalRules().empty(). 
+  STDERR: 	base!base::debug::CollectStackTrace [0x7fffff042435+15] (o:\base\debug\stack_trace_win.cc:413)
+  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7fffff01cf92+112] (o:\base\debug\stack_trace.cc:282)
+  STDERR: 	base!logging::LogMessage::Flush [0x7ffffee7e5be+be] (o:\base\logging.cc:689)
+  STDERR: 	base!logging::LogMessage::~LogMessage [0x7ffffee7e499+19] (o:\base\logging.cc:678)
+  STDERR: 	base!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ffffee4956a+5a] (o:\base\check.cc:187)
+  STDERR: 	base!logging::CheckError::~CheckError [0x7ffffee48bcc+2c] (o:\base\check.cc:352)
+  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::VerifyUniversalRuleCount [0x7fff9211f73f+15f]
+  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::InitializeDefaultStyles [0x7fff9211d811+591]
+  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::CSSDefaultStyleSheets [0x7fff9211d00b+2eb]
+  STDERR: 	blink_core!blink::MakeGarbageCollected<blink::CSSDefaultStyleSheets> [0x7fff9211c872+32]
+  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::Instance [0x7fff9211c7ea+7a]
+  STDERR: 	blink_core!blink::CoreInitializer::Initialize [0x7fff91e38e0d+1cd]
   ```
   </details>
 - `wpt_internal/chart-element/accessibility.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
@@ -265,19 +243,41 @@ Ran 2026-12-17 23:23 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
   Crash log:
   crash log for renderer (pid <unknown>):
   STDOUT: #CRASHED - renderer
-  STDERR: [28508:640:1217/152257.186:FATAL:third_party\blink\renderer\core\css\media_query_evaluator.cc:1696] NOTREACHED hit. 
-  STDERR: 	base!base::debug::CollectStackTrace [0x7fffff462435+15] (o:\base\debug\stack_trace_win.cc:413)
-  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7fffff43cf92+112] (o:\base\debug\stack_trace.cc:282)
-  STDERR: 	base!logging::LogMessage::Flush [0x7fffff29e5be+be] (o:\base\logging.cc:689)
-  STDERR: 	base!logging::LogMessage::~LogMessage [0x7fffff29e499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::NotReachedLogMessage::~NotReachedLogMessage [0x7fffff2696eb+5b] (o:\base\check.cc:170)
-  STDERR: 	base!logging::NotReachedNoreturnError::~NotReachedNoreturnError [0x7fffff26917b+b] (o:\base\check.cc:459)
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::EvalFeature [0x7fff924bc9ea+113a]
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b0f95+105]
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b0e22+52]
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b12a3+c3]
-  STDERR: 	blink_core!blink::RuleSet::MatchMediaForAddRules [0x7fff927b395e+3e]
-  STDERR: 	blink_core!blink::RuleSet::AddChildRules [0x7fff927b1acb+5ab]
+  STDERR: [39592:18552:1217/154853.111:FATAL:third_party\blink\renderer\core\css\css_default_style_sheets.cc:213] DCHECK failed: default_html_style_->UniversalRules().empty(). 
+  STDERR: 	base!base::debug::CollectStackTrace [0x7fffff042435+15] (o:\base\debug\stack_trace_win.cc:413)
+  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7fffff01cf92+112] (o:\base\debug\stack_trace.cc:282)
+  STDERR: 	base!logging::LogMessage::Flush [0x7ffffee7e5be+be] (o:\base\logging.cc:689)
+  STDERR: 	base!logging::LogMessage::~LogMessage [0x7ffffee7e499+19] (o:\base\logging.cc:678)
+  STDERR: 	base!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ffffee4956a+5a] (o:\base\check.cc:187)
+  STDERR: 	base!logging::CheckError::~CheckError [0x7ffffee48bcc+2c] (o:\base\check.cc:352)
+  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::VerifyUniversalRuleCount [0x7fff9211f73f+15f]
+  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::InitializeDefaultStyles [0x7fff9211d811+591]
+  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::CSSDefaultStyleSheets [0x7fff9211d00b+2eb]
+  STDERR: 	blink_core!blink::MakeGarbageCollected<blink::CSSDefaultStyleSheets> [0x7fff9211c872+32]
+  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::Instance [0x7fff9211c7ea+7a]
+  STDERR: 	blink_core!blink::CoreInitializer::Initialize [0x7fff91e38e0d+1cd]
+  ```
+  </details>
+- `wpt_internal/chart-element/edge-cases.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
+  <details><summary>Log excerpt</summary>
+
+  ```text
+  Crash log:
+  crash log for renderer (pid <unknown>):
+  STDOUT: #CRASHED - renderer
+  STDERR: [3176:9048:1217/154855.180:FATAL:third_party\blink\renderer\core\css\css_default_style_sheets.cc:213] DCHECK failed: default_html_style_->UniversalRules().empty(). 
+  STDERR: 	base!base::debug::CollectStackTrace [0x7fffff042435+15] (o:\base\debug\stack_trace_win.cc:413)
+  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7fffff01cf92+112] (o:\base\debug\stack_trace.cc:282)
+  STDERR: 	base!logging::LogMessage::Flush [0x7ffffee7e5be+be] (o:\base\logging.cc:689)
+  STDERR: 	base!logging::LogMessage::~LogMessage [0x7ffffee7e499+19] (o:\base\logging.cc:678)
+  STDERR: 	base!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ffffee4956a+5a] (o:\base\check.cc:187)
+  STDERR: 	base!logging::CheckError::~CheckError [0x7ffffee48bcc+2c] (o:\base\check.cc:352)
+  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::VerifyUniversalRuleCount [0x7fff9211f73f+15f]
+  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::InitializeDefaultStyles [0x7fff9211d811+591]
+  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::CSSDefaultStyleSheets [0x7fff9211d00b+2eb]
+  STDERR: 	blink_core!blink::MakeGarbageCollected<blink::CSSDefaultStyleSheets> [0x7fff9211c872+32]
+  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::Instance [0x7fff9211c7ea+7a]
+  STDERR: 	blink_core!blink::CoreInitializer::Initialize [0x7fff91e38e0d+1cd]
   ```
   </details>
 

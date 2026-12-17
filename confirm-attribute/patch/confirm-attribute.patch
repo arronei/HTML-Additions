@@ -1,15 +1,15 @@
-From 309b8bb8164abe9fd365e22e43730f2f7354acd0 Mon Sep 17 00:00:00 2001
+From a52143a37791a15bcf7c37274c3a439f168218dc Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Wed, 16 Dec 2026 17:07:17 -0800
 Subject: [PATCH] [Project Incubator] The confirm attribute on buttons and
  links
 
 Adds the confirm attribute: buttons, button-like inputs, and links with
-href ask the user before their action runs, using the window.confirm()
-dialog, and fire confirm or cancel. Submit buttons ask after constraint
-validation and before the submit event. confirmMessage reflects it, and
-onconfirm is on GlobalEventHandlers. Gated on ConfirmAttribute, implied by
-HTMLAdditions. Tests in wpt_internal/confirm-attribute.
+href ask in an in-page modal prompt (a user-agent <dialog> in the top
+layer) that doesn't block script, then fire confirm or cancel and run the
+action only on confirm. Submit buttons ask after constraint validation.
+confirmMessage and onconfirm are added. Gated on ConfirmAttribute, implied
+by HTMLAdditions. Tests in wpt_internal/confirm-attribute.
 
 Not upstreamed: an experiment published by Project Incubator.
 ---
@@ -19,26 +19,36 @@ Not upstreamed: an experiment published by Project Incubator.
  .../renderer/core/dom/events/event_target.h   |   2 +
  .../core/dom/global_event_handlers.idl        |   1 +
  .../core/events/event_type_names.json5        |   1 +
- .../core/html/forms/html_button_element.cc    |  10 +
+ .../blink/renderer/core/html/build.gni        |   2 +
+ .../renderer/core/html/confirm_prompt.cc      | 391 ++++++++++++++++++
+ .../blink/renderer/core/html/confirm_prompt.h |  82 ++++
+ .../core/html/forms/html_button_element.cc    |  21 +
+ .../core/html/forms/html_button_element.h     |   2 +
  .../core/html/forms/html_button_element.idl   |   1 +
- .../core/html/forms/html_form_element.cc      |  12 +
- .../core/html/forms/html_input_element.cc     |  19 ++
+ .../html/forms/html_form_control_element.cc   |   4 +
+ .../html/forms/html_form_control_element.h    |   5 +-
+ .../core/html/forms/html_form_element.cc      |  14 +
+ .../core/html/forms/html_input_element.cc     |  37 ++
+ .../core/html/forms/html_input_element.h      |   2 +
  .../core/html/forms/html_input_element.idl    |   1 +
- .../renderer/core/html/html_anchor_element.cc |   7 +
+ .../renderer/core/html/html_anchor_element.cc |  22 +-
+ .../renderer/core/html/html_anchor_element.h  |   6 +-
  .../core/html/html_anchor_element.idl         |   1 +
  .../renderer/core/html/html_area_element.idl  |   1 +
- .../core/html/html_attribute_names.json5      |   1 +
- .../blink/renderer/core/html/html_element.cc  |  42 ++++
- .../blink/renderer/core/html/html_element.h   |   8 +
- .../platform/runtime_enabled_features.json5   |  14 ++
- .../confirm-attribute/actions.html            | 133 +++++++++++
- .../confirm-attribute/edge-cases.html         | 223 ++++++++++++++++++
- .../wpt_internal/confirm-attribute/idl.html   |  45 ++++
- .../confirm-attribute/prompt.html             |  92 ++++++++
- .../confirm-attribute/resources/helpers.js    |  53 +++++
- .../confirm-attribute/submit.html             | 136 +++++++++++
+ .../core/html/html_attribute_names.json5      |   2 +
+ .../blink/renderer/core/html/html_element.cc  |  30 ++
+ .../blink/renderer/core/html/html_element.h   |  18 +
+ .../platform/runtime_enabled_features.json5   |  14 +
+ .../confirm-attribute/actions.html            | 133 ++++++
+ .../confirm-attribute/edge-cases.html         | 330 +++++++++++++++
+ .../wpt_internal/confirm-attribute/idl.html   |  45 ++
+ .../confirm-attribute/prompt.html             |  92 +++++
+ .../confirm-attribute/resources/helpers.js    |  53 +++
+ .../confirm-attribute/submit.html             | 136 ++++++
  tools/metrics/histograms/enums.xml            |   2 +
- 25 files changed, 821 insertions(+)
+ 33 files changed, 1464 insertions(+), 3 deletions(-)
+ create mode 100644 third_party/blink/renderer/core/html/confirm_prompt.cc
+ create mode 100644 third_party/blink/renderer/core/html/confirm_prompt.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/confirm-attribute/actions.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/confirm-attribute/edge-cases.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/confirm-attribute/idl.html
@@ -132,8 +142,506 @@ index 13f18dff34a18..919cbe0d9dcdd 100644
      "connect",
      "connecting",
      "connectionavailable",
+diff --git a/third_party/blink/renderer/core/html/build.gni b/third_party/blink/renderer/core/html/build.gni
+index e99427226ca02..4dcf8f5c62081 100644
+--- a/third_party/blink/renderer/core/html/build.gni
++++ b/third_party/blink/renderer/core/html/build.gni
+@@ -64,6 +64,8 @@ blink_core_sources_html = [
+   "closewatcher/close_watcher.h",
+   "collection_items_cache.h",
+   "collection_type.h",
++  "confirm_prompt.cc",
++  "confirm_prompt.h",
+   "cross_origin_attribute.cc",
+   "cross_origin_attribute.h",
+   "custom/ce_reactions_scope.cc",
+diff --git a/third_party/blink/renderer/core/html/confirm_prompt.cc b/third_party/blink/renderer/core/html/confirm_prompt.cc
+new file mode 100644
+index 0000000000000..6e0b907d01766
+--- /dev/null
++++ b/third_party/blink/renderer/core/html/confirm_prompt.cc
+@@ -0,0 +1,391 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "third_party/blink/renderer/core/html/confirm_prompt.h"
++
++#include "base/location.h"
++#include "base/task/single_thread_task_runner.h"
++#include "third_party/blink/public/mojom/forms/form_control_type.mojom-blink.h"
++#include "third_party/blink/public/platform/task_type.h"
++#include "third_party/blink/renderer/core/dom/container_node.h"
++#include "third_party/blink/renderer/core/dom/events/event.h"
++#include "third_party/blink/renderer/core/dom/events/native_event_listener.h"
++#include "third_party/blink/renderer/core/dom/shadow_root.h"
++#include "third_party/blink/renderer/core/event_type_names.h"
++#include "third_party/blink/renderer/core/frame/local_dom_window.h"
++#include "third_party/blink/renderer/core/html/forms/html_button_element.h"
++#include "third_party/blink/renderer/core/html/forms/html_form_element.h"
++#include "third_party/blink/renderer/core/html/forms/html_input_element.h"
++#include "third_party/blink/renderer/core/html/html_dialog_element.h"
++#include "third_party/blink/renderer/core/html/html_div_element.h"
++#include "third_party/blink/renderer/core/html/html_element.h"
++#include "third_party/blink/renderer/core/html/html_html_element.h"
++#include "third_party/blink/renderer/core/html/html_slot_element.h"
++#include "third_party/blink/renderer/core/html/html_style_element.h"
++#include "third_party/blink/renderer/core/html_names.h"
++#include "third_party/blink/renderer/core/keywords.h"
++#include "third_party/blink/renderer/platform/bindings/exception_state.h"
++#include "third_party/blink/renderer/platform/heap/persistent.h"
++#include "third_party/blink/renderer/platform/runtime_enabled_features.h"
++#include "third_party/blink/renderer/platform/wtf/functional.h"
++
++namespace blink {
++
++namespace {
++
++// The spec's user agent style sheet rules for ::confirm are those of a modal
++// <dialog>, which html.css already gives the prompt's <dialog> and its
++// ::backdrop. These add the layout of its contents.
++constexpr char kPromptStyle[] = R"CSS(
++.message {
++  white-space: pre-line;
++}
++.buttons {
++  display: flex;
++  flex-wrap: wrap;
++  justify-content: flex-end;
++  gap: 0.5em;
++  margin-block-start: 1em;
++}
++)CSS";
++
++// The confirm button repeats the element's accessible name, or says "OK".
++String ConfirmButtonLabel(HTMLElement& element) {
++  // TODO: arronei: an approximation of the accessible name (aria-label, then
++  // an input's value or alt text, then the text), not the full accname
++  // computation with aria-labelledby and title; and the "OK" and "Cancel"
++  // labels aren't localized.
++  String label = element.FastGetAttribute(html_names::kAriaLabelAttr);
++  if (label.empty()) {
++    if (auto* input = DynamicTo<HTMLInputElement>(element)) {
++      label = input->FormControlType() ==
++                      mojom::blink::FormControlType::kInputImage
++                  ? input->AltText()
++                  : input->ValueOrDefaultLabel();
++    } else {
++      label = element.innerText();
++    }
++  }
++  label = label.SimplifyWhiteSpace();
++  return label.empty() ? String("OK") : label;
++}
++
++}  // namespace
++
++// One open confirm prompt: its <dialog>, the element that asked, and what to
++// run when the user confirms. It listens to its dialog for the answer.
++class ConfirmPrompt final : public NativeEventListener {
++ public:
++  ConfirmPrompt(ConfirmPromptController& controller,
++                HTMLElement& element,
++                Event* activation_event,
++                HTMLFormElement* form,
++                const Event* submit_event)
++      : controller_(&controller),
++        element_(&element),
++        activation_event_(activation_event),
++        form_(form),
++        submit_event_(submit_event) {}
++
++  // Builds the prompt's dialog in `root` and shows it as a modal dialog, which
++  // remembers the focused element and focuses the cancel button, the first
++  // focusable element in it. Returns false if it couldn't show.
++  bool Show(ShadowRoot& root, const String& message, const String& label) {
++    Document& document = root.GetDocument();
++    dialog_ = MakeGarbageCollected<HTMLDialogElement>(document);
++    // Insert it first, closed, so that its attributes are set inside the
++    // user-agent shadow root and don't count as the page's.
++    root.AppendChild(dialog_);
++    // https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#a11y
++    dialog_->setAttribute(html_names::kRoleAttr, AtomicString("alertdialog"));
++    dialog_->setAttribute(html_names::kAriaLabelAttr, AtomicString(message));
++
++    auto* text = MakeGarbageCollected<HTMLDivElement>(document);
++    text->setAttribute(html_names::kClassAttr, AtomicString("message"));
++    text->setTextContent(message);
++    dialog_->AppendChild(text);
++
++    auto* buttons = MakeGarbageCollected<HTMLDivElement>(document);
++    buttons->setAttribute(html_names::kClassAttr, AtomicString("buttons"));
++    cancel_button_ = MakeGarbageCollected<HTMLButtonElement>(document);
++    cancel_button_->setAttribute(html_names::kTypeAttr, keywords::kButton);
++    cancel_button_->setTextContent("Cancel");
++    buttons->AppendChild(cancel_button_);
++    confirm_button_ = MakeGarbageCollected<HTMLButtonElement>(document);
++    confirm_button_->setAttribute(html_names::kTypeAttr, keywords::kButton);
++    confirm_button_->setTextContent(label);
++    buttons->AppendChild(confirm_button_);
++    dialog_->AppendChild(buttons);
++
++    // Clicks on the buttons answer. The dialog's cancel event (from Esc or
++    // another close request) and its close event decline.
++    dialog_->addEventListener(event_type_names::kClick, this);
++    dialog_->addEventListener(event_type_names::kCancel, this);
++    dialog_->addEventListener(event_type_names::kClose, this);
++
++    if (!dialog_->isConnected() || !document.IsActive() ||
++        !document.domWindow()) {
++      return false;
++    }
++    dialog_->showModal(IGNORE_EXCEPTION);
++    return IsShowing();
++  }
++
++  bool IsShowing() const {
++    return dialog_ && dialog_->isConnected() && dialog_->IsOpen() &&
++           dialog_->IsModal();
++  }
++
++  // Removes the prompt from the top layer, ends the inertness, and restores
++  // focus as a modal dialog does when it closes, then takes the dialog out of
++  // the shadow root.
++  void CloseDialog() {
++    HTMLDialogElement* dialog = dialog_.Get();
++    if (!dialog) {
++      return;
++    }
++    dialog_ = nullptr;
++    dialog->close();
++    dialog->remove();
++  }
++
++  // Closes the prompt without an answer. Runs from RemovedFrom(), where
++  // script and events are forbidden, so the dialog closes in a task.
++  void Dismiss(Document& document) {
++    element_ = nullptr;
++    document.GetTaskRunner(TaskType::kDOMManipulation)
++        ->PostTask(FROM_HERE, BindOnce(&ConfirmPrompt::CloseDialog,
++                                       WrapPersistent(this)));
++  }
++
++  void Invoke(ExecutionContext*, Event* event) override {
++    if (!element_) {
++      return;
++    }
++    if (event->type() == event_type_names::kClick) {
++      // The prompt isn't part of the page, so its clicks don't bubble out of
++      // it. The buttons' own activation behavior still runs.
++      // TODO: arronei: capturing listeners above the shadow root (on the
++      // window, the document or <html>) still see these clicks, targeted at
++      // <html>, as they would for any user-agent shadow tree.
++      event->stopPropagation();
++      Node* target = event->target() ? event->target()->ToNode() : nullptr;
++      if (target && target == confirm_button_) {
++        controller_->Answer(*this, true);
++      } else if (target && target == cancel_button_) {
++        controller_->Answer(*this, false);
++      }
++      return;
++    }
++    // A close request, or the dialog closed some other way.
++    controller_->Answer(*this, false);
++  }
++
++  void Trace(Visitor* visitor) const override {
++    visitor->Trace(controller_);
++    visitor->Trace(element_);
++    visitor->Trace(activation_event_);
++    visitor->Trace(form_);
++    visitor->Trace(submit_event_);
++    visitor->Trace(dialog_);
++    visitor->Trace(cancel_button_);
++    visitor->Trace(confirm_button_);
++    NativeEventListener::Trace(visitor);
++  }
++
++ private:
++  friend class ConfirmPromptController;
++
++  Member<ConfirmPromptController> controller_;
++  // The element that asked. Null once the prompt is answered or dismissed.
++  Member<HTMLElement> element_;
++  // The click that ran the element's activation behavior, if it asked there.
++  Member<Event> activation_event_;
++  // The form to submit, if the element asked as a submitter.
++  Member<HTMLFormElement> form_;
++  Member<const Event> submit_event_;
++  Member<HTMLDialogElement> dialog_;
++  Member<HTMLButtonElement> cancel_button_;
++  Member<HTMLButtonElement> confirm_button_;
++};
++
++// static
++const char ConfirmPromptController::kSupplementName[] =
++    "ConfirmPromptController";
++
++ConfirmPromptController::ConfirmPromptController(Document& document)
++    : Supplement<Document>(document) {}
++
++// static
++ConfirmPromptController* ConfirmPromptController::FromIfExists(
++    Document& document) {
++  return Supplement<Document>::From<ConfirmPromptController>(document);
++}
++
++// static
++bool ConfirmPromptController::Ask(HTMLElement& element,
++                                  Event* activation_event,
++                                  HTMLFormElement* form,
++                                  const Event* submit_event) {
++  if (!RuntimeEnabledFeatures::ConfirmAttributeEnabled()) {
++    return true;
++  }
++  // 1. If element doesn't need confirmation, run the action.
++  const String message = element.FastGetAttribute(html_names::kConfirmAttr);
++  if (message.empty()) {
++    return true;
++  }
++
++  Document& document = element.GetDocument();
++  if (!document.IsActive() || !document.domWindow()) {
++    // Nowhere to ask, as in a document without a browsing context. The action
++    // doesn't run, rather than run unasked.
++    return false;
++  }
++  ConfirmPromptController* controller = FromIfExists(document);
++  if (controller) {
++    // The user confirmed, and this is the action asking on its way through.
++    if (controller->confirmed_element_ == &element) {
++      controller->confirmed_element_ = nullptr;
++      return true;
++    }
++    // 2. If element's confirm prompt is open, return.
++    auto it = controller->prompts_.find(&element);
++    if (it != controller->prompts_.end()) {
++      if (it->value->IsShowing()) {
++        return false;
++      }
++      // Its dialog went away without an answer, for example with the
++      // document element. Ask again.
++      controller->prompts_.erase(it);
++    }
++  } else {
++    controller = MakeGarbageCollected<ConfirmPromptController>(document);
++    ProvideTo(document, controller);
++  }
++
++  ShadowRoot* root = controller->EnsurePromptRoot();
++  if (!root) {
++    // TODO: arronei: a document whose root isn't <html> (such as an SVG or
++    // other XML document with HTML inside) has nowhere to show the prompt.
++    // The action doesn't run, rather than run unasked.
++    return false;
++  }
++
++  // 3. Set element's confirm prompt. This comes first because showing the
++  // prompt moves focus and may hide popovers, which runs script.
++  auto* prompt = MakeGarbageCollected<ConfirmPrompt>(
++      *controller, element, activation_event, form, submit_event);
++  controller->prompts_.Set(&element, prompt);
++
++  // 4-5. Show it, remembering the focused element, and focus its cancel
++  // button.
++  if (!prompt->Show(*root, message, ConfirmButtonLabel(element))) {
++    // The document isn't fully active, or script ran while it opened and
++    // closed it. The action doesn't run.
++    auto it = controller->prompts_.find(&element);
++    if (it != controller->prompts_.end() && it->value == prompt) {
++      controller->prompts_.erase(it);
++    }
++    prompt->element_ = nullptr;
++    prompt->CloseDialog();
++  }
++  return false;
++}
++
++// static
++void ConfirmPromptController::ElementRemoved(HTMLElement& element,
++                                             ContainerNode& insertion_point) {
++  if (!RuntimeEnabledFeatures::ConfirmAttributeEnabled() ||
++      !insertion_point.isConnected() || element.IsInAtomicMoveSubtree()) {
++    return;
++  }
++  ConfirmPromptController* controller = FromIfExists(element.GetDocument());
++  if (!controller || controller->prompts_.empty()) {
++    return;
++  }
++  auto it = controller->prompts_.find(&element);
++  if (it == controller->prompts_.end()) {
++    return;
++  }
++  ConfirmPrompt* prompt = it->value;
++  controller->prompts_.erase(it);
++  prompt->Dismiss(element.GetDocument());
++}
++
++void ConfirmPromptController::Answer(ConfirmPrompt& prompt, bool confirmed) {
++  // 1. Let prompt be element's confirm prompt. If it is null, return.
++  HTMLElement* element = prompt.element_.Get();
++  if (!element) {
++    return;
++  }
++  // 2. Set element's confirm prompt to null.
++  prompt.element_ = nullptr;
++  auto it = prompts_.find(element);
++  if (it != prompts_.end() && it->value == &prompt) {
++    prompts_.erase(it);
++  }
++
++  // 3. Remove the prompt from the top layer, stop making the document inert,
++  // and move focus back.
++  prompt.CloseDialog();
++
++  // 4. If confirmed is false, fire cancel at element and return.
++  if (!confirmed) {
++    element->DispatchEvent(*Event::CreateBubble(event_type_names::kCancel));
++    return;
++  }
++
++  // 5. Fire confirm at element.
++  element->DispatchEvent(*Event::CreateBubble(event_type_names::kConfirm));
++
++  // 6. Run prompt's action.
++  if (HTMLFormElement* form = prompt.form_.Get()) {
++    // Submit form from element, confirmed: PrepareForSubmission() asks again
++    // right after constraint validation, and this lets that ask through once.
++    // Script that runs before it (invalid or error events) can't reach that
++    // ask for this element, because the form is already submitting.
++    HTMLElement* previous_confirmed_element = confirmed_element_.Get();
++    confirmed_element_ = element;
++    form->PrepareForSubmission(prompt.submit_event_.Get(), element);
++    confirmed_element_ = previous_confirmed_element;
++  } else if (Event* event = prompt.activation_event_.Get()) {
++    // The rest of the activation behavior, which doesn't ask again. If it
++    // submits a form (the element got a form owner meanwhile), or if script
++    // activates the element during it, that asks anew, as the spec's steps
++    // do.
++    element->RunActionAfterConfirmation(*event);
++  }
++}
++
++ShadowRoot* ConfirmPromptController::EnsurePromptRoot() {
++  Document& document = *GetSupplementable();
++  auto* html = DynamicTo<HTMLHtmlElement>(document.documentElement());
++  if (!html) {
++    return nullptr;
++  }
++  if (ShadowRoot* root = html->UserAgentShadowRoot()) {
++    return root;
++  }
++  // The document element's children stay where they are, in a slot; the
++  // prompts go after it.
++  // TODO: arronei: children of <html> with a slot attribute aren't rendered
++  // once this shadow root exists, and creating it rebuilds the layout tree
++  // once. A real implementation would render ::confirm as a pseudo-element of
++  // the element that asked, with no shadow root on <html>.
++  ShadowRoot& root = html->EnsureUserAgentShadowRoot();
++  root.AppendChild(MakeGarbageCollected<HTMLSlotElement>(document));
++  auto* style = MakeGarbageCollected<HTMLStyleElement>(document);
++  style->setTextContent(kPromptStyle);
++  root.AppendChild(style);
++  return &root;
++}
++
++void ConfirmPromptController::Trace(Visitor* visitor) const {
++  visitor->Trace(prompts_);
++  visitor->Trace(confirmed_element_);
++  Supplement<Document>::Trace(visitor);
++}
++
++}  // namespace blink
+diff --git a/third_party/blink/renderer/core/html/confirm_prompt.h b/third_party/blink/renderer/core/html/confirm_prompt.h
+new file mode 100644
+index 0000000000000..2c2364434d671
+--- /dev/null
++++ b/third_party/blink/renderer/core/html/confirm_prompt.h
+@@ -0,0 +1,82 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef THIRD_PARTY_BLINK_RENDERER_CORE_HTML_CONFIRM_PROMPT_H_
++#define THIRD_PARTY_BLINK_RENDERER_CORE_HTML_CONFIRM_PROMPT_H_
++
++#include "third_party/blink/renderer/core/dom/document.h"
++#include "third_party/blink/renderer/platform/heap/collection_support/heap_hash_map.h"
++#include "third_party/blink/renderer/platform/heap/garbage_collected.h"
++#include "third_party/blink/renderer/platform/heap/member.h"
++#include "third_party/blink/renderer/platform/supplementable.h"
++
++namespace blink {
++
++class ConfirmPrompt;
++class ContainerNode;
++class Event;
++class HTMLElement;
++class HTMLFormElement;
++class ShadowRoot;
++
++// Project Incubator: the confirm attribute's prompts.
++// https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#the-confirm-prompt
++//
++// Each open prompt is a modal <dialog> that the user agent creates in a
++// user-agent shadow root of the document element, so it is in the top layer
++// with a ::backdrop, makes the rest of the document inert, takes focus, and
++// closes on Esc, without blocking script and without being in the DOM that
++// script can see. The answer fires confirm or cancel at the element that
++// asked, and then runs its action.
++class ConfirmPromptController final
++    : public GarbageCollected<ConfirmPromptController>,
++      public Supplement<Document> {
++ public:
++  static const char kSupplementName[];
++
++  explicit ConfirmPromptController(Document&);
++
++  static ConfirmPromptController* FromIfExists(Document&);
++
++  // https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#ask-for-confirmation
++  // Returns true if `element`'s action may run now: the feature is off, the
++  // element has no confirm attribute or an empty one, or the user has just
++  // confirmed and this is its form submission asking. Otherwise opens the
++  // element's prompt, unless it is already open, and returns false. Once the
++  // user confirms, the action runs: `form` is submitted from `element` (with
++  // `submit_event`) if `form` is given, and otherwise
++  // `HTMLElement::RunActionAfterConfirmation(*activation_event)` runs.
++  // Callers check that the attribute applies to `element`.
++  static bool Ask(HTMLElement& element,
++                  Event* activation_event,
++                  HTMLFormElement* form,
++                  const Event* submit_event);
++
++  // Closes `element`'s prompt, without an answer, when it is removed from its
++  // document. Call from RemovedFrom().
++  static void ElementRemoved(HTMLElement& element,
++                             ContainerNode& insertion_point);
++
++  void Trace(Visitor*) const override;
++
++ private:
++  friend class ConfirmPrompt;
++
++  // https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#close-the-confirm-prompt
++  void Answer(ConfirmPrompt&, bool confirmed);
++
++  // The user-agent shadow root of the document element that holds the
++  // prompts, created the first time a prompt opens. Null if the document
++  // element isn't an <html> element.
++  ShadowRoot* EnsurePromptRoot();
++
++  HeapHashMap<Member<HTMLElement>, Member<ConfirmPrompt>> prompts_;
++  // The submitter whose confirmed form submission is running, so that the ask
++  // in that submission lets it through once. Cleared when that ask uses it.
++  Member<HTMLElement> confirmed_element_;
++};
++
++}  // namespace blink
++
++#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_HTML_CONFIRM_PROMPT_H_
 diff --git a/third_party/blink/renderer/core/html/forms/html_button_element.cc b/third_party/blink/renderer/core/html/forms/html_button_element.cc
-index 004c9e3ff653a..42ce7cbb642b6 100644
+index 004c9e3ff653a..e07b742e5525f 100644
 --- a/third_party/blink/renderer/core/html/forms/html_button_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/html_button_element.cc
 @@ -268,6 +268,16 @@ void HTMLButtonElement::RunActivationBehavior(
@@ -145,7 +653,7 @@ index 004c9e3ff653a..42ce7cbb642b6 100644
 +    // HTMLFormElement::PrepareForSubmission() instead, after validation.
 +    // https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#patch-button
 +    if (!IsDisabledFormControl() && !(Form() && type_ == kSubmit) &&
-+        !AskForConfirmation()) {
++        !AskForConfirmation(event)) {
 +      event.SetDefaultHandled();
 +      return;
 +    }
@@ -153,6 +661,37 @@ index 004c9e3ff653a..42ce7cbb642b6 100644
      if (HandleButtonActivation(event)) {
        return;
      }
+@@ -275,6 +285,17 @@ void HTMLButtonElement::RunActivationBehavior(
+   HTMLFormControlElement::RunActivationBehavior(event, handling_state);
+ }
+ 
++// Project Incubator: the rest of RunActivationBehavior() above, once the user
++// confirms. The click was marked as handled when the prompt opened, so this
++// doesn't check it again.
++// https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#patch-button
++void HTMLButtonElement::RunActionAfterConfirmation(Event& event) {
++  if (HandleButtonActivation(event)) {
++    return;
++  }
++  HandlePopoverTriggering(event);
++}
++
+ void HTMLButtonElement::DefaultEventHandler(Event& event) {
+   if (!RuntimeEnabledFeatures::CleanUpActivationBehaviorEnabled() &&
+       event.type() == event_type_names::kDOMActivate) {
+diff --git a/third_party/blink/renderer/core/html/forms/html_button_element.h b/third_party/blink/renderer/core/html/forms/html_button_element.h
+index 385b8b26a6f3f..f5a3fcc4557f3 100644
+--- a/third_party/blink/renderer/core/html/forms/html_button_element.h
++++ b/third_party/blink/renderer/core/html/forms/html_button_element.h
+@@ -87,6 +87,8 @@ class CORE_EXPORT HTMLButtonElement final : public HTMLFormControlElement {
+   void ParseAttribute(const AttributeModificationParams&) override;
+   bool IsPresentationAttribute(const QualifiedName&) const override;
+   void RunActivationBehavior(Event&, EventDispatchHandlingState*) override;
++  // Project Incubator: the confirm attribute.
++  void RunActionAfterConfirmation(Event&) override;
+   void DefaultEventHandler(Event&) override;
+   bool HasActivationBehavior() const override;
+ 
 diff --git a/third_party/blink/renderer/core/html/forms/html_button_element.idl b/third_party/blink/renderer/core/html/forms/html_button_element.idl
 index 68e732dd727ba..b25c72b678aeb 100644
 --- a/third_party/blink/renderer/core/html/forms/html_button_element.idl
@@ -165,31 +704,77 @@ index 68e732dd727ba..b25c72b678aeb 100644
      [CEReactions, Reflect] attribute boolean disabled;
      // Until ReferenceTarget is enabled, this will only ever return HTMLFormElement.
      // https://github.com/whatwg/html/pull/10995
+diff --git a/third_party/blink/renderer/core/html/forms/html_form_control_element.cc b/third_party/blink/renderer/core/html/forms/html_form_control_element.cc
+index 0782e587b6913..a8fd86c7a180a 100644
+--- a/third_party/blink/renderer/core/html/forms/html_form_control_element.cc
++++ b/third_party/blink/renderer/core/html/forms/html_form_control_element.cc
+@@ -43,6 +43,7 @@
+ #include "third_party/blink/renderer/core/events/ui_event.h"
+ #include "third_party/blink/renderer/core/execution_context/execution_context.h"
+ #include "third_party/blink/renderer/core/frame/web_feature.h"
++#include "third_party/blink/renderer/core/html/confirm_prompt.h"
+ #include "third_party/blink/renderer/core/html/forms/html_button_element.h"
+ #include "third_party/blink/renderer/core/html/forms/html_data_list_element.h"
+ #include "third_party/blink/renderer/core/html/forms/html_form_element.h"
+@@ -319,6 +320,9 @@ Node::InsertionNotificationRequest HTMLFormControlElement::InsertedInto(
+ void HTMLFormControlElement::RemovedFrom(ContainerNode& insertion_point) {
+   HTMLElement::RemovedFrom(insertion_point);
+   ListedElement::RemovedFrom(insertion_point);
++  // Project Incubator: removing a button or input closes its confirm prompt.
++  // https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#asking-steps
++  ConfirmPromptController::ElementRemoved(*this, insertion_point);
+ }
+ 
+ void HTMLFormControlElement::WillChangeForm() {
+diff --git a/third_party/blink/renderer/core/html/forms/html_form_control_element.h b/third_party/blink/renderer/core/html/forms/html_form_control_element.h
+index 42710ba3cf83c..18882db9c8014 100644
+--- a/third_party/blink/renderer/core/html/forms/html_form_control_element.h
++++ b/third_party/blink/renderer/core/html/forms/html_form_control_element.h
+@@ -189,13 +189,16 @@ class CORE_EXPORT HTMLFormControlElement : public HTMLElement,
+ 
+   virtual void ResetImpl() {}
+ 
++  // Project Incubator: protected, not private, so that the confirm attribute
++  // can run it after the user confirms.
++  void HandlePopoverTriggering(Event& event);
++
+  private:
+   bool IsFormControlElement() const final { return true; }
+   bool AlwaysCreateUserAgentShadowRoot() const override { return true; }
+ 
+   bool IsValidElement() override;
+ 
+-  void HandlePopoverTriggering(Event& event);
+   // Checks if the element exists, is a valid Popover element, and supports
+   // popover triggering.
+   bool IsValidPopoverTrigger();
 diff --git a/third_party/blink/renderer/core/html/forms/html_form_element.cc b/third_party/blink/renderer/core/html/forms/html_form_element.cc
-index 9f596101d9db9..d5d26a6a0b3c8 100644
+index 9f596101d9db9..b78faab948093 100644
 --- a/third_party/blink/renderer/core/html/forms/html_form_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/html_form_element.cc
-@@ -845,6 +845,18 @@ void HTMLFormElement::PrepareForSubmission(const Event* event,
+@@ -845,6 +845,20 @@ void HTMLFormElement::PrepareForSubmission(const Event* event,
              ScriptToolError(ScriptToolErrorCode::kToolInvocationFailed,
                              error_message.ReleaseString())));
        }
-+    } else if (submit_button && (!submit_button->AskForConfirmation() ||
-+                                 GetDocument().GetFrame() != frame)) {
++    } else if (submit_button &&
++               !submit_button->AskForConfirmationBeforeSubmit(*this, event)) {
 +      // Project Incubator: the confirm attribute on the submitter asks after
-+      // constraint validation and before the submit event. A confirm listener
-+      // that detaches the frame stops the submission.
++      // constraint validation and before the submit event. The prompt doesn't
++      // block: once the user confirms, it fires confirm and runs this again
++      // with the same submitter, which then submits.
 +      // https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#patch-submit
 +      should_submit = false;
 +      if (declarative_webmcp_call && executing_tool->CurrentlyRunning()) {
 +        executing_tool->CallDoneCallback(base::unexpected(
 +            ScriptToolError(ScriptToolErrorCode::kToolInvocationFailed,
-+                            "The user didn't confirm the submission.")));
++                            "The submission waits for the user to confirm "
++                            "it.")));
 +      }
      } else {
        frame->Client()->DispatchWillSendSubmitEvent(this);
        SubmitEventInit* submit_event_init = SubmitEventInit::Create();
 diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.cc b/third_party/blink/renderer/core/html/forms/html_input_element.cc
-index bd4e89cd4c321..c079e07e0ebff 100644
+index bd4e89cd4c321..c994c08f00264 100644
 --- a/third_party/blink/renderer/core/html/forms/html_input_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/html_input_element.cc
 @@ -1639,6 +1639,25 @@ void HTMLInputElement::RunActivationBehavior(
@@ -209,7 +794,7 @@ index bd4e89cd4c321..c079e07e0ebff 100644
 +        ((type == FormControlType::kInputSubmit ||
 +          type == FormControlType::kInputImage) &&
 +         !Form());
-+    if (asks && !AskForConfirmation()) {
++    if (asks && !AskForConfirmation(event)) {
 +      event.SetDefaultHandled();
 +      return;
 +    }
@@ -218,6 +803,44 @@ index bd4e89cd4c321..c079e07e0ebff 100644
    input_type_view_->HandleDOMActivateEvent(event);
    if (event.DefaultHandled()) {
      return;
+@@ -1647,6 +1666,24 @@ void HTMLInputElement::RunActivationBehavior(
+   TextControlElement::RunActivationBehavior(event, state);
+ }
+ 
++// Project Incubator: the rest of RunActivationBehavior() above, once the user
++// confirms. The click was marked as handled when the prompt opened, so this
++// works out whether the input type handles it instead of checking the event:
++// reset, submit and image inputs with a form owner do, and then don't trigger
++// a popover.
++// https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#patch-input
++void HTMLInputElement::RunActionAfterConfirmation(Event& event) {
++  const auto type = FormControlType();
++  const bool handled_by_type = !IsDisabledFormControl() && Form() &&
++                               (type == FormControlType::kInputReset ||
++                                type == FormControlType::kInputSubmit ||
++                                type == FormControlType::kInputImage);
++  input_type_view_->HandleDOMActivateEvent(event);
++  if (!handled_by_type) {
++    HandlePopoverTriggering(event);
++  }
++}
++
+ void HTMLInputElement::DefaultEventHandler(Event& evt) {
+   if (RuntimeEnabledFeatures::InputDisabledHandlerFixEnabled() &&
+       IsDisabledFormControl()) {
+diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.h b/third_party/blink/renderer/core/html/forms/html_input_element.h
+index fde816b895617..b744f7dc45755 100644
+--- a/third_party/blink/renderer/core/html/forms/html_input_element.h
++++ b/third_party/blink/renderer/core/html/forms/html_input_element.h
+@@ -509,6 +509,8 @@ class CORE_EXPORT HTMLInputElement
+       Event&,
+       EventDispatchHandlingState*) final;
+   void RunActivationBehavior(Event&, EventDispatchHandlingState*) final;
++  // Project Incubator: the confirm attribute.
++  void RunActionAfterConfirmation(Event&) final;
+ 
+   bool IsURLAttribute(const Attribute&) const final;
+   bool HasLegalLinkAttribute(const QualifiedName&) const final;
 diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.idl b/third_party/blink/renderer/core/html/forms/html_input_element.idl
 index aed36b56fff9a..44ca5dd94fe88 100644
 --- a/third_party/blink/renderer/core/html/forms/html_input_element.idl
@@ -231,23 +854,83 @@ index aed36b56fff9a..44ca5dd94fe88 100644
      [RuntimeEnabled=InputTypeColorEnhancements, CEReactions, Reflect] attribute boolean alpha;
      [CEReactions, Reflect] attribute DOMString alt;
 diff --git a/third_party/blink/renderer/core/html/html_anchor_element.cc b/third_party/blink/renderer/core/html/html_anchor_element.cc
-index cdb596e6e8d35..3037f92cc9c25 100644
+index cdb596e6e8d35..9a5b159ce8628 100644
 --- a/third_party/blink/renderer/core/html/html_anchor_element.cc
 +++ b/third_party/blink/renderer/core/html/html_anchor_element.cc
-@@ -514,6 +514,13 @@ void HTMLAnchorElementBase::HandleClick(MouseEvent& event) {
+@@ -53,6 +53,7 @@
+ #include "third_party/blink/renderer/core/frame/settings.h"
+ #include "third_party/blink/renderer/core/html/anchor_element_metrics_sender.h"
+ #include "third_party/blink/renderer/core/html/anchor_element_utils.h"
++#include "third_party/blink/renderer/core/html/confirm_prompt.h"
+ #include "third_party/blink/renderer/core/html/html_area_element.h"
+ #include "third_party/blink/renderer/core/html/html_image_element.h"
+ #include "third_party/blink/renderer/core/html/parser/html_parser_idioms.h"
+@@ -477,7 +478,7 @@ bool HTMLAnchorElementBase::IsValidInterestInvoker(Element& target) const {
+   return IsLink();
+ }
+ 
+-void HTMLAnchorElementBase::HandleClick(MouseEvent& event) {
++void HTMLAnchorElementBase::HandleClick(MouseEvent& event, bool confirmed) {
+   event.SetDefaultHandled();
+ 
+   // It's unclear whether synthesized middle-button "click" events should be
+@@ -514,6 +515,13 @@ void HTMLAnchorElementBase::HandleClick(MouseEvent& event) {
      tracker->OnClickEvent(*this, event);
    }
  
 +  // Project Incubator: the confirm attribute holds back following or
 +  // downloading the hyperlink until the user confirms.
 +  // https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#patch-hyperlinks
-+  if (!AskForConfirmation()) {
++  if (!confirmed && !AskForConfirmation(event)) {
 +    return;
 +  }
 +
    StringBuilder url;
    url.Append(StripLeadingAndTrailingHtmlSpaces(
        FastGetAttribute(html_names::kHrefAttr)));
+@@ -628,6 +636,18 @@ void HTMLAnchorElementBase::RemovedFrom(ContainerNode& insertion_point) {
+       document_rules->LinkRemoved(this);
+     }
+   }
++
++  // Project Incubator: removing a link closes its confirm prompt.
++  // https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#asking-steps
++  ConfirmPromptController::ElementRemoved(*this, insertion_point);
++}
++
++// Project Incubator: follow or download the hyperlink once the user confirms.
++// https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#patch-hyperlinks
++void HTMLAnchorElementBase::RunActionAfterConfirmation(Event& event) {
++  if (auto* mouse_event = DynamicTo<MouseEvent>(event)) {
++    HandleClick(*mouse_event, /*confirmed=*/true);
++  }
+ }
+ 
+ void HTMLAnchorElementBase::Trace(Visitor* visitor) const {
+diff --git a/third_party/blink/renderer/core/html/html_anchor_element.h b/third_party/blink/renderer/core/html/html_anchor_element.h
+index c0ea12e34b54d..ec69189216cba 100644
+--- a/third_party/blink/renderer/core/html/html_anchor_element.h
++++ b/third_party/blink/renderer/core/html/html_anchor_element.h
+@@ -107,6 +107,8 @@ class CORE_EXPORT HTMLAnchorElementBase : public HTMLElement,
+   void RunActivationBehaviorBeforeDOMActivate(
+       Event&,
+       EventDispatchHandlingState*) override;
++  // Project Incubator: the confirm attribute.
++  void RunActionAfterConfirmation(Event&) final;
+   void SetActive(bool active) final;
+   bool IsURLAttribute(const Attribute&) const final;
+   bool HasLegalLinkAttribute(const QualifiedName&) const final;
+@@ -121,7 +123,9 @@ class CORE_EXPORT HTMLAnchorElementBase : public HTMLElement,
+                            bool is_trusted,
+                            base::TimeTicks platform_time_stamp,
+                            KURL);
+-  void HandleClick(MouseEvent&);
++  // `confirmed` is true when the user has just confirmed the confirm
++  // attribute's prompt (Project Incubator), so it doesn't ask again.
++  void HandleClick(MouseEvent&, bool confirmed = false);
+ 
+   unsigned link_relations_ : 31;
+   mutable LinkHash cached_visited_link_hash_;
 diff --git a/third_party/blink/renderer/core/html/html_anchor_element.idl b/third_party/blink/renderer/core/html/html_anchor_element.idl
 index 4b89753c0930f..3001e563a9453 100644
 --- a/third_party/blink/renderer/core/html/html_anchor_element.idl
@@ -273,7 +956,7 @@ index c921b55b3aa9a..b86ed616172eb 100644
      [CEReactions, Reflect] attribute DOMString coords;
      [CEReactions, Reflect] attribute DOMString download;
 diff --git a/third_party/blink/renderer/core/html/html_attribute_names.json5 b/third_party/blink/renderer/core/html/html_attribute_names.json5
-index bf29267d3f50d..18693cc57107c 100644
+index bf29267d3f50d..01844011642c3 100644
 --- a/third_party/blink/renderer/core/html/html_attribute_names.json5
 +++ b/third_party/blink/renderer/core/html/html_attribute_names.json5
 @@ -61,6 +61,7 @@
@@ -284,99 +967,105 @@ index bf29267d3f50d..18693cc57107c 100644
      "colspan",
      "command",
      "commandfor",
+@@ -207,6 +208,7 @@
+     "onclick",
+     "onclose",
+     "oncommand",
++    "onconfirm",
+     "oncontentvisibilityautostatechange",
+     "oncontextlost",
+     "oncontextmenu",
 diff --git a/third_party/blink/renderer/core/html/html_element.cc b/third_party/blink/renderer/core/html/html_element.cc
-index 2175e7788cf3e..cc20aded31108 100644
+index 2175e7788cf3e..69ca002e08601 100644
 --- a/third_party/blink/renderer/core/html/html_element.cc
 +++ b/third_party/blink/renderer/core/html/html_element.cc
-@@ -33,6 +33,7 @@
- #include "base/no_destructor.h"
- #include "base/system/sys_info.h"
- #include "build/build_config.h"
-+#include "services/network/public/mojom/web_sandbox_flags.mojom-blink.h"
- #include "third_party/blink/public/common/dom/dom_node_id.h"
- #include "third_party/blink/public/mojom/forms/form_control_type.mojom-blink.h"
- #include "third_party/blink/public/mojom/frame/frame.mojom-blink.h"
-@@ -65,6 +66,7 @@
- #include "third_party/blink/renderer/core/dom/dom_exception.h"
- #include "third_party/blink/renderer/core/dom/element.h"
- #include "third_party/blink/renderer/core/dom/element_traversal.h"
-+#include "third_party/blink/renderer/core/dom/events/event.h"
- #include "third_party/blink/renderer/core/dom/events/event_listener.h"
- #include "third_party/blink/renderer/core/dom/events/scoped_event_queue.h"
- #include "third_party/blink/renderer/core/dom/events/simulated_click_options.h"
-@@ -145,6 +147,7 @@
- #include "third_party/blink/renderer/core/mathml/mathml_element.h"
- #include "third_party/blink/renderer/core/mathml_names.h"
- #include "third_party/blink/renderer/core/overscroll/overscroll_area_tracker.h"
-+#include "third_party/blink/renderer/core/page/chrome_client.h"
- #include "third_party/blink/renderer/core/page/page.h"
- #include "third_party/blink/renderer/core/page/spatial_navigation.h"
- #include "third_party/blink/renderer/core/paint/paint_layer_scrollable_area.h"
-@@ -3736,6 +3739,45 @@ bool HTMLElement::HandleCommandForActivation(UIEvent* activate_event) {
+@@ -102,6 +102,7 @@
+ #include "third_party/blink/renderer/core/frame/web_frame_widget_impl.h"
+ #include "third_party/blink/renderer/core/frame/web_local_frame_impl.h"
+ #include "third_party/blink/renderer/core/fullscreen/fullscreen.h"
++#include "third_party/blink/renderer/core/html/confirm_prompt.h"
+ #include "third_party/blink/renderer/core/html/custom/custom_element.h"
+ #include "third_party/blink/renderer/core/html/custom/custom_element_registry.h"
+ #include "third_party/blink/renderer/core/html/custom/element_internals.h"
+@@ -611,6 +612,10 @@ const AttributeTriggers* HTMLElement::TriggersForAttributeName(
+        nullptr},
+       {html_names::kOncommandAttr, kNoWebFeature, event_type_names::kCommand,
+        nullptr},
++      // Project Incubator: the confirm attribute's event handler, set only
++      // while the feature is on.
++      {html_names::kOnconfirmAttr, kNoWebFeature, kNoEvent,
++       &HTMLElement::OnConfirmHandlerAttrChanged},
+       {html_names::kOncontentvisibilityautostatechangeAttr, kNoWebFeature,
+        event_type_names::kContentvisibilityautostatechange, nullptr},
+       {html_names::kOncontextlostAttr, kNoWebFeature,
+@@ -3736,6 +3741,31 @@ bool HTMLElement::HandleCommandForActivation(UIEvent* activate_event) {
    return true;
  }
  
++// Project Incubator: the onconfirm content attribute.
++// https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#the-idl-attributes
++void HTMLElement::OnConfirmHandlerAttrChanged(
++    const AttributeModificationParams& params) {
++  if (!RuntimeEnabledFeatures::ConfirmAttributeEnabled()) {
++    return;
++  }
++  SetElementAttributeEventListenerFromScriptBody(
++      event_type_names::kConfirm, params.name, params.new_value, params.reason);
++}
++
 +// Project Incubator: the confirm attribute.
 +// https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#ask-for-confirmation
-+bool HTMLElement::AskForConfirmation() {
-+  if (!RuntimeEnabledFeatures::ConfirmAttributeEnabled()) {
-+    return true;
-+  }
-+  const String message = FastGetAttribute(html_names::kConfirmAttr);
-+  if (message.empty()) {
-+    return true;
-+  }
++bool HTMLElement::AskForConfirmation(Event& activation_event) {
++  return ConfirmPromptController::Ask(*this, &activation_event,
++                                      /*form=*/nullptr,
++                                      /*submit_event=*/nullptr);
++}
 +
-+  // TODO: arronei: the spec's prompt is a non-blocking, in-page box in the top
-+  // layer (::confirm, with ::backdrop), whose confirm button repeats the
-+  // element's accessible name and which starts with focus on Cancel. This
-+  // reuses the window.confirm() dialog instead: it blocks script while open
-+  // and its buttons say OK and Cancel. Where window.confirm() can't show (no
-+  // page, a sandbox without allow-modals, page dismissal), it counts as
-+  // declined, so the action doesn't run unasked.
-+  const bool was_connected = isConnected();
-+  bool confirmed = false;
-+  LocalFrame* frame = GetDocument().GetFrame();
-+  LocalDOMWindow* window = GetDocument().domWindow();
-+  if (frame && window && frame->GetPage() &&
-+      !window->IsSandboxed(network::mojom::blink::WebSandboxFlags::kModals)) {
-+    confirmed =
-+        frame->GetPage()->GetChromeClient().OpenJavaScriptConfirm(frame,
-+                                                                  message);
-+  }
-+
-+  DispatchEvent(*Event::CreateBubble(confirmed ? event_type_names::kConfirm
-+                                               : event_type_names::kCancel));
-+
-+  // A confirm listener may have removed the element or detached its frame; the
-+  // action doesn't run then, as when the element is removed while the prompt
-+  // is open.
-+  return confirmed && (isConnected() || !was_connected) &&
-+         GetDocument().GetFrame();
++bool HTMLElement::AskForConfirmationBeforeSubmit(HTMLFormElement& form,
++                                                 const Event* submit_event) {
++  return ConfirmPromptController::Ask(*this, /*activation_event=*/nullptr,
++                                      &form, submit_event);
 +}
 +
  Element* HTMLElement::commandForElement() const {
    if (!IsInTreeScope() || IsDisabledFormControl()) {
      return nullptr;
 diff --git a/third_party/blink/renderer/core/html/html_element.h b/third_party/blink/renderer/core/html/html_element.h
-index 1d4210240fb76..0b65f6dc4a4a3 100644
+index 1d4210240fb76..4fb8a840073e6 100644
 --- a/third_party/blink/renderer/core/html/html_element.h
 +++ b/third_party/blink/renderer/core/html/html_element.h
-@@ -404,6 +404,14 @@ class CORE_EXPORT HTMLElement : public Element {
+@@ -404,6 +404,22 @@ class CORE_EXPORT HTMLElement : public Element {
    static CommandEventType GetCommandEventType(const AtomicString& type,
                                                ExecutionContext*);
    virtual bool HandleCommandForActivation(UIEvent* activate_event);
 +
 +  // Project Incubator: the confirm attribute.
 +  // https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#ask-for-confirmation
-+  // If the ConfirmAttribute feature is on and this element has a non-empty
-+  // confirm attribute, asks the user, fires confirm or cancel at the element,
-+  // and returns whether the element's action should run. Otherwise returns
-+  // true without asking. Callers check that the attribute applies to them.
-+  bool AskForConfirmation();
++  // Returns true if this element's action may run now. If the
++  // ConfirmAttribute feature is on and this element has a non-empty confirm
++  // attribute, instead opens its confirm prompt (see confirm_prompt.h) and
++  // returns false. The prompt doesn't block script; once the user confirms, it
++  // fires confirm and calls RunActionAfterConfirmation(activation_event), or,
++  // for a submitter, submits `form` again. Callers check that the attribute
++  // applies to them.
++  bool AskForConfirmation(Event& activation_event);
++  bool AskForConfirmationBeforeSubmit(HTMLFormElement& form,
++                                      const Event* submit_event);
++  // Runs the rest of this element's activation behavior after the user
++  // confirmed its confirm prompt. `event` is the event that asked.
++  virtual void RunActionAfterConfirmation(Event&) {}
    Element* commandForElement() const;
    AtomicString command() const;
    void setCommand(const AtomicString& type);
+@@ -537,6 +553,8 @@ class CORE_EXPORT HTMLElement : public Element {
+   void OnContainerTimingAttrChanged(const AttributeModificationParams&);
+   void OnContainerTimingIgnoreAttrChanged(const AttributeModificationParams&);
+   void OnAutocorrectAttrChanged(const AttributeModificationParams&);
++  // Project Incubator: the onconfirm content attribute.
++  void OnConfirmHandlerAttrChanged(const AttributeModificationParams&);
+   void OnRoleAttrChanged(const AttributeModificationParams&);
+ 
+   int AdjustedOffsetForZoom(LayoutUnit);
 diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
 index 89014c92ad338..e9ed540badf4d 100644
 --- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
@@ -550,48 +1239,42 @@ index 0000000000000..f3a940a30c743
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/confirm-attribute/edge-cases.html b/third_party/blink/web_tests/wpt_internal/confirm-attribute/edge-cases.html
 new file mode 100644
-index 0000000000000..a088a2b99da6b
+index 0000000000000..581e39b6a9f18
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/confirm-attribute/edge-cases.html
-@@ -0,0 +1,223 @@
+@@ -0,0 +1,330 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>confirm attribute: edge cases</title>
 +<link rel="help" href="https://arronei.github.io/HTML-Additions/confirm-attribute/spec/">
++<meta name="timeout" content="long">
 +<script src="/resources/testharness.js"></script>
 +<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-actions.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<script src="resources/helpers.js"></script>
 +<body>
 +<iframe name="sink" hidden></iframe>
 +<script>
 +  'use strict';
 +
-+  // This patch shows the prompt with the window.confirm() dialog, which content_shell answers at once with OK. So
-+  // every prompt here is confirmed synchronously, inside click(), and the tests can check the order of events without
-+  // pressing keys. Cases that must not ask check that neither confirm nor cancel fires.
++  // The prompt doesn't block script, so these activate elements with click() or requestSubmit() and answer with keys
++  // (helpers.js): accept() is Tab then Enter, decline() is Enter. Cases that must not ask check that neither confirm
++  // nor cancel fires.
 +
-+  function fixture(t, html) {
-+    const container = document.createElement('div');
-+    container.innerHTML = html;
-+    document.body.append(container);
-+    t.add_cleanup(() => container.remove());
-+    return (id) => container.querySelector(`#${id}`);
++  // Presses Esc and waits, so that a prompt opened by mistake fires cancel, which the caller's record() catches.
++  async function escapeAndSettle() {
++    await press(ESC);
++    await settle();
 +  }
 +
-+  function record(t, types = ['click', 'confirm', 'cancel', 'submit', 'reset', 'invalid', 'command']) {
-+    const events = [];
-+    for (const type of types) {
-+      const listener = (e) => {
-+        if (!e.target.id) return;
-+        events.push(`${type}:${e.target.id}`);
-+        if (type === 'submit') e.preventDefault();
-+      };
-+      document.addEventListener(type, listener, true);
-+      t.add_cleanup(() => document.removeEventListener(type, listener, true));
-+    }
-+    return events;
++  async function clickAndAnswer(el, answer) {
++    el.click();
++    const event = answered(el);
++    await answer();
++    return event;
 +  }
-+
-+  const settle = () => new Promise((resolve) => step_timeout(resolve, 100));
 +
 +  test(() => {
 +    const button = document.createElement('button');
@@ -607,7 +1290,7 @@ index 0000000000000..a088a2b99da6b
 +    assert_false('confirmMessage' in div, 'not on other elements');
 +  }, 'confirmMessage reflects any string, and the empty string once removed');
 +
-+  test((t) => {
++  promise_test(async (t) => {
 +    const $ = fixture(t, `
 +      <input type="checkbox" id="c" confirm="Check?">
 +      <input type="radio" id="r" confirm="Pick?">
@@ -616,40 +1299,43 @@ index 0000000000000..a088a2b99da6b
 +      <div id="d" confirm="Div?">div</div>`);
 +    const events = record(t);
 +    for (const id of ['c', 'r', 't', 'a', 'd']) $(id).click();
++    await escapeAndSettle();
 +    assert_true($('c').checked, 'checkbox');
 +    assert_true($('r').checked, 'radio');
 +    assert_array_equals(events, ['click:c', 'click:r', 'click:t', 'click:a', 'click:d']);
 +  }, 'elements the attribute doesn\'t apply to don\'t ask');
 +
-+  test((t) => {
++  promise_test(async (t) => {
 +    const $ = fixture(t, `
 +      <form id="f"><input id="i" value="default"><button type="reset" id="b" confirm="">Clear</button></form>`);
 +    const events = record(t);
 +    $('i').value = 'typed';
 +    $('b').click();
 +    assert_equals($('i').value, 'default');
++    await escapeAndSettle();
 +    assert_array_equals(events, ['click:b', 'reset:f']);
 +  }, 'an empty attribute doesn\'t ask');
 +
-+  test((t) => {
++  promise_test(async (t) => {
 +    const $ = fixture(t, `<button type="button" id="b" confirm=" ">Go</button>`);
 +    const events = record(t);
-+    $('b').click();
++    assert_equals(await clickAndAnswer($('b'), accept), 'confirm');
 +    assert_array_equals(events, ['click:b', 'confirm:b']);
 +  }, 'a whitespace-only attribute isn\'t empty, so it asks');
 +
-+  test((t) => {
++  promise_test(async (t) => {
 +    const $ = fixture(t, `<button type="button" id="b">Go</button>`);
 +    const events = record(t);
 +    $('b').click();
 +    $('b').confirmMessage = 'Go?';
-+    $('b').click();
++    await clickAndAnswer($('b'), accept);
 +    $('b').removeAttribute('confirm');
 +    $('b').click();
++    await settle();
 +    assert_array_equals(events, ['click:b', 'click:b', 'confirm:b', 'click:b']);
 +  }, 'adding and removing the attribute takes effect at the next activation');
 +
-+  test((t) => {
++  promise_test(async (t) => {
 +    const $ = fixture(t, `
 +      <form id="f"><input id="i" value="default"><button type="reset" id="b" confirm="Clear?">Clear</button></form>`);
 +    $('i').value = 'typed';
@@ -658,26 +1344,41 @@ index 0000000000000..a088a2b99da6b
 +      seen = { value: $('i').value, bubbles: e.bubbles, cancelable: e.cancelable, trusted: e.isTrusted };
 +    });
 +    $('b').click();
++    assert_equals($('i').value, 'typed', 'nothing happens until the user answers');
++    await accept();
++    await settle();
 +    assert_object_equals(seen, { value: 'typed', bubbles: true, cancelable: false, trusted: true });
 +    assert_equals($('i').value, 'default', 'reset after confirm');
 +  }, 'confirm fires before the action, bubbles, can\'t be canceled, and is trusted');
 +
-+  test((t) => {
++  promise_test(async (t) => {
++    const $ = fixture(t, `<button type="button" id="b" confirm="Go?">Go</button>`);
++    let seen;
++    $('b').addEventListener('cancel', (e) => {
++      seen = { bubbles: e.bubbles, cancelable: e.cancelable, trusted: e.isTrusted };
++    });
++    await clickAndAnswer($('b'), decline);
++    assert_object_equals(seen, { bubbles: true, cancelable: false, trusted: true });
++  }, 'cancel bubbles, can\'t be canceled, and is trusted');
++
++  promise_test(async (t) => {
 +    const $ = fixture(t, `
 +      <form id="f"><input id="i" value="default"><button type="reset" id="b" confirm="Clear?">Clear</button></form>`);
 +    $('i').value = 'typed';
 +    $('b').addEventListener('confirm', () => $('b').remove());
-+    $('b').click();
++    await clickAndAnswer($('b'), accept);
++    await settle();
 +    assert_equals($('i').value, 'typed');
-+  }, 'removing the element from a confirm listener stops the action');
++  }, 'removing the element from a confirm listener leaves it without a form to reset');
 +
-+  test((t) => {
++  promise_test(async (t) => {
 +    const $ = fixture(t, `
 +      <form id="f"><input id="i" value="default"><button type="reset" id="b" confirm="Clear?">Clear</button></form>`);
 +    $('i').value = 'typed';
 +    $('b').addEventListener('click', (e) => e.preventDefault());
 +    const events = record(t);
 +    $('b').click();
++    await escapeAndSettle();
 +    assert_equals($('i').value, 'typed');
 +    assert_array_equals(events, ['click:b']);
 +  }, 'a canceled click doesn\'t ask');
@@ -686,9 +1387,9 @@ index 0000000000000..a088a2b99da6b
 +    const $ = fixture(t, `<a href="#nested" id="a" confirm="Follow?"><button type="button" id="b" confirm="Press?">x</button></a>`);
 +    t.add_cleanup(() => history.replaceState(null, '', location.pathname + location.search));
 +    const events = record(t);
-+    $('b').click();
-+    assert_array_equals(events, ['click:b', 'confirm:b'], 'only the button asks');
++    await clickAndAnswer($('b'), accept);
 +    await settle();
++    assert_array_equals(events, ['click:b', 'confirm:b'], 'only the button asks');
 +    assert_equals(location.hash, '', 'the link isn\'t followed');
 +  }, 'a button inside a link asks for itself only');
 +
@@ -697,9 +1398,9 @@ index 0000000000000..a088a2b99da6b
 +    t.add_cleanup(() => history.replaceState(null, '', location.pathname + location.search));
 +    let hashAtConfirm;
 +    $('a').addEventListener('confirm', () => { hashAtConfirm = location.hash; });
-+    $('a').click();
-+    assert_equals(hashAtConfirm, '', 'not followed before confirm');
++    await clickAndAnswer($('a'), accept);
 +    await settle();
++    assert_equals(hashAtConfirm, '', 'not followed before confirm');
 +    assert_equals(location.hash, '#confirmed', 'followed after');
 +  }, 'a link is followed after confirm');
 +
@@ -707,75 +1408,170 @@ index 0000000000000..a088a2b99da6b
 +    const $ = fixture(t, `<map name="m"><area id="ar" href="#area" shape="default" confirm="Area?"></map>`);
 +    t.add_cleanup(() => history.replaceState(null, '', location.pathname + location.search));
 +    const events = record(t);
-+    $('ar').click();
-+    assert_array_equals(events, ['click:ar', 'confirm:ar']);
++    await clickAndAnswer($('ar'), accept);
 +    await settle();
++    assert_array_equals(events, ['click:ar', 'confirm:ar']);
 +    assert_equals(location.hash, '#area');
 +  }, 'an area with href asks');
 +
-+  test(() => {
++  promise_test(async (t) => {
 +    const button = document.createElement('button');
 +    button.type = 'button';
 +    button.confirmMessage = 'Detached?';
-+    const events = [];
-+    button.addEventListener('confirm', () => events.push('confirm'));
-+    button.click();
-+    assert_array_equals(events, ['confirm']);
++    t.add_cleanup(() => press(ESC));
++    assert_equals(await clickAndAnswer(button, accept), 'confirm');
 +  }, 'a disconnected button still asks');
 +
-+  test((t) => {
++  promise_test(async (t) => {
 +    const $ = fixture(t, `
 +      <form id="f"><input id="required" required><button id="b" confirm="Send?">Send</button></form>`);
-+    const events = record(t);
++    const events = record(t, ['click', 'confirm', 'cancel', 'submit', 'invalid']);
 +    $('b').click();
++    await escapeAndSettle();
 +    assert_array_equals(events, ['click:b', 'invalid:required']);
 +  }, 'an invalid form doesn\'t ask');
 +
-+  test((t) => {
++  promise_test(async (t) => {
 +    const $ = fixture(t, `<form id="f"><button id="b" confirm="Send?">Send</button></form>`);
 +    const events = record(t);
 +    $('f').requestSubmit($('b'));
++    assert_array_equals(events, [], 'nothing before the answer');
++    const answer = answered($('b'));
++    await accept();
++    await answer;
 +    $('f').requestSubmit();
 +    assert_array_equals(events, ['confirm:b', 'submit:f', 'submit:f']);
 +  }, 'requestSubmit(button) asks once, before submit; requestSubmit() doesn\'t');
 +
-+  test((t) => {
++  promise_test(async (t) => {
 +    const $ = fixture(t, `<form id="f" action="about:blank" target="sink"><button id="b" confirm="Send?">Send</button></form>`);
 +    const events = record(t);
 +    $('f').submit();
++    await escapeAndSettle();
 +    assert_array_equals(events, []);
 +  }, 'form.submit() doesn\'t ask');
 +
-+  test((t) => {
++  promise_test(async (t) => {
 +    const $ = fixture(t, `<form id="f"><button id="b" confirm="Send?">Send</button></form>`);
 +    const events = record(t);
-+    $('b').addEventListener('confirm', () => $('f').requestSubmit($('b')));
-+    $('b').click();
-+    assert_array_equals(events, ['click:b', 'confirm:b', 'submit:f']);
-+  }, 'submitting again from a confirm listener is ignored');
++    $('b').addEventListener('confirm', () => $('f').requestSubmit($('b')), { once: true });
++    await clickAndAnswer($('b'), accept);
++    await settle();
++    assert_array_equals(events, ['click:b', 'confirm:b', 'submit:f'], 'the first answer submits');
++    const second = answered($('b'));
++    await decline();
++    assert_equals(await second, 'cancel', 'submitting from the confirm listener asked again');
++    assert_array_equals(events, ['click:b', 'confirm:b', 'submit:f', 'cancel:b']);
++  }, 'submitting again from a confirm listener opens a new prompt');
 +
-+  test((t) => {
++  promise_test(async (t) => {
 +    const $ = fixture(t, `
 +      <input type="submit" id="s" value="Send" confirm="Send?">
 +      <input type="image" id="im" alt="Go" confirm="Go?">
 +      <input type="reset" id="r" value="Clear" confirm="Clear?">
 +      <input type="button" id="bt" value="Go" confirm="Go?">`);
 +    const events = record(t);
-+    for (const id of ['s', 'im', 'r', 'bt']) $(id).click();
++    for (const id of ['s', 'im', 'r', 'bt']) await clickAndAnswer($(id), accept);
 +    assert_array_equals(events, ['click:s', 'confirm:s', 'click:im', 'confirm:im', 'click:r', 'confirm:r', 'click:bt', 'confirm:bt']);
 +  }, 'submit, image, reset and button inputs without a form ask in their activation behavior');
 +
-+  test((t) => {
++  promise_test(async (t) => {
 +    const $ = fixture(t, `
 +      <button type="button" id="b" commandfor="p" command="toggle-popover" confirm="Open?">Open</button>
 +      <div id="p" popover="manual">P</div>`);
 +    let openAtConfirm;
 +    $('b').addEventListener('confirm', () => { openAtConfirm = $('p').matches(':popover-open'); });
-+    $('b').click();
++    await clickAndAnswer($('b'), accept);
 +    assert_false(openAtConfirm, 'closed at confirm');
 +    assert_true($('p').matches(':popover-open'), 'open after');
 +    $('p').hidePopover();
 +  }, 'a built-in command runs after confirm');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<button type="button" id="b" confirm="Go?">Go</button>`);
++    const before = document.querySelectorAll('*').length;
++    $('b').click();
++    assert_equals(document.querySelectorAll('*').length, before, 'no elements added');
++    assert_equals(document.querySelector('dialog'), null, 'no dialog in the DOM');
++    assert_equals(document.documentElement.shadowRoot, null, 'no shadow root that script can see');
++    const answer = answered($('b'));
++    await decline();
++    assert_equals(await answer, 'cancel');
++  }, 'the prompt isn\'t part of the page\'s DOM');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <button type="button" id="one" confirm="First?">One</button>
++      <button type="button" id="two" confirm="Second?">Two</button>`);
++    const events = record(t, ['confirm', 'cancel']);
++    $('one').click();
++    $('two').click();
++    await decline();
++    await settle();
++    assert_array_equals(events, ['cancel:two'], 'the last prompt opened answers first');
++    await accept();
++    await settle();
++    assert_array_equals(events, ['cancel:two', 'confirm:one']);
++  }, 'two elements can each have a prompt open, and the newest is on top');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<div id="holder"><button type="button" id="b" confirm="Go?">Go</button></div>`);
++    const events = record(t, ['confirm', 'cancel']);
++    const b = $('b');
++    b.click();
++    b.remove();
++    $('holder').append(b);
++    await settle();
++    assert_array_equals(events, [], 'removing it closed the prompt without an answer');
++    assert_equals(await clickAndAnswer(b, accept), 'confirm', 'asks again once back');
++    assert_array_equals(events, ['confirm:b']);
++  }, 'removing and re-inserting the element closes its prompt, and it asks again next time');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<button type="button" id="b" confirm="Go?">Go</button>`);
++    let confirms = 0;
++    $('b').addEventListener('confirm', () => {
++      confirms++;
++      $('b').click();
++    });
++    await clickAndAnswer($('b'), accept);
++    const second = answered($('b'));
++    await decline();
++    assert_equals(await second, 'cancel', 'clicking from the confirm listener asks again');
++    assert_equals(confirms, 1);
++  }, 'activating the element from its confirm listener opens a new prompt');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<button type="button" id="b" confirm="Go?" onconfirm="this.dataset.ran = 'yes'">Go</button>`);
++    assert_equals(typeof $('b').onconfirm, 'function', 'the content attribute sets the handler');
++    await clickAndAnswer($('b'), accept);
++    assert_equals($('b').dataset.ran, 'yes');
++  }, 'the onconfirm content attribute runs when the user confirms');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<button type="button" id="b" confirm="Go?">Go</button>`);
++    const clicks = [];
++    const listener = (e) => clicks.push(e.target);
++    document.addEventListener('click', listener);
++    t.add_cleanup(() => document.removeEventListener('click', listener));
++    await clickAndAnswer($('b'), accept);
++    await clickAndAnswer($('b'), decline);
++    assert_array_equals(clicks, [$('b'), $('b')]);
++  }, 'clicks on the prompt\'s buttons don\'t bubble into the page');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <button type="button" id="b" commandfor="list" command="--go" confirm="Go?">Go</button>
++      <ul id="list"></ul>`);
++    const events = record(t, ['confirm', 'cancel', 'command']);
++    $('list').addEventListener('command', () => $('b').click(), { once: true });
++    await clickAndAnswer($('b'), accept);
++    await settle();
++    assert_array_equals(events, ['confirm:b', 'command:list'], 'the click during the action opened a prompt');
++    const second = answered($('b'));
++    await decline();
++    assert_equals(await second, 'cancel');
++  }, 'activating the element during its confirmed action asks again');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/confirm-attribute/idl.html b/third_party/blink/web_tests/wpt_internal/confirm-attribute/idl.html
 new file mode 100644

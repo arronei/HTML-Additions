@@ -29,16 +29,20 @@ them cover yet.
 
 ## What the patch implements
 
-Adds the `confirm` attribute to `<button>`, `<input type=submit|image|reset|button>`, and `<a href>` and `<area href>`. When the attribute isn't empty, activating the element asks the user with the browser's `window.confirm()` dialog before its action runs, and fires a bubbling, non-cancelable `confirm` or `cancel` event at the element. The action (submitting or resetting the form, running a `commandfor` command, toggling a `popovertarget` popover, following or downloading the link) runs only after `confirm`. A submit button or input with a form owner asks after constraint validation and before the `submit` event, so it covers clicks, implicit submission and `requestSubmit(button)`, while `requestSubmit()` and `form.submit()` don't ask. A canceled `click` doesn't ask. If a `confirm` listener removes the element or detaches its frame, the action doesn't run. `confirmMessage` reflects the attribute on all four interfaces, and `onconfirm` is on `GlobalEventHandlers`.
+Adds the `confirm` attribute to `<button>`, `<input type=submit|image|reset|button>`, and `<a href>` and `<area href>`. When the attribute isn't empty, activating the element opens an in-page modal prompt instead of running its action: a user-agent `<dialog>` (role `alertdialog`, named by the message) in the top layer with a `::backdrop`, holding the message (line breaks kept), a Cancel button and a confirm button labeled with the element's name. It doesn't block script. The rest of the document is inert, focus starts on Cancel and returns to the previously focused element when the prompt closes, and Esc or another close request declines. The answer fires a bubbling, non-cancelable `confirm` or `cancel` event at the element; only after `confirm` does the action run (submitting or resetting the form, running a `commandfor` command, toggling a `popovertarget` popover, following or downloading the link), with the transient activation of the click on the confirm button. Activating the element again while its prompt is open doesn't open another, and removing the element closes its prompt without an answer. A submit button or input with a form owner asks after constraint validation and before the `submit` event, so it covers clicks, implicit submission and `requestSubmit(button)`; `requestSubmit()` and `form.submit()` don't ask. `confirmMessage` reflects the attribute on all four interfaces, and `onconfirm` is on `GlobalEventHandlers` and works as a content attribute on HTML elements.
 
 ### Not implemented yet
 
-- The prompt is the `window.confirm()` dialog, not the spec's in-page, non-blocking box in the top layer: it blocks script while open, says OK and Cancel instead of repeating the element's name, isn't styleable, and there's no `::confirm` or `::confirm::backdrop` pseudo-element.
-- So the proposal's tests that answer the prompt with key presses (focus on Cancel, Enter declines, Tab then Enter confirms, Esc declines, focus moves into the prompt and back, the page is inert, a second activation doesn't open another prompt, removing the element closes the prompt) can't pass. content_shell answers `window.confirm()` with OK at once and prints a `CONFIRM:` line, so the decline cases fail and the tests need baselines; `edge-cases.html` is written for this auto-confirm behavior.
-- Where `window.confirm()` can't show (a sandbox without `allow-modals`, page dismissal, the user muted the page's dialogs) the prompt counts as declined and fires `cancel`.
-- No `onconfirm` content attribute: only the IDL event handler attribute, so the feature-off behavior of `onconfirm="..."` markup doesn't change.
+- No `::confirm` (or `::confirm::backdrop`) pseudo-element: the prompt is a `<dialog>` in a user-agent shadow root of the `<html>` element, not a pseudo-element of the element that asked. Authors can't style it, and it inherits font and color from `<html>`, not from the element. It looks like a modal `<dialog>` (the spec's UA style sheet rules), with a small UA style for the message and buttons.
+- That shadow root is created the first time a prompt opens in a document and stays: it puts `<html>`'s children in a slot, which rebuilds the layout tree once, and a child of `<html>` with a `slot` attribute stops rendering.
+- Opening the prompt is `showModal()` on that dialog, so like any modal dialog it closes open `popover=auto` popovers (a confirm button inside a menu popover closes the menu), and the dialog counts in the `<dialog>` use counter.
+- Clicks on the prompt's buttons don't bubble into the page, but capturing listeners on the window, the document or `<html>` still see them, targeted at `<html>` (as for any user-agent shadow tree).
+- `document.activeElement` is the `<html>` element while focus is in the prompt (the proposal's `prompt.html` only checks that it isn't the element; the spec doesn't say what it is).
+- The confirm button's label approximates the accessible name (`aria-label`, then an input's value or alt text, then the element's text), without `aria-labelledby` or `title`. "Cancel" and "OK" aren't localized.
+- In a document whose root isn't `<html>`, or that isn't fully active, there's nowhere to show the prompt: the action doesn't run and no event fires.
+- If the attribute is removed or the element becomes disabled while its prompt is open, the prompt stays (the spec leaves this open). If the user confirms after the element changed (for example it lost its form owner), the action uses the element's state at that time.
+- The `onconfirm` content attribute works on HTML elements only, not on SVG or MathML elements (their event handler attributes come from a different table).
 - Only the `CleanUpActivationBehavior` path (shipped) asks for buttons and inputs; the legacy `DOMActivate` path doesn't.
-- The `cancel` event from a declined prompt bubbles to an enclosing `<dialog>`, as the spec notes; nothing special is done for it.
 - Not built or run while writing: compiles and behavior are verified by reading only.
 - `webexposed` global interface listings will need new baselines for `confirmMessage` and `onconfirm`.
 
@@ -85,12 +89,20 @@ The patch changes these files:
 - `third_party/blink/renderer/core/dom/events/event_target.h`
 - `third_party/blink/renderer/core/dom/global_event_handlers.idl`
 - `third_party/blink/renderer/core/events/event_type_names.json5`
+- `third_party/blink/renderer/core/html/build.gni`
+- `third_party/blink/renderer/core/html/confirm_prompt.cc`
+- `third_party/blink/renderer/core/html/confirm_prompt.h`
 - `third_party/blink/renderer/core/html/forms/html_button_element.cc`
+- `third_party/blink/renderer/core/html/forms/html_button_element.h`
 - `third_party/blink/renderer/core/html/forms/html_button_element.idl`
+- `third_party/blink/renderer/core/html/forms/html_form_control_element.cc`
+- `third_party/blink/renderer/core/html/forms/html_form_control_element.h`
 - `third_party/blink/renderer/core/html/forms/html_form_element.cc`
 - `third_party/blink/renderer/core/html/forms/html_input_element.cc`
+- `third_party/blink/renderer/core/html/forms/html_input_element.h`
 - `third_party/blink/renderer/core/html/forms/html_input_element.idl`
 - `third_party/blink/renderer/core/html/html_anchor_element.cc`
+- `third_party/blink/renderer/core/html/html_anchor_element.h`
 - `third_party/blink/renderer/core/html/html_anchor_element.idl`
 - `third_party/blink/renderer/core/html/html_area_element.idl`
 - `third_party/blink/renderer/core/html/html_attribute_names.json5`
@@ -152,7 +164,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-First patch.
+Replaced the blocking `window.confirm()` dialog with the spec's in-page modal prompt: a user-agent `<dialog>` in the top layer that doesn't block script, starts with focus on Cancel, makes the page inert, declines on Esc, restores focus when it closes, and closes without an answer when the element is removed. The action now runs after the user answers (re-running the element's activation behavior, or the form submission from the same submitter). The proposal's tests had timed out in Chrome and failed in content_shell, which answered `window.confirm()` at once. `edge-cases.html` is rewritten for the non-blocking prompt.
 
 ## Feedback
 

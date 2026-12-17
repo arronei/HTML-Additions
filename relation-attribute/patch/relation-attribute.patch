@@ -1,0 +1,1212 @@
+From 7d93f3257559f6f33d9bc191568461f4709eff17 Mon Sep 17 00:00:00 2001
+From: Arron Eicholz <arronei@me.com>
+Date: Wed, 16 Dec 2026 17:06:29 -0800
+Subject: [PATCH] [Project Incubator] The relation attribute on checkboxes
+
+Adds the relation attribute (parent, linked) for <input type=checkbox>
+groups that share a name, form owner and tree: a parent checks its children
+and shows none/some/all (indeterminate); linked checkboxes change together.
+Gated on the RelationAttribute runtime feature, implied by HTMLAdditions.
+Tests in wpt_internal/relation-attribute.
+
+Not upstreamed: an experiment published by Project Incubator.
+---
+ chrome/browser/about_flags.cc                 |   3 +
+ chrome/browser/flag-metadata.json             |   7 +
+ chrome/browser/flag_descriptions.h            |   6 +
+ .../core/html/forms/checkbox_input_type.cc    |   7 +
+ .../core/html/forms/html_input_element.cc     | 220 +++++++++++++
+ .../core/html/forms/html_input_element.h      |   9 +
+ .../core/html/forms/html_input_element.idl    |   2 +
+ .../core/html/html_attribute_names.json5      |   1 +
+ .../blink/renderer/core/html/keywords.json5   |   5 +
+ .../platform/runtime_enabled_features.json5   |  14 +
+ .../relation-attribute/edge-cases.html        | 204 ++++++++++++
+ .../wpt_internal/relation-attribute/idl.html  |  35 ++
+ .../relation-attribute/linked.html            |  92 ++++++
+ .../relation-attribute/parent.html            | 298 ++++++++++++++++++
+ tools/metrics/histograms/enums.xml            |   2 +
+ 15 files changed, 905 insertions(+)
+ create mode 100644 third_party/blink/web_tests/wpt_internal/relation-attribute/edge-cases.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/relation-attribute/idl.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/relation-attribute/linked.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/relation-attribute/parent.html
+
+diff --git a/chrome/browser/about_flags.cc b/chrome/browser/about_flags.cc
+index bc5abb7d696d5..1899818be57dd 100644
+--- a/chrome/browser/about_flags.cc
++++ b/chrome/browser/about_flags.cc
+@@ -5356,6 +5356,9 @@ const FeatureEntry kFeatureEntries[] = {
+      flag_descriptions::kExperimentalWebPlatformFeaturesName,
+      flag_descriptions::kExperimentalWebPlatformFeaturesDescription, kOsAll,
+      SINGLE_VALUE_TYPE(switches::kEnableExperimentalWebPlatformFeatures)},
++    {"enable-html-additions", flag_descriptions::kHTMLAdditionsName,
++     flag_descriptions::kHTMLAdditionsDescription, kOsAll,
++     FEATURE_VALUE_TYPE(blink::features::kHTMLAdditions)},
+     {"top-chrome-touch-ui", flag_descriptions::kTopChromeTouchUiName,
+      flag_descriptions::kTopChromeTouchUiDescription, kOsDesktop,
+      MULTI_VALUE_TYPE(kTopChromeTouchUiChoices)},
+diff --git a/chrome/browser/flag-metadata.json b/chrome/browser/flag-metadata.json
+index 2e968a27a727d..48603fbc58d1e 100644
+--- a/chrome/browser/flag-metadata.json
++++ b/chrome/browser/flag-metadata.json
+@@ -4197,6 +4197,13 @@
+     "owners": [ "liberato@chromium.org", "media-dev@chromium.org" ],
+     "expiry_milestone": 170
+   },
++  {
++    "name": "enable-html-additions",
++    "owners": [ "//third_party/blink/renderer/OWNERS" ],
++    // Project Incubator: turns on the HTML Additions proposals patched into
++    // this build. Never upstreamed, so it doesn't expire.
++    "expiry_milestone": -1
++  },
+   {
+     "name": "enable-http-headers-injection",
+     "owners": [ "antoli@google.com", "cbe-cep-eng@google.com" ],
+diff --git a/chrome/browser/flag_descriptions.h b/chrome/browser/flag_descriptions.h
+index 9d7bff4c1477c..fe9c881d4f9b3 100644
+--- a/chrome/browser/flag_descriptions.h
++++ b/chrome/browser/flag_descriptions.h
+@@ -2649,6 +2649,12 @@ inline constexpr char kExperimentalWebPlatformFeaturesName[] =
+ inline constexpr char kExperimentalWebPlatformFeaturesDescription[] =
+     "Enables experimental Web Platform features that are in development.";
+ 
++inline constexpr char kHTMLAdditionsName[] = "Enable HTML Additions";
++inline constexpr char kHTMLAdditionsDescription[] =
++    "Turns on the HTML Additions proposals patched into this build: new HTML "
++    "elements and attributes being explored by Project Incubator. See "
++    "https://arronei.github.io/HTML-Additions/";
++
+ inline constexpr char
+     kSafeBrowsingHashPrefixRealTimeLookupsOnIncognitoAndGuestName[] =
+         "Safe Browsing Hash Prefix Real Time Lookups on Incognito and Guest";
+diff --git a/third_party/blink/renderer/core/html/forms/checkbox_input_type.cc b/third_party/blink/renderer/core/html/forms/checkbox_input_type.cc
+index 9b654b0f02fc9..ecab8fb261501 100644
+--- a/third_party/blink/renderer/core/html/forms/checkbox_input_type.cc
++++ b/third_party/blink/renderer/core/html/forms/checkbox_input_type.cc
+@@ -148,6 +148,13 @@ void CheckboxInputType::RunInputActivationBehavior(
+     //      composed attributes initialized to true.
+     //   3. Fire an event named change at the element with the bubbles attribute
+     //      initialized to true.
++    //
++    // Project Incubator: the relation attribute propagates the checkedness to
++    // the element's checkbox group between steps 1 and 2.
++    // https://arronei.github.io/HTML-Additions/relation-attribute/spec/#patch-activation-behavior
++    if (GetElement().isConnected()) {
++      GetElement().PropagateCheckedness();
++    }
+     GetElement().DispatchInputAndChangeEventIfNeeded();
+   }
+   is_in_click_handler_ = false;
+diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.cc b/third_party/blink/renderer/core/html/forms/html_input_element.cc
+index bd4e89cd4c321..d133b8e436eef 100644
+--- a/third_party/blink/renderer/core/html/forms/html_input_element.cc
++++ b/third_party/blink/renderer/core/html/forms/html_input_element.cc
+@@ -32,6 +32,7 @@
+ 
+ #include <stddef.h>
+ 
++#include "base/auto_reset.h"
+ #include "base/compiler_specific.h"
+ #include "third_party/blink/public/common/features.h"
+ #include "third_party/blink/public/mojom/choosers/date_time_chooser.mojom-blink.h"
+@@ -104,6 +105,7 @@
+ #include "third_party/blink/renderer/core/scroll/scroll_into_view_util.h"
+ #include "third_party/blink/renderer/platform/bindings/exception_messages.h"
+ #include "third_party/blink/renderer/platform/bindings/exception_state.h"
++#include "third_party/blink/renderer/platform/heap/collection_support/heap_vector.h"
+ #include "third_party/blink/renderer/platform/heap/garbage_collected.h"
+ #include "third_party/blink/renderer/platform/instrumentation/use_counter.h"
+ #include "third_party/blink/renderer/platform/language.h"
+@@ -135,6 +137,101 @@ String ConvertSanitizedValueToStateValue(const InputType& input_type,
+   return sanitized_value;
+ }
+ 
++// Project Incubator: the relation attribute.
++// https://arronei.github.io/HTML-Additions/relation-attribute/
++
++using CheckboxRelation = HTMLInputElement::CheckboxRelation;
++using CheckboxGroup = HeapVector<Member<HTMLInputElement>>;
++
++// True while the relation attribute's own steps check and uncheck checkboxes,
++// so that those changes don't start more group updates. Main thread only.
++bool g_updating_checkbox_group = false;
++
++// https://arronei.github.io/HTML-Additions/relation-attribute/spec/#checkbox-group
++// The checkboxes, in tree order, in the tree rooted at `root` whose form owner
++// is `form` and whose name is `name`, leaving out `excluded`.
++CheckboxGroup CollectCheckboxGroup(Node& root,
++                                   const HTMLFormElement* form,
++                                   const AtomicString& name,
++                                   const HTMLInputElement* excluded) {
++  CheckboxGroup group;
++  if (name.empty()) {
++    return group;
++  }
++  auto add_if_member = [&](HTMLInputElement& input) {
++    if (&input != excluded &&
++        input.FormControlType() == FormControlType::kInputCheckbox &&
++        input.Form() == form && input.GetName() == name) {
++      group.push_back(&input);
++    }
++  };
++  if (auto* root_input = DynamicTo<HTMLInputElement>(root)) {
++    add_if_member(*root_input);
++  }
++  for (HTMLInputElement& input :
++       Traversal<HTMLInputElement>::DescendantsOf(root)) {
++    add_if_member(input);
++  }
++  return group;
++}
++
++// The group's parent: its first checkbox in the Parent state, if any.
++HTMLInputElement* GroupParent(const CheckboxGroup& group) {
++  for (HTMLInputElement* input : group) {
++    if (input->GetCheckboxRelation() == CheckboxRelation::kParent) {
++      return input;
++    }
++  }
++  return nullptr;
++}
++
++// Whether `input`, a member of the group whose parent is `parent`, is one of
++// the group's children.
++bool IsGroupChild(const HTMLInputElement& input,
++                  const HTMLInputElement* parent) {
++  return parent && &input != parent &&
++         input.GetCheckboxRelation() != CheckboxRelation::kLinked;
++}
++
++// https://arronei.github.io/HTML-Additions/relation-attribute/spec/#update-the-parent
++void UpdateParent(const CheckboxGroup& group) {
++  HTMLInputElement* parent = GroupParent(group);
++  if (!parent) {
++    return;
++  }
++  wtf_size_t children = 0;
++  wtf_size_t checked = 0;
++  for (HTMLInputElement* input : group) {
++    if (!IsGroupChild(*input, parent)) {
++      continue;
++    }
++    ++children;
++    if (input->Checked()) {
++      ++checked;
++    }
++  }
++  if (!children) {
++    return;
++  }
++  base::AutoReset<bool> updating(&g_updating_checkbox_group, true);
++  // SetChecked() also sets the dirty checkedness flag.
++  parent->SetChecked(checked == children);
++  parent->setIndeterminate(checked > 0 && checked < children);
++}
++
++// Updates the parent of the group of checkboxes in the tree rooted at `root`
++// with form owner `form` and name `name`, leaving out `excluded`.
++void UpdateCheckboxGroupParent(Node& root,
++                               const HTMLFormElement* form,
++                               const AtomicString& name,
++                               const HTMLInputElement* excluded = nullptr) {
++  if (!RuntimeEnabledFeatures::RelationAttributeEnabled() ||
++      g_updating_checkbox_group) {
++    return;
++  }
++  UpdateParent(CollectCheckboxGroup(root, form, name, excluded));
++}
++
+ }  // namespace
+ 
+ using ValueMode = InputType::ValueMode;
+@@ -476,6 +573,8 @@ void HTMLInputElement::UpdateType(const AtomicString& type_attribute_value) {
+ 
+   InputType* new_type = InputType::Create(*this, new_type_name);
+   RemoveFromRadioButtonGroup();
++  const bool was_checkbox =
++      FormControlType() == FormControlType::kInputCheckbox;
+ 
+   ValueMode old_value_mode = input_type_->GetValueMode();
+   bool did_respect_height_and_width =
+@@ -658,6 +757,11 @@ void HTMLInputElement::UpdateType(const AtomicString& type_attribute_value) {
+   // 5. Signal a type change for the element. (The Radio Button state uses
+   // this, in particular.)
+   AddToRadioButtonGroup();
++  // Project Incubator: the relation attribute. The element joins or leaves
++  // its checkbox group.
++  if (was_checkbox || FormControlType() == FormControlType::kInputCheckbox) {
++    UpdateCheckboxGroupParent(TreeRoot(), Form(), name_);
++  }
+ 
+   // 8. Let nowSelectable be true if setRangeText() now applies to the element,
+   // and false otherwise.
+@@ -923,6 +1027,12 @@ void HTMLInputElement::ParseAttribute(
+     RemoveFromRadioButtonGroup();
+     name_ = value;
+     AddToRadioButtonGroup();
++    // Project Incubator: the relation attribute. The element leaves one
++    // checkbox group and joins another.
++    if (FormControlType() == FormControlType::kInputCheckbox) {
++      UpdateCheckboxGroupParent(TreeRoot(), Form(), params.old_value);
++      UpdateCheckboxGroupParent(TreeRoot(), Form(), name_);
++    }
+     TextControlElement::ParseAttribute(params);
+   } else if (name == html_names::kAutocompleteAttr) {
+     if (EqualIgnoringAsciiCase(value, keywords::kOff)) {
+@@ -973,6 +1083,19 @@ void HTMLInputElement::ParseAttribute(
+       dirty_checkedness_ = false;
+     }
+     PseudoStateChanged(CSSSelector::kPseudoDefault);
++    // Project Incubator: the relation attribute. A parent's state comes from
++    // its children, not from its checked attribute.
++    if (GetCheckboxRelation() == CheckboxRelation::kParent) {
++      UpdateCheckboxGroupParent(TreeRoot(), Form(), name_);
++    }
++  } else if (name == html_names::kRelationAttr &&
++             RuntimeEnabledFeatures::RelationAttributeEnabled()) {
++    // Project Incubator: the relation attribute. The group's parent or
++    // children may have changed.
++    // https://arronei.github.io/HTML-Additions/relation-attribute/
++    if (FormControlType() == FormControlType::kInputCheckbox) {
++      UpdateCheckboxGroupParent(TreeRoot(), Form(), name_);
++    }
+   } else if (name == html_names::kDefaultindeterminateAttr &&
+              RuntimeEnabledFeatures::
+                  InputDefaultIndeterminateAttributeEnabled()) {
+@@ -1086,6 +1209,10 @@ void HTMLInputElement::FinishParsingChildren() {
+       SetChecked(checked);
+     dirty_checkedness_ = false;
+   }
++  // Project Incubator: the relation attribute.
++  if (GetCheckboxRelation() == CheckboxRelation::kParent) {
++    UpdateCheckboxGroupParent(TreeRoot(), Form(), name_);
++  }
+ }
+ 
+ bool HTMLInputElement::LayoutObjectIsNeeded(const DisplayStyle& style) const {
+@@ -1171,6 +1298,11 @@ void HTMLInputElement::ResetImpl() {
+     setIndeterminate(FastHasAttribute(html_names::kDefaultindeterminateAttr));
+     dirty_indeterminateness_ = false;
+   }
++  // Project Incubator: the relation attribute. A reset parent shows the state
++  // its children's defaults give.
++  if (GetCheckboxRelation() == CheckboxRelation::kParent) {
++    UpdateCheckboxGroupParent(TreeRoot(), Form(), name_);
++  }
+   TextControlElement::ResetImpl();
+ }
+ 
+@@ -1238,6 +1370,9 @@ void HTMLInputElement::setCheckedForBinding(bool now_checked) {
+              IsAutofilled() && this->Checked() == now_checked
+                  ? WebAutofillState::kAutofilled
+                  : WebAutofillState::kNotFilled);
++  // Project Incubator: the relation attribute.
++  // https://arronei.github.io/HTML-Additions/relation-attribute/spec/#patch-checked-idl
++  PropagateCheckedness();
+ }
+ 
+ void HTMLInputElement::SetChecked(bool now_checked,
+@@ -1266,6 +1401,20 @@ void HTMLInputElement::SetChecked(bool now_checked,
+       cache->CheckedStateChanged(this);
+   }
+ 
++  // Project Incubator: the relation attribute. A child's change updates its
++  // group's parent.
++  // https://arronei.github.io/HTML-Additions/relation-attribute/spec/#updating-the-parent
++  if (RuntimeEnabledFeatures::RelationAttributeEnabled() &&
++      !g_updating_checkbox_group &&
++      FormControlType() == FormControlType::kInputCheckbox &&
++      GetCheckboxRelation() != CheckboxRelation::kLinked) {
++    CheckboxGroup group =
++        CollectCheckboxGroup(TreeRoot(), Form(), name_, nullptr);
++    if (GroupParent(group) != this) {
++      UpdateParent(group);
++    }
++  }
++
+   // Only send a change event for items in the document (avoid firing during
+   // parsing) and don't send a change event for a radio button that's getting
+   // unchecked to match other browsers. DOM is not a useful standard for this
+@@ -1304,6 +1453,55 @@ void HTMLInputElement::setIndeterminate(bool new_value) {
+     cache->CheckedStateChanged(this);
+ }
+ 
++HTMLInputElement::CheckboxRelation HTMLInputElement::GetCheckboxRelation()
++    const {
++  if (!RuntimeEnabledFeatures::RelationAttributeEnabled() ||
++      FormControlType() != FormControlType::kInputCheckbox) {
++    return CheckboxRelation::kNone;
++  }
++  const AtomicString& value = FastGetAttribute(html_names::kRelationAttr);
++  if (EqualIgnoringAsciiCase(value, keywords::kParent)) {
++    return CheckboxRelation::kParent;
++  }
++  if (EqualIgnoringAsciiCase(value, keywords::kLinked)) {
++    return CheckboxRelation::kLinked;
++  }
++  return CheckboxRelation::kNone;
++}
++
++void HTMLInputElement::PropagateCheckedness() {
++  if (!RuntimeEnabledFeatures::RelationAttributeEnabled() ||
++      g_updating_checkbox_group ||
++      FormControlType() != FormControlType::kInputCheckbox) {
++    return;
++  }
++  CheckboxGroup group =
++      CollectCheckboxGroup(TreeRoot(), Form(), name_, nullptr);
++  HTMLInputElement* parent = GroupParent(group);
++  const bool is_parent = parent == this;
++  const bool is_linked = GetCheckboxRelation() == CheckboxRelation::kLinked;
++  if (is_parent || is_linked) {
++    base::AutoReset<bool> updating(&g_updating_checkbox_group, true);
++    const bool checked = Checked();
++    for (HTMLInputElement* target : group) {
++      if (target == this) {
++        continue;
++      }
++      const bool is_target =
++          is_parent ? IsGroupChild(*target, parent)
++                    : target->GetCheckboxRelation() ==
++                          CheckboxRelation::kLinked;
++      if (!is_target) {
++        continue;
++      }
++      // SetChecked() also sets the dirty checkedness flag.
++      target->SetChecked(checked);
++      target->setIndeterminate(false);
++    }
++  }
++  UpdateParent(group);
++}
++
+ unsigned HTMLInputElement::size() const {
+   return size_;
+ }
+@@ -1958,6 +2156,11 @@ bool HTMLInputElement::IsInnerEditorValueEmpty() const {
+ void HTMLInputElement::WillChangeForm() {
+   if (input_type_)
+     RemoveFromRadioButtonGroup();
++  // Project Incubator: the relation attribute. The element is leaving the
++  // checkbox group of its current form owner.
++  if (input_type_ && FormControlType() == FormControlType::kInputCheckbox) {
++    UpdateCheckboxGroupParent(TreeRoot(), Form(), name_, this);
++  }
+   TextControlElement::WillChangeForm();
+ }
+ 
+@@ -1966,6 +2169,11 @@ void HTMLInputElement::DidChangeForm() {
+   if (input_type_) {
+     AddToRadioButtonGroup();
+   }
++  // Project Incubator: the relation attribute. The element joined the
++  // checkbox group of its new form owner.
++  if (input_type_ && FormControlType() == FormControlType::kInputCheckbox) {
++    UpdateCheckboxGroupParent(TreeRoot(), Form(), name_);
++  }
+ }
+ 
+ Node::InsertionNotificationRequest HTMLInputElement::InsertedInto(
+@@ -2018,6 +2226,12 @@ Node::InsertionNotificationRequest HTMLInputElement::InsertedInto(
+         *this, /*old_group=*/nullptr);
+   }
+ 
++  // Project Incubator: the relation attribute. The element joined a checkbox
++  // group.
++  if (FormControlType() == FormControlType::kInputCheckbox) {
++    UpdateCheckboxGroupParent(TreeRoot(), Form(), name_);
++  }
++
+   // DidNotifySubtreeInsertionsToDocument() re-resolves the list attribute
+   // target, which cannot have changed if there is no (non-empty) list
+   // attribute: DataList() is null before and after the insertion.
+@@ -2037,6 +2251,9 @@ void HTMLInputElement::RemovedFrom(ContainerNode& insertion_point) {
+     }
+   }
+   input_type_view_->ClosePopupView();
++  // Project Incubator: the relation attribute. The checkbox group the element
++  // is leaving, by its form owner before removal.
++  HTMLFormElement* old_form = Form();
+   if (insertion_point.isConnected()) {
+     if (!Form()) {
+       RemoveFromRadioButtonGroup();
+@@ -2048,6 +2265,9 @@ void HTMLInputElement::RemovedFrom(ContainerNode& insertion_point) {
+   TextControlElement::RemovedFrom(insertion_point);
+   DCHECK(!isConnected());
+   SetListAttributeTargetObserver(nullptr);
++  if (FormControlType() == FormControlType::kInputCheckbox) {
++    UpdateCheckboxGroupParent(insertion_point.TreeRoot(), old_form, name_);
++  }
+ 
+   if (RuntimeEnabledFeatures::FilterableSelectEnabled()) {
+     HTMLSelectElement::SelectOptgroupDatalist result =
+diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.h b/third_party/blink/renderer/core/html/forms/html_input_element.h
+index fde816b895617..14ed7c39727f3 100644
+--- a/third_party/blink/renderer/core/html/forms/html_input_element.h
++++ b/third_party/blink/renderer/core/html/forms/html_input_element.h
+@@ -156,6 +156,15 @@ class CORE_EXPORT HTMLInputElement
+   bool ShouldAppearChecked() const;
+   bool ShouldAppearIndeterminate() const override;
+ 
++  // Project Incubator: the relation attribute
++  // (https://arronei.github.io/HTML-Additions/relation-attribute/).
++  enum class CheckboxRelation { kNone, kParent, kLinked };
++  // The state of the relation attribute; kNone unless the feature is on and
++  // this is a checkbox.
++  CheckboxRelation GetCheckboxRelation() const;
++  // https://arronei.github.io/HTML-Additions/relation-attribute/spec/#propagate-the-checkedness
++  void PropagateCheckedness();
++
+   PopoverTriggerSupport SupportsPopoverTriggering() const override;
+ 
+   // Returns null if this isn't associated with any radio button group.
+diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.idl b/third_party/blink/renderer/core/html/forms/html_input_element.idl
+index aed36b56fff9a..f23d27725cda2 100644
+--- a/third_party/blink/renderer/core/html/forms/html_input_element.idl
++++ b/third_party/blink/renderer/core/html/forms/html_input_element.idl
+@@ -61,6 +61,8 @@ enum SelectionMode { "select", "start", "end", "preserve" };
+     [CEReactions, Reflect] attribute DOMString pattern;
+     [CEReactions, Reflect] attribute DOMString placeholder;
+     [CEReactions, Reflect] attribute boolean readOnly;
++    // Project Incubator: https://arronei.github.io/HTML-Additions/relation-attribute/
++    [CEReactions, Reflect, ReflectOnly=("parent","linked"), RuntimeEnabled=RelationAttribute] attribute DOMString relation;
+     [CEReactions, Reflect] attribute boolean required;
+     [CEReactions, RaisesException=Setter] attribute unsigned long size;
+     [CEReactions, Reflect, URL] attribute DOMString src;
+diff --git a/third_party/blink/renderer/core/html/html_attribute_names.json5 b/third_party/blink/renderer/core/html/html_attribute_names.json5
+index bf29267d3f50d..9e49e572f625d 100644
+--- a/third_party/blink/renderer/core/html/html_attribute_names.json5
++++ b/third_party/blink/renderer/core/html/html_attribute_names.json5
+@@ -339,6 +339,7 @@
+     "readonly",
+     "referrerpolicy",
+     "rel",
++    "relation",
+     "required",
+     "rev",
+     "reversed",
+diff --git a/third_party/blink/renderer/core/html/keywords.json5 b/third_party/blink/renderer/core/html/keywords.json5
+index 5ca5cafe81544..0ba54db177754 100644
+--- a/third_party/blink/renderer/core/html/keywords.json5
++++ b/third_party/blink/renderer/core/html/keywords.json5
+@@ -294,5 +294,10 @@
+     // https://github.com/WICG/html-in-canvas
+     "drawable",
+     "fallback",
++
++    // Project Incubator: values of the relation attribute of <input>.
++    // https://arronei.github.io/HTML-Additions/relation-attribute/
++    "parent",
++    "linked",
+   ],
+ }
+diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+index 89014c92ad338..20f13c09c0d34 100644
+--- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
++++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+@@ -4090,6 +4090,13 @@
+       status: "experimental",
+       base_feature: "none",
+     },
++    // Project Incubator: the Enable HTML Additions switch in chrome://flags.
++    // Turns on every HTML Additions proposal patched into this build.
++    // https://arronei.github.io/HTML-Additions/
++    {
++      name: "HTMLAdditions",
++      status: "experimental",
++    },
+     // Extra steps in HTML Agency Adoption algorithm to remove elements from the
+     // formatting list when the internal loop reached the maximum number of
+     // iterations. This shipped in M148 and the flag can be removed in M150.
+@@ -6093,6 +6100,13 @@
+       // net::features::kRelatedWebsitePartitionAPI, which needs to be
+       // enabled to make the whole feature work.
+     },
++    // Project Incubator: The relation attribute on checkboxes: parent and linked groups.
++    // https://arronei.github.io/HTML-Additions/relation-attribute/
++    {
++      name: "RelationAttribute",
++      status: "experimental",
++      implied_by: ["HTMLAdditions"],
++    },
+     {
+       name: "RelOpenerBcgDependencyHint",
+       status: "experimental",
+diff --git a/third_party/blink/web_tests/wpt_internal/relation-attribute/edge-cases.html b/third_party/blink/web_tests/wpt_internal/relation-attribute/edge-cases.html
+new file mode 100644
+index 0000000000000..aecb69a9770c6
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/relation-attribute/edge-cases.html
+@@ -0,0 +1,204 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>relation attribute: edge cases</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/relation-attribute/spec/">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<body>
++<script>
++  'use strict';
++
++  function fixture(t, html) {
++    const container = document.createElement('div');
++    container.innerHTML = html;
++    document.body.append(container);
++    t.add_cleanup(() => container.remove());
++    return (id) => container.querySelector(`#${id}`);
++  }
++  // Each checkbox as "x" (checked), "-" (indeterminate), or "o" (unchecked).
++  const states = (...boxes) => boxes.map((b) => (b.indeterminate ? '-' : b.checked ? 'x' : 'o')).join('');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <input type="checkbox" id="p1" name="t" relation="parents">
++      <input type="checkbox" id="a" name="t">
++      <input type="checkbox" id="p2" name="u" relation="">
++      <input type="checkbox" id="b" name="u">`);
++    $('p1').click();
++    $('p2').click();
++    assert_equals(states(...['p1', 'a', 'p2', 'b'].map($)), 'xoxo');
++    $('a').click();
++    assert_equals(states($('p1')), 'x', 'children don\'t drive an invalid parent');
++  }, 'invalid and empty values have no effect');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <input type="radio" id="r" name="t" relation="parent">
++      <input type="text" id="text" name="t" relation="parent">
++      <input type="checkbox" id="a" name="t">`);
++    $('a').click();
++    assert_equals(states($('r'), $('a')), 'ox');
++    assert_equals($('text').value, '', 'text field unchanged');
++    $('r').click();
++    assert_equals(states($('r'), $('a')), 'xx', 'radio checks only itself');
++    assert_equals($('r').relation, 'parent', 'the IDL attribute still reflects');
++  }, 'the attribute has no effect on other input types');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <input type="checkbox" id="p" name="t" relation="parent">
++      <input type="checkbox" id="a" name="t">
++      <input type="checkbox" id="b" name="t">`);
++    $('a').click();
++    assert_equals(states($('p')), '-', 'before');
++    $('p').type = 'radio';
++    $('b').click();
++    assert_false($('p').checked, 'not a checkbox: children don\'t check it');
++    $('p').type = 'checkbox';
++    assert_equals(states($('p')), 'x', 'a checkbox again: updated from its children');
++  }, 'changing the parent\'s type');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <input type="checkbox" id="p" name="t" relation="parent">
++      <input type="checkbox" id="a" name="t">
++      <input type="checkbox" id="l" name="t" relation="linked">`);
++    $('p').relation = 'linked';
++    $('p').click();
++    assert_equals(states(...['p', 'a', 'l'].map($)), 'xox', 'now linked');
++    $('p').relation = 'parent';
++    assert_equals(states(...['p', 'a', 'l'].map($)), 'oox', 'a parent again');
++    $('p').removeAttribute('relation');
++    $('a').click();
++    $('p').click();
++    assert_equals(states(...['p', 'a', 'l'].map($)), 'xxx', 'no relation: nothing propagates');
++  }, 'changing and removing the relation attribute');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <form id="form">
++        <input type="checkbox" id="p" name="t" relation="parent">
++        <input type="checkbox" id="a" name="t">
++        <input type="checkbox" id="b" name="t">
++      </form>`);
++    const p = $('p');
++    p.remove();
++    $('a').click();
++    assert_equals(states(p, $('a'), $('b')), 'oxo', 'a removed parent is not updated');
++    $('form').prepend(p);
++    assert_equals(states(p), '-', 'updated when inserted again');
++  }, 'removing and reinserting the parent');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <input type="checkbox" id="p" name="t" relation="parent">
++      <input type="checkbox" id="a" name="t">
++      <input type="checkbox" id="b" name="t">`);
++    const p = $('p');
++    p.addEventListener('click', () => p.remove());
++    p.click();
++    assert_false(p.isConnected);
++    assert_equals(states(p, $('a'), $('b')), 'xoo');
++  }, 'a parent removed during its own click does not propagate');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <input type="checkbox" id="p" name="t" relation="parent">
++      <input type="checkbox" id="a" name="t">
++      <input type="checkbox" id="b" name="t">`);
++    $('a').click();
++    const a = $('a');
++    $('p').addEventListener('input', () => a.remove());
++    $('p').click();
++    assert_false(a.isConnected);
++    assert_equals(states($('p'), $('b')), 'xx');
++    $('b').click();
++    assert_equals(states($('p')), 'o', 'the removed child no longer counts');
++  }, 'removing a child from an input listener');
++
++  test(() => {
++    const div = document.createElement('div');
++    div.innerHTML = `
++      <input type="checkbox" name="t" relation="parent">
++      <input type="checkbox" name="t">
++      <input type="checkbox" name="t">`;
++    const [p, a, b] = div.querySelectorAll('input');
++    p.checked = true;
++    assert_equals(states(p, a, b), 'xxx', 'setting checked propagates in a disconnected tree');
++    a.checked = false;
++    assert_equals(states(p), '-', 'and updates the parent');
++    p.click();
++    assert_equals(states(p, a, b), 'xox', 'a click on a disconnected parent does not propagate');
++  }, 'disconnected trees');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <form id="form">
++        <fieldset>
++          <legend><input type="checkbox" id="p" name="t" relation="parent"></legend>
++          <div><div><input type="checkbox" id="a" name="t"></div></div>
++          <fieldset><input type="checkbox" id="b" name="t"></fieldset>
++        </fieldset>
++        <input type="checkbox" id="q" name="u" relation="parent">
++        <input type="checkbox" id="c" name="u">
++      </form>`);
++    $('b').click();
++    assert_equals(states(...['p', 'a', 'b', 'q', 'c'].map($)), '-oxoo');
++    $('q').click();
++    assert_equals(states(...['p', 'a', 'b', 'q', 'c'].map($)), '-oxxx');
++  }, 'children nested deeply in the form, and interleaved groups');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <input type="checkbox" id="p" name="t" relation="parent">
++      <input type="checkbox" id="a" name="t">
++      <input type="checkbox" id="b" name="t">`);
++    $('a').defaultChecked = true;
++    assert_equals(states(...['p', 'a', 'b'].map($)), '-xo', 'a child\'s checked attribute');
++    $('b').setAttribute('checked', '');
++    assert_equals(states($('p')), 'x');
++  }, 'a child\'s checked content attribute updates the parent');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <form id="form">
++        <input type="checkbox" id="a" name="news" relation="linked" checked>
++        <input type="checkbox" id="b" name="news" relation="linked">
++      </form>`);
++    assert_equals(states($('a'), $('b')), 'xo', 'linked checkboxes that disagree are not brought into step');
++    $('b').click();
++    assert_equals(states($('a'), $('b')), 'xx', 'until one changes');
++    $('form').reset();
++    assert_equals(states($('a'), $('b')), 'xo', 'reset restores each one\'s own default');
++    const c = document.createElement('input');
++    c.type = 'checkbox';
++    c.name = 'news';
++    c.relation = 'linked';
++    $('form').append(c);
++    assert_equals(states(c), 'o', 'added later, out of step');
++    c.click();
++    assert_equals(states($('a'), $('b'), c), 'xxx');
++  }, 'linked checkboxes added later and form reset');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <input type="checkbox" id="a" relation="linked">
++      <input type="checkbox" id="b" relation="linked">`);
++    $('a').click();
++    assert_equals(states($('a'), $('b')), 'xo');
++  }, 'linked checkboxes with no name are not linked');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <input type="checkbox" id="p" name="t" relation="parent">
++      <input type="checkbox" id="a" name="t">`);
++    $('a').click();
++    $('a').name = 'u';
++    $('p').indeterminate = true;
++    assert_equals(states($('p')), '-', 'script can set indeterminate on a parent with no children');
++    $('p').click();
++    assert_equals(states($('p'), $('a')), 'ox', 'and it toggles like any checkbox');
++    $('a').name = 't';
++    assert_equals(states($('p')), 'x', 'a child joining by name updates it');
++  }, 'a child renamed out of and back into the group');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/relation-attribute/idl.html b/third_party/blink/web_tests/wpt_internal/relation-attribute/idl.html
+new file mode 100644
+index 0000000000000..6cbd68519279c
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/relation-attribute/idl.html
+@@ -0,0 +1,35 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>relation attribute: the relation IDL attribute</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/relation-attribute/spec/#the-idl-attribute">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script>
++  'use strict';
++
++  test(() => {
++    const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'relation');
++    assert_equals(typeof descriptor?.get, 'function', 'getter');
++    assert_equals(typeof descriptor.set, 'function', 'setter');
++  }, 'HTMLInputElement.prototype has a relation attribute');
++
++  const cases = [[null, ''], ['', ''], ['parent', 'parent'], ['PARENT', 'parent'], ['linked', 'linked'],
++    ['LiNkEd', 'linked'], ['child', ''], [' parent', ''], ['parent linked', '']];
++  for (const [attribute, expected] of cases) {
++    test(() => {
++      const input = document.createElement('input');
++      input.type = 'checkbox';
++      if (attribute !== null) input.setAttribute('relation', attribute);
++      assert_equals(input.relation, expected);
++    }, `relation is "${expected}" when the attribute is ${attribute === null ? 'missing' : `"${attribute}"`}`);
++  }
++
++  test(() => {
++    const input = document.createElement('input');
++    input.relation = 'Linked';
++    assert_equals(input.getAttribute('relation'), 'Linked', 'set as given');
++    input.relation = 'other';
++    assert_equals(input.getAttribute('relation'), 'other', 'unknown values are set too');
++    assert_equals(input.relation, '', 'and read back as the empty string');
++  }, 'setting relation sets the content attribute');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/relation-attribute/linked.html b/third_party/blink/web_tests/wpt_internal/relation-attribute/linked.html
+new file mode 100644
+index 0000000000000..39be5ffe0dd7f
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/relation-attribute/linked.html
+@@ -0,0 +1,92 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>relation attribute: linked checkboxes</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/relation-attribute/spec/#propagating-the-checkedness">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<body>
++<script>
++  'use strict';
++
++  function fixture(t, html) {
++    const container = document.createElement('div');
++    container.innerHTML = html;
++    document.body.append(container);
++    t.add_cleanup(() => container.remove());
++    return (id) => container.querySelector(`#${id}`);
++  }
++  const states = (...boxes) => boxes.map((b) => (b.indeterminate ? '-' : b.checked ? 'x' : 'o')).join('');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <input type="checkbox" id="a" name="news" relation="linked">
++      <input type="checkbox" id="b" name="news" relation="LINKED">
++      <input type="checkbox" id="c" name="news" relation="linked">
++      <input type="checkbox" id="plain" name="news">`);
++    const boxes = ['a', 'b', 'c', 'plain'].map($);
++    $('b').click();
++    assert_equals(states(...boxes), 'xxxo', 'clicked');
++    $('c').checked = false;
++    assert_equals(states(...boxes), 'oooo', 'set by script');
++    $('plain').click();
++    assert_equals(states(...boxes), 'ooox', 'unmarked checkbox clicked');
++  }, 'linked checkboxes change together; unmarked ones with the same name don\'t');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <input type="checkbox" id="a" name="news" relation="linked">
++      <input type="checkbox" id="b" name="news" relation="linked">`);
++    const fired = [];
++    for (const id of ['a', 'b']) {
++      $(id).addEventListener('input', () => fired.push(`input ${id}`));
++      $(id).addEventListener('change', () => fired.push(`change ${id} ${states($('a'), $('b'))}`));
++    }
++    $('a').click();
++    assert_array_equals(fired, ['input a', 'change a xx']);
++  }, 'only the clicked linked checkbox fires input and change, after the others have changed');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <input type="checkbox" id="a" name="news" relation="linked">
++      <input type="checkbox" id="b" name="news" relation="linked">`);
++    $('b').addEventListener('click', (event) => event.preventDefault());
++    $('b').click();
++    assert_equals(states($('a'), $('b')), 'oo');
++  }, 'a canceled click changes nothing');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <form id="f1"><input type="checkbox" id="a" name="news" relation="linked"></form>
++      <form id="f2"><input type="checkbox" id="b" name="news" relation="linked"></form>
++      <input type="checkbox" id="c" name="news" relation="linked" form="f1">
++      <input type="checkbox" id="d" name="other" relation="linked" form="f1">`);
++    $('a').click();
++    assert_equals(states(...['a', 'b', 'c', 'd'].map($)), 'xoxo');
++  }, 'only linked checkboxes in the same group change');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <input type="checkbox" id="p" name="t" relation="parent">
++      <input type="checkbox" id="a" name="t">
++      <input type="checkbox" id="l1" name="t" relation="linked">
++      <input type="checkbox" id="l2" name="t" relation="linked">`);
++    const boxes = ['p', 'a', 'l1', 'l2'].map($);
++    $('l1').click();
++    assert_equals(states(...boxes), 'ooxx', 'linked clicked');
++    $('p').click();
++    assert_equals(states(...boxes), 'xxxx', 'parent clicked');
++    $('p').click();
++    assert_equals(states(...boxes), 'ooxx', 'parent clicked again');
++  }, 'linked checkboxes in a group with a parent are not its children');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <input type="checkbox" id="a" name="news" relation="linked" checked>
++      <input type="checkbox" id="b" name="news" relation="linked">`);
++    $('a').indeterminate = true;
++    $('b').click();
++    assert_equals(states($('a'), $('b')), 'xx', 'indeterminate cleared');
++    $('a').defaultChecked = false;
++    assert_true($('a').checked, 'dirty checkedness flag set');
++  }, 'a linked checkbox changed by another is no longer indeterminate, and keeps its new state');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/relation-attribute/parent.html b/third_party/blink/web_tests/wpt_internal/relation-attribute/parent.html
+new file mode 100644
+index 0000000000000..2cef6343bd121
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/relation-attribute/parent.html
+@@ -0,0 +1,298 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>relation attribute: parent checkboxes</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/relation-attribute/spec/#behavior">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<body>
++<form id="parsed">
++  <input type="checkbox" name="t" relation="parent" checked>
++  <input type="checkbox" name="t" checked>
++  <input type="checkbox" name="t">
++</form>
++<script>
++  'use strict';
++
++  function fixture(t, html) {
++    const container = document.createElement('div');
++    container.innerHTML = html;
++    document.body.append(container);
++    t.add_cleanup(() => container.remove());
++    return (id) => container.querySelector(`#${id}`);
++  }
++
++  // Each checkbox as "x" (checked), "-" (indeterminate), or "o" (unchecked).
++  const states = (...boxes) => boxes.map((b) => (b.indeterminate ? '-' : b.checked ? 'x' : 'o')).join('');
++
++  const TOPPINGS = `
++    <form id="form">
++      <input type="checkbox" id="all" name="toppings" value="all" relation="parent">
++      <input type="checkbox" id="a" name="toppings" value="cheese">
++      <input type="checkbox" id="b" name="toppings" value="olives">
++      <input type="checkbox" id="c" name="toppings" value="peppers">
++    </form>`;
++  const toppings = (t) => {
++    const $ = fixture(t, TOPPINGS);
++    return [$, () => states(...['all', 'a', 'b', 'c'].map($))];
++  };
++
++  test(() => {
++    const boxes = [...document.querySelectorAll('#parsed input')];
++    assert_equals(states(...boxes), '-xo');
++    assert_false(boxes[0].checked, 'an indeterminate parent is not checked');
++  }, 'a parsed parent takes its state from its children, not its checked attribute');
++
++  test((t) => {
++    const [$, group] = toppings(t);
++    $('a').click();
++    assert_equals(group(), '-xoo', 'one checked');
++    $('b').click();
++    $('c').click();
++    assert_equals(group(), 'xxxx', 'all checked');
++    $('b').click();
++    assert_equals(group(), '-xox', 'one unchecked');
++    $('a').click();
++    $('c').click();
++    assert_equals(group(), 'oooo', 'none checked');
++  }, 'clicking children makes the parent indeterminate, then checked, then unchecked');
++
++  test((t) => {
++    const [$, group] = toppings(t);
++    $('b').click();
++    $('all').click();
++    assert_equals(group(), 'xxxx', 'indeterminate parent clicked');
++    $('all').click();
++    assert_equals(group(), 'oooo', 'checked parent clicked');
++  }, 'clicking the parent checks or unchecks every child, including from indeterminate');
++
++  test((t) => {
++    const [$, group] = toppings(t);
++    $('b').click();
++    $('all').addEventListener('click', (event) => event.preventDefault());
++    $('all').click();
++    assert_equals(group(), '-oxo', 'parent');
++    $('a').addEventListener('click', (event) => event.preventDefault());
++    $('a').click();
++    assert_equals(group(), '-oxo', 'child');
++  }, 'a canceled click changes nothing');
++
++  test((t) => {
++    const [$, group] = toppings(t);
++    $('all').checked = true;
++    assert_equals(group(), 'xxxx', 'parent set');
++    $('c').checked = false;
++    assert_equals(group(), '-xxo', 'child set');
++  }, 'setting checked propagates like a click');
++
++  test((t) => {
++    const [$, group] = toppings(t);
++    $('b').checked = true;
++    assert_equals(group(), '-oxo', 'indeterminate');
++    $('all').checked = false;
++    assert_equals(group(), 'oooo', 'false on an unchecked, indeterminate parent');
++    $('a').checked = $('b').checked = $('c').checked = true;
++    $('all').checked = true;
++    $('b').checked = false;
++    $('all').checked = false;
++    assert_equals(group(), 'oooo', 'false on an unchecked parent');
++  }, 'setting checked propagates even when the value does not change');
++
++  test((t) => {
++    const [$] = toppings(t);
++    const fired = [];
++    for (const id of ['all', 'a', 'b', 'c']) {
++      $(id).addEventListener('input', () => fired.push(`input ${id}`));
++      $(id).addEventListener('change', () => fired.push(`change ${id}`));
++    }
++    $('all').click();
++    $('a').click();
++    $('b').checked = false;
++    assert_array_equals(fired, ['input all', 'change all', 'input a', 'change a']);
++  }, 'only the clicked checkbox fires input and change');
++
++  test((t) => {
++    const [$, group] = toppings(t);
++    const seen = [];
++    $('form').addEventListener('input', () => seen.push(group()));
++    $('form').addEventListener('change', () => seen.push(group()));
++    $('all').click();
++    $('b').click();
++    assert_array_equals(seen, ['xxxx', 'xxxx', '-xox', '-xox']);
++  }, 'input and change listeners see the whole group already updated');
++
++  test((t) => {
++    const [$, group] = toppings(t);
++    $('a').indeterminate = true;
++    $('all').click();
++    assert_equals(group(), 'xxxx', 'indeterminate cleared');
++    $('all').indeterminate = true;
++    $('b').click();
++    assert_equals(group(), '-xox', 'the parent\'s indeterminate is replaced');
++  }, 'propagation clears indeterminate, and the next change in the group replaces it');
++
++  test((t) => {
++    const [$] = toppings(t);
++    $('all').click();
++    $('a').defaultChecked = true;
++    $('a').defaultChecked = false;
++    assert_true($('a').checked, 'a changed child keeps its checkedness');
++  }, 'propagation sets the children\'s dirty checkedness flag');
++
++  test((t) => {
++    const [$, group] = toppings(t);
++    $('all').setAttribute('checked', '');
++    assert_equals(group(), 'oooo', 'checked attribute added');
++    $('a').checked = $('b').checked = $('c').checked = true;
++    const $2 = fixture(t, `
++      <input type="checkbox" id="p" name="u" relation="parent">
++      <input type="checkbox" id="k" name="u" checked>`);
++    assert_equals(states($2('p'), $2('k')), 'xx', 'inserted');
++    $2('p').removeAttribute('checked');
++    assert_equals(states($2('p'), $2('k')), 'xx', 'checked attribute removed');
++  }, 'the parent\'s own checked attribute has no effect while it has children');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <form id="form">
++        <input type="checkbox" id="a" name="t" checked>
++        <input type="checkbox" id="b" name="t">
++        <input type="checkbox" id="all" name="t" relation="parent" checked>
++      </form>`);
++    $('b').click();
++    assert_equals(states($('all'), $('a'), $('b')), 'xxx', 'before reset');
++    $('form').reset();
++    assert_equals(states($('all'), $('a'), $('b')), '-xo', 'after reset');
++  }, 'a form reset recomputes the parent from the children\'s defaults');
++
++  test((t) => {
++    const [$, group] = toppings(t);
++    $('a').checked = $('b').checked = $('c').checked = true;
++    const d = document.createElement('input');
++    d.type = 'checkbox';
++    d.name = 'toppings';
++    $('form').append(d);
++    assert_equals(states($('all'), d), '-o', 'unchecked child added');
++    d.remove();
++    assert_equals(group(), 'xxxx', 'child removed');
++    $('form').append(d);
++    d.name = 'other';
++    assert_equals(group(), 'xxxx', 'child renamed out of the group');
++    d.name = 'toppings';
++    d.type = 'text';
++    assert_equals(group(), 'xxxx', 'child changed to another type');
++    d.type = 'checkbox';
++    d.relation = 'linked';
++    assert_equals(group(), 'xxxx', 'child made linked');
++    d.removeAttribute('relation');
++    assert_equals(group(), '-xxx', 'back in the group');
++  }, 'checkboxes joining and leaving the group update the parent');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <form id="f1">
++        <input type="checkbox" id="p" name="t" relation="parent">
++        <input type="checkbox" id="a" name="t" checked>
++      </form>
++      <form id="f2"></form>
++      <input type="checkbox" id="x" name="t" form="elsewhere">`);
++    assert_equals(states($('p')), 'x', 'before');
++    $('x').setAttribute('form', 'f1');
++    assert_equals(states($('p')), '-', 'form attribute set');
++    $('x').setAttribute('form', 'f2');
++    assert_equals(states($('p')), 'x', 'form attribute changed');
++    $('x').removeAttribute('form');
++    $('f1').id = 'gone';
++    $('x').setAttribute('form', 'renamed');
++    $('gone').id = 'renamed';
++    assert_equals(states($('p')), '-', 'form owner changed by a form\'s id');
++  }, 'a checkbox\'s form owner changing updates the parent');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <input type="checkbox" id="p" name="t" relation="parent">
++      <input type="checkbox" id="a" name="t">`);
++    $('p').removeAttribute('relation');
++    $('a').click();
++    assert_equals(states($('p')), 'o', 'not a parent');
++    $('p').relation = 'parent';
++    assert_equals(states($('p')), 'x', 'made a parent again');
++  }, 'a checkbox becoming the parent updates it');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <form id="f1">
++        <input type="checkbox" id="p" name="t" relation="parent">
++        <input type="checkbox" id="p2" name="t" relation="parent">
++        <input type="checkbox" id="a" name="t">
++        <input type="checkbox" id="other" name="u">
++        <input type="radio" id="radio" name="t">
++        <input type="checkbox" id="T" name="T">
++      </form>
++      <form id="f2"><input type="checkbox" id="elsewhere" name="t"></form>
++      <input type="checkbox" id="outside" name="t" form="f1">
++      <input type="checkbox" id="noform" name="t">`);
++    $('p').click();
++    assert_equals(states(...['p', 'p2', 'a', 'other', 'radio', 'T', 'elsewhere', 'outside', 'noform'].map($)), 'xxxooooxo');
++  }, 'groups are split by name, case-sensitively, by type, and by form owner; only the first parent counts');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <input type="checkbox" id="p" name="" relation="parent">
++      <input type="checkbox" id="a" name="">
++      <input type="checkbox" id="q" relation="parent">
++      <input type="checkbox" id="b">`);
++    $('p').click();
++    $('q').click();
++    assert_equals(states(...['p', 'a', 'q', 'b'].map($)), 'xoxo');
++  }, 'a checkbox with no name, or an empty one, is in a group on its own');
++
++  test((t) => {
++    const host = fixture(t, '<div id="host"></div>')('host');
++    const shadow = host.attachShadow({ mode: 'open' });
++    shadow.innerHTML = '<input type="checkbox" id="inner" name="t">';
++    const $ = fixture(t, '<input type="checkbox" id="p" name="t" relation="parent"><input type="checkbox" id="a" name="t">');
++    $('p').click();
++    assert_equals(states($('p'), $('a'), shadow.getElementById('inner')), 'xxo', 'the shadow tree is separate');
++    shadow.innerHTML = `
++      <input type="checkbox" id="sp" name="t" relation="parent">
++      <input type="checkbox" id="sa" name="t">`;
++    shadow.getElementById('sa').click();
++    assert_equals(states(shadow.getElementById('sp')), 'x', 'groups inside a shadow tree work');
++  }, 'checkboxes in different trees are in different groups');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <input type="checkbox" id="p" name="t" relation="parent">
++      <input type="checkbox" id="a" name="t" disabled>
++      <input type="checkbox" id="b" name="t">`);
++    $('p').click();
++    assert_equals(states(...['p', 'a', 'b'].map($)), 'xxx', 'disabled child checked');
++    $('b').click();
++    assert_equals(states($('p')), '-', 'disabled child counted');
++    $('p').disabled = true;
++    $('p').click();
++    assert_equals(states(...['p', 'a', 'b'].map($)), '-xo', 'a disabled parent can\'t be clicked');
++    $('b').click();
++    assert_equals(states($('p')), 'x', 'but still shows its children\'s state');
++  }, 'disabled children change and count; a disabled parent still shows their state');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <form id="form">
++        <input type="checkbox" id="p" name="t" value="all" relation="parent">
++        <input type="checkbox" id="a" name="t" value="a">
++        <input type="checkbox" id="b" name="t" value="b">
++      </form>`);
++    $('a').click();
++    assert_array_equals([...new FormData($('form')).values()], ['a'], 'indeterminate parent');
++    $('b').click();
++    assert_array_equals([...new FormData($('form')).values()], ['all', 'a', 'b'], 'checked parent');
++  }, 'an indeterminate parent is not submitted');
++
++  test((t) => {
++    const $ = fixture(t, '<input type="checkbox" id="p" name="t" relation="parent" checked>');
++    assert_equals(states($('p')), 'x', 'checked attribute kept');
++    $('p').click();
++    assert_equals(states($('p')), 'o', 'toggles like any checkbox');
++  }, 'a parent with no children is an ordinary checkbox');
++</script>
+diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
+index 97a01b03286e6..339c4337a7270 100644
+--- a/tools/metrics/histograms/enums.xml
++++ b/tools/metrics/histograms/enums.xml
+@@ -10957,6 +10957,7 @@ from previous Chrome versions.
+   <int value="-1221040370" label="OsSettingsAppBadgingToggle:enabled"/>
+   <int value="-1220815756" label="WebAppShortEdgesCutoutMode:disabled"/>
+   <int value="-1220675698" label="OmniboxDeferredKeyboardPopup:enabled"/>
++  <int value="-1219783074" label="HTMLAdditions:disabled"/>
+   <int value="-1219547098" label="SearchWebInSidePanel:disabled"/>
+   <int value="-1218608640" label="disable-offline-load-stale-cache"/>
+   <int value="-1218110631"
+@@ -22321,6 +22322,7 @@ from previous Chrome versions.
+   <int value="2108402242"
+       label="FillingAcrossAffiliatedWebsitesAndroid:disabled"/>
+   <int value="2108461166" label="LanguagePacksInSettings:disabled"/>
++  <int value="2109294321" label="HTMLAdditions:enabled"/>
+   <int value="2109456245" label="MobilePromoOnDesktopWithReminder:disabled"/>
+   <int value="2109483186" label="OmniboxSteadyStateTextColor:disabled"/>
+   <int value="2109769029"
+-- 
+2.54.0.windows.1
+

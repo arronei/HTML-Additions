@@ -21,7 +21,8 @@ test to read it.
 Script can't read tokens, so the tokenizing itself is tested by [reftests](https://web-platform-tests.org/writing-tests/reftests.html)
 in [reftests/](https://github.com/arronei/HTML-Additions/blob/main/highlight-attribute/tests/reftests/). Each test
 gives every token category its own color with `::token()`, and its `-ref.html` file draws the expected result with
-`<span>` elements. This repository's test runner doesn't run reftests; a web-platform-tests server does.
+`<span>` elements. This repository's test runner runs them with the other tests: it takes a screenshot of each page
+and of its reference and compares the two.
 
 | Test | What it checks |
 | --- | --- |
@@ -36,5 +37,5 @@ gives every token category its own color with `::token()`, and its `-ref.html` f
 ## With the polyfill
 
 `node tools/run-tests.mjs --polyfill highlight-attribute` runs the automated tests against the polyfill, and all of
-them pass. The reftests also match with the polyfill loaded, checked by screenshot in headless Chrome, and none match
-without it.
+them pass, the reftests too. Without the polyfill, in a browser that doesn't implement the attribute, no reftest
+matches.

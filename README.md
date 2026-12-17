@@ -71,6 +71,9 @@ tests until the proposal is adopted:
 - Tests that use `testdriver.js` send trusted input, such as key presses, clicks, and pastes, or read the
   accessibility tree.
 - A proposal's `tests/resources/` folder has helpers and data that its tests share.
+- A proposal's `tests/reftests/` folder has [reftests](https://web-platform-tests.org/writing-tests/reftests.html),
+  for rendering that script can't read. Each page names a `-ref.html` page that must look the same. The runner
+  compares screenshots of the two.
 
 To run them in headless Chrome, with Node 22 or later:
 

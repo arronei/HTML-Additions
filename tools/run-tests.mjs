@@ -16,6 +16,7 @@ import { readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchChrome, sleep } from './chrome.mjs';
+import { compareScreenshots } from './compare-screenshots.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const args = process.argv.slice(2);
@@ -27,15 +28,28 @@ const files = [];
 for (const proposal of await readdir(root)) {
   const names = await readdir(join(root, proposal, 'tests')).catch(() => []);
   files.push(...names.filter((name) => name.endsWith('.html')).map((name) => `${proposal}/tests/${name}`));
+  // Reftests: every page in tests/reftests/ that isn't a reference, a file whose name ends with -ref.html.
+  const reftests = await readdir(join(root, proposal, 'tests', 'reftests')).catch(() => []);
+  files.push(...reftests.filter((name) => name.endsWith('.html') && !name.endsWith('-ref.html'))
+    .map((name) => `${proposal}/tests/reftests/${name}`));
 }
 const selected = files.filter((file) => !filters.length || filters.some((filter) => file.startsWith(filter)));
 if (!selected.length) throw new Error(`No tests match ${filters.join(', ')}.`);
 
+// The polyfill's file name, as resources/testharnessreport.js works it out.
+const polyfillFile = (proposal) => ({ 'linked-form-controls': 'link-attribute.js' })[proposal] ?? `${proposal}.js`;
+
 // A static file server for the repository, so the tests' root-relative /resources/ paths work.
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png' };
 const server = createServer(async (request, response) => {
-  const path = join(root, decodeURIComponent(new URL(request.url, 'http://localhost').pathname));
-  const body = path.startsWith(root) ? await readFile(path).catch(() => null) : null;
+  const url = new URL(request.url, 'http://localhost');
+  const path = join(root, decodeURIComponent(url.pathname));
+  let body = path.startsWith(root) ? await readFile(path).catch(() => null) : null;
+  // A reftest loads no harness, so with ?polyfill the polyfill's script is put at the start of the page here.
+  const reftest = /^\/([^/]+)\/tests\/reftests\/[^/]+\.html$/.exec(url.pathname);
+  if (body && reftest && url.searchParams.has('polyfill')) {
+    body = Buffer.from(`<!doctype html><script src="../../polyfill/${polyfillFile(reftest[1])}"></script>${body}`);
+  }
   response.writeHead(body ? 200 : 404, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' });
   response.end(body);
 });
@@ -153,6 +167,41 @@ on('Runtime.bindingCalled', async ({ name, payload }) => {
   await evaluate(`__testdriverReply(${id}, ${JSON.stringify(error)}, ${JSON.stringify(value)})`);
 });
 
+// A reftest passes when its page and the reference its <link rel="match"> names look the same. Both are loaded at
+// the same window size and their screenshots compared; compare-screenshots.mjs says what counts as the same. A page whose root element has class="reftest-wait" is
+// captured once it removes the class. The result has the shape of a harness result with one subtest.
+async function screenshot(path) {
+  const loaded = new Promise((resolve) => { onLoad = resolve; });
+  await send('Page.navigate', { url: `${origin}/${path}${polyfill ? '?polyfill' : ''}` });
+  await loaded;
+  await evaluate(`(async () => {
+    await document.fonts.ready;
+    const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+    while (document.documentElement.classList.contains('reftest-wait')) await frame();
+    await frame();
+    await frame();
+  })()`);
+  return (await send('Page.captureScreenshot', { format: 'png' })).data;
+}
+
+async function runReftest(file) {
+  const source = await readFile(join(root, file), 'utf8');
+  const link = /<link\s[^>]*rel=["']?(match|mismatch)["']?[^>]*>/i.exec(source);
+  const href = link && /href=["']?([^"'\s>]+)/i.exec(link[0])?.[1];
+  if (!href) return { status: 1, message: 'The reftest has no <link rel="match"> with an href.', tests: [] };
+  const { same, pixels } = compareScreenshots(await screenshot(file), await screenshot(join(file, '..', href).replaceAll('\\', '/')));
+  const mismatch = link[1].toLowerCase() === 'mismatch';
+  return {
+    status: 0,
+    tests: [{
+      name: `${mismatch ? "doesn't look like" : 'looks like'} ${href}`,
+      status: same !== mismatch ? 0 : 1,
+      message: same !== mismatch ? null : same ? 'The screenshots look the same.' : `The screenshots differ in ${pixels} places.`,
+    }],
+  };
+}
+const isReftest = (file) => file.split('/')[2] === 'reftests';
+
 const SUBTEST = ['PASS', 'FAIL', 'TIMEOUT', 'NOTRUN', 'PRECONDITION_FAILED'];
 const HARNESS = ['OK', 'ERROR', 'TIMEOUT', 'PRECONDITION_FAILED'];
 let passed = 0;
@@ -180,20 +229,23 @@ try {
   for (const file of selected) {
     // A file whose results aren't the expected ones is run once more, because a few tests depend on timing.
     for (let attempt = 1; attempt <= 2; attempt++) {
-      const loaded = new Promise((resolve) => { onLoad = resolve; });
       modifiers = 0;
-      await send('Page.navigate', { url: `${origin}/${file}${polyfill ? '?polyfill' : ''}` });
-      await loaded;
+      const loaded = new Promise((resolve) => { onLoad = resolve; });
+      if (!isReftest(file)) {
+        await send('Page.navigate', { url: `${origin}/${file}${polyfill ? '?polyfill' : ''}` });
+        await loaded;
+      }
       // The timer is cleared once the file finishes, so it doesn't keep the process alive after the last file.
       let timer;
       const timeout = new Promise((resolve) => {
         timer = setTimeout(() => resolve({ status: 2, message: 'The runner timed out.', tests: [] }), 120_000);
       });
-      const results = await Promise.race([evaluate('window.__testResults'), timeout])
+      const results = await Promise.race([isReftest(file) ? runReftest(file) : evaluate('window.__testResults'), timeout])
         ?? { status: 1, message: 'The harness did not load.', tests: [] };
       clearTimeout(timer);
 
-      const [proposal, , name] = file.split('/');
+      const proposal = file.split('/')[0];
+      const name = file.split('/').slice(2).join('/'); // "x.html", or "reftests/x.html".
       const known = new Set(update ? [] : (await expected(proposal))[name] ?? []);
       const ok = results.tests.filter((test) => test.status === 0).length;
       const harnessFailed = results.status !== 0;
@@ -229,7 +281,8 @@ try {
     for (const proposal of new Set(selected.map((file) => file.split('/')[0]))) {
       const list = JSON.parse(await readFile(expectationsPath(proposal), 'utf8').catch(() => '{}'));
       for (const file of selected) {
-        const [owner, , name] = file.split('/');
+        const owner = file.split('/')[0];
+        const name = file.split('/').slice(2).join('/');
         if (owner !== proposal) continue;
         if (failures[proposal]?.[name]) list[name] = failures[proposal][name];
         else delete list[name];

@@ -1,0 +1,2044 @@
+From a8adf94494ec7132eca1cea8eb2b177bfd615f8b Mon Sep 17 00:00:00 2001
+From: Arron Eicholz <arronei@me.com>
+Date: Thu, 17 Dec 2026 09:57:06 -0800
+Subject: [PATCH] [Project Incubator] The tabs and tab elements
+
+Adds the tabs and tab elements (HTMLTabsElement, HTMLTabElement) with
+orientation, tabs, selectedTab, selectedIndex, open and disabled; the
+selected-tab rules, exclusivity and coalesced async toggle events; label
+clicks and arrow/Home/End keys with change events; roving focus on tab
+labels; :open on the open tab; fragment links that open closed tabs;
+tab/tabpanel roles; and UA styles that lay out labels and the open panel.
+Gated on the TabsElement feature, implied by HTMLAdditions. Tests in
+wpt_internal/tabs-element.
+
+Not upstreamed: an experiment published by Project Incubator.
+---
+ chrome/browser/about_flags.cc                 |   3 +
+ chrome/browser/flag-metadata.json             |   7 +
+ chrome/browser/flag_descriptions.h            |   6 +
+ .../renderer/bindings/generated_in_core.gni   |   4 +
+ .../blink/renderer/bindings/idl_in_core.gni   |   2 +
+ .../core/css/resolver/style_adjuster.cc       |   2 +
+ .../renderer/core/css/selector_checker.cc     |   5 +
+ .../display_lock/display_lock_utilities.cc    |  12 +
+ .../renderer/core/dom/live_node_list_base.h   |   3 +-
+ .../blink/renderer/core/html/build.gni        |   4 +
+ .../renderer/core/html/collection_type.h      |   2 +
+ .../core/html/forms/html_label_element.cc     |  31 +++
+ .../core/html/forms/html_label_element.h      |   6 +
+ .../core/html/html_attribute_names.json5      |   1 +
+ .../renderer/core/html/html_collection.cc     |   5 +
+ .../renderer/core/html/html_tab_element.cc    | 188 ++++++++++++++++
+ .../renderer/core/html/html_tab_element.h     |  67 ++++++
+ .../renderer/core/html/html_tab_element.idl   |  14 ++
+ .../renderer/core/html/html_tabs_element.cc   | 205 ++++++++++++++++++
+ .../renderer/core/html/html_tabs_element.h    |  58 +++++
+ .../renderer/core/html/html_tabs_element.idl  |  16 ++
+ .../renderer/core/html/html_tag_names.json5   |  12 +
+ .../renderer/core/html/resources/html.css     |  65 ++++++
+ .../modules/accessibility/ax_node_object.cc   |  14 ++
+ .../platform/runtime_enabled_features.json5   |  14 ++
+ .../wpt_internal/tabs-element/README.md       |  31 +++
+ .../tabs-element/accessibility.html           |  42 ++++
+ .../wpt_internal/tabs-element/edge-cases.html | 166 ++++++++++++++
+ .../wpt_internal/tabs-element/events.html     |  98 +++++++++
+ .../wpt_internal/tabs-element/idl.html        | 118 ++++++++++
+ .../wpt_internal/tabs-element/keyboard.html   | 110 ++++++++++
+ .../wpt_internal/tabs-element/rendering.html  |  69 ++++++
+ .../tabs-element/resources/tabs.js            |  34 +++
+ .../wpt_internal/tabs-element/revealing.html  |  62 ++++++
+ .../wpt_internal/tabs-element/selection.html  |  72 ++++++
+ tools/metrics/histograms/enums.xml            |   2 +
+ 36 files changed, 1549 insertions(+), 1 deletion(-)
+ create mode 100644 third_party/blink/renderer/core/html/html_tab_element.cc
+ create mode 100644 third_party/blink/renderer/core/html/html_tab_element.h
+ create mode 100644 third_party/blink/renderer/core/html/html_tab_element.idl
+ create mode 100644 third_party/blink/renderer/core/html/html_tabs_element.cc
+ create mode 100644 third_party/blink/renderer/core/html/html_tabs_element.h
+ create mode 100644 third_party/blink/renderer/core/html/html_tabs_element.idl
+ create mode 100644 third_party/blink/web_tests/wpt_internal/tabs-element/README.md
+ create mode 100644 third_party/blink/web_tests/wpt_internal/tabs-element/accessibility.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/tabs-element/edge-cases.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/tabs-element/events.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/tabs-element/idl.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/tabs-element/keyboard.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/tabs-element/rendering.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/tabs-element/resources/tabs.js
+ create mode 100644 third_party/blink/web_tests/wpt_internal/tabs-element/revealing.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/tabs-element/selection.html
+
+diff --git a/chrome/browser/about_flags.cc b/chrome/browser/about_flags.cc
+index bc5abb7d696d5..1899818be57dd 100644
+--- a/chrome/browser/about_flags.cc
++++ b/chrome/browser/about_flags.cc
+@@ -5356,6 +5356,9 @@ const FeatureEntry kFeatureEntries[] = {
+      flag_descriptions::kExperimentalWebPlatformFeaturesName,
+      flag_descriptions::kExperimentalWebPlatformFeaturesDescription, kOsAll,
+      SINGLE_VALUE_TYPE(switches::kEnableExperimentalWebPlatformFeatures)},
++    {"enable-html-additions", flag_descriptions::kHTMLAdditionsName,
++     flag_descriptions::kHTMLAdditionsDescription, kOsAll,
++     FEATURE_VALUE_TYPE(blink::features::kHTMLAdditions)},
+     {"top-chrome-touch-ui", flag_descriptions::kTopChromeTouchUiName,
+      flag_descriptions::kTopChromeTouchUiDescription, kOsDesktop,
+      MULTI_VALUE_TYPE(kTopChromeTouchUiChoices)},
+diff --git a/chrome/browser/flag-metadata.json b/chrome/browser/flag-metadata.json
+index 2e968a27a727d..48603fbc58d1e 100644
+--- a/chrome/browser/flag-metadata.json
++++ b/chrome/browser/flag-metadata.json
+@@ -4197,6 +4197,13 @@
+     "owners": [ "liberato@chromium.org", "media-dev@chromium.org" ],
+     "expiry_milestone": 170
+   },
++  {
++    "name": "enable-html-additions",
++    "owners": [ "//third_party/blink/renderer/OWNERS" ],
++    // Project Incubator: turns on the HTML Additions proposals patched into
++    // this build. Never upstreamed, so it doesn't expire.
++    "expiry_milestone": -1
++  },
+   {
+     "name": "enable-http-headers-injection",
+     "owners": [ "antoli@google.com", "cbe-cep-eng@google.com" ],
+diff --git a/chrome/browser/flag_descriptions.h b/chrome/browser/flag_descriptions.h
+index 9d7bff4c1477c..fe9c881d4f9b3 100644
+--- a/chrome/browser/flag_descriptions.h
++++ b/chrome/browser/flag_descriptions.h
+@@ -2649,6 +2649,12 @@ inline constexpr char kExperimentalWebPlatformFeaturesName[] =
+ inline constexpr char kExperimentalWebPlatformFeaturesDescription[] =
+     "Enables experimental Web Platform features that are in development.";
+ 
++inline constexpr char kHTMLAdditionsName[] = "Enable HTML Additions";
++inline constexpr char kHTMLAdditionsDescription[] =
++    "Turns on the HTML Additions proposals patched into this build: new HTML "
++    "elements and attributes being explored by Project Incubator. See "
++    "https://arronei.github.io/HTML-Additions/";
++
+ inline constexpr char
+     kSafeBrowsingHashPrefixRealTimeLookupsOnIncognitoAndGuestName[] =
+         "Safe Browsing Hash Prefix Real Time Lookups on Incognito and Guest";
+diff --git a/third_party/blink/renderer/bindings/generated_in_core.gni b/third_party/blink/renderer/bindings/generated_in_core.gni
+index 7dca460742789..0e18e8122a853 100644
+--- a/third_party/blink/renderer/bindings/generated_in_core.gni
++++ b/third_party/blink/renderer/bindings/generated_in_core.gni
+@@ -1312,6 +1312,8 @@ generated_interface_sources_in_core = [
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_sub_menu_element.h",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_submit_button_behavior.cc",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_submit_button_behavior.h",
++  "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_tab_element.cc",
++  "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_tab_element.h",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_table_caption_element.cc",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_table_caption_element.h",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_table_cell_element.cc",
+@@ -1324,6 +1326,8 @@ generated_interface_sources_in_core = [
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_table_row_element.h",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_table_section_element.cc",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_table_section_element.h",
++  "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_tabs_element.cc",
++  "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_tabs_element.h",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_template_element.cc",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_template_element.h",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_text_area_element.cc",
+diff --git a/third_party/blink/renderer/bindings/idl_in_core.gni b/third_party/blink/renderer/bindings/idl_in_core.gni
+index 7331941b83076..59a244b521aff 100644
+--- a/third_party/blink/renderer/bindings/idl_in_core.gni
++++ b/third_party/blink/renderer/bindings/idl_in_core.gni
+@@ -501,12 +501,14 @@ static_idl_files_in_core = [
+   "//third_party/blink/renderer/core/html/html_span_element.idl",
+   "//third_party/blink/renderer/core/html/html_style_element.idl",
+   "//third_party/blink/renderer/core/html/html_sub_menu_element.idl",
++  "//third_party/blink/renderer/core/html/html_tab_element.idl",
+   "//third_party/blink/renderer/core/html/html_table_caption_element.idl",
+   "//third_party/blink/renderer/core/html/html_table_cell_element.idl",
+   "//third_party/blink/renderer/core/html/html_table_col_element.idl",
+   "//third_party/blink/renderer/core/html/html_table_element.idl",
+   "//third_party/blink/renderer/core/html/html_table_row_element.idl",
+   "//third_party/blink/renderer/core/html/html_table_section_element.idl",
++  "//third_party/blink/renderer/core/html/html_tabs_element.idl",
+   "//third_party/blink/renderer/core/html/html_template_element.idl",
+   "//third_party/blink/renderer/core/html/html_time_element.idl",
+   "//third_party/blink/renderer/core/html/html_title_element.idl",
+diff --git a/third_party/blink/renderer/core/css/resolver/style_adjuster.cc b/third_party/blink/renderer/core/css/resolver/style_adjuster.cc
+index 2f5e232ab8214..ed95e5cdceae7 100644
+--- a/third_party/blink/renderer/core/css/resolver/style_adjuster.cc
++++ b/third_party/blink/renderer/core/css/resolver/style_adjuster.cc
+@@ -2097,6 +2097,8 @@ StyleAdjuster::ElementTypeForCache StyleAdjuster::GetElementTypeCacheKey(
+     case ElementType::kHTMLStyleElement:
+     case ElementType::kHTMLSubMenuElement:
+     case ElementType::kHTMLSummaryElement:
++    case ElementType::kHTMLTabElement:
++    case ElementType::kHTMLTabsElement:
+     case ElementType::kHTMLTableCaptionElement:
+     case ElementType::kHTMLTableCellElement:
+     case ElementType::kHTMLTableColElement:
+diff --git a/third_party/blink/renderer/core/css/selector_checker.cc b/third_party/blink/renderer/core/css/selector_checker.cc
+index 500caedb2719f..c1f194bbda32a 100644
+--- a/third_party/blink/renderer/core/css/selector_checker.cc
++++ b/third_party/blink/renderer/core/css/selector_checker.cc
+@@ -87,6 +87,7 @@
+ #include "third_party/blink/renderer/core/html/html_menu_item_element_base.h"
+ #include "third_party/blink/renderer/core/html/html_menu_list_element.h"
+ #include "third_party/blink/renderer/core/html/html_slot_element.h"
++#include "third_party/blink/renderer/core/html/html_tab_element.h"
+ #include "third_party/blink/renderer/core/html/media/html_audio_element.h"
+ #include "third_party/blink/renderer/core/html/media/html_media_element.h"
+ #include "third_party/blink/renderer/core/html/media/html_video_element.h"
+@@ -3045,6 +3046,10 @@ bool SelectorChecker::CheckPseudoClass(const SelectorCheckingContext& context,
+         return input->IsPickerVisible();
+       } else if (auto* menuitem = DynamicTo<HTMLMenuItemElement>(element)) {
+         return menuitem->IsSubmenuOpen();
++      } else if (auto* tab = DynamicTo<HTMLTabElement>(element)) {
++        // Project Incubator: the open tab of a tabs element.
++        // https://arronei.github.io/HTML-Additions/tabs-element/spec/#selectors
++        return tab->IsOpen();
+       }
+       return false;
+     case CSSSelector::kPseudoMenulistPopoverWithMenulistAnchor:
+diff --git a/third_party/blink/renderer/core/display_lock/display_lock_utilities.cc b/third_party/blink/renderer/core/display_lock/display_lock_utilities.cc
+index ed9ecb7464e87..25c5c386d85fa 100644
+--- a/third_party/blink/renderer/core/display_lock/display_lock_utilities.cc
++++ b/third_party/blink/renderer/core/display_lock/display_lock_utilities.cc
+@@ -26,6 +26,7 @@
+ #include "third_party/blink/renderer/core/frame/local_frame_view.h"
+ #include "third_party/blink/renderer/core/html/canvas/html_canvas_element.h"
+ #include "third_party/blink/renderer/core/html/html_details_element.h"
++#include "third_party/blink/renderer/core/html/html_tab_element.h"
+ #include "third_party/blink/renderer/core/inspector/inspector_trace_events.h"
+ #include "third_party/blink/renderer/core/layout/layout_embedded_content.h"
+ #include "third_party/blink/renderer/core/layout/layout_shift_tracker.h"
+@@ -956,6 +957,9 @@ DisplayLockUtilities::RevealAutoExpandableAncestors(const Node& target) {
+   enum class AncestorType {
+     kDetails = 0,
+     kHiddenUntilFound = 1,
++    // Project Incubator: a closed tab of a tabs element.
++    // https://arronei.github.io/HTML-Additions/tabs-element/spec/#revealing
++    kTab = 2,
+   };
+   HeapVector<std::pair<Member<HTMLElement>, AncestorType>> ancestors_to_reveal;
+ 
+@@ -968,6 +972,11 @@ DisplayLockUtilities::RevealAutoExpandableAncestors(const Node& target) {
+             std::make_pair(element, AncestorType::kHiddenUntilFound));
+       }
+     }
++    if (auto* tab = DynamicTo<HTMLTabElement>(ancestor)) {
++      if (tab->OwnerTabs() && !tab->IsOpen()) {
++        ancestors_to_reveal.push_back(std::make_pair(tab, AncestorType::kTab));
++      }
++    }
+     if (auto* parent_details =
+             DynamicTo<HTMLDetailsElement>(ancestor.parentNode())) {
+       if (!parent_details->FastHasAttribute(html_names::kOpenAttr) &&
+@@ -1002,6 +1011,9 @@ DisplayLockUtilities::RevealAutoExpandableAncestors(const Node& target) {
+ 
+       reveal_pair.first->removeAttribute(html_names::kHiddenAttr);
+       reveal_result.revealed_hidden_until_found = true;
++    } else if (reveal_pair.second == AncestorType::kTab) {
++      // A disabled tab opens too, and no change event fires.
++      To<HTMLTabElement>(reveal_pair.first.Get())->SelectTab();
+     } else {
+       CHECK_EQ(reveal_pair.second, AncestorType::kDetails);
+       if (reveal_pair.first->FastHasAttribute(html_names::kOpenAttr)) {
+diff --git a/third_party/blink/renderer/core/dom/live_node_list_base.h b/third_party/blink/renderer/core/dom/live_node_list_base.h
+index a757724109b47..f6e6ad8edb3be 100644
+--- a/third_party/blink/renderer/core/dom/live_node_list_base.h
++++ b/third_party/blink/renderer/core/dom/live_node_list_base.h
+@@ -104,7 +104,8 @@ class CORE_EXPORT LiveNodeListBase : public GarbageCollectedMixin {
+   Member<ContainerNode> owner_node_;  // Cannot be null.
+   const unsigned search_root_ : 1;
+   const unsigned invalidation_type_ : 4;
+-  const unsigned collection_type_ : 5;
++  // Project Incubator: 6 bits; kTabsTabs filled all 32 values of 5 bits.
++  const unsigned collection_type_ : 6;
+ };
+ 
+ ALWAYS_INLINE bool LiveNodeListBase::ShouldInvalidateTypeOnAttributeChange(
+diff --git a/third_party/blink/renderer/core/html/build.gni b/third_party/blink/renderer/core/html/build.gni
+index e99427226ca02..947681cc56c8d 100644
+--- a/third_party/blink/renderer/core/html/build.gni
++++ b/third_party/blink/renderer/core/html/build.gni
+@@ -450,6 +450,8 @@ blink_core_sources_html = [
+   "html_sub_menu_element.h",
+   "html_summary_element.cc",
+   "html_summary_element.h",
++  "html_tab_element.cc",
++  "html_tab_element.h",
+   "html_table_caption_element.cc",
+   "html_table_caption_element.h",
+   "html_table_cell_element.cc",
+@@ -466,6 +468,8 @@ blink_core_sources_html = [
+   "html_table_rows_collection.h",
+   "html_table_section_element.cc",
+   "html_table_section_element.h",
++  "html_tabs_element.cc",
++  "html_tabs_element.h",
+   "html_tag_collection.cc",
+   "html_tag_collection.h",
+   "html_template_element.cc",
+diff --git a/third_party/blink/renderer/core/html/collection_type.h b/third_party/blink/renderer/core/html/collection_type.h
+index 4950b3f087d7a..6fde060cc8e94 100644
+--- a/third_party/blink/renderer/core/html/collection_type.h
++++ b/third_party/blink/renderer/core/html/collection_type.h
+@@ -50,6 +50,8 @@ enum CollectionType {
+   kFormControls,
+   kPopoverInvokers,
+   kCommandInvokers,
++  // Project Incubator: the tab children of a tabs element.
++  kTabsTabs,
+ 
+   // Named HTMLCollection types cached in the document.
+   kWindowNamedItems,
+diff --git a/third_party/blink/renderer/core/html/forms/html_label_element.cc b/third_party/blink/renderer/core/html/forms/html_label_element.cc
+index 3b665ff122ae5..6273ad0679cfe 100644
+--- a/third_party/blink/renderer/core/html/forms/html_label_element.cc
++++ b/third_party/blink/renderer/core/html/forms/html_label_element.cc
+@@ -47,6 +47,7 @@
+ #include "third_party/blink/renderer/core/html/forms/html_form_element.h"
+ #include "third_party/blink/renderer/core/html/forms/html_select_element.h"
+ #include "third_party/blink/renderer/core/html/forms/listed_element.h"
++#include "third_party/blink/renderer/core/html/html_tab_element.h"
+ #include "third_party/blink/renderer/core/html_names.h"
+ #include "third_party/blink/renderer/core/input/event_handler.h"
+ #include "third_party/blink/renderer/core/layout/layout_object.h"
+@@ -61,6 +62,11 @@ HTMLLabelElement::HTMLLabelElement(Document& document)
+ // For JavaScript binding, return the control element without resolving the
+ // reference target, to avoid exposing shadow root content to JS.
+ HTMLElement* HTMLLabelElement::controlForBinding() const {
++  // Project Incubator: a tab label has no labeled control.
++  // https://arronei.github.io/HTML-Additions/tabs-element/spec/#tab-tab-label
++  if (HTMLTabElement::ForTabLabel(*this)) {
++    return nullptr;
++  }
+   // https://html.spec.whatwg.org/C/#labeled-control
+   const AtomicString& control_id = FastGetAttribute(html_names::kForAttr);
+   if (control_id.IsNull()) {
+@@ -331,6 +337,31 @@ String HTMLLabelElement::TextContentExcludingLabelable() const {
+   return builder.ReleaseString();
+ }
+ 
++FocusableState HTMLLabelElement::SupportsFocus(
++    UpdateBehavior update_behavior) const {
++  if (HTMLTabElement::ForTabLabel(*this)) {
++    return FocusableState::kFocusable;
++  }
++  return HTMLElement::SupportsFocus(update_behavior);
++}
++
++bool HTMLLabelElement::IsKeyboardFocusableSlow(
++    UpdateBehavior update_behavior) const {
++  if (HTMLTabElement* tab = HTMLTabElement::ForTabLabel(*this)) {
++    if (!HasElementFlag(ElementFlags::kTabIndexWasSetExplicitly)) {
++      return tab->IsOpen() && IsFocusable(update_behavior);
++    }
++  }
++  return HTMLElement::IsKeyboardFocusableSlow(update_behavior);
++}
++
++int HTMLLabelElement::DefaultTabIndex() const {
++  if (HTMLTabElement* tab = HTMLTabElement::ForTabLabel(*this)) {
++    return tab->IsOpen() ? 0 : -1;
++  }
++  return HTMLElement::DefaultTabIndex();
++}
++
+ void HTMLLabelElement::Focus(const FocusParams& params) {
+   GetDocument().UpdateStyleAndLayoutTreeForElement(
+       this, DocumentUpdateReason::kFocus);
+diff --git a/third_party/blink/renderer/core/html/forms/html_label_element.h b/third_party/blink/renderer/core/html/forms/html_label_element.h
+index 82ff50e6c7a12..b87aaa614f28e 100644
+--- a/third_party/blink/renderer/core/html/forms/html_label_element.h
++++ b/third_party/blink/renderer/core/html/forms/html_label_element.h
+@@ -67,6 +67,12 @@ class CORE_EXPORT HTMLLabelElement final : public HTMLElement {
+   bool IsInInteractiveContent(Event&) const;
+ 
+   bool IsInteractiveContent() const override;
++  // Project Incubator: the tab label of a tab element is focusable, and only
++  // the open tab's label is in the sequential focus order.
++  // https://arronei.github.io/HTML-Additions/tabs-element/spec/#keyboard
++  FocusableState SupportsFocus(UpdateBehavior update_behavior) const override;
++  bool IsKeyboardFocusableSlow(UpdateBehavior update_behavior) const override;
++  int DefaultTabIndex() const override;
+   void AccessKeyAction(SimulatedClickCreationScope creation_scope) override;
+ 
+   // Overridden to update the hover/active state of the corresponding control.
+diff --git a/third_party/blink/renderer/core/html/html_attribute_names.json5 b/third_party/blink/renderer/core/html/html_attribute_names.json5
+index bf29267d3f50d..e556f62816349 100644
+--- a/third_party/blink/renderer/core/html/html_attribute_names.json5
++++ b/third_party/blink/renderer/core/html/html_attribute_names.json5
+@@ -320,6 +320,7 @@
+     "onwheel",
+     "open",
+     "optimum",
++    "orientation",
+     "overscrollcontainer",
+     "overscrollarea",
+     "part",
+diff --git a/third_party/blink/renderer/core/html/html_collection.cc b/third_party/blink/renderer/core/html/html_collection.cc
+index e8f8d1b50a586..37ae53f3db3c4 100644
+--- a/third_party/blink/renderer/core/html/html_collection.cc
++++ b/third_party/blink/renderer/core/html/html_collection.cc
+@@ -78,6 +78,7 @@ static bool ShouldTypeOnlyIncludeDirectChildren(CollectionType type) {
+     case kTRCells:
+     case kTSectionRows:
+     case kTableTBodies:
++    case kTabsTabs:
+       return true;
+     case kNameNodeListType:
+     case kRadioNodeListType:
+@@ -116,6 +117,7 @@ static NodeListSearchRoot SearchRootFromCollectionType(
+     case kSelectedOptions:
+     case kDataListOptions:
+     case kMapAreas:
++    case kTabsTabs:
+       return NodeListSearchRoot::kOwnerNode;
+     case kFormControls:
+       if (IsA<HTMLFieldSetElement>(owner))
+@@ -152,6 +154,7 @@ static NodeListInvalidationType InvalidationTypeExcludingIdAndNameAttributes(
+     case kTRCells:
+     case kSelectOptions:
+     case kMapAreas:
++    case kTabsTabs:
+       return kDoNotInvalidateOnAttributeChanges;
+     case kDocApplets:
+     case kSelectedOptions:
+@@ -248,6 +251,8 @@ static inline bool IsMatchingHTMLElement(const HTMLCollection& html_collection,
+              element.HasTagName(html_names::kThTag);
+     case kTSectionRows:
+       return element.HasTagName(html_names::kTrTag);
++    case kTabsTabs:
++      return element.HasTagName(html_names::kTabTag);
+     case kSelectOptions:
+       return To<HTMLOptionsCollection>(html_collection).ElementMatches(element);
+     case kSelectedOptions: {
+diff --git a/third_party/blink/renderer/core/html/html_tab_element.cc b/third_party/blink/renderer/core/html/html_tab_element.cc
+new file mode 100644
+index 0000000000000..2d3b72201fbd9
+--- /dev/null
++++ b/third_party/blink/renderer/core/html/html_tab_element.cc
+@@ -0,0 +1,188 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "third_party/blink/renderer/core/html/html_tab_element.h"
++
++#include "third_party/blink/public/platform/task_type.h"
++#include "third_party/blink/renderer/core/dom/document.h"
++#include "third_party/blink/renderer/core/dom/element_traversal.h"
++#include "third_party/blink/renderer/core/dom/events/event.h"
++#include "third_party/blink/renderer/core/event_type_names.h"
++#include "third_party/blink/renderer/core/events/keyboard_event.h"
++#include "third_party/blink/renderer/core/events/toggle_event.h"
++#include "third_party/blink/renderer/core/html/forms/html_label_element.h"
++#include "third_party/blink/renderer/core/html/html_tabs_element.h"
++#include "third_party/blink/renderer/core/html_names.h"
++#include "third_party/blink/renderer/core/keywords.h"
++#include "third_party/blink/renderer/platform/heap/garbage_collected.h"
++#include "third_party/blink/renderer/platform/heap/persistent.h"
++#include "third_party/blink/renderer/platform/wtf/functional.h"
++
++namespace blink {
++
++// Project Incubator: the tab element.
++// https://arronei.github.io/HTML-Additions/tabs-element/spec/#the-tab-element
++HTMLTabElement::HTMLTabElement(Document& document)
++    : HTMLElement(html_names::kTabTag, document) {}
++
++HTMLTabElement::~HTMLTabElement() = default;
++
++void HTMLTabElement::Trace(Visitor* visitor) const {
++  visitor->Trace(pending_toggle_event_);
++  HTMLElement::Trace(visitor);
++}
++
++HTMLTabsElement* HTMLTabElement::OwnerTabs() const {
++  return DynamicTo<HTMLTabsElement>(parentNode());
++}
++
++bool HTMLTabElement::IsOpen() const {
++  HTMLTabsElement* tabs = OwnerTabs();
++  return tabs && tabs->SelectedTab() == this;
++}
++
++HTMLLabelElement* HTMLTabElement::TabLabel() const {
++  return Traversal<HTMLLabelElement>::FirstChild(*this);
++}
++
++// static
++HTMLTabElement* HTMLTabElement::ForTabLabel(const HTMLLabelElement& label) {
++  auto* tab = DynamicTo<HTMLTabElement>(label.parentNode());
++  if (!tab || !tab->OwnerTabs() || tab->TabLabel() != &label) {
++    return nullptr;
++  }
++  return tab;
++}
++
++void HTMLTabElement::setOpen(bool open) {
++  if (open) {
++    SelectTab();
++  } else {
++    removeAttribute(html_names::kOpenAttr);
++  }
++}
++
++void HTMLTabElement::SelectTab() {
++  if (!OwnerTabs()) {
++    return;
++  }
++  if (!FastHasAttribute(html_names::kOpenAttr)) {
++    // This runs the exclusivity steps in AttributeChanged().
++    SetBooleanAttribute(html_names::kOpenAttr, true);
++  }
++}
++
++void HTMLTabElement::QueueToggleEvent(const String& old_state,
++                                      const String& new_state) {
++  String event_old_state = old_state;
++  if (pending_toggle_event_) {
++    event_old_state = pending_toggle_event_->oldState();
++  }
++  pending_toggle_event_ =
++      ToggleEvent::Create(event_type_names::kToggle, Event::Cancelable::kNo,
++                          event_old_state, new_state, /*source=*/nullptr);
++  // Replacing the handle cancels the task queued before, if any.
++  pending_toggle_task_ = PostCancellableTask(
++      *GetDocument().GetTaskRunner(TaskType::kDOMManipulation), FROM_HERE,
++      BindOnce(&HTMLTabElement::DispatchPendingToggleEvent,
++               WrapPersistent(this)));
++}
++
++void HTMLTabElement::DispatchPendingToggleEvent() {
++  if (!pending_toggle_event_) {
++    return;
++  }
++  ToggleEvent* event = pending_toggle_event_.Get();
++  pending_toggle_event_ = nullptr;
++  DispatchEvent(*event);
++}
++
++// https://arronei.github.io/HTML-Additions/tabs-element/spec/#exclusivity
++void HTMLTabElement::AttributeChanged(
++    const AttributeModificationParams& params) {
++  HTMLElement::AttributeChanged(params);
++  if (params.name != html_names::kOpenAttr &&
++      params.name != html_names::kDisabledAttr) {
++    return;
++  }
++  HTMLTabsElement* tabs = OwnerTabs();
++  if (!tabs) {
++    return;
++  }
++  if (params.name == html_names::kOpenAttr && params.old_value.IsNull() &&
++      !params.new_value.IsNull()) {
++    HeapVector<Member<HTMLTabElement>> others;
++    for (HTMLTabElement& tab : Traversal<HTMLTabElement>::ChildrenOf(*tabs)) {
++      if (&tab != this && tab.FastHasAttribute(html_names::kOpenAttr)) {
++        others.push_back(&tab);
++      }
++    }
++    for (HTMLTabElement* other : others) {
++      other->removeAttribute(html_names::kOpenAttr);
++    }
++  }
++  tabs->UpdateSelectedTab();
++}
++
++Node::InsertionNotificationRequest HTMLTabElement::InsertedInto(
++    ContainerNode& insertion_point) {
++  InsertionNotificationRequest result =
++      HTMLElement::InsertedInto(insertion_point);
++  if (parentNode() != &insertion_point) {
++    return result;
++  }
++  HTMLTabsElement* tabs = OwnerTabs();
++  if (!tabs) {
++    return result;
++  }
++  if (FastHasAttribute(html_names::kOpenAttr)) {
++    for (HTMLTabElement& tab : Traversal<HTMLTabElement>::ChildrenOf(*tabs)) {
++      if (&tab != this && tab.FastHasAttribute(html_names::kOpenAttr)) {
++        // Another tab is already marked open: the first one wins. Removing
++        // the attribute updates the selected tab.
++        removeAttribute(html_names::kOpenAttr);
++        return result;
++      }
++    }
++  }
++  tabs->UpdateSelectedTab();
++  return result;
++}
++
++void HTMLTabElement::RemovedFrom(ContainerNode& insertion_point) {
++  HTMLElement::RemovedFrom(insertion_point);
++  if (parentNode()) {
++    // Only an ancestor was removed; the parent is unchanged.
++    return;
++  }
++  if (auto* old_tabs = DynamicTo<HTMLTabsElement>(insertion_point)) {
++    old_tabs->UpdateSelectedTab();
++  }
++}
++
++void HTMLTabElement::DefaultEventHandler(Event& event) {
++  HTMLTabsElement* tabs = OwnerTabs();
++  HTMLLabelElement* label = TabLabel();
++  Node* target = event.target() ? event.target()->ToNode() : nullptr;
++  if (tabs && label && target &&
++      label->IsShadowIncludingInclusiveAncestorOf(*target)) {
++    // The tab label's activation behavior.
++    if (event.type() == event_type_names::kClick) {
++      tabs->SelectTabForUser(*this);
++      event.SetDefaultHandled();
++      return;
++    }
++    if (event.type() == event_type_names::kKeydown) {
++      if (auto* keyboard_event = DynamicTo<KeyboardEvent>(event)) {
++        if (tabs->HandleKeydown(*this, *keyboard_event)) {
++          event.SetDefaultHandled();
++          return;
++        }
++      }
++    }
++  }
++  HTMLElement::DefaultEventHandler(event);
++}
++
++}  // namespace blink
+diff --git a/third_party/blink/renderer/core/html/html_tab_element.h b/third_party/blink/renderer/core/html/html_tab_element.h
+new file mode 100644
+index 0000000000000..eeacb8d3e83c4
+--- /dev/null
++++ b/third_party/blink/renderer/core/html/html_tab_element.h
+@@ -0,0 +1,67 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef THIRD_PARTY_BLINK_RENDERER_CORE_HTML_HTML_TAB_ELEMENT_H_
++#define THIRD_PARTY_BLINK_RENDERER_CORE_HTML_HTML_TAB_ELEMENT_H_
++
++#include "third_party/blink/renderer/core/core_export.h"
++#include "third_party/blink/renderer/core/html/html_element.h"
++#include "third_party/blink/renderer/platform/heap/member.h"
++#include "third_party/blink/renderer/platform/scheduler/public/post_cancellable_task.h"
++
++namespace blink {
++
++class HTMLLabelElement;
++class HTMLTabsElement;
++class ToggleEvent;
++
++// Project Incubator: the tab element, one tab of a tabs element.
++// https://arronei.github.io/HTML-Additions/tabs-element/spec/#the-tab-element
++class CORE_EXPORT HTMLTabElement final : public HTMLElement {
++  DEFINE_WRAPPERTYPEINFO();
++
++ public:
++  explicit HTMLTabElement(Document&);
++  ~HTMLTabElement() override;
++
++  ElementType GetElementType() const final {
++    return ElementType::kHTMLTabElement;
++  }
++
++  // IDL. open reads the open state, not the attribute.
++  bool open() const { return IsOpen(); }
++  void setOpen(bool);
++
++  // The parent tabs element, or null when the parent isn't one.
++  HTMLTabsElement* OwnerTabs() const;
++  // https://arronei.github.io/HTML-Additions/tabs-element/spec/#tab-open-state
++  bool IsOpen() const;
++  // The tab label: the first label child, or null.
++  HTMLLabelElement* TabLabel() const;
++  // Returns the tab whose tab label `label` is, when that tab is a child of a
++  // tabs element, or null.
++  static HTMLTabElement* ForTabLabel(const HTMLLabelElement& label);
++
++  // https://arronei.github.io/HTML-Additions/tabs-element/spec/#select-a-tab
++  void SelectTab();
++  // https://arronei.github.io/HTML-Additions/tabs-element/spec/#queue-a-tab-toggle-event-task
++  void QueueToggleEvent(const String& old_state, const String& new_state);
++
++  void Trace(Visitor*) const override;
++
++ private:
++  void AttributeChanged(const AttributeModificationParams&) override;
++  InsertionNotificationRequest InsertedInto(ContainerNode&) override;
++  void RemovedFrom(ContainerNode&) override;
++  void DefaultEventHandler(Event&) override;
++
++  void DispatchPendingToggleEvent();
++
++  TaskHandle pending_toggle_task_;
++  Member<ToggleEvent> pending_toggle_event_;
++};
++
++}  // namespace blink
++
++#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_HTML_HTML_TAB_ELEMENT_H_
+diff --git a/third_party/blink/renderer/core/html/html_tab_element.idl b/third_party/blink/renderer/core/html/html_tab_element.idl
+new file mode 100644
+index 0000000000000..c5938ea955647
+--- /dev/null
++++ b/third_party/blink/renderer/core/html/html_tab_element.idl
+@@ -0,0 +1,14 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// Project Incubator: the tab element.
++// https://arronei.github.io/HTML-Additions/tabs-element/spec/#the-tab-idl
++
++[Exposed=Window, RuntimeEnabled=TabsElement]
++interface HTMLTabElement : HTMLElement {
++  [HTMLConstructor] constructor();
++
++  [CEReactions] attribute boolean open;
++  [CEReactions, Reflect] attribute boolean disabled;
++};
+diff --git a/third_party/blink/renderer/core/html/html_tabs_element.cc b/third_party/blink/renderer/core/html/html_tabs_element.cc
+new file mode 100644
+index 0000000000000..b6be14ff8e1d5
+--- /dev/null
++++ b/third_party/blink/renderer/core/html/html_tabs_element.cc
+@@ -0,0 +1,205 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "third_party/blink/renderer/core/html/html_tabs_element.h"
++
++#include <optional>
++
++#include "third_party/blink/renderer/core/css/css_selector.h"
++#include "third_party/blink/renderer/core/dom/element_traversal.h"
++#include "third_party/blink/renderer/core/dom/events/event.h"
++#include "third_party/blink/renderer/core/dom/node_lists_node_data.h"
++#include "third_party/blink/renderer/core/event_type_names.h"
++#include "third_party/blink/renderer/core/events/keyboard_event.h"
++#include "third_party/blink/renderer/core/html/forms/html_label_element.h"
++#include "third_party/blink/renderer/core/html/html_collection.h"
++#include "third_party/blink/renderer/core/html/html_tab_element.h"
++#include "third_party/blink/renderer/core/html_names.h"
++#include "third_party/blink/renderer/core/keywords.h"
++#include "third_party/blink/renderer/core/style/computed_style.h"
++#include "third_party/blink/renderer/platform/heap/garbage_collected.h"
++#include "third_party/blink/renderer/platform/wtf/text/atomic_string.h"
++
++namespace blink {
++
++namespace {
++
++bool IsTabDisabled(const HTMLTabElement& tab) {
++  return tab.FastHasAttribute(html_names::kDisabledAttr);
++}
++
++}  // namespace
++
++// Project Incubator: the tabs element.
++// https://arronei.github.io/HTML-Additions/tabs-element/spec/#the-tabs-element
++HTMLTabsElement::HTMLTabsElement(Document& document)
++    : HTMLElement(html_names::kTabsTag, document) {}
++
++HTMLTabsElement::~HTMLTabsElement() = default;
++
++void HTMLTabsElement::Trace(Visitor* visitor) const {
++  visitor->Trace(last_selected_tab_);
++  HTMLElement::Trace(visitor);
++}
++
++HTMLCollection* HTMLTabsElement::tabs() {
++  return EnsureCachedCollection<HTMLCollection>(kTabsTabs);
++}
++
++HTMLTabElement* HTMLTabsElement::SelectedTab() const {
++  HTMLTabElement* first = nullptr;
++  HTMLTabElement* first_enabled = nullptr;
++  for (HTMLTabElement& tab : Traversal<HTMLTabElement>::ChildrenOf(*this)) {
++    if (tab.FastHasAttribute(html_names::kOpenAttr)) {
++      return &tab;
++    }
++    if (!first) {
++      first = &tab;
++    }
++    if (!first_enabled && !IsTabDisabled(tab)) {
++      first_enabled = &tab;
++    }
++  }
++  return first_enabled ? first_enabled : first;
++}
++
++int HTMLTabsElement::selectedIndex() const {
++  HTMLTabElement* selected = SelectedTab();
++  if (!selected) {
++    return -1;
++  }
++  int index = 0;
++  for (HTMLTabElement& tab : Traversal<HTMLTabElement>::ChildrenOf(*this)) {
++    if (&tab == selected) {
++      return index;
++    }
++    ++index;
++  }
++  return -1;
++}
++
++void HTMLTabsElement::setSelectedIndex(int index) {
++  if (index < 0) {
++    return;
++  }
++  int current = 0;
++  for (HTMLTabElement& tab : Traversal<HTMLTabElement>::ChildrenOf(*this)) {
++    if (current == index) {
++      tab.SelectTab();
++      return;
++    }
++    ++current;
++  }
++}
++
++bool HTMLTabsElement::IsVertical() const {
++  return EqualIgnoringAsciiCase(
++      FastGetAttribute(html_names::kOrientationAttr), "vertical");
++}
++
++void HTMLTabsElement::UpdateSelectedTab() {
++  HTMLTabElement* old_tab = last_selected_tab_.Get();
++  HTMLTabElement* new_tab = SelectedTab();
++  if (old_tab == new_tab) {
++    return;
++  }
++  last_selected_tab_ = new_tab;
++  if (old_tab) {
++    old_tab->QueueToggleEvent(keywords::kOpen, keywords::kClosed);
++    old_tab->PseudoStateChanged(CSSSelector::kPseudoOpen);
++  }
++  if (new_tab) {
++    new_tab->QueueToggleEvent(keywords::kClosed, keywords::kOpen);
++    new_tab->PseudoStateChanged(CSSSelector::kPseudoOpen);
++  }
++}
++
++void HTMLTabsElement::SelectTabForUser(HTMLTabElement& tab) {
++  if (tab.OwnerTabs() != this || IsTabDisabled(tab) || tab.IsOpen()) {
++    return;
++  }
++  tab.SelectTab();
++  DispatchEvent(*Event::CreateBubble(event_type_names::kChange));
++}
++
++bool HTMLTabsElement::HandleKeydown(HTMLTabElement& from,
++                                    const KeyboardEvent& event) {
++  if (event.ctrlKey() || event.altKey() || event.metaKey()) {
++    return false;
++  }
++  const String& key = event.key();
++  if (key == "Enter" || key == " ") {
++    SelectTabForUser(from);
++    return true;
++  }
++
++  enum class Move { kNext, kPrevious, kFirst, kLast };
++  std::optional<Move> move;
++  if (key == "Home") {
++    move = Move::kFirst;
++  } else if (key == "End") {
++    move = Move::kLast;
++  } else if (IsVertical()) {
++    if (key == "ArrowDown") {
++      move = Move::kNext;
++    } else if (key == "ArrowUp") {
++      move = Move::kPrevious;
++    }
++  } else if (key == "ArrowRight" || key == "ArrowLeft") {
++    bool next = key == "ArrowRight";
++    const ComputedStyle* style = GetComputedStyle();
++    if (style && !style->IsLeftToRightDirection()) {
++      next = !next;
++    }
++    move = next ? Move::kNext : Move::kPrevious;
++  }
++  if (!move) {
++    return false;
++  }
++
++  HeapVector<Member<HTMLTabElement>> all_tabs;
++  for (HTMLTabElement& tab : Traversal<HTMLTabElement>::ChildrenOf(*this)) {
++    all_tabs.push_back(&tab);
++  }
++  const wtf_size_t count = all_tabs.size();
++  const wtf_size_t from_index = all_tabs.Find(&from);
++  if (from_index == kNotFound) {
++    return false;
++  }
++
++  HTMLTabElement* target = nullptr;
++  if (*move == Move::kFirst || *move == Move::kLast) {
++    for (HTMLTabElement* tab : all_tabs) {
++      if (!IsTabDisabled(*tab)) {
++        target = tab;
++        if (*move == Move::kFirst) {
++          break;
++        }
++      }
++    }
++  } else {
++    // The next or previous tab that isn't disabled, wrapping around.
++    for (wtf_size_t step = 1; step <= count; ++step) {
++      const wtf_size_t index = *move == Move::kNext
++                                   ? (from_index + step) % count
++                                   : (from_index + count - step) % count;
++      HTMLTabElement* tab = all_tabs[index].Get();
++      if (!IsTabDisabled(*tab)) {
++        target = tab;
++        break;
++      }
++    }
++  }
++  if (!target) {
++    return true;
++  }
++  // HTMLLabelElement hides Element::Focus(), so call it through Element.
++  if (Element* label = target->TabLabel()) {
++    label->Focus();
++  }
++  SelectTabForUser(*target);
++  return true;
++}
++
++}  // namespace blink
+diff --git a/third_party/blink/renderer/core/html/html_tabs_element.h b/third_party/blink/renderer/core/html/html_tabs_element.h
+new file mode 100644
+index 0000000000000..3c512e8bb95ec
+--- /dev/null
++++ b/third_party/blink/renderer/core/html/html_tabs_element.h
+@@ -0,0 +1,58 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef THIRD_PARTY_BLINK_RENDERER_CORE_HTML_HTML_TABS_ELEMENT_H_
++#define THIRD_PARTY_BLINK_RENDERER_CORE_HTML_HTML_TABS_ELEMENT_H_
++
++#include "third_party/blink/renderer/core/core_export.h"
++#include "third_party/blink/renderer/core/html/html_element.h"
++#include "third_party/blink/renderer/platform/heap/member.h"
++
++namespace blink {
++
++class HTMLCollection;
++class HTMLTabElement;
++class KeyboardEvent;
++
++// Project Incubator: the tabs element, a set of tabs of which one shows.
++// https://arronei.github.io/HTML-Additions/tabs-element/spec/#the-tabs-element
++class CORE_EXPORT HTMLTabsElement final : public HTMLElement {
++  DEFINE_WRAPPERTYPEINFO();
++
++ public:
++  explicit HTMLTabsElement(Document&);
++  ~HTMLTabsElement() override;
++
++  ElementType GetElementType() const final {
++    return ElementType::kHTMLTabsElement;
++  }
++
++  // IDL. orientation is reflected by the bindings.
++  HTMLCollection* tabs();
++  HTMLTabElement* selectedTab() const { return SelectedTab(); }
++  int selectedIndex() const;
++  void setSelectedIndex(int index);
++
++  // https://arronei.github.io/HTML-Additions/tabs-element/spec/#tabs-selected-tab
++  HTMLTabElement* SelectedTab() const;
++  bool IsVertical() const;
++
++  // https://arronei.github.io/HTML-Additions/tabs-element/spec/#update-the-selected-tab
++  void UpdateSelectedTab();
++  // https://arronei.github.io/HTML-Additions/tabs-element/spec/#select-a-tab-for-the-user
++  void SelectTabForUser(HTMLTabElement& tab);
++  // Handles a key pressed while `from`'s tab label has focus. Returns true if
++  // the key was used.
++  // https://arronei.github.io/HTML-Additions/tabs-element/spec/#keyboard
++  bool HandleKeydown(HTMLTabElement& from, const KeyboardEvent& event);
++
++  void Trace(Visitor*) const override;
++
++ private:
++  Member<HTMLTabElement> last_selected_tab_;
++};
++
++}  // namespace blink
++
++#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_HTML_HTML_TABS_ELEMENT_H_
+diff --git a/third_party/blink/renderer/core/html/html_tabs_element.idl b/third_party/blink/renderer/core/html/html_tabs_element.idl
+new file mode 100644
+index 0000000000000..46b58346a4e85
+--- /dev/null
++++ b/third_party/blink/renderer/core/html/html_tabs_element.idl
+@@ -0,0 +1,16 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// Project Incubator: the tabs element.
++// https://arronei.github.io/HTML-Additions/tabs-element/spec/#the-tabs-idl
++
++[Exposed=Window, RuntimeEnabled=TabsElement]
++interface HTMLTabsElement : HTMLElement {
++  [HTMLConstructor] constructor();
++
++  [CEReactions, Reflect, ReflectOnly=("horizontal","vertical"), ReflectMissing="horizontal", ReflectInvalid="horizontal"] attribute DOMString orientation;
++  [SameObject] readonly attribute HTMLCollection tabs;
++  readonly attribute HTMLTabElement? selectedTab;
++  attribute long selectedIndex;
++};
+diff --git a/third_party/blink/renderer/core/html/html_tag_names.json5 b/third_party/blink/renderer/core/html/html_tag_names.json5
+index 93ddab877bd76..13fda954df3a5 100644
+--- a/third_party/blink/renderer/core/html/html_tag_names.json5
++++ b/third_party/blink/renderer/core/html/html_tag_names.json5
+@@ -551,7 +551,19 @@
+       name: "sup",
+       interfaceName: "HTMLElement",
+     },
++    // Project Incubator: the tabs and tab elements.
++    // https://arronei.github.io/HTML-Additions/tabs-element/
++    {
++      name: "tab",
++      interfaceName: "HTMLTabElement",
++      runtimeEnabled: "TabsElement",
++    },
+     "table",
++    {
++      name: "tabs",
++      interfaceName: "HTMLTabsElement",
++      runtimeEnabled: "TabsElement",
++    },
+     {
+       name: "tbody",
+       interfaceName: "HTMLTableSectionElement",
+diff --git a/third_party/blink/renderer/core/html/resources/html.css b/third_party/blink/renderer/core/html/resources/html.css
+index 777cfb66242b4..7c4ef7a4dbdb7 100644
+--- a/third_party/blink/renderer/core/html/resources/html.css
++++ b/third_party/blink/renderer/core/html/resources/html.css
+@@ -2018,6 +2018,71 @@ details[open] > summary:first-of-type {
+     list-style-type: disclosure-open;
+ }
+ 
++/* The tabs and tab elements (Project Incubator,
++   https://arronei.github.io/HTML-Additions/tabs-element/spec/#layout).
++   The spec moves the labels into a ::tab-list pseudo-element and the panel
++   content into ::tab-panel. Until those exist, the tab is display: contents
++   and the tabs element lays out the labels and the open panel's children
++   itself: a wrapping flex row (labels first, the panel below) or, when
++   vertical, a two-column grid. */
++@supports blink-feature(TabsElement) or blink-feature(HTMLAdditions) {
++    tabs {
++        display: flex;
++        flex-wrap: wrap;
++        align-items: flex-start;
++    }
++
++    tabs > tab {
++        display: contents;
++    }
++
++    tabs > tab > label:first-of-type {
++        display: block;
++        order: 0;
++        padding: 0.25em 0.75em;
++        cursor: default;
++        user-select: none;
++    }
++
++    tabs > tab > :not(label:first-of-type) {
++        order: 1;
++        flex: 0 0 100%;
++        min-width: 0;
++        box-sizing: border-box;
++    }
++
++    tabs > tab:not(:open) > :not(label:first-of-type) {
++        display: none;
++    }
++
++    tabs > tab:open > label:first-of-type {
++        box-shadow: inset 0 -2px currentColor;
++    }
++
++    tabs > tab[disabled] > label:first-of-type {
++        color: GrayText;
++    }
++
++    tabs[orientation=vertical i] {
++        display: grid;
++        grid-template-columns: max-content 1fr;
++        grid-auto-flow: row dense;
++        align-items: start;
++    }
++
++    tabs[orientation=vertical i] > tab > label:first-of-type {
++        grid-column: 1;
++    }
++
++    tabs[orientation=vertical i] > tab > :not(label:first-of-type) {
++        grid-column: 2;
++    }
++
++    tabs[orientation=vertical i] > tab:open > label:first-of-type {
++        box-shadow: inset -2px 0 currentColor;
++    }
++}
++
+ /* https://html.spec.whatwg.org/multipage/rendering.html#bidi-rendering */
+ /* This chunk of styles interacts with the `name == html_names::kDirAttr` case
+    in HTMLElement::CollectStyleForPresentationAttribute(). Make sure any changes
+diff --git a/third_party/blink/renderer/modules/accessibility/ax_node_object.cc b/third_party/blink/renderer/modules/accessibility/ax_node_object.cc
+index 970236cdaa320..6fca416f4a33c 100644
+--- a/third_party/blink/renderer/modules/accessibility/ax_node_object.cc
++++ b/third_party/blink/renderer/modules/accessibility/ax_node_object.cc
+@@ -134,6 +134,7 @@
+ #include "third_party/blink/renderer/core/html/html_span_element.h"
+ #include "third_party/blink/renderer/core/html/html_sub_menu_element.h"
+ #include "third_party/blink/renderer/core/html/html_summary_element.h"
++#include "third_party/blink/renderer/core/html/html_tab_element.h"
+ #include "third_party/blink/renderer/core/html/html_table_caption_element.h"
+ #include "third_party/blink/renderer/core/html/html_table_cell_element.h"
+ #include "third_party/blink/renderer/core/html/html_table_col_element.h"
+@@ -2551,6 +2552,19 @@ ax::mojom::blink::Role AXNodeObject::NativeRoleIgnoringAria() const {
+   if (IsA<HTMLButtonElement>(*GetNode()))
+     return ButtonRoleType();
+ 
++  // Project Incubator: a tab label is a tab, and the open tab is a tabpanel.
++  // https://arronei.github.io/HTML-Additions/tabs-element/spec/#a11y
++  if (auto* tab = DynamicTo<HTMLTabElement>(*GetNode())) {
++    if (tab->IsOpen()) {
++      return ax::mojom::blink::Role::kTabPanel;
++    }
++  }
++  if (auto* label = DynamicTo<HTMLLabelElement>(*GetNode())) {
++    if (HTMLTabElement::ForTabLabel(*label)) {
++      return ax::mojom::blink::Role::kTab;
++    }
++  }
++
+   if (IsA<HTMLDetailsElement>(*GetNode()))
+     return ax::mojom::blink::Role::kDetails;
+ 
+diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+index 89014c92ad338..75c13dd7f37a3 100644
+--- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
++++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+@@ -4090,6 +4090,13 @@
+       status: "experimental",
+       base_feature: "none",
+     },
++    // Project Incubator: the Enable HTML Additions switch in chrome://flags.
++    // Turns on every HTML Additions proposal patched into this build.
++    // https://arronei.github.io/HTML-Additions/
++    {
++      name: "HTMLAdditions",
++      status: "experimental",
++    },
+     // Extra steps in HTML Agency Adoption algorithm to remove elements from the
+     // formatting list when the internal loop reached the maximum number of
+     // iterations. This shipped in M148 and the flag can be removed in M150.
+@@ -7592,6 +7599,13 @@
+       name: "TableWhitespaceAfterInline",
+       status: "stable",
+     },
++    // Project Incubator: The tabs and tab elements.
++    // https://arronei.github.io/HTML-Additions/tabs-element/
++    {
++      name: "TabsElement",
++      status: "experimental",
++      implied_by: ["HTMLAdditions"],
++    },
+     {
+       name: "TabSizeInRubyBase",
+       status: "stable",
+diff --git a/third_party/blink/web_tests/wpt_internal/tabs-element/README.md b/third_party/blink/web_tests/wpt_internal/tabs-element/README.md
+new file mode 100644
+index 0000000000000..4f59b0bf30c06
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/tabs-element/README.md
+@@ -0,0 +1,31 @@
++# Tabs element: tests
++
++Conformance tests for the [Tabs element spec](../spec/), for browsers that implement it. They test the spec, not the
++polyfill, and load no polyfill unless the URL has `?polyfill`. The polyfill has its own self-checking tests: see
++[the polyfill](../polyfill/).
++
++## Automated tests
++
++These use [testharness.js](https://web-platform-tests.org/writing-tests/testharness.html), so they run from this
++repository's test runner or a web-platform-tests server, not from this site. [Tests](../../#tests) says how. Some use
++`testdriver.js` to click, press keys, and read the accessibility tree. Select a test to read it.
++
++| Test | What it checks |
++| --- | --- |
++| [idl.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/idl.html) | `HTMLTabsElement` and `HTMLTabElement`: `orientation` and `disabled` reflect, `tabs` is a live collection of the tab children, `selectedIndex` and `selectedTab` read and set the open tab, and `open` reads the open state. |
++| [selection.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/selection.html) | Which tab is open: the one marked `open`, else the first that isn't disabled, else the first. Only one tab keeps `open`, and the choice updates when tabs change. |
++| [events.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/events.html) | `toggle` fires at the tab that closes and the one that opens, a task later and coalesced. `change` fires when the user clicks a label, not when script switches tabs. |
++| [keyboard.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/keyboard.html) | The strip is one tab stop. Arrow keys move and open, wrap, and skip disabled tabs, by orientation and direction. Home and End. |
++| [rendering.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/rendering.html) | Labels lay out in a row, or a column for vertical tabs, and only the open panel shows. `::tab-list`, `::tab-panel`, and `:open`. |
++| [accessibility.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/accessibility.html) | Labels are tabs and the open tab is a tabpanel, with names. A tab without a label gets one. |
++| [revealing.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/revealing.html) | A fragment link to a tab, or to an element in a closed tab, opens it, including nested and disabled tabs. |
++
++[resources/tabs.js](resources/tabs.js) has the helpers they share.
++
++## Not covered
++
++These need a browser's own features, so they aren't automated yet:
++
++- Find-in-page opening the tab that holds a match. A test would need to drive the browser's find bar.
++- The tablist role, `aria-selected`, `aria-controls`, and `aria-orientation`, which testdriver can't read.
++- The suggested rendering's details, such as the strip's border and the open tab's underline.
+diff --git a/third_party/blink/web_tests/wpt_internal/tabs-element/accessibility.html b/third_party/blink/web_tests/wpt_internal/tabs-element/accessibility.html
+new file mode 100644
+index 0000000000000..ad989e7d3a5ef
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/tabs-element/accessibility.html
+@@ -0,0 +1,42 @@
++<!doctype html>
++<title>tabs element: accessibility</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/#a11y">
++<meta charset="utf-8">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<script src="resources/tabs.js"></script>
++<body>
++<script>
++  'use strict';
++  const role = (element) => test_driver.get_computed_role(element);
++  const label = (element) => test_driver.get_computed_label(element);
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, THREE_TABS);
++    for (const tab of $('#tabs').tabs) {
++      assert_equals(await role(labelOf(tab)), 'tab', `${tab.id}'s label role`);
++    }
++    assert_equals(await label(labelOf($('#t2'))), 'Two', 'name');
++  }, 'each tab\'s label is a tab, named by its text');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, THREE_TABS);
++    $('#t2').open = true;
++    await rendered();
++    assert_equals(await role($('#t2')), 'tabpanel', 'role');
++    assert_equals(await label($('#t2')), 'Two', 'named by its label');
++  }, 'the open tab is a tabpanel named by its label');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, '<tabs><tab id="t"><p>No label</p></tab><tab id="u"><p>None here</p></tab></tabs>');
++    const tab = $('#u');
++    tab.open = true;
++    await rendered();
++    assert_equals(await label(tab), 'Tab 2', 'the label the browser provides');
++  }, 'a tab without a label gets one from the browser');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/tabs-element/edge-cases.html b/third_party/blink/web_tests/wpt_internal/tabs-element/edge-cases.html
+new file mode 100644
+index 0000000000000..23621c6b78632
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/tabs-element/edge-cases.html
+@@ -0,0 +1,166 @@
++<!doctype html>
++<title>tabs element: edge cases</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/">
++<meta charset="utf-8">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/tabs.js"></script>
++<body>
++<script>
++  'use strict';
++
++  test(() => {
++    const tabs = document.createElement('tabs');
++    for (const value of ['', 'horizontal ', 'Vertical', 'VERTICAL']) {
++      tabs.setAttribute('orientation', value);
++      assert_equals(tabs.orientation, value.toLowerCase() === 'vertical' ? 'vertical' : 'horizontal', `"${value}"`);
++    }
++    tabs.removeAttribute('orientation');
++    assert_equals(tabs.orientation, 'horizontal', 'removed');
++  }, 'orientation: empty, padded, and mixed-case values');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, `
++      <tabs id="outer">
++        <tab id="o1"><label>O1</label>
++          <tabs id="inner"><tab id="i1"><label>I1</label></tab><tab id="i2" open><label>I2</label></tab></tabs>
++        </tab>
++        <tab id="o2"><label>O2</label></tab>
++      </tabs>`);
++    assert_equals($('#outer').tabs.length, 2, 'outer tabs exclude nested tabs');
++    assert_equals($('#outer').selectedTab, $('#o1'), 'outer');
++    assert_equals($('#inner').selectedTab, $('#i2'), 'inner');
++    $('#o2').open = true;
++    assert_equals($('#inner').selectedTab, $('#i2'), 'switching the outer tabs leaves the inner ones alone');
++    assert_true($('#i2').matches(':open'), 'the inner tab is still :open');
++    assert_false($('#o1').matches(':open'), 'the outer tab is not');
++  }, 'nested tabs are independent');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, THREE_TABS + '<tabs id="other"><tab id="x"><label>X</label></tab></tabs>');
++    $('#t2').open = true;
++    $('#other').append($('#t2'));
++    assert_equals($('#tabs').selectedTab, $('#t1'), 'the old tabs falls back to the first tab');
++    assert_equals($('#other').selectedTab, $('#t2'), 'the moved tab keeps open in its new tabs');
++    assert_false($('#x').hasAttribute('open'), 'no attribute is added to the other tab');
++    assert_false($('#x').open, 'the other tab closed');
++  }, 'moving an open tab to another tabs element');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, THREE_TABS);
++    const tabs = $('#tabs');
++    tabs.selectedIndex = 1.7;
++    assert_equals(tabs.selectedIndex, 1, 'truncated to 1');
++    tabs.selectedIndex = '2';
++    assert_equals(tabs.selectedIndex, 2, 'string');
++    tabs.selectedIndex = NaN;
++    assert_equals(tabs.selectedIndex, 0, 'NaN is 0');
++  }, 'selectedIndex converts its value to a long');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, THREE_TABS);
++    $('#t1').disabled = true;
++    assert_equals($('#tabs').selectedTab, $('#t2'), 'disabling the default tab moves to the next');
++    $('#t1').disabled = false;
++    assert_equals($('#tabs').selectedTab, $('#t1'), 'and back');
++    $('#t3').setAttribute('open', 'anything');
++    assert_equals($('#tabs').selectedTab, $('#t3'), 'any value of open');
++    $('#t3').setAttribute('open', 'other');
++    assert_equals($('#tabs').selectedTab, $('#t3'), 'changing the value keeps it open');
++    $('#t3').removeAttribute('open');
++    assert_equals($('#tabs').selectedTab, $('#t1'), 'removing it falls back');
++  }, 'dynamic changes to disabled and open');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, `
++      <tabs id="tabs">
++        <tab id="a"><p id="pa">No label</p><label id="late">Late</label></tab>
++        <tab id="b"><label id="first">First</label><label id="second">Second</label><p id="pb">B</p></tab>
++      </tabs>`);
++    let changes = 0;
++    $('#tabs').addEventListener('change', () => changes++);
++    $('#pa').click();
++    $('#late').click();
++    assert_equals($('#tabs').selectedTab, $('#a'), 'only the first label child of a tab is its label');
++    $('#second').click();
++    assert_equals($('#tabs').selectedTab, $('#a'), 'a second label isn\'t the tab label');
++    $('#first').click();
++    assert_equals($('#tabs').selectedTab, $('#b'), 'the first label is');
++    assert_equals(changes, 1, 'one change event');
++    $('#pb').click();
++    assert_equals(changes, 1, 'clicking panel content does nothing');
++  }, 'which label is the tab label');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, `
++      <tabs id="tabs">
++        <tab id="a"><label id="la">A <input id="input"></label></tab>
++        <tab id="b"><label id="lb" for="input">B</label></tab>
++      </tabs>`);
++    assert_equals($('#la').control, null, 'a tab label containing an input has no control');
++    assert_equals($('#la').tabIndex, 0, 'the open tab\'s label has tabIndex 0');
++    assert_equals($('#lb').tabIndex, -1, 'a closed tab\'s label has tabIndex -1');
++    $('#lb').focus();
++    assert_equals(document.activeElement, $('#lb'), 'a closed tab\'s label can be focused from script');
++  }, 'tab labels: no labeled control, focusable, roving tabIndex');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, THREE_TABS);
++    await nextTask(t);
++    const fired = [];
++    $('#t2').addEventListener('toggle', (e) => fired.push(`${e.oldState}>${e.newState}`));
++    $('#t2').open = true;
++    const tabs = $('#tabs');
++    tabs.remove();
++    await nextTask(t);
++    assert_array_equals(fired, ['closed>open'], 'the pending toggle event still fires after removal');
++    assert_equals(tabs.selectedTab, $('#t2') ?? tabs.querySelector('#t2'), 'state is kept while detached');
++  }, 'removing the tabs element while a toggle event is pending');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, THREE_TABS);
++    $('#t2').open = true;
++    await nextTask(t);
++    const fired = [];
++    for (const id of ['#t1', '#t2']) {
++      $(id).addEventListener('toggle', (e) => fired.push(`${id} ${e.oldState}>${e.newState}`));
++    }
++    $('#t1').open = true;
++    $('#t2').open = true;
++    await nextTask(t);
++    assert_array_equals(fired.sort(), ['#t1 closed>closed', '#t2 open>open']);
++  }, 'switching away and back in one task fires one toggle event per tab');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, '<tabs id="tabs"><tab id="only" disabled><label>Only</label><p id="c">C</p></tab></tabs>');
++    assert_equals($('#tabs').selectedTab, $('#only'), 'an only, disabled tab is open');
++    assert_true($('#c').checkVisibility(), 'and its content shows');
++    $('#only').remove();
++    assert_equals($('#tabs').selectedTab, null, 'no tabs');
++    assert_equals($('#tabs').selectedIndex, -1);
++  }, 'a single disabled tab, then none');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, THREE_TABS);
++    const tab = document.createElement('tab');
++    tab.innerHTML = '<label>New</label><p><span id="c4">Fourth</span></p>';
++    tab.open = true;
++    assert_false(tab.hasAttribute('open'), 'setting open on a tab outside tabs does nothing');
++    tab.setAttribute('open', '');
++    $('#tabs').append(tab);
++    assert_equals($('#tabs').selectedTab, tab, 'inserted open when no other tab has open');
++    await rendered();
++    assert_true($('#c4').checkVisibility(), 'its content shows');
++    assert_false($('#c1').checkVisibility(), 'the first tab\'s content is hidden');
++  }, 'inserting a tab marked open');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/tabs-element/events.html b/third_party/blink/web_tests/wpt_internal/tabs-element/events.html
+new file mode 100644
+index 0000000000000..2365245ce775c
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/tabs-element/events.html
+@@ -0,0 +1,98 @@
++<!doctype html>
++<title>tabs element: toggle and change events</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/#events">
++<meta charset="utf-8">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<script src="resources/tabs.js"></script>
++<body>
++<script>
++  'use strict';
++
++  // Records toggle events at each tab as "id old>new", and change events at the tabs element as "change n", with n
++  // the selectedIndex when it fired.
++  function record(tabs) {
++    const log = [];
++    for (const tab of tabs.querySelectorAll(':scope > tab')) {
++      tab.addEventListener('toggle', (event) => {
++        assert_true(event instanceof ToggleEvent, 'toggle is a ToggleEvent');
++        assert_false(event.bubbles, 'toggle doesn\'t bubble');
++        log.push(`${tab.id} ${event.oldState}>${event.newState}`);
++      });
++    }
++    tabs.addEventListener('change', (event) => {
++      assert_true(event.bubbles, 'change bubbles');
++      log.push(`change ${tabs.selectedIndex}`);
++    });
++    return log;
++  }
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, THREE_TABS);
++    await nextTask(t);
++    const log = record($('#tabs'));
++    $('#tabs').selectedIndex = 1;
++    assert_array_equals(log, [], 'nothing synchronously');
++    await nextTask(t);
++    assert_array_equals(log.sort(), ['t1 open>closed', 't2 closed>open']);
++  }, 'switching tabs from script fires toggle at both tabs a task later, and no change event');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, THREE_TABS);
++    await nextTask(t);
++    const log = record($('#tabs'));
++    $('#tabs').selectedIndex = 1;
++    $('#tabs').selectedIndex = 2;
++    await nextTask(t);
++    assert_array_equals(log.sort(), ['t1 open>closed', 't2 closed>closed', 't3 closed>open']);
++  }, 'changes in one task fire one toggle event per tab');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, THREE_TABS);
++    await nextTask(t);
++    const log = record($('#tabs'));
++    await test_driver.click(labelOf($('#t2')));
++    assert_equals(log[0], 'change 1', 'change fires first, after the tab opens');
++    await nextTask(t);
++    assert_array_equals(log.slice(1).sort(), ['t1 open>closed', 't2 closed>open'], 'then toggle');
++  }, 'clicking a tab\'s label opens it and fires change, then toggle');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, THREE_TABS);
++    $('#t3').disabled = true;
++    await nextTask(t);
++    const log = record($('#tabs'));
++    await test_driver.click(labelOf($('#t1')));
++    await test_driver.click(labelOf($('#t3')));
++    await nextTask(t);
++    assert_array_equals(log, [], 'no events');
++    assert_equals($('#tabs').selectedIndex, 0, 'still the first tab');
++  }, 'clicking the open tab or a disabled tab does nothing');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, THREE_TABS);
++    await nextTask(t);
++    const log = record($('#tabs'));
++    labelOf($('#t3')).click();
++    assert_array_equals(log, ['change 2']);
++  }, 'click() on a label runs its activation behavior');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, THREE_TABS);
++    $('#t2').open = true;
++    await nextTask(t);
++    const log = record($('#tabs'));
++    const removed = $('#t2');
++    removed.remove();
++    await nextTask(t);
++    assert_array_equals(log.sort(), ['t1 closed>open', 't2 open>closed']);
++  }, 'removing the open tab fires toggle at it and at the tab that opens instead');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/tabs-element/idl.html b/third_party/blink/web_tests/wpt_internal/tabs-element/idl.html
+new file mode 100644
+index 0000000000000..123a4338e2854
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/tabs-element/idl.html
+@@ -0,0 +1,118 @@
++<!doctype html>
++<title>tabs element: HTMLTabsElement and HTMLTabElement</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/#the-tabs-idl">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/#the-tab-idl">
++<meta charset="utf-8">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/tabs.js"></script>
++<body>
++<script>
++  'use strict';
++
++  test(() => {
++    assert_true(document.createElement('tabs') instanceof HTMLTabsElement, 'tabs');
++    assert_true(document.createElement('tab') instanceof HTMLTabElement, 'tab');
++    assert_false(document.createElement('div') instanceof HTMLTabsElement, 'div');
++    for (const name of ['orientation', 'tabs', 'selectedTab', 'selectedIndex']) {
++      assert_true(name in HTMLTabsElement.prototype, `HTMLTabsElement.${name}`);
++    }
++    for (const name of ['open', 'disabled']) assert_true(name in HTMLTabElement.prototype, `HTMLTabElement.${name}`);
++  }, 'tabs and tab elements have their own interfaces');
++
++  test(() => {
++    const tabs = document.createElement('tabs');
++    assert_equals(tabs.orientation, 'horizontal', 'missing');
++    tabs.setAttribute('orientation', 'VERTICAL');
++    assert_equals(tabs.orientation, 'vertical', 'ASCII case-insensitive');
++    tabs.setAttribute('orientation', 'diagonal');
++    assert_equals(tabs.orientation, 'horizontal', 'invalid');
++    tabs.orientation = 'vertical';
++    assert_equals(tabs.getAttribute('orientation'), 'vertical', 'set');
++  }, 'orientation reflects its content attribute, limited to known values');
++
++  test(() => {
++    const tab = document.createElement('tab');
++    assert_false(tab.disabled, 'missing');
++    tab.disabled = true;
++    assert_equals(tab.getAttribute('disabled'), '', 'set');
++    tab.disabled = false;
++    assert_false(tab.hasAttribute('disabled'), 'removed');
++  }, 'disabled reflects its content attribute');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, `
++      <tabs id="tabs">
++        <tab id="a"><label>A</label><tabs><tab id="nested"><label>N</label></tab></tabs></tab>
++        <script></` + `script>
++        <tab id="b"><label>B</label></tab>
++      </tabs>`);
++    const tabs = $('#tabs');
++    const collection = tabs.tabs;
++    assert_equals(tabs.tabs, collection, 'same object');
++    assert_array_equals([...collection], [$('#a'), $('#b')], 'only tab children');
++    assert_equals(collection.length, 2, 'length');
++    assert_equals(collection[1], $('#b'), 'index');
++    const c = document.createElement('tab');
++    tabs.append(c);
++    assert_equals(collection.length, 3, 'live');
++    assert_equals(collection.item(2), c, 'item()');
++  }, 'tabs is a live collection of the tab children');
++
++  test(() => {
++    const tabs = document.createElement('tabs');
++    assert_equals(tabs.selectedIndex, -1, 'selectedIndex');
++    assert_equals(tabs.selectedTab, null, 'selectedTab');
++    tabs.selectedIndex = 0;
++    assert_equals(tabs.selectedIndex, -1, 'after setting');
++  }, 'with no tabs, nothing is selected');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, THREE_TABS);
++    const tabs = $('#tabs');
++    assert_equals(tabs.selectedIndex, 0, 'first by default');
++    assert_equals(tabs.selectedTab, $('#t1'), 'selectedTab');
++    tabs.selectedIndex = 2;
++    assert_equals(tabs.selectedIndex, 2, 'set');
++    assert_equals(tabs.selectedTab, $('#t3'), 'selectedTab after setting');
++    assert_true($('#t3').hasAttribute('open'), 'the open attribute is set');
++    for (const value of [-1, 3, 99]) {
++      tabs.selectedIndex = value;
++      assert_equals(tabs.selectedIndex, 2, `setting ${value} does nothing`);
++    }
++  }, 'selectedIndex reads and sets the open tab, and ignores indexes out of range');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, THREE_TABS);
++    assert_true($('#t1').open, 'the first tab is open without the attribute');
++    assert_false($('#t1').hasAttribute('open'), 'no attribute is added');
++    assert_false($('#t2').open, 'the second is closed');
++    $('#t2').open = true;
++    assert_true($('#t2').open, 'opened');
++    assert_false($('#t1').open, 'the first closed');
++    $('#t2').open = false;
++    assert_false($('#t2').hasAttribute('open'), 'attribute removed');
++    assert_true($('#t1').open, 'the first tab is open again');
++    $('#t1').open = false;
++    assert_true($('#t1').open, 'closing the default tab leaves it open');
++  }, 'open reads the open state, and setting it opens the tab or removes the attribute');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, '<div><tab id="loose" open><label>Loose</label><p>Text</p></tab></div>');
++    assert_false($('#loose').open, 'with the attribute');
++    $('#loose').removeAttribute('open');
++    $('#loose').open = true;
++    assert_false($('#loose').hasAttribute('open'), 'setting open does nothing');
++  }, 'a tab outside a tabs element is never open');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, THREE_TABS);
++    $('#t3').disabled = true;
++    $('#t3').open = true;
++    assert_equals($('#tabs').selectedTab, $('#t3'), 'script can open a disabled tab');
++  }, 'script can open a disabled tab');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/tabs-element/keyboard.html b/third_party/blink/web_tests/wpt_internal/tabs-element/keyboard.html
+new file mode 100644
+index 0000000000000..05d4c7e585a8e
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/tabs-element/keyboard.html
+@@ -0,0 +1,110 @@
++<!doctype html>
++<title>tabs element: focus and keyboard</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/#keyboard">
++<meta charset="utf-8">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<script src="resources/tabs.js"></script>
++<body>
++<script>
++  'use strict';
++
++  const KEY = {
++    Tab: '\uE004', Left: '\uE012', Up: '\uE013', Right: '\uE014', Down: '\uE015', Home: '\uE011', End: '\uE010',
++  };
++  const press = (key) => test_driver.send_keys(document.activeElement, key);
++
++  // Focuses the open tab's label by tabbing from a button before the tabs.
++  async function focusTabs($) {
++    $('#before').focus();
++    await test_driver.send_keys($('#before'), KEY.Tab);
++  }
++
++  const markup = (attributes = '', tabs = THREE_TABS) =>
++    `<button id="before">Before</button>${tabs.replace('<tabs id="tabs"', `<tabs id="tabs" ${attributes}`)}` +
++    '<button id="after">After</button>';
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, markup());
++    $('#t2').open = true;
++    await focusTabs($);
++    assert_equals(document.activeElement, labelOf($('#t2')), 'the open tab\'s label');
++    await press(KEY.Tab);
++    assert_equals(document.activeElement, $('#after'), 'then past the tabs');
++  }, 'the tab strip is one stop in the tab order, at the open tab\'s label');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, markup('', THREE_TABS.replace('<p><span id="c1">', '<p><a href="#x" id="link">Link</a><span id="c1">')));
++    await focusTabs($);
++    await press(KEY.Tab);
++    assert_equals(document.activeElement, $('#link'), 'the link in the open panel');
++  }, 'Tab from the label goes into the open panel');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, markup());
++    let changes = 0;
++    $('#tabs').addEventListener('change', () => changes++);
++    await focusTabs($);
++    await press(KEY.Right);
++    assert_equals(document.activeElement, labelOf($('#t2')), 'focus');
++    assert_equals($('#tabs').selectedIndex, 1, 'selected');
++    assert_equals(changes, 1, 'change fired');
++    await press(KEY.Right);
++    await press(KEY.Right);
++    assert_equals($('#tabs').selectedIndex, 0, 'wraps from the last to the first');
++    await press(KEY.Left);
++    assert_equals($('#tabs').selectedIndex, 2, 'and from the first to the last');
++    assert_equals(document.activeElement, labelOf($('#t3')), 'focus follows');
++  }, 'the left and right arrow keys move to the previous and next tab, and open it');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, markup());
++    $('#t2').disabled = true;
++    await focusTabs($);
++    await press(KEY.Right);
++    assert_equals($('#tabs').selectedIndex, 2, 'skips the disabled tab');
++    await press(KEY.Home);
++    assert_equals($('#tabs').selectedIndex, 0, 'Home');
++    await press(KEY.End);
++    assert_equals($('#tabs').selectedIndex, 2, 'End');
++    assert_equals(document.activeElement, labelOf($('#t3')), 'focus');
++  }, 'the arrow keys skip disabled tabs, and Home and End go to the first and last');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, markup());
++    await focusTabs($);
++    await press(KEY.Down);
++    await press(KEY.Up);
++    assert_equals($('#tabs').selectedIndex, 0, 'unchanged');
++  }, 'the up and down arrow keys do nothing in horizontal tabs');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, markup('orientation="vertical"'));
++    await focusTabs($);
++    await press(KEY.Down);
++    assert_equals($('#tabs').selectedIndex, 1, 'Down');
++    await press(KEY.Up);
++    await press(KEY.Up);
++    assert_equals($('#tabs').selectedIndex, 2, 'Up, wrapping');
++    await press(KEY.Right);
++    assert_equals($('#tabs').selectedIndex, 2, 'Right does nothing');
++  }, 'the up and down arrow keys move between vertical tabs');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, markup('dir="rtl"'));
++    await focusTabs($);
++    await press(KEY.Left);
++    assert_equals($('#tabs').selectedIndex, 1, 'Left goes to the next tab');
++    await press(KEY.Right);
++    assert_equals($('#tabs').selectedIndex, 0, 'Right to the previous');
++  }, 'in right-to-left tabs, the left and right arrow keys swap');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/tabs-element/rendering.html b/third_party/blink/web_tests/wpt_internal/tabs-element/rendering.html
+new file mode 100644
+index 0000000000000..3415427508da0
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/tabs-element/rendering.html
+@@ -0,0 +1,69 @@
++<!doctype html>
++<title>tabs element: rendering</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/#rendering">
++<meta charset="utf-8">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/tabs.js"></script>
++<body>
++<script>
++  'use strict';
++
++  const box = (element) => element.getBoundingClientRect();
++  const visible = (element) => element.checkVisibility();
++  // Layout rounds to fractions of a pixel, so positions are compared to within one and a half pixels.
++  const assert_near = (actual, expected, description) => assert_approx_equals(actual, expected, 1.5, description);
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, THREE_TABS);
++    assert_array_equals(['#c1', '#c2', '#c3'].map((id) => visible($(id))), [true, false, false], 'first tab');
++    $('#tabs').selectedIndex = 2;
++    await rendered();
++    assert_array_equals(['#c1', '#c2', '#c3'].map((id) => visible($(id))), [false, false, true], 'third tab');
++    for (const tab of $('#tabs').tabs) assert_true(visible(labelOf(tab)), `${tab.id}'s label shows`);
++  }, 'only the open tab\'s content shows, and every label shows');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, THREE_TABS);
++    $('#tabs').selectedIndex = 1;
++    await rendered();
++    const [one, two, three] = [...$('#tabs').tabs].map((tab) => box(labelOf(tab)));
++    assert_near(two.top, one.top, 'second label on the same line');
++    assert_near(three.top, one.top, 'third label on the same line');
++    assert_true(one.right <= two.left + 1.5 && two.right <= three.left + 1.5, 'in order, left to right');
++    assert_true(box($('#c2')).top >= Math.max(one.bottom, two.bottom, three.bottom) - 1.5, 'content below the labels');
++  }, 'horizontal tabs show the labels in a row above the open panel');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, THREE_TABS.replace('<tabs id="tabs"', '<tabs id="tabs" orientation="vertical"'));
++    const [one, two, three] = [...$('#tabs').tabs].map((tab) => box(labelOf(tab)));
++    assert_near(two.left, one.left, 'second label in the same column');
++    assert_near(three.left, one.left, 'third label in the same column');
++    assert_true(one.bottom <= two.top + 1.5 && two.bottom <= three.top + 1.5, 'in order, top to bottom');
++    assert_true(box($('#c1')).left >= Math.max(one.right, two.right, three.right) - 1.5, 'content beside the labels');
++  }, 'vertical tabs show the labels in a column beside the open panel');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, '<div><tab><label>Loose</label><p><span id="loose">Shown</span></p></tab></div>');
++    assert_true(visible($('#loose')));
++  }, 'a tab outside a tabs element renders its content');
++
++  test(() => {
++    assert_true(CSS.supports('selector(::tab-list)'), '::tab-list');
++    assert_true(CSS.supports('selector(::tab-panel)'), '::tab-panel');
++  }, '::tab-list and ::tab-panel are supported selectors');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, THREE_TABS);
++    assert_true($('#t1').matches(':open'), 'the first tab, open by default');
++    assert_false($('#t2').matches(':open'), 'the second');
++    $('#t2').open = true;
++    assert_true($('#t2').matches(':open'), 'the second, once opened');
++    assert_false($('#t1').matches(':open'), 'the first, once closed');
++  }, ':open matches the open tab');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/tabs-element/resources/tabs.js b/third_party/blink/web_tests/wpt_internal/tabs-element/resources/tabs.js
+new file mode 100644
+index 0000000000000..b4dba6d502134
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/tabs-element/resources/tabs.js
+@@ -0,0 +1,34 @@
++// Shared by the tabs element tests.
++'use strict';
++
++// Inserts markup for one test, waits for it to render, and removes it afterward. Returns a function that finds an
++// element in it by selector.
++async function fixture(t, html) {
++  const container = document.createElement('div');
++  container.innerHTML = html;
++  document.body.append(container);
++  t.add_cleanup(() => container.remove());
++  await rendered();
++  return (selector) => container.querySelector(selector);
++}
++const rendered = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
++
++// Waits for queued tasks, such as toggle events.
++const nextTask = (t) => new Promise((resolve) => t.step_timeout(resolve, 0));
++
++// A tab's label: its first label child.
++const labelOf = (tab) => tab.querySelector(':scope > label');
++
++// Without support, setting selectedIndex or open would only add expandos, and tests that expect nothing to happen
++// would pass.
++function assert_supported() {
++  assert_true('HTMLTabsElement' in window, 'the tabs element is supported');
++}
++
++// Three tabs, the second disabled unless the markup says otherwise. Each panel holds a span to test visibility.
++const THREE_TABS = `
++  <tabs id="tabs">
++    <tab id="t1"><label>One</label><p><span id="c1">First panel</span></p></tab>
++    <tab id="t2"><label>Two</label><p><span id="c2">Second panel</span></p></tab>
++    <tab id="t3"><label>Three</label><p><span id="c3">Third panel</span></p></tab>
++  </tabs>`;
+diff --git a/third_party/blink/web_tests/wpt_internal/tabs-element/revealing.html b/third_party/blink/web_tests/wpt_internal/tabs-element/revealing.html
+new file mode 100644
+index 0000000000000..3b507dfea2ace
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/tabs-element/revealing.html
+@@ -0,0 +1,62 @@
++<!doctype html>
++<title>tabs element: fragment links open the tab they point into</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/#revealing">
++<meta charset="utf-8">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/tabs.js"></script>
++<body>
++<script>
++  'use strict';
++
++  async function go(t, id) {
++    t.add_cleanup(() => history.replaceState(null, '', location.pathname + location.search));
++    const changed = new Promise((resolve) => addEventListener('hashchange', resolve, { once: true }));
++    location.hash = id;
++    await changed;
++    await rendered();
++  }
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, THREE_TABS);
++    await go(t, 't3');
++    assert_equals($('#tabs').selectedTab, $('#t3'));
++  }, 'a link to a tab opens it');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, THREE_TABS);
++    await go(t, 'c2');
++    assert_equals($('#tabs').selectedTab, $('#t2'), 'opened');
++    assert_true($('#c2').checkVisibility(), 'the target shows');
++  }, 'a link to an element in a closed tab opens the tab');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, `
++      <tabs id="outer">
++        <tab><label>A</label><p>A</p></tab>
++        <tab id="outer2"><label>B</label>
++          <tabs id="inner">
++            <tab><label>C</label><p>C</p></tab>
++            <tab id="inner2"><label>D</label><p id="deep">Deep</p></tab>
++          </tabs>
++        </tab>
++      </tabs>`);
++    await go(t, 'deep');
++    assert_equals($('#outer').selectedTab, $('#outer2'), 'outer');
++    assert_equals($('#inner').selectedTab, $('#inner2'), 'inner');
++  }, 'a link into nested tabs opens each of them');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, THREE_TABS);
++    $('#t2').disabled = true;
++    let changes = 0;
++    $('#tabs').addEventListener('change', () => changes++);
++    await go(t, 'c2');
++    assert_equals($('#tabs').selectedTab, $('#t2'), 'opened');
++    assert_equals(changes, 0, 'no change event');
++  }, 'a link opens a disabled tab too, without a change event');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/tabs-element/selection.html b/third_party/blink/web_tests/wpt_internal/tabs-element/selection.html
+new file mode 100644
+index 0000000000000..d6db341df4c37
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/tabs-element/selection.html
+@@ -0,0 +1,72 @@
++<!doctype html>
++<title>tabs element: which tab is open</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/#the-selected-tab">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/#exclusivity">
++<meta charset="utf-8">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/tabs.js"></script>
++<body>
++<script>
++  'use strict';
++
++  const selected = (tabs) => tabs.selectedTab?.id ?? null;
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, `
++      <tabs id="a"><tab id="a1"><label>1</label></tab><tab id="a2" open><label>2</label></tab></tabs>
++      <tabs id="b"><tab id="b1" disabled><label>1</label></tab><tab id="b2"><label>2</label></tab></tabs>
++      <tabs id="c"><tab id="c1" disabled><label>1</label></tab><tab id="c2" disabled><label>2</label></tab></tabs>
++      <tabs id="d"><tab id="d1"><label>1</label></tab><tab id="d2" disabled open><label>2</label></tab></tabs>`);
++    assert_equals(selected($('#a')), 'a2', 'the tab marked open');
++    assert_equals(selected($('#b')), 'b2', 'the first that isn\'t disabled');
++    assert_equals(selected($('#c')), 'c1', 'the first, when all are disabled');
++    assert_equals(selected($('#d')), 'd2', 'a disabled tab marked open');
++  }, 'the open tab is the one marked open, or else the first that isn\'t disabled, or else the first');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, `
++      <tabs id="tabs">
++        <tab id="t1"><label>1</label></tab>
++        <tab id="t2" open><label>2</label></tab>
++        <tab id="t3" open><label>3</label></tab>
++      </tabs>`);
++    assert_equals(selected($('#tabs')), 't2', 'the first marked open wins');
++    assert_false($('#t3').hasAttribute('open'), 'the later one loses its attribute');
++  }, 'when the markup marks two tabs open, the first wins');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, THREE_TABS);
++    $('#t1').setAttribute('open', '');
++    $('#t3').setAttribute('open', '');
++    assert_equals(selected($('#tabs')), 't3', 'selected');
++    assert_false($('#t1').hasAttribute('open'), 'the attribute is removed from the other tab');
++  }, 'setting open on a tab removes it from the others');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, THREE_TABS);
++    $('#t2').open = true;
++    const tab = document.createElement('tab');
++    tab.setAttribute('open', '');
++    tab.innerHTML = '<label>New</label>';
++    $('#tabs').prepend(tab);
++    assert_equals(selected($('#tabs')), 't2', 'still the second');
++    assert_false(tab.hasAttribute('open'), 'the inserted tab loses its attribute');
++  }, 'inserting a tab marked open when another is open removes the inserted one\'s attribute');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, THREE_TABS);
++    $('#t2').open = true;
++    $('#t2').remove();
++    assert_equals(selected($('#tabs')), 't1', 'after removing the open tab');
++    $('#t1').disabled = true;
++    assert_equals(selected($('#tabs')), 't3', 'after disabling the first');
++    $('#tabs').prepend($('#t3'));
++    assert_equals($('#tabs').selectedIndex, 0, 'after moving it first');
++  }, 'the open tab is worked out again when tabs are removed, disabled, or moved');
++</script>
+diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
+index 97a01b03286e6..339c4337a7270 100644
+--- a/tools/metrics/histograms/enums.xml
++++ b/tools/metrics/histograms/enums.xml
+@@ -10957,6 +10957,7 @@ from previous Chrome versions.
+   <int value="-1221040370" label="OsSettingsAppBadgingToggle:enabled"/>
+   <int value="-1220815756" label="WebAppShortEdgesCutoutMode:disabled"/>
+   <int value="-1220675698" label="OmniboxDeferredKeyboardPopup:enabled"/>
++  <int value="-1219783074" label="HTMLAdditions:disabled"/>
+   <int value="-1219547098" label="SearchWebInSidePanel:disabled"/>
+   <int value="-1218608640" label="disable-offline-load-stale-cache"/>
+   <int value="-1218110631"
+@@ -22321,6 +22322,7 @@ from previous Chrome versions.
+   <int value="2108402242"
+       label="FillingAcrossAffiliatedWebsitesAndroid:disabled"/>
+   <int value="2108461166" label="LanguagePacksInSettings:disabled"/>
++  <int value="2109294321" label="HTMLAdditions:enabled"/>
+   <int value="2109456245" label="MobilePromoOnDesktopWithReminder:disabled"/>
+   <int value="2109483186" label="OmniboxSteadyStateTextColor:disabled"/>
+   <int value="2109769029"
+-- 
+2.54.0.windows.1
+

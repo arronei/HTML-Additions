@@ -21,11 +21,11 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Pending:  | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Pending:  | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Pending:  | [Details](RESULTS.md#regressions) |
-| Performance: no more than 10% slower (coarse screen) | Pending:  | [Details](RESULTS.md#performance) |
-| Security review | Pending:  | [Details](RESULTS.md#security-review) |
+| Works: the proposal's tests and the patch's own tests pass | Pending: not run yet | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
+| Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
+| Security review | Pending: not run yet | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 
@@ -82,6 +82,7 @@ The patch changes these files:
 - `chrome/browser/about_flags.cc`
 - `chrome/browser/flag-metadata.json`
 - `chrome/browser/flag_descriptions.h`
+- `third_party/blink/renderer/core/dom/events/event_target.h`
 - `third_party/blink/renderer/core/dom/global_event_handlers.idl`
 - `third_party/blink/renderer/core/events/event_type_names.json5`
 - `third_party/blink/renderer/core/html/forms/html_button_element.cc`

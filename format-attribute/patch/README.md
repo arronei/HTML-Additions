@@ -21,11 +21,11 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Pending: not run yet | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 46/50 proposal tests; web_tests: 0 tests ran as expected, 8 didn't: New failures: wpt_internal/format-attribute/idl.html, wpt_internal/format-attribute/dates.html, wpt_internal/format-attribute/durations.html, wpt_internal/format-attribute/numbers.html, wpt_internal/format-attribute/relative.html, wpt_internal/format-attribute/rendering.html, wpt_internal/format-attribute/edge-cases.html, wpt_internal/format-attribute/locale.html | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Pending: not run yet | [Details](RESULTS.md#security-review) |
+| Security review | Passed: No new IPC, no script during style or layout, nothing cross-origin. The format attribute and datetime/value strings are parsed in C++ over std::string_view with explicit bounds checks (no raw pointer arithmetic); digit runs are capped so int64 arithmetic can't overflow, exponents are limited to +/-1000 and fraction digits clamped to 0-100 so a short attribute can't request a huge formatted string, and dates outside the ECMAScript range are rejected before ICU sees them. ICU objects are owned by std::unique_ptr; the renderer object is Oilpan-managed (Member/WeakPersistent), its timer is a HeapTaskRunnerTimer, and the shadow tree is only changed from attribute/children/insertion callbacks or a posted task, never during style recalc. The formatted value exposes only navigator.languages, the default time zone and the current time, which script can already read. | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 

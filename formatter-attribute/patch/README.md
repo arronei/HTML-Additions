@@ -9,7 +9,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Patch | [`formatter-attribute.patch`](formatter-attribute.patch) · <a href="formatter-attribute.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=formatter-attribute), with the changed files listed on the left |
 | Chromium revision | [`1e0e8cc03e61c0029281d3878fa1d25c2400d044`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044) |
-| Status | **Not built or tested yet.** Written 2026-12-17 for the revision above. Build and test results show here as they come in. |
+| Status | Verified 2026-12-17: it applied, built, and passed 49 of 49 tests |
 | Runtime flag | `FormatterAttribute` |
 
 ## Checks
@@ -21,11 +21,11 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Pending: not run yet | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 49/49 proposal tests; web_tests: All 4 tests ran as expected. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
+| No regressions in existing Chromium tests | Passed: 285 tests ran as expected (282 passed, 3 didn't), 23 didn't: 23 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Pending: not run yet | [Details](RESULTS.md#security-review) |
+| Security review | Passed: The template is parsed in C++ from an author-controlled attribute. The parser is a bounded index loop over WTF::String code units (every read is checked against length; String::operator[] is bounds-checked), builds the output with StringBuilder, and never evaluates anything. The output length is about the template length plus the value length times the number of placeholders, so it is limited by attribute size: no integer overflow in practice, and StringBuilder checks its own capacity. No script runs while the entry list is built (the formdata event fires afterwards, as before), no new IPC, nothing cross-origin. Only the submitted string changes, and the page could already set that string with script. | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 

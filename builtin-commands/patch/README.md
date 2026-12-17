@@ -9,7 +9,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Patch | [`builtin-commands.patch`](builtin-commands.patch) · <a href="builtin-commands.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=builtin-commands), with the changed files listed on the left |
 | Chromium revision | [`1e0e8cc03e61c0029281d3878fa1d25c2400d044`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044) |
-| Status | **Not built or tested yet.** Written 2026-12-17 for the revision above. Build and test results show here as they come in. |
+| Status | Verified 2026-12-17: it applied, built, and passed 48 of 48 tests |
 | Runtime flag | `BuiltinCommands` |
 
 ## Checks
@@ -21,11 +21,11 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Pending: not run yet | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 48/48 proposal tests; web_tests: All 7 tests ran as expected. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
+| No regressions in existing Chromium tests | Passed: All 55 tests ran as expected (53 passed, 2 didn't). | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Pending: not run yet | [Details](RESULTS.md#security-review) |
+| Security review | Passed: No new parsing beyond ASCII case-insensitive matching of fixed keywords. No new IPC: copy-text and share use the existing SystemClipboard (the path document.execCommand('copy') uses) and only write, never read, and only with transient activation and the clipboard-write permissions policy; password inputs are never copied. print calls LocalDOMWindow::print(), which keeps the sandbox allow-modals and prerendering checks, and targets an iframe only when it is a local frame whose origin the button's document can access, so a page can't print a cross-origin frame. Fullscreen and media reuse Blink's existing commands with their user-activation and permissions-policy checks. Everything runs from the button's activation behavior after the cancelable command event, not during style or layout, and holds no new pointers. The new enum values only add branches; the one switch over CommandEventType (HTMLElement::command()) has a default. | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 

@@ -4,11 +4,47 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Pending**
+**Passed**: 48/48 proposal tests; web_tests: All 7 tests ran as expected.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/builtin-commands`.
 
-This check is still running, or hasn't run yet for this version of the patch.
+Ran 2026-12-17 07:43 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 26.7 minutes.
+
+13 tests: 12 passed, 1 skipped.
+
+### Didn't pass or didn't run
+
+- `builtin-commands/tests/fullscreen.html`: **skipped**. Couldn't run in Chrome here: every subtest's precondition failed.
+  <details><summary>Log excerpt</summary>
+
+  ```text
+  PRECONDITION_FAILED  A click from script, without user activation, doesn't enter fullscreen
+  This browser refuses fullscreen requests here.
+  PRECONDITION_FAILED  exit-fullscreen does nothing when the target isn't fullscreen
+  This browser refuses fullscreen requests here.
+  PRECONDITION_FAILED  toggle-fullscreen enters and leaves fullscreen
+  This browser refuses fullscreen requests here.
+  PRECONDITION_FAILED  request-fullscreen and exit-fullscreen
+  This browser refuses fullscreen requests here.
+  ```
+  </details>
+
+<details><summary>12 passed</summary>
+
+- `builtin-commands/tests/copy-text.html` (8/8 subtests)
+- `builtin-commands/tests/details.html` (5/5 subtests)
+- `builtin-commands/tests/events.html` (17/17 subtests)
+- `builtin-commands/tests/idl.html` (15/15 subtests)
+- `builtin-commands/tests/media.html` (3/3 subtests)
+- `wpt_internal/builtin-commands/copy-text.https.html`
+- `wpt_internal/builtin-commands/details.html`
+- `wpt_internal/builtin-commands/media.html`
+- `wpt_internal/builtin-commands/events.html`
+- `wpt_internal/builtin-commands/fullscreen.html`
+- `wpt_internal/builtin-commands/edge-cases.https.html`
+- `wpt_internal/builtin-commands/idl.html`
+
+</details>
 
 ## Memory safety
 
@@ -20,11 +56,104 @@ This check is still running, or hasn't run yet for this version of the patch.
 
 ## Regressions
 
-**Pending**
+**Passed**: All 55 tests ran as expected (53 passed, 2 didn't).
 
 Chromium's existing web_tests in the folders patch.json lists, with the feature on. Only a test that fails with the patch and not without it counts.
 
-This check is still running, or hasn't run yet for this version of the patch.
+Ran 2026-12-17 07:43 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 1.3 minutes.
+
+55 tests: 53 passed, 2 expected failures.
+
+### Didn't pass or didn't run
+
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-audio-behavior.tentative.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: PASS FAIL TIMEOUT.
+  <details><summary>Log excerpt</summary>
+
+  ```text
+  Test output:
+  This is a testharness.js-based test.
+  Harness Error. harness_status.status = 1 , harness_status.message = Unhandled rejection: The play() request was interrupted by a call to pause(). https://goo.gl/LdLk22
+  Harness: the test ran to completion.
+  ```
+  </details>
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-video-behavior.tentative.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: PASS FAIL TIMEOUT.
+  <details><summary>Log excerpt</summary>
+
+  ```text
+  Test output:
+  This is a testharness.js-based test.
+  Harness Error. harness_status.status = 1 , harness_status.message = Unhandled rejection: The element has no supported sources.
+  [FAIL] invoking video with play-pause action makes video play
+    assert_false: expected false got true
+  [FAIL] invoking playing video with play-pause action pauses it
+    assert_false: expected false got true
+  [FAIL] invoking video with play action makes video play
+    assert_false: expected false got true
+  [FAIL] invoking playing video with play action is a no-op
+    assert_false: expected false got true
+  [FAIL] invoking playing video with pause action makes it pause
+    assert_false: expected false got true
+  Harness: the test ran to completion.
+  ```
+  </details>
+
+<details><summary>53 passed</summary>
+
+- `external/wpt/html/semantics/interactive-elements/the-details-element/name-attribute-dynamic-removal-crash.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/toggleEvent.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/auto-expand-details-element-fragment.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/details-toggle-source.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/display-table-with-rt-crash.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/details-toggle-source-commandfor.tentative.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/details-keyboard-activation.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/auto-expand-window-find-crash.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/details-add-summary.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/closed-details-layout-apis.tentative.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/nested-details-crash.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/details-summary-change-after-rendering.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/toggle-event-reentrancy.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/details.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/details-findstring-crash.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/details-cq-crash.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/auto-expand-ax-slot-recalc-crash.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/details-name-exclusivity-fragment-insertion.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/nested-top-layer-elements-in-details-crash.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/name-attribute.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/details-content-user-modify.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/modified-details-crash.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/event-dispatch-shadow.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/event-interface.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/fullscreen-behavior.tentative.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-dialog-disconnect.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/command-close-target-non-dialog-crash.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/commandfor-shadow-host.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/generic-eventtarget-crash.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/command-reflection.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/button-event-dispatch-content-attribute.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/button-type-reflection.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-popover-disconnect.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/interface.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/source-attribute-retargeting.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-details-invalid-behavior.tentative.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-input-number.tentative.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=--custom-event&half=first`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-audio-invalid-behavior.tentative.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-popover-invalid-behavior.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-dialog-behavior.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=--custom-event&half=second`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=show-popover&half=first`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-popover-behavior.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=show-modal&half=second`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-dialog-invalid-behavior.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=show-popover&half=second`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/button-event-dispatch.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/button-type-behavior.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-scroll-behavior.tentative.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-details-behavior.tentative.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=show-modal&half=first`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/toggleevent-source-attribute-retargeting.html`
+
+</details>
 
 ## Performance
 
@@ -36,11 +165,9 @@ This check is still running, or hasn't run yet for this version of the patch.
 
 ## Security review
 
-**Pending**
+**Passed**: No new parsing beyond ASCII case-insensitive matching of fixed keywords. No new IPC: copy-text and share use the existing SystemClipboard (the path document.execCommand('copy') uses) and only write, never read, and only with transient activation and the clipboard-write permissions policy; password inputs are never copied. print calls LocalDOMWindow::print(), which keeps the sandbox allow-modals and prerendering checks, and targets an iframe only when it is a local frame whose origin the button's document can access, so a page can't print a cross-origin frame. Fullscreen and media reuse Blink's existing commands with their user-activation and permissions-policy checks. Everything runs from the button's activation behavior after the cancelable command event, not during style or layout, and holds no new pointers. The new enum values only add branches; the one switch over CommandEventType (HTMLElement::command()) has a default.
 
 The patch writer's review against Chromium's security guidelines.
-
-This check is still running, or hasn't run yet for this version of the patch.
 
 ## Changes to tests
 

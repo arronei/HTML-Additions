@@ -35,12 +35,14 @@ export async function launchChrome(port, { scrollbars = false } = {}) {
   }
 
   let target;
-  for (let i = 0; i < 50 && !target; i++) {
+  // Up to 30 seconds: the port may not be open yet, and once it is, the first page may not be listed yet.
+  for (let i = 0; i < 150 && !target; i++) {
     try {
       target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page');
     } catch {
-      await sleep(200);
+      // Not listening yet.
     }
+    if (!target) await sleep(200);
   }
   if (!target) {
     await close();

@@ -1,0 +1,1175 @@
+From 4b955cb66c1434181a401838ac7286ab5f19a5aa Mon Sep 17 00:00:00 2001
+From: Arron Eicholz <arronei@me.com>
+Date: Wed, 16 Dec 2026 17:25:38 -0800
+Subject: [PATCH] [Project Incubator] The autocurrent attribute
+
+Adds the autocurrent attribute and HTMLElement.autoCurrent: links inside an
+element with the attribute get aria-current="page" when they point at the
+document's URL, and with autocurrent="section" aria-current="true" when they
+point at a section that contains it. Updates run in a microtask after URL,
+base URL, href, autocurrent and link insertion changes; an author-set
+aria-current wins. Gated on the AutocurrentAttribute runtime feature, implied
+by HTMLAdditions. Tests are in wpt_internal/autocurrent-attribute.
+
+Not upstreamed: an experiment published by Project Incubator.
+---
+ chrome/browser/about_flags.cc                 |   3 +
+ chrome/browser/flag-metadata.json             |   7 +
+ chrome/browser/flag_descriptions.h            |   6 +
+ .../blink/renderer/core/dom/document.cc       |   8 +
+ .../renderer/core/html/autocurrent_links.cc   | 238 ++++++++++++++++++
+ .../renderer/core/html/autocurrent_links.h    |  66 +++++
+ .../blink/renderer/core/html/build.gni        |   2 +
+ .../renderer/core/html/html_anchor_element.cc |  14 ++
+ .../core/html/html_attribute_names.json5      |   1 +
+ .../blink/renderer/core/html/html_element.cc  |   6 +
+ .../blink/renderer/core/html/html_element.idl |   4 +
+ .../blink/renderer/core/html/keywords.json5   |   5 +
+ .../platform/runtime_enabled_features.json5   |  14 ++
+ .../autocurrent-attribute/author.html         |  82 ++++++
+ .../autocurrent-attribute/edge-cases.html     | 156 ++++++++++++
+ .../autocurrent-attribute/idl.html            |  42 ++++
+ .../autocurrent-attribute/matching.html       | 118 +++++++++
+ .../resources/helpers.js                      |  33 +++
+ .../autocurrent-attribute/updates.html        |  99 ++++++++
+ tools/metrics/histograms/enums.xml            |   2 +
+ 20 files changed, 906 insertions(+)
+ create mode 100644 third_party/blink/renderer/core/html/autocurrent_links.cc
+ create mode 100644 third_party/blink/renderer/core/html/autocurrent_links.h
+ create mode 100644 third_party/blink/web_tests/wpt_internal/autocurrent-attribute/author.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/autocurrent-attribute/edge-cases.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/autocurrent-attribute/idl.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/autocurrent-attribute/matching.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/autocurrent-attribute/resources/helpers.js
+ create mode 100644 third_party/blink/web_tests/wpt_internal/autocurrent-attribute/updates.html
+
+diff --git a/chrome/browser/about_flags.cc b/chrome/browser/about_flags.cc
+index bc5abb7d696d5..1899818be57dd 100644
+--- a/chrome/browser/about_flags.cc
++++ b/chrome/browser/about_flags.cc
+@@ -5356,6 +5356,9 @@ const FeatureEntry kFeatureEntries[] = {
+      flag_descriptions::kExperimentalWebPlatformFeaturesName,
+      flag_descriptions::kExperimentalWebPlatformFeaturesDescription, kOsAll,
+      SINGLE_VALUE_TYPE(switches::kEnableExperimentalWebPlatformFeatures)},
++    {"enable-html-additions", flag_descriptions::kHTMLAdditionsName,
++     flag_descriptions::kHTMLAdditionsDescription, kOsAll,
++     FEATURE_VALUE_TYPE(blink::features::kHTMLAdditions)},
+     {"top-chrome-touch-ui", flag_descriptions::kTopChromeTouchUiName,
+      flag_descriptions::kTopChromeTouchUiDescription, kOsDesktop,
+      MULTI_VALUE_TYPE(kTopChromeTouchUiChoices)},
+diff --git a/chrome/browser/flag-metadata.json b/chrome/browser/flag-metadata.json
+index 2e968a27a727d..48603fbc58d1e 100644
+--- a/chrome/browser/flag-metadata.json
++++ b/chrome/browser/flag-metadata.json
+@@ -4197,6 +4197,13 @@
+     "owners": [ "liberato@chromium.org", "media-dev@chromium.org" ],
+     "expiry_milestone": 170
+   },
++  {
++    "name": "enable-html-additions",
++    "owners": [ "//third_party/blink/renderer/OWNERS" ],
++    // Project Incubator: turns on the HTML Additions proposals patched into
++    // this build. Never upstreamed, so it doesn't expire.
++    "expiry_milestone": -1
++  },
+   {
+     "name": "enable-http-headers-injection",
+     "owners": [ "antoli@google.com", "cbe-cep-eng@google.com" ],
+diff --git a/chrome/browser/flag_descriptions.h b/chrome/browser/flag_descriptions.h
+index 9d7bff4c1477c..fe9c881d4f9b3 100644
+--- a/chrome/browser/flag_descriptions.h
++++ b/chrome/browser/flag_descriptions.h
+@@ -2649,6 +2649,12 @@ inline constexpr char kExperimentalWebPlatformFeaturesName[] =
+ inline constexpr char kExperimentalWebPlatformFeaturesDescription[] =
+     "Enables experimental Web Platform features that are in development.";
+ 
++inline constexpr char kHTMLAdditionsName[] = "Enable HTML Additions";
++inline constexpr char kHTMLAdditionsDescription[] =
++    "Turns on the HTML Additions proposals patched into this build: new HTML "
++    "elements and attributes being explored by Project Incubator. See "
++    "https://arronei.github.io/HTML-Additions/";
++
+ inline constexpr char
+     kSafeBrowsingHashPrefixRealTimeLookupsOnIncognitoAndGuestName[] =
+         "Safe Browsing Hash Prefix Real Time Lookups on Incognito and Guest";
+diff --git a/third_party/blink/renderer/core/dom/document.cc b/third_party/blink/renderer/core/dom/document.cc
+index f56ef9d5e2dc8..bc96e2b3b4d68 100644
+--- a/third_party/blink/renderer/core/dom/document.cc
++++ b/third_party/blink/renderer/core/dom/document.cc
+@@ -242,6 +242,7 @@
+ #include "third_party/blink/renderer/core/geometry/dom_point.h"
+ #include "third_party/blink/renderer/core/geometry/dom_quad.h"
+ #include "third_party/blink/renderer/core/html/anchor_element_metrics_sender.h"
++#include "third_party/blink/renderer/core/html/autocurrent_links.h"
+ #include "third_party/blink/renderer/core/html/canvas/canvas_font_cache.h"
+ #include "third_party/blink/renderer/core/html/collection_type.h"
+ #include "third_party/blink/renderer/core/html/custom/custom_element.h"
+@@ -5233,6 +5234,13 @@ void Document::UpdateBaseURL() {
+   if (auto* document_rules = DocumentSpeculationRules::FromIfExists(*this)) {
+     document_rules->DocumentBaseURLChanged();
+   }
++
++  // Project Incubator: the autocurrent attribute. SetURL() calls this too, so
++  // it covers every change of the document's URL, including same-document
++  // navigations. https://arronei.github.io/HTML-Additions/autocurrent-attribute/
++  if (RuntimeEnabledFeatures::AutocurrentAttributeEnabled()) {
++    AutocurrentLinks::QueueUpdateIfNeeded(*this);
++  }
+ }
+ 
+ // [spec] https://html.spec.whatwg.org/C/#fallback-base-url
+diff --git a/third_party/blink/renderer/core/html/autocurrent_links.cc b/third_party/blink/renderer/core/html/autocurrent_links.cc
+new file mode 100644
+index 0000000000000..54f90ca133c94
+--- /dev/null
++++ b/third_party/blink/renderer/core/html/autocurrent_links.cc
+@@ -0,0 +1,238 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "third_party/blink/renderer/core/html/autocurrent_links.h"
++
++#include "base/auto_reset.h"
++#include "third_party/blink/renderer/core/dom/element_traversal.h"
++#include "third_party/blink/renderer/core/execution_context/agent.h"
++#include "third_party/blink/renderer/core/html/html_anchor_element.h"
++#include "third_party/blink/renderer/core/html/html_element.h"
++#include "third_party/blink/renderer/core/html_names.h"
++#include "third_party/blink/renderer/core/keywords.h"
++#include "third_party/blink/renderer/platform/heap/collection_support/heap_vector.h"
++#include "third_party/blink/renderer/platform/heap/persistent.h"
++#include "third_party/blink/renderer/platform/runtime_enabled_features.h"
++#include "third_party/blink/renderer/platform/scheduler/public/event_loop.h"
++#include "third_party/blink/renderer/platform/weborigin/kurl.h"
++#include "third_party/blink/renderer/platform/wtf/functional.h"
++#include "third_party/blink/renderer/platform/wtf/text/atomic_string.h"
++#include "third_party/blink/renderer/platform/wtf/text/wtf_string.h"
++
++namespace blink {
++
++namespace {
++
++// https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#trim
++// Removes the fragment, and one trailing slash from a path that has more than
++// one segment. URLs whose path doesn't start with "/" have an opaque path and
++// keep it.
++KURL Trim(const KURL& url) {
++  KURL result = url;
++  result.RemoveFragmentIdentifier();
++  String path = result.GetPath().ToString();
++  if (path.length() > 1 && path.starts_with('/') && path.ends_with('/')) {
++    result.SetPath(path.substr(0, path.length() - 1));
++  }
++  return result;
++}
++
++// https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#is-the-current-page
++bool IsTheCurrentPage(const KURL& link, const KURL& page) {
++  return !link.HasFragmentIdentifier() &&
++         Trim(link).GetString() == Trim(page).GetString();
++}
++
++// https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#is-a-section-of
++bool IsASectionOf(const KURL& link, const KURL& page) {
++  if (link.HasFragmentIdentifier()) {
++    return false;
++  }
++  if (link.Protocol() != page.Protocol() || link.Host() != page.Host() ||
++      link.Port() != page.Port()) {
++    return false;
++  }
++  String prefix = Trim(link).GetPath().ToString();
++  String path = Trim(page).GetPath().ToString();
++  // A path that doesn't start with "/" is opaque. "/" alone is the root, which
++  // is never a section.
++  if (!prefix.starts_with('/') || !path.starts_with('/') || prefix == "/") {
++    return false;
++  }
++  // `prefix`'s segments are a prefix of `path`'s segments.
++  String prefix_with_slash = prefix + "/";
++  return path == prefix || path.starts_with(prefix_with_slash);
++}
++
++// The candidate link's container: its nearest ancestor, in the same tree, that
++// is an HTML element with an autocurrent attribute.
++Element* ContainerOf(const HTMLAnchorElementBase& link) {
++  for (Element* ancestor = link.parentElement(); ancestor;
++       ancestor = ancestor->parentElement()) {
++    if (IsA<HTMLElement>(*ancestor) &&
++        ancestor->FastHasAttribute(html_names::kAutocurrentAttr)) {
++      return ancestor;
++    }
++  }
++  return nullptr;
++}
++
++// https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#current-value
++// Returns a null AtomicString when the link isn't current.
++AtomicString CurrentValue(const HTMLAnchorElementBase& link,
++                          const Element& container,
++                          const KURL& page) {
++  KURL url = link.Href();
++  if (!url.IsValid()) {
++    return g_null_atom;
++  }
++  if (IsTheCurrentPage(url, page)) {
++    return keywords::kPage;
++  }
++  if (EqualIgnoringAsciiCase(
++          container.FastGetAttribute(html_names::kAutocurrentAttr),
++          keywords::kSection) &&
++      IsASectionOf(url, page)) {
++    return keywords::kTrue;
++  }
++  return g_null_atom;
++}
++
++}  // namespace
++
++// static
++const char AutocurrentLinks::kSupplementName[] = "AutocurrentLinks";
++
++// static
++AutocurrentLinks& AutocurrentLinks::From(Document& document) {
++  if (AutocurrentLinks* self = FromIfExists(document)) {
++    return *self;
++  }
++  auto* self = MakeGarbageCollected<AutocurrentLinks>(document);
++  ProvideTo(document, self);
++  return *self;
++}
++
++// static
++AutocurrentLinks* AutocurrentLinks::FromIfExists(Document& document) {
++  return Supplement<Document>::From<AutocurrentLinks>(document);
++}
++
++AutocurrentLinks::AutocurrentLinks(Document& document)
++    : Supplement<Document>(document) {}
++
++// static
++void AutocurrentLinks::AttributeChanged(
++    HTMLElement& element,
++    const Element::AttributeModificationParams& params) {
++  DCHECK(RuntimeEnabledFeatures::AutocurrentAttributeEnabled());
++  Document& document = element.GetDocument();
++  if (params.name == html_names::kAutocurrentAttr) {
++    From(document).QueueUpdate();
++    return;
++  }
++  auto* link = DynamicTo<HTMLAnchorElementBase>(element);
++  if (!link) {
++    return;
++  }
++  AutocurrentLinks* self = FromIfExists(document);
++  if (!self) {
++    return;
++  }
++  if (params.name == html_names::kHrefAttr) {
++    self->QueueUpdate();
++  } else if (params.name == html_names::kAriaCurrentAttr && !self->updating_) {
++    // The author set, changed, or removed aria-current, so the user agent stops
++    // managing it until it finds the link without the attribute again.
++    self->automatically_current_elements_.erase(link);
++    self->QueueUpdate();
++  }
++}
++
++// static
++void AutocurrentLinks::QueueUpdateIfNeeded(Document& document) {
++  DCHECK(RuntimeEnabledFeatures::AutocurrentAttributeEnabled());
++  if (AutocurrentLinks* self = FromIfExists(document)) {
++    self->QueueUpdate();
++  }
++}
++
++void AutocurrentLinks::QueueUpdate() {
++  if (update_queued_) {
++    return;
++  }
++  Document* document = GetSupplementable();
++  // Documents without a window, such as those from DOMParser or template
++  // contents, have no event loop to run the update in.
++  // TODO: arronei: the spec doesn't exempt them; decide whether it should.
++  if (!document || !document->domWindow()) {
++    return;
++  }
++  update_queued_ = true;
++  document->GetAgent().event_loop()->EnqueueMicrotask(
++      BindOnce(&AutocurrentLinks::Update, WrapWeakPersistent(this)));
++}
++
++void AutocurrentLinks::Update() {
++  update_queued_ = false;
++  Document* document = GetSupplementable();
++  if (!document || !document->IsActive()) {
++    return;
++  }
++  base::AutoReset<bool> updating(&updating_, true);
++  const KURL& page = document->Url();
++
++  // Collect the candidate links and their containers first, so that setting
++  // attributes can't affect the traversal.
++  HeapVector<Member<HTMLAnchorElementBase>> links;
++  HeapVector<Member<Element>> containers;
++  for (HTMLAnchorElementBase& link :
++       Traversal<HTMLAnchorElementBase>::DescendantsOf(*document)) {
++    if (!link.FastHasAttribute(html_names::kHrefAttr)) {
++      continue;
++    }
++    if (Element* container = ContainerOf(link)) {
++      links.push_back(&link);
++      containers.push_back(container);
++    }
++  }
++
++  HeapHashSet<Member<HTMLAnchorElementBase>> marked;
++  for (wtf_size_t i = 0; i < links.size(); ++i) {
++    HTMLAnchorElementBase& link = *links[i];
++    const AtomicString& existing =
++        link.FastGetAttribute(html_names::kAriaCurrentAttr);
++    // The author set it.
++    if (!existing.IsNull() &&
++        !automatically_current_elements_.Contains(&link)) {
++      continue;
++    }
++    AtomicString value = CurrentValue(link, *containers[i], page);
++    if (value.IsNull()) {
++      continue;
++    }
++    marked.insert(&link);
++    if (existing != value) {
++      link.setAttribute(html_names::kAriaCurrentAttr, value);
++    }
++  }
++
++  HeapVector<Member<HTMLAnchorElementBase>> unmarked;
++  for (const auto& link : automatically_current_elements_) {
++    if (!marked.Contains(link)) {
++      unmarked.push_back(link);
++    }
++  }
++  for (const auto& link : unmarked) {
++    link->removeAttribute(html_names::kAriaCurrentAttr);
++  }
++  automatically_current_elements_.swap(marked);
++}
++
++void AutocurrentLinks::Trace(Visitor* visitor) const {
++  Supplement<Document>::Trace(visitor);
++  visitor->Trace(automatically_current_elements_);
++}
++
++}  // namespace blink
+diff --git a/third_party/blink/renderer/core/html/autocurrent_links.h b/third_party/blink/renderer/core/html/autocurrent_links.h
+new file mode 100644
+index 0000000000000..55a8cf3451c56
+--- /dev/null
++++ b/third_party/blink/renderer/core/html/autocurrent_links.h
+@@ -0,0 +1,66 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef THIRD_PARTY_BLINK_RENDERER_CORE_HTML_AUTOCURRENT_LINKS_H_
++#define THIRD_PARTY_BLINK_RENDERER_CORE_HTML_AUTOCURRENT_LINKS_H_
++
++#include "third_party/blink/renderer/core/core_export.h"
++#include "third_party/blink/renderer/core/dom/document.h"
++#include "third_party/blink/renderer/core/dom/element.h"
++#include "third_party/blink/renderer/platform/heap/collection_support/heap_hash_set.h"
++#include "third_party/blink/renderer/platform/heap/garbage_collected.h"
++#include "third_party/blink/renderer/platform/heap/member.h"
++#include "third_party/blink/renderer/platform/supplementable.h"
++
++namespace blink {
++
++class HTMLAnchorElementBase;
++class HTMLElement;
++
++// Project Incubator: the autocurrent attribute.
++// https://arronei.github.io/HTML-Additions/autocurrent-attribute/
++//
++// A document's "automatically current elements" and its queued "update the
++// current links" microtask. It is created the first time an element of the
++// document gets an autocurrent attribute, so documents that never use the
++// attribute pay nothing. Only used when the AutocurrentAttribute feature is
++// enabled.
++class CORE_EXPORT AutocurrentLinks final
++    : public GarbageCollected<AutocurrentLinks>,
++      public Supplement<Document> {
++ public:
++  static const char kSupplementName[];
++
++  static AutocurrentLinks& From(Document&);
++  static AutocurrentLinks* FromIfExists(Document&);
++
++  // Called from HTMLElement::AttributeChanged for every attribute change on an
++  // HTML element, when the feature is enabled.
++  static void AttributeChanged(HTMLElement&,
++                               const Element::AttributeModificationParams&);
++  // Called when an <a> or <area> is inserted into or removed from a document,
++  // and when the document's URL or base URL changes.
++  static void QueueUpdateIfNeeded(Document&);
++
++  explicit AutocurrentLinks(Document&);
++
++  // https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#queue-a-current-links-update
++  void QueueUpdate();
++
++  void Trace(Visitor*) const override;
++
++ private:
++  // https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#update-the-current-links
++  void Update();
++
++  HeapHashSet<Member<HTMLAnchorElementBase>> automatically_current_elements_;
++  bool update_queued_ = false;
++  // True while Update() sets and removes aria-current, so that those changes
++  // don't count as changes by the author.
++  bool updating_ = false;
++};
++
++}  // namespace blink
++
++#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_HTML_AUTOCURRENT_LINKS_H_
+diff --git a/third_party/blink/renderer/core/html/build.gni b/third_party/blink/renderer/core/html/build.gni
+index e99427226ca02..5ae749ca48b9a 100644
+--- a/third_party/blink/renderer/core/html/build.gni
++++ b/third_party/blink/renderer/core/html/build.gni
+@@ -11,6 +11,8 @@ blink_core_sources_html = [
+   "anchor_element_viewport_position_tracker.cc",
+   "anchor_element_utils.cc",
+   "anchor_element_utils.h",
++  "autocurrent_links.cc",
++  "autocurrent_links.h",
+   "blocking_attribute.cc",
+   "blocking_attribute.h",
+   "canvas/canvas_async_blob_creator.cc",
+diff --git a/third_party/blink/renderer/core/html/html_anchor_element.cc b/third_party/blink/renderer/core/html/html_anchor_element.cc
+index cdb596e6e8d35..8205cdc56fe41 100644
+--- a/third_party/blink/renderer/core/html/html_anchor_element.cc
++++ b/third_party/blink/renderer/core/html/html_anchor_element.cc
+@@ -53,6 +53,7 @@
+ #include "third_party/blink/renderer/core/frame/settings.h"
+ #include "third_party/blink/renderer/core/html/anchor_element_metrics_sender.h"
+ #include "third_party/blink/renderer/core/html/anchor_element_utils.h"
++#include "third_party/blink/renderer/core/html/autocurrent_links.h"
+ #include "third_party/blink/renderer/core/html/html_area_element.h"
+ #include "third_party/blink/renderer/core/html/html_image_element.h"
+ #include "third_party/blink/renderer/core/html/parser/html_parser_idioms.h"
+@@ -602,12 +603,25 @@ Node::InsertionNotificationRequest HTMLAnchorElementBase::InsertedInto(
+         .GetRenderBlockingResourceManager()
+         ->ReevaluatePendingExpectLinksForElement(*this);
+   }
++
++  // Project Incubator: the autocurrent attribute.
++  // https://arronei.github.io/HTML-Additions/autocurrent-attribute/
++  if (RuntimeEnabledFeatures::AutocurrentAttributeEnabled() && isConnected()) {
++    AutocurrentLinks::QueueUpdateIfNeeded(GetDocument());
++  }
+   return request;
+ }
+ 
+ void HTMLAnchorElementBase::RemovedFrom(ContainerNode& insertion_point) {
+   HTMLElement::RemovedFrom(insertion_point);
+ 
++  // Project Incubator: the autocurrent attribute.
++  // https://arronei.github.io/HTML-Additions/autocurrent-attribute/
++  if (RuntimeEnabledFeatures::AutocurrentAttributeEnabled() &&
++      insertion_point.isConnected()) {
++    AutocurrentLinks::QueueUpdateIfNeeded(GetDocument());
++  }
++
+   if (IsA<HTMLAnchorElement>(*this) && insertion_point.IsInDocumentTree() &&
+       HasName() && GetDocument().HasPendingExpectLinkElements()) {
+     GetDocument()
+diff --git a/third_party/blink/renderer/core/html/html_attribute_names.json5 b/third_party/blink/renderer/core/html/html_attribute_names.json5
+index bf29267d3f50d..ccd2f9e1edba4 100644
+--- a/third_party/blink/renderer/core/html/html_attribute_names.json5
++++ b/third_party/blink/renderer/core/html/html_attribute_names.json5
+@@ -28,6 +28,7 @@
+     "autocapitalize",
+     "autocomplete",
+     "autocorrect",
++    "autocurrent",
+     "autofocus",
+     "autolocate",
+     "autoplay",
+diff --git a/third_party/blink/renderer/core/html/html_element.cc b/third_party/blink/renderer/core/html/html_element.cc
+index 2175e7788cf3e..d9ba9cf0c1196 100644
+--- a/third_party/blink/renderer/core/html/html_element.cc
++++ b/third_party/blink/renderer/core/html/html_element.cc
+@@ -102,6 +102,7 @@
+ #include "third_party/blink/renderer/core/frame/web_frame_widget_impl.h"
+ #include "third_party/blink/renderer/core/frame/web_local_frame_impl.h"
+ #include "third_party/blink/renderer/core/fullscreen/fullscreen.h"
++#include "third_party/blink/renderer/core/html/autocurrent_links.h"
+ #include "third_party/blink/renderer/core/html/custom/custom_element.h"
+ #include "third_party/blink/renderer/core/html/custom/custom_element_registry.h"
+ #include "third_party/blink/renderer/core/html/custom/element_internals.h"
+@@ -948,6 +949,11 @@ const AtomicString& HTMLElement::EventNameForAttributeName(
+ 
+ void HTMLElement::AttributeChanged(const AttributeModificationParams& params) {
+   Element::AttributeChanged(params);
++  // Project Incubator: the autocurrent attribute.
++  // https://arronei.github.io/HTML-Additions/autocurrent-attribute/
++  if (RuntimeEnabledFeatures::AutocurrentAttributeEnabled()) [[unlikely]] {
++    AutocurrentLinks::AttributeChanged(*this, params);
++  }
+   if (params.name == html_names::kDisabledAttr &&
+       IsFormAssociatedCustomElement() &&
+       params.old_value.IsNull() != params.new_value.IsNull()) {
+diff --git a/third_party/blink/renderer/core/html/html_element.idl b/third_party/blink/renderer/core/html/html_element.idl
+index c3fe7ca919235..1c3501f2db669 100644
+--- a/third_party/blink/renderer/core/html/html_element.idl
++++ b/third_party/blink/renderer/core/html/html_element.idl
+@@ -83,6 +83,10 @@
+     [ContextEnabled=UnboundedElement,CallWith=ScriptState] Promise<undefined> showUnboundedElement(optional ShowUnboundedElementOptions options = {});
+     [ContextEnabled=UnboundedElement,CallWith=ScriptState] Promise<undefined> hideUnboundedElement();
+ 
++    // Project Incubator: the autocurrent attribute.
++    // https://arronei.github.io/HTML-Additions/autocurrent-attribute/
++    [RuntimeEnabled=AutocurrentAttribute,CEReactions,Reflect=autocurrent,ReflectOnly=("page","section"),ReflectMissing="",ReflectEmpty="page",ReflectInvalid="page"] attribute DOMString autoCurrent;
++
+     // Container Timing
+     // https://w3c.github.io/container-timing/
+     [RuntimeEnabled=ContainerTiming, CEReactions, Reflect=containertiming, Measure] attribute DOMString containerTiming;
+diff --git a/third_party/blink/renderer/core/html/keywords.json5 b/third_party/blink/renderer/core/html/keywords.json5
+index 5ca5cafe81544..57a4657305452 100644
+--- a/third_party/blink/renderer/core/html/keywords.json5
++++ b/third_party/blink/renderer/core/html/keywords.json5
+@@ -285,6 +285,11 @@
+     "camera",
+     "microphone",
+ 
++    // autocurrent attribute (Project Incubator)
++    // https://arronei.github.io/HTML-Additions/autocurrent-attribute/
++    "page",
++    "section",
++
+     // Values of cachehint attribute for <script> element (under proposal).
+     // https://github.com/explainers-by-googlers/inline-script-cache-hint
+     "never",
+diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+index 89014c92ad338..47892eaa9f7cc 100644
+--- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
++++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+@@ -904,6 +904,13 @@
+       name: "AuthorSpecifiedLayoutScrollSnapBehavior",
+       status: "stable",
+     },
++    // Project Incubator: The autocurrent attribute, which marks links to the current page with aria-current.
++    // https://arronei.github.io/HTML-Additions/autocurrent-attribute/
++    {
++      name: "AutocurrentAttribute",
++      status: "experimental",
++      implied_by: ["HTMLAdditions"],
++    },
+     {
+       name: "AutoDarkMode",
+       base_feature: "none",
+@@ -4090,6 +4097,13 @@
+       status: "experimental",
+       base_feature: "none",
+     },
++    // Project Incubator: the Enable HTML Additions switch in chrome://flags.
++    // Turns on every HTML Additions proposal patched into this build.
++    // https://arronei.github.io/HTML-Additions/
++    {
++      name: "HTMLAdditions",
++      status: "experimental",
++    },
+     // Extra steps in HTML Agency Adoption algorithm to remove elements from the
+     // formatting list when the internal loop reached the maximum number of
+     // iterations. This shipped in M148 and the flag can be removed in M150.
+diff --git a/third_party/blink/web_tests/wpt_internal/autocurrent-attribute/author.html b/third_party/blink/web_tests/wpt_internal/autocurrent-attribute/author.html
+new file mode 100644
+index 0000000000000..86a9abd4e8a25
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/autocurrent-attribute/author.html
+@@ -0,0 +1,82 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>autocurrent attribute: aria-current set by the author</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#updating-the-current-links">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/helpers.js"></script>
++<body>
++<script>
++  'use strict';
++
++  promise_test(async (t) => {
++    const container = fixture(t, `
++      <nav autocurrent="section">
++        <a href="/docs/intro" aria-current="false" data-expect="false">x</a>
++        <a href="/docs/intro" aria-current="step" data-expect="step">x</a>
++        <a href="/blog/" aria-current="page" data-expect="page">x</a>
++        <a href="/docs/" aria-current="">x</a>
++        <a href="/docs/intro" data-expect="page">x</a>
++      </nav>`);
++    await visit(t, '/docs/intro');
++    assert_equals(container.querySelector('[href="/docs/"]').getAttribute('aria-current'), '', 'empty value kept');
++    assert_marked(container);
++  }, 'links whose aria-current the author set are left alone, whatever its value');
++
++  promise_test(async (t) => {
++    const container = fixture(t, '<nav autocurrent><a href="/docs/intro" data-expect="page">x</a></nav>');
++    await visit(t, '/docs/intro');
++    assert_marked(container, 'at first');
++    await visit(t, '/blog/');
++    assert_false(container.querySelector('a').hasAttribute('aria-current'), 'the attribute is removed, not set to false');
++  }, 'the user agent removes the aria-current it set when the link stops matching');
++
++  promise_test(async (t) => {
++    const container = fixture(t, `
++      <nav autocurrent><a id="a" href="/docs/intro">x</a><a id="b" href="/docs/intro">x</a></nav>`);
++    await visit(t, '/docs/intro');
++    const [a, b] = container.querySelectorAll('a');
++    a.setAttribute('aria-current', 'false');
++    b.setAttribute('aria-current', 'page');
++    await updated();
++    assert_equals(a.getAttribute('aria-current'), 'false', 'changed by the author');
++    await visit(t, '/blog/');
++    assert_equals(a.getAttribute('aria-current'), 'false', 'changed by the author, after the URL changes');
++    assert_equals(b.getAttribute('aria-current'), 'page', 'set again to the same value by the author');
++  }, 'once the author sets aria-current on a marked link, the user agent stops managing it');
++
++  promise_test(async (t) => {
++    const container = fixture(t, '<nav autocurrent><a href="/docs/intro">x</a></nav>');
++    await visit(t, '/docs/intro');
++    const link = container.querySelector('a');
++    link.removeAttribute('aria-current');
++    await updated();
++    assert_equals(link.getAttribute('aria-current'), 'page');
++  }, 'a link whose aria-current the author removed is marked again');
++
++  promise_test(async (t) => {
++    const container = fixture(t, `
++      <nav id="one" autocurrent><a href="/docs/intro">x</a></nav>
++      <nav id="two" autocurrent><a href="/docs/intro">x</a></nav>
++      <nav id="three" autocurrent><a href="/docs/intro">x</a></nav>`);
++    await visit(t, '/docs/intro');
++    const [one, two, three] = container.querySelectorAll('a');
++    container.append(one);
++    container.querySelector('#two').removeAttribute('autocurrent');
++    three.remove();
++    await updated();
++    assert_false(one.hasAttribute('aria-current'), 'moved out of its container');
++    assert_false(two.hasAttribute('aria-current'), 'its container lost the attribute');
++    assert_false(three.hasAttribute('aria-current'), 'removed from the document');
++  }, 'links that leave their container lose the aria-current the user agent set');
++
++  promise_test(async (t) => {
++    const container = fixture(t, '<nav autocurrent><a href="/docs/intro">x</a></nav>');
++    await visit(t, '/docs/intro');
++    const clone = container.querySelector('a').cloneNode(true);
++    container.querySelector('nav').append(clone);
++    await visit(t, '/blog/');
++    assert_false(container.querySelector('a').hasAttribute('aria-current'), 'the original');
++    assert_equals(clone.getAttribute('aria-current'), 'page', 'the clone');
++  }, 'a clone of a marked link keeps its copied aria-current, as if the author set it');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/autocurrent-attribute/edge-cases.html b/third_party/blink/web_tests/wpt_internal/autocurrent-attribute/edge-cases.html
+new file mode 100644
+index 0000000000000..e46a430eb0bae
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/autocurrent-attribute/edge-cases.html
+@@ -0,0 +1,156 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>autocurrent attribute: edge cases</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#updating-the-current-links">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/helpers.js"></script>
++<body>
++<script>
++  'use strict';
++
++  test(() => {
++    assert_true('autoCurrent' in HTMLElement.prototype);
++    assert_false('autoCurrent' in SVGElement.prototype, 'not on SVG elements');
++  }, 'autoCurrent is on HTMLElement only');
++
++  promise_test(async (t) => {
++    const container = fixture(t, `
++      <nav autocurrent="   "><a href="/docs/intro" data-expect="page">x</a><a href="/docs/" data-expect="">x</a></nav>
++      <nav autocurrent="section page"><a href="/docs/" data-expect="">x</a></nav>
++      <nav autocurrent="sectio"><a href="/docs/" data-expect="">x</a></nav>`);
++    await visit(t, '/docs/intro');
++    assert_marked(container);
++  }, 'invalid autocurrent values are the page state');
++
++  promise_test(async (t) => {
++    const container = fixture(t, `
++      <nav autocurrent><a href="/docs/intro" data-expect="page">x</a><a data-expect="">x</a>
++        <area href="/docs/intro" data-expect="page"><area data-expect="">
++        <a href=" /docs/intro " data-expect="page">spaces</a>
++        <a href="javascript:void 0" data-expect="">js</a>
++        <a href="mailto:a@example.com" data-expect="">mail</a></nav>`);
++    await visit(t, '/docs/intro');
++    assert_marked(container);
++    const link = container.querySelector('a:not([href])');
++    link.setAttribute('href', '/docs/intro');
++    await updated();
++    assert_equals(link.getAttribute('aria-current'), 'page', 'after href is added');
++    link.removeAttribute('href');
++    await updated();
++    assert_false(link.hasAttribute('aria-current'), 'after href is removed');
++  }, 'links without href, with spaces around it, and with other schemes');
++
++  promise_test(async (t) => {
++    const container = fixture(t, `
++      <nav id="outer" autocurrent="section">
++        <ul id="inner" autocurrent><li><a href="/docs/" data-expect="">x</a></ul>
++      </nav>`);
++    await visit(t, '/docs/intro');
++    assert_marked(container, 'with the inner container');
++    container.querySelector('#inner').removeAttribute('autocurrent');
++    await updated();
++    assert_equals(container.querySelector('a').getAttribute('aria-current'), 'true', 'the outer container decides');
++    container.querySelector('#outer').autoCurrent = 'page';
++    await updated();
++    assert_false(container.querySelector('a').hasAttribute('aria-current'), 'after the outer becomes page');
++  }, 'removing a nested container hands its links to the outer one');
++
++  promise_test(async (t) => {
++    const container = fixture(t, '<nav autocurrent><a href="/docs/intro">x</a><a href="/docs/intro">y</a></nav>');
++    await visit(t, '/docs/intro');
++    const [a, b] = container.querySelectorAll('a');
++    assert_equals(a.getAttribute('aria-current'), 'page', 'marked first');
++    container.querySelector('nav').remove();
++    await updated();
++    assert_false(a.hasAttribute('aria-current'), 'the whole container was removed');
++    assert_false(b.hasAttribute('aria-current'), 'the whole container was removed');
++  }, 'removing the container removes the aria-current the user agent set');
++
++  promise_test(async (t) => {
++    const container = fixture(t, '<nav autocurrent><a href="/docs/intro">x</a></nav>');
++    const link = container.querySelector('a');
++    const original = location.href;
++    t.add_cleanup(() => history.replaceState(null, '', original));
++    history.replaceState(null, '', '/docs/intro');
++    link.remove();
++    await updated();
++    assert_false(link.hasAttribute('aria-current'), 'removed before the update ran');
++    container.querySelector('nav').append(link);
++    await updated();
++    assert_equals(link.getAttribute('aria-current'), 'page', 'inserted again');
++  }, 'a link removed in the same task as the URL change is never marked');
++
++  promise_test(async (t) => {
++    const container = fixture(t, '<nav autocurrent><a href="/a">a</a></nav>');
++    await visit(t, '/b');
++    const records = [];
++    const observer = new MutationObserver((list) => records.push(...list));
++    observer.observe(container, { attributes: true, attributeOldValue: true, subtree: true, attributeFilter: ['aria-current'] });
++    t.add_cleanup(() => observer.disconnect());
++    history.replaceState(null, '', '/c');
++    history.replaceState(null, '', '/a');
++    container.querySelector('a').href = '/a';
++    await updated();
++    await new Promise((resolve) => setTimeout(resolve, 0));
++    assert_equals(records.length, 1, 'one mutation');
++    assert_equals(records[0].oldValue, null);
++    assert_equals(container.querySelector('a').getAttribute('aria-current'), 'page');
++  }, 'several changes in one task cause one update, seen by mutation observers');
++
++  promise_test(async (t) => {
++    const container = fixture(t, '<nav autocurrent><a href="/a">a</a></nav>');
++    await visit(t, '/a');
++    const link = container.querySelector('a');
++    link.href = '/b';
++    await updated();
++    assert_false(link.hasAttribute('aria-current'), 'after href stops matching');
++    link.setAttribute('aria-current', 'step');
++    link.href = '/a';
++    await updated();
++    assert_equals(link.getAttribute('aria-current'), 'step', 'the author\'s value is kept');
++  }, 'changing the href of a marked link');
++
++  promise_test(async (t) => {
++    const container = fixture(t, '<nav autocurrent><div id="host"></div><template><a href="/a">t</a></template></nav>');
++    const root = container.querySelector('#host').attachShadow({ mode: 'open' });
++    root.innerHTML = '<a href="/a">shadow</a><div autocurrent><a href="/a">inner</a></div>';
++    await visit(t, '/a');
++    for (const link of root.querySelectorAll('a')) {
++      assert_false(link.hasAttribute('aria-current'), link.textContent);
++    }
++    const templated = container.querySelector('template').content.querySelector('a');
++    assert_false(templated.hasAttribute('aria-current'), 'template contents');
++  }, 'links in shadow trees and template contents are not marked');
++
++  promise_test(async (t) => {
++    const container = fixture(t, '<nav autocurrent><a href="/a">a</a></nav>');
++    await visit(t, '/a');
++    const link = container.querySelector('a');
++    const other = document.implementation.createHTMLDocument('');
++    other.body.append(other.adoptNode(link));
++    await updated();
++    assert_false(link.hasAttribute('aria-current'), 'moved to another document');
++  }, 'a link moved to another document loses the aria-current the user agent set');
++
++  promise_test(async (t) => {
++    const container = fixture(t, `<nav autocurrent="section">
++        <a href="${location.protocol}//${location.hostname}:1/docs/" data-expect="">other port</a>
++        <a href="/docs//" data-expect="">two slashes</a>
++        <a href="/DOCS/" data-expect="">case</a>
++        <a href="/docs/intro?v=2" data-expect="true">other query</a></nav>`);
++    await visit(t, '/docs/intro');
++    assert_marked(container);
++  }, 'sections need the same port and whole, case-sensitive path segments');
++
++  promise_test(async (t) => {
++    const container = fixture(t, '<p autocurrent><a href="/a">a</a></p>');
++    await visit(t, '/a');
++    const link = container.querySelector('a');
++    assert_equals(link.getAttribute('aria-current'), 'page', 'marked');
++    link.setAttribute('aria-current', 'page');
++    container.firstChild.removeAttribute('autocurrent');
++    await updated();
++    assert_equals(link.getAttribute('aria-current'), 'page', 'kept: the author set it');
++  }, 'an author who sets the same value takes the link over');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/autocurrent-attribute/idl.html b/third_party/blink/web_tests/wpt_internal/autocurrent-attribute/idl.html
+new file mode 100644
+index 0000000000000..6ac3d38455478
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/autocurrent-attribute/idl.html
+@@ -0,0 +1,42 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>autocurrent attribute: the autoCurrent IDL attribute</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#the-idl-attribute">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script>
++  'use strict';
++
++  test(() => {
++    const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'autoCurrent');
++    assert_equals(typeof descriptor?.get, 'function', 'getter');
++    assert_equals(typeof descriptor.set, 'function', 'setter');
++  }, 'HTMLElement.prototype has an autoCurrent attribute');
++
++  const cases = [[null, ''], ['', 'page'], ['page', 'page'], ['PAGE', 'page'], ['section', 'section'],
++    ['SeCtIoN', 'section'], ['sections', 'page'], [' section', 'page'], ['location', 'page']];
++  for (const [attribute, expected] of cases) {
++    test(() => {
++      const nav = document.createElement('nav');
++      if (attribute !== null) nav.setAttribute('autocurrent', attribute);
++      assert_equals(nav.autoCurrent, expected);
++    }, `autoCurrent is "${expected}" when the attribute is ${attribute === null ? 'missing' : `"${attribute}"`}`);
++  }
++
++  test(() => {
++    for (const name of ['div', 'ul', 'footer', 'a']) {
++      const el = document.createElement(name);
++      el.setAttribute('autocurrent', 'section');
++      assert_equals(el.autoCurrent, 'section', name);
++    }
++  }, 'autoCurrent is on every HTML element');
++
++  test(() => {
++    const nav = document.createElement('nav');
++    nav.autoCurrent = 'Section';
++    assert_equals(nav.getAttribute('autocurrent'), 'Section', 'set as given');
++    nav.autoCurrent = '';
++    assert_equals(nav.getAttribute('autocurrent'), '', 'the empty string');
++    assert_equals(nav.autoCurrent, 'page', 'which is the page state');
++  }, 'setting autoCurrent sets the content attribute');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/autocurrent-attribute/matching.html b/third_party/blink/web_tests/wpt_internal/autocurrent-attribute/matching.html
+new file mode 100644
+index 0000000000000..144165b69bc68
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/autocurrent-attribute/matching.html
+@@ -0,0 +1,118 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>autocurrent attribute: which links are current</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#matching">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/helpers.js"></script>
++<body>
++<script>
++  'use strict';
++
++  // Each link's data-expect is the aria-current it gets on /docs/intro?v=2#setup, with and without "section".
++  const LINKS = [
++    ['/docs/intro?v=2', 'page', 'page'],
++    ['/docs/intro/?v=2', 'page', 'page'],
++    ['?v=2', 'page', 'page'],
++    ['intro?v=2', 'page', 'page'],
++    [`${location.origin}/docs/intro?v=2`, 'page', 'page'],
++    ['/docs/intro', '', 'true'],
++    ['/docs/intro?v=1', '', 'true'],
++    ['/docs/', '', 'true'],
++    ['/docs', '', 'true'],
++    ['#install', '', ''],
++    ['#setup', '', ''],
++    ['/docs/intro?v=2#setup', '', ''],
++    ['/docs/intro?v=2#', '', ''],
++    ['/docs/#top', '', ''],
++    ['/doc', '', ''],
++    ['/docs/intr', '', ''],
++    ['/docs/intro/more', '', ''],
++    ['/', '', ''],
++    ['https://other.example/docs/intro?v=2', '', ''],
++    ['https://other.example/docs/', '', ''],
++    ['http://[invalid', '', ''],
++  ];
++  const links = (column) => LINKS.map((row) => `<a href="${row[0]}" data-expect="${row[column]}">x</a>`).join('');
++
++  promise_test(async (t) => {
++    const container = fixture(t, `<nav autocurrent>${links(1)}</nav>`);
++    await visit(t, '/docs/intro?v=2#setup');
++    assert_marked(container);
++  }, 'links to the current page get aria-current="page"; the query counts and the fragment doesn\'t');
++
++  promise_test(async (t) => {
++    const container = fixture(t, `<nav autocurrent="section">${links(2)}</nav>`);
++    await visit(t, '/docs/intro?v=2#setup');
++    assert_marked(container);
++  }, 'with autocurrent="section", links to the sections the page is in get aria-current="true"');
++
++  promise_test(async (t) => {
++    const container = fixture(t, `
++      <nav autocurrent><a href="/docs/" data-expect="page">x</a><a href="/docs" data-expect="page">x</a></nav>`);
++    await visit(t, '/docs');
++    assert_marked(container, 'on /docs');
++    await visit(t, '/docs/');
++    assert_marked(container, 'on /docs/');
++  }, 'one trailing slash is ignored, on the link and on the page');
++
++  promise_test(async (t) => {
++    const container = fixture(t, `
++      <nav autocurrent="section"><a href="/" data-expect="page">x</a><a href="/?a" data-expect="">x</a></nav>`);
++    await visit(t, '/');
++    assert_marked(container, 'on /');
++    await visit(t, '/docs/');
++    container.querySelectorAll('a').forEach((a) => a.dataset.expect = '');
++    assert_marked(container, 'on /docs/');
++  }, 'the root is never a section');
++
++  promise_test(async (t) => {
++    const container = fixture(t, `
++      <map name="m" autocurrent><area href="/docs/intro" data-expect="page"><area href="/blog/" data-expect=""></map>
++      <div autocurrent><span><a href="/docs/intro" data-expect="page">x</a></span></div>
++      <a autocurrent href="/docs/intro" data-expect="">x</a>
++      <a href="/docs/intro" data-expect="">x</a>
++      <div autocurrent><a data-expect="">no href</a></div>
++      <div autocurrent><svg><a href="/docs/intro" data-expect=""><text>x</text></a></svg></div>`);
++    await visit(t, '/docs/intro');
++    assert_marked(container);
++  }, 'a and area elements with href inside a container are marked; others are not');
++
++  promise_test(async (t) => {
++    const container = fixture(t, `
++      <nav autocurrent="section">
++        <a href="/docs/" data-expect="true">x</a>
++        <ul autocurrent><li><a href="/docs/" data-expect="">x</a><li><a href="/docs/intro" data-expect="page">x</a></ul>
++      </nav>
++      <nav autocurrent="SECTION"><a href="/docs/" data-expect="true">x</a></nav>
++      <nav autocurrent="bogus"><a href="/docs/" data-expect="">x</a><a href="/docs/intro" data-expect="page">x</a></nav>`);
++    await visit(t, '/docs/intro');
++    assert_marked(container);
++  }, 'the nearest container decides; keywords are case-insensitive and unknown values mean page');
++
++  promise_test(async (t) => {
++    const container = fixture(t, `
++      <nav autocurrent="section">
++        <a href="/docs/" data-expect="true">x</a>
++        <a href="/docs/guides/" data-expect="true">x</a>
++        <a href="/docs/guides/forms" data-expect="page">x</a>
++        <a href="/docs/guides/forms" data-expect="page">x</a>
++      </nav>`);
++    await visit(t, '/docs/guides/forms');
++    assert_marked(container);
++  }, 'every matching link is marked');
++
++  promise_test(async (t) => {
++    const base = document.createElement('base');
++    base.href = '/elsewhere/';
++    document.head.append(base);
++    t.add_cleanup(() => base.remove());
++    const container = fixture(t, '<nav autocurrent><a href="page" data-expect="page">x</a></nav>');
++    await visit(t, '/elsewhere/page');
++    assert_marked(container, 'with a base');
++    base.href = '/other/';
++    await updated();
++    container.querySelector('a').dataset.expect = '';
++    assert_marked(container, 'after the base changes');
++  }, 'links are compared by their resolved URL, using the document base URL');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/autocurrent-attribute/resources/helpers.js b/third_party/blink/web_tests/wpt_internal/autocurrent-attribute/resources/helpers.js
+new file mode 100644
+index 0000000000000..bcb972c435828
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/autocurrent-attribute/resources/helpers.js
+@@ -0,0 +1,33 @@
++// Helpers shared by the autocurrent attribute tests.
++'use strict';
++
++// The user agent updates the links in a microtask, queued when the change happens, so one await is enough.
++const updated = () => Promise.resolve();
++
++// Puts html in the body for the length of the test.
++function fixture(t, html) {
++  const container = document.createElement('div');
++  container.innerHTML = html;
++  document.body.append(container);
++  t.add_cleanup(() => container.remove());
++  return container;
++}
++
++// Changes the document's URL, for the length of the test, with history.replaceState(), then waits for the update.
++async function visit(t, url) {
++  const original = location.href;
++  t.add_cleanup(() => history.replaceState(null, '', original));
++  history.replaceState(null, '', url);
++  await updated();
++}
++
++// Checks every link that has a data-expect attribute: the value is the aria-current it should have, and an empty
++// data-expect means none.
++function assert_marked(container, when = '') {
++  const links = container.querySelectorAll('[data-expect]');
++  assert_greater_than(links.length, 0, 'the fixture has links to check');
++  for (const link of links) {
++    assert_equals(link.getAttribute('aria-current'), link.dataset.expect || null,
++      `${link.outerHTML.replace(/ data-expect="[^"]*"/, '')}${when && ` ${when}`}`);
++  }
++}
+diff --git a/third_party/blink/web_tests/wpt_internal/autocurrent-attribute/updates.html b/third_party/blink/web_tests/wpt_internal/autocurrent-attribute/updates.html
+new file mode 100644
+index 0000000000000..f8cb3147c0016
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/autocurrent-attribute/updates.html
+@@ -0,0 +1,99 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>autocurrent attribute: when the links update</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#updating-the-current-links">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/helpers.js"></script>
++<body>
++<nav id="parsed" autocurrent><a href="">this page</a></nav>
++<script>
++  'use strict';
++
++  const NAV = '<nav autocurrent><a href="/a" data-expect="page">a</a><a href="/b" data-expect="">b</a></nav>';
++  const expect = (container, a, b) => {
++    const [first, second] = container.querySelectorAll('a');
++    first.dataset.expect = a;
++    second.dataset.expect = b;
++  };
++
++  promise_test(async () => {
++    await updated();
++    assert_equals(document.querySelector('#parsed a').getAttribute('aria-current'), 'page');
++  }, 'links in the parsed document are marked');
++
++  promise_test(async (t) => {
++    const container = fixture(t, NAV);
++    assert_false(container.querySelector('a').hasAttribute('aria-current'), 'not yet');
++  }, 'the update runs in a microtask, not during the change');
++
++  promise_test(async (t) => {
++    const container = fixture(t, NAV);
++    await visit(t, '/a');
++    assert_marked(container, 'after replaceState');
++    history.pushState(null, '', '/b');
++    await updated();
++    expect(container, '', 'page');
++    assert_marked(container, 'after pushState');
++  }, 'history.pushState() and history.replaceState() update the links');
++
++  promise_test(async (t) => {
++    const container = fixture(t, NAV);
++    await visit(t, '/a');
++    history.pushState(null, '', '/b');
++    const popped = new Promise((resolve) => addEventListener('popstate', resolve, { once: true }));
++    history.back();
++    await popped;
++    await updated();
++    assert_marked(container, 'after going back');
++  }, 'traversing the history updates the links');
++
++  promise_test(async (t) => {
++    assert_implements('navigation' in window, 'the Navigation API');
++    const container = fixture(t, NAV);
++    await visit(t, '/a');
++    const intercept = (event) => event.intercept();
++    navigation.addEventListener('navigate', intercept);
++    t.add_cleanup(() => navigation.removeEventListener('navigate', intercept));
++    await navigation.navigate('/b', { history: 'replace' }).committed;
++    await updated();
++    expect(container, '', 'page');
++    assert_marked(container);
++  }, 'navigations intercepted with the Navigation API update the links');
++
++  promise_test(async (t) => {
++    const container = fixture(t, '<nav autocurrent><a href="/a" data-expect="page">a</a><a href="#x" data-expect="">x</a></nav>');
++    await visit(t, '/a');
++    location.hash = 'x';
++    await updated();
++    assert_marked(container, 'after a fragment navigation');
++  }, 'fragment navigations leave links to the page marked and fragment links unmarked');
++
++  promise_test(async (t) => {
++    const container = fixture(t, '<div></div>');
++    await visit(t, '/a');
++    const div = container.firstChild;
++    div.innerHTML = '<a href="/a">a</a><a href="/b">b</a>';
++    div.setAttribute('autocurrent', '');
++    await updated();
++    expect(div, 'page', '');
++    assert_marked(div, 'after autocurrent is added');
++    div.querySelector('a').href = '/c';
++    div.querySelectorAll('a')[1].href = '/a';
++    await updated();
++    expect(div, '', 'page');
++    assert_marked(div, 'after href changes');
++    div.append(Object.assign(document.createElement('a'), { href: '/a' }));
++    await updated();
++    assert_equals(div.lastChild.getAttribute('aria-current'), 'page', 'inserted link');
++    await visit(t, '/a/deeper');
++    div.autoCurrent = 'section';
++    await updated();
++    expect(div, '', 'true');
++    assert_marked(div, 'after autocurrent becomes section');
++    div.removeAttribute('autocurrent');
++    await updated();
++    expect(div, '', '');
++    assert_marked(div, 'after autocurrent is removed');
++  }, 'adding and changing autocurrent and href, and inserting links, update the links');
++</script>
+diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
+index 97a01b03286e6..339c4337a7270 100644
+--- a/tools/metrics/histograms/enums.xml
++++ b/tools/metrics/histograms/enums.xml
+@@ -10957,6 +10957,7 @@ from previous Chrome versions.
+   <int value="-1221040370" label="OsSettingsAppBadgingToggle:enabled"/>
+   <int value="-1220815756" label="WebAppShortEdgesCutoutMode:disabled"/>
+   <int value="-1220675698" label="OmniboxDeferredKeyboardPopup:enabled"/>
++  <int value="-1219783074" label="HTMLAdditions:disabled"/>
+   <int value="-1219547098" label="SearchWebInSidePanel:disabled"/>
+   <int value="-1218608640" label="disable-offline-load-stale-cache"/>
+   <int value="-1218110631"
+@@ -22321,6 +22322,7 @@ from previous Chrome versions.
+   <int value="2108402242"
+       label="FillingAcrossAffiliatedWebsitesAndroid:disabled"/>
+   <int value="2108461166" label="LanguagePacksInSettings:disabled"/>
++  <int value="2109294321" label="HTMLAdditions:enabled"/>
+   <int value="2109456245" label="MobilePromoOnDesktopWithReminder:disabled"/>
+   <int value="2109483186" label="OmniboxSteadyStateTextColor:disabled"/>
+   <int value="2109769029"
+-- 
+2.54.0.windows.1
+

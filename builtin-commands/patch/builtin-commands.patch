@@ -1,0 +1,1242 @@
+From 1dda061105ef452f00c6ccdf1bb02f077aacaee4 Mon Sep 17 00:00:00 2001
+From: Arron Eicholz <arronei@me.com>
+Date: Wed, 16 Dec 2026 17:36:49 -0800
+Subject: [PATCH] [Project Incubator] More built-in commands for button command
+
+Adds the copy-text, share, and print keywords to the command attribute,
+valid for any HTML element, and turns on the existing fullscreen, media,
+and details commands (toggle-fullscreen, request-fullscreen,
+exit-fullscreen, play-pause, play, pause, toggle-muted, toggle, open,
+close) without the rest of HTMLCommandActionsV2. Gated on the
+BuiltinCommands runtime feature, implied by HTMLAdditions. Tests are in
+wpt_internal/builtin-commands.
+
+Not upstreamed: an experiment published by Project Incubator.
+---
+ chrome/browser/about_flags.cc                 |   3 +
+ chrome/browser/flag-metadata.json             |   7 +
+ chrome/browser/flag_descriptions.h            |   6 +
+ third_party/blink/renderer/core/dom/element.h |   5 +
+ .../blink/renderer/core/html/build.gni        |   2 +
+ .../renderer/core/html/builtin_commands.cc    | 254 ++++++++++++++++++
+ .../renderer/core/html/builtin_commands.h     |  43 +++
+ .../core/html/html_details_element.cc         |   4 +-
+ .../blink/renderer/core/html/html_element.cc  |  31 ++-
+ .../blink/renderer/core/html/keywords.json5   |   5 +
+ .../core/html/media/html_media_element.cc     |   4 +-
+ .../platform/runtime_enabled_features.json5   |  14 +
+ .../builtin-commands/copy-text.html           |  86 ++++++
+ .../builtin-commands/details.html             |  55 ++++
+ .../builtin-commands/edge-cases.html          | 142 ++++++++++
+ .../wpt_internal/builtin-commands/events.html |  91 +++++++
+ .../builtin-commands/fullscreen.html          |  83 ++++++
+ .../wpt_internal/builtin-commands/idl.html    |  39 +++
+ .../wpt_internal/builtin-commands/media.html  |  60 +++++
+ .../builtin-commands/resources/commands.js    |  32 +++
+ tools/metrics/histograms/enums.xml            |   2 +
+ 21 files changed, 964 insertions(+), 4 deletions(-)
+ create mode 100644 third_party/blink/renderer/core/html/builtin_commands.cc
+ create mode 100644 third_party/blink/renderer/core/html/builtin_commands.h
+ create mode 100644 third_party/blink/web_tests/wpt_internal/builtin-commands/copy-text.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/builtin-commands/details.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/builtin-commands/edge-cases.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/builtin-commands/events.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/builtin-commands/fullscreen.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/builtin-commands/idl.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/builtin-commands/media.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/builtin-commands/resources/commands.js
+
+diff --git a/chrome/browser/about_flags.cc b/chrome/browser/about_flags.cc
+index bc5abb7d696d5..1899818be57dd 100644
+--- a/chrome/browser/about_flags.cc
++++ b/chrome/browser/about_flags.cc
+@@ -5356,6 +5356,9 @@ const FeatureEntry kFeatureEntries[] = {
+      flag_descriptions::kExperimentalWebPlatformFeaturesName,
+      flag_descriptions::kExperimentalWebPlatformFeaturesDescription, kOsAll,
+      SINGLE_VALUE_TYPE(switches::kEnableExperimentalWebPlatformFeatures)},
++    {"enable-html-additions", flag_descriptions::kHTMLAdditionsName,
++     flag_descriptions::kHTMLAdditionsDescription, kOsAll,
++     FEATURE_VALUE_TYPE(blink::features::kHTMLAdditions)},
+     {"top-chrome-touch-ui", flag_descriptions::kTopChromeTouchUiName,
+      flag_descriptions::kTopChromeTouchUiDescription, kOsDesktop,
+      MULTI_VALUE_TYPE(kTopChromeTouchUiChoices)},
+diff --git a/chrome/browser/flag-metadata.json b/chrome/browser/flag-metadata.json
+index 2e968a27a727d..48603fbc58d1e 100644
+--- a/chrome/browser/flag-metadata.json
++++ b/chrome/browser/flag-metadata.json
+@@ -4197,6 +4197,13 @@
+     "owners": [ "liberato@chromium.org", "media-dev@chromium.org" ],
+     "expiry_milestone": 170
+   },
++  {
++    "name": "enable-html-additions",
++    "owners": [ "//third_party/blink/renderer/OWNERS" ],
++    // Project Incubator: turns on the HTML Additions proposals patched into
++    // this build. Never upstreamed, so it doesn't expire.
++    "expiry_milestone": -1
++  },
+   {
+     "name": "enable-http-headers-injection",
+     "owners": [ "antoli@google.com", "cbe-cep-eng@google.com" ],
+diff --git a/chrome/browser/flag_descriptions.h b/chrome/browser/flag_descriptions.h
+index 9d7bff4c1477c..fe9c881d4f9b3 100644
+--- a/chrome/browser/flag_descriptions.h
++++ b/chrome/browser/flag_descriptions.h
+@@ -2649,6 +2649,12 @@ inline constexpr char kExperimentalWebPlatformFeaturesName[] =
+ inline constexpr char kExperimentalWebPlatformFeaturesDescription[] =
+     "Enables experimental Web Platform features that are in development.";
+ 
++inline constexpr char kHTMLAdditionsName[] = "Enable HTML Additions";
++inline constexpr char kHTMLAdditionsDescription[] =
++    "Turns on the HTML Additions proposals patched into this build: new HTML "
++    "elements and attributes being explored by Project Incubator. See "
++    "https://arronei.github.io/HTML-Additions/";
++
+ inline constexpr char
+     kSafeBrowsingHashPrefixRealTimeLookupsOnIncognitoAndGuestName[] =
+         "Safe Browsing Hash Prefix Real Time Lookups on Incognito and Guest";
+diff --git a/third_party/blink/renderer/core/dom/element.h b/third_party/blink/renderer/core/dom/element.h
+index 456be7e0d8087..8e5e9f02b265a 100644
+--- a/third_party/blink/renderer/core/dom/element.h
++++ b/third_party/blink/renderer/core/dom/element.h
+@@ -301,6 +301,11 @@ enum class CommandEventType {
+   kToggleOverscroll,
+   kShowOverscroll,
+   kHideOverscroll,
++  // Project Incubator: built-in commands, valid for any HTML element.
++  // https://arronei.github.io/HTML-Additions/builtin-commands/
++  kCopyText,
++  kShare,
++  kPrint,
+ };
+ 
+ // Defaults for the `interestfor` API's `normal` value.
+diff --git a/third_party/blink/renderer/core/html/build.gni b/third_party/blink/renderer/core/html/build.gni
+index e99427226ca02..2c64e9a4c390f 100644
+--- a/third_party/blink/renderer/core/html/build.gni
++++ b/third_party/blink/renderer/core/html/build.gni
+@@ -13,6 +13,8 @@ blink_core_sources_html = [
+   "anchor_element_utils.h",
+   "blocking_attribute.cc",
+   "blocking_attribute.h",
++  "builtin_commands.cc",
++  "builtin_commands.h",
+   "canvas/canvas_async_blob_creator.cc",
+   "canvas/canvas_async_blob_creator.h",
+   "canvas/canvas_context_creation_attributes_core.cc",
+diff --git a/third_party/blink/renderer/core/html/builtin_commands.cc b/third_party/blink/renderer/core/html/builtin_commands.cc
+new file mode 100644
+index 0000000000000..347c7c6995094
+--- /dev/null
++++ b/third_party/blink/renderer/core/html/builtin_commands.cc
+@@ -0,0 +1,254 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "third_party/blink/renderer/core/html/builtin_commands.h"
++
++#include "services/network/public/mojom/permissions_policy/permissions_policy_feature.mojom-blink.h"
++#include "third_party/blink/public/mojom/forms/form_control_type.mojom-blink.h"
++#include "third_party/blink/renderer/core/clipboard/system_clipboard.h"
++#include "third_party/blink/renderer/core/dom/document.h"
++#include "third_party/blink/renderer/core/execution_context/execution_context.h"
++#include "third_party/blink/renderer/core/frame/local_dom_window.h"
++#include "third_party/blink/renderer/core/frame/local_frame.h"
++#include "third_party/blink/renderer/core/html/forms/html_button_element.h"
++#include "third_party/blink/renderer/core/html/forms/html_input_element.h"
++#include "third_party/blink/renderer/core/html/forms/html_option_element.h"
++#include "third_party/blink/renderer/core/html/forms/html_output_element.h"
++#include "third_party/blink/renderer/core/html/forms/html_select_element.h"
++#include "third_party/blink/renderer/core/html/forms/html_text_area_element.h"
++#include "third_party/blink/renderer/core/html/html_anchor_element.h"
++#include "third_party/blink/renderer/core/html/html_element.h"
++#include "third_party/blink/renderer/core/html/html_iframe_element.h"
++#include "third_party/blink/renderer/core/html_names.h"
++#include "third_party/blink/renderer/core/keywords.h"
++#include "third_party/blink/renderer/platform/runtime_enabled_features.h"
++#include "third_party/blink/renderer/platform/weborigin/kurl.h"
++#include "third_party/blink/renderer/platform/weborigin/security_origin.h"
++#include "third_party/blink/renderer/platform/wtf/text/string_builder.h"
++#include "third_party/blink/renderer/platform/wtf/text/wtf_string.h"
++
++namespace blink {
++
++namespace {
++
++// Writes `text` to the system clipboard as text/plain, if the frame has
++// transient activation and the clipboard-write permissions policy allows it.
++// The user activated the button, so no permission prompt is shown, as for
++// document.execCommand("copy").
++void WriteToClipboard(HTMLElement& invoker, const String& text) {
++  Document& document = invoker.GetDocument();
++  LocalFrame* frame = document.GetFrame();
++  if (!frame || text.empty()) {
++    return;
++  }
++  ExecutionContext* context = document.GetExecutionContext();
++  if (!context ||
++      !context->IsFeatureEnabled(
++          network::mojom::PermissionsPolicyFeature::kClipboardWrite)) {
++    invoker.AddConsoleMessage(
++        mojom::blink::ConsoleMessageSource::kOther,
++        mojom::blink::ConsoleMessageLevel::kWarning,
++        "The clipboard-write permissions policy blocked a command.");
++    return;
++  }
++  SystemClipboard* clipboard = frame->GetSystemClipboard();
++  if (!clipboard) {
++    return;
++  }
++  clipboard->WritePlainText(text);
++  clipboard->CommitWrite();
++  // TODO: arronei: announce the copy to assistive technology, as the spec
++  // says the user agent should.
++}
++
++bool HasTransientActivation(HTMLElement& invoker) {
++  if (LocalFrame::HasTransientUserActivation(
++          invoker.GetDocument().GetFrame())) {
++    return true;
++  }
++  invoker.AddConsoleMessage(
++      mojom::blink::ConsoleMessageSource::kOther,
++      mojom::blink::ConsoleMessageLevel::kWarning,
++      "This command needs a user gesture, such as a click on the button.");
++  return false;
++}
++
++// https://arronei.github.io/HTML-Additions/builtin-commands/spec/#copy-text
++// Returns a null String when there is nothing to copy.
++String TextToCopy(HTMLElement& target, HTMLElement& invoker) {
++  if (&target == &invoker && IsA<HTMLButtonElement>(invoker) &&
++      invoker.FastHasAttribute(html_names::kValueAttr)) {
++    return invoker.FastGetAttribute(html_names::kValueAttr);
++  }
++  if (auto* input = DynamicTo<HTMLInputElement>(target)) {
++    // Only inputs whose value mode is "value" have text to copy, and never a
++    // password.
++    switch (input->FormControlType()) {
++      case mojom::blink::FormControlType::kInputColor:
++      case mojom::blink::FormControlType::kInputDate:
++      case mojom::blink::FormControlType::kInputDatetimeLocal:
++      case mojom::blink::FormControlType::kInputEmail:
++      case mojom::blink::FormControlType::kInputMonth:
++      case mojom::blink::FormControlType::kInputNumber:
++      case mojom::blink::FormControlType::kInputRange:
++      case mojom::blink::FormControlType::kInputSearch:
++      case mojom::blink::FormControlType::kInputTelephone:
++      case mojom::blink::FormControlType::kInputText:
++      case mojom::blink::FormControlType::kInputTime:
++      case mojom::blink::FormControlType::kInputUrl:
++      case mojom::blink::FormControlType::kInputWeek:
++        return input->Value();
++      default:
++        return String();
++    }
++  }
++  if (auto* textarea = DynamicTo<HTMLTextAreaElement>(target)) {
++    return textarea->Value();
++  }
++  if (auto* select = DynamicTo<HTMLSelectElement>(target)) {
++    StringBuilder builder;
++    bool first = true;
++    for (auto& option : select->GetOptionList()) {
++      if (!option.Selected()) {
++        continue;
++      }
++      if (!first) {
++        builder.Append('\n');
++      }
++      builder.Append(option.label());
++      first = false;
++    }
++    return builder.ToString();
++  }
++  if (auto* output = DynamicTo<HTMLOutputElement>(target)) {
++    return output->value();
++  }
++  // What innerText returns: the text as the user sees it.
++  return target.innerText();
++}
++
++// https://arronei.github.io/HTML-Additions/builtin-commands/spec/#share
++// The URL of share data for `target`.
++String UrlToShare(HTMLElement& target, HTMLElement& invoker) {
++  if (auto* link = DynamicTo<HTMLAnchorElementBase>(target)) {
++    if (link->FastHasAttribute(html_names::kHrefAttr)) {
++      KURL url = link->Href();
++      if (url.IsValid()) {
++        return url.GetString();
++      }
++    }
++  }
++  KURL url = invoker.GetDocument().Url();
++  const AtomicString& id = target.GetIdAttribute();
++  if (!id.empty()) {
++    url.SetFragmentIdentifier(id);
++  } else {
++    url.RemoveFragmentIdentifier();
++  }
++  return url.GetString();
++}
++
++// https://arronei.github.io/HTML-Additions/builtin-commands/spec/#print
++void Print(HTMLElement& target, HTMLElement& invoker) {
++  LocalDOMWindow* window = invoker.GetDocument().domWindow();
++  if (auto* iframe = DynamicTo<HTMLIFrameElement>(target)) {
++    if (Frame* content_frame = iframe->ContentFrame()) {
++      auto* local_frame = DynamicTo<LocalFrame>(content_frame);
++      const SecurityOrigin* invoker_origin =
++          invoker.GetExecutionContext()
++              ? invoker.GetExecutionContext()->GetSecurityOrigin()
++              : nullptr;
++      if (!local_frame || !local_frame->DomWindow() || !invoker_origin ||
++          !invoker_origin->CanAccess(
++              local_frame->DomWindow()->GetSecurityOrigin())) {
++        // TODO: arronei: print a cross-origin iframe's document, as the
++        // browser's "print frame" command does. That needs a browser-side
++        // path; this experiment only prints frames the page could script.
++        invoker.AddConsoleMessage(
++            mojom::blink::ConsoleMessageSource::kOther,
++            mojom::blink::ConsoleMessageLevel::kWarning,
++            "The print command can't print a cross-origin iframe yet.");
++        return;
++      }
++      window = local_frame->DomWindow();
++    }
++  }
++  if (window) {
++    window->print(/*script_state=*/nullptr);
++  }
++}
++
++}  // namespace
++
++// static
++CommandEventType BuiltinCommands::GetCommandEventType(
++    const AtomicString& action) {
++  DCHECK(RuntimeEnabledFeatures::BuiltinCommandsEnabled());
++  struct Keyword {
++    const AtomicString& keyword;
++    CommandEventType command;
++  };
++  const Keyword kKeywords[] = {
++      {keywords::kCopyText, CommandEventType::kCopyText},
++      {keywords::kShare, CommandEventType::kShare},
++      {keywords::kToggleFullscreen, CommandEventType::kToggleFullscreen},
++      {keywords::kRequestFullscreen, CommandEventType::kRequestFullscreen},
++      {keywords::kExitFullscreen, CommandEventType::kExitFullscreen},
++      {keywords::kPrint, CommandEventType::kPrint},
++      {keywords::kPlayPause, CommandEventType::kPlayPause},
++      {keywords::kPlay, CommandEventType::kPlay},
++      {keywords::kPause, CommandEventType::kPause},
++      {keywords::kToggleMuted, CommandEventType::kToggleMuted},
++      {keywords::kToggle, CommandEventType::kToggle},
++      {keywords::kOpen, CommandEventType::kOpen},
++      // "close" is already a dialog command; HTMLDetailsElement accepts it.
++  };
++  for (const Keyword& entry : kKeywords) {
++    if (EqualIgnoringAsciiCase(action, entry.keyword)) {
++      return entry.command;
++    }
++  }
++  return CommandEventType::kNone;
++}
++
++// static
++bool BuiltinCommands::IsGlobalCommand(CommandEventType command) {
++  return command == CommandEventType::kCopyText ||
++         command == CommandEventType::kShare ||
++         command == CommandEventType::kPrint;
++}
++
++// static
++void BuiltinCommands::RunCommand(HTMLElement& target,
++                                 HTMLElement& invoker,
++                                 CommandEventType command) {
++  CHECK(RuntimeEnabledFeatures::BuiltinCommandsEnabled());
++  switch (command) {
++    case CommandEventType::kCopyText: {
++      if (!HasTransientActivation(invoker)) {
++        return;
++      }
++      WriteToClipboard(invoker, TextToCopy(target, invoker));
++      return;
++    }
++    case CommandEventType::kShare: {
++      if (!HasTransientActivation(invoker)) {
++        return;
++      }
++      // TODO: arronei: open the platform share sheet, as navigator.share()
++      // does, when the web-share permissions policy allows it. Its code is in
++      // modules/webshare, which core can't call, so every share takes the
++      // spec's fallback for now: copy the link.
++      WriteToClipboard(invoker, UrlToShare(target, invoker));
++      return;
++    }
++    case CommandEventType::kPrint:
++      Print(target, invoker);
++      return;
++    default:
++      NOTREACHED();
++  }
++}
++
++}  // namespace blink
+diff --git a/third_party/blink/renderer/core/html/builtin_commands.h b/third_party/blink/renderer/core/html/builtin_commands.h
+new file mode 100644
+index 0000000000000..2024f5cb06355
+--- /dev/null
++++ b/third_party/blink/renderer/core/html/builtin_commands.h
+@@ -0,0 +1,43 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef THIRD_PARTY_BLINK_RENDERER_CORE_HTML_BUILTIN_COMMANDS_H_
++#define THIRD_PARTY_BLINK_RENDERER_CORE_HTML_BUILTIN_COMMANDS_H_
++
++#include "third_party/blink/renderer/core/dom/element.h"
++#include "third_party/blink/renderer/platform/wtf/allocator/allocator.h"
++#include "third_party/blink/renderer/platform/wtf/text/atomic_string.h"
++
++namespace blink {
++
++class HTMLElement;
++
++// Project Incubator: more built-in commands for the command attribute.
++// https://arronei.github.io/HTML-Additions/builtin-commands/
++//
++// The keywords this proposal adds, and the copy-text, share, and print steps.
++// The fullscreen, media, and details commands reuse the steps that
++// HTMLElement, HTMLMediaElement, and HTMLDetailsElement already have behind
++// HTMLCommandActionsV2. Only used when the BuiltinCommands feature is enabled.
++class BuiltinCommands {
++  STATIC_ONLY(BuiltinCommands);
++
++ public:
++  // Returns the command for one of the proposal's keywords, matched ASCII
++  // case-insensitively, or kNone.
++  static CommandEventType GetCommandEventType(const AtomicString& action);
++
++  // Whether `command` is one that any HTML element accepts and that
++  // RunCommand() handles: copy-text, share, or print.
++  static bool IsGlobalCommand(CommandEventType command);
++
++  // Runs copy-text, share, or print for `target`, invoked by `invoker`.
++  static void RunCommand(HTMLElement& target,
++                         HTMLElement& invoker,
++                         CommandEventType command);
++};
++
++}  // namespace blink
++
++#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_HTML_BUILTIN_COMMANDS_H_
+diff --git a/third_party/blink/renderer/core/html/html_details_element.cc b/third_party/blink/renderer/core/html/html_details_element.cc
+index 5165516c079ab..04ef22b5961b1 100644
+--- a/third_party/blink/renderer/core/html/html_details_element.cc
++++ b/third_party/blink/renderer/core/html/html_details_element.cc
+@@ -296,7 +296,9 @@ bool HTMLDetailsElement::IsInteractiveContent() const {
+ bool HTMLDetailsElement::IsValidBuiltinCommand(HTMLElement& invoker,
+                                                CommandEventType command) {
+   bool parent_is_valid = HTMLElement::IsValidBuiltinCommand(invoker, command);
+-  if (!RuntimeEnabledFeatures::HTMLCommandActionsV2Enabled()) {
++  // Project Incubator: BuiltinCommands also enables toggle, open, and close.
++  if (!RuntimeEnabledFeatures::HTMLCommandActionsV2Enabled() &&
++      !RuntimeEnabledFeatures::BuiltinCommandsEnabled()) {
+     return parent_is_valid;
+   }
+   return parent_is_valid || command == CommandEventType::kToggle ||
+diff --git a/third_party/blink/renderer/core/html/html_element.cc b/third_party/blink/renderer/core/html/html_element.cc
+index 2175e7788cf3e..59839ce66649f 100644
+--- a/third_party/blink/renderer/core/html/html_element.cc
++++ b/third_party/blink/renderer/core/html/html_element.cc
+@@ -102,6 +102,7 @@
+ #include "third_party/blink/renderer/core/frame/web_frame_widget_impl.h"
+ #include "third_party/blink/renderer/core/frame/web_local_frame_impl.h"
+ #include "third_party/blink/renderer/core/fullscreen/fullscreen.h"
++#include "third_party/blink/renderer/core/html/builtin_commands.h"
+ #include "third_party/blink/renderer/core/html/custom/custom_element.h"
+ #include "third_party/blink/renderer/core/html/custom/custom_element_registry.h"
+ #include "third_party/blink/renderer/core/html/custom/element_internals.h"
+@@ -3533,7 +3534,14 @@ bool HTMLElement::IsValidBuiltinCommand(HTMLElement& invoker,
+   if (command == CommandEventType::kToggleFullscreen ||
+       command == CommandEventType::kRequestFullscreen ||
+       command == CommandEventType::kExitFullscreen) {
+-    CHECK(RuntimeEnabledFeatures::HTMLCommandActionsV2Enabled());
++    CHECK(RuntimeEnabledFeatures::HTMLCommandActionsV2Enabled() ||
++          RuntimeEnabledFeatures::BuiltinCommandsEnabled());
++    return true;
++  }
++  // Project Incubator: copy-text, share, and print.
++  // https://arronei.github.io/HTML-Additions/builtin-commands/
++  if (BuiltinCommands::IsGlobalCommand(command)) {
++    CHECK(RuntimeEnabledFeatures::BuiltinCommandsEnabled());
+     return true;
+   }
+   if (Element::IsScrollByPageCommand(command)) {
+@@ -3558,6 +3566,13 @@ bool HTMLElement::HandleCommandInternal(HTMLElement& invoker,
+     return true;
+   }
+ 
++  // Project Incubator: copy-text, share, and print.
++  // https://arronei.github.io/HTML-Additions/builtin-commands/
++  if (BuiltinCommands::IsGlobalCommand(command)) {
++    BuiltinCommands::RunCommand(*this, invoker, command);
++    return true;
++  }
++
+   if (command == CommandEventType::kToggleOverscroll) {
+     CHECK(
+         RuntimeEnabledFeatures::OverscrollAreasEnabled(GetExecutionContext()));
+@@ -3643,7 +3658,9 @@ bool HTMLElement::HandleCommandInternal(HTMLElement& invoker,
+     return true;
+   }
+ 
+-  if (!RuntimeEnabledFeatures::HTMLCommandActionsV2Enabled()) {
++  // Project Incubator: BuiltinCommands also enables the fullscreen commands.
++  if (!RuntimeEnabledFeatures::HTMLCommandActionsV2Enabled() &&
++      !RuntimeEnabledFeatures::BuiltinCommandsEnabled()) {
+     return false;
+   }
+ 
+@@ -3818,6 +3835,16 @@ CommandEventType HTMLElement::GetCommandEventType(
+     }
+   }
+ 
++  // Project Incubator: more built-in commands, including some of the V2 ones
++  // below. https://arronei.github.io/HTML-Additions/builtin-commands/
++  if (RuntimeEnabledFeatures::BuiltinCommandsEnabled()) {
++    CommandEventType builtin_command =
++        BuiltinCommands::GetCommandEventType(action);
++    if (builtin_command != CommandEventType::kNone) {
++      return builtin_command;
++    }
++  }
++
+   // V2 commands go below this point
+ 
+   if (!RuntimeEnabledFeatures::HTMLCommandActionsV2Enabled()) {
+diff --git a/third_party/blink/renderer/core/html/keywords.json5 b/third_party/blink/renderer/core/html/keywords.json5
+index 5ca5cafe81544..330fe0a215564 100644
+--- a/third_party/blink/renderer/core/html/keywords.json5
++++ b/third_party/blink/renderer/core/html/keywords.json5
+@@ -96,6 +96,11 @@
+     "pause",
+     "play",
+     "toggle-muted",
++    // more built-in commands (Project Incubator)
++    // https://arronei.github.io/HTML-Additions/builtin-commands/
++    "copy-text",
++    "share",
++    "print",
+     // command for menu elements
+     "toggle-menu",
+     // command for scroll
+diff --git a/third_party/blink/renderer/core/html/media/html_media_element.cc b/third_party/blink/renderer/core/html/media/html_media_element.cc
+index f5fb543946f55..56257edb5a151 100644
+--- a/third_party/blink/renderer/core/html/media/html_media_element.cc
++++ b/third_party/blink/renderer/core/html/media/html_media_element.cc
+@@ -1712,7 +1712,9 @@ LocalFrame* HTMLMediaElement::LocalFrameForPlayer() {
+ 
+ bool HTMLMediaElement::IsValidBuiltinCommand(HTMLElement& invoker,
+                                              CommandEventType command) {
+-  if (!RuntimeEnabledFeatures::HTMLCommandActionsV2Enabled()) {
++  // Project Incubator: BuiltinCommands also enables the media commands.
++  if (!RuntimeEnabledFeatures::HTMLCommandActionsV2Enabled() &&
++      !RuntimeEnabledFeatures::BuiltinCommandsEnabled()) {
+     return HTMLElement::IsValidBuiltinCommand(invoker, command);
+   }
+ 
+diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+index 89014c92ad338..f711a05ebf3db 100644
+--- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
++++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+@@ -1134,6 +1134,13 @@
+       name: "BufferedBytesConsumerLimitSize",
+       status: "stable",
+     },
++    // Project Incubator: More built-in keywords for the command attribute on button elements.
++    // https://arronei.github.io/HTML-Additions/builtin-commands/
++    {
++      name: "BuiltinCommands",
++      status: "experimental",
++      implied_by: ["HTMLAdditions"],
++    },
+     {
+       // Bypasses the enforcement of the Page Embedded Permission Control
+       // security checks. This flag is disabled by default and should only be
+@@ -4090,6 +4097,13 @@
+       status: "experimental",
+       base_feature: "none",
+     },
++    // Project Incubator: the Enable HTML Additions switch in chrome://flags.
++    // Turns on every HTML Additions proposal patched into this build.
++    // https://arronei.github.io/HTML-Additions/
++    {
++      name: "HTMLAdditions",
++      status: "experimental",
++    },
+     // Extra steps in HTML Agency Adoption algorithm to remove elements from the
+     // formatting list when the internal loop reached the maximum number of
+     // iterations. This shipped in M148 and the flag can be removed in M150.
+diff --git a/third_party/blink/web_tests/wpt_internal/builtin-commands/copy-text.html b/third_party/blink/web_tests/wpt_internal/builtin-commands/copy-text.html
+new file mode 100644
+index 0000000000000..e8d706eafea5a
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/builtin-commands/copy-text.html
+@@ -0,0 +1,86 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Built-in commands: copy-text</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#copy-text">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<script src="resources/commands.js"></script>
++<body>
++<script>
++  'use strict';
++  const SENTINEL = 'clipboard before the test';
++
++  promise_setup(async () => {
++    await test_driver.set_permission({ name: 'clipboard-write' }, 'granted');
++    await test_driver.set_permission({ name: 'clipboard-read' }, 'granted');
++  });
++
++  // Clicks the button for real, and returns what is on the clipboard afterward.
++  // The fixture is removed right away, so one test can copy several times. The system clipboard may use CRLF.
++  async function copied(t, html, how = 'click') {
++    const container = document.createElement('div');
++    container.innerHTML = html;
++    document.body.append(container);
++    try {
++      await navigator.clipboard.writeText(SENTINEL);
++      if (how === 'click') await test_driver.click(container.querySelector('#b'));
++      else container.querySelector('#b').click();
++      await tick();
++    } finally {
++      container.remove();
++    }
++    return (await navigator.clipboard.readText()).replace(/\r\n/g, '\n');
++  }
++
++  // First, before any real click gives the page user activation.
++  promise_test(async (t) => {
++    assert_equals(await copied(t, '<p id="t">text</p><button id="b" commandfor="t" command="copy-text">Copy</button>', 'script'),
++      SENTINEL);
++  }, 'A click from script, without user activation, doesn\'t copy');
++
++  promise_test(async (t) => {
++    assert_equals(await copied(t, '<pre id="t">npm  install\nnext line</pre><button id="b" commandfor="t" command="copy-text">Copy</button>'),
++      'npm  install\nnext line');
++  }, 'Copies an element\'s rendered text');
++
++  promise_test(async (t) => {
++    assert_equals(await copied(t, '<p id="t">Shown<span hidden> hidden</span></p><button id="b" commandfor="t" command="copy-text">Copy</button>'),
++      'Shown');
++  }, 'Copies only the text the user sees');
++
++  promise_test(async (t) => {
++    assert_equals(await copied(t, '<input id="t" value="Ada"><button id="b" commandfor="t" command="copy-text">Copy</button>'), 'Ada', 'input');
++    assert_equals(await copied(t, '<textarea id="t">two\nlines</textarea><button id="b" commandfor="t" command="copy-text">Copy</button>'), 'two\nlines', 'textarea');
++    assert_equals(await copied(t, '<output id="t">42</output><button id="b" commandfor="t" command="copy-text">Copy</button>'), '42', 'output');
++  }, 'Copies a control\'s value');
++
++  promise_test(async (t) => {
++    assert_equals(await copied(t, `<select id="t" multiple><option selected>A</option><option>B</option>
++      <option selected label="C label">C</option></select><button id="b" commandfor="t" command="copy-text">Copy</button>`), 'A\nC label');
++  }, 'Copies the labels of a select\'s selected options, one per line');
++
++  promise_test(async (t) => {
++    assert_equals(await copied(t, '<button id="b" commandfor="b" command="copy-text" value="SAVE20">Copy coupon</button>'), 'SAVE20');
++  }, 'A button that targets itself copies its value');
++
++  promise_test(async (t) => {
++    assert_equals(await copied(t, '<input id="t" type="password" value="secret"><button id="b" commandfor="t" command="copy-text">Copy</button>'),
++      SENTINEL, 'password');
++    assert_equals(await copied(t, '<input id="t" type="checkbox"><button id="b" commandfor="t" command="copy-text">Copy</button>'),
++      SENTINEL, 'checkbox');
++    assert_equals(await copied(t, '<p id="t"></p><button id="b" commandfor="t" command="copy-text">Copy</button>'),
++      SENTINEL, 'empty');
++  }, 'Passwords, inputs without text, and empty text are not copied');
++
++  promise_test(async (t) => {
++    const html = '<p id="t">text</p><button id="b" commandfor="t" command="copy-text">Copy</button>';
++    const $ = fixture(t, html);
++    $('t').addEventListener('command', (event) => event.preventDefault());
++    await navigator.clipboard.writeText(SENTINEL);
++    await test_driver.click($('b'));
++    await tick();
++    assert_equals(await navigator.clipboard.readText(), SENTINEL);
++  }, 'Canceling the command event doesn\'t copy');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/builtin-commands/details.html b/third_party/blink/web_tests/wpt_internal/builtin-commands/details.html
+new file mode 100644
+index 0000000000000..e06ec4e672b16
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/builtin-commands/details.html
+@@ -0,0 +1,55 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Built-in commands: toggle, open, and close on details</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#details">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/commands.js"></script>
++<body>
++<script>
++  'use strict';
++
++  const setup = (t) => fixture(t, `<details id="d"><summary>Q</summary>A</details>
++    <button id="toggle" commandfor="d" command="toggle"></button>
++    <button id="open" commandfor="d" command="open"></button>
++    <button id="close" commandfor="d" command="close"></button>`);
++
++  test((t) => {
++    const $ = setup(t);
++    $('toggle').click();
++    assert_true($('d').open, 'opened');
++    $('toggle').click();
++    assert_false($('d').open, 'closed');
++  }, 'toggle opens and closes');
++
++  test((t) => {
++    const $ = setup(t);
++    $('open').click();
++    $('open').click();
++    assert_true($('d').open, 'open twice');
++    $('close').click();
++    $('close').click();
++    assert_false($('d').open, 'close twice');
++  }, 'open and close set one state');
++
++  promise_test(async (t) => {
++    const $ = setup(t);
++    const toggled = eventFired($('d'), 'toggle');
++    $('open').click();
++    assert_true(await toggled, 'toggle event');
++    assert_true($('d').hasAttribute('open'), 'open attribute');
++  }, 'The open attribute changes, and the toggle event fires');
++
++  test((t) => {
++    const $ = fixture(t, `<details id="a" name="faq" open></details><details id="b" name="faq"></details>
++      <button id="ob" commandfor="b" command="open"></button>`);
++    $('ob').click();
++    assert_array_equals([$('a').open, $('b').open], [false, true]);
++  }, 'Opening a details element in a named group closes the others');
++
++  test((t) => {
++    const $ = fixture(t, '<dialog id="dlg" open></dialog><button id="c" commandfor="dlg" command="close"></button>');
++    $('c').click();
++    assert_false($('dlg').open);
++  }, 'close still closes dialogs');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/builtin-commands/edge-cases.html b/third_party/blink/web_tests/wpt_internal/builtin-commands/edge-cases.html
+new file mode 100644
+index 0000000000000..5f0bd8854308f
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/builtin-commands/edge-cases.html
+@@ -0,0 +1,142 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Built-in commands: edge cases</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<script src="resources/commands.js"></script>
++<body>
++<script>
++  'use strict';
++  const SENTINEL = 'clipboard before the test';
++
++  promise_setup(async () => {
++    await test_driver.set_permission({ name: 'clipboard-write' }, 'granted');
++    await test_driver.set_permission({ name: 'clipboard-read' }, 'granted');
++  });
++
++  // First, before any real click gives the page user activation.
++  promise_test(async (t) => {
++    const $ = fixture(t, '<section id="s">x</section><button id="b" commandfor="s" command="share">Share</button>');
++    await navigator.clipboard.writeText(SENTINEL);
++    $('b').click();
++    await tick();
++    assert_equals(await navigator.clipboard.readText(), SENTINEL);
++  }, 'share from script, without user activation, does nothing');
++
++  // Puts a sentinel on the clipboard, clicks #b in the fixture for real, and returns the clipboard afterward.
++  async function clipboardAfterClick($) {
++    await navigator.clipboard.writeText(SENTINEL);
++    await test_driver.click($('b'));
++    await tick();
++    return (await navigator.clipboard.readText()).replace(/\r\n/g, '\n');
++  }
++
++  test((t) => {
++    const $ = fixture(t, '<details id="d"></details><button id="b" commandfor="d" command="--toggle"></button>');
++    let seen = null;
++    $('d').addEventListener('command', (event) => { seen = event.command; });
++    $('b').click();
++    assert_equals(seen, '--toggle', 'custom command event');
++    assert_false($('d').open, 'a custom command does nothing by itself');
++    $('b').command = 'TOGGLE';
++    assert_equals($('b').command, 'toggle', 'after the attribute changes');
++    $('b').click();
++    assert_equals(seen, 'toggle');
++    assert_true($('d').open, 'the new command runs');
++    $('b').removeAttribute('command');
++    $('b').click();
++    assert_true($('d').open, 'no command once the attribute is removed');
++  }, 'Changing and removing the command attribute between clicks');
++
++  test((t) => {
++    const $ = fixture(t, `<svg id="s"></svg><math id="m"></math>
++      <button id="bs" commandfor="s" command="copy-text"></button><button id="bm" commandfor="m" command="print"></button>`);
++    const seen = [];
++    for (const id of ['s', 'm']) $(id).addEventListener('command', (event) => seen.push(event.command));
++    $('bs').click();
++    $('bm').click();
++    assert_array_equals(seen, []);
++  }, 'copy-text, share and print need an HTML element target');
++
++  test((t) => {
++    const $ = fixture(t, '<details id="d"></details><button id="b" commandfor="d" command="open"></button>');
++    let fired = 0;
++    $('d').addEventListener('command', () => {
++      fired++;
++      $('d').remove();
++    });
++    $('b').click();
++    assert_equals(fired, 1, 'one event');
++    $('b').click();
++    assert_equals(fired, 1, 'the target is gone, so the next click does nothing');
++  }, 'Removing the target from the command event listener');
++
++  test((t) => {
++    const button = document.createElement('button');
++    button.setAttribute('commandfor', 'nowhere');
++    button.command = 'toggle';
++    button.click();
++    assert_equals(button.command, 'toggle');
++    const $ = fixture(t, '<details id="d"></details>');
++    const detached = document.createElement('button');
++    detached.setAttribute('commandfor', 'd');
++    detached.command = 'toggle';
++    detached.click();
++    assert_false($('d').open, 'a disconnected button has no target');
++  }, 'Buttons without a target do nothing');
++
++  test((t) => {
++    const $ = fixture(t, `<details id="outer"><summary>o</summary>
++        <details id="inner"><summary>i</summary></details>
++        <button id="b" commandfor="inner" command="toggle"></button>
++      </details>`);
++    $('b').click();
++    assert_true($('inner').open, 'inner opened');
++    assert_false($('outer').open, 'outer unchanged');
++  }, 'Nested details: only the target toggles');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<input id="t" type="number" value="42"><button id="b" commandfor="t" command="copy-text">Copy</button>');
++    assert_equals(await clipboardAfterClick($), '42', 'number');
++    $('t').type = 'hidden';
++    assert_equals(await clipboardAfterClick($), SENTINEL, 'hidden input');
++    $('t').type = 'search';
++    $('t').value = 'changed';
++    assert_equals(await clipboardAfterClick($), 'changed', 'the current value, not the attribute');
++  }, 'copy-text follows the input\'s type and current value');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<select id="t"><option>One</option><option selected>Two</option></select><button id="b" commandfor="t" command="copy-text">Copy</button>');
++    assert_equals(await clipboardAfterClick($), 'Two', 'single select');
++    $('t').selectedIndex = -1;
++    assert_equals(await clipboardAfterClick($), SENTINEL, 'nothing selected');
++  }, 'copy-text on a select with one or no selected options');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<button id="b" commandfor="b" command="copy-text">Label</button>');
++    assert_equals(await clipboardAfterClick($), 'Label', 'no value attribute: the button\'s text');
++  }, 'A button that targets itself without a value copies its text');
++
++  promise_test(async (t) => {
++    // This build has no share sheet in content_shell, so share takes the spec's fallback and copies the link.
++    const $ = fixture(t, '<section id="install">Install</section><a id="app" href="/app.zip">App</a><p>none</p>' +
++      '<button id="b" commandfor="install" command="share">Share</button>');
++    const page = new URL(location.href);
++    page.hash = 'install';
++    assert_equals(await clipboardAfterClick($), page.href, 'a section with an id');
++    $('b').setAttribute('commandfor', 'app');
++    assert_equals(await clipboardAfterClick($), new URL('/app.zip', location.href).href, 'a link');
++  }, 'share falls back to copying the link when there is no share sheet');
++
++  test((t) => {
++    const $ = fixture(t, '<div id="t"></div><button id="b" commandfor="t" command="print"></button>');
++    let event;
++    $('t').addEventListener('command', (e) => { event = e; e.preventDefault(); });
++    $('b').click();
++    assert_equals(event?.command, 'print');
++    assert_equals(event.source, $('b'));
++  }, 'print fires a cancelable command event');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/builtin-commands/events.html b/third_party/blink/web_tests/wpt_internal/builtin-commands/events.html
+new file mode 100644
+index 0000000000000..991ccc92dc34d
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/builtin-commands/events.html
+@@ -0,0 +1,91 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Built-in commands: valid targets and the command event</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#valid-commands">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/commands.js"></script>
++<body>
++<script>
++  'use strict';
++
++  // Clicks a button that targets an element, and returns the commands the target received.
++  function commandsFor(t, targetHTML, keyword) {
++    const container = document.createElement('div');
++    container.innerHTML = `${targetHTML}<button id="b" commandfor="t" command="${keyword}"></button>`;
++    document.body.append(container);
++    const seen = [];
++    container.querySelector('#t').addEventListener('command', (event) => {
++      seen.push(event.command);
++      event.preventDefault(); // Keep the effect, such as fullscreen or printing, from happening.
++    });
++    container.querySelector('#b').click();
++    container.remove();
++    return seen;
++  }
++
++  const ANY = ['copy-text', 'share', 'toggle-fullscreen', 'request-fullscreen', 'exit-fullscreen', 'print'];
++  const MEDIA = ['play-pause', 'play', 'pause', 'toggle-muted'];
++  const DETAILS = ['toggle', 'open', 'close'];
++
++  for (const keyword of ANY) {
++    test((t) => {
++      assert_array_equals(commandsFor(t, '<div id="t"></div>', keyword), [keyword], 'div');
++      assert_array_equals(commandsFor(t, '<video id="t"></video>', keyword), [keyword], 'video');
++    }, `${keyword} is valid for any HTML element`);
++  }
++
++  for (const keyword of MEDIA) {
++    test((t) => {
++      assert_array_equals(commandsFor(t, '<video id="t"></video>', keyword), [keyword], 'video');
++      assert_array_equals(commandsFor(t, '<audio id="t"></audio>', keyword), [keyword], 'audio');
++      assert_array_equals(commandsFor(t, '<div id="t"></div>', keyword), [], 'div');
++      assert_array_equals(commandsFor(t, '<details id="t"></details>', keyword), [], 'details');
++    }, `${keyword} is valid only for media elements`);
++  }
++
++  for (const keyword of DETAILS) {
++    test((t) => {
++      assert_array_equals(commandsFor(t, '<details id="t"></details>', keyword), [keyword], 'details');
++      assert_array_equals(commandsFor(t, '<video id="t"></video>', keyword), [], 'video');
++      if (keyword !== 'close') assert_array_equals(commandsFor(t, '<dialog id="t"></dialog>', keyword), [], 'dialog');
++    }, `${keyword} is valid for details elements`);
++  }
++
++  test((t) => {
++    const $ = fixture(t, '<details id="d"></details><button id="b" commandfor="d" command="Open"></button>');
++    let event;
++    $('d').addEventListener('command', (e) => { event = e; });
++    $('b').click();
++    assert_true(event instanceof CommandEvent, 'CommandEvent');
++    assert_equals(event.command, 'open', 'command');
++    assert_equals(event.source, $('b'), 'source');
++    assert_true(event.cancelable, 'cancelable');
++    assert_false(event.bubbles, 'bubbles');
++    assert_true($('d').open, 'opened');
++  }, 'The command event carries the lowercased command and the button');
++
++  test((t) => {
++    const $ = fixture(t, '<details id="d"></details><button id="b" commandfor="d" command="toggle"></button>');
++    $('d').addEventListener('command', (event) => event.preventDefault());
++    $('b').click();
++    assert_false($('d').open);
++  }, 'Canceling the command event stops the command');
++
++  test((t) => {
++    const $ = fixture(t, '<details id="d"></details><button id="b" commandfor="d" command="toggle" disabled></button>');
++    let fired = false;
++    $('d').addEventListener('command', () => { fired = true; });
++    $('b').click();
++    assert_false(fired, 'no event');
++    assert_false($('d').open, 'not opened');
++  }, 'A disabled button runs no command');
++
++  test((t) => {
++    const $ = fixture(t, `<form id="f" action="javascript:void 0">
++      <details id="d"></details><button id="b" type="submit" commandfor="d" command="toggle"></button></form>`);
++    $('f').addEventListener('submit', (event) => event.preventDefault());
++    $('b').click();
++    assert_false($('d').open);
++  }, 'A submit button in a form submits instead of running the command');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/builtin-commands/fullscreen.html b/third_party/blink/web_tests/wpt_internal/builtin-commands/fullscreen.html
+new file mode 100644
+index 0000000000000..139770fe2faef
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/builtin-commands/fullscreen.html
+@@ -0,0 +1,83 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Built-in commands: fullscreen</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#fullscreen">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<script src="resources/commands.js"></script>
++<style>button { position: relative; z-index: 1; }</style>
++<body>
++<script>
++  'use strict';
++
++  // Whether this browser lets a page enter fullscreen at all, checked once with a direct call from a real click.
++  // Some automation, such as headless Chrome, refuses every request.
++  let canFullscreen;
++  function fullscreenWorks() {
++    canFullscreen ??= (async () => {
++      const probe = document.createElement('button');
++      probe.textContent = 'Probe';
++      document.body.append(probe);
++      const result = new Promise((resolve) => {
++        probe.onclick = () => document.documentElement.requestFullscreen().then(() => resolve(true), () => resolve(false));
++      });
++      await test_driver.click(probe);
++      const works = await result;
++      probe.remove();
++      if (document.fullscreenElement) await document.exitFullscreen();
++      return works;
++    })();
++    return canFullscreen;
++  }
++
++  async function setup(t) {
++    assert_implements_optional(await fullscreenWorks(), 'This browser refuses fullscreen requests here.');
++    if (document.fullscreenElement) await document.exitFullscreen();
++    const $ = fixture(t, `<div id="stage">
++        <button id="toggle" commandfor="stage" command="toggle-fullscreen">Toggle</button>
++        <button id="exit" commandfor="stage" command="exit-fullscreen">Exit</button>
++      </div>
++      <button id="request" commandfor="stage" command="request-fullscreen">Request</button>`);
++    return $;
++  }
++
++  promise_test(async (t) => {
++    const $ = await setup(t);
++    let change = eventFired(document, 'fullscreenchange', 2000);
++    await test_driver.click($('toggle'));
++    assert_true(await change, 'entered');
++    assert_equals(document.fullscreenElement, $('stage'), 'fullscreen element');
++    change = eventFired(document, 'fullscreenchange', 2000);
++    await test_driver.click($('toggle'));
++    assert_true(await change, 'left');
++    assert_equals(document.fullscreenElement, null, 'no fullscreen element');
++  }, 'toggle-fullscreen enters and leaves fullscreen');
++
++  promise_test(async (t) => {
++    const $ = await setup(t);
++    const change = eventFired(document, 'fullscreenchange', 2000);
++    await test_driver.click($('request'));
++    assert_true(await change, 'entered');
++    const left = eventFired(document, 'fullscreenchange', 2000);
++    await test_driver.click($('exit'));
++    assert_true(await left, 'left');
++    assert_equals(document.fullscreenElement, null);
++  }, 'request-fullscreen and exit-fullscreen');
++
++  promise_test(async (t) => {
++    const $ = await setup(t);
++    const change = eventFired(document, 'fullscreenchange', 500);
++    $('request').click();
++    assert_false(await change, 'no change');
++    assert_equals(document.fullscreenElement, null);
++  }, 'A click from script, without user activation, doesn\'t enter fullscreen');
++
++  promise_test(async (t) => {
++    const $ = await setup(t);
++    const change = eventFired(document, 'fullscreenchange', 500);
++    await test_driver.click($('exit'));
++    assert_false(await change, 'no change');
++  }, 'exit-fullscreen does nothing when the target isn\'t fullscreen');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/builtin-commands/idl.html b/third_party/blink/web_tests/wpt_internal/builtin-commands/idl.html
+new file mode 100644
+index 0000000000000..0f54d7c4d8bbd
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/builtin-commands/idl.html
+@@ -0,0 +1,39 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Built-in commands: the command IDL attribute</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#idl">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script>
++  'use strict';
++  const KEYWORDS = ['copy-text', 'share', 'toggle-fullscreen', 'request-fullscreen', 'exit-fullscreen', 'print',
++    'play-pause', 'play', 'pause', 'toggle-muted', 'toggle', 'open', 'close'];
++
++  for (const keyword of KEYWORDS) {
++    test(() => {
++      const button = document.createElement('button');
++      button.setAttribute('command', keyword);
++      assert_equals(button.command, keyword, 'lowercase');
++      button.setAttribute('command', keyword.toUpperCase());
++      assert_equals(button.command, keyword, 'uppercase');
++      button.command = keyword;
++      assert_equals(button.getAttribute('command'), keyword, 'setter');
++    }, `command returns ${keyword}`);
++  }
++
++  test(() => {
++    const button = document.createElement('button');
++    for (const value of ['copy', 'copytext', 'copy-text ', 'fullscreen', 'mute', 'show-picker', 'step-up']) {
++      button.setAttribute('command', value);
++      assert_equals(button.command, '', value);
++    }
++  }, 'Other keywords, including short names and later commands, are still unknown');
++
++  test(() => {
++    const button = document.createElement('button');
++    for (const value of ['show-modal', 'toggle-popover', 'request-close', '--copy-text']) {
++      button.setAttribute('command', value);
++      assert_equals(button.command, value, value);
++    }
++  }, 'Existing and custom commands are unchanged');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/builtin-commands/media.html b/third_party/blink/web_tests/wpt_internal/builtin-commands/media.html
+new file mode 100644
+index 0000000000000..1aa87473dd46c
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/builtin-commands/media.html
+@@ -0,0 +1,60 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Built-in commands: media</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#media">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<script src="resources/commands.js"></script>
++<body>
++<script>
++  'use strict';
++
++  async function setup(t) {
++    const $ = fixture(t, `<audio id="a" loop></audio>
++      <button id="pp" commandfor="a" command="play-pause">Play or pause</button>
++      <button id="play" commandfor="a" command="play">Play</button>
++      <button id="pause" commandfor="a" command="pause">Pause</button>
++      <button id="mute" commandfor="a" command="toggle-muted">Mute</button>`);
++    assert_equals($('pp').command, 'play-pause', 'the command is supported'); // Fail fast instead of waiting.
++    const loaded = eventFired($('a'), 'loadeddata', 5000);
++    $('a').src = toneURL();
++    assert_true(await loaded, 'loaded');
++    const audio = $('a');
++    t.add_cleanup(() => { audio.pause(); });
++    return $;
++  }
++
++  promise_test(async (t) => {
++    const $ = await setup(t);
++    const playing = eventFired($('a'), 'playing', 5000);
++    await test_driver.click($('pp'));
++    assert_true(await playing, 'playing');
++    assert_false($('a').paused, 'not paused');
++    await test_driver.click($('pp'));
++    assert_true($('a').paused, 'paused');
++  }, 'play-pause plays an unmuted element when the user clicks, and pauses it');
++
++  promise_test(async (t) => {
++    const $ = await setup(t);
++    const playing = eventFired($('a'), 'playing', 5000);
++    await test_driver.click($('play'));
++    assert_true(await playing, 'playing');
++    await test_driver.click($('play'));
++    assert_false($('a').paused, 'play again keeps playing');
++    await test_driver.click($('pause'));
++    await test_driver.click($('pause'));
++    assert_true($('a').paused, 'pause twice stays paused');
++  }, 'play and pause set one state');
++
++  promise_test(async (t) => {
++    const $ = await setup(t);
++    $('mute').click();
++    assert_true($('a').muted, 'muted');
++    const changed = eventFired($('a'), 'volumechange');
++    $('mute').click();
++    assert_false($('a').muted, 'unmuted');
++    assert_true(await changed, 'volumechange');
++  }, 'toggle-muted mutes and unmutes');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/builtin-commands/resources/commands.js b/third_party/blink/web_tests/wpt_internal/builtin-commands/resources/commands.js
+new file mode 100644
+index 0000000000000..33fa0d4f89966
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/builtin-commands/resources/commands.js
+@@ -0,0 +1,32 @@
++// Helpers shared by the built-in commands tests.
++'use strict';
++
++// Adds markup to the page for one test, and removes it afterward.
++function fixture(t, html) {
++  const container = document.createElement('div');
++  container.innerHTML = html;
++  document.body.append(container);
++  t.add_cleanup(() => container.remove());
++  return (id) => document.getElementById(id);
++}
++
++// A one-second tone as a WAV file, so the media tests need no media file.
++function toneURL() {
++  const rate = 8000;
++  const view = new DataView(new ArrayBuffer(44 + rate));
++  const text = (offset, s) => [...s].forEach((c, i) => view.setUint8(offset + i, c.charCodeAt(0)));
++  text(0, 'RIFF'); view.setUint32(4, 36 + rate, true); text(8, 'WAVEfmt ');
++  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
++  view.setUint32(24, rate, true); view.setUint32(28, rate, true); view.setUint16(32, 1, true); view.setUint16(34, 8, true);
++  text(36, 'data'); view.setUint32(40, rate, true);
++  for (let i = 0; i < rate; i++) view.setUint8(44 + i, 128 + Math.round(20 * Math.sin(2 * Math.PI * 440 * i / rate)));
++  return URL.createObjectURL(new Blob([view], { type: 'audio/wav' }));
++}
++
++// Resolves after an event, or after a short time without one, with whether the event fired.
++const eventFired = (target, type, ms = 1000) => new Promise((resolve) => {
++  const timer = setTimeout(() => resolve(false), ms);
++  target.addEventListener(type, () => { clearTimeout(timer); resolve(true); }, { once: true });
++});
++
++const tick = () => new Promise((resolve) => setTimeout(resolve, 50));
+diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
+index 97a01b03286e6..339c4337a7270 100644
+--- a/tools/metrics/histograms/enums.xml
++++ b/tools/metrics/histograms/enums.xml
+@@ -10957,6 +10957,7 @@ from previous Chrome versions.
+   <int value="-1221040370" label="OsSettingsAppBadgingToggle:enabled"/>
+   <int value="-1220815756" label="WebAppShortEdgesCutoutMode:disabled"/>
+   <int value="-1220675698" label="OmniboxDeferredKeyboardPopup:enabled"/>
++  <int value="-1219783074" label="HTMLAdditions:disabled"/>
+   <int value="-1219547098" label="SearchWebInSidePanel:disabled"/>
+   <int value="-1218608640" label="disable-offline-load-stale-cache"/>
+   <int value="-1218110631"
+@@ -22321,6 +22322,7 @@ from previous Chrome versions.
+   <int value="2108402242"
+       label="FillingAcrossAffiliatedWebsitesAndroid:disabled"/>
+   <int value="2108461166" label="LanguagePacksInSettings:disabled"/>
++  <int value="2109294321" label="HTMLAdditions:enabled"/>
+   <int value="2109456245" label="MobilePromoOnDesktopWithReminder:disabled"/>
+   <int value="2109483186" label="OmniboxSteadyStateTextColor:disabled"/>
+   <int value="2109769029"
+-- 
+2.54.0.windows.1
+

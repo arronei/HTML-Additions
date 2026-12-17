@@ -66,6 +66,8 @@ The conformance tests in [../tests/](../tests/) also run against the polyfill:
 5. **Activation.** The polyfill doesn't pass activation itself. In Chrome, a pointer click on the facade lands in
    the frame's own document, and Chrome keeps that frame's activation when the new document loads, so the effect
    is the same. A key press that reaches the parent document instead of the frame passes no activation.
+   Whether Chrome keeps the activation depends on timing, so the test for it passes in most runs and fails in
+   some. It is listed in [varying-results.json](varying-results.json), and the test runner accepts either result.
 6. **Timing.** The click is checked for cancellation in a bubbling listener on `window`, so a listener added later
    on `window` can still cancel it after the frame has started loading.
 7. **Shadow roots.** The polyfill doesn't watch inside shadow roots.

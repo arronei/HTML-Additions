@@ -89,7 +89,8 @@ connection. With `--polyfill`, or `?polyfill` in a test's URL, each proposal's p
 polyfills fail some tests, each where their READMEs list a limitation. Those subtests are listed in each proposal's
 `polyfill/expected-failures.json`, and a `--polyfill` run fails only when a result differs from the lists. After a
 change that is meant to alter them, run `node tools/run-tests.mjs --polyfill --update-expectations` and check the
-difference. [A workflow](.github/workflows/checks.yml) runs the polyfill tests and builds every spec on each push.
+difference. A subtest whose result with a polyfill depends on timing in the browser is listed in that proposal's
+`polyfill/varying-results.json`, and either result is accepted. [A workflow](.github/workflows/checks.yml) runs the polyfill tests and builds every spec on each push.
 
 To run them in a WPT checkout instead, put this repository inside it, start its server, and open a test:
 

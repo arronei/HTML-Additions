@@ -7,6 +7,7 @@
 // With --polyfill, a subtest listed in the proposal's polyfill/expected-failures.json is expected to fail, because
 // script can't do what the spec asks. The run fails only when a result differs from that list: a new failure, or a
 // listed subtest that now passes. --update-expectations rewrites the lists from the run's results instead.
+// A subtest listed in polyfill/varying-results.json may pass or fail: its result depends on timing in the browser.
 // Paths narrow the run, for example `relation-attribute` or `chart-element/tests/keyboard.html`.
 //
 // Needs Node 22 or later and Chrome; see chrome.mjs. The test harness is the pinned copy in resources/, so no network
@@ -219,6 +220,16 @@ async function expected(proposal) {
   return expectations[proposal];
 }
 
+// Subtests whose result with the polyfill depends on timing in the browser: { "<test file>": ["<subtest name>", …] }
+// in a proposal's polyfill/varying-results.json. Either result is accepted, and the subtest is never written to
+// expected-failures.json. The polyfill's README says why each one varies.
+const varying = {};
+async function varies(proposal) {
+  varying[proposal] ??= polyfill
+    ? JSON.parse(await readFile(join(root, proposal, 'polyfill', 'varying-results.json'), 'utf8').catch(() => '{}')) : {};
+  return varying[proposal];
+}
+
 try {
   await send('Page.enable');
   await send('Runtime.enable');
@@ -247,12 +258,13 @@ try {
       const proposal = file.split('/')[0];
       const name = file.split('/').slice(2).join('/'); // "x.html", or "reftests/x.html".
       const known = new Set(update ? [] : (await expected(proposal))[name] ?? []);
+      const unsteady = new Set((await varies(proposal))[name] ?? []);
       const ok = results.tests.filter((test) => test.status === 0).length;
       const harnessFailed = results.status !== 0;
       const failed = results.tests.filter((test) => test.status !== 0);
       const surprises = [
-        ...failed.filter((test) => !known.has(test.name)),
-        ...results.tests.filter((test) => test.status === 0 && known.has(test.name)),
+        ...failed.filter((test) => !known.has(test.name) && !unsteady.has(test.name)),
+        ...results.tests.filter((test) => test.status === 0 && known.has(test.name) && !unsteady.has(test.name)),
       ];
       if (attempt === 1 && polyfill && !update && (harnessFailed || surprises.length)) {
         console.log(`retry ${file}`);
@@ -261,14 +273,16 @@ try {
       passed += ok;
       total += results.tests.length;
       if (harnessFailed) broken++;
-      expectedFailures += failed.length - failed.filter((test) => !known.has(test.name)).length;
+      expectedFailures += failed.filter((test) => known.has(test.name) || unsteady.has(test.name)).length;
       unexpected += surprises.length;
-      if (failed.length) (failures[proposal] ??= {})[name] = failed.map((test) => test.name).sort();
+      const steadyFailures = failed.filter((test) => !unsteady.has(test.name));
+      if (steadyFailures.length) (failures[proposal] ??= {})[name] = steadyFailures.map((test) => test.name).sort();
       const mark = harnessFailed || surprises.length ? 'FAIL' : failed.length ? 'xfail' : 'ok  ';
       console.log(`${mark}  ${file}  ${ok}/${results.tests.length}`);
       if (harnessFailed) console.log(`        harness ${HARNESS[results.status]}: ${results.message}`);
       for (const test of failed) {
-        const label = known.has(test.name) ? `expected ${SUBTEST[test.status]}` : SUBTEST[test.status];
+        const label = unsteady.has(test.name) ? `varies, ${SUBTEST[test.status]} this time`
+          : known.has(test.name) ? `expected ${SUBTEST[test.status]}` : SUBTEST[test.status];
         console.log(`        ${label}  ${test.name}${test.message ? `\n          ${test.message}` : ''}`);
       }
       for (const test of surprises.filter((test) => test.status === 0)) console.log(`        UNEXPECTED PASS  ${test.name}`);

@@ -77,25 +77,53 @@
     if (event.isTrusted && isCheckbox(target)) propagateTheCheckedness(target);
   }, true);
 
+  // Group membership changes, and checked content attribute changes. Mutation observers run a microtask late.
+  // `id` is watched because a form's id changing can move checkboxes in or out of its groups.
+  // TODO: arronei: doesn't see into shadow roots; observe those if a page needs it.
+  const observer = new MutationObserver(updateEveryParent);
+  observer.observe(document, {
+    subtree: true, childList: true, attributes: true,
+    attributeFilter: ['name', 'type', 'relation', 'form', 'checked', 'id'],
+  });
+
+  // The reset event fires before the controls are reset, so the parents are updated a task later.
+  let resetting = false;
+  document.addEventListener('reset', () => {
+    resetting = true;
+    setTimeout(() => {
+      resetting = false;
+      updateEveryParent();
+    });
+  }, true);
+
+  // Script that reads a checkbox's state doesn't have to wait for either of those: a change that is still waiting
+  // is applied first. What is drawn still follows a microtask, or after a reset a task, later.
+  function catchUp() {
+    if (observer.takeRecords().length || resetting) updateEveryParent();
+  }
+
   // §3.4 The checked IDL attribute
   Object.defineProperty(HTMLInputElement.prototype, 'checked', {
     ...checked,
+    get() {
+      catchUp();
+      return checked.get.call(this);
+    },
     set(value) {
+      catchUp();
       checked.set.call(this, value);
       if (isCheckbox(this)) propagateTheCheckedness(this);
     },
   });
 
-  // Group membership changes, and checked content attribute changes. Mutation observers run a microtask late.
-  // `id` is watched because a form's id changing can move checkboxes in or out of its groups.
-  // TODO: arronei: doesn't see into shadow roots; observe those if a page needs it.
-  new MutationObserver(updateEveryParent).observe(document, {
-    subtree: true, childList: true, attributes: true,
-    attributeFilter: ['name', 'type', 'relation', 'form', 'checked', 'id'],
+  const indeterminate = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'indeterminate');
+  Object.defineProperty(HTMLInputElement.prototype, 'indeterminate', {
+    ...indeterminate,
+    get() {
+      catchUp();
+      return indeterminate.get.call(this);
+    },
   });
-
-  // The reset event fires before the controls are reset.
-  document.addEventListener('reset', () => setTimeout(updateEveryParent), true);
 
   updateEveryParent();
 })();

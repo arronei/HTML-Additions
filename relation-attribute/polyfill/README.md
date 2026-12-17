@@ -39,7 +39,7 @@ browser without support doesn't change the group either.
 | 2.1 The content attribute | `relationState` |
 | 2.2 Checkbox groups | `checkboxGroup`, `parentOf`, `childrenOf` |
 | 2.3 The IDL attribute | `relation` getter and setter |
-| 3.1 Updating the parent | `updateTheParent`, `updateEveryParent`, the `MutationObserver` and `reset` listener |
+| 3.1 Updating the parent | `updateTheParent`, `updateEveryParent`, `catchUp`, the `MutationObserver` and `reset` listener |
 | 3.2 Propagating the checkedness | `propagateTheCheckedness` |
 | 3.3 Activation behavior | the capturing `input` listener |
 | 3.4 The `checked` IDL attribute | the patched `checked` setter |
@@ -48,7 +48,9 @@ browser without support doesn't change the group either.
 
 1. **Timing.** A click updates the group before `input` and `change` listeners run, as the spec says, but after
    `click` listeners. Inserting, removing, or renaming checkboxes, or changing their `checked` attribute, updates the
-   parent a microtask late. A form reset updates it a task late.
+   parent a microtask late, and a form reset updates it a task late. Script doesn't see the delay: reading
+   `checked` or `indeterminate` applies a waiting update first. What is drawn, and selectors such as `:checked`,
+   follow when the update runs.
 2. **Canceled clicks on a child.** The spec updates the parent when the child toggles and again if the click is
    canceled. The polyfill updates it only once the click goes through. The end state is the same.
 3. **Shadow roots.** The polyfill doesn't watch inside shadow roots.

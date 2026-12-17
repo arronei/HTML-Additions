@@ -21,11 +21,11 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Pending: not run yet | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 32/62 proposal tests; web_tests: 0 tests ran as expected, 8 didn't: New failures: wpt_internal/chart-element/edge-cases.html, wpt_internal/chart-element/ua-styles.html, wpt_internal/chart-element/keyboard.html, wpt_internal/chart-element/layout.html, wpt_internal/chart-element/hit-testing.html, wpt_internal/chart-element/interface.html, wpt_internal/chart-element/dynamic.html, wpt_internal/chart-element/accessibility.html | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Pending: not run yet | [Details](RESULTS.md#security-review) |
+| Security review | Passed: No new parsing of untrusted input in C++: the type attributes are matched by generated [ReflectOnly] bindings against fixed keywords. The three element classes hold no members and no raw pointers, run no script, add no IPC, and touch nothing cross-origin. Element creation goes through the generated factory, which falls back to HTMLUnknownElement when the feature is off. The style sheet rules are gated by @supports blink-feature(ChartElement). | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 

@@ -217,6 +217,10 @@
   // 3.2 Opening and closing. The user's actions go through here; script sets the open attribute.
   function setOpen(entry, open) {
     if (!isFolder(entry) || isOpen(entry) === open) return;
+    // A cancelable beforetoggle first; a listener can also empty, open or close the folder itself.
+    const [oldState, newState] = open ? ['closed', 'open'] : ['open', 'closed'];
+    const before = new ToggleEvent('beforetoggle', { bubbles: true, cancelable: true, oldState, newState });
+    if (!entry.dispatchEvent(before) || !isFolder(entry) || isOpen(entry) === open) return;
     entry.toggleAttribute('open', open);
     flush();
   }

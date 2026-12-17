@@ -105,4 +105,62 @@
     assert_equals(activations, 0, 'no event');
     assert_equals(document.activeElement, $('#readme'), 'but it takes focus');
   }, 'a disabled entry can be focused but not activated');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES);
+    await nextTask(t);
+    await nextTask(t);
+    const log = [];
+    watch($('#tree'), 'beforetoggle', log, (event) => {
+      assert_true(event instanceof ToggleEvent, 'a ToggleEvent');
+      assert_true(event.cancelable, 'cancelable');
+      return `${event.target.id} before ${event.oldState}>${event.newState} ${event.target.open}`;
+    });
+    watch($('#tree'), 'toggle', log, (event) => `${event.target.id} ${event.oldState}>${event.newState}`);
+    $('#lib').focus();
+    await test_driver.send_keys(document.activeElement, KEY.Right);
+    assert_array_equals(log, ['lib before closed>open false'], 'synchronously, before it opens, bubbling');
+    assert_true($('#lib').open, 'then it opens');
+    await nextTask(t);
+    await nextTask(t);
+    await test_driver.send_keys(document.activeElement, KEY.Left);
+    await nextTask(t);
+    await nextTask(t);
+    assert_array_equals(log.slice(1), ['lib closed>open', 'lib before open>closed true', 'lib open>closed']);
+  }, 'beforetoggle fires at a folder before the user opens or closes it, and bubbles');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES);
+    await nextTask(t);
+    await nextTask(t);
+    const log = [];
+    $('#lib').addEventListener('beforetoggle', (event) => { log.push('before'); event.preventDefault(); });
+    watch($('#tree'), 'toggle', log, () => 'toggle');
+    $('#lib').focus();
+    await test_driver.send_keys(document.activeElement, KEY.Right);
+    assert_false($('#lib').open, 'the arrow key');
+    await test_driver.click(rowOf($('#lib')));
+    assert_false($('#lib').open, 'activating');
+    await nextTask(t);
+    await nextTask(t);
+    assert_array_equals(log, ['before', 'before'], 'no toggle event');
+  }, 'canceling beforetoggle keeps a folder as it was');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES);
+    await nextTask(t);
+    await nextTask(t);
+    let fired = 0;
+    $('#tree').addEventListener('beforetoggle', (event) => { fired++; event.preventDefault(); });
+    $('#lib').open = true;
+    assert_true($('#lib').open, 'script opens it');
+    $('#lib').open = false;
+    $('#readme').focus();
+    await test_driver.send_keys(document.activeElement, KEY.Right);
+    await test_driver.click(rowOf($('#readme')));
+    assert_equals(fired, 0);
+  }, 'script changes and leaves fire no beforetoggle');
 </script>

@@ -342,9 +342,27 @@ An entry is <dfn export for=entry>visible</dfn> if the [=entry/open state=] of e
     To <dfn>toggle a folder for the user</dfn> given an <{entry}> element |entry|:
 
     1. If |entry| is not a [=entry/folder=], then return.
-    1. If |entry| has an <{entry/open}> attribute, then remove it. Otherwise, set it to the empty
-        string.
+    1. Let |wasOpen| be true if |entry| has an <{entry/open}> attribute, and false otherwise.
+    1. Let |continue| be the result of [=fire an event|firing an event=] named
+        <code>beforetoggle</code>, using {{ToggleEvent}}, at |entry|, with the {{Event/bubbles}} and
+        {{Event/cancelable}} attributes initialized to true, the {{ToggleEvent/oldState}} attribute
+        initialized to "<code>open</code>" if |wasOpen| is true and "<code>closed</code>" otherwise,
+        and the {{ToggleEvent/newState}} attribute initialized to "<code>closed</code>" if |wasOpen|
+        is true and "<code>open</code>" otherwise.
+    1. If |continue| is false, then return.
+    1. If |entry| is not a [=entry/folder=], or whether |entry| has an <{entry/open}> attribute no
+        longer matches |wasOpen|, then return.
+
+        Note: An event listener can empty the folder, or open or close it itself.
+    1. If |wasOpen| is true, then remove |entry|'s <{entry/open}> attribute. Otherwise, set it to
+        the empty string.
 </div>
+
+Note: <code>beforetoggle</code> is the event popovers and <{dialog}> elements fire before they open
+or close. Here it fires only when the user opens or closes a folder, with the toggle, the arrow
+keys, a double-click, or by activating it, and canceling it leaves the folder as it was. It does not
+fire when script changes the <{entry/open}> attribute, or when find-in-page or a fragment link opens
+a folder, because those can't be refused.
 
 Note: A disabled folder can still be opened and closed, so that the user can see what is in it.
 
@@ -453,6 +471,25 @@ event uses {{ToggleEvent}}, with {{ToggleEvent/oldState}} and {{ToggleEvent/newS
 Note: The <{details}> element's <code>toggle</code> event doesn't bubble. This one does, so that one
 listener on the <{tree}> hears every folder. See [[#open-issues]].
 
+<h4 id=beforetoggle-event>The <code>beforetoggle</code> event</h4>
+
+Before the user opens or closes a folder, [=toggle a folder for the user=] fires a cancelable
+<code>beforetoggle</code> event at it, which bubbles as <code>toggle</code> does here. A page can
+cancel it to keep the folder as it is.
+
+<div class=example id=example-beforetoggle>
+    A folder that needs a sign-in stays closed until the user has signed in:
+
+    <xmp highlight=js>
+    tree.addEventListener('beforetoggle', (event) => {
+      if (event.newState === 'open' && event.target.matches('.private') && !signedIn) {
+        event.preventDefault();
+        showSignIn();
+      }
+    });
+    </xmp>
+</div>
+
 <h4 id=activate-event>The <code>activate</code> event</h4>
 
 Activating an entry is the user saying "do this": open this file, go to this page.
@@ -484,6 +521,7 @@ Activating a leaf without a link does nothing more than fire the event.
 <table class=data>
     <thead><tr><th>Event<th>Fires at<th>When<th>Bubbles<th>Cancelable
     <tbody>
+        <tr><td><code>beforetoggle</code> ({{ToggleEvent}})<td>A [=entry/folder=] the user is about to open or close<td>Synchronously, before it changes<td>Yes<td>Yes
         <tr><td><code>toggle</code> ({{ToggleEvent}})<td>An <{entry}> whose [=entry/open state=] changed<td>A task after any change, by the user or by script<td>Yes<td>No
         <tr><td><code>change</code> ({{Event}})<td>The <{tree}> element<td>Synchronously, when the user changes which entries are selected<td>Yes<td>No
         <tr><td><code>activate</code> ({{Event}})<td>An <{entry}><td>Synchronously, when the user activates it<td>Yes<td>Yes
@@ -1124,6 +1162,14 @@ ARIA tree view pattern do, and a file explorer that shows a folder's contents in
 <code>activate</code> would not need to cancel the event to keep the folder from also opening. Its
 cost is that Enter does nothing on a folder in a tree without script.
 
+<h3 id=alt-no-beforetoggle>No cancelable event for folders</h3>
+
+A cancelable <code>beforetoggle</code> event lets a page keep a folder closed or open. The
+alternative is no such event: a folder always opens or closes, and the page reacts afterwards with
+<code>toggle</code>, for example by closing it again. That is how <{details}> works today, and it
+never leaves the user wondering why a folder did not open, but a page can't hold a folder shut
+without it flashing open first.
+
 <h3 id=alt-lists>Nested lists with an attribute</h3>
 
 A tree could be a <code>ul</code> with an attribute, such as <code>&lt;ul tree></code>, keeping
@@ -1186,8 +1232,11 @@ bubble?
 Issue: <strong>Empty folders.</strong> A folder whose last entry is removed becomes a leaf and
 loses its toggle. Should a boolean <code>folder</code> attribute keep it a folder?
 
-Issue: <strong>Cancelable toggling.</strong> Should a cancelable <code>beforetoggle</code> event
-fire, as it does for popovers, so a page can stop a folder from opening?
+Issue: <strong>What <code>beforetoggle</code> covers.</strong> It fires only for the user's actions,
+both opening and closing can be canceled, and it bubbles. For popovers only opening can be canceled,
+the event doesn't bubble, and it fires for script too. Should script changes fire it, without being
+cancelable? Activating a folder fires <code>activate</code> and then <code>beforetoggle</code>, both
+cancelable; is that one event too many?
 
 Issue: <strong>Clicking a selectable folder's row.</strong> In a selectable tree a click selects
 and only the toggle or a double-click opens. Some file explorers open on a single click as well.

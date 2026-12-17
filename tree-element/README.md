@@ -36,7 +36,8 @@ control, as in the tabs proposal, and nothing changes for a `<label>` anywhere e
 - `selectable="none|single|multiple"` on the tree says whether the user can select entries. `selected` is what the
   user picked, and `current` is the one entry the page is showing, such as the open file. `disabled` entries can be
   focused but not selected or activated.
-- `toggle` fires at a folder that opens or closes, `change` at the tree when the user changes the selection, and
+- A cancelable `beforetoggle` fires at a folder before the user opens or closes it, `toggle` fires at a folder that
+  opens or closes, `change` at the tree when the user changes the selection, and
   `activate` at an entry on Enter, double-click, or a click in a tree that isn't selectable. Unless canceled,
   activating follows the row's link or toggles the folder.
 - A row holds text, icons, badges, and at most one link or button for now, reached with Tab from the row.

@@ -1,0 +1,1583 @@
+From 140afacdf164132f497618b5629cf0aa275b20a6 Mon Sep 17 00:00:00 2001
+From: Arron Eicholz <arronei@me.com>
+Date: Thu, 17 Dec 2026 00:18:20 -0800
+Subject: [PATCH] [Project Incubator] Image placeholders: the placeholder
+ attribute
+
+Adds the placeholder attribute on img and video, a presentational hint
+for the new image-placeholder CSS property, the ::image-placeholder
+pseudo-element with its user agent styles, and :placeholder-shown for
+img and video waiting for their image. Gated on PlaceholderAttribute,
+implied by HTMLAdditions. Tests: wpt_internal/placeholder-attribute/.
+
+Not upstreamed: an experiment published by Project Incubator.
+---
+ chrome/browser/about_flags.cc                 |   3 +
+ chrome/browser/flag-metadata.json             |   7 +
+ chrome/browser/flag_descriptions.h            |   6 +
+ .../public/devtools_protocol/domains/DOM.pdl  |   1 +
+ .../use_counter/metrics/css_property_id.mojom |   2 +
+ .../renderer/core/css/css_properties.json5    |  17 ++
+ .../core/css/css_property_equality.cc         |   3 +
+ .../blink/renderer/core/css/css_selector.cc   |  11 +
+ .../blink/renderer/core/css/css_selector.h    |   2 +
+ .../renderer/core/css/css_test_helpers.cc     |   2 +
+ .../core/css/css_value_keywords.json5         |   4 +
+ .../rule_invalidation_data_visitor.cc         |   1 +
+ .../properties/longhands/longhands_custom.cc  |  43 ++++
+ .../css/resolver/style_builder_converter.cc   |  36 ++++
+ .../css/resolver/style_builder_converter.h    |   4 +
+ .../blink/renderer/core/css/rule_set.cc       |   2 +
+ .../renderer/core/css/selector_checker.cc     |  11 +
+ .../core/dom/presentation_attribute_style.cc  |   5 +
+ .../blink/renderer/core/html/html_element.cc  |  54 +++++
+ .../blink/renderer/core/html/html_element.h   |   4 +
+ .../renderer/core/html/html_image_element.cc  |   8 +
+ .../renderer/core/html/html_image_element.h   |   6 +
+ .../renderer/core/html/html_image_element.idl |   2 +
+ .../core/html/media/html_media_element.cc     |  12 ++
+ .../core/html/media/html_media_element.h      |   2 +
+ .../core/html/media/html_video_element.cc     |  21 ++
+ .../core/html/media/html_video_element.h      |   4 +
+ .../core/html/media/html_video_element.idl    |   2 +
+ .../renderer/core/html/resources/html.css     |  13 ++
+ .../core/inspector/inspector_dom_agent.cc     |   5 +
+ .../renderer/core/loader/image_loader.cc      |  31 +++
+ .../blink/renderer/core/loader/image_loader.h |   7 +
+ .../blink/renderer/core/style/build.gni       |   1 +
+ .../core/style/computed_style_constants.h     |   3 +
+ .../core/style/style_image_placeholder.h      |  56 +++++
+ .../platform/runtime_enabled_features.json5   |  14 ++
+ .../placeholder-attribute/README.md           |  22 ++
+ .../placeholder-attribute/edge-cases.html     | 195 ++++++++++++++++++
+ .../placeholder-attribute/idl.html            |  32 +++
+ .../placeholder-shown.html                    |  68 ++++++
+ .../presentational-hint.html                  |  60 ++++++
+ .../placeholder-attribute/property.html       |  46 +++++
+ .../placeholder-attribute/pseudo-element.html |  49 +++++
+ .../resources/fixture.js                      |  21 ++
+ tools/metrics/histograms/enums.xml            |   2 +
+ 45 files changed, 900 insertions(+)
+ create mode 100644 third_party/blink/renderer/core/style/style_image_placeholder.h
+ create mode 100644 third_party/blink/web_tests/wpt_internal/placeholder-attribute/README.md
+ create mode 100644 third_party/blink/web_tests/wpt_internal/placeholder-attribute/edge-cases.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/placeholder-attribute/idl.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/placeholder-attribute/placeholder-shown.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/placeholder-attribute/presentational-hint.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/placeholder-attribute/property.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/placeholder-attribute/pseudo-element.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/placeholder-attribute/resources/fixture.js
+
+diff --git a/chrome/browser/about_flags.cc b/chrome/browser/about_flags.cc
+index bc5abb7d696d5..1899818be57dd 100644
+--- a/chrome/browser/about_flags.cc
++++ b/chrome/browser/about_flags.cc
+@@ -5356,6 +5356,9 @@ const FeatureEntry kFeatureEntries[] = {
+      flag_descriptions::kExperimentalWebPlatformFeaturesName,
+      flag_descriptions::kExperimentalWebPlatformFeaturesDescription, kOsAll,
+      SINGLE_VALUE_TYPE(switches::kEnableExperimentalWebPlatformFeatures)},
++    {"enable-html-additions", flag_descriptions::kHTMLAdditionsName,
++     flag_descriptions::kHTMLAdditionsDescription, kOsAll,
++     FEATURE_VALUE_TYPE(blink::features::kHTMLAdditions)},
+     {"top-chrome-touch-ui", flag_descriptions::kTopChromeTouchUiName,
+      flag_descriptions::kTopChromeTouchUiDescription, kOsDesktop,
+      MULTI_VALUE_TYPE(kTopChromeTouchUiChoices)},
+diff --git a/chrome/browser/flag-metadata.json b/chrome/browser/flag-metadata.json
+index 2e968a27a727d..48603fbc58d1e 100644
+--- a/chrome/browser/flag-metadata.json
++++ b/chrome/browser/flag-metadata.json
+@@ -4197,6 +4197,13 @@
+     "owners": [ "liberato@chromium.org", "media-dev@chromium.org" ],
+     "expiry_milestone": 170
+   },
++  {
++    "name": "enable-html-additions",
++    "owners": [ "//third_party/blink/renderer/OWNERS" ],
++    // Project Incubator: turns on the HTML Additions proposals patched into
++    // this build. Never upstreamed, so it doesn't expire.
++    "expiry_milestone": -1
++  },
+   {
+     "name": "enable-http-headers-injection",
+     "owners": [ "antoli@google.com", "cbe-cep-eng@google.com" ],
+diff --git a/chrome/browser/flag_descriptions.h b/chrome/browser/flag_descriptions.h
+index 9d7bff4c1477c..fe9c881d4f9b3 100644
+--- a/chrome/browser/flag_descriptions.h
++++ b/chrome/browser/flag_descriptions.h
+@@ -2649,6 +2649,12 @@ inline constexpr char kExperimentalWebPlatformFeaturesName[] =
+ inline constexpr char kExperimentalWebPlatformFeaturesDescription[] =
+     "Enables experimental Web Platform features that are in development.";
+ 
++inline constexpr char kHTMLAdditionsName[] = "Enable HTML Additions";
++inline constexpr char kHTMLAdditionsDescription[] =
++    "Turns on the HTML Additions proposals patched into this build: new HTML "
++    "elements and attributes being explored by Project Incubator. See "
++    "https://arronei.github.io/HTML-Additions/";
++
+ inline constexpr char
+     kSafeBrowsingHashPrefixRealTimeLookupsOnIncognitoAndGuestName[] =
+         "Safe Browsing Hash Prefix Real Time Lookups on Incognito and Guest";
+diff --git a/third_party/blink/public/devtools_protocol/domains/DOM.pdl b/third_party/blink/public/devtools_protocol/domains/DOM.pdl
+index 90e370172ce08..a7c2f7ec1e371 100644
+--- a/third_party/blink/public/devtools_protocol/domains/DOM.pdl
++++ b/third_party/blink/public/devtools_protocol/domains/DOM.pdl
+@@ -80,6 +80,7 @@ domain DOM
+       permission-icon
+       overscroll-area-parent
+       skeleton
++      image-placeholder
+ 
+   # Shadow root type.
+   type ShadowRootType extends string
+diff --git a/third_party/blink/public/mojom/use_counter/metrics/css_property_id.mojom b/third_party/blink/public/mojom/use_counter/metrics/css_property_id.mojom
+index ef5a037548fa4..6ffcaa18d3b6f 100644
+--- a/third_party/blink/public/mojom/use_counter/metrics/css_property_id.mojom
++++ b/third_party/blink/public/mojom/use_counter/metrics/css_property_id.mojom
+@@ -1049,6 +1049,8 @@ enum CSSSampleId {
+     kBorderRightRadius = 973,
+     kBorderTopRadius = 974,
+     kAnimationNavigationBehavior = 975,
++    // Project Incubator: image-placeholder (HTML Additions placeholder-attribute).
++    kImagePlaceholder = 984,
+     // 1. Add new features above this line (don't change the assigned numbers of
+     //    the existing items).
+     // 2. Run the src/tools/metrics/histograms/update_use_counter_css.py script
+diff --git a/third_party/blink/renderer/core/css/css_properties.json5 b/third_party/blink/renderer/core/css/css_properties.json5
+index 42f47399a9a99..8e7987d5a5bc4 100644
+--- a/third_party/blink/renderer/core/css/css_properties.json5
++++ b/third_party/blink/renderer/core/css/css_properties.json5
+@@ -4144,6 +4144,23 @@
+       default_value: "auto",
+       invalidate: ["paint"],
+     },
++    // Project Incubator: what to paint while an image is loading.
++    // https://arronei.github.io/HTML-Additions/placeholder-attribute/spec/#the-image-placeholder-property
++    {
++      name: "image-placeholder",
++      property_methods: ["ParseSingleValue", "CSSValueFromComputedStyleInternal"],
++      field_group: "*",
++      field_template: "pointer",
++      include_paths: ["third_party/blink/renderer/core/style/style_image_placeholder.h"],
++      wrapper_pointer_name: "Member",
++      default_value: "nullptr",
++      type_name: "StyleImagePlaceholder",
++      converter: "ConvertImagePlaceholder",
++      keywords: ["none", "spinner", "shimmer"],
++      typedom_types: ["Keyword"],
++      runtime_flag: "PlaceholderAttribute",
++      invalidate: ["paint"],
++    },
+     {
+       name: "image-orientation",
+       property_methods: ["ParseSingleValue", "CSSValueFromComputedStyleInternal"],
+diff --git a/third_party/blink/renderer/core/css/css_property_equality.cc b/third_party/blink/renderer/core/css/css_property_equality.cc
+index 1bcbb14bda6f1..1cb0ffccaa34c 100644
+--- a/third_party/blink/renderer/core/css/css_property_equality.cc
++++ b/third_party/blink/renderer/core/css/css_property_equality.cc
+@@ -17,6 +17,7 @@
+ #include "third_party/blink/renderer/core/style/computed_style.h"
+ #include "third_party/blink/renderer/core/style/link_parameter_list.h"
+ #include "third_party/blink/renderer/core/style/shadow_list.h"
++#include "third_party/blink/renderer/core/style/style_image_placeholder.h"
+ #include "third_party/blink/renderer/platform/runtime_enabled_features.h"
+ #include "third_party/blink/renderer/platform/wtf/type_traits.h"
+ 
+@@ -625,6 +626,8 @@ bool CSSPropertyEquality::PropertiesEqual(const PropertyHandle& property,
+       return ValueEquals(a.ImageAnimation(), b.ImageAnimation());
+     case CSSPropertyID::kImageOrientation:
+       return ValueEquals(a.ImageOrientation(), b.ImageOrientation());
++    case CSSPropertyID::kImagePlaceholder:
++      return base::ValuesEquivalent(a.ImagePlaceholder(), b.ImagePlaceholder());
+     case CSSPropertyID::kImageRendering:
+       return ValueEquals(a.ImageRendering(), b.ImageRendering());
+     case CSSPropertyID::kInitialLetter:
+diff --git a/third_party/blink/renderer/core/css/css_selector.cc b/third_party/blink/renderer/core/css/css_selector.cc
+index 79f07052f9900..ff0b4a227117e 100644
+--- a/third_party/blink/renderer/core/css/css_selector.cc
++++ b/third_party/blink/renderer/core/css/css_selector.cc
+@@ -480,6 +480,8 @@ PseudoId CSSSelector::GetPseudoId(PseudoType type) {
+       return kPseudoIdOverscrollAreaParent;
+     case kPseudoSkeleton:
+       return kPseudoIdSkeleton;
++    case kPseudoImagePlaceholder:
++      return kPseudoIdImagePlaceholder;
+     case kPseudoAnimatedImage:
+     case kPseudoActive:
+     case kPseudoActiveOption:
+@@ -743,6 +745,7 @@ constexpr static NameToPseudoStruct kPseudoTypeWithoutArgumentsMap[] = {
+     {"horizontal", CSSSelector::kPseudoHorizontal},
+     {"host", CSSSelector::kPseudoHost},
+     {"hover", CSSSelector::kPseudoHover},
++    {"image-placeholder", CSSSelector::kPseudoImagePlaceholder},
+     {"in-range", CSSSelector::kPseudoInRange},
+     {"increment", CSSSelector::kPseudoIncrement},
+     {"indeterminate", CSSSelector::kPseudoIndeterminate},
+@@ -970,6 +973,12 @@ CSSSelector::PseudoType CSSSelector::NameToPseudoType(
+     return CSSSelector::kPseudoUnknown;
+   }
+ 
++  // Project Incubator: image placeholders.
++  if (match->type == CSSSelector::kPseudoImagePlaceholder &&
++      !RuntimeEnabledFeatures::PlaceholderAttributeEnabled()) {
++    return CSSSelector::kPseudoUnknown;
++  }
++
+   return static_cast<CSSSelector::PseudoType>(match->type);
+ }
+ 
+@@ -1100,6 +1109,7 @@ void CSSSelector::UpdatePseudoType(AtomicString value,
+       }
+       break;
+     case kPseudoSkeleton:
++    case kPseudoImagePlaceholder:
+       if (Match() != kPseudoElement) {
+         bits_.set<PseudoTypeField>(kPseudoUnknown);
+       }
+@@ -1942,6 +1952,7 @@ bool CSSSelector::IsAllowedAfterPart() const {
+     case kPseudoViewTransitionOld:
+     case kPseudoOverscrollAreaParent:
+     case kPseudoSkeleton:
++    case kPseudoImagePlaceholder:
+       return true;
+ 
+     // It's possible that we should support ::slotted() after ::part().
+diff --git a/third_party/blink/renderer/core/css/css_selector.h b/third_party/blink/renderer/core/css/css_selector.h
+index 3390bef3e9234..823f3a6469c80 100644
+--- a/third_party/blink/renderer/core/css/css_selector.h
++++ b/third_party/blink/renderer/core/css/css_selector.h
+@@ -309,6 +309,8 @@ class CORE_EXPORT CSSSelector {
+     kPseudoPart,
+     kPseudoPermissionGranted,
+     kPseudoPermissionIcon,
++    // Project Incubator: ::image-placeholder.
++    kPseudoImagePlaceholder,
+     kPseudoPlaceholder,
+     kPseudoPlaceholderShown,
+     kPseudoReadOnly,
+diff --git a/third_party/blink/renderer/core/css/css_test_helpers.cc b/third_party/blink/renderer/core/css/css_test_helpers.cc
+index 7a1d01a4e2591..df52fad17bf14 100644
+--- a/third_party/blink/renderer/core/css/css_test_helpers.cc
++++ b/third_party/blink/renderer/core/css/css_test_helpers.cc
+@@ -372,6 +372,8 @@ String ToString(PseudoId pseudo_id) {
+       return "kPseudoIdOverscrollAreaParent";
+     case kPseudoIdSkeleton:
+       return "kPseudoIdSkeleton";
++    case kPseudoIdImagePlaceholder:
++      return "kPseudoIdImagePlaceholder";
+     case kPseudoIdInvalid:
+       return "kPseudoIdInvalid";
+   }
+diff --git a/third_party/blink/renderer/core/css/css_value_keywords.json5 b/third_party/blink/renderer/core/css/css_value_keywords.json5
+index 48c5f467d22d4..8cada407684ac 100644
+--- a/third_party/blink/renderer/core/css/css_value_keywords.json5
++++ b/third_party/blink/renderer/core/css/css_value_keywords.json5
+@@ -2171,5 +2171,9 @@
+     // animation-navigation-behavior
+     // "continuous" already exists above
+     "abrupt",
++
++    // image-placeholder (Project Incubator)
++    "spinner",
++    "shimmer",
+   ],
+ }
+diff --git a/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc b/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc
+index e363eba9e8107..ed2279587f0d0 100644
+--- a/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc
++++ b/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc
+@@ -206,6 +206,7 @@ bool SupportsInvalidation(CSSSelector::PseudoType type) {
+     case CSSSelector::kPseudoToolFormActive:
+     case CSSSelector::kPseudoToolSubmitActive:
+     case CSSSelector::kPseudoSkeleton:
++    case CSSSelector::kPseudoImagePlaceholder:
+       return true;
+     case CSSSelector::kPseudoUnknown:
+     case CSSSelector::kPseudoLeftPage:
+diff --git a/third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc b/third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc
+index d9e80a994ea67..9f71e82768fd1 100644
+--- a/third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc
++++ b/third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc
+@@ -86,6 +86,7 @@
+ #include "third_party/blink/renderer/core/style/shape_clip_path_operation.h"
+ #include "third_party/blink/renderer/core/style/shape_offset_path_operation.h"
+ #include "third_party/blink/renderer/core/style/style_border_shape.h"
++#include "third_party/blink/renderer/core/style/style_image_placeholder.h"
+ #include "third_party/blink/renderer/core/style/style_overflow_clip_margin.h"
+ #include "third_party/blink/renderer/core/style/style_svg_resource.h"
+ #include "third_party/blink/renderer/core/style/text_decoration_inset.h"
+@@ -5457,6 +5458,48 @@ const CSSValue* Hyphens::CSSValueFromComputedStyleInternal(
+   return CSSIdentifierValue::Create(style.GetHyphens());
+ }
+ 
++// Project Incubator: image placeholders.
++// https://arronei.github.io/HTML-Additions/placeholder-attribute/spec/#the-image-placeholder-property
++const CSSValue* ImagePlaceholder::ParseSingleValue(
++    CSSParserTokenStream& stream,
++    const CSSParserContext& context,
++    CSSParserLocalContext& local_context) const {
++  if (const CSSValue* keyword =
++          css_parsing_utils::ConsumeIdent<CSSValueID::kNone,
++                                          CSSValueID::kSpinner,
++                                          CSSValueID::kShimmer>(stream)) {
++    return keyword;
++  }
++  if (const CSSValue* color =
++          css_parsing_utils::ConsumeColor(stream, context, local_context)) {
++    return color;
++  }
++  return css_parsing_utils::ConsumeImage(stream, context, local_context);
++}
++
++const CSSValue* ImagePlaceholder::CSSValueFromComputedStyleInternal(
++    const ComputedStyle& style,
++    const LayoutObject*,
++    bool allow_visited_style,
++    CSSValuePhase value_phase) const {
++  const StyleImagePlaceholder* placeholder = style.ImagePlaceholder();
++  if (!placeholder) {
++    return CSSIdentifierValue::Create(CSSValueID::kNone);
++  }
++  switch (placeholder->GetType()) {
++    case StyleImagePlaceholder::Type::kSpinner:
++      return CSSIdentifierValue::Create(CSSValueID::kSpinner);
++    case StyleImagePlaceholder::Type::kShimmer:
++      return CSSIdentifierValue::Create(CSSValueID::kShimmer);
++    case StyleImagePlaceholder::Type::kColor:
++      return ComputedStyleUtils::CurrentColorOrValidColor(
++          style, placeholder->GetColor(), value_phase);
++    case StyleImagePlaceholder::Type::kImage:
++      return placeholder->GetImage();
++  }
++  NOTREACHED();
++}
++
+ const CSSValue* ImageOrientation::ParseSingleValue(
+     CSSParserTokenStream& stream,
+     const CSSParserContext& context,
+diff --git a/third_party/blink/renderer/core/css/resolver/style_builder_converter.cc b/third_party/blink/renderer/core/css/resolver/style_builder_converter.cc
+index 9e84e58881694..3834af6af1991 100644
+--- a/third_party/blink/renderer/core/css/resolver/style_builder_converter.cc
++++ b/third_party/blink/renderer/core/css/resolver/style_builder_converter.cc
+@@ -52,6 +52,7 @@
+ #include "third_party/blink/renderer/core/css/css_grid_template_areas_value.h"
+ #include "third_party/blink/renderer/core/css/css_identifier_value.h"
+ #include "third_party/blink/renderer/core/css/css_identifier_value_mappings.h"
++#include "third_party/blink/renderer/core/css/css_image_value.h"
+ #include "third_party/blink/renderer/core/css/css_light_dark_value_pair.h"
+ #include "third_party/blink/renderer/core/css/css_math_expression_node.h"
+ #include "third_party/blink/renderer/core/css/css_math_function_value.h"
+@@ -92,6 +93,7 @@
+ #include "third_party/blink/renderer/core/style/coord_box_offset_path_operation.h"
+ #include "third_party/blink/renderer/core/style/geometry_box_clip_path_operation.h"
+ #include "third_party/blink/renderer/core/style/link_parameter_list.h"
++#include "third_party/blink/renderer/core/style/style_image_placeholder.h"
+ #include "third_party/blink/renderer/core/style/offset_path_operation.h"
+ #include "third_party/blink/renderer/core/style/reference_clip_path_operation.h"
+ #include "third_party/blink/renderer/core/style/reference_offset_path_operation.h"
+@@ -2584,6 +2586,40 @@ scoped_refptr<QuotesData> StyleBuilderConverter::ConvertQuotes(
+   return nullptr;
+ }
+ 
++// Project Incubator: image placeholders.
++// https://arronei.github.io/HTML-Additions/placeholder-attribute/spec/#the-image-placeholder-property
++StyleImagePlaceholder* StyleBuilderConverter::ConvertImagePlaceholder(
++    StyleResolverState& state,
++    const CSSValue& value) {
++  if (auto* ident = DynamicTo<CSSIdentifierValue>(value)) {
++    switch (ident->GetValueID()) {
++      case CSSValueID::kNone:
++        return nullptr;
++      case CSSValueID::kSpinner:
++        return MakeGarbageCollected<StyleImagePlaceholder>(
++            StyleImagePlaceholder::Type::kSpinner);
++      case CSSValueID::kShimmer:
++        return MakeGarbageCollected<StyleImagePlaceholder>(
++            StyleImagePlaceholder::Type::kShimmer);
++      default:
++        // A named color, such as red, transparent or currentcolor.
++        break;
++    }
++  }
++  if (auto* url_image = DynamicTo<CSSImageValue>(value)) {
++    // The computed value has an absolute URL.
++    return MakeGarbageCollected<StyleImagePlaceholder>(
++        *url_image->ComputedCSSValue());
++  }
++  if (value.IsImageGeneratorValue() || value.IsImageSetValue()) {
++    // TODO: arronei: compute the colors and lengths inside gradients and
++    // image-set(); they are kept as specified.
++    return MakeGarbageCollected<StyleImagePlaceholder>(value);
++  }
++  return MakeGarbageCollected<StyleImagePlaceholder>(
++      ConvertStyleColor(state, value));
++}
++
+ LinkParameterList* StyleBuilderConverter::ConvertLinkParameters(
+     StyleResolverState& state,
+     const CSSValue& value) {
+diff --git a/third_party/blink/renderer/core/css/resolver/style_builder_converter.h b/third_party/blink/renderer/core/css/resolver/style_builder_converter.h
+index c495371197c62..1720d0a276f5d 100644
+--- a/third_party/blink/renderer/core/css/resolver/style_builder_converter.h
++++ b/third_party/blink/renderer/core/css/resolver/style_builder_converter.h
+@@ -88,6 +88,7 @@ class ScopedCSSName;
+ class ScopedCSSNameList;
+ class StyleAutoColor;
+ class StyleCaretColor;
++class StyleImagePlaceholder;
+ class StylePath;
+ class StyleResolverState;
+ class StyleSVGResource;
+@@ -257,6 +258,9 @@ class StyleBuilderConverter {
+   static Length ConvertLineHeight(StyleResolverState&, const CSSValue&);
+   static LinkParameterList* ConvertLinkParameters(StyleResolverState&,
+                                                   const CSSValue&);
++  // Project Incubator: the image-placeholder property.
++  static StyleImagePlaceholder* ConvertImagePlaceholder(StyleResolverState&,
++                                                        const CSSValue&);
+   static float ConvertNumberOrPercentage(StyleResolverState&, const CSSValue&);
+   static Length ConvertPathLength(StyleResolverState&, const CSSValue&);
+   static int ConvertInteger(StyleResolverState&, const CSSValue&);
+diff --git a/third_party/blink/renderer/core/css/rule_set.cc b/third_party/blink/renderer/core/css/rule_set.cc
+index e38820b414b23..4c4cc697e50e0 100644
+--- a/third_party/blink/renderer/core/css/rule_set.cc
++++ b/third_party/blink/renderer/core/css/rule_set.cc
+@@ -299,6 +299,8 @@ bool ShouldStopExtractingAtPseudoElement(
+     case CSSSelector::kPseudoCue:
+     case CSSSelector::kPseudoFirstLine:
+     case CSSSelector::kPseudoSelection:
++    // Project Incubator: ::image-placeholder creates no PseudoElement yet.
++    case CSSSelector::kPseudoImagePlaceholder:
+     case CSSSelector::kPseudoScrollbar:
+     case CSSSelector::kPseudoScrollbarButton:
+     case CSSSelector::kPseudoScrollbarCorner:
+diff --git a/third_party/blink/renderer/core/css/selector_checker.cc b/third_party/blink/renderer/core/css/selector_checker.cc
+index 500caedb2719f..d3d236265d02e 100644
+--- a/third_party/blink/renderer/core/css/selector_checker.cc
++++ b/third_party/blink/renderer/core/css/selector_checker.cc
+@@ -847,6 +847,7 @@ SelectorChecker::FeaturelessMatch SelectorChecker::MatchShadowHost(
+     case CSSSelector::kPseudoSelectContainsInput:
+     case CSSSelector::kPseudoSelectHasSlottedButton:
+     case CSSSelector::kPseudoSkeleton:
++    case CSSSelector::kPseudoImagePlaceholder:
+       // These pseudos are not allowed to match featureless elements. When
+       // adding new pseudos here, they would typically be allowed if they are
+       // logical pseudos which take selector arguments.
+@@ -2449,6 +2450,16 @@ bool SelectorChecker::CheckPseudoClass(const SelectorCheckingContext& context,
+       if (auto* text_control = ToTextControlOrNull(element)) {
+         return text_control->IsPlaceholderVisible();
+       }
++      // Project Incubator: an img or video waiting for its image.
++      // https://arronei.github.io/HTML-Additions/placeholder-attribute/spec/#placeholder-shown
++      if (RuntimeEnabledFeatures::PlaceholderAttributeEnabled()) {
++        if (auto* image = DynamicTo<HTMLImageElement>(element)) {
++          return image->IsWaitingForImage();
++        }
++        if (auto* video = DynamicTo<HTMLVideoElement>(element)) {
++          return video->IsWaitingForImage();
++        }
++      }
+       break;
+     }
+     case CSSSelector::kPseudoNthChild:
+diff --git a/third_party/blink/renderer/core/dom/presentation_attribute_style.cc b/third_party/blink/renderer/core/dom/presentation_attribute_style.cc
+index 838ea0a3c3560..e2cfbd5fd7e5d 100644
+--- a/third_party/blink/renderer/core/dom/presentation_attribute_style.cc
++++ b/third_party/blink/renderer/core/dom/presentation_attribute_style.cc
+@@ -120,6 +120,11 @@ static uint32_t MakePresentationAttributeCacheKey(
+     // Disallow caching.
+     if (attr.GetName() == html_names::kBackgroundAttr)
+       return 0;
++    // Project Incubator: the placeholder attribute of img and video can be a
++    // relative URL too.
++    if (attr.GetName() == html_names::kPlaceholderAttr) {
++      return 0;
++    }
+     result.attributes_and_values.push_back(
+         std::make_pair(attr.LocalName().Impl(), attr.Value()));
+   }
+diff --git a/third_party/blink/renderer/core/html/html_element.cc b/third_party/blink/renderer/core/html/html_element.cc
+index 2175e7788cf3e..ac544c73067e7 100644
+--- a/third_party/blink/renderer/core/html/html_element.cc
++++ b/third_party/blink/renderer/core/html/html_element.cc
+@@ -57,6 +57,8 @@
+ #include "third_party/blink/renderer/core/css/css_property_value_set.h"
+ #include "third_party/blink/renderer/core/css/css_ratio_value.h"
+ #include "third_party/blink/renderer/core/css/css_value_list.h"
++#include "third_party/blink/renderer/core/css/parser/css_parser.h"
++#include "third_party/blink/renderer/core/css/parser/css_parser_context.h"
+ #include "third_party/blink/renderer/core/css/style_change_reason.h"
+ #include "third_party/blink/renderer/core/css/style_engine.h"
+ #include "third_party/blink/renderer/core/css_value_keywords.h"
+@@ -4506,6 +4508,58 @@ void HTMLElement::AddHTMLBackgroundImageToStyle(
+       CSSPropertyName(CSSPropertyID::kBackgroundImage), *image_value));
+ }
+ 
++// Project Incubator: "parse a placeholder value", mapped to image-placeholder.
++// https://arronei.github.io/HTML-Additions/placeholder-attribute/spec/#parse-a-placeholder-value
++void HTMLElement::AddImagePlaceholderToStyle(
++    HeapVector<CSSPropertyValue, 8>& style,
++    const String& attribute_value) {
++  ExecutionContext* context = GetExecutionContext();
++  if (!context) {
++    return;
++  }
++  String value = StripLeadingAndTrailingHtmlSpaces(attribute_value).ToString();
++  if (value.empty()) {
++    return;
++  }
++  // Keywords win over colors, and colors win over URLs.
++  if (EqualIgnoringAsciiCase(value, "none")) {
++    AddPropertyToPresentationAttributeStyle(
++        style, CSSPropertyID::kImagePlaceholder, CSSValueID::kNone);
++    return;
++  }
++  if (EqualIgnoringAsciiCase(value, "spinner")) {
++    AddPropertyToPresentationAttributeStyle(
++        style, CSSPropertyID::kImagePlaceholder, CSSValueID::kSpinner);
++    return;
++  }
++  if (EqualIgnoringAsciiCase(value, "shimmer")) {
++    AddPropertyToPresentationAttributeStyle(
++        style, CSSPropertyID::kImagePlaceholder, CSSValueID::kShimmer);
++    return;
++  }
++  // A strict context, so quirks-mode hashless colors stay URLs.
++  const CSSValue* color = CSSParser::ParseSingleValue(
++      CSSPropertyID::kColor, value,
++      StrictCSSParserContext(context->GetSecureContextMode()));
++  if (color && !color->IsCSSWideKeyword()) {
++    AddPropertyToPresentationAttributeStyle(
++        style, CSSPropertyID::kImagePlaceholder, *color);
++    return;
++  }
++  KURL url = GetDocument().CompleteURL(value);
++  if (!url.IsValid()) {
++    return;
++  }
++  auto* image_value =
++      MakeGarbageCollected<CSSImageValue>(*MakeGarbageCollected<CSSUrlData>(
++          AtomicString(value), url,
++          Referrer(context->OutgoingReferrer(), context->GetReferrerPolicy()),
++          /*origin_clean=*/true, /*is_ad_related=*/false,
++          /*modifiers=*/CSSUrlRequestModifiers()));
++  AddPropertyToPresentationAttributeStyle(
++      style, CSSPropertyID::kImagePlaceholder, *image_value);
++}
++
+ LabelsNodeList* HTMLElement::labels() {
+   if (!IsLabelable())
+     return nullptr;
+diff --git a/third_party/blink/renderer/core/html/html_element.h b/third_party/blink/renderer/core/html/html_element.h
+index 1d4210240fb76..94c7c8240cb33 100644
+--- a/third_party/blink/renderer/core/html/html_element.h
++++ b/third_party/blink/renderer/core/html/html_element.h
+@@ -457,6 +457,10 @@ class CORE_EXPORT HTMLElement : public Element {
+       HeapVector<CSSPropertyValue, 8>&,
+       const String& url_value,
+       const AtomicString& initiator_name = g_null_atom);
++  // Project Incubator: the placeholder attribute of img and video.
++  // https://arronei.github.io/HTML-Additions/placeholder-attribute/spec/#the-content-attribute
++  void AddImagePlaceholderToStyle(HeapVector<CSSPropertyValue, 8>&,
++                                  const String& value);
+ 
+   // This corresponds to:
+   //  'map to the aspect-ratio property (using dimension rules)'
+diff --git a/third_party/blink/renderer/core/html/html_image_element.cc b/third_party/blink/renderer/core/html/html_image_element.cc
+index ebd6fd18f3a79..06c5a91c68337 100644
+--- a/third_party/blink/renderer/core/html/html_image_element.cc
++++ b/third_party/blink/renderer/core/html/html_image_element.cc
+@@ -186,6 +186,11 @@ bool HTMLImageElement::IsPresentationAttribute(
+       name == html_names::kHspaceAttr || name == html_names::kAlignAttr ||
+       name == html_names::kValignAttr)
+     return true;
++  // Project Incubator: the placeholder attribute.
++  if (name == html_names::kPlaceholderAttr &&
++      RuntimeEnabledFeatures::PlaceholderAttributeEnabled()) {
++    return true;
++  }
+   return HTMLElement::IsPresentationAttribute(name);
+ }
+ 
+@@ -218,6 +223,9 @@ void HTMLImageElement::CollectStyleForPresentationAttribute(
+   } else if (name == html_names::kValignAttr) {
+     AddPropertyToPresentationAttributeStyle(
+         style, CSSPropertyID::kVerticalAlign, value);
++  } else if (name == html_names::kPlaceholderAttr &&
++             RuntimeEnabledFeatures::PlaceholderAttributeEnabled()) {
++    AddImagePlaceholderToStyle(style, value);
+   } else {
+     HTMLElement::CollectStyleForPresentationAttribute(name, value, style);
+   }
+diff --git a/third_party/blink/renderer/core/html/html_image_element.h b/third_party/blink/renderer/core/html/html_image_element.h
+index 732348339cfa5..bd06b56036855 100644
+--- a/third_party/blink/renderer/core/html/html_image_element.h
++++ b/third_party/blink/renderer/core/html/html_image_element.h
+@@ -112,6 +112,12 @@ class CORE_EXPORT HTMLImageElement
+     return GetImageLoader().GetContent();
+   }
+ 
++  // Project Incubator: whether the img is "waiting for its image".
++  // https://arronei.github.io/HTML-Additions/placeholder-attribute/spec/#waiting
++  bool IsWaitingForImage() const {
++    return GetImageLoader().IsWaitingForImage();
++  }
++
+   void LoadDeferredImageFromMicrotask() {
+     GetImageLoader().LoadDeferredImage(/*force_blocking*/ false,
+                                        /*update_from_microtask*/ true);
+diff --git a/third_party/blink/renderer/core/html/html_image_element.idl b/third_party/blink/renderer/core/html/html_image_element.idl
+index 7f652caa3316c..fe8e0c13fa00c 100644
+--- a/third_party/blink/renderer/core/html/html_image_element.idl
++++ b/third_party/blink/renderer/core/html/html_image_element.idl
+@@ -45,6 +45,8 @@
+     [CEReactions, Reflect, ReflectOnly=("async", "sync", "auto"), ReflectMissing="auto", ReflectInvalid="auto"] attribute DOMString decoding;
+     [CEReactions, MeasureAs=PriorityHints, Reflect, ReflectOnly=("low", "auto", "high"), ReflectMissing="auto", ReflectInvalid="auto"] attribute DOMString fetchPriority;
+     [CEReactions, Reflect, ReflectOnly=("lazy", "eager", "auto"), ReflectMissing="auto", ReflectInvalid="auto"] attribute DOMString loading;
++    // Project Incubator: https://arronei.github.io/HTML-Additions/placeholder-attribute/spec/#the-idl-attribute
++    [RuntimeEnabled=PlaceholderAttribute, CEReactions, Reflect] attribute DOMString placeholder;
+ 
+     // obsolete members
+     // https://html.spec.whatwg.org/C/#HTMLImageElement-partial
+diff --git a/third_party/blink/renderer/core/html/media/html_media_element.cc b/third_party/blink/renderer/core/html/media/html_media_element.cc
+index f5fb543946f55..66e17e1aebcf5 100644
+--- a/third_party/blink/renderer/core/html/media/html_media_element.cc
++++ b/third_party/blink/renderer/core/html/media/html_media_element.cc
+@@ -2454,6 +2454,7 @@ void HTMLMediaElement::SetReadyState(ReadyState state) {
+     PseudoStateChanged(CSSSelector::kPseudoBuffering);
+     PseudoStateChanged(CSSSelector::kPseudoStalled);
+   }
++  WaitingForImageMayHaveChanged();
+ 
+   // If we're transitioning to / past kHaveMetadata, then cache the final URL.
+   if (old_state < kHaveMetadata && new_state >= kHaveMetadata &&
+@@ -5201,6 +5202,7 @@ void HTMLMediaElement::SetNetworkState(NetworkState state,
+     PseudoStateChanged(CSSSelector::kPseudoBuffering);
+     PseudoStateChanged(CSSSelector::kPseudoStalled);
+   }
++  WaitingForImageMayHaveChanged();
+   if (network_state_ > network_state_maximum_) {
+     network_state_maximum_ = network_state_;
+   }
+@@ -5787,6 +5789,15 @@ bool HTMLMediaElement::MediaShouldBeOpaque() const {
+          network_state_maximum_ >= NetworkState::kNetworkLoading;
+ }
+ 
++// Project Incubator: image placeholders.
++// https://arronei.github.io/HTML-Additions/placeholder-attribute/spec/#placeholder-shown
++void HTMLMediaElement::WaitingForImageMayHaveChanged() {
++  if (IsHTMLVideoElement() &&
++      RuntimeEnabledFeatures::PlaceholderAttributeEnabled()) {
++    PseudoStateChanged(CSSSelector::kPseudoPlaceholderShown);
++  }
++}
++
+ bool HTMLMediaElement::ErrorMessageShouldBeOpaque() const {
+   if (ready_state_ < kHaveMetadata) {
+     return MediaShouldBeOpaque();
+@@ -5797,6 +5808,7 @@ bool HTMLMediaElement::ErrorMessageShouldBeOpaque() const {
+ 
+ void HTMLMediaElement::SetError(MediaError* error) {
+   error_ = error;
++  WaitingForImageMayHaveChanged();
+ 
+   if (error) {
+     DLOG(ERROR) << __func__ << ": {code=" << error->code()
+diff --git a/third_party/blink/renderer/core/html/media/html_media_element.h b/third_party/blink/renderer/core/html/media/html_media_element.h
+index ffc88dfe59fa8..31b64064292aa 100644
+--- a/third_party/blink/renderer/core/html/media/html_media_element.h
++++ b/third_party/blink/renderer/core/html/media/html_media_element.h
+@@ -408,6 +408,8 @@ class CORE_EXPORT HTMLMediaElement
+   // dedicated helpers.)
+   bool MatchesBufferingPseudo() const;
+   bool MatchesStalledPseudo() const;
++  // Project Incubator: invalidates :placeholder-shown on a video.
++  void WaitingForImageMayHaveChanged();
+ 
+   void VideoWillBeDrawnToCanvas() const;
+ 
+diff --git a/third_party/blink/renderer/core/html/media/html_video_element.cc b/third_party/blink/renderer/core/html/media/html_video_element.cc
+index d99fc2a199e46..50418b58b0f11 100644
+--- a/third_party/blink/renderer/core/html/media/html_video_element.cc
++++ b/third_party/blink/renderer/core/html/media/html_video_element.cc
+@@ -357,6 +357,9 @@ void HTMLVideoElement::CollectStyleForPresentationAttribute(
+     if (width) {
+       ApplyAspectRatioToStyle(width, value, style);
+     }
++  } else if (name == html_names::kPlaceholderAttr &&
++             RuntimeEnabledFeatures::PlaceholderAttributeEnabled()) {
++    AddImagePlaceholderToStyle(style, value);
+   } else {
+     HTMLMediaElement::CollectStyleForPresentationAttribute(name, value, style);
+   }
+@@ -367,6 +370,11 @@ bool HTMLVideoElement::IsPresentationAttribute(
+   if (name == html_names::kWidthAttr || name == html_names::kHeightAttr) {
+     return true;
+   }
++  // Project Incubator: the placeholder attribute.
++  if (name == html_names::kPlaceholderAttr &&
++      RuntimeEnabledFeatures::PlaceholderAttributeEnabled()) {
++    return true;
++  }
+   return HTMLMediaElement::IsPresentationAttribute(name);
+ }
+ 
+@@ -928,6 +936,19 @@ unsigned HTMLVideoElement::webkitDroppedFrameCount() const {
+   return 0;
+ }
+ 
++bool HTMLVideoElement::IsWaitingForImage() const {
++  if (!ImageSourceURL().empty()) {
++    // The poster hasn't finished loading and hasn't failed.
++    return !image_loader_ || image_loader_->IsWaitingForImage();
++  }
++  if (error()) {
++    return false;
++  }
++  NetworkState network_state = getNetworkState();
++  return (network_state == kNetworkIdle || network_state == kNetworkLoading) &&
++         getReadyState() < kHaveCurrentData;
++}
++
+ KURL HTMLVideoElement::PosterImageURL() const {
+   return CompletePosterURL(GetDocument(), ImageSourceURL());
+ }
+diff --git a/third_party/blink/renderer/core/html/media/html_video_element.h b/third_party/blink/renderer/core/html/media/html_video_element.h
+index 17905737e645d..5f7750061d65a 100644
+--- a/third_party/blink/renderer/core/html/media/html_video_element.h
++++ b/third_party/blink/renderer/core/html/media/html_video_element.h
+@@ -111,6 +111,10 @@ class CORE_EXPORT HTMLVideoElement final
+ 
+   KURL PosterImageURL() const override;
+ 
++  // Project Incubator: whether the video is "waiting for its image".
++  // https://arronei.github.io/HTML-Additions/placeholder-attribute/spec/#waiting
++  bool IsWaitingForImage() const;
++
+   // Returns the default poster image URL for the document, or an empty KURL if
+   // none is set.
+   // TODO(crbug.com/40174114): Remove this once default poster image URL is
+diff --git a/third_party/blink/renderer/core/html/media/html_video_element.idl b/third_party/blink/renderer/core/html/media/html_video_element.idl
+index 88838d13f03da..b698a59086d4b 100644
+--- a/third_party/blink/renderer/core/html/media/html_video_element.idl
++++ b/third_party/blink/renderer/core/html/media/html_video_element.idl
+@@ -35,6 +35,8 @@
+     readonly attribute unsigned long videoWidth;
+     readonly attribute unsigned long videoHeight;
+     [CEReactions, Reflect, URL, Measure] attribute DOMString poster;
++    // Project Incubator: https://arronei.github.io/HTML-Additions/placeholder-attribute/spec/#the-idl-attribute
++    [RuntimeEnabled=PlaceholderAttribute, CEReactions, Reflect] attribute DOMString placeholder;
+ 
+     // The number of frames that have been decoded and made available for
+     // playback.
+diff --git a/third_party/blink/renderer/core/html/resources/html.css b/third_party/blink/renderer/core/html/resources/html.css
+index 777cfb66242b4..54ec45548f904 100644
+--- a/third_party/blink/renderer/core/html/resources/html.css
++++ b/third_party/blink/renderer/core/html/resources/html.css
+@@ -2236,6 +2236,19 @@ img:is([sizes="auto" i], [sizes^="auto," i]) {
+   contain-intrinsic-size: 300px 150px;
+ }
+ 
++/* Project Incubator: image placeholders. Dropped when the feature is off.
++   https://arronei.github.io/HTML-Additions/placeholder-attribute/spec/#ua-styles */
++img::image-placeholder,
++video::image-placeholder {
++  color: GrayText;
++  transition: if(media(prefers-reduced-motion: reduce): none; else: opacity 0.2s);
++}
++
++img:not(:placeholder-shown)::image-placeholder,
++video:not(:placeholder-shown)::image-placeholder {
++  opacity: 0;
++}
++
+ /* https://drafts.csswg.org/css-ui-4/#inertness */
+ /* Reducing specificity with :where since [inert] needs to override. Also
+    explicitly use 'dialog' to avoid adding universal bucket rule. Separate rule
+diff --git a/third_party/blink/renderer/core/inspector/inspector_dom_agent.cc b/third_party/blink/renderer/core/inspector/inspector_dom_agent.cc
+index 7ac2c1b74cc27..fb2864910395a 100644
+--- a/third_party/blink/renderer/core/inspector/inspector_dom_agent.cc
++++ b/third_party/blink/renderer/core/inspector/inspector_dom_agent.cc
+@@ -338,6 +338,8 @@ protocol::DOM::PseudoType InspectorDOMAgent::ProtocolPseudoElementType(
+       return protocol::DOM::PseudoTypeEnum::OverscrollAreaParent;
+     case kPseudoIdSkeleton:
+       return protocol::DOM::PseudoTypeEnum::Skeleton;
++    case kPseudoIdImagePlaceholder:
++      return protocol::DOM::PseudoTypeEnum::ImagePlaceholder;
+     case kAfterLastInternalPseudoId:
+     case kPseudoIdNone:
+     case kPseudoIdInvalid:
+@@ -477,6 +479,9 @@ PseudoId InspectorDOMAgent::ProtocolPseudoTypeToPseudoId(
+   if (type == protocol::DOM::PseudoTypeEnum::Skeleton) {
+     return kPseudoIdSkeleton;
+   }
++  if (type == protocol::DOM::PseudoTypeEnum::ImagePlaceholder) {
++    return kPseudoIdImagePlaceholder;
++  }
+   // The protocol layer does not validate enum strings, so `type` can be any
+   // string sent by the client.
+   return kPseudoIdInvalid;
+diff --git a/third_party/blink/renderer/core/loader/image_loader.cc b/third_party/blink/renderer/core/loader/image_loader.cc
+index ce29411f93418..a7a7ec98266e2 100644
+--- a/third_party/blink/renderer/core/loader/image_loader.cc
++++ b/third_party/blink/renderer/core/loader/image_loader.cc
+@@ -469,6 +469,33 @@ void ImageLoader::UpdateImageState(ImageResourceContent* new_image_content) {
+     }
+   }
+   delay_until_image_notify_finished_ = nullptr;
++  WaitingForImageMayHaveChanged();
++}
++
++bool ImageLoader::IsWaitingForImage() const {
++  if (element_->ImageSourceURL().empty() || HadError()) {
++    return false;
++  }
++  // A lazy image waits until it is near the viewport, even if its content
++  // happens to be in memory already.
++  if (lazy_image_load_state_ == LazyImageLoadState::kDeferred) {
++    return true;
++  }
++  if (!image_content_) {
++    // The load hasn't started yet (it runs in a microtask), or there was
++    // nothing to load.
++    return !image_complete_;
++  }
++  return !image_content_->IsLoaded() && !image_content_->ErrorOccurred();
++}
++
++void ImageLoader::WaitingForImageMayHaveChanged() {
++  if (!RuntimeEnabledFeatures::PlaceholderAttributeEnabled()) {
++    return;
++  }
++  if (IsA<HTMLImageElement>(*element_) || IsA<HTMLVideoElement>(*element_)) {
++    element_->PseudoStateChanged(CSSSelector::kPseudoPlaceholderShown);
++  }
+ }
+ 
+ void ImageLoader::DoUpdateFromElement(const DOMWrapperWorld* world,
+@@ -731,6 +758,7 @@ void ImageLoader::UpdateFromElement(UpdateFromElementBehavior update_behavior,
+       LazyImageHelper::StopMonitoring(GetElement());
+       lazy_image_load_state_ = LazyImageLoadState::kNone;
+     }
++    WaitingForImageMayHaveChanged();
+   } else {
+     image_complete_ = false;
+   }
+@@ -818,6 +846,9 @@ void ImageLoader::ImageNotifyFinished(ImageResourceContent* content) {
+ 
+   CHECK(!image_complete_);
+ 
++  // Project Incubator: the image is now loaded or broken.
++  WaitingForImageMayHaveChanged();
++
+   if (lazy_image_load_state_ == LazyImageLoadState::kDeferred) {
+     // Some other content may have triggered the load of this image, but that
+     // shouldn't fire this <img loading="lazy">'s load event at this time,
+diff --git a/third_party/blink/renderer/core/loader/image_loader.h b/third_party/blink/renderer/core/loader/image_loader.h
+index 61d9e27302824..b94ea8e937fdc 100644
+--- a/third_party/blink/renderer/core/loader/image_loader.h
++++ b/third_party/blink/renderer/core/loader/image_loader.h
+@@ -105,6 +105,11 @@ class CORE_EXPORT ImageLoader : public GarbageCollected<ImageLoader>,
+   // available.
+   bool ImageIsPotentiallyAvailable() const;
+ 
++  // Project Incubator: whether the element is "waiting for its image": a
++  // source was selected, and its image is neither loaded nor broken.
++  // https://arronei.github.io/HTML-Additions/placeholder-attribute/spec/#waiting
++  bool IsWaitingForImage() const;
++
+   // Returns the density corrected natural size (with any image orientation
+   // applied) of the loaded image content.
+   // https://html.spec.whatwg.org/#density-corrected-intrinsic-width-and-height
+@@ -210,6 +215,8 @@ class CORE_EXPORT ImageLoader : public GarbageCollected<ImageLoader>,
+   // TODO(hiroshige): Cleanup these methods.
+   void SetImageWithoutConsideringPendingLoadEvent(ImageResourceContent*);
+   void UpdateImageState(ImageResourceContent*);
++  // Project Incubator: invalidates :placeholder-shown on img and video.
++  void WaitingForImageMayHaveChanged();
+ 
+   void ClearFailedLoadURL();
+   void QueuePendingErrorEvent();
+diff --git a/third_party/blink/renderer/core/style/build.gni b/third_party/blink/renderer/core/style/build.gni
+index 8145e6a5216b3..bdbe85ec6407b 100644
+--- a/third_party/blink/renderer/core/style/build.gni
++++ b/third_party/blink/renderer/core/style/build.gni
+@@ -105,6 +105,7 @@ blink_core_sources_style = [
+   "style_hyphenate_limit_chars.h",
+   "style_image.cc",
+   "style_image.h",
++  "style_image_placeholder.h",
+   "style_image_computed_css_value_builder.cc",
+   "style_image_computed_css_value_builder.h",
+   "style_image_set.cc",
+diff --git a/third_party/blink/renderer/core/style/computed_style_constants.h b/third_party/blink/renderer/core/style/computed_style_constants.h
+index 446626defb278..aba3dcf21c97c 100644
+--- a/third_party/blink/renderer/core/style/computed_style_constants.h
++++ b/third_party/blink/renderer/core/style/computed_style_constants.h
+@@ -123,6 +123,9 @@ enum PseudoId : uint8_t {
+   kPseudoIdPickerSelect,
+   kPseudoIdSelectListbox,
+   kPseudoIdPermissionIcon,
++  // Project Incubator: a style-only pseudo-element; nothing generates it yet.
++  // https://arronei.github.io/HTML-Additions/placeholder-attribute/spec/#the-pseudo-element
++  kPseudoIdImagePlaceholder,
+ 
+   // Special values follow:
+   kAfterLastInternalPseudoId,
+diff --git a/third_party/blink/renderer/core/style/style_image_placeholder.h b/third_party/blink/renderer/core/style/style_image_placeholder.h
+new file mode 100644
+index 0000000000000..0cd7ac1e9fec9
+--- /dev/null
++++ b/third_party/blink/renderer/core/style/style_image_placeholder.h
+@@ -0,0 +1,56 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef THIRD_PARTY_BLINK_RENDERER_CORE_STYLE_STYLE_IMAGE_PLACEHOLDER_H_
++#define THIRD_PARTY_BLINK_RENDERER_CORE_STYLE_STYLE_IMAGE_PLACEHOLDER_H_
++
++#include "base/memory/values_equivalent.h"
++#include "third_party/blink/renderer/core/core_export.h"
++#include "third_party/blink/renderer/core/css/css_value.h"
++#include "third_party/blink/renderer/core/css/style_color.h"
++#include "third_party/blink/renderer/platform/heap/garbage_collected.h"
++#include "third_party/blink/renderer/platform/heap/member.h"
++
++namespace blink {
++
++// Project Incubator: the computed value of the image-placeholder property,
++// other than none (which is stored as null).
++// https://arronei.github.io/HTML-Additions/placeholder-attribute/spec/#the-image-placeholder-property
++class CORE_EXPORT StyleImagePlaceholder final
++    : public GarbageCollected<StyleImagePlaceholder> {
++ public:
++  enum class Type { kSpinner, kShimmer, kColor, kImage };
++
++  // For kSpinner and kShimmer.
++  explicit StyleImagePlaceholder(Type type) : type_(type) {}
++  // A <color>.
++  explicit StyleImagePlaceholder(const StyleColor& color)
++      : type_(Type::kColor), color_(color) {}
++  // An <image>, as its computed CSS value.
++  explicit StyleImagePlaceholder(const CSSValue& image)
++      : type_(Type::kImage), image_(&image) {}
++
++  Type GetType() const { return type_; }
++  const StyleColor& GetColor() const { return color_; }
++  const CSSValue* GetImage() const { return image_.Get(); }
++
++  bool operator==(const StyleImagePlaceholder& other) const {
++    return type_ == other.type_ && color_ == other.color_ &&
++           base::ValuesEquivalent(image_.Get(), other.image_.Get());
++  }
++
++  void Trace(Visitor* visitor) const {
++    visitor->Trace(color_);
++    visitor->Trace(image_);
++  }
++
++ private:
++  Type type_;
++  StyleColor color_;
++  Member<const CSSValue> image_;
++};
++
++}  // namespace blink
++
++#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_STYLE_STYLE_IMAGE_PLACEHOLDER_H_
+diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+index 89014c92ad338..04e1752b912b4 100644
+--- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
++++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+@@ -4090,6 +4090,13 @@
+       status: "experimental",
+       base_feature: "none",
+     },
++    // Project Incubator: the Enable HTML Additions switch in chrome://flags.
++    // Turns on every HTML Additions proposal patched into this build.
++    // https://arronei.github.io/HTML-Additions/
++    {
++      name: "HTMLAdditions",
++      status: "experimental",
++    },
+     // Extra steps in HTML Agency Adoption algorithm to remove elements from the
+     // formatting list when the internal loop reached the maximum number of
+     // iterations. This shipped in M148 and the flag can be removed in M150.
+@@ -5701,6 +5708,13 @@
+       // browser.
+       name: "PersistentWidgetAPI",
+     },
++    // Project Incubator: Image placeholders: the placeholder attribute on img and video, image-placeholder, ::image-placeholder and :placeholder-shown for images.
++    // https://arronei.github.io/HTML-Additions/placeholder-attribute/
++    {
++      name: "PlaceholderAttribute",
++      status: "experimental",
++      implied_by: ["HTMLAdditions"],
++    },
+     // This is a reverse OT used for a phased deprecation.
+     // https://crbug.com/918374
+     {
+diff --git a/third_party/blink/web_tests/wpt_internal/placeholder-attribute/README.md b/third_party/blink/web_tests/wpt_internal/placeholder-attribute/README.md
+new file mode 100644
+index 0000000000000..5ad6b9c8b7436
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/placeholder-attribute/README.md
+@@ -0,0 +1,22 @@
++# Image placeholders: tests
++
++Conformance tests for the [Image Placeholders spec](../spec/), for browsers that implement it. They test the spec, not
++the polyfill, and load no polyfill unless the URL has `?polyfill`. The polyfill has its own self-checking tests: see
++[the polyfill](../polyfill/).
++
++## Automated tests
++
++These use [testharness.js](https://web-platform-tests.org/writing-tests/testharness.html), so they run from this
++repository's test runner or a web-platform-tests server, not from this site. [Tests](../../#tests) says how. Select a
++test to read it.
++
++Images that should wait are lazily loaded and placed far below the viewport, so they never load until a test sets
++`loading="eager"`. Each image is a new `data:` URL, so none is already in the cache.
++
++| Test | What it checks |
++| --- | --- |
++| [idl.html](https://github.com/arronei/HTML-Additions/blob/main/placeholder-attribute/tests/idl.html) | `placeholder` reflects its content attribute on `HTMLImageElement` and `HTMLVideoElement`, and isn't added to other elements. |
++| [presentational-hint.html](https://github.com/arronei/HTML-Additions/blob/main/placeholder-attribute/tests/presentational-hint.html) | The attribute parses as a keyword, then a color, then a URL, and sets `image-placeholder`. Covers case, whitespace, `transparent`, relative and invalid URLs, words that aren't keywords, and `video`. |
++| [placeholder-shown.html](https://github.com/arronei/HTML-Additions/blob/main/placeholder-attribute/tests/placeholder-shown.html) | `:placeholder-shown` matches an `img` until its image loads, and a `video` until its poster loads, but not after an error or with nothing to load. Inputs are unaffected. |
++| [property.html](https://github.com/arronei/HTML-Additions/blob/main/placeholder-attribute/tests/property.html) | The `image-placeholder` property's values, initial value, and computed URLs; it isn't inherited, and author rules win over the attribute. |
++| [pseudo-element.html](https://github.com/arronei/HTML-Additions/blob/main/placeholder-attribute/tests/pseudo-element.html) | `::image-placeholder` is a selector, has the user agent styles (`GrayText`, a 0.2s opacity transition, opacity 0 once loaded), and takes author styles. |
+diff --git a/third_party/blink/web_tests/wpt_internal/placeholder-attribute/edge-cases.html b/third_party/blink/web_tests/wpt_internal/placeholder-attribute/edge-cases.html
+new file mode 100644
+index 0000000000000..e11acfc69fc77
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/placeholder-attribute/edge-cases.html
+@@ -0,0 +1,195 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Image placeholders: edge cases</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/placeholder-attribute/spec/">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/fixture.js"></script>
++<style>
++  #inherits { image-placeholder: #102030; }
++  #inherits > img { image-placeholder: inherit; }
++  .author-wins { image-placeholder: spinner; }
++  #styled-div::image-placeholder { color: rgb(1, 2, 3); }
++</style>
++<body>
++<script>
++  'use strict';
++
++  const base = new URL('.', location.href).href;
++  const computed = (element) => getComputedStyle(element).getPropertyValue('image-placeholder');
++  const shown = (element) => element.matches(':placeholder-shown');
++  const pseudo = (element) => getComputedStyle(element, '::image-placeholder');
++
++  function withElement(t, html) {
++    const container = document.createElement('div');
++    container.innerHTML = html;
++    document.body.append(container);
++    t.add_cleanup(() => container.remove());
++    return container.firstElementChild;
++  }
++
++  // The presentational hint.
++
++  for (const [value, expected] of [
++    ['NONE', 'none'],
++    ['Spinner', 'spinner'],
++    ['\f shimmer \r', 'shimmer'],
++    [' #fff ', 'rgb(255, 255, 255)'],
++    ['red', 'rgb(255, 0, 0)'],
++    ['fff', `url("${base}fff")`],
++    ['spinner red', `url("${base}spinner%20red")`],
++    ['url(a.png)', `url("${base}url(a.png)")`],
++    ['initial', `url("${base}initial")`],
++  ]) {
++    test((t) => {
++      const img = withElement(t, '<img>');
++      img.setAttribute('placeholder', value);
++      assert_equals(computed(img), expected);
++    }, `placeholder=${JSON.stringify(value)} gives ${expected}`);
++  }
++
++  test((t) => {
++    const img = withElement(t, '<img style="color: rgb(0, 128, 0)" placeholder="currentcolor">');
++    assert_equals(computed(img), 'rgb(0, 128, 0)');
++  }, 'placeholder=currentcolor computes to the element\'s color');
++
++  test((t) => {
++    for (const html of ['<div placeholder="red"></div>', '<input placeholder="red">',
++      '<audio placeholder="red"></audio>', '<iframe placeholder="red"></iframe>']) {
++      const element = withElement(t, html);
++      assert_equals(computed(element), 'none', html);
++    }
++  }, 'the attribute is not a presentational hint on other elements');
++
++  test((t) => {
++    const img = withElement(t, '<img class="author-wins" placeholder="#000" style="image-placeholder: shimmer">');
++    assert_equals(computed(img), 'shimmer', 'inline style');
++    img.style.removeProperty('image-placeholder');
++    assert_equals(computed(img), 'spinner', 'author rule');
++    img.className = '';
++    assert_equals(computed(img), 'rgb(0, 0, 0)', 'the hint');
++  }, 'author styles win over the hint');
++
++  test((t) => {
++    const img = withElement(t, '<img placeholder="red">');
++    assert_equals(computed(img), 'rgb(255, 0, 0)', 'color');
++    img.setAttribute('placeholder', 'thumb.png');
++    assert_equals(computed(img), `url("${base}thumb.png")`, 'url');
++    img.setAttribute('placeholder', '');
++    assert_equals(computed(img), 'none', 'empty');
++    img.placeholder = 'SPINNER';
++    assert_equals(computed(img), 'spinner', 'keyword through the IDL attribute');
++    img.removeAttribute('placeholder');
++    assert_equals(computed(img), 'none', 'removed');
++  }, 'the hint follows every kind of change');
++
++  test((t) => {
++    const a = withElement(t, '<img placeholder="same.png">');
++    const b = withElement(t, '<img placeholder="same.png">');
++    assert_equals(computed(a), computed(b));
++    assert_equals(computed(a), `url("${base}same.png")`);
++  }, 'two images with the same relative URL compute the same');
++
++  // The property.
++
++  test(() => {
++    for (const value of ['none none', 'spinner, shimmer', 'url(a.png) red', 'red spinner', '0', 'image-placeholder']) {
++      assert_false(CSS.supports('image-placeholder', value), value);
++    }
++    for (const value of ['SPINNER', 'transparent', 'rgb(1 2 3 / 50%)', 'image-set(url(a.png) 1x)',
++      'radial-gradient(red, blue)', 'unset', 'revert']) {
++      assert_true(CSS.supports('image-placeholder', value), value);
++    }
++  }, 'more image-placeholder values');
++
++  test((t) => {
++    const img = withElement(t, '<img>');
++    for (const [value, expected] of [['SPINNER', 'spinner'], ['shimmer', 'shimmer'],
++      ['red', 'rgb(255, 0, 0)'], ['transparent', 'rgba(0, 0, 0, 0)'], ['none', 'none']]) {
++      img.style.setProperty('image-placeholder', value);
++      assert_equals(computed(img), expected, value);
++    }
++    img.style.setProperty('color', 'rgb(0, 0, 255)');
++    img.style.setProperty('image-placeholder', 'currentcolor');
++    assert_equals(computed(img), 'rgb(0, 0, 255)', 'currentcolor');
++  }, 'computed values');
++
++  test((t) => {
++    const div = withElement(t, '<div id="inherits"><img></div>');
++    assert_equals(computed(div.firstElementChild), 'rgb(16, 32, 48)');
++  }, 'inherit takes the parent\'s value');
++
++  test((t) => {
++    const div = withElement(t, '<div style="image-placeholder: shimmer"></div>');
++    assert_equals(computed(div), 'shimmer');
++  }, 'the property applies to any element');
++
++  // :placeholder-shown.
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<img id="a" loading="lazy" src="${freshImage()}">`);
++    assert_true(shown($('a')), 'waiting');
++    $('a').removeAttribute('src');
++    assert_false(shown($('a')), 'no src');
++    $('a').src = freshImage();
++    assert_true(shown($('a')), 'new src');
++    $('a').src = '';
++    assert_false(shown($('a')), 'empty src');
++  }, 'an img follows changes to src');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<img id="a" loading="lazy" srcset="${freshImage()} 1x">`);
++    assert_true(shown($('a')));
++  }, 'an img with only srcset matches while it waits');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<img id="a" loading="lazy" src="${freshImage()}">`);
++    const img = $('a');
++    img.remove();
++    shown(img);  // Matching a removed img must not crash.
++    document.body.append(img);
++    t.add_cleanup(() => img.remove());
++    const load = eventOn(img, 'load');
++    img.loading = 'eager';
++    await load;
++    assert_false(shown(img), 'loaded after being moved');
++  }, 'removing a waiting img and inserting it again');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<video id="a" poster="${BROKEN_IMAGE}"></video>`);
++    const probe = new Image();
++    probe.src = BROKEN_IMAGE;
++    await eventOn(probe, 'error');
++    await nextTask();
++    assert_false(shown($('a')), 'broken poster');
++  }, 'a video whose poster failed does not match');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<video id="a" poster="${freshImage()}"></video>`);
++    assert_true(shown($('a')), 'poster loading');
++    $('a').removeAttribute('poster');
++    assert_false(shown($('a')), 'no poster and no source');
++  }, 'removing the poster of a video');
++
++  // ::image-placeholder.
++
++  test(() => {
++    assert_true(CSS.supports('selector(img::image-placeholder)'), 'after a type selector');
++    assert_true(CSS.supports('selector(:not(:placeholder-shown)::image-placeholder)'), 'after a pseudo-class');
++    assert_false(CSS.supports('selector(:image-placeholder)'), 'as a pseudo-class');
++    assert_false(CSS.supports('selector(::image-placeholder())'), 'as a function');
++    assert_false(CSS.supports('selector(::image-placeholder::before)'), 'followed by ::before');
++  }, '::image-placeholder selector syntax');
++
++  test((t) => {
++    const div = withElement(t, '<div id="styled-div"></div>');
++    assert_equals(pseudo(div).color, 'rgb(1, 2, 3)', 'author rule');
++    assert_equals(pseudo(div).opacity, '1', 'no UA fade for a div');
++  }, 'author styles apply to ::image-placeholder of any element');
++
++  test((t) => {
++    const video = withElement(t, '<video></video>');
++    assert_equals(pseudo(video).opacity, '0', 'a video with nothing to wait for');
++    assert_equals(pseudo(video).transitionDuration, '0.2s', 'transition');
++  }, 'the user agent styles apply to video');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/placeholder-attribute/idl.html b/third_party/blink/web_tests/wpt_internal/placeholder-attribute/idl.html
+new file mode 100644
+index 0000000000000..dc76a4aee4111
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/placeholder-attribute/idl.html
+@@ -0,0 +1,32 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Image placeholders: the placeholder IDL attribute</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/placeholder-attribute/spec/#the-idl-attribute">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script>
++  'use strict';
++
++  for (const [name, Interface] of [['img', HTMLImageElement], ['video', HTMLVideoElement]]) {
++    test(() => {
++      const descriptor = Object.getOwnPropertyDescriptor(Interface.prototype, 'placeholder');
++      assert_equals(typeof descriptor?.get, 'function', 'getter');
++      assert_equals(typeof descriptor.set, 'function', 'setter');
++      assert_true(descriptor.enumerable && descriptor.configurable, 'enumerable and configurable');
++    }, `${Interface.name}.prototype has a placeholder attribute`);
++
++    test(() => {
++      const element = document.createElement(name);
++      assert_equals(element.placeholder, '', 'missing attribute');
++      element.setAttribute('placeholder', ' Spinner ');
++      assert_equals(element.placeholder, ' Spinner ', 'getter returns the value as written');
++      element.placeholder = 'data:image/png;base64,iVBORw0KGgo=';
++      assert_equals(element.getAttribute('placeholder'), 'data:image/png;base64,iVBORw0KGgo=', 'setter');
++    }, `${name}.placeholder reflects the placeholder content attribute`);
++  }
++
++  test(() => {
++    assert_false('placeholder' in HTMLAudioElement.prototype, 'audio');
++    assert_false('placeholder' in HTMLIFrameElement.prototype, 'iframe');
++  }, 'placeholder is not added to other elements');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/placeholder-attribute/placeholder-shown.html b/third_party/blink/web_tests/wpt_internal/placeholder-attribute/placeholder-shown.html
+new file mode 100644
+index 0000000000000..5356a891a49b4
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/placeholder-attribute/placeholder-shown.html
+@@ -0,0 +1,68 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Image placeholders: :placeholder-shown matches an image or video waiting for its image</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/placeholder-attribute/spec/#placeholder-shown">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/placeholder-attribute/spec/#waiting">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/fixture.js"></script>
++<body>
++<script>
++  'use strict';
++
++  const shown = (element) => element.matches(':placeholder-shown');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<img id="a" loading="lazy" src="${freshImage()}" placeholder="spinner">`);
++    assert_true(shown($('a')), 'waiting');
++    const load = eventOn($('a'), 'load');
++    $('a').loading = 'eager';
++    await load;
++    assert_false(shown($('a')), 'loaded');
++  }, 'an img matches until its image has loaded');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<img id="a" loading="lazy" src="${freshImage()}"><img id="b" loading="lazy" src="${freshImage()}" placeholder="none">`);
++    assert_true(shown($('a')), 'no attribute');
++    assert_true(shown($('b')), 'none');
++  }, 'an img matches whether or not it has a placeholder');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<img id="a" src="${BROKEN_IMAGE}" placeholder="spinner"><img id="b" placeholder="spinner"><img id="c" src="" placeholder="spinner">`);
++    await eventOn($('a'), 'error');
++    assert_false(shown($('a')), 'broken');
++    assert_false(shown($('b')), 'no src');
++    assert_false(shown($('c')), 'empty src');
++  }, 'an img that failed, or has nothing to load, does not match');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<picture><source srcset="${freshImage()}"><img id="a" loading="lazy" placeholder="shimmer"></picture>`);
++    assert_true(shown($('a')));
++  }, 'an img whose source comes from a picture matches while it waits');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<video id="a" poster="${freshImage()}"></video>`);
++    assert_true(shown($('a')), 'poster loading');
++    const poster = new Image();
++    poster.src = $('a').poster;
++    await poster.decode();
++    await nextTask();
++    assert_false(shown($('a')), 'poster loaded');
++  }, 'a video with a poster matches until the poster has loaded');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<video id="a"></video><video id="b" src="${BROKEN_IMAGE}"></video>`);
++    assert_false(shown($('a')), 'no source');
++    if (!$('b').error) await eventOn($('b'), 'error');
++    assert_false(shown($('b')), 'error');
++  }, 'a video with no source, or one that failed, does not match');
++
++  test(() => {
++    const div = document.createElement('div');
++    div.setAttribute('placeholder', 'spinner');
++    assert_false(div.matches(':placeholder-shown'), 'div');
++    const input = document.createElement('input');
++    input.placeholder = 'Name';
++    assert_true(input.matches(':placeholder-shown'), 'input, as today');
++  }, 'other elements are unaffected');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/placeholder-attribute/presentational-hint.html b/third_party/blink/web_tests/wpt_internal/placeholder-attribute/presentational-hint.html
+new file mode 100644
+index 0000000000000..7367fce370bb9
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/placeholder-attribute/presentational-hint.html
+@@ -0,0 +1,60 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Image placeholders: the placeholder attribute maps to image-placeholder</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/placeholder-attribute/spec/#the-content-attribute">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<body>
++<script>
++  'use strict';
++
++  const base = new URL('.', location.href).href;
++  const computed = (element) => getComputedStyle(element).getPropertyValue('image-placeholder');
++
++  function check(value, expected) {
++    test((t) => {
++      const img = document.createElement('img');
++      document.body.append(img);
++      t.add_cleanup(() => img.remove());
++      if (value !== null) img.setAttribute('placeholder', value);
++      assert_equals(computed(img), expected);
++    }, `placeholder=${JSON.stringify(value)} gives ${expected}`);
++  }
++
++  check(null, 'none');
++  check('', 'none');
++  check('   ', 'none');
++  check('spinner', 'spinner');
++  check('SHIMMER', 'shimmer');
++  check(' \n none \t', 'none');
++  check('#7a8b9c', 'rgb(122, 139, 156)');
++  check('transparent', 'rgba(0, 0, 0, 0)');
++  check('rgb(0 0 255 / 50%)', 'rgba(0, 0, 255, 0.5)');
++  check('data:image/png;base64,iVBORw0KGgo=', 'url("data:image/png;base64,iVBORw0KGgo=")');
++  check('thumbs/a.jpg', `url("${base}thumbs/a.jpg")`);
++  check('./spinner', `url("${base}spinner")`);
++  check('blur', `url("${base}blur")`);
++  check('auto', `url("${base}auto")`);
++  check('inherit', `url("${base}inherit")`);
++  check('http://[', 'none');
++
++  test((t) => {
++    const video = document.createElement('video');
++    document.body.append(video);
++    t.add_cleanup(() => video.remove());
++    video.setAttribute('placeholder', '#000');
++    assert_equals(computed(video), 'rgb(0, 0, 0)');
++  }, 'the attribute applies to video');
++
++  test((t) => {
++    const img = document.createElement('img');
++    document.body.append(img);
++    t.add_cleanup(() => img.remove());
++    img.setAttribute('placeholder', 'spinner');
++    assert_equals(computed(img), 'spinner', 'before');
++    img.placeholder = 'shimmer';
++    assert_equals(computed(img), 'shimmer', 'after a change');
++    img.removeAttribute('placeholder');
++    assert_equals(computed(img), 'none', 'after removal');
++  }, 'the hint follows changes to the attribute');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/placeholder-attribute/property.html b/third_party/blink/web_tests/wpt_internal/placeholder-attribute/property.html
+new file mode 100644
+index 0000000000000..63c3387bb3f3c
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/placeholder-attribute/property.html
+@@ -0,0 +1,46 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Image placeholders: the image-placeholder property</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/placeholder-attribute/spec/#the-image-placeholder-property">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<style>
++  #author { image-placeholder: shimmer; }
++  #parent { image-placeholder: spinner; }
++</style>
++<body>
++<img id="author" placeholder="#000">
++<div id="parent"><img id="child"></div>
++<script>
++  'use strict';
++
++  test(() => {
++    for (const value of ['none', 'spinner', 'shimmer', 'red', 'currentcolor', 'url(a.png)',
++      'linear-gradient(red, blue)', 'inherit']) {
++      assert_true(CSS.supports('image-placeholder', value), value);
++    }
++    for (const value of ['spinner red', 'blur', 'auto', 'a.png', '"a.png"']) {
++      assert_false(CSS.supports('image-placeholder', value), value);
++    }
++  }, 'image-placeholder takes none, spinner, shimmer, a color, or an image');
++
++  test(() => {
++    assert_equals(getComputedStyle(document.body).getPropertyValue('image-placeholder'), 'none');
++  }, 'the initial value is none');
++
++  test(() => {
++    assert_equals(getComputedStyle(document.getElementById('author')).getPropertyValue('image-placeholder'), 'shimmer');
++  }, 'an author rule wins over the placeholder attribute');
++
++  test(() => {
++    assert_equals(getComputedStyle(document.getElementById('child')).getPropertyValue('image-placeholder'), 'none');
++  }, 'image-placeholder is not inherited');
++
++  test((t) => {
++    const img = document.createElement('img');
++    document.body.append(img);
++    t.add_cleanup(() => img.remove());
++    img.style.setProperty('image-placeholder', 'url(thumb.png)');
++    assert_equals(getComputedStyle(img).getPropertyValue('image-placeholder'), `url("${new URL('thumb.png', location.href)}")`);
++  }, 'a URL computes to an absolute URL');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/placeholder-attribute/pseudo-element.html b/third_party/blink/web_tests/wpt_internal/placeholder-attribute/pseudo-element.html
+new file mode 100644
+index 0000000000000..56b6857ebd38d
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/placeholder-attribute/pseudo-element.html
+@@ -0,0 +1,49 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Image placeholders: the ::image-placeholder pseudo-element and its user agent styles</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/placeholder-attribute/spec/#the-pseudo-element">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/placeholder-attribute/spec/#ua-styles">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/fixture.js"></script>
++<style>
++  #styled::image-placeholder { color: rgb(70, 130, 180); transition: opacity 0.5s; }
++</style>
++<body>
++<script>
++  'use strict';
++
++  const pseudo = (element) => getComputedStyle(element, '::image-placeholder');
++
++  test(() => {
++    assert_true(CSS.supports('selector(::image-placeholder)'));
++  }, '::image-placeholder is a valid selector');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<img id="a" loading="lazy" src="${freshImage()}" placeholder="spinner">`);
++    const style = pseudo($('a'));
++    const grayText = (() => {
++      const probe = document.createElement('span');
++      probe.style.color = 'GrayText';
++      document.body.append(probe);
++      t.add_cleanup(() => probe.remove());
++      return getComputedStyle(probe).color;
++    })();
++    assert_equals(style.color, grayText, 'color');
++    assert_equals(style.transitionProperty, 'opacity', 'transition-property');
++    assert_equals(style.transitionDuration, '0.2s', 'transition-duration');
++    assert_equals(style.opacity, '1', 'opacity while waiting');
++  }, 'the user agent styles while waiting');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<img id="a" src="${freshImage()}" placeholder="spinner">`);
++    await eventOn($('a'), 'load');
++    assert_equals(pseudo($('a')).opacity, '0');
++  }, 'the placeholder has opacity 0 once the image has loaded');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<img id="styled" loading="lazy" src="${freshImage()}" placeholder="spinner">`);
++    assert_equals(pseudo($('styled')).color, 'rgb(70, 130, 180)', 'color');
++    assert_equals(pseudo($('styled')).transitionDuration, '0.5s', 'transition-duration');
++  }, 'authors can style ::image-placeholder');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/placeholder-attribute/resources/fixture.js b/third_party/blink/web_tests/wpt_internal/placeholder-attribute/resources/fixture.js
+new file mode 100644
+index 0000000000000..2cba1799aafdb
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/placeholder-attribute/resources/fixture.js
+@@ -0,0 +1,21 @@
++// Shared helpers for the image placeholder tests.
++'use strict';
++
++// Images far below the viewport with loading="lazy" never load, so they wait until a test sets loading="eager".
++function fixture(t, html) {
++  const container = document.createElement('div');
++  container.style.cssText = 'position: absolute; top: 100000px';
++  container.innerHTML = html;
++  document.body.append(container);
++  t.add_cleanup(() => container.remove());
++  return (id) => document.getElementById(id);
++}
++
++// A new image URL each time, so no image is already in the cache.
++let imageSerial = 0;
++const freshImage = () => `data:image/svg+xml,${encodeURIComponent(
++  `<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3"><!--${location.pathname} ${++imageSerial}--></svg>`)}`;
++const BROKEN_IMAGE = 'data:image/png;base64,AAAA';
++
++const nextTask = () => new Promise((resolve) => setTimeout(resolve, 0));
++const eventOn = (element, type) => new Promise((resolve) => element.addEventListener(type, resolve, { once: true }));
+diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
+index 97a01b03286e6..339c4337a7270 100644
+--- a/tools/metrics/histograms/enums.xml
++++ b/tools/metrics/histograms/enums.xml
+@@ -10957,6 +10957,7 @@ from previous Chrome versions.
+   <int value="-1221040370" label="OsSettingsAppBadgingToggle:enabled"/>
+   <int value="-1220815756" label="WebAppShortEdgesCutoutMode:disabled"/>
+   <int value="-1220675698" label="OmniboxDeferredKeyboardPopup:enabled"/>
++  <int value="-1219783074" label="HTMLAdditions:disabled"/>
+   <int value="-1219547098" label="SearchWebInSidePanel:disabled"/>
+   <int value="-1218608640" label="disable-offline-load-stale-cache"/>
+   <int value="-1218110631"
+@@ -22321,6 +22322,7 @@ from previous Chrome versions.
+   <int value="2108402242"
+       label="FillingAcrossAffiliatedWebsitesAndroid:disabled"/>
+   <int value="2108461166" label="LanguagePacksInSettings:disabled"/>
++  <int value="2109294321" label="HTMLAdditions:enabled"/>
+   <int value="2109456245" label="MobilePromoOnDesktopWithReminder:disabled"/>
+   <int value="2109483186" label="OmniboxSteadyStateTextColor:disabled"/>
+   <int value="2109769029"
+-- 
+2.54.0.windows.1
+

@@ -18,7 +18,9 @@ readers still read it:
 - `visually-until-focus` shows the element while it, or something inside it, has focus. That suits skip links.
   `visually` stays hidden, which suits a native checkbox whose label draws the box.
 - `visually-until-focus` also shows while it is the target of a fragment link, and while a popover it opened is
-  showing, so a visually hidden menu button stays put while its menu is open. Both are provisional, and an open issue.
+  showing, so a visually hidden menu button stays put while its menu is open.
+- The `:revealed` pseudo-class matches a `visually-until-focus` element while it is shown, for any of those three
+  reasons, so one rule styles the shown state.
 - `element.hidden` returns `"visually"` or `"visually-until-focus"`, as it returns `"until-found"` today.
 - Find-in-page skips visually hidden text, but selection and copy include it, in both the plain text and the HTML
   on the clipboard. The HTML keeps the `hidden="visually"` attribute.

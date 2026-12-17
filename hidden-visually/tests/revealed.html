@@ -1,0 +1,93 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>hidden attribute: the :revealed pseudo-class</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/hidden-visually/spec/#selectordef-revealed">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<body>
+<script>
+  'use strict';
+
+  function fixture(t, html) {
+    const container = document.createElement('div');
+    container.innerHTML = html;
+    document.body.append(container);
+    t.add_cleanup(() => container.remove());
+    return (id) => container.querySelector(`#${id}`);
+  }
+  const revealed = (el) => el.matches(':revealed');
+
+  test(() => {
+    assert_true(CSS.supports('selector(:revealed)'));
+    assert_equals(document.querySelector(':revealed'), null, 'nothing matches in a page with nothing revealed');
+  }, ':revealed parses');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <a id="skip" href="#x" hidden="visually-until-focus">Skip</a>
+      <div id="menu" hidden="visually-until-focus"><a id="link" href="#x">Search</a></div>`);
+    assert_false(revealed($('skip')), 'not before focus');
+    $('skip').focus();
+    assert_true(revealed($('skip')), 'while focused');
+    $('link').focus();
+    assert_false(revealed($('skip')), 'not after focus leaves');
+    assert_true(revealed($('menu')), 'while a descendant is focused');
+    assert_false(revealed($('link')), 'the focused descendant itself does not match');
+    $('link').blur();
+    assert_false(revealed($('menu')), 'not after blur');
+  }, ':revealed matches a visually-until-focus element while it, or a descendant, has focus');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <a id="skip" hidden="visually-until-focus">Skip</a>
+      <div id="menu" hidden="visually-until-focus"><span id="inner">x</span></div>`);
+    const hash = location.hash;
+    t.add_cleanup(() => history.replaceState(null, '', hash || location.pathname));
+    location.hash = 'skip';
+    assert_true(revealed($('skip')), 'while it is the target');
+    location.hash = 'inner';
+    assert_true(revealed($('menu')), 'while a descendant is the target');
+    assert_false(revealed($('skip')), 'not after the fragment changes');
+  }, ':revealed matches a visually-until-focus element while it, or a descendant, is the fragment target');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <button id="opener" hidden="visually-until-focus" popovertarget="pop">Help</button>
+      <div id="pop" popover><button id="item">Item</button></div>`);
+    $('opener').focus();
+    $('opener').click();
+    assert_true($('pop').matches(':popover-open'), 'popover open');
+    $('item').focus();
+    assert_true(revealed($('opener')), 'while its popover is showing and focus is inside the popover');
+    $('pop').hidePopover();
+    document.activeElement.blur();
+    assert_false(revealed($('opener')), 'not after the popover closes and focus leaves');
+  }, ':revealed matches a visually-until-focus element while a popover it opened is showing');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input id="v" type="checkbox" hidden="visually">
+      <button id="plain">Plain</button>
+      <button id="found" hidden="until-found">Found</button>
+      <a id="shown" href="#x" hidden="visually-until-focus">Skip</a>`);
+    $('v').focus();
+    assert_false(revealed($('v')), 'hidden=visually with focus');
+    $('plain').focus();
+    assert_false(revealed($('plain')), 'no hidden attribute, with focus');
+    assert_false(revealed($('found')), 'hidden=until-found');
+    $('shown').focus();
+    $('shown').setAttribute('hidden', 'visually');
+    assert_false(revealed($('shown')), 'stops matching when the keyword changes');
+    $('shown').setAttribute('hidden', 'VISUALLY-UNTIL-FOCUS');
+    assert_true(revealed($('shown')), 'the keyword matches ASCII case-insensitively');
+  }, ':revealed matches only elements in the visually-until-focus state');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <style>#skip:revealed { outline: 3px solid rgb(0, 128, 0); }</style>
+      <a id="skip" href="#x" hidden="visually-until-focus">Skip</a>`);
+    $('skip').focus();
+    assert_equals(getComputedStyle($('skip')).outlineColor, 'rgb(0, 128, 0)', 'author rule applies');
+    assert_equals(getComputedStyle($('skip')).position, 'static', 'the user agent rule no longer hides it');
+  }, 'authors can style the shown state with :revealed');
+</script>

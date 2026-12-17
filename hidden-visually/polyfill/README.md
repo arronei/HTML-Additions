@@ -31,7 +31,7 @@ Open `test.html` in a browser, or run it headless:
 chrome --headless=new --dump-dom hidden-visually/polyfill/test.html | grep -E "PASS|FAIL"
 ```
 
-All 9 tests pass in Chrome. Without the script tag, 7 fail. The tests that plain `hidden` still hides, and that
+All 10 tests pass in Chrome. Without the script tag, 7 fail. The tests that plain `hidden` still hides, and that
 author rules win, pass either way.
 
 ## Spec-to-code map
@@ -58,6 +58,9 @@ author rules win, pass either way.
 5. **Popovers.** Browsers without `ToggleEvent.source` don't say which element opened a popover, so the polyfill
    uses the element that had focus. A popover opened from script while focus is elsewhere doesn't reveal anything.
    The polyfill marks the element with a `data-popover-open` attribute while the popover shows.
+6. **`:revealed`.** Script can't add a pseudo-class. The polyfill sets a `data-revealed` attribute on each revealed
+   element instead, a moment after the state changes, so author styles can use `[data-revealed]`. A rule written
+   with `:revealed` is dropped by browsers without support, so write the two as separate rules.
 
 ## Notes for browser engines
 

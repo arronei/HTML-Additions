@@ -83,6 +83,24 @@
     }
   }, true);
 
+  // §2.1 :revealed. Script can't add a pseudo-class, so the polyfill sets a data-revealed attribute on each revealed
+  // element instead, for author styles to use. The style sheet above doesn't depend on it.
+  // TODO: arronei: the attribute is set a moment after the state changes, not in the same instant as :revealed would.
+  const REVEALED = ':focus-within, :target, :has(:target), [data-popover-open]';
+  let queued = false;
+  function updateRevealed() {
+    if (queued) return;
+    queued = true;
+    setTimeout(() => {
+      queued = false;
+      for (const el of document.querySelectorAll('[hidden=visually-until-focus i], [data-revealed]')) {
+        el.toggleAttribute('data-revealed', visuallyHiddenState(el) === 'visually-until-focus' && el.matches(REVEALED));
+      }
+    });
+  }
+  for (const type of ['focusin', 'focusout', 'toggle']) document.addEventListener(type, updateRevealed, true);
+  for (const type of ['hashchange', 'popstate']) addEventListener(type, updateRevealed);
+
   // §3.1 Find-in-page
   // TODO: arronei: script can't keep the browser's find-in-page from matching visually hidden text.
 })();

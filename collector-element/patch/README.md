@@ -21,11 +21,11 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Pending: not run yet | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 30/52 proposal tests; web_tests: 0 tests ran as expected, 8 didn't: New failures: wpt_internal/collector-element/interface.html, wpt_internal/collector-element/form-submission.html, wpt_internal/collector-element/labels.html, wpt_internal/collector-element/pseudo-classes.html, wpt_internal/collector-element/validation.html, wpt_internal/collector-element/edge-cases.html, wpt_internal/collector-element/value.html, wpt_internal/collector-element/disabled.html | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Pending: not run yet | [Details](RESULTS.md#security-review) |
+| Security review | Passed: The pattern attribute is parsed with bounds-checked indexes into a WTF String (no raw buffers), and placeholders only select controls by exact name; nothing is evaluated or fetched. Collected controls are only looked up in the collector's own tree and form, never across shadow roots or documents. The collector holds no new pointers (lists are recomputed on the stack as HeapVectors), so no dangling references. The new invalidation hooks run during DOM insertion/removal but only update cached will-validate/validity state and pseudo-class invalidation, as fieldsets already do; focus (with a layout update) only moves from reportValidity, interactive validation and label activation, where focusing is already allowed. No IPC and no cross-origin access. | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 

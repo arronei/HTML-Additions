@@ -1,0 +1,1592 @@
+From 1c239576ba2e4eae402d6f4de5906dece6225d90 Mon Sep 17 00:00:00 2001
+From: Arron Eicholz <arronei@me.com>
+Date: Wed, 16 Dec 2026 17:40:00 -0800
+Subject: [PATCH] [Project Incubator] The enabledby attribute and :dormant
+
+Adds the enabledby global attribute: an element is dormant until the control
+its ID names is on (checked, selected, or a non-empty value). :dormant matches
+it and the UA sheet hides it, form controls in it are disabled, focus moves to
+the controlling element, and enabledBy/enabledByElement reflect it. Gated on
+EnabledbyAttribute (implied by the Enable HTML Additions switch). Tests are in
+wpt_internal/enabledby-attribute.
+
+Not upstreamed: an experiment published by Project Incubator.
+---
+ chrome/browser/about_flags.cc                 |   3 +
+ chrome/browser/flag-metadata.json             |   7 +
+ chrome/browser/flag_descriptions.h            |   6 +
+ .../blink/renderer/core/css/css_selector.cc   |  11 +
+ .../blink/renderer/core/css/css_selector.h    |   2 +
+ .../rule_invalidation_data_visitor.cc         |   1 +
+ .../renderer/core/css/selector_checker.cc     |   7 +
+ .../blink/renderer/core/dom/document.cc       |  10 +-
+ .../blink/renderer/core/dom/element.cc        |   4 +
+ .../blink/renderer/core/html/build.gni        |   2 +
+ .../renderer/core/html/forms/enabledby.cc     | 405 ++++++++++++++++++
+ .../renderer/core/html/forms/enabledby.h      |  51 +++
+ .../core/html/forms/html_option_element.cc    |   5 +
+ .../core/html/forms/listed_element.cc         |  13 +
+ .../core/html/html_attribute_names.json5      |   1 +
+ .../blink/renderer/core/html/html_element.cc  |  16 +
+ .../blink/renderer/core/html/html_element.idl |   5 +
+ .../renderer/core/html/resources/html.css     |   9 +
+ .../platform/runtime_enabled_features.json5   |  14 +
+ .../enabledby-attribute/conditions.html       | 171 ++++++++
+ .../enabledby-attribute/edge-cases.html       | 172 ++++++++
+ .../enabledby-attribute/focus.html            |  91 ++++
+ .../enabledby-attribute/forms.html            | 114 +++++
+ .../wpt_internal/enabledby-attribute/idl.html |  59 +++
+ tools/metrics/histograms/enums.xml            |   2 +
+ 25 files changed, 1180 insertions(+), 1 deletion(-)
+ create mode 100644 third_party/blink/renderer/core/html/forms/enabledby.cc
+ create mode 100644 third_party/blink/renderer/core/html/forms/enabledby.h
+ create mode 100644 third_party/blink/web_tests/wpt_internal/enabledby-attribute/conditions.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/enabledby-attribute/edge-cases.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/enabledby-attribute/focus.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/enabledby-attribute/forms.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/enabledby-attribute/idl.html
+
+diff --git a/chrome/browser/about_flags.cc b/chrome/browser/about_flags.cc
+index bc5abb7d696d5..1899818be57dd 100644
+--- a/chrome/browser/about_flags.cc
++++ b/chrome/browser/about_flags.cc
+@@ -5356,6 +5356,9 @@ const FeatureEntry kFeatureEntries[] = {
+      flag_descriptions::kExperimentalWebPlatformFeaturesName,
+      flag_descriptions::kExperimentalWebPlatformFeaturesDescription, kOsAll,
+      SINGLE_VALUE_TYPE(switches::kEnableExperimentalWebPlatformFeatures)},
++    {"enable-html-additions", flag_descriptions::kHTMLAdditionsName,
++     flag_descriptions::kHTMLAdditionsDescription, kOsAll,
++     FEATURE_VALUE_TYPE(blink::features::kHTMLAdditions)},
+     {"top-chrome-touch-ui", flag_descriptions::kTopChromeTouchUiName,
+      flag_descriptions::kTopChromeTouchUiDescription, kOsDesktop,
+      MULTI_VALUE_TYPE(kTopChromeTouchUiChoices)},
+diff --git a/chrome/browser/flag-metadata.json b/chrome/browser/flag-metadata.json
+index 2e968a27a727d..48603fbc58d1e 100644
+--- a/chrome/browser/flag-metadata.json
++++ b/chrome/browser/flag-metadata.json
+@@ -4197,6 +4197,13 @@
+     "owners": [ "liberato@chromium.org", "media-dev@chromium.org" ],
+     "expiry_milestone": 170
+   },
++  {
++    "name": "enable-html-additions",
++    "owners": [ "//third_party/blink/renderer/OWNERS" ],
++    // Project Incubator: turns on the HTML Additions proposals patched into
++    // this build. Never upstreamed, so it doesn't expire.
++    "expiry_milestone": -1
++  },
+   {
+     "name": "enable-http-headers-injection",
+     "owners": [ "antoli@google.com", "cbe-cep-eng@google.com" ],
+diff --git a/chrome/browser/flag_descriptions.h b/chrome/browser/flag_descriptions.h
+index 9d7bff4c1477c..fe9c881d4f9b3 100644
+--- a/chrome/browser/flag_descriptions.h
++++ b/chrome/browser/flag_descriptions.h
+@@ -2649,6 +2649,12 @@ inline constexpr char kExperimentalWebPlatformFeaturesName[] =
+ inline constexpr char kExperimentalWebPlatformFeaturesDescription[] =
+     "Enables experimental Web Platform features that are in development.";
+ 
++inline constexpr char kHTMLAdditionsName[] = "Enable HTML Additions";
++inline constexpr char kHTMLAdditionsDescription[] =
++    "Turns on the HTML Additions proposals patched into this build: new HTML "
++    "elements and attributes being explored by Project Incubator. See "
++    "https://arronei.github.io/HTML-Additions/";
++
+ inline constexpr char
+     kSafeBrowsingHashPrefixRealTimeLookupsOnIncognitoAndGuestName[] =
+         "Safe Browsing Hash Prefix Real Time Lookups on Incognito and Guest";
+diff --git a/third_party/blink/renderer/core/css/css_selector.cc b/third_party/blink/renderer/core/css/css_selector.cc
+index 79f07052f9900..e3e13798f2bc7 100644
+--- a/third_party/blink/renderer/core/css/css_selector.cc
++++ b/third_party/blink/renderer/core/css/css_selector.cc
+@@ -594,6 +594,7 @@ PseudoId CSSSelector::GetPseudoId(PseudoType type) {
+     case kPseudoToolFormActive:
+     case kPseudoToolSubmitActive:
+     case kPseudoNavigationSource:
++    case kPseudoDormant:
+     case kPseudoUnknown:
+     case kPseudoUnbounded:
+     case kPseudoUnparsed:
+@@ -720,6 +721,7 @@ constexpr static NameToPseudoStruct kPseudoTypeWithoutArgumentsMap[] = {
+     {"defined", CSSSelector::kPseudoDefined},
+     {"details-content", CSSSelector::kPseudoDetailsContent},
+     {"disabled", CSSSelector::kPseudoDisabled},
++    {"dormant", CSSSelector::kPseudoDormant},
+     {"double-button", CSSSelector::kPseudoDoubleButton},
+     {"empty", CSSSelector::kPseudoEmpty},
+     {"enabled", CSSSelector::kPseudoEnabled},
+@@ -960,6 +962,12 @@ CSSSelector::PseudoType CSSSelector::NameToPseudoType(
+     return CSSSelector::kPseudoUnknown;
+   }
+ 
++  // Project Incubator: the enabledby attribute.
++  if (match->type == CSSSelector::kPseudoDormant &&
++      !RuntimeEnabledFeatures::EnabledbyAttributeEnabled()) {
++    return CSSSelector::kPseudoUnknown;
++  }
++
+   if (match->type == CSSSelector::kPseudoNavigationSource &&
+       !RuntimeEnabledFeatures::NavigationSourcePseudoClassEnabled()) {
+     return CSSSelector::kPseudoUnknown;
+@@ -1178,6 +1186,7 @@ void CSSSelector::UpdatePseudoType(AtomicString value,
+     case kPseudoModal:
+     case kPseudoMuted:
+     case kPseudoNavigationSource:
++    case kPseudoDormant:
+     case kPseudoNoButton:
+     case kPseudoNot:
+     case kPseudoNthChild:
+@@ -2029,6 +2038,7 @@ bool CSSSelector::IsAllowedAfterPart() const {
+     case kPseudoListBox:
+     case kPseudoMultiSelectFocus:
+     case kPseudoNavigationSource:
++    case kPseudoDormant:
+     case kPseudoOpen:
+     case kPseudoPastCue:
+     case kPseudoPopoverInTopLayer:
+@@ -2350,6 +2360,7 @@ bool CSSSelector::SupportsPseudoStateChange(PseudoType type) {
+     case CSSSelector::kPseudoMultiSelectFocus:
+     case CSSSelector::kPseudoMuted:
+     case CSSSelector::kPseudoNavigationSource:
++    case CSSSelector::kPseudoDormant:
+     case CSSSelector::kPseudoNthChild:
+     case CSSSelector::kPseudoNthLastChild:
+     case CSSSelector::kPseudoNthLastOfType:
+diff --git a/third_party/blink/renderer/core/css/css_selector.h b/third_party/blink/renderer/core/css/css_selector.h
+index 3390bef3e9234..cf889795670ba 100644
+--- a/third_party/blink/renderer/core/css/css_selector.h
++++ b/third_party/blink/renderer/core/css/css_selector.h
+@@ -296,6 +296,8 @@ class CORE_EXPORT CSSSelector {
+     kPseudoMarker,
+     kPseudoModal,
+     kPseudoNavigationSource,
++    // Project Incubator: the enabledby attribute's :dormant.
++    kPseudoDormant,
+     kPseudoNoButton,
+     kPseudoNot,
+     kPseudoNthChild,  // Includes :nth-child(An+B of <selector>)
+diff --git a/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc b/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc
+index e363eba9e8107..14e4cafb1faa9 100644
+--- a/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc
++++ b/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc
+@@ -61,6 +61,7 @@ bool SupportsInvalidation(CSSSelector::PseudoType type) {
+     case CSSSelector::kPseudoLink:
+     case CSSSelector::kPseudoVisited:
+     case CSSSelector::kPseudoNavigationSource:
++    case CSSSelector::kPseudoDormant:
+     case CSSSelector::kPseudoAny:
+     case CSSSelector::kPseudoWebkitAnyLink:
+     case CSSSelector::kPseudoAnyLink:
+diff --git a/third_party/blink/renderer/core/css/selector_checker.cc b/third_party/blink/renderer/core/css/selector_checker.cc
+index 500caedb2719f..354ac52795ed8 100644
+--- a/third_party/blink/renderer/core/css/selector_checker.cc
++++ b/third_party/blink/renderer/core/css/selector_checker.cc
+@@ -66,6 +66,7 @@
+ #include "third_party/blink/renderer/core/frame/settings.h"
+ #include "third_party/blink/renderer/core/fullscreen/fullscreen.h"
+ #include "third_party/blink/renderer/core/html/custom/element_internals.h"
++#include "third_party/blink/renderer/core/html/forms/enabledby.h"
+ #include "third_party/blink/renderer/core/html/forms/html_button_element.h"
+ #include "third_party/blink/renderer/core/html/forms/html_data_list_element.h"
+ #include "third_party/blink/renderer/core/html/forms/html_field_set_element.h"
+@@ -832,6 +833,7 @@ SelectorChecker::FeaturelessMatch SelectorChecker::MatchShadowHost(
+     case CSSSelector::kPseudoToolFormActive:
+     case CSSSelector::kPseudoToolSubmitActive:
+     case CSSSelector::kPseudoNavigationSource:
++    case CSSSelector::kPseudoDormant:
+     case CSSSelector::kPseudoUnbounded:
+     case CSSSelector::kPseudoViewTransition:
+     case CSSSelector::kPseudoViewTransitionGroup:
+@@ -2958,6 +2960,11 @@ bool SelectorChecker::CheckPseudoClass(const SelectorCheckingContext& context,
+     case CSSSelector::kPseudoLinkTo:
+       DCHECK(RuntimeEnabledFeatures::RouteMatchingEnabled());
+       return CheckPseudoLinkTo(context, result);
++    case CSSSelector::kPseudoDormant:
++      // Project Incubator: the enabledby attribute.
++      // https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-dormant-pseudo-class
++      DCHECK(RuntimeEnabledFeatures::EnabledbyAttributeEnabled());
++      return Enabledby::IsDormant(element);
+     case CSSSelector::kPseudoNavigationSource:
+       DCHECK(RuntimeEnabledFeatures::NavigationSourcePseudoClassEnabled());
+       if (const auto* state = NavigationState::Get(&element.GetDocument())) {
+diff --git a/third_party/blink/renderer/core/dom/document.cc b/third_party/blink/renderer/core/dom/document.cc
+index f56ef9d5e2dc8..7c526b85835ed 100644
+--- a/third_party/blink/renderer/core/dom/document.cc
++++ b/third_party/blink/renderer/core/dom/document.cc
+@@ -253,6 +253,7 @@
+ #include "third_party/blink/renderer/core/html/document_name_collection.h"
+ #include "third_party/blink/renderer/core/html/forms/autofill_event.h"
+ #include "third_party/blink/renderer/core/html/forms/email_input_type.h"
++#include "third_party/blink/renderer/core/html/forms/enabledby.h"
+ #include "third_party/blink/renderer/core/html/forms/form_controller.h"
+ #include "third_party/blink/renderer/core/html/forms/html_form_element.h"
+ #include "third_party/blink/renderer/core/html/forms/html_input_element.h"
+@@ -3333,8 +3334,15 @@ void Document::ClearFocusedElementIfNeeded() {
+ void Document::ClearFocusedElementTimerFired(TimerBase*) {
+   UpdateStyleAndLayoutTree();
+ 
+-  if (focused_element_ && !focused_element_->IsFocusable())
++  if (focused_element_ && !focused_element_->IsFocusable()) {
++    // Project Incubator: focus leaves a dormant subtree for its controlling
++    // element, before the focus fixup rule.
++    // https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#focus
++    if (Enabledby::MoveFocusOutOfDormantSubtree(*this)) {
++      return;
++    }
+     focused_element_->blur();
++  }
+ }
+ 
+ 
+diff --git a/third_party/blink/renderer/core/dom/element.cc b/third_party/blink/renderer/core/dom/element.cc
+index 491bd638917d8..3b132a84f14f6 100644
+--- a/third_party/blink/renderer/core/dom/element.cc
++++ b/third_party/blink/renderer/core/dom/element.cc
+@@ -518,6 +518,10 @@ bool HasUpwardDirection(const Element& element) {
+ // TODO(meredithl): Automatically generate this method once the IDL compiler has
+ // been refactored. See http://crbug.com/839389 for details.
+ bool IsElementReflectionAttribute(const QualifiedName& name) {
++  // Project Incubator: HTMLElement.enabledByElement.
++  if (name == html_names::kEnabledbyAttr) {
++    return true;
++  }
+   if (name == html_names::kAriaActivedescendantAttr) {
+     return true;
+   }
+diff --git a/third_party/blink/renderer/core/html/build.gni b/third_party/blink/renderer/core/html/build.gni
+index e99427226ca02..da0a47abd714b 100644
+--- a/third_party/blink/renderer/core/html/build.gni
++++ b/third_party/blink/renderer/core/html/build.gni
+@@ -163,6 +163,8 @@ blink_core_sources_html = [
+   "forms/element_behavior.h",
+   "forms/email_input_type.cc",
+   "forms/email_input_type.h",
++  "forms/enabledby.cc",
++  "forms/enabledby.h",
+   "forms/external_date_time_chooser.cc",
+   "forms/external_date_time_chooser.h",
+   "forms/external_popup_menu.cc",
+diff --git a/third_party/blink/renderer/core/html/forms/enabledby.cc b/third_party/blink/renderer/core/html/forms/enabledby.cc
+new file mode 100644
+index 0000000000000..eac747f6df428
+--- /dev/null
++++ b/third_party/blink/renderer/core/html/forms/enabledby.cc
+@@ -0,0 +1,405 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "third_party/blink/renderer/core/html/forms/enabledby.h"
++
++#include "base/auto_reset.h"
++#include "third_party/blink/public/mojom/forms/form_control_type.mojom-blink.h"
++#include "third_party/blink/renderer/core/css/css_selector.h"
++#include "third_party/blink/renderer/core/dom/document.h"
++#include "third_party/blink/renderer/core/dom/document_lifecycle.h"
++#include "third_party/blink/renderer/core/dom/element.h"
++#include "third_party/blink/renderer/core/dom/element_traversal.h"
++#include "third_party/blink/renderer/core/dom/events/event_dispatch_forbidden_scope.h"
++#include "third_party/blink/renderer/core/dom/focus_params.h"
++#include "third_party/blink/renderer/core/dom/id_target_observer.h"
++#include "third_party/blink/renderer/core/dom/id_target_observer_registry.h"
++#include "third_party/blink/renderer/core/dom/tree_scope.h"
++#include "third_party/blink/renderer/core/execution_context/agent.h"
++#include "third_party/blink/renderer/core/html/custom/element_internals.h"
++#include "third_party/blink/renderer/core/html/forms/html_field_set_element.h"
++#include "third_party/blink/renderer/core/html/forms/html_form_control_element.h"
++#include "third_party/blink/renderer/core/html/forms/html_input_element.h"
++#include "third_party/blink/renderer/core/html/forms/html_legend_element.h"
++#include "third_party/blink/renderer/core/html/forms/html_option_element.h"
++#include "third_party/blink/renderer/core/html/forms/html_select_element.h"
++#include "third_party/blink/renderer/core/html/forms/html_text_area_element.h"
++#include "third_party/blink/renderer/core/html/forms/listed_element.h"
++#include "third_party/blink/renderer/core/html/html_element.h"
++#include "third_party/blink/renderer/core/html_names.h"
++#include "third_party/blink/renderer/platform/bindings/script_forbidden_scope.h"
++#include "third_party/blink/renderer/platform/heap/collection_support/heap_hash_map.h"
++#include "third_party/blink/renderer/platform/heap/collection_support/heap_vector.h"
++#include "third_party/blink/renderer/platform/heap/garbage_collected.h"
++#include "third_party/blink/renderer/platform/heap/member.h"
++#include "third_party/blink/renderer/platform/heap/persistent.h"
++#include "third_party/blink/renderer/platform/runtime_enabled_features.h"
++#include "third_party/blink/renderer/platform/scheduler/public/event_loop.h"
++#include "third_party/blink/renderer/platform/supplementable.h"
++#include "third_party/blink/renderer/platform/wtf/casting.h"
++#include "third_party/blink/renderer/platform/wtf/functional.h"
++
++namespace blink {
++
++using mojom::blink::FormControlType;
++
++namespace {
++
++// The elements whose dormancy is being worked out, to stop at a cycle.
++using DormancyPath = HeapVector<Member<const Element>>;
++
++bool IsDormantGivenPath(const Element& element, DormancyPath& path);
++
++// Whether `control` is a disabled form control, not counting dormancy: its
++// own disabled attribute, or a disabled fieldset ancestor outside that
++// fieldset's first legend.
++// TODO: arronei: a form-associated custom element's disabled state, and
++// rangegroup, aren't counted.
++bool IsDisabledIgnoringDormancy(const Element& control) {
++  if (!IsA<HTMLFormControlElement>(control)) {
++    return false;
++  }
++  if (control.FastHasAttribute(html_names::kDisabledAttr)) {
++    return true;
++  }
++  const HTMLElement* last_legend = nullptr;
++  for (const HTMLElement* ancestor =
++           Traversal<HTMLElement>::FirstAncestor(control);
++       ancestor; ancestor = Traversal<HTMLElement>::FirstAncestor(*ancestor)) {
++    if (IsA<HTMLLegendElement>(*ancestor)) {
++      last_legend = ancestor;
++      continue;
++    }
++    const auto* fieldset = DynamicTo<HTMLFieldSetElement>(ancestor);
++    if (fieldset && fieldset->FastHasAttribute(html_names::kDisabledAttr)) {
++      if (last_legend && last_legend == fieldset->Legend()) {
++        continue;
++      }
++      return true;
++    }
++  }
++  return false;
++}
++
++// https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#is-on
++bool IsOnGivenPath(const Element& controller, DormancyPath& path) {
++  for (const Element* ancestor = &controller; ancestor;
++       ancestor = ancestor->parentElement()) {
++    if (IsDormantGivenPath(*ancestor, path)) {
++      return false;
++    }
++  }
++  const auto* option = DynamicTo<HTMLOptionElement>(controller);
++  const Element* control = &controller;
++  if (option) {
++    if (HTMLSelectElement* select = option->OwnerSelectElement()) {
++      control = select;
++    }
++  }
++  if (IsDisabledIgnoringDormancy(*control)) {
++    return false;
++  }
++  if (const auto* input = DynamicTo<HTMLInputElement>(controller)) {
++    if (input->FormControlType() == FormControlType::kInputCheckbox ||
++        input->FormControlType() == FormControlType::kInputRadio) {
++      return input->Checked();
++    }
++    return !input->Value().empty();
++  }
++  if (option) {
++    return option->Selected();
++  }
++  if (const auto* select = DynamicTo<HTMLSelectElement>(controller)) {
++    return !select->Value().empty();
++  }
++  if (const auto* text_area = DynamicTo<HTMLTextAreaElement>(controller)) {
++    return !text_area->Value().empty();
++  }
++  return false;
++}
++
++// https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#is-dormant
++// `path` is pushed and popped around the recursion, which gives each call the
++// list the spec clones for it.
++// TODO: arronei: no memoization, so deeply nested chains of enabledby are
++// worked out again for each element that depends on them.
++bool IsDormantGivenPath(const Element& element, DormancyPath& path) {
++  if (!element.IsHTMLElement() ||
++      !element.FastHasAttribute(html_names::kEnabledbyAttr)) {
++    return false;
++  }
++  if (path.Contains(&element)) {
++    return true;
++  }
++  const Element* controller =
++      element.GetElementAttribute(html_names::kEnabledbyAttr);
++  if (!controller) {
++    return true;
++  }
++  path.push_back(&element);
++  const bool is_on = IsOnGivenPath(*controller, path);
++  path.pop_back();
++  return !is_on;
++}
++
++// The element's dormancy changed: restyle it for :dormant, and make the form
++// controls in it (and it, if it is one) work out their disabled state again,
++// as a disabled fieldset does.
++void DormancyChanged(HTMLElement& element) {
++  element.PseudoStateChanged(CSSSelector::kPseudoDormant);
++  EventDispatchForbiddenScope event_forbidden;
++  for (HTMLElement& descendant :
++       Traversal<HTMLElement>::InclusiveDescendantsOf(element)) {
++    if (auto* control = DynamicTo<HTMLFormControlElement>(descendant)) {
++      control->AncestorDisabledStateWasChanged(
++          DisabledChangedReason::kDisablednessDependencyChanged);
++    } else if (descendant.IsFormAssociatedCustomElement()) {
++      descendant.EnsureElementInternals().AncestorDisabledStateWasChanged(
++          DisabledChangedReason::kDisablednessDependencyChanged);
++    }
++  }
++}
++
++class EnabledbyEntry final : public GarbageCollected<EnabledbyEntry> {
++ public:
++  void Trace(Visitor* visitor) const { visitor->Trace(observer); }
++
++  // The dormancy that the element's style and its controls were last told.
++  bool dormant = false;
++  // Watches the ID that the attribute names. Null for an empty attribute.
++  Member<IdTargetObserver> observer;
++};
++
++// The connected elements of a document that have an enabledby attribute.
++class EnabledbyRegistry final : public GarbageCollected<EnabledbyRegistry>,
++                                public Supplement<Document> {
++ public:
++  static const char kSupplementName[];
++
++  static EnabledbyRegistry* FromIfExists(const Document& document) {
++    return Supplement<Document>::From<EnabledbyRegistry>(document);
++  }
++
++  static EnabledbyRegistry& From(Document& document) {
++    EnabledbyRegistry* registry = FromIfExists(document);
++    if (!registry) {
++      registry = MakeGarbageCollected<EnabledbyRegistry>(document);
++      ProvideTo(document, registry);
++    }
++    return *registry;
++  }
++
++  explicit EnabledbyRegistry(Document& document)
++      : Supplement<Document>(document) {}
++
++  bool IsEmpty() const { return entries_.empty(); }
++
++  void Update(HTMLElement& element, bool attribute_changed);
++
++  // Works out every element's dormancy again, and tells the ones that
++  // changed.
++  void Recompute() {
++    if (in_recompute_) {
++      return;
++    }
++    base::AutoReset<bool> in_recompute(&in_recompute_, true);
++    HeapVector<Member<HTMLElement>> changed;
++    for (const auto& it : entries_) {
++      const bool dormant = Enabledby::IsDormant(*it.key);
++      if (dormant != it.value->dormant) {
++        it.value->dormant = dormant;
++        changed.push_back(it.key);
++      }
++    }
++    for (HTMLElement* element : changed) {
++      DormancyChanged(*element);
++    }
++  }
++
++  // For changes found in the middle of a DOM mutation or a lifecycle update:
++  // works them out at the next microtask checkpoint, before script that
++  // made the change can look at the result in a later task.
++  // TODO: arronei: if the microtask is discarded (script terminated), no
++  // other recompute is scheduled until a control's state changes.
++  void ScheduleRecompute() {
++    if (recompute_scheduled_) {
++      return;
++    }
++    recompute_scheduled_ = true;
++    GetSupplementable()->GetAgent().event_loop()->EnqueueMicrotask(
++        BindOnce(&EnabledbyRegistry::RunScheduledRecompute,
++                 WrapWeakPersistent(this)));
++  }
++
++  void Trace(Visitor* visitor) const override {
++    visitor->Trace(entries_);
++    Supplement<Document>::Trace(visitor);
++  }
++
++ private:
++  void RunScheduledRecompute() {
++    recompute_scheduled_ = false;
++    Recompute();
++  }
++
++  HeapHashMap<Member<HTMLElement>, Member<EnabledbyEntry>> entries_;
++  bool in_recompute_ = false;
++  bool recompute_scheduled_ = false;
++};
++
++const char EnabledbyRegistry::kSupplementName[] = "EnabledbyRegistry";
++
++// Works out dormancy again when the element an enabledby attribute's ID names
++// changes: added, removed, or another element taking the ID.
++class EnabledbyTargetObserver final : public IdTargetObserver {
++ public:
++  EnabledbyTargetObserver(const AtomicString& id, HTMLElement& element)
++      : IdTargetObserver(
++            element.GetTreeScope().EnsureIdTargetObserverRegistry(),
++            id),
++        document_(&element.GetDocument()) {}
++
++  void IdTargetChanged() override {
++    // This runs in the middle of an insertion or removal.
++    if (EnabledbyRegistry* registry =
++            EnabledbyRegistry::FromIfExists(*document_)) {
++      registry->ScheduleRecompute();
++    }
++  }
++
++  void Trace(Visitor* visitor) const override {
++    visitor->Trace(document_);
++    IdTargetObserver::Trace(visitor);
++  }
++
++ private:
++  Member<Document> document_;
++};
++
++void EnabledbyRegistry::Update(HTMLElement& element, bool attribute_changed) {
++  bool was_dormant = false;
++  auto it = entries_.find(&element);
++  if (it != entries_.end()) {
++    was_dormant = it->value->dormant;
++    if (it->value->observer) {
++      it->value->observer->Unregister();
++    }
++    entries_.erase(it);
++  }
++  bool is_dormant = false;
++  if (element.isConnected() &&
++      element.FastHasAttribute(html_names::kEnabledbyAttr)) {
++    auto* entry = MakeGarbageCollected<EnabledbyEntry>();
++    is_dormant = entry->dormant = Enabledby::IsDormant(element);
++    const AtomicString& id =
++        element.FastGetAttribute(html_names::kEnabledbyAttr);
++    if (!id.empty()) {
++      entry->observer =
++          MakeGarbageCollected<EnabledbyTargetObserver>(id, element);
++    }
++    entries_.Set(&element, entry);
++  }
++  // A connected or disconnected element gets its style and disabled state
++  // worked out from scratch. An attribute change has to be told.
++  if (!attribute_changed) {
++    return;
++  }
++  if (is_dormant != was_dormant) {
++    base::AutoReset<bool> in_recompute(&in_recompute_, true);
++    DormancyChanged(element);
++  }
++  // The element may contain the controlling elements of others.
++  Recompute();
++}
++
++}  // namespace
++
++// static
++bool Enabledby::IsDormant(const Element& element) {
++  DormancyPath path;
++  return IsDormantGivenPath(element, path);
++}
++
++// static
++bool Enabledby::IsInDormantSubtree(const Element& element) {
++  if (!RuntimeEnabledFeatures::EnabledbyAttributeEnabled() ||
++      !element.isConnected()) {
++    return false;
++  }
++  EnabledbyRegistry* registry =
++      EnabledbyRegistry::FromIfExists(element.GetDocument());
++  if (!registry || registry->IsEmpty()) {
++    return false;
++  }
++  for (const Element* ancestor = &element; ancestor;
++       ancestor = ancestor->parentElement()) {
++    if (IsDormant(*ancestor)) {
++      return true;
++    }
++  }
++  return false;
++}
++
++// static
++void Enabledby::ElementChanged(HTMLElement& element, bool attribute_changed) {
++  if (!RuntimeEnabledFeatures::EnabledbyAttributeEnabled()) {
++    return;
++  }
++  // Only connected elements are registered.
++  if (attribute_changed && !element.isConnected()) {
++    return;
++  }
++  Document& document = element.GetDocument();
++  EnabledbyRegistry* registry = element.isConnected()
++                                    ? &EnabledbyRegistry::From(document)
++                                    : EnabledbyRegistry::FromIfExists(document);
++  if (registry) {
++    registry->Update(element, attribute_changed);
++  }
++}
++
++// static
++void Enabledby::ControlStateChanged(Document& document) {
++  if (!RuntimeEnabledFeatures::EnabledbyAttributeEnabled()) {
++    return;
++  }
++  EnabledbyRegistry* registry = EnabledbyRegistry::FromIfExists(document);
++  if (!registry || registry->IsEmpty()) {
++    return;
++  }
++  // In the middle of a DOM mutation or a lifecycle update, wait for a task.
++  if (!document.Lifecycle().StateAllowsTreeMutations() ||
++      ScriptForbiddenScope::IsScriptForbidden()) {
++    registry->ScheduleRecompute();
++    return;
++  }
++  registry->Recompute();
++}
++
++// static
++bool Enabledby::MoveFocusOutOfDormantSubtree(Document& document) {
++  if (!RuntimeEnabledFeatures::EnabledbyAttributeEnabled()) {
++    return false;
++  }
++  EnabledbyRegistry* registry = EnabledbyRegistry::FromIfExists(document);
++  Element* focused = document.FocusedElement();
++  if (!registry || registry->IsEmpty() || !focused) {
++    return false;
++  }
++  for (Element* ancestor = focused; ancestor;
++       ancestor = ancestor->ParentOrShadowHostElement()) {
++    if (!IsDormant(*ancestor)) {
++      continue;
++    }
++    Element* controller =
++        ancestor->GetElementAttribute(html_names::kEnabledbyAttr);
++    if (controller && controller->IsFocusable()) {
++      controller->Focus(FocusParams(FocusTrigger::kScript));
++      return true;
++    }
++  }
++  return false;
++}
++
++}  // namespace blink
+diff --git a/third_party/blink/renderer/core/html/forms/enabledby.h b/third_party/blink/renderer/core/html/forms/enabledby.h
+new file mode 100644
+index 0000000000000..82a44b2b390d1
+--- /dev/null
++++ b/third_party/blink/renderer/core/html/forms/enabledby.h
+@@ -0,0 +1,51 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef THIRD_PARTY_BLINK_RENDERER_CORE_HTML_FORMS_ENABLEDBY_H_
++#define THIRD_PARTY_BLINK_RENDERER_CORE_HTML_FORMS_ENABLEDBY_H_
++
++#include "third_party/blink/renderer/core/core_export.h"
++#include "third_party/blink/renderer/platform/wtf/allocator/allocator.h"
++
++namespace blink {
++
++class Document;
++class Element;
++class HTMLElement;
++
++// Project Incubator: the enabledby attribute. An element whose enabledby
++// attribute names a control is dormant until that control is on: it matches
++// :dormant, which the UA style sheet hides, and the form controls in it are
++// disabled.
++// https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/
++class CORE_EXPORT Enabledby final {
++  STATIC_ONLY(Enabledby);
++
++ public:
++  // https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#dormant-elements
++  // Worked out from the current state each time, like :checked.
++  static bool IsDormant(const Element&);
++
++  // Whether a connected element or one of its ancestors is dormant. Cheap when
++  // the document has no connected element with an enabledby attribute.
++  static bool IsInDormantSubtree(const Element&);
++
++  // The element's enabledby attribute was set, changed or removed
++  // (`attribute_changed`), or the element was connected or disconnected.
++  static void ElementChanged(HTMLElement&, bool attribute_changed);
++
++  // A form control's checkedness, selectedness, value or disabled state may
++  // have changed, which can turn a controlling element on or off.
++  static void ControlStateChanged(Document&);
++
++  // https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#focus
++  // If the focused element is in a dormant subtree, focuses the controlling
++  // element of the nearest dormant ancestor that can take focus. Returns
++  // whether it moved focus.
++  static bool MoveFocusOutOfDormantSubtree(Document&);
++};
++
++}  // namespace blink
++
++#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_HTML_FORMS_ENABLEDBY_H_
+diff --git a/third_party/blink/renderer/core/html/forms/html_option_element.cc b/third_party/blink/renderer/core/html/forms/html_option_element.cc
+index 04f39ee904363..86da01015716d 100644
+--- a/third_party/blink/renderer/core/html/forms/html_option_element.cc
++++ b/third_party/blink/renderer/core/html/forms/html_option_element.cc
+@@ -41,6 +41,7 @@
+ #include "third_party/blink/renderer/core/events/keyboard_event.h"
+ #include "third_party/blink/renderer/core/events/mouse_event.h"
+ #include "third_party/blink/renderer/core/execution_context/agent.h"
++#include "third_party/blink/renderer/core/html/forms/enabledby.h"
+ #include "third_party/blink/renderer/core/html/forms/html_data_list_element.h"
+ #include "third_party/blink/renderer/core/html/forms/html_input_element.h"
+ #include "third_party/blink/renderer/core/html/forms/html_opt_group_element.h"
+@@ -414,6 +415,10 @@ void HTMLOptionElement::SetSelectedState(bool selected,
+   if (!skip_mutation_observer_update) {
+     UpdateMutationObserver(/*in_style_recalc=*/false);
+   }
++
++  // Project Incubator: an option, and its select's value, can be an enabledby
++  // controlling element.
++  Enabledby::ControlStateChanged(GetDocument());
+ }
+ 
+ void HTMLOptionElement::SetMultiSelectFocusedState(bool focused) {
+diff --git a/third_party/blink/renderer/core/html/forms/listed_element.cc b/third_party/blink/renderer/core/html/forms/listed_element.cc
+index 3b3977bd454ec..a7d3384e7f15e 100644
+--- a/third_party/blink/renderer/core/html/forms/listed_element.cc
++++ b/third_party/blink/renderer/core/html/forms/listed_element.cc
+@@ -35,6 +35,7 @@
+ #include "third_party/blink/renderer/core/frame/local_frame.h"
+ #include "third_party/blink/renderer/core/frame/local_frame_client.h"
+ #include "third_party/blink/renderer/core/html/custom/element_internals.h"
++#include "third_party/blink/renderer/core/html/forms/enabledby.h"
+ #include "third_party/blink/renderer/core/html/forms/form_controller.h"
+ #include "third_party/blink/renderer/core/html/forms/html_button_element.h"
+ #include "third_party/blink/renderer/core/html/forms/html_data_list_element.h"
+@@ -740,6 +741,10 @@ void ListedElement::SetNeedsValidityCheck() {
+     element.PseudoStateChanged(CSSSelector::kPseudoUserInvalid);
+   }
+ 
++  // Project Incubator: a value, checkedness or selectedness change can turn
++  // an enabledby controlling element on or off.
++  Enabledby::ControlStateChanged(element.GetDocument());
++
+   // Updates only if this control already has a validation message.
+   if (IsValidationMessageVisible()) {
+     // Calls UpdateVisibleValidationMessage() even if is_valid_ is not
+@@ -759,6 +764,8 @@ void ListedElement::DisabledAttributeChanged(DisabledChangedReason reason) {
+   element.PseudoStateChanged(CSSSelector::kPseudoDisabled);
+   element.PseudoStateChanged(CSSSelector::kPseudoEnabled);
+   DisabledStateMightBeChanged();
++  // Project Incubator: a disabled control is off for enabledby.
++  Enabledby::ControlStateChanged(element.GetDocument());
+ }
+ 
+ void ListedElement::ReadonlyAttributeChanged() {
+@@ -806,6 +813,12 @@ void ListedElement::UpdateAncestorDisabledState() const {
+       }
+     }
+   }
++  // Project Incubator: a form control in a dormant subtree is disabled.
++  // https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#patch-disabled
++  if (ancestor_disabled_state_ == AncestorDisabledState::kEnabled &&
++      Enabledby::IsInDormantSubtree(element)) {
++    ancestor_disabled_state_ = AncestorDisabledState::kDisabled;
++  }
+ }
+ 
+ void ListedElement::AncestorDisabledStateWasChanged(
+diff --git a/third_party/blink/renderer/core/html/html_attribute_names.json5 b/third_party/blink/renderer/core/html/html_attribute_names.json5
+index bf29267d3f50d..12afed85adff5 100644
+--- a/third_party/blink/renderer/core/html/html_attribute_names.json5
++++ b/third_party/blink/renderer/core/html/html_attribute_names.json5
+@@ -100,6 +100,7 @@
+     "draggable",
+     "drawable",
+     "elementtiming",
++    "enabledby",
+     "enctype",
+     "end",
+     "enterkeyhint",
+diff --git a/third_party/blink/renderer/core/html/html_element.cc b/third_party/blink/renderer/core/html/html_element.cc
+index 2175e7788cf3e..bc1fc9b5a5eaf 100644
+--- a/third_party/blink/renderer/core/html/html_element.cc
++++ b/third_party/blink/renderer/core/html/html_element.cc
+@@ -106,6 +106,7 @@
+ #include "third_party/blink/renderer/core/html/custom/custom_element_registry.h"
+ #include "third_party/blink/renderer/core/html/custom/element_internals.h"
+ #include "third_party/blink/renderer/core/html/forms/element_behavior.h"
++#include "third_party/blink/renderer/core/html/forms/enabledby.h"
+ #include "third_party/blink/renderer/core/html/forms/html_button_element.h"
+ #include "third_party/blink/renderer/core/html/forms/html_data_list_element.h"
+ #include "third_party/blink/renderer/core/html/forms/html_form_control_element.h"
+@@ -948,6 +949,10 @@ const AtomicString& HTMLElement::EventNameForAttributeName(
+ 
+ void HTMLElement::AttributeChanged(const AttributeModificationParams& params) {
+   Element::AttributeChanged(params);
++  if (params.name == html_names::kEnabledbyAttr) {
++    // Project Incubator: the enabledby attribute.
++    Enabledby::ElementChanged(*this, /*attribute_changed=*/true);
++  }
+   if (params.name == html_names::kDisabledAttr &&
+       IsFormAssociatedCustomElement() &&
+       params.old_value.IsNull() != params.new_value.IsNull()) {
+@@ -4276,6 +4281,12 @@ Node::InsertionNotificationRequest HTMLElement::InsertedInto(
+     GetDocument().AddOverscrollCommandInvoker(*this);
+   }
+ 
++  // Project Incubator: the enabledby attribute.
++  if (insertion_point.isConnected() &&
++      FastHasAttribute(html_names::kEnabledbyAttr)) {
++    Enabledby::ElementChanged(*this, /*attribute_changed=*/false);
++  }
++
+   return kInsertionDone;
+ }
+ 
+@@ -4321,6 +4332,11 @@ void HTMLElement::RemovedFrom(ContainerNode& insertion_point) {
+           FastGetAttribute(html_names::kCommandAttr), GetExecutionContext()))) {
+     GetDocument().RemoveOverscrollCommandInvoker(*this);
+   }
++
++  // Project Incubator: the enabledby attribute.
++  if (was_in_document && FastHasAttribute(html_names::kEnabledbyAttr)) {
++    Enabledby::ElementChanged(*this, /*attribute_changed=*/false);
++  }
+ }
+ 
+ void HTMLElement::DidMoveToNewDocument(Document& old_document) {
+diff --git a/third_party/blink/renderer/core/html/html_element.idl b/third_party/blink/renderer/core/html/html_element.idl
+index c3fe7ca919235..cf2d141b072a3 100644
+--- a/third_party/blink/renderer/core/html/html_element.idl
++++ b/third_party/blink/renderer/core/html/html_element.idl
+@@ -93,6 +93,11 @@
+     [CEReactions, RaisesException=Setter, MeasureAs=HTMLElementOuterText] attribute [LegacyNullToEmptyString] DOMString outerText;
+ 
+     [CEReactions] attribute DOMString writingSuggestions;
++
++    // Project Incubator: the enabledby attribute.
++    // https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-idl-attributes
++    [RuntimeEnabled=EnabledbyAttribute, CEReactions, Reflect=enabledby] attribute DOMString enabledBy;
++    [RuntimeEnabled=EnabledbyAttribute, CEReactions, Reflect=enabledby] attribute Element? enabledByElement;
+ };
+ 
+ dictionary ShowUnboundedElementOptions {
+diff --git a/third_party/blink/renderer/core/html/resources/html.css b/third_party/blink/renderer/core/html/resources/html.css
+index 777cfb66242b4..feb39203a67a5 100644
+--- a/third_party/blink/renderer/core/html/resources/html.css
++++ b/third_party/blink/renderer/core/html/resources/html.css
+@@ -1145,6 +1145,15 @@ noframes, param, rp, script, style, template, title {
+ input[type="hidden" i] {
+   display: none !important;
+ }
++/* Project Incubator: the enabledby attribute. Only an element with the
++ * attribute can be dormant; [enabledby] keeps the rule out of the universal
++ * bucket.
++ * https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-dormant-pseudo-class */
++@supports blink-feature(EnabledbyAttribute) {
++  [enabledby]:dormant {
++    display: none;
++  }
++}
+ @supports blink-feature(UnboundedElement) {
+   [unbounded]:not(:unbounded) {
+     visibility: hidden;
+diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+index 89014c92ad338..df6fd26aa8bc9 100644
+--- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
++++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+@@ -3149,6 +3149,13 @@
+       name: "EmojiZWJVerticalOrientation",
+       status: "stable",
+     },
++    // Project Incubator: The enabledby attribute: an element is hidden and its controls disabled until the control it names is on.
++    // https://arronei.github.io/HTML-Additions/enabledby-attribute/
++    {
++      name: "EnabledbyAttribute",
++      status: "experimental",
++      implied_by: ["HTMLAdditions"],
++    },
+     {
+       // Controls whether XSLT processing is selectively re-enabled for
+       // Common Alerting Protocol (CAP) alert XML documents when native XSLT
+@@ -4090,6 +4097,13 @@
+       status: "experimental",
+       base_feature: "none",
+     },
++    // Project Incubator: the Enable HTML Additions switch in chrome://flags.
++    // Turns on every HTML Additions proposal patched into this build.
++    // https://arronei.github.io/HTML-Additions/
++    {
++      name: "HTMLAdditions",
++      status: "experimental",
++    },
+     // Extra steps in HTML Agency Adoption algorithm to remove elements from the
+     // formatting list when the internal loop reached the maximum number of
+     // iterations. This shipped in M148 and the flag can be removed in M150.
+diff --git a/third_party/blink/web_tests/wpt_internal/enabledby-attribute/conditions.html b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/conditions.html
+new file mode 100644
+index 0000000000000..38a16039e70e4
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/conditions.html
+@@ -0,0 +1,171 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>enabledby attribute: when an element is dormant</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#dormant-elements">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<body>
++<input type="checkbox" id="parsed-on" checked>
++<div id="parsed" enabledby="parsed-on"></div>
++<div id="parsed-off" enabledby="parsed-missing"></div>
++<script>
++  'use strict';
++
++  // Inserted markup may take effect a task late in the polyfill; native support is immediate.
++  async function fixture(t, html) {
++    const container = document.createElement('div');
++    container.innerHTML = html;
++    document.body.append(container);
++    t.add_cleanup(() => container.remove());
++    await new Promise((resolve) => t.step_timeout(resolve, 0));
++    return (id) => container.querySelector(`#${id}`);
++  }
++
++  const dormant = (el) => el.matches(':dormant');
++  const settled = (t) => new Promise((resolve) => t.step_timeout(resolve, 0));
++
++  test(() => {
++    assert_false(dormant(document.getElementById('parsed')), 'checked');
++    assert_true(dormant(document.getElementById('parsed-off')), 'missing');
++  }, 'parsed elements are dormant or not from the start');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, '<input type="checkbox" id="c"><div id="d" enabledby="c"><span id="s"></span></div><p id="p"></p>');
++    assert_true(dormant($('d')), 'unchecked');
++    assert_false(dormant($('s')), 'descendants are not dormant themselves');
++    assert_false(dormant($('p')), 'elements without the attribute');
++    $('c').click();
++    assert_false(dormant($('d')), 'clicked');
++    $('c').checked = false;
++    assert_true(dormant($('d')), 'unchecked by script');
++  }, 'a checkbox is on when it is checked');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, `
++      <input type="radio" name="pay" id="card"><input type="radio" name="pay" id="invoice">
++      <fieldset id="f" enabledby="card"></fieldset>`);
++    assert_true(dormant($('f')), 'none checked');
++    $('card').click();
++    assert_false(dormant($('f')), 'card checked');
++    $('invoice').click();
++    assert_true(dormant($('f')), 'another radio in the group checked');
++  }, 'a radio button is on when it is checked');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, `
++      <select id="s"><option value="">Choose</option><option value="US" id="us">US</option><option value="CA">CA</option></select>
++      <input id="state" enabledby="us"><input id="any" enabledby="s">`);
++    assert_true(dormant($('state')), 'placeholder selected: option');
++    assert_true(dormant($('any')), 'placeholder selected: select');
++    $('s').value = 'US';
++    assert_false(dormant($('state')), 'US selected: option');
++    assert_false(dormant($('any')), 'US selected: select');
++    $('s').selectedIndex = 2;
++    assert_true(dormant($('state')), 'CA selected: option');
++    assert_false(dormant($('any')), 'CA selected: select');
++  }, 'an option is on when it is selected, and a select when its value is not empty');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, `
++      <input id="coupon"><button id="apply" enabledby="coupon">Apply</button>
++      <textarea id="notes"></textarea><p id="hint" enabledby="notes"></p>
++      <input type="hidden" id="token" value="x"><p id="secret" enabledby="token"></p>`);
++    assert_true(dormant($('apply')), 'empty input');
++    $('coupon').value = 'SAVE';
++    assert_false(dormant($('apply')), 'input with a value');
++    assert_true(dormant($('hint')), 'empty textarea');
++    $('notes').value = 'Leave it at the door';
++    assert_false(dormant($('hint')), 'textarea with a value');
++    assert_false(dormant($('secret')), 'hidden input with a value');
++    $('token').value = '';
++    assert_true(dormant($('secret')), 'hidden input emptied');
++  }, 'other inputs, and textareas, are on when their value is not empty');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, `
++      <div id="div">text</div><button id="button" value="x">B</button><details id="details" open></details>
++      <p id="a" enabledby="div"></p><p id="b" enabledby="button"></p><p id="c" enabledby="details"></p>
++      <p id="missing" enabledby="nothing"></p><p id="empty" enabledby=""></p>`);
++    for (const id of ['a', 'b', 'c']) assert_true(dormant($(id)), `controlled by ${id}`);
++    assert_true(dormant($('missing')), 'no element has the ID');
++    assert_true(dormant($('empty')), 'empty attribute');
++  }, 'other controlling elements are off, and a missing controlling element makes the element dormant');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, `
++      <input type="checkbox" id="a" checked disabled><p id="pa" enabledby="a"></p>
++      <fieldset disabled>
++        <legend><input type="checkbox" id="in-legend" checked></legend>
++        <input type="checkbox" id="b" checked>
++      </fieldset>
++      <p id="pb" enabledby="b"></p><p id="pl" enabledby="in-legend"></p>
++      <select id="s" disabled><option id="o" selected>x</option></select><p id="po" enabledby="o"></p>`);
++    assert_true(dormant($('pa')), 'disabled checkbox');
++    assert_true(dormant($('pb')), 'checkbox in a disabled fieldset');
++    assert_false(dormant($('pl')), 'checkbox in the first legend of a disabled fieldset');
++    assert_true(dormant($('po')), 'option in a disabled select');
++    $('a').disabled = false;
++    assert_false(dormant($('pa')), 'enabled again');
++  }, 'a disabled controlling element is off');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, `
++      <input type="checkbox" id="gift">
++      <fieldset id="outer" enabledby="gift">
++        <input type="checkbox" id="wrap" checked>
++        <label id="message" enabledby="wrap"><textarea></textarea></label>
++      </fieldset>`);
++    assert_true(dormant($('outer')), 'outer');
++    assert_true(dormant($('message')), 'a checked controller in a dormant subtree is off');
++    $('gift').click();
++    assert_false(dormant($('message')), 'gift checked');
++    $('wrap').click();
++    assert_true(dormant($('message')), 'wrap unchecked');
++  }, 'nesting: a controlling element in a dormant subtree is off');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, `
++      <input type="checkbox" id="c" checked>
++      <div id="a" enabledby="b"><input type="checkbox" id="x" checked></div>
++      <div id="b" enabledby="x"></div>
++      <fieldset id="self" enabledby="inside"><input type="checkbox" id="inside" checked></fieldset>
++      <div id="me" enabledby="me"></div>`);
++    assert_true(dormant($('a')), 'a names b, which names a checkbox inside a');
++    assert_true(dormant($('b')), 'b');
++    assert_true(dormant($('self')), 'controlling element inside the element');
++    assert_true(dormant($('me')), 'names itself');
++  }, 'elements that depend on themselves are dormant');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, '<input type="checkbox" id="c" checked><input type="checkbox" id="d"><p id="p" enabledby="c"></p>');
++    const [c, d] = [$('c'), $('d')];
++    assert_false(dormant($('p')), 'before');
++    $('p').setAttribute('enabledby', 'd');
++    await settled(t);
++    assert_true(dormant($('p')), 'attribute changed');
++    d.id = 'other';
++    c.id = 'd';
++    await settled(t);
++    assert_false(dormant($('p')), 'IDs changed');
++    c.remove();
++    await settled(t);
++    assert_true(dormant($('p')), 'controlling element removed');
++    $('p').enabledByElement = d;
++    await settled(t);
++    assert_true(dormant($('p')), 'set by element, unchecked');
++    $('p').enabledByElement.checked = true;
++    assert_false(dormant($('p')), 'set by element, checked');
++    $('p').removeAttribute('enabledby');
++    await settled(t);
++    assert_false(dormant($('p')), 'attribute removed');
++  }, 'dormancy follows changes to the attribute, IDs, and the tree');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, '<form id="f"><input type="checkbox" id="c"><p id="p" enabledby="c"></p></form>');
++    $('c').click();
++    assert_false(dormant($('p')), 'checked');
++    $('f').reset();
++    await settled(t);
++    assert_true(dormant($('p')), 'reset');
++  }, 'resetting the form resets dormancy with the controlling element');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/enabledby-attribute/edge-cases.html b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/edge-cases.html
+new file mode 100644
+index 0000000000000..c5f06b33ea410
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/edge-cases.html
+@@ -0,0 +1,172 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>enabledby attribute: edge cases</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<body>
++<script>
++  'use strict';
++
++  function fixture(t, html) {
++    const container = document.createElement('div');
++    container.innerHTML = html;
++    document.body.append(container);
++    t.add_cleanup(() => container.remove());
++    return (id) => container.querySelector(`#${id}`);
++  }
++
++  const dormant = (el) => el.matches(':dormant');
++  const display = (el) => getComputedStyle(el).display;
++  const settled = (t) => new Promise((resolve) => t.step_timeout(resolve, 0));
++
++  test((t) => {
++    const $ = fixture(t, '<input type="checkbox" id="c"><p id="p" enabledby="c"></p>');
++    assert_equals(display($('p')), 'none', 'dormant');
++    $('p').removeAttribute('enabledby');
++    assert_equals(display($('p')), 'block', 'attribute removed');
++    $('p').setAttribute('enabledby', 'c');
++    assert_equals(display($('p')), 'none', 'attribute added');
++    $('c').checked = true;
++    assert_equals(display($('p')), 'block', 'controller checked');
++    $('p').setAttribute('enabledby', 'nothing');
++    assert_equals(display($('p')), 'none', 'attribute changed to a missing ID');
++  }, 'style follows the attribute and the controlling element at once');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<input id="c" value="x"><div id="d" enabledby="c"><input id="i"></div>');
++    assert_equals(display($('d')), 'block');
++    const c = $('c');
++    c.remove();
++    await settled(t);
++    assert_equals(display($('d')), 'none', 'controlling element removed');
++    assert_true($('i').matches(':disabled'), 'its control is disabled');
++    $('d').before(c);
++    await settled(t);
++    assert_equals(display($('d')), 'block', 'controlling element back');
++    assert_false($('i').matches(':disabled'), 'its control is enabled');
++  }, 'style and disabled state follow the controlling element leaving and rejoining the tree');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<input type="checkbox" id="a"><input type="checkbox" id="b" checked><p id="p" enabledby="x"></p>');
++    assert_equals(display($('p')), 'none');
++    $('b').id = 'x';
++    await settled(t);
++    assert_equals(display($('p')), 'block', 'an element took the ID');
++    $('b').id = 'y';
++    $('a').id = 'x';
++    await settled(t);
++    assert_equals(display($('p')), 'none', 'another, unchecked, element took the ID');
++  }, 'style follows ID changes');
++
++  test((t) => {
++    const $ = fixture(t, '<input type="checkbox" id="c"><p id="p" enabledby="c"></p>');
++    const p = $('p');
++    p.remove();
++    assert_true(dormant(p), 'a disconnected element without its controlling element');
++    $('c').after(p);
++    assert_true(dormant(p), 'reinserted, unchecked');
++    $('c').click();
++    assert_false(dormant(p), 'reinserted, checked');
++    assert_equals(display(p), 'block');
++  }, 'a dependent element removed and inserted again');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <input type="checkbox" id="c">
++      <form id="f"><div id="d" enabledby="c"><input id="i" name="i" value="v" required></div></form>`);
++    assert_false($('i').willValidate, 'dormant');
++    $('d').removeAttribute('enabledby');
++    assert_true($('i').willValidate, 'attribute removed');
++    assert_false($('f').checkValidity() === undefined);
++    assert_equals([...new FormData($('f'))].length, 1, 'submitted');
++    $('d').setAttribute('enabledby', 'c');
++    assert_false($('i').willValidate, 'attribute added');
++    assert_equals([...new FormData($('f'))].length, 0, 'not submitted');
++  }, 'willValidate and submission follow the attribute');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <input type="range" id="r"><input type="color" id="k">
++      <input type="submit" id="s" value="Go"><input type="submit" id="e" value="">
++      <p id="pr" enabledby="r"></p><p id="pk" enabledby="k"></p>
++      <p id="ps" enabledby="s"></p><p id="pe" enabledby="e"></p>`);
++    assert_false(dormant($('pr')), 'range');
++    assert_false(dormant($('pk')), 'color');
++    assert_false(dormant($('ps')), 'submit with a value');
++    assert_true(dormant($('pe')), 'submit with an empty value');
++  }, 'inputs that always have a value are on, button inputs follow their value');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <input type="checkbox" id="c" checked>
++      <svg><g id="g" enabledby="missing"></g></svg>
++      <p id="space" enabledby="c "></p>`);
++    assert_false(dormant($('g')), 'not an HTML element');
++    assert_true(dormant($('space')), 'the ID is not trimmed');
++  }, 'only HTML elements, and the attribute value is an exact ID');
++
++  test((t) => {
++    const $ = fixture(t, '<div id="host"></div>');
++    const root = $('host').attachShadow({mode: 'open'});
++    root.innerHTML = '<input type="checkbox" id="c"><p id="p" enabledby="c"></p>';
++    const p = root.getElementById('p');
++    assert_true(dormant(p), 'unchecked in the shadow tree');
++    root.getElementById('c').checked = true;
++    assert_false(dormant(p), 'checked in the shadow tree');
++    assert_equals(display(p), 'block');
++    document.body.insertAdjacentHTML('beforeend', '<input type="checkbox" id="outside" checked>');
++    t.add_cleanup(() => document.getElementById('outside').remove());
++    p.setAttribute('enabledby', 'outside');
++    assert_true(dormant(p), 'an ID outside the shadow tree is not found');
++  }, 'the ID is looked up in the element\'s own tree');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <input type="checkbox" id="a"><input type="checkbox" id="b">
++      <div id="outer" enabledby="a"><div id="inner" enabledby="b"><input id="i"></div></div>`);
++    assert_true($('i').matches(':disabled'));
++    $('a').checked = true;
++    assert_true($('i').matches(':disabled'), 'outer on, inner dormant');
++    $('b').checked = true;
++    assert_false($('i').matches(':disabled'), 'both on');
++    assert_equals(display($('inner')), 'block');
++    $('a').checked = false;
++    assert_true($('i').matches(':disabled'), 'outer dormant again');
++    assert_false(dormant($('inner')), 'inner is not dormant itself: its controlling element is outside');
++  }, 'nested dependent elements');
++
++  test((t) => {
++    const $ = fixture(t, '<input type="checkbox" id="c"><input id="field" enabledby="c">');
++    assert_true($('field').matches(':dormant:disabled'));
++    assert_false($('field').matches(':not(:dormant)'));
++    $('c').checked = true;
++    assert_true($('field').matches(':not(:dormant):enabled'));
++    assert_equals(document.querySelectorAll('#field:dormant').length, 0);
++  }, ':dormant in compound selectors and querySelectorAll');
++
++  test((t) => {
++    const $ = fixture(t, '<select id="s"><option id="o1">A</option><option id="o2">B</option></select><p id="p" enabledby="o2"></p>');
++    assert_true(dormant($('p')));
++    $('o2').selected = true;
++    assert_false(dormant($('p')), 'option selected');
++    assert_equals(display($('p')), 'block');
++    $('o2').remove();
++    assert_true(dormant($('p')), 'option removed');
++  }, 'an option controlling element, selected and removed');
++
++  test((t) => {
++    const $ = fixture(t, '<input type="checkbox" id="c" checked><p id="p" enabledby="c"></p>');
++    const p = $('p');
++    p.enabledByElement = document.body;
++    assert_true(dormant(p), 'body is never on');
++    p.enabledByElement = $('c');
++    assert_false(dormant(p), 'a checked checkbox, set as an element');
++    const other = document.createElement('input');
++    other.type = 'checkbox';
++    other.checked = true;
++    p.enabledByElement = other;
++    assert_equals(p.enabledByElement, null, 'a disconnected element is not returned');
++    assert_true(dormant(p), 'so the element is dormant');
++  }, 'enabledByElement with elements outside the usual cases');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/enabledby-attribute/focus.html b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/focus.html
+new file mode 100644
+index 0000000000000..ef8b31b49409a
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/focus.html
+@@ -0,0 +1,91 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>enabledby attribute: focus leaves a dormant subtree for its controlling element</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#focus">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<body>
++<script>
++  'use strict';
++
++  // Inserted markup may take effect a task late in the polyfill; native support is immediate.
++  async function fixture(t, html) {
++    const container = document.createElement('div');
++    container.innerHTML = html;
++    document.body.append(container);
++    t.add_cleanup(() => container.remove());
++    await new Promise((resolve) => t.step_timeout(resolve, 0));
++    return (id) => container.querySelector(`#${id}`);
++  }
++
++  // Focus moves in "update the rendering", after animation frame callbacks, so wait for two frames.
++  const rendered = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
++
++  const GIFT = `
++    <form id="form">
++      <input type="checkbox" id="gift">
++      <fieldset enabledby="gift">
++        <input type="checkbox" id="wrap">
++        <label enabledby="wrap"><textarea id="message"></textarea></label>
++        <input id="from">
++      </fieldset>
++    </form>`;
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, GIFT);
++    $('gift').checked = true;
++    $('from').focus();
++    assert_equals(document.activeElement, $('from'), 'focused');
++    $('gift').checked = false;
++    await rendered();
++    assert_equals(document.activeElement, $('gift'));
++  }, 'focus moves to the controlling element when the focused control becomes dormant');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, GIFT);
++    $('gift').checked = true;
++    $('wrap').checked = true;
++    $('message').focus();
++    $('gift').checked = false;
++    await rendered();
++    assert_equals(document.activeElement, $('gift'));
++  }, 'with nesting, focus skips a controlling element that is itself disabled');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, GIFT);
++    $('gift').checked = true;
++    $('wrap').checked = true;
++    $('message').focus();
++    $('wrap').checked = false;
++    await rendered();
++    assert_equals(document.activeElement, $('wrap'));
++  }, 'focus moves to the nearest controlling element that can take it');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, GIFT);
++    $('gift').checked = true;
++    $('from').focus();
++    $('wrap').checked = true;
++    await rendered();
++    assert_equals(document.activeElement, $('from'));
++  }, 'focus stays when the focused control is not in a dormant subtree');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, '<input type="hidden" id="token" value="x"><input id="field" enabledby="token">');
++    $('field').focus();
++    assert_equals(document.activeElement, $('field'), 'focused');
++    $('token').value = '';
++    await rendered();
++    assert_not_equals(document.activeElement, $('field'), 'not the dormant field');
++    assert_not_equals(document.activeElement, $('token'), 'not the hidden input');
++  }, 'when the controlling element cannot take focus, the focus fixup rule applies');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, GIFT);
++    $('gift').click();
++    $('from').focus();
++    $('form').reset();
++    await rendered();
++    assert_equals(document.activeElement, $('gift'));
++  }, 'focus moves when a form reset makes the focused control dormant');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/enabledby-attribute/forms.html b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/forms.html
+new file mode 100644
+index 0000000000000..77568a517177b
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/forms.html
+@@ -0,0 +1,114 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>enabledby attribute: dormant form controls are disabled and hidden</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#patch-disabled">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-dormant-pseudo-class">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<style>
++  fieldset.shown { display: block; }
++</style>
++<body>
++<script>
++  'use strict';
++
++  // Inserted markup may take effect a task late in the polyfill; native support is immediate.
++  async function fixture(t, html) {
++    const container = document.createElement('div');
++    container.innerHTML = html;
++    document.body.append(container);
++    t.add_cleanup(() => container.remove());
++    await new Promise((resolve) => t.step_timeout(resolve, 0));
++    return (id) => container.querySelector(`#${id}`);
++  }
++
++  const settled = (t) => new Promise((resolve) => t.step_timeout(resolve, 0));
++  const entries = (form) => [...new FormData(form)].map(([name, value]) => `${name}=${value}`).join('&');
++
++  const SHIPPING = `
++    <form id="form">
++      <input type="checkbox" id="ship" name="ship" value="elsewhere">
++      <fieldset id="address" enabledby="ship">
++        <legend><input id="in-legend" name="legend" value="l"></legend>
++        <input id="street" name="street" value="1 Main St" required>
++        <select id="state" name="state"><option>WA</option></select>
++        <textarea id="notes" name="notes">Side door</textarea>
++        <button id="button">Copy</button>
++      </fieldset>
++      <input id="lone" name="lone" value="x" enabledby="ship">
++      <div id="div" enabledby="ship"><input id="in-div" name="div" value="y"></div>
++    </form>`;
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, SHIPPING);
++    for (const id of ['address', 'in-legend', 'street', 'state', 'notes', 'button', 'lone', 'in-div']) {
++      assert_true($(id).matches(':disabled'), `${id} is disabled`);
++      assert_false($(id).disabled, `${id}'s disabled IDL attribute`);
++    }
++    $('ship').click();
++    for (const id of ['address', 'in-legend', 'street', 'state', 'notes', 'button', 'lone', 'in-div']) {
++      assert_false($(id).matches(':disabled'), `${id} is enabled`);
++    }
++  }, 'form controls in a dormant subtree are disabled, including in the first legend, without the disabled attribute');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, SHIPPING);
++    assert_equals(entries($('form')), '', 'dormant');
++    $('ship').click();
++    assert_equals(entries($('form')),
++      'ship=elsewhere&legend=l&street=1 Main St&state=WA&notes=Side door&lone=x&div=y', 'on');
++  }, 'dormant form controls are not submitted');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, SHIPPING);
++    $('street').value = '';
++    assert_true($('form').checkValidity(), 'a dormant required field does not block submission');
++    assert_false($('street').willValidate, 'barred from constraint validation');
++    $('ship').click();
++    assert_false($('form').checkValidity(), 'once on, it does');
++    $('street').value = '2 Main St';
++    $('ship').click();
++    $('ship').click();
++    assert_equals($('street').value, '2 Main St', 'values are kept while dormant');
++  }, 'dormant form controls are barred from constraint validation, and keep their values');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, `
++      <input type="checkbox" id="c">
++      <input id="a" disabled enabledby="c">
++      <fieldset id="f" disabled enabledby="c"><input id="b"></fieldset>
++      <p id="h" hidden enabledby="c"></p>`);
++    $('c').click();
++    assert_true($('a').disabled && $('a').matches(':disabled'), 'disabled attribute');
++    assert_true($('b').matches(':disabled'), 'disabled fieldset');
++    assert_equals(getComputedStyle($('h')).display, 'none', 'hidden attribute');
++  }, 'the disabled and hidden attributes still apply when the condition is met');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, '<input type="checkbox" id="c"><input id="a" enabledby="c">');
++    $('a').disabled = true;
++    await settled(t);
++    $('c').click();
++    await settled(t);
++    assert_true($('a').matches(':disabled'), 'still disabled');
++    $('a').disabled = false;
++    assert_false($('a').matches(':disabled'), 'enabled');
++  }, 'a disabled attribute set while dormant stays after the condition is met');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, '<input type="checkbox" id="c"><fieldset id="f" enabledby="c"><span id="s">x</span></fieldset>');
++    assert_equals(getComputedStyle($('f')).display, 'none', 'dormant');
++    $('c').click();
++    assert_equals(getComputedStyle($('f')).display, 'block', 'on');
++  }, 'the user agent style sheet hides dormant elements');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, '<input type="checkbox" id="c"><fieldset id="f" class="shown" enabledby="c"><input id="i"></fieldset>');
++    assert_equals(getComputedStyle($('f')).display, 'block', 'shown by an author rule');
++    assert_true($('i').matches(':disabled'), 'still disabled');
++  }, 'an author display rule shows a dormant element, which stays disabled');
++
++  test(() => {
++    assert_true(CSS.supports('selector(:dormant)'));
++  }, ':dormant is a valid selector');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/enabledby-attribute/idl.html b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/idl.html
+new file mode 100644
+index 0000000000000..5f727aa3bc485
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/idl.html
+@@ -0,0 +1,59 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>enabledby attribute: the enabledBy and enabledByElement IDL attributes</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-idl-attributes">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<body>
++<script>
++  'use strict';
++
++  test(() => {
++    for (const name of ['enabledBy', 'enabledByElement']) {
++      const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, name);
++      assert_equals(typeof descriptor?.get, 'function', `${name} getter`);
++      assert_equals(typeof descriptor.set, 'function', `${name} setter`);
++    }
++  }, 'HTMLElement.prototype has enabledBy and enabledByElement');
++
++  test(() => {
++    const div = document.createElement('div');
++    assert_equals(div.enabledBy, '', 'missing');
++    div.setAttribute('enabledby', 'Gift ');
++    assert_equals(div.enabledBy, 'Gift ', 'as given');
++    div.enabledBy = 'coupon';
++    assert_equals(div.getAttribute('enabledby'), 'coupon', 'setter');
++  }, 'enabledBy reflects the enabledby content attribute');
++
++  test((t) => {
++    const container = document.createElement('div');
++    container.innerHTML = '<input type="checkbox" id="gift"><p id="p"></p><fieldset id="f" enabledby="gift"></fieldset>';
++    document.body.append(container);
++    t.add_cleanup(() => container.remove());
++    const fieldset = container.querySelector('#f');
++    assert_equals(fieldset.enabledByElement, container.querySelector('#gift'), 'by ID');
++    fieldset.enabledBy = 'nothing';
++    assert_equals(fieldset.enabledByElement, null, 'no match');
++    fieldset.removeAttribute('enabledby');
++    assert_equals(fieldset.enabledByElement, null, 'no attribute');
++    fieldset.enabledBy = 'p';
++    assert_equals(fieldset.enabledByElement, container.querySelector('#p'), 'any element');
++  }, 'enabledByElement returns the element whose ID the attribute names');
++
++  test((t) => {
++    const container = document.createElement('div');
++    container.innerHTML = '<input type="checkbox" id="gift"><input type="checkbox"><fieldset></fieldset>';
++    document.body.append(container);
++    t.add_cleanup(() => container.remove());
++    const [gift, other] = container.querySelectorAll('input');
++    const fieldset = container.querySelector('fieldset');
++    fieldset.enabledByElement = other;
++    assert_equals(fieldset.getAttribute('enabledby'), '', 'the attribute is set to the empty string');
++    assert_equals(fieldset.enabledByElement, other, 'an element without an ID');
++    fieldset.enabledBy = 'gift';
++    assert_equals(fieldset.enabledByElement, gift, 'setting the attribute again uses the ID');
++    fieldset.enabledByElement = null;
++    assert_false(fieldset.hasAttribute('enabledby'), 'null removes the attribute');
++    assert_throws_js(TypeError, () => { fieldset.enabledByElement = 'gift'; }, 'a string is not an element');
++  }, 'setting enabledByElement sets the content attribute to the empty string, and null removes it');
++</script>
+diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
+index 97a01b03286e6..339c4337a7270 100644
+--- a/tools/metrics/histograms/enums.xml
++++ b/tools/metrics/histograms/enums.xml
+@@ -10957,6 +10957,7 @@ from previous Chrome versions.
+   <int value="-1221040370" label="OsSettingsAppBadgingToggle:enabled"/>
+   <int value="-1220815756" label="WebAppShortEdgesCutoutMode:disabled"/>
+   <int value="-1220675698" label="OmniboxDeferredKeyboardPopup:enabled"/>
++  <int value="-1219783074" label="HTMLAdditions:disabled"/>
+   <int value="-1219547098" label="SearchWebInSidePanel:disabled"/>
+   <int value="-1218608640" label="disable-offline-load-stale-cache"/>
+   <int value="-1218110631"
+@@ -22321,6 +22322,7 @@ from previous Chrome versions.
+   <int value="2108402242"
+       label="FillingAcrossAffiliatedWebsitesAndroid:disabled"/>
+   <int value="2108461166" label="LanguagePacksInSettings:disabled"/>
++  <int value="2109294321" label="HTMLAdditions:enabled"/>
+   <int value="2109456245" label="MobilePromoOnDesktopWithReminder:disabled"/>
+   <int value="2109483186" label="OmniboxSteadyStateTextColor:disabled"/>
+   <int value="2109769029"
+-- 
+2.54.0.windows.1
+

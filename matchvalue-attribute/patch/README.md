@@ -9,12 +9,13 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Patch | [`matchvalue-attribute.patch`](matchvalue-attribute.patch) · <a href="matchvalue-attribute.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=matchvalue-attribute), with the changed files listed on the left |
 | Chromium revision | [`1e0e8cc03e61c0029281d3878fa1d25c2400d044`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044) |
-| Last verified | 2026-12-16: it applied, built, and passed 43 of 43 tests |
+| Status | Verified 2026-12-16: it applied, built, and passed 43 of 43 tests |
 | Runtime flag | `MatchValueAttribute` |
 
 ## Checks
 
-Project Incubator publishes a patch only when it passes all of these on the revision above. Its
+Project Incubator publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
+results as they come in, on the revision above. Its
 [quality gates](https://github.com/arronei/project-incubator#quality-gates) say what each check covers and what none of
 them cover yet.
 

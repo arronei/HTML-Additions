@@ -266,7 +266,8 @@
       target = all[index];
     }
     tabLabel(target).focus();
-    selectTabForUser(target);
+    // 2.1 The activation attribute: in the Manual state the keys only move focus.
+    if (tabs.getAttribute('activation')?.toLowerCase() !== 'manual') selectTabForUser(target);
   });
 
   // 4.3 Find-in-page and fragment links: the ancestor revealing algorithm opens each closed tab around the target.
@@ -325,6 +326,9 @@
   define('orientation', isTabs, function () {
     return this.getAttribute('orientation')?.toLowerCase() === 'vertical' ? 'vertical' : 'horizontal';
   }, function (value) { this.setAttribute('orientation', value); });
+  define('activation', isTabs, function () {
+    return this.getAttribute('activation')?.toLowerCase() === 'manual' ? 'manual' : 'auto';
+  }, function (value) { this.setAttribute('activation', value); });
   define('tabs', isTabs, function () { return tabsCollection(this); });
   define('selectedTab', isTabs, function () { prepare(this); return selectedTab(this); });
   define('selectedIndex', isTabs, function () {

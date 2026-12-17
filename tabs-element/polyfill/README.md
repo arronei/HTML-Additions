@@ -43,7 +43,7 @@ below), and the `events.html` test that removing the open tab fires `toggle` bef
 | --- | --- |
 | 2.1 The selected tab | `selectedTab`, `openState`, `updateSelectedTab` |
 | 2.2 Selecting a tab | `selectTab`, `selectTabForUser` |
-| 2.3 The `HTMLTabsElement` interface | the `orientation`, `tabs`, `selectedTab`, and `selectedIndex` accessors, `tabsCollection` |
+| 2.3 The `HTMLTabsElement` interface | the `orientation`, `activation`, `tabs`, `selectedTab`, and `selectedIndex` accessors, `tabsCollection` |
 | 3 The `tab` element | `tabLabel`, and the generated label in `render` |
 | 3.1 Exclusivity | `closeOthers`, and `handle` for inserted tabs and new `open` attributes |
 | 3.2 The `HTMLTabElement` interface | the `open` and `disabled` accessors |

@@ -27,6 +27,8 @@ The `<tabs>` and `<tab>` elements make tabs, nested like `<details>` and `<summa
 - The tablist, tab, and tabpanel roles, `aria-selected`, and the keyboard come built in. The strip is one tab stop,
   the arrow keys move between tabs and skip disabled ones, and Home and End go to the ends.
   `orientation="vertical"` puts the strip at the side and uses the up and down arrows.
+  `activation="manual"` makes the arrow keys only move focus, and Enter or Space opens the focused tab, for
+  tabs whose content is slow or costly to show.
 - `tabs.selectedIndex`, `tabs.selectedTab`, and `tab.open` read and change the open tab. `toggle` fires at the tabs
   that open and close, and `change` fires at `<tabs>` when the user picks a tab.
 - Find-in-page and fragment links open the tab that holds their target.

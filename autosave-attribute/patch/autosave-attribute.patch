@@ -1,0 +1,1790 @@
+From 3a6949f867604a4396bc113853ec03505661bf1b Mon Sep 17 00:00:00 2001
+From: Arron Eicholz <arronei@me.com>
+Date: Thu, 17 Dec 2026 09:36:03 -0800
+Subject: [PATCH] [Project Incubator] The autosave attribute on <form>
+
+Adds the autosave attribute and form.clearDraft() from the HTML Additions
+proposal: a form keeps a draft of its changed, saveable controls, restores it
+before DOMContentLoaded (or when inserted) after a cancelable restore event,
+and clears it on reset, clearDraft() and a successful submission. Gated on the
+AutosaveAttribute feature, implied by HTMLAdditions. Drafts are kept in the
+renderer's memory. Tests in wpt_internal/autosave-attribute.
+
+Not upstreamed: an experiment published by Project Incubator.
+---
+ chrome/browser/about_flags.cc                 |   3 +
+ chrome/browser/flag-metadata.json             |   7 +
+ chrome/browser/flag_descriptions.h            |   6 +
+ .../blink/renderer/core/dom/document.cc       |   7 +
+ .../core/events/event_type_names.json5        |   1 +
+ .../blink/renderer/core/html/build.gni        |   2 +
+ .../renderer/core/html/forms/form_autosave.cc | 530 ++++++++++++++++++
+ .../renderer/core/html/forms/form_autosave.h  |  57 ++
+ .../core/html/forms/html_form_element.cc      |  81 +++
+ .../core/html/forms/html_form_element.h       |  13 +
+ .../core/html/forms/html_form_element.idl     |   5 +
+ .../core/html/forms/html_input_element.cc     |   9 +
+ .../core/html/forms/html_input_element.h      |   2 +
+ .../core/html/forms/html_option_element.h     |   2 +
+ .../core/html/forms/html_text_area_element.h  |   2 +
+ .../core/html/forms/listed_element.cc         |   8 +
+ .../core/html/html_attribute_names.json5      |   1 +
+ .../renderer/core/loader/document_loader.cc   |   9 +
+ .../platform/runtime_enabled_features.json5   |  14 +
+ .../wpt_internal/autosave-attribute/README.md |  30 +
+ .../autosave-attribute/clearing.html          | 116 ++++
+ .../autosave-attribute/edge-cases.html        | 171 ++++++
+ .../autosave-attribute/exclusions.html        |  83 +++
+ .../wpt_internal/autosave-attribute/idl.html  |  40 ++
+ .../autosave-attribute/resources/frame.js     |  45 ++
+ .../resources/submitted.html                  |   4 +
+ .../autosave-attribute/restore.html           | 156 ++++++
+ tools/metrics/histograms/enums.xml            |   2 +
+ 28 files changed, 1406 insertions(+)
+ create mode 100644 third_party/blink/renderer/core/html/forms/form_autosave.cc
+ create mode 100644 third_party/blink/renderer/core/html/forms/form_autosave.h
+ create mode 100644 third_party/blink/web_tests/wpt_internal/autosave-attribute/README.md
+ create mode 100644 third_party/blink/web_tests/wpt_internal/autosave-attribute/clearing.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/autosave-attribute/edge-cases.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/autosave-attribute/exclusions.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/autosave-attribute/idl.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/autosave-attribute/resources/frame.js
+ create mode 100644 third_party/blink/web_tests/wpt_internal/autosave-attribute/resources/submitted.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/autosave-attribute/restore.html
+
+diff --git a/chrome/browser/about_flags.cc b/chrome/browser/about_flags.cc
+index bc5abb7d696d5..1899818be57dd 100644
+--- a/chrome/browser/about_flags.cc
++++ b/chrome/browser/about_flags.cc
+@@ -5356,6 +5356,9 @@ const FeatureEntry kFeatureEntries[] = {
+      flag_descriptions::kExperimentalWebPlatformFeaturesName,
+      flag_descriptions::kExperimentalWebPlatformFeaturesDescription, kOsAll,
+      SINGLE_VALUE_TYPE(switches::kEnableExperimentalWebPlatformFeatures)},
++    {"enable-html-additions", flag_descriptions::kHTMLAdditionsName,
++     flag_descriptions::kHTMLAdditionsDescription, kOsAll,
++     FEATURE_VALUE_TYPE(blink::features::kHTMLAdditions)},
+     {"top-chrome-touch-ui", flag_descriptions::kTopChromeTouchUiName,
+      flag_descriptions::kTopChromeTouchUiDescription, kOsDesktop,
+      MULTI_VALUE_TYPE(kTopChromeTouchUiChoices)},
+diff --git a/chrome/browser/flag-metadata.json b/chrome/browser/flag-metadata.json
+index 2e968a27a727d..48603fbc58d1e 100644
+--- a/chrome/browser/flag-metadata.json
++++ b/chrome/browser/flag-metadata.json
+@@ -4197,6 +4197,13 @@
+     "owners": [ "liberato@chromium.org", "media-dev@chromium.org" ],
+     "expiry_milestone": 170
+   },
++  {
++    "name": "enable-html-additions",
++    "owners": [ "//third_party/blink/renderer/OWNERS" ],
++    // Project Incubator: turns on the HTML Additions proposals patched into
++    // this build. Never upstreamed, so it doesn't expire.
++    "expiry_milestone": -1
++  },
+   {
+     "name": "enable-http-headers-injection",
+     "owners": [ "antoli@google.com", "cbe-cep-eng@google.com" ],
+diff --git a/chrome/browser/flag_descriptions.h b/chrome/browser/flag_descriptions.h
+index 9d7bff4c1477c..fe9c881d4f9b3 100644
+--- a/chrome/browser/flag_descriptions.h
++++ b/chrome/browser/flag_descriptions.h
+@@ -2649,6 +2649,12 @@ inline constexpr char kExperimentalWebPlatformFeaturesName[] =
+ inline constexpr char kExperimentalWebPlatformFeaturesDescription[] =
+     "Enables experimental Web Platform features that are in development.";
+ 
++inline constexpr char kHTMLAdditionsName[] = "Enable HTML Additions";
++inline constexpr char kHTMLAdditionsDescription[] =
++    "Turns on the HTML Additions proposals patched into this build: new HTML "
++    "elements and attributes being explored by Project Incubator. See "
++    "https://arronei.github.io/HTML-Additions/";
++
+ inline constexpr char
+     kSafeBrowsingHashPrefixRealTimeLookupsOnIncognitoAndGuestName[] =
+         "Safe Browsing Hash Prefix Real Time Lookups on Incognito and Guest";
+diff --git a/third_party/blink/renderer/core/dom/document.cc b/third_party/blink/renderer/core/dom/document.cc
+index f56ef9d5e2dc8..922fc4afd0021 100644
+--- a/third_party/blink/renderer/core/dom/document.cc
++++ b/third_party/blink/renderer/core/dom/document.cc
+@@ -253,6 +253,7 @@
+ #include "third_party/blink/renderer/core/html/document_name_collection.h"
+ #include "third_party/blink/renderer/core/html/forms/autofill_event.h"
+ #include "third_party/blink/renderer/core/html/forms/email_input_type.h"
++#include "third_party/blink/renderer/core/html/forms/form_autosave.h"
+ #include "third_party/blink/renderer/core/html/forms/form_controller.h"
+ #include "third_party/blink/renderer/core/html/forms/html_form_element.h"
+ #include "third_party/blink/renderer/core/html/forms/html_input_element.h"
+@@ -8319,6 +8320,12 @@ void Document::FinishedParsing() {
+   if (document_timing_.DomContentLoadedEventStart().is_null())
+     document_timing_.MarkDomContentLoadedEventStart();
+   if (!ScriptForbiddenScope::IsScriptForbidden()) {
++    // Project Incubator: forms with an autosave attribute restore their drafts
++    // just before DOMContentLoaded.
++    // https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#patch-the-end
++    if (RuntimeEnabledFeatures::AutosaveAttributeEnabled()) {
++      FormAutosave::RestoreDraftsInDocument(*this);
++    }
+     DispatchEvent(*Event::CreateBubble(event_type_names::kDOMContentLoaded));
+ 
+     if (LocalFrame* frame = GetFrame()) {
+diff --git a/third_party/blink/renderer/core/events/event_type_names.json5 b/third_party/blink/renderer/core/events/event_type_names.json5
+index 13f18dff34a18..8869d8e57cdbf 100644
+--- a/third_party/blink/renderer/core/events/event_type_names.json5
++++ b/third_party/blink/renderer/core/events/event_type_names.json5
+@@ -264,6 +264,7 @@
+     "reset",
+     "resize",
+     "resourcetimingbufferfull",
++    "restore",
+     "result",
+     "resume",
+     "rtcsenderencodedsource",
+diff --git a/third_party/blink/renderer/core/html/build.gni b/third_party/blink/renderer/core/html/build.gni
+index e99427226ca02..fce2cce7510e0 100644
+--- a/third_party/blink/renderer/core/html/build.gni
++++ b/third_party/blink/renderer/core/html/build.gni
+@@ -172,6 +172,8 @@ blink_core_sources_html = [
+   "forms/file_input_type.cc",
+   "forms/file_input_type.h",
+   "forms/form_associated.h",
++  "forms/form_autosave.cc",
++  "forms/form_autosave.h",
+   "forms/form_control_disabled_state.cc",
+   "forms/form_control_disabled_state.h",
+   "forms/form_controller.cc",
+diff --git a/third_party/blink/renderer/core/html/forms/form_autosave.cc b/third_party/blink/renderer/core/html/forms/form_autosave.cc
+new file mode 100644
+index 0000000000000..fa9aeb94149da
+--- /dev/null
++++ b/third_party/blink/renderer/core/html/forms/form_autosave.cc
+@@ -0,0 +1,530 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "third_party/blink/renderer/core/html/forms/form_autosave.h"
++
++#include "base/no_destructor.h"
++#include "base/time/time.h"
++#include "third_party/blink/public/mojom/forms/form_control_type.mojom-blink.h"
++#include "third_party/blink/renderer/core/dom/document.h"
++#include "third_party/blink/renderer/core/dom/element_traversal.h"
++#include "third_party/blink/renderer/core/dom/events/event.h"
++#include "third_party/blink/renderer/core/dom/node_traversal.h"
++#include "third_party/blink/renderer/core/event_type_names.h"
++#include "third_party/blink/renderer/core/frame/frame.h"
++#include "third_party/blink/renderer/core/frame/local_dom_window.h"
++#include "third_party/blink/renderer/core/frame/local_frame.h"
++#include "third_party/blink/renderer/core/html/forms/html_form_control_element_with_state.h"
++#include "third_party/blink/renderer/core/html/forms/html_form_element.h"
++#include "third_party/blink/renderer/core/html/forms/html_input_element.h"
++#include "third_party/blink/renderer/core/html/forms/html_option_element.h"
++#include "third_party/blink/renderer/core/html/forms/html_select_element.h"
++#include "third_party/blink/renderer/core/html/forms/html_text_area_element.h"
++#include "third_party/blink/renderer/core/html/forms/listed_element.h"
++#include "third_party/blink/renderer/core/html_names.h"
++#include "third_party/blink/renderer/platform/heap/collection_support/heap_hash_map.h"
++#include "third_party/blink/renderer/platform/heap/collection_support/heap_vector.h"
++#include "third_party/blink/renderer/platform/weborigin/kurl.h"
++#include "third_party/blink/renderer/platform/weborigin/security_origin.h"
++#include "third_party/blink/renderer/platform/wtf/hash_map.h"
++#include "third_party/blink/renderer/platform/wtf/text/string_builder.h"
++#include "third_party/blink/renderer/platform/wtf/text/wtf_string.h"
++#include "third_party/blink/renderer/platform/wtf/vector.h"
++
++namespace blink {
++
++namespace {
++
++// https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#draft-lifetime
++constexpr base::TimeDelta kDraftLifetime = base::Days(7);
++
++// A saved value: a boolean for checkboxes and radio buttons, a list of option
++// values for selects, and a string otherwise.
++enum class SavedValueKind { kBoolean, kList, kString };
++
++struct DraftEntry {
++  String name;
++  wtf_size_t index = 0;
++  SavedValueKind kind = SavedValueKind::kString;
++  bool checked = false;
++  String value;
++  Vector<String> list;
++};
++
++struct Draft {
++  base::Time saved_time;
++  Vector<DraftEntry> entries;
++};
++
++// A draft store: autosave keys, serialized by AutosaveKey(), to drafts.
++using DraftStore = HashMap<String, Draft>;
++
++// The draft stores, by storage key.
++// TODO: arronei: drafts live in this renderer's memory, keyed by origin. They
++// don't survive the renderer exiting, aren't shared with other renderers, and
++// aren't partitioned by top-level site. A real implementation keeps them with
++// the storage key's local storage in the browser process.
++HashMap<String, DraftStore>& DraftStores() {
++  static base::NoDestructor<HashMap<String, DraftStore>> stores;
++  return *stores;
++}
++
++struct PendingClear {
++  String store_key;
++  String autosave_key;
++};
++
++// Submissions waiting for their navigation's response, by the DevTools token
++// of the frame that navigates, which stays the same across documents.
++HashMap<String, PendingClear>& PendingClears() {
++  static base::NoDestructor<HashMap<String, PendingClear>> pending;
++  return *pending;
++}
++
++// The storage key of `document`, or a null string if it has none.
++String StoreKey(const Document& document) {
++  LocalDOMWindow* window = document.domWindow();
++  if (!window) {
++    return String();
++  }
++  const SecurityOrigin* origin = window->GetSecurityOrigin();
++  if (!origin || origin->IsOpaque()) {
++    return String();
++  }
++  return origin->ToString();
++}
++
++// https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#autosave-key-of-a-form
++// Serialized, so that equal keys give equal strings. Null if there is none.
++String AutosaveKey(const HTMLFormElement& form) {
++  const AtomicString& value = form.FastGetAttribute(html_names::kAutosaveAttr);
++  if (value.IsNull()) {
++    return String();
++  }
++  // StoreKey() handles opaque origins: they have no draft store.
++  if (!value.empty()) {
++    StringBuilder builder;
++    builder.Append("name:");
++    builder.Append(value);
++    return builder.ToString();
++  }
++  KURL page = form.GetDocument().Url();
++  page.SetQuery(String());
++  page.RemoveFragmentIdentifier();
++  unsigned index = 0;
++  Node& root = NodeTraversal::HighestAncestorOrSelf(form);
++  for (HTMLFormElement& other :
++       Traversal<HTMLFormElement>::DescendantsOf(root)) {
++    if (&other == &form) {
++      break;
++    }
++    const AtomicString& other_value =
++        other.FastGetAttribute(html_names::kAutosaveAttr);
++    if (!other_value.IsNull() && other_value.empty()) {
++      ++index;
++    }
++  }
++  StringBuilder builder;
++  builder.Append("page:");
++  builder.AppendNumber(index);
++  builder.Append(' ');
++  builder.Append(page.GetString());
++  return builder.ToString();
++}
++
++// https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#autofill-field-name
++// Only as much as the saveable control check needs: the last token of the
++// autocomplete attribute, or "on" or "off" from the form owner.
++String AutofillFieldName(const HTMLFormControlElementWithState& control,
++                         const HTMLFormElement& form) {
++  const AtomicString& attribute =
++      control.FastGetAttribute(html_names::kAutocompleteAttr);
++  String tokens = attribute.GetString().SimplifyWhiteSpace().ToAsciiLower();
++  if (tokens.empty()) {
++    return form.ShouldAutocomplete() ? "on" : "off";
++  }
++  Vector<String> list = tokens.Split(' ');
++  // A trailing "webauthn" token follows the field name in the grammar.
++  if (list.back() == "webauthn") {
++    list.pop_back();
++  }
++  if (list.empty()) {
++    return form.ShouldAutocomplete() ? "on" : "off";
++  }
++  return list.back();
++}
++
++bool IsCheckable(const HTMLInputElement& input) {
++  return input.FormControlType() ==
++             mojom::blink::FormControlType::kInputCheckbox ||
++         input.FormControlType() == mojom::blink::FormControlType::kInputRadio;
++}
++
++// https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saveable-control
++HTMLFormControlElementWithState* AsSaveableControl(
++    ListedElement& listed,
++    const HTMLFormElement& form) {
++  auto* control = DynamicTo<HTMLFormControlElementWithState>(listed);
++  if (!control) {
++    return nullptr;
++  }
++  if (control->FastGetAttribute(html_names::kNameAttr).empty()) {
++    return nullptr;
++  }
++  if (auto* input = DynamicTo<HTMLInputElement>(*control)) {
++    switch (input->FormControlType()) {
++      case mojom::blink::FormControlType::kInputText:
++      case mojom::blink::FormControlType::kInputSearch:
++      case mojom::blink::FormControlType::kInputTelephone:
++      case mojom::blink::FormControlType::kInputUrl:
++      case mojom::blink::FormControlType::kInputEmail:
++      case mojom::blink::FormControlType::kInputDate:
++      case mojom::blink::FormControlType::kInputMonth:
++      case mojom::blink::FormControlType::kInputWeek:
++      case mojom::blink::FormControlType::kInputTime:
++      case mojom::blink::FormControlType::kInputDatetimeLocal:
++      case mojom::blink::FormControlType::kInputNumber:
++      case mojom::blink::FormControlType::kInputRange:
++      case mojom::blink::FormControlType::kInputColor:
++      case mojom::blink::FormControlType::kInputCheckbox:
++      case mojom::blink::FormControlType::kInputRadio:
++        break;
++      default:
++        return nullptr;
++    }
++  } else if (!IsA<HTMLTextAreaElement>(*control) &&
++             !IsA<HTMLSelectElement>(*control)) {
++    return nullptr;
++  }
++  String field_name = AutofillFieldName(*control, form);
++  if (field_name == "off" || field_name == "current-password" ||
++      field_name == "new-password" || field_name == "one-time-code" ||
++      field_name.starts_with("cc-")) {
++    return nullptr;
++  }
++  return control;
++}
++
++// The saveable controls of `form`, in tree order.
++HeapVector<Member<HTMLFormControlElementWithState>> SaveableControls(
++    HTMLFormElement& form) {
++  HeapVector<Member<HTMLFormControlElementWithState>> controls;
++  // Copy the list, since it's rebuilt lazily.
++  ListedElement::List listed_elements(form.ListedElements());
++  for (ListedElement* listed : listed_elements) {
++    if (HTMLFormControlElementWithState* control =
++            AsSaveableControl(*listed, form)) {
++      controls.push_back(control);
++    }
++  }
++  return controls;
++}
++
++// https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#changed
++bool IsChanged(HTMLFormControlElementWithState& control) {
++  if (auto* input = DynamicTo<HTMLInputElement>(control)) {
++    return input->HasDirtyValue() || input->HasDirtyCheckedness();
++  }
++  if (auto* text_area = DynamicTo<HTMLTextAreaElement>(control)) {
++    return text_area->IsDirty();
++  }
++  if (auto* select = DynamicTo<HTMLSelectElement>(control)) {
++    for (HTMLOptionElement& option : select->GetOptionList()) {
++      if (option.IsDirty()) {
++        return true;
++      }
++    }
++  }
++  return false;
++}
++
++// https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saved-value
++void FillSavedValue(HTMLFormControlElementWithState& control,
++                    DraftEntry& entry) {
++  if (auto* input = DynamicTo<HTMLInputElement>(control)) {
++    if (IsCheckable(*input)) {
++      entry.kind = SavedValueKind::kBoolean;
++      entry.checked = input->Checked();
++    } else {
++      entry.kind = SavedValueKind::kString;
++      entry.value = input->Value();
++    }
++    return;
++  }
++  if (auto* select = DynamicTo<HTMLSelectElement>(control)) {
++    entry.kind = SavedValueKind::kList;
++    for (HTMLOptionElement& option : select->GetOptionList()) {
++      if (option.Selected()) {
++        entry.list.push_back(option.value());
++      }
++    }
++    return;
++  }
++  if (auto* text_area = DynamicTo<HTMLTextAreaElement>(control)) {
++    entry.kind = SavedValueKind::kString;
++    entry.value = text_area->Value();
++  }
++}
++
++// Gives each saveable control its key: its name and its index among the
++// saveable controls before it with the same name.
++String ControlKey(const String& name, wtf_size_t index) {
++  StringBuilder builder;
++  builder.AppendNumber(index);
++  builder.Append(' ');
++  builder.Append(name);
++  return builder.ToString();
++}
++
++HeapHashMap<String, Member<HTMLFormControlElementWithState>> ControlsByKey(
++    const HeapVector<Member<HTMLFormControlElementWithState>>& controls) {
++  HeapHashMap<String, Member<HTMLFormControlElementWithState>> by_key;
++  HashMap<String, wtf_size_t> counts;
++  for (const auto& control : controls) {
++    String name = control->FastGetAttribute(html_names::kNameAttr);
++    auto it = counts.find(name);
++    wtf_size_t index = it == counts.end() ? 0 : it->value;
++    counts.Set(name, index + 1);
++    by_key.Set(ControlKey(name, index), control);
++  }
++  return by_key;
++}
++
++// Restores one entry into `control`. Returns whether anything changed.
++bool RestoreEntry(HTMLFormControlElementWithState& control,
++                  const DraftEntry& entry) {
++  if (auto* input = DynamicTo<HTMLInputElement>(control)) {
++    if (IsCheckable(*input)) {
++      if (entry.kind != SavedValueKind::kBoolean ||
++          entry.checked == input->Checked()) {
++        return false;
++      }
++      // Checking a radio button unchecks the others in its group.
++      input->SetChecked(entry.checked);
++      return true;
++    }
++  }
++  if (auto* select = DynamicTo<HTMLSelectElement>(control)) {
++    if (entry.kind != SavedValueKind::kList) {
++      return false;
++    }
++    HeapVector<Member<HTMLOptionElement>> options;
++    HTMLOptionElement* first_match = nullptr;
++    for (HTMLOptionElement& option : select->GetOptionList()) {
++      options.push_back(&option);
++      if (!first_match && entry.list.Contains(option.value())) {
++        first_match = &option;
++      }
++    }
++    if (!first_match) {
++      return false;
++    }
++    if (select->IsMultiple()) {
++      bool changed = false;
++      for (HTMLOptionElement* option : options) {
++        bool selected = entry.list.Contains(option->value());
++        if (option->Selected() != selected) {
++          option->SetSelected(selected);
++          changed = true;
++        }
++      }
++      if (!changed) {
++        return false;
++      }
++    } else {
++      if (first_match->Selected()) {
++        return false;
++      }
++      // Selecting an option of a single select deselects the others.
++      first_match->SetSelected(true);
++    }
++    for (HTMLOptionElement* option : options) {
++      option->SetDirty(true);
++    }
++    return true;
++  }
++  if (entry.kind != SavedValueKind::kString) {
++    return false;
++  }
++  if (auto* input = DynamicTo<HTMLInputElement>(control)) {
++    if (entry.value == input->Value()) {
++      return false;
++    }
++    // As the value setter does: sanitizes the value and sets the dirty value
++    // flag.
++    input->SetValue(entry.value);
++    return true;
++  }
++  if (auto* text_area = DynamicTo<HTMLTextAreaElement>(control)) {
++    if (entry.value == text_area->Value()) {
++      return false;
++    }
++    text_area->SetValue(entry.value);
++    return true;
++  }
++  return false;
++}
++
++}  // namespace
++
++void FormAutosave::SaveDraft(HTMLFormElement& form) {
++  String key = AutosaveKey(form);
++  String store_key = StoreKey(form.GetDocument());
++  if (key.IsNull() || store_key.IsNull()) {
++    return;
++  }
++  Vector<DraftEntry> entries;
++  HashMap<String, wtf_size_t> counts;
++  for (const auto& control : SaveableControls(form)) {
++    String name = control->FastGetAttribute(html_names::kNameAttr);
++    auto it = counts.find(name);
++    wtf_size_t index = it == counts.end() ? 0 : it->value;
++    counts.Set(name, index + 1);
++    if (!IsChanged(*control)) {
++      continue;
++    }
++    DraftEntry entry;
++    entry.name = name;
++    entry.index = index;
++    FillSavedValue(*control, entry);
++    entries.push_back(std::move(entry));
++  }
++  auto store = DraftStores().find(store_key);
++  if (entries.empty()) {
++    if (store != DraftStores().end()) {
++      store->value.erase(key);
++    }
++    return;
++  }
++  // TODO: arronei: no limit on the size or number of drafts.
++  Draft draft;
++  draft.saved_time = base::Time::Now();
++  draft.entries = std::move(entries);
++  if (store == DraftStores().end()) {
++    DraftStore new_store;
++    new_store.Set(key, std::move(draft));
++    DraftStores().Set(store_key, std::move(new_store));
++  } else {
++    store->value.Set(key, std::move(draft));
++  }
++}
++
++void FormAutosave::RestoreDraft(HTMLFormElement& form) {
++  String key = AutosaveKey(form);
++  String store_key = StoreKey(form.GetDocument());
++  if (key.IsNull() || store_key.IsNull()) {
++    return;
++  }
++  auto store = DraftStores().find(store_key);
++  if (store == DraftStores().end()) {
++    return;
++  }
++  auto found = store->value.find(key);
++  if (found == store->value.end()) {
++    return;
++  }
++  if (base::Time::Now() - found->value.saved_time > kDraftLifetime) {
++    store->value.erase(found);
++    return;
++  }
++  // Copy the entries: the restore event's listeners can change the store.
++  Vector<DraftEntry> entries = found->value.entries;
++
++  if (form.DispatchEvent(*Event::CreateCancelableBubble(
++          event_type_names::kRestore)) != DispatchEventResult::kNotCanceled) {
++    return;
++  }
++
++  HeapHashMap<String, Member<HTMLFormControlElementWithState>> controls =
++      ControlsByKey(SaveableControls(form));
++  HeapVector<Member<HTMLFormControlElementWithState>> restored;
++  for (const DraftEntry& entry : entries) {
++    auto it = controls.find(ControlKey(entry.name, entry.index));
++    if (it == controls.end()) {
++      continue;
++    }
++    HTMLFormControlElementWithState* control = it->value;
++    if (RestoreEntry(*control, entry)) {
++      restored.push_back(control);
++    }
++  }
++  for (const auto& control : restored) {
++    control->ForceUserValid();
++    control->DispatchInputEvent();
++    control->DispatchChangeEvent();
++  }
++}
++
++void FormAutosave::ClearDraft(HTMLFormElement& form) {
++  String key = AutosaveKey(form);
++  String store_key = StoreKey(form.GetDocument());
++  if (key.IsNull() || store_key.IsNull()) {
++    return;
++  }
++  auto store = DraftStores().find(store_key);
++  if (store != DraftStores().end()) {
++    store->value.erase(key);
++  }
++}
++
++void FormAutosave::RestoreDraftsInDocument(Document& document) {
++  HeapVector<Member<HTMLFormElement>> forms;
++  for (HTMLFormElement& form :
++       Traversal<HTMLFormElement>::DescendantsOf(document)) {
++    if (form.FastHasAttribute(html_names::kAutosaveAttr)) {
++      forms.push_back(&form);
++    }
++  }
++  for (const auto& form : forms) {
++    form->RestoreAutosaveDraft();
++  }
++}
++
++void FormAutosave::DidSubmit(HTMLFormElement& form,
++                             Frame* target_frame,
++                             const KURL& action,
++                             bool is_dialog) {
++  form.SaveAutosaveDraftIfPending();
++  if (is_dialog || !action.ProtocolIsInHttpFamily() || !target_frame) {
++    form.clearDraft();
++    return;
++  }
++  String key = AutosaveKey(form);
++  String store_key = StoreKey(form.GetDocument());
++  if (key.IsNull() || store_key.IsNull()) {
++    return;
++  }
++  // TODO: arronei: a navigation that commits in another renderer process
++  // (a cross-site target) never reaches DidCommitNavigation() here, so its
++  // draft is kept.
++  PendingClears().Set(
++      String::FromUtf8(target_frame->GetDevToolsFrameToken().ToString()),
++      PendingClear{store_key, key});
++}
++
++void FormAutosave::DidCommitNavigation(LocalFrame& frame,
++                                       const KURL& url,
++                                       int http_status_code) {
++  if (PendingClears().empty()) {
++    return;
++  }
++  String token = String::FromUtf8(frame.GetDevToolsFrameToken().ToString());
++  auto it = PendingClears().find(token);
++  if (it == PendingClears().end()) {
++    return;
++  }
++  PendingClear pending = it->value;
++  PendingClears().erase(it);
++  // A network error or a 4xx or 5xx response keeps the draft.
++  if (!url.ProtocolIsInHttpFamily() || http_status_code < 200 ||
++      http_status_code >= 400) {
++    return;
++  }
++  auto store = DraftStores().find(pending.store_key);
++  if (store != DraftStores().end()) {
++    store->value.erase(pending.autosave_key);
++  }
++}
++
++}  // namespace blink
+diff --git a/third_party/blink/renderer/core/html/forms/form_autosave.h b/third_party/blink/renderer/core/html/forms/form_autosave.h
+new file mode 100644
+index 0000000000000..5afbb5d792fa3
+--- /dev/null
++++ b/third_party/blink/renderer/core/html/forms/form_autosave.h
+@@ -0,0 +1,57 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef THIRD_PARTY_BLINK_RENDERER_CORE_HTML_FORMS_FORM_AUTOSAVE_H_
++#define THIRD_PARTY_BLINK_RENDERER_CORE_HTML_FORMS_FORM_AUTOSAVE_H_
++
++#include "third_party/blink/renderer/core/core_export.h"
++#include "third_party/blink/renderer/platform/wtf/allocator/allocator.h"
++
++namespace blink {
++
++class Document;
++class Frame;
++class HTMLFormElement;
++class KURL;
++class LocalFrame;
++
++// Project Incubator: the autosave attribute on <form>.
++// https://arronei.github.io/HTML-Additions/autosave-attribute/spec/
++//
++// Keeps drafts of forms with an autosave attribute in a draft store keyed by
++// origin, and saves, restores and clears them.
++class CORE_EXPORT FormAutosave {
++  STATIC_ONLY(FormAutosave);
++
++ public:
++  // https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#save-a-draft
++  static void SaveDraft(HTMLFormElement&);
++  // https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#restore-a-draft
++  // The caller checks and sets the form's restored flag.
++  static void RestoreDraft(HTMLFormElement&);
++  // https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#clear-a-draft
++  // The caller clears the form's pending flag.
++  static void ClearDraft(HTMLFormElement&);
++
++  // Restores the drafts of every form in `document`, just before
++  // DOMContentLoaded fires.
++  static void RestoreDraftsInDocument(Document&);
++
++  // Called when `form` is submitted, after the submit event wasn't canceled.
++  // Clears the draft now, or when the navigation to `action` in
++  // `target_frame` commits with a response that isn't an error.
++  static void DidSubmit(HTMLFormElement& form,
++                        Frame* target_frame,
++                        const KURL& action,
++                        bool is_dialog);
++
++  // Called when a navigation commits in `frame`.
++  static void DidCommitNavigation(LocalFrame& frame,
++                                  const KURL& url,
++                                  int http_status_code);
++};
++
++}  // namespace blink
++
++#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_HTML_FORMS_FORM_AUTOSAVE_H_
+diff --git a/third_party/blink/renderer/core/html/forms/html_form_element.cc b/third_party/blink/renderer/core/html/forms/html_form_element.cc
+index 9f596101d9db9..9f4306ca334c2 100644
+--- a/third_party/blink/renderer/core/html/forms/html_form_element.cc
++++ b/third_party/blink/renderer/core/html/forms/html_form_element.cc
+@@ -56,6 +56,7 @@
+ #include "third_party/blink/renderer/core/html/custom/ce_reactions_scope.h"
+ #include "third_party/blink/renderer/core/html/custom/custom_element.h"
+ #include "third_party/blink/renderer/core/html/custom/element_internals.h"
++#include "third_party/blink/renderer/core/html/forms/form_autosave.h"
+ #include "third_party/blink/renderer/core/html/forms/form_controller.h"
+ #include "third_party/blink/renderer/core/html/forms/form_data.h"
+ #include "third_party/blink/renderer/core/html/forms/form_data_event.h"
+@@ -539,10 +540,68 @@ Node::InsertionNotificationRequest HTMLFormElement::InsertedInto(
+     GetDocument().DidChangeFormRelatedElementDynamically(
+         this, WebFormRelatedChangeType::kAdd);
+     ScheduleDeclarativeWebMCPToolRegistration();
++    // Project Incubator: forms inserted after parsing restore their draft in
++    // their post-connection steps.
++    // https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#patch-post-connection
++    if (RuntimeEnabledFeatures::AutosaveAttributeEnabled() &&
++        !autosave_restored_ &&
++        FastHasAttribute(html_names::kAutosaveAttr)) {
++      return kInsertionShouldCallDidNotifySubtreeInsertions;
++    }
+   }
+   return kInsertionDone;
+ }
+ 
++void HTMLFormElement::DidNotifySubtreeInsertionsToDocument() {
++  if (!RuntimeEnabledFeatures::AutosaveAttributeEnabled() ||
++      !FastHasAttribute(html_names::kAutosaveAttr) ||
++      GetDocument().GetReadyState() == Document::kLoading) {
++    return;
++  }
++  RestoreAutosaveDraft();
++}
++
++void HTMLFormElement::clearDraft() {
++  autosave_pending_ = false;
++  FormAutosave::ClearDraft(*this);
++}
++
++void HTMLFormElement::MarkAutosavePending() {
++  // A form saves only after its draft had its chance to be restored, so that
++  // changes made while the page is built don't replace the draft.
++  if (autosave_pending_ || !autosave_restored_ ||
++      !FastHasAttribute(html_names::kAutosaveAttr)) {
++    return;
++  }
++  autosave_pending_ = true;
++  // TODO: arronei: saves in a microtask after each change, rather than within
++  // a second and when the document unloads.
++  GetDocument().GetAgent().event_loop()->EnqueueMicrotask(
++      BindOnce(&HTMLFormElement::SaveAutosaveDraftIfPending,
++               WrapWeakPersistent(this)));
++}
++
++void HTMLFormElement::SaveAutosaveDraftIfPending() {
++  if (!autosave_pending_) {
++    return;
++  }
++  autosave_pending_ = false;
++  FormAutosave::SaveDraft(*this);
++}
++
++void HTMLFormElement::RestoreAutosaveDraft() {
++  if (autosave_restored_) {
++    return;
++  }
++  // https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#restore-a-draft
++  // Only in a fully active document.
++  if (!GetDocument().IsActive() || !GetDocument().GetFrame()) {
++    return;
++  }
++  autosave_restored_ = true;
++  FormAutosave::RestoreDraft(*this);
++}
++
+ template <class T>
+ void NotifyFormRemovedFromTree(const T& elements, Node& root) {
+   for (const auto& element : elements)
+@@ -1040,6 +1099,13 @@ void HTMLFormElement::ScheduleFormSubmission(const Event* event,
+   Frame* target_frame = form_submission->TargetFrame();
+ 
+   if (form_submission->Method() == FormSubmission::kDialogMethod) {
++    // Project Incubator: a dialog submission clears the draft.
++    // https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#patch-form-submission
++    if (RuntimeEnabledFeatures::AutosaveAttributeEnabled() &&
++        FastHasAttribute(html_names::kAutosaveAttr)) {
++      FormAutosave::DidSubmit(*this, target_frame, form_submission->Action(),
++                              /*is_dialog=*/true);
++    }
+     SubmitDialog(form_submission);
+     return;
+   }
+@@ -1077,6 +1143,15 @@ void HTMLFormElement::ScheduleFormSubmission(const Event* event,
+   if (!target_frame)
+     return;
+ 
++  // Project Incubator: save a pending draft, then clear it once the submission
++  // succeeds.
++  // https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#patch-form-submission
++  if (RuntimeEnabledFeatures::AutosaveAttributeEnabled() &&
++      FastHasAttribute(html_names::kAutosaveAttr)) {
++    FormAutosave::DidSubmit(*this, target_frame, form_submission->Action(),
++                            /*is_dialog=*/false);
++  }
++
+   if (form_submission->Action().ProtocolIsJavaScript()) {
+     // For javascript urls, don't post a task to execute the form submission
+     // because we already get another task posted for it in
+@@ -1182,6 +1257,12 @@ void HTMLFormElement::reset() {
+                         "Tool execution cancelled by a form reset")));
+   }
+ 
++  // Project Incubator: resetting the form clears its draft.
++  // https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#patch-form-reset
++  if (RuntimeEnabledFeatures::AutosaveAttributeEnabled()) {
++    clearDraft();
++  }
++
+   is_in_reset_function_ = false;
+   if (frame->GetPage())
+     frame->GetPage()->GetChromeClient().FormElementReset(*this);
+diff --git a/third_party/blink/renderer/core/html/forms/html_form_element.h b/third_party/blink/renderer/core/html/forms/html_form_element.h
+index 7146b3929b134..afe6be4eb40b3 100644
+--- a/third_party/blink/renderer/core/html/forms/html_form_element.h
++++ b/third_party/blink/renderer/core/html/forms/html_form_element.h
+@@ -188,10 +188,20 @@ class CORE_EXPORT HTMLFormElement final : public HTMLElement {
+ 
+   std::optional<ToolInvocationToken> GetActiveWebMCPToolInvocationId() const;
+ 
++  // Project Incubator: the autosave attribute.
++  // https://arronei.github.io/HTML-Additions/autosave-attribute/spec/
++  void clearDraft();
++  // Sets the pending flag and saves a draft in a microtask.
++  void MarkAutosavePending();
++  void SaveAutosaveDraftIfPending();
++  // Restores the draft once: does nothing if the restored flag is set.
++  void RestoreAutosaveDraft();
++
+  private:
+   friend class HTMLFormMcpToolTest;
+ 
+   InsertionNotificationRequest InsertedInto(ContainerNode&) override;
++  void DidNotifySubtreeInsertionsToDocument() override;
+   void RemovedFrom(ContainerNode&) override;
+   void FinishParsingChildren() override;
+   void ChildrenChanged(const ChildrenChange&) override;
+@@ -373,6 +383,9 @@ class CORE_EXPORT HTMLFormElement final : public HTMLElement {
+   bool is_submitting_ = false;
+   bool in_user_js_submit_event_ = false;
+   bool is_constructing_entry_list_ = false;
++  // Project Incubator: the autosave attribute's pending and restored flags.
++  bool autosave_pending_ = false;
++  bool autosave_restored_ = false;
+ 
+   bool listed_elements_are_dirty_ : 1;
+   bool listed_elements_for_autofill_are_dirty_ : 1;
+diff --git a/third_party/blink/renderer/core/html/forms/html_form_element.idl b/third_party/blink/renderer/core/html/forms/html_form_element.idl
+index 03278a244c373..1bb1036230bf1 100644
+--- a/third_party/blink/renderer/core/html/forms/html_form_element.idl
++++ b/third_party/blink/renderer/core/html/forms/html_form_element.idl
+@@ -49,4 +49,9 @@
+     [CEReactions] void reset();
+     boolean checkValidity();
+     boolean reportValidity();
++
++    // Project Incubator: the autosave attribute.
++    // https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#the-idl-attribute
++    [RuntimeEnabled=AutosaveAttribute, CEReactions, Reflect] attribute DOMString autosave;
++    [RuntimeEnabled=AutosaveAttribute] void clearDraft();
+ };
+diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.cc b/third_party/blink/renderer/core/html/forms/html_input_element.cc
+index bd4e89cd4c321..0cff3c51724e8 100644
+--- a/third_party/blink/renderer/core/html/forms/html_input_element.cc
++++ b/third_party/blink/renderer/core/html/forms/html_input_element.cc
+@@ -1285,6 +1285,15 @@ void HTMLInputElement::SetChecked(bool now_checked,
+   SetAutofillState(autofill_state);
+ 
+   PseudoStateChanged(CSSSelector::kPseudoChecked);
++
++  // Project Incubator: a change of checkedness makes the form owner's draft
++  // pending.
++  // https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving
++  if (RuntimeEnabledFeatures::AutosaveAttributeEnabled()) {
++    if (HTMLFormElement* form = Form()) {
++      form->MarkAutosavePending();
++    }
++  }
+ }
+ 
+ void HTMLInputElement::setIndeterminate(bool new_value) {
+diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.h b/third_party/blink/renderer/core/html/forms/html_input_element.h
+index fde816b895617..8e33c21a09b55 100644
+--- a/third_party/blink/renderer/core/html/forms/html_input_element.h
++++ b/third_party/blink/renderer/core/html/forms/html_input_element.h
+@@ -185,6 +185,8 @@ class CORE_EXPORT HTMLInputElement
+   // RADIO.
+   bool IsValidValue(const String&) const;
+   bool HasDirtyValue() const;
++  // Project Incubator: the dirty checkedness flag, for the autosave attribute.
++  bool HasDirtyCheckedness() const { return dirty_checkedness_; }
+ 
+   String SanitizeValue(const String&) const;
+ 
+diff --git a/third_party/blink/renderer/core/html/forms/html_option_element.h b/third_party/blink/renderer/core/html/forms/html_option_element.h
+index a33bc00654a7e..acf61ed0f3160 100644
+--- a/third_party/blink/renderer/core/html/forms/html_option_element.h
++++ b/third_party/blink/renderer/core/html/forms/html_option_element.h
+@@ -114,6 +114,8 @@ class CORE_EXPORT HTMLOptionElement final : public HTMLElement {
+                         bool skip_mutation_observer_update = false);
+   // Update 'dirtiness'.
+   void SetDirty(bool);
++  // Project Incubator: 'dirtiness', for the autosave attribute.
++  bool IsDirty() const { return is_dirty_; }
+ 
+   HTMLElement* formForBinding() const override;
+   bool SpatialNavigationFocused() const;
+diff --git a/third_party/blink/renderer/core/html/forms/html_text_area_element.h b/third_party/blink/renderer/core/html/forms/html_text_area_element.h
+index 9d25e1911fcad..b6abf5aab1158 100644
+--- a/third_party/blink/renderer/core/html/forms/html_text_area_element.h
++++ b/third_party/blink/renderer/core/html/forms/html_text_area_element.h
+@@ -58,6 +58,8 @@ class CORE_EXPORT HTMLTextAreaElement final : public TextControlElement {
+       WebAutofillState = WebAutofillState::kNotFilled) override;
+   String valueForBinding() const { return Value(); }
+   void setValueForBinding(const String&);
++  // Project Incubator: the dirty value flag, for the autosave attribute.
++  bool IsDirty() const { return is_dirty_; }
+   String defaultValue() const;
+   void setDefaultValue(const String&);
+   int textLength() const { return Value().length(); }
+diff --git a/third_party/blink/renderer/core/html/forms/listed_element.cc b/third_party/blink/renderer/core/html/forms/listed_element.cc
+index 3b3977bd454ec..1e672ca0d83f9 100644
+--- a/third_party/blink/renderer/core/html/forms/listed_element.cc
++++ b/third_party/blink/renderer/core/html/forms/listed_element.cc
+@@ -843,6 +843,14 @@ void ListedElement::NotifyFormStateChanged() {
+   if (!doc.IsActive())
+     return;
+   doc.GetFrame()->Client()->DidUpdateCurrentHistoryItem();
++  // Project Incubator: a change of value or selectedness makes the form
++  // owner's draft pending.
++  // https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving
++  if (RuntimeEnabledFeatures::AutosaveAttributeEnabled()) {
++    if (HTMLFormElement* form = Form()) {
++      form->MarkAutosavePending();
++    }
++  }
+ }
+ 
+ void ListedElement::TakeStateAndRestore() {
+diff --git a/third_party/blink/renderer/core/html/html_attribute_names.json5 b/third_party/blink/renderer/core/html/html_attribute_names.json5
+index bf29267d3f50d..31c5846082c71 100644
+--- a/third_party/blink/renderer/core/html/html_attribute_names.json5
++++ b/third_party/blink/renderer/core/html/html_attribute_names.json5
+@@ -31,6 +31,7 @@
+     "autofocus",
+     "autolocate",
+     "autoplay",
++    "autosave",
+     "axis",
+     "background",
+     "behavior",
+diff --git a/third_party/blink/renderer/core/loader/document_loader.cc b/third_party/blink/renderer/core/loader/document_loader.cc
+index 9ea151377885e..60544d7c490c7 100644
+--- a/third_party/blink/renderer/core/loader/document_loader.cc
++++ b/third_party/blink/renderer/core/loader/document_loader.cc
+@@ -118,6 +118,7 @@
+ #include "third_party/blink/renderer/core/frame/navigator.h"
+ #include "third_party/blink/renderer/core/frame/settings.h"
+ #include "third_party/blink/renderer/core/frame/web_feature.h"
++#include "third_party/blink/renderer/core/html/forms/form_autosave.h"
+ #include "third_party/blink/renderer/core/html/html_body_element.h"
+ #include "third_party/blink/renderer/core/html/html_document.h"
+ #include "third_party/blink/renderer/core/html/html_frame_owner_element.h"
+@@ -2425,6 +2426,14 @@ void DocumentLoader::DidCommitNavigation() {
+   if (commit_reason_ != CommitReason::kRegular)
+     return;
+ 
++  // Project Incubator: a form submission that succeeds clears the form's
++  // autosave draft.
++  // https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#patch-form-submission
++  if (RuntimeEnabledFeatures::AutosaveAttributeEnabled()) {
++    FormAutosave::DidCommitNavigation(*frame_, Url(),
++                                      GetResponse().HttpStatusCode());
++  }
++
+   // When committing a new document, the FrameScheduler might need to carry over
+   // the previous document's FrameScheduler's `UnreportedTaskTime()`, as that
+   // value should be aggregated across all documents that ever committed in the
+diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+index 89014c92ad338..fc4ad918e347c 100644
+--- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
++++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+@@ -956,6 +956,13 @@
+       name: "AutoPictureInPictureVideoHeuristics",
+       status: "experimental",
+     },
++    // Project Incubator: The autosave attribute on <form>: keeps a draft of the form across reloads.
++    // https://arronei.github.io/HTML-Additions/autosave-attribute/
++    {
++      name: "AutosaveAttribute",
++      status: "experimental",
++      implied_by: ["HTMLAdditions"],
++    },
+     {
+       name: "AutoSizeUsesScrollWidthForOverflow",
+       status: "stable",
+@@ -4090,6 +4097,13 @@
+       status: "experimental",
+       base_feature: "none",
+     },
++    // Project Incubator: the Enable HTML Additions switch in chrome://flags.
++    // Turns on every HTML Additions proposal patched into this build.
++    // https://arronei.github.io/HTML-Additions/
++    {
++      name: "HTMLAdditions",
++      status: "experimental",
++    },
+     // Extra steps in HTML Agency Adoption algorithm to remove elements from the
+     // formatting list when the internal loop reached the maximum number of
+     // iterations. This shipped in M148 and the flag can be removed in M150.
+diff --git a/third_party/blink/web_tests/wpt_internal/autosave-attribute/README.md b/third_party/blink/web_tests/wpt_internal/autosave-attribute/README.md
+new file mode 100644
+index 0000000000000..3b814ac8f69f6
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/autosave-attribute/README.md
+@@ -0,0 +1,30 @@
++# Autosave attribute: tests
++
++Conformance tests for the [Autosave attribute spec](../spec/), for browsers that implement it. They test the spec,
++not the polyfill, and load no polyfill unless the URL has `?polyfill`. The polyfill has its own self-checking tests:
++see [the polyfill](../polyfill/).
++
++## Automated tests
++
++These use [testharness.js](https://web-platform-tests.org/writing-tests/testharness.html), so they run from this
++repository's test runner or a web-platform-tests server, not from this site. [Tests](../../#tests) says how. Select a
++test to read it.
++
++`resources/frame.js` loads each form in an iframe, and comes back to it later by removing the frame and loading the
++same markup in a new one, as closing a tab and opening the page again does. The tests type with `testdriver.js`,
++because only changes the user makes count. With `?polyfill`, each frame loads the polyfill too. Tests that submit a
++form send it to `resources/submitted.html` for a successful response.
++
++| Test | What it checks |
++| --- | --- |
++| [clearing.html](https://github.com/arronei/HTML-Additions/blob/main/autosave-attribute/tests/clearing.html) | Resetting the form, `clearDraft()`, and submitting with `requestSubmit()` or `submit()` clear the draft, and closing the page afterward doesn't save it again. A canceled reset, a canceled submission, `clearDraft()` on a form with another key, and a submission whose response is a 404 keep it. Typing after `clearDraft()` saves a new draft. |
++| [exclusions.html](https://github.com/arronei/HTML-Additions/blob/main/autosave-attribute/tests/exclusions.html) | Password inputs, hidden inputs, controls without a name, and controls whose autocomplete is `off`, `current-password`, `new-password`, `one-time-code`, or a `cc-` token (in any case, with section and billing tokens) aren't saved. Other autocomplete tokens are. In a form with `autocomplete="off"`, only controls with their own autocomplete value are saved. Controls belong to their form owner's draft, including through the `form` attribute. |
++| [idl.html](https://github.com/arronei/HTML-Additions/blob/main/autosave-attribute/tests/idl.html) | `autosave` reflects its content attribute on `HTMLFormElement` only, and `clearDraft()` returns `undefined`. |
++| [restore.html](https://github.com/arronei/HTML-Additions/blob/main/autosave-attribute/tests/restore.html) | Typed text, a checkbox, and a select come back in a new page before `DOMContentLoaded`, after a trusted, bubbling, cancelable `restore` event that fires before any value changes, and followed by `input` and `change` at each restored control. Canceling `restore` leaves the form alone and keeps the draft. Keys are case-sensitive, shared by forms on any page, and match controls by name and by position among saveable controls of that name. Untouched values aren't saved. An empty `autosave` keeps one draft per form on the page, by position. A form inserted after loading is restored when it's inserted, and only once. |
++
++## With the polyfill
++
++`node tools/run-tests.mjs --polyfill autosave-attribute` runs these tests against the polyfill. Two tests fail: the
++`restore` event isn't trusted, because script can't fire trusted events, and a 404 response clears the draft, because
++script can't see the response to a navigation. See
++[the polyfill's notes](../polyfill/#where-the-polyfill-differs-from-the-spec).
+diff --git a/third_party/blink/web_tests/wpt_internal/autosave-attribute/clearing.html b/third_party/blink/web_tests/wpt_internal/autosave-attribute/clearing.html
+new file mode 100644
+index 0000000000000..74256d74b40fc
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/autosave-attribute/clearing.html
+@@ -0,0 +1,116 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>autosave attribute: clearing a draft</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#clearing">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#patch-form-submission">
++<meta name="timeout" content="long">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<script src="resources/frame.js"></script>
++<body>
++<script>
++  'use strict';
++
++  const FORM = (key, action = 'resources/submitted.html') =>
++    `<form autosave="${key}" action="${action}"><input name="a"></form>`;
++
++  // Opens the form, types into it, and closes it. Then opens it again, checks that the draft was restored, so a
++  // browser that saves nothing can't pass, and runs `then` on that form. Returns the frame.
++  async function typeThen(t, key, then = () => {}, html = FORM(key)) {
++    let frame = await openFrame(t, html);
++    await typeInto(frame.contentDocument.forms[0].elements.a, 'draft');
++    frame.remove();
++    frame = await openFrame(t, html);
++    const form = frame.contentDocument.forms[0];
++    assert_equals(form.elements.a.value, 'draft', 'the draft was saved');
++    await then(form, frame);
++    return frame;
++  }
++
++  // Opens the form again, as a new page, and returns its value.
++  async function reopen(t, key) {
++    const frame = await openFrame(t, FORM(key));
++    return frame.contentDocument.forms[0].elements.a.value;
++  }
++
++  const navigated = (frame) => new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }));
++
++  promise_test(async (t) => {
++    const key = uniqueKey();
++    (await typeThen(t, key, (form) => form.reset())).remove();
++    assert_equals(await reopen(t, key), '');
++  }, 'resetting the form clears its draft');
++
++  promise_test(async (t) => {
++    const key = uniqueKey();
++    (await typeThen(t, key, (form) => {
++      form.addEventListener('reset', (event) => event.preventDefault());
++      form.reset();
++    })).remove();
++    assert_equals(await reopen(t, key), 'draft');
++  }, 'a canceled reset keeps the draft');
++
++  promise_test(async (t) => {
++    const key = uniqueKey();
++    (await typeThen(t, key, (form) => form.clearDraft())).remove();
++    assert_equals(await reopen(t, key), '');
++  }, 'clearDraft() clears the draft, and nothing is saved again when the page is closed');
++
++  promise_test(async (t) => {
++    const key = uniqueKey();
++    (await typeThen(t, key, (form) => form.ownerDocument.forms[1].clearDraft(),
++      FORM(key) + `<form autosave="${key}-other"></form>`)).remove();
++    assert_equals(await reopen(t, key), 'draft');
++  }, 'clearDraft() on a form with another key leaves the draft alone');
++
++  promise_test(async (t) => {
++    const key = uniqueKey();
++    await typeThen(t, key, async (form, frame) => {
++      form.clearDraft();
++      await typeInto(form.elements.a, ' again');
++      frame.remove();
++    });
++    assert_equals(await reopen(t, key), 'draft again');
++  }, 'after clearDraft(), new typing saves a new draft');
++
++  promise_test(async (t) => {
++    const key = uniqueKey();
++    await typeThen(t, key, async (form, frame) => {
++      const done = navigated(frame);
++      form.requestSubmit();
++      await done;
++    });
++    assert_equals(await reopen(t, key), '');
++  }, 'submitting the form clears its draft when the response succeeds');
++
++  promise_test(async (t) => {
++    const key = uniqueKey();
++    await typeThen(t, key, async (form, frame) => {
++      const done = navigated(frame);
++      form.submit();
++      await done;
++    });
++    assert_equals(await reopen(t, key), '');
++  }, 'form.submit() clears the draft when the response succeeds');
++
++  promise_test(async (t) => {
++    const key = uniqueKey();
++    (await typeThen(t, key, (form) => {
++      form.addEventListener('submit', (event) => event.preventDefault());
++      form.requestSubmit();
++    })).remove();
++    assert_equals(await reopen(t, key), 'draft');
++  }, 'a canceled submission keeps the draft');
++
++  promise_test(async (t) => {
++    const key = uniqueKey();
++    await typeThen(t, key, async (form, frame) => {
++      const done = navigated(frame);
++      form.requestSubmit();
++      await done;
++    }, FORM(key, 'resources/does-not-exist.html'));
++    assert_equals(await reopen(t, key), 'draft');
++  }, 'a submission whose response is an error (404) keeps the draft');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/autosave-attribute/edge-cases.html b/third_party/blink/web_tests/wpt_internal/autosave-attribute/edge-cases.html
+new file mode 100644
+index 0000000000000..42f245f78fd69
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/autosave-attribute/edge-cases.html
+@@ -0,0 +1,171 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>autosave attribute: edge cases</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/">
++<meta name="timeout" content="long">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<script src="resources/frame.js"></script>
++<body>
++<script>
++  'use strict';
++
++  promise_test(async (t) => {
++    const key = uniqueKey();
++    const html = `<form autosave="${key}">
++      <input type="radio" name="size" value="s" checked><input type="radio" name="size" value="m">
++      <input type="radio" name="size" value="l"></form>`;
++    let frame = await openFrame(t, html);
++    frame.contentDocument.forms[0].elements.size[2].click();
++    await new Promise((resolve) => frame.contentWindow.queueMicrotask(resolve));
++    frame.remove();
++    frame = await openFrame(t, html);
++    const radios = [...frame.contentDocument.forms[0].elements.size];
++    assert_array_equals(radios.map((radio) => radio.checked), [false, false, true]);
++  }, 'a checked radio button is restored, and unchecks the others in its group');
++
++  promise_test(async (t) => {
++    const key = uniqueKey();
++    const html = `<form autosave="${key}"><select name="s" multiple>
++      <option>a</option><option selected>b</option><option>c</option></select></form>`;
++    let frame = await openFrame(t, html);
++    const options = frame.contentDocument.forms[0].elements.s.options;
++    options[0].selected = true;
++    options[1].selected = false;
++    options[2].selected = true;
++    await new Promise((resolve) => frame.contentWindow.queueMicrotask(resolve));
++    frame.remove();
++    frame = await openFrame(t, html);
++    const restored = [...frame.contentDocument.forms[0].elements.s.options].map((option) => option.selected);
++    assert_array_equals(restored, [true, false, true]);
++  }, 'a multiple select restores every selected option, including ones set by script');
++
++  promise_test(async (t) => {
++    const key = uniqueKey();
++    const html = `<form autosave="${key}"><select name="s"><option>a</option><option>b</option></select></form>`;
++    let frame = await openFrame(t, html);
++    frame.contentDocument.forms[0].elements.s.options[1].selected = true;
++    await new Promise((resolve) => frame.contentWindow.queueMicrotask(resolve));
++    frame.remove();
++    frame = await openFrame(t, `<form autosave="${key}"><select name="s"><option>a</option><option>c</option></select></form>`);
++    assert_equals(frame.contentDocument.forms[0].elements.s.value, 'a');
++    assert_array_equals(frame.contentWindow.events, ['restore form'], 'no input or change for a value that has no option');
++  }, 'a saved select value with no matching option is skipped');
++
++  promise_test(async (t) => {
++    const key = uniqueKey();
++    const html = `<form autosave="${key}"><input name="a"></form>`;
++    let frame = await openFrame(t, html);
++    const form = frame.contentDocument.forms[0];
++    form.removeAttribute('autosave');
++    await typeInto(form.elements.a, 'typed');
++    frame.remove();
++    frame = await openFrame(t, html);
++    assert_equals(frame.contentDocument.forms[0].elements.a.value, '');
++  }, 'a form whose autosave attribute was removed saves nothing');
++
++  promise_test(async (t) => {
++    const key = uniqueKey();
++    const html = `<form autosave="${key}"><input name="a"></form>`;
++    let frame = await openFrame(t, html);
++    const form = frame.contentDocument.forms[0];
++    await typeInto(form.elements.a, 'one');
++    form.autosave = `${key}-b`;
++    await typeInto(form.elements.a, ' two');
++    frame.remove();
++    frame = await openFrame(t, html);
++    assert_equals(frame.contentDocument.forms[0].elements.a.value, 'one', 'the first key keeps what was saved under it');
++    frame.remove();
++    frame = await openFrame(t, html.replace(key, `${key}-b`));
++    assert_equals(frame.contentDocument.forms[0].elements.a.value, 'one two', 'the new key has the latest draft');
++  }, 'changing the autosave attribute saves under the new key');
++
++  promise_test(async (t) => {
++    const key = uniqueKey();
++    const html = `<form autosave="${key}"><input name="a"></form>`;
++    let frame = await openFrame(t, html);
++    await typeInto(frame.contentDocument.forms[0].elements.a, 'draft');
++    frame.remove();
++    frame = await openFrame(t, `<script>
++        document.addEventListener('restore', (event) => event.target.remove());
++      <\/script>` + html);
++    assert_equals(frame.contentDocument.forms.length, 0, 'the form was removed');
++    assert_array_equals(frame.contentWindow.events.slice(0, 1), ['restore form']);
++  }, 'removing the form from a restore listener does not crash');
++
++  promise_test(async (t) => {
++    const key = uniqueKey();
++    const html = `<form autosave="${key}"><input name="a"></form>`;
++    let frame = await openFrame(t, html);
++    await typeInto(frame.contentDocument.forms[0].elements.a, 'draft');
++    frame.remove();
++    frame = await openFrame(t, '<p>Loading</p>');
++    const doc = frame.contentDocument;
++    const form = doc.createElement('form');
++    form.innerHTML = '<input name="a">';
++    doc.body.append(form);
++    form.setAttribute('autosave', key);
++    assert_equals(form.elements.a.value, '', 'adding the attribute after insertion does not restore');
++    assert_array_equals(frame.contentWindow.events, [], 'no events');
++    const outer = doc.createElement('div');
++    form.remove();
++    outer.append(form);
++    doc.body.append(outer);
++    assert_equals(form.elements.a.value, 'draft', 'inserting it again with the attribute restores it');
++    assert_array_equals(frame.contentWindow.events, ['restore form', 'input a', 'change a'], 'events');
++  }, 'a draft is restored when the form is inserted with the attribute, not when the attribute is added');
++
++  promise_test(async (t) => {
++    const key = uniqueKey();
++    const html = `<dialog open><form autosave="${key}" method="dialog"><input name="a"><button>OK</button></form></dialog>`;
++    let frame = await openFrame(t, html);
++    await typeInto(frame.contentDocument.forms[0].elements.a, 'draft');
++    frame.remove();
++    frame = await openFrame(t, html);
++    const form = frame.contentDocument.forms[0];
++    assert_equals(form.elements.a.value, 'draft', 'the draft was saved');
++    form.requestSubmit();
++    frame.remove();
++    frame = await openFrame(t, html);
++    assert_equals(frame.contentDocument.forms[0].elements.a.value, '');
++  }, 'a dialog submission clears the draft');
++
++  promise_test(async (t) => {
++    const key = uniqueKey();
++    const html = `<form autosave="${key}"><input name="a"></form>`;
++    const sandboxed = async () => {
++      const frame = document.createElement('iframe');
++      frame.sandbox = 'allow-scripts';
++      frame.srcdoc = html + `<script>
++          const input = document.forms[0].elements.a;
++          parent.postMessage(input.value, '*');
++          input.value = 'from sandbox';
++        <\/script>`;
++      const message = new Promise((resolve) => window.addEventListener('message', (e) => resolve(e.data), { once: true }));
++      document.body.append(frame);
++      t.add_cleanup(() => frame.remove());
++      const value = await message;
++      frame.remove();
++      return value;
++    };
++    assert_equals(await sandboxed(), '', 'first visit');
++    assert_equals(await sandboxed(), '', 'a document with an opaque origin saves nothing');
++  }, 'documents with an opaque origin never save or restore drafts');
++
++  promise_test(async (t) => {
++    const key = uniqueKey();
++    const html = `<form autosave="${key}"><input name="a"><input name="b"></form>`;
++    let frame = await openFrame(t, html);
++    const form = frame.contentDocument.forms[0];
++    await typeInto(form.elements.a, 'kept');
++    form.elements.b.value = 'by script';
++    await new Promise((resolve) => frame.contentWindow.queueMicrotask(resolve));
++    frame.remove();
++    frame = await openFrame(t, html);
++    const restored = frame.contentDocument.forms[0];
++    assert_array_equals([restored.elements.a.value, restored.elements.b.value], ['kept', 'by script']);
++    assert_true(restored.elements.a.matches(':user-valid'), 'restored controls have user validity');
++  }, 'values set by script are saved, and restored controls match :user-valid');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/autosave-attribute/exclusions.html b/third_party/blink/web_tests/wpt_internal/autosave-attribute/exclusions.html
+new file mode 100644
+index 0000000000000..92e24d03e55a4
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/autosave-attribute/exclusions.html
+@@ -0,0 +1,83 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>autosave attribute: controls that are never saved</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saveable-controls">
++<meta name="timeout" content="long">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<script src="resources/frame.js"></script>
++<body>
++<script>
++  'use strict';
++
++  // Types "x" into every text field of the markup, plus "saved" into a control that is always saved, then opens the
++  // markup again and returns the values of its controls.
++  async function typeAndReopen(t, controls, formAttributes = '') {
++    const key = uniqueKey();
++    const html = `<form autosave="${key}" ${formAttributes}>${controls}<input name="saved"></form>`;
++    let frame = await openFrame(t, html);
++    const form = frame.contentDocument.forms[0];
++    for (const control of form.querySelectorAll('input:not([type=hidden])')) {
++      await typeInto(control, control.name === 'saved' ? 'saved' : 'x');
++    }
++    frame.remove();
++    frame = await openFrame(t, html);
++    return values(frame.contentDocument);
++  }
++
++  const NEVER_SAVED = {
++    'type=password': '<input type="password" name="c">',
++    'autocomplete=off': '<input name="c" autocomplete="off">',
++    'autocomplete=OFF': '<input name="c" autocomplete=" OFF ">',
++    'autocomplete=current-password': '<input name="c" autocomplete="current-password">',
++    'autocomplete=new-password': '<input name="c" autocomplete="new-password">',
++    'autocomplete=one-time-code': '<input name="c" autocomplete="one-time-code">',
++    'autocomplete=cc-number': '<input name="c" autocomplete="cc-number">',
++    'autocomplete=cc-csc': '<input name="c" autocomplete="cc-csc">',
++    'autocomplete=cc-exp': '<input name="c" autocomplete="cc-exp">',
++    'autocomplete=cc-name': '<input name="c" autocomplete="cc-name">',
++    'autocomplete="section-pay billing cc-number"': '<input name="c" autocomplete="section-pay billing cc-number">',
++    'no name attribute': '<input>',
++    'an empty name': '<input name="">',
++  };
++  for (const [label, control] of Object.entries(NEVER_SAVED)) {
++    promise_test(async (t) => {
++      assert_array_equals(await typeAndReopen(t, control), ['', 'saved']);
++    }, `a control with ${label} is not saved`);
++  }
++
++  promise_test(async (t) => {
++    assert_array_equals(await typeAndReopen(t, '<input name="c" autocomplete="name">'), ['x', 'saved']);
++  }, 'a control with another autocomplete token is saved');
++
++  promise_test(async (t) => {
++    const controls = '<input name="c"><input name="d" autocomplete="on"><input name="e" autocomplete="email">';
++    assert_array_equals(await typeAndReopen(t, controls, 'autocomplete="off"'), ['', 'x', 'x', '']);
++  }, 'in a form with autocomplete=off, only controls with their own autocomplete value are saved');
++
++  promise_test(async (t) => {
++    const key = uniqueKey();
++    const html = `<form autosave="${key}"><input type="hidden" name="h" value="page"><input name="saved"></form>`;
++    let frame = await openFrame(t, html);
++    const form = frame.contentDocument.forms[0];
++    form.elements.h.value = 'changed by script';
++    await typeInto(form.elements.saved, 'saved');
++    frame.remove();
++    frame = await openFrame(t, html);
++    assert_array_equals(values(frame.contentDocument), ['page', 'saved']);
++  }, 'a hidden input is not saved');
++
++  promise_test(async (t) => {
++    const key = uniqueKey();
++    const html = `<input name="outside" form="f"><form id="f" autosave="${key}"><input name="inside"></form>
++      <form autosave="${key}-other"><input name="other" form="f"></form>`;
++    let frame = await openFrame(t, html);
++    const doc = frame.contentDocument;
++    for (const name of ['outside', 'inside', 'other']) await typeInto(doc.querySelector(`[name=${name}]`), name);
++    frame.remove();
++    frame = await openFrame(t, html);
++    assert_array_equals(values(frame.contentDocument), ['outside', 'inside', 'other']);
++  }, 'controls are saved with their form owner, including through the form attribute');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/autosave-attribute/idl.html b/third_party/blink/web_tests/wpt_internal/autosave-attribute/idl.html
+new file mode 100644
+index 0000000000000..0acbae50d4c18
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/autosave-attribute/idl.html
+@@ -0,0 +1,40 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>autosave attribute: IDL</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#the-idl-attribute">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<body>
++<script>
++  'use strict';
++
++  test(() => {
++    const form = document.createElement('form');
++    assert_true('autosave' in HTMLFormElement.prototype, 'on the prototype');
++    assert_equals(form.autosave, '', 'missing attribute');
++    form.setAttribute('autosave', 'checkout');
++    assert_equals(form.autosave, 'checkout', 'getter');
++    form.autosave = 'Other Key ';
++    assert_equals(form.getAttribute('autosave'), 'Other Key ', 'setter keeps the value as is');
++    form.autosave = '';
++    assert_equals(form.getAttribute('autosave'), '', 'empty value');
++  }, 'autosave reflects the autosave content attribute');
++
++  test(() => {
++    assert_equals(typeof HTMLFormElement.prototype.clearDraft, 'function');
++    assert_equals(HTMLFormElement.prototype.clearDraft.length, 0, 'length');
++    const form = document.createElement('form');
++    assert_equals(form.clearDraft(), undefined, 'no attribute');
++    form.autosave = 'idl-never-saved';
++    assert_equals(form.clearDraft(), undefined, 'no draft');
++    document.body.append(form);
++    assert_equals(form.clearDraft(), undefined, 'connected');
++    form.remove();
++  }, 'clearDraft() returns undefined, with or without a draft');
++
++  test(() => {
++    for (const name of ['select', 'textarea', 'fieldset', 'div']) {
++      assert_false('autosave' in document.createElement(name), name);
++    }
++  }, 'autosave is only on form elements');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/autosave-attribute/resources/frame.js b/third_party/blink/web_tests/wpt_internal/autosave-attribute/resources/frame.js
+new file mode 100644
+index 0000000000000..1abed22bab277
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/autosave-attribute/resources/frame.js
+@@ -0,0 +1,45 @@
++'use strict';
++
++// Each test loads its form in an iframe, and "comes back later" by removing the frame and loading the same markup in
++// a new one, as closing a tab and opening the page again does. The frames' srcdoc documents share the test's origin,
++// so they share its drafts, and their URL, about:srcdoc, is the same each time.
++//
++// Each frame records the restore, input, and change events it sees, in `events`, and the form's values when
++// DOMContentLoaded fires, in `valuesAtLoad`.
++//
++// With ?polyfill in the test's URL, each frame loads the polyfill first, as /resources/testharnessreport.js does for
++// the test itself. In a web-platform-tests checkout, that line does nothing.
++const POLYFILL = location.search.includes('polyfill') ? '<script src="../polyfill/autosave-attribute.js"><\/script>' : '';
++const RECORDER = `<script>
++  window.events = [];
++  for (const type of ['restore', 'input', 'change']) {
++    document.addEventListener(type, (event) => events.push(type + ' ' + (event.target.getAttribute('name') || event.target.localName)));
++  }
++  document.addEventListener('DOMContentLoaded', () => {
++    window.valuesAtLoad = [...document.querySelectorAll('input, textarea, select')]
++      .map((control) => (control.type === 'checkbox' ? control.checked : control.value));
++  });
++<\/script>`;
++
++async function openFrame(t, html) {
++  const frame = document.createElement('iframe');
++  frame.srcdoc = POLYFILL + RECORDER + html;
++  const loaded = new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }));
++  document.body.append(frame);
++  t.add_cleanup(() => frame.remove());
++  await loaded;
++  return frame;
++}
++
++// A key no other test or earlier run uses, so drafts never leak between tests.
++const uniqueKey = () => `wpt-${Math.random().toString(36).slice(2)}`;
++
++// Focuses a control in a frame and types into it, as a user would.
++async function typeInto(control, text) {
++  control.ownerDocument.defaultView.focus();
++  await test_driver.send_keys(control, text);
++}
++
++// The values of the form's controls in tree order; checkboxes give their checkedness.
++const values = (doc) => [...doc.querySelectorAll('input, textarea, select')]
++  .map((control) => (control.type === 'checkbox' ? control.checked : control.value));
+diff --git a/third_party/blink/web_tests/wpt_internal/autosave-attribute/resources/submitted.html b/third_party/blink/web_tests/wpt_internal/autosave-attribute/resources/submitted.html
+new file mode 100644
+index 0000000000000..c8e935a81d3e2
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/autosave-attribute/resources/submitted.html
+@@ -0,0 +1,4 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Submitted</title>
++<p>The form's submission was received. Tests submit forms here to get a successful response.</p>
+diff --git a/third_party/blink/web_tests/wpt_internal/autosave-attribute/restore.html b/third_party/blink/web_tests/wpt_internal/autosave-attribute/restore.html
+new file mode 100644
+index 0000000000000..0afe3d033f131
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/autosave-attribute/restore.html
+@@ -0,0 +1,156 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>autosave attribute: saving and restoring a draft</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#restoring">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#autosave-keys">
++<meta name="timeout" content="long">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<script src="resources/frame.js"></script>
++<body>
++<script>
++  'use strict';
++
++  const SPACE = '';
++  const FORM = (key) => `
++    <form autosave="${key}">
++      <input name="name">
++      <textarea name="note"></textarea>
++      <input type="checkbox" name="gift">
++      <select name="ship"><option>ground</option><option>air</option></select>
++    </form>`;
++
++  // Types into every control of FORM, then closes the frame.
++  async function fillForm(t, key) {
++    const frame = await openFrame(t, FORM(key));
++    const form = frame.contentDocument.forms[0];
++    await typeInto(form.elements.name, 'Ada');
++    await typeInto(form.elements.note, 'Ring twice');
++    await typeInto(form.elements.gift, SPACE);
++    await typeInto(form.elements.ship, 'a');
++    assert_array_equals(values(frame.contentDocument), ['Ada', 'Ring twice', true, 'air'], 'typed');
++    frame.remove();
++  }
++
++  promise_test(async (t) => {
++    const key = uniqueKey();
++    await fillForm(t, key);
++    const frame = await openFrame(t, FORM(key));
++    const win = frame.contentWindow;
++    assert_array_equals(values(frame.contentDocument), ['Ada', 'Ring twice', true, 'air'], 'restored');
++    assert_array_equals(win.valuesAtLoad, ['Ada', 'Ring twice', true, 'air'], 'already restored at DOMContentLoaded');
++    assert_array_equals(win.events, ['restore form', 'input name', 'change name', 'input note', 'change note',
++      'input gift', 'change gift', 'input ship', 'change ship'], 'events');
++  }, 'typed values come back in a new page, before DOMContentLoaded, followed by input and change events');
++
++  promise_test(async (t) => {
++    const key = uniqueKey();
++    await fillForm(t, key);
++    const frame = await openFrame(t, `
++      <script>
++        document.addEventListener('restore', (event) => {
++          window.seen = [event.constructor.name, event.bubbles, event.cancelable,
++            event.target.elements.name.value, event.target.elements.gift.checked];
++          window.trusted = event.isTrusted;
++        });
++      <\/script>` + FORM(key));
++    assert_array_equals(frame.contentWindow.seen, ['Event', true, true, '', false]);
++    window.restoreWasTrusted = frame.contentWindow.trusted;
++  }, 'restore is an Event that bubbles, can be canceled, and fires before any value changes');
++
++  promise_test(async () => {
++    assert_equals(window.restoreWasTrusted, true);
++  }, 'restore is trusted');
++
++  promise_test(async (t) => {
++    const key = uniqueKey();
++    await fillForm(t, key);
++    const veto = '<script>document.addEventListener("restore", (event) => event.preventDefault());<\/script>';
++    let frame = await openFrame(t, veto + FORM(key));
++    assert_array_equals(values(frame.contentDocument), ['', '', false, 'ground'], 'not restored');
++    assert_array_equals(frame.contentWindow.events, ['restore form'], 'events');
++    frame.remove();
++    frame = await openFrame(t, FORM(key));
++    assert_array_equals(values(frame.contentDocument), ['Ada', 'Ring twice', true, 'air'], 'the draft was kept');
++  }, 'canceling restore leaves the form as it is and keeps the draft');
++
++  promise_test(async (t) => {
++    const key = uniqueKey();
++    await fillForm(t, key);
++    for (const html of [FORM(uniqueKey()), FORM(key.toUpperCase()), FORM(key).replace(/autosave="[^"]*"/, '')]) {
++      const frame = await openFrame(t, html);
++      assert_array_equals(values(frame.contentDocument), ['', '', false, 'ground'], html);
++      assert_array_equals(frame.contentWindow.events, [], 'no events');
++      frame.remove();
++    }
++    const frame = await openFrame(t, FORM(key));
++    assert_array_equals(values(frame.contentDocument), ['Ada', 'Ring twice', true, 'air'], 'the draft was saved');
++  }, 'a form with another key, a key in another case, or no autosave attribute restores nothing');
++
++  promise_test(async (t) => {
++    const key = uniqueKey();
++    await fillForm(t, key);
++    const frame = await openFrame(t, `
++      <h1>Another page</h1>
++      <form autosave="${key}" action="/elsewhere">
++        <fieldset><legend>Shipping</legend><select name="ship"><option>ground</option><option>air</option></select></fieldset>
++        <input name="phone">
++        <input name="name">
++      </form>`);
++    assert_array_equals(values(frame.contentDocument), ['air', '', 'Ada']);
++  }, 'forms with the same key share a draft, on any page, matched by control name');
++
++  promise_test(async (t) => {
++    const key = uniqueKey();
++    let frame = await openFrame(t, `<form autosave="${key}"><input name="a" value="old"><input name="b"></form>`);
++    await typeInto(frame.contentDocument.forms[0].elements.b, 'typed');
++    frame.remove();
++    frame = await openFrame(t, `<form autosave="${key}"><input name="a" value="new"><input name="b"></form>`);
++    assert_array_equals(values(frame.contentDocument), ['new', 'typed']);
++  }, 'a value the user never changed is not saved, so it isn\'t restored over a newer one');
++
++  promise_test(async (t) => {
++    const key = uniqueKey();
++    let frame = await openFrame(t, `<form autosave="${key}"><input name="n"><input name="n"><input name="m"></form>`);
++    await typeInto(frame.contentDocument.forms[0].elements.n[1], 'second');
++    frame.remove();
++    frame = await openFrame(t, `
++      <form autosave="${key}"><input name="m"><input name="n"><input type="password" name="n"><input name="n"><input name="n"></form>`);
++    assert_array_equals(values(frame.contentDocument), ['', '', '', 'second', '']);
++  }, 'controls are matched by name and by position among the saveable controls with that name');
++
++  promise_test(async (t) => {
++    const two = '<form autosave><input name="a"></form><form autosave=""><input name="a"></form>';
++    let frame = await openFrame(t, two);
++    await typeInto(frame.contentDocument.forms[1].elements.a, 'second form');
++    frame.remove();
++    frame = await openFrame(t, two);
++    const forms = frame.contentDocument.forms;
++    try {
++      assert_array_equals(values(frame.contentDocument), ['', 'second form']);
++    } finally {
++      // These drafts are keyed on the frame's URL, which every test shares, so clear them while the frame is open.
++      for (const form of forms) form.clearDraft?.();
++    }
++  }, 'an empty autosave attribute keeps a draft for the page, one for each form by position');
++
++  promise_test(async (t) => {
++    const key = uniqueKey();
++    await fillForm(t, key);
++    const frame = await openFrame(t, '<p>Loading</p>');
++    const doc = frame.contentDocument;
++    const form = doc.createElement('form');
++    form.innerHTML = FORM(key).replace(/<\/?form[^>]*>/g, '');
++    form.setAttribute('autosave', key);
++    doc.body.append(form);
++    await new Promise((resolve) => frame.contentWindow.setTimeout(resolve));
++    assert_array_equals(values(doc), ['Ada', 'Ring twice', true, 'air'], 'restored when inserted');
++    form.remove();
++    doc.body.append(form);
++    await new Promise((resolve) => frame.contentWindow.setTimeout(resolve));
++    assert_equals(frame.contentWindow.events.filter((event) => event === 'restore form').length, 1, 'one restore event');
++  }, 'a form inserted after the page loads is restored when it is inserted, and only once');
++</script>
+diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
+index 97a01b03286e6..339c4337a7270 100644
+--- a/tools/metrics/histograms/enums.xml
++++ b/tools/metrics/histograms/enums.xml
+@@ -10957,6 +10957,7 @@ from previous Chrome versions.
+   <int value="-1221040370" label="OsSettingsAppBadgingToggle:enabled"/>
+   <int value="-1220815756" label="WebAppShortEdgesCutoutMode:disabled"/>
+   <int value="-1220675698" label="OmniboxDeferredKeyboardPopup:enabled"/>
++  <int value="-1219783074" label="HTMLAdditions:disabled"/>
+   <int value="-1219547098" label="SearchWebInSidePanel:disabled"/>
+   <int value="-1218608640" label="disable-offline-load-stale-cache"/>
+   <int value="-1218110631"
+@@ -22321,6 +22322,7 @@ from previous Chrome versions.
+   <int value="2108402242"
+       label="FillingAcrossAffiliatedWebsitesAndroid:disabled"/>
+   <int value="2108461166" label="LanguagePacksInSettings:disabled"/>
++  <int value="2109294321" label="HTMLAdditions:enabled"/>
+   <int value="2109456245" label="MobilePromoOnDesktopWithReminder:disabled"/>
+   <int value="2109483186" label="OmniboxSteadyStateTextColor:disabled"/>
+   <int value="2109769029"
+-- 
+2.54.0.windows.1
+

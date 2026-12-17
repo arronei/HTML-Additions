@@ -1,0 +1,1596 @@
+From e218f9d07b244ba5410001db6166ca2450d2b9d8 Mon Sep 17 00:00:00 2001
+From: Arron Eicholz <arronei@me.com>
+Date: Thu, 17 Dec 2026 09:46:54 -0800
+Subject: [PATCH] [Project Incubator] The include element
+
+Adds <include> and HTMLIncludeElement from the HTML Additions proposal: it
+fetches the fragment named by src (CORS, same-origin credentials), picks out
+#id, sanitizes it as setHTML() does with styles and includes allowed (or
+inserts it as written with unsafe), replaces its children and fires load, or
+error. Handles src changes, moves, disconnection, nesting limits,
+loading="lazy", delaying the load event, and display: contents. Gated on the
+IncludeElement feature, implied by HTMLAdditions. Tests in
+wpt_internal/include-element.
+
+Not upstreamed: an experiment published by Project Incubator.
+---
+ chrome/browser/about_flags.cc                 |   3 +
+ chrome/browser/flag-metadata.json             |   7 +
+ chrome/browser/flag_descriptions.h            |   6 +
+ .../renderer/bindings/generated_in_core.gni   |   2 +
+ .../blink/renderer/bindings/idl_in_core.gni   |   1 +
+ .../core/css/css_default_style_sheets.cc      |  18 +
+ .../core/css/css_default_style_sheets.h       |   2 +
+ .../blink/renderer/core/html/build.gni        |   2 +
+ .../core/html/html_attribute_names.json5      |   1 +
+ .../core/html/html_include_element.cc         | 482 ++++++++++++++++++
+ .../renderer/core/html/html_include_element.h |  93 ++++
+ .../core/html/html_include_element.idl        |  15 +
+ .../renderer/core/html/html_tag_names.json5   |   5 +
+ .../platform/runtime_enabled_features.json5   |  14 +
+ .../wpt_internal/include-element/README.md    |  25 +
+ .../include-element/edge-cases.html           | 123 +++++
+ .../include-element/fragments.html            |  52 ++
+ .../wpt_internal/include-element/idl.html     |  71 +++
+ .../wpt_internal/include-element/loading.html | 130 +++++
+ .../wpt_internal/include-element/nesting.html |  42 ++
+ .../include-element/rendering.html            |  20 +
+ .../include-element/resources/data.json       |   1 +
+ .../include-element/resources/fixture.js      |  37 ++
+ .../include-element/resources/header.html     |   2 +
+ .../resources/nested-unsafe.html              |   1 +
+ .../include-element/resources/nested.html     |   1 +
+ .../include-element/resources/page.html       |  12 +
+ .../include-element/resources/scripted.html   |   8 +
+ .../include-element/resources/self.html       |   2 +
+ .../include-element/sanitizing.html           |  57 +++
+ tools/metrics/histograms/enums.xml            |   2 +
+ 31 files changed, 1237 insertions(+)
+ create mode 100644 third_party/blink/renderer/core/html/html_include_element.cc
+ create mode 100644 third_party/blink/renderer/core/html/html_include_element.h
+ create mode 100644 third_party/blink/renderer/core/html/html_include_element.idl
+ create mode 100644 third_party/blink/web_tests/wpt_internal/include-element/README.md
+ create mode 100644 third_party/blink/web_tests/wpt_internal/include-element/edge-cases.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/include-element/fragments.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/include-element/idl.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/include-element/loading.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/include-element/nesting.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/include-element/rendering.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/include-element/resources/data.json
+ create mode 100644 third_party/blink/web_tests/wpt_internal/include-element/resources/fixture.js
+ create mode 100644 third_party/blink/web_tests/wpt_internal/include-element/resources/header.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/include-element/resources/nested-unsafe.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/include-element/resources/nested.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/include-element/resources/page.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/include-element/resources/scripted.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/include-element/resources/self.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/include-element/sanitizing.html
+
+diff --git a/chrome/browser/about_flags.cc b/chrome/browser/about_flags.cc
+index bc5abb7d696d5..1899818be57dd 100644
+--- a/chrome/browser/about_flags.cc
++++ b/chrome/browser/about_flags.cc
+@@ -5356,6 +5356,9 @@ const FeatureEntry kFeatureEntries[] = {
+      flag_descriptions::kExperimentalWebPlatformFeaturesName,
+      flag_descriptions::kExperimentalWebPlatformFeaturesDescription, kOsAll,
+      SINGLE_VALUE_TYPE(switches::kEnableExperimentalWebPlatformFeatures)},
++    {"enable-html-additions", flag_descriptions::kHTMLAdditionsName,
++     flag_descriptions::kHTMLAdditionsDescription, kOsAll,
++     FEATURE_VALUE_TYPE(blink::features::kHTMLAdditions)},
+     {"top-chrome-touch-ui", flag_descriptions::kTopChromeTouchUiName,
+      flag_descriptions::kTopChromeTouchUiDescription, kOsDesktop,
+      MULTI_VALUE_TYPE(kTopChromeTouchUiChoices)},
+diff --git a/chrome/browser/flag-metadata.json b/chrome/browser/flag-metadata.json
+index 2e968a27a727d..48603fbc58d1e 100644
+--- a/chrome/browser/flag-metadata.json
++++ b/chrome/browser/flag-metadata.json
+@@ -4197,6 +4197,13 @@
+     "owners": [ "liberato@chromium.org", "media-dev@chromium.org" ],
+     "expiry_milestone": 170
+   },
++  {
++    "name": "enable-html-additions",
++    "owners": [ "//third_party/blink/renderer/OWNERS" ],
++    // Project Incubator: turns on the HTML Additions proposals patched into
++    // this build. Never upstreamed, so it doesn't expire.
++    "expiry_milestone": -1
++  },
+   {
+     "name": "enable-http-headers-injection",
+     "owners": [ "antoli@google.com", "cbe-cep-eng@google.com" ],
+diff --git a/chrome/browser/flag_descriptions.h b/chrome/browser/flag_descriptions.h
+index 9d7bff4c1477c..fe9c881d4f9b3 100644
+--- a/chrome/browser/flag_descriptions.h
++++ b/chrome/browser/flag_descriptions.h
+@@ -2649,6 +2649,12 @@ inline constexpr char kExperimentalWebPlatformFeaturesName[] =
+ inline constexpr char kExperimentalWebPlatformFeaturesDescription[] =
+     "Enables experimental Web Platform features that are in development.";
+ 
++inline constexpr char kHTMLAdditionsName[] = "Enable HTML Additions";
++inline constexpr char kHTMLAdditionsDescription[] =
++    "Turns on the HTML Additions proposals patched into this build: new HTML "
++    "elements and attributes being explored by Project Incubator. See "
++    "https://arronei.github.io/HTML-Additions/";
++
+ inline constexpr char
+     kSafeBrowsingHashPrefixRealTimeLookupsOnIncognitoAndGuestName[] =
+         "Safe Browsing Hash Prefix Real Time Lookups on Incognito and Guest";
+diff --git a/third_party/blink/renderer/bindings/generated_in_core.gni b/third_party/blink/renderer/bindings/generated_in_core.gni
+index 7dca460742789..be406ccbd7656 100644
+--- a/third_party/blink/renderer/bindings/generated_in_core.gni
++++ b/third_party/blink/renderer/bindings/generated_in_core.gni
+@@ -1228,6 +1228,8 @@ generated_interface_sources_in_core = [
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_iframe_element.h",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_image_element.cc",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_image_element.h",
++  "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_include_element.cc",
++  "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_include_element.h",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_input_element.cc",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_input_element.h",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_install_element.cc",
+diff --git a/third_party/blink/renderer/bindings/idl_in_core.gni b/third_party/blink/renderer/bindings/idl_in_core.gni
+index 7331941b83076..282327c3556e8 100644
+--- a/third_party/blink/renderer/bindings/idl_in_core.gni
++++ b/third_party/blink/renderer/bindings/idl_in_core.gni
+@@ -468,6 +468,7 @@ static_idl_files_in_core = [
+   "//third_party/blink/renderer/core/html/html_hyperlink_element_utils.idl",
+   "//third_party/blink/renderer/core/html/html_iframe_element.idl",
+   "//third_party/blink/renderer/core/html/html_image_element.idl",
++  "//third_party/blink/renderer/core/html/html_include_element.idl",
+   "//third_party/blink/renderer/core/html/html_install_element.idl",
+   "//third_party/blink/renderer/core/html/html_li_element.idl",
+   "//third_party/blink/renderer/core/html/html_link_element.idl",
+diff --git a/third_party/blink/renderer/core/css/css_default_style_sheets.cc b/third_party/blink/renderer/core/css/css_default_style_sheets.cc
+index 86907c9a88a9b..b341616bcb6d3 100644
+--- a/third_party/blink/renderer/core/css/css_default_style_sheets.cc
++++ b/third_party/blink/renderer/core/css/css_default_style_sheets.cc
+@@ -49,6 +49,7 @@
+ #include "third_party/blink/renderer/core/html/html_geolocation_element.h"
+ #include "third_party/blink/renderer/core/html/html_html_element.h"
+ #include "third_party/blink/renderer/core/html/html_image_element.h"
++#include "third_party/blink/renderer/core/html/html_include_element.h"
+ #include "third_party/blink/renderer/core/html/html_install_element.h"
+ #include "third_party/blink/renderer/core/html/html_microphone_element.h"
+ #include "third_party/blink/renderer/core/html/html_user_media_element.h"
+@@ -186,6 +187,7 @@ void CSSDefaultStyleSheets::Reset() {
+   scroll_marker_style_sheet_.Clear();
+   overscroll_style_sheet_.Clear();
+   permission_element_style_sheet_.Clear();
++  include_element_style_sheet_.Clear();
+   view_source_style_sheet_.Clear();
+   json_style_sheet_.Clear();
+   default_view_transition_style_sheet_.Clear();
+@@ -426,6 +428,18 @@ bool CSSDefaultStyleSheets::EnsureDefaultStyleSheetsForElement(
+     changed_default_style = true;
+   }
+ 
++  // Project Incubator: the include element has no box of its own. The rule is
++  // added only once an include element exists, which needs the IncludeElement
++  // feature, so it changes nothing while the feature is off.
++  // https://arronei.github.io/HTML-Additions/include-element/spec/#rendering
++  if (!include_element_style_sheet_ && IsA<HTMLIncludeElement>(element)) {
++    include_element_style_sheet_ =
++        ParseUASheet("include { display: contents; }");
++    AddRulesToDefaultStyleSheets(include_element_style_sheet_,
++                                 NamespaceType::kHTML);
++    changed_default_style = true;
++  }
++
+   if (!text_track_style_sheet_ && IsA<HTMLVideoElement>(element)) {
+     Settings* settings = element.GetDocument().GetSettings();
+     if (settings) {
+@@ -696,6 +710,9 @@ void CSSDefaultStyleSheets::ForEachRuleFeatureSet(
+     if (call_for_each_stylesheet && permission_element_style_sheet_) {
+       func.Run(features, permission_element_style_sheet_);
+     }
++    if (call_for_each_stylesheet && include_element_style_sheet_) {
++      func.Run(features, include_element_style_sheet_);
++    }
+   }
+   if (DefaultMediaControlsStyle()) {
+     const RuleFeatureSet& features = DefaultMediaControlsStyle()->Features();
+@@ -741,6 +758,7 @@ void CSSDefaultStyleSheets::Trace(Visitor* visitor) const {
+   visitor->Trace(mathml_style_sheet_);
+   visitor->Trace(media_controls_style_sheet_);
+   visitor->Trace(permission_element_style_sheet_);
++  visitor->Trace(include_element_style_sheet_);
+   visitor->Trace(text_track_style_sheet_);
+   visitor->Trace(forced_colors_style_sheet_);
+   visitor->Trace(fullscreen_style_sheet_);
+diff --git a/third_party/blink/renderer/core/css/css_default_style_sheets.h b/third_party/blink/renderer/core/css/css_default_style_sheets.h
+index 43a09db6bec47..da48bd9d518fd 100644
+--- a/third_party/blink/renderer/core/css/css_default_style_sheets.h
++++ b/third_party/blink/renderer/core/css/css_default_style_sheets.h
+@@ -193,6 +193,8 @@ class CSSDefaultStyleSheets final
+   Member<StyleSheetContents> mathml_style_sheet_;
+   Member<StyleSheetContents> media_controls_style_sheet_;
+   Member<StyleSheetContents> permission_element_style_sheet_;
++  // Project Incubator: the include element's rule.
++  Member<StyleSheetContents> include_element_style_sheet_;
+   Member<StyleSheetContents> text_track_style_sheet_;
+   Member<StyleSheetContents> fullscreen_style_sheet_;
+   Member<StyleSheetContents> marker_style_sheet_;
+diff --git a/third_party/blink/renderer/core/html/build.gni b/third_party/blink/renderer/core/html/build.gni
+index e99427226ca02..4ab7b167a5488 100644
+--- a/third_party/blink/renderer/core/html/build.gni
++++ b/third_party/blink/renderer/core/html/build.gni
+@@ -363,6 +363,8 @@ blink_core_sources_html = [
+   "html_image_fallback_helper.h",
+   "html_image_loader.cc",
+   "html_image_loader.h",
++  "html_include_element.cc",
++  "html_include_element.h",
+   "html_install_element.cc",
+   "html_install_element.h",
+   "html_li_element.cc",
+diff --git a/third_party/blink/renderer/core/html/html_attribute_names.json5 b/third_party/blink/renderer/core/html/html_attribute_names.json5
+index bf29267d3f50d..197bb52f2a984 100644
+--- a/third_party/blink/renderer/core/html/html_attribute_names.json5
++++ b/third_party/blink/renderer/core/html/html_attribute_names.json5
+@@ -401,6 +401,7 @@
+     "privatetoken",
+     "type",
+     "unbounded",
++    "unsafe",
+     "usemap",
+     "valign",
+     "value",
+diff --git a/third_party/blink/renderer/core/html/html_include_element.cc b/third_party/blink/renderer/core/html/html_include_element.cc
+new file mode 100644
+index 0000000000000..8195673d2cd9a
+--- /dev/null
++++ b/third_party/blink/renderer/core/html/html_include_element.cc
+@@ -0,0 +1,482 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "third_party/blink/renderer/core/html/html_include_element.h"
++
++#include <limits>
++#include <utility>
++
++#include "third_party/blink/public/mojom/fetch/fetch_api_request.mojom-blink.h"
++#include "third_party/blink/public/platform/task_type.h"
++#include "third_party/blink/renderer/core/dom/document.h"
++#include "third_party/blink/renderer/core/dom/document_fragment.h"
++#include "third_party/blink/renderer/core/dom/element_traversal.h"
++#include "third_party/blink/renderer/core/dom/events/event.h"
++#include "third_party/blink/renderer/core/dom/increment_load_event_delay_count.h"
++#include "third_party/blink/renderer/core/event_type_names.h"
++#include "third_party/blink/renderer/core/frame/local_dom_window.h"
++#include "third_party/blink/renderer/core/frame/settings.h"
++#include "third_party/blink/renderer/core/html/blocking_attribute.h"
++#include "third_party/blink/renderer/core/html/parser/html_parser_idioms.h"
++#include "third_party/blink/renderer/core/html/parser/text_resource_decoder.h"
++#include "third_party/blink/renderer/core/html_names.h"
++#include "third_party/blink/renderer/core/intersection_observer/intersection_observer.h"
++#include "third_party/blink/renderer/core/intersection_observer/intersection_observer_entry.h"
++#include "third_party/blink/renderer/core/loader/threadable_loader.h"
++#include "third_party/blink/renderer/core/loader/threadable_loader_client.h"
++#include "third_party/blink/renderer/core/sanitizer/sanitizer.h"
++#include "third_party/blink/renderer/core/sanitizer/sanitizer_builtins.h"
++#include "third_party/blink/renderer/core/sanitizer/sanitizer_names.h"
++#include "third_party/blink/renderer/platform/bindings/exception_state.h"
++#include "third_party/blink/renderer/platform/geometry/length.h"
++#include "third_party/blink/renderer/platform/loader/fetch/fetch_initiator_type_names.h"
++#include "third_party/blink/renderer/platform/loader/fetch/resource_error.h"
++#include "third_party/blink/renderer/platform/loader/fetch/resource_loader_options.h"
++#include "third_party/blink/renderer/platform/loader/fetch/resource_request.h"
++#include "third_party/blink/renderer/platform/loader/fetch/resource_response.h"
++#include "third_party/blink/renderer/platform/loader/fetch/text_resource_decoder_options.h"
++#include "third_party/blink/renderer/platform/wtf/functional.h"
++#include "third_party/blink/renderer/platform/wtf/text/string_builder.h"
++#include "third_party/blink/renderer/platform/wtf/text/text_encoding.h"
++
++namespace blink {
++
++// Fetches the fragment for one update of an include element, and reports back
++// to the element when it's done. The element drops it to abort the fetch.
++class HTMLIncludeFetcher final : public GarbageCollected<HTMLIncludeFetcher>,
++                                 public ThreadableLoaderClient {
++ public:
++  HTMLIncludeFetcher(HTMLIncludeElement& element, const KURL& url)
++      : element_(&element), url_(url) {}
++
++  const KURL& Url() const { return url_; }
++
++  void Start(LocalDOMWindow& window) {
++    // https://arronei.github.io/HTML-Additions/include-element/spec/#update-the-include
++    // A CORS request with "same-origin" credentials and an empty destination.
++    ResourceRequest request(url_);
++    request.SetRequestContext(mojom::blink::RequestContextType::FETCH);
++    request.SetRequestDestination(network::mojom::RequestDestination::kEmpty);
++    request.SetMode(network::mojom::RequestMode::kCors);
++    request.SetCredentialsMode(network::mojom::CredentialsMode::kSameOrigin);
++
++    ResourceLoaderOptions options(window.GetCurrentWorld());
++    options.initiator_info.name = fetch_initiator_type_names::kOther;
++    options.data_buffering_policy = kDoNotBufferData;
++
++    loader_ = MakeGarbageCollected<ThreadableLoader>(window, this, options);
++    loader_->Start(std::move(request));
++  }
++
++  void Cancel() {
++    element_ = nullptr;
++    if (ThreadableLoader* loader = loader_.Release()) {
++      loader->Cancel();
++    }
++  }
++
++  // ThreadableLoaderClient:
++  void DidReceiveResponse(uint64_t, const ResourceResponse& response) override {
++    response_ = response;
++  }
++
++  void DidReceiveData(base::span<const char> data) override {
++    if (data.empty()) {
++      return;
++    }
++    if (!decoder_) {
++      // The fragment is always decoded as UTF-8.
++      decoder_ =
++          std::make_unique<TextResourceDecoder>(TextResourceDecoderOptions(
++              TextResourceDecoderOptions::kPlainTextContent, Utf8Encoding()));
++    }
++    data_.Append(decoder_->Decode(data));
++  }
++
++  void DidFinishLoading(uint64_t) override {
++    if (decoder_) {
++      data_.Append(decoder_->Flush());
++    }
++    // An empty body is still a body.
++    String html = data_.ReleaseString();
++    if (html.IsNull()) {
++      html = g_empty_string;
++    }
++    Done(html);
++  }
++
++  void DidFail(uint64_t, const ResourceError&) override { Done(String()); }
++
++  void DidFailRedirectCheck(uint64_t) override { Done(String()); }
++
++  void Trace(Visitor* visitor) const override {
++    visitor->Trace(element_);
++    visitor->Trace(loader_);
++    ThreadableLoaderClient::Trace(visitor);
++  }
++
++ private:
++  void Done(const String& html) {
++    loader_ = nullptr;
++    HTMLIncludeElement* element = element_.Release();
++    if (element) {
++      element->DidFinishFetch(this, response_, html);
++    }
++  }
++
++  Member<HTMLIncludeElement> element_;
++  KURL url_;
++  Member<ThreadableLoader> loader_;
++  ResourceResponse response_;
++  std::unique_ptr<TextResourceDecoder> decoder_;
++  StringBuilder data_;
++};
++
++namespace {
++
++// https://arronei.github.io/HTML-Additions/include-element/spec/#include-sanitizer-configuration
++// The built-in safe default configuration, plus include, style and link
++// elements and style attributes.
++const Sanitizer* IncludeSanitizer() {
++  Sanitizer* sanitizer = SanitizerBuiltins::GetDefaultSafe()->Clone();
++  SanitizerNameSet include_attributes;
++  include_attributes.insert(html_names::kSrcAttr);
++  include_attributes.insert(html_names::kLoadingAttr);
++  include_attributes.insert(html_names::kBlockingAttr);
++  sanitizer->AllowElement(html_names::kIncludeTag, &include_attributes);
++  SanitizerNameSet style_attributes;
++  style_attributes.insert(html_names::kMediaAttr);
++  style_attributes.insert(html_names::kBlockingAttr);
++  sanitizer->AllowElement(html_names::kStyleTag, &style_attributes);
++  SanitizerNameSet link_attributes;
++  link_attributes.insert(html_names::kRelAttr);
++  link_attributes.insert(html_names::kHrefAttr);
++  link_attributes.insert(html_names::kMediaAttr);
++  link_attributes.insert(html_names::kCrossoriginAttr);
++  link_attributes.insert(html_names::kIntegrityAttr);
++  link_attributes.insert(html_names::kBlockingAttr);
++  sanitizer->AllowElement(html_names::kLinkTag, &link_attributes);
++  sanitizer->AllowAttribute(html_names::kStyleAttr);
++  // What is never safe stays out, whatever the lines above allow.
++  sanitizer->removeUnsafe();
++  return sanitizer;
++}
++
++// TODO: arronei: uses the "unknown connection" image margin, without the
++// adjustment for the effective connection type that images get.
++int LazyLoadMarginPx(const Document& document) {
++  const Settings* settings = document.GetSettings();
++  return settings ? settings->GetLazyLoadingImageMarginPxUnknown() : 0;
++}
++
++}  // namespace
++
++HTMLIncludeElement::HTMLIncludeElement(Document& document)
++    : HTMLElement(html_names::kIncludeTag, document),
++      blocking_attribute_(MakeGarbageCollected<BlockingAttribute>(this)) {}
++
++HTMLIncludeElement::~HTMLIncludeElement() = default;
++
++DOMTokenList* HTMLIncludeElement::blocking() const {
++  return blocking_attribute_.Get();
++}
++
++bool HTMLIncludeElement::IsURLAttribute(const Attribute& attribute) const {
++  return attribute.GetName() == html_names::kSrcAttr ||
++         HTMLElement::IsURLAttribute(attribute);
++}
++
++void HTMLIncludeElement::ParseAttribute(
++    const AttributeModificationParams& params) {
++  if (params.name == html_names::kSrcAttr) {
++    // https://arronei.github.io/HTML-Additions/include-element/spec/#when-to-load
++    // Setting, changing or removing src updates a connected include.
++    if (isConnected() && params.old_value != params.new_value) {
++      UpdateInclude();
++    }
++    return;
++  }
++  if (params.name == html_names::kBlockingAttr) {
++    blocking_attribute_->OnAttributeValueChanged(params.old_value,
++                                                 params.new_value);
++    return;
++  }
++  HTMLElement::ParseAttribute(params);
++}
++
++Node::InsertionNotificationRequest HTMLIncludeElement::InsertedInto(
++    ContainerNode& insertion_point) {
++  HTMLElement::InsertedInto(insertion_point);
++  if (insertion_point.isConnected()) {
++    return kInsertionShouldCallDidNotifySubtreeInsertions;
++  }
++  return kInsertionDone;
++}
++
++void HTMLIncludeElement::DidNotifySubtreeInsertionsToDocument() {
++  if (!isConnected()) {
++    return;
++  }
++  // https://arronei.github.io/HTML-Additions/include-element/spec/#when-to-load
++  // Moving an include that has loaded its fragment doesn't load it again.
++  const AtomicString& src = FastGetAttribute(html_names::kSrcAttr);
++  if (!src.IsNull() && !include_url_.IsNull()) {
++    KURL url =
++        GetDocument().CompleteURL(StripLeadingAndTrailingHtmlSpaces(src));
++    if (url.IsValid() && url == include_url_) {
++      return;
++    }
++  }
++  UpdateInclude();
++}
++
++void HTMLIncludeElement::RemovedFrom(ContainerNode& insertion_point) {
++  HTMLElement::RemovedFrom(insertion_point);
++  if (insertion_point.isConnected() && !isConnected()) {
++    // https://arronei.github.io/HTML-Additions/include-element/spec/#when-to-load
++    // Disconnecting aborts the fetch, and stops delaying the load event.
++    AbortFetch();
++    FinishInclude();
++  }
++}
++
++void HTMLIncludeElement::AbortFetch() {
++  waiting_for_children_ = false;
++  StopLazyLoadObserver();
++  pending_url_ = KURL();
++  if (HTMLIncludeFetcher* fetcher = fetcher_.Release()) {
++    fetcher->Cancel();
++  }
++}
++
++void HTMLIncludeElement::UpdateInclude() {
++  AbortFetch();
++
++  const AtomicString& src = FastGetAttribute(html_names::kSrcAttr);
++  if (!isConnected() || src.IsNull()) {
++    FinishInclude();
++    return;
++  }
++
++  KURL url = GetDocument().CompleteURL(StripLeadingAndTrailingHtmlSpaces(src));
++  if (!url.IsValid() || IsRepeatedInclude(url)) {
++    FailInclude();
++    return;
++  }
++
++  // TODO: arronei: blocking="render" doesn't block rendering yet.
++
++  pending_url_ = url;
++
++  if (EqualIgnoringAsciiCase(FastGetAttribute(html_names::kLoadingAttr),
++                             "lazy")) {
++    // The parser hasn't added the fallback yet: decide once it has.
++    if (!IsFinishedParsingChildren()) {
++      waiting_for_children_ = true;
++      return;
++    }
++    StartLazyLoad();
++    return;
++  }
++
++  StartFetch();
++}
++
++void HTMLIncludeElement::FinishParsingChildren() {
++  HTMLElement::FinishParsingChildren();
++  if (waiting_for_children_) {
++    waiting_for_children_ = false;
++    StartLazyLoad();
++  }
++}
++
++void HTMLIncludeElement::StartLazyLoad() {
++  // https://arronei.github.io/HTML-Additions/include-element/spec/#lazy-loading
++  // A lazy include waits until a box of its fallback is near the viewport. If
++  // none of its children is an element, it loads at once.
++  if (ElementTraversal::FirstChild(*this)) {
++    lazy_load_observer_ = IntersectionObserver::Create(
++        GetDocument(),
++        BindRepeating(&HTMLIncludeElement::LoadIfNearViewport,
++                      WrapWeakPersistent(this)),
++        std::nullopt,
++        IntersectionObserver::Params{
++            .scroll_margin = {Length::Fixed(LazyLoadMarginPx(GetDocument()))},
++            .thresholds = {std::numeric_limits<float>::min()},
++        });
++    for (Element& child : ElementTraversal::ChildrenOf(*this)) {
++      lazy_load_observer_->observe(&child);
++    }
++    return;
++  }
++
++  StartFetch();
++}
++
++void HTMLIncludeElement::LoadIfNearViewport(
++    const HeapVector<Member<IntersectionObserverEntry>>& entries) {
++  bool near = false;
++  for (const auto& entry : entries) {
++    if (entry->isIntersecting()) {
++      near = true;
++      break;
++    }
++  }
++  if (!near || !lazy_load_observer_) {
++    return;
++  }
++  StopLazyLoadObserver();
++  StartFetch();
++}
++
++void HTMLIncludeElement::StopLazyLoadObserver() {
++  if (IntersectionObserver* observer = lazy_load_observer_.Release()) {
++    observer->disconnect();
++  }
++}
++
++void HTMLIncludeElement::StartFetch() {
++  LocalDOMWindow* window = GetDocument().domWindow();
++  if (!window || !isConnected() || pending_url_.IsNull()) {
++    FailInclude();
++    return;
++  }
++  // https://arronei.github.io/HTML-Additions/include-element/spec/#load-event
++  if (!load_event_delay_) {
++    load_event_delay_ =
++        std::make_unique<IncrementLoadEventDelayCount>(GetDocument());
++  }
++  fetcher_ = MakeGarbageCollected<HTMLIncludeFetcher>(*this, pending_url_);
++  // Start() can fail synchronously, which calls DidFinishFetch().
++  HTMLIncludeFetcher* fetcher = fetcher_.Get();
++  fetcher->Start(*window);
++}
++
++void HTMLIncludeElement::DidFinishFetch(HTMLIncludeFetcher* fetcher,
++                                        const ResourceResponse& response,
++                                        const String& html) {
++  if (fetcher != fetcher_) {
++    return;
++  }
++  fetcher_ = nullptr;
++  KURL url = fetcher->Url();
++  pending_url_ = KURL();
++
++  // https://arronei.github.io/HTML-Additions/include-element/spec/#update-the-include
++  // A network error, a status that isn't ok, or a response that isn't HTML
++  // fails the include.
++  if (html.IsNull() || response.HttpStatusCode() < 200 ||
++      response.HttpStatusCode() > 299 ||
++      !EqualIgnoringAsciiCase(response.MimeType(), "text/html")) {
++    FailInclude();
++    return;
++  }
++
++  if (!InsertIncludedContent(html, url)) {
++    FailInclude();
++    return;
++  }
++
++  FinishInclude();
++  DispatchEvent(*Event::Create(event_type_names::kLoad));
++}
++
++bool HTMLIncludeElement::IsRepeatedInclude(const KURL& url) const {
++  unsigned include_ancestors = 0;
++  // Walks through shadow hosts too, so that a shadow tree can't reset the
++  // count or hide a repeated URL.
++  for (const Element* ancestor = ParentOrShadowHostElement(); ancestor;
++       ancestor = ancestor->ParentOrShadowHostElement()) {
++    const auto* include = DynamicTo<HTMLIncludeElement>(ancestor);
++    if (!include) {
++      continue;
++    }
++    if (++include_ancestors >= kIncludeDepthLimit) {
++      return true;
++    }
++    // A different #id doesn't make the same resource a new include.
++    if (!include->include_url_.IsNull() &&
++        EqualIgnoringFragmentIdentifier(include->include_url_, url)) {
++      return true;
++    }
++  }
++  return false;
++}
++
++void HTMLIncludeElement::FailInclude() {
++  // The task finishes the include: it keeps delaying the load event until
++  // the error event has fired.
++  GetDocument()
++      .GetTaskRunner(TaskType::kDOMManipulation)
++      ->PostTask(FROM_HERE,
++                 BindOnce(&HTMLIncludeElement::DispatchError,
++                          WrapPersistent(this), std::move(load_event_delay_)));
++}
++
++void HTMLIncludeElement::DispatchError(
++    std::unique_ptr<IncrementLoadEventDelayCount> load_event_delay) {
++  DispatchEvent(*Event::Create(event_type_names::kError));
++}
++
++void HTMLIncludeElement::FinishInclude() {
++  load_event_delay_.reset();
++}
++
++bool HTMLIncludeElement::InsertIncludedContent(const String& html,
++                                               const KURL& url) {
++  // https://arronei.github.io/HTML-Additions/include-element/spec/#insert-the-included-content
++  const bool unsafe = FastHasAttribute(html_names::kUnsafeAttr);
++
++  // The fragment is parsed with this element as the context. Without unsafe,
++  // it is sanitized while it's parsed, as setHTML() does. With unsafe, its
++  // scripts aren't marked as already started, as createContextualFragment()
++  // does, so that they run when they're inserted.
++  DocumentFragment* fragment = DocumentFragment::Create(GetDocument());
++  if (unsafe) {
++    fragment->ParseHTML(html, this, customElementRegistry(),
++                        kAllowScriptingContentAndDoNotMarkAlreadyStarted);
++  } else {
++    fragment->ParseHTML(html, this, customElementRegistry(),
++                        kAllowScriptingContent,
++                        MakeGarbageCollected<StreamingSanitizer>(
++                            IncludeSanitizer(), Sanitizer::Mode::kSafe));
++  }
++
++  if (url.HasFragmentIdentifier() && !url.FragmentIdentifier().empty()) {
++    // TODO: arronei: the fragment is sanitized before the element is picked
++    // out, so an ID on an element the sanitizer drops isn't found.
++    String id = DecodeUrlEscapeSequences(url.FragmentIdentifier(),
++                                         DecodeUrlMode::kUtf8);
++    Element* target = nullptr;
++    for (Element& element : ElementTraversal::DescendantsOf(*fragment)) {
++      if (element.GetIdAttribute() == id) {
++        target = &element;
++        break;
++      }
++    }
++    if (!target) {
++      return false;
++    }
++    DocumentFragment* single = DocumentFragment::Create(GetDocument());
++    single->AppendChild(target);
++    fragment = single;
++  }
++
++  // Set before the content is inserted, so that includes inside it can tell
++  // whether they repeat this one.
++  include_url_ = url;
++
++  RemoveChildren();
++  AppendChild(fragment);
++  return true;
++}
++
++void HTMLIncludeElement::Trace(Visitor* visitor) const {
++  visitor->Trace(blocking_attribute_);
++  visitor->Trace(fetcher_);
++  visitor->Trace(lazy_load_observer_);
++  HTMLElement::Trace(visitor);
++}
++
++}  // namespace blink
+diff --git a/third_party/blink/renderer/core/html/html_include_element.h b/third_party/blink/renderer/core/html/html_include_element.h
+new file mode 100644
+index 0000000000000..3869d3a86e513
+--- /dev/null
++++ b/third_party/blink/renderer/core/html/html_include_element.h
+@@ -0,0 +1,93 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef THIRD_PARTY_BLINK_RENDERER_CORE_HTML_HTML_INCLUDE_ELEMENT_H_
++#define THIRD_PARTY_BLINK_RENDERER_CORE_HTML_HTML_INCLUDE_ELEMENT_H_
++
++#include <memory>
++
++#include "third_party/blink/renderer/core/core_export.h"
++#include "third_party/blink/renderer/core/html/html_element.h"
++#include "third_party/blink/renderer/platform/heap/collection_support/heap_vector.h"
++#include "third_party/blink/renderer/platform/heap/member.h"
++#include "third_party/blink/renderer/platform/weborigin/kurl.h"
++
++namespace blink {
++
++class BlockingAttribute;
++class DOMTokenList;
++class HTMLIncludeFetcher;
++class IncrementLoadEventDelayCount;
++class IntersectionObserver;
++class IntersectionObserverEntry;
++class ResourceResponse;
++
++// Project Incubator: the include element, which fetches a fragment of HTML
++// and puts it in the page.
++// https://arronei.github.io/HTML-Additions/include-element/spec/
++class CORE_EXPORT HTMLIncludeElement final : public HTMLElement {
++  DEFINE_WRAPPERTYPEINFO();
++
++ public:
++  // https://arronei.github.io/HTML-Additions/include-element/spec/#include-depth-limit
++  static constexpr unsigned kIncludeDepthLimit = 16;
++
++  explicit HTMLIncludeElement(Document&);
++  ~HTMLIncludeElement() override;
++
++  ElementType GetElementType() const final {
++    return ElementType::kHTMLIncludeElement;
++  }
++
++  DOMTokenList* blocking() const;
++
++  // Called by HTMLIncludeFetcher when the fetch it started for this element
++  // ends. `html` is null if the fetch failed.
++  void DidFinishFetch(HTMLIncludeFetcher*,
++                      const ResourceResponse&,
++                      const String& html);
++
++  void Trace(Visitor*) const override;
++
++ private:
++  void ParseAttribute(const AttributeModificationParams&) override;
++  bool IsURLAttribute(const Attribute&) const override;
++  InsertionNotificationRequest InsertedInto(ContainerNode&) override;
++  void DidNotifySubtreeInsertionsToDocument() override;
++  void RemovedFrom(ContainerNode&) override;
++  void FinishParsingChildren() override;
++
++  // https://arronei.github.io/HTML-Additions/include-element/spec/#update-the-include
++  void UpdateInclude();
++  void StartFetch();
++  void AbortFetch();
++  // https://arronei.github.io/HTML-Additions/include-element/spec/#is-a-repeated-include
++  bool IsRepeatedInclude(const KURL&) const;
++  // https://arronei.github.io/HTML-Additions/include-element/spec/#fail-the-include
++  void FailInclude();
++  void DispatchError(std::unique_ptr<IncrementLoadEventDelayCount>);
++  // https://arronei.github.io/HTML-Additions/include-element/spec/#finish-the-include
++  void FinishInclude();
++  // https://arronei.github.io/HTML-Additions/include-element/spec/#insert-the-included-content
++  bool InsertIncludedContent(const String& html, const KURL& url);
++
++  void StartLazyLoad();
++  void LoadIfNearViewport(const HeapVector<Member<IntersectionObserverEntry>>&);
++  void StopLazyLoadObserver();
++
++  Member<BlockingAttribute> blocking_attribute_;
++  // https://arronei.github.io/HTML-Additions/include-element/spec/#include-include-url
++  KURL include_url_;
++  // The URL being fetched, or waited for by a lazy include.
++  KURL pending_url_;
++  Member<HTMLIncludeFetcher> fetcher_;
++  Member<IntersectionObserver> lazy_load_observer_;
++  std::unique_ptr<IncrementLoadEventDelayCount> load_event_delay_;
++  // A lazy include that the parser inserted waits for its children.
++  bool waiting_for_children_ = false;
++};
++
++}  // namespace blink
++
++#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_HTML_HTML_INCLUDE_ELEMENT_H_
+diff --git a/third_party/blink/renderer/core/html/html_include_element.idl b/third_party/blink/renderer/core/html/html_include_element.idl
+new file mode 100644
+index 0000000000000..913ede38586e4
+--- /dev/null
++++ b/third_party/blink/renderer/core/html/html_include_element.idl
+@@ -0,0 +1,15 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// Project Incubator: the include element.
++// https://arronei.github.io/HTML-Additions/include-element/spec/#the-idl
++[
++    Exposed=Window,
++    RuntimeEnabled=IncludeElement
++] interface HTMLIncludeElement : HTMLElement {
++    [CEReactions, Reflect, URL] attribute USVString src;
++    [CEReactions, Reflect, ReflectOnly=("eager", "lazy"), ReflectMissing="eager", ReflectInvalid="eager"] attribute DOMString loading;
++    [SameObject, PutForwards=value] readonly attribute DOMTokenList blocking;
++    [CEReactions, Reflect] attribute boolean unsafe;
++};
+diff --git a/third_party/blink/renderer/core/html/html_tag_names.json5 b/third_party/blink/renderer/core/html/html_tag_names.json5
+index 93ddab877bd76..cae2684d45bc5 100644
+--- a/third_party/blink/renderer/core/html/html_tag_names.json5
++++ b/third_party/blink/renderer/core/html/html_tag_names.json5
+@@ -281,6 +281,11 @@
+       constructorNeedsCreateElementFlags: true,
+       interfaceName: "HTMLImageElement",
+     },
++    {
++      name: "include",
++      interfaceName: "HTMLIncludeElement",
++      runtimeEnabled: "IncludeElement",
++    },
+     {
+       name: "input",
+       constructorNeedsCreateElementFlags: true,
+diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+index 89014c92ad338..1b4553bd65318 100644
+--- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
++++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+@@ -4090,6 +4090,13 @@
+       status: "experimental",
+       base_feature: "none",
+     },
++    // Project Incubator: the Enable HTML Additions switch in chrome://flags.
++    // Turns on every HTML Additions proposal patched into this build.
++    // https://arronei.github.io/HTML-Additions/
++    {
++      name: "HTMLAdditions",
++      status: "experimental",
++    },
+     // Extra steps in HTML Agency Adoption algorithm to remove elements from the
+     // formatting list when the internal loop reached the maximum number of
+     // iterations. This shipped in M148 and the flag can be removed in M150.
+@@ -4286,6 +4293,13 @@
+       status: {"Android": "stable"},
+       base_feature: "none",
+     },
++    // Project Incubator: The <include> element: fetches a fragment of HTML and puts it in the page.
++    // https://arronei.github.io/HTML-Additions/include-element/
++    {
++      name: "IncludeElement",
++      status: "experimental",
++      implied_by: ["HTMLAdditions"],
++    },
+     {
+       name: "IncomingCallNotifications",
+       origin_trial_feature_name: "IncomingCallNotifications",
+diff --git a/third_party/blink/web_tests/wpt_internal/include-element/README.md b/third_party/blink/web_tests/wpt_internal/include-element/README.md
+new file mode 100644
+index 0000000000000..db7f11081723d
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/include-element/README.md
+@@ -0,0 +1,25 @@
++# Include element: tests
++
++Conformance tests for the [Include Element spec](../spec/), for browsers that implement it. They test the spec, not the
++polyfill, and load no polyfill unless the URL has `?polyfill`. The polyfill has its own self-checking tests: see
++[the polyfill](../polyfill/).
++
++## Automated tests
++
++These use [testharness.js](https://web-platform-tests.org/writing-tests/testharness.html), so they run from this
++repository's test runner or a web-platform-tests server, not from this site. [Tests](../../#tests) says how. Select a
++test to read it.
++
++`resources/` has helpers and the fragments that the tests include.
++
++| Test | What it checks |
++| --- | --- |
++| [idl.html](https://github.com/arronei/HTML-Additions/blob/main/include-element/tests/idl.html) | `HTMLIncludeElement`, and that `src` reflects as a URL, `loading` is limited to `eager` and `lazy`, `blocking` is a token list that supports `render`, and `unsafe` is a boolean. The parser keeps an include's children inside it. |
++| [loading.html](https://github.com/arronei/HTML-Additions/blob/main/include-element/tests/loading.html) | The fragment replaces the fallback and `load` fires; `error` fires for a 404, a response that isn't HTML, a bad URL, and a cross-origin response without CORS, and the fallback stays. Loading when connected, not again when moved, again when `src` changes, and not after `src` is removed or the include is disconnected. `loading="lazy"`. |
++| [fragments.html](https://github.com/arronei/HTML-Additions/blob/main/include-element/tests/fragments.html) | `#id` includes that element and its subtree, percent-decoded; a missing ID fails; no fragment includes everything, with leading styles kept; relative URLs resolve against the page. |
++| [sanitizing.html](https://github.com/arronei/HTML-Additions/blob/main/include-element/tests/sanitizing.html) | Scripts, frames, event handlers, and `javascript:` URLs are removed and styles kept by default; `unsafe` keeps everything and runs scripts; nested includes in sanitized content lose `unsafe`. |
++| [nesting.html](https://github.com/arronei/HTML-Additions/blob/main/include-element/tests/nesting.html) | Includes inside fragments load; a fragment that includes itself stops at the second level; 15 include ancestors load and 16 fail. |
++| [rendering.html](https://github.com/arronei/HTML-Additions/blob/main/include-element/tests/rendering.html) | `include` is `display: contents`, so the fragment's elements take part in the parent's layout. |
++
++Not covered: `blocking="render"` holding the first paint, and includes delaying the document's `load` event. Both need
++a page loaded in a frame, and the polyfill can't do either.
+diff --git a/third_party/blink/web_tests/wpt_internal/include-element/edge-cases.html b/third_party/blink/web_tests/wpt_internal/include-element/edge-cases.html
+new file mode 100644
+index 0000000000000..98875bc85509d
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/include-element/edge-cases.html
+@@ -0,0 +1,123 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>include element: edge cases</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/include-element/spec/">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/fixture.js"></script>
++<body>
++<script>
++  'use strict';
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<include src="resources/header.html">fallback</include>');
++    const include = $('include');
++    const events = [];
++    include.addEventListener('load', () => events.push('load'));
++    include.src = 'resources/page.html#site-footer';
++    assert_equals(await loaded(include), 'load');
++    await settle();
++    assert_array_equals(events, ['load'], 'one load');
++    assert_equals(include.textContent, 'Footer', 'the last src wins');
++  }, 'changing src while a fetch is in progress aborts it, and only the new fragment loads');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<section></section>');
++    const include = document.createElement('include');
++    include.src = 'resources/header.html';
++    include.textContent = 'fallback';
++    const events = [];
++    include.addEventListener('load', () => events.push('load'));
++    include.addEventListener('error', () => events.push('error'));
++    $('section').append(include);
++    include.remove();
++    await new Promise((resolve) => t.step_timeout(resolve, 500));
++    assert_array_equals(events, [], 'no events after removal');
++    $('section').append(include);
++    assert_equals(await loaded(include), 'load', 'inserting it again loads it');
++  }, 'an include removed before its fragment arrives loads again when reinserted');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<template><include src="resources/header.html">fallback</include></template>');
++    const inert = $('template').content.querySelector('include');
++    const events = [];
++    inert.addEventListener('load', () => events.push('load'));
++    inert.addEventListener('error', () => events.push('error'));
++    await new Promise((resolve) => t.step_timeout(resolve, 500));
++    assert_array_equals(events, [], 'an include in template contents does not load');
++    const copy = document.importNode(inert, true);
++    document.body.append(copy);
++    t.add_cleanup(() => copy.remove());
++    assert_equals(await loaded(copy), 'load', 'a copy inserted into the document loads');
++  }, 'an include in a template loads only when a copy is inserted');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<include src="resources/header.html"><include id="inner" src="resources/page.html#main-nav">x</include></include>');
++    const outer = $('include');
++    const inner = $('#inner');
++    assert_equals(await loaded(outer), 'load');
++    assert_false(inner.isConnected, 'the inner include was in the fallback');
++    assert_equals(outer.querySelector('#inner'), null);
++    assert_equals(outer.querySelector('header').textContent, 'Included header');
++  }, 'an include in fallback content is removed when the fragment arrives');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<include src="resources/header.html"></include>');
++    const include = $('include');
++    await loaded(include);
++    const header = include.firstElementChild;
++    const events = [];
++    include.addEventListener('load', () => events.push('load'));
++    include.unsafe = true;
++    include.loading = 'lazy';
++    include.blocking.add('render');
++    await settle();
++    assert_array_equals(events, [], 'no load');
++    assert_equals(include.querySelector('header'), include.querySelector('.included-header'));
++    assert_true(include.contains(header), 'content kept');
++  }, 'changing unsafe, loading, or blocking does not load the fragment again');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<include src="resources/header.html">fallback</include>');
++    const include = $('include');
++    include.addEventListener('load', () => include.remove(), { once: true });
++    assert_equals(await loaded(include), 'load');
++    assert_false(include.isConnected);
++    assert_equals(include.querySelector('header').textContent, 'Included header');
++  }, 'removing the include from its load listener is safe');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<include src="resources/header.html">fallback</include>');
++    const include = $('include');
++    include.setAttribute('src', 'resources/header.html');
++    assert_equals(await loaded(include), 'load');
++    await settle();
++    assert_equals(include.querySelectorAll('header').length, 1);
++  }, 'setting src to the same value does not insert the fragment twice');
++
++  promise_test(async (t) => {
++    const frame = document.createElement('iframe');
++    const src = new URL('resources/header.html', location.href).href;
++    frame.srcdoc = `<include src="${src}">fallback</include>`;
++    const loadedFrame = new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }));
++    document.body.append(frame);
++    t.add_cleanup(() => frame.remove());
++    await loadedFrame;
++    const include = frame.contentDocument.querySelector('include');
++    assert_not_equals(include.querySelector('header'), null, 'the fragment is in before the window loads');
++  }, 'an include delays the load event of its document');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<include src="resources/page.html#%">fallback</include>');
++    assert_equals(await loaded($('include')), 'error');
++    assert_equals($('include').textContent, 'fallback');
++  }, 'a fragment that does not decode to an ID in the resource fails');
++
++  test(() => {
++    const include = document.createElement('include');
++    include.setAttribute('loading', '');
++    assert_equals(include.loading, 'eager', 'empty');
++    include.setAttribute('blocking', 'render parse');
++    assert_true(include.blocking.contains('parse'), 'unsupported tokens stay in the list');
++  }, 'invalid attribute values');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/include-element/fragments.html b/third_party/blink/web_tests/wpt_internal/include-element/fragments.html
+new file mode 100644
+index 0000000000000..5e0a918b14671
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/include-element/fragments.html
+@@ -0,0 +1,52 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>include element: selecting part of the fragment</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/include-element/spec/#inserting">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/fixture.js"></script>
++<body>
++<script>
++  'use strict';
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<include src="resources/page.html#main-nav">fallback</include>');
++    assert_equals(await loaded($('include')), 'load');
++    const children = [...$('include').children];
++    assert_equals(children.length, 1, 'one element');
++    assert_equals(children[0].localName, 'nav', 'the element itself');
++    assert_equals(children[0].id, 'main-nav');
++    assert_equals(children[0].querySelectorAll('a').length, 2, 'with its subtree');
++  }, '#id includes the element with that ID and its subtree');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<include src="resources/page.html#caf%C3%A9"></include>');
++    assert_equals(await loaded($('include')), 'load');
++    assert_equals($('include').textContent, 'Accented ID');
++  }, 'the ID is percent-decoded');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<include src="resources/page.html#nothing-here">fallback</include>');
++    assert_equals(await loaded($('include')), 'error');
++    assert_equals($('include').textContent, 'fallback');
++  }, 'error fires when no element has the ID, and the fallback stays');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<include src="resources/page.html#">fallback</include>');
++    assert_equals(await loaded($('include')), 'load');
++    assert_true(!!$('include #main-nav') && !!$('include #site-footer'));
++  }, 'an empty fragment includes the whole resource');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<include src="resources/header.html"></include>');
++    assert_equals(await loaded($('include')), 'load');
++    assert_array_equals([...$('include').children].map((e) => e.localName), ['style', 'header']);
++  }, 'without a fragment, the whole resource is included, with leading styles kept in place');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<include src="resources/scripted.html"></include>');
++    assert_equals(await loaded($('include')), 'load');
++    assert_equals($('include #link').getAttribute('href'), '/about', 'attribute as written');
++    assert_equals($('include #link').href, new URL('/about', document.baseURI).href, 'resolved against the page');
++  }, 'relative URLs in the fragment resolve against the page');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/include-element/idl.html b/third_party/blink/web_tests/wpt_internal/include-element/idl.html
+new file mode 100644
+index 0000000000000..7a69df975b420
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/include-element/idl.html
+@@ -0,0 +1,71 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>include element: the DOM interface</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/include-element/spec/#the-idl">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/fixture.js"></script>
++<body>
++<script>
++  'use strict';
++
++  test(() => {
++    const include = document.createElement('include');
++    assert_true(include instanceof HTMLIncludeElement, 'instanceof');
++    assert_true(include instanceof HTMLElement, 'is an HTMLElement');
++    assert_equals(Object.prototype.toString.call(include), '[object HTMLIncludeElement]');
++    assert_throws_js(TypeError, () => new HTMLIncludeElement());
++  }, 'createElement("include") returns an HTMLIncludeElement, which has no constructor of its own');
++
++  test(() => {
++    const include = document.createElement('include');
++    assert_equals(include.src, '', 'missing');
++    include.setAttribute('src', ' partials/header.html ');
++    assert_equals(include.src, new URL('partials/header.html', document.baseURI).href, 'resolved');
++    include.src = 'http://example.com:port/';
++    assert_equals(include.src, 'http://example.com:port/', 'unparsable values are returned as they are');
++    assert_equals(include.getAttribute('src'), 'http://example.com:port/', 'setter');
++  }, 'src reflects its content attribute as a URL');
++
++  test(() => {
++    const include = document.createElement('include');
++    assert_equals(include.loading, 'eager', 'missing');
++    include.setAttribute('loading', 'LAZY');
++    assert_equals(include.loading, 'lazy', 'case-insensitive');
++    include.setAttribute('loading', 'later');
++    assert_equals(include.loading, 'eager', 'invalid');
++    include.loading = 'lazy';
++    assert_equals(include.getAttribute('loading'), 'lazy', 'setter');
++  }, 'loading reflects its content attribute, limited to eager and lazy');
++
++  test(() => {
++    const include = document.createElement('include');
++    assert_equals(include.blocking.length, 0, 'empty');
++    assert_true(include.blocking.supports('render'), 'supports render');
++    assert_false(include.blocking.supports('parse'), 'supports nothing else');
++    include.blocking.add('render');
++    assert_equals(include.getAttribute('blocking'), 'render', 'add');
++    assert_equals(include.blocking, include.blocking, 'same object');
++    include.blocking = 'render other';
++    assert_true(include.blocking.contains('other'), 'PutForwards=value');
++  }, 'blocking is a token list for the blocking attribute');
++
++  test(() => {
++    const include = document.createElement('include');
++    assert_false(include.unsafe);
++    include.unsafe = true;
++    assert_equals(include.getAttribute('unsafe'), '');
++    include.removeAttribute('unsafe');
++    assert_false(include.unsafe);
++  }, 'unsafe reflects its boolean content attribute');
++
++  test(() => {
++    const div = document.createElement('div');
++    div.innerHTML = '<include src="x.html">fallback</include>';
++    document.body.append(div);
++    const include = div.firstChild;
++    assert_equals(include.localName, 'include');
++    assert_equals(include.textContent, 'fallback');
++    div.remove();
++  }, 'the parser treats include as an ordinary element, with its children inside it');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/include-element/loading.html b/third_party/blink/web_tests/wpt_internal/include-element/loading.html
+new file mode 100644
+index 0000000000000..73d99cfe20882
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/include-element/loading.html
+@@ -0,0 +1,130 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>include element: loading</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/include-element/spec/#loading">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/fixture.js"></script>
++<body>
++<script>
++  'use strict';
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<include src="resources/header.html"><a href="/">Home</a></include>');
++    const include = $('include');
++    assert_equals(include.textContent, 'Home', 'fallback first');
++    let bubbled = false;
++    document.body.addEventListener('load', () => { bubbled = true; }, { once: true });
++    assert_equals(await loaded(include), 'load');
++    assert_equals(include.querySelector('header').textContent, 'Included header', 'content');
++    assert_false(!!include.querySelector('a'), 'fallback replaced');
++    assert_false(bubbled, 'load does not bubble');
++  }, 'the fragment replaces the fallback, and load fires at the include');
++
++  const errors = {
++    'a 404 response': 'resources/missing.html',
++    'a response that isn\'t HTML': 'resources/data.json',
++    'a URL that can\'t be parsed': 'http://example.com:port/',
++    'a cross-origin response without CORS headers': crossOrigin('resources/header.html'),
++  };
++  for (const [description, url] of Object.entries(errors)) {
++    promise_test(async (t) => {
++      const $ = fixture(t, `<include src="${url}">fallback</include>`);
++      assert_equals(await loaded($('include')), 'error', 'event');
++      assert_equals($('include').textContent, 'fallback', 'fallback kept');
++    }, `error fires for ${description}, and the fallback stays`);
++  }
++
++  promise_test(async (t) => {
++    const include = document.createElement('include');
++    include.src = 'http://example.com:port/';
++    const events = [];
++    include.addEventListener('error', () => events.push('error'));
++    document.body.append(include);
++    t.add_cleanup(() => include.remove());
++    assert_array_equals(events, [], 'synchronously');
++    await settle();
++    assert_array_equals(events, ['error'], 'later');
++  }, 'error for a URL that can\'t be parsed is fired from a task');
++
++  promise_test(async (t) => {
++    const include = document.createElement('include');
++    include.src = 'resources/header.html';
++    include.textContent = 'fallback';
++    const events = [];
++    include.addEventListener('load', () => events.push('load'));
++    t.add_cleanup(() => include.remove());
++    await settle();
++    assert_array_equals(events, [], 'not connected');
++    assert_equals(include.textContent, 'fallback');
++    document.body.append(include);
++    assert_equals(await loaded(include), 'load', 'connected');
++  }, 'an include loads when it becomes connected');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<section><include src="resources/header.html"></include></section><aside></aside>');
++    const include = $('include');
++    await loaded(include);
++    const header = include.firstElementChild;
++    const events = [];
++    include.addEventListener('load', () => events.push('load'));
++    $('aside').append(include);
++    await settle();
++    assert_array_equals(events, [], 'no second load');
++    assert_equals(include.firstElementChild, header, 'same content');
++  }, 'moving an include that has loaded doesn\'t load it again');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<include src="resources/header.html"></include>');
++    const include = $('include');
++    await loaded(include);
++    include.src = 'resources/page.html#site-footer';
++    assert_equals(include.querySelector('header').textContent, 'Included header', 'old content stays while loading');
++    assert_equals(await loaded(include), 'load');
++    assert_equals(include.textContent, 'Footer', 'new content');
++    include.src = 'resources/missing.html';
++    assert_equals(await loaded(include), 'error');
++    assert_equals(include.textContent, 'Footer', 'content stays after an error');
++  }, 'changing src loads the new fragment, and keeps the old one until it arrives');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<include src="resources/header.html">fallback</include>');
++    const include = $('include');
++    const events = [];
++    include.addEventListener('load', () => events.push('load'));
++    include.addEventListener('error', () => events.push('error'));
++    include.removeAttribute('src');
++    await new Promise((resolve) => t.step_timeout(resolve, 500));
++    assert_array_equals(events, [], 'no events');
++    assert_equals(include.textContent, 'fallback', 'children stay');
++  }, 'removing src cancels the load and keeps the children');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<include src="resources/header.html">fallback</include>');
++    const include = $('include');
++    const events = [];
++    include.addEventListener('load', () => events.push('load'));
++    include.remove();
++    await new Promise((resolve) => t.step_timeout(resolve, 500));
++    assert_array_equals(events, [], 'no events');
++    assert_equals(include.textContent, 'fallback', 'children stay');
++  }, 'disconnecting an include cancels the load');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <div style="height: 300vh"></div>
++      <include src="resources/header.html" loading="lazy"><p style="height: 5em">placeholder</p></include>`);
++    const include = $('include');
++    t.add_cleanup(() => scrollTo(0, 0));
++    await new Promise((resolve) => t.step_timeout(resolve, 500));
++    assert_equals(include.textContent, 'placeholder', 'not loaded far from the viewport');
++    const event = loaded(include);
++    include.firstElementChild.scrollIntoView();
++    assert_equals(await event, 'load', 'loaded near the viewport');
++  }, 'a lazy include loads when its fallback is near the viewport');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<div style="height: 300vh"></div><include src="resources/header.html" loading="lazy"></include>');
++    assert_equals(await loaded($('include')), 'load');
++  }, 'a lazy include with no fallback loads at once');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/include-element/nesting.html b/third_party/blink/web_tests/wpt_internal/include-element/nesting.html
+new file mode 100644
+index 0000000000000..16319129a1d3c
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/include-element/nesting.html
+@@ -0,0 +1,42 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>include element: nesting</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/include-element/spec/#updating-the-include">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/fixture.js"></script>
++<body>
++<script>
++  'use strict';
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<include src="resources/nested.html"></include>');
++    assert_equals(await loaded($('include')), 'load');
++    const inner = $('#inner');
++    assert_equals(inner.localName, 'include');
++    assert_true(await until(t, () => inner.querySelector('header')), 'inner include loaded');
++  }, 'an include inside included content loads too');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<include src="resources/self.html"></include>');
++    assert_equals(await loaded($('include')), 'load');
++    const again = $('.again');
++    assert_not_equals(again, null, 'first level included');
++    assert_equals(await loaded(again), 'error', 'second level fails');
++    assert_equals(again.textContent, 'again fallback');
++    assert_equals($('include').querySelectorAll('.self').length, 1);
++  }, 'an include that includes its own URL stops at the second level');
++
++  const nest = (levels, inner) => '<include>'.repeat(levels) + inner + '</include>'.repeat(levels);
++
++  promise_test(async (t) => {
++    const $ = fixture(t, nest(15, '<include id="deep" src="resources/header.html">fallback</include>'));
++    assert_equals(await loaded($('#deep')), 'load');
++  }, 'an include with 15 include ancestors loads');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, nest(16, '<include id="deep" src="resources/header.html">fallback</include>'));
++    assert_equals(await loaded($('#deep')), 'error');
++    assert_equals($('#deep').textContent, 'fallback');
++  }, 'an include with 16 include ancestors fails');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/include-element/rendering.html b/third_party/blink/web_tests/wpt_internal/include-element/rendering.html
+new file mode 100644
+index 0000000000000..89213c456d654
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/include-element/rendering.html
+@@ -0,0 +1,20 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>include element: rendering</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/include-element/spec/#rendering">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/fixture.js"></script>
++<body>
++<script>
++  'use strict';
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<div style="display: flex"><include src="resources/header.html">fallback</include></div>');
++    assert_equals(getComputedStyle($('include')).display, 'contents');
++    await loaded($('include'));
++    assert_equals(getComputedStyle($('header')).display, 'block', 'blockified as a flex item');
++    assert_equals($('header').getBoundingClientRect().top, $('div').getBoundingClientRect().top, 'laid out in the parent');
++    assert_equals(getComputedStyle($('header')).color, 'rgb(0, 128, 0)', 'its style applies');
++  }, 'include is display: contents, so its content takes part in the parent\'s layout');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/include-element/resources/data.json b/third_party/blink/web_tests/wpt_internal/include-element/resources/data.json
+new file mode 100644
+index 0000000000000..26eda0dcb3881
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/include-element/resources/data.json
+@@ -0,0 +1 @@
++{"not": "html"}
+diff --git a/third_party/blink/web_tests/wpt_internal/include-element/resources/fixture.js b/third_party/blink/web_tests/wpt_internal/include-element/resources/fixture.js
+new file mode 100644
+index 0000000000000..f9e0137129a8b
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/include-element/resources/fixture.js
+@@ -0,0 +1,37 @@
++'use strict';
++
++// Inserts markup for one test and removes it afterward.
++function fixture(t, html) {
++  const container = document.createElement('div');
++  container.innerHTML = html;
++  document.body.append(container);
++  t.add_cleanup(() => container.remove());
++  return (selector) => container.querySelector(selector);
++}
++
++// Resolves with the name of the first load or error event the include fires, or "no event" after 3 seconds.
++const loaded = (include) => new Promise((resolve) => {
++  include.addEventListener('load', () => resolve('load'), { once: true });
++  include.addEventListener('error', () => resolve('error'), { once: true });
++  step_timeout(() => resolve('no event'), 3000);
++});
++
++// A URL for this file on another origin, which serves it without CORS headers.
++function crossOrigin(path) {
++  const url = new URL(path, location.href);
++  // Locally, localhost and 127.0.0.1 are different origins; on a WPT server, www1 is another subdomain.
++  url.hostname = { localhost: '127.0.0.1', '127.0.0.1': 'localhost' }[url.hostname] ?? `www1.${url.hostname}`;
++  return url.href;
++}
++
++// A data: URL that serves this HTML.
++const htmlUrl = (html) => 'data:text/html,' + encodeURIComponent(html);
++
++// Resolves after a few tasks, long enough for anything queued to have run.
++const settle = () => new Promise((resolve) => step_timeout(resolve, 100));
++
++// Waits until the include, or an include inside it, has loaded or failed: polls, since nested includes are new elements.
++async function until(t, check) {
++  for (let i = 0; i < 60 && !check(); i++) await new Promise((resolve) => t.step_timeout(resolve, 50));
++  return !!check();
++}
+diff --git a/third_party/blink/web_tests/wpt_internal/include-element/resources/header.html b/third_party/blink/web_tests/wpt_internal/include-element/resources/header.html
+new file mode 100644
+index 0000000000000..25448764376ad
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/include-element/resources/header.html
+@@ -0,0 +1,2 @@
++<style>.included-header { color: rgb(0, 128, 0); }</style>
++<header class="included-header">Included header</header>
+diff --git a/third_party/blink/web_tests/wpt_internal/include-element/resources/nested-unsafe.html b/third_party/blink/web_tests/wpt_internal/include-element/resources/nested-unsafe.html
+new file mode 100644
+index 0000000000000..aa5041c7c14bc
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/include-element/resources/nested-unsafe.html
+@@ -0,0 +1 @@
++<include id="inner" src="resources/scripted.html" unsafe>inner fallback</include>
+diff --git a/third_party/blink/web_tests/wpt_internal/include-element/resources/nested.html b/third_party/blink/web_tests/wpt_internal/include-element/resources/nested.html
+new file mode 100644
+index 0000000000000..6d68072ac2f09
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/include-element/resources/nested.html
+@@ -0,0 +1 @@
++<div id="outer-part">Outer <include id="inner" src="resources/header.html">inner fallback</include></div>
+diff --git a/third_party/blink/web_tests/wpt_internal/include-element/resources/page.html b/third_party/blink/web_tests/wpt_internal/include-element/resources/page.html
+new file mode 100644
+index 0000000000000..8f9a316d92ccf
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/include-element/resources/page.html
+@@ -0,0 +1,12 @@
++<!doctype html>
++<html lang="en">
++<head>
++<meta charset="utf-8">
++<title>A whole page</title>
++</head>
++<body>
++<nav id="main-nav"><a href="/">Home</a> <a href="/about">About</a></nav>
++<main><p id="café">Accented ID</p></main>
++<footer id="site-footer">Footer</footer>
++</body>
++</html>
+diff --git a/third_party/blink/web_tests/wpt_internal/include-element/resources/scripted.html b/third_party/blink/web_tests/wpt_internal/include-element/resources/scripted.html
+new file mode 100644
+index 0000000000000..78749a2cf3707
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/include-element/resources/scripted.html
+@@ -0,0 +1,8 @@
++<p id="text">Plain text</p>
++<script>window.includeScriptRuns = (window.includeScriptRuns ?? 0) + 1;</script>
++<a id="js-link" href="javascript:void 0">Script link</a>
++<a id="link" href="/about">Plain link</a>
++<button id="handler" onclick="window.includeHandlerRan = true">Button</button>
++<iframe id="frame"></iframe>
++<style id="sheet">.scripted-styled { color: rgb(0, 0, 255); }</style>
++<p id="styled" style="color: rgb(255, 0, 0)">Styled</p>
+diff --git a/third_party/blink/web_tests/wpt_internal/include-element/resources/self.html b/third_party/blink/web_tests/wpt_internal/include-element/resources/self.html
+new file mode 100644
+index 0000000000000..c9d20ad05bded
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/include-element/resources/self.html
+@@ -0,0 +1,2 @@
++<p class="self">Self</p>
++<include class="again" src="resources/self.html">again fallback</include>
+diff --git a/third_party/blink/web_tests/wpt_internal/include-element/sanitizing.html b/third_party/blink/web_tests/wpt_internal/include-element/sanitizing.html
+new file mode 100644
+index 0000000000000..52a9113af5a8f
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/include-element/sanitizing.html
+@@ -0,0 +1,57 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>include element: sanitizing</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/include-element/spec/#inserting">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/fixture.js"></script>
++<body>
++<script>
++  'use strict';
++
++  promise_test(async (t) => {
++    window.includeScriptRuns = 0;
++    window.includeHandlerRan = false;
++    const $ = fixture(t, '<include src="resources/scripted.html"></include>');
++    assert_equals(await loaded($('include')), 'load');
++    await settle();
++    assert_equals(window.includeScriptRuns, 0, 'script didn\'t run');
++    assert_equals($('include script'), null, 'script removed');
++    assert_equals($('include iframe'), null, 'iframe removed');
++    assert_false($('#handler').hasAttribute('onclick'), 'event handler removed');
++    $('#handler').click();
++    assert_false(window.includeHandlerRan, 'handler doesn\'t run');
++    assert_false($('#js-link').hasAttribute('href'), 'javascript: URL removed');
++    assert_equals($('#text').textContent, 'Plain text', 'text kept');
++  }, 'by default, scripts, frames, event handlers, and javascript: URLs are removed');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<include src="resources/scripted.html"></include><p class="scripted-styled">x</p>');
++    assert_equals(await loaded($('include')), 'load');
++    assert_not_equals($('#sheet'), null, 'style element kept');
++    assert_equals(getComputedStyle($('.scripted-styled')).color, 'rgb(0, 0, 255)', 'style element applies to the page');
++    assert_equals(getComputedStyle($('#styled')).color, 'rgb(255, 0, 0)', 'style attribute kept');
++  }, 'by default, styles are kept');
++
++  promise_test(async (t) => {
++    window.includeScriptRuns = 0;
++    const $ = fixture(t, '<include src="resources/scripted.html" unsafe></include>');
++    assert_equals(await loaded($('include')), 'load');
++    await settle();
++    assert_equals(window.includeScriptRuns, 1, 'script ran once');
++    assert_true($('#handler').hasAttribute('onclick'), 'event handler kept');
++    assert_not_equals($('include iframe'), null, 'iframe kept');
++  }, 'with unsafe, the fragment is inserted as written, and its scripts run');
++
++  promise_test(async (t) => {
++    window.includeScriptRuns = 0;
++    const $ = fixture(t, '<include src="resources/nested-unsafe.html"></include>');
++    assert_equals(await loaded($('include')), 'load');
++    const inner = $('#inner');
++    assert_not_equals(inner, null, 'nested include kept');
++    assert_false(inner.hasAttribute('unsafe'), 'unsafe removed');
++    assert_true(await until(t, () => inner.querySelector('#text')), 'nested include loaded');
++    await settle();
++    assert_equals(window.includeScriptRuns, 0, 'nested script didn\'t run');
++  }, 'sanitized content can include fragments, but can\'t make them unsafe');
++</script>
+diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
+index 97a01b03286e6..339c4337a7270 100644
+--- a/tools/metrics/histograms/enums.xml
++++ b/tools/metrics/histograms/enums.xml
+@@ -10957,6 +10957,7 @@ from previous Chrome versions.
+   <int value="-1221040370" label="OsSettingsAppBadgingToggle:enabled"/>
+   <int value="-1220815756" label="WebAppShortEdgesCutoutMode:disabled"/>
+   <int value="-1220675698" label="OmniboxDeferredKeyboardPopup:enabled"/>
++  <int value="-1219783074" label="HTMLAdditions:disabled"/>
+   <int value="-1219547098" label="SearchWebInSidePanel:disabled"/>
+   <int value="-1218608640" label="disable-offline-load-stale-cache"/>
+   <int value="-1218110631"
+@@ -22321,6 +22322,7 @@ from previous Chrome versions.
+   <int value="2108402242"
+       label="FillingAcrossAffiliatedWebsitesAndroid:disabled"/>
+   <int value="2108461166" label="LanguagePacksInSettings:disabled"/>
++  <int value="2109294321" label="HTMLAdditions:enabled"/>
+   <int value="2109456245" label="MobilePromoOnDesktopWithReminder:disabled"/>
+   <int value="2109483186" label="OmniboxSteadyStateTextColor:disabled"/>
+   <int value="2109769029"
+-- 
+2.54.0.windows.1
+

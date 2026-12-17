@@ -6,7 +6,9 @@
 if (new URLSearchParams(location.search).has('polyfill')) {
   const proposal = location.pathname.split('/').at(-3);
   const file = { 'linked-form-controls': 'link-attribute.js' }[proposal] ?? `${proposal}.js`;
-  document.write(`<script src="../polyfill/${file}"><\/script>`);
+  // The polyfill gets this script's nonce, so a test with a Content Security Policy can still load it.
+  const nonce = document.currentScript?.nonce ? ` nonce="${document.currentScript.nonce}"` : '';
+  document.write(`<script src="../polyfill/${file}"${nonce}><\/script>`);
 }
 
 window.__testResults = new Promise((resolve) => add_completion_callback((tests, status) => resolve({

@@ -12,7 +12,7 @@ test to read it.
 
 | Test | What it checks |
 | --- | --- |
-| [encoding.html](https://github.com/arronei/HTML-Additions/blob/main/json-enctype/tests/encoding.html) | The JSON body: paths, repeated names, `[]`, invalid paths, the index limit, numbers, `null`, `true`, `submitunchecked`, files, UTF-8 with any `accept-charset`, and entries that a `formdata` listener changes. |
+| [encoding.html](https://github.com/arronei/HTML-Additions/blob/main/json-enctype/tests/encoding.html) | The JSON body: paths, repeated names, `[]`, invalid paths, arrays with gaps, numbers, `null`, `true`, `submitunchecked`, files, UTF-8 with any `accept-charset`, and entries that a `formdata` listener changes. |
 | [idl.html](https://github.com/arronei/HTML-Additions/blob/main/json-enctype/tests/idl.html) | `enctype`, `encoding`, and `formEnctype` know the `application/json` keyword, and `submitUnchecked` reflects its content attribute. |
 | [submission.html](https://github.com/arronei/HTML-Additions/blob/main/json-enctype/tests/submission.html) | When JSON is sent: `formenctype`, `form.submit()`, `GET` forms, a canceled submit event, and the fallback to `application/x-www-form-urlencoded` for another origin. `new FormData(form)` is unchanged. |
 

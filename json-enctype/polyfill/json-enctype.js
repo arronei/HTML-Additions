@@ -123,7 +123,8 @@
   }
 
   // §2.4 Parse a JSON path. Returns a list of {key, append}, where key is a string or an index, or null for failure.
-  function parseAJSONPath(name, limit) {
+  // An index is a BigInt, since it can be any size.
+  function parseAJSONPath(name) {
     const first = /^[^[]+/.exec(name)?.[0];
     if (!first) return null;
     const steps = [{ key: first, append: false }];
@@ -135,49 +136,59 @@
       }
       const match = /^\[([^[\]]+)\]/.exec(rest);
       if (!match) return null;
-      const index = /^[0-9]+$/.test(match[1]) ? Number(match[1]) : null;
-      if (index !== null && index >= limit) return null;
-      steps.push({ key: index ?? match[1], append: false });
+      steps.push({ key: /^[0-9]+$/.test(match[1]) ? BigInt(match[1]) : match[1], append: false });
       rest = rest.slice(match[0].length);
     }
     return steps;
   }
 
   // §2.5 The application/json encoding algorithm. Objects are Maps, so keys keep their order even when they look
-  // like numbers; EMPTY is a list item that no entry has set.
-  const EMPTY = Symbol('empty');
-  const missing = (value) => value === undefined || value === EMPTY;
-  const itemAt = (container, key) => (container instanceof Map ? container.get(String(key)) : container[key]);
+  // like numbers. A list keeps only the items that were set, by index, so an index that nothing set (the spec's
+  // "empty") takes no room, whatever the indexes are.
+  class List {
+    items = new Map(); // index (BigInt) -> value
+    size = 0n; // One more than the largest index.
+    constructor(...values) { for (const value of values) this.append(value); }
+    set(index, value) {
+      this.items.set(index, value);
+      if (index >= this.size) this.size = index + 1n;
+    }
+    append(value) { this.set(this.size, value); }
+    get hasGaps() { return BigInt(this.items.size) !== this.size; }
+    // The items in the order of their indexes, as [index, value] pairs.
+    get entries() { return [...this.items].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)); }
+  }
+  const missing = (value) => value === undefined;
+  const itemAt = (container, key) => (container instanceof Map ? container.get(String(key)) : container.items.get(key));
+  const asMap = (list) => new Map(list.entries.map(([index, item]) => [String(index), item]));
 
   function store(container, key, value) {
-    if (container instanceof Map) return container.set(String(key), value);
-    while (container.length <= key) container.push(EMPTY);
-    container[key] = value;
+    if (container instanceof Map) container.set(String(key), value);
+    else container.set(key, value);
   }
 
   function setAJSONValue(result, path, value) {
     let container = result;
     for (let i = 0; i < path.length - 1; i++) {
       const { key } = path[i];
-      const wantList = typeof path[i + 1].key === 'number';
+      const wantList = typeof path[i + 1].key === 'bigint';
       let child = itemAt(container, key);
-      if (missing(child)) child = wantList ? [] : new Map();
-      else if (Array.isArray(child) && !wantList) {
-        child = new Map(child.flatMap((item, index) => (item === EMPTY ? [] : [[String(index), item]])));
-      } else if (!Array.isArray(child) && !(child instanceof Map)) child = new Map([['', child]]);
+      if (missing(child)) child = wantList ? new List() : new Map();
+      else if (child instanceof List && !wantList) child = asMap(child);
+      else if (!(child instanceof List) && !(child instanceof Map)) child = new Map([['', child]]);
       store(container, key, child);
       container = child;
     }
     const last = path.at(-1);
     const existing = itemAt(container, last.key);
     if (value === UNCHECKED) {
-      if (last.append && missing(existing)) store(container, last.key, []);
+      if (last.append && missing(existing)) store(container, last.key, new List());
       if (last.append) return;
       value = false;
     }
-    if (missing(existing)) store(container, last.key, last.append ? [value] : value);
-    else if (Array.isArray(existing)) existing.push(value);
-    else store(container, last.key, [existing, value]);
+    if (missing(existing)) store(container, last.key, last.append ? new List(value) : value);
+    else if (existing instanceof List) existing.append(value);
+    else store(container, last.key, new List(existing, value));
   }
 
   // A file's JSON value: its type, its name, and its bytes in base64.
@@ -191,8 +202,9 @@
 
   const serialize = (value) => {
     if (value instanceof Map) return `{${[...value].map(([key, item]) => `${JSON.stringify(key)}:${serialize(item)}`).join(',')}}`;
-    if (Array.isArray(value)) return `[${value.map(serialize).join(',')}]`;
-    return JSON.stringify(value) ?? 'null'; // EMPTY becomes null.
+    // A list with a gap is submitted as an object keyed by index, since a JSON array can't have one.
+    if (value instanceof List) return value.hasGaps ? serialize(asMap(value)) : `[${value.entries.map(([, item]) => serialize(item)).join(',')}]`;
+    return JSON.stringify(value) ?? 'null';
   };
 
   async function applicationJSONEncodingAlgorithm(entries, values) {
@@ -200,7 +212,7 @@
     for (let i = 0; i < entries.length; i++) {
       const [name] = entries[i];
       const value = values[i] instanceof File ? await fileObject(values[i]) : values[i];
-      setAJSONValue(result, parseAJSONPath(name, entries.length) ?? [{ key: name, append: false }], value);
+      setAJSONValue(result, parseAJSONPath(name) ?? [{ key: name, append: false }], value);
     }
     return serialize(result);
   }

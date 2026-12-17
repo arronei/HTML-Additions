@@ -17,6 +17,8 @@
 
 - Names are paths: `a[b]` is a key, `a[0]` an index, and `a[]` always makes an array. A repeated name becomes an
   array. A name that isn't a valid path is one key.
+- Gaps in an array are never filled in. `beat[0]` and `beat[1]` make an array, and `beat[0]` and `beat[2]` make
+  `{"0": …, "2": …}`.
 - Number and range inputs submit numbers, and an empty one submits `null`. A checked checkbox without a `value`
   submits `true`, and `submitunchecked` makes an unchecked one submit `false`. Everything else is a string.
 - A file is `{"type", "name", "body"}`, with the body in base64.

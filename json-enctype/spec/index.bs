@@ -205,7 +205,7 @@ A <dfn>path step</dfn> is a [=struct=] with these [=struct/items=]:
 * An <dfn for="path step">append</dfn> flag, a boolean, initially false.
 
 <div algorithm>
-    To <dfn>parse a JSON path</dfn> given a [=string=] |name| and an integer |limit|:
+    To <dfn>parse a JSON path</dfn> given a [=string=] |name|:
 
     1. Let |steps| be an empty [=list=].
 
@@ -245,8 +245,6 @@ A <dfn>path step</dfn> is a [=struct=] with these [=struct/items=]:
 
             1. Let |index| be |key|, interpreted as a base-ten integer.
 
-            1. If |index| is greater than or equal to |limit|, then return failure.
-
             1. [=list/Append=] a [=path step=] whose [=path step/key=] is |index| to |steps|.
 
         1. Otherwise, [=list/append=] a [=path step=] whose [=path step/key=] is |key| to |steps|.
@@ -254,9 +252,9 @@ A <dfn>path step</dfn> is a [=struct=] with these [=struct/items=]:
     1. Return |steps|.
 </div>
 
-The limit is the number of entries in the entry list, so an array can never have more items than
-the form has entries. A name such as <code>a[99999999]</code> in a small form is not a valid path,
-and is used as one key.
+An index can be any non-negative integer. The encoding algorithm never fills the indexes in between
+with values of its own, so a name such as <code>a[99999999]</code> costs no more than any other name;
+see [[#encoding]].
 
 <div class=example id=example-paths>
     <table class=data>
@@ -281,6 +279,10 @@ While the encoding algorithm builds the result, a [=list=] can hold the special 
 <dfn>empty</dfn>, for an index that no entry has set yet. An item of a list, or a key of a [=map=],
 is <dfn>missing</dfn> if it doesn't [=map/exist=], or if it is [=empty=].
 
+A JSON array can't have a gap, and this algorithm doesn't make up values to fill one. A list that
+still has a gap once every entry is in is submitted as an object, with its indexes as keys. A list
+without gaps is submitted as an array.
+
 <div algorithm>
     The <dfn export>application/json encoding algorithm</dfn>, given an [=entry list=] |entries|,
     is as follows:
@@ -292,17 +294,23 @@ is <dfn>missing</dfn> if it doesn't [=map/exist=], or if it is [=empty=].
         1. Let |value| be the result of [=getting the JSON value=] of |entry|.
 
         1. Let |path| be the result of [=parse a JSON path|parsing a JSON path=] given |entry|'s
-            [=entry/name=] and the [=list/size=] of |entries|.
+            [=entry/name=].
 
         1. If |path| is failure, then set |path| to « a [=path step=] whose [=path step/key=] is
             |entry|'s [=entry/name=] ».
 
         1. [=Set a JSON value=] given |result|, |path|, and |value|.
 
-    1. Replace every [=empty=] in |result|, at any depth, with null.
+    1. Replace every [=list=] in |result|, at any depth, that has an [=empty=] item with an
+        [=ordered map=] of its other items, keyed by their indexes as base-ten strings, in the order
+        of their indexes.
 
     1. Return the result of [=serializing an Infra value to JSON bytes=] given |result|.
 </div>
+
+Note: [=Empty=] items are never serialized, so a user agent doesn't need to allocate them. It can
+keep a list as its set items and their indexes, and the work and the size of the result stay in
+proportion to the entry list, whatever the indexes are.
 
 <div algorithm>
     To <dfn>get the JSON value</dfn> of an [=entry=] |entry|:
@@ -388,8 +396,10 @@ submits an array, so the server always sees the same type.
             <tr><td><code>color=red</code>, <code>color=blue</code><td><code>{"color":["red","blue"]}</code>
             <tr><td><code>size[]=S</code><td><code>{"size":["S"]}</code>
             <tr><td><code>kids[1]=Thelma</code>, <code>kids[0]=Ashley</code><td><code>{"kids":["Ashley","Thelma"]}</code>
-            <tr><td><code>beat[0]=a</code>, <code>beat[2]=b</code>, <code>tempo=fast</code><td><code>{"beat":["a",null,"b"],"tempo":"fast"}</code>
-            <tr><td><code>beat[0]=a</code>, <code>beat[2]=b</code><td><code>{"beat":["a"],"beat[2]":"b"}</code>, because 2 is not less than the number of entries
+            <tr><td><code>beat[0]=a</code>, <code>beat[2]=b</code><td><code>{"beat":{"0":"a","2":"b"}}</code>, because nothing set index 1
+            <tr><td><code>beat[2]=b</code>, <code>tempo=fast</code><td><code>{"beat":{"2":"b"},"tempo":"fast"}</code>
+            <tr><td><code>beat[2]=c</code>, <code>beat[0]=a</code>, <code>beat[1]=b</code><td><code>{"beat":["a","b","c"]}</code>
+            <tr><td><code>a[4294967295]=x</code><td><code>{"a":{"4294967295":"x"}}</code>
             <tr><td><code>pets[0][species]=cat</code>, <code>pets[0][name]=Felix</code>, <code>pets[1][species]=dog</code><td><code>{"pets":[{"species":"cat","name":"Felix"},{"species":"dog"}]}</code>
             <tr><td><code>error[bad=x</code><td><code>{"error[bad":"x"}</code>
             <tr><td><code>mix=1</code>, <code>mix[a]=2</code><td><code>{"mix":{"":"1","a":"2"}}</code>
@@ -613,8 +623,9 @@ specification, those forms can use plain form submission, which works with every
     origin can already send the same request with <code>fetch()</code>.
 * **Fallback.** To another origin, the form submits <code>application/x-www-form-urlencoded</code>,
     which any page can already send. Nothing new reaches another origin.
-* **Size.** A path's index is limited to the number of entries, so a name such as
-    <code>a[4294967295]</code> can't make the user agent build a huge array. Nesting is limited by
+* **Size.** A gap in an array is never filled in, so a name such as <code>a[4294967295]</code>
+    can't make the user agent build a huge array: the body is in proportion to the entries. Nesting
+    is limited by
     the length of the name. Files grow by a third when they are base64 encoded, and the user agent
     has to read them whole; authors should use <code>multipart/form-data</code> for large uploads.
 * **No new information.** The JSON holds the same names and values that the other encodings send,
@@ -726,7 +737,8 @@ and its file objects. It differs in these ways:
     inputs, null for an empty number, <code>true</code> from a checkbox without a value, and
     <code>false</code> from <{input/submitunchecked}>.
 * **Sparse arrays.** The 2014 draft fills any index with nulls, so <code>a[4294967295]</code> asks
-    for a huge array. This proposal limits indexes to the number of entries.
+    for a huge array. This proposal fills nothing in: an array with a gap is submitted as an object
+    with its indexes as keys. See [[#alt-gaps]].
 * **Other origins.** The 2014 draft fetched with a "force same-origin flag", so a form posting to
     another origin failed. This proposal falls back to <code>application/x-www-form-urlencoded</code>,
     which a server has to accept anyway from browsers without support, and adds the redirect rule.
@@ -743,6 +755,29 @@ and its file objects. It differs in these ways:
 : A flat object
 :: Each name would be one key, and the server would build any nesting itself. This is the simplest
     rule, but it leaves out what most JSON APIs expect.
+
+<h3 id=alt-gaps>Other ways to handle gaps in arrays</h3>
+
+A name can set index 2 of an array when nothing sets index 1. This proposal submits such an array as
+an object keyed by index, as PHP reads the same names. A server then sees an array or an object
+depending on whether there is a gap, which is the cost of this choice. These are the alternatives.
+
+* **Fill gaps with null, and limit indexes to the number of entries.** <code>beat[0]=a</code>,
+    <code>beat[2]=b</code>, <code>tempo=fast</code> gives <code>{"beat":["a",null,"b"],"tempo":"fast"}</code>.
+    An earlier draft of this proposal did this. The limit is needed so that one name can't ask for a
+    huge array, and it makes a field depend on the rest of the form: without <code>tempo</code>
+    there are two entries, 2 isn't less than 2, and <code>beat[2]</code> becomes a key of its own.
+    Unchecked checkboxes and disabled controls change the count from one submission to the next.
+* **Fill gaps with null, up to a fixed index.** For example, any index below 1000 is an index.
+    A field's result then depends only on its own array, at the price of a number that has no
+    reason behind it, and of arrays that are mostly null.
+* **Fill small gaps with null.** An array that is at least half full keeps its gaps as null, and a
+    sparser one becomes an object. Small gaps read as they would in script, but the result changes
+    type at a threshold that is still a chosen number.
+* **Close the gaps.** Indexes only order the items, so <code>beat[0]=a</code>,
+    <code>beat[2]=b</code> gives <code>{"beat":["a","b"]}</code>. The result is always an array,
+    which suits rows such as <code>rows[0][name]</code>, <code>rows[1][name]</code>, but a form
+    that means the third slot can no longer say so.
 
 <h3 id=alt-repeats>Other ways to handle repeated names</h3>
 
@@ -841,11 +876,6 @@ the server's job, with a <code>303</code> redirect?
 }
 </pre>
 
-Issue: <strong>The index limit depends on the whole form.</strong> The limit on array indexes is a
-count of all the form's entries, so the same field can serialize as an array in one submission and
-as an object in another, depending on fields that have nothing to do with it. A limit per array, or
-a fixed number, would make a field's result depend only on that field.
-
 Issue: <strong>Forged JSON posts through injected markup.</strong> Markup injection that adds a form
 to a page can now send a same-origin request with a JSON body and a JSON content type, which some
 servers treat as proof that script they trust sent it. The security section should say so and point
@@ -855,7 +885,3 @@ Issue: <strong>Keys such as <code>__proto__</code>.</strong> A path can name key
 <code>__proto__</code>, <code>constructor</code>, and <code>prototype</code>. Servers that merge the
 parsed body into objects are open to prototype pollution. Should the algorithm refuse those keys, or
 is a warning to server authors enough?
-
-Issue: <strong>Reading the JSON from script.</strong> Many forms are submitted with
-<code>fetch()</code>. A method such as <code>form.toJSON()</code>, which returns what the form would
-submit, would give those pages the same result without a navigation.

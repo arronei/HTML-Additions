@@ -21,7 +21,7 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 39/39 proposal tests; web_tests: 0 tests ran as expected, 5 didn't: New failures: wpt_internal/autosave-attribute/idl.html, wpt_internal/autosave-attribute/clearing.html, wpt_internal/autosave-attribute/edge-cases.html, wpt_internal/autosave-attribute/exclusions.html, wpt_internal/autosave-attribute/restore.html | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 39/39 proposal tests; web_tests: 0 tests ran as expected, 5 didn't: New failures: wpt_internal/autosave-attribute/edge-cases.html, wpt_internal/autosave-attribute/clearing.html, wpt_internal/autosave-attribute/exclusions.html, wpt_internal/autosave-attribute/idl.html, wpt_internal/autosave-attribute/restore.html | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |

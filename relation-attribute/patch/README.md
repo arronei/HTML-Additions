@@ -22,9 +22,9 @@ them cover yet.
 | Check | Result | |
 | --- | --- | --- |
 | Works: the proposal's tests and the patch's own tests pass | Passed: 38/38 proposal tests; web_tests: All 4 tests ran as expected. | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| Memory safety: no errors under AddressSanitizer | Passed: 256 tests ran as expected (255 passed, 1 didn't), 3 didn't: 3 of them also fail without the feature. | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Passed: 252 tests ran as expected (251 passed, 1 didn't), 3 didn't: 3 of them fail on this PC without any patch. | [Details](RESULTS.md#regressions) |
-| Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
+| Performance: no more than 10% slower (coarse screen) | Passed: blink_perf.dom 0.3% overall (slowest story deep_tree_clonenode_html_1 5.3%); blink_perf.parser -0.1% overall (slowest story in_button_scope_deeply_nested_html_1 6.8%). Medians of 3 rounds on a shared PC; fails above 10%. | [Details](RESULTS.md#performance) |
 | Security review | Passed: No new parsing beyond an ASCII case-insensitive keyword compare, no IPC, nothing cross-origin: groups never cross a tree or shadow root. Group members are held in a stack HeapVector of Members while iterating, so removals can't dangle. No script runs while checkboxes are updated: SetChecked is called with kDispatchNoEvent and the only events are the clicked checkbox's own input/change, fired after propagation. A static guard stops the updates from re-entering. Updates also run from InsertedInto/RemovedFrom and form-owner changes, as radio groups already do, and only change checkedness, indeterminate and pseudo-class state. The cost is the O(n) tree walk per change noted in gaps (a performance issue, not memory safety). | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements

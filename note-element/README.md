@@ -16,7 +16,8 @@ reference mark where it was written, and links the mark and the note both ways:
   default) collects them at the end of their section, `float: sidenote` puts them in the margin, `float: popover`
   opens them from the mark, and `float: none` leaves them in place.
 - An optional `<notes>` element says where a section's footnotes go, for example after a heading and before a
-  footer.
+  footer. With several in one section, each shows the notes written since the one before it, so a long section
+  can have endnotes after each part.
 - Numbers restart in each `<article>`, `<section>`, `<aside>`, and `<nav>`. `list-style-type` picks the style,
   such as `lower-alpha` or an `@counter-style` with *, †, and ‡.
 - The mark and the note's own number are in the tab order. Enter on the mark goes to the note, and Enter on the

@@ -150,13 +150,14 @@
 
     const ordered = [...records].sort(([, a], [, b]) =>
       a.call.compareDocumentPosition(b.call) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
-    const notesElements = new Map(); // scope -> its first <notes> element
+    const notesElements = new Map(); // scope -> its <notes> elements, in tree order
     for (const notes of document.querySelectorAll('notes')) {
       const scope = footnoteScope(notes);
-      if (!notesElements.has(scope)) notesElements.set(scope, notes);
+      if (!notesElements.has(scope)) notesElements.set(scope, []);
+      notesElements.get(scope).push(notes);
     }
     const numbers = new Map(); // scope -> the last note number in it
-    const footnotes = new Map(); // scope -> its footnotes, in tree order
+    const footnotes = new Map(); // notes area (a <notes> element, or a scope that has none) -> its footnotes, in tree order
     const sidenotes = [];
 
     for (const [note, record] of ordered) {
@@ -198,20 +199,24 @@
 
       if (presentation === 'sidenote') sidenotes.push(note);
       if (presentation === 'footnote') {
-        if (!footnotes.has(scope)) footnotes.set(scope, []);
-        footnotes.get(scope).push(note);
+        // §2.2 The notes area: the first <notes> element after the call in its scope, or else the scope's last one.
+        const candidates = notesElements.get(scope);
+        const key = candidates ? candidates.find((notes) => call.compareDocumentPosition(notes) & Node.DOCUMENT_POSITION_FOLLOWING) ?? candidates.at(-1) : scope;
+        if (!footnotes.has(key)) footnotes.set(key, []);
+        footnotes.get(key).push(note);
       } else if (record.area) {
         call.after(note);
         record.area = null;
       }
     }
 
-    // §2.2 The notes area: the scope's first <notes> element, or a generated <note-area> at the end of the scope.
+    // A scope with no <notes> element gets a generated <note-area> at its end.
     for (const area of document.querySelectorAll('note-area')) {
       if (!footnotes.has(footnoteScope(area)) || notesElements.has(footnoteScope(area))) area.remove();
     }
-    for (const [scope, notes] of footnotes) {
-      let area = notesElements.get(scope);
+    for (const [key, notes] of footnotes) {
+      let area = key.localName === 'notes' ? key : null;
+      const scope = key;
       if (!area) {
         area = [...scope.children].find((child) => child.localName === 'note-area') ?? document.createElement('note-area');
         if (scope.lastElementChild !== area) scope.append(area);

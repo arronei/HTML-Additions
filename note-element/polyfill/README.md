@@ -53,7 +53,8 @@ All 10 tests pass in Chrome. Without the script tag, all 10 fail.
    at the start of it. Style those instead of the pseudo-elements. When either has focus, `document.activeElement` is
    that element, not the note.
 2. **Footnotes move.** A footnote is moved into its `<notes>` element, or into a generated `<note-area>` element at
-   the end of its section, so its `parentNode` changes and selectors such as `p > note` stop matching it.
+   the end of its section, so its `parentNode` changes and selectors such as `p > note` stop matching it. Removing a
+   `<notes>` element from the document therefore removes the footnotes that were moved into it.
 3. **`float` is rewritten.** Browsers drop `float: sidenote`, so the polyfill rewrites `float` declarations in
    `<style>` elements and `style` attributes to also set a `--note-float` custom property, and rewrites
    `@supports (float: sidenote)` to match. Linked style sheets and `element.style.float` aren't rewritten: set

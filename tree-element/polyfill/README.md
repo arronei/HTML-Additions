@@ -66,6 +66,8 @@ pseudo-elements (items 1 and 2 below).
 
 ## Where the polyfill differs from the spec
 
+1. **No `tree-level()`.** A script can't add a CSS function. The polyfill sets a `--tree-level` custom property on
+   each entry instead, so write `var(--tree-level)` where the spec has `tree-level()`.
 1. **No `:selected`, `:current-entry`, `:loading`, or `:open` on entries.** Use the attributes listed under
    [Use it](#use-it).
 2. **No `::tree-toggle` or `::tree-group`.** The toggle is a real `<span data-tree-polyfill="toggle">` that the

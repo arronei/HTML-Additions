@@ -42,7 +42,8 @@ control, as in the tabs proposal, and nothing changes for a `<label>` anywhere e
   activating follows the row's link or toggles the folder.
 - A row holds text, icons, badges, and at most one link or button for now, reached with Tab from the row.
 - `entry::tree-toggle` styles the disclosure toggle and `entry::tree-group` the nested entries. `:open`,
-  `:selected`, and `:current-entry` match the states, and `--tree-level` holds each entry's depth for indenting.
+  `:selected`, and `:current-entry` match the states, and the `tree-level()` CSS function gives each entry's depth for
+  indenting.
 - Find-in-page and fragment links open the folders around their target.
 - Without support, two lines of CSS show the rows as an outline with every folder open.
 

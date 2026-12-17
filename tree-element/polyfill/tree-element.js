@@ -199,6 +199,7 @@
       setAttr(entry, 'aria-current', entry.hasAttribute('current') ? 'true' : null);
       setAttr(entry, 'aria-disabled', disabled(entry) ? 'true' : null);
       setAttr(entry, 'aria-busy', loadStates.get(entry) === 'loading' ? 'true' : null);
+      // The polyfill can't add the tree-level() function, so it sets a custom property as a stand-in.
       if (entry.style.getPropertyValue('--tree-level') !== String(level)) entry.style.setProperty('--tree-level', level);
 
       if (shown) {

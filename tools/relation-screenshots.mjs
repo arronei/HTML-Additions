@@ -25,8 +25,8 @@ try {
   await sleep(1500);
 
   const sizes = {};
-  await evaluate(`document.querySelector('#shot-linked input').click()`); // The polyfill checks the second one.
-  for (const name of ['parent-states', 'linked']) {
+  await evaluate(`document.querySelector('#shot-mirror input').click()`); // The polyfill checks the second one.
+  for (const name of ['parent-states', 'mirror']) {
     const clip = await evaluate(`(() => {
       const r = document.querySelector('#shot-${name}').getBoundingClientRect();
       return { x: r.x, y: r.y, width: r.width, height: r.height };

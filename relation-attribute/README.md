@@ -11,15 +11,15 @@ buttons are grouped.
 <input type="checkbox" name="toppings" value="cheese"> Cheese
 <input type="checkbox" name="toppings" value="olives"> Olives
 
-<!-- linked: every linked checkbox in the group changes together -->
-<input type="checkbox" name="newsletter" value="yes" relation="linked"> Email me the newsletter
-<input type="checkbox" name="newsletter" value="yes" relation="linked"> Newsletter
+<!-- mirror: every mirrored checkbox in the group changes together -->
+<input type="checkbox" name="newsletter" value="yes" relation="mirror"> Email me the newsletter
+<input type="checkbox" name="newsletter" value="yes" relation="mirror"> Newsletter
 ```
 
 - **`parent`** goes on one checkbox in the group. It's unchecked when no other checkbox in the group is checked,
   indeterminate when some are, and checked when all are. Clicking it checks or unchecks all of them. It skips
   disabled children: it doesn't change them, and they don't count toward its state.
-- **`linked`** goes on every checkbox that should follow the others. Checking one checks them all.
+- **`mirror`** goes on every checkbox that should follow the others. Checking one checks them all.
 - The group is every checkbox with the same `name` in the same form, like a radio button group.
 - A click fires `input` and `change` at the clicked checkbox, and then at every other checkbox it checked or
   unchecked, so listeners on the individual checkboxes keep working.

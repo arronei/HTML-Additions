@@ -15,8 +15,8 @@
   const isChecked = (el) => checked.get.call(el);
   const setCheckedness = (el, value) => checked.set.call(el, value); // Also sets the dirty checkedness flag.
 
-  // §2.1 The content attribute: an enumerated attribute with the states parent, linked, and none.
-  const relationState = (el) => /^(parent|linked)$/i.exec(el.getAttribute('relation') ?? '')?.[1].toLowerCase() ?? 'none';
+  // §2.1 The content attribute: an enumerated attribute with the states parent, mirror, and none.
+  const relationState = (el) => /^(parent|mirror)$/i.exec(el.getAttribute('relation') ?? '')?.[1].toLowerCase() ?? 'none';
 
   // §2.3 The IDL attribute, limited to only known values.
   Object.defineProperty(HTMLInputElement.prototype, 'relation', {
@@ -38,7 +38,7 @@
   }
 
   const parentOf = (group) => group.find((el) => relationState(el) === 'parent') ?? null;
-  const childrenOf = (group, parent) => group.filter((el) => el !== parent && relationState(el) !== 'linked');
+  const childrenOf = (group, parent) => group.filter((el) => el !== parent && relationState(el) !== 'mirror');
 
   // §2.2 The counted children: the children that aren't disabled, or all of them when every one is disabled.
   const isDisabled = (el) => el.matches(':disabled');
@@ -60,7 +60,7 @@
     const group = checkboxGroup(el);
     const parent = parentOf(group);
     const targets = el === parent ? childrenOf(group, parent).filter((child) => !isDisabled(child)) // A parent skips disabled children.
-      : relationState(el) === 'linked' ? group.filter((other) => other !== el && relationState(other) === 'linked')
+      : relationState(el) === 'mirror' ? group.filter((other) => other !== el && relationState(other) === 'mirror')
       : [];
     const changed = [];
     for (const target of targets) {

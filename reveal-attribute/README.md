@@ -14,7 +14,7 @@ The `reveal` attribute on `<input type="password">` asks the browser for a butto
   hidden, and when the value changes other than by the user typing.
 - A value the browser filled in, such as from a password manager, can't be revealed until the user edits it.
 - `input.revealed` reads the state. Script can set it to `true` only in response to the user, such as from a
-  "Show password" checkbox, and can always set it to `false`. The `beforetoggle` and `toggle` events say when it
+  "Show password" checkbox, and can always set it to `false`. The `beforereveal` and `reveal` events say when it
   changes.
 - `input::reveal` styles the button, and `input:revealed` matches while the value shows.
 

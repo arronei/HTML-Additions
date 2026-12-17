@@ -17,5 +17,5 @@ function revealFromClick(input) {
   return test_driver.bless('reveal the password', () => { input.revealed = true; });
 }
 
-// Waits for queued tasks, such as toggle events and the polyfill's mutation observer.
+// Waits for queued tasks, such as reveal events and the polyfill's mutation observer.
 const nextTask = (t) => new Promise((resolve) => t.step_timeout(resolve, 0));

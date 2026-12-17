@@ -7,7 +7,7 @@ password field, which is the main point of the spec. See [Where the polyfill dif
 | File | What it is |
 | --- | --- |
 | [reveal-attribute.js](reveal-attribute.js) | The polyfill. One script, no dependencies, no build step. It does nothing when the browser supports `reveal` natively. |
-| [demo.html](demo.html) | The spec's examples, running live, with a log of `toggle` events. |
+| [demo.html](demo.html) | The spec's examples, running live, with a log of `reveal` events. |
 | [test.html](test.html) | Self-checking tests for what works without a click. Open the page and it prints `PASS`/`FAIL` lines. |
 
 ## Use it
@@ -42,7 +42,7 @@ the `type` attribute, and both tests in `css.html`.
 
 | Spec section | Code |
 | --- | --- |
-| 2.2 The revealed state | `revealedFields`, `canBeRevealed`, `revealThePassword`, `hideThePassword`, `queueARevealToggleEventTask` |
+| 2.2 The revealed state | `revealedFields`, `canBeRevealed`, `revealThePassword`, `hideThePassword`, `queueARevealEventTask` |
 | 2.3 The reveal button | `updateButton` |
 | 2.4 Hiding the password again | the patched `value` setter, `checkEveryField`, the `MutationObserver`, and the `focusout`, `submit`, `reset`, and `visibilitychange` listeners |
 | 2.5 Autofilled values | `isAutofilled`, and the `input` listener |
@@ -60,7 +60,7 @@ the `type` attribute, and both tests in `css.html`.
    right after the field, so it shows up in the DOM, takes its own tab stop, and is styled with `input[reveal] +
    button`. Its `aria-pressed` attribute says whether the value shows.
 3. **Timing.** Adding or removing `reveal`, changing `type` with `setAttribute()`, disabling the field, or removing
-   it hides the password a microtask late. `toggle` events fire from `setTimeout`.
+   it hides the password a microtask late. `reveal` events fire from `setTimeout`.
 4. **Missed changes.** `form.submit()` fires no `submit` event, so it doesn't hide the password. Neither does
    `setRangeText()`, nor `setAttribute('type', 'text')`, which looks like the polyfill's own change.
 5. **Autofill.** The polyfill checks `:autofill` when the button is pressed and on `input` events. Autofill that
@@ -69,6 +69,8 @@ the `type` attribute, and both tests in `css.html`.
    reveal from script at all. The button ignores clicks that aren't trusted, so `button.click()` from script can't
    get around the check.
 7. **Shadow roots.** The polyfill doesn't watch inside shadow roots.
+8. **`onbeforereveal="…"` and `onreveal="…"`.** Only the IDL attributes work; the content attributes aren't
+   compiled.
 
 ## Notes for browser engines
 

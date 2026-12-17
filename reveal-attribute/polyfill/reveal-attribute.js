@@ -68,8 +68,8 @@
     try { el.setSelectionRange(selectionStart, selectionEnd); } catch { /* No longer a text field. */ }
   }
 
-  // §2.2 Queue a reveal toggle event task, coalesced like popovers' toggle events.
-  function queueARevealToggleEventTask(el, oldState, newState) {
+  // §2.2 Queue a reveal event task, coalesced like popovers' toggle events.
+  function queueARevealEventTask(el, oldState, newState) {
     const pending = pendingToggle.get(el);
     if (pending) {
       oldState = pending.oldState;
@@ -77,7 +77,7 @@
     }
     const timer = setTimeout(() => {
       pendingToggle.delete(el);
-      el.dispatchEvent(toggleEvent('toggle', oldState, newState));
+      el.dispatchEvent(toggleEvent('reveal', oldState, newState));
     });
     pendingToggle.set(el, { timer, oldState });
   }
@@ -85,24 +85,24 @@
   // §2.2 Reveal the password
   function revealThePassword(el) {
     if (!canBeRevealed(el) || revealedFields.has(el)) return;
-    if (!el.dispatchEvent(toggleEvent('beforetoggle', 'hidden', 'revealed', true))) return;
+    if (!el.dispatchEvent(toggleEvent('beforereveal', 'hidden', 'revealed', true))) return;
     if (!canBeRevealed(el) || revealedFields.has(el)) return;
     revealedFields.add(el);
     unmask(el);
     updateButton(el);
-    queueARevealToggleEventTask(el, 'hidden', 'revealed');
+    queueARevealEventTask(el, 'hidden', 'revealed');
   }
 
-  // §2.2 Hide the password. Hiding happens even if a beforetoggle listener throws.
+  // §2.2 Hide the password. Hiding happens even if a beforereveal listener throws.
   function hideThePassword(el) {
     if (!revealedFields.has(el)) return;
     try {
-      el.dispatchEvent(toggleEvent('beforetoggle', 'revealed', 'hidden'));
+      el.dispatchEvent(toggleEvent('beforereveal', 'revealed', 'hidden'));
     } finally {
       revealedFields.delete(el);
       mask(el);
       updateButton(el);
-      queueARevealToggleEventTask(el, 'revealed', 'hidden');
+      queueARevealEventTask(el, 'revealed', 'hidden');
     }
   }
 
@@ -140,6 +140,28 @@
   }
 
   // §2.6 The IDL attributes
+  // TODO: arronei: only the onbeforereveal and onreveal IDL attributes; the content attributes aren't compiled.
+  for (const target of [HTMLElement.prototype, Document.prototype, window]) {
+    for (const type of ['beforereveal', 'reveal']) {
+      const handlers = new WeakMap();
+      Object.defineProperty(target, `on${type}`, {
+        configurable: true,
+        enumerable: true,
+        get() { return handlers.get(this)?.handler ?? null; },
+        set(handler) {
+          const old = handlers.get(this);
+          if (old) this.removeEventListener(type, old.listener);
+          handlers.delete(this);
+          if (typeof handler !== 'function') return;
+          // A handler that returns false cancels the event, as for any event handler attribute.
+          const listener = (event) => { if (handler.call(this, event) === false) event.preventDefault(); };
+          handlers.set(this, { handler, listener });
+          this.addEventListener(type, listener);
+        },
+      });
+    }
+  }
+
   Object.defineProperty(proto, 'reveal', {
     configurable: true,
     enumerable: true,

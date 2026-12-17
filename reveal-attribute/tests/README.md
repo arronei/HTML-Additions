@@ -13,7 +13,7 @@ use `testdriver.js` to click, because only a click can reveal a password. Select
 | Test | What it checks |
 | --- | --- |
 | [idl.html](https://github.com/arronei/HTML-Additions/blob/main/reveal-attribute/tests/idl.html) | `reveal` reflects its content attribute. `revealed` can be set to true only with transient activation, and only on a connected, enabled password field with `reveal`. |
-| [events.html](https://github.com/arronei/HTML-Additions/blob/main/reveal-attribute/tests/events.html) | `beforetoggle` fires before each change and can cancel revealing but not hiding. `toggle` fires a task later, once per task. |
+| [events.html](https://github.com/arronei/HTML-Additions/blob/main/reveal-attribute/tests/events.html) | `beforereveal` fires before each change and can cancel revealing but not hiding. `reveal` fires a task later, once per task. |
 | [hiding.html](https://github.com/arronei/HTML-Additions/blob/main/reveal-attribute/tests/hiding.html) | The password hides again on blur, on submit (before `submit` listeners, even when canceled), on reset, when script sets the value, and when the field stops being revealable. |
 | [type.html](https://github.com/arronei/HTML-Additions/blob/main/reveal-attribute/tests/type.html) | A revealed field keeps its `type`, value, and selection, and submits as before. |
 | [css.html](https://github.com/arronei/HTML-Additions/blob/main/reveal-attribute/tests/css.html) | `::reveal` and `:revealed` are supported, and `:revealed` matches while the password shows. |

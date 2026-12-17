@@ -25,7 +25,7 @@ The `<tabs>` and `<tab>` elements make tabs, nested like `<details>` and `<summa
 - The browser lays out the labels in a tab strip and shows only the open tab's content. One tab is always open: the
   one marked `open`, or else the first that isn't disabled. Opening a tab closes the others.
 - The tablist, tab, and tabpanel roles, `aria-selected`, and the keyboard come built in. The strip is one tab stop,
-  the arrow keys move between tabs and skip disabled ones, and Home and End go to the ends.
+  the arrow keys move between tabs and stop on disabled ones without opening them, and Home and End go to the ends.
   `orientation="vertical"` puts the strip at the side and uses the up and down arrows.
   `activation="manual"` makes the arrow keys only move focus, and Enter or Space opens the focused tab, for
   tabs whose content is slow or costly to show.

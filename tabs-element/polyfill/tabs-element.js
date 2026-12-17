@@ -252,19 +252,13 @@
     }
     if (!step) return;
     event.preventDefault();
-    const candidates = tabChildren(tabs).filter((candidate) => !candidate.hasAttribute('disabled'));
+    // Disabled tabs are candidates too: the keys stop on them, and selectTabForUser leaves them closed.
+    const candidates = tabChildren(tabs);
     if (!candidates.length) return;
     let target;
     if (step === 'first') target = candidates[0];
     else if (step === 'last') target = candidates.at(-1);
-    else {
-      // From a disabled tab, count from its place among all tabs.
-      const all = tabChildren(tabs);
-      let index = all.indexOf(tab);
-      do index = (index + step + all.length) % all.length;
-      while (all[index].hasAttribute('disabled'));
-      target = all[index];
-    }
+    else target = candidates[(candidates.indexOf(tab) + step + candidates.length) % candidates.length];
     tabLabel(target).focus();
     // 2.1 The activation attribute: in the Manual state the keys only move focus.
     if (tabs.getAttribute('activation')?.toLowerCase() !== 'manual') selectTabForUser(target);

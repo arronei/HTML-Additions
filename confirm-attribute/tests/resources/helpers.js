@@ -27,7 +27,7 @@ function fixture(t, html) {
 
 // Records events at the fixture, captured so non-bubbling ones such as command count, as "type:target id".
 // Submissions are canceled so the page stays put.
-function record(t, types = ['click', 'confirm', 'cancel', 'submit', 'reset', 'command']) {
+function record(t, types = ['click', 'confirm', 'decline', 'submit', 'reset', 'command']) {
   const events = [];
   for (const type of types) {
     const listener = (e) => {
@@ -41,11 +41,11 @@ function record(t, types = ['click', 'confirm', 'cancel', 'submit', 'reset', 'co
   return events;
 }
 
-// Resolves with "confirm" or "cancel", whichever fires first at the element, or with "no answer" after 2 seconds,
+// Resolves with "confirm" or "decline", whichever fires first at the element, or with "no answer" after 2 seconds,
 // so a browser without a prompt fails the test instead of timing out.
 const answered = (el) => new Promise((resolve) => {
   el.addEventListener('confirm', () => resolve('confirm'), { once: true });
-  el.addEventListener('cancel', () => resolve('cancel'), { once: true });
+  el.addEventListener('decline', () => resolve('decline'), { once: true });
   step_timeout(() => resolve('no answer'), 2000);
 });
 

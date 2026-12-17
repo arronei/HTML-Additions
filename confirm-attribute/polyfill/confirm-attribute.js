@@ -31,21 +31,22 @@
     });
   }
 
-  // TODO: arronei: only the onconfirm IDL attribute; the onconfirm="…" content attribute isn't compiled.
-  for (const target of [HTMLElement.prototype, Document.prototype, window]) {
+  // TODO: arronei: only the onconfirm and ondecline IDL attributes; the onconfirm="…" and ondecline="…" content
+  // attributes aren't compiled.
+  for (const [target, type] of [HTMLElement.prototype, Document.prototype, window].flatMap((t) => [[t, 'confirm'], [t, 'decline']])) {
     const handlers = new WeakMap();
-    Object.defineProperty(target, 'onconfirm', {
+    Object.defineProperty(target, `on${type}`, {
       configurable: true,
       enumerable: true,
       get() { return handlers.get(this)?.handler ?? null; },
       set(handler) {
         const old = handlers.get(this);
-        if (old) this.removeEventListener('confirm', old.listener);
+        if (old) this.removeEventListener(type, old.listener);
         handlers.delete(this);
         if (typeof handler !== 'function') return;
         const listener = (event) => handler.call(this, event);
         handlers.set(this, { handler, listener });
-        this.addEventListener('confirm', listener);
+        this.addEventListener(type, listener);
       },
     });
   }
@@ -107,7 +108,7 @@
     // TODO: arronei: the spec closes the prompt when the element is removed; this notices only when the user answers.
     if (!el.isConnected) return;
     if (!confirmed) {
-      el.dispatchEvent(new Event('cancel', { bubbles: true }));
+      el.dispatchEvent(new Event('decline', { bubbles: true }));
       return;
     }
     el.dispatchEvent(new Event('confirm', { bubbles: true }));

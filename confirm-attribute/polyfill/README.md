@@ -38,7 +38,7 @@ All 16 tests pass in Chrome. The conformance tests in [../tests/](../tests/) als
 | Spec section | Code |
 | --- | --- |
 | 2.1 The content attribute | `applies`, `needsConfirmation` |
-| 2.2 The IDL attributes | `confirmMessage` getter and setter, `onconfirm` |
+| 2.2 The IDL attributes | `confirmMessage` getter and setter, `onconfirm`, `ondecline` |
 | 2.3 Events | `closeTheConfirmPrompt` |
 | 3.1 The confirm prompt | `showThePrompt`, `confirmLabel` |
 | 3.2 Asking | `askForConfirmation`, `closeTheConfirmPrompt` |
@@ -73,7 +73,7 @@ All 16 tests pass in Chrome. The conformance tests in [../tests/](../tests/) als
 5. **Capturing `submit` listeners on `window`** added before the polyfill see the `submit` event that it stops.
 6. **Removed elements.** The spec closes the prompt when the element is removed. The polyfill leaves it open, and
    when the user answers, fires nothing and doesn't run the action.
-7. **`onconfirm="…"`.** Only the `onconfirm` IDL attribute works; the content attribute isn't compiled.
+7. **`onconfirm="…"` and `ondecline="…"`.** Only the IDL attributes work; the content attributes aren't compiled.
 8. **The prompt is in the DOM.** Page code that walks `<body>`, or listens for clicks, sees the dialog and its
    buttons.
 

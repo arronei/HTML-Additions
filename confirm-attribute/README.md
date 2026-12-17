@@ -16,7 +16,7 @@ runs:
   and `<a href>` and `<area href>`. The action waits; the `click` event doesn't, so canceling `click` skips the prompt.
 - On a submit button, the prompt shows after constraint validation and before the `submit` event.
 - The confirm button repeats the element's label, such as "Delete". Focus starts on Cancel, and <kbd>Esc</kbd> declines.
-- The element fires `confirm` or `cancel` when the user answers, so a plain `type=button` can use it too.
+- The element fires `confirm` or `decline` when the user answers, so a plain `type=button` can use it too.
 - `button.confirmMessage` reflects the attribute. It isn't `button.confirm`, so `onclick="return confirm('…')"` still
   works.
 - Authors style the prompt with `::confirm` and `::confirm::backdrop`.

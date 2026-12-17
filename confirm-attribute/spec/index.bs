@@ -196,6 +196,7 @@ partial interface HTMLAreaElement {
 
 partial interface mixin GlobalEventHandlers {
   attribute EventHandler onconfirm;
+  attribute EventHandler ondecline;
 };
 </xmp>
 
@@ -204,6 +205,9 @@ IDL attribute must [=reflect=] the <{button/confirm}> content attribute.
 
 The <dfn attribute for=GlobalEventHandlers>onconfirm</dfn> attribute is the
 [=event handler IDL attribute=] for the <code>confirm</code> event type.
+
+The <dfn attribute for=GlobalEventHandlers>ondecline</dfn> attribute is the
+[=event handler IDL attribute=] for the <code>decline</code> event type.
 
 <div class=note>
     The IDL attribute isn't named <code>confirm</code>. Inline event handlers look names up on the
@@ -229,10 +233,10 @@ bubble, and neither can be canceled.
 : <dfn event for=HTMLElement>confirm</dfn>
 :: The user confirmed. It fires just before the [=action=] runs, so listeners see the page as it
     was before the action.
-: <dfn event for=HTMLElement>cancel</dfn>
+: <dfn event for=HTMLElement>decline</dfn>
 :: The user declined, by choosing the cancel button, pressing <kbd>Esc</kbd>, or another
-    [=close request=]. The action doesn't run. This is the same event type that <{input}> elements
-    in the File Upload state fire when the user closes the file picker without choosing a file.
+    [=close request=]. The action doesn't run. The event has a name of its own, and isn't the
+    <code>cancel</code> event that dialogs and file inputs fire; see [[#alt-events]].
 
 
 <h2 id=asking>Asking for confirmation</h2>
@@ -291,7 +295,7 @@ When the user activates the [=confirm prompt/confirm button=], the user agent mu
         back to the element that was focused before the prompt opened, as a modal <{dialog}> does
         when it closes.
 
-    1. If |confirmed| is false, then [=fire an event=] named <code>cancel</code> at |element|, with
+    1. If |confirmed| is false, then [=fire an event=] named <code>decline</code> at |element|, with
         the {{Event/bubbles}} attribute initialized to true, and return.
 
     1. [=Fire an event=] named <code>confirm</code> at |element|, with the {{Event/bubbles}}
@@ -434,9 +438,9 @@ passes unless script changed the form in the meantime.
 :: Opening a link from its context menu, dragging it, or copying its address doesn't run its
     activation behavior, so it doesn't ask.
 : The <code>cancel</code> event on dialogs
-:: The <code>cancel</code> event bubbles, so a <code>cancel</code> listener on a <{dialog}> also
-    hears a declined prompt from a button inside it. Such listeners should check
-    {{Event/target}}, as they already need to for file inputs.
+:: Declining a prompt fires <code>decline</code>, not <code>cancel</code>, so a
+    <code>cancel</code> listener on a <{dialog}> doesn't hear a declined prompt from a button
+    inside it.
 : <code>window.confirm()</code>
 :: Nothing changes. Inline handlers such as <code>onclick="return confirm('Sure?')"</code> still
     reach it; see [[#the-idl-attributes]].
@@ -512,9 +516,10 @@ To integrate this specification into the HTML Standard [[!HTML]], make these cha
     the definitions in [[#the-confirm-attribute]] and [[#asking]].
 1. Apply the changes in [[#patch-button]], [[#patch-input]], [[#patch-hyperlinks]], and
     [[#patch-submit]].
-1. Add {{GlobalEventHandlers/onconfirm}} to {{GlobalEventHandlers}}, and <code>confirm</code> to the
-    index of events, fired at buttons and links "When the user confirms the element's
-    <code>confirm</code> prompt". Add buttons and links to the targets of <code>cancel</code>.
+1. Add {{GlobalEventHandlers/onconfirm}} and {{GlobalEventHandlers/ondecline}} to
+    {{GlobalEventHandlers}}, and <code>confirm</code> and <code>decline</code> to the index of
+    events, fired at buttons and links "When the user confirms the element's <code>confirm</code>
+    prompt" and "When the user declines the element's <code>confirm</code> prompt".
 1. In the index of element attributes, add a row: attribute <code>confirm</code>; elements
     <code>a</code>, <code>area</code>, <code>button</code>, <code>input</code>; description
     "Question to ask before the element's action runs"; value "Text".
@@ -612,14 +617,14 @@ The <a selector>::confirm</a> pseudo-element also needs a definition in CSS Pseu
 </div>
 
 <div class=example id=example-plain-button>
-    A button with no action of its own uses the <code>confirm</code> and <code>cancel</code> events.
+    A button with no action of its own uses the <code>confirm</code> and <code>decline</code> events.
 
     <xmp highlight=html>
     <button type="button" id="empty" confirm="Permanently delete the 14 items in the trash?">Empty trash</button>
     <output id="status"></output>
     <script>
       empty.addEventListener("confirm", () => emptyTrash());
-      empty.addEventListener("cancel", () => { status.value = "The trash wasn't emptied."; });
+      empty.addEventListener("decline", () => { status.value = "The trash wasn't emptied."; });
     </script>
     </xmp>
 </div>
@@ -700,6 +705,15 @@ inside it:
 * **A cancelable <code>beforeconfirm</code> event** before the prompt shows, to skip it, for example
     after "Don't ask again". Canceling <code>click</code> already skips both the prompt and the
     action, and removing the attribute skips just the prompt, so it isn't needed.
+* **<code>cancel</code> for a declined prompt.** An earlier draft fired <code>cancel</code>, the
+    event that file inputs fire when the user closes the file picker, so there was one new event
+    and no new handler attribute. But the event bubbles, so a <code>cancel</code> listener on a
+    <{dialog}> also ran when the user declined the prompt of a button inside it, and closed or
+    discarded a dialog that nobody canceled. Every such listener would have had to check
+    {{Event/target}}.
+* **<code>confirmcancel</code>.** A name of its own too, and it says which feature it belongs to,
+    but it is long, and <code>decline</code> pairs with <code>confirm</code> as two answers to one
+    question.
 * **No new events.** Then <{button/confirm}> would do nothing on a button with no action of its
     own, and script couldn't tell whether the user declined.
 
@@ -761,11 +775,6 @@ show in the current document before the new one opens, or such activations could
 
 Issue: <strong>Translating the text.</strong> The attribute's value is text the user reads, so it
 belongs in HTML's list of translatable attributes, and translation tools need to know about it.
-
-Issue: <strong>The <code>cancel</code> event name.</strong> <code>&lt;dialog></code> already fires
-<code>cancel</code>, and that event is cancelable and doesn't bubble. A listener on an ancestor
-can't tell the two apart by name. A name of its own, such as <code>confirmcancel</code>, would avoid
-that.
 
 Issue: <strong>Content and IDL names differ.</strong> The content attribute is <code>confirm</code>
 and the IDL attribute is <code>confirmMessage</code>. The difference avoids a clash with

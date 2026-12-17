@@ -1,0 +1,1547 @@
+From aedd828dfc95e567ef61236d356be5d4f6a68518 Mon Sep 17 00:00:00 2001
+From: Arron Eicholz <arronei@me.com>
+Date: Thu, 17 Dec 2026 09:11:05 -0800
+Subject: [PATCH] [Project Incubator] The link attribute for linked form
+ controls
+
+Adds the link attribute on <input> and <select>, behind the
+LinkedFormControls runtime feature (implied by the Enable HTML Additions
+switch): link groups, one joined form entry for linked controls that share
+a name, automatic focus advance, Backspace and arrow keys across controls,
+and spreading inserted text that doesn't fit across the group.
+Tests are in wpt_internal/linked-form-controls.
+
+Not upstreamed: an experiment published by Project Incubator.
+---
+ chrome/browser/about_flags.cc                 |   3 +
+ chrome/browser/flag-metadata.json             |   7 +
+ chrome/browser/flag_descriptions.h            |   6 +
+ .../blink/renderer/core/html/build.gni        |   2 +
+ .../core/html/forms/html_form_element.cc      |   7 +-
+ .../core/html/forms/html_input_element.cc     |  11 +
+ .../core/html/forms/html_input_element.idl    |   2 +
+ .../core/html/forms/html_select_element.idl   |   2 +
+ .../core/html/forms/linked_form_controls.cc   | 457 ++++++++++++++++++
+ .../core/html/forms/linked_form_controls.h    |  58 +++
+ .../core/html/forms/text_field_input_type.cc  |   8 +
+ .../platform/runtime_enabled_features.json5   |  14 +
+ .../linked-form-controls/edge-cases.html      | 180 +++++++
+ .../linked-form-controls/form-submission.html | 118 +++++
+ .../linked-form-controls/idl.html             |  33 ++
+ .../keyboard-navigation.html                  | 103 ++++
+ .../linked-form-controls/paste.html           | 120 +++++
+ .../linked-form-controls/typing.html          | 160 ++++++
+ tools/metrics/histograms/enums.xml            |   2 +
+ 19 files changed, 1292 insertions(+), 1 deletion(-)
+ create mode 100644 third_party/blink/renderer/core/html/forms/linked_form_controls.cc
+ create mode 100644 third_party/blink/renderer/core/html/forms/linked_form_controls.h
+ create mode 100644 third_party/blink/web_tests/wpt_internal/linked-form-controls/edge-cases.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/linked-form-controls/form-submission.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/linked-form-controls/idl.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/linked-form-controls/keyboard-navigation.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/linked-form-controls/paste.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/linked-form-controls/typing.html
+
+diff --git a/chrome/browser/about_flags.cc b/chrome/browser/about_flags.cc
+index bc5abb7d696d5..1899818be57dd 100644
+--- a/chrome/browser/about_flags.cc
++++ b/chrome/browser/about_flags.cc
+@@ -5356,6 +5356,9 @@ const FeatureEntry kFeatureEntries[] = {
+      flag_descriptions::kExperimentalWebPlatformFeaturesName,
+      flag_descriptions::kExperimentalWebPlatformFeaturesDescription, kOsAll,
+      SINGLE_VALUE_TYPE(switches::kEnableExperimentalWebPlatformFeatures)},
++    {"enable-html-additions", flag_descriptions::kHTMLAdditionsName,
++     flag_descriptions::kHTMLAdditionsDescription, kOsAll,
++     FEATURE_VALUE_TYPE(blink::features::kHTMLAdditions)},
+     {"top-chrome-touch-ui", flag_descriptions::kTopChromeTouchUiName,
+      flag_descriptions::kTopChromeTouchUiDescription, kOsDesktop,
+      MULTI_VALUE_TYPE(kTopChromeTouchUiChoices)},
+diff --git a/chrome/browser/flag-metadata.json b/chrome/browser/flag-metadata.json
+index 2e968a27a727d..48603fbc58d1e 100644
+--- a/chrome/browser/flag-metadata.json
++++ b/chrome/browser/flag-metadata.json
+@@ -4197,6 +4197,13 @@
+     "owners": [ "liberato@chromium.org", "media-dev@chromium.org" ],
+     "expiry_milestone": 170
+   },
++  {
++    "name": "enable-html-additions",
++    "owners": [ "//third_party/blink/renderer/OWNERS" ],
++    // Project Incubator: turns on the HTML Additions proposals patched into
++    // this build. Never upstreamed, so it doesn't expire.
++    "expiry_milestone": -1
++  },
+   {
+     "name": "enable-http-headers-injection",
+     "owners": [ "antoli@google.com", "cbe-cep-eng@google.com" ],
+diff --git a/chrome/browser/flag_descriptions.h b/chrome/browser/flag_descriptions.h
+index 9d7bff4c1477c..fe9c881d4f9b3 100644
+--- a/chrome/browser/flag_descriptions.h
++++ b/chrome/browser/flag_descriptions.h
+@@ -2649,6 +2649,12 @@ inline constexpr char kExperimentalWebPlatformFeaturesName[] =
+ inline constexpr char kExperimentalWebPlatformFeaturesDescription[] =
+     "Enables experimental Web Platform features that are in development.";
+ 
++inline constexpr char kHTMLAdditionsName[] = "Enable HTML Additions";
++inline constexpr char kHTMLAdditionsDescription[] =
++    "Turns on the HTML Additions proposals patched into this build: new HTML "
++    "elements and attributes being explored by Project Incubator. See "
++    "https://arronei.github.io/HTML-Additions/";
++
+ inline constexpr char
+     kSafeBrowsingHashPrefixRealTimeLookupsOnIncognitoAndGuestName[] =
+         "Safe Browsing Hash Prefix Real Time Lookups on Incognito and Guest";
+diff --git a/third_party/blink/renderer/core/html/build.gni b/third_party/blink/renderer/core/html/build.gni
+index e99427226ca02..36362d88a7a28 100644
+--- a/third_party/blink/renderer/core/html/build.gni
++++ b/third_party/blink/renderer/core/html/build.gni
+@@ -233,6 +233,8 @@ blink_core_sources_html = [
+   "forms/keyboard_clickable_input_type_view.h",
+   "forms/labels_node_list.cc",
+   "forms/labels_node_list.h",
++  "forms/linked_form_controls.cc",
++  "forms/linked_form_controls.h",
+   "forms/menu_list_inner_element.cc",
+   "forms/menu_list_inner_element.h",
+   "forms/month_input_type.cc",
+diff --git a/third_party/blink/renderer/core/html/forms/html_form_element.cc b/third_party/blink/renderer/core/html/forms/html_form_element.cc
+index 9f596101d9db9..18e231c595b93 100644
+--- a/third_party/blink/renderer/core/html/forms/html_form_element.cc
++++ b/third_party/blink/renderer/core/html/forms/html_form_element.cc
+@@ -64,6 +64,7 @@
+ #include "third_party/blink/renderer/core/html/forms/html_form_controls_collection.h"
+ #include "third_party/blink/renderer/core/html/forms/html_input_element.h"
+ #include "third_party/blink/renderer/core/html/forms/html_submit_button_behavior.h"
++#include "third_party/blink/renderer/core/html/forms/linked_form_controls.h"
+ #include "third_party/blink/renderer/core/html/forms/radio_node_list.h"
+ #include "third_party/blink/renderer/core/html/forms/submit_event.h"
+ #include "third_party/blink/renderer/core/html/html_collection.h"
+@@ -1135,8 +1136,12 @@ FormData* HTMLFormElement::ConstructEntryList(Element* submitter,
+   for (ListedElement* control : elements) {
+     DCHECK(control);
+     HTMLElement& element = control->ToHTMLElement();
+-    if (!element.IsDisabledFormControl())
++    // Project Incubator: linked controls that share a name submit one joined
++    // entry. https://arronei.github.io/HTML-Additions/linked-form-controls/
++    if (!element.IsDisabledFormControl() &&
++        !linked_form_controls::AppendJoinedEntry(element, form_data)) {
+       control->AppendToFormData(form_data);
++    }
+     if (auto* input = DynamicTo<HTMLInputElement>(element)) {
+       if (input->FormControlType() == FormControlType::kInputPassword &&
+           !input->Value().empty()) {
+diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.cc b/third_party/blink/renderer/core/html/forms/html_input_element.cc
+index bd4e89cd4c321..8cd3192bcc087 100644
+--- a/third_party/blink/renderer/core/html/forms/html_input_element.cc
++++ b/third_party/blink/renderer/core/html/forms/html_input_element.cc
+@@ -82,6 +82,7 @@
+ #include "third_party/blink/renderer/core/html/forms/html_range_group_element.h"
+ #include "third_party/blink/renderer/core/html/forms/html_select_element.h"
+ #include "third_party/blink/renderer/core/html/forms/input_type.h"
++#include "third_party/blink/renderer/core/html/forms/linked_form_controls.h"
+ #include "third_party/blink/renderer/core/html/forms/listed_element.h"
+ #include "third_party/blink/renderer/core/html/forms/radio_button_group_scope.h"
+ #include "third_party/blink/renderer/core/html/forms/search_input_type.h"
+@@ -1675,8 +1676,18 @@ void HTMLInputElement::DefaultEventHandler(Event& evt) {
+     }
+   }
+ 
++  // Project Incubator: linked form controls.
++  // https://arronei.github.io/HTML-Additions/linked-form-controls/
++  if (evt.type() == event_type_names::kInput) {
++    linked_form_controls::HandleInputEvent(*this, evt);
++  }
++
+   auto* keyboard_event = DynamicTo<KeyboardEvent>(evt);
+   if (keyboard_event && evt.type() == event_type_names::kKeydown) {
++    linked_form_controls::HandleKeydown(*this, *keyboard_event);
++    if (evt.DefaultHandled()) {
++      return;
++    }
+     input_type_view_->HandleKeydownEvent(*keyboard_event);
+     if (evt.DefaultHandled())
+       return;
+diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.idl b/third_party/blink/renderer/core/html/forms/html_input_element.idl
+index aed36b56fff9a..8df1431ccc1be 100644
+--- a/third_party/blink/renderer/core/html/forms/html_input_element.idl
++++ b/third_party/blink/renderer/core/html/forms/html_input_element.idl
+@@ -52,6 +52,8 @@ enum SelectionMode { "select", "start", "end", "preserve" };
+     [CEReactions, Reflect, RuntimeEnabled=InputDefaultIndeterminateAttribute] attribute boolean defaultIndeterminate;
+     attribute boolean indeterminate;
+     [ImplementedAs=listForBinding] readonly attribute HTMLElement? list;
++    // Project Incubator: https://arronei.github.io/HTML-Additions/linked-form-controls/
++    [CEReactions, Reflect, RuntimeEnabled=LinkedFormControls] attribute DOMString link;
+     [CEReactions, Reflect] attribute DOMString max;
+     [CEReactions, RaisesException=Setter] attribute long maxLength;
+     [CEReactions, Reflect] attribute DOMString min;
+diff --git a/third_party/blink/renderer/core/html/forms/html_select_element.idl b/third_party/blink/renderer/core/html/forms/html_select_element.idl
+index c140c45f58e54..2284cf741f8c1 100644
+--- a/third_party/blink/renderer/core/html/forms/html_select_element.idl
++++ b/third_party/blink/renderer/core/html/forms/html_select_element.idl
+@@ -29,6 +29,8 @@
+     // Until ReferenceTarget is enabled, this will only ever return HTMLFormElement.
+     // https://github.com/whatwg/html/pull/10995
+     [ImplementedAs=formForBinding] readonly attribute HTMLElement? form;
++    // Project Incubator: https://arronei.github.io/HTML-Additions/linked-form-controls/
++    [CEReactions, Reflect, RuntimeEnabled=LinkedFormControls] attribute DOMString link;
+     [CEReactions, Reflect] attribute boolean multiple;
+     [CEReactions, Reflect] attribute DOMString name;
+     [CEReactions, Reflect] attribute boolean required;
+diff --git a/third_party/blink/renderer/core/html/forms/linked_form_controls.cc b/third_party/blink/renderer/core/html/forms/linked_form_controls.cc
+new file mode 100644
+index 0000000000000..0ef401ed4e82a
+--- /dev/null
++++ b/third_party/blink/renderer/core/html/forms/linked_form_controls.cc
+@@ -0,0 +1,457 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "third_party/blink/renderer/core/html/forms/linked_form_controls.h"
++
++#include <algorithm>
++
++#include "third_party/blink/public/platform/task_type.h"
++#include "third_party/blink/renderer/core/dom/document.h"
++#include "third_party/blink/renderer/core/dom/element_traversal.h"
++#include "third_party/blink/renderer/core/dom/focus_params.h"
++#include "third_party/blink/renderer/core/events/input_event.h"
++#include "third_party/blink/renderer/core/events/keyboard_event.h"
++#include "third_party/blink/renderer/core/html/forms/form_data.h"
++#include "third_party/blink/renderer/core/html/forms/html_data_list_element.h"
++#include "third_party/blink/renderer/core/html/forms/html_form_control_element.h"
++#include "third_party/blink/renderer/core/html/forms/html_input_element.h"
++#include "third_party/blink/renderer/core/html/forms/html_option_element.h"
++#include "third_party/blink/renderer/core/html/forms/html_select_element.h"
++#include "third_party/blink/renderer/core/html_names.h"
++#include "third_party/blink/renderer/core/style/computed_style.h"
++#include "third_party/blink/renderer/platform/heap/persistent.h"
++#include "third_party/blink/renderer/platform/runtime_enabled_features.h"
++#include "third_party/blink/renderer/platform/wtf/functional.h"
++#include "third_party/blink/renderer/platform/wtf/text/string_builder.h"
++
++namespace blink {
++
++namespace linked_form_controls {
++
++namespace {
++
++// https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#linkable-element
++bool IsLinkable(const HTMLFormControlElement& element) {
++  if (const auto* input = DynamicTo<HTMLInputElement>(element)) {
++    switch (input->FormControlType()) {
++      case mojom::blink::FormControlType::kInputPassword:
++      case mojom::blink::FormControlType::kInputSearch:
++      case mojom::blink::FormControlType::kInputTelephone:
++      case mojom::blink::FormControlType::kInputText:
++        return true;
++      default:
++        return false;
++    }
++  }
++  if (const auto* select = DynamicTo<HTMLSelectElement>(element)) {
++    return !select->IsMultiple();
++  }
++  return false;
++}
++
++const AtomicString& LinkValue(const Element& element) {
++  return element.FastGetAttribute(html_names::kLinkAttr);
++}
++
++bool IsPassword(const HTMLInputElement& input) {
++  return input.FormControlType() ==
++         mojom::blink::FormControlType::kInputPassword;
++}
++
++// https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#linked-control
++bool IsLinkedControl(HTMLFormControlElement& element) {
++  return RuntimeEnabledFeatures::LinkedFormControlsEnabled() &&
++         !LinkValue(element).empty() && IsLinkable(element) &&
++         LinkGroup(element).size() > 1;
++}
++
++// https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#linked-control-available
++bool IsAvailable(HTMLFormControlElement& control) {
++  if (!control.IsFocusable()) {
++    return false;
++  }
++  return !IsA<HTMLInputElement>(control) || !control.IsDisabledOrReadOnly();
++}
++
++// The next (or previous) available linked control, or null.
++HTMLFormControlElement* AdjacentAvailable(HTMLFormControlElement& control,
++                                          bool forward) {
++  HeapVector<Member<HTMLFormControlElement>> group = LinkGroup(control);
++  wtf_size_t index = group.size();
++  for (wtf_size_t i = 0; i < group.size(); ++i) {
++    if (group[i] == &control) {
++      index = i;
++      break;
++    }
++  }
++  if (index == group.size()) {
++    return nullptr;
++  }
++  if (forward) {
++    for (wtf_size_t i = index + 1; i < group.size(); ++i) {
++      if (IsAvailable(*group[i])) {
++        return group[i].Get();
++      }
++    }
++    return nullptr;
++  }
++  for (wtf_size_t i = index; i > 0; --i) {
++    if (IsAvailable(*group[i - 1])) {
++      return group[i - 1].Get();
++    }
++  }
++  return nullptr;
++}
++
++void FocusForUser(HTMLFormControlElement& control) {
++  control.Focus(FocusParams(FocusTrigger::kUserGesture));
++}
++
++// https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#advance-focus
++void AdvanceFocus(HTMLFormControlElement& control) {
++  // TODO: arronei: there is no user setting yet to turn off automatic focus
++  // advancement, which the spec's accessibility section asks for.
++  HTMLFormControlElement* next = AdjacentAvailable(control, /*forward=*/true);
++  if (!next) {
++    return;
++  }
++  FocusForUser(*next);
++  auto* input = DynamicTo<HTMLInputElement>(next);
++  if (input && input->IsFocused()) {
++    input->SetSelectionRange(0, input->Value().length());
++  }
++}
++
++// https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#check-for-automatic-advance
++void CheckForAutomaticAdvance(HTMLInputElement* control) {
++  if (!control->IsFocused()) {
++    return;
++  }
++  const int max_length = control->maxLength();
++  if (max_length < 0) {
++    return;
++  }
++  const String value = control->Value();
++  if (value.length() < static_cast<wtf_size_t>(max_length)) {
++    return;
++  }
++  if (control->selectionStart() != control->selectionEnd() ||
++      control->selectionEnd() != value.length()) {
++    return;
++  }
++  AdvanceFocus(*control);
++}
++
++void FireDistributionEvents(HTMLInputElement* control, bool fire_change) {
++  control->DispatchInputEvent();
++  if (fire_change) {
++    // Sets user validity, as the spec asks, before the change event.
++    control->SetUserHasEditedTheField();
++    control->DispatchChangeEvent();
++  }
++}
++
++String Concatenate(const String& a, const String& b, const String& c) {
++  StringBuilder builder;
++  builder.Append(a);
++  builder.Append(b);
++  builder.Append(c);
++  return builder.ReleaseString();
++}
++
++// https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#distribute-text
++// `value`, `start` and `end` are the control's value and selection when the
++// user inserted `text`. Always moves focus: autofill, which doesn't, isn't
++// implemented.
++void DistributeText(HTMLInputElement* control,
++                    const String& value,
++                    wtf_size_t start,
++                    wtf_size_t end,
++                    const String& text) {
++  if (!control->isConnected() || !IsLinkedControl(*control)) {
++    return;
++  }
++  HTMLInputElement* target = control;
++  String prefix = value.substr(0, start);
++  String suffix = value.substr(end);
++  String remaining = text;
++  HeapVector<Member<HTMLInputElement>> changed;
++  HTMLInputElement* last_target = control;
++  wtf_size_t caret = prefix.length();
++
++  while (true) {
++    const int target_max = target->maxLength();
++    wtf_size_t room = remaining.length();
++    if (target_max >= 0) {
++      const wtf_size_t max_length = static_cast<wtf_size_t>(target_max);
++      room = max_length > prefix.length() ? max_length - prefix.length() : 0;
++    }
++
++    wtf_size_t piece_length = std::min(room, remaining.length());
++    if (piece_length > 0 && piece_length < remaining.length() &&
++        U16_IS_LEAD(remaining[piece_length - 1])) {
++      --piece_length;
++    }
++    const String piece = remaining.substr(0, piece_length);
++    remaining = remaining.substr(piece_length);
++
++    wtf_size_t excess = 0;
++    if (target_max >= 0) {
++      const wtf_size_t max_length = static_cast<wtf_size_t>(target_max);
++      const wtf_size_t total =
++          prefix.length() + piece.length() + suffix.length();
++      excess = total > max_length ? total - max_length : 0;
++    }
++    String kept = suffix.substr(std::min(excess, suffix.length()));
++    if (!kept.empty() && U16_IS_TRAIL(kept[0])) {
++      kept = kept.substr(1);
++    }
++
++    const String new_value = Concatenate(prefix, piece, kept);
++    if (new_value != target->Value()) {
++      // TODO: arronei: the value should count as last changed by a user edit
++      // (for example, for undo and for the change event on blur).
++      target->SetValue(new_value);
++      changed.push_back(target);
++    }
++    last_target = target;
++    caret = prefix.length() + piece.length();
++
++    if (remaining.empty()) {
++      break;
++    }
++    auto* next =
++        DynamicTo<HTMLInputElement>(AdjacentAvailable(*target, true));
++    if (!next || IsPassword(*target) != IsPassword(*next)) {
++      break;
++    }
++    target = next;
++    prefix = g_empty_string;
++    suffix = next->Value();
++  }
++
++  if (last_target != control) {
++    FocusForUser(*last_target);
++  }
++  if (last_target->IsFocused()) {
++    last_target->SetSelectionRange(caret, caret);
++  }
++
++  for (HTMLInputElement* changed_control : changed) {
++    const bool fire_change =
++        changed_control != control && changed_control != last_target;
++    changed_control->GetDocument()
++        .GetTaskRunner(TaskType::kUserInteraction)
++        ->PostTask(FROM_HERE,
++                   BindOnce(&FireDistributionEvents,
++                            WrapPersistent(changed_control), fire_change));
++  }
++}
++
++}  // namespace
++
++HeapVector<Member<HTMLFormControlElement>> LinkGroup(
++    HTMLFormControlElement& element) {
++  HeapVector<Member<HTMLFormControlElement>> group;
++  const AtomicString& link = LinkValue(element);
++  if (!RuntimeEnabledFeatures::LinkedFormControlsEnabled() || link.empty() ||
++      !IsLinkable(element)) {
++    group.push_back(&element);
++    return group;
++  }
++  // TODO: arronei: this walks the whole tree each time. A real implementation
++  // would keep a registry of groups, as RadioButtonGroupScope does.
++  HTMLFormElement* form = element.Form();
++  for (Element& candidate :
++       ElementTraversal::DescendantsOf(element.TreeRoot())) {
++    auto* control = DynamicTo<HTMLFormControlElement>(candidate);
++    if (control && control->Form() == form && IsLinkable(*control) &&
++        LinkValue(*control) == link) {
++      group.push_back(control);
++    }
++  }
++  if (group.empty()) {
++    // The element is its tree's root.
++    group.push_back(&element);
++  }
++  return group;
++}
++
++// https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#patch-construct-the-entry-list
++bool AppendJoinedEntry(HTMLElement& element, FormData& form_data) {
++  if (!RuntimeEnabledFeatures::LinkedFormControlsEnabled()) {
++    return false;
++  }
++  auto* control = DynamicTo<HTMLFormControlElement>(element);
++  if (!control || !IsLinkedControl(*control)) {
++    return false;
++  }
++  const AtomicString& name = control->GetName();
++  HTMLFormElement* form = control->Form();
++  if (name.empty() || !form) {
++    return false;
++  }
++
++  // https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#joined-group
++  HeapVector<Member<HTMLFormControlElement>> joined;
++  for (HTMLFormControlElement* member : LinkGroup(*control)) {
++    if (member->GetName() == name && member->Form() == form &&
++        !member->IsDisabledFormControl() &&
++        !Traversal<HTMLDataListElement>::FirstAncestor(*member)) {
++      joined.push_back(member);
++    }
++  }
++  if (joined.size() <= 1) {
++    return false;
++  }
++  if (joined.front() != control) {
++    // The group's entry was appended at its first member.
++    return true;
++  }
++
++  // https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#joined-value
++  StringBuilder value;
++  for (HTMLFormControlElement* member : joined) {
++    if (auto* select = DynamicTo<HTMLSelectElement>(member)) {
++      for (auto& option : select->GetOptionList()) {
++        if (option.Selected() && !option.IsDisabledFormControl()) {
++          value.Append(option.value());
++        }
++      }
++    } else {
++      value.Append(To<HTMLInputElement>(member)->Value());
++    }
++  }
++  form_data.AppendFromElement(name, value.ReleaseString());
++
++  // The dirname entry of the first member, as InputType::AppendToFormData()
++  // appends it.
++  if (auto* input = DynamicTo<HTMLInputElement>(control)) {
++    const AtomicString& dirname =
++        input->FastGetAttribute(html_names::kDirnameAttr);
++    if (input->IsAutoDirectionalityFormAssociated() && !dirname.IsNull()) {
++      form_data.AppendFromElement(dirname, input->DirectionForFormData());
++    }
++  }
++  return true;
++}
++
++// https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#moving-between-controls
++void HandleKeydown(HTMLInputElement& control, KeyboardEvent& event) {
++  if (!RuntimeEnabledFeatures::LinkedFormControlsEnabled() ||
++      event.shiftKey() || event.ctrlKey() || event.altKey() ||
++      event.metaKey()) {
++    return;
++  }
++  const String& key = event.key();
++  if (key != "Backspace" && key != "ArrowLeft" && key != "ArrowRight") {
++    return;
++  }
++  if (!IsLinkedControl(control)) {
++    return;
++  }
++  const wtf_size_t start = control.selectionStart();
++  if (start != control.selectionEnd()) {
++    return;
++  }
++
++  if (key == "Backspace") {
++    if (start != 0) {
++      return;
++    }
++    HTMLFormControlElement* previous =
++        AdjacentAvailable(control, /*forward=*/false);
++    if (!previous) {
++      // Nothing to delete before the start of the group.
++      event.SetDefaultHandled();
++      return;
++    }
++    FocusForUser(*previous);
++    auto* previous_input = DynamicTo<HTMLInputElement>(previous);
++    if (previous_input && previous_input->IsFocused()) {
++      const wtf_size_t length = previous_input->Value().length();
++      previous_input->SetSelectionRange(length, length);
++      // The event isn't marked as handled, so the editor carries out the
++      // deletion at the frame selection, which is now at the end of
++      // `previous_input`, firing the events such a deletion fires there.
++      return;
++    }
++    event.SetDefaultHandled();
++    return;
++  }
++
++  const ComputedStyle* style = control.GetComputedStyle();
++  const bool rtl = style && !style->IsLeftToRightDirection();
++  const bool forward = (key == "ArrowRight") != rtl;
++  const wtf_size_t length = control.Value().length();
++  if (forward ? start != length : start != 0) {
++    return;
++  }
++  auto* adjacent =
++      DynamicTo<HTMLInputElement>(AdjacentAvailable(control, forward));
++  if (!adjacent) {
++    // Act as usual.
++    return;
++  }
++  FocusForUser(*adjacent);
++  if (adjacent->IsFocused()) {
++    const wtf_size_t caret = forward ? 0 : adjacent->Value().length();
++    adjacent->SetSelectionRange(caret, caret);
++  }
++  event.SetDefaultHandled();
++}
++
++// https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#advancing-focus
++void HandleInputEvent(HTMLInputElement& control, const Event& event) {
++  if (!RuntimeEnabledFeatures::LinkedFormControlsEnabled() ||
++      !event.isTrusted() || !event.IsInputEvent()) {
++    return;
++  }
++  const auto& input_event = static_cast<const InputEvent&>(event);
++  if (input_event.isComposing() ||
++      !input_event.inputType().starts_with("insert")) {
++    return;
++  }
++  if (!IsLinkedControl(control)) {
++    return;
++  }
++  control.GetDocument()
++      .GetTaskRunner(TaskType::kUserInteraction)
++      ->PostTask(FROM_HERE, BindOnce(&CheckForAutomaticAdvance,
++                                     WrapPersistent(&control)));
++}
++
++// https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#distributing-text
++bool MaybeDistributeText(HTMLInputElement& control, const String& text) {
++  if (!RuntimeEnabledFeatures::LinkedFormControlsEnabled() || text.empty() ||
++      !control.IsFocused()) {
++    return false;
++  }
++  const int max_length = control.maxLength();
++  if (max_length < 0 || !IsLinkedControl(control)) {
++    return false;
++  }
++  const String value = control.Value();
++  const wtf_size_t start = std::min(control.selectionStart(), value.length());
++  const wtf_size_t end =
++      std::min(std::max(control.selectionEnd(), start), value.length());
++  if (start + text.length() + (value.length() - end) <=
++      static_cast<wtf_size_t>(max_length)) {
++    return false;
++  }
++  // The editing command that asked is still running, so change the values in
++  // a task of its own rather than under it. The command then inserts nothing.
++  // TODO: arronei: when the selection isn't collapsed, the command still
++  // deletes it (and may fire an input event) before the task runs.
++  control.GetDocument()
++      .GetTaskRunner(TaskType::kUserInteraction)
++      ->PostTask(FROM_HERE,
++                 BindOnce(&DistributeText, WrapPersistent(&control), value,
++                          start, end, text));
++  return true;
++}
++
++}  // namespace linked_form_controls
++
++}  // namespace blink
+diff --git a/third_party/blink/renderer/core/html/forms/linked_form_controls.h b/third_party/blink/renderer/core/html/forms/linked_form_controls.h
+new file mode 100644
+index 0000000000000..ea2424d0c32a7
+--- /dev/null
++++ b/third_party/blink/renderer/core/html/forms/linked_form_controls.h
+@@ -0,0 +1,58 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef THIRD_PARTY_BLINK_RENDERER_CORE_HTML_FORMS_LINKED_FORM_CONTROLS_H_
++#define THIRD_PARTY_BLINK_RENDERER_CORE_HTML_FORMS_LINKED_FORM_CONTROLS_H_
++
++#include "third_party/blink/renderer/platform/heap/collection_support/heap_vector.h"
++#include "third_party/blink/renderer/platform/heap/member.h"
++#include "third_party/blink/renderer/platform/wtf/text/wtf_string.h"
++
++namespace blink {
++
++class Event;
++class FormData;
++class HTMLElement;
++class HTMLFormControlElement;
++class HTMLInputElement;
++class KeyboardEvent;
++
++// Project Incubator: the link attribute, which groups text inputs and selects
++// that hold pieces of one value.
++// https://arronei.github.io/HTML-Additions/linked-form-controls/spec/
++//
++// Every function returns early, and changes nothing, unless the
++// LinkedFormControls runtime feature is enabled.
++namespace linked_form_controls {
++
++// The element's link group, in tree order: the linkable elements in the same
++// tree, with the same link value and the same form owner. Just the element if
++// it has no (or an empty) link attribute.
++HeapVector<Member<HTMLFormControlElement>> LinkGroup(
++    HTMLFormControlElement& element);
++
++// Constructing the entry list: if `element` is a member of a joined group of
++// more than one control, appends the group's one entry when `element` is its
++// first member, appends nothing otherwise, and returns true. Returns false when
++// the element should append its own entries as usual.
++bool AppendJoinedEntry(HTMLElement& element, FormData& form_data);
++
++// Moves between linked text controls on Backspace, ArrowLeft and ArrowRight.
++// Marks the event as handled when it replaced the usual behavior.
++void HandleKeydown(HTMLInputElement& control, KeyboardEvent& event);
++
++// Queues the check for automatic advance after a trusted input event that the
++// user's insertion of text fired at `control`.
++void HandleInputEvent(HTMLInputElement& control, const Event& event);
++
++// Called with text the user is inserting into `control` (after line breaks
++// are removed). If the text doesn't fit, queues the distribution of the text
++// across the link group and returns true; the caller then inserts nothing.
++bool MaybeDistributeText(HTMLInputElement& control, const String& text);
++
++}  // namespace linked_form_controls
++
++}  // namespace blink
++
++#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_HTML_FORMS_LINKED_FORM_CONTROLS_H_
+diff --git a/third_party/blink/renderer/core/html/forms/text_field_input_type.cc b/third_party/blink/renderer/core/html/forms/text_field_input_type.cc
+index 0dca58188ff3f..51c44e4522e48 100644
+--- a/third_party/blink/renderer/core/html/forms/text_field_input_type.cc
++++ b/third_party/blink/renderer/core/html/forms/text_field_input_type.cc
+@@ -49,6 +49,7 @@
+ #include "third_party/blink/renderer/core/html/forms/html_data_list_element.h"
+ #include "third_party/blink/renderer/core/html/forms/html_input_element.h"
+ #include "third_party/blink/renderer/core/html/forms/html_select_element.h"
++#include "third_party/blink/renderer/core/html/forms/linked_form_controls.h"
+ #include "third_party/blink/renderer/core/html/forms/text_control_inner_elements.h"
+ #include "third_party/blink/renderer/core/html/shadow/shadow_element_names.h"
+ #include "third_party/blink/renderer/core/html_names.h"
+@@ -730,6 +731,13 @@ String TextFieldInputType::FilterBeforeTextInserted(const String& text) {
+   result_text.Replace('\r', ' ');
+   result_text.Replace('\n', ' ');
+ 
++  // Project Incubator: text that doesn't fit a linked control is spread across
++  // its link group.
++  // https://arronei.github.io/HTML-Additions/linked-form-controls/
++  if (linked_form_controls::MaybeDistributeText(GetElement(), result_text)) {
++    return g_empty_string;
++  }
++
+   String limited_text = LimitLength(result_text, appendable_length);
+ 
+   if (ChromeClient* chrome_client = GetChromeClient()) {
+diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+index 89014c92ad338..b874ded6316ea 100644
+--- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
++++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+@@ -4090,6 +4090,13 @@
+       status: "experimental",
+       base_feature: "none",
+     },
++    // Project Incubator: the Enable HTML Additions switch in chrome://flags.
++    // Turns on every HTML Additions proposal patched into this build.
++    // https://arronei.github.io/HTML-Additions/
++    {
++      name: "HTMLAdditions",
++      status: "experimental",
++    },
+     // Extra steps in HTML Agency Adoption algorithm to remove elements from the
+     // formatting list when the internal loop reached the maximum number of
+     // iterations. This shipped in M148 and the flag can be removed in M150.
+@@ -4681,6 +4688,13 @@
+       name: "LineBreakerHanKerningEnd",
+       status: "stable",
+     },
++    // Project Incubator: The link attribute, which groups text inputs and selects that hold pieces of one value.
++    // https://arronei.github.io/HTML-Additions/linked-form-controls/
++    {
++      name: "LinkedFormControls",
++      status: "experimental",
++      implied_by: ["HTMLAdditions"],
++    },
+     {
+       // Kill switch for firing `load` instead of `error` events on
+       // <link rel="prefetch"> when receiving HTTP 4xx/5xx responses, matching
+diff --git a/third_party/blink/web_tests/wpt_internal/linked-form-controls/edge-cases.html b/third_party/blink/web_tests/wpt_internal/linked-form-controls/edge-cases.html
+new file mode 100644
+index 0000000000000..b841cbd83fc00
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/linked-form-controls/edge-cases.html
+@@ -0,0 +1,180 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Linked form controls: edge cases</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#link-groups">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#joined-groups">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#moving-between-controls">
++<meta name="timeout" content="long">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-actions.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<body>
++<script>
++  'use strict';
++
++  function form(t, html) {
++    const element = document.createElement('form');
++    element.innerHTML = html;
++    document.body.append(element);
++    t.add_cleanup(() => element.remove());
++    return element;
++  }
++  function fixture(t, html) {
++    const container = document.createElement('div');
++    container.innerHTML = html;
++    document.body.append(container);
++    t.add_cleanup(() => container.remove());
++    return (id) => container.querySelector(`#${id}`);
++  }
++  const entries = (f) => [...new FormData(f)].map((entry) => entry.join('='));
++  const focus = () => [document.activeElement.id, document.activeElement.selectionStart, document.activeElement.selectionEnd];
++  function focusAt(control, start, end = start) {
++    control.focus();
++    control.setSelectionRange(start, end);
++  }
++  async function type(text) {
++    const actions = new test_driver.Actions();
++    for (const key of text) actions.keyDown(key).keyUp(key);
++    await actions.send();
++  }
++  const press = (key) => new test_driver.Actions().keyDown(key).keyUp(key).send();
++  const BACKSPACE = '';
++  const LEFT = '';
++  const RIGHT = '';
++
++  test((t) => {
++    const f = form(t, '<input name="x" link="g" value="1"><input name="x" link="g" value="2"><input name="x" link="g" value="3">');
++    const [a, b, c] = f.elements.x;
++    b.setAttribute('link', 'other');
++    assert_array_equals(entries(f), ['x=13', 'x=2'], 'changed');
++    b.link = 'g';
++    assert_array_equals(entries(f), ['x=123'], 'changed back');
++    a.removeAttribute('link');
++    assert_array_equals(entries(f), ['x=1', 'x=23'], 'removed');
++    c.link = '';
++    assert_array_equals(entries(f), ['x=1', 'x=2', 'x=3'], 'emptied');
++  }, 'setting, changing, and removing the link attribute regroups the controls');
++
++  test((t) => {
++    const f = form(t, '<input name="x" link="g" value="1"><input name="x" link="g" value="2"><input name="x" link="g" value="3">');
++    f.elements.x[1].remove();
++    assert_array_equals(entries(f), ['x=13']);
++  }, 'removing a control from the middle leaves the rest of the group joined');
++
++  test((t) => {
++    const f = form(t, '<input name="x" link="g" value="1"><input name="x" link="g" value="2">');
++    const [, b] = f.elements.x;
++    b.type = 'number';
++    assert_array_equals(entries(f), ['x=1', 'x=2'], 'number');
++    b.type = 'password';
++    assert_array_equals(entries(f), ['x=12'], 'password');
++    b.type = 'checkbox';
++    b.checked = true;
++    assert_array_equals(entries(f), ['x=1', 'x=2'], 'checkbox');
++  }, 'changing the type moves a control into and out of the group');
++
++  test((t) => {
++    const f = form(t, '<input name="x" link="g" value="1"><select name="x" link="g"><option selected>A</option><option selected>B</option></select>');
++    const select = f.querySelector('select');
++    select.multiple = true;
++    select.options[0].selected = true;
++    assert_array_equals(entries(f), ['x=1', 'x=A', 'x=B'], 'multiple');
++    select.multiple = false;
++    select.value = 'B';
++    assert_array_equals(entries(f), ['x=1B'], 'single');
++  }, 'a select is linkable only without the multiple attribute');
++
++  test((t) => {
++    const f = form(t, '<input name="x" link="g" value="1"><select name="x" link="g"><option disabled selected>A</option></select><input name="x" link="g" value="2">');
++    assert_array_equals(entries(f), ['x=12']);
++  }, 'a disabled selected option contributes nothing to the joined value');
++
++  test((t) => {
++    const f = form(t, '<fieldset><input name="x" link="g" value="1"><fieldset><input name="x" link="g" value="2"></fieldset></fieldset><div><input name="x" link="g" value="3"></div>');
++    assert_array_equals(entries(f), ['x=123']);
++  }, 'nesting doesn\'t affect a group');
++
++  test((t) => {
++    const f = form(t, '<input name="x" link="g" value="1" disabled><input name="x" link="g" value="2"><input name="x" link="g" value="3">');
++    assert_array_equals(entries(f), ['x=23']);
++    f.elements.x[0].disabled = false;
++    assert_array_equals(entries(f), ['x=123']);
++  }, 'the joined entry moves to the first member that isn\'t disabled');
++
++  test((t) => {
++    const f = form(t, '<input link="g" value="1"><input link="g" value="2"><input name="" link="g" value="3">');
++    assert_array_equals(entries(f), []);
++  }, 'linked controls without a name submit nothing');
++
++  test((t) => {
++    const f = form(t, '<input name="x" link="g" value="1">');
++    f.id = 'edge-owner';
++    const outside = document.createElement('input');
++    outside.name = 'x';
++    outside.link = 'g';
++    outside.value = '2';
++    document.body.append(outside);
++    t.add_cleanup(() => outside.remove());
++    assert_array_equals(entries(f), ['x=1'], 'no form owner');
++    outside.setAttribute('form', 'edge-owner');
++    assert_array_equals(entries(f), ['x=12'], 'form attribute');
++  }, 'the form attribute changes a control\'s group');
++
++  test((t) => {
++    const input = document.createElement('input');
++    input.name = 'x';
++    input.link = 'g';
++    const f = form(t, '');
++    assert_array_equals(entries(f), []);
++    assert_equals(input.link, 'g');
++  }, 'a lone disconnected control is harmless');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<input id="a" maxlength="3" link="g" value="555"><input id="b" maxlength="3" link="g" value="123">');
++    focusAt($('a'), 0);
++    await press(BACKSPACE);
++    assert_array_equals([$('a').value, ...focus()], ['555', 'a', 0, 0], 'Backspace at the start of the group');
++    focusAt($('b'), 3);
++    await press(RIGHT);
++    assert_array_equals(focus(), ['b', 3, 3], 'ArrowRight at the end of the group');
++  }, 'the ends of the group act as usual');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<div dir="rtl"><input id="a" maxlength="3" link="g" value="555"><input id="b" maxlength="3" link="g" value="123"></div>');
++    focusAt($('b'), 0);
++    await press(RIGHT);
++    assert_array_equals(focus(), ['a', 3, 3], 'ArrowRight moves back');
++    await press(LEFT);
++    assert_array_equals(focus(), ['b', 0, 0], 'ArrowLeft moves forward');
++  }, 'in a right-to-left control, the arrow keys are reversed');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<input id="a" maxlength="1" link="g"><input id="b" maxlength="1" link="g"><input id="c" maxlength="1" link="g">');
++    $('a').addEventListener('input', () => $('b').remove(), { once: true });
++    focusAt($('a'), 0);
++    await type('1');
++    await t.step_wait(() => document.activeElement === $('c'), 'focus moves to c');
++    assert_equals($('b'), null, 'b was removed');
++  }, 'removing the next control during the input event skips it');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<input id="a" maxlength="2" link="g"><input id="b" maxlength="2" link="other">');
++    focusAt($('a'), 0);
++    await type('123');
++    assert_array_equals([$('a').value, $('b').value, document.activeElement.id], ['12', '', 'a']);
++  }, 'controls in different groups don\'t share text or focus');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<input id="a" maxlength="2" link="g"><input id="b" maxlength="2" link="g">');
++    $('a').value = '12';
++    $('b').value = '34';
++    focusAt($('a'), 2);
++    await type('5');
++    $('b').link = 'h';
++    focusAt($('b'), 0);
++    await press(BACKSPACE);
++    assert_array_equals([$('a').value, $('b').value, document.activeElement.id], ['12', '54', 'b']);
++  }, 'a control that leaves the group stops moving to its old neighbors');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/linked-form-controls/form-submission.html b/third_party/blink/web_tests/wpt_internal/linked-form-controls/form-submission.html
+new file mode 100644
+index 0000000000000..9b23d7232dbaf
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/linked-form-controls/form-submission.html
+@@ -0,0 +1,118 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Linked form controls: form submission</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#form-submission">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#link-groups">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<body>
++<script>
++  'use strict';
++
++  function form(t, html) {
++    const element = document.createElement('form');
++    element.innerHTML = html;
++    document.body.append(element);
++    t.add_cleanup(() => element.remove());
++    return element;
++  }
++  const entries = (f) => [...new FormData(f)].map((entry) => entry.join('='));
++
++  test((t) => {
++    const f = form(t, `
++      <input name="before" value="b">
++      <select name="phone" link="p"><option value="+1" selected>+1</option></select>
++      <input name="mid" value="m">
++      <input name="phone" maxlength="3" link="p" value="555">
++      <input name="phone" maxlength="3" link="p" value="123">
++      <input name="phone" maxlength="4" link="p" value="4567">
++      <input name="after" value="a">`);
++    assert_array_equals(entries(f), ['before=b', 'phone=+15551234567', 'mid=m', 'after=a']);
++  }, 'linked controls that share a name submit one entry, in tree order, where the first of them is');
++
++  test((t) => {
++    const f = form(t, `
++      <input name="cc" maxlength="2" link="card" value="41">
++      <input name="cc" maxlength="2" link="card" value="11">
++      <select name="exp" link="card"><option value="12" selected>12</option></select>
++      <select name="exp" link="card"><option value="30" selected>30</option></select>`);
++    assert_array_equals(entries(f), ['cc=4111', 'exp=1230']);
++  }, 'linked controls with different names submit one entry for each name');
++
++  test((t) => {
++    const f = form(t, `
++      <input name="p" link="g" value="A">
++      <input name="other" link="g" value="B">
++      <input link="g" value="C">
++      <input name="p" link="g" value="D">`);
++    assert_array_equals(entries(f), ['p=AD', 'other=B']);
++  }, 'members with other names, or none, don\'t split a joined group');
++
++  test((t) => {
++    const f = form(t, `
++      <input name="x" link="g" value="A">
++      <input name="x" link="g" value="B" disabled>
++      <input name="x" link="g" value="C">
++      <datalist><input name="x" link="g" value="D"></datalist>
++      <input name="x" link="g" value="E">`);
++    assert_array_equals(entries(f), ['x=ACE']);
++  }, 'disabled members, and members in a datalist, contribute nothing');
++
++  test((t) => {
++    const f = form(t, '<input name="x" link="g" value="A">');
++    f.id = 'owner';
++    const other = form(t, '<input name="x" link="g" value="B"><input name="x" link="g" form="owner" value="C">');
++    assert_array_equals(entries(f), ['x=AC'], 'the first form');
++    assert_array_equals(entries(other), ['x=B'], 'the second form');
++  }, 'a group only holds controls with the same form owner');
++
++  test((t) => {
++    const f = form(t, `
++      <input name="e" link="" value="1"><input name="e" link="" value="2">
++      <input name="c" link="G" value="1"><input name="c" link="g" value="2">
++      <input name="one" link="alone" value="S">`);
++    assert_array_equals(entries(f), ['e=1', 'e=2', 'c=1', 'c=2', 'one=S']);
++  }, 'an empty link value names no group, values are case-sensitive, and a group of one isn\'t linked');
++
++  test((t) => {
++    const f = form(t, `
++      <input name="a" link="a" value="I"><textarea name="a" link="a">T</textarea>
++      <input name="b" link="b" value="I"><input type="number" name="b" link="b" value="2">
++      <input name="c" link="c" value="I"><select multiple name="c" link="c"><option selected>S</option></select>
++      <input type="email" name="d" link="d" value="e@x"><input name="d" link="d" value="I">
++      <input name="e" link="e" value="I"><input name="e" link="e" value="J" style="display: none">`);
++    assert_array_equals(entries(f), ['a=I', 'a=T', 'b=I', 'b=2', 'c=I', 'c=S', 'd=e@x', 'd=I', 'e=IJ']);
++  }, 'controls that aren\'t linkable aren\'t in a group; hidden controls are');
++
++  test((t) => {
++    const f = form(t, '<input name="x" value="1"><input name="x" value="2"><input name="x" value="3">');
++    for (const input of f.elements.x) input.link = 'g';
++    assert_array_equals(entries(f), ['x=123']);
++  }, 'groups made by setting the link IDL attribute are joined');
++
++  test((t) => {
++    const f = form(t, '<input name="x" link="g" value="1"><div id="host"></div>');
++    const shadow = f.querySelector('#host').attachShadow({ mode: 'open' });
++    shadow.innerHTML = '<input name="x" link="g" value="2">';
++    assert_array_equals(entries(f), ['x=1']);
++  }, 'a control in another tree is not in the group');
++
++  test((t) => {
++    const f = form(t, '<input name="t" dirname="t.dir" link="g" value="ab"><input name="t" dirname="t2.dir" link="g" value="cd">');
++    assert_array_equals(entries(f), ['t=abcd', 't.dir=ltr']);
++  }, 'a joined group submits one dirname entry, from its first member');
++
++  test((t) => {
++    const f = form(t, '<input name="x" link="g" value="1"><input name="x" link="g" value="2">');
++    let seen;
++    f.addEventListener('formdata', (event) => { seen = event.formData.getAll('x'); });
++    new FormData(f);
++    assert_array_equals(seen, ['12']);
++  }, 'the formdata event sees the joined value');
++
++  test((t) => {
++    const f = form(t, '<input name="x" required link="g" value="1"><input name="x" link="g" required pattern="[0-9]{3}" value="2">');
++    assert_true(f.elements.x[0].validity.valid, 'first');
++    assert_true(f.elements.x[1].validity.patternMismatch, 'second');
++  }, 'each linked control is validated on its own');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/linked-form-controls/idl.html b/third_party/blink/web_tests/wpt_internal/linked-form-controls/idl.html
+new file mode 100644
+index 0000000000000..db6cea2f9e51a
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/linked-form-controls/idl.html
+@@ -0,0 +1,33 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Linked form controls: the link IDL attribute</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#the-link-idl-attribute">
++<link rel="help" href="https://html.spec.whatwg.org/multipage/common-dom-interfaces.html#reflecting-content-attributes-in-idl-attributes">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<body>
++<script>
++  'use strict';
++
++  for (const Interface of [HTMLInputElement, HTMLSelectElement]) {
++    test(() => {
++      const descriptor = Object.getOwnPropertyDescriptor(Interface.prototype, 'link');
++      assert_equals(typeof descriptor?.get, 'function', 'getter');
++      assert_equals(typeof descriptor.set, 'function', 'setter');
++    }, `${Interface.name}.prototype has a link attribute`);
++
++    test(() => {
++      const element = document.createElement(Interface === HTMLInputElement ? 'input' : 'select');
++      assert_equals(element.link, '', 'missing attribute');
++      element.setAttribute('link', 'Phone');
++      assert_equals(element.link, 'Phone', 'getter keeps case');
++      element.link = 'card';
++      assert_equals(element.getAttribute('link'), 'card', 'setter');
++    }, `${Interface.name}'s link reflects the link content attribute`);
++  }
++
++  test(() => {
++    assert_false('linkElement' in HTMLInputElement.prototype, 'input');
++    assert_false('linkElement' in HTMLSelectElement.prototype, 'select');
++  }, 'there is no linkElement attribute, because link names a group, not an element');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/linked-form-controls/keyboard-navigation.html b/third_party/blink/web_tests/wpt_internal/linked-form-controls/keyboard-navigation.html
+new file mode 100644
+index 0000000000000..f3d433db7388d
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/linked-form-controls/keyboard-navigation.html
+@@ -0,0 +1,103 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Linked form controls: moving between controls with Backspace and the arrow keys</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#moving-between-controls">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#advancing-focus">
++<meta name="timeout" content="long">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-actions.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<body>
++<script>
++  'use strict';
++
++  function fixture(t, html) {
++    const container = document.createElement('div');
++    container.innerHTML = html;
++    document.body.append(container);
++    t.add_cleanup(() => container.remove());
++    return (id) => container.querySelector(`#${id}`);
++  }
++  const focus = () => [document.activeElement.id, document.activeElement.selectionStart, document.activeElement.selectionEnd];
++  function focusAt(control, start, end = start) {
++    control.focus();
++    control.setSelectionRange(start, end);
++  }
++  const press = (key, modifier) => {
++    const actions = new test_driver.Actions();
++    if (modifier) actions.keyDown(modifier);
++    actions.keyDown(key).keyUp(key);
++    if (modifier) actions.keyUp(modifier);
++    return actions.send();
++  };
++  const [BACKSPACE, LEFT, RIGHT, UP, DOWN, SHIFT] = ['', '', '', '', '', ''];
++
++  const PHONE = `
++    <input type="tel" id="area" maxlength="3" link="g" value="555">
++    <input type="tel" id="office" maxlength="3" link="g" value="123">
++    <input type="tel" id="line" maxlength="4" link="g">`;
++
++  promise_test(async (t) => {
++    const $ = fixture(t, PHONE);
++    focusAt($('office'), 0);
++    await press(LEFT);
++    assert_array_equals(focus(), ['area', 3, 3], 'ArrowLeft at the start');
++    await press(RIGHT);
++    assert_array_equals(focus(), ['office', 0, 0], 'ArrowRight at the end');
++    await press(RIGHT);
++    assert_array_equals(focus(), ['office', 1, 1], 'ArrowRight inside a control');
++    focusAt($('area'), 0);
++    await press(LEFT);
++    assert_array_equals(focus(), ['area', 0, 0], 'ArrowLeft at the start of the group');
++  }, 'the arrow keys cross from one control to the next');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, PHONE);
++    focusAt($('office'), 0);
++    await press(LEFT, SHIFT);
++    assert_equals(document.activeElement.id, 'office', 'Shift+ArrowLeft');
++    focusAt($('office'), 0, 1);
++    await press(LEFT);
++    assert_equals(document.activeElement.id, 'office', 'ArrowLeft with a selection');
++  }, 'the arrow keys don\'t cross when extending or collapsing a selection');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, PHONE);
++    focusAt($('office'), 0);
++    await press(BACKSPACE);
++    assert_array_equals([$('area').value, ...focus()], ['55', 'area', 2, 2], 'Backspace at the start');
++    focusAt($('office'), 1, 2);
++    await press(BACKSPACE);
++    assert_array_equals([$('office').value, ...focus()], ['13', 'office', 1, 1], 'Backspace with a selection');
++  }, 'Backspace at the start of a control deletes from the previous one');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, PHONE);
++    for (const id of ['area', 'office']) $(id).addEventListener('keydown', (event) => event.preventDefault());
++    focusAt($('office'), 0);
++    await press(BACKSPACE);
++    await press(LEFT);
++    assert_array_equals([$('area').value, ...focus()], ['555', 'office', 0, 0]);
++  }, 'canceling keydown stops the move');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<select id="s" link="g"><option>1</option><option selected>2</option></select><input id="t" maxlength="2" link="g">');
++    focusAt($('t'), 0);
++    await press(LEFT);
++    assert_equals(document.activeElement.id, 't', 'ArrowLeft doesn\'t move into a select');
++    await press(BACKSPACE);
++    assert_array_equals([document.activeElement.id, $('s').value], ['s', '2'], 'Backspace moves into it without changing it');
++    await press(RIGHT);
++    assert_equals(document.activeElement.id, 's', 'ArrowRight doesn\'t move out of it');
++  }, 'arrow keys never move into or out of a select');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<select id="s" link="g"><option>1</option><option>2</option><option>3</option></select><input id="t" link="g">');
++    $('s').focus();
++    await press(DOWN);
++    await press(UP);
++    assert_equals(document.activeElement.id, 's');
++  }, 'changing a closed select\'s option with the arrow keys doesn\'t advance focus');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/linked-form-controls/paste.html b/third_party/blink/web_tests/wpt_internal/linked-form-controls/paste.html
+new file mode 100644
+index 0000000000000..893fb273c677a
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/linked-form-controls/paste.html
+@@ -0,0 +1,120 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Linked form controls: pasting spreads text across the group</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#distributing-text">
++<meta name="timeout" content="long">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-actions.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<body>
++<script>
++  'use strict';
++
++  function fixture(t, html) {
++    const container = document.createElement('div');
++    container.innerHTML = html;
++    document.body.append(container);
++    t.add_cleanup(() => container.remove());
++    return (id) => container.querySelector(`#${id}`);
++  }
++  const values = (...controls) => controls.map((control) => control.value);
++  const focus = () => [document.activeElement.id, document.activeElement.selectionStart, document.activeElement.selectionEnd];
++
++  function focusAt(control, start, end = start) {
++    control.focus();
++    control.setSelectionRange(start, end);
++  }
++  // Pastes into whichever control has focus, with the platform's paste shortcut.
++  async function paste(text) {
++    await test_driver.set_permission({ name: 'clipboard-write' }, 'granted');
++    await navigator.clipboard.writeText(text);
++    const modifier = navigator.platform.startsWith('Mac') ? '' : '';
++    await new test_driver.Actions().keyDown(modifier).keyDown('v').keyUp('v').keyUp(modifier).send();
++  }
++
++  const PHONE = `
++    <input type="tel" id="area" maxlength="3" link="g">
++    <input type="tel" id="office" maxlength="3" link="g">
++    <input type="tel" id="line" maxlength="4" link="g">`;
++
++  promise_test(async (t) => {
++    const $ = fixture(t, PHONE);
++    [$('area').value, $('office').value] = ['555', '982'];
++    focusAt($('area'), 0, 3);
++    await paste('5551234567');
++    assert_array_equals(values($('area'), $('office'), $('line')), ['555', '123', '4567'], 'over a selected areaCode: values');
++    assert_array_equals(focus(), ['line', 4, 4], 'over a selected areaCode: focus');
++    focusAt($('area'), 0);
++    await paste('8005550199');
++    assert_array_equals(values($('area'), $('office'), $('line')), ['800', '555', '0199'], 'at the start of areaCode: values');
++    assert_array_equals(focus(), ['line', 4, 4], 'at the start of areaCode: focus');
++  }, 'the pasting rows of the spec\'s distribution example');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, PHONE);
++    focusAt($('area'), 0);
++    await paste('12');
++    assert_array_equals([...values($('area'), $('office')), ...focus()], ['12', '', 'area', 2, 2]);
++  }, 'text that fits is pasted normally');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, PHONE);
++    $('office').value = '123';
++    focusAt($('area'), 0);
++    await paste('5559');
++    assert_array_equals(values($('area'), $('office'), $('line')), ['555', '923', ''], 'values');
++    assert_array_equals(focus(), ['office', 1, 1], 'focus');
++  }, 'spilled text replaces only as many characters as it has to');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<input id="a" maxlength="3" link="g"><input id="b" maxlength="4" link="g">');
++    focusAt($('a'), 0);
++    await paste('\u{1F600}\u{1F600}');
++    assert_array_equals(values($('a'), $('b')), ['\u{1F600}', '\u{1F600}']);
++  }, 'surrogate pairs are never split');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <input id="a" maxlength="2" link="g"><input id="b" type="password" maxlength="2" link="g">
++      <input id="c" type="password" maxlength="2" link="g">`);
++    focusAt($('a'), 0);
++    await paste('123456');
++    assert_array_equals(values($('a'), $('b')), ['12', ''], 'from text to password');
++    focusAt($('b'), 0);
++    await paste('abcdef');
++    assert_array_equals(values($('b'), $('c')), ['ab', 'cd'], 'from password to password');
++  }, 'distribution stops between a password control and a control of another type');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <input id="x" maxlength="2" link="g"><input id="y" maxlength="2" link="g">
++      <select id="s" link="g"><option>1</option></select><input id="z" maxlength="2" link="g">`);
++    focusAt($('x'), 0);
++    await paste('123456');
++    assert_array_equals(values($('x'), $('y'), $('z')), ['12', '34', '']);
++  }, 'distribution stops at a select');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<input id="a" maxlength="2" link="g"><input id="b" maxlength="2" link="g"><input id="c" maxlength="2" link="g">');
++    const log = [];
++    for (const id of ['a', 'b', 'c']) {
++      $(id).addEventListener('input', () => log.push(`input ${id}`));
++      $(id).addEventListener('change', () => log.push(`change ${id}`));
++    }
++    focusAt($('a'), 0);
++    await paste('123456');
++    await t.step_wait(() => log.length >= 4);
++    assert_array_equals(log, ['input a', 'input b', 'change b', 'input c']);
++    assert_array_equals(focus(), ['c', 2, 2], 'focus');
++  }, 'input fires at each changed control in link order; change fires at controls focus skipped over');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<input id="a" maxlength="2" link="g"><input id="b" maxlength="2" link="g">');
++    $('a').addEventListener('beforeinput', (event) => event.preventDefault());
++    focusAt($('a'), 0);
++    await paste('1234');
++    assert_array_equals(values($('a'), $('b')), ['', '']);
++  }, 'canceling beforeinput stops the paste');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/linked-form-controls/typing.html b/third_party/blink/web_tests/wpt_internal/linked-form-controls/typing.html
+new file mode 100644
+index 0000000000000..5b8030c96481c
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/linked-form-controls/typing.html
+@@ -0,0 +1,160 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Linked form controls: typing advances focus and fills the next control</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#advancing-focus">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#distributing-text">
++<meta name="timeout" content="long">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-actions.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<body>
++<script>
++  'use strict';
++
++  function fixture(t, html) {
++    const container = document.createElement('div');
++    container.innerHTML = html;
++    document.body.append(container);
++    t.add_cleanup(() => container.remove());
++    return (id) => container.querySelector(`#${id}`);
++  }
++  const values = (...controls) => controls.map((control) => control.value);
++  const focus = () => [document.activeElement.id, document.activeElement.selectionStart, document.activeElement.selectionEnd];
++
++  function focusAt(control, start, end = start) {
++    control.focus();
++    control.setSelectionRange(start, end);
++  }
++  // Types into whichever control has focus, one key at a time, as the user would.
++  async function type(text) {
++    const actions = new test_driver.Actions();
++    for (const key of text) actions.keyDown(key).keyUp(key);
++    await actions.send();
++  }
++  const press = (key) => new test_driver.Actions().keyDown(key).keyUp(key).send();
++  const BACKSPACE = '';
++
++  const PHONE = `
++    <input type="tel" id="area" maxlength="3" link="g">
++    <input type="tel" id="office" maxlength="3" link="g">
++    <input type="tel" id="line" maxlength="4" link="g">`;
++
++  promise_test(async (t) => {
++    const $ = fixture(t, PHONE);
++    focusAt($('area'), 0);
++    await type('555');
++    assert_array_equals(values($('area'), $('office'), $('line')), ['555', '', ''], 'type 555: values');
++    assert_array_equals(focus(), ['office', 0, 0], 'type 555: focus');
++    await type('123');
++    assert_array_equals(values($('area'), $('office'), $('line')), ['555', '123', ''], 'type 123: values');
++    assert_array_equals(focus(), ['line', 0, 0], 'type 123: focus');
++    await press(BACKSPACE);
++    assert_array_equals(values($('area'), $('office'), $('line')), ['555', '12', ''], 'Backspace: values');
++    assert_array_equals(focus(), ['office', 2, 2], 'Backspace: focus');
++    focusAt($('area'), 3);
++    await type('9');
++    assert_array_equals(values($('area'), $('office'), $('line')), ['555', '912', ''], 'type 9: values');
++    assert_array_equals(focus(), ['office', 1, 1], 'type 9: focus');
++    await type('8');
++    assert_array_equals(values($('area'), $('office'), $('line')), ['555', '982', ''], 'type 8: values');
++    assert_array_equals(focus(), ['office', 2, 2], 'type 8: focus');
++  }, 'the typing rows of the spec\'s distribution example');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, PHONE);
++    $('office').value = '12';
++    focusAt($('area'), 0);
++    await type('555');
++    assert_array_equals(focus(), ['office', 0, 2]);
++  }, 'advancing focus selects the next control\'s contents');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, PHONE);
++    focusAt($('area'), 0);
++    await type('5551234567');
++    assert_array_equals(values($('area'), $('office'), $('line')), ['555', '123', '4567'], 'values');
++    assert_array_equals(focus(), ['line', 4, 4], 'focus');
++    await type('8');
++    assert_equals($('line').value, '4567', 'text past the end of the group is dropped');
++  }, 'typing a whole value fills each control in turn');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, PHONE);
++    $('area').value = '55';
++    focusAt($('area'), 1);
++    await type('9');
++    assert_array_equals(focus(), ['area', 2, 2], 'full, but the caret is not at the end');
++    focusAt($('area'), 0, 1);
++    await type('1');
++    assert_array_equals([$('area').value, ...focus()], ['195', 'area', 1, 1], 'a replaced selection');
++  }, 'focus advances only when the control is full and the caret is at the end');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <input id="a" maxlength="1" link="g"><input id="b" maxlength="1" link="g" disabled>
++      <input id="c" maxlength="1" link="g" readonly><input id="d" maxlength="1" link="g" hidden>
++      <input id="e" maxlength="1" link="g" style="visibility: hidden"><input id="f" maxlength="1" link="g">`);
++    focusAt($('a'), 0);
++    await type('12');
++    assert_array_equals(values(...['a', 'b', 'c', 'd', 'e', 'f'].map($)), ['1', '', '', '', '', '2'], 'values');
++    assert_array_equals(focus(), ['f', 1, 1], 'focus');
++    await press(BACKSPACE);
++    await press(BACKSPACE);
++    assert_array_equals(values($('a'), $('f')), ['', ''], 'Backspace skips them too');
++  }, 'disabled, read-only, and hidden controls are skipped');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<input id="a" link="g"><input id="b" maxlength="3" link="g">');
++    focusAt($('a'), 0);
++    await type('12345');
++    assert_array_equals([$('a').value, $('b').value, document.activeElement.id], ['12345', '', 'a']);
++  }, 'a control with no maxlength never advances or spills over');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<input id="a" maxlength="2" link="g"><input id="b" maxlength="2" link="g">');
++    $('a').value = '12';
++    $('a').addEventListener('beforeinput', (event) => event.preventDefault());
++    focusAt($('a'), 2);
++    await type('3');
++    assert_array_equals([$('a').value, $('b').value, document.activeElement.id], ['12', '', 'a']);
++  }, 'canceling beforeinput stops the text from spilling over');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<input id="a" maxlength="2" link="g"><input id="b" maxlength="2" link="g">');
++    $('a').addEventListener('input', () => $('a').blur(), { once: true });
++    $('a').addEventListener('input', () => { $('a').value = ''; });
++    focusAt($('a'), 0);
++    await type('1');
++    $('a').focus();
++    await type('2');
++    assert_equals(document.activeElement.id, 'a');
++  }, 'the check for automatic advance runs after the input event, and sees its listeners\' changes');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<input id="a" maxlength="2" link="g"><input id="b" type="password" maxlength="2" link="g">');
++    $('a').value = '12';
++    focusAt($('a'), 2);
++    await type('3');
++    assert_array_equals([$('a').value, $('b').value], ['12', '']);
++  }, 'typing past the end doesn\'t spill from a text control into a password control');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<input id="a" maxlength="3" link="g"><input id="b" maxlength="3" link="g"><input id="c" maxlength="3" link="g">');
++    $('a').value = '123';
++    $('b').value = '456';
++    $('c').value = '789';
++    const log = [];
++    for (const id of ['a', 'b', 'c']) {
++      $(id).addEventListener('input', () => log.push(`input ${id}`));
++      $(id).addEventListener('change', () => log.push(`change ${id}`));
++    }
++    focusAt($('a'), 3);
++    await type('0');
++    await t.step_wait(() => log.length >= 1);
++    assert_array_equals(values($('a'), $('b'), $('c')), ['123', '056', '789'], 'values');
++    assert_array_equals(log, ['input b'], 'events');
++    assert_array_equals(focus(), ['b', 1, 1], 'focus');
++  }, 'text that spills over fires input at the control that changed');
++</script>
+diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
+index 97a01b03286e6..339c4337a7270 100644
+--- a/tools/metrics/histograms/enums.xml
++++ b/tools/metrics/histograms/enums.xml
+@@ -10957,6 +10957,7 @@ from previous Chrome versions.
+   <int value="-1221040370" label="OsSettingsAppBadgingToggle:enabled"/>
+   <int value="-1220815756" label="WebAppShortEdgesCutoutMode:disabled"/>
+   <int value="-1220675698" label="OmniboxDeferredKeyboardPopup:enabled"/>
++  <int value="-1219783074" label="HTMLAdditions:disabled"/>
+   <int value="-1219547098" label="SearchWebInSidePanel:disabled"/>
+   <int value="-1218608640" label="disable-offline-load-stale-cache"/>
+   <int value="-1218110631"
+@@ -22321,6 +22322,7 @@ from previous Chrome versions.
+   <int value="2108402242"
+       label="FillingAcrossAffiliatedWebsitesAndroid:disabled"/>
+   <int value="2108461166" label="LanguagePacksInSettings:disabled"/>
++  <int value="2109294321" label="HTMLAdditions:enabled"/>
+   <int value="2109456245" label="MobilePromoOnDesktopWithReminder:disabled"/>
+   <int value="2109483186" label="OmniboxSteadyStateTextColor:disabled"/>
+   <int value="2109769029"
+-- 
+2.54.0.windows.1
+

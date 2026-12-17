@@ -1,0 +1,1956 @@
+From d168e35e1580496dabbd420a812aa8fd683ed291 Mon Sep 17 00:00:00 2001
+From: Arron Eicholz <arronei@me.com>
+Date: Thu, 17 Dec 2026 09:28:39 -0800
+Subject: [PATCH] [Project Incubator] The richtext attribute on <textarea>
+ (first patch)
+
+Adds the web-facing API of the richtext proposal: richText reflects
+richtext (html, markdown, or no state), richTextAllow is a DOMTokenList of
+richtext-allow, and format(), formats, formatOptions() and valueText exist,
+with format()'s argument checks. Gated on the RichTextAttribute runtime
+feature, implied by HTMLAdditions. Tests in wpt_internal/richtext-attribute.
+
+Not upstreamed: an experiment published by Project Incubator.
+---
+ chrome/browser/about_flags.cc                 |   3 +
+ chrome/browser/flag-metadata.json             |   7 +
+ chrome/browser/flag_descriptions.h            |   6 +
+ .../renderer/bindings/generated_in_core.gni   |   2 +
+ .../blink/renderer/bindings/idl_in_core.gni   |   1 +
+ .../core/html/forms/html_text_area_element.cc | 129 ++++++++
+ .../core/html/forms/html_text_area_element.h  |  27 ++
+ .../html/forms/html_text_area_element.idl     |   9 +
+ .../html/forms/rich_text_format_options.idl   |  15 +
+ .../core/html/html_attribute_names.json5      |   2 +
+ .../blink/renderer/core/html/keywords.json5   |   5 +
+ .../platform/runtime_enabled_features.json5   |  14 +
+ .../richtext-attribute/allow.html             |  79 +++++
+ .../richtext-attribute/edge-cases.html        | 128 ++++++++
+ .../richtext-attribute/editing.html           | 190 +++++++++++
+ .../richtext-attribute/form-attributes.html   |  31 ++
+ .../richtext-attribute/format.html            | 308 ++++++++++++++++++
+ .../wpt_internal/richtext-attribute/idl.html  |  71 ++++
+ .../richtext-attribute/length.html            |  71 ++++
+ .../richtext-attribute/paste-manual.html      |  56 ++++
+ .../richtext-attribute/resources/fixture.js   |  26 ++
+ .../richtext-attribute/sanitize.html          |  63 ++++
+ .../richtext-attribute/selection.html         | 114 +++++++
+ .../richtext-attribute/state.html             |  80 +++++
+ .../richtext-attribute/value.html             | 175 ++++++++++
+ tools/metrics/histograms/enums.xml            |   2 +
+ 26 files changed, 1614 insertions(+)
+ create mode 100644 third_party/blink/renderer/core/html/forms/rich_text_format_options.idl
+ create mode 100644 third_party/blink/web_tests/wpt_internal/richtext-attribute/allow.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/richtext-attribute/edge-cases.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/richtext-attribute/editing.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/richtext-attribute/form-attributes.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/richtext-attribute/format.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/richtext-attribute/idl.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/richtext-attribute/length.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/richtext-attribute/paste-manual.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/richtext-attribute/resources/fixture.js
+ create mode 100644 third_party/blink/web_tests/wpt_internal/richtext-attribute/sanitize.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/richtext-attribute/selection.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/richtext-attribute/state.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/richtext-attribute/value.html
+
+diff --git a/chrome/browser/about_flags.cc b/chrome/browser/about_flags.cc
+index bc5abb7d696d5..1899818be57dd 100644
+--- a/chrome/browser/about_flags.cc
++++ b/chrome/browser/about_flags.cc
+@@ -5356,6 +5356,9 @@ const FeatureEntry kFeatureEntries[] = {
+      flag_descriptions::kExperimentalWebPlatformFeaturesName,
+      flag_descriptions::kExperimentalWebPlatformFeaturesDescription, kOsAll,
+      SINGLE_VALUE_TYPE(switches::kEnableExperimentalWebPlatformFeatures)},
++    {"enable-html-additions", flag_descriptions::kHTMLAdditionsName,
++     flag_descriptions::kHTMLAdditionsDescription, kOsAll,
++     FEATURE_VALUE_TYPE(blink::features::kHTMLAdditions)},
+     {"top-chrome-touch-ui", flag_descriptions::kTopChromeTouchUiName,
+      flag_descriptions::kTopChromeTouchUiDescription, kOsDesktop,
+      MULTI_VALUE_TYPE(kTopChromeTouchUiChoices)},
+diff --git a/chrome/browser/flag-metadata.json b/chrome/browser/flag-metadata.json
+index 2e968a27a727d..48603fbc58d1e 100644
+--- a/chrome/browser/flag-metadata.json
++++ b/chrome/browser/flag-metadata.json
+@@ -4197,6 +4197,13 @@
+     "owners": [ "liberato@chromium.org", "media-dev@chromium.org" ],
+     "expiry_milestone": 170
+   },
++  {
++    "name": "enable-html-additions",
++    "owners": [ "//third_party/blink/renderer/OWNERS" ],
++    // Project Incubator: turns on the HTML Additions proposals patched into
++    // this build. Never upstreamed, so it doesn't expire.
++    "expiry_milestone": -1
++  },
+   {
+     "name": "enable-http-headers-injection",
+     "owners": [ "antoli@google.com", "cbe-cep-eng@google.com" ],
+diff --git a/chrome/browser/flag_descriptions.h b/chrome/browser/flag_descriptions.h
+index 9d7bff4c1477c..fe9c881d4f9b3 100644
+--- a/chrome/browser/flag_descriptions.h
++++ b/chrome/browser/flag_descriptions.h
+@@ -2649,6 +2649,12 @@ inline constexpr char kExperimentalWebPlatformFeaturesName[] =
+ inline constexpr char kExperimentalWebPlatformFeaturesDescription[] =
+     "Enables experimental Web Platform features that are in development.";
+ 
++inline constexpr char kHTMLAdditionsName[] = "Enable HTML Additions";
++inline constexpr char kHTMLAdditionsDescription[] =
++    "Turns on the HTML Additions proposals patched into this build: new HTML "
++    "elements and attributes being explored by Project Incubator. See "
++    "https://arronei.github.io/HTML-Additions/";
++
+ inline constexpr char
+     kSafeBrowsingHashPrefixRealTimeLookupsOnIncognitoAndGuestName[] =
+         "Safe Browsing Hash Prefix Real Time Lookups on Incognito and Guest";
+diff --git a/third_party/blink/renderer/bindings/generated_in_core.gni b/third_party/blink/renderer/bindings/generated_in_core.gni
+index 7dca460742789..05c677fafbc84 100644
+--- a/third_party/blink/renderer/bindings/generated_in_core.gni
++++ b/third_party/blink/renderer/bindings/generated_in_core.gni
+@@ -462,6 +462,8 @@ generated_dictionary_sources_in_core = [
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_response_init.h",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_retry_options.cc",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_retry_options.h",
++  "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_rich_text_format_options.cc",
++  "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_rich_text_format_options.h",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_sanitizer_attribute_namespace.cc",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_sanitizer_attribute_namespace.h",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_sanitizer_config.cc",
+diff --git a/third_party/blink/renderer/bindings/idl_in_core.gni b/third_party/blink/renderer/bindings/idl_in_core.gni
+index 7331941b83076..03800e9f4cc09 100644
+--- a/third_party/blink/renderer/bindings/idl_in_core.gni
++++ b/third_party/blink/renderer/bindings/idl_in_core.gni
+@@ -435,6 +435,7 @@ static_idl_files_in_core = [
+   "//third_party/blink/renderer/core/html/forms/html_submit_button_behavior.idl",
+   "//third_party/blink/renderer/core/html/forms/html_text_area_element.idl",
+   "//third_party/blink/renderer/core/html/forms/radio_node_list.idl",
++  "//third_party/blink/renderer/core/html/forms/rich_text_format_options.idl",
+   "//third_party/blink/renderer/core/html/forms/submit_event.idl",
+   "//third_party/blink/renderer/core/html/forms/submit_event_init.idl",
+   "//third_party/blink/renderer/core/html/forms/validity_state.idl",
+diff --git a/third_party/blink/renderer/core/html/forms/html_text_area_element.cc b/third_party/blink/renderer/core/html/forms/html_text_area_element.cc
+index f4b4f82cb1d08..a2adb2f159c9c 100644
+--- a/third_party/blink/renderer/core/html/forms/html_text_area_element.cc
++++ b/third_party/blink/renderer/core/html/forms/html_text_area_element.cc
+@@ -26,18 +26,22 @@
+ 
+ #include "third_party/blink/renderer/core/html/forms/html_text_area_element.h"
+ 
++#include <array>
+ #include <utility>
+ 
+ #include "base/no_destructor.h"
+ #include "third_party/blink/public/strings/grit/blink_strings.h"
+ #include "third_party/blink/renderer/bindings/core/v8/v8_focus_options.h"
++#include "third_party/blink/renderer/bindings/core/v8/v8_rich_text_format_options.h"
+ #include "third_party/blink/renderer/core/css/style_change_reason.h"
+ #include "third_party/blink/renderer/core/css_value_keywords.h"
+ #include "third_party/blink/renderer/core/dom/document.h"
++#include "third_party/blink/renderer/core/dom/dom_token_list.h"
+ #include "third_party/blink/renderer/core/dom/events/event.h"
+ #include "third_party/blink/renderer/core/dom/events/simulated_click_options.h"
+ #include "third_party/blink/renderer/core/dom/focus_params.h"
+ #include "third_party/blink/renderer/core/dom/shadow_root.h"
++#include "third_party/blink/renderer/core/dom/space_split_string.h"
+ #include "third_party/blink/renderer/core/dom/text.h"
+ #include "third_party/blink/renderer/core/editing/frame_selection.h"
+ #include "third_party/blink/renderer/core/editing/iterators/text_iterator.h"
+@@ -346,6 +350,12 @@ void HTMLTextAreaElement::ParseAttribute(
+   } else if (name == html_names::kMinlengthAttr) {
+     UseCounter::Count(GetDocument(), WebFeature::kTextAreaMinLength);
+     SetNeedsValidityCheck();
++  } else if (name == html_names::kRichtextAllowAttr) {
++    // Project Incubator: keep richTextAllow in step with richtext-allow.
++    if (rich_text_allow_) {
++      rich_text_allow_->DidUpdateAttributeValue(params.old_value, value);
++    }
++    TextControlElement::ParseAttribute(params);
+   } else {
+     TextControlElement::ParseAttribute(params);
+   }
+@@ -984,6 +994,125 @@ WebFormControlElement::TextInfo HTMLTextAreaElement::GetTextInfo() const {
+   return results;
+ }
+ 
++void HTMLTextAreaElement::Trace(Visitor* visitor) const {
++  visitor->Trace(rich_text_allow_);
++  TextControlElement::Trace(visitor);
++}
++
++// Project Incubator: the richtext attribute.
++// https://arronei.github.io/HTML-Additions/richtext-attribute/spec/
++
++namespace {
++
++// The format tokens of richtext-allow, in the spec's order.
++constexpr auto kRichTextFormatTokens = std::to_array<const char*>(
++    {"bold", "italic", "link", "heading", "list", "quote", "code", "table"});
++
++// The largest start number of an ordered list.
++constexpr uint32_t kMaxRichTextListStart = 999999999u;
++
++bool IsRichTextFormatToken(const String& name) {
++  for (const char* token : kRichTextFormatTokens) {
++    if (name == token) {
++      return true;
++    }
++  }
++  return false;
++}
++
++}  // namespace
++
++HTMLTextAreaElement::RichTextState HTMLTextAreaElement::GetRichTextState()
++    const {
++  if (!RuntimeEnabledFeatures::RichTextAttributeEnabled()) {
++    return RichTextState::kNone;
++  }
++  const AtomicString& value = FastGetAttribute(html_names::kRichtextAttr);
++  if (EqualIgnoringAsciiCase(value, "html")) {
++    return RichTextState::kHtml;
++  }
++  if (EqualIgnoringAsciiCase(value, "markdown")) {
++    return RichTextState::kMarkdown;
++  }
++  return RichTextState::kNone;
++}
++
++DOMTokenList* HTMLTextAreaElement::richTextAllow() {
++  if (!rich_text_allow_) {
++    rich_text_allow_ = MakeGarbageCollected<DOMTokenList>(
++        *this, html_names::kRichtextAllowAttr);
++    rich_text_allow_->DidUpdateAttributeValue(
++        g_null_atom, FastGetAttribute(html_names::kRichtextAllowAttr));
++  }
++  return rich_text_allow_.Get();
++}
++
++bool HTMLTextAreaElement::IsAllowedRichTextFormat(const String& token) const {
++  // Absent allows every format; present allows only the formats it names.
++  if (!FastHasAttribute(html_names::kRichtextAllowAttr)) {
++    return true;
++  }
++  SpaceSplitString tokens(FastGetAttribute(html_names::kRichtextAllowAttr));
++  return tokens.Contains(AtomicString(token));
++}
++
++bool HTMLTextAreaElement::format(const String& name,
++                                 const RichTextFormatOptions* options,
++                                 ExceptionState& exception_state) {
++  if (!IsRichTextField() || IsDisabledOrReadOnly()) {
++    return false;
++  }
++  if (name == "indent" || name == "outdent") {
++    if (!IsAllowedRichTextFormat("list")) {
++      return false;
++    }
++  } else if (!IsRichTextFormatToken(name) || !IsAllowedRichTextFormat(name)) {
++    return false;
++  }
++  if (name == "heading" &&
++      (!options->hasLevel() || options->level() < 1 || options->level() > 6)) {
++    exception_state.ThrowTypeError("heading needs a level from 1 to 6.");
++    return false;
++  }
++  if (name == "table" && (!options->hasRows() || options->rows() < 1 ||
++                          !options->hasColumns() || options->columns() < 1)) {
++    exception_state.ThrowTypeError(
++        "table needs rows and columns, each at least 1.");
++    return false;
++  }
++  if (name == "list" && options->hasStart() &&
++      options->start() > kMaxRichTextListStart) {
++    exception_state.ThrowTypeError("start is greater than 999999999.");
++    return false;
++  }
++  // TODO: arronei: the rich text content model isn't implemented yet, so
++  // format() fires no beforeinput or input and changes nothing.
++  return false;
++}
++
++Vector<String> HTMLTextAreaElement::formats() const {
++  // TODO: arronei: no format applies at the selection until the rich text
++  // content model is implemented.
++  return Vector<String>();
++}
++
++RichTextFormatOptions* HTMLTextAreaElement::formatOptions(
++    const String& name) const {
++  // The spec returns null when the name isn't in formats(), which is always
++  // empty for now.
++  if (!formats().Contains(name)) {
++    return nullptr;
++  }
++  // TODO: arronei: read the options from the content model.
++  return RichTextFormatOptions::Create();
++}
++
++String HTMLTextAreaElement::valueText() const {
++  // TODO: arronei: in a rich text field this is the visible text of the
++  // content; until the content model is implemented it is the value.
++  return Value();
++}
++
+ bool HTMLTextAreaElement::SupportsBaseAppearanceInternal(
+     Element::BaseAppearanceValue value) const {
+   if (!RuntimeEnabledFeatures::AppearanceBaseEnabled()) {
+diff --git a/third_party/blink/renderer/core/html/forms/html_text_area_element.h b/third_party/blink/renderer/core/html/forms/html_text_area_element.h
+index 9d25e1911fcad..7b7224dda5d33 100644
+--- a/third_party/blink/renderer/core/html/forms/html_text_area_element.h
++++ b/third_party/blink/renderer/core/html/forms/html_text_area_element.h
+@@ -33,6 +33,9 @@
+ namespace blink {
+ 
+ class BeforeTextInsertedEvent;
++class DOMTokenList;
++class ExceptionState;
++class RichTextFormatOptions;
+ 
+ class CORE_EXPORT HTMLTextAreaElement final : public TextControlElement {
+   DEFINE_WRAPPERTYPEINFO();
+@@ -40,6 +43,8 @@ class CORE_EXPORT HTMLTextAreaElement final : public TextControlElement {
+  public:
+   explicit HTMLTextAreaElement(Document&);
+ 
++  void Trace(Visitor*) const override;
++
+   ElementType GetElementType() const final {
+     return ElementType::kHTMLTextAreaElement;
+   }
+@@ -90,6 +95,22 @@ class CORE_EXPORT HTMLTextAreaElement final : public TextControlElement {
+   // text inside.
+   WebFormControlElement::TextInfo GetTextInfo() const;
+ 
++  // Project Incubator: the richtext attribute
++  // (https://arronei.github.io/HTML-Additions/richtext-attribute/).
++  enum class RichTextState { kNone, kHtml, kMarkdown };
++  RichTextState GetRichTextState() const;
++  // True in the HTML or Markdown state.
++  bool IsRichTextField() const {
++    return GetRichTextState() != RichTextState::kNone;
++  }
++  DOMTokenList* richTextAllow();
++  bool format(const String& name,
++              const RichTextFormatOptions* options,
++              ExceptionState& exception_state);
++  Vector<String> formats() const;
++  RichTextFormatOptions* formatOptions(const String& name) const;
++  String valueText() const;
++
+  protected:
+   bool SupportsBaseAppearanceInternal(BaseAppearanceValue) const override;
+ 
+@@ -174,12 +195,18 @@ class CORE_EXPORT HTMLTextAreaElement final : public TextControlElement {
+   bool TooLong(const String*, NeedsToCheckDirtyFlag) const;
+   bool TooShort(const String*, NeedsToCheckDirtyFlag) const;
+ 
++  // Whether the format token names one of the allowed formats of
++  // richtext-allow (Project Incubator).
++  bool IsAllowedRichTextFormat(const String& token) const;
++
+   unsigned rows_;
+   unsigned cols_;
+   WrapMethod wrap_;
+   mutable String value_;
+   mutable bool is_dirty_;
+   unsigned is_placeholder_visible_ : 1;
++  // The richTextAllow DOMTokenList, created when first asked for.
++  Member<DOMTokenList> rich_text_allow_;
+ };
+ 
+ }  // namespace blink
+diff --git a/third_party/blink/renderer/core/html/forms/html_text_area_element.idl b/third_party/blink/renderer/core/html/forms/html_text_area_element.idl
+index 31e1d6dc72b3f..97946f8a09559 100644
+--- a/third_party/blink/renderer/core/html/forms/html_text_area_element.idl
++++ b/third_party/blink/renderer/core/html/forms/html_text_area_element.idl
+@@ -67,6 +67,15 @@
+     void setSelectionRange(unsigned long start,
+                            unsigned long end,
+                            optional DOMString direction);
++
++    // Project Incubator: the richtext attribute.
++    // https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#the-idl-attributes
++    [RuntimeEnabled=RichTextAttribute, CEReactions, Reflect=richtext, ReflectOnly=("html","markdown"), ReflectMissing="", ReflectInvalid=""] attribute DOMString richText;
++    [RuntimeEnabled=RichTextAttribute, SameObject, PutForwards=value] readonly attribute DOMTokenList richTextAllow;
++    [RuntimeEnabled=RichTextAttribute, RaisesException] boolean format(DOMString name, optional RichTextFormatOptions options = {});
++    [RuntimeEnabled=RichTextAttribute] readonly attribute FrozenArray<DOMString> formats;
++    [RuntimeEnabled=RichTextAttribute] RichTextFormatOptions? formatOptions(DOMString name);
++    [RuntimeEnabled=RichTextAttribute] readonly attribute DOMString valueText;
+ };
+ 
+ HTMLTextAreaElement includes OpaqueRangeCreation;
+diff --git a/third_party/blink/renderer/core/html/forms/rich_text_format_options.idl b/third_party/blink/renderer/core/html/forms/rich_text_format_options.idl
+new file mode 100644
+index 0000000000000..c33a3c3c977f0
+--- /dev/null
++++ b/third_party/blink/renderer/core/html/forms/rich_text_format_options.idl
+@@ -0,0 +1,15 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// Project Incubator: the richtext attribute.
++// https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#the-idl-attributes
++dictionary RichTextFormatOptions {
++  DOMString href;
++  [EnforceRange] unsigned long level;
++  boolean ordered;
++  [EnforceRange] unsigned long start;
++  [EnforceRange] unsigned long rows;
++  [EnforceRange] unsigned long columns;
++  boolean block;
++};
+diff --git a/third_party/blink/renderer/core/html/html_attribute_names.json5 b/third_party/blink/renderer/core/html/html_attribute_names.json5
+index bf29267d3f50d..c634be1785985 100644
+--- a/third_party/blink/renderer/core/html/html_attribute_names.json5
++++ b/third_party/blink/renderer/core/html/html_attribute_names.json5
+@@ -342,6 +342,8 @@
+     "required",
+     "rev",
+     "reversed",
++    "richtext",
++    "richtext-allow",
+     "role",
+     "rows",
+     "rowspan",
+diff --git a/third_party/blink/renderer/core/html/keywords.json5 b/third_party/blink/renderer/core/html/keywords.json5
+index 5ca5cafe81544..8a78037fd2d73 100644
+--- a/third_party/blink/renderer/core/html/keywords.json5
++++ b/third_party/blink/renderer/core/html/keywords.json5
+@@ -123,6 +123,11 @@
+     "eager",
+     "auto",
+ 
++    // Project Incubator: richtext attribute on <textarea>
++    // https://arronei.github.io/HTML-Additions/richtext-attribute/
++    "html",
++    "markdown",
++
+     // overscrollcontainer attribute
+     "auto",
+ 
+diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+index 89014c92ad338..284ccf98398e0 100644
+--- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
++++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+@@ -4090,6 +4090,13 @@
+       status: "experimental",
+       base_feature: "none",
+     },
++    // Project Incubator: the Enable HTML Additions switch in chrome://flags.
++    // Turns on every HTML Additions proposal patched into this build.
++    // https://arronei.github.io/HTML-Additions/
++    {
++      name: "HTMLAdditions",
++      status: "experimental",
++    },
+     // Extra steps in HTML Agency Adoption algorithm to remove elements from the
+     // formatting list when the internal loop reached the maximum number of
+     // iterations. This shipped in M148 and the flag can be removed in M150.
+@@ -6280,6 +6287,13 @@
+       name: "RetargetTouchEventLists",
+       status: "stable",
+     },
++    // Project Incubator: The richtext attribute on textarea.
++    // https://arronei.github.io/HTML-Additions/richtext-attribute/
++    {
++      name: "RichTextAttribute",
++      status: "experimental",
++      implied_by: ["HTMLAdditions"],
++    },
+     {
+       // If enabled, makes the root scrollbars' foreground elements follow the
+       // browser
+diff --git a/third_party/blink/web_tests/wpt_internal/richtext-attribute/allow.html b/third_party/blink/web_tests/wpt_internal/richtext-attribute/allow.html
+new file mode 100644
+index 0000000000000..094d73128c51d
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/richtext-attribute/allow.html
+@@ -0,0 +1,79 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>richtext attribute: richtext-allow</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#the-richtext-allow-attribute">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/fixture.js"></script>
++<body>
++<script>
++  'use strict';
++
++  // [token, content that uses the format, the same content with the format removed, the input types the token covers]
++  const FORMATS = [
++    ['bold', '<p><strong>a</strong></p>', '<p>a</p>'],
++    ['italic', '<p><em>a</em></p>', '<p>a</p>'],
++    ['link', '<p><a href="/x">a</a></p>', '<p>a</p>'],
++    ['heading', '<h3>a</h3>', '<p>a</p>'],
++    ['list', '<ul><li>a</li></ul><ol><li>b</li></ol>', '<p>a</p><p>b</p>'],
++    ['quote', '<blockquote><p>a</p></blockquote>', '<p>a</p>'],
++    ['code', '<p><code>a</code></p><pre><code>b</code></pre>', '<p>a</p><p>b</p>'],
++    ['table', '<table><thead><tr><th>a</th></tr></thead><tbody><tr><td>b</td></tr></tbody></table>', '<p>a</p><p>b</p>'],
++  ];
++  const ALL = FORMATS.map(([, used]) => used).join('');
++
++  promise_test(async (t) => {
++    const ta = await field(t);
++    assert_equals(roundTrip(ta, ALL), ALL, 'everything is kept');
++  }, 'with no richtext-allow attribute, every format is allowed');
++
++  promise_test(async (t) => {
++    const ta = await field(t, 'richtext="html" richtext-allow=""');
++    assert_equals(roundTrip(ta, ALL), FORMATS.map(([, , without]) => without).join(''), 'only text');
++    ta.value = '<p>a<br>b</p><p>c</p>';
++    assert_equals(ta.value, '<p>a<br>b</p><p>c</p>', 'paragraphs and line breaks stay');
++  }, 'an empty richtext-allow allows no format, only paragraphs and line breaks');
++
++  for (const [token, used, without] of FORMATS) {
++    promise_test(async (t) => {
++      const ta = await field(t, `richtext="html" richtext-allow="${token}"`);
++      assert_equals(roundTrip(ta, used), used, 'the format is kept');
++      assert_equals(roundTrip(ta, ALL).includes(used), true, 'kept among others');
++    }, `richtext-allow="${token}" allows ${token}`);
++
++    promise_test(async (t) => {
++      const other = FORMATS.find(([name]) => name !== token)[0];
++      const ta = await field(t, `richtext="html" richtext-allow="${other}"`);
++      assert_equals(roundTrip(ta, used), without, 'the format is removed and its text kept');
++    }, `without the ${token} token, ${token} is removed and its visible text is kept`);
++  }
++
++  promise_test(async (t) => {
++    const ta = await field(t, 'richtext="html" richtext-allow="bold nonsense  ITALIC"');
++    ta.value = '<p><strong>a</strong> <em>b</em></p>';
++    assert_equals(ta.value, '<p><strong>a</strong> b</p>', 'unknown tokens are ignored, and tokens are case sensitive');
++  }, 'unknown tokens are ignored');
++
++  promise_test(async (t) => {
++    const ta = await field(t, 'richtext="markdown" richtext-allow="bold"');
++    ta.value = '# T\n\n**a** _b_ [c](/x)\n\n- d';
++    assert_equals(ta.value, 'T\n\n**a** b c\n\nd', 'markdown is limited too');
++  }, 'markdown: richtext-allow limits the formats');
++
++  promise_test(async (t) => {
++    const ta = await field(t, 'richtext="html" richtext-allow="bold"');
++    ta.value = '<p>text</p>';
++    ta.focus();
++    ta.select();
++    let events = 0;
++    ta.addEventListener('beforeinput', () => events++);
++    for (const [token] of FORMATS.filter(([token]) => token !== 'bold')) {
++      const options = { href: 'https://a.test/', level: 2, rows: 2, columns: 2 };
++      assert_equals(ta.format(token, options), false, `${token} is refused`);
++    }
++    assert_equals(events, 0, 'no beforeinput event for a disallowed format');
++    assert_equals(ta.value, '<p>text</p>', 'nothing changed');
++    assert_equals(ta.format('bold'), true, 'an allowed format works');
++    assert_equals(events, 1, 'and fires beforeinput');
++  }, 'format() returns false for a disallowed format, and fires no beforeinput');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/richtext-attribute/edge-cases.html b/third_party/blink/web_tests/wpt_internal/richtext-attribute/edge-cases.html
+new file mode 100644
+index 0000000000000..7f7ae62417f31
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/richtext-attribute/edge-cases.html
+@@ -0,0 +1,128 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>richtext attribute: edge cases</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<body>
++<script>
++  'use strict';
++
++  function richField(t, attributes = {richtext: 'html'}) {
++    const ta = document.createElement('textarea');
++    for (const [name, value] of Object.entries(attributes)) ta.setAttribute(name, value);
++    document.body.append(ta);
++    t.add_cleanup(() => ta.remove());
++    return ta;
++  }
++
++  test(() => {
++    const ta = document.createElement('textarea');
++    for (const [value, expected] of [['html', 'html'], ['MARKDOWN', 'markdown'], ['html ', ''], ['', ''],
++      ['mark down', '']]) {
++      ta.setAttribute('richtext', value);
++      assert_equals(ta.richText, expected, `"${value}"`);
++    }
++    ta.removeAttribute('richtext');
++    assert_equals(ta.richText, '', 'removed');
++  }, 'richText follows every change of the richtext attribute');
++
++  test(() => {
++    const ta = document.createElement('textarea');
++    ta.richText = 'markdown';
++    assert_equals(ta.getAttribute('richtext'), 'markdown');
++    ta.richText = '';
++    assert_equals(ta.getAttribute('richtext'), '', 'empty is set, not removed');
++    assert_equals(ta.richText, '');
++  }, 'setting richText to a keyword or the empty string');
++
++  test(() => {
++    const ta = document.createElement('textarea');
++    ta.setAttribute('richtext-allow', 'quote code');
++    assert_array_equals([...ta.richTextAllow], ['quote', 'code'], 'set before the list was first read');
++    ta.richTextAllow = 'table';
++    assert_equals(ta.getAttribute('richtext-allow'), 'table', 'PutForwards=value');
++    ta.removeAttribute('richtext-allow');
++    assert_equals(ta.richTextAllow.length, 0, 'removed');
++    ta.richTextAllow.toggle('bold');
++    assert_equals(ta.getAttribute('richtext-allow'), 'bold', 'toggle');
++  }, 'richTextAllow reads an existing attribute, forwards assignment, and follows removal');
++
++  test(() => {
++    const ta = document.createElement('textarea');
++    ta.setAttribute('richtext-allow', 'bold');
++    const clone = ta.cloneNode();
++    assert_array_equals([...clone.richTextAllow], ['bold']);
++    assert_not_equals(clone.richTextAllow, ta.richTextAllow);
++  }, 'a clone has its own richTextAllow');
++
++  test(() => {
++    const ta = document.createElement('textarea');
++    const list = ta.richTextAllow;
++    document.body.append(ta);
++    ta.remove();
++    assert_equals(ta.richTextAllow, list, 'the same object after removal');
++    ta.setAttribute('richtext-allow', 'link');
++    assert_array_equals([...list], ['link']);
++  }, 'richTextAllow survives removing the element');
++
++  test((t) => {
++    const ta = richField(t);
++    assert_throws_js(TypeError, () => ta.format('heading'), 'no level');
++    assert_throws_js(TypeError, () => ta.format('heading', {level: 0}), 'level 0');
++    assert_throws_js(TypeError, () => ta.format('heading', {level: 7}), 'level 7');
++    assert_throws_js(TypeError, () => ta.format('table', {rows: 1}), 'no columns');
++    assert_throws_js(TypeError, () => ta.format('table', {rows: 0, columns: 1}), 'no rows');
++    assert_throws_js(TypeError, () => ta.format('list', {start: 1000000000}), 'start too large');
++    assert_throws_js(TypeError, () => ta.format('heading', {level: -1}), 'EnforceRange');
++  }, 'format() throws a TypeError for a missing or out of range option');
++
++  test((t) => {
++    const ta = richField(t, {richtext: 'html', 'richtext-allow': 'bold'});
++    assert_false(ta.format('heading'), 'a disallowed format returns false before options are checked');
++    assert_false(ta.format('indent'), 'indent needs list');
++    assert_false(ta.format('formatBold'), 'an input type name is not a format token');
++    assert_false(ta.format('BOLD'), 'tokens are case-sensitive');
++    assert_false(ta.format(''), 'empty');
++  }, 'format() returns false for a name that is not an allowed format token');
++
++  test((t) => {
++    const ta = richField(t, {richtext: 'markdown', disabled: ''});
++    assert_false(ta.format('heading'), 'disabled, without throwing');
++    ta.removeAttribute('disabled');
++    ta.readOnly = true;
++    assert_false(ta.format('heading'), 'read-only, without throwing');
++  }, 'format() returns false for a disabled or read-only field before checking options');
++
++  test((t) => {
++    const fieldset = document.createElement('fieldset');
++    fieldset.disabled = true;
++    fieldset.innerHTML = '<textarea richtext="html"></textarea>';
++    document.body.append(fieldset);
++    t.add_cleanup(() => fieldset.remove());
++    assert_false(fieldset.firstChild.format('heading'));
++  }, 'format() returns false in a disabled fieldset');
++
++  test(() => {
++    const ta = document.createElement('textarea');
++    ta.setAttribute('richtext', 'rtf');
++    assert_false(ta.format('heading'), 'no state, without throwing');
++    assert_equals(ta.formatOptions('heading'), null);
++  }, 'an invalid richtext value formats nothing');
++
++  test((t) => {
++    const ta = richField(t);
++    assert_true(Object.isFrozen(ta.formats), 'frozen');
++    assert_true(Array.isArray(ta.formats), 'an array');
++    assert_equals(ta.formatOptions('nonsense'), null, 'unknown name');
++    assert_equals(ta.formatOptions(''), null, 'empty name');
++  }, 'formats is a frozen array, and formatOptions() is null for a name that is not a format');
++
++  test(() => {
++    const ta = document.createElement('textarea');
++    ta.value = 'x\ry';
++    assert_equals(ta.valueText, 'x\ny', 'plain field');
++    ta.value = '';
++    assert_equals(ta.valueText, '', 'empty');
++  }, 'valueText of a plain field is its API value');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/richtext-attribute/editing.html b/third_party/blink/web_tests/wpt_internal/richtext-attribute/editing.html
+new file mode 100644
+index 0000000000000..5cd57c44956ee
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/richtext-attribute/editing.html
+@@ -0,0 +1,190 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>richtext attribute: editing by the user</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#editing">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<script src="resources/fixture.js"></script>
++<body>
++<script>
++  'use strict';
++
++  const CTRL = '';
++  const TAB = '';
++
++  for (const [what, source] of [['a paragraph', '<p>word</p>'], ['a list item', '<ul><li>word</li></ul>'],
++    ['a table cell', '<table><thead><tr><th>word</th></tr></thead></table>']]) {
++    promise_test(async (t) => {
++      const ta = await field(t);
++      ta.value = source;
++      const after = ta.form.appendChild(document.createElement('button'));
++      ta.focus();
++      ta.select();
++      await test_driver.send_keys(ta, TAB);
++      assert_equals(document.activeElement, after, 'focus moved to the next control');
++      assert_equals(ta.value, source, 'nothing was inserted or indented');
++    }, `Tab in ${what} moves focus out of the field`);
++  }
++
++  promise_test(async (t) => {
++    const ta = await field(t);
++    const seen = [];
++    ta.addEventListener('beforeinput', (e) => seen.push(['beforeinput', e.inputType, e.cancelable]));
++    ta.addEventListener('input', (e) => seen.push(['input', e.inputType]));
++    ta.focus();
++    await test_driver.send_keys(ta, 'hi');
++    assert_equals(ta.value, '<p>hi</p>', 'the typed text is in the value');
++    assert_array_equals(seen.flat(), ['beforeinput', 'insertText', true, 'input', 'insertText', 'beforeinput', 'insertText', true, 'input', 'insertText'],
++      'a cancelable beforeinput, then input, for each key');
++  }, 'typing fires beforeinput and input on the textarea, and changes the value');
++
++  promise_test(async (t) => {
++    const ta = await field(t);
++    ta.addEventListener('beforeinput', (e) => { if (e.data === 'x') e.preventDefault(); });
++    ta.focus();
++    await test_driver.send_keys(ta, 'axb');
++    assert_equals(ta.value, '<p>ab</p>', 'the canceled key did nothing');
++  }, 'canceling beforeinput stops the user\'s edit');
++
++  promise_test(async (t) => {
++    const ta = await field(t, 'richtext="html"');
++    ta.value = '<p>word</p>';
++    ta.focus();
++    ta.select();
++    const seen = [];
++    ta.addEventListener('beforeinput', (e) => seen.push(e.inputType));
++    await test_driver.send_keys(ta, CTRL + 'b');
++    assert_array_equals(seen, ['formatBold'], 'beforeinput formatBold');
++    assert_equals(ta.value, '<p><strong>word</strong></p>', 'bold applied');
++  }, 'the bold shortcut fires beforeinput formatBold and applies bold');
++
++  promise_test(async (t) => {
++    const ta = await field(t, 'richtext="html" richtext-allow="italic"');
++    ta.value = '<p>word</p>';
++    ta.focus();
++    ta.select();
++    const seen = [];
++    ta.addEventListener('beforeinput', (e) => seen.push(e.inputType));
++    await test_driver.send_keys(ta, CTRL + 'b');
++    assert_array_equals(seen, [], 'no beforeinput for a disallowed format');
++    assert_equals(ta.value, '<p>word</p>', 'nothing changed');
++    await test_driver.send_keys(ta, CTRL + 'i');
++    assert_array_equals(seen, ['formatItalic'], 'an allowed format still works');
++    assert_equals(ta.value, '<p><em>word</em></p>');
++  }, 'the shortcut for a disallowed format does nothing');
++
++  promise_test(async (t) => {
++    const ta = await field(t, 'richtext="html"');
++    ta.value = '<p>word</p>';
++    ta.focus();
++    ta.select();
++    ta.addEventListener('beforeinput', (e) => { if (e.inputType === 'formatBold') e.preventDefault(); });
++    await test_driver.send_keys(ta, CTRL + 'b');
++    assert_equals(ta.value, '<p>word</p>', 'canceled');
++  }, 'a page restricts a format by canceling its beforeinput');
++
++  promise_test(async (t) => {
++    const ta = await field(t, 'richtext="html" maxlength="5"');
++    ta.focus();
++    await test_driver.send_keys(ta, 'abcdefgh');
++    assert_equals(ta.value, '<p>abcde</p>', 'typing stops at maxlength');
++    assert_equals(ta.textLength, 5);
++  }, 'maxlength stops typing at the limit, counted in visible text');
++
++  promise_test(async (t) => {
++    const ta = await field(t, 'richtext="html" maxlength="5"');
++    ta.value = '<p><strong>ab</strong> <a href="https://very-long-address.test/">c</a></p>';
++    assert_equals(ta.textLength, 4, 'markup does not count');
++    ta.focus();
++    await test_driver.send_keys(ta, 'xyz');
++    assert_true(ta.textLength <= 5, `no more than five characters of visible text: ${ta.textLength}`);
++  }, 'maxlength counts visible text, not markup');
++
++  promise_test(async (t) => {
++    const ta = await field(t, 'richtext="html"');
++    let changes = 0;
++    ta.addEventListener('change', () => changes++);
++    ta.focus();
++    await test_driver.send_keys(ta, 'a');
++    assert_equals(changes, 0, 'not yet');
++    ta.blur();
++    assert_equals(changes, 1, 'change when focus leaves after an edit');
++  }, 'a change event fires when focus leaves after an edit');
++
++  promise_test(async (t) => {
++    const ta = await field(t, 'richtext="html"');
++    ta.value = '<ul><li>a</li><li>b</li></ul>';
++    ta.focus();
++    ta.setSelectionRange(3, 3);
++    const types = [];
++    ta.addEventListener('beforeinput', (e) => types.push(e.inputType));
++    await test_driver.send_keys(ta, CTRL + ']');
++    assert_equals(ta.value, '<ul><li>a<ul><li>b</li></ul></li></ul>', 'Ctrl+] nests the item');
++    await test_driver.send_keys(ta, CTRL + '[');
++    assert_equals(ta.value, '<ul><li>a</li><li>b</li></ul>', 'Ctrl+[ un-nests it');
++    assert_array_equals(types, ['formatIndent', 'formatOutdent']);
++  }, 'the indent and outdent shortcuts nest and un-nest list items');
++
++  promise_test(async (t) => {
++    const ta = await field(t, 'richtext="html"');
++    ta.value = '<p>word</p>';
++    ta.focus();
++    ta.select();
++    assert_true(ta.format('bold'));
++    const types = [];
++    ta.addEventListener('beforeinput', (e) => types.push(e.inputType));
++    await test_driver.send_keys(ta, CTRL + 'z');
++    assert_equals(ta.value, '<p>word</p>', 'the format is undone');
++    assert_array_equals(types, ['historyUndo']);
++  }, 'format() is an undo step');
++
++  for (const [what, source] of [['a paragraph', '<p>word</p>'], ['a heading', '<h2>word</h2>'], ['a quote', '<blockquote><p>word</p></blockquote>']]) {
++    promise_test(async (t) => {
++      const ta = await field(t, 'richtext="html"');
++      ta.value = source;
++      ta.focus();
++      ta.select();
++      const name = { '<p>': 'heading', '<h2': 'heading', '<bl': 'quote' }[source.slice(0, 3)];
++      assert_true(ta.format(name, { level: 2 }));
++      await test_driver.send_keys(ta, CTRL + 'z');
++      assert_equals(ta.value, source, 'the format is undone');
++    }, `format() on ${what} is an undo step`);
++  }
++
++  promise_test(async (t) => {
++    const ta = await field(t, 'richtext="html"');
++    ta.value = '<p>word</p>';
++    ta.focus();
++    ta.select();
++    assert_true(ta.format('heading', { level: 2 }));
++    const types = [];
++    ta.addEventListener('beforeinput', (e) => types.push(e.inputType));
++    await test_driver.send_keys(ta, CTRL + 'z');
++    assert_equals(ta.value, '<p>word</p>', 'undone');
++    await test_driver.send_keys(ta, CTRL + 'y');
++    assert_equals(ta.value, '<h2>word</h2>', 'redone');
++    assert_array_equals(types, ['historyUndo', 'historyRedo']);
++  }, 'redo reapplies an undone format');
++
++  promise_test(async (t) => {
++    const ta = await field(t, 'richtext="html"');
++    ta.value = '<p>word</p>';
++    ta.focus();
++    await test_driver.send_keys(ta, 'ab');
++    assert_equals(ta.value, '<p>wordab</p>', 'typed');
++    await test_driver.send_keys(ta, CTRL + 'z');
++    assert_equals(ta.value, '<p>word</p>', 'the typing is undone');
++  }, 'typing is undone');
++
++  promise_test(async (t) => {
++    const ta = await field(t, 'richtext="html"');
++    ta.focus();
++    await test_driver.send_keys(ta, 'typed');
++    ta.value = '<p>loaded</p>';
++    ta.focus();
++    await test_driver.send_keys(ta, CTRL + 'z');
++    assert_equals(ta.value, '<p>loaded</p>', 'undo has nothing to undo');
++  }, 'setting value clears the undo history');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/richtext-attribute/form-attributes.html b/third_party/blink/web_tests/wpt_internal/richtext-attribute/form-attributes.html
+new file mode 100644
+index 0000000000000..85cdd7ff644c4
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/richtext-attribute/form-attributes.html
+@@ -0,0 +1,31 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>richtext attribute: wrap and dirname</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#other-attributes">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/fixture.js"></script>
++<body>
++<script>
++  'use strict';
++
++  for (const state of ['html', 'markdown']) {
++    promise_test(async (t) => {
++      const ta = await field(t, `richtext="${state}" wrap="hard" cols="5"`);
++      ta.value = state === 'html' ? '<p>one two three four five six</p>' : 'one two three four five six';
++      assert_equals(new FormData(ta.form).get('body'), ta.value);
++    }, `${state}: wrap="hard" adds no newlines to the submitted value`);
++  }
++
++  for (const [what, attributes, source, expected] of [
++    ['left-to-right text', 'dir="auto"', '<p>hello</p>', 'ltr'],
++    ['right-to-left text after markup', 'dir="auto"', '<p><strong>שלום</strong> hello</p>', 'rtl'],
++    ['dir="rtl"', 'dir="rtl"', '<p>hello</p>', 'rtl'],
++  ]) {
++    promise_test(async (t) => {
++      const ta = await field(t, `richtext="html" dirname="body.dir" ${attributes}`);
++      ta.value = source;
++      assert_equals(new FormData(ta.form).get('body.dir'), expected);
++    }, `dirname sends the direction for ${what}`);
++  }
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/richtext-attribute/format.html b/third_party/blink/web_tests/wpt_internal/richtext-attribute/format.html
+new file mode 100644
+index 0000000000000..77ed929c786df
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/richtext-attribute/format.html
+@@ -0,0 +1,308 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>richtext attribute: format() and formats</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#format-method">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/fixture.js"></script>
++<body>
++<script>
++  'use strict';
++
++  // A field holding one paragraph, with all of it selected.
++  async function selected(t, attributes = 'richtext="html"', source = '<p>hello</p>') {
++    const ta = await field(t, attributes);
++    ta.value = source;
++    ta.focus();
++    ta.select();
++    return ta;
++  }
++
++  // [name, options, what the value reads back]
++  const applies = [
++    ['bold', {}, '<p><strong>hello</strong></p>'],
++    ['italic', {}, '<p><em>hello</em></p>'],
++    ['link', { href: 'https://a.test/' }, '<p><a href="https://a.test/">hello</a></p>'],
++    ['link', { href: '/relative' }, '<p><a href="/relative">hello</a></p>'],
++    ['heading', { level: 1 }, '<h1>hello</h1>'],
++    ['heading', { level: 6 }, '<h6>hello</h6>'],
++    ['list', {}, '<ul><li>hello</li></ul>'],
++    ['list', { ordered: true }, '<ol><li>hello</li></ol>'],
++    ['quote', {}, '<blockquote><p>hello</p></blockquote>'],
++    ['code', {}, '<p><code>hello</code></p>'],
++    ['code', { block: true }, '<pre><code>hello</code></pre>'],
++  ];
++  for (const [type, options, expected] of applies) {
++    promise_test(async (t) => {
++      const ta = await selected(t);
++      assert_equals(ta.format(type, options), true, 'returns true');
++      assert_equals(ta.value, expected);
++    }, `format(${JSON.stringify(type)}, ${JSON.stringify(options)}) formats the selection`);
++  }
++
++  promise_test(async (t) => {
++    const ta = await selected(t, 'richtext="markdown"', 'hello');
++    assert_true(ta.format('bold'));
++    assert_equals(ta.value, '**hello**');
++    ta.select();
++    assert_true(ta.format('heading', { level: 2 }));
++    assert_equals(ta.value, '## **hello**');
++  }, 'format() works in a markdown field, and the value is serialized as markdown');
++
++  for (const [what, attributes] of [['disabled', 'richtext="html" disabled'], ['readonly', 'richtext="html" readonly']]) {
++    promise_test(async (t) => {
++      const ta = await selected(t, attributes);
++      let events = 0;
++      ta.addEventListener('beforeinput', () => events++);
++      for (const [name, options] of applies) assert_equals(ta.format(name, options), false, name);
++      assert_equals(ta.format('table', { rows: 1, columns: 1 }), false, 'table');
++      assert_equals([ta.value, events].join(), '<p>hello</p>,0', 'nothing changed, and no beforeinput');
++    }, `format() returns false for a ${what} field`);
++  }
++
++  promise_test(async (t) => {
++    const form = document.createElement('form');
++    form.innerHTML = '<fieldset disabled><textarea richtext="html"><p>hello</p></textarea></fieldset>';
++    document.body.append(form);
++    t.add_cleanup(() => form.remove());
++    await settle();
++    const ta = form.querySelector('textarea');
++    assert_equals(ta.format('bold'), false);
++  }, 'format() returns false for a field in a disabled fieldset');
++
++  promise_test(async (t) => {
++    const ta = await selected(t);
++    const data = [];
++    ta.addEventListener('beforeinput', (e) => data.push(e.data));
++    ta.addEventListener('input', (e) => data.push(e.data));
++    ta.format('link', { href: 'https://a.test/' });
++    ta.select();
++    ta.format('bold');
++    assert_array_equals(data, ['https://a.test/', 'https://a.test/', null, null]);
++  }, 'beforeinput and input carry the href for insertLink, and null data otherwise');
++
++  for (const [start, type, options, expected] of [
++    ['<ol><li>hello</li></ol>', 'list', {}, '<ul><li>hello</li></ul>'],
++    ['<ul><li>hello</li></ul>', 'list', { ordered: true }, '<ol><li>hello</li></ol>'],
++    ['<ul><li>hello</li></ul>', 'list', {}, '<p>hello</p>'],
++    ['<h3>hello</h3>', 'heading', { level: 2 }, '<h2>hello</h2>'],
++    ['<p>hello</p>', 'list', { ordered: true, start: 3 }, '<ol start="3"><li>hello</li></ol>'],
++    ['<ol><li>hello</li></ol>', 'list', { ordered: true, start: 5 }, '<ol start="5"><li>hello</li></ol>'],
++    ['<ol start="5"><li>hello</li></ol>', 'list', { ordered: true, start: 1 }, '<ol><li>hello</li></ol>'],
++    ['<ol start="5"><li>hello</li></ol>', 'list', { ordered: true, start: 5 }, '<p>hello</p>'],
++    ['<ol start="5"><li>hello</li></ol>', 'list', { ordered: true }, '<p>hello</p>'],
++    ['<ul><li>hello</li></ul>', 'list', { ordered: true, start: 2 }, '<ol start="2"><li>hello</li></ol>'],
++    ['<pre><code>a\nb</code></pre>', 'code', { block: true }, '<p>a<br>b</p>'],
++    ['<p>a</p><p>b</p>', 'code', { block: true }, '<pre><code>a\nb</code></pre>'],
++    ['<p><strong>hello</strong></p>', 'code', {}, '<p><code>hello</code></p>'],
++    ['<p><code>hello</code></p>', 'code', {}, '<p>hello</p>'],
++  ]) {
++    promise_test(async (t) => {
++      const ta = await selected(t, 'richtext="html"', start);
++      assert_true(ta.format(type, options));
++      assert_equals(ta.value, expected);
++    }, `format(${JSON.stringify(type)}, ${JSON.stringify(options)}) on ${JSON.stringify(start)}`);
++  }
++
++  promise_test(async (t) => {
++    const ta = await selected(t, 'richtext="html"', '<blockquote><ol><li><strong><a href="/x">hello</a></strong></li></ol></blockquote>');
++    assert_array_equals([...ta.formats], ['bold', 'link', 'list', 'quote'], 'in this order');
++    ta.setAttribute('richtext-allow', 'bold quote');
++    await settle();
++    ta.select();
++    assert_array_equals([...ta.formats], ['bold', 'quote'], 'only allowed formats');
++  }, 'formats lists the allowed formats that apply, in the spec\'s order');
++
++  for (const [source, expected] of [
++    ['<p><a href="/x">hello</a></p>', '<p>hello</p>'],
++    ['<p><a href="/a">one</a> and <a href="/b"><strong>two</strong></a></p>', '<p>one and <strong>two</strong></p>'],
++    ['<ul><li><a href="/a">one</a></li><li>two</li></ul>', '<ul><li>one</li><li>two</li></ul>'],
++  ]) {
++    promise_test(async (t) => {
++      const ta = await selected(t, 'richtext="html"', source);
++      assert_true(ta.format('link'), 'returns true');
++      assert_equals(ta.value, expected);
++    }, `format("link") with no href removes the links in ${JSON.stringify(source)}`);
++  }
++
++  promise_test(async (t) => {
++    const ta = await field(t);
++    ta.value = '<p>a <a href="/x">link</a> b</p>';
++    ta.focus();
++    ta.setSelectionRange(4, 4);
++    const events = [];
++    ta.addEventListener('beforeinput', (e) => events.push([e.inputType, e.data]));
++    assert_true(ta.format('link'));
++    assert_equals(ta.value, '<p>a link b</p>', 'the link holding the caret is removed');
++    assert_equals(JSON.stringify(events), JSON.stringify([['insertLink', null]]), 'insertLink with null data');
++  }, 'format("link") with no href and a collapsed selection removes the link at the caret');
++
++  promise_test(async (t) => {
++    const ta = await selected(t);
++    ta.format('link', { href: '/x' });
++    ta.select();
++    ta.format('link');
++    assert_equals(ta.value, '<p>hello</p>');
++  }, 'a link added by format() is removed by format("link")');
++
++  // [source, name, selection in visible text or null for all, expected]
++  for (const [source, name, at, expected] of [
++    ['<ul><li>a</li><li>b</li></ul>', 'indent', null, '<ul><li>a<ul><li>b</li></ul></li></ul>'],
++    ['<ol><li>a</li><li>b</li></ol>', 'indent', null, '<ol><li>a<ol><li>b</li></ol></li></ol>'],
++    ['<ul><li>a<ul><li>b</li></ul></li><li>c</li></ul>', 'indent', [4, 5], '<ul><li>a<ul><li>b</li><li>c</li></ul></li></ul>'],
++    ['<ul><li>a</li><li>b</li><li>c</li></ul>', 'indent', [4, 5], '<ul><li>a</li><li>b<ul><li>c</li></ul></li></ul>'],
++    ['<ul><li>a</li></ul>', 'indent', null, '<ul><li>a</li></ul>'],
++    ['<ul><li>a<ul><li>b</li><li>c</li></ul></li></ul>', 'outdent', null, '<ul><li>a</li><li>b</li><li>c</li></ul>'],
++    ['<ul><li>a<ul><li>b</li><li>c</li><li>d</li></ul></li></ul>', 'outdent', [4, 5],
++      '<ul><li>a<ul><li>b</li></ul></li><li>c<ul><li>d</li></ul></li></ul>'],
++    ['<ul><li>a<ol><li>b</li></ol></li></ul>', 'outdent', [2, 3], '<ul><li>a</li><li>b</li></ul>'],
++    ['<ul><li>a</li></ul>', 'outdent', null, '<ul><li>a</li></ul>'],
++    ['<p>a</p>', 'indent', null, '<p>a</p>'],
++  ]) {
++    promise_test(async (t) => {
++      const ta = await selected(t, 'richtext="html"', source);
++      if (at) ta.setSelectionRange(...at);
++      assert_true(ta.format(name), 'returns true');
++      assert_equals(ta.value, expected);
++    }, `format(${JSON.stringify(name)}) on ${JSON.stringify(source)}${at ? ` at ${at}` : ''}`);
++  }
++
++  promise_test(async (t) => {
++    const ta = await selected(t, 'richtext="html"', '<ul><li>a</li><li>b</li></ul>');
++    const types = [];
++    ta.addEventListener('beforeinput', (e) => types.push(e.inputType));
++    ta.format('indent');
++    ta.select();
++    ta.format('outdent');
++    assert_array_equals(types, ['formatIndent', 'formatOutdent']);
++    assert_equals(ta.value, '<ul><li>a</li><li>b</li></ul>', 'outdent undoes indent');
++    assert_false([...ta.formats].includes('indent'), 'formats has no indent');
++    assert_equals(ta.formatOptions('indent'), null, 'formatOptions("indent") is null');
++  }, 'indent and outdent fire formatIndent and formatOutdent, and are not states');
++
++  promise_test(async (t) => {
++    const ta = await selected(t, 'richtext="html" richtext-allow="bold"', '<p>a</p>');
++    let events = 0;
++    ta.addEventListener('beforeinput', () => events++);
++    assert_equals(ta.format('indent'), false, 'indent');
++    assert_equals(ta.format('outdent'), false, 'outdent');
++    assert_equals(events, 0, 'no beforeinput');
++  }, 'indent and outdent need list to be allowed');
++
++  promise_test(async (t) => {
++    const ta = await selected(t);
++    assert_true(ta.format('table', { rows: 3, columns: 2 }));
++    assert_true(ta.value.includes('<table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td></td><td></td></tr><tr><td></td><td></td></tr></tbody></table>'),
++      `a table with a header row and two more rows: ${ta.value}`);
++    assert_true(ta.value.includes('hello'), 'the text is still there');
++  }, 'format("table") inserts a table with a header row');
++
++  promise_test(async (t) => {
++    const ta = await selected(t);
++    ta.format('bold');
++    ta.select();
++    ta.format('bold');
++    assert_equals(ta.value, '<p>hello</p>', 'bold toggles off');
++    ta.format('heading', { level: 2 });
++    ta.select();
++    ta.format('heading', { level: 2 });
++    assert_equals(ta.value, '<p>hello</p>', 'a heading toggles off');
++    ta.select();
++    ta.format('quote');
++    ta.select();
++    ta.format('quote');
++    assert_equals(ta.value, '<p>hello</p>', 'a quote toggles off');
++  }, 'applying a format that already applies removes it');
++
++  promise_test(async (t) => {
++    const ta = await selected(t);
++    const seen = [];
++    ta.addEventListener('beforeinput', (e) => seen.push(['beforeinput', e.inputType, e.cancelable, ta.value]));
++    ta.addEventListener('input', (e) => seen.push(['input', e.inputType, ta.value]));
++    ta.format('bold');
++    assert_array_equals(seen[0], ['beforeinput', 'formatBold', true, '<p>hello</p>'], 'beforeinput first, cancelable, before the change');
++    assert_array_equals(seen[1], ['input', 'formatBold', '<p><strong>hello</strong></p>'], 'then input, after the change');
++    assert_equals(seen.length, 2, 'once each');
++  }, 'format() fires a cancelable beforeinput with the input type, then input');
++
++  promise_test(async (t) => {
++    const ta = await selected(t);
++    const types = [];
++    ta.addEventListener('beforeinput', (e) => types.push(e.inputType));
++    for (const [name, options] of [['italic'], ['link', { href: '/x' }], ['heading', { level: 2 }], ['list', { ordered: true }],
++      ['list'], ['quote'], ['code'], ['table', { rows: 1, columns: 1 }]]) {
++      ta.select();
++      ta.format(name, options);
++    }
++    assert_array_equals(types, ['formatItalic', 'insertLink', 'formatHeading', 'insertOrderedList', 'insertUnorderedList',
++      'formatQuote', 'formatCode', 'insertTable']);
++  }, 'each format name fires the Input Events input type, and list picks its type from ordered');
++
++  promise_test(async (t) => {
++    const ta = await selected(t);
++    let inputs = 0;
++    ta.addEventListener('beforeinput', (e) => e.preventDefault());
++    ta.addEventListener('input', () => inputs++);
++    assert_equals(ta.format('bold'), false, 'returns false');
++    assert_equals(ta.value, '<p>hello</p>', 'nothing changed');
++    assert_equals(inputs, 0, 'no input event');
++  }, 'canceling beforeinput stops format()');
++
++  promise_test(async (t) => {
++    const ta = await selected(t);
++    const cases = [['list', { ordered: true, start: 1000000000 }], ['heading', {}], ['heading', { level: 0 }],
++      ['heading', { level: 7 }], ['table', {}], ['table', { rows: 1 }], ['table', { rows: 0, columns: 2 }]];
++    for (const [type, options] of cases) {
++      assert_throws_js(TypeError, () => ta.format(type, options), `${type} ${JSON.stringify(options)}`);
++    }
++    assert_equals(ta.value, '<p>hello</p>', 'nothing changed');
++  }, 'format() throws a TypeError when a needed option is missing or out of range');
++
++  promise_test(async (t) => {
++    const ta = await selected(t);
++    for (const type of ['formatBold', 'insertUnorderedList', 'underline', '', 'BOLD']) {
++      assert_equals(ta.format(type), false, type);
++    }
++    assert_equals(ta.value, '<p>hello</p>', 'nothing changed');
++  }, 'format() returns false for a name that is not a format token, input type names included');
++
++  promise_test(async (t) => {
++    const ta = await selected(t, 'richtext="html"', '<p>hello</p>');
++    assert_array_equals([...ta.formats], [], 'nothing applies');
++    ta.format('bold');
++    assert_true([...ta.formats].includes('bold'), 'bold applies to the selection');
++    ta.value = '<h2>hello</h2>';
++    ta.select();
++    assert_true([...ta.formats].includes('heading'), 'a heading');
++    ta.value = '<ul><li>hello</li></ul>';
++    ta.select();
++    assert_true([...ta.formats].includes('list'), 'a list');
++  }, 'formats names the formats that apply at the selection');
++
++  for (const [source, name, expected] of [
++    ['<ol><li>hello</li></ol>', 'list', { ordered: true, start: 1 }],
++    ['<ol start="3"><li>hello</li></ol>', 'list', { ordered: true, start: 3 }],
++    ['<ul><li>hello</li></ul>', 'list', { ordered: false }],
++    ['<ul><li><ol><li>hello</li></ol></li></ul>', 'list', { ordered: true, start: 1 }],
++    ['<h3>hello</h3>', 'heading', { level: 3 }],
++    ['<p><a href="/docs#x">hello</a></p>', 'link', { href: '/docs#x' }],
++    ['<p><code>hello</code></p>', 'code', { block: false }],
++    ['<pre><code>hello</code></pre>', 'code', { block: true }],
++    ['<p><strong>hello</strong></p>', 'bold', {}],
++    ['<blockquote><p>hello</p></blockquote>', 'quote', {}],
++    ['<p>hello</p>', 'bold', null],
++    ['<p>hello</p>', 'list', null],
++    ['<p><strong>hello</strong></p>', 'formatBold', null],
++  ]) {
++    promise_test(async (t) => {
++      const ta = await selected(t, 'richtext="html"', source);
++      assert_equals(JSON.stringify(ta.formatOptions(name)), JSON.stringify(expected));
++    }, `formatOptions(${JSON.stringify(name)}) in ${JSON.stringify(source)}`);
++  }
++
++  promise_test(async (t) => {
++    const ta = await selected(t, 'richtext="html" richtext-allow="bold"', '<ol><li><strong>hello</strong></li></ol>');
++    assert_equals(ta.formatOptions('list'), null, 'a disallowed format has no options');
++    assert_equals(JSON.stringify(ta.formatOptions('bold')), '{}');
++  }, 'formatOptions() returns null for a disallowed format');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/richtext-attribute/idl.html b/third_party/blink/web_tests/wpt_internal/richtext-attribute/idl.html
+new file mode 100644
+index 0000000000000..c2222096b6bdc
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/richtext-attribute/idl.html
+@@ -0,0 +1,71 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>richtext attribute: the IDL attributes</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#the-idl-attributes">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/fixture.js"></script>
++<body>
++<script>
++  'use strict';
++
++  for (const name of ['richText', 'richTextAllow', 'formats', 'valueText']) {
++    test(() => {
++      const descriptor = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, name);
++      assert_equals(typeof descriptor?.get, 'function', 'getter');
++    }, `HTMLTextAreaElement.prototype has a ${name} attribute`);
++  }
++
++  for (const name of ['format', 'formatOptions']) {
++    test(() => {
++      assert_equals(typeof HTMLTextAreaElement.prototype[name], 'function');
++    }, `HTMLTextAreaElement.prototype has a ${name}() method`);
++  }
++
++  test(() => {
++    assert_true('richText' in document.createElement('textarea'));
++  }, 'feature detection: richText is in a textarea');
++
++  for (const [value, expected] of [[null, ''], ['', ''], ['html', 'html'], ['markdown', 'markdown'], ['HTML', 'html'],
++    ['Markdown', 'markdown'], ['rtf', ''], [' html', '']]) {
++    test(() => {
++      const ta = document.createElement('textarea');
++      if (value !== null) ta.setAttribute('richtext', value);
++      assert_equals(ta.richText, expected);
++    }, `richText is "${expected}" when the attribute is ${value === null ? 'missing' : `"${value}"`}`);
++  }
++
++  test(() => {
++    const ta = document.createElement('textarea');
++    ta.richText = 'Unknown';
++    assert_equals(ta.getAttribute('richtext'), 'Unknown', 'set as given');
++    assert_equals(ta.richText, '', 'read as no state');
++  }, 'setting richText sets the content attribute');
++
++  promise_test(async (t) => {
++    const ta = await field(t, 'richtext="html" richtext-allow="bold link"');
++    assert_true(ta.richTextAllow instanceof DOMTokenList, 'a DOMTokenList');
++    assert_equals(ta.richTextAllow, ta.richTextAllow, 'the same object each time');
++    assert_array_equals([...ta.richTextAllow], ['bold', 'link']);
++    assert_true(ta.richTextAllow.contains('bold'));
++  }, 'richTextAllow is a DOMTokenList of the richtext-allow attribute');
++
++  promise_test(async (t) => {
++    const ta = await field(t);
++    ta.richTextAllow.add('italic');
++    await settle();
++    assert_equals(ta.getAttribute('richtext-allow'), 'italic', 'a change to the list changes the attribute');
++    ta.setAttribute('richtext-allow', 'bold  link');
++    await settle();
++    assert_array_equals([...ta.richTextAllow], ['bold', 'link'], 'a change to the attribute changes the list');
++  }, 'richTextAllow and the richtext-allow attribute stay in step');
++
++  test(() => {
++    const ta = document.createElement('textarea');
++    assert_equals(ta.format('bold'), false, 'format() is false');
++    assert_array_equals([...ta.formats], [], 'formats is empty');
++    assert_equals(ta.formatOptions('bold'), null, 'formatOptions() is null');
++    ta.value = 'a\r\n<b>b</b>';
++    assert_equals(ta.valueText, 'a\n<b>b</b>', 'valueText is the value, with newlines normalized');
++  }, 'a textarea with no richtext state formats nothing');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/richtext-attribute/length.html b/third_party/blink/web_tests/wpt_internal/richtext-attribute/length.html
+new file mode 100644
+index 0000000000000..830d923fc1e3c
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/richtext-attribute/length.html
+@@ -0,0 +1,71 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>richtext attribute: visible text, length, and emptiness</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#visible-text-section">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/fixture.js"></script>
++<body>
++<script>
++  'use strict';
++
++  // [source, textLength]: tags and markers don't count, and each line break or block boundary counts one.
++  for (const [source, length] of [
++    ['<p>abc</p>', 3],
++    ['<p><strong>abc</strong> <em>d</em></p>', 5],
++    ['<p>ab</p><p>cd</p>', 5],
++    ['<p>a<br>b</p>', 3],
++    ['<p><a href="https://very-long-address.test/">link</a></p>', 4],
++    ['<ul><li>a</li><li>b</li></ul>', 3],
++    ['<h2>ab</h2><p>c</p>', 4],
++    ['<ul><li>a <strong>b</strong><ul><li>c</li></ul></li></ul>', 5],
++    ['<table><thead><tr><th>a</th><th>b</th></tr></thead></table>', 3],
++    ['<pre><code>a\nb</code></pre>', 3],
++  ]) {
++    promise_test(async (t) => {
++      const ta = await field(t);
++      ta.value = source;
++      assert_equals(ta.textLength, length);
++    }, `html: textLength of ${JSON.stringify(source)} is ${length}`);
++  }
++
++  promise_test(async (t) => {
++    const ta = await field(t, 'richtext="markdown"');
++    ta.value = '**ab** [cd](https://very-long-address.test/)';
++    assert_equals(ta.textLength, 5, 'markers and the URL do not count');
++  }, 'markdown: textLength counts the visible text');
++
++  for (const [what, source, empty] of [
++    ['nothing', '', true],
++    ['an empty paragraph', '<p></p>', true],
++    ['a paragraph with only a line break', '<p><br></p>', true],
++    ['a table with only empty cells', '<table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td></td><td></td></tr></tbody></table>', true],
++    ['an empty list item', '<ul><li></li></ul>', true],
++    ['text', '<p>a</p>', false],
++    ['text in a table cell', '<table><thead><tr><th>a</th></tr></thead></table>', false],
++    ['text in a heading', '<h2>a</h2>', false],
++  ]) {
++    promise_test(async (t) => {
++      const ta = await field(t, 'richtext="html" required');
++      ta.value = source;
++      assert_equals(ta.validity.valueMissing, empty, 'valueMissing');
++      assert_equals(ta.checkValidity(), !empty, 'checkValidity');
++    }, `required: ${what} is ${empty ? 'empty' : 'not empty'}`);
++  }
++
++  promise_test(async (t) => {
++    const ta = await field(t, 'richtext="markdown" required');
++    ta.value = '';
++    assert_true(ta.validity.valueMissing, 'empty');
++    ta.value = '**a**';
++    assert_false(ta.validity.valueMissing, 'text');
++  }, 'required: a markdown field is empty when it has no visible text');
++
++  promise_test(async (t) => {
++    const ta = await field(t, 'richtext="html" required');
++    ta.value = '<p>a</p>';
++    assert_true(ta.checkValidity(), 'valid');
++    ta.value = '';
++    assert_false(ta.checkValidity(), 'invalid again');
++  }, 'the validity follows the value as it changes');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/richtext-attribute/paste-manual.html b/third_party/blink/web_tests/wpt_internal/richtext-attribute/paste-manual.html
+new file mode 100644
+index 0000000000000..82e00e9743940
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/richtext-attribute/paste-manual.html
+@@ -0,0 +1,56 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>richtext attribute: pasting (manual)</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#sanitizing">
++<script src="/resources/testharness.js"></script>
++<script>setup({ explicit_timeout: true });</script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/fixture.js"></script>
++<style>textarea { inline-size: 30rem; block-size: 6rem; }</style>
++<body>
++<h1>Pasting</h1>
++<p>
++  Copy formatted content from another page or a word processor. It should have bold text, a heading, a list, a link,
++  an image, and a table. Then paste it into each field with Ctrl+V or Cmd+V.
++</p>
++<ol>
++  <li>Paste into <strong>all formats</strong>. Bold, the heading, the list, the link, and the table should stay.
++      The image, and any style, class, or script, should be gone.</li>
++  <li>Paste into <strong>bold only</strong>. Only bold should stay. Everything else should be plain text.</li>
++  <li>Paste into the <strong>markdown</strong> field. Its value should be Markdown for what stayed.</li>
++  <li>Select some formatted text in the <strong>all formats</strong> field, copy it, and paste it into
++      a word processor and into a plain text editor. The word processor should get the formatting, and
++      the plain text editor the text alone, with no tags. Do the same from the <strong>markdown</strong> field: the plain
++      text editor should get the Markdown, with its markers.</li>
++  <li>In the first field, add a <code>beforeinput</code> handler that cancels <code>insertFromPaste</code>
++      (the button below does it). Paste again. Nothing should be inserted.</li>
++</ol>
++<p>
++  <label>All formats <textarea id="all" richtext="html"></textarea></label><br>
++  <label>Bold only <textarea id="bold" richtext="html" richtext-allow="bold"></textarea></label><br>
++  <label>Markdown <textarea id="md" richtext="markdown"></textarea></label>
++</p>
++<p><button id="cancel">Cancel pastes in the first field</button></p>
++<pre id="values"></pre>
++<script>
++  'use strict';
++  const fields = ['all', 'bold', 'md'].map((id) => document.getElementById(id));
++  const show = () => { document.getElementById('values').textContent = fields.map((f) => `${f.id}: ${f.value}`).join('\n\n'); };
++  fields.forEach((f) => f.addEventListener('input', show));
++  document.getElementById('cancel').onclick = () => {
++    fields[0].addEventListener('beforeinput', (e) => { if (e.inputType === 'insertFromPaste') e.preventDefault(); });
++  };
++  show();
++
++  promise_test((t) => new Promise((resolve) => {
++    const check = () => {
++      const [all, bold, md] = fields.map((f) => f.value);
++      if (/<(script|img|iframe)|style=|class=|onclick/.test(all + bold) || /\bstyle=|<script/.test(md)) {
++        throw new Error('Pasted markup was not sanitized.');
++      }
++      if (bold && /<(h\d|ul|ol|table|a)\b/.test(bold)) throw new Error('A disallowed format stayed in the bold only field.');
++    };
++    fields.forEach((f) => f.addEventListener('input', check));
++    t.step_timeout(() => { check(); resolve(); }, 60000);
++  }), 'pasted content is sanitized, and limited by richtext-allow');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/richtext-attribute/resources/fixture.js b/third_party/blink/web_tests/wpt_internal/richtext-attribute/resources/fixture.js
+new file mode 100644
+index 0000000000000..7059dc86c0421
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/richtext-attribute/resources/fixture.js
+@@ -0,0 +1,26 @@
++'use strict';
++
++// A polyfill can only react to a change of attribute on a mutation observer, which runs at the end of the task. The
++// spec has the change take effect at once, so tests wait a task after changing an attribute. A browser that
++// implements the spec is unaffected.
++const settle = () => new Promise((resolve) => setTimeout(resolve));
++
++// Inserts a form with one textarea and removes it afterward. `content` is the textarea's child text, so it holds
++// source: use text() to write markup in it.
++async function field(t, attributes = 'richtext="html"', content = '') {
++  const form = document.createElement('form');
++  form.innerHTML = `<textarea name="body" ${attributes}>${content}</textarea>`;
++  document.body.append(form);
++  t.add_cleanup(() => form.remove());
++  await settle();
++  return form.firstChild;
++}
++
++// Escapes markup so it can be the child text of a textarea.
++const text = (source) => source.replace(/&/g, '&amp;').replace(/</g, '&lt;');
++
++// Sets the value of a rich text field and returns the value it reads back.
++const roundTrip = (ta, source) => {
++  ta.value = source;
++  return ta.value;
++};
+diff --git a/third_party/blink/web_tests/wpt_internal/richtext-attribute/sanitize.html b/third_party/blink/web_tests/wpt_internal/richtext-attribute/sanitize.html
+new file mode 100644
+index 0000000000000..0d1f0b3377b66
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/richtext-attribute/sanitize.html
+@@ -0,0 +1,63 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>richtext attribute: sanitizing</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#sanitizing">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/fixture.js"></script>
++<body>
++<script>
++  'use strict';
++
++  window.pwned = 0;
++
++  const removed = [
++    ['an event handler', '<p onclick="pwned++">a</p>', '<p>a</p>'],
++    ['an attribute that is not href', '<p id="x" class="y" style="color: red" title="t">a</p>', '<p>a</p>'],
++    ['a script, with its text', '<p>a<script>pwned++<\/script>b</p>', '<p>ab</p>'],
++    ['a style element, with its text', '<style>p { color: red }</style><p>a</p>', '<p>a</p>'],
++    ['an image', '<p>a<img src="x" onerror="pwned++">b</p>', '<p>ab</p>'],
++    ['an iframe', '<p>a</p><iframe src="about:blank"></iframe>', '<p>a</p>'],
++    ['form controls', '<p>a</p><input value="x"><button>b</button><select><option>c</option></select>', '<p>a</p>'],
++    ['svg and math', '<p>a</p><svg><script>pwned++<\/script></svg><math><mi>x</mi></math>', '<p>a</p>'],
++    ['unknown elements, keeping their text', '<p>a<custom-element>b</custom-element><span style="color: red">c</span></p>', '<p>abc</p>'],
++    ['a link with a javascript: URL, keeping its text', '<p><a href="javascript:pwned++">a</a></p>', '<p>a</p>'],
++    ['a link with a mixed case javascript: URL', '<p><a href="JaVaScRiPt:pwned++">a</a></p>', '<p>a</p>'],
++    ['a link with a tab in the scheme', '<p><a href="java&#9;script:pwned++">a</a></p>', '<p>a</p>'],
++    ['a link with a data: URL', '<p><a href="data:text/html,x">a</a></p>', '<p>a</p>'],
++    ['a link with a file: URL', '<p><a href="file:///etc/passwd">a</a></p>', '<p>a</p>'],
++    ['a link with an ftp: URL', '<p><a href="ftp://a.test/">a</a></p>', '<p>a</p>'],
++    ['a link attribute that is not href', '<p><a href="/x" target="_blank" rel="opener" onclick="pwned++">a</a></p>', '<p><a href="/x">a</a></p>'],
++  ];
++  for (const [what, set, expected] of removed) {
++    promise_test(async (t) => {
++      const ta = await field(t);
++      assert_equals(roundTrip(ta, set), expected);
++      assert_equals(window.pwned, 0, 'nothing ran');
++    }, `html: setting value removes ${what}`);
++  }
++
++  promise_test(async (t) => {
++    const ta = await field(t, 'richtext="html"', text('<p onclick="pwned++">a<script>pwned++<\/script><a href="javascript:pwned++">b</a></p>'));
++    assert_equals(ta.value, '<p>ab</p>');
++    assert_equals(window.pwned, 0, 'nothing ran');
++  }, 'the child text, the default value, is sanitized');
++
++  for (const href of ['https://a.test/', 'http://a.test/', 'mailto:a@a.test', 'tel:+15555550100', '/docs/page', '#section', '?q=1',
++    'page.html', '../up', 'HTTPS://A.TEST/Mixed']) {
++    promise_test(async (t) => {
++      const ta = await field(t);
++      const set = `<p><a href="${href}">a</a></p>`;
++      assert_equals(roundTrip(ta, set), set, 'kept as written');
++    }, `html: a link to ${href} is kept as written`);
++  }
++
++  promise_test(async (t) => {
++    const ta = await field(t, 'richtext="markdown"');
++    ta.value = '<b>x</b> and <script>pwned++<\/script> and [y](javascript:void) and [z](https://a.test/)';
++    assert_equals(window.pwned, 0, 'nothing ran');
++    ta.richText = 'html';
++    await settle();
++    assert_equals(ta.value, '<p><strong>x</strong> and &lt;script&gt;pwned++&lt;/script&gt; and y and <a href="https://a.test/">z</a></p>');
++  }, 'markdown: raw HTML is sanitized, GFM\'s filtered tags such as script stay text, and unsafe link URLs are removed');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/richtext-attribute/selection.html b/third_party/blink/web_tests/wpt_internal/richtext-attribute/selection.html
+new file mode 100644
+index 0000000000000..02a24b0eb5fe6
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/richtext-attribute/selection.html
+@@ -0,0 +1,114 @@
++<!DOCTYPE html>
++<meta charset="utf-8">
++<title>richtext attribute: selection offsets count visible text</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#selection-offsets">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/fixture.js"></script>
++<body>
++<script>
++  'use strict';
++
++  const range = (ta) => [ta.selectionStart, ta.selectionEnd];
++
++  promise_test(async (t) => {
++    const ta = await field(t);
++    ta.value = '<p>Some <strong>bold</strong></p><p>text</p>';
++    ta.setSelectionRange(5, 9);
++    assert_array_equals(range(ta), [5, 9], 'the offsets read back');
++    ta.setSelectionRange(10, 14);
++    assert_array_equals(range(ta), [10, 14], 'the second paragraph starts one after the first ends');
++    ta.setSelectionRange(0, 999);
++    assert_array_equals(range(ta), [0, 14], 'the end is clamped to the text length');
++    ta.setSelectionRange(9, 3);
++    assert_array_equals(range(ta), [3, 3], 'a start after the end moves to the end');
++  }, 'setSelectionRange() and the offsets count visible text, not the value');
++
++  for (const [state, source] of [['html', '<p>Some <strong>bold</strong></p><ul><li>text</li></ul>'],
++    ['markdown', 'Some **bold**\n\n- text']]) {
++    promise_test(async (t) => {
++      const ta = await field(t, `richtext="${state}"`);
++      ta.value = source;
++      assert_equals(ta.valueText, 'Some bold\ntext', 'the visible text');
++      assert_equals(ta.valueText.length, ta.textLength, 'as long as textLength');
++      ta.setSelectionRange(5, 9);
++      assert_equals(ta.valueText.slice(ta.selectionStart, ta.selectionEnd), 'bold', 'slicing it gives the selected text');
++    }, `${state}: valueText is the visible text that the offsets count`);
++  }
++
++  promise_test(async (t) => {
++    const ta = await field(t);
++    ta.value = '<p>ab</p><p>cd</p>';
++    assert_array_equals(range(ta), [5, 5], 'setting value moves the caret to the end');
++    ta.setSelectionRange(1, 2);
++    ta.focus();
++    assert_array_equals(range(ta), [1, 2], 'focus() keeps the selection');
++  }, 'setting value puts the caret at the end, and focus() keeps the selection');
++
++  promise_test(async (t) => {
++    const ta = await field(t);
++    ta.value = '<h2>ab</h2><ul><li>c</li></ul>';
++    ta.focus();
++    ta.select();
++    assert_array_equals(range(ta), [0, ta.textLength], 'select() selects all of the visible text');
++  }, 'select() spans offsets 0 to the text length');
++
++  promise_test(async (t) => {
++    const ta = await field(t);
++    ta.value = '<p>ab</p>';
++    ta.selectionEnd = 2;
++    ta.selectionStart = 1;
++    assert_array_equals(range(ta), [1, 2]);
++  }, 'setting selectionStart and selectionEnd counts visible text');
++
++  for (const [state, source, start, end, expected] of [
++    ['html', '<p>Some <strong>bold</strong></p><p>text</p>', 6, 8, '<p>Some <strong>bXd</strong></p><p>text</p>'],
++    ['markdown', 'Some **bold**\n\ntext', 6, 8, 'Some **bXd**\n\ntext'],
++    ['html', '<p>ab</p><p>cd</p>', 1, 4, '<p>aXd</p>'],
++    ['html', '<p>a<br>b</p>', 2, 3, '<p>a<br>X</p>'],
++    ['html', '<ul><li>a</li><li>b</li></ul>', 2, 3, '<ul><li>a</li><li>X</li></ul>'],
++  ]) {
++    promise_test(async (t) => {
++      const ta = await field(t, `richtext="${state}"`);
++      ta.value = source;
++      ta.setRangeText('X', start, end);
++      assert_equals(ta.value, expected);
++    }, `${state}: setRangeText("X", ${start}, ${end}) in ${JSON.stringify(source)}`);
++  }
++
++  promise_test(async (t) => {
++    const ta = await field(t);
++    ta.value = '<p>ab</p>';
++    ta.setRangeText('1\n2', 1, 1);
++    assert_equals(ta.value, '<p>a1<br>2b</p>');
++  }, 'setRangeText() turns each newline into a line break');
++
++  promise_test(async (t) => {
++    const ta = await field(t);
++    ta.value = '<p>ab</p>';
++    ta.setSelectionRange(1, 1);
++    ta.setRangeText('<b>x</b>');
++    assert_equals(ta.value, '<p>a&lt;b&gt;x&lt;/b&gt;b</p>');
++  }, 'setRangeText() with one argument replaces the selection, as plain text');
++
++  for (const [mode, expected] of [['select', [1, 4]], ['start', [1, 1]], ['end', [4, 4]], ['preserve', [5, 5]]]) {
++    promise_test(async (t) => {
++      const ta = await field(t);
++      ta.value = '<p>abc</p>';
++      ta.setSelectionRange(3, 3);
++      ta.setRangeText('1\n2', 1, 2, mode);
++      assert_array_equals(range(ta), expected);
++    }, `setRangeText() with selectMode "${mode}" counts the replacement in visible text`);
++  }
++
++  promise_test(async (t) => {
++    const ta = await field(t);
++    ta.value = '<p>ab</p>';
++    let inputs = 0;
++    ta.addEventListener('input', () => inputs++);
++    ta.addEventListener('beforeinput', () => inputs++);
++    ta.setRangeText('x', 0, 1);
++    assert_equals(inputs, 0, 'no events');
++    assert_throws_dom('IndexSizeError', () => ta.setRangeText('x', 2, 1), 'a start after the end throws');
++  }, 'setRangeText() fires no events, and throws when the start is after the end');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/richtext-attribute/state.html b/third_party/blink/web_tests/wpt_internal/richtext-attribute/state.html
+new file mode 100644
+index 0000000000000..eafe019f4afd7
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/richtext-attribute/state.html
+@@ -0,0 +1,80 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>richtext attribute: changing the state</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#changing-state">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/fixture.js"></script>
++<body>
++<script>
++  'use strict';
++
++  promise_test(async (t) => {
++    const ta = await field(t);
++    ta.value = '<h2>T</h2><p>a <strong>b</strong> <em>c</em> <a href="/x">l</a></p><ul><li>one</li></ul><blockquote><p>q</p></blockquote>' +
++      '<pre><code>x</code></pre><table><thead><tr><th>h</th></tr></thead><tbody><tr><td>i</td></tr></tbody></table>';
++    const markdown = '## T\n\na **b** _c_ [l](/x)\n\n- one\n\n> q\n\n```\nx\n```\n\n| h |\n| --- |\n| i |';
++    ta.setAttribute('richtext', 'markdown');
++    await settle();
++    assert_equals(ta.value, markdown, 'to markdown');
++    ta.setAttribute('richtext', 'html');
++    await settle();
++    assert_equals(ta.value, '<h2>T</h2><p>a <strong>b</strong> <em>c</em> <a href="/x">l</a></p><ul><li>one</li></ul><blockquote><p>q</p></blockquote>' +
++      '<pre><code>x</code></pre><table><thead><tr><th>h</th></tr></thead><tbody><tr><td>i</td></tr></tbody></table>', 'back to html');
++  }, 'changing html to markdown and back converts the content, keeping its formatting');
++
++  promise_test(async (t) => {
++    const ta = await field(t, 'richtext="markdown"');
++    ta.value = 'a **b**';
++    ta.removeAttribute('richtext');
++    await settle();
++    assert_equals(ta.richText, '', 'no state');
++    assert_equals(ta.value, 'a **b**', 'the serialized source, markers included');
++    assert_equals(new FormData(ta.form).get('body'), 'a **b**', 'submitted as the source');
++    assert_equals(ta.textLength, 7, 'plain text length');
++    assert_equals(ta.format('bold'), false, 'no formatting');
++  }, 'removing richtext leaves a plain text field holding the serialized source (markdown)');
++
++  promise_test(async (t) => {
++    const ta = await field(t);
++    ta.value = '<p>a <strong>b</strong></p>';
++    ta.removeAttribute('richtext');
++    await settle();
++    assert_equals(ta.value, '<p>a <strong>b</strong></p>', 'tags included');
++  }, 'removing richtext leaves a plain text field holding the serialized source (html)');
++
++  promise_test(async (t) => {
++    const ta = await field(t, '', 'a **b** and _c_');
++    ta.setAttribute('richtext', 'markdown');
++    await settle();
++    assert_equals(ta.value, 'a **b** and _c_', 'canonical');
++    ta.setAttribute('richtext', 'html');
++    await settle();
++    assert_equals(ta.value, '<p>a <strong>b</strong> and <em>c</em></p>', 'switching converts, so the formatting stays');
++    ta.removeAttribute('richtext');
++    await settle();
++    ta.value = '<p>x</p>';
++    ta.setAttribute('richtext', 'html');
++    await settle();
++    ta.select();
++    assert_true(ta.format('bold'), 'formatting works');
++    assert_equals(ta.value, '<p><strong>x</strong></p>');
++  }, 'adding richtext to a plain text field parses its text in the new format');
++
++  promise_test(async (t) => {
++    const ta = await field(t, 'richtext="nonsense"', 'a **b**');
++    assert_equals(ta.richText, '');
++    assert_equals(ta.value, 'a **b**', 'plain text');
++  }, 'an invalid richtext value is no state');
++
++  promise_test(async (t) => {
++    const ta = await field(t);
++    ta.value = '<h2>T</h2><p><strong>a</strong> <em>b</em> <a href="/x">c</a></p>';
++    ta.setAttribute('richtext-allow', 'bold');
++    await settle();
++    assert_equals(ta.value, '<p>T</p><p><strong>a</strong> b c</p>', 'sanitized again, keeping text');
++    ta.setAttribute('richtext-allow', 'bold italic heading link');
++    await settle();
++    assert_equals(ta.value, '<p>T</p><p><strong>a</strong> b c</p>', 'allowing more does not bring formats back');
++  }, 'changing richtext-allow sanitizes the content again');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/richtext-attribute/value.html b/third_party/blink/web_tests/wpt_internal/richtext-attribute/value.html
+new file mode 100644
+index 0000000000000..d608570dff1d6
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/richtext-attribute/value.html
+@@ -0,0 +1,175 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>richtext attribute: the value</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#value">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/fixture.js"></script>
++<body>
++<script>
++  'use strict';
++
++  // [what is set, what is read back]
++  const html = [
++    ['<div>a <b>b</b> <i>c</i></div>', '<p>a <strong>b</strong> <em>c</em></p>'],
++    ['<p>a<br>b</p>', '<p>a<br>b</p>'],
++    ['<h1>One</h1><h6>Six</h6>', '<h1>One</h1><h6>Six</h6>'],
++    ['<ul><li>a</li><li>b<ul><li>c</li></ul></li></ul>', '<ul><li>a</li><li>b<ul><li>c</li></ul></li></ul>'],
++    ['<ol><li>a</li><li>b</li></ol>', '<ol><li>a</li><li>b</li></ol>'],
++    ['<ol start="3"><li>a</li></ol>', '<ol start="3"><li>a</li></ol>'],
++    ['<ol start="0"><li>a</li></ol>', '<ol start="0"><li>a</li></ol>'],
++    ['<ol start="1"><li>a</li></ol>', '<ol><li>a</li></ol>'],
++    ['<ol start="-2"><li>a</li></ol>', '<ol><li>a</li></ol>'],
++    ['<ol start="3x"><li>a</li></ol>', '<ol><li>a</li></ol>'],
++    ['<ol start="1000000000"><li>a</li></ol>', '<ol><li>a</li></ol>'],
++    ['<ul start="3"><li>a</li></ul>', '<ul><li>a</li></ul>'],
++    ['<blockquote><p>a</p><p>b</p></blockquote>', '<blockquote><p>a</p><p>b</p></blockquote>'],
++    ['<p>x <code>y</code></p><pre><code>let a = 1;\nlet b = 2;</code></pre>', '<p>x <code>y</code></p><pre><code>let a = 1;\nlet b = 2;</code></pre>'],
++    ['<table><tr><th>a</th><th>b</th></tr><tr><td>1</td><td>2</td></tr></table>',
++      '<table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table>'],
++    ['<p>a &amp; b &lt; c</p>', '<p>a &amp; b &lt; c</p>'],
++    ['<p>  spaced   out  </p>\n\n<p>next</p>', '<p>spaced out</p><p>next</p>'],
++    ['<p></p><p><br></p>', ''],
++    ['<p>a<br><br></p>', '<p>a</p>'],
++    ['<p>a&nbsp;&nbsp;b</p>', '<p>a b</p>'],
++    ['text <b>outside</b> a block', '<p>text <strong>outside</strong> a block</p>'],
++    ['<blockquote>loose text</blockquote>', '<blockquote><p>loose text</p></blockquote>'],
++    ['<p><code>a <b>b</b></code></p>', '<p><code>a b</code></p>'],
++    ['<pre>a\n\n  b\n</pre>', '<pre><code>a\n\n  b</code></pre>'],
++    ['<ul><li><p>a</p><p>b</p></li></ul>', '<ul><li>a<br>b</li></ul>'],
++    ['<ul><li><b>a</b> <i>b</i></li></ul>', '<ul><li><strong>a</strong> <em>b</em></li></ul>'],
++    ['<ul><li>a\n  <ul><li>b</li></ul>\n</li></ul>', '<ul><li>a<ul><li>b</li></ul></li></ul>'],
++    ['<ul><li><h2>a</h2></li></ul>', '<ul><li>a</li></ul>'],
++    ['<table><tr><td><ul><li>a</li><li>b</li></ul></td></tr></table>', '<table><thead><tr><th>a<br>b</th></tr></thead></table>'],
++    ['<table><tr><td><pre>a\nb</pre></td></tr></table>', '<table><thead><tr><th>a<br>b</th></tr></thead></table>'],
++    ['<table><tr><th>a</th><th>b</th></tr><tr><td>1</td></tr><tr><td>1</td><td>2</td><td>3</td></tr></table>',
++      '<table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>1</td><td></td></tr><tr><td>1</td><td>2</td></tr></tbody></table>'],
++    ['<table><tbody><tr><td>a</td></tr></tbody><tfoot><tr><td>b</td></tr></tfoot></table>',
++      '<table><thead><tr><th>a</th></tr></thead><tbody><tr><td>b</td></tr></tbody></table>'],
++    ['<table></table><p>a</p>', '<p>a</p>'],
++    ['', ''],
++  ];
++  for (const [set, expected] of html) {
++    promise_test(async (t) => {
++      const ta = await field(t);
++      assert_equals(roundTrip(ta, set), expected);
++    }, `html: setting ${JSON.stringify(set)} reads back as the canonical form`);
++  }
++
++  const markdown = [
++    ['Hello *it* and __bold__', 'Hello _it_ and **bold**'],
++    ['* a\n* b', '- a\n- b'],
++    ['1) a\n2) b', '1. a\n2. b'],
++    ['Title\n\n\n\nNext', 'Title\n\nNext'],
++    ['a  \nb', 'a\\\nb'],
++    ['`a`', '`a`'],
++    ['3. a\n4. b', '3. a\n4. b'],
++    ['3. a\n7. b\n1. c', '3. a\n4. b\n5. c'],
++    ['0. a', '0. a'],
++    ['1. a\n\n```\nx\n```\n\n2. b', '1. a\n\n```\nx\n```\n\n2. b'],
++    ['a\\\nb', 'a\\\nb'],
++    ['a ~~b~~', 'a b'],
++    ['`` a`b ``', '``a`b``'],
++    ['\\# not a heading', '\\# not a heading'],
++    ['a \\* b', 'a \\* b'],
++    ['| a |\n| --- |\n| x\\|y |', '| a |\n| --- |\n| x\\|y |'],
++    ['- a\n  - b\n- c', '- a\n  - b\n- c'],
++    ['1. a\n   - b', '1. a\n   - b'],
++  ];
++  for (const [set, expected] of markdown) {
++    promise_test(async (t) => {
++      const ta = await field(t, 'richtext="markdown"');
++      assert_equals(roundTrip(ta, set), expected);
++    }, `markdown: setting ${JSON.stringify(set)} reads back as the canonical form`);
++  }
++
++  promise_test(async (t) => {
++    const source = '# Title\n\nHello **world**, _it_ and `code` with [a link](https://a.test/).\n\n- one\n- two\n  - nested\n\n' +
++      '1. first\n2. second\n\n> quoted\n\n```\nlet a = 1;\n```\n\n| a | b |\n| --- | --- |\n| 1 | 2 |';
++    const ta = await field(t, 'richtext="markdown"');
++    assert_equals(roundTrip(ta, source), source);
++    assert_equals(roundTrip(ta, ta.value), source, 'reading back again changes nothing');
++  }, 'markdown: GFM content for every version 1 format is stable');
++
++  promise_test(async (t) => {
++    const source = '<h2>T</h2><p>a <strong>b</strong> <em>c</em> <a href="/x">d</a></p><ul><li>e</li></ul><blockquote><p>f</p></blockquote>' +
++      '<pre><code>g</code></pre><table><thead><tr><th>h</th></tr></thead><tbody><tr><td>i</td></tr></tbody></table>';
++    const ta = await field(t);
++    assert_equals(roundTrip(ta, source), source);
++  }, 'html: canonical content for every version 1 format is stable');
++
++  promise_test(async (t) => {
++    const ta = await field(t, 'richtext="markdown"', 'start **bold**');
++    assert_equals(ta.value, 'start **bold**', 'the child text is the default value');
++    assert_equals(ta.defaultValue, 'start **bold**', 'defaultValue');
++    assert_equals(new FormData(ta.form).get('body'), 'start **bold**', 'submitted');
++    ta.value = 'changed *it*';
++    assert_equals(new FormData(ta.form).get('body'), 'changed _it_', 'a new value is submitted in canonical form');
++    ta.form.reset();
++    await settle();
++    assert_equals(ta.value, 'start **bold**', 'reset');
++    assert_equals(new FormData(ta.form).get('body'), 'start **bold**', 'submitted after reset');
++  }, 'the value is the child text, is submitted with the form, and resets');
++
++  promise_test(async (t) => {
++    const ta = await field(t, 'richtext="html"', text('<div>a <b>b</b></div>'));
++    assert_equals(ta.value, '<p>a <strong>b</strong></p>', 'the default value is parsed and canonical');
++  }, 'the child text is parsed in the field\'s format');
++
++  promise_test(async (t) => {
++    const ta = await field(t, '');
++    assert_equals(roundTrip(ta, '<b>a</b>'), '<b>a</b>', 'a plain text field keeps its text');
++    assert_equals(ta.textLength, 8, 'textLength counts the text');
++  }, 'a textarea with no richtext state is unchanged');
++
++  for (const [source, expected] of [
++    ['<p><strong>a </strong>b</p>', '<p><strong>a</strong> b</p>'],
++    ['<p>a<em> b</em></p>', '<p>a <em>b</em></p>'],
++    ['<p><a href="/x"> a </a>b</p>', '<p><a href="/x">a</a> b</p>'],
++    ['<p><em>a</em><em>b</em></p>', '<p><em>ab</em></p>'],
++    ['<p><b>a</b><strong>b</strong></p>', '<p><strong>ab</strong></p>'],
++    ['<p><em>a</em> <em>b</em></p>', '<p><em>a</em> <em>b</em></p>'],
++  ]) {
++    promise_test(async (t) => {
++      const ta = await field(t);
++      assert_equals(roundTrip(ta, source), expected);
++    }, `html: spaces move out of, and neighbors merge into, ${JSON.stringify(source)}`);
++  }
++
++  // [HTML, its Markdown]: each converts to the other when the state switches.
++  for (const [html, markdown] of [
++    ['<p>foo<em>bar</em>baz</p>', 'foo*bar*baz'],
++    ['<p><em>a</em> b</p>', '_a_ b'],
++    ['<p>a<strong>"b"</strong>c</p>', 'a<strong>"b"</strong>c'],
++    ['<p>a<em>(b)</em></p>', 'a<em>(b)</em>'],
++    ['<p><strong>"a"</strong> b</p>', '**"a"** b'],
++    ['<p>AT&amp;T &amp;copy; &amp;#169;</p>', 'AT&T \\&copy; \\&#169;'],
++  ]) {
++    promise_test(async (t) => {
++      const ta = await field(t);
++      ta.value = html;
++      ta.richText = 'markdown';
++      await settle();
++      assert_equals(ta.value, markdown, 'to Markdown');
++      ta.richText = 'html';
++      await settle();
++      assert_equals(ta.value, html, 'and back');
++    }, `markdown: ${JSON.stringify(html)} is written as ${JSON.stringify(markdown)} and reads back`);
++  }
++
++  for (const [markdown, html] of [
++    ['**a **b', '<p>**a **b</p>'],
++    ['foo_bar_baz', '<p>foo_bar_baz</p>'],
++    ['a**"b"**c', '<p>a**"b"**c</p>'],
++    ['&copy; &#169; &amp;', '<p>© © &amp;</p>'],
++    ['<em>a</em> and <span style="color: red">b</span>', '<p><em>a</em> and b</p>'],
++  ]) {
++    promise_test(async (t) => {
++      const ta = await field(t, 'richtext="markdown"');
++      ta.value = markdown;
++      ta.richText = 'html';
++      await settle();
++      assert_equals(ta.value, html);
++    }, `markdown: ${JSON.stringify(markdown)} reads as GFM does`);
++  }
++</script>
+diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
+index 97a01b03286e6..339c4337a7270 100644
+--- a/tools/metrics/histograms/enums.xml
++++ b/tools/metrics/histograms/enums.xml
+@@ -10957,6 +10957,7 @@ from previous Chrome versions.
+   <int value="-1221040370" label="OsSettingsAppBadgingToggle:enabled"/>
+   <int value="-1220815756" label="WebAppShortEdgesCutoutMode:disabled"/>
+   <int value="-1220675698" label="OmniboxDeferredKeyboardPopup:enabled"/>
++  <int value="-1219783074" label="HTMLAdditions:disabled"/>
+   <int value="-1219547098" label="SearchWebInSidePanel:disabled"/>
+   <int value="-1218608640" label="disable-offline-load-stale-cache"/>
+   <int value="-1218110631"
+@@ -22321,6 +22322,7 @@ from previous Chrome versions.
+   <int value="2108402242"
+       label="FillingAcrossAffiliatedWebsitesAndroid:disabled"/>
+   <int value="2108461166" label="LanguagePacksInSettings:disabled"/>
++  <int value="2109294321" label="HTMLAdditions:enabled"/>
+   <int value="2109456245" label="MobilePromoOnDesktopWithReminder:disabled"/>
+   <int value="2109483186" label="OmniboxSteadyStateTextColor:disabled"/>
+   <int value="2109769029"
+-- 
+2.54.0.windows.1
+

@@ -52,6 +52,66 @@
     assert_array_equals(focus(), ['line', 4, 4], 'at the start of areaCode: focus');
   }, 'the pasting rows of the spec\'s distribution example');
 
+  const NUMERIC_PHONE = PHONE.replace(/<input /g, '<input inputmode="numeric" ');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, NUMERIC_PHONE);
+    focusAt($('area'), 0);
+    await paste('(555) 123-4567');
+    assert_array_equals(values($('area'), $('office'), $('line')), ['555', '123', '4567'], 'values');
+    assert_array_equals(focus(), ['line', 4, 4], 'focus');
+  }, 'a paste into a numeric group keeps only the digits');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, NUMERIC_PHONE);
+    let inputs = 0;
+    $('area').addEventListener('input', () => inputs++);
+    focusAt($('area'), 0);
+    await paste('5-5');
+    assert_array_equals([...values($('area'), $('office')), ...focus()], ['55', '', 'area', 2, 2], 'digits that fit stay in the control');
+    assert_equals(inputs, 1, 'one input event');
+    await paste('abc-');
+    assert_array_equals(values($('area'), $('office')), ['55', ''], 'a paste with no digits inserts nothing');
+    assert_equals(inputs, 1, 'and fires no input event');
+  }, 'a paste into a numeric group is filtered even when it fits, and can leave nothing');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, NUMERIC_PHONE);
+    let data = null;
+    $('area').addEventListener('beforeinput', (event) => { data = event.data ?? event.dataTransfer?.getData('text/plain'); });
+    focusAt($('area'), 0);
+    await paste('(555) 123-4567');
+    assert_equals(data, '(555) 123-4567');
+  }, 'beforeinput carries the text as it was pasted');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, NUMERIC_PHONE);
+    focusAt($('area'), 0);
+    await paste('\u0665\u0665\u0665-123');
+    assert_array_equals(values($('area'), $('office')), ['\u0665\u0665\u0665', '123']);
+  }, 'digits of other scripts are kept');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PHONE.replace('id="area"', 'id="area" inputmode="numeric"'));
+    focusAt($('area'), 0);
+    await paste('(555) 123-4567');
+    assert_array_equals(values($('area'), $('office'), $('line')), ['(55', '5) ', '123-'], 'spread as it is');
+  }, 'a group is numeric only when every text control in it has inputmode="numeric"');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PHONE);
+    focusAt($('area'), 0);
+    await paste('(555) 123-4567');
+    assert_array_equals(values($('area'), $('office'), $('line')), ['(55', '5) ', '123-']);
+  }, 'a paste into a group that is not numeric keeps every character');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, NUMERIC_PHONE);
+    focusAt($('area'), 0);
+    await test_driver.send_keys($('area'), '5-');
+    assert_equals($('area').value, '5-');
+  }, 'typed text is not filtered in a numeric group');
+
   promise_test(async (t) => {
     const $ = fixture(t, PHONE);
     focusAt($('area'), 0);

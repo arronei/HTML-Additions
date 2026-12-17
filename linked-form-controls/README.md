@@ -15,6 +15,8 @@ phone number, a one-time code, or a card number, work as a unit without script:
   the same form. They need no IDs.
 - Focus moves to the next control when one fills.
 - Backspace, the arrow keys, pasting, and autofill all work across the controls.
+- When every text control in a group has `inputmode="numeric"`, pasted text keeps only its digits, so
+  `(555) 123-4567` fills `555`, `123`, and `4567`.
 - Linked controls that share a `name` submit one joined entry: `phoneNumber=5551234567`.
 
 | Folder | Contents |

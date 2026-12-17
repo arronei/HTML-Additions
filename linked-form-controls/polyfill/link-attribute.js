@@ -167,13 +167,27 @@
   // User actions. Bubble-phase listeners run after the page's own, so a canceled event is respected.
   const INSERTIONS = new Set(['insertText', 'insertFromPaste', 'insertFromDrop', 'insertReplacementText', 'insertFromYank']);
 
+  // §3.2 A numeric link group: every linked text control in it has inputmode="numeric". Text pasted or dropped
+  // into one keeps only its digits.
+  const isNumericGroup = (control) => {
+    const texts = linkGroup(control).filter(isTextControl);
+    return texts.length > 0 && texts.every((el) => (el.getAttribute('inputmode') ?? '').toLowerCase() === 'numeric');
+  };
+  const FILTERED = new Set(['insertFromPaste', 'insertFromDrop']);
+
   document.addEventListener('beforeinput', (event) => {
     const control = event.composedPath()[0];
     if (event.defaultPrevented || event.isComposing || !INSERTIONS.has(event.inputType)) return;
     if (!isLinkedTextControl(control)) return;
-    const text = (event.data ?? event.dataTransfer?.getData('text/plain') ?? '').replace(/[\r\n]+/g, '');
+    const raw = (event.data ?? event.dataTransfer?.getData('text/plain') ?? '').replace(/[\r\n]+/g, '');
+    const text = FILTERED.has(event.inputType) && isNumericGroup(control) ? raw.replace(/\P{Nd}/gu, '') : raw;
+    if (text !== raw && !text) { event.preventDefault(); return; } // Nothing left to insert.
     if (distributeText(control, text, control.selectionStart, control.selectionEnd, true, event.inputType)) {
       event.preventDefault();
+    } else if (text !== raw) {
+      // The digits fit in this control. Insert them in place of what was pasted; the browser's own command keeps undo.
+      event.preventDefault();
+      if (!document.execCommand('insertText', false, text)) control.setRangeText(text, control.selectionStart, control.selectionEnd, 'end');
     }
   });
 

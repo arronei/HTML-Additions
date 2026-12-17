@@ -6,10 +6,11 @@ Status: LD
 ED: https://arronei.github.io/HTML-Additions/json-templates/spec/
 Repository: arronei/HTML-Additions
 Editor: Arron Eicholz
-Abstract: This specification extends HTML with three content attributes. The <code>json</code>
+Abstract: This specification extends HTML with four content attributes. The <code>json</code>
     attribute on a <{template}> element names a JSON resource for the template to load. The
     <code>template</code> attribute on any HTML element names a template, by its ID, to render into
-    that element. The <code>key</code> attribute marks the elements in a template that receive data.
+    that element. The <code>key</code> attribute marks the elements in a template that receive data,
+    and the <code>bindattrs</code> attribute lists the attributes that data may set on them.
     The user agent makes one copy of the template for each item in the JSON data, and fills in each
     keyed element's text and attributes from the item's property with the same name, without script.
 Markup Shorthands: markdown yes, css no
@@ -111,7 +112,8 @@ template that receive data.
 
 <div class=example id=example-intro-attributes>
     A property whose value is an object sets attributes too. Its <code>content</code> property
-    becomes the element's text, and every other property sets the attribute with that name.
+    becomes the element's text, and every other property sets the attribute with that name, if the
+    element's <code>bindattrs</code> attribute lists that name.
 
     <xmp highlight=json>
     [
@@ -127,8 +129,8 @@ template that receive data.
     <template id="cityRow" json="./json/cities.json">
       <tr>
         <td key="city"></td>
-        <td><a key="link"></a></td>
-        <td><img key="photo"></td>
+        <td><a key="link" bindattrs="href"></a></td>
+        <td><img key="photo" bindattrs="src alt"></td>
       </tr>
     </template>
 
@@ -143,14 +145,17 @@ template that receive data.
     <tbody template="cityRow">
       <tr>
         <td key="city">Seattle</td>
-        <td><a key="link" href="/wa/seattle">Details</a></td>
-        <td><img key="photo" src="seattle.jpg" alt="Seattle skyline"></td>
+        <td><a key="link" bindattrs="href" href="/wa/seattle">Details</a></td>
+        <td><img key="photo" bindattrs="src alt" src="seattle.jpg" alt="Seattle skyline"></td>
       </tr>
     </tbody>
     </xmp>
+
+    If the data also had <code>"target"</code> or <code>"style"</code> in <code>link</code>, they
+    would be ignored, because the template's author didn't list them.
 </div>
 
-User agents that don't support this specification ignore all three attributes and keep showing the
+User agents that don't support this specification ignore all four attributes and keep showing the
 element's original contents, here the "Loading…" row. Authors can put a useful fallback there, such
 as a link to the data.
 
@@ -202,6 +207,10 @@ data=] of the element.
     1. If |template| is not [=connected=], or it does not have a <{template/json}> attribute, then
         return.
 
+    1. If |template| [=lacks a required nonce=], then [=queue an element task=] on the
+        [=DOM manipulation task source=] given |template| to [=fire an event=] named
+        <code>error</code> at |template|, and return.
+
     1. Let |url| be the result of [=encoding-parsing a URL=] given the value of |template|'s
         <{template/json}> attribute, relative to |template|'s [=Node/node document=].
 
@@ -238,6 +247,63 @@ data=] of the element.
 
 Note: A template loads its data once, however many elements render it. Moving a template to another
 place in the document loads the data again.
+
+<h3 id=template-nonce>Content Security Policy</h3>
+
+The request for the data is a [=fetch=] made with the document as its client, so Content Security
+Policy [[!CSP3]] applies to it as it does to <code>fetch()</code>: the <code>connect-src</code>
+directive, or <code>default-src</code> when there is no <code>connect-src</code>, decides which URLs
+a template may load. A blocked request is a [=network error=], so the template fires
+<code>error</code> and its hosts keep their contents.
+
+A policy that uses nonces for scripts also decides which templates may load data. This stops markup
+that was injected into the page from bringing its own template and its own data.
+
+<div algorithm>
+    A <{template}> element |template| <dfn>lacks a required nonce</dfn> if these steps return true:
+
+    1. [=list/For each=] |policy| of the
+        <a href="https://w3c.github.io/webappsec-csp/#global-object-csp-list">CSP list</a> of
+        |template|'s [=relevant global object=]:
+
+        1. If |policy|'s disposition is "<code>report</code>", then [=iteration/continue=].
+
+        1. Let |directive| be the first of |policy|'s <code>script-src-elem</code>,
+            <code>script-src</code>, and <code>default-src</code> directives that exists, or null if
+            none exists.
+
+        1. If |directive| is null, or its value has no
+            <a href="https://w3c.github.io/webappsec-csp/#grammardef-nonce-source">nonce-source</a>
+            expression, then [=iteration/continue=].
+
+        1. If |template|'s <code>&#91;&#91;CryptographicNonce]]</code> is not the nonce of any nonce-source
+            expression in |directive|'s value, then return true.
+
+    1. Return false.
+</div>
+
+<div class=example id=example-nonce>
+    With this policy, only the first template loads. The second one fires <code>error</code>,
+    because it has no nonce, and the request for <code>https://evil.example/</code> is never made.
+
+    <xmp highlight=http>
+    Content-Security-Policy: script-src 'nonce-r4nd0m'; connect-src 'self'
+    </xmp>
+
+    <xmp highlight=html>
+    <template id="card" json="/people.json" nonce="r4nd0m">
+      <a key="link" bindattrs="href"></a>
+    </template>
+
+    <template id="fake" json="https://evil.example/people.json">
+      <a key="link" bindattrs="href"></a>
+    </template>
+    </xmp>
+</div>
+
+Note: A document whose policy has no nonce for scripts, and a document with no policy, load every
+template. The <code>nonce</code> attribute is the existing global attribute, so it is hidden from
+selectors and from <code>getAttribute()</code> in the same way as on a <{script}> element.
 
 
 <h2 id=the-template-attribute>The <code>template</code> attribute</h2>
@@ -345,6 +411,62 @@ The <dfn attribute for=HTMLElement>key</dfn> IDL attribute must [=reflect=] the
 </div>
 
 
+<h2 id=the-bindattrs-attribute>The <code>bindattrs</code> attribute</h2>
+
+<h3 id=bindattrs-content-attribute>The content attribute</h3>
+
+The <dfn element-attr for=html-global>bindattrs</dfn> content attribute can be specified on any
+[=HTML element=] that has a <{html-global/key}> attribute. Its value must be a
+[=set of space-separated tokens=], each of which is the name of an attribute that data is allowed to
+set or remove on the element.
+
+The <dfn>bindable attribute names</dfn> of an [=element=] |element| are found by these steps:
+
+1. If |element| has no <{html-global/bindattrs}> attribute, then return an empty [=ordered set=].
+
+1. Let |names| be the result of [=split on ASCII whitespace|splitting on ASCII whitespace=] the
+    value of |element|'s <{html-global/bindattrs}> attribute.
+
+1. If |element| is an [=HTML element=] and its [=Node/node document=] is an [=HTML document=], then
+    replace each item of |names| with that item, [=ASCII lowercased=].
+
+1. Return an [=ordered set=] of the items of |names|.
+
+Without the attribute, data can only set an element's text. The names are exact: there are no
+wildcards, so <code>bindattrs="data-id aria-label"</code> allows those two attributes and no others.
+
+<div class=example id=example-bindattrs>
+    The author of this template allows data to set where the link goes, and nothing else about it.
+
+    <xmp highlight=html>
+    <a key="link" bindattrs="href" rel="noopener" class="more"></a>
+    </xmp>
+
+    <table class=data>
+        <thead>
+            <tr><th>Value of <code>link</code><th>Result
+        <tbody>
+            <tr><td><code>{ "href": "/wa/seattle", "content": "Details" }</code><td>
+                <code>href="/wa/seattle"</code> and the text <code>Details</code>
+            <tr><td><code>{ "href": "/x", "target": "_blank", "style": "position: fixed" }</code><td>
+                <code>href="/x"</code> only
+            <tr><td><code>{ "rel": false, "class": "big" }</code><td>Nothing changes: <code>rel</code>
+                is not removed and <code>class</code> is not set
+    </table>
+</div>
+
+<h3 id=bindattrs-idl-attribute>The IDL attribute</h3>
+
+<xmp class=idl>
+partial interface HTMLElement {
+  [CEReactions] attribute DOMString bindAttrs;
+};
+</xmp>
+
+The <dfn attribute for=HTMLElement>bindAttrs</dfn> IDL attribute must [=reflect=] the
+<{html-global/bindattrs}> content attribute.
+
+
 <h2 id=rendering>Rendering</h2>
 
 <h3 id=when-to-render>When to render</h3>
@@ -411,13 +533,18 @@ template can contain hosts for other templates, and those render normally.
     1. If |value| is not an [=ordered map=], then [=bind text=] given |element| and |value|, and
         return.
 
+    1. Let |allowed| be |element|'s [=bindable attribute names=].
+
     1. [=map/For each=] |name| → |propertyValue| of |value|:
 
         1. If |name| is "<code>content</code>", then [=bind text=] given |element| and
             |propertyValue|.
 
-        1. Otherwise, [=bind an attribute=] given |element|, |name|, and |propertyValue|.
+        1. Otherwise, [=bind an attribute=] given |element|, |name|, |propertyValue|, and
+            |allowed|.
 </div>
+
+Note: The names are read once, before any property is bound, so data can't add to them.
 
 <div algorithm>
     To <dfn>bind text</dfn> given an [=element=] |element| and an Infra value |value|:
@@ -437,15 +564,18 @@ template can contain hosts for other templates, and those render normally.
 </div>
 
 <div algorithm>
-    To <dfn>bind an attribute</dfn> given an [=element=] |element|, a [=string=] |name|, and an
-    Infra value |value|:
+    To <dfn>bind an attribute</dfn> given an [=element=] |element|, a [=string=] |name|, an
+    Infra value |value|, and an [=ordered set=] of [=strings=] |allowed|:
 
     1. If |name| is not a [=valid attribute local name=], then return.
 
     1. If |element| is an [=HTML element=] and its [=Node/node document=] is an [=HTML document=],
         then set |name| to |name|, [=ASCII lowercased=].
 
-    1. If |name| [=string/starts with=] "<code>on</code>" or is "<code>srcdoc</code>", then return.
+    1. If |allowed| does not [=set/contain=] |name|, then return.
+
+    1. If |name| [=string/starts with=] "<code>on</code>", or is "<code>srcdoc</code>" or
+        "<code>bindattrs</code>", then return.
 
     1. If |value| is false or null, then [=remove an attribute by name=] given |name| and |element|,
         and return.
@@ -462,7 +592,8 @@ template can contain hosts for other templates, and those render normally.
 </div>
 
 <div class=example id=example-binding-table>
-    How each value binds into <code>&lt;input key="field"></code>:
+    How each value binds into
+    <code>&lt;input key="field" bindattrs="value maxlength required aria-invalid onclick formaction"></code>:
 
     <table class=data>
         <thead>
@@ -475,8 +606,11 @@ template can contain hosts for other templates, and those render normally.
             <tr><td><code>{ "required": false }</code> or <code>{ "required": null }</code><td>No
                 <code>required</code> attribute
             <tr><td><code>{ "aria-invalid": "false" }</code><td><code>aria-invalid="false"</code>
-            <tr><td><code>{ "onclick": "…" }</code><td>Ignored
-            <tr><td><code>{ "formaction": "javascript:…" }</code><td>Ignored
+            <tr><td><code>{ "pattern": "[a-z]+" }</code><td>Ignored, because <code>pattern</code>
+                is not listed
+            <tr><td><code>{ "onclick": "…" }</code><td>Ignored, even though it is listed
+            <tr><td><code>{ "formaction": "javascript:…" }</code><td>Ignored, even though it is
+                listed
     </table>
 </div>
 
@@ -484,6 +618,11 @@ Note: <code>true</code> and <code>false</code> map to the presence and absence o
 suits boolean attributes such as <code>required</code>, <code>checked</code>, and
 <code>selected</code>. Attributes that take the strings <code>"true"</code> and <code>"false"</code>,
 such as <code>aria-invalid</code>, need string values.
+
+Note: Binding the <code>style</code> attribute goes through the same Content Security Policy check
+as any other change to that attribute. Under a policy that blocks inline style attributes, the
+attribute is set but has no effect. A nonce does not change this, because nonces don't apply to
+style attributes.
 
 Note: Values are inserted as text. A value such as <code>"&lt;b>Seattle&lt;/b>"</code> appears as
 those characters, and is never parsed as markup.
@@ -502,6 +641,9 @@ those characters, and is never parsed as markup.
 : IDs in the template
 :: <code>id</code> attributes are copied unchanged. A template rendered more than once should not
     contain IDs, or the page will have duplicates.
+: Listed attributes in the copies
+:: Copies keep their <{html-global/bindattrs}> attributes too. In a copy the attribute has no
+    effect.
 : Missing properties
 :: If an item has no property for a key, that element keeps whatever the template gave it, such as
     placeholder text or default attributes.
@@ -520,7 +662,8 @@ those characters, and is never parsed as markup.
     rows and options can be templated directly.
 : Form controls
 :: Copies are new elements, so binding <code>value</code>, <code>checked</code>, or
-    <code>selected</code> sets what the control shows.
+    <code>selected</code> sets what the control shows, when the template lists those names in
+    <{html-global/bindattrs}>.
 : Custom elements
 :: Custom elements in the copies are upgraded when the copies are inserted, as with any other
     inserted content.
@@ -540,11 +683,14 @@ To integrate this specification into the HTML Standard [[!HTML]], make these cha
     * Add the [=template/JSON data=] and [=template/JSON fetch controller=] concepts, and the
         [=update the JSON data=] algorithm and the conditions that run it.
 1. In <a href="https://html.spec.whatwg.org/multipage/dom.html#global-attributes">global
-    attributes</a>, add <{html-global/template}> and <{html-global/key}>, and add the
-    <code>template</code>, <code>templateElement</code>, and <code>key</code> IDL attributes to the
-    {{HTMLElement}} interface.
-1. Add [[#template-content-attribute]], [[#key-content-attribute]], and [[#rendering]] as a new
-    subsection after the <code>template</code> element.
+    attributes</a>, add <{html-global/template}>, <{html-global/key}>, and
+    <{html-global/bindattrs}>, and add the <code>template</code>, <code>templateElement</code>,
+    <code>key</code>, and <code>bindAttrs</code> IDL attributes to the {{HTMLElement}} interface.
+1. Add [[#template-content-attribute]], [[#key-content-attribute]],
+    [[#bindattrs-content-attribute]], [[#template-nonce]], and [[#rendering]] as a new subsection
+    after the <code>template</code> element.
+1. In the description of the <code>nonce</code> attribute, add the <{template}> element's data to
+    the things a nonce can allow.
 1. In the index of element attributes, add these rows:
     * attribute <code>json</code>; element <code>template</code>; description "JSON data to render
         the template with"; value "Valid non-empty URL potentially surrounded by spaces".
@@ -552,6 +698,8 @@ To integrate this specification into the HTML Standard [[!HTML]], make these cha
         into the element"; value "ID of a <code>template</code> element".
     * attribute <code>key</code>; elements "HTML elements"; description "Name of the data property
         bound to the element"; value "Text".
+    * attribute <code>bindattrs</code>; elements "HTML elements"; description "Attributes that
+        data may set on the element"; value "Unordered set of unique space-separated tokens".
 1. In the index of events, add <code>load</code> and <code>error</code> as fired at
     <code>template</code> elements.
 
@@ -562,8 +710,9 @@ Rendered content is ordinary DOM, so assistive technologies see the same table r
 options that any other page would have.
 
 Because attributes can be bound, data can and should supply accessible names and descriptions, such
-as <code>alt</code> for images and <code>aria-label</code> for icon-only links. Templates should
-give these attributes a sensible default in case the data leaves them out.
+as <code>alt</code> for images and <code>aria-label</code> for icon-only links. The template has to
+list them, as in <code>bindattrs="src alt"</code>, and should give them a sensible default in case
+the data leaves them out.
 
 Rendering replaces the host's contents after the page has loaded, and assistive technologies might
 not announce the change. Authors can set <code>aria-busy="true"</code> on the host and remove it in
@@ -580,6 +729,15 @@ it:
 
 * Text values are inserted as text and never parsed as markup.
 * Data can't create elements. It can only change elements the author put in the template.
+* Data can only set or remove the attributes that the template's author listed in
+    <{html-global/bindattrs}> on that element. Everything else the author wrote, such as
+    <code>sandbox</code>, <code>integrity</code>, <code>rel</code>, <code>id</code>, and
+    <code>name</code>, stays as written. An attribute that is added to HTML later is not bindable
+    until an author lists it.
+
+Three guards apply even to attributes the author listed, so a careless list can't turn data into
+script:
+
 * Event handler attributes, whose names start with <code>on</code>, are ignored.
 * <code>srcdoc</code> is ignored, because it would put markup from the data into an
     <{iframe}> with the page's origin.
@@ -587,13 +745,26 @@ it:
     turn a link, form action, or frame into script.
 * <{script}> elements, in HTML and SVG, never receive values, so data can't set a script's source
     or text.
+* <{html-global/bindattrs}> itself is never bound, so data can't widen its own list.
 
-Some risks remain, and authors should consider them before binding data they don't control:
+Some risks remain, and authors should consider them before listing an attribute for data they don't
+control:
 
 * A bound <code>style</code> attribute, or text bound into a <code>style</code> element, can change
     how the page looks, and CSS can be used to leak information.
 * A bound <code>href</code> or <code>src</code> can point anywhere other than a
     <code>javascript:</code> URL, including tracking pixels and phishing pages.
+
+Content Security Policy narrows each of these, with no new directive:
+
+* A bound <code>style</code> attribute is an inline style. A policy whose <code>style-src</code> or
+    <code>style-src-attr</code> doesn't allow <code>'unsafe-inline'</code> stops it from applying.
+* A bound URL is checked when it is used, by the directive for that use: <code>img-src</code> for
+    an image, <code>frame-src</code> for a frame, <code>form-action</code> for a form, and so on.
+* When the policy has a nonce for scripts, only templates with that nonce load data
+    ([[#template-nonce]]). Markup injected into the page can't bring its own template, data, and
+    list of bindable attributes. It can still add a host for a template the author wrote, which
+    shows the author's own data in a second place.
 
 Loading the data:
 
@@ -602,8 +773,8 @@ Loading the data:
     origin. The page learns nothing that <code>fetch()</code> couldn't already tell it.
 * The request happens without script, like an image or a stylesheet. It reveals no more about the
     user than those requests do.
-* The request is subject to Content Security Policy like any other fetch. See
-    [[#open-issues]] for which directive applies.
+* The request is subject to Content Security Policy like <code>fetch()</code>: the
+    <code>connect-src</code> directive governs it ([[#template-nonce]]).
 
 
 <h2 id=more-examples>More examples</h2>
@@ -616,8 +787,8 @@ Loading the data:
     <xmp highlight=html>
     <template id="person" json="/team.json">
       <li>
-        <img key="photo" src="/avatar.png" alt="">
-        <a key="name"></a>, <span key="role"></span>
+        <img key="photo" bindattrs="src alt" src="/avatar.png" alt="">
+        <a key="name" bindattrs="href"></a>, <span key="role"></span>
       </li>
     </template>
 
@@ -640,8 +811,8 @@ Loading the data:
 
     <xmp highlight=html>
     <li>
-      <img key="photo" src="/ana.jpg" alt="Ana">
-      <a key="name" href="/team/ana">Ana</a>, <span key="role">Designer</span>
+      <img key="photo" bindattrs="src alt" src="/ana.jpg" alt="Ana">
+      <a key="name" bindattrs="href" href="/team/ana">Ana</a>, <span key="role">Designer</span>
     </li>
     </xmp>
 </div>
@@ -652,7 +823,7 @@ Loading the data:
 
     <xmp highlight=html>
     <template id="stateOption" json="/states.json">
-      <option key="state"></option>
+      <option key="state" bindattrs="value selected"></option>
     </template>
 
     <label>State
@@ -721,6 +892,62 @@ It renders the same rows as the <a href="#example-intro-attributes">second intro
 * Data from APIs and spreadsheets is usually already a list of objects, so it would need converting
     first.
 
+<h3 id=alt-bind-anything>Binding any attribute except a blocked list</h3>
+
+An earlier draft had no <code>bindattrs</code> attribute. Data could set or remove every attribute
+except event handlers and <code>srcdoc</code>, and every value except a <code>javascript:</code>
+URL:
+
+<xmp highlight=html>
+<a key="link" rel="noopener"></a>
+</xmp>
+
+With <code>{ "href": "/x", "rel": false, "style": "position: fixed; inset: 0" }</code>, the link
+would lose its <code>rel</code> and cover the page. Templates are shorter this way, and nothing has
+to be listed twice. The cost is that the specification has to know every dangerous attribute, now
+and in the future, and that data can undo what the author wrote. The three guards from that draft
+remain as a backstop.
+
+<h3 id=alt-longer-blocklist>A longer blocked list</h3>
+
+The blocked list could grow to cover more of what is risky: <code>style</code>, <code>id</code>,
+<code>name</code>, <code>is</code>, <code>sandbox</code>, <code>integrity</code>, a form's
+<code>action</code> and <code>formaction</code>, and the SVG animation attributes that set other
+attributes. Authors would write nothing extra. Each new HTML or SVG attribute would need a decision,
+and a missed one would be a hole in every page that uses the feature.
+
+<h3 id=alt-written-attributes>Only attributes already written in the template</h3>
+
+Data could be limited to the attributes the element already has in the template, with no new
+attribute to learn:
+
+<xmp highlight=html>
+<a key="link" href=""></a>
+<img key="photo" src="/avatar.png" alt="">
+</xmp>
+
+Here data could set <code>href</code> on the link, and <code>src</code> and <code>alt</code> on the
+image. It reads naturally and gives every bound attribute a default. It can't tell an attribute the
+author wants filled in from one that must stay as written, such as <code>rel="noopener"</code> or
+<code>sandbox</code>, and it has no place to write a boolean attribute that should start out absent,
+such as <code>selected</code>.
+
+<h3 id=alt-template-level-list>One list on the template</h3>
+
+The list could be written once on the <{template}> element, as in
+<code>&lt;template bindattrs="href src alt"></code>, and apply to every keyed element inside. It is
+less to write, and coarser: allowing <code>src</code> for an image also allows it for a frame in the
+same template.
+
+<h3 id=alt-nonce>Other ways to vouch for a template</h3>
+
+Instead of reusing the nonce that a policy gives for scripts, Content Security Policy could get a
+directive of its own, such as <code>template-src</code>, that lists the URLs templates may load and
+the nonces templates may carry. That separates templates from <code>fetch()</code> and from scripts,
+at the cost of a new directive that existing policies don't have. A second option is to do nothing
+beyond <code>connect-src</code>: a strict <code>connect-src</code> already stops an injected
+template from loading data from another site, although not from the page's own origin.
+
 <h3 id=alt-script>Script</h3>
 
 Authors can already fetch the JSON, clone the template, and fill in the copies with script. It
@@ -747,8 +974,9 @@ element's text, data can't set a <code>content</code> attribute, such as the one
 <code>meta</code> elements. Should the text use a name that can't be an attribute, such as
 <code>#text</code>?
 
-Issue: <strong>Attribute guards.</strong> Is a fixed list of ignored attributes and values enough,
-or should binding integrate with Trusted Types and the HTML Sanitizer API's configuration?
+Issue: <strong>Attribute guards.</strong> Authors now list what data may set, and three guards stay
+on top of that list. Should binding also integrate with Trusted Types and the HTML Sanitizer API's
+configuration, so that a page's existing rules apply to bound values?
 
 Issue: <strong>Nested data.</strong> A property whose value is an array is ignored. Should a host
 inside a template render that array, for example the list of cities inside each state?
@@ -762,21 +990,32 @@ again, such as a <code>reload()</code> method, or to give a template data from s
 Issue: <strong>Load event.</strong> Should loading the data delay the document's <code>load</code>
 event, as images do?
 
-Issue: <strong>Content Security Policy.</strong> Which directive governs these requests?
-<code>connect-src</code> matches <code>fetch()</code>.
+Issue: <strong>A directive for templates.</strong> The data request follows
+<code>connect-src</code>, and a template needs the nonce from <code>script-src</code> when the policy
+has one. Reusing the script nonce means a page can't allow a template without also trusting that
+nonce for scripts. Should templates get their own directive instead ([[#alt-nonce]])? And should a
+policy that uses hashes or <code>'strict-dynamic'</code> without a nonce have a way to vouch for
+templates?
+
+Issue: <strong>Report-only policies.</strong> A template that lacks a required nonce under a
+report-only policy still loads. Should it send a violation report, and what would the report name as
+the blocked resource?
 
 Issue: <strong>Attribute names.</strong> Are <code>template</code> and <code>key</code> safe as new
 global attributes and {{HTMLElement}} properties, given that some libraries and custom elements
 already use properties with those names?
 
-Issue: <strong>A list of allowed attributes.</strong> The attribute guards are a list of what data
-may not do. Data can still remove attributes the author wrote, such as <code>sandbox</code> and
-<code>integrity</code>, and set <code>id</code> and <code>name</code>. A list of what data may set,
-or a Sanitizer configuration, fails closed when a new attribute is added to HTML.
+Issue: <strong>Patterns in <code>bindattrs</code>.</strong> Every name has to be written out. Should
+a token be able to cover a family of attributes, such as <code>data-*</code> or <code>aria-*</code>?
 
-Issue: <strong>More attributes to guard.</strong> If the guards stay a blocklist, it should also
-cover SVG animation attributes that can set other attributes, a form's <code>action</code> and
-<code>formaction</code>, and <code>is</code>.
+Issue: <strong>Guards on listed attributes.</strong> Event handlers, <code>srcdoc</code>, and
+<code>javascript:</code> URLs are refused even when listed. Should the same hold for other
+attributes that are rarely safe to take from data, such as <code>is</code>, <code>nonce</code>, and
+the SVG animation attributes that set other attributes, or is listing them the author's decision?
+
+Issue: <strong>The name <code>bindattrs</code>.</strong> The IDL attribute is a string named
+<code>bindAttrs</code>. Should it be a {{DOMTokenList}}, as <code>classList</code> and
+<code>sandbox</code> are?
 
 Issue: <strong>The names <code>template</code> and <code>key</code>.</strong> As global attributes,
 <code>key</code> is a special property in React and Vue, and <code>template</code> is a common

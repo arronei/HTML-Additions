@@ -4,14 +4,14 @@
 
 The `json` attribute on a `<template>` element loads JSON data. The `template` attribute on any element renders that
 template into it, once for each item in the data. Each element in the template with a `key` attribute receives the
-item's property with the same name:
+item's property with the same name, and its `bindattrs` attribute lists the attributes that data may set on it:
 
 ```html
 <template id="cityRow" json="./json/cities.json">
   <tr>
     <td key="city"></td>
-    <td><a key="link"></a></td>
-    <td><img key="photo"></td>
+    <td><a key="link" bindattrs="href"></a></td>
+    <td><img key="photo" bindattrs="src alt"></td>
   </tr>
 </template>
 
@@ -33,8 +33,12 @@ item's property with the same name:
 ```
 
 - A string value becomes the element's text. An object value sets attributes, and its `content` property sets the text.
+- Data can only set or remove the attributes that the element lists in `bindattrs`. Without it, data sets text only.
 - `true` adds an attribute with an empty value, and `false` or `null` removes it, which suits `required` or `selected`.
-- Data can't add behavior: `on*` attributes, `srcdoc`, `javascript:` URLs, and `<script>` elements are never bound.
+- Data can't add behavior: `on*` attributes, `srcdoc`, `javascript:` URLs, and `<script>` elements are never bound,
+  even when listed.
+- Content Security Policy applies: `connect-src` governs the request, a bound `style` attribute counts as inline style,
+  and when the policy gives scripts a nonce, a template needs that `nonce` too or it loads nothing.
 - Keys don't need to be unique, and copies keep them, so `[key="city"]` selects the rendered cells.
 - The host's original contents stay until the data loads, and stay if it fails. Browsers without support show them too.
 - Values are inserted as text, never as markup.

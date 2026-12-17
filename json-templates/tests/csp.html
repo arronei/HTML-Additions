@@ -1,0 +1,64 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="script-src 'nonce-abc'; style-src 'nonce-abc'; connect-src 'self'">
+<title>JSON templates: Content Security Policy</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#template-nonce">
+<script nonce="abc" src="/resources/testharness.js"></script>
+<script nonce="abc" src="/resources/testharnessreport.js"></script>
+<script nonce="abc" src="resources/fixture.js"></script>
+<body>
+<script nonce="abc">
+  'use strict';
+
+  const row = '<tr><td key="city"></td><td key="state"></td></tr>';
+  const table = '<table><tbody template="t"><tr><td>fallback</td></tr></tbody></table>';
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<template id="t" json="resources/rows.json" nonce="abc">${row}</template>${table}`);
+    assert_equals(await loaded($('template')), 'load');
+    assert_array_equals(cells($('tbody')).flat(), ['Seattle', 'Washington', 'Portland', 'Oregon']);
+  }, 'a template with the policy\'s nonce loads data that connect-src allows');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<template id="t" json="resources/rows.json">${row}</template>${table}`);
+    assert_equals(await loaded($('template')), 'error');
+    await settle();
+    assert_array_equals(cells($('tbody')).flat(), ['fallback'], 'the host keeps its contents');
+  }, 'a template without a nonce fires error and renders nothing');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<template id="t" json="resources/rows.json" nonce="abcd">${row}</template>${table}`);
+    assert_equals(await loaded($('template')), 'error');
+    await settle();
+    assert_array_equals(cells($('tbody')).flat(), ['fallback'], 'the host keeps its contents');
+  }, 'a template with another nonce fires error and renders nothing');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, table);
+    const template = document.createElement('template');
+    template.id = 't';
+    template.innerHTML = row;
+    template.json = 'resources/rows.json';
+    template.nonce = 'abc';
+    $('table').before(template);
+    assert_equals(await loaded(template), 'load');
+    assert_equals(cells($('tbody')).length, 2);
+  }, 'the nonce can be set through the nonce IDL attribute');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<template id="t" json="${dataUrl([{ city: 'Seattle' }])}" nonce="abc">${row}</template>${table}`);
+    assert_equals(await loaded($('template')), 'error');
+    await settle();
+    assert_array_equals(cells($('tbody')).flat(), ['fallback'], 'the host keeps its contents');
+  }, 'connect-src governs the request: a URL it does not allow fires error, even with the nonce');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<template id="t" json="resources/styled.json" nonce="abc"><p key="p" bindattrs="style title"></p></template>
+      <div id="host" template="t"></div>`);
+    assert_equals(await loaded($('template')), 'load');
+    const p = $('#host p');
+    assert_equals(p.title, 'bound', 'other attributes bind');
+    assert_equals(p.getAttribute('style'), 'position: fixed', 'the attribute is set');
+    assert_equals(getComputedStyle(p).position, 'static', 'the style is not applied');
+  }, 'a bound style attribute is an inline style, which style-src blocks');
+</script>

@@ -1,5 +1,5 @@
 /**
- * Polyfill for the HTML `json`, `template`, and `key` attributes, as defined in ../spec/index.bs ("JSON Templates").
+ * Polyfill for the HTML `json`, `template`, `key`, and `bindattrs` attributes, as defined in ../spec/index.bs ("JSON Templates").
  *
  * Load it once, anywhere in the page:  <script src="json-templates.js"></script>
  *
@@ -11,7 +11,13 @@
   'use strict';
   if ('json' in HTMLTemplateElement.prototype) return; // Native support.
 
-  // §2.2, §3.2, and §4.2 The IDL attributes
+  // §2.4 The nonce a template needs before it may load data. Script can't read the page's Content Security Policy,
+  // so the nonce on this script's own tag stands in for it: a page that gives its scripts a nonce gives it here too.
+  // TODO: arronei: a policy with a nonce that this script's tag doesn't carry goes unnoticed.
+  const requiredNonce = document.currentScript?.nonce || '';
+  const lacksARequiredNonce = (template) => requiredNonce !== '' && template.nonce !== requiredNonce;
+
+  // §2.2, §3.2, §4.2, and §5.2 The IDL attributes
   Object.defineProperty(HTMLTemplateElement.prototype, 'json', {
     configurable: true,
     enumerable: true,
@@ -22,12 +28,12 @@
     },
     set(value) { this.setAttribute('json', value); },
   });
-  for (const name of ['template', 'key']) {
+  for (const [name, attribute] of [['template', 'template'], ['key', 'key'], ['bindAttrs', 'bindattrs']]) {
     Object.defineProperty(HTMLElement.prototype, name, {
       configurable: true,
       enumerable: true,
-      get() { return this.getAttribute(name) ?? ''; },
-      set(value) { this.setAttribute(name, value); },
+      get() { return this.getAttribute(attribute) ?? ''; },
+      set(value) { this.setAttribute(attribute, value); },
     });
   }
 
@@ -78,6 +84,10 @@
     controllers.delete(template);
     jsonData.delete(template);
     if (!template.isConnected || !template.hasAttribute('json')) return;
+    if (lacksARequiredNonce(template)) {
+      queueMicrotask(() => template.dispatchEvent(new Event('error')));
+      return;
+    }
 
     const controller = new AbortController();
     controllers.set(template, controller);
@@ -114,7 +124,7 @@
     return [...root.querySelectorAll('[template]')].filter((host) => referencedTemplate(host) === template);
   }
 
-  // §5.2 Render a template
+  // §6.2 Render a template
   function renderTemplate(host) {
     const template = referencedTemplate(host);
     const items = template && jsonData.get(template);
@@ -136,15 +146,22 @@
     host.replaceChildren(fragment);
   }
 
-  // §5.3 Binding values
+  // §5.1 Bindable attribute names
+  function bindableAttributeNames(element) {
+    const names = (element.getAttribute('bindattrs') ?? '').split(/[\t\n\f\r ]+/).filter(Boolean);
+    return new Set(element instanceof HTMLElement ? names.map((name) => name.toLowerCase()) : names);
+  }
+
+  // §6.3 Binding values
   const isMap = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
 
   function bindValue(element, value) {
     if (element.localName === 'script') return; // HTML and SVG scripts never receive data.
     if (!isMap(value)) return bindText(element, value);
+    const allowed = bindableAttributeNames(element); // Read once, so data can't add to the list.
     for (const [name, propertyValue] of Object.entries(value)) {
       if (name === 'content') bindText(element, propertyValue);
-      else bindAttribute(element, name, propertyValue);
+      else bindAttribute(element, name, propertyValue, allowed);
     }
   }
 
@@ -153,9 +170,10 @@
     else if (typeof value !== 'object') element.textContent = String(value); // Arrays and objects are left alone.
   }
 
-  function bindAttribute(element, name, value) {
+  function bindAttribute(element, name, value, allowed) {
     if (element instanceof HTMLElement) name = name.toLowerCase();
-    if (name.startsWith('on') || name === 'srcdoc') return;
+    if (!allowed.has(name)) return;
+    if (name.startsWith('on') || name === 'srcdoc' || name === 'bindattrs') return;
     try {
       if (value === false || value === null) return element.removeAttribute(name);
       if (typeof value === 'object') return;

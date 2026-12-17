@@ -33,11 +33,47 @@
     const $ = await render(t, {
       link: { href: '/wa/seattle', content: 'Details', TITLE: 'Seattle' },
       field: { value: 'WA', maxlength: 2, required: true, disabled: false, placeholder: null, list: ['x'], data: { y: 1 } },
-    }, '<a key="link"></a><input key="field" disabled placeholder="p">');
-    assert_object_equals(attributes($('a')), { key: 'link', href: '/wa/seattle', title: 'Seattle' }, 'link attributes');
+    }, `<a key="link" bindattrs="href title"></a>
+        <input key="field" bindattrs="value maxlength required disabled placeholder list data" disabled placeholder="p">`);
+    assert_object_equals(attributes($('a')), { key: 'link', bindattrs: 'href title', href: '/wa/seattle', title: 'Seattle' }, 'link attributes');
     assert_equals($('a').textContent, 'Details', 'content');
-    assert_object_equals(attributes($('input')), { key: 'field', value: 'WA', maxlength: '2', required: '' }, 'input attributes');
-  }, 'an object sets attributes, and its content property sets the text');
+    assert_object_equals(attributes($('input')),
+      { key: 'field', bindattrs: 'value maxlength required disabled placeholder list data', value: 'WA', maxlength: '2', required: '' }, 'input attributes');
+  }, 'an object sets the attributes that bindattrs lists, and its content property sets the text');
+
+  promise_test(async (t) => {
+    const $ = await render(t, {
+      none: { href: '/x', title: 'x', content: 'text' },
+      some: { href: '/x', target: '_blank', style: 'position: fixed', rel: false, class: null, hidden: true },
+      empty: { href: '/x' },
+    }, `<a key="none"></a>
+        <a key="some" bindattrs="href" rel="noopener" class="more"></a>
+        <a key="empty" bindattrs=""></a>`);
+    assert_object_equals(attributes($('[key=none]')), { key: 'none' }, 'no bindattrs: no attribute is set');
+    assert_equals($('[key=none]').textContent, 'text', 'no bindattrs: content still binds');
+    assert_object_equals(attributes($('[key=some]')), { key: 'some', bindattrs: 'href', rel: 'noopener', class: 'more', href: '/x' },
+      'only href is set, and attributes that are not listed are not removed');
+    assert_object_equals(attributes($('[key=empty]')), { key: 'empty', bindattrs: '' }, 'an empty list');
+  }, 'attributes that bindattrs does not list are neither set nor removed');
+
+  promise_test(async (t) => {
+    const $ = await render(t, {
+      a: { title: 'one', lang: 'en', dir: 'ltr', 'data-id': '7', 'data-other': 'x', 'aria-label': 'x' },
+      b: { TITLE: 'two', Lang: 'fr' },
+    }, `<p key="a" bindattrs="  title\tlang\n dir   data-id data-* "></p><p key="b" bindattrs="TITLE lang lang"></p>`);
+    assert_object_equals(attributes($('[key=a]')),
+      { key: 'a', bindattrs: '  title\tlang\n dir   data-id data-* ', title: 'one', lang: 'en', dir: 'ltr', 'data-id': '7' },
+      'names are split on ASCII whitespace, and there are no wildcards');
+    assert_object_equals(attributes($('[key=b]')), { key: 'b', bindattrs: 'TITLE lang lang', title: 'two', lang: 'fr' },
+      'names in bindattrs and in the data are lowercased on HTML elements');
+  }, 'bindattrs is a set of space-separated attribute names');
+
+  promise_test(async (t) => {
+    const $ = await render(t, { a: { bindattrs: 'title href', title: 'x', href: '/x' }, b: { title: 'x', bindattrs: null } },
+      '<a key="a" bindattrs="bindattrs title"></a><a key="b" bindattrs="title bindattrs"></a>');
+    assert_object_equals(attributes($('[key=a]')), { key: 'a', bindattrs: 'bindattrs title', title: 'x' }, 'not set');
+    assert_object_equals(attributes($('[key=b]')), { key: 'b', bindattrs: 'title bindattrs', title: 'x' }, 'not removed');
+  }, 'data cannot change bindattrs, even when bindattrs lists itself');
 
   promise_test(async (t) => {
     const $ = await render(t, { card: { content: 'replaced' } }, '<div key="card"><b key="card">inner</b></div>');
@@ -53,27 +89,31 @@
         title: 'javascript:ran = true', 'data-ok': 'javascript-like:ok', 'not valid': 'x', content: 'fine',
       },
       frame: { srcdoc: '<script>parent.ran = true<\/script>', SRCDOC: 'x', title: 'frame' },
-    }, '<a key="link" href="/safe"></a><iframe key="frame"></iframe>');
-    assert_object_equals(attributes($('a')), { key: 'link', href: '/safe', 'data-ok': 'javascript-like:ok' }, 'link');
+    }, `<a key="link" bindattrs="onclick onmouseover href ping title data-ok not valid" href="/safe"></a>
+        <iframe key="frame" bindattrs="srcdoc title"></iframe>`);
+    const link = attributes($('a'));
+    delete link.bindattrs;
+    assert_object_equals(link, { key: 'link', href: '/safe', 'data-ok': 'javascript-like:ok' }, 'link');
     assert_equals($('a').textContent, 'fine', 'an invalid attribute name is skipped, and the rest still bind');
-    assert_object_equals(attributes($('iframe')), { key: 'frame', title: 'frame' }, 'iframe');
+    assert_object_equals(attributes($('iframe')), { key: 'frame', bindattrs: 'srcdoc title', title: 'frame' }, 'iframe');
     await settle();
     assert_false(window.ran, 'nothing ran');
-  }, 'event handler attributes, srcdoc, and javascript: URLs are never set');
+  }, 'event handler attributes, srcdoc, and javascript: URLs are never set, even when bindattrs lists them');
 
   promise_test(async (t) => {
     window.ran = false;
     t.add_cleanup(() => { delete window.ran; });
     const $ = await render(t, { s: { src: 'data:text/javascript,ran=true', content: 'ran = true' } },
-      '<script key="s"><\/script><svg><script key="s"><\/script></svg>');
+      '<script key="s" bindattrs="src"><\/script><svg><script key="s" bindattrs="src"><\/script></svg>');
     await settle();
     const scripts = [...document.querySelectorAll('#host script')];
-    assert_array_equals(scripts.map((s) => s.attributes.length + s.textContent), ['1', '1'], 'only the key attribute');
+    assert_array_equals(scripts.map((s) => s.hasAttribute('src') + s.textContent), ['false', 'false'], 'no src and no text');
     assert_false(window.ran, 'nothing ran');
   }, 'script elements receive nothing');
 
   promise_test(async (t) => {
-    const $ = await render(t, { icon: { viewBox: '0 0 10 10', onClick: 'x' } }, '<svg key="icon"></svg>');
-    assert_object_equals(attributes($('svg')), { key: 'icon', viewBox: '0 0 10 10' });
-  }, 'attribute names keep their case on elements that aren\'t HTML elements');
+    const $ = await render(t, { icon: { viewBox: '0 0 10 10', onClick: 'x', Width: '5', height: '5' } },
+      '<svg key="icon" bindattrs="viewBox onClick width Height"></svg>');
+    assert_object_equals(attributes($('svg')), { key: 'icon', bindattrs: 'viewBox onClick width Height', viewBox: '0 0 10 10' });
+  }, 'attribute names keep their case, in the data and in bindattrs, on elements that aren\'t HTML elements');
 </script>

@@ -89,9 +89,9 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/keywords.json5`
 - `third_party/blink/renderer/core/html/media/html_media_element.cc`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
-- `third_party/blink/web_tests/wpt_internal/builtin-commands/copy-text.html`
+- `third_party/blink/web_tests/wpt_internal/builtin-commands/copy-text.https.html`
 - `third_party/blink/web_tests/wpt_internal/builtin-commands/details.html`
-- `third_party/blink/web_tests/wpt_internal/builtin-commands/edge-cases.html`
+- `third_party/blink/web_tests/wpt_internal/builtin-commands/edge-cases.https.html`
 - `third_party/blink/web_tests/wpt_internal/builtin-commands/events.html`
 - `third_party/blink/web_tests/wpt_internal/builtin-commands/fullscreen.html`
 - `third_party/blink/web_tests/wpt_internal/builtin-commands/idl.html`

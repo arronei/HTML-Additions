@@ -1,7 +1,7 @@
 // Polyfill for the tree and entry elements. See ../spec/index.bs.
 //
 // Load it with a plain <script> anywhere in the page. It does nothing in a browser that has HTMLTreeElement. It
-// can't add ::tree-toggle, ::tree-group, :selected, :current, or :loading, and it adds attributes and a toggle
+// can't add ::tree-toggle, ::tree-group, :selected, :current-entry, or :loading, and it adds attributes and a toggle
 // element to the markup to make it work; see the README for what differs from the spec.
 (() => {
   'use strict';

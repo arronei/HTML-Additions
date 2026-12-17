@@ -27,7 +27,7 @@ behavior can be built and is useful. It isn't meant as a production library. See
 
 The script watches the document, so trees and entries added later work without any setup. The polyfill can't add
 pseudo-classes, so style the states with the attributes it sets: `entry[aria-selected="true"]` for `:selected`,
-`entry[aria-expanded="true"]` for `:open`, `entry[current]` for `:current`, and `entry[aria-busy="true"]` for
+`entry[aria-expanded="true"]` for `:open`, `entry[current]` for `:current-entry`, and `entry[aria-busy="true"]` for
 `:loading`. The demo's stylesheet shows rules that work both ways.
 
 ## Run the tests
@@ -66,7 +66,7 @@ pseudo-elements (items 1 and 2 below).
 
 ## Where the polyfill differs from the spec
 
-1. **No `:selected`, `:current`, `:loading`, or `:open` on entries.** Use the attributes listed under
+1. **No `:selected`, `:current-entry`, `:loading`, or `:open` on entries.** Use the attributes listed under
    [Use it](#use-it).
 2. **No `::tree-toggle` or `::tree-group`.** The toggle is a real `<span data-tree-polyfill="toggle">` that the
    polyfill adds as the first child of every row, hidden from assistive technology. Style it with

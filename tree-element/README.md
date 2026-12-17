@@ -42,7 +42,7 @@ control, as in the tabs proposal, and nothing changes for a `<label>` anywhere e
   activating follows the row's link or toggles the folder.
 - A row holds text, icons, badges, and at most one link or button for now, reached with Tab from the row.
 - `entry::tree-toggle` styles the disclosure toggle and `entry::tree-group` the nested entries. `:open`,
-  `:selected`, and `:current` match the states, and `--tree-level` holds each entry's depth for indenting.
+  `:selected`, and `:current-entry` match the states, and `--tree-level` holds each entry's depth for indenting.
 - Find-in-page and fragment links open the folders around their target.
 - Without support, two lines of CSS show the rows as an outline with every folder open.
 
@@ -52,8 +52,8 @@ would add checkable trees and more than one control in a row.
 
 The spec's [alternate proposals](spec/#alternate-proposals) say why the item is `<entry>` and not `<ti>` (the close
 second choice), `<treeitem>`, `<node>`, or `<item>`, and why it doesn't reuse `<details>`, `<option>`, or `<label>`.
-Its [open issues](spec/#open-issues) list what is still undecided, including what Enter does on a folder, whether
-to keep both `selected` and `current`, and that `:current` already has another meaning in CSS.
+Its [open issues](spec/#open-issues) list what is still undecided, including whether to keep both `selected` and
+`current`, and what `beforetoggle` should cover.
 
 | Folder | Contents |
 | --- | --- |

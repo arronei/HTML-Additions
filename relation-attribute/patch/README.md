@@ -9,7 +9,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Patch | [`relation-attribute.patch`](relation-attribute.patch) · <a href="relation-attribute.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=relation-attribute), with the changed files listed on the left |
 | Chromium revision | [`1e0e8cc03e61c0029281d3878fa1d25c2400d044`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044) |
-| Status | **Not built or tested yet.** Written 2026-12-17 for the revision above. Build and test results show here as they come in. |
+| Status | Verified 2026-12-17: it applied, built, and passed 38 of 38 tests |
 | Runtime flag | `RelationAttribute` |
 
 ## Checks
@@ -21,11 +21,11 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Pending:  | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Pending:  | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Pending:  | [Details](RESULTS.md#regressions) |
-| Performance: no more than 10% slower (coarse screen) | Pending:  | [Details](RESULTS.md#performance) |
-| Security review | Pending:  | [Details](RESULTS.md#security-review) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 38/38 proposal tests; web_tests: All 4 tests ran as expected. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Passed: 252 tests ran as expected (251 passed, 1 didn't), 3 didn't: 3 of them fail on this PC without any patch. | [Details](RESULTS.md#regressions) |
+| Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
+| Security review | Passed: No new parsing beyond an ASCII case-insensitive keyword compare, no IPC, nothing cross-origin: groups never cross a tree or shadow root. Group members are held in a stack HeapVector of Members while iterating, so removals can't dangle. No script runs while checkboxes are updated: SetChecked is called with kDispatchNoEvent and the only events are the clicked checkbox's own input/change, fired after propagation. A static guard stops the updates from re-entering. Updates also run from InsertedInto/RemovedFrom and form-owner changes, as radio groups already do, and only change checkedness, indeterminate and pseudo-class state. The cost is the O(n) tree walk per change noted in gaps (a performance issue, not memory safety). | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 

@@ -1,4 +1,4 @@
-From 9d006dd4acd2c847f56b3785c201f0c116e6a59f Mon Sep 17 00:00:00 2001
+From 0bdf13d0bd95f24c5fe51ef017364b1244ee85cd Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 09:46:54 -0800
 Subject: [PATCH] [Project Incubator] The include element
@@ -24,18 +24,23 @@ Not upstreamed: an experiment published by Project Incubator.
  .../core/css/resolver/style_adjuster.cc       |   1 +
  .../blink/renderer/core/html/build.gni        |   2 +
  .../core/html/html_attribute_names.json5      |   1 +
- .../core/html/html_include_element.cc         | 482 ++++++++++++++++++
+ .../core/html/html_include_element.cc         | 496 ++++++++++++++++++
  .../renderer/core/html/html_include_element.h |  93 ++++
  .../core/html/html_include_element.idl        |  15 +
  .../renderer/core/html/html_tag_names.json5   |   5 +
+ .../renderer/core/script/script_loader.h      |   8 +-
  .../platform/runtime_enabled_features.json5   |  14 +
- .../wpt_internal/include-element/README.md    |  25 +
+ .../wpt_internal/include-element/README.md    |  26 +
+ .../wpt_internal/include-element/csp.html     |  35 ++
  .../include-element/edge-cases.html           | 123 +++++
  .../include-element/fragments.html            |  52 ++
  .../wpt_internal/include-element/idl.html     |  71 +++
  .../wpt_internal/include-element/loading.html | 130 +++++
  .../wpt_internal/include-element/nesting.html |  42 ++
  .../include-element/rendering.html            |  20 +
+ .../include-element/resources/csp-control.js  |   1 +
+ .../include-element/resources/csp-external.js |   1 +
+ .../resources/csp-fragment.html               |   4 +
  .../include-element/resources/data.json       |   1 +
  .../include-element/resources/fixture.js      |  37 ++
  .../include-element/resources/header.html     |   2 +
@@ -44,19 +49,23 @@ Not upstreamed: an experiment published by Project Incubator.
  .../include-element/resources/page.html       |  12 +
  .../include-element/resources/scripted.html   |   8 +
  .../include-element/resources/self.html       |   2 +
- .../include-element/sanitizing.html           |  57 +++
+ .../include-element/sanitizing.html           |  57 ++
  tools/metrics/histograms/enums.xml            |   2 +
- 32 files changed, 1238 insertions(+)
+ 37 files changed, 1301 insertions(+), 1 deletion(-)
  create mode 100644 third_party/blink/renderer/core/html/html_include_element.cc
  create mode 100644 third_party/blink/renderer/core/html/html_include_element.h
  create mode 100644 third_party/blink/renderer/core/html/html_include_element.idl
  create mode 100644 third_party/blink/web_tests/wpt_internal/include-element/README.md
+ create mode 100644 third_party/blink/web_tests/wpt_internal/include-element/csp.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/include-element/edge-cases.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/include-element/fragments.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/include-element/idl.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/include-element/loading.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/include-element/nesting.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/include-element/rendering.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/include-element/resources/csp-control.js
+ create mode 100644 third_party/blink/web_tests/wpt_internal/include-element/resources/csp-external.js
+ create mode 100644 third_party/blink/web_tests/wpt_internal/include-element/resources/csp-fragment.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/include-element/resources/data.json
  create mode 100644 third_party/blink/web_tests/wpt_internal/include-element/resources/fixture.js
  create mode 100644 third_party/blink/web_tests/wpt_internal/include-element/resources/header.html
@@ -250,10 +259,10 @@ index bf29267d3f50d..197bb52f2a984 100644
      "value",
 diff --git a/third_party/blink/renderer/core/html/html_include_element.cc b/third_party/blink/renderer/core/html/html_include_element.cc
 new file mode 100644
-index 0000000000000..8195673d2cd9a
+index 0000000000000..33582e898838c
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/html_include_element.cc
-@@ -0,0 +1,482 @@
+@@ -0,0 +1,496 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -274,6 +283,7 @@ index 0000000000000..8195673d2cd9a
 +#include "third_party/blink/renderer/core/frame/local_dom_window.h"
 +#include "third_party/blink/renderer/core/frame/settings.h"
 +#include "third_party/blink/renderer/core/html/blocking_attribute.h"
++#include "third_party/blink/renderer/core/html/html_script_element.h"
 +#include "third_party/blink/renderer/core/html/parser/html_parser_idioms.h"
 +#include "third_party/blink/renderer/core/html/parser/text_resource_decoder.h"
 +#include "third_party/blink/renderer/core/html_names.h"
@@ -284,6 +294,9 @@ index 0000000000000..8195673d2cd9a
 +#include "third_party/blink/renderer/core/sanitizer/sanitizer.h"
 +#include "third_party/blink/renderer/core/sanitizer/sanitizer_builtins.h"
 +#include "third_party/blink/renderer/core/sanitizer/sanitizer_names.h"
++#include "third_party/blink/renderer/core/script/script_element_base.h"
++#include "third_party/blink/renderer/core/script/script_loader.h"
++#include "third_party/blink/renderer/core/svg/svg_script_element.h"
 +#include "third_party/blink/renderer/platform/bindings/exception_state.h"
 +#include "third_party/blink/renderer/platform/geometry/length.h"
 +#include "third_party/blink/renderer/platform/loader/fetch/fetch_initiator_type_names.h"
@@ -719,6 +732,16 @@ index 0000000000000..8195673d2cd9a
 +    fragment = single;
 +  }
 +
++  // Scripts from an unsafe include are judged by CSP as if the page's parser
++  // had inserted them, so 'strict-dynamic' doesn't vouch for them.
++  if (unsafe) {
++    for (Element& element : ElementTraversal::DescendantsOf(*fragment)) {
++      if (IsA<HTMLScriptElement>(element) || IsA<SVGScriptElement>(element)) {
++        ScriptLoaderFromElement(&element)->SetFromInclude();
++      }
++    }
++  }
++
 +  // Set before the content is inserted, so that includes inside it can tell
 +  // whether they repeat this one.
 +  include_url_ = url;
@@ -872,6 +895,33 @@ index 93ddab877bd76..cae2684d45bc5 100644
      {
        name: "input",
        constructorNeedsCreateElementFlags: true,
+diff --git a/third_party/blink/renderer/core/script/script_loader.h b/third_party/blink/renderer/core/script/script_loader.h
+index c8b21d9429937..a1e7ced6cd2b2 100644
+--- a/third_party/blink/renderer/core/script/script_loader.h
++++ b/third_party/blink/renderer/core/script/script_loader.h
+@@ -98,8 +98,11 @@ class CORE_EXPORT ScriptLoader final : public ResourceFinishObserver,
+   // Unlike scheduling state, CSP provenance survives preparing a non-empty
+   // script while it is disconnected in its parser document.
+   bool IsParserInsertedForCSP() const {
+-    return parser_inserted_ || was_parser_inserted_for_csp_;
++    return parser_inserted_ || was_parser_inserted_for_csp_ || from_include_;
+   }
++  // Set for scripts that an <include unsafe> inserts, so that CSP's
++  // 'strict-dynamic' doesn't trust them. Not copied when the element is cloned.
++  void SetFromInclude() { from_include_ = true; }
+   bool AlreadyStarted() const { return already_started_; }
+   void SetAlreadyStarted() { already_started_ = true; }
+   bool IsForceAsync() const { return force_async_; }
+@@ -191,6 +194,9 @@ class CORE_EXPORT ScriptLoader final : public ResourceFinishObserver,
+   // `parser_inserted_` was cleared for scheduling.
+   bool was_parser_inserted_for_csp_ = false;
+ 
++  // https://arronei.github.io/HTML-Additions/include-element/spec/#script-from-an-include
++  bool from_include_ = false;
++
+   // <spec href="https://html.spec.whatwg.org/C/#script-force-async">...
+   // initially true. ...</spec>
+   bool force_async_ = true;
 diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
 index 89014c92ad338..1b4553bd65318 100644
 --- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
@@ -906,10 +956,10 @@ index 89014c92ad338..1b4553bd65318 100644
        origin_trial_feature_name: "IncomingCallNotifications",
 diff --git a/third_party/blink/web_tests/wpt_internal/include-element/README.md b/third_party/blink/web_tests/wpt_internal/include-element/README.md
 new file mode 100644
-index 0000000000000..db7f11081723d
+index 0000000000000..d8918b7e84ce0
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/include-element/README.md
-@@ -0,0 +1,25 @@
+@@ -0,0 +1,26 @@
 +# Include element: tests
 +
 +Conformance tests for the [Include Element spec](../spec/), for browsers that implement it. They test the spec, not the
@@ -930,11 +980,53 @@ index 0000000000000..db7f11081723d
 +| [loading.html](https://github.com/arronei/HTML-Additions/blob/main/include-element/tests/loading.html) | The fragment replaces the fallback and `load` fires; `error` fires for a 404, a response that isn't HTML, a bad URL, and a cross-origin response without CORS, and the fallback stays. Loading when connected, not again when moved, again when `src` changes, and not after `src` is removed or the include is disconnected. `loading="lazy"`. |
 +| [fragments.html](https://github.com/arronei/HTML-Additions/blob/main/include-element/tests/fragments.html) | `#id` includes that element and its subtree, percent-decoded; a missing ID fails; no fragment includes everything, with leading styles kept; relative URLs resolve against the page. |
 +| [sanitizing.html](https://github.com/arronei/HTML-Additions/blob/main/include-element/tests/sanitizing.html) | Scripts, frames, event handlers, and `javascript:` URLs are removed and styles kept by default; `unsafe` keeps everything and runs scripts; nested includes in sanitized content lose `unsafe`. |
++| [csp.html](https://github.com/arronei/HTML-Additions/blob/main/include-element/tests/csp.html) | Under a `'strict-dynamic'` policy, an unsafe include's scripts are judged as if written in the page: scripts without the nonce don't run and a script with it does, while a script that trusted script creates still runs. |
 +| [nesting.html](https://github.com/arronei/HTML-Additions/blob/main/include-element/tests/nesting.html) | Includes inside fragments load; a fragment that includes itself stops at the second level; 15 include ancestors load and 16 fail. |
 +| [rendering.html](https://github.com/arronei/HTML-Additions/blob/main/include-element/tests/rendering.html) | `include` is `display: contents`, so the fragment's elements take part in the parent's layout. |
 +
 +Not covered: `blocking="render"` holding the first paint, and includes delaying the document's `load` event. Both need
 +a page loaded in a frame, and the polyfill can't do either.
+diff --git a/third_party/blink/web_tests/wpt_internal/include-element/csp.html b/third_party/blink/web_tests/wpt_internal/include-element/csp.html
+new file mode 100644
+index 0000000000000..8d54fcaee096a
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/include-element/csp.html
+@@ -0,0 +1,35 @@
++<!doctype html>
++<meta charset="utf-8">
++<meta http-equiv="Content-Security-Policy" content="script-src 'nonce-abc' 'strict-dynamic'">
++<title>include element: unsafe includes under Content Security Policy</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/include-element/spec/#patch-csp">
++<script nonce="abc" src="/resources/testharness.js"></script>
++<script nonce="abc" src="/resources/testharnessreport.js"></script>
++<script nonce="abc" src="resources/fixture.js"></script>
++<body>
++<script nonce="abc">
++  'use strict';
++
++  promise_test(async (t) => {
++    window.cspControlRan = false;
++    const script = document.createElement('script');
++    script.src = 'resources/csp-control.js';
++    const done = new Promise((resolve) => { script.onload = script.onerror = resolve; });
++    document.body.append(script);
++    t.add_cleanup(() => script.remove());
++    await done;
++    assert_true(window.cspControlRan, 'a script that trusted script creates runs');
++  }, 'control: the policy trusts scripts that trusted script creates');
++
++  promise_test(async (t) => {
++    window.cspExternalRan = false;
++    window.cspInlineRan = false;
++    window.cspNoncedRan = false;
++    const $ = fixture(t, '<include src="resources/csp-fragment.html" unsafe></include>');
++    assert_equals(await loaded($('include')), 'load');
++    await settle();
++    assert_false(window.cspExternalRan, 'external script without a nonce is blocked');
++    assert_false(window.cspInlineRan, 'inline script without a nonce is blocked');
++    assert_true(window.cspNoncedRan, 'script with the page\'s nonce runs');
++  }, 'an unsafe include\'s scripts are judged as if written in the page; \'strict-dynamic\' doesn\'t vouch for them');
++</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/include-element/edge-cases.html b/third_party/blink/web_tests/wpt_internal/include-element/edge-cases.html
 new file mode 100644
 index 0000000000000..98875bc85509d
@@ -1409,6 +1501,30 @@ index 0000000000000..89213c456d654
 +    assert_equals(getComputedStyle($('header')).color, 'rgb(0, 128, 0)', 'its style applies');
 +  }, 'include is display: contents, so its content takes part in the parent\'s layout');
 +</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/include-element/resources/csp-control.js b/third_party/blink/web_tests/wpt_internal/include-element/resources/csp-control.js
+new file mode 100644
+index 0000000000000..1b39897c29cf9
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/include-element/resources/csp-control.js
+@@ -0,0 +1 @@
++window.cspControlRan = true;
+diff --git a/third_party/blink/web_tests/wpt_internal/include-element/resources/csp-external.js b/third_party/blink/web_tests/wpt_internal/include-element/resources/csp-external.js
+new file mode 100644
+index 0000000000000..8364ebabb5238
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/include-element/resources/csp-external.js
+@@ -0,0 +1 @@
++window.cspExternalRan = true;
+diff --git a/third_party/blink/web_tests/wpt_internal/include-element/resources/csp-fragment.html b/third_party/blink/web_tests/wpt_internal/include-element/resources/csp-fragment.html
+new file mode 100644
+index 0000000000000..a103fae421bb7
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/include-element/resources/csp-fragment.html
+@@ -0,0 +1,4 @@
++<p id="csp-text">Fragment</p>
++<script src="resources/csp-external.js"></script>
++<script>window.cspInlineRan = true;</script>
++<script nonce="abc">window.cspNoncedRan = true;</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/include-element/resources/data.json b/third_party/blink/web_tests/wpt_internal/include-element/resources/data.json
 new file mode 100644
 index 0000000000000..26eda0dcb3881

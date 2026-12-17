@@ -1,0 +1,1520 @@
+From 870f8aae590056a50a2d465c0f7532219c09f745 Mon Sep 17 00:00:00 2001
+From: Arron Eicholz <arronei@me.com>
+Date: Thu, 17 Dec 2026 09:35:27 -0800
+Subject: [PATCH] [Project Incubator] The chart element (first patch: elements
+ and styles)
+
+Adds the chart, series, and axis elements from the HTML Additions proposal
+(https://arronei.github.io/HTML-Additions/chart-element/) with their
+HTMLChartElement, HTMLSeriesElement, and HTMLAxisElement interfaces and
+reflected attributes, plus the spec's user agent style sheet. Gated on the
+ChartElement runtime feature, implied by HTMLAdditions. Chart layout,
+painting, keyboard navigation, and accessibility mappings come later.
+Tests are in wpt_internal/chart-element.
+
+Not upstreamed: an experiment published by Project Incubator.
+---
+ chrome/browser/about_flags.cc                 |   3 +
+ chrome/browser/flag-metadata.json             |   7 +
+ chrome/browser/flag_descriptions.h            |   6 +
+ .../renderer/bindings/generated_in_core.gni   |   6 +
+ .../blink/renderer/bindings/idl_in_core.gni   |   3 +
+ .../core/css/resolver/style_adjuster.cc       |   3 +
+ .../blink/renderer/core/html/build.gni        |   6 +
+ .../core/html/html_attribute_names.json5      |   2 +
+ .../renderer/core/html/html_axis_element.cc   |  20 ++
+ .../renderer/core/html/html_axis_element.h    |  28 +++
+ .../renderer/core/html/html_axis_element.idl  |  14 ++
+ .../renderer/core/html/html_chart_element.cc  |  20 ++
+ .../renderer/core/html/html_chart_element.h   |  28 +++
+ .../renderer/core/html/html_chart_element.idl |  16 ++
+ .../renderer/core/html/html_series_element.cc |  20 ++
+ .../renderer/core/html/html_series_element.h  |  28 +++
+ .../core/html/html_series_element.idl         |  14 ++
+ .../renderer/core/html/html_tag_names.json5   |  21 ++
+ .../blink/renderer/core/html/keywords.json5   |   9 +
+ .../renderer/core/html/resources/html.css     |  36 ++++
+ .../platform/runtime_enabled_features.json5   |  14 ++
+ .../chart-element/accessibility.html          |  30 +++
+ .../wpt_internal/chart-element/dynamic.html   |  68 +++++++
+ .../chart-element/edge-cases.html             | 153 ++++++++++++++
+ .../chart-element/hit-testing.html            |  58 ++++++
+ .../wpt_internal/chart-element/interface.html |  75 +++++++
+ .../wpt_internal/chart-element/keyboard.html  | 123 ++++++++++++
+ .../wpt_internal/chart-element/layout.html    | 187 ++++++++++++++++++
+ .../chart-element/resources/fixture.js        |  30 +++
+ .../wpt_internal/chart-element/ua-styles.html |  89 +++++++++
+ tools/metrics/histograms/enums.xml            |   2 +
+ 31 files changed, 1119 insertions(+)
+ create mode 100644 third_party/blink/renderer/core/html/html_axis_element.cc
+ create mode 100644 third_party/blink/renderer/core/html/html_axis_element.h
+ create mode 100644 third_party/blink/renderer/core/html/html_axis_element.idl
+ create mode 100644 third_party/blink/renderer/core/html/html_chart_element.cc
+ create mode 100644 third_party/blink/renderer/core/html/html_chart_element.h
+ create mode 100644 third_party/blink/renderer/core/html/html_chart_element.idl
+ create mode 100644 third_party/blink/renderer/core/html/html_series_element.cc
+ create mode 100644 third_party/blink/renderer/core/html/html_series_element.h
+ create mode 100644 third_party/blink/renderer/core/html/html_series_element.idl
+ create mode 100644 third_party/blink/web_tests/wpt_internal/chart-element/accessibility.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/chart-element/dynamic.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/chart-element/edge-cases.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/chart-element/hit-testing.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/chart-element/interface.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/chart-element/keyboard.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/chart-element/layout.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/chart-element/resources/fixture.js
+ create mode 100644 third_party/blink/web_tests/wpt_internal/chart-element/ua-styles.html
+
+diff --git a/chrome/browser/about_flags.cc b/chrome/browser/about_flags.cc
+index bc5abb7d696d5..1899818be57dd 100644
+--- a/chrome/browser/about_flags.cc
++++ b/chrome/browser/about_flags.cc
+@@ -5356,6 +5356,9 @@ const FeatureEntry kFeatureEntries[] = {
+      flag_descriptions::kExperimentalWebPlatformFeaturesName,
+      flag_descriptions::kExperimentalWebPlatformFeaturesDescription, kOsAll,
+      SINGLE_VALUE_TYPE(switches::kEnableExperimentalWebPlatformFeatures)},
++    {"enable-html-additions", flag_descriptions::kHTMLAdditionsName,
++     flag_descriptions::kHTMLAdditionsDescription, kOsAll,
++     FEATURE_VALUE_TYPE(blink::features::kHTMLAdditions)},
+     {"top-chrome-touch-ui", flag_descriptions::kTopChromeTouchUiName,
+      flag_descriptions::kTopChromeTouchUiDescription, kOsDesktop,
+      MULTI_VALUE_TYPE(kTopChromeTouchUiChoices)},
+diff --git a/chrome/browser/flag-metadata.json b/chrome/browser/flag-metadata.json
+index 2e968a27a727d..48603fbc58d1e 100644
+--- a/chrome/browser/flag-metadata.json
++++ b/chrome/browser/flag-metadata.json
+@@ -4197,6 +4197,13 @@
+     "owners": [ "liberato@chromium.org", "media-dev@chromium.org" ],
+     "expiry_milestone": 170
+   },
++  {
++    "name": "enable-html-additions",
++    "owners": [ "//third_party/blink/renderer/OWNERS" ],
++    // Project Incubator: turns on the HTML Additions proposals patched into
++    // this build. Never upstreamed, so it doesn't expire.
++    "expiry_milestone": -1
++  },
+   {
+     "name": "enable-http-headers-injection",
+     "owners": [ "antoli@google.com", "cbe-cep-eng@google.com" ],
+diff --git a/chrome/browser/flag_descriptions.h b/chrome/browser/flag_descriptions.h
+index 9d7bff4c1477c..fe9c881d4f9b3 100644
+--- a/chrome/browser/flag_descriptions.h
++++ b/chrome/browser/flag_descriptions.h
+@@ -2649,6 +2649,12 @@ inline constexpr char kExperimentalWebPlatformFeaturesName[] =
+ inline constexpr char kExperimentalWebPlatformFeaturesDescription[] =
+     "Enables experimental Web Platform features that are in development.";
+ 
++inline constexpr char kHTMLAdditionsName[] = "Enable HTML Additions";
++inline constexpr char kHTMLAdditionsDescription[] =
++    "Turns on the HTML Additions proposals patched into this build: new HTML "
++    "elements and attributes being explored by Project Incubator. See "
++    "https://arronei.github.io/HTML-Additions/";
++
+ inline constexpr char
+     kSafeBrowsingHashPrefixRealTimeLookupsOnIncognitoAndGuestName[] =
+         "Safe Browsing Hash Prefix Real Time Lookups on Incognito and Guest";
+diff --git a/third_party/blink/renderer/bindings/generated_in_core.gni b/third_party/blink/renderer/bindings/generated_in_core.gni
+index 7dca460742789..0b549ec0dae65 100644
+--- a/third_party/blink/renderer/bindings/generated_in_core.gni
++++ b/third_party/blink/renderer/bindings/generated_in_core.gni
+@@ -1160,6 +1160,8 @@ generated_interface_sources_in_core = [
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_anchor_element.h",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_area_element.cc",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_area_element.h",
++  "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_axis_element.cc",
++  "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_axis_element.h",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_audio_element.cc",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_audio_element.h",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_base_element.cc",
+@@ -1174,6 +1176,8 @@ generated_interface_sources_in_core = [
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_camera_element.h",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_canvas_element.cc",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_canvas_element.h",
++  "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_chart_element.cc",
++  "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_chart_element.h",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_collection.cc",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_collection.h",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_data_element.cc",
+@@ -1300,6 +1304,8 @@ generated_interface_sources_in_core = [
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_select_element.h",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_selected_content_element.cc",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_selected_content_element.h",
++  "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_series_element.cc",
++  "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_series_element.h",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_slot_element.cc",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_slot_element.h",
+   "$root_gen_dir/third_party/blink/renderer/bindings/core/v8/v8_html_source_element.cc",
+diff --git a/third_party/blink/renderer/bindings/idl_in_core.gni b/third_party/blink/renderer/bindings/idl_in_core.gni
+index 7331941b83076..6feb4d6a57356 100644
+--- a/third_party/blink/renderer/bindings/idl_in_core.gni
++++ b/third_party/blink/renderer/bindings/idl_in_core.gni
+@@ -442,10 +442,12 @@ static_idl_files_in_core = [
+   "//third_party/blink/renderer/core/html/html_anchor_element.idl",
+   "//third_party/blink/renderer/core/html/html_area_element.idl",
+   "//third_party/blink/renderer/core/html/html_attributionsrc_element_utils.idl",
++  "//third_party/blink/renderer/core/html/html_axis_element.idl",
+   "//third_party/blink/renderer/core/html/html_base_element.idl",
+   "//third_party/blink/renderer/core/html/html_body_element.idl",
+   "//third_party/blink/renderer/core/html/html_br_element.idl",
+   "//third_party/blink/renderer/core/html/html_camera_element.idl",
++  "//third_party/blink/renderer/core/html/html_chart_element.idl",
+   "//third_party/blink/renderer/core/html/html_collection.idl",
+   "//third_party/blink/renderer/core/html/html_data_element.idl",
+   "//third_party/blink/renderer/core/html/html_details_element.idl",
+@@ -496,6 +498,7 @@ static_idl_files_in_core = [
+   "//third_party/blink/renderer/core/html/html_progress_element.idl",
+   "//third_party/blink/renderer/core/html/html_quote_element.idl",
+   "//third_party/blink/renderer/core/html/html_script_element.idl",
++  "//third_party/blink/renderer/core/html/html_series_element.idl",
+   "//third_party/blink/renderer/core/html/html_slot_element.idl",
+   "//third_party/blink/renderer/core/html/html_source_element.idl",
+   "//third_party/blink/renderer/core/html/html_span_element.idl",
+diff --git a/third_party/blink/renderer/core/css/resolver/style_adjuster.cc b/third_party/blink/renderer/core/css/resolver/style_adjuster.cc
+index 2f5e232ab8214..6183e8e42eb2a 100644
+--- a/third_party/blink/renderer/core/css/resolver/style_adjuster.cc
++++ b/third_party/blink/renderer/core/css/resolver/style_adjuster.cc
+@@ -2042,9 +2042,11 @@ StyleAdjuster::ElementTypeForCache StyleAdjuster::GetElementTypeCacheKey(
+     case ElementType::kIsNotElement:
+     case ElementType::kHTMLAnchorElement:
+     case ElementType::kHTMLAreaElement:
++    case ElementType::kHTMLAxisElement:
+     case ElementType::kHTMLBaseElement:
+     case ElementType::kHTMLBDIElement:
+     case ElementType::kHTMLButtonElement:
++    case ElementType::kHTMLChartElement:
+     case ElementType::kHTMLCredentialElement:
+     case ElementType::kHTMLDataElement:
+     case ElementType::kHTMLDataListElement:
+@@ -2091,6 +2093,7 @@ StyleAdjuster::ElementTypeForCache StyleAdjuster::GetElementTypeCacheKey(
+     case ElementType::kHTMLScriptElement:
+     case ElementType::kHTMLSearchElement:
+     case ElementType::kHTMLSelectedContentElement:
++    case ElementType::kHTMLSeriesElement:
+     case ElementType::kHTMLSlotElement:
+     case ElementType::kHTMLSourceElement:
+     case ElementType::kHTMLSpanElement:
+diff --git a/third_party/blink/renderer/core/html/build.gni b/third_party/blink/renderer/core/html/build.gni
+index e99427226ca02..608166ca25958 100644
+--- a/third_party/blink/renderer/core/html/build.gni
++++ b/third_party/blink/renderer/core/html/build.gni
+@@ -301,6 +301,8 @@ blink_core_sources_html = [
+   "html_anchor_element.h",
+   "html_area_element.cc",
+   "html_area_element.h",
++  "html_axis_element.cc",
++  "html_axis_element.h",
+   "html_base_element.cc",
+   "html_base_element.h",
+   "html_bdi_element.cc",
+@@ -311,6 +313,8 @@ blink_core_sources_html = [
+   "html_br_element.h",
+   "html_camera_element.cc",
+   "html_camera_element.h",
++  "html_chart_element.cc",
++  "html_chart_element.h",
+   "html_data_element.cc",
+   "html_data_element.h",
+   "html_details_element.cc",
+@@ -436,6 +440,8 @@ blink_core_sources_html = [
+   "html_script_element.h",
+   "html_search_element.cc",
+   "html_search_element.h",
++  "html_series_element.cc",
++  "html_series_element.h",
+   "html_slot_element.cc",
+   "html_slot_element.h",
+   "html_source_element.cc",
+diff --git a/third_party/blink/renderer/core/html/html_attribute_names.json5 b/third_party/blink/renderer/core/html/html_attribute_names.json5
+index bf29267d3f50d..00e6e2d1de33f 100644
+--- a/third_party/blink/renderer/core/html/html_attribute_names.json5
++++ b/third_party/blink/renderer/core/html/html_attribute_names.json5
+@@ -126,6 +126,7 @@
+     "height",
+     "hidden",
+     "high",
++    "horizontal",
+     "href",
+     "hreflang",
+     "hreftranslate",
+@@ -377,6 +378,7 @@
+     "srcset",
+     "srcdoc",
+     "srclang",
++    "stacked",
+     "standby",
+     "start",
+     "step",
+diff --git a/third_party/blink/renderer/core/html/html_axis_element.cc b/third_party/blink/renderer/core/html/html_axis_element.cc
+new file mode 100644
+index 0000000000000..24eb766b39333
+--- /dev/null
++++ b/third_party/blink/renderer/core/html/html_axis_element.cc
+@@ -0,0 +1,20 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "third_party/blink/renderer/core/html/html_axis_element.h"
++
++#include "third_party/blink/renderer/core/dom/document.h"
++#include "third_party/blink/renderer/core/html_names.h"
++
++namespace blink {
++
++// Project Incubator: the <axis> element.
++// https://arronei.github.io/HTML-Additions/chart-element/
++// TODO: arronei: the chart layout, painting, hit testing, keyboard navigation
++// and accessibility mappings aren't implemented yet; for now the element only
++// has its interface and the user agent style sheet rules.
++HTMLAxisElement::HTMLAxisElement(Document& document)
++    : HTMLElement(html_names::kAxisTag, document) {}
++
++}  // namespace blink
+diff --git a/third_party/blink/renderer/core/html/html_axis_element.h b/third_party/blink/renderer/core/html/html_axis_element.h
+new file mode 100644
+index 0000000000000..4b829bc1262b6
+--- /dev/null
++++ b/third_party/blink/renderer/core/html/html_axis_element.h
+@@ -0,0 +1,28 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef THIRD_PARTY_BLINK_RENDERER_CORE_HTML_HTML_AXIS_ELEMENT_H_
++#define THIRD_PARTY_BLINK_RENDERER_CORE_HTML_HTML_AXIS_ELEMENT_H_
++
++#include "third_party/blink/renderer/core/core_export.h"
++#include "third_party/blink/renderer/core/html/html_element.h"
++
++namespace blink {
++
++// Project Incubator: the <axis> element of the chart element proposal.
++// https://arronei.github.io/HTML-Additions/chart-element/
++class CORE_EXPORT HTMLAxisElement final : public HTMLElement {
++  DEFINE_WRAPPERTYPEINFO();
++
++ public:
++  explicit HTMLAxisElement(Document&);
++
++  ElementType GetElementType() const final {
++    return ElementType::kHTMLAxisElement;
++  }
++};
++
++}  // namespace blink
++
++#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_HTML_HTML_AXIS_ELEMENT_H_
+diff --git a/third_party/blink/renderer/core/html/html_axis_element.idl b/third_party/blink/renderer/core/html/html_axis_element.idl
+new file mode 100644
+index 0000000000000..0336226acf255
+--- /dev/null
++++ b/third_party/blink/renderer/core/html/html_axis_element.idl
+@@ -0,0 +1,14 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// Project Incubator: the chart element.
++// https://arronei.github.io/HTML-Additions/chart-element/#dom-interface
++[
++    Exposed=Window,
++    RuntimeEnabled=ChartElement
++] interface HTMLAxisElement : HTMLElement {
++    [HTMLConstructor] constructor();
++
++    [CEReactions, Reflect, ReflectOnly=("category","value"), ReflectMissing="category", ReflectInvalid="category"] attribute DOMString type;
++};
+diff --git a/third_party/blink/renderer/core/html/html_chart_element.cc b/third_party/blink/renderer/core/html/html_chart_element.cc
+new file mode 100644
+index 0000000000000..d90c4ac10007c
+--- /dev/null
++++ b/third_party/blink/renderer/core/html/html_chart_element.cc
+@@ -0,0 +1,20 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "third_party/blink/renderer/core/html/html_chart_element.h"
++
++#include "third_party/blink/renderer/core/dom/document.h"
++#include "third_party/blink/renderer/core/html_names.h"
++
++namespace blink {
++
++// Project Incubator: the <chart> element.
++// https://arronei.github.io/HTML-Additions/chart-element/
++// TODO: arronei: the chart layout, painting, hit testing, keyboard navigation
++// and accessibility mappings aren't implemented yet; for now the element only
++// has its interface and the user agent style sheet rules.
++HTMLChartElement::HTMLChartElement(Document& document)
++    : HTMLElement(html_names::kChartTag, document) {}
++
++}  // namespace blink
+diff --git a/third_party/blink/renderer/core/html/html_chart_element.h b/third_party/blink/renderer/core/html/html_chart_element.h
+new file mode 100644
+index 0000000000000..2c3611ecfd92e
+--- /dev/null
++++ b/third_party/blink/renderer/core/html/html_chart_element.h
+@@ -0,0 +1,28 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef THIRD_PARTY_BLINK_RENDERER_CORE_HTML_HTML_CHART_ELEMENT_H_
++#define THIRD_PARTY_BLINK_RENDERER_CORE_HTML_HTML_CHART_ELEMENT_H_
++
++#include "third_party/blink/renderer/core/core_export.h"
++#include "third_party/blink/renderer/core/html/html_element.h"
++
++namespace blink {
++
++// Project Incubator: the <chart> element of the chart element proposal.
++// https://arronei.github.io/HTML-Additions/chart-element/
++class CORE_EXPORT HTMLChartElement final : public HTMLElement {
++  DEFINE_WRAPPERTYPEINFO();
++
++ public:
++  explicit HTMLChartElement(Document&);
++
++  ElementType GetElementType() const final {
++    return ElementType::kHTMLChartElement;
++  }
++};
++
++}  // namespace blink
++
++#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_HTML_HTML_CHART_ELEMENT_H_
+diff --git a/third_party/blink/renderer/core/html/html_chart_element.idl b/third_party/blink/renderer/core/html/html_chart_element.idl
+new file mode 100644
+index 0000000000000..2693be2c0c3a6
+--- /dev/null
++++ b/third_party/blink/renderer/core/html/html_chart_element.idl
+@@ -0,0 +1,16 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// Project Incubator: the chart element.
++// https://arronei.github.io/HTML-Additions/chart-element/#dom-interface
++[
++    Exposed=Window,
++    RuntimeEnabled=ChartElement
++] interface HTMLChartElement : HTMLElement {
++    [HTMLConstructor] constructor();
++
++    [CEReactions, Reflect, ReflectOnly=("pie","line","bar","area"), ReflectMissing="bar", ReflectInvalid="bar"] attribute DOMString type;
++    [CEReactions, Reflect] attribute boolean stacked;
++    [CEReactions, Reflect] attribute boolean horizontal;
++};
+diff --git a/third_party/blink/renderer/core/html/html_series_element.cc b/third_party/blink/renderer/core/html/html_series_element.cc
+new file mode 100644
+index 0000000000000..6e7253e4f9009
+--- /dev/null
++++ b/third_party/blink/renderer/core/html/html_series_element.cc
+@@ -0,0 +1,20 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "third_party/blink/renderer/core/html/html_series_element.h"
++
++#include "third_party/blink/renderer/core/dom/document.h"
++#include "third_party/blink/renderer/core/html_names.h"
++
++namespace blink {
++
++// Project Incubator: the <series> element.
++// https://arronei.github.io/HTML-Additions/chart-element/
++// TODO: arronei: the chart layout, painting, hit testing, keyboard navigation
++// and accessibility mappings aren't implemented yet; for now the element only
++// has its interface and the user agent style sheet rules.
++HTMLSeriesElement::HTMLSeriesElement(Document& document)
++    : HTMLElement(html_names::kSeriesTag, document) {}
++
++}  // namespace blink
+diff --git a/third_party/blink/renderer/core/html/html_series_element.h b/third_party/blink/renderer/core/html/html_series_element.h
+new file mode 100644
+index 0000000000000..1bba32eefc17f
+--- /dev/null
++++ b/third_party/blink/renderer/core/html/html_series_element.h
+@@ -0,0 +1,28 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef THIRD_PARTY_BLINK_RENDERER_CORE_HTML_HTML_SERIES_ELEMENT_H_
++#define THIRD_PARTY_BLINK_RENDERER_CORE_HTML_HTML_SERIES_ELEMENT_H_
++
++#include "third_party/blink/renderer/core/core_export.h"
++#include "third_party/blink/renderer/core/html/html_element.h"
++
++namespace blink {
++
++// Project Incubator: the <series> element of the chart element proposal.
++// https://arronei.github.io/HTML-Additions/chart-element/
++class CORE_EXPORT HTMLSeriesElement final : public HTMLElement {
++  DEFINE_WRAPPERTYPEINFO();
++
++ public:
++  explicit HTMLSeriesElement(Document&);
++
++  ElementType GetElementType() const final {
++    return ElementType::kHTMLSeriesElement;
++  }
++};
++
++}  // namespace blink
++
++#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_HTML_HTML_SERIES_ELEMENT_H_
+diff --git a/third_party/blink/renderer/core/html/html_series_element.idl b/third_party/blink/renderer/core/html/html_series_element.idl
+new file mode 100644
+index 0000000000000..058e649708818
+--- /dev/null
++++ b/third_party/blink/renderer/core/html/html_series_element.idl
+@@ -0,0 +1,14 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// Project Incubator: the chart element.
++// https://arronei.github.io/HTML-Additions/chart-element/#dom-interface
++[
++    Exposed=Window,
++    RuntimeEnabled=ChartElement
++] interface HTMLSeriesElement : HTMLElement {
++    [HTMLConstructor] constructor();
++
++    [CEReactions, Reflect] attribute DOMString name;
++};
+diff --git a/third_party/blink/renderer/core/html/html_tag_names.json5 b/third_party/blink/renderer/core/html/html_tag_names.json5
+index 93ddab877bd76..69c8f7d3791bf 100644
+--- a/third_party/blink/renderer/core/html/html_tag_names.json5
++++ b/third_party/blink/renderer/core/html/html_tag_names.json5
+@@ -53,6 +53,13 @@
+       name: "audio",
+       interfaceHeaderDir: "third_party/blink/renderer/core/html/media",
+     },
++    // Project Incubator: the chart element.
++    // https://arronei.github.io/HTML-Additions/chart-element/
++    {
++      name: "axis",
++      interfaceName: "HTMLAxisElement",
++      runtimeEnabled: "ChartElement",
++    },
+     {
+       name: "b",
+       interfaceName: "HTMLElement",
+@@ -110,6 +117,13 @@
+       name: "center",
+       interfaceName: "HTMLElement",
+     },
++    // Project Incubator: the chart element.
++    // https://arronei.github.io/HTML-Additions/chart-element/
++    {
++      name: "chart",
++      interfaceName: "HTMLChartElement",
++      runtimeEnabled: "ChartElement",
++    },
+     {
+       name: "cite",
+       interfaceName: "HTMLElement",
+@@ -511,6 +525,13 @@
+       interfaceName: "HTMLSelectedContentElement",
+       interfaceHeaderDir: "third_party/blink/renderer/core/html/forms",
+     },
++    // Project Incubator: the chart element.
++    // https://arronei.github.io/HTML-Additions/chart-element/
++    {
++      name: "series",
++      interfaceName: "HTMLSeriesElement",
++      runtimeEnabled: "ChartElement",
++    },
+     {
+       name: "slot",
+       interfaceName: "HTMLSlotElement",
+diff --git a/third_party/blink/renderer/core/html/keywords.json5 b/third_party/blink/renderer/core/html/keywords.json5
+index 5ca5cafe81544..ff78092853cdb 100644
+--- a/third_party/blink/renderer/core/html/keywords.json5
++++ b/third_party/blink/renderer/core/html/keywords.json5
+@@ -294,5 +294,14 @@
+     // https://github.com/WICG/html-in-canvas
+     "drawable",
+     "fallback",
++
++    // Project Incubator: values of the type attribute for <chart> and <axis>.
++    // https://arronei.github.io/HTML-Additions/chart-element/
++    "pie",
++    "line",
++    "bar",
++    "area",
++    "category",
++    "value",
+   ],
+ }
+diff --git a/third_party/blink/renderer/core/html/resources/html.css b/third_party/blink/renderer/core/html/resources/html.css
+index 777cfb66242b4..b933062a42138 100644
+--- a/third_party/blink/renderer/core/html/resources/html.css
++++ b/third_party/blink/renderer/core/html/resources/html.css
+@@ -2881,3 +2881,39 @@ select optgroup optgroup {
+     display: none;
+   }
+ }
++
++/* Project Incubator: the chart element.
++ * https://arronei.github.io/HTML-Additions/chart-element/#user-agent-styles */
++@supports blink-feature(ChartElement) {
++  chart { display: block; block-size: 20em; gap: 25% 2px; }
++  chart[type=pie i] { block-size: auto; aspect-ratio: 1; }
++  chart > figcaption { display: block; text-align: center; font-weight: bold; }
++  chart > legend, chart > axis { display: block; }
++  chart > legend { text-align: center; }
++
++  /* Default palette. Authors override it with color. */
++  chart > data, series:nth-of-type(8n+1), chart[type=pie i] data:nth-of-type(8n+1) { color: #2a78d6; }
++  series:nth-of-type(8n+2), chart[type=pie i] data:nth-of-type(8n+2) { color: #eb6834; }
++  series:nth-of-type(8n+3), chart[type=pie i] data:nth-of-type(8n+3) { color: #1baf7a; }
++  series:nth-of-type(8n+4), chart[type=pie i] data:nth-of-type(8n+4) { color: #eda100; }
++  series:nth-of-type(8n+5), chart[type=pie i] data:nth-of-type(8n+5) { color: #e87ba4; }
++  series:nth-of-type(8n+6), chart[type=pie i] data:nth-of-type(8n+6) { color: #008300; }
++  series:nth-of-type(8n+7), chart[type=pie i] data:nth-of-type(8n+7) { color: #4a3aa7; }
++  series:nth-of-type(8n+8), chart[type=pie i] data:nth-of-type(8n+8) { color: #e34948; }
++
++  /* Lines and areas. The chart's own values are for an implied series. */
++  chart { stroke: #2a78d6; stroke-width: 2px; stroke-linejoin: round; stroke-linecap: round; fill: none; }
++  series { stroke: currentColor; }
++  chart[type=area i] { fill: #2a78d6; fill-opacity: 0.1; }
++  chart[type=area i] series { fill: currentColor; }
++
++  /* Marks */
++  chart data { content-visibility: hidden; }
++  chart:not([type=pie i], [type=line i], [type=area i]) data { background: currentColor; transform-origin: 50% 100%; }
++  chart:not([type=pie i], [type=line i], [type=area i])[horizontal] data { transform-origin: 0% 50%; }
++  chart[type=pie i] data { background: currentColor; }
++  chart[type=line i] data { inline-size: 0.5em; block-size: 0.5em; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 2px Canvas; }
++  chart[type=area i] data { transform-origin: 50% 100%; }
++  chart[type=area i] data:hover { background: color-mix(in srgb, currentColor 15%, transparent); }
++  chart data:focus-visible { outline: 2px solid; outline-offset: 2px; }
++}
+diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+index 89014c92ad338..f6e594ccbf5a6 100644
+--- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
++++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+@@ -1387,6 +1387,13 @@
+       name: "CharacterBreakIteratorFastPath",
+       status: "stable",
+     },
++    // Project Incubator: The chart element, which draws a pie, line, bar, or area chart from its data elements.
++    // https://arronei.github.io/HTML-Additions/chart-element/
++    {
++      name: "ChartElement",
++      status: "experimental",
++      implied_by: ["HTMLAdditions"],
++    },
+     {
+       name: "CheckableInputTypeLayoutInline",
+       status: "stable",
+@@ -4090,6 +4097,13 @@
+       status: "experimental",
+       base_feature: "none",
+     },
++    // Project Incubator: the Enable HTML Additions switch in chrome://flags.
++    // Turns on every HTML Additions proposal patched into this build.
++    // https://arronei.github.io/HTML-Additions/
++    {
++      name: "HTMLAdditions",
++      status: "experimental",
++    },
+     // Extra steps in HTML Agency Adoption algorithm to remove elements from the
+     // formatting list when the internal loop reached the maximum number of
+     // iterations. This shipped in M148 and the flag can be removed in M150.
+diff --git a/third_party/blink/web_tests/wpt_internal/chart-element/accessibility.html b/third_party/blink/web_tests/wpt_internal/chart-element/accessibility.html
+new file mode 100644
+index 0000000000000..ca80a699f5e1c
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/chart-element/accessibility.html
+@@ -0,0 +1,30 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>chart element: accessibility</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/chart-element/spec/#a11y">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<script src="resources/fixture.js"></script>
++<body>
++<script>
++  'use strict';
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, `
++      <chart id="captioned"><figcaption>Revenue</figcaption>${TWO_SERIES.replace(/<\/?chart[^>]*>/g, '')}</chart>
++      <chart id="labeled" aria-label="Sales"><figcaption>Revenue</figcaption><data value="1">A</data></chart>`);
++    assert_equals(await test_driver.get_computed_role($('#captioned')), 'graphics-document', 'role');
++    assert_equals(await test_driver.get_computed_label($('#captioned')), 'Revenue', 'named by its caption');
++    assert_equals(await test_driver.get_computed_label($('#labeled')), 'Sales', 'aria-label wins');
++  }, 'a chart is a graphics-document named by its caption');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, TWO_SERIES);
++    assert_equals(await test_driver.get_computed_role($('series')), 'graphics-object', 'series role');
++    assert_equals(await test_driver.get_computed_label($('series')), '2025', 'series name');
++    assert_equals(await test_driver.get_computed_role($('#b2')), 'graphics-symbol', 'point role');
++    assert_equals(await test_driver.get_computed_label($('#b2')), '2026, Q2, 15', 'point name');
++  }, 'series are graphics-objects, and drawn points are graphics-symbols named by series, name, and value');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/chart-element/dynamic.html b/third_party/blink/web_tests/wpt_internal/chart-element/dynamic.html
+new file mode 100644
+index 0000000000000..960f3b56609a6
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/chart-element/dynamic.html
+@@ -0,0 +1,68 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>chart element: dynamic changes</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/chart-element/spec/#dynamic-changes">
++<meta name="timeout" content="long">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-actions.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<script src="resources/fixture.js"></script>
++<style>
++  body { font: 16px/1.25 sans-serif; margin: 0; }
++  chart { inline-size: 400px; block-size: 300px; }
++</style>
++<body>
++<script>
++  'use strict';
++
++  const press = (key) => new test_driver.Actions().keyDown(key).keyUp(key).send();
++  const [TAB, RIGHT] = ['', ''];
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, TWO_SERIES);
++    const point = document.createElement('data');
++    point.value = '30';
++    point.textContent = 'Q3';
++    $('series').append(point);
++    await rendered();
++    assert_true(isDrawn(point), 'a point added');
++    assert_near(box(point).height, box($('#a1')).height * 3, 'drawn to scale');
++    $('#a1').value = '20';
++    await rendered();
++    assert_near(box($('#a1')).height, box($('#a2')).height, 'a value changed');
++    $('#b2').textContent = 'Q9';
++    await rendered();
++    assert_true(box($('#b2')).left > box(point).left, 'a name changed, making a new category after the others');
++    $('#a2').value = '';
++    await rendered();
++    assert_false(isDrawn($('#a2')), 'a value removed');
++  }, 'changing points redraws the chart');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, TWO_SERIES);
++    $('chart').type = 'pie';
++    await rendered();
++    assert_array_equals([box($('#a1')).width, box($('#a1')).left], [box($('#a2')).width, box($('#a2')).left], 'pie');
++    assert_false(isDrawn($('#b1')), 'only the first series');
++    $('chart').type = 'bar';
++    $('chart').horizontal = true;
++    await rendered();
++    assert_near(box($('#a2')).width, 2 * box($('#a1')).width, 'horizontal bars');
++  }, 'changing the chart\'s attributes redraws it');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, '<button id="before">Before</button><chart><data id="p1" value="1">A</data><data id="p2" value="2">B</data><data id="p3" value="3">C</data></chart>');
++    $('#before').focus();
++    await press(TAB);
++    await press(RIGHT);
++    assert_equals(document.activeElement, $('#p2'), 'focused');
++    $('#p2').value = '';
++    await rendered();
++    assert_equals(document.activeElement, $('#p3'), 'the next drawn point takes its place');
++    $('#p3').value = '';
++    await rendered();
++    assert_equals(document.activeElement, $('#p1'), 'or the last drawn point, when there is no next one');
++  }, 'when the focused point stops being drawn, focus moves to the point in its place');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/chart-element/edge-cases.html b/third_party/blink/web_tests/wpt_internal/chart-element/edge-cases.html
+new file mode 100644
+index 0000000000000..9eda34a11e2df
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/chart-element/edge-cases.html
+@@ -0,0 +1,153 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>chart element: edge cases</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/chart-element/spec/">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<body>
++<script>
++  'use strict';
++
++  const style = (element) => getComputedStyle(element);
++  function attach(t, html) {
++    const container = document.createElement('div');
++    container.innerHTML = html;
++    document.body.append(container);
++    t.add_cleanup(() => container.remove());
++    return container;
++  }
++
++  test(() => {
++    assert_true(document.createElement('CHART') instanceof HTMLChartElement, 'createElement lowercases');
++    const svgChart = document.createElementNS('http://www.w3.org/2000/svg', 'chart');
++    assert_false(svgChart instanceof HTMLChartElement, 'SVG namespace');
++    const other = document.createElementNS('http://example.com/', 'series');
++    assert_false(other instanceof HTMLSeriesElement, 'other namespace');
++  }, 'only HTML elements named chart, series, and axis get the new interfaces');
++
++  test(() => {
++    const container = document.createElement('div');
++    container.innerHTML = '<p>a<chart><series><data value="1">A</data></series></chart>b</p>';
++    assert_equals(container.querySelector('chart').parentElement.localName, 'p', 'chart stays in a p');
++    container.innerHTML = '<table><chart></chart></table>';
++    assert_true(container.firstChild instanceof HTMLChartElement, 'foster-parented out of a table');
++    container.innerHTML = '<chart><chart><axis></axis></chart></chart>';
++    const charts = container.querySelectorAll('chart');
++    assert_equals(charts.length, 2, 'nested charts');
++    assert_equals(charts[1].parentElement, charts[0], 'nested in tree order');
++  }, 'the HTML parser needs no changes for chart elements');
++
++  test(() => {
++    const chart = document.createElement('chart');
++    chart.setAttribute('type', 'pie');
++    assert_equals(chart.type, 'pie');
++    chart.setAttribute('type', 'area');
++    assert_equals(chart.type, 'area', 'changed');
++    chart.setAttribute('type', 'bar ');
++    assert_equals(chart.type, 'bar', 'trailing space is invalid');
++    chart.setAttribute('type', 'lıne');
++    assert_equals(chart.type, 'bar', 'only ASCII case-insensitive');
++    chart.removeAttribute('type');
++    assert_equals(chart.type, 'bar', 'removed');
++    chart.type = '';
++    assert_equals(chart.getAttribute('type'), '', 'set to the empty string');
++    assert_equals(chart.type, 'bar', 'empty is invalid');
++  }, 'chart.type follows changes to the attribute');
++
++  test(() => {
++    const axis = document.createElement('axis');
++    axis.setAttribute('type', 'value');
++    assert_equals(axis.type, 'value');
++    axis.setAttribute('type', '');
++    assert_equals(axis.type, 'category', 'empty');
++    axis.setAttribute('type', 'Category');
++    assert_equals(axis.type, 'category', 'mixed case');
++    axis.removeAttribute('type');
++    assert_equals(axis.type, 'category', 'removed');
++  }, 'axis.type follows changes to the attribute');
++
++  test(() => {
++    const chart = document.createElement('chart');
++    chart.setAttribute('stacked', 'false');
++    assert_true(chart.stacked, 'any value is true');
++    chart.removeAttribute('stacked');
++    assert_false(chart.stacked, 'removed');
++    const series = document.createElement('series');
++    series.name = null;
++    assert_equals(series.getAttribute('name'), 'null', 'null is stringified');
++    series.removeAttribute('name');
++    assert_equals(series.name, '', 'removed');
++  }, 'stacked and name follow changes to the attribute');
++
++  test(() => {
++    const series = document.createElement('series');
++    const axis = document.createElement('axis');
++    const chart = document.createElement('chart');
++    chart.append(series, axis);
++    series.remove();
++    axis.remove();
++    assert_true(series instanceof HTMLSeriesElement, 'series keeps its interface');
++    assert_true(axis instanceof HTMLAxisElement, 'axis keeps its interface');
++    document.body.append(series);
++    assert_equals(series.name, '');
++    series.remove();
++  }, 'series and axis elements removed from a chart keep their interfaces');
++
++  test((t) => {
++    const container = attach(t, '<chart><figcaption>T</figcaption><data value="1">A</data></chart>');
++    const chart = container.querySelector('chart');
++    assert_equals(style(chart).aspectRatio, 'auto', 'a bar chart has no aspect ratio');
++    chart.type = 'pie';
++    assert_equals(style(chart).aspectRatio, '1 / 1', 'pie after the change');
++    chart.setAttribute('type', 'PiE');
++    assert_equals(style(chart).aspectRatio, '1 / 1', 'type matches ASCII case-insensitively');
++    chart.removeAttribute('type');
++    assert_equals(style(chart).aspectRatio, 'auto', 'back to a bar chart');
++  }, 'the user agent style sheet follows changes to the type attribute');
++
++  test((t) => {
++    const container = attach(t, '<chart type="area"><data value="1">A</data></chart>');
++    const chart = container.querySelector('chart');
++    assert_equals(style(chart).fillOpacity, '0.1', 'area');
++    chart.type = 'line';
++    assert_equals(style(chart).fill, 'none', 'line chart fill');
++    assert_equals(style(chart).fillOpacity, '1', 'line chart fill-opacity');
++  }, 'area fills follow the chart type');
++
++  test((t) => {
++    const container = attach(t, `
++      <chart><data value="1">A</data></chart>
++      <div><data value="1">Outside</data><series>S</series><axis>X</axis><legend>L</legend></div>`);
++    const outside = container.querySelector('div data');
++    assert_equals(style(outside).contentVisibility, 'visible', 'data outside a chart');
++    assert_equals(style(container.querySelector('div axis')).display, 'inline', 'axis outside a chart');
++    assert_not_equals(style(container.querySelector('div series')).stroke, 'rgb(42, 120, 214)',
++                      'series outside a chart only gets currentColor');
++    const point = container.querySelector('chart data');
++    assert_equals(style(point).contentVisibility, 'hidden', 'data in a chart');
++    container.querySelector('div').append(point);
++    assert_equals(style(point).contentVisibility, 'visible', 'after moving out of the chart');
++  }, 'chart styles apply only inside a chart');
++
++  test((t) => {
++    const container = attach(t, `
++      <chart id="outer"><chart id="inner" type="pie"><data value="1">A</data><data value="2">B</data></chart></chart>`);
++    const [a, b] = container.querySelectorAll('#inner data');
++    assert_equals(style(a).color, 'rgb(42, 120, 214)', 'first');
++    assert_equals(style(b).color, 'rgb(235, 104, 52)', 'second');
++    a.remove();
++    assert_equals(style(b).color, 'rgb(42, 120, 214)', 'becomes the first after a removal');
++  }, 'pie point colors follow the points\' positions');
++
++  test((t) => {
++    const container = attach(t, '<chart><data value="1">A</data></chart>');
++    const chart = container.querySelector('chart');
++    chart.horizontal = true;
++    const originX = () => style(chart.firstChild).transformOrigin.split(' ')[0];
++    assert_in_array(originX(), ['0px', '0%'], 'horizontal bars grow from the start');
++    chart.horizontal = false;
++    assert_false(['0px', '0%'].includes(originX()), 'not horizontal');
++    chart.remove();
++    assert_true(chart.horizontal === false && chart.type === 'bar', 'a removed chart still reflects');
++  }, 'horizontal changes the marks\' transform origin, and removing the chart is safe');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/chart-element/hit-testing.html b/third_party/blink/web_tests/wpt_internal/chart-element/hit-testing.html
+new file mode 100644
+index 0000000000000..3a5b4443a077e
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/chart-element/hit-testing.html
+@@ -0,0 +1,58 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>chart element: hit testing</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/chart-element/spec/#hit-testing">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/chart-element/spec/#pie-marks">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/fixture.js"></script>
++<style>
++  body { font: 16px/1.25 sans-serif; margin: 0; }
++  chart { inline-size: 400px; block-size: 300px; }
++</style>
++<body>
++<script>
++  'use strict';
++
++  const hit = (x, y) => document.elementFromPoint(x, y);
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, `${TWO_SERIES.replace('<series', '<figcaption id="caption">Revenue</figcaption><series')}`);
++    for (const id of ['a1', 'a2', 'b1', 'b2']) assert_equals(hit(...center($(`#${id}`))), $(`#${id}`), id);
++    const short = box($('#b1'));
++    assert_equals(hit(short.left + short.width / 2, short.top - 10), $('chart'), 'above a bar');
++    assert_equals(hit(...center($('#caption'))), $('#caption'), 'the caption');
++  }, 'a pointer over a bar targets its data element, and elsewhere the chart');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, '<chart type="pie"><data id="p1" value="3">A</data><data id="p2" value="1">B</data></chart>');
++    const pie = box($('#p1'));
++    const at = (turns, radius) => hit(
++      pie.left + pie.width / 2 + radius * (pie.width / 2) * Math.sin(turns * 2 * Math.PI),
++      pie.top + pie.height / 2 - radius * (pie.height / 2) * Math.cos(turns * 2 * Math.PI));
++    // Clockwise from the top: A covers the first three quarters of the circle, and B the last quarter.
++    assert_equals(at(0.125, 0.5), $('#p1'), 'top right');
++    assert_equals(at(0.5, 0.5), $('#p1'), 'bottom');
++    assert_equals(at(0.8, 0.5), $('#p2'), 'top left');
++    assert_equals(at(0.95, 0.9), $('#p2'), 'just before the top');
++    assert_equals(hit(pie.left + 2, pie.top + 2), $('chart'), 'the square\'s corner, outside the circle');
++  }, 'pie wedges start at the top and run clockwise, and each takes only the pointer inside its shape');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, `
++      <chart type="line">
++        <series id="s"><data id="m1" value="1">A</data><data id="m2" value="3">B</data></series>
++      </chart>`);
++    const [x1, y1] = center($('#m1'));
++    const [x2, y2] = center($('#m2'));
++    assert_equals(hit(x1, y1), $('#m1'), 'a marker');
++    assert_equals(hit((x1 + x2) / 2, (y1 + y2) / 2), $('#s'), 'the line between markers');
++  }, 'a pointer over a series\' line targets the series element');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, '<chart type="area"><data id="a" value="1">A</data><data id="b" value="3">B</data></chart>');
++    const a = box($('#a'));
++    assert_equals(hit(a.left + a.width / 2, a.bottom - 2), $('#a'), 'under the line');
++    assert_equals(hit(a.left + a.width / 2, a.top + 2), $('#a'), 'above the line');
++  }, 'area bands cover the plot area, so the pointer targets the nearest point');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/chart-element/interface.html b/third_party/blink/web_tests/wpt_internal/chart-element/interface.html
+new file mode 100644
+index 0000000000000..f8d4c6bd77b41
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/chart-element/interface.html
+@@ -0,0 +1,75 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>chart element: the HTMLChartElement, HTMLSeriesElement, and HTMLAxisElement interfaces</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/chart-element/spec/#dom-interface">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<body>
++<script>
++  'use strict';
++
++  const INTERFACES = { chart: 'HTMLChartElement', series: 'HTMLSeriesElement', axis: 'HTMLAxisElement' };
++
++  for (const [localName, name] of Object.entries(INTERFACES)) {
++    test(() => {
++      const Interface = window[name];
++      assert_true(Interface.prototype instanceof HTMLElement, 'inherits from HTMLElement');
++      const element = document.createElement(localName);
++      assert_true(element instanceof Interface, 'createElement');
++      assert_equals(Object.prototype.toString.call(element), `[object ${name}]`, 'toStringTag');
++      const container = document.createElement('div');
++      container.innerHTML = '<chart><series></series><axis></axis></chart>';
++      assert_true(container.querySelector(localName) instanceof Interface, 'parsed, at once');
++      container.innerHTML = `<${localName}></${localName}>`;
++      assert_true(container.firstChild instanceof Interface, 'parsed outside a chart');
++    }, `${localName} elements are ${name}s`);
++
++    test(() => {
++      assert_equals(typeof window[name], 'function', 'the interface exists');
++      assert_throws_js(TypeError, () => new window[name]());
++    }, `${name} can't be constructed directly`);
++  }
++
++  const chartTypes = [[null, 'bar'], ['', 'bar'], ['pie', 'pie'], ['PIE', 'pie'], ['line', 'line'], ['Area', 'area'],
++    ['bar', 'bar'], ['donut', 'bar'], [' pie', 'bar']];
++  for (const [attribute, expected] of chartTypes) {
++    test(() => {
++      const chart = document.createElement('chart');
++      if (attribute !== null) chart.setAttribute('type', attribute);
++      assert_equals(chart.type, expected);
++    }, `chart.type is "${expected}" when the attribute is ${attribute === null ? 'missing' : `"${attribute}"`}`);
++  }
++
++  const axisTypes = [[null, 'category'], ['value', 'value'], ['VALUE', 'value'], ['category', 'category'], ['x', 'category']];
++  for (const [attribute, expected] of axisTypes) {
++    test(() => {
++      const axis = document.createElement('axis');
++      if (attribute !== null) axis.setAttribute('type', attribute);
++      assert_equals(axis.type, expected);
++    }, `axis.type is "${expected}" when the attribute is ${attribute === null ? 'missing' : `"${attribute}"`}`);
++  }
++
++  test(() => {
++    const chart = document.createElement('chart');
++    chart.type = 'Line';
++    assert_equals(chart.getAttribute('type'), 'Line', 'chart');
++    const axis = document.createElement('axis');
++    axis.type = 'nope';
++    assert_equals(axis.getAttribute('type'), 'nope', 'axis');
++  }, 'setting type sets the content attribute as given');
++
++  test(() => {
++    const chart = document.createElement('chart');
++    for (const name of ['stacked', 'horizontal']) {
++      assert_false(chart[name], `${name} missing`);
++      chart[name] = true;
++      assert_equals(chart.getAttribute(name), '', `${name} set`);
++      chart[name] = false;
++      assert_false(chart.hasAttribute(name), `${name} removed`);
++    }
++    const series = document.createElement('series');
++    assert_equals(series.name, '', 'name missing');
++    series.name = '2026';
++    assert_equals(series.getAttribute('name'), '2026', 'name set');
++  }, 'stacked, horizontal, and name reflect their content attributes');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/chart-element/keyboard.html b/third_party/blink/web_tests/wpt_internal/chart-element/keyboard.html
+new file mode 100644
+index 0000000000000..b606929785201
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/chart-element/keyboard.html
+@@ -0,0 +1,123 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>chart element: keyboard</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/chart-element/spec/#keyboard">
++<meta name="timeout" content="long">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-actions.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<script src="resources/fixture.js"></script>
++<style>
++  body { font: 16px/1.25 sans-serif; margin: 0; }
++  chart { inline-size: 400px; block-size: 200px; }
++</style>
++<body>
++<script>
++  'use strict';
++
++  const [TAB, SHIFT, LEFT, UP, RIGHT, DOWN, HOME, END] =
++    ['', '', '', '', '', '', '', ''];
++  const press = (key, modifier) => {
++    const actions = new test_driver.Actions();
++    if (modifier) actions.keyDown(modifier);
++    actions.keyDown(key).keyUp(key);
++    if (modifier) actions.keyUp(modifier);
++    return actions.send();
++  };
++  // Presses each key in turn and returns the id of the focused element after each one.
++  async function walk(...keys) {
++    const ids = [];
++    for (const key of keys) {
++      await press(key);
++      ids.push(document.activeElement.id);
++    }
++    return ids;
++  }
++  async function tabIntoChart(t, html) {
++    const $ = await fixture(t, `<button id="before">Before</button>${html}<button id="after">After</button>`);
++    $('#before').focus();
++    await press(TAB);
++    return $;
++  }
++
++  const GRID = `
++    <chart>
++      <series><data id="a1" value="1">Q1</data><data id="a2" value="2">Q2</data><data id="a3" value="3">Q3</data></series>
++      <series><data id="b1" value="1">Q1</data><data id="b2" value="">Q2</data><data id="b3" value="3">Q3</data></series>
++      <series><data id="c1" value="1">Q1</data><data id="c2" value="2">Q2</data><data id="c3" value="3">Q3</data></series>
++    </chart>`;
++
++  promise_test(async (t) => {
++    await tabIntoChart(t, GRID);
++    assert_equals(document.activeElement.id, 'a1', 'Tab focuses the first drawn point');
++    assert_true(document.activeElement.matches(':focus-visible'), ':focus-visible');
++    assert_array_equals(await walk(TAB), ['after'], 'Tab again leaves the chart');
++    await press(TAB, SHIFT);
++    assert_equals(document.activeElement.id, 'a1', 'Shift+Tab comes back');
++    await press(TAB, SHIFT);
++    assert_equals(document.activeElement.id, 'before', 'Shift+Tab again leaves it');
++  }, 'a chart is one stop in the tab order');
++
++  promise_test(async (t) => {
++    await tabIntoChart(t, GRID);
++    assert_array_equals(await walk(RIGHT, RIGHT, RIGHT), ['a2', 'a3', 'a3'], 'ArrowRight: next category, then stop');
++    assert_array_equals(await walk(DOWN, DOWN, DOWN), ['b3', 'c3', 'c3'], 'ArrowDown: next series, then stop');
++    assert_array_equals(await walk(LEFT, UP, UP), ['c2', 'a2', 'a2'], 'ArrowLeft and ArrowUp, skipping a missing point');
++    assert_array_equals(await walk(DOWN, LEFT, RIGHT), ['c2', 'c1', 'c2'], 'ArrowDown skips a missing point too');
++    assert_array_equals(await walk(HOME, END), ['c1', 'c3'], 'Home and End stay in the series');
++  }, 'arrow keys, Home, and End move between points');
++
++  promise_test(async (t) => {
++    await tabIntoChart(t, GRID.replace('<chart>', '<chart horizontal>'));
++    assert_array_equals(await walk(DOWN, RIGHT, UP, LEFT), ['a2', 'c2', 'c1', 'b1']);
++  }, 'in a horizontal chart, ArrowDown and ArrowUp move between categories');
++
++  promise_test(async (t) => {
++    await tabIntoChart(t, `
++      <chart type="pie">
++        <data id="p1" value="1">A</data><data id="p2" value="0">B</data><data id="p3" value="2">C</data><data id="p4" value="3">D</data>
++      </chart>`);
++    assert_equals(document.activeElement.id, 'p1', 'first');
++    assert_array_equals(await walk(RIGHT, DOWN, DOWN, LEFT, UP, END, HOME), ['p3', 'p4', 'p4', 'p3', 'p1', 'p4', 'p1']);
++  }, 'in a pie chart, the arrow keys move through the drawn points in order');
++
++  promise_test(async (t) => {
++    await tabIntoChart(t, '<chart><data id="m" value="">A</data><data id="d" value="1">B</data></chart>');
++    assert_equals(document.activeElement.id, 'd');
++  }, 'the first drawn point is the first one focused');
++
++  promise_test(async (t) => {
++    await tabIntoChart(t, GRID);
++    await walk(RIGHT, RIGHT, DOWN);
++    assert_array_equals(await walk(TAB), ['after'], 'leave');
++    await press(TAB, SHIFT);
++    assert_equals(document.activeElement.id, 'b3', 'Shift+Tab comes back to the active point');
++  }, 'focus returns to the active point');
++
++  promise_test(async (t) => {
++    await tabIntoChart(t, '<chart><data value="">A</data></chart><chart></chart>');
++    assert_equals(document.activeElement.id, 'after');
++  }, 'a chart with no drawn points is not in the tab order');
++
++  promise_test(async (t) => {
++    await tabIntoChart(t, GRID);
++    const log = [];
++    for (const id of ['a1', 'a2']) {
++      const point = document.getElementById(id);
++      point.addEventListener('focus', () => log.push(`focus ${id}`));
++      point.addEventListener('blur', () => log.push(`blur ${id}`));
++      point.addEventListener('keydown', (event) => log.push(`keydown ${id} ${event.key}`));
++    }
++    await press(RIGHT);
++    assert_array_equals(log, ['keydown a1 ArrowRight', 'blur a1', 'focus a2']);
++  }, 'keydown fires at the focused point, then focus moves to the next point');
++
++  promise_test(async (t) => {
++    await tabIntoChart(t, GRID);
++    document.getElementById('a1').addEventListener('keydown', (event) => event.preventDefault());
++    await press(RIGHT);
++    assert_equals(document.activeElement.id, 'a1');
++  }, 'canceling keydown stops the move');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/chart-element/layout.html b/third_party/blink/web_tests/wpt_internal/chart-element/layout.html
+new file mode 100644
+index 0000000000000..cde477546ba23
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/chart-element/layout.html
+@@ -0,0 +1,187 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>chart element: chart layout and marks</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/chart-element/spec/#layout">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/chart-element/spec/#marks">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/chart-element/spec/#data-model">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/fixture.js"></script>
++<style>
++  body { font: 16px/1.25 sans-serif; margin: 0; }
++  chart { inline-size: 400px; block-size: 300px; }
++</style>
++<body>
++<script>
++  'use strict';
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, TWO_SERIES);
++    const [a1, a2, b1, b2] = ['#a1', '#a2', '#b1', '#b2'].map((s) => box($(s)));
++    assert_near(a1.width, b1.width, 'equal slots');
++    assert_near(a1.right, b1.left, 'series 2 follows series 1');
++    assert_near(b1.right, a2.left, 'category 2 follows category 1');
++    assert_near(a2.height, 2 * a1.height, '20 is twice as long as 10');
++    assert_near(a1.bottom, b1.bottom, 'bars share the zero baseline');
++    assert_near(a1.bottom, b2.bottom, 'in every category');
++  }, 'bars sit side by side in each category, with lengths proportional to their values');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, TWO_SERIES.replace('row-gap: 0; column-gap: 0', 'row-gap: 50%; column-gap: 10px'));
++    assert_near(box($('#b1')).left - box($('#a1')).right, 10, 'column-gap between series');
++    const pitch = box($('#a2')).left - box($('#a1')).left;
++    assert_near(box($('#a2')).left - box($('#b1')).right, pitch / 2, 'row-gap, as a percentage of a category\'s length');
++  }, 'row-gap separates categories, and column-gap separates series');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, TWO_SERIES.replace('type="bar"', 'type="bar" stacked'));
++    assert_near(box($('#b1')).bottom, box($('#a1')).top, 'the second series starts where the first ended');
++    assert_near(box($('#b1')).left, box($('#a1')).left, 'one bar per category');
++    assert_near(box($('#b1')).width, box($('#a1')).width, 'filling the band');
++    assert_near(box($('#b1')).height, box($('#a1')).height / 2, '5 is half of 10');
++  }, 'stacked bars start where the previous series ended');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, `
++      <chart stacked>
++        <series><data id="p" value="10">A</data><data id="gap" value="">B</data></series>
++        <series><data id="n" value="-5">A</data><data id="after-gap" value="5">B</data></series>
++        <series><data id="q" value="5">A</data></series>
++      </chart>`);
++    assert_near(box($('#q')).bottom, box($('#p')).top, 'positive values stack up');
++    assert_near(box($('#n')).top, box($('#p')).bottom, 'negative values stack down from zero');
++    assert_near(box($('#after-gap')).bottom, box($('#p')).bottom, 'a missing value counts as zero');
++  }, 'stacked positive and negative values stack away from zero in opposite directions');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, '<chart><data id="pos" value="10">A</data><data id="neg" value="-5">B</data></chart>');
++    assert_near(box($('#neg')).top, box($('#pos')).bottom, 'baseline');
++    assert_near(box($('#neg')).height, box($('#pos')).height / 2, 'length');
++  }, 'negative bars run from zero the other way');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, TWO_SERIES.replace('type="bar"', 'type="bar" horizontal'));
++    assert_near(box($('#a2')).width, 2 * box($('#a1')).width, 'lengths are proportional');
++    assert_near(box($('#a1')).left, box($('#b1')).left, 'a shared baseline');
++    assert_near(box($('#a1')).bottom, box($('#b1')).top, 'series follow each other down the band');
++    assert_true(box($('#a2')).top > box($('#b1')).top, 'categories run down');
++  }, 'horizontal bars grow along the inline axis');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, `
++      <chart style="row-gap: 0; column-gap: 0">
++        <series><data id="a" value="1">A</data><data id="b" value="1">B</data></series>
++        <series><data id="c" value="1">C</data><data id="a-2" value="1">A</data></series>
++      </chart>`);
++    assert_near(box($('#a-2')).left, box($('#a')).right, 'A is the first category in both series');
++    assert_true(box($('#c')).left > box($('#b')).right, 'C, only in the second series, comes after B');
++  }, 'categories are collected from each series in turn');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, `
++      <chart>
++        <data id="ok" value=" 7.5e0px">A</data>
++        <data id="empty" value="">B</data>
++        <data id="junk" value="abc">C</data>
++        <data id="none">D</data>
++        <data id="dup" value="3">A</data>
++        <data id="zero" value="0">E</data>
++      </chart>`);
++    assert_true(isDrawn($('#ok')), 'leading whitespace and trailing text are allowed');
++    assert_false(isDrawn($('#empty')) || isDrawn($('#junk')) || isDrawn($('#none')), 'missing values');
++    assert_false(isDrawn($('#dup')), 'only the first point for a category');
++    assert_true(isDrawn($('#zero')), 'zero is a value');
++  }, 'points with missing values, and later points for the same category, are not drawn');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, '<chart><data id="loose" value="1">X</data><series><data id="kept" value="1">X</data></series></chart>');
++    assert_false(isDrawn($('#loose')), 'loose point');
++    assert_true(isDrawn($('#kept')), 'series point');
++    assert_false(isDrawn($('series')), 'the series has no box');
++  }, 'when a chart has series, points directly in it are not drawn');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, `
++      <chart type="pie">
++        <series><data id="p1" value="3">A</data><data id="p2" value="1">B</data><data id="zero" value="0">C</data><data id="neg" value="-2">D</data><data id="missing" value="">E</data></series>
++        <series><data id="other" value="5">A</data></series>
++      </chart>`);
++    assert_false(['#zero', '#neg', '#missing', '#other'].some((s) => isDrawn($(s))), 'not drawn');
++    const [p1, p2, chart] = [box($('#p1')), box($('#p2')), box($('chart'))];
++    assert_array_equals([p1.left, p1.top, p1.width, p1.height], [p2.left, p2.top, p2.width, p2.height], 'every wedge has the same box');
++    assert_near(p1.width, p1.height, 'square');
++    assert_near(p1.width, 300, 'the largest square that fits');
++    assert_near(p1.left - chart.left, chart.right - p1.right, 'centered');
++  }, 'a pie draws the first series\' positive values, each in the same square');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, `
++      <chart type="line">
++        <data id="m1" value="1">A</data><data id="m2" value="2">B</data><data id="m3" value="3">C</data>
++        <data id="gap" value="">D</data><data id="m5" value="1" style="inline-size: 20px; block-size: 10px">E</data>
++      </chart>`);
++    assert_array_equals([box($('#m1')).width, box($('#m1')).height], [8, 8], '0.5em markers');
++    assert_array_equals([box($('#m5')).width, box($('#m5')).height], [20, 10], 'a marker\'s own size');
++    const [x1, y1] = center($('#m1'));
++    const [x2, y2] = center($('#m2'));
++    const [x3, y3] = center($('#m3'));
++    const [x5, y5] = center($('#m5'));
++    assert_near(x2 - x1, x3 - x2, 'categories are evenly spaced');
++    assert_near(x5 - x3, 2 * (x2 - x1), 'including the one with no point');
++    assert_near(y1 - y2, y2 - y3, 'values are evenly spaced');
++    assert_near(y5, y1, 'equal values line up');
++    assert_false(isDrawn($('#gap')), 'a missing value has no marker');
++  }, 'line markers are centered on each category and value');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, `
++      <chart type="area">
++        <series><data id="a1" value="2">A</data><data id="a2" value="4">B</data><data id="a3" value="1">C</data></series>
++      </chart>
++      <chart type="area" stacked>
++        <series><data id="low" value="2">A</data><data value="2">B</data></series>
++        <series><data id="high" value="3">A</data><data value="2">B</data></series>
++      </chart>`);
++    const [a1, a2, a3] = ['#a1', '#a2', '#a3'].map((s) => box($(s)));
++    assert_near(a1.right, a2.left, 'bands meet between categories');
++    assert_near(a2.right, a3.left, 'all of them');
++    assert_near(a1.width, a2.width, 'the first band reaches the edge, half a step out');
++    assert_near(a3.width, a2.width, 'and so does the last');
++    assert_array_equals([a1.top, a1.height], [a2.top, a2.height], 'bands fill the plot area along the value axis');
++    assert_near(box($('#high')).bottom, box($('#low')).top, 'stacked: from the series\' baseline');
++    assert_near(box($('#high')).height, box($('#low')).height * 1.5, 'to the point\'s position');
++  }, 'area bands');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, `
++      <chart>
++        <legend id="legend"><b>not drawn</b></legend>
++        <data id="point" value="1">A</data>
++        <figcaption id="caption">Title</figcaption>
++        <figcaption id="second">Second</figcaption>
++        <legend id="second-legend"></legend>
++        <p id="other">Other</p>
++      </chart>`);
++    const [chart, caption, legend, point] = ['chart', '#caption', '#legend', '#point'].map((s) => box($(s)));
++    assert_near(caption.top, chart.top, 'the caption is at the top');
++    assert_true(caption.bottom <= point.top, 'above the marks');
++    assert_near(legend.bottom, chart.bottom, 'the legend is at the bottom');
++    assert_true(legend.top >= point.bottom, 'below the marks');
++    for (const id of ['#second', '#second-legend', '#other', '#legend b']) assert_false(isDrawn($(id)), `${id} not rendered`);
++  }, 'the first caption is drawn at the top, the first legend at the bottom, and nothing else');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, `
++      <style>#ignored data { width: 999px; height: 5px; margin: 50px; position: absolute; inset: 0; float: left; display: inline; box-sizing: content-box; padding: 3px; }</style>
++      ${TWO_SERIES}<div id="ignored">${TWO_SERIES.replaceAll('id="', 'id="x')}</div>`);
++    for (const id of ['a1', 'a2', 'b1', 'b2']) {
++      const [plain, styled] = [box($(`#${id}`)), box($(`#x${id}`))];
++      assert_array_equals([styled.width, styled.height], [plain.width, plain.height], id);
++    }
++  }, 'the chart layout ignores geometry properties on points');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, `<div style="display: none">${TWO_SERIES}</div><chart style="display: none"><data value="1">A</data></chart>`);
++    assert_false(isDrawn($('#a1')) || isDrawn($('chart[style] data')));
++  }, 'a chart that is display: none draws nothing');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/chart-element/resources/fixture.js b/third_party/blink/web_tests/wpt_internal/chart-element/resources/fixture.js
+new file mode 100644
+index 0000000000000..85061048a9a07
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/chart-element/resources/fixture.js
+@@ -0,0 +1,30 @@
++'use strict';
++
++// Inserts markup for one test, waits for it to render, and removes it afterward. Charts are laid out when the
++// page renders; a browser that supports them returns up-to-date boxes at once, and a polyfill may need the frame.
++async function fixture(t, html) {
++  const container = document.createElement('div');
++  container.innerHTML = html;
++  document.body.append(container);
++  t.add_cleanup(() => container.remove());
++  await rendered();
++  return (selector) => container.querySelector(selector);
++}
++const rendered = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
++
++const box = (element) => element.getBoundingClientRect();
++const isDrawn = (element) => element.getClientRects().length > 0;
++const center = (element) => {
++  const r = box(element);
++  return [r.left + r.width / 2, r.top + r.height / 2];
++};
++// Layout rounds to fractions of a pixel, so geometry is compared to within one and a half pixels.
++const assert_near = (actual, expected, description) =>
++  assert_approx_equals(actual, expected, 1.5, description);
++
++// Two series of two categories each, with no gaps, so slots and bands are easy to compare.
++const TWO_SERIES = `
++  <chart type="bar" style="row-gap: 0; column-gap: 0">
++    <series name="2025"><data id="a1" value="10">Q1</data><data id="a2" value="20">Q2</data></series>
++    <series name="2026"><data id="b1" value="5">Q1</data><data id="b2" value="15">Q2</data></series>
++  </chart>`;
+diff --git a/third_party/blink/web_tests/wpt_internal/chart-element/ua-styles.html b/third_party/blink/web_tests/wpt_internal/chart-element/ua-styles.html
+new file mode 100644
+index 0000000000000..c11e44a0bc050
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/chart-element/ua-styles.html
+@@ -0,0 +1,89 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>chart element: the user agent style sheet</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/chart-element/spec/#user-agent-styles">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/fixture.js"></script>
++<style>
++  body { font: 16px/1.25 sans-serif; }
++  #sized { inline-size: 400px; }
++</style>
++<body>
++<script>
++  'use strict';
++
++  const style = (element) => getComputedStyle(element);
++  const PALETTE = ['rgb(42, 120, 214)', 'rgb(235, 104, 52)', 'rgb(27, 175, 122)', 'rgb(237, 161, 0)',
++    'rgb(232, 123, 164)', 'rgb(0, 131, 0)', 'rgb(74, 58, 167)', 'rgb(227, 73, 72)'];
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, '<div id="sized"><chart><data value="1">A</data></chart></div>');
++    assert_equals(style($('chart')).display, 'block', 'display');
++    assert_equals(style($('chart')).height, '320px', 'block-size: 20em');
++    assert_equals(style($('chart')).rowGap, '25%', 'row-gap');
++    assert_equals(style($('chart')).columnGap, '2px', 'column-gap');
++  }, 'chart is a block 20em tall, with gaps of 25% between categories and 2px between series');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, '<div id="sized"><chart type="PIE"><data value="1">A</data></chart></div>');
++    assert_equals(style($('chart')).aspectRatio, '1 / 1', 'aspect-ratio');
++    assert_equals(style($('chart')).height, '400px', 'block-size: auto');
++  }, 'a pie chart is square');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, `
++      <chart><figcaption>Title</figcaption><legend></legend><axis>Quarter</axis><data value="1">A</data></chart>`);
++    const caption = style($('figcaption'));
++    assert_array_equals([caption.display, caption.textAlign, caption.fontWeight], ['block', 'center', '700'], 'figcaption');
++    assert_array_equals([style($('legend')).display, style($('legend')).textAlign], ['block', 'center'], 'legend');
++    assert_equals(style($('axis')).display, 'block', 'axis');
++  }, 'the caption, legend, and axis titles are blocks; the caption is bold and centered');
++
++  promise_test(async (t) => {
++    const series = Array.from({ length: 9 }, (_, i) => `<series><data value="1">A</data></series>`).join('');
++    const pie = Array.from({ length: 9 }, (_, i) => `<data value="1">${i}</data>`).join('');
++    const $ = await fixture(t, `<chart id="s">${series}</chart><chart id="p" type="pie">${pie}</chart><chart id="d"><data value="1">A</data><data value="1">B</data></chart>`);
++    const colors = (selector) => [...document.querySelectorAll(selector)].map((element) => style(element).color);
++    assert_array_equals(colors('#s series'), [...PALETTE, PALETTE[0]], 'series');
++    assert_array_equals(colors('#p data'), [...PALETTE, PALETTE[0]], 'pie points');
++    assert_array_equals(colors('#d data'), [PALETTE[0], PALETTE[0]], 'an implied series\' points');
++  }, 'series and pie points take colors from the default palette, in order');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, `
++      <chart id="line" type="line"><series><data value="1">A</data></series></chart>
++      <chart id="area" type="area"><series style="color: rgb(1, 2, 3)"><data value="1">A</data></series></chart>`);
++    const chart = style($('#line'));
++    assert_array_equals([chart.stroke, chart.strokeWidth, chart.strokeLinejoin, chart.strokeLinecap, chart.fill],
++      ['rgb(42, 120, 214)', '2px', 'round', 'round', 'none'], 'chart');
++    assert_equals(style($('#line series')).stroke, PALETTE[0], 'series stroke is its color');
++    const area = style($('#area'));
++    assert_array_equals([area.fill, area.fillOpacity], ['rgb(42, 120, 214)', '0.1'], 'area chart fill');
++    assert_array_equals([style($('#area series')).fill, style($('#area series')).stroke], ['rgb(1, 2, 3)', 'rgb(1, 2, 3)'],
++      'area series fill and stroke are its color');
++  }, 'lines and areas are painted with SVG stroke and fill properties');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, `
++      <chart id="bar"><data value="1">A</data></chart>
++      <chart id="line" type="line"><data value="1">A</data></chart>
++      <chart id="pie" type="pie"><data value="1">A</data></chart>`);
++    for (const id of ['bar', 'line', 'pie']) {
++      assert_equals(style($(`#${id} data`)).contentVisibility, 'hidden', `${id}: content-visibility`);
++    }
++    assert_equals(style($('#bar data')).backgroundColor, PALETTE[0], 'bar background');
++    assert_equals(style($('#pie data')).backgroundColor, PALETTE[0], 'pie background');
++    const marker = style($('#line data'));
++    assert_array_equals([marker.width, marker.height, marker.borderRadius, marker.backgroundColor],
++      ['8px', '8px', '50%', PALETTE[0]], 'line marker');
++  }, 'points\' text is hidden, and marks are painted in their color');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, `
++      <style>.author series { color: rgb(1, 2, 3); } .author { display: inline-block; block-size: 100px; }</style>
++      <chart class="author"><series><data value="1">A</data></series></chart>`);
++    assert_equals(style($('series')).color, 'rgb(1, 2, 3)', 'color');
++    assert_array_equals([style($('chart')).display, style($('chart')).height], ['inline-block', '100px'], 'chart');
++  }, 'author styles override the user agent style sheet');
++</script>
+diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
+index 97a01b03286e6..339c4337a7270 100644
+--- a/tools/metrics/histograms/enums.xml
++++ b/tools/metrics/histograms/enums.xml
+@@ -10957,6 +10957,7 @@ from previous Chrome versions.
+   <int value="-1221040370" label="OsSettingsAppBadgingToggle:enabled"/>
+   <int value="-1220815756" label="WebAppShortEdgesCutoutMode:disabled"/>
+   <int value="-1220675698" label="OmniboxDeferredKeyboardPopup:enabled"/>
++  <int value="-1219783074" label="HTMLAdditions:disabled"/>
+   <int value="-1219547098" label="SearchWebInSidePanel:disabled"/>
+   <int value="-1218608640" label="disable-offline-load-stale-cache"/>
+   <int value="-1218110631"
+@@ -22321,6 +22322,7 @@ from previous Chrome versions.
+   <int value="2108402242"
+       label="FillingAcrossAffiliatedWebsitesAndroid:disabled"/>
+   <int value="2108461166" label="LanguagePacksInSettings:disabled"/>
++  <int value="2109294321" label="HTMLAdditions:enabled"/>
+   <int value="2109456245" label="MobilePromoOnDesktopWithReminder:disabled"/>
+   <int value="2109483186" label="OmniboxSteadyStateTextColor:disabled"/>
+   <int value="2109769029"
+-- 
+2.54.0.windows.1
+

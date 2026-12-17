@@ -102,6 +102,7 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/html_tabs_element.h`
 - `third_party/blink/renderer/core/html/html_tabs_element.idl`
 - `third_party/blink/renderer/core/html/html_tag_names.json5`
+- `third_party/blink/renderer/core/html/keywords.json5`
 - `third_party/blink/renderer/core/html/resources/html.css`
 - `third_party/blink/renderer/modules/accessibility/ax_node_object.cc`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`

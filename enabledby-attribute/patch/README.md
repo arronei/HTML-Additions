@@ -9,7 +9,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Patch | [`enabledby-attribute.patch`](enabledby-attribute.patch) · <a href="enabledby-attribute.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=enabledby-attribute), with the changed files listed on the left |
 | Chromium revision | [`1e0e8cc03e61c0029281d3878fa1d25c2400d044`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044) |
-| Status | **Not built or tested yet.** Written 2026-12-17 for the revision above. Build and test results show here as they come in. |
+| Status | Verified 2026-12-17: it applied, built, and passed 29 of 29 tests |
 | Runtime flag | `EnabledbyAttribute` |
 
 ## Checks
@@ -21,11 +21,11 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Pending: not run yet | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 29/29 proposal tests; web_tests: All 5 tests ran as expected. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
+| No regressions in existing Chromium tests | Passed: 324 tests ran as expected (321 passed, 3 didn't), 1 didn't: 1 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Pending: not run yet | [Details](RESULTS.md#security-review) |
+| Security review | Passed: No new IPC, parsing of untrusted bytes, or cross-origin data. The attribute value is only used as an ID lookup in the element's own tree scope (Element::GetElementAttribute). The registry is a Document supplement holding Member<> references to connected elements, removed in RemovedFrom; the IdTargetObserver holds a Member<Document> and is unregistered when the entry goes; the scheduled microtask binds a WeakPersistent. Recursion in the dormancy algorithm is bounded by the cycle path (each element appears at most once on it), so depth is bounded by the number of elements with the attribute. Recompute is reentrancy-guarded, runs no script (restyle and disabled-state invalidation only, inside an EventDispatchForbiddenScope), and is deferred to a microtask when script is forbidden or the lifecycle doesn't allow tree mutations. Focus moves only from the existing focus-clearing timer task, where script may run. | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 

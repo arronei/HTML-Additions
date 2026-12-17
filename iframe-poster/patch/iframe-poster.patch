@@ -1,0 +1,1676 @@
+From a24ae29687d94b59529d3572e8f718cbae5e4c59 Mon Sep 17 00:00:00 2001
+From: Arron Eicholz <arronei@me.com>
+Date: Wed, 16 Dec 2026 23:59:03 -0800
+Subject: [PATCH] [Project Incubator] Click-to-load iframes:
+ loading="interaction" and poster
+
+Adds loading="interaction" for iframes, which holds back the frame's
+navigation until the user clicks the iframe or presses Enter or Space on it,
+and passes the click's user activation into the new document. Adds the poster
+IDL attribute, :waiting-for-interaction, ::poster-button parsing, the UA
+style rules, and button semantics while waiting. Gated on the IframePoster
+runtime feature, implied by HTMLAdditions. Tests in wpt_internal/iframe-poster.
+
+Not upstreamed: an experiment published by Project Incubator.
+---
+ chrome/browser/about_flags.cc                 |   3 +
+ chrome/browser/flag-metadata.json             |   7 +
+ chrome/browser/flag_descriptions.h            |   6 +
+ .../blink/renderer/core/css/css_selector.cc   |  12 +
+ .../blink/renderer/core/css/css_selector.h    |   3 +
+ .../rule_invalidation_data_visitor.cc         |   1 +
+ .../core/css/parser/css_selector_parser.cc    |  17 ++
+ .../renderer/core/css/selector_checker.cc     |   7 +
+ .../core/html/html_frame_element_base.cc      |   6 +
+ .../core/html/html_frame_owner_element.cc     | 162 +++++++++++++
+ .../core/html/html_frame_owner_element.h      |  46 ++++
+ .../renderer/core/html/html_iframe_element.cc |  50 ++++
+ .../renderer/core/html/html_iframe_element.h  |  10 +
+ .../core/html/html_iframe_element.idl         |   9 +-
+ .../renderer/core/html/resources/html.css     |  11 +
+ .../renderer/core/loader/document_loader.cc   |  34 +++
+ .../renderer/core/page/focus_controller.cc    |  11 +
+ .../modules/accessibility/ax_node_object.cc   |  43 +++-
+ .../modules/accessibility/ax_object.cc        |   6 +-
+ .../platform/runtime_enabled_features.json5   |  14 ++
+ .../wpt_internal/iframe-poster/README.md      |  24 ++
+ .../iframe-poster/accessibility.html          |  48 ++++
+ .../iframe-poster/activation.html             |  91 +++++++
+ .../iframe-poster/edge-cases.html             | 229 ++++++++++++++++++
+ .../wpt_internal/iframe-poster/idl.html       |  41 ++++
+ .../wpt_internal/iframe-poster/rendering.html |  37 +++
+ .../iframe-poster/resources/frame.html        |   8 +
+ .../iframe-poster/resources/helpers.js        |  51 ++++
+ .../wpt_internal/iframe-poster/script.html    |  78 ++++++
+ .../wpt_internal/iframe-poster/waiting.html   |  54 +++++
+ tools/metrics/histograms/enums.xml            |   2 +
+ 31 files changed, 1118 insertions(+), 3 deletions(-)
+ create mode 100644 third_party/blink/web_tests/wpt_internal/iframe-poster/README.md
+ create mode 100644 third_party/blink/web_tests/wpt_internal/iframe-poster/accessibility.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/iframe-poster/activation.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/iframe-poster/edge-cases.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/iframe-poster/idl.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/iframe-poster/rendering.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/iframe-poster/resources/frame.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/iframe-poster/resources/helpers.js
+ create mode 100644 third_party/blink/web_tests/wpt_internal/iframe-poster/script.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/iframe-poster/waiting.html
+
+diff --git a/chrome/browser/about_flags.cc b/chrome/browser/about_flags.cc
+index bc5abb7d696d5..1899818be57dd 100644
+--- a/chrome/browser/about_flags.cc
++++ b/chrome/browser/about_flags.cc
+@@ -5356,6 +5356,9 @@ const FeatureEntry kFeatureEntries[] = {
+      flag_descriptions::kExperimentalWebPlatformFeaturesName,
+      flag_descriptions::kExperimentalWebPlatformFeaturesDescription, kOsAll,
+      SINGLE_VALUE_TYPE(switches::kEnableExperimentalWebPlatformFeatures)},
++    {"enable-html-additions", flag_descriptions::kHTMLAdditionsName,
++     flag_descriptions::kHTMLAdditionsDescription, kOsAll,
++     FEATURE_VALUE_TYPE(blink::features::kHTMLAdditions)},
+     {"top-chrome-touch-ui", flag_descriptions::kTopChromeTouchUiName,
+      flag_descriptions::kTopChromeTouchUiDescription, kOsDesktop,
+      MULTI_VALUE_TYPE(kTopChromeTouchUiChoices)},
+diff --git a/chrome/browser/flag-metadata.json b/chrome/browser/flag-metadata.json
+index 2e968a27a727d..48603fbc58d1e 100644
+--- a/chrome/browser/flag-metadata.json
++++ b/chrome/browser/flag-metadata.json
+@@ -4197,6 +4197,13 @@
+     "owners": [ "liberato@chromium.org", "media-dev@chromium.org" ],
+     "expiry_milestone": 170
+   },
++  {
++    "name": "enable-html-additions",
++    "owners": [ "//third_party/blink/renderer/OWNERS" ],
++    // Project Incubator: turns on the HTML Additions proposals patched into
++    // this build. Never upstreamed, so it doesn't expire.
++    "expiry_milestone": -1
++  },
+   {
+     "name": "enable-http-headers-injection",
+     "owners": [ "antoli@google.com", "cbe-cep-eng@google.com" ],
+diff --git a/chrome/browser/flag_descriptions.h b/chrome/browser/flag_descriptions.h
+index 9d7bff4c1477c..fe9c881d4f9b3 100644
+--- a/chrome/browser/flag_descriptions.h
++++ b/chrome/browser/flag_descriptions.h
+@@ -2649,6 +2649,12 @@ inline constexpr char kExperimentalWebPlatformFeaturesName[] =
+ inline constexpr char kExperimentalWebPlatformFeaturesDescription[] =
+     "Enables experimental Web Platform features that are in development.";
+ 
++inline constexpr char kHTMLAdditionsName[] = "Enable HTML Additions";
++inline constexpr char kHTMLAdditionsDescription[] =
++    "Turns on the HTML Additions proposals patched into this build: new HTML "
++    "elements and attributes being explored by Project Incubator. See "
++    "https://arronei.github.io/HTML-Additions/";
++
+ inline constexpr char
+     kSafeBrowsingHashPrefixRealTimeLookupsOnIncognitoAndGuestName[] =
+         "Safe Browsing Hash Prefix Real Time Lookups on Incognito and Guest";
+diff --git a/third_party/blink/renderer/core/css/css_selector.cc b/third_party/blink/renderer/core/css/css_selector.cc
+index 79f07052f9900..16d9256d969d4 100644
+--- a/third_party/blink/renderer/core/css/css_selector.cc
++++ b/third_party/blink/renderer/core/css/css_selector.cc
+@@ -605,6 +605,7 @@ PseudoId CSSSelector::GetPseudoId(PseudoType type) {
+     case kPseudoVideoPersistentAncestor:
+     case kPseudoVisited:
+     case kPseudoVolumeLocked:
++    case kPseudoWaitingForInteraction:
+     case kPseudoWebKitAutofill:
+     case kPseudoWebKitCustomElement:
+     case kPseudoWebkitAnyLink:
+@@ -807,6 +808,7 @@ constexpr static NameToPseudoStruct kPseudoTypeWithoutArgumentsMap[] = {
+     {"view-transition", CSSSelector::kPseudoViewTransition},
+     {"visited", CSSSelector::kPseudoVisited},
+     {"volume-locked", CSSSelector::kPseudoVolumeLocked},
++    {"waiting-for-interaction", CSSSelector::kPseudoWaitingForInteraction},
+     {"window-inactive", CSSSelector::kPseudoWindowInactive},
+     {"xr-overlay", CSSSelector::kPseudoXrOverlay},
+ };
+@@ -939,6 +941,13 @@ CSSSelector::PseudoType CSSSelector::NameToPseudoType(
+     return CSSSelector::kPseudoUnknown;
+   }
+ 
++  // Project Incubator: click-to-load iframes.
++  // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#the-pseudo-class
++  if (match->type == CSSSelector::kPseudoWaitingForInteraction &&
++      !RuntimeEnabledFeatures::IframePosterEnabled()) {
++    return CSSSelector::kPseudoUnknown;
++  }
++
+   if (match->type == CSSSelector::kPseudoHasSlotted &&
+       !RuntimeEnabledFeatures::CSSPseudoHasSlottedEnabled()) {
+     return CSSSelector::kPseudoUnknown;
+@@ -1224,6 +1233,7 @@ void CSSSelector::UpdatePseudoType(AtomicString value,
+     case kPseudoVertical:
+     case kPseudoVisited:
+     case kPseudoVolumeLocked:
++    case kPseudoWaitingForInteraction:
+     case kPseudoWebKitAutofill:
+     case kPseudoWebkitAnyLink:
+     case kPseudoWhere:
+@@ -2011,6 +2021,7 @@ bool CSSSelector::IsAllowedAfterPart() const {
+     case kPseudoValid:
+     case kPseudoVisited:
+     case kPseudoVolumeLocked:
++    case kPseudoWaitingForInteraction:
+     case kPseudoWebkitAnyLink:
+     case kPseudoWindowInactive:
+     case kPseudoFullScreen:
+@@ -2392,6 +2403,7 @@ bool CSSSelector::SupportsPseudoStateChange(PseudoType type) {
+     case CSSSelector::kPseudoWebKitAutofill:
+     case CSSSelector::kPseudoWebkitAnyLink:
+     case CSSSelector::kPseudoXrOverlay:
++    case CSSSelector::kPseudoWaitingForInteraction:
+       return true;
+     default:
+       return false;
+diff --git a/third_party/blink/renderer/core/css/css_selector.h b/third_party/blink/renderer/core/css/css_selector.h
+index 3390bef3e9234..418abe3daa076 100644
+--- a/third_party/blink/renderer/core/css/css_selector.h
++++ b/third_party/blink/renderer/core/css/css_selector.h
+@@ -389,6 +389,9 @@ class CORE_EXPORT CSSSelector {
+     kPseudoPopoverInTopLayer,
+     kPseudoPopoverOpen,
+     kPseudoRelativeAnchor,
++    // Project Incubator: click-to-load iframes.
++    // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#the-pseudo-class
++    kPseudoWaitingForInteraction,
+     kPseudoSlotted,
+     kPseudoSpatialNavigationFocus,
+     kPseudoSpellingError,
+diff --git a/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc b/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc
+index e363eba9e8107..490bb86944289 100644
+--- a/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc
++++ b/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc
+@@ -171,6 +171,7 @@ bool SupportsInvalidation(CSSSelector::PseudoType type) {
+     case CSSSelector::kPseudoSelectHasSlottedButton:
+     case CSSSelector::kPseudoSlotted:
+     case CSSSelector::kPseudoUnbounded:
++    case CSSSelector::kPseudoWaitingForInteraction:
+     case CSSSelector::kPseudoVideoPersistent:
+     case CSSSelector::kPseudoVideoPersistentAncestor:
+     case CSSSelector::kPseudoXrOverlay:
+diff --git a/third_party/blink/renderer/core/css/parser/css_selector_parser.cc b/third_party/blink/renderer/core/css/parser/css_selector_parser.cc
+index 360de6c415ae8..d0a1eacb44549 100644
+--- a/third_party/blink/renderer/core/css/parser/css_selector_parser.cc
++++ b/third_party/blink/renderer/core/css/parser/css_selector_parser.cc
+@@ -92,6 +92,13 @@ CSSSelector::RelationType GetImplicitCombinatorForMatching(
+   }
+ }
+ 
++// Project Incubator: click-to-load iframes.
++// https://arronei.github.io/HTML-Additions/iframe-poster/spec/#the-pseudo-element
++bool IsPosterButtonPseudoElement(const AtomicString& name, bool has_arguments) {
++  return !has_arguments && name == "poster-button" &&
++         RuntimeEnabledFeatures::IframePosterEnabled();
++}
++
+ bool NeedsImplicitCombinatorForMatching(const CSSSelector& selector) {
+   return GetImplicitCombinatorForMatching(selector.GetPseudoType()) !=
+          CSSSelector::RelationType::kSubSelector;
+@@ -954,6 +961,13 @@ CSSSelector::PseudoType CSSSelectorParser::ParsePseudoType(
+     return pseudo_type;
+   }
+ 
++  // Project Incubator: ::poster-button is the play button of a click-to-load
++  // iframe's facade, a part of the element's user agent shadow tree.
++  // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#the-pseudo-element
++  if (IsPosterButtonPseudoElement(name, has_arguments)) {
++    return CSSSelector::PseudoType::kPseudoWebKitCustomElement;
++  }
++
+   if (name.starts_with("-webkit-")) {
+     return CSSSelector::PseudoType::kPseudoWebKitCustomElement;
+   }
+@@ -2757,6 +2771,9 @@ bool CSSSelectorParser::ContainsUnknownWebkitPseudoElements(
+     if (current.GetPseudoType() != CSSSelector::kPseudoWebKitCustomElement) {
+       continue;
+     }
++    if (IsPosterButtonPseudoElement(current.Value(), /*has_arguments=*/false)) {
++      continue;
++    }
+     WebFeature feature = FeatureForWebKitCustomPseudoElement(current.Value());
+     if (feature == WebFeature::kCSSSelectorWebkitUnknownPseudo) {
+       return true;
+diff --git a/third_party/blink/renderer/core/css/selector_checker.cc b/third_party/blink/renderer/core/css/selector_checker.cc
+index 500caedb2719f..b8e4465527112 100644
+--- a/third_party/blink/renderer/core/css/selector_checker.cc
++++ b/third_party/blink/renderer/core/css/selector_checker.cc
+@@ -817,6 +817,7 @@ SelectorChecker::FeaturelessMatch SelectorChecker::MatchShadowHost(
+     case CSSSelector::kPseudoPopoverInTopLayer:
+     case CSSSelector::kPseudoPopoverOpen:
+     case CSSSelector::kPseudoRelativeAnchor:
++    case CSSSelector::kPseudoWaitingForInteraction:
+     case CSSSelector::kPseudoSeeking:
+     case CSSSelector::kPseudoSlotted:
+     case CSSSelector::kPseudoSpatialNavigationFocus:
+@@ -3107,6 +3108,12 @@ bool SelectorChecker::CheckPseudoClass(const SelectorCheckingContext& context,
+       auto* media_element = DynamicTo<HTMLMediaElement>(element);
+       return media_element && media_element->muted();
+     }
++    case CSSSelector::kPseudoWaitingForInteraction: {
++      // Project Incubator: click-to-load iframes.
++      // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#the-pseudo-class
++      auto* frame_owner = DynamicTo<HTMLFrameOwnerElement>(element);
++      return frame_owner && frame_owner->IsWaitingForInteraction();
++    }
+     case CSSSelector::kPseudoVolumeLocked:
+       // :volume-locked never matches, but is supported so that it's possible to
+       // write cross-browser styles without guarding use of :volume-locked with
+diff --git a/third_party/blink/renderer/core/html/html_frame_element_base.cc b/third_party/blink/renderer/core/html/html_frame_element_base.cc
+index 227efa300602c..e4e5631efa601 100644
+--- a/third_party/blink/renderer/core/html/html_frame_element_base.cc
++++ b/third_party/blink/renderer/core/html/html_frame_element_base.cc
+@@ -246,6 +246,12 @@ void HTMLFrameElementBase::SetFocused(bool received,
+                                       BlurEventBehavior blur_event_behavior) {
+   HTMLFrameOwnerElement::SetFocused(received, focus_type, blur_event_behavior);
+   if (Page* page = GetDocument().GetPage()) {
++    // Project Incubator: a click-to-load iframe that waits for interaction
++    // keeps the focus itself, like a button, so key presses reach it.
++    // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#activation
++    if (received && IsWaitingForInteraction()) {
++      return;
++    }
+     if (received) {
+       page->GetFocusController().SetFocusedFrame(ContentFrame());
+     } else if (page->GetFocusController().FocusedFrame() == ContentFrame()) {
+diff --git a/third_party/blink/renderer/core/html/html_frame_owner_element.cc b/third_party/blink/renderer/core/html/html_frame_owner_element.cc
+index 1ee74931bbb9c..cba7b17ab2e56 100644
+--- a/third_party/blink/renderer/core/html/html_frame_owner_element.cc
++++ b/third_party/blink/renderer/core/html/html_frame_owner_element.cc
+@@ -40,6 +40,7 @@
+ #include "third_party/blink/public/mojom/frame/frame_owner_properties.mojom-blink.h"
+ #include "third_party/blink/public/mojom/timing/resource_timing.mojom-blink.h"
+ #include "third_party/blink/renderer/core/accessibility/ax_object_cache.h"
++#include "third_party/blink/renderer/core/css/css_selector.h"
+ #include "third_party/blink/renderer/core/css/style_change_reason.h"
+ #include "third_party/blink/renderer/core/css/style_engine.h"
+ #include "third_party/blink/renderer/core/display_lock/display_lock_utilities.h"
+@@ -180,6 +181,19 @@ bool SubframeLoadingDisabler::IsSubtreeDisabled(const Node& root) {
+   return false;
+ }
+ 
++// Project Incubator: the navigation that a click-to-load iframe holds back
++// until the user activates it.
++// https://arronei.github.io/HTML-Additions/iframe-poster/spec/#waiting-for-interaction
++struct HTMLFrameOwnerElement::InteractionRequestInfo {
++  InteractionRequestInfo(const ResourceRequestHead& passed_resource_request,
++                         WebFrameLoadType frame_load_type)
++      : resource_request(passed_resource_request),
++        frame_load_type(frame_load_type) {}
++
++  ResourceRequestHead resource_request;
++  const WebFrameLoadType frame_load_type;
++};
++
+ HTMLFrameOwnerElement::HTMLFrameOwnerElement(const QualifiedName& tag_name,
+                                              Document& document)
+     : HTMLElement(tag_name, document),
+@@ -281,6 +295,12 @@ void HTMLFrameOwnerElement::RemovedFrom(ContainerNode& insertion_point) {
+          node = node->ParentOrShadowHostNode()) {
+       node->DecrementConnectedSubframeCount();
+     }
++  } else {
++    // Project Incubator: an iframe that is inserted again waits again.
++    // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#waiting-for-interaction
++    ResetWaitForInteraction();
++    interacted_ = false;
++    pending_activation_time_.reset();
+   }
+ 
+   HTMLElement::RemovedFrom(insertion_point);
+@@ -338,6 +358,12 @@ void HTMLFrameOwnerElement::SetContentFrame(Frame& frame) {
+ 
+   content_frame_ = &frame;
+ 
++  // Project Incubator: the navigation that a click loaded went to another
++  // process, so no document here gets its activation.
++  if (frame.IsRemoteFrame()) {
++    pending_activation_time_.reset();
++  }
++
+   // Invalidate compositing inputs, because a remote frame child can cause the
+   // owner to become composited.
+   if (auto* box = GetLayoutBox()) {
+@@ -365,6 +391,11 @@ void HTMLFrameOwnerElement::ClearContentFrame() {
+   // TODO(dcheng): Change this back to a DCHECK asserting that no lazy load is
+   // in progress once https://crbug.com/773683 is fixed.
+   CancelPendingLazyLoad();
++  // Project Incubator: a held-back navigation needs the frame.
++  if (IsWaitingForInteraction()) {
++    ResetWaitForInteraction();
++    WaitingForInteractionChanged();
++  }
+ 
+   DCHECK_EQ(content_frame_->Owner(), this);
+   RendererResourceCoordinator::Get()->OnBeforeContentFrameDetached(
+@@ -382,6 +413,13 @@ void HTMLFrameOwnerElement::DisconnectContentFrame() {
+     return;
+ 
+   CancelPendingLazyLoad();
++  // Project Incubator: the frame goes away, with its held-back navigation and
++  // any activation waiting for a commit.
++  if (IsWaitingForInteraction()) {
++    ResetWaitForInteraction();
++    WaitingForInteractionChanged();
++  }
++  pending_activation_time_.reset();
+ 
+   // Removing a subframe that was still loading can impact the result of
+   // AllDescendantsAreComplete that is consulted by Document::ShouldComplete.
+@@ -634,6 +672,13 @@ Document* HTMLFrameOwnerElement::getSVGDocument() const {
+ 
+ void HTMLFrameOwnerElement::SetEmbeddedContentView(
+     EmbeddedContentView* embedded_content_view) {
++  // Project Incubator: while a click-to-load iframe waits for interaction, its
++  // frame's view stays detached, so the frame is neither painted nor hit
++  // tested, and events go to the element.
++  // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#the-facade
++  if (IsWaitingForInteraction()) {
++    embedded_content_view = nullptr;
++  }
+   SetEmbeddedContentViewInternal(embedded_content_view,
+                                  /*defer_display_none_notification=*/false);
+ }
+@@ -821,6 +866,12 @@ bool HTMLFrameOwnerElement::LoadOrRedirectSubframe(
+     if (replace_current_item)
+       frame_load_type = WebFrameLoadType::kReplaceCurrentItem;
+ 
++    // Project Incubator: hold the navigation back if the frame waits for
++    // interaction.
++    if (WaitForInteractionIfNeeded(url, request, frame_load_type)) {
++      return true;
++    }
++
+     // Check if the existing frame is eligible to be lazy-loaded. This method
+     // should be called before starting the navigation.
+     if (LazyLoadIfPossible(url, request, frame_load_type)) {
+@@ -867,6 +918,12 @@ bool HTMLFrameOwnerElement::LoadOrRedirectSubframe(
+   if (IsPlugin())
+     request.SetSkipServiceWorker(true);
+ 
++  // Project Incubator: hold the navigation back if the frame waits for
++  // interaction. The new frame keeps its initial about:blank document.
++  if (WaitForInteractionIfNeeded(url, request, child_load_type)) {
++    return true;
++  }
++
+   // Check if the newly created child frame is eligible to be lazy-loaded.
+   // This method should be called before starting the navigation.
+   if (!lazy_load_frame_observer_ &&
+@@ -893,6 +950,104 @@ void HTMLFrameOwnerElement::CancelPendingLazyLoad() {
+   lazy_load_frame_observer_->CancelPendingLazyLoad();
+ }
+ 
++// Project Incubator: click-to-load iframes.
++// https://arronei.github.io/HTML-Additions/iframe-poster/spec/#patch-process-iframe-attributes
++bool HTMLFrameOwnerElement::WaitForInteractionIfNeeded(
++    const KURL& url,
++    const ResourceRequestHead& request,
++    WebFrameLoadType frame_load_type) {
++  // The will wait for interaction steps.
++  if (!SupportsWaitingForInteraction() || interacted_ ||
++      !EqualIgnoringAsciiCase(FastGetAttribute(html_names::kLoadingAttr),
++                              "interaction")) {
++    return false;
++  }
++  // A frame with nothing to load never waits. If it was waiting (its src was
++  // removed or set to about:blank), it stops waiting and shows its frame.
++  if (url.IsNull() || url.IsAboutBlankUrl()) {
++    if (IsWaitingForInteraction()) {
++      ResetWaitForInteraction();
++      WaitingForInteractionChanged();
++      Frame* frame = ContentFrame();
++      if (frame && frame->View() && GetLayoutEmbeddedContent()) {
++        SetEmbeddedContentView(frame->View());
++      }
++    }
++    return false;
++  }
++
++  bool was_waiting = IsWaitingForInteraction();
++  CancelPendingLazyLoad();
++  interaction_request_info_ =
++      std::make_unique<InteractionRequestInfo>(request, frame_load_type);
++  if (embedded_content_view_) {
++    SetEmbeddedContentView(nullptr);
++  }
++  if (!was_waiting) {
++    WaitingForInteractionChanged();
++  }
++  return true;
++}
++
++// https://arronei.github.io/HTML-Additions/iframe-poster/spec/#load-an-iframe-waiting-for-interaction
++bool HTMLFrameOwnerElement::LoadIfWaitingForInteraction(
++    std::optional<base::TimeTicks> activation_time) {
++  if (!interaction_request_info_) {
++    return false;
++  }
++  std::unique_ptr<InteractionRequestInfo> info =
++      std::move(interaction_request_info_);
++  interacted_ = true;
++  WaitingForInteractionChanged();
++
++  Frame* frame = ContentFrame();
++  if (!frame) {
++    return true;
++  }
++  if (GetLayoutEmbeddedContent() && frame->View()) {
++    SetEmbeddedContentView(frame->View());
++  }
++
++  // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#changing-the-loading-attribute
++  // A change to loading="lazy" makes the frame wait for the viewport instead.
++  if (EqualIgnoringAsciiCase(FastGetAttribute(html_names::kLoadingAttr),
++                             "lazy") &&
++      LazyLoadIfPossible(info->resource_request.Url(), info->resource_request,
++                         info->frame_load_type)) {
++    return true;
++  }
++
++  pending_activation_time_ = activation_time;
++  FrameLoadRequest frame_load_request(GetDocument().domWindow(),
++                                      info->resource_request);
++  frame_load_request.SetIsContainerInitiated(true);
++  frame_load_request.SetClientNavigationReason(
++      ClientNavigationReason::kFrameNavigation);
++  frame->Navigate(frame_load_request, info->frame_load_type);
++  // A navigation that was blocked, or that didn't start a load in this frame,
++  // commits nothing that should get the activation.
++  auto* local_frame = DynamicTo<LocalFrame>(ContentFrame());
++  if (!local_frame || local_frame != frame ||
++      !local_frame->Loader().HasProvisionalNavigation()) {
++    pending_activation_time_.reset();
++  }
++  return true;
++}
++
++void HTMLFrameOwnerElement::ResetWaitForInteraction() {
++  interaction_request_info_.reset();
++}
++
++void HTMLFrameOwnerElement::WaitingForInteractionChanged() {
++  PseudoStateChanged(CSSSelector::kPseudoWaitingForInteraction);
++  if (AXObjectCache* cache = GetDocument().ExistingAXObjectCache()) {
++    // The element is a button while it waits and a frame otherwise. Report it
++    // as a change of the type attribute, which makes the cache compute the
++    // element's role again.
++    cache->HandleAttributeChanged(html_names::kTypeAttr, this);
++  }
++}
++
+ bool HTMLFrameOwnerElement::ShouldLazyLoadChildren() const {
+   return should_lazy_load_children_;
+ }
+@@ -926,6 +1081,13 @@ void HTMLFrameOwnerElement::UpdateThrottlingStatusAfterMove() {
+ void HTMLFrameOwnerElement::ParseAttribute(
+     const AttributeModificationParams& params) {
+   if (params.name == html_names::kLoadingAttr) {
++    // Project Incubator: changing loading away from "interaction" loads a
++    // frame that waits for interaction.
++    // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#changing-the-loading-attribute
++    if (IsWaitingForInteraction() &&
++        !EqualIgnoringAsciiCase(params.new_value, "interaction")) {
++      LoadIfWaitingForInteraction();
++    }
+     LoadingAttributeValue loading = GetLoadingAttributeValue(params.new_value);
+     if (loading == LoadingAttributeValue::kEager) {
+       UseCounter::Count(GetDocument(),
+diff --git a/third_party/blink/renderer/core/html/html_frame_owner_element.h b/third_party/blink/renderer/core/html/html_frame_owner_element.h
+index 212752db87ad8..5bc148967de3e 100644
+--- a/third_party/blink/renderer/core/html/html_frame_owner_element.h
++++ b/third_party/blink/renderer/core/html/html_frame_owner_element.h
+@@ -21,12 +21,18 @@
+ #ifndef THIRD_PARTY_BLINK_RENDERER_CORE_HTML_HTML_FRAME_OWNER_ELEMENT_H_
+ #define THIRD_PARTY_BLINK_RENDERER_CORE_HTML_HTML_FRAME_OWNER_ELEMENT_H_
+ 
++#include <memory>
++#include <optional>
++#include <utility>
++
++#include "base/time/time.h"
+ #include "services/network/public/cpp/permissions_policy/permissions_policy_declaration.h"
+ #include "services/network/public/mojom/trust_tokens.mojom-blink-forward.h"
+ #include "third_party/blink/public/common/frame/frame_owner_element_type.h"
+ #include "third_party/blink/public/mojom/frame/frame_owner_properties.mojom-blink.h"
+ #include "third_party/blink/public/mojom/scroll/scrollbar_mode.mojom-blink.h"
+ #include "third_party/blink/public/mojom/timing/resource_timing.mojom-blink-forward.h"
++#include "third_party/blink/public/web/web_frame_load_type.h"
+ #include "third_party/blink/renderer/core/core_export.h"
+ #include "third_party/blink/renderer/core/frame/dom_window.h"
+ #include "third_party/blink/renderer/core/frame/embedded_content_view.h"
+@@ -155,6 +161,24 @@ class CORE_EXPORT HTMLFrameOwnerElement : public HTMLElement,
+   // a load was initiated.
+   bool LoadImmediatelyIfLazy();
+ 
++  // Project Incubator: click-to-load iframes.
++  // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#waiting-for-interaction
++  // True while the element holds back its navigation until the user activates
++  // it, and shows a facade instead of its content.
++  bool IsWaitingForInteraction() const {
++    return interaction_request_info_ != nullptr;
++  }
++  // Runs the held-back navigation, if any, and returns true if there was one.
++  // `activation_time` is the time of the user activation to pass into the
++  // first document that the frame creates, if any.
++  bool LoadIfWaitingForInteraction(
++      std::optional<base::TimeTicks> activation_time = std::nullopt);
++  // Returns, and clears, the activation time that LoadIfWaitingForInteraction()
++  // stored for the frame's next document.
++  std::optional<base::TimeTicks> TakePendingActivationTime() {
++    return std::exchange(pending_activation_time_, std::nullopt);
++  }
++
+   // By default, inserting an HTMLFrameOwnerElement (such as <iframe>) into a
+   // user-agent shadow tree triggers a CHECK failure. Bugs that expose a
+   // user-agent ShadowRoot to JavaScript can otherwise be escalated into
+@@ -272,6 +296,20 @@ class CORE_EXPORT HTMLFrameOwnerElement : public HTMLElement,
+     return network::mojom::ReferrerPolicy::kDefault;
+   }
+ 
++  // Project Incubator: whether this kind of element accepts
++  // loading="interaction" (only <iframe> does).
++  virtual bool SupportsWaitingForInteraction() const { return false; }
++
++  // Holds back the navigation to `url` if the element waits for interaction
++  // (https://arronei.github.io/HTML-Additions/iframe-poster/spec/#will-wait-for-interaction-steps).
++  // Returns true if it did.
++  bool WaitForInteractionIfNeeded(const KURL&,
++                                  const ResourceRequestHead&,
++                                  WebFrameLoadType frame_load_type);
++  // Forgets a held-back navigation without running it.
++  void ResetWaitForInteraction();
++  void WaitingForInteractionChanged();
++
+   // Updates `embedded_content_view_` and notifies the browser of changed
+   // FrameOwnerProperties. When `defer_display_none_notification` is true and
+   // clearing the view during an atomic move's eager detach, defers the
+@@ -285,6 +323,14 @@ class CORE_EXPORT HTMLFrameOwnerElement : public HTMLElement,
+   FramePolicy frame_policy_;
+ 
+   Member<LazyLoadFrameObserver> lazy_load_frame_observer_;
++  // Project Incubator: click-to-load iframes. The navigation held back while
++  // waiting for interaction (non-null exactly while waiting), whether the user
++  // or a script has loaded the frame since it was inserted, and the activation
++  // to pass into the frame's next document.
++  struct InteractionRequestInfo;
++  std::unique_ptr<InteractionRequestInfo> interaction_request_info_;
++  bool interacted_ = false;
++  std::optional<base::TimeTicks> pending_activation_time_;
+   mojom::blink::ResourceTimingInfoPtr fallback_timing_info_;
+   std::optional<NaturalSizingInfo> last_natural_sizing_info_;
+   bool should_lazy_load_children_;
+diff --git a/third_party/blink/renderer/core/html/html_iframe_element.cc b/third_party/blink/renderer/core/html/html_iframe_element.cc
+index 57e66d2369f4e..60702cd606c8e 100644
+--- a/third_party/blink/renderer/core/html/html_iframe_element.cc
++++ b/third_party/blink/renderer/core/html/html_iframe_element.cc
+@@ -43,6 +43,8 @@
+ #include "third_party/blink/renderer/core/css/css_property_names.h"
+ #include "third_party/blink/renderer/core/css/style_change_reason.h"
+ #include "third_party/blink/renderer/core/dom/element.h"
++#include "third_party/blink/renderer/core/dom/events/event.h"
++#include "third_party/blink/renderer/core/event_type_names.h"
+ #include "third_party/blink/renderer/core/frame/csp/content_security_policy.h"
+ #include "third_party/blink/renderer/core/frame/deprecation/deprecation.h"
+ #include "third_party/blink/renderer/core/frame/local_frame.h"
+@@ -574,6 +576,54 @@ bool HTMLIFrameElement::IsInteractiveContent() const {
+   return true;
+ }
+ 
++String HTMLIFrameElement::loading() const {
++  const AtomicString& value = FastGetAttribute(html_names::kLoadingAttr);
++  if (EqualIgnoringAsciiCase(value, "lazy")) {
++    return "lazy";
++  }
++  if (EqualIgnoringAsciiCase(value, "eager")) {
++    return "eager";
++  }
++  // Project Incubator: click-to-load iframes.
++  // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#the-interaction-keyword
++  if (RuntimeEnabledFeatures::IframePosterEnabled() &&
++      EqualIgnoringAsciiCase(value, "interaction")) {
++    return "interaction";
++  }
++  return "auto";
++}
++
++void HTMLIFrameElement::setLoading(const AtomicString& value) {
++  setAttribute(html_names::kLoadingAttr, value);
++}
++
++bool HTMLIFrameElement::SupportsWaitingForInteraction() const {
++  return RuntimeEnabledFeatures::IframePosterEnabled();
++}
++
++void HTMLIFrameElement::DefaultEventHandler(Event& event) {
++  // Project Incubator: while it waits for interaction, the iframe is a button
++  // that loads the frame. A click that a listener canceled doesn't get here.
++  // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#activation
++  if (IsWaitingForInteraction()) {
++    if (event.type() == event_type_names::kClick) {
++      std::optional<base::TimeTicks> activation_time;
++      if (event.isTrusted() &&
++          LocalFrame::HasTransientUserActivation(GetDocument().GetFrame())) {
++        activation_time = base::TimeTicks::Now();
++      }
++      event.SetDefaultHandled();
++      LoadIfWaitingForInteraction(activation_time);
++      return;
++    }
++    // Enter and Space fire a click, as on a button.
++    if (HandleKeyboardActivation(event)) {
++      return;
++    }
++  }
++  HTMLFrameElementBase::DefaultEventHandler(event);
++}
++
+ network::mojom::ReferrerPolicy HTMLIFrameElement::ReferrerPolicyAttribute() {
+   return referrer_policy_;
+ }
+diff --git a/third_party/blink/renderer/core/html/html_iframe_element.h b/third_party/blink/renderer/core/html/html_iframe_element.h
+index 518c657d83032..7730f04c74c58 100644
+--- a/third_party/blink/renderer/core/html/html_iframe_element.h
++++ b/third_party/blink/renderer/core/html/html_iframe_element.h
+@@ -73,6 +73,14 @@ class CORE_EXPORT HTMLIFrameElement : public HTMLFrameElementBase,
+   String srcdoc() const;
+   void setSrcdoc(const V8UnionStringOrTrustedHTML*, ExceptionState&);
+ 
++  // The loading IDL attribute, which reflects the content attribute limited to
++  // known values. Project Incubator adds the "interaction" keyword:
++  // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#the-idl-attributes
++  String loading() const;
++  void setLoading(const AtomicString&);
++
++  void DefaultEventHandler(Event&) override;
++
+  private:
+   void SetCollapsed(bool) override;
+ 
+@@ -91,6 +99,8 @@ class CORE_EXPORT HTMLIFrameElement : public HTMLFrameElementBase,
+ 
+   bool IsInteractiveContent() const override;
+ 
++  bool SupportsWaitingForInteraction() const override;
++
+   network::mojom::ReferrerPolicy ReferrerPolicyAttribute() override;
+ 
+   network::mojom::blink::TrustTokenParamsPtr ConstructTrustTokenParams()
+diff --git a/third_party/blink/renderer/core/html/html_iframe_element.idl b/third_party/blink/renderer/core/html/html_iframe_element.idl
+index f18aa01f2043a..d51b2c0ed6992 100644
+--- a/third_party/blink/renderer/core/html/html_iframe_element.idl
++++ b/third_party/blink/renderer/core/html/html_iframe_element.idl
+@@ -55,7 +55,14 @@
+     // Document Policy
+     [RuntimeEnabled=DocumentPolicyNegotiation, CEReactions, Reflect] attribute DOMString policy;
+ 
+-    [CEReactions, Reflect, ReflectOnly=("lazy", "eager", "auto"), ReflectMissing="auto", ReflectInvalid="auto"] attribute DOMString loading;
++    // Reflects the content attribute limited to "lazy", "eager" and "auto",
++    // plus "interaction" with the IframePoster feature (Project Incubator):
++    // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#the-idl-attributes
++    [CEReactions] attribute DOMString loading;
++
++    // Project Incubator: click-to-load iframes.
++    // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#the-poster-attribute
++    [RuntimeEnabled=IframePoster, CEReactions, Reflect, URL] attribute USVString poster;
+ 
+     // Trust Tokens request parameters (https://github.com/wicg/trust-token-api)
+     [RuntimeEnabled=PrivateStateTokens, SecureContext, Reflect, MeasureAs=TrustTokenIframe] attribute DOMString privateToken;
+diff --git a/third_party/blink/renderer/core/html/resources/html.css b/third_party/blink/renderer/core/html/resources/html.css
+index 777cfb66242b4..0e0c46a7bff8b 100644
+--- a/third_party/blink/renderer/core/html/resources/html.css
++++ b/third_party/blink/renderer/core/html/resources/html.css
+@@ -1985,6 +1985,17 @@ iframe {
+     border: 2px inset
+ }
+ 
++/* Project Incubator: click-to-load iframes.
++   https://arronei.github.io/HTML-Additions/iframe-poster/spec/#ua-style-sheet */
++iframe:waiting-for-interaction {
++    object-fit: cover;
++    cursor: pointer;
++}
++
++iframe:waiting-for-interaction:focus-visible {
++    outline: auto 1px -webkit-focus-ring-color;
++}
++
+ fencedframe {
+     border: 2px inset;
+     object-fit: contain !important;
+diff --git a/third_party/blink/renderer/core/loader/document_loader.cc b/third_party/blink/renderer/core/loader/document_loader.cc
+index 9ea151377885e..4737db288cecc 100644
+--- a/third_party/blink/renderer/core/loader/document_loader.cc
++++ b/third_party/blink/renderer/core/loader/document_loader.cc
+@@ -75,6 +75,7 @@
+ #include "third_party/blink/public/mojom/commit_result/commit_result.mojom-blink.h"
+ #include "third_party/blink/public/mojom/fetch/fetch_api_request.mojom-blink.h"
+ #include "third_party/blink/public/mojom/frame/frame.mojom-blink.h"
++#include "third_party/blink/public/mojom/frame/user_activation_notification_type.mojom-blink.h"
+ #include "third_party/blink/public/mojom/loader/same_document_navigation_type.mojom-shared.h"
+ #include "third_party/blink/public/mojom/origin_trials/origin_trial_feature.mojom-shared.h"
+ #include "third_party/blink/public/mojom/page/page.mojom-blink.h"
+@@ -3363,6 +3364,39 @@ void DocumentLoader::CommitNavigation() {
+     frame_->SetStickyUserActivationState();
+   }
+ 
++  // Project Incubator: the first document created in a click-to-load iframe
++  // gets the transient activation of the click that loaded it, if the click
++  // was within the transient activation duration.
++  // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#passing-activation
++  if (commit_reason_ == CommitReason::kRegular) {
++    if (HTMLFrameOwnerElement* owner = frame_->DeprecatedLocalOwner()) {
++      std::optional<base::TimeTicks> activation_time =
++          owner->TakePendingActivationTime();
++      if (activation_time &&
++          base::TimeTicks::Now() - *activation_time < kActivationLifespan) {
++        // Notify in a task, after DidCommitNavigation has reached the
++        // browser: the browser clears the activation of a frame that commits
++        // a cross-site document, so an earlier notification would be lost.
++        // TODO: arronei: this activates the frame after the commit, not at the
++        // time of the click, so the activation lasts a little longer than the
++        // spec says. It also reaches only a frame in this process: a
++        // cross-site frame that loads in another process doesn't get it.
++        frame_->GetTaskRunner(TaskType::kUserInteraction)
++            ->PostTask(FROM_HERE,
++                       blink::BindOnce(
++                           [](LocalFrame* frame) {
++                             if (frame && !frame->IsDetached()) {
++                               LocalFrame::NotifyUserActivation(
++                                   frame, mojom::blink::
++                                              UserActivationNotificationType::
++                                                  kInteraction);
++                             }
++                           },
++                           WrapWeakPersistent(frame_.Get())));
++      }
++    }
++  }
++
+   // The DocumentLoader was flagged as activated if it needs to notify the frame
+   // that it was activated before navigation. Update the frame state based on
+   // the new value.
+diff --git a/third_party/blink/renderer/core/page/focus_controller.cc b/third_party/blink/renderer/core/page/focus_controller.cc
+index 968e0eaccecd4..a2af932ba6c80 100644
+--- a/third_party/blink/renderer/core/page/focus_controller.cc
++++ b/third_party/blink/renderer/core/page/focus_controller.cc
+@@ -1626,6 +1626,12 @@ Element* FindFocusableElementDescendingDownIntoFrameDocument(
+   // 2) the deepest-nested HTMLFrameOwnerElement.
+   while (IsA<HTMLFrameOwnerElement>(element)) {
+     HTMLFrameOwnerElement& owner = To<HTMLFrameOwnerElement>(*element);
++    // Project Incubator: a click-to-load iframe that waits for interaction is
++    // focused itself, like a button.
++    // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#activation
++    if (owner.IsWaitingForInteraction()) {
++      break;
++    }
+     auto* container_local_frame = DynamicTo<LocalFrame>(owner.ContentFrame());
+     if (!container_local_frame)
+       break;
+@@ -2293,6 +2299,11 @@ bool FocusController::AdvanceFocusInDocumentOrder(
+   auto* owner = DynamicTo<HTMLFrameOwnerElement>(element);
+   bool has_remote_frame =
+       owner && owner->ContentFrame() && owner->ContentFrame()->IsRemoteFrame();
++  // Project Incubator: a click-to-load iframe that waits for interaction is
++  // focused like any other element.
++  if (owner && owner->IsWaitingForInteraction()) {
++    owner = nullptr;
++  }
+   if (owner && (has_remote_frame || !IsA<HTMLPlugInElement>(*element) ||
+                 !element->IsKeyboardFocusableSlow())) {
+     // FIXME: We should not focus frames that have no scrollbars, as focusing
+diff --git a/third_party/blink/renderer/modules/accessibility/ax_node_object.cc b/third_party/blink/renderer/modules/accessibility/ax_node_object.cc
+index 970236cdaa320..1dfa0f29c96e4 100644
+--- a/third_party/blink/renderer/modules/accessibility/ax_node_object.cc
++++ b/third_party/blink/renderer/modules/accessibility/ax_node_object.cc
+@@ -2915,8 +2915,15 @@ ax::mojom::blink::Role AXNodeObject::NativeRoleIgnoringAria() const {
+     return ax::mojom::blink::Role::kGenericContainer;
+ 
+   // Treat <iframe>, <frame> and <fencedframe> the same.
+-  if (IsFrame(GetNode()))
++  if (IsFrame(GetNode())) {
++    // Project Incubator: a click-to-load iframe that waits for interaction is
++    // a button.
++    // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#a11y
++    if (To<HTMLFrameOwnerElement>(GetNode())->IsWaitingForInteraction()) {
++      return ax::mojom::blink::Role::kButton;
++    }
+     return ax::mojom::blink::Role::kIframe;
++  }
+ 
+   if (GetNode()->HasTagName(html_names::kHeaderTag)) {
+     return ax::mojom::blink::Role::kHeader;
+@@ -7455,6 +7462,40 @@ String AXNodeObject::NativeTextAlternative(
+   String text_alternative;
+   AXRelatedObjectVector local_related_objects;
+ 
++  // Project Incubator: a click-to-load iframe that waits for interaction is
++  // named by its title, or else by the host it will load from.
++  // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#a11y
++  if (auto* frame_owner = DynamicTo<HTMLFrameOwnerElement>(node);
++      frame_owner && frame_owner->IsWaitingForInteraction()) {
++    text_alternative = TextAlternativeFromTitleAttribute(
++        name_from, name_sources, found_text_alternative);
++    if (!text_alternative.empty()) {
++      return text_alternative;
++    }
++    // TODO: arronei: localize this name.
++    KURL url = frame_owner->GetDocument().CompleteURL(
++        frame_owner->FastGetAttribute(html_names::kSrcAttr));
++    if (url.Host().empty() ||
++        frame_owner->FastHasAttribute(html_names::kSrcdocAttr)) {
++      text_alternative = "Load embedded content";
++    } else if (url.HasPort()) {
++      text_alternative =
++          StrCat({"Load content from ", url.Host(), ":",
++                  String::Number(static_cast<int>(url.Port()))});
++    } else {
++      text_alternative = StrCat({"Load content from ", url.Host()});
++    }
++    name_from = ax::mojom::blink::NameFrom::kValue;
++    if (name_sources) {
++      name_sources->push_back(NameSource(*found_text_alternative));
++      NameSource& source = name_sources->back();
++      source.type = name_from;
++      source.text = text_alternative;
++      *found_text_alternative = true;
++    }
++    return text_alternative;
++  }
++
+   if (auto* menulist = DynamicTo<HTMLMenuListElement>(node)) {
+     Element* invoker = nullptr;
+     if (menulist->GetPopoverData()) {
+diff --git a/third_party/blink/renderer/modules/accessibility/ax_object.cc b/third_party/blink/renderer/modules/accessibility/ax_object.cc
+index c36c7f95ba53c..de436ebcb1f67 100644
+--- a/third_party/blink/renderer/modules/accessibility/ax_object.cc
++++ b/third_party/blink/renderer/modules/accessibility/ax_object.cc
+@@ -1539,7 +1539,11 @@ void AXObject::SerializeChildTreeID(ui::AXNodeData* node_data) const {
+   if (!IsEmbeddingElement()) {
+     // TODO(crbug.com/1342603) Determine why these are firing in the wild and,
+     // once fixed, turn into a DCHECK.
+-    SANITIZER_CHECK(!IsFrame(GetNode()))
++    // Project Incubator: a click-to-load iframe that waits for interaction is
++    // a button, and has no child tree until it loads.
++    SANITIZER_CHECK(!IsFrame(GetNode()) ||
++                    To<HTMLFrameOwnerElement>(GetNode())
++                        ->IsWaitingForInteraction())
+         << "If this is an iframe, it should also be a child tree owner: "
+         << this;
+     return;
+diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+index 89014c92ad338..53d00c7bb11a5 100644
+--- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
++++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+@@ -4090,6 +4090,13 @@
+       status: "experimental",
+       base_feature: "none",
+     },
++    // Project Incubator: the Enable HTML Additions switch in chrome://flags.
++    // Turns on every HTML Additions proposal patched into this build.
++    // https://arronei.github.io/HTML-Additions/
++    {
++      name: "HTMLAdditions",
++      status: "experimental",
++    },
+     // Extra steps in HTML Agency Adoption algorithm to remove elements from the
+     // formatting list when the internal loop reached the maximum number of
+     // iterations. This shipped in M148 and the flag can be removed in M150.
+@@ -4231,6 +4238,13 @@
+       name: "IcuSearchLengthLimit",
+       status: "stable",
+     },
++    // Project Incubator: Click-to-load iframes: loading=interaction, the poster attribute, :waiting-for-interaction and ::poster-button.
++    // https://arronei.github.io/HTML-Additions/iframe-poster/
++    {
++      name: "IframePoster",
++      status: "experimental",
++      implied_by: ["HTMLAdditions"],
++    },
+     {
+       // Killswitch for ignoring cross-origin `view` when computing MouseEvent
+       // coordinates (pageX/pageY and layout zoom factor).
+diff --git a/third_party/blink/web_tests/wpt_internal/iframe-poster/README.md b/third_party/blink/web_tests/wpt_internal/iframe-poster/README.md
+new file mode 100644
+index 0000000000000..22c27c8687590
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/iframe-poster/README.md
+@@ -0,0 +1,24 @@
++# Click-to-load iframes: tests
++
++Conformance tests for the [Click-to-Load Iframes spec](../spec/), for browsers that implement it. They test the spec,
++not the polyfill, and load no polyfill unless the URL has `?polyfill`. The polyfill has its own self-checking
++tests: see [the polyfill](../polyfill/).
++
++## Automated tests
++
++These use [testharness.js](https://web-platform-tests.org/writing-tests/testharness.html), so they run from this
++repository's test runner or a web-platform-tests server, not from this site. [Tests](../../#tests) says how. Select a
++test to read it.
++
++| Test | What it checks |
++| --- | --- |
++| [accessibility.html](https://github.com/arronei/HTML-Additions/blob/main/iframe-poster/tests/accessibility.html) | A waiting iframe is a button named by its title, or by the host it will load from, and a tab stop. Once loaded, it is no longer a button. Uses `testdriver.js`. |
++| [activation.html](https://github.com/arronei/HTML-Additions/blob/main/iframe-poster/tests/activation.html) | A click, Enter, Space, or `click()` loads the frame and fires its `load` event. A trusted click passes its user activation into the new document; `click()` doesn't. Canceling the click keeps it waiting. Covers `srcdoc`. Uses `testdriver.js`. |
++| [idl.html](https://github.com/arronei/HTML-Additions/blob/main/iframe-poster/tests/idl.html) | `poster` reflects as a URL, `loading` returns `interaction`, and the keyword doesn't apply to `<img>`. |
++| [rendering.html](https://github.com/arronei/HTML-Additions/blob/main/iframe-poster/tests/rendering.html) | `:waiting-for-interaction` matches only while the iframe waits, `::poster-button` parses, and the user agent style sheet sets `object-fit: cover`. |
++| [script.html](https://github.com/arronei/HTML-Additions/blob/main/iframe-poster/tests/script.html) | Setting `loading` to `eager` or `lazy`, or removing it, loads the frame. Later `src` changes load at once, and an iframe that is removed and inserted again waits again. |
++| [waiting.html](https://github.com/arronei/HTML-Additions/blob/main/iframe-poster/tests/waiting.html) | A parsed, inserted, or `srcdoc` iframe with `loading="interaction"` runs no document, fires no `load` event, keeps `about:blank`, and has no resource timing entry, even when its `src` changes. |
++
++The tests check what a page can observe: that no document runs in the frame. That no request reaches the server
++needs a server-side check, which this repository's static test server can't make.
++<!-- TODO: arronei: in WPT, add a test that loads a stash.py URL and checks the server never saw it. -->
+diff --git a/third_party/blink/web_tests/wpt_internal/iframe-poster/accessibility.html b/third_party/blink/web_tests/wpt_internal/iframe-poster/accessibility.html
+new file mode 100644
+index 0000000000000..b8774eca1f12b
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/iframe-poster/accessibility.html
+@@ -0,0 +1,48 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Click-to-load iframes: accessibility and focus</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/iframe-poster/spec/#a11y">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-actions.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<script src="resources/helpers.js"></script>
++<body>
++<script>
++  'use strict';
++
++  const TAB = '\uE004';
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<iframe id="f" src="${FRAME}?a" loading="interaction" title="Launch day keynote"></iframe>`);
++    await settle(t);
++    assert_equals(await test_driver.get_computed_role($('f')), 'button', 'role');
++    assert_equals(await test_driver.get_computed_label($('f')), 'Launch day keynote', 'label');
++  }, 'a waiting iframe is a button named by its title');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<iframe id="f" src="${FRAME}?b" loading="interaction"></iframe>`);
++    await settle(t);
++    assert_equals(await test_driver.get_computed_role($('f')), 'button', 'role');
++    assert_true((await test_driver.get_computed_label($('f'))).includes(location.host), 'the label names the host');
++  }, 'a waiting iframe without a title is named with the host it will load from');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<iframe id="f" src="${FRAME}?c" loading="interaction" title="Map"></iframe>`);
++    await settle(t);
++    const ran = frameRan($('f'));
++    $('f').loading = 'eager';
++    await ran;
++    assert_not_equals(await test_driver.get_computed_role($('f')), 'button');
++  }, 'once loaded, the iframe is no longer a button');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<button id="before">Before</button>
++      <iframe id="f" src="${FRAME}?d" loading="interaction" title="Map"></iframe>`);
++    await settle(t);
++    $('before').focus();
++    await new test_driver.Actions().keyDown(TAB).keyUp(TAB).send();
++    assert_equals(document.activeElement, $('f'));
++  }, 'a waiting iframe is in the sequential focus order');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/iframe-poster/activation.html b/third_party/blink/web_tests/wpt_internal/iframe-poster/activation.html
+new file mode 100644
+index 0000000000000..fc123ebbac737
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/iframe-poster/activation.html
+@@ -0,0 +1,91 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Click-to-load iframes: activation</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/iframe-poster/spec/#activation">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-actions.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<script src="resources/helpers.js"></script>
++<style>
++  iframe { inline-size: 320px; block-size: 180px; }
++</style>
++<body>
++<script>
++  'use strict';
++
++  const ENTER = '\uE007';
++  const SPACE = '\uE00D';
++  const press = (key) => new test_driver.Actions().keyDown(key).keyUp(key).send();
++
++  // An iframe that waits for interaction, once the user agent has had time to start (and cancel) its load.
++  async function waitingFrame(t, attributes = '') {
++    const $ = fixture(t, `<iframe id="f" src="${FRAME}?${Math.random()}" loading="interaction" title="Video" ${attributes}></iframe>`);
++    const record = watch($('f'));
++    await settle(t);
++    return [$('f'), record];
++  }
++
++  promise_test(async (t) => {
++    const [frame, record] = await waitingFrame(t);
++    const clicks = [];
++    frame.addEventListener('click', (event) => clicks.push(event.target));
++    const ran = frameRan(frame);
++    const loaded = new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }));
++    await test_driver.click(frame);
++    assert_equals((await ran).href, frame.src, 'the frame loads its URL');
++    await loaded;
++    assert_array_equals(clicks, [frame], 'a click event fires at the iframe');
++    assert_equals(record.loads, 1, 'one load event');
++    assert_equals(frame.loading, 'interaction', 'the loading attribute is unchanged');
++  }, 'clicking the facade loads the frame and fires its load event');
++
++  promise_test(async (t) => {
++    const [frame] = await waitingFrame(t);
++    const ran = frameRan(frame);
++    await test_driver.click(frame);
++    assert_true((await ran).active, 'the new document has transient activation');
++  }, "the click's user activation carries into the frame's new document");
++
++  promise_test(async (t) => {
++    const [frame, record] = await waitingFrame(t);
++    frame.addEventListener('click', (event) => event.preventDefault());
++    await test_driver.click(frame);
++    await settle(t);
++    assert_unloaded(frame, record);
++  }, 'canceling the click keeps the iframe waiting');
++
++  promise_test(async (t) => {
++    const [frame] = await waitingFrame(t);
++    const ran = frameRan(frame);
++    frame.focus();
++    assert_equals(document.activeElement, frame, 'the iframe is focusable');
++    await press(ENTER);
++    assert_equals((await ran).href, frame.src);
++  }, 'Enter on the focused iframe loads the frame');
++
++  promise_test(async (t) => {
++    const [frame] = await waitingFrame(t);
++    const ran = frameRan(frame);
++    frame.focus();
++    await press(SPACE);
++    assert_equals((await ran).href, frame.src);
++  }, 'Space on the focused iframe loads the frame');
++
++  promise_test(async (t) => {
++    const [frame] = await waitingFrame(t);
++    const ran = frameRan(frame);
++    frame.click();
++    const message = await ran;
++    assert_equals(message.href, frame.src, 'loads');
++    assert_false(message.active, 'no activation is passed for a synthetic click');
++  }, 'iframe.click() loads the frame without passing activation');
++
++  promise_test(async (t) => {
++    const [frame] = await waitingFrame(t, 'srcdoc="<script>parent.postMessage({ type: \'frame-ran\', href: \'srcdoc\' }, \'*\')<\/script>"');
++    const ran = frameRan(frame);
++    await test_driver.click(frame);
++    assert_equals((await ran).href, 'srcdoc');
++  }, 'clicking a srcdoc facade runs the inline document');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/iframe-poster/edge-cases.html b/third_party/blink/web_tests/wpt_internal/iframe-poster/edge-cases.html
+new file mode 100644
+index 0000000000000..25e38deee2630
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/iframe-poster/edge-cases.html
+@@ -0,0 +1,229 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Click-to-load iframes: edge cases</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/iframe-poster/spec/">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-actions.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<script src="resources/helpers.js"></script>
++<style>
++  iframe { inline-size: 320px; block-size: 180px; }
++</style>
++<body>
++<script>
++  'use strict';
++
++  async function waitingFrame(t, attributes = '') {
++    const $ = fixture(t, `<iframe id="f" src="${FRAME}?${Math.random()}" loading="interaction" title="Video" ${attributes}></iframe>`);
++    const record = watch($('f'));
++    await settle(t);
++    assert_true($('f').matches(':waiting-for-interaction'), 'the frame waits');
++    return [$('f'), record];
++  }
++
++  // Invalid values.
++
++  test(() => {
++    const frame = document.createElement('iframe');
++    for (const value of ['interaction ', ' interaction', 'interactions', 'click', '']) {
++      frame.setAttribute('loading', value);
++      assert_equals(frame.loading, 'auto', JSON.stringify(value));
++    }
++    frame.removeAttribute('loading');
++    assert_equals(frame.loading, 'auto', 'missing');
++    frame.loading = 'INTERACTION';
++    assert_equals(frame.getAttribute('loading'), 'INTERACTION', 'the setter stores the value as given');
++    assert_equals(frame.loading, 'interaction');
++  }, 'loading reflects only the exact interaction keyword, ignoring case');
++
++  test(() => {
++    const frame = document.createElement('iframe');
++    frame.setAttribute('poster', '  thumb.png  ');
++    assert_equals(frame.poster, new URL('thumb.png', document.baseURI).href, 'spaces are stripped');
++    frame.removeAttribute('poster');
++    assert_equals(frame.poster, '', 'removed');
++  }, 'poster strips spaces and returns the empty string when missing');
++
++  test(() => {
++    assert_false(CSS.supports('selector(:waiting-for-interaction())'), 'with arguments');
++    assert_false(CSS.supports('selector(::waiting-for-interaction)'), 'as a pseudo-element');
++    assert_false(CSS.supports('selector(iframe:poster-button)'), 'as a pseudo-class');
++    assert_false(CSS.supports('selector(iframe::poster-button())'), 'with arguments');
++  }, 'the pseudo-class and pseudo-element reject the wrong syntax');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<iframe id="f" src="${FRAME}?invalid" loading="interactions"></iframe>`);
++    const ran = frameRan($('f'));
++    assert_equals((await ran).href, $('f').src);
++    assert_false($('f').matches(':waiting-for-interaction'));
++  }, 'an invalid loading value loads the frame as usual');
++
++  // Frames that never wait.
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<iframe id="f" loading="interaction"></iframe><iframe id="g" src="about:blank" loading="interaction"></iframe>');
++    await settle(t);
++    assert_false($('f').matches(':waiting-for-interaction'), 'no src');
++    assert_false($('g').matches(':waiting-for-interaction'), 'about:blank');
++  }, 'an iframe with nothing to load never waits');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<img id="i" loading="interaction"><embed id="e" src="${FRAME}"><object id="o" data="${FRAME}"></object>`);
++    await settle(t);
++    for (const id of ['i', 'e', 'o']) assert_false($(id).matches(':waiting-for-interaction'), id);
++  }, ':waiting-for-interaction matches only iframes');
++
++  // Dynamic changes.
++
++  promise_test(async (t) => {
++    const [frame, record] = await waitingFrame(t);
++    frame.loading = 'INTERACTION';
++    await settle(t);
++    assert_unloaded(frame, record);
++    assert_true(frame.matches(':waiting-for-interaction'));
++  }, 'changing loading to another casing of interaction keeps waiting');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<iframe id="f" src="${FRAME}?eager"></iframe>`);
++    await frameRan($('f'));
++    const record = watch($('f'));
++    $('f').loading = 'interaction';
++    await settle(t);
++    assert_false($('f').matches(':waiting-for-interaction'), 'still loaded');
++    $('f').src = `${FRAME}?after`;
++    await settle(t);
++    assert_true($('f').matches(':waiting-for-interaction'), 'waits for the new resource');
++    assert_equals(record.ran.length, 0, 'the new URL did not load');
++  }, 'loading=interaction on a frame that loaded eagerly applies to its next resource');
++
++  promise_test(async (t) => {
++    const [frame, record] = await waitingFrame(t, `srcdoc="<script>parent.postMessage({ type: 'frame-ran', href: 'srcdoc' }, '*')<\/script>"`);
++    frame.removeAttribute('srcdoc');
++    await settle(t);
++    assert_unloaded(frame, record);
++    const ran = frameRan(frame);
++    frame.loading = 'eager';
++    assert_equals((await ran).href, frame.src, 'the frame loads its src');
++  }, 'removing srcdoc while waiting waits for src instead');
++
++  promise_test(async (t) => {
++    const [frame] = await waitingFrame(t);
++    frame.style.display = 'none';
++    const ran = frameRan(frame);
++    frame.loading = 'eager';
++    assert_equals((await ran).href, frame.src);
++  }, 'a display: none iframe loads from script');
++
++  promise_test(async (t) => {
++    const [frame] = await waitingFrame(t);
++    assert_equals(getComputedStyle(frame).cursor, 'pointer', 'waiting');
++    const ran = frameRan(frame);
++    frame.loading = 'eager';
++    await ran;
++    assert_equals(getComputedStyle(frame).cursor, 'auto', 'loaded');
++  }, 'the user agent style sheet sets cursor: pointer while the iframe waits');
++
++  promise_test(async (t) => {
++    const [frame, record] = await waitingFrame(t, 'style="position: absolute; top: 100000px"');
++    frame.loading = 'lazy';
++    assert_false(frame.matches(':waiting-for-interaction'), 'no longer waits for interaction');
++    await settle(t);
++    assert_equals(record.ran.length, 0, 'far from the viewport, the frame waits for it');
++    const ran = frameRan(frame);
++    frame.scrollIntoView();
++    assert_equals((await ran).href, frame.src);
++  }, 'setting loading to lazy out of the viewport waits for the viewport');
++
++  // Activation.
++
++  promise_test(async (t) => {
++    const [frame, record] = await waitingFrame(t);
++    frame.addEventListener('click', (event) => event.preventDefault());
++    frame.click();
++    await settle(t);
++    assert_unloaded(frame, record);
++  }, 'canceling a synthetic click keeps the iframe waiting');
++
++  promise_test(async (t) => {
++    const [frame, record] = await waitingFrame(t);
++    frame.addEventListener('click', (event) => event.preventDefault(), { once: true });
++    await test_driver.click(frame);
++    await settle(t);
++    assert_unloaded(frame, record);
++    const ran = frameRan(frame);
++    frame.loading = 'eager';
++    assert_false((await ran).active, 'the canceled click passes no activation');
++  }, 'a canceled click passes no activation to a later load');
++
++  promise_test(async (t) => {
++    const [frame] = await waitingFrame(t);
++    const ran = frameRan(frame);
++    frame.click();
++    await ran;
++    assert_false(frame.matches(':waiting-for-interaction'));
++    let clicked = false;
++    frame.addEventListener('click', () => { clicked = true; });
++    frame.click();
++    assert_true(clicked, 'a click event still fires');
++    await settle(t);
++  }, 'a second click after the frame loaded does nothing special');
++
++  promise_test(async (t) => {
++    const [frame] = await waitingFrame(t);
++    assert_not_equals(frame.contentWindow, null, 'contentWindow');
++    assert_equals(frame.contentDocument.URL, 'about:blank', 'contentDocument');
++  }, 'a waiting iframe exposes its initial about:blank document');
++
++  // Removing the element mid-operation.
++
++  promise_test(async (t) => {
++    const [frame, record] = await waitingFrame(t);
++    const parent = frame.parentNode;
++    frame.addEventListener('click', () => frame.remove(), { once: true });
++    frame.click();
++    assert_false(frame.isConnected);
++    parent.append(frame);
++    await settle(t);
++    assert_unloaded(frame, record);
++    assert_true(frame.matches(':waiting-for-interaction'), 'waits again');
++  }, 'removing the iframe from its click listener cancels the load');
++
++  promise_test(async (t) => {
++    const [frame, record] = await waitingFrame(t);
++    const parent = frame.parentNode;
++    frame.remove();
++    frame.loading = 'eager';
++    await settle(t);
++    assert_equals(record.ran.length, 0, 'a disconnected iframe loads nothing');
++    assert_false(frame.matches(':waiting-for-interaction'));
++    const ran = frameRan(frame);
++    parent.append(frame);
++    assert_equals((await ran).href, frame.src, 'inserted with loading=eager, it loads');
++  }, 'changing loading on a removed iframe has no effect until it is inserted');
++
++  // Nesting.
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<iframe id="outer" srcdoc="<iframe id=inner src='${FRAME}?nested' loading=interaction title=Inner></iframe>"></iframe>`);
++    await new Promise((resolve) => $('outer').addEventListener('load', resolve, { once: true }));
++    await settle(t);
++    const inner = $('outer').contentDocument.getElementById('inner');
++    assert_true(inner.matches(':waiting-for-interaction'), 'the nested iframe waits');
++    assert_equals(inner.contentDocument.URL, 'about:blank');
++    inner.loading = 'eager';
++    await new Promise((resolve) => inner.addEventListener('load', resolve, { once: true }));
++    assert_equals(inner.contentDocument.URL, `${FRAME}?nested`);
++  }, 'an iframe inside a frame waits, and loads from script');
++
++  promise_test(async (t) => {
++    const [frame] = await waitingFrame(t);
++    const ran = frameRan(frame);
++    frame.loading = 'eager';
++    await ran;
++    frame.focus();
++    assert_equals(document.activeElement, frame, 'the loaded iframe can still be focused');
++    assert_false(frame.matches(':waiting-for-interaction'));
++  }, 'a loaded iframe is focusable as before');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/iframe-poster/idl.html b/third_party/blink/web_tests/wpt_internal/iframe-poster/idl.html
+new file mode 100644
+index 0000000000000..80c532c494ee2
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/iframe-poster/idl.html
+@@ -0,0 +1,41 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Click-to-load iframes: IDL attributes</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/iframe-poster/spec/#the-idl-attributes">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<body>
++<script>
++  'use strict';
++
++  test(() => {
++    assert_true('poster' in HTMLIFrameElement.prototype);
++  }, 'HTMLIFrameElement has a poster IDL attribute');
++
++  test(() => {
++    const frame = document.createElement('iframe');
++    assert_equals(frame.poster, '', 'missing attribute');
++    frame.setAttribute('poster', 'images/thumb.jpg');
++    assert_equals(frame.poster, new URL('images/thumb.jpg', document.baseURI).href, 'relative URL');
++    frame.setAttribute('poster', 'https://video.example/thumb.jpg');
++    assert_equals(frame.poster, 'https://video.example/thumb.jpg', 'absolute URL');
++    frame.poster = 'other.png';
++    assert_equals(frame.getAttribute('poster'), 'other.png', 'setter');
++  }, 'poster reflects the poster attribute as a URL');
++
++  test(() => {
++    const frame = document.createElement('iframe');
++    for (const value of ['interaction', 'INTERACTION', 'Interaction']) {
++      frame.setAttribute('loading', value);
++      assert_equals(frame.loading, 'interaction', value);
++    }
++    frame.loading = 'eager';
++    assert_equals(frame.getAttribute('loading'), 'eager', 'setter');
++  }, 'iframe loading knows the interaction keyword');
++
++  test(() => {
++    const img = document.createElement('img');
++    img.setAttribute('loading', 'interaction');
++    assert_not_equals(img.loading, 'interaction');
++  }, 'the interaction keyword is not valid on img');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/iframe-poster/rendering.html b/third_party/blink/web_tests/wpt_internal/iframe-poster/rendering.html
+new file mode 100644
+index 0000000000000..28c7bb20e871e
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/iframe-poster/rendering.html
+@@ -0,0 +1,37 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Click-to-load iframes: :waiting-for-interaction and ::poster-button</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/iframe-poster/spec/#rendering">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/helpers.js"></script>
++<body>
++<script>
++  'use strict';
++
++  test(() => {
++    assert_true(CSS.supports('selector(:waiting-for-interaction)'), ':waiting-for-interaction');
++    assert_true(CSS.supports('selector(iframe::poster-button)'), '::poster-button');
++  }, 'the pseudo-class and pseudo-element parse');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<iframe id="f" src="${FRAME}?a" loading="interaction"></iframe><iframe id="g"></iframe>`);
++    await settle(t);
++    assert_true($('f').matches(':waiting-for-interaction'), 'waiting');
++    assert_false($('g').matches(':waiting-for-interaction'), 'an iframe without the keyword');
++    const ran = frameRan($('f'));
++    $('f').loading = 'eager';
++    await ran;
++    assert_false($('f').matches(':waiting-for-interaction'), 'loaded');
++  }, ':waiting-for-interaction matches only while the iframe waits');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<iframe id="f" src="${FRAME}?b" loading="interaction"></iframe>`);
++    await settle(t);
++    assert_equals(getComputedStyle($('f')).objectFit, 'cover', 'waiting');
++    const ran = frameRan($('f'));
++    $('f').loading = 'eager';
++    await ran;
++    assert_equals(getComputedStyle($('f')).objectFit, 'fill', 'loaded');
++  }, 'the user agent style sheet sets object-fit: cover while the iframe waits');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/iframe-poster/resources/frame.html b/third_party/blink/web_tests/wpt_internal/iframe-poster/resources/frame.html
+new file mode 100644
+index 0000000000000..c7b7be75ffe9b
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/iframe-poster/resources/frame.html
+@@ -0,0 +1,8 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Embedded page</title>
++<body style="margin: 0; block-size: 100vh; background: green">
++<script>
++  // Tells the parent that this document ran, and whether it started with transient activation.
++  parent.postMessage({ type: 'frame-ran', href: location.href, active: navigator.userActivation.isActive }, '*');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/iframe-poster/resources/helpers.js b/third_party/blink/web_tests/wpt_internal/iframe-poster/resources/helpers.js
+new file mode 100644
+index 0000000000000..f4b20a936cb9b
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/iframe-poster/resources/helpers.js
+@@ -0,0 +1,51 @@
++// Shared helpers for the click-to-load iframe tests.
++'use strict';
++
++const FRAME = new URL('frame.html', document.currentScript.src).href;
++
++// Inserts html into the document and removes it when the test ends. Returns a lookup by ID.
++function fixture(t, html) {
++  const container = document.createElement('div');
++  container.innerHTML = html;
++  document.body.append(container);
++  t.add_cleanup(() => container.remove());
++  return (id) => container.querySelector(`#${id}`);
++}
++
++// Records the messages that documents in the frame send when they run, and the frame's load events.
++function watch(frame) {
++  const record = { ran: [], loads: 0 };
++  window.addEventListener('message', (event) => {
++    if (event.source === frame.contentWindow && event.data?.type === 'frame-ran') record.ran.push(event.data);
++  });
++  frame.addEventListener('load', () => record.loads++);
++  return record;
++}
++
++// Resolves with the message from the next document that runs in the frame.
++function frameRan(frame) {
++  return new Promise((resolve) => window.addEventListener('message', function listener(event) {
++    if (event.source !== frame.contentWindow || event.data?.type !== 'frame-ran') return;
++    window.removeEventListener('message', listener);
++    resolve(event.data);
++  }));
++}
++
++// Loads an ordinary iframe and waits for its document to run, then a little longer. A frame that was going to
++// load by now has had every chance to.
++async function settle(t) {
++  const control = document.createElement('iframe');
++  control.src = `${FRAME}?control=${Math.random()}`;
++  const ran = frameRan(control);
++  document.body.append(control);
++  t.add_cleanup(() => control.remove());
++  await ran;
++  await new Promise((resolve) => t.step_timeout(resolve, 100));
++}
++
++function assert_unloaded(frame, record, url) {
++  assert_equals(record.ran.length, 0, 'no document ran in the frame');
++  assert_equals(record.loads, 0, 'no load event');
++  assert_equals(frame.contentDocument?.URL, 'about:blank', 'the frame keeps its initial about:blank document');
++  if (url) assert_equals(performance.getEntriesByName(url).length, 0, 'no resource timing entry for the URL');
++}
+diff --git a/third_party/blink/web_tests/wpt_internal/iframe-poster/script.html b/third_party/blink/web_tests/wpt_internal/iframe-poster/script.html
+new file mode 100644
+index 0000000000000..c17b0e670eef9
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/iframe-poster/script.html
+@@ -0,0 +1,78 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Click-to-load iframes: loading from script and later changes</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/iframe-poster/spec/#changing-the-loading-attribute">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/helpers.js"></script>
++<body>
++<script>
++  'use strict';
++
++  async function waitingFrame(t) {
++    const $ = fixture(t, `<iframe id="f" src="${FRAME}?${Math.random()}" loading="interaction"></iframe>`);
++    const record = watch($('f'));
++    await settle(t);
++    assert_unloaded($('f'), record);
++    return [$('f'), record];
++  }
++
++  for (const [name, change] of [
++    ['setting loading to eager', (frame) => { frame.loading = 'eager'; }],
++    ['removing the loading attribute', (frame) => frame.removeAttribute('loading')],
++    ['setting loading to lazy, in the viewport,', (frame) => { frame.loading = 'lazy'; }],
++  ]) {
++    promise_test(async (t) => {
++      const [frame] = await waitingFrame(t);
++      const ran = frameRan(frame);
++      change(frame);
++      const message = await ran;
++      assert_equals(message.href, frame.src, 'loads');
++      assert_false(message.active, 'no activation is passed');
++    }, `${name} loads the frame`);
++  }
++
++  promise_test(async (t) => {
++    const [frame, record] = await waitingFrame(t);
++    frame.loading = 'eager';
++    await frameRan(frame);
++    frame.loading = 'interaction';
++    await settle(t);
++    assert_equals(record.ran.length, 1, 'the frame did not load again');
++    assert_not_equals(frame.contentDocument?.URL, 'about:blank', 'the frame keeps its document');
++  }, 'setting loading back to interaction after the frame loaded has no effect');
++
++  promise_test(async (t) => {
++    const [frame] = await waitingFrame(t);
++    frame.loading = 'eager';
++    await frameRan(frame);
++    frame.loading = 'interaction';
++    const ran = frameRan(frame);
++    frame.src = `${FRAME}?next`;
++    assert_equals((await ran).href, frame.src);
++  }, 'once loaded, changing src loads the new URL at once');
++
++  promise_test(async (t) => {
++    const [frame, record] = await waitingFrame(t);
++    frame.loading = 'eager';
++    await frameRan(frame);
++    frame.loading = 'interaction';
++    const parent = frame.parentNode;
++    frame.remove();
++    record.ran.length = 0;
++    record.loads = 0;
++    parent.append(frame);
++    await settle(t);
++    assert_unloaded(frame, record);
++  }, 'an iframe that is removed and inserted again waits again');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<iframe id="f" loading="interaction"></iframe>');
++    const loaded = new Promise((resolve) => $('f').addEventListener('load', resolve, { once: true }));
++    $('f').srcdoc = '<p>hi';
++    await settle(t);
++    $('f').loading = 'eager';
++    await loaded;
++    assert_equals($('f').contentDocument.body.textContent, 'hi');
++  }, 'setting loading to eager loads a srcdoc set while waiting');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/iframe-poster/waiting.html b/third_party/blink/web_tests/wpt_internal/iframe-poster/waiting.html
+new file mode 100644
+index 0000000000000..7f3fc04c539aa
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/iframe-poster/waiting.html
+@@ -0,0 +1,54 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Click-to-load iframes: nothing loads until activation</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/iframe-poster/spec/#waiting-for-interaction">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/helpers.js"></script>
++<body>
++<iframe id="parsed" src="resources/frame.html?parsed" loading="interaction" title="Parsed"></iframe>
++<iframe id="parsed-srcdoc" srcdoc="<script>parent.postMessage({ type: 'frame-ran' }, '*')</script>"
++        loading="interaction" title="Parsed srcdoc"></iframe>
++<script>
++  'use strict';
++
++  const parsed = document.getElementById('parsed');
++  const parsedSrcdoc = document.getElementById('parsed-srcdoc');
++  const records = new Map([parsed, parsedSrcdoc].map((frame) => [frame, watch(frame)]));
++
++  promise_test(async (t) => {
++    await settle(t);
++    assert_unloaded(parsed, records.get(parsed), parsed.src);
++  }, 'a parsed iframe with loading=interaction loads nothing');
++
++  promise_test(async (t) => {
++    await settle(t);
++    assert_unloaded(parsedSrcdoc, records.get(parsedSrcdoc));
++  }, 'a parsed srcdoc iframe with loading=interaction runs nothing');
++
++  promise_test(async (t) => {
++    const frame = document.createElement('iframe');
++    frame.loading = 'interaction';
++    frame.src = `${FRAME}?inserted`;
++    const record = watch(frame);
++    document.body.append(frame);
++    t.add_cleanup(() => frame.remove());
++    await settle(t);
++    assert_unloaded(frame, record, frame.src);
++  }, 'an iframe inserted by script with loading=interaction loads nothing');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<iframe id="f" src="${FRAME}?first" loading="interaction"></iframe>`);
++    const record = watch($('f'));
++    await settle(t);
++    $('f').src = `${FRAME}?second`;
++    await settle(t);
++    assert_unloaded($('f'), record, $('f').src);
++  }, 'changing src while waiting loads nothing');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<iframe id="f" src="${FRAME}?eager"></iframe>`);
++    const ran = frameRan($('f'));
++    assert_equals((await ran).href, $('f').src);
++  }, 'an iframe without loading=interaction loads as usual');
++</script>
+diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
+index 97a01b03286e6..339c4337a7270 100644
+--- a/tools/metrics/histograms/enums.xml
++++ b/tools/metrics/histograms/enums.xml
+@@ -10957,6 +10957,7 @@ from previous Chrome versions.
+   <int value="-1221040370" label="OsSettingsAppBadgingToggle:enabled"/>
+   <int value="-1220815756" label="WebAppShortEdgesCutoutMode:disabled"/>
+   <int value="-1220675698" label="OmniboxDeferredKeyboardPopup:enabled"/>
++  <int value="-1219783074" label="HTMLAdditions:disabled"/>
+   <int value="-1219547098" label="SearchWebInSidePanel:disabled"/>
+   <int value="-1218608640" label="disable-offline-load-stale-cache"/>
+   <int value="-1218110631"
+@@ -22321,6 +22322,7 @@ from previous Chrome versions.
+   <int value="2108402242"
+       label="FillingAcrossAffiliatedWebsitesAndroid:disabled"/>
+   <int value="2108461166" label="LanguagePacksInSettings:disabled"/>
++  <int value="2109294321" label="HTMLAdditions:enabled"/>
+   <int value="2109456245" label="MobilePromoOnDesktopWithReminder:disabled"/>
+   <int value="2109483186" label="OmniboxSteadyStateTextColor:disabled"/>
+   <int value="2109769029"
+-- 
+2.54.0.windows.1
+

@@ -7,11 +7,13 @@ ED: https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/
 Repository: arronei/HTML-Additions
 Editor: Arron Eicholz
 Abstract: This specification extends HTML with an <code>autocurrent</code> content attribute that
-    any element can have. The user agent sets <code>aria-current="page"</code> on the links inside
-    the element that point at the current page, and keeps it up to date as the page's URL changes.
-    With <code>autocurrent="section"</code>, it also sets <code>aria-current="true"</code> on links
-    to the sections the page is in. Sites no longer have to mark the current page in their
-    navigation by hand.
+    any element can have. The user agent treats the links inside the element that point at the
+    current page as if they had <code>aria-current="page"</code>: it tells assistive technologies
+    that they are current, and the <code>:current-page</code> pseudo-class matches them. This stays
+    up to date as the page's URL changes. With <code>autocurrent="section"</code>, links to the
+    sections the page is in are treated as <code>aria-current="true"</code>, and match
+    <code>:current-section</code>. No attribute is written into the page. Sites no longer have to
+    mark the current page in their navigation by hand.
 Markup Shorthands: markdown yes, css no
 Complain About: accidental-2119 no, missing-example-ids yes
 Assume Explicit For: yes
@@ -97,11 +99,13 @@ The <{html-global/autocurrent}> attribute asks the user agent to do the comparis
     </nav>
     </xmp>
 
-    On <code>https://example.com/blog/</code>, the user agent sets <code>aria-current="page"</code>
-    on the Blog link, and leaves the others alone. Authors style it with the attribute:
+    On <code>https://example.com/blog/</code>, the Blog link is the current page. A screen reader
+    says "Blog, current page, link", exactly as if the author had written
+    <code>aria-current="page"</code> on it, but the markup is not changed. Authors style it with a
+    pseudo-class:
 
     <xmp highlight=css>
-    nav a[aria-current=page] { font-weight: bold; }
+    nav a:current-page { font-weight: bold; }
     </xmp>
 </div>
 
@@ -112,8 +116,8 @@ The <{html-global/autocurrent}> attribute asks the user agent to do the comparis
     <xmp highlight=html>
     <nav autocurrent="section">
       <a href="/">Home</a>
-      <a href="/docs/" aria-current="true">Docs</a>                  <!-- set by the user agent -->
-      <a href="/docs/forms/validation" aria-current="page">Validation</a>  <!-- set by the user agent -->
+      <a href="/docs/">Docs</a>                         <!-- matches :current-section -->
+      <a href="/docs/forms/validation">Validation</a>   <!-- matches :current-page -->
     </nav>
     </xmp>
 </div>
@@ -272,93 +276,74 @@ at it, so it never matches.
     1. Return null.
 </div>
 
-<h3 id=updating-the-current-links>Updating the current links</h3>
+<h3 id=the-automatic-current-state>The automatic current state</h3>
 
-Each [=document=] has a [=set=] of <dfn for=Document>automatically current elements</dfn>, initially
-empty, and a <dfn for=Document>current links update queued</dfn> boolean, initially false.
+Each <{a}> and <{area}> element has an <dfn export>automatic current state</dfn>, which is null,
+<code>"page"</code>, or <code>"true"</code>. It is:
 
-<div algorithm>
-    To <dfn export>update the current links</dfn> of a [=document=] |document|:
+* null, if the element is not a [=candidate link=];
+* null, if the element has an [=aria-current=] attribute, whatever its value: the author has taken
+    over that link; and
+* otherwise, the element's [=current value=].
 
-    1. Set |document|'s [=Document/current links update queued=] to false.
+The state is not stored. It follows the element's attributes, its [=candidate link/container=], its
+<{a/href}>, the [=document base URL=], and [=the document's URL=], and so it changes when any of
+them does. That includes <code>history.pushState()</code> and <code>history.replaceState()</code>,
+the Navigation API's intercepted navigations, [=navigate to a fragment|fragment navigations=], and
+traversals between entries of the same document.
 
-    1. Let |marked| be an empty [=set=].
+Note: The user agent never sets, changes, or removes an attribute for this feature. To keep a link
+unmarked, the author sets <code>aria-current="false"</code> on it. To mark a link that the matching
+rules don't cover, the author sets <code>aria-current</code> as they do today.
 
-    1. For each [=candidate link=] |el| that is a [=tree/descendant=] of |document|, in [=tree order=]:
+<h3 id=exposing-the-state>Exposing the state to assistive technologies</h3>
 
-        1. If |el| has an [=aria-current=] attribute and |document|'s
-            [=Document/automatically current elements=] doesn't contain |el|, then continue. The
-            author set it.
+When an element's [=automatic current state=] is not null, the user agent must expose the element
+to accessibility APIs as if it had an [=aria-current=] attribute with that value. Assistive
+technologies can't tell the difference: a screen reader says "current page" for
+<code>"page"</code> and "current" for <code>"true"</code>.
 
-        1. Let |value| be the [=current value=] of |el|.
+This is the same way that a <code>required</code> attribute on a form control is exposed as
+required without an <code>aria-required</code> attribute. This mapping would move to the HTML
+Accessibility API Mappings [[HTML-AAM]].
 
-        1. If |value| is null, then continue.
+The <code>ariaCurrent</code> IDL attribute reflects the content attribute only, so it returns null
+for a link that is current automatically.
 
-        1. [=set/Append=] |el| to |marked|.
+<h3 id=the-pseudo-classes>The <code>:current-page</code> and <code>:current-section</code> pseudo-classes</h3>
 
-        1. If |el|'s [=aria-current=] attribute is missing or its value is not |value|, then
-            [=set an attribute value|set=] it to |value|.
+The <dfn selector>:current-page</dfn> pseudo-class matches an element whose
+[=automatic current state=] is <code>"page"</code>.
 
-    1. For each |el| of |document|'s [=Document/automatically current elements=] that |marked|
-        doesn't contain, [=remove an attribute by name|remove=] |el|'s [=aria-current=] attribute.
+The <dfn selector>:current-section</dfn> pseudo-class matches an element whose
+[=automatic current state=] is <code>"true"</code>.
 
-    1. Set |document|'s [=Document/automatically current elements=] to |marked|.
+<div class=example id=example-pseudo-classes>
+    <xmp highlight=css>
+    nav a:current-page { font-weight: bold; text-decoration: none; }
+    nav a:current-section { font-weight: bold; }
+
+    /* A site that also marks some links by hand covers both. */
+    nav a:is(:current-page, [aria-current=page]) { font-weight: bold; }
+    </xmp>
 </div>
 
-The [=aria-current=] attribute changes that this algorithm makes do not count as changes by the
-author: they don't run the steps below, and they don't [=queue a current links update=].
-
-The following [=attribute change steps=] apply to every [=HTML element=] |element|: if the
-attribute's local name is <code>aria-current</code> and its namespace is null, and the change was
-not made by [=update the current links=], then remove |element| from its [=node document=]'s
-[=Document/automatically current elements=], and [=queue a current links update=] for its
-[=node document=].
-
-Note: So once the author sets, changes, or removes <code>aria-current</code> on a link, the user
-agent stops managing it until the user agent finds the link without the attribute again. To keep a
-link unmarked, the author sets <code>aria-current="false"</code>.
-
-<div algorithm>
-    To <dfn export>queue a current links update</dfn> for a [=document=] |document|:
-
-    1. If |document|'s [=Document/current links update queued=] is true, then return.
-
-    1. Set |document|'s [=Document/current links update queued=] to true.
-
-    1. [=Queue a microtask=] to [=update the current links=] of |document|.
-</div>
-
-The user agent must [=queue a current links update=] for a [=document=] when any of the following
-occur:
-
-* [=The document's URL=] changes, for any reason. This includes <code>history.pushState()</code>
-    and <code>history.replaceState()</code> (through the [=URL and history update steps=]), the
-    Navigation API's intercepted navigations, [=navigate to a fragment|fragment navigations=], and
-    traversals between entries of the same document (through
-    [=update document for history step application=]).
-* Nodes are inserted into or removed from the document.
-* An <{html-global/autocurrent}> attribute is set, changed, or removed on an element in the
-    document.
-* An <{a/href}> attribute is set, changed, or removed on an <{a}> or <{area}> element in the
-    document.
-* The document's [=document base URL=] changes.
-* The [=attribute change steps=] above run.
-
-Note: The update runs in a microtask, so several changes in one task cause one update, and script
-sees the new <code>aria-current</code> values as soon as it awaits anything. A page that has no
-[=current-link container=] can skip the update entirely.
+Note: A link on which the author wrote <code>aria-current</code> matches neither pseudo-class, even
+with <code>aria-current="page"</code>. Authors select those links with the attribute, as today.
 
 <h3 id=other-features>Interaction with other features</h3>
 
 *This section is non-normative.*
 
 : CSS
-:: The user agent sets a real attribute, so <code>a[aria-current=page]</code> and
-    <code>a[aria-current]</code> work in selectors, and DevTools shows the attribute.
-: Mutation observers
-:: The changes are ordinary attribute mutations, so {{MutationObserver}}s see them. Frameworks that
-    re-render a link replace or update its attributes as they would any other attribute; the user
-    agent marks it again in the next update.
+:: <a selector>:current-page</a> and <a selector>:current-section</a> select the links. Existing
+    rules that use <code>a[aria-current=page]</code> don't match them, because no attribute is
+    written, and need the pseudo-class added.
+: Mutation observers and frameworks
+:: Nothing in the DOM changes, so {{MutationObserver}}s see nothing, and a framework that hydrates
+    or re-renders the links finds exactly the markup it wrote.
+: Script
+:: Script reads the state with <code>link.matches(":current-page")</code>.
 : Single-page apps
 :: Routers that use <code>history.pushState()</code> or the Navigation API need no extra code. The
     links update after every URL change.
@@ -366,10 +351,8 @@ sees the new <code>aria-current</code> values as soon as it awaits anything. A p
 :: Links are compared using their resolved URL, so a <{base}> element changes what they point at,
     and so what they match.
 : Cloning and serializing
-:: A clone of a marked link copies its <code>aria-current</code> attribute. The clone isn't one of
-    the [=Document/automatically current elements=], so if it is inserted into a container, the user
-    agent leaves it alone. Saving the page, or <code>outerHTML</code>, includes the attribute.
-
+:: Nothing is copied or saved, because nothing was written. A clone of a current link is current
+    only if it is inserted into a container and matches there.
 
 <h2 id=changes-to-html>Changes to the HTML Standard</h2>
 
@@ -379,24 +362,29 @@ To integrate this specification into the HTML Standard [[!HTML]], make these cha
     attributes</a>, add <{html-global/autocurrent}> to the list, and add [[#the-content-attribute]].
 1. Add the {{HTMLElement/autoCurrent}} IDL attribute to the {{HTMLElement}} interface.
 1. In <a href="https://html.spec.whatwg.org/multipage/links.html">Links</a>, add
-    [[#matching]], and call [=queue a current links update=] from the places listed there: the
-    [=URL and history update steps=], [=navigate to a fragment=],
-    [=update document for history step application=], and the <{a/href}> and <{base}> attribute
-    change steps.
+    [[#matching]].
+1. In "Pseudo-classes", add <a selector>:current-page</a> and <a selector>:current-section</a>.
+1. In the HTML Accessibility API Mappings, add the mapping in [[#exposing-the-state]].
 1. In the index of element attributes, add a row: attribute <code>autocurrent</code>; element
-    HTML elements; description "Marks links to the current page with <code>aria-current</code>";
+    HTML elements; description "Marks links to the current page as current";
     value "<code>page</code>; <code>section</code>".
 
 
 <h2 id=a11y>Accessibility considerations</h2>
 
 The point of this attribute is that the current page is marked for everyone, not only for users who
-can see a highlight. The user agent sets the real [=aria-current=] attribute, so assistive
-technologies need no changes: screen readers already say "current page" for
-<code>aria-current="page"</code> and "current" for <code>aria-current="true"</code>.
+can see a highlight. The user agent exposes the link exactly as it exposes
+<code>aria-current</code> ([[#exposing-the-state]]), so assistive technologies need no changes:
+screen readers already say "current page" for <code>aria-current="page"</code> and "current" for
+<code>aria-current="true"</code>.
+
+Tools that read the markup instead of the accessibility tree don't see the state: accessibility
+checkers that scan for <code>aria-current</code>, test libraries that work it out from attributes,
+and browser extensions. They need to ask the user agent, or to learn the feature. This is the main
+cost of not writing the attribute ([[#alt-write-attribute]]).
 
 Authors should still make the current link look different, for example with
-<code>a[aria-current=page]</code> in CSS, and not by color alone.
+<code>a:current-page</code> in CSS, and not by color alone.
 
 <code>autocurrent="section"</code> can mark several links in one list. That is right for a nested
 sidebar, where the whole path to the page is open, but it can be noisy in a flat menu. Authors
@@ -408,8 +396,8 @@ choose it per container.
 * The user agent compares links with [=the document's URL=], which script on the page can already
     read. No information about other pages, history, or visited links is exposed, unlike
     <code>:visited</code>.
-* The attribute only writes <code>aria-current</code>, an attribute with no effect on navigation,
-    script, or fetching. It can't run script or load anything.
+* The attribute changes how links are exposed and styled. It writes nothing into the page, and
+    can't run script or load anything.
 * Links in other documents, including iframes, are compared with their own document's URL.
 
 
@@ -446,8 +434,8 @@ choose it per container.
     </xmp>
 
     <xmp highlight=css>
-    nav a[aria-current] { font-weight: bold; }
-    nav details:has(a[aria-current]) { /* script, or details' open attribute, opens it */ }
+    nav a:is(:current-page, :current-section) { font-weight: bold; }
+    nav details:has(a:current-page) { /* script, or details' open attribute, opens it */ }
     </xmp>
 </div>
 
@@ -482,19 +470,63 @@ choose it per container.
 
 *This section is non-normative.*
 
-<h3 id=alt-pseudo-class>A pseudo-class instead of an attribute</h3>
+<h3 id=alt-write-attribute>Writing <code>aria-current</code> into the markup</h3>
 
-The user agent could leave the DOM alone, expose the state to accessibility directly, and add
-pseudo-classes such as <code>a:current-page</code> and <code>a:current-section</code> for styling.
-That keeps author DOM free of attributes the author didn't write. But it needs new CSS grammar, it
-can't be fully polyfilled, and existing styles and tests that look for
-<code>[aria-current=page]</code> wouldn't see it.
+**Status: still under consideration.** An earlier draft had the user agent set a real
+<code>aria-current</code> attribute on each matching link, and remove it when the link stopped
+matching:
 
-CSS has tried this before. <a href="https://drafts.csswg.org/selectors-5/#local-link-pseudo">The
-<code>:local-link</code> pseudo-class</a> matches links to the current page, ignoring fragments,
-and <code>:local-link(n)</code> matches links that share the first <var ignore>n</var> path segments. It
-was in early drafts of Selectors 4, was deferred to Selectors 5, and no browser has shipped it.
-It also only styles the links; it doesn't tell assistive technologies anything.
+<xmp highlight=html>
+<nav autocurrent>
+  <a href="/docs/">Docs</a>
+  <a href="/blog/" aria-current="page">Blog</a>  <!-- written by the user agent, on /blog/ -->
+</nav>
+</xmp>
+
+What it gives:
+
+* Existing style sheets with <code>a[aria-current=page]</code> work with no change, and no new CSS
+    is needed.
+* Everything that reads the markup sees the state: accessibility checkers, test libraries, browser
+    extensions, DevTools, and saved copies of the page.
+* It can be polyfilled completely, because script can write an attribute and can't set internal
+    accessibility state on an ordinary link.
+
+What it costs:
+
+* The user agent changes markup the author wrote. A framework that hydrates or re-renders the
+    links sees an attribute it didn't write, and can remove it or report a mismatch.
+* The user agent has to remember which attributes it wrote, so that it removes only its own and
+    leaves the author's alone, and has to decide what a cloned or serialized link means.
+* The attribute appears a moment after the change that caused it, so script that reads it straight
+    away gets the old value.
+* No other HTML feature writes an ARIA attribute into the page. Native features expose their state
+    to accessibility APIs directly.
+
+<h3 id=alt-both>Internal state and the attribute together</h3>
+
+**Status: still under consideration.** The user agent could expose the state internally and match
+the pseudo-classes, as this specification does, and also write the <code>aria-current</code>
+attribute. Existing <code>[aria-current]</code> styles and markup-reading tools keep working, and
+new code can use the pseudo-classes. It keeps every cost of writing the attribute, and gives authors
+two ways to select the same links that can disagree for a moment.
+
+<h3 id=alt-local-link>The <code>:local-link</code> pseudo-class</h3>
+
+<a href="https://drafts.csswg.org/selectors-5/#local-link-pseudo">The <code>:local-link</code>
+pseudo-class</a> matches links to the current page, ignoring fragments, and
+<code>:local-link(n)</code> matches links that share the first <var ignore>n</var> path segments.
+It was in early drafts of Selectors 4, was deferred to Selectors 5, and no browser has shipped it.
+It only styles the links and tells assistive technologies nothing, it matches every link in a
+document whether or not the author asked, and its matching rules differ from the ones here
+([[#alt-matching]]). <a selector>:current-page</a> could be defined in terms of it if it ships.
+
+<h3 id=alt-pseudo-class-names>Other names for the pseudo-classes</h3>
+
+<code>:current</code> is the shortest name, and Selectors already uses it for the element being
+read aloud or shown in a timed presentation. A single functional pseudo-class, such as
+<code>:auto-current(page)</code>, would keep the two states under one name at the cost of a longer
+selector.
 
 <h3 id=alt-nav-only>Only on <code>nav</code></h3>
 
@@ -532,8 +564,8 @@ set.
 
 <h3 id=alt-ua-wins>The user agent always wins</h3>
 
-The user agent could own <code>aria-current</code> on every link in a container, overwriting the
-author's values. That is predictable, but it leaves no way to opt one link out, or to mark a link
+The user agent could decide the current state of every link in a container, ignoring the author's
+<code>aria-current</code> values. That is predictable, but it leaves no way to opt one link out, or to mark a link
 the rules don't match, such as a product page that should mark its category.
 
 <h3 id=alt-script>Script</h3>
@@ -558,21 +590,30 @@ trees of its descendants, so web components that render links into shadow roots 
 
 Issue: <strong>SVG links.</strong> Should SVG <code>a</code> elements be candidate links too?
 
-Issue: <strong>Timing.</strong> The update runs in a microtask. Should it run synchronously after a
-URL change, so that code right after <code>history.pushState()</code> sees the new values?
-
 Issue: <strong>Other matching.</strong> Should authors be able to mark a link as current for URLs it
 doesn't point at, for example with a URL pattern, such as a "Products" link that is current on every
 <code>/p/*</code> page?
 
-Issue: <strong>Writing <code>aria-current</code> into the markup.</strong> The user agent sets a
-real <code>aria-current</code> attribute on the author's element. A framework that hydrates or
-re-renders can see an attribute it didn't write, and remove it or report a mismatch. The state could
-be exposed with a pseudo-class and an internal accessibility state, with no attribute written.
+Issue: <strong>Internal state or a written attribute.</strong> This specification exposes the
+current state internally and adds pseudo-classes. Writing a real <code>aria-current</code>
+attribute ([[#alt-write-attribute]]), or doing both ([[#alt-both]]), are still under consideration.
+The deciding questions are how much existing CSS and tooling depends on the attribute being in the
+markup, and how badly frameworks handle an attribute they didn't write.
 
-Issue: <strong>Cost of rescanning.</strong> The algorithm looks at the whole document again each
-time a node is inserted. An implementation needs a cheaper model, such as checking only the links
-that were inserted and rechecking all of them only when the document's URL changes.
+Issue: <strong>Names of the pseudo-classes.</strong> Are <code>:current-page</code> and
+<code>:current-section</code> the right names ([[#alt-pseudo-class-names]])?
+
+Issue: <strong>Author-marked links and the pseudo-classes.</strong> A link with
+<code>aria-current="page"</code> written by the author doesn't match <a selector>:current-page</a>.
+Should it, so one selector covers both?
+
+Issue: <strong>Reading the state from script.</strong> <code>ariaCurrent</code> returns null for an
+automatically current link. Is <code>matches(":current-page")</code> enough for scripts and test
+tools, or should there be a property that returns the computed state?
+
+Issue: <strong>Cost of matching.</strong> The pseudo-classes depend on the document's URL, so a URL
+change has to restyle every candidate link. Implementations do the same for <code>:target</code>,
+for one element.
 
 Issue: <strong>Query parameter order.</strong> When two URLs are compared, do
 <code>?a=1&amp;b=2</code> and <code>?b=2&amp;a=1</code> match?

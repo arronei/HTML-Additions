@@ -1,7 +1,8 @@
 <!doctype html>
 <meta charset="utf-8">
-<title>autocurrent attribute: aria-current set by the author</title>
-<link rel="help" href="https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#updating-the-current-links">
+<title>autocurrent attribute: no attribute is written, and aria-current set by the author wins</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#the-automatic-current-state">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#the-pseudo-classes">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="resources/helpers.js"></script>
@@ -9,74 +10,92 @@
 <script>
   'use strict';
 
+  test(() => {
+    assert_true(CSS.supports('selector(:current-page)'), ':current-page');
+    assert_true(CSS.supports('selector(:current-section)'), ':current-section');
+  }, 'the pseudo-classes parse');
+
   promise_test(async (t) => {
+    const container = fixture(t, '<nav autocurrent="section"><a href="/docs/">x</a><a href="/docs/intro">x</a></nav>');
+    const before = container.innerHTML;
+    const records = [];
+    const observer = new MutationObserver((list) => records.push(...list));
+    observer.observe(container, { subtree: true, attributes: true, childList: true });
+    t.add_cleanup(() => observer.disconnect());
+    visit(t, '/docs/intro');
+    assert_equals(stateOf(container.querySelector('[href="/docs/intro"]')), 'page', 'current');
+    await new Promise((resolve) => t.step_timeout(resolve, 50));
+    assert_equals(container.innerHTML, before, 'the markup is unchanged');
+    assert_equals(records.length, 0, 'no mutation records');
+    assert_equals(container.querySelector('[href="/docs/intro"]').ariaCurrent, null, 'ariaCurrent reflects the attribute only');
+  }, 'the user agent writes no aria-current attribute');
+
+  test((t) => {
     const container = fixture(t, `
       <nav autocurrent="section">
-        <a href="/docs/intro" aria-current="false" data-expect="false">x</a>
-        <a href="/docs/intro" aria-current="step" data-expect="step">x</a>
-        <a href="/blog/" aria-current="page" data-expect="page">x</a>
-        <a href="/docs/" aria-current="">x</a>
+        <a href="/docs/intro" aria-current="false" data-expect="">x</a>
+        <a href="/docs/intro" aria-current="step" data-expect="">x</a>
+        <a href="/docs/intro" aria-current="page" data-expect="">x</a>
+        <a href="/blog/" aria-current="page" data-expect="">x</a>
+        <a href="/docs/" aria-current="" data-expect="">x</a>
         <a href="/docs/intro" data-expect="page">x</a>
       </nav>`);
-    await visit(t, '/docs/intro');
-    assert_equals(container.querySelector('[href="/docs/"]').getAttribute('aria-current'), '', 'empty value kept');
+    visit(t, '/docs/intro');
     assert_marked(container);
-  }, 'links whose aria-current the author set are left alone, whatever its value');
+    assert_array_equals([...container.querySelectorAll('a')].slice(0, 5).map((a) => a.getAttribute('aria-current')),
+      ['false', 'step', 'page', 'page', ''], 'the author\'s attributes are untouched');
+  }, 'a link with an aria-current attribute is left to the author, whatever its value, and matches neither pseudo-class');
 
-  promise_test(async (t) => {
-    const container = fixture(t, '<nav autocurrent><a href="/docs/intro" data-expect="page">x</a></nav>');
-    await visit(t, '/docs/intro');
-    assert_marked(container, 'at first');
-    await visit(t, '/blog/');
-    assert_false(container.querySelector('a').hasAttribute('aria-current'), 'the attribute is removed, not set to false');
-  }, 'the user agent removes the aria-current it set when the link stops matching');
-
-  promise_test(async (t) => {
-    const container = fixture(t, `
-      <nav autocurrent><a id="a" href="/docs/intro">x</a><a id="b" href="/docs/intro">x</a></nav>`);
-    await visit(t, '/docs/intro');
-    const [a, b] = container.querySelectorAll('a');
-    a.setAttribute('aria-current', 'false');
-    b.setAttribute('aria-current', 'page');
-    await updated();
-    assert_equals(a.getAttribute('aria-current'), 'false', 'changed by the author');
-    await visit(t, '/blog/');
-    assert_equals(a.getAttribute('aria-current'), 'false', 'changed by the author, after the URL changes');
-    assert_equals(b.getAttribute('aria-current'), 'page', 'set again to the same value by the author');
-  }, 'once the author sets aria-current on a marked link, the user agent stops managing it');
-
-  promise_test(async (t) => {
+  test((t) => {
     const container = fixture(t, '<nav autocurrent><a href="/docs/intro">x</a></nav>');
-    await visit(t, '/docs/intro');
+    visit(t, '/docs/intro');
     const link = container.querySelector('a');
+    assert_equals(stateOf(link), 'page', 'at first');
+    link.setAttribute('aria-current', 'false');
+    assert_equals(stateOf(link), '', 'opted out by the author');
+    history.replaceState(null, '', '/blog/');
+    history.replaceState(null, '', '/docs/intro');
+    assert_equals(stateOf(link), '', 'still opted out after the URL changes');
+    assert_equals(link.getAttribute('aria-current'), 'false', 'the attribute is the author\'s');
     link.removeAttribute('aria-current');
-    await updated();
-    assert_equals(link.getAttribute('aria-current'), 'page');
-  }, 'a link whose aria-current the author removed is marked again');
+    assert_equals(stateOf(link), 'page', 'current again once the author removes the attribute');
+  }, 'the author can take a link over, and hand it back, at any time');
 
-  promise_test(async (t) => {
+  test((t) => {
     const container = fixture(t, `
       <nav id="one" autocurrent><a href="/docs/intro">x</a></nav>
       <nav id="two" autocurrent><a href="/docs/intro">x</a></nav>
       <nav id="three" autocurrent><a href="/docs/intro">x</a></nav>`);
-    await visit(t, '/docs/intro');
+    visit(t, '/docs/intro');
     const [one, two, three] = container.querySelectorAll('a');
     container.append(one);
     container.querySelector('#two').removeAttribute('autocurrent');
     three.remove();
-    await updated();
-    assert_false(one.hasAttribute('aria-current'), 'moved out of its container');
-    assert_false(two.hasAttribute('aria-current'), 'its container lost the attribute');
-    assert_false(three.hasAttribute('aria-current'), 'removed from the document');
-  }, 'links that leave their container lose the aria-current the user agent set');
+    assert_equals(stateOf(one), '', 'moved out of its container');
+    assert_equals(stateOf(two), '', 'its container lost the attribute');
+    assert_equals(stateOf(three), '', 'removed from the document');
+  }, 'links that leave their container stop being current');
 
-  promise_test(async (t) => {
+  test((t) => {
     const container = fixture(t, '<nav autocurrent><a href="/docs/intro">x</a></nav>');
-    await visit(t, '/docs/intro');
+    visit(t, '/docs/intro');
     const clone = container.querySelector('a').cloneNode(true);
+    assert_false(clone.hasAttribute('aria-current'), 'nothing to copy');
+    assert_equals(stateOf(clone), '', 'not current outside a container');
     container.querySelector('nav').append(clone);
-    await visit(t, '/blog/');
-    assert_false(container.querySelector('a').hasAttribute('aria-current'), 'the original');
-    assert_equals(clone.getAttribute('aria-current'), 'page', 'the clone');
-  }, 'a clone of a marked link keeps its copied aria-current, as if the author set it');
+    assert_equals(stateOf(clone), 'page', 'current once inside one');
+    history.replaceState(null, '', '/blog/');
+    assert_equals(stateOf(clone), '', 'and it follows the URL like any other link');
+  }, 'a clone of a current link is an ordinary link');
+
+  test((t) => {
+    const container = fixture(t, `
+      <style>#styled a:current-page { color: rgb(0, 128, 0); } #styled a:current-section { color: rgb(0, 0, 255); }</style>
+      <nav id="styled" autocurrent="section"><a href="/docs/">x</a><a href="/docs/intro">x</a><a href="/blog/">x</a></nav>`);
+    visit(t, '/docs/intro');
+    assert_array_equals([...container.querySelectorAll('a')].map((a) => getComputedStyle(a).color).slice(0, 2),
+      ['rgb(0, 0, 255)', 'rgb(0, 128, 0)']);
+    assert_array_equals([...container.querySelectorAll('a:current-page, a:current-section')].map((a) => a.getAttribute('href')),
+      ['/docs/', '/docs/intro'], 'querySelectorAll');
+  }, 'the pseudo-classes work in style sheets and in querySelectorAll');
 </script>

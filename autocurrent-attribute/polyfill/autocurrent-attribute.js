@@ -72,7 +72,10 @@
     return null;
   }
 
-  // §3.3 Updating the current links
+  // §3.3 The automatic current state. The spec keeps it inside the browser and writes nothing. Script can't set
+  // accessibility state on an ordinary link, so the polyfill writes a real aria-current attribute on each link
+  // whose state isn't null, and removes it when the state becomes null. That is the design in the spec's
+  // "Writing aria-current into the markup" alternate.
   let automaticallyCurrent = new Set();
   let currentLinksUpdateQueued = false;
 
@@ -131,6 +134,17 @@
   }
   addEventListener('popstate', queueACurrentLinksUpdate);
   addEventListener('hashchange', queueACurrentLinksUpdate);
+
+  // §3.5 :current-page and :current-section. Script can't add pseudo-classes, so matches() answers for them,
+  // after bringing the links up to date so the answer is never a microtask behind.
+  const STATES = { ':current-page': 'page', ':current-section': 'true' };
+  const matches = Element.prototype.matches;
+  Element.prototype.matches = function (selectors) {
+    const state = STATES[String(selectors).trim()];
+    if (!state) return matches.call(this, selectors);
+    updateTheCurrentLinks();
+    return automaticallyCurrent.has(this) && this.getAttribute('aria-current') === state;
+  };
 
   queueACurrentLinksUpdate();
 })();

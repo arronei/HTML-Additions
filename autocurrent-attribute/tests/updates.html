@@ -1,7 +1,7 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>autocurrent attribute: when the links update</title>
-<link rel="help" href="https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#updating-the-current-links">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#the-automatic-current-state">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="resources/helpers.js"></script>
@@ -17,82 +17,76 @@
     second.dataset.expect = b;
   };
 
-  promise_test(async () => {
-    await updated();
-    assert_equals(document.querySelector('#parsed a').getAttribute('aria-current'), 'page');
-  }, 'links in the parsed document are marked');
+  test(() => {
+    assert_equals(stateOf(document.querySelector('#parsed a')), 'page');
+  }, 'links in the parsed document are current');
+
+  test((t) => {
+    const container = fixture(t, NAV);
+    visit(t, '/a');
+    assert_marked(container, 'straight after the URL changes');
+    history.replaceState(null, '', '/b');
+    expect(container, '', 'page');
+    assert_marked(container, 'straight after it changes again');
+  }, 'the state is live: it is right as soon as the URL changes, with nothing to wait for');
 
   promise_test(async (t) => {
     const container = fixture(t, NAV);
-    assert_false(container.querySelector('a').hasAttribute('aria-current'), 'not yet');
-  }, 'the update runs in a microtask, not during the change');
-
-  promise_test(async (t) => {
-    const container = fixture(t, NAV);
-    await visit(t, '/a');
+    visit(t, '/a');
     assert_marked(container, 'after replaceState');
     history.pushState(null, '', '/b');
-    await updated();
     expect(container, '', 'page');
     assert_marked(container, 'after pushState');
   }, 'history.pushState() and history.replaceState() update the links');
 
   promise_test(async (t) => {
     const container = fixture(t, NAV);
-    await visit(t, '/a');
+    visit(t, '/a');
     history.pushState(null, '', '/b');
     const popped = new Promise((resolve) => addEventListener('popstate', resolve, { once: true }));
     history.back();
     await popped;
-    await updated();
     assert_marked(container, 'after going back');
   }, 'traversing the history updates the links');
 
   promise_test(async (t) => {
     assert_implements('navigation' in window, 'the Navigation API');
     const container = fixture(t, NAV);
-    await visit(t, '/a');
+    visit(t, '/a');
     const intercept = (event) => event.intercept();
     navigation.addEventListener('navigate', intercept);
     t.add_cleanup(() => navigation.removeEventListener('navigate', intercept));
     await navigation.navigate('/b', { history: 'replace' }).committed;
-    await updated();
     expect(container, '', 'page');
     assert_marked(container);
   }, 'navigations intercepted with the Navigation API update the links');
 
   promise_test(async (t) => {
     const container = fixture(t, '<nav autocurrent><a href="/a" data-expect="page">a</a><a href="#x" data-expect="">x</a></nav>');
-    await visit(t, '/a');
+    visit(t, '/a');
     location.hash = 'x';
-    await updated();
     assert_marked(container, 'after a fragment navigation');
   }, 'fragment navigations leave links to the page marked and fragment links unmarked');
 
   promise_test(async (t) => {
     const container = fixture(t, '<div></div>');
-    await visit(t, '/a');
+    visit(t, '/a');
     const div = container.firstChild;
     div.innerHTML = '<a href="/a">a</a><a href="/b">b</a>';
     div.setAttribute('autocurrent', '');
-    await updated();
     expect(div, 'page', '');
     assert_marked(div, 'after autocurrent is added');
     div.querySelector('a').href = '/c';
     div.querySelectorAll('a')[1].href = '/a';
-    await updated();
     expect(div, '', 'page');
     assert_marked(div, 'after href changes');
     div.append(Object.assign(document.createElement('a'), { href: '/a' }));
-    await updated();
-    assert_equals(div.lastChild.getAttribute('aria-current'), 'page', 'inserted link');
-    await visit(t, '/a/deeper');
+    assert_equals(stateOf(div.lastChild), 'page', 'inserted link');
+    visit(t, '/a/deeper');
     div.autoCurrent = 'section';
-    await updated();
     expect(div, '', 'true');
     assert_marked(div, 'after autocurrent becomes section');
     div.removeAttribute('autocurrent');
-    await updated();
     expect(div, '', '');
     assert_marked(div, 'after autocurrent is removed');
   }, 'adding and changing autocurrent and href, and inserting links, update the links');

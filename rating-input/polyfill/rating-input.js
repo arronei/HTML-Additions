@@ -78,6 +78,12 @@
   }
 
   const isMutable = (el) => !el.disabled && !el.readOnly;
+
+  // §2.3 The clearable attribute: the clear button has a slot after the last symbol, and is shown only while the
+  // rating can be cleared.
+  const hasClearButton = (el) => el.hasAttribute('clearable');
+  const clearButtonShown = (el) => hasClearButton(el) && isMutable(el) && !el.required && getValue(el) !== '';
+  const slotCount = (el) => symbolCount(el) + (hasClearButton(el) ? 1 : 0); // Symbols, plus the button's slot.
   const isRtl = (el) => getComputedStyle(el).direction === 'rtl';
 
   // §2.2 Keyboard
@@ -114,7 +120,7 @@
     const top = rect.top + el.clientTop + parseFloat(style.paddingTop);
     const width = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
     const height = el.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
-    const drawn = Math.min(width, height * symbolCount(el));
+    const drawn = Math.min(width, height * slotCount(el));
     return { left: left + (width - drawn) / 2, width: drawn, rect };
   }
 
@@ -133,13 +139,17 @@
     // A click forwarded from a <label> has the label's coordinates, and doesn't pick a rating.
     if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom || !width) return;
     const fraction = Math.min(Math.max((x - left) / width, 0), 1);
-    const at = (isRtl(el) ? 1 - fraction : fraction) * symbolCount(el);
+    const at = (isRtl(el) ? 1 - fraction : fraction) * slotCount(el);
+    if (at > symbolCount(el)) { // The clear button's slot.
+      if (clearButtonShown(el)) setTheRating(el, null);
+      return;
+    }
     const values = ratingValues(el);
     const picked = values.find((v) => v >= at - 1e-9) ?? values.at(-1);
     setTheRating(el, picked === parse(getValue(el)) ? null : picked);
   }, true);
 
-  // §2.3 Form submission: a rating with no value adds no entry, like a radio group with none checked.
+  // §2.4 Form submission: a rating with no value adds no entry, like a radio group with none checked.
   document.addEventListener('formdata', (event) => {
     const skip = new Map();
     for (const el of event.target.elements) {
@@ -155,7 +165,13 @@
     }
   });
 
-  // §2.4 IDL attributes and methods that apply.
+  // §2.5 IDL attributes and methods that apply.
+  Object.defineProperty(proto, 'clearable', {
+    configurable: true,
+    enumerable: true,
+    get() { return this.hasAttribute('clearable'); },
+    set(value) { this.toggleAttribute('clearable', Boolean(value)); },
+  });
   Object.defineProperty(proto, 'type', {
     ...nativeType,
     get() { return isRating(this) ? 'rating' : nativeType.get.call(this); },
@@ -187,7 +203,7 @@
     };
   }
 
-  // §2.5 Accessibility: each rating value is a radio, named "N of M" or by a matching <datalist> option's label.
+  // §2.6 Accessibility: each rating value is a radio, named "N of M" or by a matching <datalist> option's label.
   const format = (n) => n.toLocaleString(); // TODO: arronei: "of" isn't localized.
   function radioName(el, value) {
     const option = [...(el.list?.options ?? [])].find((o) => parse(o.value) === value && o.label.trim());
@@ -225,6 +241,14 @@
       return radio;
     });
     box.replaceChildren(...radios);
+    if (clearButtonShown(el)) {
+      const button = document.createElement('span');
+      button.id = `${box.id}-clear`;
+      button.setAttribute('role', 'button');
+      button.setAttribute('aria-label', 'Clear rating'); // TODO: arronei: not localized.
+      button.dataset.clear = '';
+      box.append(button);
+    }
     el.setAttribute('role', 'radiogroup');
     el.setAttribute('aria-activedescendant', (radios.find((r) => r.ariaChecked === 'true') ?? radios[0]).id);
     // A read-only rating, such as an average of 3.7, may match no radio, so it describes its value.
@@ -237,7 +261,7 @@
     const el = boxes.get(event.target.parentNode);
     if (!el || !isMutable(el)) return;
     el.focus();
-    setTheRating(el, Number(event.target.dataset.value));
+    setTheRating(el, 'clear' in event.target.dataset ? null : Number(event.target.dataset.value));
   });
 
   // §3.1 Rendering: draws the symbols as the input's background image, in `color` with the filled part in
@@ -247,26 +271,32 @@
   function drawTheSymbols(el) {
     const style = getComputedStyle(el);
     const n = symbolCount(el);
+    const slots = slotCount(el);
     const value = parse(getValue(el));
     const rtl = style.direction === 'rtl';
     const filled = style.accentColor === 'auto' ? DEFAULT_FILL : style.accentColor;
     // TODO: arronei: text symbols only; an SVG image can't load the url() images that `content` allows.
     const symbol = /^(["'])(.*)\1$/.exec(style.getPropertyValue('--rating-symbol').trim())?.[2] || '★';
-    const text = (x, color, clip = '') =>
-      `<text x="${x + 50}" y="50" font-size="105" text-anchor="middle" dominant-baseline="central" fill="${xml(color)}" ` +
-      `font-family="${xml(style.fontFamily)}"${clip}>${xml(symbol)}</text>`;
+    const text = (x, color, clip = '', glyph = symbol, size = 105) =>
+      `<text x="${x + 50}" y="50" font-size="${size}" text-anchor="middle" dominant-baseline="central" fill="${xml(color)}" ` +
+      `font-family="${xml(style.fontFamily)}"${clip}>${xml(glyph)}</text>`;
     let svg = '';
     for (let i = 0; i < n; i++) {
       const fill = value === null ? 0 : Math.min(Math.max(value - i, 0), 1);
-      const x = (rtl ? n - 1 - i : i) * 100;
+      const x = (rtl ? slots - 1 - i : i) * 100;
       svg += text(x, style.color);
       if (fill) {
         svg += `<clipPath id="f${i}"><rect x="${rtl ? x + 100 * (1 - fill) : x}" width="${100 * fill}" height="100"/></clipPath>`;
         svg += text(x, filled, ` clip-path="url(#f${i})"`);
       }
     }
-    svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n * 100} 100">${svg}</svg>`;
-    el.style.setProperty('--rating-symbols', n);
+    // --rating-clear-icon stands in for ::clear-icon's content.
+    if (clearButtonShown(el)) {
+      const icon = /^(["'])(.*)\1$/.exec(style.getPropertyValue('--rating-clear-icon').trim())?.[2] || '✕';
+      svg += text(rtl ? 0 : n * 100, style.color, '', icon, 60);
+    }
+    svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${slots * 100} 100">${svg}</svg>`;
+    el.style.setProperty('--rating-symbols', slots);
     el.style.backgroundImage = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
   }
 
@@ -312,7 +342,7 @@
     (record.type === 'childList' && [...record.addedNodes, ...record.removedNodes].every((node) => boxes.has(node)));
   new MutationObserver((records) => { if (!records.every(ours)) updateEveryRating(); }).observe(document, {
     subtree: true, childList: true, attributes: true, characterData: true,
-    attributeFilter: ['type', 'value', 'min', 'max', 'step', 'list', 'readonly', 'disabled', 'dir', 'lang', 'class', 'id', 'label'],
+    attributeFilter: ['type', 'value', 'min', 'max', 'step', 'list', 'readonly', 'disabled', 'required', 'clearable', 'dir', 'lang', 'class', 'id', 'label'],
   });
   document.addEventListener('reset', () => setTimeout(updateEveryRating), true); // Fires before the reset.
   addEventListener('DOMContentLoaded', updateEveryRating);

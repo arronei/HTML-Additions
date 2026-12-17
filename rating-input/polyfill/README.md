@@ -41,11 +41,13 @@ pass with the polyfill: run `node tools/run-tests.mjs --polyfill rating-input` f
 | --- | --- |
 | 2.1 Values | `minimum`, `maximum`, `step`, `symbolCount`, `ratingValues`, `snapARating`, `sanitize`, and `update`, which re-snaps the value |
 | 2.2 User interaction | `setTheRating`; the `keydown`, `beforeinput`, `mousedown`, and `click` listeners; `drawnBox` |
-| 2.3 Form submission and constraint validation | the `formdata` listener; `required` is the text input's own |
-| 2.4 Content attributes, IDL members, and events | the patched `type`, `value`, `valueAsNumber`, `stepUp()`, and `stepDown()` |
-| 2.5 Accessibility mapping | `exposeTheRadios`, `radioName`, and the radio `click` listener |
+| 2.3 The `clearable` attribute | `hasClearButton`, `clearButtonShown`, `slotCount`, and the slot check in the `click` listener |
+| 2.4 Form submission and constraint validation | the `formdata` listener; `required` is the text input's own |
+| 2.5 Content attributes, IDL members, and events | the patched `type`, `value`, `valueAsNumber`, `stepUp()`, and `stepDown()`, and `clearable` |
+| 2.6 Accessibility mapping | `exposeTheRadios`, `radioName`, and the radio `click` listener |
 | 3.1 Rendering | `drawTheSymbols` and the `:where()` style sheet |
 | 3.2 The `::rating-symbol` pseudo-element | `--rating-symbol`, read by `drawTheSymbols` |
+| 3.3 The `::clear-icon` pseudo-element | `--rating-clear-icon`, read by `drawTheSymbols` |
 
 ## How it works
 
@@ -61,7 +63,7 @@ labels, `required`, `readonly`, `disabled`, and reset keep working, and changes 
 
 ## Where the polyfill differs from the spec
 
-1. **Styling.** There is no `::rating-symbol`. `--rating-symbol` takes text only, not `url()` images, and the
+1. **Styling.** There is no `::rating-symbol` or `::clear-icon`. `--rating-symbol` and `--rating-clear-icon` take text only, not `url()` images, and the
    drawing reads the input's `color`, `accent-color`, font, and `--rating-symbol` only when it redraws: on a value or
    attribute change, a form reset, page load, and a color scheme change. Inline `style` changes and `:hover` or
    `:focus` styles don't redraw it. An `auto` accent color is drawn gold, and forced colors mode isn't handled.

@@ -15,6 +15,8 @@ touch, or keyboard.
 
 - It starts with no rating, and its `value` is then the empty string. Clicking the current rating again, or pressing
   Delete or Backspace, clears it.
+- The `clearable` attribute adds a small clear button after the last symbol. It shows only while there is a rating
+  to clear, never on a required, read-only, or disabled rating, and `::clear-icon` styles it.
 - `min`, `max`, and `step` default to 1, 5, and 1. `max` is the number of symbols, and `step="0.5"` gives half stars.
 - A form submits `stars=4`, or nothing when there is no rating, like a radio group. `required` fails until the user
   picks a rating.

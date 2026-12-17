@@ -1,0 +1,1526 @@
+From 333b45b67c8a8095cd18ae41b5e27b9479f3320b Mon Sep 17 00:00:00 2001
+From: Arron Eicholz <arronei@me.com>
+Date: Thu, 17 Dec 2026 09:48:39 -0800
+Subject: [PATCH] [Project Incubator] JSON templates
+
+Adds the json attribute on template (fetches JSON with CORS) and the
+template, templateElement and key attributes on HTML elements: hosts render
+one copy of the template per item, binding text and attributes by key, with
+on*, srcdoc, javascript: URLs and scripts excluded. Gated on the
+JsonTemplates feature, implied by HTMLAdditions. Tests in
+wpt_internal/json-templates.
+
+Not upstreamed: an experiment published by Project Incubator.
+---
+ chrome/browser/about_flags.cc                 |   3 +
+ chrome/browser/flag-metadata.json             |   7 +
+ chrome/browser/flag_descriptions.h            |   6 +
+ .../blink/renderer/core/dom/element.cc        |   5 +
+ .../blink/renderer/core/html/build.gni        |   2 +
+ .../core/html/html_attribute_names.json5      |   6 +
+ .../blink/renderer/core/html/html_element.cc  |  17 +
+ .../blink/renderer/core/html/html_element.idl |   6 +
+ .../core/html/html_template_element.cc        |  45 ++
+ .../core/html/html_template_element.h         |  13 +
+ .../core/html/html_template_element.idl       |   4 +
+ .../core/html/json_template_loader.cc         | 451 ++++++++++++++++++
+ .../renderer/core/html/json_template_loader.h |  76 +++
+ .../platform/runtime_enabled_features.json5   |  14 +
+ .../wpt_internal/json-templates/binding.html  |  79 +++
+ .../json-templates/edge-cases.html            | 125 +++++
+ .../wpt_internal/json-templates/idl.html      |  75 +++
+ .../wpt_internal/json-templates/loading.html  | 105 ++++
+ .../json-templates/rendering.html             | 129 +++++
+ .../json-templates/resources/fixture.js       |  34 ++
+ .../json-templates/resources/invalid.json     |   1 +
+ .../json-templates/resources/rows.json        |   4 +
+ tools/metrics/histograms/enums.xml            |   2 +
+ 23 files changed, 1209 insertions(+)
+ create mode 100644 third_party/blink/renderer/core/html/json_template_loader.cc
+ create mode 100644 third_party/blink/renderer/core/html/json_template_loader.h
+ create mode 100644 third_party/blink/web_tests/wpt_internal/json-templates/binding.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/json-templates/edge-cases.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/json-templates/idl.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/json-templates/loading.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/json-templates/rendering.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/json-templates/resources/fixture.js
+ create mode 100644 third_party/blink/web_tests/wpt_internal/json-templates/resources/invalid.json
+ create mode 100644 third_party/blink/web_tests/wpt_internal/json-templates/resources/rows.json
+
+diff --git a/chrome/browser/about_flags.cc b/chrome/browser/about_flags.cc
+index bc5abb7d696d5..1899818be57dd 100644
+--- a/chrome/browser/about_flags.cc
++++ b/chrome/browser/about_flags.cc
+@@ -5356,6 +5356,9 @@ const FeatureEntry kFeatureEntries[] = {
+      flag_descriptions::kExperimentalWebPlatformFeaturesName,
+      flag_descriptions::kExperimentalWebPlatformFeaturesDescription, kOsAll,
+      SINGLE_VALUE_TYPE(switches::kEnableExperimentalWebPlatformFeatures)},
++    {"enable-html-additions", flag_descriptions::kHTMLAdditionsName,
++     flag_descriptions::kHTMLAdditionsDescription, kOsAll,
++     FEATURE_VALUE_TYPE(blink::features::kHTMLAdditions)},
+     {"top-chrome-touch-ui", flag_descriptions::kTopChromeTouchUiName,
+      flag_descriptions::kTopChromeTouchUiDescription, kOsDesktop,
+      MULTI_VALUE_TYPE(kTopChromeTouchUiChoices)},
+diff --git a/chrome/browser/flag-metadata.json b/chrome/browser/flag-metadata.json
+index 2e968a27a727d..48603fbc58d1e 100644
+--- a/chrome/browser/flag-metadata.json
++++ b/chrome/browser/flag-metadata.json
+@@ -4197,6 +4197,13 @@
+     "owners": [ "liberato@chromium.org", "media-dev@chromium.org" ],
+     "expiry_milestone": 170
+   },
++  {
++    "name": "enable-html-additions",
++    "owners": [ "//third_party/blink/renderer/OWNERS" ],
++    // Project Incubator: turns on the HTML Additions proposals patched into
++    // this build. Never upstreamed, so it doesn't expire.
++    "expiry_milestone": -1
++  },
+   {
+     "name": "enable-http-headers-injection",
+     "owners": [ "antoli@google.com", "cbe-cep-eng@google.com" ],
+diff --git a/chrome/browser/flag_descriptions.h b/chrome/browser/flag_descriptions.h
+index 9d7bff4c1477c..fe9c881d4f9b3 100644
+--- a/chrome/browser/flag_descriptions.h
++++ b/chrome/browser/flag_descriptions.h
+@@ -2649,6 +2649,12 @@ inline constexpr char kExperimentalWebPlatformFeaturesName[] =
+ inline constexpr char kExperimentalWebPlatformFeaturesDescription[] =
+     "Enables experimental Web Platform features that are in development.";
+ 
++inline constexpr char kHTMLAdditionsName[] = "Enable HTML Additions";
++inline constexpr char kHTMLAdditionsDescription[] =
++    "Turns on the HTML Additions proposals patched into this build: new HTML "
++    "elements and attributes being explored by Project Incubator. See "
++    "https://arronei.github.io/HTML-Additions/";
++
+ inline constexpr char
+     kSafeBrowsingHashPrefixRealTimeLookupsOnIncognitoAndGuestName[] =
+         "Safe Browsing Hash Prefix Real Time Lookups on Incognito and Guest";
+diff --git a/third_party/blink/renderer/core/dom/element.cc b/third_party/blink/renderer/core/dom/element.cc
+index 491bd638917d8..179885847f0c9 100644
+--- a/third_party/blink/renderer/core/dom/element.cc
++++ b/third_party/blink/renderer/core/dom/element.cc
+@@ -557,6 +557,11 @@ bool IsElementReflectionAttribute(const QualifiedName& name) {
+   if (name == html_names::kSelectedcontentelementAttr) {
+     return true;
+   }
++  // Project Incubator: JSON templates (templateElement).
++  // https://arronei.github.io/HTML-Additions/json-templates/
++  if (name == html_names::kTemplateAttr) {
++    return RuntimeEnabledFeatures::JsonTemplatesEnabled();
++  }
+   return false;
+ }
+ 
+diff --git a/third_party/blink/renderer/core/html/build.gni b/third_party/blink/renderer/core/html/build.gni
+index e99427226ca02..cfb4d7f43c54f 100644
+--- a/third_party/blink/renderer/core/html/build.gni
++++ b/third_party/blink/renderer/core/html/build.gni
+@@ -494,6 +494,8 @@ blink_core_sources_html = [
+   "install_result_event.h",
+   "json_document.h",
+   "json_document.cc",
++  "json_template_loader.cc",
++  "json_template_loader.h",
+   "lazy_load_frame_observer.cc",
+   "lazy_load_frame_observer.h",
+   "link_manifest.cc",
+diff --git a/third_party/blink/renderer/core/html/html_attribute_names.json5 b/third_party/blink/renderer/core/html/html_attribute_names.json5
+index bf29267d3f50d..c2c286176eeb7 100644
+--- a/third_party/blink/renderer/core/html/html_attribute_names.json5
++++ b/third_party/blink/renderer/core/html/html_attribute_names.json5
+@@ -144,6 +144,10 @@
+     "is",
+     "ismap",
+     "itemprop",
++    // Project Incubator: JSON templates.
++    // https://arronei.github.io/HTML-Additions/json-templates/
++    "json",
++    "key",
+     "keytype",
+     "kind",
+     "invisible",
+@@ -386,6 +390,8 @@
+     "switch",
+     "tabindex",
+     "target",
++    // Project Incubator: JSON templates.
++    "template",
+     "text",
+     "title",
+     "toolautosubmit",
+diff --git a/third_party/blink/renderer/core/html/html_element.cc b/third_party/blink/renderer/core/html/html_element.cc
+index 2175e7788cf3e..7720730229aa0 100644
+--- a/third_party/blink/renderer/core/html/html_element.cc
++++ b/third_party/blink/renderer/core/html/html_element.cc
+@@ -129,6 +129,7 @@
+ #include "third_party/blink/renderer/core/html/html_slot_element.h"
+ #include "third_party/blink/renderer/core/html/html_sub_menu_element.h"
+ #include "third_party/blink/renderer/core/html/html_template_element.h"
++#include "third_party/blink/renderer/core/html/json_template_loader.h"
+ #include "third_party/blink/renderer/core/html/menu_safe_triangle.h"
+ #include "third_party/blink/renderer/core/html/parser/html_parser_idioms.h"
+ #include "third_party/blink/renderer/core/html/unbounded_event_data.h"
+@@ -969,6 +970,14 @@ void HTMLElement::AttributeChanged(const AttributeModificationParams& params) {
+     return;
+   }
+ 
++  // Project Incubator: JSON templates. Setting or changing the template
++  // attribute renders the host.
++  // https://arronei.github.io/HTML-Additions/json-templates/spec/#when-to-render
++  if (params.name == html_names::kTemplateAttr &&
++      RuntimeEnabledFeatures::JsonTemplatesEnabled() && isConnected()) {
++    JsonTemplateLoader::QueueRender(*this);
++  }
++
+   if (params.name == html_names::kCommandAttr) {
+     bool old_is_overscroll = IsOverscrollCommand(
+         GetCommandEventType(params.old_value, GetExecutionContext()));
+@@ -4276,6 +4285,14 @@ Node::InsertionNotificationRequest HTMLElement::InsertedInto(
+     GetDocument().AddOverscrollCommandInvoker(*this);
+   }
+ 
++  // Project Incubator: JSON templates. A host renders when it becomes
++  // connected.
++  if (RuntimeEnabledFeatures::JsonTemplatesEnabled() &&
++      insertion_point.isConnected() &&
++      FastHasAttribute(html_names::kTemplateAttr)) {
++    JsonTemplateLoader::QueueRender(*this);
++  }
++
+   return kInsertionDone;
+ }
+ 
+diff --git a/third_party/blink/renderer/core/html/html_element.idl b/third_party/blink/renderer/core/html/html_element.idl
+index c3fe7ca919235..ff6960de96d15 100644
+--- a/third_party/blink/renderer/core/html/html_element.idl
++++ b/third_party/blink/renderer/core/html/html_element.idl
+@@ -88,6 +88,12 @@
+     [RuntimeEnabled=ContainerTiming, CEReactions, Reflect=containertiming, Measure] attribute DOMString containerTiming;
+     [RuntimeEnabled=ContainerTiming, CEReactions, Reflect=containertimingignore, Measure] attribute boolean containerTimingIgnore;
+ 
++    // Project Incubator: JSON templates.
++    // https://arronei.github.io/HTML-Additions/json-templates/
++    [RuntimeEnabled=JsonTemplates, CEReactions, Reflect] attribute DOMString template;
++    [RuntimeEnabled=JsonTemplates, CEReactions, Reflect=template] attribute Element? templateElement;
++    [RuntimeEnabled=JsonTemplates, CEReactions, Reflect] attribute DOMString key;
++
+     // Non-standard APIs
+     [CEReactions, RaisesException=Setter, MeasureAs=HTMLElementInnerText, ImplementedAs=innerTextForBinding] attribute ([LegacyNullToEmptyString] DOMString or TrustedScript) innerText;
+     [CEReactions, RaisesException=Setter, MeasureAs=HTMLElementOuterText] attribute [LegacyNullToEmptyString] DOMString outerText;
+diff --git a/third_party/blink/renderer/core/html/html_template_element.cc b/third_party/blink/renderer/core/html/html_template_element.cc
+index b091436da03ec..d4190281b5329 100644
+--- a/third_party/blink/renderer/core/html/html_template_element.cc
++++ b/third_party/blink/renderer/core/html/html_template_element.cc
+@@ -48,6 +48,7 @@
+ #include "third_party/blink/renderer/core/dom/template_content_document_fragment.h"
+ #include "third_party/blink/renderer/core/frame/web_feature.h"
+ #include "third_party/blink/renderer/core/html/html_collection.h"
++#include "third_party/blink/renderer/core/html/json_template_loader.h"
+ #include "third_party/blink/renderer/core/html/parser/patch.h"
+ #include "third_party/blink/renderer/core/html_names.h"
+ #include "third_party/blink/renderer/core/mathml_names.h"
+@@ -110,6 +111,7 @@ void HTMLTemplateElement::Trace(Visitor* visitor) const {
+   visitor->Trace(content_);
+   visitor->Trace(override_insertion_target_);
+   visitor->Trace(patch_);
++  visitor->Trace(json_loader_);
+   HTMLElement::Trace(visitor);
+ }
+ 
+@@ -146,6 +148,49 @@ void HTMLTemplateElement::RemovedFrom(ContainerNode& insertion_point) {
+     patch_->DidRemoveTemplateElement();
+     patch_ = nullptr;
+   }
++  // Project Incubator: JSON templates. A disconnected template forgets its
++  // data and stops loading.
++  if (RuntimeEnabledFeatures::JsonTemplatesEnabled() &&
++      insertion_point.isConnected()) {
++    UpdateJsonData();
++  }
++}
++
++// Project Incubator: JSON templates.
++// https://arronei.github.io/HTML-Additions/json-templates/spec/#loading-json-data
++Node::InsertionNotificationRequest HTMLTemplateElement::InsertedInto(
++    ContainerNode& insertion_point) {
++  InsertionNotificationRequest request =
++      HTMLElement::InsertedInto(insertion_point);
++  if (RuntimeEnabledFeatures::JsonTemplatesEnabled() &&
++      insertion_point.isConnected()) {
++    UpdateJsonData();
++  }
++  return request;
++}
++
++void HTMLTemplateElement::AttributeChanged(
++    const AttributeModificationParams& params) {
++  HTMLElement::AttributeChanged(params);
++  if (!RuntimeEnabledFeatures::JsonTemplatesEnabled()) {
++    return;
++  }
++  if (params.name == html_names::kJsonAttr) {
++    UpdateJsonData();
++  } else if (params.name == html_names::kIdAttr && isConnected()) {
++    // The hosts that name this template by its ID change.
++    JsonTemplateLoader::QueueRenderHosts(*this);
++  }
++}
++
++void HTMLTemplateElement::UpdateJsonData() {
++  if (!json_loader_) {
++    if (!FastHasAttribute(html_names::kJsonAttr)) {
++      return;
++    }
++    json_loader_ = MakeGarbageCollected<JsonTemplateLoader>(*this);
++  }
++  json_loader_->Update();
+ }
+ 
+ }  // namespace blink
+diff --git a/third_party/blink/renderer/core/html/html_template_element.h b/third_party/blink/renderer/core/html/html_template_element.h
+index 0e562d39405ed..33637c661765c 100644
+--- a/third_party/blink/renderer/core/html/html_template_element.h
++++ b/third_party/blink/renderer/core/html/html_template_element.h
+@@ -39,6 +39,7 @@
+ namespace blink {
+ 
+ class DocumentFragment;
++class JsonTemplateLoader;
+ class Patch;
+ class TemplateContentDocumentFragment;
+ 
+@@ -90,7 +91,18 @@ class CORE_EXPORT HTMLTemplateElement final : public HTMLElement {
+   }
+   void SetTemplateContentNamespace(const AtomicString& ns);
+ 
++  // Project Incubator: JSON templates. The loader that holds this template's
++  // JSON data, or null.
++  // https://arronei.github.io/HTML-Additions/json-templates/
++  JsonTemplateLoader* GetJsonTemplateLoader() const {
++    return json_loader_.Get();
++  }
++
+  private:
++  void AttributeChanged(const AttributeModificationParams&) override;
++  InsertionNotificationRequest InsertedInto(ContainerNode&) override;
++  void UpdateJsonData();
++
+   void CloneNonAttributePropertiesFrom(const Element&,
+                                        NodeCloningData&) override;
+   void DidMoveToNewDocument(Document& old_document) override;
+@@ -100,6 +112,7 @@ class CORE_EXPORT HTMLTemplateElement final : public HTMLElement {
+ 
+   Member<ContainerNode> override_insertion_target_;
+   Member<Patch> patch_;
++  Member<JsonTemplateLoader> json_loader_;
+   AtomicString template_content_namespace_;
+   bool closed_normally_ = false;
+ };
+diff --git a/third_party/blink/renderer/core/html/html_template_element.idl b/third_party/blink/renderer/core/html/html_template_element.idl
+index 589b261e62f39..07372fa4ec8a0 100644
+--- a/third_party/blink/renderer/core/html/html_template_element.idl
++++ b/third_party/blink/renderer/core/html/html_template_element.idl
+@@ -61,4 +61,8 @@
+     [CEReactions, Reflect, ReflectOnly=("anonymous","use-credentials"), ReflectEmpty="anonymous", ReflectInvalid="anonymous", RuntimeEnabled=DeclarativeFragment] attribute DOMString? crossOrigin;
+     [CEReactions, Reflect, ReflectOnly=("", "no-referrer", "no-referrer-when-downgrade", "same-origin", "origin", "strict-origin", "origin-when-cross-origin", "strict-origin-when-cross-origin", "unsafe-url"), ReflectMissing="", ReflectInvalid="", RuntimeEnabled=DeclarativeFragment] attribute DOMString? referrerPolicy;
+     [Reflect, RuntimeEnabled=DeclarativeFragment] attribute DOMString integrity;
++
++    // Project Incubator: JSON templates.
++    // https://arronei.github.io/HTML-Additions/json-templates/
++    [CEReactions, Reflect, URL, RuntimeEnabled=JsonTemplates] attribute USVString json;
+ };
+diff --git a/third_party/blink/renderer/core/html/json_template_loader.cc b/third_party/blink/renderer/core/html/json_template_loader.cc
+new file mode 100644
+index 0000000000000..48b6a7d88c57d
+--- /dev/null
++++ b/third_party/blink/renderer/core/html/json_template_loader.cc
+@@ -0,0 +1,451 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "third_party/blink/renderer/core/html/json_template_loader.h"
++
++#include <tuple>
++#include <utility>
++
++#include "base/task/single_thread_task_runner.h"
++#include "third_party/blink/public/mojom/fetch/fetch_api_request.mojom-blink.h"
++#include "third_party/blink/public/platform/task_type.h"
++#include "third_party/blink/renderer/core/dom/document.h"
++#include "third_party/blink/renderer/core/dom/document_fragment.h"
++#include "third_party/blink/renderer/core/dom/element.h"
++#include "third_party/blink/renderer/core/dom/element_traversal.h"
++#include "third_party/blink/renderer/core/dom/events/event.h"
++#include "third_party/blink/renderer/core/dom/qualified_name.h"
++#include "third_party/blink/renderer/core/dom/tree_scope.h"
++#include "third_party/blink/renderer/core/event_type_names.h"
++#include "third_party/blink/renderer/core/execution_context/execution_context.h"
++#include "third_party/blink/renderer/core/html/html_template_element.h"
++#include "third_party/blink/renderer/core/html/parser/html_parser_idioms.h"
++#include "third_party/blink/renderer/core/html_names.h"
++#include "third_party/blink/renderer/core/loader/threadable_loader.h"
++#include "third_party/blink/renderer/core/svg_names.h"
++#include "third_party/blink/renderer/core/trustedtypes/trusted_types_util.h"
++#include "third_party/blink/renderer/platform/bindings/exception_state.h"
++#include "third_party/blink/renderer/platform/heap/garbage_collected.h"
++#include "third_party/blink/renderer/platform/heap/persistent.h"
++#include "third_party/blink/renderer/platform/json/json_parser.h"
++#include "third_party/blink/renderer/platform/json/json_values.h"
++#include "third_party/blink/renderer/platform/loader/fetch/resource_loader_options.h"
++#include "third_party/blink/renderer/platform/loader/fetch/resource_request.h"
++#include "third_party/blink/renderer/platform/loader/fetch/resource_response.h"
++#include "third_party/blink/renderer/platform/runtime_enabled_features.h"
++#include "third_party/blink/renderer/platform/weborigin/kurl.h"
++#include "third_party/blink/renderer/platform/wtf/functional.h"
++#include "third_party/blink/renderer/platform/wtf/text/ascii_ctype.h"
++#include "third_party/blink/renderer/platform/wtf/text/atomic_string.h"
++#include "third_party/blink/renderer/platform/wtf/text/wtf_string.h"
++
++namespace blink {
++
++namespace {
++
++// https://dom.spec.whatwg.org/#valid-attribute-local-name
++bool IsValidAttributeLocalName(const String& name) {
++  if (name.empty()) {
++    return false;
++  }
++  for (wtf_size_t i = 0; i < name.length(); ++i) {
++    const UChar c = name[i];
++    if (IsAsciiSpace(c) || c == 0 || c == '/' || c == '=' || c == '>') {
++      return false;
++    }
++  }
++  return true;
++}
++
++// https://arronei.github.io/HTML-Additions/json-templates/spec/#bind-text
++void BindText(Element& element, const JSONValue& value) {
++  String text;
++  switch (value.GetType()) {
++    case JSONValue::kTypeString:
++      value.AsString(&text);
++      break;
++    case JSONValue::kTypeInteger: {
++      int number = 0;
++      value.AsInteger(&number);
++      text = String::Number(number);
++      break;
++    }
++    case JSONValue::kTypeDouble: {
++      double number = 0;
++      value.AsDouble(&number);
++      text = String::NumberToStringEcmaScript(number);
++      break;
++    }
++    case JSONValue::kTypeBoolean: {
++      bool boolean = false;
++      value.AsBoolean(&boolean);
++      text = boolean ? "true" : "false";
++      break;
++    }
++    case JSONValue::kTypeNull:
++      text = g_empty_string;
++      break;
++    case JSONValue::kTypeObject:
++    case JSONValue::kTypeArray:
++      return;
++  }
++  element.setTextContent(text);
++}
++
++// https://arronei.github.io/HTML-Additions/json-templates/spec/#bind-an-attribute
++void BindAttribute(Element& element,
++                   const String& name,
++                   const JSONValue& value) {
++  if (!IsValidAttributeLocalName(name)) {
++    return;
++  }
++  String attribute_name = name;
++  if (element.IsHTMLElement() && element.GetDocument().IsHTMLDocument()) {
++    attribute_name = name.ToAsciiLower();
++  }
++  // Data can't add behavior: no event handlers and no srcdoc.
++  if (attribute_name.StartsWith("on") || attribute_name == "srcdoc") {
++    return;
++  }
++  const QualifiedName qualified_name(g_null_atom, AtomicString(attribute_name),
++                                     g_null_atom);
++  // Nor any attribute that Trusted Types guards (event handlers, iframe
++  // srcdoc, script URLs): SetAttributeWithoutValidation() below would bypass
++  // its check.
++  if (std::get<0>(element.GetTrustedTypeDataForAttribute(qualified_name)) !=
++      SpecificTrustedType::kNone) {
++    return;
++  }
++
++  String text;
++  switch (value.GetType()) {
++    case JSONValue::kTypeNull:
++      element.removeAttribute(qualified_name);
++      return;
++    case JSONValue::kTypeBoolean: {
++      bool boolean = false;
++      value.AsBoolean(&boolean);
++      if (!boolean) {
++        element.removeAttribute(qualified_name);
++        return;
++      }
++      text = g_empty_string;
++      break;
++    }
++    case JSONValue::kTypeString:
++      value.AsString(&text);
++      break;
++    case JSONValue::kTypeInteger: {
++      int number = 0;
++      value.AsInteger(&number);
++      text = String::Number(number);
++      break;
++    }
++    case JSONValue::kTypeDouble: {
++      double number = 0;
++      value.AsDouble(&number);
++      text = String::NumberToStringEcmaScript(number);
++      break;
++    }
++    case JSONValue::kTypeObject:
++    case JSONValue::kTypeArray:
++      return;
++  }
++
++  // No javascript: URLs, in any attribute.
++  const KURL url(KURL(), text);
++  if (url.IsValid() && url.ProtocolIsJavaScript()) {
++    return;
++  }
++  // Attributes that Trusted Types guards are excluded above, so none of them
++  // is set without validation.
++  element.SetAttributeWithoutValidation(qualified_name, AtomicString(text));
++}
++
++// https://arronei.github.io/HTML-Additions/json-templates/spec/#bind-a-value
++void BindValue(Element& element, const JSONValue& value) {
++  if (element.HasTagName(html_names::kScriptTag) ||
++      element.HasTagName(svg_names::kScriptTag)) {
++    return;
++  }
++  const JSONObject* object = JSONObject::Cast(&value);
++  if (!object) {
++    BindText(element, value);
++    return;
++  }
++  for (wtf_size_t i = 0; i < object->size(); ++i) {
++    const JSONObject::Entry entry = object->at(i);
++    if (!entry.second) {
++      continue;
++    }
++    if (entry.first == "content") {
++      BindText(element, *entry.second);
++    } else {
++      BindAttribute(element, entry.first, *entry.second);
++    }
++  }
++}
++
++// https://arronei.github.io/HTML-Additions/json-templates/spec/#render-a-template
++void RenderHost(Element* host) {
++  if (!host || !RuntimeEnabledFeatures::JsonTemplatesEnabled()) {
++    return;
++  }
++  HTMLTemplateElement* template_element =
++      JsonTemplateLoader::ReferencedTemplate(*host);
++  if (!template_element || template_element->IsShadowRootModeTemplate()) {
++    return;
++  }
++  JsonTemplateLoader* loader = template_element->GetJsonTemplateLoader();
++  if (!loader || !loader->Data()) {
++    return;
++  }
++  for (const Element* ancestor = host->parentElement(); ancestor;
++       ancestor = ancestor->parentElement()) {
++    if (ancestor->hasAttribute(html_names::kTemplateAttr) &&
++        JsonTemplateLoader::ReferencedTemplate(*ancestor) == template_element) {
++      return;
++    }
++  }
++
++  DocumentFragment* content = template_element->content();
++  if (!content) {
++    return;
++  }
++
++  // Script can run while copies are made (custom element constructors) and
++  // change the template's data, so render from a copy of it.
++  const std::unique_ptr<JSONValue> data = loader->Data()->Clone();
++  Document& document = host->GetDocument();
++  DocumentFragment* fragment = DocumentFragment::Create(document);
++
++  auto render_item = [&](const JSONValue* item) {
++    const JSONObject* object = JSONObject::Cast(item);
++    if (!object) {
++      return;
++    }
++    Node* clone = document.importNode(content, /*deep=*/true, IGNORE_EXCEPTION);
++    if (!clone) {
++      return;
++    }
++    HeapVector<Member<Element>> keyed;
++    for (Element& element : ElementTraversal::DescendantsOf(*clone)) {
++      if (element.hasAttribute(html_names::kKeyAttr)) {
++        keyed.push_back(&element);
++      }
++    }
++    for (Element* element : keyed) {
++      if (const JSONValue* value =
++              object->Get(element->getAttribute(html_names::kKeyAttr))) {
++        BindValue(*element, *value);
++      }
++    }
++    fragment->AppendChild(clone, IGNORE_EXCEPTION);
++  };
++
++  if (const JSONArray* array = JSONArray::Cast(data.get())) {
++    for (wtf_size_t i = 0; i < array->size(); ++i) {
++      render_item(array->at(i));
++    }
++  } else {
++    render_item(data.get());
++  }
++
++  host->RemoveChildren();
++  host->AppendChild(fragment, IGNORE_EXCEPTION);
++}
++
++// The template hosts of `template_element`, in tree order.
++// TODO: arronei: hosts in shadow trees that reach this template through
++// templateElement aren't found; only the template's own tree is searched.
++HeapVector<Member<Element>> TemplateHosts(
++    HTMLTemplateElement& template_element) {
++  HeapVector<Member<Element>> hosts;
++  for (Element& element : ElementTraversal::DescendantsOf(
++           template_element.GetTreeScope().RootNode())) {
++    if (element.hasAttribute(html_names::kTemplateAttr) &&
++        JsonTemplateLoader::ReferencedTemplate(element) == &template_element) {
++      hosts.push_back(&element);
++    }
++  }
++  return hosts;
++}
++
++void RenderHostsOf(HTMLTemplateElement* template_element) {
++  if (!template_element) {
++    return;
++  }
++  for (Element* host : TemplateHosts(*template_element)) {
++    RenderHost(host);
++  }
++}
++
++void FireErrorEvent(HTMLTemplateElement* template_element) {
++  if (template_element) {
++    template_element->DispatchEvent(
++        *Event::Create(event_type_names::kError));
++  }
++}
++
++void PostErrorEvent(HTMLTemplateElement& template_element) {
++  template_element.GetDocument()
++      .GetTaskRunner(TaskType::kDOMManipulation)
++      ->PostTask(FROM_HERE,
++                 BindOnce(&FireErrorEvent, WrapPersistent(&template_element)));
++}
++
++}  // namespace
++
++JsonTemplateLoader::JsonTemplateLoader(HTMLTemplateElement& owner)
++    : owner_(&owner) {}
++
++JsonTemplateLoader::~JsonTemplateLoader() = default;
++
++void JsonTemplateLoader::Trace(Visitor* visitor) const {
++  visitor->Trace(owner_);
++  visitor->Trace(loader_);
++  ThreadableLoaderClient::Trace(visitor);
++}
++
++// static
++HTMLTemplateElement* JsonTemplateLoader::ReferencedTemplate(
++    const Element& host) {
++  return DynamicTo<HTMLTemplateElement>(
++      host.GetElementAttribute(html_names::kTemplateAttr));
++}
++
++// static
++void JsonTemplateLoader::QueueRender(Element& host) {
++  host.GetDocument()
++      .GetTaskRunner(TaskType::kDOMManipulation)
++      ->PostTask(FROM_HERE, BindOnce(&RenderHost, WrapPersistent(&host)));
++}
++
++// static
++void JsonTemplateLoader::QueueRenderHosts(
++    HTMLTemplateElement& template_element) {
++  template_element.GetDocument()
++      .GetTaskRunner(TaskType::kDOMManipulation)
++      ->PostTask(FROM_HERE,
++                 BindOnce(&RenderHostsOf, WrapPersistent(&template_element)));
++}
++
++void JsonTemplateLoader::CancelLoad() {
++  ThreadableLoader* loader = loader_.Get();
++  loader_ = nullptr;
++  body_.Clear();
++  response_ok_ = false;
++  // Cancel() may call DidFail() synchronously; it is ignored because loader_
++  // is already null.
++  if (loader) {
++    loader->Cancel();
++  }
++}
++
++// https://arronei.github.io/HTML-Additions/json-templates/spec/#update-the-json-data
++void JsonTemplateLoader::Update() {
++  CancelLoad();
++  data_.reset();
++  ++generation_;
++
++  HTMLTemplateElement& owner = *owner_;
++  if (!owner.isConnected() || !owner.FastHasAttribute(html_names::kJsonAttr)) {
++    return;
++  }
++  const KURL url = owner.GetDocument().CompleteURL(
++      StripLeadingAndTrailingHtmlSpaces(
++          owner.FastGetAttribute(html_names::kJsonAttr)));
++  if (!url.IsValid()) {
++    PostErrorEvent(owner);
++    return;
++  }
++  ExecutionContext* execution_context = owner.GetExecutionContext();
++  if (!execution_context) {
++    // TODO: arronei: documents without a browsing context can't load data.
++    return;
++  }
++
++  ResourceRequest request(url);
++  request.SetRequestContext(mojom::blink::RequestContextType::JSON);
++  request.SetRequestDestination(network::mojom::RequestDestination::kJson);
++  request.SetMode(network::mojom::RequestMode::kCors);
++  request.SetCredentialsMode(network::mojom::CredentialsMode::kSameOrigin);
++
++  ResourceLoaderOptions options(execution_context->GetCurrentWorld());
++  loader_ =
++      MakeGarbageCollected<ThreadableLoader>(*execution_context, this, options);
++  loader_->Start(std::move(request));
++}
++
++void JsonTemplateLoader::DidReceiveResponse(uint64_t,
++                                            const ResourceResponse& response) {
++  const int status = response.HttpStatusCode();
++  response_ok_ = status >= 200 && status <= 299;
++}
++
++void JsonTemplateLoader::DidReceiveData(base::span<const char> data) {
++  body_.Append(data);
++}
++
++void JsonTemplateLoader::DidFinishLoading(uint64_t) {
++  if (!loader_) {
++    return;
++  }
++  loader_ = nullptr;
++  std::unique_ptr<JSONValue> value;
++  if (response_ok_) {
++    const Vector<uint8_t> bytes = body_.CopyAs<Vector<uint8_t>>();
++    const String text = String::FromUtf8(base::span(bytes));
++    if (!text.IsNull()) {
++      value = ParseJSON(text);
++    }
++  }
++  body_.Clear();
++  response_ok_ = false;
++  if (!value) {
++    LoadFailed();
++    return;
++  }
++  data_ = std::move(value);
++  // Render and fire load from a task, so nothing runs script inside the
++  // loader's callback, which can be called while the template is inserted.
++  owner_->GetDocument()
++      .GetTaskRunner(TaskType::kDOMManipulation)
++      ->PostTask(FROM_HERE, BindOnce(&JsonTemplateLoader::FinishLoad,
++                                     WrapPersistent(this), generation_));
++}
++
++void JsonTemplateLoader::FinishLoad(uint64_t generation) {
++  // The data changed or was cleared since this load finished.
++  if (generation != generation_ || !data_) {
++    return;
++  }
++  HTMLTemplateElement* owner = owner_.Get();
++  RenderHostsOf(owner);
++  owner->DispatchEvent(*Event::Create(event_type_names::kLoad));
++}
++
++void JsonTemplateLoader::DidFail(uint64_t, const ResourceError&) {
++  if (!loader_) {
++    return;
++  }
++  loader_ = nullptr;
++  LoadFailed();
++}
++
++void JsonTemplateLoader::DidFailRedirectCheck(uint64_t) {
++  if (!loader_) {
++    return;
++  }
++  loader_ = nullptr;
++  LoadFailed();
++}
++
++void JsonTemplateLoader::LoadFailed() {
++  body_.Clear();
++  response_ok_ = false;
++  PostErrorEvent(*owner_);
++}
++
++}  // namespace blink
+diff --git a/third_party/blink/renderer/core/html/json_template_loader.h b/third_party/blink/renderer/core/html/json_template_loader.h
+new file mode 100644
+index 0000000000000..a7ef82c16172e
+--- /dev/null
++++ b/third_party/blink/renderer/core/html/json_template_loader.h
+@@ -0,0 +1,76 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef THIRD_PARTY_BLINK_RENDERER_CORE_HTML_JSON_TEMPLATE_LOADER_H_
++#define THIRD_PARTY_BLINK_RENDERER_CORE_HTML_JSON_TEMPLATE_LOADER_H_
++
++#include <cstdint>
++#include <memory>
++
++#include "base/containers/span.h"
++#include "third_party/blink/renderer/core/loader/threadable_loader_client.h"
++#include "third_party/blink/renderer/platform/heap/garbage_collected.h"
++#include "third_party/blink/renderer/platform/heap/member.h"
++#include "third_party/blink/renderer/platform/wtf/shared_buffer.h"
++
++namespace blink {
++
++class Element;
++class HTMLTemplateElement;
++class JSONValue;
++class ResourceError;
++class ResourceResponse;
++class ThreadableLoader;
++
++// Project Incubator: JSON templates.
++// https://arronei.github.io/HTML-Additions/json-templates/
++//
++// Holds a <template json>'s JSON data and the fetch that loads it.
++class JsonTemplateLoader final : public GarbageCollected<JsonTemplateLoader>,
++                                 public ThreadableLoaderClient {
++ public:
++  explicit JsonTemplateLoader(HTMLTemplateElement& owner);
++  ~JsonTemplateLoader() override;
++
++  // https://arronei.github.io/HTML-Additions/json-templates/spec/#update-the-json-data
++  void Update();
++
++  // The template's JSON data, or null.
++  const JSONValue* Data() const { return data_.get(); }
++
++  // ThreadableLoaderClient
++  void DidReceiveResponse(uint64_t, const ResourceResponse&) override;
++  void DidReceiveData(base::span<const char>) override;
++  void DidFinishLoading(uint64_t) override;
++  void DidFail(uint64_t, const ResourceError&) override;
++  void DidFailRedirectCheck(uint64_t) override;
++
++  void Trace(Visitor*) const override;
++
++  // The referenced template of `host`, or null.
++  static HTMLTemplateElement* ReferencedTemplate(const Element& host);
++  // Queues a task to render `host`.
++  static void QueueRender(Element& host);
++  // Queues a task to render every template host of `template_element`.
++  static void QueueRenderHosts(HTMLTemplateElement& template_element);
++
++ private:
++  void CancelLoad();
++  void LoadFailed();
++  // Renders the template's hosts and fires load, unless the data has changed
++  // since `generation`.
++  void FinishLoad(uint64_t generation);
++
++  Member<HTMLTemplateElement> owner_;
++  Member<ThreadableLoader> loader_;
++  SegmentedBuffer body_;
++  bool response_ok_ = false;
++  // Counts calls to Update(), so a finished load can tell whether it's stale.
++  uint64_t generation_ = 0;
++  std::unique_ptr<JSONValue> data_;
++};
++
++}  // namespace blink
++
++#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_HTML_JSON_TEMPLATE_LOADER_H_
+diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+index 89014c92ad338..27b54b0b3c6d6 100644
+--- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
++++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+@@ -4090,6 +4090,13 @@
+       status: "experimental",
+       base_feature: "none",
+     },
++    // Project Incubator: the Enable HTML Additions switch in chrome://flags.
++    // Turns on every HTML Additions proposal patched into this build.
++    // https://arronei.github.io/HTML-Additions/
++    {
++      name: "HTMLAdditions",
++      status: "experimental",
++    },
+     // Extra steps in HTML Agency Adoption algorithm to remove elements from the
+     // formatting list when the internal loop reached the maximum number of
+     // iterations. This shipped in M148 and the flag can be removed in M150.
+@@ -4516,6 +4523,13 @@
+     {
+       name: "JavaScriptSourcePhaseImports",
+     },
++    // Project Incubator: JSON templates: the json, template and key attributes render JSON data into template copies.
++    // https://arronei.github.io/HTML-Additions/json-templates/
++    {
++      name: "JsonTemplates",
++      status: "experimental",
++      implied_by: ["HTMLAdditions"],
++    },
+     {
+       name: "KeyboardAccessibleTooltip",
+       status: "experimental",
+diff --git a/third_party/blink/web_tests/wpt_internal/json-templates/binding.html b/third_party/blink/web_tests/wpt_internal/json-templates/binding.html
+new file mode 100644
+index 0000000000000..c4f3c1833ff91
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/json-templates/binding.html
+@@ -0,0 +1,79 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>JSON templates: binding values</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/fixture.js"></script>
++<body>
++<script>
++  'use strict';
++
++  // Renders one item into a host and returns a lookup for the copy's elements.
++  async function render(t, item, templateHtml) {
++    const $ = fixture(t, `<template id="t" json="${dataUrl([item])}">${templateHtml}</template><div id="host" template="t"></div>`);
++    assert_equals(await loaded($('template')), 'load', 'loaded');
++    return (selector) => $(`#host ${selector}`);
++  }
++
++  promise_test(async (t) => {
++    const $ = await render(t, { s: 'Seattle', n: 1.5, big: 1e21, yes: true, no: false, nil: null, list: [1], map: { x: 1 }, markup: '<b>x</b>' },
++      '<i key="s"></i><i key="n"></i><i key="big"></i><i key="yes"></i><i key="no"></i><i key="nil">x</i><i key="list">kept</i><i key="map">kept</i><i key="markup"></i><i key="missing">kept</i>');
++    assert_array_equals([...$('i').parentNode.children].map((i) => i.textContent),
++      ['Seattle', '1.5', '1e+21', 'true', 'false', '', 'kept', 'kept', '<b>x</b>', 'kept']);
++    assert_equals($('b'), null, 'values are text, not markup');
++  }, 'strings, numbers, booleans, and null become text content');
++
++  promise_test(async (t) => {
++    const $ = await render(t, { a: 'one' }, '<p key="a"></p><div><span key="a"></span></div>');
++    assert_array_equals([$('p').textContent, $('span').textContent], ['one', 'one']);
++  }, 'every element with a matching key receives the value');
++
++  promise_test(async (t) => {
++    const $ = await render(t, {
++      link: { href: '/wa/seattle', content: 'Details', TITLE: 'Seattle' },
++      field: { value: 'WA', maxlength: 2, required: true, disabled: false, placeholder: null, list: ['x'], data: { y: 1 } },
++    }, '<a key="link"></a><input key="field" disabled placeholder="p">');
++    assert_object_equals(attributes($('a')), { key: 'link', href: '/wa/seattle', title: 'Seattle' }, 'link attributes');
++    assert_equals($('a').textContent, 'Details', 'content');
++    assert_object_equals(attributes($('input')), { key: 'field', value: 'WA', maxlength: '2', required: '' }, 'input attributes');
++  }, 'an object sets attributes, and its content property sets the text');
++
++  promise_test(async (t) => {
++    const $ = await render(t, { card: { content: 'replaced' } }, '<div key="card"><b key="card">inner</b></div>');
++    assert_equals($('div').innerHTML, 'replaced');
++  }, 'binding content replaces the element\'s children, including keyed ones');
++
++  promise_test(async (t) => {
++    window.ran = false;
++    t.add_cleanup(() => { delete window.ran; });
++    const $ = await render(t, {
++      link: {
++        onclick: 'ran = true', ONMOUSEOVER: 'ran = true', href: ' JavaScript:ran = true', ping: 'java\tscript:ran = true',
++        title: 'javascript:ran = true', 'data-ok': 'javascript-like:ok', 'not valid': 'x', content: 'fine',
++      },
++      frame: { srcdoc: '<script>parent.ran = true<\/script>', SRCDOC: 'x', title: 'frame' },
++    }, '<a key="link" href="/safe"></a><iframe key="frame"></iframe>');
++    assert_object_equals(attributes($('a')), { key: 'link', href: '/safe', 'data-ok': 'javascript-like:ok' }, 'link');
++    assert_equals($('a').textContent, 'fine', 'an invalid attribute name is skipped, and the rest still bind');
++    assert_object_equals(attributes($('iframe')), { key: 'frame', title: 'frame' }, 'iframe');
++    await settle();
++    assert_false(window.ran, 'nothing ran');
++  }, 'event handler attributes, srcdoc, and javascript: URLs are never set');
++
++  promise_test(async (t) => {
++    window.ran = false;
++    t.add_cleanup(() => { delete window.ran; });
++    const $ = await render(t, { s: { src: 'data:text/javascript,ran=true', content: 'ran = true' } },
++      '<script key="s"><\/script><svg><script key="s"><\/script></svg>');
++    await settle();
++    const scripts = [...document.querySelectorAll('#host script')];
++    assert_array_equals(scripts.map((s) => s.attributes.length + s.textContent), ['1', '1'], 'only the key attribute');
++    assert_false(window.ran, 'nothing ran');
++  }, 'script elements receive nothing');
++
++  promise_test(async (t) => {
++    const $ = await render(t, { icon: { viewBox: '0 0 10 10', onClick: 'x' } }, '<svg key="icon"></svg>');
++    assert_object_equals(attributes($('svg')), { key: 'icon', viewBox: '0 0 10 10' });
++  }, 'attribute names keep their case on elements that aren\'t HTML elements');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/json-templates/edge-cases.html b/third_party/blink/web_tests/wpt_internal/json-templates/edge-cases.html
+new file mode 100644
+index 0000000000000..b68f8e1bad648
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/json-templates/edge-cases.html
+@@ -0,0 +1,125 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>JSON templates: edge cases</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/fixture.js"></script>
++<body>
++<script>
++  'use strict';
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<template id="t" json="${dataUrl([])}"><i key="v"></i></template><p template="t">fallback</p>`);
++    assert_equals(await loaded($('template')), 'load');
++    assert_equals($('p').innerHTML, '', 'an empty list renders no copies');
++  }, 'an empty list replaces the fallback with nothing');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<template id="t" json="${dataUrl({ a: -2, b: 0.1, c: 1e-7, d: { content: null }, e: { content: 3 } })}">
++      <i key="a"></i><i key="b"></i><i key="c"></i><i key="d">x</i><i key="e"></i></template><p template="t"></p>`);
++    await loaded($('template'));
++    assert_array_equals([...$('p').querySelectorAll('i')].map((i) => i.textContent), ['-2', '0.1', '1e-7', '', '3']);
++  }, 'numbers use the ECMAScript string form, and content can be null or a number');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<template id="t" json="${dataUrl({ v: { 'aria-invalid': 'false', 'data-n': 1.5, Title: 'T' } })}">
++      <span key="v"></span></template><p template="t"></p>`);
++    await loaded($('template'));
++    const span = $('p span');
++    assert_equals(span.getAttribute('aria-invalid'), 'false', 'a string "false" is kept');
++    assert_equals(span.getAttribute('data-n'), '1.5', 'a number');
++    assert_equals(span.getAttribute('title'), 'T', 'names are lowercased on HTML elements');
++  }, 'attribute values from strings and numbers');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<template id="t" json="${dataUrl({ v: { href: 'JAVASCRIPT:x', formaction: 'javascript:x', OnLoad: 'x' } })}">
++      <a key="v" href="/kept"></a></template><p template="t"></p>`);
++    await loaded($('template'));
++    assert_object_equals(attributes($('p a')), { key: 'v', href: '/kept' });
++  }, 'javascript: URLs in any case, and on* in any case, are never set');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<template id="t" json="resources/rows.json"><i key="city"></i></template><p template="t">fallback</p>`);
++    const template = $('template');
++    const events = [];
++    template.addEventListener('load', () => events.push('load'));
++    template.addEventListener('error', () => events.push('error'));
++    template.remove();
++    await settle();
++    assert_array_equals(events, [], 'no event');
++    assert_equals($('p').textContent, 'fallback', 'fallback kept');
++  }, 'removing the template while it loads cancels the load');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<template id="t" json="resources/rows.json"><i key="v"></i></template><p template="t">fallback</p>`);
++    $('template').json = dataUrl({ v: 'second' });
++    const events = [];
++    $('template').addEventListener('load', () => events.push('load'));
++    await loaded($('template'));
++    await settle();
++    assert_equals($('p').textContent, 'second', 'the second data');
++    assert_array_equals(events, ['load'], 'one load event');
++  }, 'changing json while loading uses only the new data');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<template id="t" json="${dataUrl({ v: 'A' })}"><i key="v"></i></template><p template="t">fallback</p>`);
++    $('p').removeAttribute('template');
++    await loaded($('template'));
++    await settle();
++    assert_equals($('p').textContent, 'fallback');
++  }, 'a host whose template attribute is removed before the data loads is not rendered');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<template id="t" json="${dataUrl({ v: 'A' })}"><i key="v"></i></template><p template="t">fallback</p>`);
++    const p = $('p');
++    p.remove();
++    await loaded($('template'));
++    await settle();
++    assert_equals(p.textContent, 'fallback', 'a disconnected host');
++    $('template').after(p);
++    await t.step_wait(() => p.textContent === 'A', 'rendered when connected again');
++  }, 'a host removed before the data loads renders when it is connected again');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<div id="a"></div><div id="b"></div><p template="t">fallback</p>`);
++    const template = document.createElement('template');
++    template.id = 't';
++    template.innerHTML = '<i key="v"></i>';
++    template.json = dataUrl({ v: 'moved' });
++    $('#a').append(template);
++    await loaded(template);
++    assert_equals($('p').textContent, 'moved', 'first load');
++    const second = loaded(template);
++    $('#b').append(template);
++    assert_equals(await second, 'load', 'moving the template loads the data again');
++  }, 'moving a template loads its data again');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<template id="t"><i key="v"></i></template><p template="t">fallback</p>`);
++    const events = [];
++    $('template').addEventListener('load', () => events.push('load'));
++    $('template').addEventListener('error', () => events.push('error'));
++    await settle();
++    assert_array_equals(events, [], 'no json attribute, no events');
++    assert_equals($('p').textContent, 'fallback', 'fallback kept');
++  }, 'a template without json does nothing');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<template id="t" json="${dataUrl({ v: 'A' })}"><i key="v"></i></template><p template="t">fallback</p>`);
++    await loaded($('template'));
++    $('template').removeAttribute('id');
++    $('p').innerHTML = 'changed';
++    await settle();
++    assert_equals($('p').textContent, 'changed', 'a template without an ID renders nothing');
++  }, 'removing the template\'s id does not render its old hosts again');
++
++  test(() => {
++    const div = document.createElement('div');
++    div.setAttribute('key', 'x');
++    div.setAttribute('template', 'nope');
++    assert_equals(div.key, 'x');
++    assert_equals(div.template, 'nope');
++    assert_equals(div.templateElement, null);
++  }, 'the attributes reflect on a disconnected element');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/json-templates/idl.html b/third_party/blink/web_tests/wpt_internal/json-templates/idl.html
+new file mode 100644
+index 0000000000000..3ef0822ae3280
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/json-templates/idl.html
+@@ -0,0 +1,75 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>JSON templates: the json, template, and key IDL attributes</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#json-idl-attribute">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#template-idl-attribute">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#key-idl-attribute">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/fixture.js"></script>
++<body>
++<script>
++  'use strict';
++
++  test(() => {
++    const template = document.createElement('template');
++    assert_equals(template.json, '', 'missing');
++    template.setAttribute('json', 'data/rows.json');
++    assert_equals(template.json, new URL('data/rows.json', document.baseURI).href, 'relative');
++    template.setAttribute('json', '  https://example.com/a b.json  ');
++    assert_equals(template.json, 'https://example.com/a%20b.json', 'surrounded by spaces');
++    template.setAttribute('json', 'http://example.com:port/');
++    assert_equals(template.json, 'http://example.com:port/', 'a value that isn\'t a URL is returned as is');
++    template.json = 'rows.json';
++    assert_equals(template.getAttribute('json'), 'rows.json', 'setter');
++  }, 'json reflects the json content attribute as a URL');
++
++  test(() => {
++    assert_false('json' in HTMLElement.prototype, 'not on HTMLElement');
++    assert_true('json' in HTMLTemplateElement.prototype, 'on HTMLTemplateElement');
++  }, 'json is on HTMLTemplateElement only');
++
++  for (const name of ['template', 'key']) {
++    test(() => {
++      for (const localName of ['div', 'tbody', 'template', 'select']) {
++        const element = document.createElement(localName);
++        assert_equals(element[name], '', `${localName}: missing`);
++        element.setAttribute(name, 'value');
++        assert_equals(element[name], 'value', `${localName}: getter`);
++        element[name] = 'other';
++        assert_equals(element.getAttribute(name), 'other', `${localName}: setter`);
++      }
++      assert_false(name in document.createElementNS('http://www.w3.org/2000/svg', 'g'), 'not on SVG elements');
++    }, `${name} reflects the ${name} content attribute on HTML elements`);
++  }
++
++  test((t) => {
++    const $ = fixture(t, `
++      <template id="t"></template><template id="t" class="second"></template>
++      <div id="d"></div>
++      <p template="t"></p>`);
++    assert_equals($('p').templateElement, $('#t'), 'first element with the ID');
++    $('p').template = 'd';
++    assert_equals($('p').templateElement, $('#d'), 'returns elements that are not templates');
++    $('p').template = 'nowhere';
++    assert_equals($('p').templateElement, null, 'no element with the ID');
++    $('p').removeAttribute('template');
++    assert_equals($('p').templateElement, null, 'no attribute');
++  }, 'templateElement returns the element the ID refers to');
++
++  test((t) => {
++    const $ = fixture(t, '<template id="t"></template><p template="t"></p>');
++    const other = document.createElement('template');
++    document.body.append(other);
++    t.add_cleanup(() => other.remove());
++    $('p').templateElement = other;
++    assert_equals($('p').getAttribute('template'), '', 'the attribute becomes empty');
++    assert_equals($('p').templateElement, other, 'getter');
++    $('p').setAttribute('template', 't');
++    assert_equals($('p').templateElement, $('#t'), 'setting the attribute forgets the element');
++    $('p').templateElement = null;
++    assert_false($('p').hasAttribute('template'), 'null removes the attribute');
++    $('p').templateElement = document.createElement('template');
++    assert_equals($('p').templateElement, null, 'an element in another tree');
++  }, 'templateElement can be set to an element');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/json-templates/loading.html b/third_party/blink/web_tests/wpt_internal/json-templates/loading.html
+new file mode 100644
+index 0000000000000..fae1f34ab6aa4
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/json-templates/loading.html
+@@ -0,0 +1,105 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>JSON templates: loading the data</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#loading-json-data">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/fixture.js"></script>
++<body>
++<script>
++  'use strict';
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<template id="t" json="resources/rows.json"><p key="city"></p></template><div template="t"></div>');
++    let rendered;
++    $('template').addEventListener('load', () => { rendered = $('div').textContent; });
++    assert_equals(await loaded($('template')), 'load');
++    assert_equals(rendered, 'SeattlePortland');
++  }, 'load fires at the template after its hosts have rendered');
++
++  const errors = {
++    'a 404 response': 'resources/missing.json',
++    'invalid JSON': 'resources/invalid.json',
++    'a URL that can\'t be parsed': 'http://example.com:port/',
++    'a cross-origin response without CORS headers': crossOrigin('resources/rows.json'),
++  };
++  for (const [description, url] of Object.entries(errors)) {
++    promise_test(async (t) => {
++      const $ = fixture(t, `<template id="t" json="${url}"><p key="x"></p></template><div template="t">fallback</div>`);
++      assert_equals(await loaded($('template')), 'error', 'event');
++      await settle();
++      assert_equals($('div').textContent, 'fallback', 'fallback kept');
++    }, `error fires for ${description}, and hosts keep their fallback`);
++  }
++
++  promise_test(async (t) => {
++    const template = document.createElement('template');
++    template.setAttribute('json', 'http://example.com:port/');
++    const events = [];
++    template.addEventListener('error', () => events.push('error'));
++    document.body.append(template);
++    t.add_cleanup(() => template.remove());
++    assert_array_equals(events, [], 'synchronously');
++    await settle();
++    assert_array_equals(events, ['error'], 'later');
++  }, 'error for a URL that can\'t be parsed is fired from a task');
++
++  promise_test(async (t) => {
++    const url = `resources/rows.json?shared-${Math.random()}`;
++    const $ = fixture(t, `
++      <p id="one" template="t"></p>
++      <template id="t" json="${url}"><b key="city"></b></template>
++      <p id="two" template="t"></p>`);
++    await loaded($('template'));
++    assert_equals(performance.getEntriesByName(new URL(url, document.baseURI).href).length, 1);
++  }, 'a template loads its data once, however many hosts render it');
++
++  promise_test(async (t) => {
++    const template = document.createElement('template');
++    template.setAttribute('json', dataUrl({ v: 1 }));
++    const events = [];
++    template.addEventListener('load', () => events.push('load'));
++    t.add_cleanup(() => template.remove());
++    await settle();
++    assert_array_equals(events, [], 'not connected');
++    document.body.append(template);
++    await loaded(template);
++    assert_array_equals(events, ['load'], 'connected');
++    template.remove();
++    document.body.append(template);
++    await loaded(template);
++    assert_array_equals(events, ['load', 'load'], 'connected again');
++  }, 'a template loads when it becomes connected');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<template id="t" json="${dataUrl({ v: 'one' })}"><i key="v"></i></template><p template="t"></p>`);
++    await loaded($('template'));
++    assert_equals($('p').textContent, 'one', 'first');
++    $('template').json = dataUrl({ v: 'two' });
++    await loaded($('template'));
++    assert_equals($('p').textContent, 'two', 'json changed');
++  }, 'changing json loads the data again and renders the hosts again');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<template id="t" json="${dataUrl({ v: 'one' })}"><i key="v"></i></template><p template="t"></p>`);
++    await loaded($('template'));
++    $('template').removeAttribute('json');
++    const late = document.createElement('p');
++    late.setAttribute('template', 't');
++    late.textContent = 'fallback';
++    $('p').after(late);
++    await settle();
++    assert_equals($('p').textContent, 'one', 'existing copies stay');
++    assert_equals(late.textContent, 'fallback', 'new hosts don\'t render');
++  }, 'removing json forgets the data');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <template id="many" json="${dataUrl([{ v: 1 }, { v: 2 }])}"><i key="v"></i></template>
++      <template id="one" json="${dataUrl({ v: 3 })}"><i key="v"></i></template>
++      <template id="scalar" json="${dataUrl(4)}"><i key="v"></i></template>
++      <p id="p1" template="many"></p><p id="p2" template="one"></p><p id="p3" template="scalar">fallback</p>`);
++    await Promise.all(['many', 'one', 'scalar'].map((id) => loaded($(`#${id}`))));
++    assert_array_equals(['p1', 'p2', 'p3'].map((id) => $(`#${id}`).textContent), ['12', '3', '']);
++  }, 'a list is the data; any other value is a list of one');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/json-templates/rendering.html b/third_party/blink/web_tests/wpt_internal/json-templates/rendering.html
+new file mode 100644
+index 0000000000000..bdd6f57c2177e
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/json-templates/rendering.html
+@@ -0,0 +1,129 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>JSON templates: rendering into hosts</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#rendering">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#template-content-attribute">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/fixture.js"></script>
++<body>
++<script>
++  'use strict';
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <template id="tableRow" json="resources/rows.json"><tr><td key="city"></td><td key="state"></td></tr></template>
++      <table><tbody template="tableRow"><tr><td>Loading…</td></tr></tbody></table>`);
++    assert_array_equals(cells($('tbody')).flat(), ['Loading…'], 'fallback before load');
++    await loaded($('template'));
++    assert_array_equals(cells($('tbody')).flat(), ['Seattle', 'Washington', 'Portland', 'Oregon'], 'rows');
++    assert_equals($('tbody').querySelectorAll('[key="city"]').length, 2, 'copies keep their keys');
++    assert_equals($('tbody').querySelector('td').ownerDocument, document, 'copies belong to the host\'s document');
++  }, 'the introduction\'s example: one copy per item, replacing the fallback');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <template id="t" json="${dataUrl([{ v: 1 }, 'skipped', null, [1], 2, { v: 3 }])}"><i key="v"></i></template>
++      <p template="t"></p>`);
++    await loaded($('template'));
++    assert_equals($('p').innerHTML, '<i key="v">1</i><i key="v">3</i>');
++  }, 'items that are not objects are skipped');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <p id="before" template="s">…</p>
++      <template id="s" json="${dataUrl({ n: 3 })}"><span key="n"></span> cities</template>
++      <p id="after" template="s">…</p>`);
++    await loaded($('template'));
++    assert_array_equals([$('#before').textContent, $('#after').textContent], ['3 cities', '3 cities'], 'both hosts');
++    const late = document.createElement('p');
++    late.setAttribute('template', 's');
++    late.textContent = 'fallback';
++    $('#after').after(late);
++    assert_equals(late.textContent, 'fallback', 'not rendered while being inserted');
++    await t.step_wait(() => late.textContent === '3 cities', 'a host connected later renders');
++  }, 'hosts can come before or after the template, or be added after it loads');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <template id="a" json="${dataUrl({ v: 'A' })}"><i key="v"></i></template>
++      <template id="b" json="${dataUrl({ v: 'B' })}"><u key="v"></u></template>
++      <p template="a"></p><div>fallback</div>`);
++    await Promise.all([loaded($('#a')), loaded($('#b'))]);
++    $('p').template = 'b';
++    assert_equals($('p').innerHTML, '<i key="v">A</i>', 'not rendered synchronously');
++    await t.step_wait(() => $('p').innerHTML === '<u key="v">B</u>', 'template attribute changed');
++    $('div').template = 'a';
++    await t.step_wait(() => $('div').innerHTML === '<i key="v">A</i>', 'template attribute added');
++  }, 'setting or changing a host\'s template attribute renders it');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <template id="t" json="${dataUrl({ v: 'A' })}"><i key="v"></i></template>
++      <p template="renamed">fallback</p>`);
++    await loaded($('template'));
++    $('template').id = 'renamed';
++    await t.step_wait(() => $('p').textContent === 'A', 'rendered');
++  }, 'changing a template\'s id renders the hosts that now name it');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <div id="dup">not a template</div>
++      <template id="dup" json="${dataUrl({ v: 'A' })}"><i key="v"></i></template>
++      <p id="host" template="dup">fallback</p>
++      <p id="empty" template="">fallback</p>`);
++    await loaded($('template'));
++    await settle();
++    assert_equals($('#host').textContent, 'fallback', 'the first element with the ID isn\'t a template');
++    assert_equals($('#empty').textContent, 'fallback', 'empty template attribute');
++  }, 'a host renders only the template that is the first element with its ID');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <template id="loop" json="${dataUrl([{ x: 1 }])}"><div><b key="x"></b><div template="loop">inner</div></div></template>
++      <section template="loop"></section>`);
++    await loaded($('template'));
++    await settle();
++    assert_equals($('section').innerHTML, '<div><b key="x">1</b><div template="loop">inner</div></div>');
++  }, 'a template that contains its own host does not render forever');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <template id="outer" json="${dataUrl([{ name: 'a' }, { name: 'b' }])}"><li><span key="name"></span><ol template="inner"></ol></li></template>
++      <template id="inner" json="${dataUrl([{ n: 1 }, { n: 2 }])}"><li key="n"></li></template>
++      <ul template="outer"></ul>`);
++    await Promise.all([loaded($('#outer')), loaded($('#inner'))]);
++    await t.step_wait(() => $('ul').querySelectorAll('ol li').length === 4, 'nested hosts render');
++  }, 'copies can contain hosts for other templates');
++
++  promise_test(async (t) => {
++    const host = fixture(t, '<div id="host"></div>')('#host');
++    const shadow = host.attachShadow({ mode: 'open' });
++    const outside = fixture(t, `<template id="t" json="${dataUrl({ v: 'outside' })}"><i key="v"></i></template>`)('template');
++    shadow.innerHTML = `
++      <template id="t" json="${dataUrl({ v: 'inside' })}"><b key="v"></b></template>
++      <p template="t"></p>`;
++    await loaded(outside);
++    await t.step_wait(() => shadow.querySelector('p').innerHTML === '<b key="v">inside</b>', 'rendered');
++  }, 'a host in a shadow tree renders the template with that ID in the same tree');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<p>fallback</p>');
++    const template = document.createElement('template');
++    template.innerHTML = '<i key="v"></i>';
++    template.setAttribute('json', dataUrl({ v: 'no id' }));
++    document.body.append(template);
++    t.add_cleanup(() => template.remove());
++    $('p').templateElement = template;
++    await loaded(template);
++    await t.step_wait(() => $('p').innerHTML === '<i key="v">no id</i>', 'rendered');
++  }, 'templateElement renders a template that has no ID');
++
++  promise_test(async (t) => {
++    class Fancy extends HTMLElement {}
++    customElements.define('fancy-cell', Fancy);
++    const $ = fixture(t, `<template id="t" json="${dataUrl({ v: 1 })}"><fancy-cell key="v"></fancy-cell></template><p template="t"></p>`);
++    await loaded($('template'));
++    assert_true($('p fancy-cell') instanceof Fancy);
++  }, 'custom elements in the copies are upgraded');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/json-templates/resources/fixture.js b/third_party/blink/web_tests/wpt_internal/json-templates/resources/fixture.js
+new file mode 100644
+index 0000000000000..f9d4706b69fc0
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/json-templates/resources/fixture.js
+@@ -0,0 +1,34 @@
++'use strict';
++
++// Inserts markup for one test and removes it afterward.
++function fixture(t, html) {
++  const container = document.createElement('div');
++  container.innerHTML = html;
++  document.body.append(container);
++  t.add_cleanup(() => container.remove());
++  return (selector) => container.querySelector(selector);
++}
++
++// A data: URL that serves this JSON value, or this text as is.
++const dataUrl = (value) => 'data:application/json,' + encodeURIComponent(typeof value === 'string' ? value : JSON.stringify(value));
++
++// Resolves with the name of the first load or error event the template fires, or "no event" after 3 seconds.
++const loaded = (template) => new Promise((resolve) => {
++  template.addEventListener('load', () => resolve('load'), { once: true });
++  template.addEventListener('error', () => resolve('error'), { once: true });
++  step_timeout(() => resolve('no event'), 3000);
++});
++
++// A URL for this JSON file on another origin, which serves it without CORS headers.
++function crossOrigin(path) {
++  const url = new URL(path, location.href);
++  // Locally, localhost and 127.0.0.1 are different origins; on a WPT server, www1 is another subdomain.
++  url.hostname = { localhost: '127.0.0.1', '127.0.0.1': 'localhost' }[url.hostname] ?? `www1.${url.hostname}`;
++  return url.href;
++}
++
++// Resolves after a few tasks, long enough for anything queued to have run.
++const settle = () => new Promise((resolve) => step_timeout(resolve, 100));
++
++const cells = (element) => [...element.querySelectorAll('tr')].map((tr) => [...tr.cells].map((td) => td.textContent));
++const attributes = (element) => Object.fromEntries([...element.attributes].map((a) => [a.name, a.value]));
+diff --git a/third_party/blink/web_tests/wpt_internal/json-templates/resources/invalid.json b/third_party/blink/web_tests/wpt_internal/json-templates/resources/invalid.json
+new file mode 100644
+index 0000000000000..50fa57c074cd7
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/json-templates/resources/invalid.json
+@@ -0,0 +1 @@
++{ "broken": 
+diff --git a/third_party/blink/web_tests/wpt_internal/json-templates/resources/rows.json b/third_party/blink/web_tests/wpt_internal/json-templates/resources/rows.json
+new file mode 100644
+index 0000000000000..26b4f5badb629
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/json-templates/resources/rows.json
+@@ -0,0 +1,4 @@
++[
++  { "city": "Seattle", "state": "Washington" },
++  { "city": "Portland", "state": "Oregon" }
++]
+diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
+index 97a01b03286e6..339c4337a7270 100644
+--- a/tools/metrics/histograms/enums.xml
++++ b/tools/metrics/histograms/enums.xml
+@@ -10957,6 +10957,7 @@ from previous Chrome versions.
+   <int value="-1221040370" label="OsSettingsAppBadgingToggle:enabled"/>
+   <int value="-1220815756" label="WebAppShortEdgesCutoutMode:disabled"/>
+   <int value="-1220675698" label="OmniboxDeferredKeyboardPopup:enabled"/>
++  <int value="-1219783074" label="HTMLAdditions:disabled"/>
+   <int value="-1219547098" label="SearchWebInSidePanel:disabled"/>
+   <int value="-1218608640" label="disable-offline-load-stale-cache"/>
+   <int value="-1218110631"
+@@ -22321,6 +22322,7 @@ from previous Chrome versions.
+   <int value="2108402242"
+       label="FillingAcrossAffiliatedWebsitesAndroid:disabled"/>
+   <int value="2108461166" label="LanguagePacksInSettings:disabled"/>
++  <int value="2109294321" label="HTMLAdditions:enabled"/>
+   <int value="2109456245" label="MobilePromoOnDesktopWithReminder:disabled"/>
+   <int value="2109483186" label="OmniboxSteadyStateTextColor:disabled"/>
+   <int value="2109769029"
+-- 
+2.54.0.windows.1
+

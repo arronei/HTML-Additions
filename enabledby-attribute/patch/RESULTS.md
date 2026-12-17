@@ -42,4 +42,10 @@ The patch writer's review against Chromium's security guidelines.
 
 This check is still running, or hasn't run yet for this version of the patch.
 
+## Changes to tests
+
+After a test failed, these tests were changed instead of the code. Each says why, and quotes the spec where the old test disagreed with it.
+
+- `wpt_internal/enabledby-attribute/edge-cases.html`: In "style follows ID changes", hold references to a, b and p instead of finding them again by ID. The test changes the elements' IDs and then looked them up by their old IDs, so it got null and threw before checking anything. All 51 assertions are the same, with the same expected values.
+
 Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)

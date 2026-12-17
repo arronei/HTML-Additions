@@ -27,6 +27,9 @@
       const works = await result;
       probe.remove();
       if (document.fullscreenElement) await document.exitFullscreen();
+      // The promises resolve before their fullscreenchange events, which fire in the next animation frame.
+      // Let them fire now, so a test that expects no event doesn't see one.
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       return works;
     })();
     return canFullscreen;
@@ -42,6 +45,23 @@
       <button id="request" commandfor="stage" command="request-fullscreen">Request</button>`);
     return $;
   }
+
+  // These run first, while the page has no transient activation: the probe's requestFullscreen() consumed it,
+  // and a real click in an earlier test would leave activation that lets a script click enter fullscreen.
+  promise_test(async (t) => {
+    const $ = await setup(t);
+    const change = eventFired(document, 'fullscreenchange', 500);
+    $('request').click();
+    assert_false(await change, 'no change');
+    assert_equals(document.fullscreenElement, null);
+  }, 'A click from script, without user activation, doesn\'t enter fullscreen');
+
+  promise_test(async (t) => {
+    const $ = await setup(t);
+    const change = eventFired(document, 'fullscreenchange', 500);
+    await test_driver.click($('exit'));
+    assert_false(await change, 'no change');
+  }, 'exit-fullscreen does nothing when the target isn\'t fullscreen');
 
   promise_test(async (t) => {
     const $ = await setup(t);
@@ -65,19 +85,4 @@
     assert_true(await left, 'left');
     assert_equals(document.fullscreenElement, null);
   }, 'request-fullscreen and exit-fullscreen');
-
-  promise_test(async (t) => {
-    const $ = await setup(t);
-    const change = eventFired(document, 'fullscreenchange', 500);
-    $('request').click();
-    assert_false(await change, 'no change');
-    assert_equals(document.fullscreenElement, null);
-  }, 'A click from script, without user activation, doesn\'t enter fullscreen');
-
-  promise_test(async (t) => {
-    const $ = await setup(t);
-    const change = eventFired(document, 'fullscreenchange', 500);
-    await test_driver.click($('exit'));
-    assert_false(await change, 'no change');
-  }, 'exit-fullscreen does nothing when the target isn\'t fullscreen');
 </script>

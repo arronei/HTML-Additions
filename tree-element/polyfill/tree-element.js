@@ -55,9 +55,9 @@
     return true;
   }
 
-  // An entry's row is its first summary child. The polyfill makes one when there is none.
+  // An entry's row is its first label child. The polyfill makes one when there is none.
   function rowOf(entry) {
-    const rows = [...entry.children].filter((child) => isHTML(child, 'summary'));
+    const rows = [...entry.children].filter((child) => isHTML(child, 'label'));
     return rows.find((row) => !ours(row)) ?? rows[0] ?? null;
   }
 
@@ -164,11 +164,11 @@
     const entries = childEntries(parent);
     entries.forEach((entry, index) => {
       let row = rowOf(entry);
-      const generated = [...entry.children].find((child) => child.getAttribute('data-tree-polyfill') === 'summary');
+      const generated = [...entry.children].find((child) => child.getAttribute('data-tree-polyfill') === 'label');
       if (generated && row !== generated) generated.remove();
       if (!row) {
-        row = document.createElement('summary');
-        row.setAttribute('data-tree-polyfill', 'summary');
+        row = document.createElement('label');
+        row.setAttribute('data-tree-polyfill', 'label');
         row.textContent = 'Entry';
         entry.prepend(row);
       }
@@ -296,7 +296,7 @@
         continue;
       }
       touch(target);
-      if (isHTML(target, 'summary')) touch(target.parentNode);
+      if (isHTML(target, 'label')) touch(target.parentNode);
       for (const node of record.addedNodes) {
         if (node.nodeType !== 1 || ours(node)) continue;
         if (isTree(node)) touched.add(node);
@@ -372,7 +372,7 @@
 
   // Finds the entry whose row a pointer event is in, and what part of the row.
   function hit(event) {
-    const row = event.target.closest?.('summary');
+    const row = event.target.closest?.('label');
     const entry = row?.parentNode;
     if (!isEntry(entry) || rowOf(entry) !== row) return null;
     const tree = treeOf(entry);
@@ -390,6 +390,8 @@
     const found = hit(event);
     if (!found) return;
     const { tree, entry, toggle, control } = found;
+    // A label that is a row has no labeled control, so a click on the row must not be forwarded to a control in it.
+    if (!control && (rowOf(entry).hasAttribute('for') || rowOf(entry).querySelector('button, input, select, textarea, meter, output, progress'))) event.preventDefault();
     if (control) {
       active.set(tree, entry);
       render(tree);
@@ -619,19 +621,19 @@
   style.setAttribute('data-tree-polyfill', 'style');
   style.textContent = `
     :where(tree, tree entry) { display: block; }
-    :where(tree entry > summary:first-of-type) { display: block; cursor: default; user-select: none;
+    :where(tree entry > label:first-of-type) { display: block; cursor: default; user-select: none;
       padding-inline-start: calc((var(--tree-level, 1) - 1) * 1.25em); }
-    :where(tree entry > summary:first-of-type > [data-tree-polyfill=toggle]) { display: inline-block;
+    :where(tree entry > label:first-of-type > [data-tree-polyfill=toggle]) { display: inline-block;
       inline-size: 1.25em; text-align: center; }
-    :where(tree entry[aria-expanded] > summary:first-of-type > [data-tree-polyfill=toggle])::before { content: "\\25B8"; }
-    :where(tree entry[aria-expanded]:dir(rtl) > summary:first-of-type > [data-tree-polyfill=toggle])::before { content: "\\25C2"; }
-    :where(tree entry[aria-expanded=true] > summary:first-of-type > [data-tree-polyfill=toggle])::before { content: "\\25BE"; }
-    :where(tree entry[aria-busy=true] > summary:first-of-type > [data-tree-polyfill=toggle])::before { content: "\\2026"; }
-    :where(tree entry[aria-selected=true] > summary:first-of-type) { background: SelectedItem; color: SelectedItemText; }
-    :where(tree entry[current] > summary:first-of-type) { font-weight: bold; }
-    :where(tree entry[disabled] > summary:first-of-type) { color: GrayText; }
+    :where(tree entry[aria-expanded] > label:first-of-type > [data-tree-polyfill=toggle])::before { content: "\\25B8"; }
+    :where(tree entry[aria-expanded]:dir(rtl) > label:first-of-type > [data-tree-polyfill=toggle])::before { content: "\\25C2"; }
+    :where(tree entry[aria-expanded=true] > label:first-of-type > [data-tree-polyfill=toggle])::before { content: "\\25BE"; }
+    :where(tree entry[aria-busy=true] > label:first-of-type > [data-tree-polyfill=toggle])::before { content: "\\2026"; }
+    :where(tree entry[aria-selected=true] > label:first-of-type) { background: SelectedItem; color: SelectedItemText; }
+    :where(tree entry[current] > label:first-of-type) { font-weight: bold; }
+    :where(tree entry[disabled] > label:first-of-type) { color: GrayText; }
     :where(tree entry):focus { outline: none; }
-    :where(tree entry):focus-visible > summary:first-of-type { outline: 2px solid Highlight; outline-offset: -2px; }
+    :where(tree entry):focus-visible > label:first-of-type { outline: 2px solid Highlight; outline-offset: -2px; }
   `;
   (document.head ?? document.documentElement).prepend(style);
 

@@ -3,28 +3,28 @@
 **Stage 0: Proposal.** [What the stages mean](../process/)
 
 The `<tree>` and `<entry>` elements make a tree view, such as a file explorer or nested navigation. An entry holds a
-`<summary>`, which is its row, and the entries nested inside it. An entry with child entries is a folder, and any
-other entry is a leaf. There are no IDs or ARIA attributes to write, and no change to `<summary>` in `<details>` or
-to `<label>`.
+`<label>`, which is its row, and the entries nested inside it. An entry with child entries is a folder, and any
+other entry is a leaf. There are no IDs or ARIA attributes to write. A `<label>` that is a row names its entry and has no labeled
+control, as in the tabs proposal, and nothing changes for a `<label>` anywhere else.
 
 ```html
 <tree selectable="multiple" aria-label="Project files">
   <entry open>
-    <summary>📁 src <span class="badge">3 changes</span></summary>
+    <label>📁 src <span class="badge">3 changes</span></label>
     <entry open>
-      <summary>📁 components</summary>
+      <label>📁 components</label>
       <entry current selected>
-        <summary>
+        <label>
           📄 <strong>Tree.js</strong> <small>Modified 2 min ago</small>
           <button aria-label="More actions for Tree.js">⋯</button>
-        </summary>
+        </label>
       </entry>
-      <entry><summary>📄 Tabs.js</summary></entry>
+      <entry><label>📄 Tabs.js</label></entry>
     </entry>
-    <entry><summary>📄 index.js</summary></entry>
+    <entry><label>📄 index.js</label></entry>
   </entry>
-  <entry src="/fragments/node_modules.html"><summary>📁 node_modules</summary></entry>
-  <entry disabled><summary>🔒 .env</summary></entry>
+  <entry src="/fragments/node_modules.html"><label>📁 node_modules</label></entry>
+  <entry disabled><label>🔒 .env</label></entry>
 </tree>
 ```
 
@@ -43,7 +43,7 @@ to `<label>`.
 - `entry::tree-toggle` styles the disclosure toggle and `entry::tree-group` the nested entries. `:open`,
   `:selected`, and `:current` match the states, and `--tree-level` holds each entry's depth for indenting.
 - Find-in-page and fragment links open the folders around their target.
-- Without support, `<summary>` is already a block, so the rows show as an outline with every folder open.
+- Without support, two lines of CSS show the rows as an outline with every folder open.
 
 The proposal has levels. Level 1 is all of the above except `src`. Level 1.1 adds `src`, which loads a folder's
 entries from a URL the first time it opens; it is in the spec, marked as later, and the polyfill has it. Level 2

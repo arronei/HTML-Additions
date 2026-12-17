@@ -16,8 +16,8 @@ const rendered = () => new Promise((resolve) => requestAnimationFrame(() => requ
 // Waits for queued tasks, such as toggle events.
 const nextTask = (t) => new Promise((resolve) => t.step_timeout(resolve, 0));
 
-// An entry's row: its first summary child.
-const rowOf = (entry) => entry.querySelector(':scope > summary');
+// An entry's row: its first label child.
+const rowOf = (entry) => entry.querySelector(':scope > label');
 
 // The ids of a collection or list of entries.
 const ids = (entries) => [...entries].map((entry) => entry.id);
@@ -47,19 +47,19 @@ const KEY = {
 const FILES = `
   <tree id="tree" aria-label="Files">
     <entry id="src" open>
-      <summary>src</summary>
+      <label>src</label>
       <entry id="lib">
-        <summary>lib</summary>
-        <entry id="alpha"><summary>alpha.js</summary></entry>
-        <entry id="beta"><summary>beta.js</summary></entry>
+        <label>lib</label>
+        <entry id="alpha"><label>alpha.js</label></entry>
+        <entry id="beta"><label>beta.js</label></entry>
       </entry>
-      <entry id="index"><summary>index.js</summary></entry>
+      <entry id="index"><label>index.js</label></entry>
     </entry>
     <entry id="docs">
-      <summary>docs</summary>
-      <entry id="guide"><summary><span id="guide-text">guide.md</span></summary></entry>
+      <label>docs</label>
+      <entry id="guide"><label><span id="guide-text">guide.md</span></label></entry>
     </entry>
-    <entry id="readme"><summary>readme.md</summary></entry>
+    <entry id="readme"><label>readme.md</label></entry>
   </tree>`;
 
 const files = (attributes = '') => FILES.replace('<tree id="tree"', `<tree id="tree" ${attributes}`);

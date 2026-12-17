@@ -18,10 +18,10 @@ behavior can be built and is useful. It isn't meant as a production library. See
 
 <tree selectable="single" aria-label="Files">
   <entry open>
-    <summary>src</summary>
-    <entry><summary>index.js</summary></entry>
+    <label>src</label>
+    <entry><label>index.js</label></entry>
   </entry>
-  <entry><summary>readme.md</summary></entry>
+  <entry><label>readme.md</label></entry>
 </tree>
 ```
 
@@ -50,7 +50,7 @@ pseudo-elements (items 1 and 2 below).
 | 2 The `tree` element | `childEntries`, `allEntries`, `selectable` |
 | 2.1 The `HTMLTreeElement` interface | the `selectable`, `entries`, `selectedEntries`, `currentEntry`, `activeEntry`, `expandAll`, and `collapseAll` accessors, `collection` |
 | 3 The `entry` element | `treeOf`, `parentEntry`, `levelOf` |
-| 3.1 Rows | `rowOf`, `rowText`, and the generated summary in `renderEntries` |
+| 3.1 Rows | `rowOf`, `rowText`, and the generated label in `renderEntries` |
 | 3.2 Folders and leaves | `isFolder`, `isOpen`, `isVisible`, `visibleEntries`, `setOpen` |
 | 3.3 Selected, current, and disabled | `isSelected`, `currentEntry`, `clearOthers`, `enforce`, and `handle` for new attributes |
 | 3.4 Selecting entries | `selectForUser`, `toggleSelection`, `selectRange` |
@@ -70,12 +70,12 @@ pseudo-elements (items 1 and 2 below).
    [Use it](#use-it).
 2. **No `::tree-toggle` or `::tree-group`.** The toggle is a real `<span data-tree-polyfill="toggle">` that the
    polyfill adds as the first child of every row, hidden from assistive technology. Style it with
-   `entry > summary > [data-tree-polyfill=toggle]`. There is no box around a folder's entries; style the entries.
+   `entry > label > [data-tree-polyfill=toggle]`. There is no box around a folder's entries; style the entries.
 3. **It changes the markup.** The tree gets `role="tree"`. Entries get `role`, `tabindex`, `aria-level`,
    `aria-setsize`, `aria-posinset`, `aria-labelledby`, and the other `aria-*` states, and `--tree-level` in their
    `style` attribute. Rows get an `id` if they have none. Entries in closed folders get `hidden="until-found"` and
-   `data-tree-closed`, so they stay findable; entries the page hid itself are left alone. An entry without a summary
-   gets a generated `<summary>`. Links and buttons in the rows of entries other than the active one get
+   `data-tree-closed`, so they stay findable; entries the page hid itself are left alone. An entry without a label
+   gets a generated `<label>`. Links and buttons in the rows of entries other than the active one get
    `tabindex="-1"`, with their own value kept in `data-tree-tabindex` and put back when their entry becomes active.
 4. **No group role.** Nested entries are direct children of their parent entry, without an element with the
    `group` role between them. The explicit `aria-level`, `aria-setsize`, and `aria-posinset` carry the structure.
@@ -99,8 +99,8 @@ pseudo-elements (items 1 and 2 below).
 
 ## Notes for browser engines
 
-- **Elements.** `tree` and `entry` need no parser changes, and `summary` already parses anywhere. A `summary`
-  whose parent is an `entry` must not get the `details` summary behavior.
+- **Elements.** `tree` and `entry` need no parser changes, and `label` already parses anywhere. A `label`
+  that is an entry's row has no labeled control, so a click on it must not be passed to a button or input inside it.
 - **Structure.** Level, set size, and position come from the DOM, as they do for list items, so they can be
   computed lazily in the accessibility tree.
 - **Rendering.** `::tree-group` can be a slot in a UA shadow tree that holds the child entries, like

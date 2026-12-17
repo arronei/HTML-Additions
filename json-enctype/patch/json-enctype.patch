@@ -1,0 +1,1745 @@
+From 1c6e788b88d68b0d59bf6f9034cd02db59a70380 Mon Sep 17 00:00:00 2001
+From: Arron Eicholz <arronei@me.com>
+Date: Thu, 17 Dec 2026 00:11:26 -0800
+Subject: [PATCH] [Project Incubator] JSON form submission
+ (enctype="application/json")
+
+Adds the application/json enctype and the submitunchecked attribute from the
+HTML Additions proposal. A POST form to its own origin submits its entry list
+as a JSON object: bracket names become paths, number and range inputs submit
+numbers, checkboxes can submit true and false, and files are base64 objects.
+Other origins fall back to urlencoded. Gated on the JsonEnctype runtime
+feature, implied by HTMLAdditions. Tests are in wpt_internal/json-enctype.
+
+Not upstreamed: an experiment published by Project Incubator.
+---
+ chrome/browser/about_flags.cc                 |   3 +
+ chrome/browser/flag-metadata.json             |   7 +
+ chrome/browser/flag_descriptions.h            |   6 +
+ .../blink/renderer/core/html/build.gni        |   2 +
+ .../html/forms/base_checkable_input_type.cc   |  27 +
+ .../renderer/core/html/forms/form_data.cc     |  19 +
+ .../renderer/core/html/forms/form_data.h      |  29 ++
+ .../core/html/forms/form_data_json_encoder.cc | 479 ++++++++++++++++++
+ .../core/html/forms/form_data_json_encoder.h  |  28 +
+ .../core/html/forms/html_form_element.cc      |   5 +-
+ .../core/html/forms/html_form_element.h       |   5 +-
+ .../core/html/forms/html_input_element.idl    |   3 +
+ .../renderer/core/html/forms/input_type.cc    |  19 +-
+ .../core/html/html_attribute_names.json5      |   1 +
+ .../renderer/core/loader/form_submission.cc   |  44 +-
+ .../platform/runtime_enabled_features.json5   |  14 +
+ .../wpt_internal/json-enctype/README.md       |  27 +
+ .../json-enctype/edge-cases.https.html        | 188 +++++++
+ .../json-enctype/encoding.https.html          | 176 +++++++
+ .../wpt_internal/json-enctype/idl.html        |  36 ++
+ .../json-enctype/resources/echo-sw.js         |  19 +
+ .../json-enctype/resources/fixture.js         |  85 ++++
+ .../json-enctype/resources/frame.html         |   8 +
+ .../json-enctype/resources/register.html      |   7 +
+ .../json-enctype/submission.https.html        |  76 +++
+ tools/metrics/histograms/enums.xml            |   2 +
+ 26 files changed, 1309 insertions(+), 6 deletions(-)
+ create mode 100644 third_party/blink/renderer/core/html/forms/form_data_json_encoder.cc
+ create mode 100644 third_party/blink/renderer/core/html/forms/form_data_json_encoder.h
+ create mode 100644 third_party/blink/web_tests/wpt_internal/json-enctype/README.md
+ create mode 100644 third_party/blink/web_tests/wpt_internal/json-enctype/edge-cases.https.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/json-enctype/encoding.https.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/json-enctype/idl.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/json-enctype/resources/echo-sw.js
+ create mode 100644 third_party/blink/web_tests/wpt_internal/json-enctype/resources/fixture.js
+ create mode 100644 third_party/blink/web_tests/wpt_internal/json-enctype/resources/frame.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/json-enctype/resources/register.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/json-enctype/submission.https.html
+
+diff --git a/chrome/browser/about_flags.cc b/chrome/browser/about_flags.cc
+index bc5abb7d696d5..1899818be57dd 100644
+--- a/chrome/browser/about_flags.cc
++++ b/chrome/browser/about_flags.cc
+@@ -5356,6 +5356,9 @@ const FeatureEntry kFeatureEntries[] = {
+      flag_descriptions::kExperimentalWebPlatformFeaturesName,
+      flag_descriptions::kExperimentalWebPlatformFeaturesDescription, kOsAll,
+      SINGLE_VALUE_TYPE(switches::kEnableExperimentalWebPlatformFeatures)},
++    {"enable-html-additions", flag_descriptions::kHTMLAdditionsName,
++     flag_descriptions::kHTMLAdditionsDescription, kOsAll,
++     FEATURE_VALUE_TYPE(blink::features::kHTMLAdditions)},
+     {"top-chrome-touch-ui", flag_descriptions::kTopChromeTouchUiName,
+      flag_descriptions::kTopChromeTouchUiDescription, kOsDesktop,
+      MULTI_VALUE_TYPE(kTopChromeTouchUiChoices)},
+diff --git a/chrome/browser/flag-metadata.json b/chrome/browser/flag-metadata.json
+index 2e968a27a727d..48603fbc58d1e 100644
+--- a/chrome/browser/flag-metadata.json
++++ b/chrome/browser/flag-metadata.json
+@@ -4197,6 +4197,13 @@
+     "owners": [ "liberato@chromium.org", "media-dev@chromium.org" ],
+     "expiry_milestone": 170
+   },
++  {
++    "name": "enable-html-additions",
++    "owners": [ "//third_party/blink/renderer/OWNERS" ],
++    // Project Incubator: turns on the HTML Additions proposals patched into
++    // this build. Never upstreamed, so it doesn't expire.
++    "expiry_milestone": -1
++  },
+   {
+     "name": "enable-http-headers-injection",
+     "owners": [ "antoli@google.com", "cbe-cep-eng@google.com" ],
+diff --git a/chrome/browser/flag_descriptions.h b/chrome/browser/flag_descriptions.h
+index 9d7bff4c1477c..fe9c881d4f9b3 100644
+--- a/chrome/browser/flag_descriptions.h
++++ b/chrome/browser/flag_descriptions.h
+@@ -2649,6 +2649,12 @@ inline constexpr char kExperimentalWebPlatformFeaturesName[] =
+ inline constexpr char kExperimentalWebPlatformFeaturesDescription[] =
+     "Enables experimental Web Platform features that are in development.";
+ 
++inline constexpr char kHTMLAdditionsName[] = "Enable HTML Additions";
++inline constexpr char kHTMLAdditionsDescription[] =
++    "Turns on the HTML Additions proposals patched into this build: new HTML "
++    "elements and attributes being explored by Project Incubator. See "
++    "https://arronei.github.io/HTML-Additions/";
++
+ inline constexpr char
+     kSafeBrowsingHashPrefixRealTimeLookupsOnIncognitoAndGuestName[] =
+         "Safe Browsing Hash Prefix Real Time Lookups on Incognito and Guest";
+diff --git a/third_party/blink/renderer/core/html/build.gni b/third_party/blink/renderer/core/html/build.gni
+index e99427226ca02..ad37593ffd984 100644
+--- a/third_party/blink/renderer/core/html/build.gni
++++ b/third_party/blink/renderer/core/html/build.gni
+@@ -178,6 +178,8 @@ blink_core_sources_html = [
+   "forms/form_controller.h",
+   "forms/form_data.cc",
+   "forms/form_data.h",
++  "forms/form_data_json_encoder.cc",
++  "forms/form_data_json_encoder.h",
+   "forms/form_data_event.cc",
+   "forms/form_data_event.h",
+   "forms/form_mcp_schema.cc",
+diff --git a/third_party/blink/renderer/core/html/forms/base_checkable_input_type.cc b/third_party/blink/renderer/core/html/forms/base_checkable_input_type.cc
+index 322445e30d40b..3a79a47534f26 100644
+--- a/third_party/blink/renderer/core/html/forms/base_checkable_input_type.cc
++++ b/third_party/blink/renderer/core/html/forms/base_checkable_input_type.cc
+@@ -42,6 +42,7 @@
+ #include "third_party/blink/renderer/core/keywords.h"
+ #include "third_party/blink/renderer/core/layout/layout_object.h"
+ #include "third_party/blink/renderer/platform/instrumentation/use_counter.h"
++#include "third_party/blink/renderer/platform/runtime_enabled_features.h"
+ 
+ namespace blink {
+ 
+@@ -75,6 +76,32 @@ void BaseCheckableInputType::RestoreFormControlState(
+ }
+ 
+ void BaseCheckableInputType::AppendToFormData(FormData& form_data) const {
++  // Project Incubator: JSON form submission.
++  // https://arronei.github.io/HTML-Additions/json-enctype/spec/#patch-construct-the-entry-list
++  if (RuntimeEnabledFeatures::JsonEnctypeEnabled()) {
++    const bool is_checkbox = IsCheckboxInputType();
++    if (!GetElement().Checked()) {
++      // An unchecked checkbox with submitunchecked makes an entry, but only
++      // for a JSON submission.
++      if (is_checkbox && form_data.IsConstructingForJson() &&
++          GetElement().FastHasAttribute(html_names::kSubmituncheckedAttr)) {
++        FormDataJsonValue unchecked;
++        unchecked.type = FormDataJsonValue::Type::kUnchecked;
++        form_data.AppendFromElementWithJsonValue(GetElement().GetName(),
++                                                 g_empty_string, unchecked);
++      }
++      return;
++    }
++    // A checked checkbox without a value attribute is true in JSON.
++    if (is_checkbox && !GetElement().FastHasAttribute(html_names::kValueAttr)) {
++      FormDataJsonValue checked;
++      checked.type = FormDataJsonValue::Type::kBoolean;
++      checked.boolean = true;
++      form_data.AppendFromElementWithJsonValue(GetElement().GetName(),
++                                               GetElement().Value(), checked);
++      return;
++    }
++  }
+   if (GetElement().Checked())
+     form_data.AppendFromElement(GetElement().GetName(), GetElement().Value());
+ }
+diff --git a/third_party/blink/renderer/core/html/forms/form_data.cc b/third_party/blink/renderer/core/html/forms/form_data.cc
+index 33600f14f4855..9412e7bba9400 100644
+--- a/third_party/blink/renderer/core/html/forms/form_data.cc
++++ b/third_party/blink/renderer/core/html/forms/form_data.cc
+@@ -275,6 +275,15 @@ void FormData::AppendFromElement(const String& name, const String& value) {
+       ReplaceUnmatchedSurrogates(name), ReplaceUnmatchedSurrogates(value)));
+ }
+ 
++void FormData::AppendFromElementWithJsonValue(
++    const String& name,
++    const String& value,
++    const FormDataJsonValue& json_value) {
++  entries_.push_back(MakeGarbageCollected<Entry>(
++      ReplaceUnmatchedSurrogates(name), ReplaceUnmatchedSurrogates(value),
++      json_value));
++}
++
+ std::string FormData::Encode(const String& string) const {
+   return encoding_.Encode(string, UnencodableHandling::kXmlCharRef);
+ }
+@@ -376,6 +385,16 @@ FormData::Entry::Entry(const String& name, const String& value)
+       << "'value' should be a USVString.";
+ }
+ 
++FormData::Entry::Entry(const String& name,
++                       const String& value,
++                       const FormDataJsonValue& json_value)
++    : name_(name), value_(value), json_value_(json_value) {
++  DCHECK_EQ(name, ReplaceUnmatchedSurrogates(name))
++      << "'name' should be a USVString.";
++  DCHECK_EQ(value, ReplaceUnmatchedSurrogates(value))
++      << "'value' should be a USVString.";
++}
++
+ FormData::Entry::Entry(const String& name, Blob* blob, const String& filename)
+     : name_(name),
+       file_(CreateFileFromBlob(blob, filename)),
+diff --git a/third_party/blink/renderer/core/html/forms/form_data.h b/third_party/blink/renderer/core/html/forms/form_data.h
+index 7ff92b1a1ac14..e167ea648a2f9 100644
+--- a/third_party/blink/renderer/core/html/forms/form_data.h
++++ b/third_party/blink/renderer/core/html/forms/form_data.h
+@@ -31,6 +31,8 @@
+ #ifndef THIRD_PARTY_BLINK_RENDERER_CORE_HTML_FORMS_FORM_DATA_H_
+ #define THIRD_PARTY_BLINK_RENDERER_CORE_HTML_FORMS_FORM_DATA_H_
+ 
++#include <optional>
++
+ #include "third_party/blink/renderer/bindings/core/v8/iterable.h"
+ #include "third_party/blink/renderer/bindings/core/v8/v8_sync_iterator_form_data.h"
+ #include "third_party/blink/renderer/bindings/core/v8/v8_typedefs.h"
+@@ -50,6 +52,16 @@ class HTMLFormElement;
+ class ScriptState;
+ class ExecutionContext;
+ 
++// Project Incubator: the JSON value of an entry, which only the
++// application/json encoding uses.
++// https://arronei.github.io/HTML-Additions/json-enctype/spec/#json-values
++struct FormDataJsonValue {
++  enum class Type { kNull, kBoolean, kNumber, kUnchecked };
++  Type type = Type::kNull;
++  bool boolean = false;
++  double number = 0;
++};
++
+ class CORE_EXPORT FormData final : public ScriptWrappable,
+                                    public PairSyncIterable<FormData> {
+   DEFINE_WRAPPERTYPEINFO();
+@@ -95,6 +107,13 @@ class CORE_EXPORT FormData final : public ScriptWrappable,
+   void AppendFromElement(const String& name, int value);
+   void AppendFromElement(const String& name, File* file);
+   void AppendFromElement(const String& name, const String& value);
++  // Project Incubator: JSON form submission.
++  void AppendFromElementWithJsonValue(const String& name,
++                                      const String& value,
++                                      const FormDataJsonValue& json_value);
++  // True while the entry list is constructed for a JSON submission.
++  bool IsConstructingForJson() const { return constructing_for_json_; }
++  void SetConstructingForJson(bool value) { constructing_for_json_ = value; }
+ 
+   // This flag is true if this FormData is created with a <form>, and its
+   // associated elements contain a non-empty password field.
+@@ -118,6 +137,7 @@ class CORE_EXPORT FormData final : public ScriptWrappable,
+   // Entry pointers in entries_ never be nullptr.
+   HeapVector<Member<const Entry>> entries_;
+   bool contains_password_data_ = false;
++  bool constructing_for_json_ = false;
+ };
+ 
+ // Represents entry, which is a pair of a name and a value.
+@@ -126,6 +146,9 @@ class CORE_EXPORT FormData final : public ScriptWrappable,
+ class FormData::Entry final : public GarbageCollected<FormData::Entry> {
+  public:
+   Entry(const String& name, const String& value);
++  Entry(const String& name,
++        const String& value,
++        const FormDataJsonValue& json_value);
+   Entry(const String& name, Blob* blob, const String& filename);
+   void Trace(Visitor*) const;
+ 
+@@ -136,12 +159,18 @@ class FormData::Entry final : public GarbageCollected<FormData::Entry> {
+   CORE_EXPORT Blob* GetBlob() const;
+   CORE_EXPORT File* GetFile() const;
+   const String& Filename() const { return filename_; }
++  // Project Incubator: JSON form submission. Entries that scripts create
++  // have none.
++  const std::optional<FormDataJsonValue>& JsonValue() const {
++    return json_value_;
++  }
+ 
+  private:
+   const String name_;
+   const String value_;
+   const Member<File> file_;
+   const String filename_;
++  const std::optional<FormDataJsonValue> json_value_;
+ };
+ 
+ }  // namespace blink
+diff --git a/third_party/blink/renderer/core/html/forms/form_data_json_encoder.cc b/third_party/blink/renderer/core/html/forms/form_data_json_encoder.cc
+new file mode 100644
+index 0000000000000..da92e43ef9723
+--- /dev/null
++++ b/third_party/blink/renderer/core/html/forms/form_data_json_encoder.cc
+@@ -0,0 +1,479 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "third_party/blink/renderer/core/html/forms/form_data_json_encoder.h"
++
++#include <cmath>
++#include <optional>
++#include <string_view>
++#include <utility>
++
++#include "third_party/blink/renderer/core/fileapi/file.h"
++#include "third_party/blink/renderer/core/fileapi/file_error.h"
++#include "third_party/blink/renderer/core/fileapi/file_reader_client.h"
++#include "third_party/blink/renderer/core/fileapi/file_reader_data.h"
++#include "third_party/blink/renderer/core/html/forms/form_data.h"
++#include "third_party/blink/renderer/core/typed_arrays/array_buffer/array_buffer_contents.h"
++#include "third_party/blink/renderer/platform/wtf/hash_map.h"
++#include "third_party/blink/renderer/platform/wtf/text/base64.h"
++#include "third_party/blink/renderer/platform/wtf/text/string_builder.h"
++#include "third_party/blink/renderer/platform/wtf/vector.h"
++
++namespace blink {
++
++namespace {
++
++// https://arronei.github.io/HTML-Additions/json-enctype/spec/#path-step
++struct PathStep {
++  String key;
++  wtf_size_t index = 0;
++  bool is_index = false;
++  bool append = false;
++};
++
++PathStep KeyStep(const String& key) {
++  PathStep step;
++  step.key = key;
++  return step;
++}
++
++PathStep IndexStep(wtf_size_t index) {
++  PathStep step;
++  step.index = index;
++  step.is_index = true;
++  return step;
++}
++
++bool IsAsciiDigitCharacter(UChar c) {
++  return c >= '0' && c <= '9';
++}
++
++// https://arronei.github.io/HTML-Additions/json-enctype/spec/#parse-a-json-path
++std::optional<Vector<PathStep>> ParseJsonPath(const String& name,
++                                              wtf_size_t limit) {
++  Vector<PathStep> steps;
++  const wtf_size_t length = name.length();
++  wtf_size_t position = 0;
++  while (position < length && name[position] != '[') {
++    ++position;
++  }
++  if (position == 0) {
++    return std::nullopt;
++  }
++  steps.push_back(KeyStep(name.substr(0, position)));
++  while (position < length) {
++    if (name[position] != '[') {
++      return std::nullopt;
++    }
++    ++position;
++    if (position < length && name[position] == ']') {
++      if (position != length - 1) {
++        return std::nullopt;
++      }
++      steps.back().append = true;
++      return steps;
++    }
++    const wtf_size_t start = position;
++    while (position < length && name[position] != '[' &&
++           name[position] != ']') {
++      ++position;
++    }
++    if (position >= length) {
++      return std::nullopt;
++    }
++    String key = name.substr(start, position - start);
++    // Past the U+005D (]).
++    ++position;
++    bool all_digits = !key.empty();
++    for (wtf_size_t i = 0; all_digits && i < key.length(); ++i) {
++      all_digits = IsAsciiDigitCharacter(key[i]);
++    }
++    if (!all_digits) {
++      steps.push_back(KeyStep(key));
++      continue;
++    }
++    // Each prefix of the digits is at most the whole number, so stopping at
++    // the limit also keeps the arithmetic from overflowing.
++    uint64_t index = 0;
++    for (wtf_size_t i = 0; i < key.length(); ++i) {
++      index = index * 10 + (key[i] - '0');
++      if (index >= limit) {
++        return std::nullopt;
++      }
++    }
++    steps.push_back(IndexStep(static_cast<wtf_size_t>(index)));
++  }
++  return steps;
++}
++
++// Builds the result of the encoding algorithm: a tree of nodes in an arena,
++// so containers can be replaced and converted without pointers into it.
++class JsonBuilder {
++ private:
++  enum class Type { kEmpty, kNull, kBoolean, kNumber, kString, kList, kMap };
++  using NodeId = wtf_size_t;
++
++  struct Node {
++    explicit Node(Type node_type) : type(node_type) {}
++    Type type;
++    bool boolean = false;
++    double number = 0;
++    String string;
++    // A list's items, or a map's values in insertion order.
++    Vector<NodeId> items;
++    // A map's keys, in the same order as `items`.
++    Vector<String> keys;
++    // A map's keys, to their positions in `keys` and `items`.
++    HashMap<String, wtf_size_t> positions;
++  };
++
++  static constexpr NodeId kRoot = 0;
++  // The one node that stands for every empty item of a list.
++  static constexpr NodeId kEmptyNode = 1;
++  static constexpr NodeId kMissing = static_cast<NodeId>(-1);
++
++ public:
++  JsonBuilder() {
++    nodes_.push_back(Node(Type::kMap));    // kRoot
++    nodes_.push_back(Node(Type::kEmpty));  // kEmptyNode
++  }
++
++  // Returns the node for an entry's JSON value, or nullopt for unchecked.
++  // https://arronei.github.io/HTML-Additions/json-enctype/spec/#get-the-json-value
++  std::optional<NodeId> ValueFor(
++      const FormData::Entry& entry,
++      const scoped_refptr<base::SingleThreadTaskRunner>& task_runner) {
++    if (const std::optional<FormDataJsonValue>& json = entry.JsonValue()) {
++      if (json->type == FormDataJsonValue::Type::kUnchecked) {
++        return std::nullopt;
++      }
++      if (json->type == FormDataJsonValue::Type::kBoolean) {
++        return NewBoolean(json->boolean);
++      }
++      if (json->type == FormDataJsonValue::Type::kNumber &&
++          std::isfinite(json->number)) {
++        NodeId node = NewNode(Type::kNumber);
++        nodes_[node].number = json->number;
++        return node;
++      }
++      return NewNode(Type::kNull);
++    }
++    if (entry.isFile()) {
++      return FileNode(*entry.GetFile(), task_runner);
++    }
++    return NewString(entry.Value());
++  }
++
++  // https://arronei.github.io/HTML-Additions/json-enctype/spec/#set-a-json-value
++  // A `value` of nullopt is unchecked.
++  void Set(const Vector<PathStep>& path, std::optional<NodeId> value) {
++    NodeId container = kRoot;
++    for (wtf_size_t i = 0; i + 1 < path.size(); ++i) {
++      const PathStep& step = path[i];
++      const PathStep& next = path[i + 1];
++      NodeId child = Get(container, step);
++      if (child == kMissing) {
++        child = NewNode(next.is_index ? Type::kList : Type::kMap);
++      } else if (nodes_[child].type == Type::kList && !next.is_index) {
++        child = ListToMap(child);
++      } else if (nodes_[child].type != Type::kList &&
++                 nodes_[child].type != Type::kMap) {
++        NodeId map = NewNode(Type::kMap);
++        Store(map, KeyStep(g_empty_string), child);
++        child = map;
++      }
++      Store(container, step, child);
++      container = child;
++    }
++    const PathStep& last = path.back();
++    NodeId existing = Get(container, last);
++    if (!value) {
++      if (last.append) {
++        if (existing == kMissing) {
++          Store(container, last, NewNode(Type::kList));
++        }
++        return;
++      }
++      value = NewBoolean(false);
++    }
++    if (existing == kMissing) {
++      if (last.append) {
++        NodeId list = NewNode(Type::kList);
++        nodes_[list].items.push_back(*value);
++        Store(container, last, list);
++      } else {
++        Store(container, last, *value);
++      }
++    } else if (nodes_[existing].type == Type::kList) {
++      nodes_[existing].items.push_back(*value);
++    } else {
++      NodeId list = NewNode(Type::kList);
++      nodes_[list].items.push_back(existing);
++      nodes_[list].items.push_back(*value);
++      Store(container, last, list);
++    }
++  }
++
++  // Serializes the result like JSON.stringify(), with every empty item as
++  // null. Iterative, so deep nesting can't exhaust the stack.
++  String Serialize() const {
++    StringBuilder out;
++    struct Frame {
++      NodeId node;
++      wtf_size_t next;
++    };
++    Vector<Frame> stack;
++    auto write = [&](NodeId id) {
++      const Node& node = nodes_[id];
++      switch (node.type) {
++        case Type::kEmpty:
++        case Type::kNull:
++          out.Append("null");
++          return;
++        case Type::kBoolean:
++          out.Append(node.boolean ? "true" : "false");
++          return;
++        case Type::kNumber:
++          out.Append(String::NumberToStringEcmaScript(node.number));
++          return;
++        case Type::kString:
++          AppendQuoted(out, node.string);
++          return;
++        case Type::kList:
++          out.Append('[');
++          stack.push_back(Frame{id, 0});
++          return;
++        case Type::kMap:
++          out.Append('{');
++          stack.push_back(Frame{id, 0});
++          return;
++      }
++    };
++    write(kRoot);
++    while (!stack.empty()) {
++      const NodeId id = stack.back().node;
++      const wtf_size_t index = stack.back().next;
++      const Node& node = nodes_[id];
++      if (index >= node.items.size()) {
++        out.Append(node.type == Type::kList ? ']' : '}');
++        stack.pop_back();
++        continue;
++      }
++      stack.back().next = index + 1;
++      if (index > 0) {
++        out.Append(',');
++      }
++      if (node.type == Type::kMap) {
++        AppendQuoted(out, node.keys[index]);
++        out.Append(':');
++      }
++      write(node.items[index]);
++    }
++    return out.ToString();
++  }
++
++ private:
++  NodeId NewNode(Type type) {
++    nodes_.push_back(Node(type));
++    return nodes_.size() - 1;
++  }
++
++  NodeId NewBoolean(bool value) {
++    NodeId node = NewNode(Type::kBoolean);
++    nodes_[node].boolean = value;
++    return node;
++  }
++
++  NodeId NewString(const String& value) {
++    NodeId node = NewNode(Type::kString);
++    nodes_[node].string = value;
++    return node;
++  }
++
++  // «[ "type" → type, "name" → name, "body" → base64 of the bytes ]».
++  NodeId FileNode(
++      const File& file,
++      const scoped_refptr<base::SingleThreadTaskRunner>& task_runner) {
++    String type = file.type();
++    String body = g_empty_string;
++    // A file input with no file selected submits a File with an empty path
++    // and no bytes. HTML gives it the type application/octet-stream.
++    if (file.HasBackingFile() && file.GetPath().empty()) {
++      if (type.empty()) {
++        type = "application/octet-stream";
++      }
++    } else {
++      body = ReadAsBase64(file, task_runner);
++    }
++    NodeId map = NewNode(Type::kMap);
++    Store(map, KeyStep("type"), NewString(type));
++    Store(map, KeyStep("name"), NewString(file.name()));
++    Store(map, KeyStep("body"), NewString(body));
++    return map;
++  }
++
++  // TODO: arronei: files are read synchronously on the main thread, like a
++  // synchronous drag-and-drop read; a read error submits an empty body.
++  static String ReadAsBase64(
++      const File& file,
++      const scoped_refptr<base::SingleThreadTaskRunner>& task_runner) {
++    if (file.size() == 0) {
++      return g_empty_string;
++    }
++    auto [error_code, data] = SyncedFileReaderAccumulator::Load(
++        file.GetBlobDataHandle(), task_runner);
++    if (error_code != FileErrorCode::kOK) {
++      return g_empty_string;
++    }
++    ArrayBufferContents contents = std::move(data).AsArrayBufferContents();
++    if (!contents.IsValid()) {
++      return g_empty_string;
++    }
++    return Base64Encode(contents.ByteSpan());
++  }
++
++  static String KeyString(const PathStep& step) {
++    return step.is_index ? String::Number(step.index) : step.key;
++  }
++
++  // Returns the item of `container` at the step's key, or kMissing if it
++  // doesn't exist or is empty.
++  NodeId Get(NodeId container, const PathStep& step) const {
++    const Node& node = nodes_[container];
++    NodeId child = kMissing;
++    if (node.type == Type::kMap) {
++      auto it = node.positions.find(KeyString(step));
++      if (it != node.positions.end()) {
++        child = node.items[it->value];
++      }
++    } else if (step.is_index && step.index < node.items.size()) {
++      child = node.items[step.index];
++    }
++    if (child == kMissing || nodes_[child].type == Type::kEmpty) {
++      return kMissing;
++    }
++    return child;
++  }
++
++  // https://arronei.github.io/HTML-Additions/json-enctype/spec/#store
++  void Store(NodeId container, const PathStep& step, NodeId value) {
++    if (nodes_[container].type == Type::kMap) {
++      String key = KeyString(step);
++      Node& map = nodes_[container];
++      auto it = map.positions.find(key);
++      if (it != map.positions.end()) {
++        map.items[it->value] = value;
++        return;
++      }
++      map.positions.Set(key, map.items.size());
++      map.keys.push_back(key);
++      map.items.push_back(value);
++      return;
++    }
++    // A list is only made or kept for a step whose next key is an index.
++    if (!step.is_index) {
++      return;
++    }
++    Node& list = nodes_[container];
++    while (list.items.size() <= step.index) {
++      list.items.push_back(kEmptyNode);
++    }
++    list.items[step.index] = value;
++  }
++
++  // A map with the same items as `list`, keyed by their indexes, leaving out
++  // empty items.
++  NodeId ListToMap(NodeId list) {
++    NodeId map = NewNode(Type::kMap);
++    const Vector<NodeId> items = nodes_[list].items;
++    for (wtf_size_t i = 0; i < items.size(); ++i) {
++      if (nodes_[items[i]].type != Type::kEmpty) {
++        Store(map, IndexStep(i), items[i]);
++      }
++    }
++    return map;
++  }
++
++  static void AppendHex4(StringBuilder& out, UChar c) {
++    constexpr std::string_view kHex = "0123456789abcdef";
++    out.Append("\\u");
++    for (int shift = 12; shift >= 0; shift -= 4) {
++      out.Append(kHex[(c >> shift) & 0xF]);
++    }
++  }
++
++  // QuoteJSONString from ECMA-262.
++  static void AppendQuoted(StringBuilder& out, const String& value) {
++    out.Append('"');
++    const wtf_size_t length = value.length();
++    for (wtf_size_t i = 0; i < length; ++i) {
++      const UChar c = value[i];
++      switch (c) {
++        case '"':
++          out.Append("\\\"");
++          continue;
++        case '\\':
++          out.Append("\\\\");
++          continue;
++        case '\b':
++          out.Append("\\b");
++          continue;
++        case '\f':
++          out.Append("\\f");
++          continue;
++        case '\n':
++          out.Append("\\n");
++          continue;
++        case '\r':
++          out.Append("\\r");
++          continue;
++        case '\t':
++          out.Append("\\t");
++          continue;
++        default:
++          break;
++      }
++      const bool is_lead = c >= 0xD800 && c <= 0xDBFF;
++      const bool is_trail = c >= 0xDC00 && c <= 0xDFFF;
++      if (is_lead && i + 1 < length && value[i + 1] >= 0xDC00 &&
++          value[i + 1] <= 0xDFFF) {
++        out.Append(c);
++        out.Append(value[i + 1]);
++        ++i;
++        continue;
++      }
++      if (c < 0x20 || is_lead || is_trail) {
++        AppendHex4(out, c);
++        continue;
++      }
++      out.Append(c);
++    }
++    out.Append('"');
++  }
++
++  Vector<Node> nodes_;
++};
++
++}  // namespace
++
++String EncodeFormDataAsJson(
++    const FormData& form_data,
++    scoped_refptr<base::SingleThreadTaskRunner> task_runner) {
++  JsonBuilder builder;
++  // An index must be less than the number of entries.
++  const wtf_size_t limit = static_cast<wtf_size_t>(form_data.size());
++  for (const auto& entry : form_data.Entries()) {
++    std::optional<wtf_size_t> value = builder.ValueFor(*entry, task_runner);
++    std::optional<Vector<PathStep>> path =
++        ParseJsonPath(entry->name(), limit);
++    if (!path) {
++      path.emplace();
++      path->push_back(KeyStep(entry->name()));
++    }
++    builder.Set(*path, value);
++  }
++  return builder.Serialize();
++}
++
++}  // namespace blink
+diff --git a/third_party/blink/renderer/core/html/forms/form_data_json_encoder.h b/third_party/blink/renderer/core/html/forms/form_data_json_encoder.h
+new file mode 100644
+index 0000000000000..afeb6a135862c
+--- /dev/null
++++ b/third_party/blink/renderer/core/html/forms/form_data_json_encoder.h
+@@ -0,0 +1,28 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef THIRD_PARTY_BLINK_RENDERER_CORE_HTML_FORMS_FORM_DATA_JSON_ENCODER_H_
++#define THIRD_PARTY_BLINK_RENDERER_CORE_HTML_FORMS_FORM_DATA_JSON_ENCODER_H_
++
++#include "base/memory/scoped_refptr.h"
++#include "base/task/single_thread_task_runner.h"
++#include "third_party/blink/renderer/core/core_export.h"
++#include "third_party/blink/renderer/platform/wtf/text/wtf_string.h"
++
++namespace blink {
++
++class FormData;
++
++// Project Incubator: the application/json encoding algorithm.
++// https://arronei.github.io/HTML-Additions/json-enctype/spec/#encoding
++//
++// Returns the JSON text for an entry list. File entries are read
++// synchronously, on `task_runner`, to put their bytes in the JSON as base64.
++CORE_EXPORT String
++EncodeFormDataAsJson(const FormData& form_data,
++                     scoped_refptr<base::SingleThreadTaskRunner> task_runner);
++
++}  // namespace blink
++
++#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_HTML_FORMS_FORM_DATA_JSON_ENCODER_H_
+diff --git a/third_party/blink/renderer/core/html/forms/html_form_element.cc b/third_party/blink/renderer/core/html/forms/html_form_element.cc
+index 9f596101d9db9..b9cfc5e2bf741 100644
+--- a/third_party/blink/renderer/core/html/forms/html_form_element.cc
++++ b/third_party/blink/renderer/core/html/forms/html_form_element.cc
+@@ -1118,11 +1118,13 @@ void HTMLFormElement::ScheduleFormSubmission(const Event* event,
+ 
+ // https://html.spec.whatwg.org/multipage/#constructing-the-form-data-set
+ FormData* HTMLFormElement::ConstructEntryList(Element* submitter,
+-                                              const TextEncoding& encoding) {
++                                              const TextEncoding& encoding,
++                                              bool json) {
+   if (is_constructing_entry_list_) {
+     return nullptr;
+   }
+   auto& form_data = *MakeGarbageCollected<FormData>(encoding);
++  form_data.SetConstructingForJson(json);
+   base::AutoReset<bool> entry_list_scope(&is_constructing_entry_list_, true);
+ 
+   if (submitter) {
+@@ -1144,6 +1146,7 @@ FormData* HTMLFormElement::ConstructEntryList(Element* submitter,
+       }
+     }
+   }
++  form_data.SetConstructingForJson(false);
+   DispatchEvent(*MakeGarbageCollected<FormDataEvent>(form_data));
+ 
+   if (submitter) {
+diff --git a/third_party/blink/renderer/core/html/forms/html_form_element.h b/third_party/blink/renderer/core/html/forms/html_form_element.h
+index 7146b3929b134..d3442146843ee 100644
+--- a/third_party/blink/renderer/core/html/forms/html_form_element.h
++++ b/third_party/blink/renderer/core/html/forms/html_form_element.h
+@@ -176,8 +176,11 @@ class CORE_EXPORT HTMLFormElement final : public HTMLElement {
+   // Returns nullptr if this form is already running this function.
+   // |submitter| may be an HTMLFormControlElement (native submit button) or a
+   // custom element with HTMLSubmitButtonBehavior.
++  // `json` is true while constructing the entry list for a JSON submission
++  // (Project Incubator: JSON form submission).
+   FormData* ConstructEntryList(Element* submitter,
+-                               const TextEncoding& encoding);
++                               const TextEncoding& encoding,
++                               bool json = false);
+ 
+   void InvalidateListedElementsForAutofill();
+   void UseCountPropertyAccess(v8::Local<v8::Name>&,
+diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.idl b/third_party/blink/renderer/core/html/forms/html_input_element.idl
+index aed36b56fff9a..f8eb9acf3865e 100644
+--- a/third_party/blink/renderer/core/html/forms/html_input_element.idl
++++ b/third_party/blink/renderer/core/html/forms/html_input_element.idl
+@@ -62,6 +62,9 @@ enum SelectionMode { "select", "start", "end", "preserve" };
+     [CEReactions, Reflect] attribute DOMString placeholder;
+     [CEReactions, Reflect] attribute boolean readOnly;
+     [CEReactions, Reflect] attribute boolean required;
++    // Project Incubator: JSON form submission.
++    // https://arronei.github.io/HTML-Additions/json-enctype/spec/#the-idl-attribute
++    [CEReactions, Reflect, RuntimeEnabled=JsonEnctype] attribute boolean submitUnchecked;
+     [CEReactions, RaisesException=Setter] attribute unsigned long size;
+     [CEReactions, Reflect, URL] attribute DOMString src;
+     [CEReactions, Reflect] attribute DOMString step;
+diff --git a/third_party/blink/renderer/core/html/forms/input_type.cc b/third_party/blink/renderer/core/html/forms/input_type.cc
+index 3b227717c6e68..d1d25e669a9b2 100644
+--- a/third_party/blink/renderer/core/html/forms/input_type.cc
++++ b/third_party/blink/renderer/core/html/forms/input_type.cc
+@@ -28,6 +28,7 @@
+ 
+ #include "third_party/blink/renderer/core/html/forms/input_type.h"
+ 
++#include <cmath>
+ #include <limits>
+ #include <memory>
+ #include <utility>
+@@ -280,7 +281,23 @@ bool InputType::IsFormDataAppendable() const {
+ }
+ 
+ void InputType::AppendToFormData(FormData& form_data) const {
+-  if (!IsSubmitInputType()) {
++  // Project Incubator: JSON form submission. Number and Range inputs give
++  // their entry a JSON number, or null when the value is empty.
++  // https://arronei.github.io/HTML-Additions/json-enctype/spec/#patch-construct-the-entry-list
++  if (RuntimeEnabledFeatures::JsonEnctypeEnabled() &&
++      (IsNumberInputType() || IsRangeInputType())) {
++    String value = GetElement().Value();
++    FormDataJsonValue json_value;
++    if (!value.empty()) {
++      double number = ParseToDoubleForNumberType(value);
++      if (std::isfinite(number)) {
++        json_value.type = FormDataJsonValue::Type::kNumber;
++        json_value.number = number;
++      }
++    }
++    form_data.AppendFromElementWithJsonValue(GetElement().GetName(), value,
++                                             json_value);
++  } else if (!IsSubmitInputType()) {
+     form_data.AppendFromElement(GetElement().GetName(), GetElement().Value());
+   }
+   if (IsAutoDirectionalityFormAssociated()) {
+diff --git a/third_party/blink/renderer/core/html/html_attribute_names.json5 b/third_party/blink/renderer/core/html/html_attribute_names.json5
+index bf29267d3f50d..ad0b0c5f8f125 100644
+--- a/third_party/blink/renderer/core/html/html_attribute_names.json5
++++ b/third_party/blink/renderer/core/html/html_attribute_names.json5
+@@ -382,6 +382,7 @@
+     "step",
+     "stepbetween",
+     "style",
++    "submitunchecked",
+     "summary",
+     "switch",
+     "tabindex",
+diff --git a/third_party/blink/renderer/core/loader/form_submission.cc b/third_party/blink/renderer/core/loader/form_submission.cc
+index cc1b5706e68b6..6f2165c60b4f7 100644
+--- a/third_party/blink/renderer/core/loader/form_submission.cc
++++ b/third_party/blink/renderer/core/loader/form_submission.cc
+@@ -30,10 +30,13 @@
+ 
+ #include "third_party/blink/renderer/core/loader/form_submission.h"
+ 
++#include <string>
++
+ #include "services/network/public/cpp/is_potentially_trustworthy.h"
+ #include "third_party/blink/public/common/security_context/insecure_request_policy.h"
+ #include "third_party/blink/public/mojom/frame/frame.mojom-blink.h"
+ #include "third_party/blink/public/mojom/security_context/insecure_request_policy.mojom-blink.h"
++#include "third_party/blink/public/platform/task_type.h"
+ #include "third_party/blink/renderer/bindings/core/v8/capture_source_location.h"
+ #include "third_party/blink/renderer/core/dom/document.h"
+ #include "third_party/blink/renderer/core/dom/events/event.h"
+@@ -45,6 +48,7 @@
+ #include "third_party/blink/renderer/core/frame/settings.h"
+ #include "third_party/blink/renderer/core/frame/web_feature.h"
+ #include "third_party/blink/renderer/core/html/forms/form_data.h"
++#include "third_party/blink/renderer/core/html/forms/form_data_json_encoder.h"
+ #include "third_party/blink/renderer/core/html/forms/html_form_control_element.h"
+ #include "third_party/blink/renderer/core/html/forms/html_form_element.h"
+ #include "third_party/blink/renderer/core/html/forms/html_submit_button_behavior.h"
+@@ -66,6 +70,7 @@
+ #include "third_party/blink/renderer/platform/runtime_enabled_features.h"
+ #include "third_party/blink/renderer/platform/scheduler/public/task_attribution_info.h"
+ #include "third_party/blink/renderer/platform/scheduler/public/task_attribution_tracker.h"
++#include "third_party/blink/renderer/platform/weborigin/security_origin.h"
+ #include "third_party/blink/renderer/platform/wtf/text/strcat.h"
+ #include "third_party/blink/renderer/platform/wtf/text/string_builder.h"
+ #include "third_party/blink/renderer/platform/wtf/text/text_encoding.h"
+@@ -119,6 +124,12 @@ AtomicString FormSubmission::Attributes::ParseEncodingType(const String& type) {
+   if (EqualIgnoringAsciiCase(type, "text/plain")) {
+     return AtomicString("text/plain");
+   }
++  // Project Incubator: JSON form submission.
++  // https://arronei.github.io/HTML-Additions/json-enctype/spec/#the-enctype-keyword
++  if (RuntimeEnabledFeatures::JsonEnctypeEnabled() &&
++      EqualIgnoringAsciiCase(type, "application/json")) {
++    return AtomicString("application/json");
++  }
+   return AtomicString("application/x-www-form-urlencoded");
+ }
+ 
+@@ -288,9 +299,26 @@ FormSubmission* FormSubmission::Create(HTMLFormElement* form,
+       action_url.SetPort(443);
+   }
+ 
++  // Project Incubator: JSON is only sent with POST to an HTTP(S) URL on the
++  // form's own origin. Otherwise the form submits urlencoded, as without
++  // support. Checked after the upgrade-insecure-requests rewrite, so an
++  // upgraded URL on another origin doesn't get JSON without a preflight.
++  // https://arronei.github.io/HTML-Additions/json-enctype/spec/#patch-form-submission
++  bool json = false;
++  if (RuntimeEnabledFeatures::JsonEnctypeEnabled() &&
++      copied_attributes.EncodingType() == "application/json") {
++    json = copied_attributes.Method() == kPostMethod &&
++           action_url.IsValid() && action_url.ProtocolIsInHttpFamily() &&
++           SecurityOrigin::Create(action_url)
++               ->IsSameOriginWith(document.domWindow()->GetSecurityOrigin());
++  }
++
+   bool is_mailto_form = action_url.ProtocolIs("mailto");
+   bool is_multi_part_form = false;
+   AtomicString encoding_type = copied_attributes.EncodingType();
++  if (encoding_type == "application/json" && !json) {
++    encoding_type = AtomicString("application/x-www-form-urlencoded");
++  }
+ 
+   if (copied_attributes.Method() == kPostMethod) {
+     is_multi_part_form = copied_attributes.IsMultiPartForm();
+@@ -299,13 +327,14 @@ FormSubmission* FormSubmission::Create(HTMLFormElement* form,
+       is_multi_part_form = false;
+     }
+   }
++  // A JSON body is always UTF-8.
+   TextEncoding data_encoding =
+-      is_mailto_form
++      is_mailto_form || json
+           ? Utf8Encoding()
+           : FormDataEncoder::EncodingFromAcceptCharset(
+                 copied_attributes.AcceptCharset(), document.Encoding());
+   FormData* dom_form_data = form->ConstructEntryList(
+-      submitter, data_encoding.EncodingForFormSubmission());
++      submitter, data_encoding.EncodingForFormSubmission(), json);
+   DCHECK(dom_form_data);
+ 
+   // 'formdata' event handlers might disconnect the form or detach the frame.
+@@ -329,7 +358,16 @@ FormSubmission* FormSubmission::Create(HTMLFormElement* form,
+   scoped_refptr<EncodedFormData> form_data;
+   String boundary;
+ 
+-  if (is_multi_part_form) {
++  if (json) {
++    // Project Incubator: the application/json encoding algorithm.
++    std::string body =
++        EncodeFormDataAsJson(*dom_form_data,
++                             form->GetDocument().GetTaskRunner(
++                                 TaskType::kFileReading))
++            .Utf8();
++    form_data = EncodedFormData::Create();
++    form_data->AppendData(base::span<const char>(body));
++  } else if (is_multi_part_form) {
+     form_data = dom_form_data->EncodeMultiPartFormData();
+     boundary = form_data->Boundary();
+   } else {
+diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+index 89014c92ad338..cf5949f965111 100644
+--- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
++++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+@@ -4090,6 +4090,13 @@
+       status: "experimental",
+       base_feature: "none",
+     },
++    // Project Incubator: the Enable HTML Additions switch in chrome://flags.
++    // Turns on every HTML Additions proposal patched into this build.
++    // https://arronei.github.io/HTML-Additions/
++    {
++      name: "HTMLAdditions",
++      status: "experimental",
++    },
+     // Extra steps in HTML Agency Adoption algorithm to remove elements from the
+     // formatting list when the internal loop reached the maximum number of
+     // iterations. This shipped in M148 and the flag can be removed in M150.
+@@ -4516,6 +4523,13 @@
+     {
+       name: "JavaScriptSourcePhaseImports",
+     },
++    // Project Incubator: JSON form submission with enctype="application/json".
++    // https://arronei.github.io/HTML-Additions/json-enctype/
++    {
++      name: "JsonEnctype",
++      status: "experimental",
++      implied_by: ["HTMLAdditions"],
++    },
+     {
+       name: "KeyboardAccessibleTooltip",
+       status: "experimental",
+diff --git a/third_party/blink/web_tests/wpt_internal/json-enctype/README.md b/third_party/blink/web_tests/wpt_internal/json-enctype/README.md
+new file mode 100644
+index 0000000000000..ea3a849b0216e
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/json-enctype/README.md
+@@ -0,0 +1,27 @@
++# JSON form submission: tests
++
++Conformance tests for the [JSON form submission spec](../spec/), for browsers that implement it. They test the spec,
++not the polyfill, and load no polyfill unless the URL has `?polyfill`. The polyfill has its own self-checking tests:
++see [the polyfill](../polyfill/).
++
++## Automated tests
++
++These use [testharness.js](https://web-platform-tests.org/writing-tests/testharness.html), so they run from this
++repository's test runner or a web-platform-tests server, not from this site. [Tests](../../#tests) says how. Select a
++test to read it.
++
++| Test | What it checks |
++| --- | --- |
++| [encoding.html](https://github.com/arronei/HTML-Additions/blob/main/json-enctype/tests/encoding.html) | The JSON body: paths, repeated names, `[]`, invalid paths, the index limit, numbers, `null`, `true`, `submitunchecked`, files, UTF-8 with any `accept-charset`, and entries that a `formdata` listener changes. |
++| [idl.html](https://github.com/arronei/HTML-Additions/blob/main/json-enctype/tests/idl.html) | `enctype`, `encoding`, and `formEnctype` know the `application/json` keyword, and `submitUnchecked` reflects its content attribute. |
++| [submission.html](https://github.com/arronei/HTML-Additions/blob/main/json-enctype/tests/submission.html) | When JSON is sent: `formenctype`, `form.submit()`, `GET` forms, a canceled submit event, and the fallback to `application/x-www-form-urlencoded` for another origin. `new FormData(form)` is unchanged. |
++
++## How they see the request
++
++There's no server to echo a form's request, so [resources/echo-sw.js](resources/echo-sw.js) is a service worker that
++answers requests for `resources/echo` with a page that posts the method, content type, body, and query to its
++parent. Forms are put in [resources/frame.html](resources/frame.html), which is in the worker's scope. For the
++cross-origin test, [resources/register.html](resources/register.html) registers the same worker on the other origin,
++and the form targets that frame.
++
++Not yet tested: a 307 redirect to another origin, which needs a server that redirects.
+diff --git a/third_party/blink/web_tests/wpt_internal/json-enctype/edge-cases.https.html b/third_party/blink/web_tests/wpt_internal/json-enctype/edge-cases.https.html
+new file mode 100644
+index 0000000000000..4ef469b2ec75f
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/json-enctype/edge-cases.https.html
+@@ -0,0 +1,188 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>application/json form submission: edge cases</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/fixture.js"></script>
++<body>
++<script>
++  'use strict';
++
++  promise_setup(() => registerEcho());
++
++  async function body(t, html) {
++    const report = await submitted(t, `<form method="post" action="echo" enctype="application/json">${html}</form>`);
++    assert_equals(report.type, 'application/json', 'content type');
++    return report.body;
++  }
++
++  test(() => {
++    const form = document.createElement('form');
++    for (const value of ['application/json ', ' application/json', 'application/json;', 'application/jsonx', 'json', '']) {
++      form.setAttribute('enctype', value);
++      assert_equals(form.enctype, 'application/x-www-form-urlencoded', `"${value}"`);
++    }
++    form.removeAttribute('enctype');
++    assert_equals(form.enctype, 'application/x-www-form-urlencoded', 'no attribute');
++  }, 'Only the exact keyword, ASCII case-insensitively, is the JSON state');
++
++  promise_test(async (t) => {
++    assert_equals(await body(t, `
++      <input type="checkbox" submitunchecked>
++      <input type="checkbox" name="" submitunchecked>
++      <input name="text" value="a" submitunchecked>
++      <input type="radio" name="r" value="1" submitunchecked>
++      <input type="hidden" name="last" value="z">`),
++    '{"text":"a","last":"z"}');
++  }, 'submitunchecked does nothing on a checkbox without a name, or on other controls');
++
++  promise_test(async (t) => {
++    const report = await submitted(t, `
++      <form method="post" action="echo"><input type="checkbox" name="c" submitunchecked><input name="a" value="1"></form>`);
++    assert_equals(report.type, 'application/x-www-form-urlencoded', 'content type');
++    assert_equals(report.body, 'a=1', 'body');
++  }, 'submitunchecked has no effect on other encodings');
++
++  promise_test(async (t) => {
++    const win = await frame(t, `
++      <form method="post" action="echo" enctype="application/json">
++        <input type="checkbox" name="c" submitunchecked><input type="number" name="n" value="2">
++      </form>`);
++    const form = win.document.querySelector('form');
++    const checkbox = form.querySelector('[name=c]');
++    checkbox.submitUnchecked = false;
++    let report = echoed(win);
++    form.requestSubmit();
++    assert_equals((await report).body, '{"n":2}', 'attribute removed');
++  }, 'Removing submitunchecked removes the entry');
++
++  promise_test(async (t) => {
++    const win = await frame(t, `
++      <form method="post" action="echo"><input type="number" name="n" value="2"></form>`);
++    const form = win.document.querySelector('form');
++    form.enctype = 'application/json';
++    const report = echoed(win);
++    form.requestSubmit();
++    assert_equals((await report).body, '{"n":2}');
++  }, 'Setting enctype after the form is parsed');
++
++  promise_test(async (t) => {
++    const report = await submitted(t, `
++      <form method="post" action="echo" enctype="application/json"><input name="a" value="1">
++        <button id="get" formmethod="get">GET</button>
++      </form>`, '#get');
++    assert_equals(report.method, 'GET', 'method');
++    assert_equals(report.query, '?a=1', 'query');
++  }, 'A submitter that switches to GET sends a query');
++
++  promise_test(async (t) => {
++    const report = await submitted(t, `
++      <form method="post" action="echo"><input name="a" value="1">
++        <input type="submit" id="json" formenctype="APPLICATION/JSON" value="JSON">
++      </form>`, '#json');
++    assert_equals(report.type, 'application/json', 'content type');
++    assert_equals(report.body, '{"a":"1"}', 'body');
++  }, 'An input submit button\'s formenctype, in any case');
++
++  promise_test(async (t) => {
++    assert_equals(await body(t, `
++      <select name="tags[]" multiple><option selected>news</option><option>sports</option></select>
++      <select name="pick" multiple><option selected>a</option><option selected>b</option></select>
++      <select name="none[]" multiple><option>x</option></select>`),
++    '{"tags":["news"],"pick":["a","b"]}');
++  }, 'select multiple: a [] name is always an array, and two selected options make one');
++
++  promise_test(async (t) => {
++    const win = await frame(t, `
++      <form method="post" action="echo" enctype="application/json">
++        <textarea name="t"></textarea><input type="hidden" name="h">
++      </form>`);
++    win.document.querySelector('textarea').value = 'a\nb\tc';
++    win.document.querySelector('[name=h]').value = 'x\u0001y\u007f ';
++    const report = echoed(win);
++    win.document.querySelector('form').requestSubmit();
++    const text = (await report).body;
++    assert_equals(text, '{"t":"a\\nb\\tc","h":"x\\u0001y\u007f "}', 'escaped as JSON.stringify does');
++    assert_equals(text, JSON.stringify({ t: 'a\nb\tc', h: 'x\u0001y\u007f ' }), 'matches JSON.stringify');
++  }, 'Newlines and control characters are escaped, and nothing else is');
++
++  promise_test(async (t) => {
++    const deep = 'a' + '[b]'.repeat(300);
++    const text = await body(t, `<input type="hidden" name="${deep}" value="x">`);
++    let value = JSON.parse(text).a;
++    for (let i = 0; i < 300; ++i) value = value.b;
++    assert_equals(value, 'x');
++  }, 'Deeply nested names');
++
++  promise_test(async (t) => {
++    assert_equals(await body(t, `
++      <input type="hidden" name="a[1]" value="x"><input type="hidden" name="b" value="y">`),
++    '{"a":[null,"x"],"b":"y"}', 'the last index below the limit');
++    assert_equals(await body(t, `
++      <input type="hidden" name="a[0]" value="x"><input type="hidden" name="a[0]" value="y">`),
++    '{"a":[["x","y"]]}', 'a repeated index');
++    assert_equals(await body(t, `
++      <input type="hidden" name="a[]" value="x"><input type="hidden" name="a[0]" value="y">`),
++    '{"a":[["x","y"]]}', 'an index after []');
++    assert_equals(await body(t, `
++      <input type="hidden" name="a[x][]" value="1"><input type="hidden" name="a" value="2">`),
++    '{"a":[{"x":["1"]},"2"]}', 'a value after an object');
++  }, 'Indexes and repeats');
++
++  promise_test(async (t) => {
++    const win = await frame(t, `
++      <form method="post" action="echo" enctype="application/json">
++        <input type="number" name="n" value="1"><input type="checkbox" name="c" checked>
++      </form>`);
++    win.document.addEventListener('formdata', (event) => {
++      event.formData.delete('n');
++      event.formData.append('c', 'more');
++      event.formData.append('blob', new win.Blob(['hi'], { type: 'text/plain' }));
++    });
++    const report = echoed(win);
++    win.document.querySelector('form').requestSubmit();
++    assert_equals((await report).body, '{"c":[true,"more"],"blob":{"type":"text/plain","name":"blob","body":"aGk="}}');
++  }, 'A formdata listener can delete entries and add strings and blobs');
++
++  promise_test(async (t) => {
++    const win = await frame(t, `
++      <form method="post" action="echo" enctype="application/json"><input name="a" value="1"></form>`);
++    const form = win.document.querySelector('form');
++    win.document.addEventListener('formdata', () => form.remove());
++    const report = echoed(win, 1000);
++    form.requestSubmit();
++    assert_equals(await report, 'nothing');
++  }, 'Removing the form during the formdata event cancels the submission');
++
++  promise_test(async (t) => {
++    const other = await registerCrossOriginEcho(t);
++    const form = document.createElement('form');
++    form.innerHTML = `<input name="a" value="1"><input type="checkbox" name="c" submitunchecked>
++      <button formaction="${crossOrigin('resources/echo')}">Go</button>`;
++    Object.assign(form, { method: 'post', action: 'resources/echo', enctype: 'application/json', target: 'other' });
++    document.body.append(form);
++    t.add_cleanup(() => form.remove());
++    const report = echoed(other);
++    form.requestSubmit(form.querySelector('button'));
++    assert_equals((await report).type, 'application/x-www-form-urlencoded', 'content type');
++    assert_equals((await report).body, 'a=1', 'body');
++  }, 'A submitter whose formaction is on another origin falls back to application/x-www-form-urlencoded');
++
++  promise_test(async (t) => {
++    const win = await frame(t, `
++      <form method="post" action="echo" enctype="application/json">
++        <input type="number" name="n" value="5"><input type="checkbox" name="c" checked>
++      </form>`);
++    const data = new win.FormData(win.document.querySelector('form'));
++    assert_array_equals([...data].map((entry) => entry.join('=')), ['n=5', 'c=on']);
++    const report = echoed(win);
++    win.fetch('echo', { method: 'POST', body: data }).then((response) => response.text()).then((html) => {
++      // The echo answers with a page; run its script here to post the report.
++      win.eval(html.match(/<script>([\s\S]*)<\/script>/)[1]);
++    });
++    const sent = await report;
++    assert_true(sent.type.startsWith('multipart/form-data'), 'FormData still sends multipart');
++    assert_false(sent.body.includes('{'), 'not JSON');
++  }, 'A FormData built from a JSON form is unchanged');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/json-enctype/encoding.https.html b/third_party/blink/web_tests/wpt_internal/json-enctype/encoding.https.html
+new file mode 100644
+index 0000000000000..23e47a14fc7f7
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/json-enctype/encoding.https.html
+@@ -0,0 +1,176 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>application/json form submission: the encoding</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#encoding">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/fixture.js"></script>
++<body>
++<script>
++  'use strict';
++
++  promise_setup(() => registerEcho());
++
++  const hidden = (pairs) => pairs.map(([name, value]) => `<input type="hidden" name="${name}" value="${value}">`).join('');
++  async function body(t, html) {
++    const report = await submitted(t, `<form method="post" action="echo" enctype="application/json">${html}</form>`);
++    assert_equals(report.method, 'POST', 'method');
++    assert_equals(report.type, 'application/json', 'content type');
++    return report.body;
++  }
++
++  promise_test(async (t) => {
++    assert_equals(await body(t, `
++      <input name="name" value="Bender">
++      <input type="number" name="age" value="7">
++      <input name="address[city]" value="Paris">
++      <input type="checkbox" name="vaccinated" checked submitunchecked>
++      <input type="checkbox" name="toys[]" value="ball" checked>
++      <input type="checkbox" name="toys[]" value="rope">`),
++    '{"name":"Bender","age":7,"address":{"city":"Paris"},"vaccinated":true,"toys":["ball"]}');
++  }, 'the introduction example');
++
++  const PATHS = [
++    [[['color', 'red']], '{"color":"red"}'],
++    [[['color', 'red'], ['color', 'blue']], '{"color":["red","blue"]}'],
++    [[['size[]', 'S']], '{"size":["S"]}'],
++    [[['size[]', 'S'], ['size[]', 'M']], '{"size":["S","M"]}'],
++    [[['kids[1]', 'Thelma'], ['kids[0]', 'Ashley']], '{"kids":["Ashley","Thelma"]}'],
++    [[['beat[0]', 'a'], ['beat[2]', 'b'], ['tempo', 'fast']], '{"beat":["a",null,"b"],"tempo":"fast"}'],
++    [[['beat[0]', 'a'], ['beat[2]', 'b']], '{"beat":["a"],"beat[2]":"b"}'],
++    [[['pets[0][species]', 'cat'], ['pets[0][name]', 'Felix'], ['pets[1][species]', 'dog']],
++      '{"pets":[{"species":"cat","name":"Felix"},{"species":"dog"}]}'],
++    [[['a[b][]', 'x'], ['a[b][]', 'y']], '{"a":{"b":["x","y"]}}'],
++    [[['a[0][]', 'x']], '{"a":[["x"]]}'],
++    [[['mix', '1'], ['mix[a]', '2']], '{"mix":{"":"1","a":"2"}}'],
++    [[['a[0]', 'x'], ['a[b]', 'y']], '{"a":{"0":"x","b":"y"}}'],
++    [[['m[b]', '1'], ['m[0]', '2']], '{"m":{"b":"1","0":"2"}}'],
++    [[['a[2]', 'x'], ['a[b]', 'y'], ['z', 'z']], '{"a":{"2":"x","b":"y"},"z":"z"}'],
++    [[['a', '1'], ['a[]', '2']], '{"a":["1","2"]}'],
++    [[['n[007]', 'x'], ['n[1]', 'y'], ['p', ''], ['q', ''], ['r', ''], ['s', ''], ['t', ''], ['u', '']],
++      '{"n":[null,"y",null,null,null,null,null,"x"],"p":"","q":"","r":"","s":"","t":"","u":""}'],
++  ];
++  for (const [pairs, expected] of PATHS) {
++    promise_test(async (t) => {
++      assert_equals(await body(t, hidden(pairs)), expected);
++    }, `paths: ${pairs.map((pair) => pair.join('=')).join(', ')}`);
++  }
++
++  promise_test(async (t) => {
++    const names = ['[a]', 'a[]b', 'a[][b]', 'a[b]c', 'a[b', 'a]', 'a[[b]]', 'a[]]', 'ü[ß]'];
++    assert_equals(await body(t, hidden(names.map((name) => [name, 'x']))),
++      '{"[a]":"x","a[]b":"x","a[][b]":"x","a[b]c":"x","a[b":"x","a]":"x","a[[b]]":"x","a[]]":"x","ü":{"ß":"x"}}');
++  }, 'a name that is not a valid path is one key');
++
++  promise_test(async (t) => {
++    assert_equals(await body(t, hidden([['n[1]', 'x']])), '{"n[1]":"x"}', 'one entry');
++    assert_equals(await body(t, hidden([['n[4294967295]', 'x'], ['m', 'y']])), '{"n[4294967295]":"x","m":"y"}', 'huge index');
++  }, 'an index must be less than the number of entries');
++
++  promise_test(async (t) => {
++    assert_equals(await body(t, `
++      <input type="number" name="age" value="42">
++      <input type="number" name="height">
++      <input type="number" name="exp" value="1e3">
++      <input type="number" name="neg" value="-0.5">
++      <input type="number" name="bad" value="abc">
++      <input type="range" name="volume" min="0" max="10" value="7">
++      <input type="range" name="mid">`),
++    '{"age":42,"height":null,"exp":1000,"neg":-0.5,"bad":null,"volume":7,"mid":50}');
++  }, 'number and range inputs submit numbers, and an empty number submits null');
++
++  promise_test(async (t) => {
++    assert_equals(await body(t, `
++      <input type="checkbox" name="shiny" checked>
++      <input type="checkbox" name="fruit" value="apple" checked>
++      <input type="checkbox" name="on" value="on" checked>
++      <input type="radio" name="r" checked>
++      <input type="checkbox" name="plain">`),
++    '{"shiny":true,"fruit":"apple","on":"on","r":"on"}');
++  }, 'a checked checkbox without a value attribute submits true; other checkboxes and radios submit strings');
++
++  promise_test(async (t) => {
++    assert_equals(await body(t, `
++      <input name="zip" value="02134">
++      <input type="date" name="d" value="2026-12-14">
++      <input type="hidden" name="h" value="3">
++      <select name="s"><option>4</option></select>
++      <textarea name="t">5</textarea>`),
++    '{"zip":"02134","d":"2026-12-14","h":"3","s":"4","t":"5"}');
++  }, 'every other control submits a string');
++
++  promise_test(async (t) => {
++    assert_equals(await body(t, `
++      <input type="checkbox" name="newsletter" submitunchecked>
++      <input type="checkbox" name="terms" submitunchecked checked>
++      <input type="checkbox" name="days[]" value="sat" submitunchecked>
++      <input type="checkbox" name="days[]" value="sun" submitunchecked>
++      <input type="checkbox" name="off" submitunchecked disabled>
++      <input type="radio" name="radio" submitunchecked>
++      <input name="last" value="z">`),
++    '{"newsletter":false,"terms":true,"days":[],"last":"z"}');
++  }, 'submitunchecked: an unchecked checkbox submits false, or an empty array for a [] name');
++
++  promise_test(async (t) => {
++    assert_equals(await body(t, `
++      <input type="checkbox" name="b" checked submitunchecked>
++      <input type="checkbox" name="b" submitunchecked>
++      <input type="checkbox" name="d[]" value="1" submitunchecked>
++      <input type="checkbox" name="d[]" value="2" checked submitunchecked>
++      <input type="checkbox" name="v" value="pro" submitunchecked>`),
++    '{"b":[true,false],"d":["2"],"v":false}');
++  }, 'submitunchecked entries keep their place in tree order');
++
++  promise_test(async (t) => {
++    const win = await frame(t, `
++      <form method="post" action="echo" enctype="application/json">
++        <input type="file" name="avatar"><input type="file" name="none"><input type="file" name="two" multiple>
++      </form>`);
++    const transfer = (...files) => {
++      const data = new win.DataTransfer();
++      for (const file of files) data.items.add(file);
++      return data.files;
++    };
++    const [avatar, , two] = win.document.querySelectorAll('input');
++    avatar.files = transfer(new win.File(['hi'], 'hi.txt', { type: 'text/plain' }));
++    two.files = transfer(new win.File(['a'], 'a.bin'), new win.File([new Uint8Array([0, 255])], 'b.bin'));
++    const report = echoed(win);
++    win.document.querySelector('form').requestSubmit();
++    assert_equals((await report).body, '{"avatar":{"type":"text/plain","name":"hi.txt","body":"aGk="},' +
++      '"none":{"type":"application/octet-stream","name":"","body":""},' +
++      '"two":[{"type":"","name":"a.bin","body":"YQ=="},{"type":"","name":"b.bin","body":"AP8="}]}');
++  }, 'a file submits an object with its type, name, and base64 body');
++
++  promise_test(async (t) => {
++    assert_equals(await body(t, `
++      <input type="hidden" name="_charset_">
++      <input name="text" value="é€😀 &quot;\\">`),
++    '{"_charset_":"UTF-8","text":"é€😀 \\"\\\\"}');
++  }, 'the body is UTF-8, and strings are escaped as JSON');
++
++  promise_test(async (t) => {
++    const report = await submitted(t, `
++      <form method="post" action="echo" enctype="application/json" accept-charset="windows-1252">
++        <input type="hidden" name="_charset_"><input name="text" value="é€">
++      </form>`);
++    assert_equals(report.body, '{"_charset_":"UTF-8","text":"é€"}');
++  }, 'accept-charset does not change the encoding');
++
++  promise_test(async (t) => {
++    const win = await frame(t, `
++      <form method="post" action="echo" enctype="application/json">
++        <input type="number" name="age" value="7"><input type="number" name="n" value="1">
++        <input type="checkbox" name="c" submitunchecked>
++      </form>`);
++    const seen = [];
++    win.document.addEventListener('formdata', (event) => {
++      seen.push(...event.formData);
++      event.formData.set('age', `${event.formData.get('age')} years`);
++      event.formData.append('extra', 5);
++    });
++    const report = echoed(win);
++    win.document.querySelector('form').requestSubmit();
++    assert_equals((await report).body, '{"age":"7 years","n":1,"c":false,"extra":"5"}', 'body');
++    assert_array_equals(seen.map((entry) => entry.join('=')), ['age=7', 'n=1', 'c='], 'the formdata event sees strings');
++  }, 'entries that a formdata listener adds or replaces submit strings');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/json-enctype/idl.html b/third_party/blink/web_tests/wpt_internal/json-enctype/idl.html
+new file mode 100644
+index 0000000000000..a5d09ed529419
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/json-enctype/idl.html
+@@ -0,0 +1,36 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>application/json form submission: IDL attributes</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#the-idl-attribute">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<body>
++<script>
++  'use strict';
++
++  for (const [element, property, attribute] of [['form', 'enctype', 'enctype'], ['form', 'encoding', 'enctype'],
++    ['button', 'formEnctype', 'formenctype'], ['input', 'formEnctype', 'formenctype']]) {
++    test(() => {
++      const el = document.createElement(element);
++      el.setAttribute(attribute, 'application/json');
++      assert_equals(el[property], 'application/json', 'lowercase');
++      el.setAttribute(attribute, 'Application/JSON');
++      assert_equals(el[property], 'application/json', 'ASCII case-insensitive');
++      el[property] = 'application/json';
++      assert_equals(el.getAttribute(attribute), 'application/json', 'setter');
++      el.setAttribute(attribute, 'application/json; charset=utf-8');
++      assert_equals(el[property], 'application/x-www-form-urlencoded', 'parameters make an invalid value');
++    }, `${element}.${property} knows the application/json keyword`);
++  }
++
++  test(() => {
++    const input = document.createElement('input');
++    assert_false(input.submitUnchecked, 'missing');
++    input.submitUnchecked = true;
++    assert_equals(input.getAttribute('submitunchecked'), '', 'set to true');
++    input.setAttribute('submitunchecked', 'false');
++    assert_true(input.submitUnchecked, 'any value is true');
++    input.submitUnchecked = false;
++    assert_false(input.hasAttribute('submitunchecked'), 'set to false');
++  }, 'submitUnchecked reflects the submitunchecked attribute');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/json-enctype/resources/echo-sw.js b/third_party/blink/web_tests/wpt_internal/json-enctype/resources/echo-sw.js
+new file mode 100644
+index 0000000000000..d42339515fef3
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/json-enctype/resources/echo-sw.js
+@@ -0,0 +1,19 @@
++// A service worker that answers requests for resources/echo with a page that posts the request to its parent:
++// {method, type, body, query}. It stands in for a server that echoes what a form sent.
++self.addEventListener('install', () => self.skipWaiting());
++self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
++self.addEventListener('fetch', (event) => {
++  const url = new URL(event.request.url);
++  if (!url.pathname.endsWith('/resources/echo')) return;
++  event.respondWith((async () => {
++    const report = {
++      method: event.request.method,
++      type: event.request.headers.get('content-type'),
++      body: await event.request.text(),
++      query: url.search,
++    };
++    const json = JSON.stringify(report).replace(/</g, '\\u003c');
++    return new Response(`<!doctype html><script>parent.postMessage(${json}, '*');</script>`,
++      { headers: { 'content-type': 'text/html' } });
++  })());
++});
+diff --git a/third_party/blink/web_tests/wpt_internal/json-enctype/resources/fixture.js b/third_party/blink/web_tests/wpt_internal/json-enctype/resources/fixture.js
+new file mode 100644
+index 0000000000000..73dd624150b39
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/json-enctype/resources/fixture.js
+@@ -0,0 +1,85 @@
++'use strict';
++
++// Registers echo-sw.js and resolves once it is active, so pages in its scope are controlled by it.
++async function registerEcho(script = 'resources/echo-sw.js', scope = 'resources/') {
++  const registration = await navigator.serviceWorker.register(script, { scope });
++  const worker = registration.installing ?? registration.waiting ?? registration.active;
++  if (worker.state !== 'activated') {
++    await new Promise((resolve) => worker.addEventListener('statechange', () => worker.state === 'activated' && resolve()));
++  }
++}
++
++// A URL for this path on another origin.
++function crossOrigin(path) {
++  const url = new URL(path, location.href);
++  // Locally, localhost and 127.0.0.1 are different origins; on a WPT server, www1 is another subdomain.
++  url.hostname = { localhost: '127.0.0.1', '127.0.0.1': 'localhost' }[url.hostname] ?? `www1.${url.hostname}`;
++  return url.href;
++}
++
++// Registers the echo service worker on another origin, from a frame on that origin, and resolves with that frame.
++// Forms can target it by its name, "other": it is already on the other origin, so navigating it to the echo doesn't
++// move it to another process, which can upset the test runner.
++async function registerCrossOriginEcho(t) {
++  const frame = document.createElement('iframe');
++  const registered = new Promise((resolve) => {
++    window.addEventListener('message', function listener(event) {
++      if (event.data !== 'registered') return;
++      window.removeEventListener('message', listener);
++      resolve();
++    });
++  });
++  frame.name = 'other';
++  frame.src = crossOrigin('resources/register.html');
++  document.body.append(frame);
++  t.add_cleanup(() => frame.remove());
++  await registered;
++  return frame.contentWindow;
++}
++
++// Loads resources/frame.html in an iframe, with the polyfill if this page has it, and puts html in its body.
++// Resolves with the iframe's window.
++async function frame(t, html) {
++  const iframe = document.createElement('iframe');
++  iframe.src = `resources/frame.html${location.search}`;
++  const loaded = new Promise((resolve) => { iframe.onload = resolve; });
++  document.body.append(iframe);
++  t.add_cleanup(() => iframe.remove());
++  await loaded;
++  iframe.onload = null;
++  iframe.contentDocument.body.innerHTML = html;
++  return iframe.contentWindow;
++}
++
++// Resolves with the next report that the echo page in win posts, or 'nothing' after a few seconds.
++function echoed(win, timeout = 3000) {
++  return new Promise((resolve) => {
++    const timer = step_timeout(() => done('nothing'), timeout);
++    function done(value) {
++      clearTimeout(timer);
++      window.removeEventListener('message', listener);
++      resolve(value);
++    }
++    function listener(event) {
++      if (event.source === win) done(event.data);
++    }
++    window.addEventListener('message', listener);
++  });
++}
++
++// Puts html, which holds one form, in a frame, submits the form with requestSubmit(submitter), and resolves with the
++// echo's report. The form's action should be "echo".
++async function submitted(t, html, submitter = null) {
++  const win = await frame(t, html);
++  const report = echoed(win);
++  const form = win.document.querySelector('form');
++  form.requestSubmit(submitter && win.document.querySelector(submitter));
++  return report;
++}
++
++// The parsed JSON body of the form in html.
++async function json(t, html) {
++  const report = await submitted(t, `<form method="post" action="echo" enctype="application/json">${html}</form>`);
++  assert_equals(report.type, 'application/json', 'content type');
++  return JSON.parse(report.body);
++}
+diff --git a/third_party/blink/web_tests/wpt_internal/json-enctype/resources/frame.html b/third_party/blink/web_tests/wpt_internal/json-enctype/resources/frame.html
+new file mode 100644
+index 0000000000000..81094cf4b4e60
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/json-enctype/resources/frame.html
+@@ -0,0 +1,8 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>A page for forms to submit from</title>
++<script>
++  // Loads the polyfill when the test does. This page is in the echo service worker's scope, so its requests reach it.
++  if (new URLSearchParams(location.search).has('polyfill')) document.write('<script src="../../polyfill/json-enctype.js"><\/script>');
++</script>
++<body>
+diff --git a/third_party/blink/web_tests/wpt_internal/json-enctype/resources/register.html b/third_party/blink/web_tests/wpt_internal/json-enctype/resources/register.html
+new file mode 100644
+index 0000000000000..83cae41e4987a
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/json-enctype/resources/register.html
+@@ -0,0 +1,7 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Registers the echo service worker on this page's origin</title>
++<script src="fixture.js"></script>
++<script>
++  registerEcho('echo-sw.js', './').then(() => parent.postMessage('registered', '*'));
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/json-enctype/submission.https.html b/third_party/blink/web_tests/wpt_internal/json-enctype/submission.https.html
+new file mode 100644
+index 0000000000000..e44dcefde0b07
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/json-enctype/submission.https.html
+@@ -0,0 +1,76 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>application/json form submission: when JSON is sent</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#form-submission">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/fixture.js"></script>
++<body>
++<script>
++  'use strict';
++
++  promise_setup(() => registerEcho());
++
++  promise_test(async (t) => {
++    const report = await submitted(t, `
++      <form method="post" action="echo"><input name="a" value="1">
++        <button id="json" formenctype="application/json">JSON</button><button id="plain">Plain</button>
++      </form>`, '#json');
++    assert_equals(report.type, 'application/json', 'content type');
++    assert_equals(report.body, '{"a":"1"}', 'body');
++  }, 'formenctype on the submitter submits JSON');
++
++  promise_test(async (t) => {
++    const report = await submitted(t, `
++      <form method="post" action="echo" enctype="application/json"><input name="a" value="1">
++        <button id="plain" formenctype="application/x-www-form-urlencoded">Plain</button>
++      </form>`, '#plain');
++    assert_equals(report.type, 'application/x-www-form-urlencoded', 'content type');
++    assert_equals(report.body, 'a=1', 'body');
++  }, 'formenctype on the submitter can turn JSON off');
++
++  promise_test(async (t) => {
++    const win = await frame(t, '<form method="post" action="echo" enctype="application/json"><input name="a" value="1"></form>');
++    const report = echoed(win);
++    win.document.querySelector('form').submit();
++    assert_equals((await report).body, '{"a":"1"}');
++  }, 'form.submit() submits JSON');
++
++  promise_test(async (t) => {
++    const report = await submitted(t, '<form method="get" action="echo" enctype="application/json"><input name="a" value="1"><input name="b[]" value="2"></form>');
++    assert_equals(report.method, 'GET', 'method');
++    assert_equals(report.query, '?a=1&b%5B%5D=2', 'query');
++  }, 'a GET form ignores application/json');
++
++  promise_test(async (t) => {
++    const other = await registerCrossOriginEcho(t);
++    const form = document.createElement('form');
++    form.innerHTML = `<input name="a" value="1"><input type="number" name="n" value="2">
++      <input type="checkbox" name="c" submitunchecked>`;
++    Object.assign(form, { method: 'post', action: crossOrigin('resources/echo'), enctype: 'application/json', target: 'other' });
++    document.body.append(form);
++    t.add_cleanup(() => form.remove());
++    const report = echoed(other);
++    form.requestSubmit();
++    assert_equals((await report).type, 'application/x-www-form-urlencoded', 'content type');
++    assert_equals((await report).body, 'a=1&n=2', 'body, without unchecked checkboxes');
++  }, 'a form whose action is on another origin falls back to application/x-www-form-urlencoded');
++
++  promise_test(async (t) => {
++    const win = await frame(t, '<form method="post" action="echo" enctype="application/json"><input name="a" value="1"></form>');
++    win.document.addEventListener('submit', (event) => event.preventDefault());
++    const report = echoed(win, 1000);
++    win.document.querySelector('form').requestSubmit();
++    assert_equals(await report, 'nothing');
++  }, 'a canceled submit event submits nothing');
++
++  promise_test(async (t) => {
++    const win = await frame(t, `
++      <form method="post" action="echo" enctype="application/json">
++        <input type="number" name="n" value="1"><input type="checkbox" name="c" submitunchecked><input type="checkbox" name="d">
++      </form>`);
++    assert_array_equals([...new win.FormData(win.document.querySelector('form'))].map((entry) => entry.join('=')), ['n=1']);
++  }, 'new FormData(form) is unchanged: strings, and no entries for unchecked checkboxes');
++
++  // TODO: arronei: test that a 307 redirect to another origin is a network error; that needs a server that redirects.
++</script>
+diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
+index 97a01b03286e6..339c4337a7270 100644
+--- a/tools/metrics/histograms/enums.xml
++++ b/tools/metrics/histograms/enums.xml
+@@ -10957,6 +10957,7 @@ from previous Chrome versions.
+   <int value="-1221040370" label="OsSettingsAppBadgingToggle:enabled"/>
+   <int value="-1220815756" label="WebAppShortEdgesCutoutMode:disabled"/>
+   <int value="-1220675698" label="OmniboxDeferredKeyboardPopup:enabled"/>
++  <int value="-1219783074" label="HTMLAdditions:disabled"/>
+   <int value="-1219547098" label="SearchWebInSidePanel:disabled"/>
+   <int value="-1218608640" label="disable-offline-load-stale-cache"/>
+   <int value="-1218110631"
+@@ -22321,6 +22322,7 @@ from previous Chrome versions.
+   <int value="2108402242"
+       label="FillingAcrossAffiliatedWebsitesAndroid:disabled"/>
+   <int value="2108461166" label="LanguagePacksInSettings:disabled"/>
++  <int value="2109294321" label="HTMLAdditions:enabled"/>
+   <int value="2109456245" label="MobilePromoOnDesktopWithReminder:disabled"/>
+   <int value="2109483186" label="OmniboxSteadyStateTextColor:disabled"/>
+   <int value="2109769029"
+-- 
+2.54.0.windows.1
+

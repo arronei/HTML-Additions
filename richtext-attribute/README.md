@@ -24,9 +24,14 @@ what they type, and the element's `value` is the whole content, serialized as HT
   `selectionEnd` count. There is no built-in toolbar.
 - **`richtext-allow`** limits the formats: `bold`, `italic`, `link`, `heading`, `list`, `quote`, `code`, `table`.
   It also applies to pasted content and to `value`, which `beforeinput` alone can't restrict.
+- **Locked pieces** keep what the field has no format for, such as an image, a rule, or struck, underlined, or
+  superscript text. The field shows a locked piece and keeps it in `value`, and the user can move or delete it as one
+  unit but can't edit it, so opening a stored document and saving it loses nothing. Each piece is held to a short list
+  of elements and attributes, so it carries no script, style, `id`, or `class`. `richtext-allow` has a ninth token,
+  `locked`, and a field that leaves it out drops this content instead.
 - A browser without support shows a plain `<textarea>` holding the same source. `"richText" in
   document.createElement("textarea")` detects support.
-- Images are not in version 1.
+- Version 1 keeps an image that is already in the value, as a locked piece, but can't insert or change one.
 
 ## Why not `appearance: richtext`
 

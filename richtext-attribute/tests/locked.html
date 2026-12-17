@@ -1,0 +1,223 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>richtext attribute: locked pieces</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#locked-pieces">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#editing-locked">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  window.pwned = 0;
+  const BACKSPACE = '\uE003';
+
+  // Content the field has no format for is kept as a locked piece, so a value survives being loaded and saved.
+  const kept = [
+    ['struck text', '<p>a <del>b</del> c</p>'],
+    ['underlined, subscript, superscript, and marked text', '<p><u>a</u> <sub>b</sub> <sup>c</sup> <mark>d</mark></p>'],
+    ['ins, s, strike, small, kbd, samp, var, cite, q, dfn, bdi', '<p><ins>a</ins> <s>b</s> <strike>c</strike> <small>d</small> <kbd>e</kbd> <samp>f</samp> <var>g</var> <cite>h</cite> <q>i</q> <dfn>j</dfn> <bdi>k</bdi></p>'],
+    ['an image', '<p>a <img alt="A chart" src="chart.png"> b</p>'],
+    ['an image with a size and a title', '<p><img alt="" height="20" src="/img/x.png" title="t" width="10"></p>'],
+    ['a video and an audio with controls', '<p><video controls="" src="clip.mp4"></video><audio controls="" src="clip.mp3"></audio></p>'],
+    ['a rule between paragraphs', '<p>a</p><hr><p>b</p>'],
+    ['a rule in a quote and after a list item\'s text', '<blockquote><p>a</p><hr></blockquote><ul><li>b<hr></li></ul>'],
+    ['an abbreviation\'s title, a time\'s datetime, a quote\'s cite, and lang and dir', '<p><abbr title="World Wide Web">WWW</abbr> <time datetime="2026-12-17">today</time> <q cite="/source">x</q> <bdo dir="rtl" lang="en">abc</bdo></p>'],
+    ['a locked piece inside bold, a link, a heading, and a table cell', '<h2><strong>a <del>b</del></strong></h2><p><a href="/x"><img src="y.png"></a></p><table><thead><tr><th><u>c</u></th></tr></thead></table>'],
+    ['formats inside a locked piece, and a piece inside a piece', '<p><del>a <strong>b</strong> <a href="/x">c</a> <u>d</u></del></p>'],
+  ];
+  for (const [what, source] of kept) {
+    promise_test(async (t) => {
+      const ta = await field(t);
+      assert_equals(roundTrip(ta, source), source);
+    }, `html: the value keeps ${what}`);
+  }
+
+  // A locked piece is held to its own lists of elements and attributes.
+  const madeSafe = [
+    ['event handlers, style, id, name, and class', '<p><img src="x.png" onerror="pwned++" onload="pwned++" style="position: fixed" id="a" name="b" class="c"> <del onclick="pwned++" id="d" class="e">f</del></p>', '<p><img src="x.png"> <del>f</del></p>'],
+    ['an image\'s javascript: URL, keeping the image', '<p><img alt="a" src="javascript:pwned++"></p>', '<p><img alt="a"></p>'],
+    ['an image\'s data: URL', '<p><img alt="a" src="data:image/svg+xml,<svg onload=pwned++>"></p>', '<p><img alt="a"></p>'],
+    ['a cite that is not a web URL', '<p><q cite="javascript:pwned++">a</q></p>', '<p><q>a</q></p>'],
+    ['a script inside a locked piece, with its text', '<p><del>a<script>pwned++<\/script>b</del></p>', '<p><del>ab</del></p>'],
+    ['the content of a video', '<p><video src="a.mp4"><source src="b.mp4">fallback <a href="/c">link</a></video></p>', '<p><video src="a.mp4"></video></p>'],
+    ['a rule\'s attributes', '<p>a</p><hr title="t" class="c"><p>b</p>', '<p>a</p><hr><p>b</p>'],
+    ['elements that are not locked elements inside a piece, keeping their text', '<p><del><span style="color: red">a</span><font>b</font><x-y>c</x-y></del></p>', '<p><del>abc</del></p>'],
+    ['a locked piece with nothing in it', '<p>a<del></del><u><b></b></u>b</p>', '<p>ab</p>'],
+    ['a rule in a table cell', '<table><thead><tr><th>a<hr>b</th></tr></thead></table>', '<table><thead><tr><th>ab</th></tr></thead></table>'],
+  ];
+  for (const [what, set, expected] of madeSafe) {
+    promise_test(async (t) => {
+      const ta = await field(t);
+      assert_equals(roundTrip(ta, set), expected);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      assert_equals(window.pwned, 0, 'nothing ran');
+    }, `html: a locked piece loses ${what}`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    assert_equals(roundTrip(ta, '<p><img width="1" title="t" src="x.png" height="2" alt="a"></p>'), '<p><img alt="a" height="2" src="x.png" title="t" width="1"></p>');
+  }, 'html: a locked piece\'s attributes are written in alphabetical order');
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html"', text('<p>Was <del>$40</del> $30. <img src="/img/tag.png" alt="Sale" width="16"></p><hr><p>Ends <u onclick="pwned++">Friday</u>.</p>'));
+    assert_equals(ta.value, '<p>Was <del>$40</del> $30. <img alt="Sale" src="/img/tag.png" width="16"></p><hr><p>Ends <u>Friday</u>.</p>');
+    assert_equals(new FormData(ta.form).get('body'), ta.value, 'the submitted value has them too');
+  }, 'the default value keeps locked pieces, and they are submitted');
+
+  // richtext-allow
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html" richtext-allow="bold italic link"');
+    assert_equals(roundTrip(ta, '<p>Was <del>$40</del> $30. <img src="tag.png" alt="Sale"></p><hr><p>Ends <u><b>Friday</b></u>.</p>'),
+      '<p>Was $40 $30.</p><p>Ends <strong>Friday</strong>.</p>');
+  }, 'richtext-allow without locked: a piece with content becomes its content, and images and rules are removed');
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html" richtext-allow="locked"');
+    assert_equals(roundTrip(ta, '<p><b>a</b> <del>b</del></p><hr>'), '<p>a <del>b</del></p><hr>');
+  }, 'richtext-allow="locked" keeps locked pieces and no other format');
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = '<p>a <del>b</del> <img src="x.png"></p><hr>';
+    ta.setAttribute('richtext-allow', 'bold');
+    await settle();
+    assert_equals(ta.value, '<p>a b</p>');
+    ta.removeAttribute('richtext-allow');
+    await settle();
+    assert_equals(ta.value, '<p>a b</p>', 'what was removed does not come back');
+  }, 'taking locked out of richtext-allow removes the locked pieces already there');
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = '<p>a <del>b</del> c</p>';
+    let events = 0;
+    ta.addEventListener('beforeinput', () => events++);
+    ta.focus();
+    ta.select();
+    assert_false(ta.format('locked'), 'locked is not an editing action');
+    assert_equals(events, 0, 'no beforeinput');
+    ta.setSelectionRange(2, 5);
+    assert_false(ta.formats.includes('locked'), 'formats never lists locked');
+  }, 'format("locked") returns false, and formats never has locked');
+
+  // Visible text, length, and emptiness
+  for (const [source, visible] of [
+    ['<p>a<img src="x.png">b</p>', 'a\uFFFCb'],
+    ['<p>a</p><hr><p>b</p>', 'a\n\uFFFC\nb'],
+    ['<p>a <del>bcd</del> e</p>', 'a bcd e'],
+    ['<p><video src="a.mp4"></video><audio src="a.mp3"></audio></p>', '\uFFFC\uFFFC'],
+    ['<p><img alt="not counted" src="x.png"></p>', '\uFFFC'],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await field(t);
+      ta.value = source;
+      assert_equals(ta.valueText, visible);
+      assert_equals(ta.textLength, visible.length);
+    }, `visible text of ${source}`);
+  }
+
+  for (const source of ['<p><img src="x.png"></p>', '<hr>']) {
+    promise_test(async (t) => {
+      const ta = await field(t, 'richtext="html" required');
+      ta.value = source;
+      assert_false(ta.validity.valueMissing, 'not missing');
+      assert_false(ta.matches(':placeholder-shown'), 'the placeholder is not shown');
+    }, `required: a field holding only ${source} is not empty`);
+  }
+
+  // Markdown
+  const markdown = [
+    ['a ~~b~~ c', 'a ~~b~~ c', '<p>a <del>b</del> c</p>'],
+    ['![A chart](chart.png)', '![A chart](chart.png)', '<p><img alt="A chart" src="chart.png"></p>'],
+    ['![](x.png)', '![](x.png)', '<p><img alt="" src="x.png"></p>'],
+    ['![a](x.png "The title")', '![a](x.png "The title")', '<p><img alt="a" src="x.png" title="The title"></p>'],
+    ['a <u>very **important**</u> b', 'a <u>very **important**</u> b', '<p>a <u>very <strong>important</strong></u> b</p>'],
+    ['<img src="x.png" width="10" alt="a">', '<img alt="a" src="x.png" width="10">', '<p><img alt="a" src="x.png" width="10"></p>'],
+    ['<del cite="/why">a</del>', '<del cite="/why">a</del>', '<p><del cite="/why">a</del></p>'],
+    ['H<sub>2</sub>O and x<sup>2</sup>', 'H<sub>2</sub>O and x<sup>2</sup>', '<p>H<sub>2</sub>O and x<sup>2</sup></p>'],
+    ['a\n\n***\n\nb', 'a\n\n***\n\nb', '<p>a</p><hr><p>b</p>'],
+    ['a\n\n---\n\nb', 'a\n\n***\n\nb', '<p>a</p><hr><p>b</p>'],
+    ['a\n\n___\n\nb', 'a\n\n***\n\nb', '<p>a</p><hr><p>b</p>'],
+    ['- a\n  ***\n- b', '- a\n  ***\n- b', '<ul><li>a<hr></li><li>b</li></ul>'],
+    ['<img src="x.png" onerror="pwned++"> ![a](javascript:pwned++)', '<img src="x.png"> <img alt="a">', '<p><img src="x.png"> <img alt="a"></p>'],
+  ];
+  for (const [set, expected, html] of markdown) {
+    promise_test(async (t) => {
+      const ta = await field(t, 'richtext="markdown"');
+      assert_equals(roundTrip(ta, set), expected, 'the canonical Markdown');
+      assert_equals(roundTrip(ta, expected), expected, 'which reads back as itself');
+      ta.richText = 'html';
+      await settle();
+      assert_equals(ta.value, html, 'the same content as HTML');
+      assert_equals(window.pwned, 0, 'nothing ran');
+    }, `markdown: ${JSON.stringify(set)}`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="markdown" richtext-allow="bold"');
+    assert_equals(roundTrip(ta, 'a ~~b~~ ![c](d.png) <u>e</u>\n\n***\n\nf'), 'a b e\n\nf');
+  }, 'markdown: without locked, strikethrough and raw HTML keep their text, and images and rules are removed');
+
+  // Selection offsets
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = '<p>a <del>bcd</del> e</p>';
+    ta.setSelectionRange(3, 3);
+    assert_array_equals([ta.selectionStart, ta.selectionEnd], [2, 5], 'a caret inside selects the piece');
+    ta.setSelectionRange(0, 3);
+    assert_array_equals([ta.selectionStart, ta.selectionEnd], [0, 5], 'an end inside moves to after the piece');
+    ta.setSelectionRange(4, 7);
+    assert_array_equals([ta.selectionStart, ta.selectionEnd], [2, 7], 'a start inside moves to before the piece');
+    ta.setSelectionRange(2, 5);
+    assert_array_equals([ta.selectionStart, ta.selectionEnd], [2, 5], 'the edges of a piece are positions');
+  }, 'the selection cannot end inside a locked piece');
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = '<p>a<img src="x.png">b</p>';
+    ta.setSelectionRange(1, 2);
+    assert_equals(ta.valueText.slice(ta.selectionStart, ta.selectionEnd), '\uFFFC', 'the image is selected');
+    ta.setRangeText('');
+    assert_equals(ta.value, '<p>ab</p>', 'and removed');
+  }, 'an image is one position wide, so script can select and remove it');
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = '<p>a <del>bcd</del> e</p>';
+    ta.setRangeText('X', 3, 4);
+    assert_equals(ta.value, '<p>a X e</p>');
+  }, 'setRangeText() inside a locked piece replaces the whole piece');
+
+  // The user's own editing
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = '<p>ab<del>cd</del></p>';
+    ta.focus();
+    ta.setSelectionRange(4, 4);
+    await test_driver.send_keys(ta, BACKSPACE);
+    assert_equals(ta.value, '<p>ab</p>', 'the whole piece went, not one character');
+  }, 'Backspace after a locked piece removes all of it');
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = '<p><del>cd</del></p>';
+    ta.focus();
+    ta.setSelectionRange(2, 2);
+    await test_driver.send_keys(ta, 'x');
+    assert_equals(ta.value, '<p><del>cd</del>x</p>', 'the text is beside the piece');
+  }, 'typing after a locked piece inserts text beside it, not in it');
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = '<p>a <del>b</del> c</p>';
+    ta.focus();
+    ta.select();
+    assert_true(ta.format('bold'));
+    assert_equals(ta.value, '<p><strong>a</strong> <del>b</del> <strong>c</strong></p>', 'the text on each side is bold, and the piece is as it was');
+  }, 'a format applies to the text around a locked piece and leaves the piece as it is');
+</script>

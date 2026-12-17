@@ -179,11 +179,12 @@ The tokens are:
         <tr><td><code>quote</code><td>Block quotes<td><code>formatQuote</code>
         <tr><td><code>code</code><td>Inline code and code blocks<td><code>formatCode</code>
         <tr><td><code>table</code><td>Tables<td><code>insertTable</code>
+        <tr><td><code>locked</code><td>[=Locked pieces=], which keep content the field can't edit<td>None
 </table>
 
 The <dfn>allowed formats</dfn> of a [=rich text field=] are:
 
-* all eight formats, when the attribute is absent;
+* all nine formats, when the attribute is absent;
 * none, when the attribute is present and has no tokens, so the field holds only paragraphs and line
     breaks;
 * otherwise, the formats named by its tokens. Unknown tokens are ignored.
@@ -275,15 +276,74 @@ The content of a [=rich text field=] is a sequence of blocks. A block is one of:
     <dt>Table
     <dd>A header row and zero or more body rows. Every row has the same number of cells, at least one.
         A cell is [=inline content=].
+    <dt>Rule
+    <dd>A thematic break, with no content. It is a [=locked piece=]. A rule can also be one of the blocks
+        that follow a list item's inline content.
 </dl>
 
 <dfn export>Inline content</dfn> is a sequence of text, line breaks, and these spans:
 
 * bold and italic, each holding [=inline content=];
 * inline code, holding text only;
-* a link, with an <code>href</code>, holding [=inline content=] that has no link.
+* a link, with an <code>href</code>, holding [=inline content=] that has no link;
+* an inline [=locked piece=].
 
 A format that isn't one of the [=allowed formats=] can't appear in the content.
+
+<h4 id=locked-pieces>Locked pieces</h4>
+
+A <dfn export>locked piece</dfn> is content that the field keeps but can't edit. It is how a field
+holds markup that the rest of the content model has no place for, such as an image or struck text, so
+that loading a value and saving it again loses nothing. A locked piece has:
+
+* an element name, one of the [=locked elements=];
+* its [=kept attributes=], each a name and a value;
+* [=inline content=], unless it is a [=void locked piece=].
+
+The <dfn>locked elements</dfn> are <code>del</code>, <code>ins</code>, <code>s</code>,
+<code>strike</code>, <code>u</code>, <code>sub</code>, <code>sup</code>, <code>mark</code>,
+<code>small</code>, <code>kbd</code>, <code>samp</code>, <code>var</code>, <code>abbr</code>,
+<code>cite</code>, <code>q</code>, <code>dfn</code>, <code>time</code>, <code>bdi</code>,
+<code>bdo</code>, <code>img</code>, <code>video</code>, <code>audio</code>, and <code>hr</code>. An
+<code>hr</code> is the rule block. The others are inline.
+
+A <dfn>void locked piece</dfn> is an <code>img</code>, <code>video</code>, <code>audio</code>, or
+<code>hr</code>. It has no content.
+
+The <dfn>kept attributes</dfn> of a locked piece are those of <code>alt</code>, <code>cite</code>,
+<code>controls</code>, <code>datetime</code>, <code>dir</code>, <code>height</code>, <code>lang</code>,
+<code>src</code>, <code>title</code>, and <code>width</code> that the source element had, except that
+a rule keeps none, and a <code>src</code> or <code>cite</code> is kept only if it is a relative URL or
+uses the <code>https:</code> or <code>http:</code> scheme, checked as a link's <code>href</code> is.
+Every other attribute is removed, so a locked piece carries no event handler, no style, and no
+<code>id</code>, <code>name</code>, or <code>class</code>.
+
+The content of a locked piece is ordinary [=inline content=], [=sanitized=] like any other. Bold text
+inside a <code>del</code> is bold in the content model. What makes the piece locked is how it is
+edited, which [[#editing-locked]] describes: the piece, with everything in it, is one unit.
+
+<div class=example id=example-locked>
+    A page loads a stored article into a field:
+
+    <xmp highlight=html>
+    <textarea name="body" richtext="html">
+      &lt;p>Was &lt;del>$40&lt;/del> $30. &lt;img src="/img/tag.png" alt="Sale" width="16">&lt;/p>
+      &lt;hr>
+      &lt;p>Ends &lt;u onclick="track()">Friday&lt;/u>.&lt;/p>
+    </textarea>
+    </xmp>
+
+    The field has no strikethrough, image, underline, or rule format. It keeps all four as locked
+    pieces, shows them, and lets the user edit the text around them. The submitted value is:
+
+    <xmp highlight=html>
+    <p>Was <del>$40</del> $30. <img alt="Sale" src="/img/tag.png" width="16"></p><hr><p>Ends <u>Friday</u>.</p>
+    </xmp>
+
+    The <code>onclick</code> is gone. With <code>richtext-allow="bold italic link"</code>, which
+    doesn't list <code>locked</code>, the value would be
+    <code>&lt;p>Was $40 $30.&lt;/p>&lt;p>Ends Friday.&lt;/p></code> instead.
+</div>
 
 <h3 id=serialization>Canonical serialization</h3>
 
@@ -307,9 +367,12 @@ their text:
         <tr><td>Code block<td><code>pre</code> holding one <code>code</code>
         <tr><td>Table<td><code>table</code>; the header row in <code>thead</code> with <code>th</code>
             cells; the body rows, if any, in one <code>tbody</code> with <code>td</code> cells
+        <tr><td>[=Locked piece=]<td>The element it names, with its [=kept attributes=] in alphabetical
+            order of name, holding its content
 </table>
 
-No element has any attribute other than a link's <code>href</code>.
+No element has any attribute other than a link's <code>href</code>, an <code>ol</code>'s
+<code>start</code>, and a locked piece's [=kept attributes=].
 
 The [=richtext/Markdown=] state's canonical serialization is [[GFM]], with these fixed choices:
 
@@ -338,6 +401,17 @@ The [=richtext/Markdown=] state's canonical serialization is [[GFM]], with these
 * A table is a pipe table: the header row, a delimiter row with <code>---</code> for each cell, then
     the body rows. Each cell has one space on each side. A <code>|</code> in a cell is escaped, and a
     line break in a cell is written as a space, since a GFM cell is one line.
+* A rule is <code>***</code>. It isn't <code>---</code>, which a reader would take for a heading
+    underline when it follows a line of text in a list item.
+* A <code>del</code> [=locked piece=] with no attributes is <code>~~</code> around its content, which is
+    GFM strikethrough.
+* An <code>img</code> locked piece that has a <code>src</code> and an <code>alt</code>, and no
+    attribute other than those and <code>title</code>, is
+    <code>![alt](src)</code> or <code>![alt](src "title")</code>, with the <code>src</code> encoded as a
+    link's <code>href</code> is.
+* Any other locked piece is inline HTML: its start tag with its [=kept attributes=] in alphabetical
+    order, each value in double quotes, then, unless it is a [=void locked piece=], its content as
+    Markdown and its end tag, as in <code>&lt;u>very **important**&lt;/u></code>.
 * In text, <code>\</code>, <code>`</code>, <code>*</code>, <code>_</code>, <code>[</code>,
     <code>]</code>, <code>&lt;</code>, and <code>~</code> are escaped with a backslash, and so is a
     <code>&amp;</code> that begins something a reader would take for a character reference, such as
@@ -346,8 +420,10 @@ The [=richtext/Markdown=] state's canonical serialization is [[GFM]], with these
     <code>.</code> or <code>)</code> after a number, that would start a block is escaped too.
 
 The Markdown dialect is [[GFM]], which extends [[COMMONMARK]] with tables, strikethrough, task lists,
-and autolinks. Version 1 can author none of the last three. It parses them, and keeps their visible
-text, since the content model has no state for them.
+and autolinks. Version 1 can author none of the last three. It parses them. Strikethrough becomes a
+<code>del</code> [=locked piece=], and an image written as <code>![alt](src)</code> becomes an
+<code>img</code> one. Task lists and autolinks keep their visible text, since the content model has no
+state for them.
 
 Note: In version 1, only tables need GFM. A page whose Markdown goes to a strict [[COMMONMARK]] reader
 leaves <code>table</code> out of <{textarea/richtext-allow}>, and the value is then CommonMark as well.
@@ -361,6 +437,8 @@ string that these rules give:
 * A link is the visible text of its content, not its <code>href</code>. Bold, italic, and inline code
     are the visible text of their content.
 * A code block is its text.
+* A [=void locked piece=] is one U+FFFC OBJECT REPLACEMENT CHARACTER. Any other [=locked piece=] is the
+    visible text of its content.
 * Anything else, which is the whole content, a paragraph, a heading, a list, a list item, a quote, a
     table, a row, or a cell, is made of runs of [=inline content=] and of blocks, rows, and cells. Its
     visible text is the visible text of each run and each of those, joined with one U+000A between
@@ -370,7 +448,8 @@ string that these rules give:
     <code>&lt;p>ab&lt;/p>&lt;p>c&lt;/p></code> is <code>"ab\nc"</code>, and
     <code>&lt;ul>&lt;li>a &lt;strong>b&lt;/strong>&lt;ul>&lt;li>c&lt;/li>&lt;/ul>&lt;/li>&lt;/ul></code>
     is <code>"a b\nc"</code>. Their lengths are 4 and 5. A table whose cells hold <code>a</code> and
-    <code>b</code> is <code>"a\nb"</code>.
+    <code>b</code> is <code>"a\nb"</code>. <code>&lt;p>a&lt;img src="x.png">b&lt;/p></code> is
+    <code>"a\uFFFCb"</code>, with length 3, so the image has a caret position on each side.
 </div>
 
 The <dfn export>text length</dfn> of a [=rich text field=] is the length of its [=visible text=] in code
@@ -389,6 +468,7 @@ mustn't use it as a limit on what it receives.
 
 The field's value is <dfn export>empty</dfn> when its [=visible text=] has no characters other than
 U+000A. So <code>&lt;p>&lt;br>&lt;/p></code> is empty, and so is a table whose cells are all empty. A
+field that holds only an image or a rule isn't empty, since each is one character of visible text. A
 rich text field that has the <code>required</code> attribute, is [=mutable=], and whose value is empty
 is [=suffering from being missing=], so its <code>validity.valueMissing</code> is true. The
 <code>:placeholder-shown</code> pseudo-class matches a rich text field whose value is empty.
@@ -417,20 +497,24 @@ says.
         <tr><td><code>blockquote</code><td>A quote<td>Its blocks
         <tr><td><code>pre</code><td>A code block, holding its text without a final newline<td>A paragraph, with a line break for each newline
         <tr><td><code>table</code><td>A table (below)<td>A paragraph for each cell
+        <tr><td>An inline [=locked elements|locked element=] that isn't <code>img</code>, <code>video</code>, or
+            <code>audio</code>, such as <code>del</code><td>A [=locked piece=] holding its content<td>Its content
+        <tr><td><code>img</code>, <code>video</code>, <code>audio</code><td>A [=void locked piece=]. The
+            element's content is removed.<td>Nothing: they are removed
+        <tr><td><code>hr</code><td>A rule<td>Nothing: it is removed
         <tr><td><code>br</code><td>A line break<td>
         <tr><td><code>p</code>, and other elements that HTML renders as blocks, such as <code>div</code>,
             <code>section</code>, <code>article</code>, <code>li</code> outside a list, and
             <code>dd</code><td>Paragraphs<td>
         <tr><td><code>script</code>, <code>style</code>, <code>template</code>, <code>head</code>,
             <code>title</code>, <code>noscript</code>, <code>iframe</code>, <code>object</code>,
-            <code>embed</code>, <code>svg</code>, <code>math</code>, <code>img</code>,
-            <code>video</code>, <code>audio</code>, <code>canvas</code>, <code>hr</code>, and form
+            <code>embed</code>, <code>svg</code>, <code>math</code>, <code>canvas</code>, and form
             controls<td>Nothing: they and their content are removed<td>
         <tr><td>Any other element, such as <code>span</code><td>Its content<td>
 </table>
 
-Every attribute is removed, except a link's <code>href</code> and an <code>ol</code>'s
-<code>start</code>. A <code>start</code> that is a valid integer from 0 to 999,999,999 is the list's
+Every attribute is removed, except a link's <code>href</code>, an <code>ol</code>'s
+<code>start</code>, and a [=locked piece=]'s [=kept attributes=]. A <code>start</code> that is a valid integer from 0 to 999,999,999 is the list's
 [=start number=]. Any other <code>start</code> is removed, and the list starts at 1. In the
 [=richtext/Markdown=] state, the number of an ordered list's first item is its start number, with the
 same limits. A link's <code>href</code> is allowed
@@ -445,7 +529,8 @@ Then the structure is made to fit the content model:
     paragraph.
 1. In a list item, a paragraph or heading becomes [=inline content=] of the item. In a table cell, every
     block does, and a code block's newlines become line breaks. When this puts content after other
-    content, a line break separates them.
+    content, a line break separates them. A rule in a table cell is removed, since a cell is one line
+    of Markdown, and the content on each side of it joins.
 1. A table's rows are its <code>tr</code> elements in order, whether in <code>thead</code>,
     <code>tbody</code>, <code>tfoot</code>, or none. The first row is the header row. Each other row
     gets empty cells added, or its last cells removed, so it has as many as the header row. A table
@@ -457,11 +542,12 @@ Then the structure is made to fit the content model:
 1. Spaces at the start or end of a bold, italic, or link span move to just outside it.
 1. A bold span directly followed by another bold span becomes one span, and so does an italic span
     directly followed by another.
-1. A bold, italic, inline code, or link span with no text and no line break is removed. So is a
-    paragraph or heading with no text and no line break.
+1. A bold, italic, inline code, or link span, or a [=locked piece=] that isn't void, is removed if it
+    has no text, no line break, and no [=void locked piece=] in it. So is a paragraph or heading like
+    that.
 
 Markdown is parsed with [[GFM]] into HTML, and that HTML is sanitized in the same way. Raw HTML in the
-Markdown is part of that HTML, so it is sanitized too, and only the version 1 elements survive. This is
+Markdown is part of that HTML, so it is sanitized too, and only the version 1 elements and the [=locked elements=] survive. This is
 how bold and italic written as inline HTML read back. The tags that GFM's disallowed raw HTML extension
 filters, such as <code>&lt;script></code>, stay text, as GFM says.
 
@@ -519,6 +605,37 @@ A [=disallowed format=] isn't an editing action. The user agent doesn't offer it
 menus, <code>format()</code> returns <code>false</code> for it, and no <code>beforeinput</code> event
 fires. Paste, drop, and setting <code>value</code> remove it as [[#sanitizing]] describes.
 
+<code>locked</code> is never an editing action, allowed or not: no command makes a [=locked piece=],
+and <code>format("locked")</code> returns <code>false</code>. Listing it only decides whether content
+that arrives as one is kept. A field for short comments that lists <code>bold italic link</code> gets
+no images or rules from a paste. A field that edits stored documents lists <code>locked</code>, or has
+no <code>richtext-allow</code> at all.
+
+<h3 id=editing-locked>Editing around locked pieces</h3>
+
+The user can't change what is inside a [=locked piece=]. To the user, each one is a single unit:
+
+* The caret moves over it in one step, and is never inside it.
+* A selection holds all of it or none of it. Extending a selection over one edge of a piece extends
+    it over the whole piece.
+* Deleting backward just after it, or forward just before it, removes the whole piece. So does
+    deleting or replacing a selection that holds it.
+* It can be cut, copied, pasted, and dragged like other content, and it arrives as the same locked
+    piece when the field it lands in allows <code>locked</code>.
+* Typing next to a piece inserts text beside it, never in it.
+* Formats apply to the content around it. A piece can sit inside bold, italic, a link, a heading, a
+    list item, a quote, or a table cell when the value arrives that way. Making a selection bold makes
+    the text on each side of a piece bold and leaves the piece as it was, outside the bold spans. Inside a piece, <code>formats</code> lists the formats of where
+    the piece sits.
+* A rule is selected, moved, and deleted as a block.
+
+A user agent should show which content is locked when the user reaches it, for example with an outline
+while it is selected or the caret is next to it, so that it is clear why typing doesn't change it.
+
+A [=locked piece=] only renders. An <code>img</code> shows its image, and a <code>video</code> or
+<code>audio</code> with <code>controls</code> shows controls that play it, but neither navigates,
+submits, or takes focus away from the field.
+
 <h3 id=keyboard>Keyboard</h3>
 
 * Tab and Shift+Tab move focus out of the field, as for any <{textarea}>. They don't insert a tab,
@@ -565,7 +682,7 @@ items. The steps are:
 1. If the element is not a [=rich text field=], return false.
 1. If the element is not [=mutable=], return false.
 1. If |name| is <code>indent</code> or <code>outdent</code>, and <code>list</code> is not a
-    [=disallowed format=], continue. Otherwise, if |name| isn't a [=format token=], or names a
+    [=disallowed format=], continue. Otherwise, if |name| isn't a [=format token=], is <code>locked</code>, or names a
     [=disallowed format=], return false.
 1. If |name| needs an option and |options| lacks it, throw a {{TypeError}}:
     <code>heading</code> needs <code>level</code> from 1 to 6, and <code>table</code> needs
@@ -672,7 +789,8 @@ The <dfn attribute for=HTMLTextAreaElement>formats</dfn> IDL attribute returns t
 [=allowed formats=] that apply where the selection starts, in this order: <code>bold</code> and
 <code>italic</code> when the text there is bold or italic, <code>link</code> in a link,
 <code>heading</code> in a heading, <code>list</code> in a list item, <code>quote</code> in a quote,
-<code>code</code> in inline code or a code block, and <code>table</code> in a table. It is
+<code>code</code> in inline code or a code block, and <code>table</code> in a table. It never has
+<code>locked</code>. It is
 empty for a field that isn't a [=rich text field=], or that has no selection. A toolbar reads it after
 each <code>selectionchange</code> event to show a pressed button.
 
@@ -724,6 +842,21 @@ the same.
     visible text <code>"Some bold\ntext"</code>. With "bold" selected, <code>selectionStart</code> is 5
     and <code>selectionEnd</code> is 9. Offset 9 is the end of the first paragraph, and 10 is the start of
     the second.
+</div>
+
+Offsets inside a [=locked piece=] exist, since its text is part of the visible text, but the selection
+can't end at one. When <code>setSelectionRange()</code>, <code>selectionStart</code>,
+<code>selectionEnd</code>, or <code>setRangeText()</code> is given a position inside a locked piece, a
+start position moves to just before the outermost piece that holds it, and an end position moves to
+just after it. The offset at the start of a piece's text is the position before the piece, and the one
+at its end is the position after it, so neither is inside. A [=void locked piece=] is one code unit, so offset |n| is before it and |n| + 1 is
+after it.
+
+<div class=example id=example-offsets-locked>
+    The value <code>&lt;p>a &lt;del>bcd&lt;/del> e&lt;/p></code> has the visible text
+    <code>"a bcd e"</code>. <code>setSelectionRange(3, 3)</code>, which names a point inside the
+    <code>del</code>, selects the whole piece: <code>selectionStart</code> is 2 and
+    <code>selectionEnd</code> is 5.
 </div>
 
 <code>setRangeText(|replacement|, <var ignore>start</var>, <var ignore>end</var>, |selectMode|)</code> acts as it does for any
@@ -834,6 +967,11 @@ To integrate this specification into the HTML Standard [[!HTML]], make these cha
     role, with <code>aria-multiline</code> true [[HTML-AAM]], and the same labeling. Its formatting
     and structure should be exposed as they are for an editable <code>contenteditable</code> region,
     so that assistive technology can report emphasis, links, headings, lists, quotes, code, and tables.
+* A [=locked piece=] is exposed with the role and name its element has, such as an image with its
+    <code>alt</code>, a deletion, or a separator, and as content that can't be edited, the way a
+    <code>contenteditable="false"</code> island inside an editable region is. A screen reader user
+    should hear that a piece is there and that it is read-only, not find that typing silently does
+    nothing.
 * The keyboard always reaches and leaves the field with Tab, as [[#keyboard]] says.
 * A page's toolbar buttons need accessible names and pressed state, and can use
     <code>formats</code> to supply it.
@@ -855,7 +993,16 @@ with screen reader users.
 * Link <code>href</code> values are restricted to <code>https:</code>, <code>http:</code>,
     <code>mailto:</code>, and <code>tel:</code>, and relative URLs. <code>javascript:</code> is
     removed.
-* Version 1 has no images, so a field never fetches a resource by itself.
+* A [=locked piece=] keeps markup that no format describes, so it is held to its own short lists: the
+    [=locked elements=] and the [=kept attributes=]. Script, styles, event handlers, frames, plugins,
+    form controls, SVG, and MathML are still removed, and <code>id</code>, <code>name</code>, and
+    <code>class</code> never survive, so kept content can't clobber the page's names or pick up its
+    styles.
+* An <code>img</code>, <code>video</code>, or <code>audio</code> locked piece fetches its
+    <code>src</code> when the field shows it, as it would anywhere else in the page, and the page's
+    Content Security Policy applies to that fetch. So pasted content can make the field request a URL
+    the user didn't choose. A page that doesn't want this leaves <code>locked</code> out of
+    <{textarea/richtext-allow}>, and then a field fetches nothing by itself.
 * This specification exposes no new information about the user or their device. Feature detection
     reveals only whether the property exists.
 
@@ -899,27 +1046,64 @@ These work today, and every rich text library builds on them. They are what this
 because each page, and each library, has to rebuild form submission, validation, sanitization, and
 serialization.
 
+<h3 id=alt-drop-and-tell>Dropping unknown content and telling script</h3>
+
+Instead of keeping what it can't edit as a [=locked piece=], the field could remove it, as it removes
+a [=disallowed format=], and tell the page: for example a <code>richtextdrop</code> event when a
+value loses content, or a <code>droppedContent</code> property that is true until the next time the
+value is set. The page could then warn the user before a save overwrites the stored document, or fall
+back to its own editor. This keeps the content model small, and a field never shows anything it can't
+edit. It costs every page that edits stored content a warning it has to build, and the content is
+still gone if the user saves. A page gets the removal half of this today by leaving
+<code>locked</code> out of <{textarea/richtext-allow}>. The event could still be added on top of
+locked pieces, for the content that even they don't keep.
+
+<h3 id=alt-drop-silently>Dropping unknown content silently</h3>
+
+This is what the first draft did: anything outside the content model was removed, or replaced by its
+text, with no sign. It is the simplest rule and the safest, since nothing unknown is ever kept. An
+edit form that loads existing HTML then loses its images and struck text when it is saved, and
+neither the user nor the page can tell. Leaving <code>locked</code> out of
+<{textarea/richtext-allow}> still gives this behavior to a page that wants it.
+
 
 <h2 id=open-issues>Open issues</h2>
 
-Issue: <strong>Images.</strong> Images are not in version 1. When they return: a pasted or dropped
-image becomes a <code>data:</code> URL in <code>value</code>, with no upload API, and a page that wants
-uploads cancels <code>beforeinput</code> and inserts its own image with a hosted URL; an image counts
-as content for emptiness; <code>src</code> allows only <code>https:</code> and <code>data:</code>; and
-Markdown uses <code>![alt](src)</code>. A size limit for <code>data:</code> URLs is undecided.
+Issue: <strong>Images.</strong> An image in a value is kept as a [=locked piece=], but version 1
+can't insert or change one. When authoring arrives: a pasted or dropped image file becomes a
+<code>data:</code> URL in <code>value</code>, with no upload API, and a page that wants uploads cancels
+<code>beforeinput</code> and inserts its own image with a hosted URL; <code>src</code> would then
+allow <code>data:</code>, which a locked piece doesn't keep today; and a size limit for
+<code>data:</code> URLs is undecided.
 
 Issue: <strong>Input types.</strong> <code>formatHeading</code>, <code>formatQuote</code>,
 <code>formatCode</code>, and <code>insertTable</code> are not in [[INPUT-EVENTS]], and should be
 proposed there before this specification relies on them.
 
-Issue: <strong>Content outside the content model.</strong> Setting <code>value</code> drops anything
-the control's content model doesn't have, such as images, strikethrough, and mentions, without any
-sign. An edit form that loads existing HTML then loses that content when it is saved. Should the
-control keep unknown content as inert, uneditable pieces, or tell script that something was dropped?
+Issue: <strong>What a locked piece keeps.</strong> The lists of [=locked elements=] and
+[=kept attributes=] are a first cut. Still lost: SVG and MathML, which are removed with their
+content; <code>details</code>, <code>figure</code>, and description lists, which become paragraphs;
+<code>ruby</code>, whose annotation becomes text; the <code>source</code> and <code>track</code>
+children of media; frames and form controls; and <code>class</code>, <code>style</code>, and
+<code>data-*</code> on anything. Which of these can be kept safely, and should script be told when
+something is still dropped, as [[#alt-drop-and-tell]] describes?
+
+Issue: <strong>Pasted locked pieces.</strong> Paste and drop keep [=locked pieces=] in a field that
+allows them, so a copied web page brings its images, which the field then fetches. Should
+<code>locked</code> cover only <code>value</code> and the default value, with a second token for
+paste and drop?
+
+Issue: <strong>The <code>locked</code> token.</strong> The token's name, and whether one token is
+enough. A page may want struck and underlined text kept but no images or media.
+
+Issue: <strong>Showing and styling locked pieces.</strong> How a user agent marks a locked piece is
+left open. Authors may need a pseudo-element to style it, and users may need a way to see the source
+of a piece they can't edit.
 
 Issue: <strong>Custom inline items.</strong> Product editors usually need inline items of their own,
-such as mentions, tags, and dates. Is there a way for a page to add one, so that it is kept, moved,
-and deleted as a unit?
+such as mentions, tags, and dates. A [=locked piece=] already behaves the way such an item should: it
+is kept, moved, and deleted as a unit. What is missing is a way for a page to name its own locked
+elements, keep the attributes that identify them, such as <code>data-user</code>, and insert one.
 
 Issue: <strong>Typing Markdown.</strong> Does typing Markdown syntax format the text, for example
 two asterisks around a word, or a hyphen and a space at the start of a line? If it does, the user

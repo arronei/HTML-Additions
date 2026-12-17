@@ -31,10 +31,10 @@ defined on each rich textarea, and are removed when `richtext` is.
 
 ## Run the tests
 
-Open `test.html` in a browser, from a web server or from a file. All 19 tests pass in Chrome.
+Open `test.html` in a browser, from a web server or from a file. All 20 tests pass in Chrome.
 
 The [conformance tests](../tests/) run against the polyfill with `node tools/run-tests.mjs --polyfill richtext-attribute`
-from the repository root. 280 of 282 pass in Chrome.
+from the repository root. 335 of 337 pass in Chrome.
 
 ## Spec-to-code map
 
@@ -64,7 +64,7 @@ from the repository root. 280 of 282 pass in Chrome.
 1. **Sanitizer.** The polyfill walks the DOM itself instead of using the Sanitizer API, which isn't in every browser.
 2. **Markdown.** The parser handles the version 1 formats of GFM: headings, emphasis, code, links, lists, quotes, fenced
    code, and pipe tables. It has no setext headings, indented code, reference links, autolinks, or task lists.
-   Strikethrough is parsed and keeps its text. Nested lists work, but loose lists and lists inside quotes are
+   Strikethrough, images, and rules are parsed and become locked pieces. `---` under a line of text stays text. Nested lists work, but loose lists and lists inside quotes are
    approximations. Emphasis uses a regular expression with CommonMark's flanking rules checked on each match, not
    CommonMark's delimiter stack, so some unusual nestings of `*` and `_` read differently. Raw HTML is passed to the
    sanitizer as inline tags only, not as HTML blocks.
@@ -93,6 +93,10 @@ from the repository root. 280 of 282 pass in Chrome.
 12. **Undo history.** The polyfill keeps its own undo history, because some formats change the content directly, which
     the browser's history doesn't see. It handles Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z, Cmd on macOS, and a menu's undo or redo
     when the browser fires `beforeinput` for it. Each step stores the whole content, and a run of typing is one step.
+
+13. **Locked pieces.** A locked piece is an element with `contenteditable="false"` inside the editor, so the browser
+    moves the caret over it and deletes it as one unit. How it looks while selected, and how assistive technology
+    reports it, are the browser's own behavior for such an element. The polyfill outlines a piece on hover only.
 
 The conformance tests' two failures with `--polyfill` are item 9.
 

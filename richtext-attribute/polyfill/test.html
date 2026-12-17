@@ -59,11 +59,28 @@
 
   test('everything that enters is sanitized, including value and defaultValue', async () => {
     const { ta } = await field('richtext="html"', '&lt;p onclick="x()"&gt;hi&lt;script&gt;alert(1)&lt;/script&gt;&lt;img src=x onerror=alert(1)&gt;&lt;/p&gt;');
-    assertEqual(ta.value, '<p>hi</p>', 'default value');
+    assertEqual(ta.value, '<p>hi<img src="x"></p>', 'default value: the image is kept as a locked piece, without its handler');
     ta.value = '<p><a href="javascript:alert(1)">x</a> <a href="java&#9;script:alert(1)">y</a> <a href="data:text/html,z">z</a></p>';
     assertEqual(ta.value, '<p>x y z</p>', 'schemes removed, text kept');
     ta.value = '<p><a href="https://a.test/">a</a> <a href="mailto:a@a.test">m</a> <a href="tel:+1">t</a> <a href="/docs#x">r</a> <a href="http://h.test">h</a></p>';
     assertEqual(ta.value, '<p><a href="https://a.test/">a</a> <a href="mailto:a@a.test">m</a> <a href="tel:+1">t</a> <a href="/docs#x">r</a> <a href="http://h.test">h</a></p>', 'allowed schemes and relative URLs kept as written');
+  });
+
+  test('content with no format is kept as locked pieces, which the user cannot edit', async () => {
+    const { ta, editor } = await field();
+    const source = '<p>Was <del>$40</del> $30. <img alt="Sale" src="tag.png" width="16"></p><hr><p>Ends <u>Friday</u>.</p>';
+    ta.value = source;
+    assertEqual(ta.value, source, 'kept in the value');
+    assertEqual([...editor.querySelectorAll('del, img, hr, u')].map((e) => e.contentEditable), ['false', 'false', 'false', 'false'], 'locked in the editor');
+    assertEqual(ta.valueText, 'Was $40 $30. \uFFFC\n\uFFFC\nEnds Friday.', 'an image and a rule are one character each');
+    ta.setSelectionRange(5, 5);
+    assertEqual([ta.selectionStart, ta.selectionEnd], [4, 7], 'a caret inside a piece selects the piece');
+    ta.setAttribute('richtext', 'markdown');
+    await tick();
+    assertEqual(ta.value, 'Was ~~$40~~ $30. <img alt="Sale" src="tag.png" width="16">\n\n***\n\nEnds <u>Friday</u>.', 'as Markdown');
+    ta.setAttribute('richtext-allow', 'bold');
+    await tick();
+    assertEqual(ta.value, 'Was $40 $30.\n\nEnds Friday.', 'without locked in richtext-allow, they go');
   });
 
   test('a markdown value round-trips through the canonical form', async () => {

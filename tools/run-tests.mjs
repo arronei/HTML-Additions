@@ -97,6 +97,8 @@ const commands = {
   },
   async actions(sources) {
     const ticks = Math.max(...sources.map((source) => source.actions.length));
+    // Presses in one sequence without a move between them count up, so two make a double-click.
+    let clickCount = 0;
     for (let tick = 0; tick < ticks; tick++) {
       for (const source of sources) {
         const action = source.actions[tick];
@@ -107,9 +109,11 @@ const commands = {
           const base = action.origin === 'pointer' ? pointer : { x: 0, y: 0 };
           pointer = { ...pointer, x: base.x + action.x, y: base.y + action.y };
           await mouse('mouseMoved', { button: pointer.buttons ? 'left' : 'none' });
+          clickCount = 0;
         } else if (action.type === 'pointerDown' || action.type === 'pointerUp') {
           pointer.buttons = action.type === 'pointerDown' ? 1 : 0;
-          await mouse(action.type === 'pointerDown' ? 'mousePressed' : 'mouseReleased', { clickCount: 1 });
+          if (action.type === 'pointerDown') clickCount++;
+          await mouse(action.type === 'pointerDown' ? 'mousePressed' : 'mouseReleased', { clickCount });
         }
       }
     }

@@ -1,0 +1,1163 @@
+<pre class=metadata>
+Title: The Tree Element
+Shortname: tree-element
+Level: none
+Status: LD
+ED: https://arronei.github.io/HTML-Additions/tree-element/spec/
+Repository: arronei/HTML-Additions
+Editor: Arron Eicholz
+Abstract: This specification extends HTML with a <code>tree</code> element and an <code>entry</code>
+    element for tree views, such as a file explorer or a nested table of contents. An
+    <code>entry</code> holds a <code>summary</code>, which is its row, and the entries nested inside
+    it. An entry that has child entries is a folder that the user can open and close, and any other
+    entry is a leaf. The user agent gives the widget the tree and treeitem roles, works out each
+    entry's level and position from the nesting, makes the whole tree one stop in the tab order with
+    arrow-key navigation and type-ahead, and supports selecting one or several entries. The
+    <code>open</code>, <code>selected</code>, <code>current</code>, and <code>disabled</code>
+    attributes hold each entry's state, <code>toggle</code>, <code>change</code>, and
+    <code>activate</code> events say when the user acts, and the <code>::tree-toggle</code> and
+    <code>::tree-group</code> pseudo-elements style the parts. A later level loads a folder's entries
+    from a URL the first time it opens. In user agents without support, the content shows as an
+    outline with every folder open.
+Markup Shorthands: markdown yes, css no
+Complain About: accidental-2119 no, missing-example-ids yes
+Assume Explicit For: yes
+</pre>
+
+<pre class=link-defaults>
+spec:html; type:element; text:details
+spec:html; type:element; text:summary
+spec:html; type:element; text:label
+spec:html; type:element; text:select
+spec:html; type:element; text:option
+spec:html; type:element; text:a
+spec:html; type:element-attr; for:details; text:open
+spec:html; type:element-attr; for:a; text:href
+spec:html; type:element-attr; for:html-global; text:hidden
+spec:html; type:element-attr; for:html-global; text:id
+spec:html; type:element-attr; for:html-global; text:dir
+spec:html; type:interface; text:ToggleEvent
+spec:html; type:interface; text:HTMLElement
+spec:dom; type:interface; text:HTMLCollection
+spec:html; type:dfn; text:reflect
+spec:dom; type:dfn; text:fire an event
+spec:dom; type:dfn; text:tree order
+spec:dom; type:dfn; for:Node; text:node document
+</pre>
+
+<pre class=anchors>
+spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
+    urlPrefix: dom.html
+        type: dfn
+            text: flow content; url: #flow-content-2
+            text: phrasing content; url: #phrasing-content-2
+            text: palpable content; url: #palpable-content-2
+            text: interactive content; url: #interactive-content-2
+            text: script-supporting elements; url: #script-supporting-elements-2
+            text: represents; url: #represents
+            text: categories; url: #concept-element-categories
+            text: contexts in which this element can be used; url: #concept-element-contexts
+            text: content model; url: #concept-element-content-model
+            text: content attributes; url: #concept-element-attributes
+            text: global attributes; url: #global-attributes
+            text: DOM interface; url: #concept-element-dom
+            text: directionality; url: #the-directionality
+    urlPrefix: common-microsyntaxes.html
+        type: dfn
+            text: boolean attribute; url: #boolean-attribute
+            text: enumerated attribute; url: #enumerated-attribute
+            text: missing value default; url: #missing-value-default
+            text: invalid value default; url: #invalid-value-default
+    urlPrefix: urls-and-fetching.html
+        type: dfn
+            text: valid non-empty URL potentially surrounded by spaces; url: #valid-non-empty-url-potentially-surrounded-by-spaces
+            text: encoding-parsing a URL; url: #encoding-parsing-a-url
+    urlPrefix: interactive-elements.html
+        type: dfn
+            text: queue a details toggle event task; url: #queue-a-details-toggle-event-task
+    urlPrefix: interaction.html
+        type: dfn
+            text: ancestor revealing algorithm; url: #ancestor-revealing-algorithm
+            text: focusable area; url: #focusable-area
+            text: sequential focus navigation order; url: #sequential-focus-navigation-order
+            text: focusing steps; url: #focusing-steps
+            text: find-in-page; url: #find-in-page
+    urlPrefix: webappapis.html
+        type: dfn
+            text: queue an element task; url: #queue-an-element-task
+    urlPrefix: infrastructure.html
+        type: dfn
+            text: DOM manipulation task source; url: #dom-manipulation-task-source
+    urlPrefix: rendering.html
+        type: dfn
+            text: expected to; url: #expected
+    urlPrefix: semantics-other.html
+        type: selector
+            text: :open; url: #selector-open
+    urlPrefix: dynamic-markup-insertion.html
+        type: dfn
+            text: sanitize; url: #sanitize
+spec: dom; urlPrefix: https://dom.spec.whatwg.org/
+    type: dfn
+        text: child; url: #concept-tree-child
+        text: parent; url: #concept-tree-parent
+spec: css-pseudo-4; urlPrefix: https://drafts.csswg.org/css-pseudo-4/
+    type: dfn
+        text: tree-abiding pseudo-element; url: #tree-abiding
+spec: selectors-4; urlPrefix: https://drafts.csswg.org/selectors-4/
+    type: selector
+        text: :current; url: #current-pseudo
+spec: html-aam; urlPrefix: https://w3c.github.io/html-aam/
+    type: dfn
+        text: HTML-AAM; url: #
+spec: wai-aria-practices; urlPrefix: https://www.w3.org/WAI/ARIA/apg/
+    type: dfn
+        text: tree view pattern; url: patterns/treeview/
+</pre>
+
+
+<h2 id=intro>Introduction</h2>
+
+*This section is non-normative.*
+
+File explorers, mailbox folders, org charts, and nested tables of contents are all tree views, and
+HTML has never had one. Sites build them from nested lists or <code>div</code>s, a dozen ARIA
+attributes on every row, and a script for the arrow keys, type-ahead, focus, and selection. Each
+row needs its level, its position, and the size of its group written out by hand, and the numbers
+go wrong as soon as rows are added or removed. Most trees on the web get some of this wrong.
+
+Nested <{details}> elements look close, but every summary is its own stop in the tab order, there
+are no arrow keys, no selection, and no leaf: a file has to be something other than a
+<{details}>.
+
+This specification adds one container, one item, and reuses the <{summary}> element for the row:
+
+<div class=example id=example-intro>
+    <xmp highlight=html>
+    <tree selectable="multiple" aria-label="Project files">
+      <entry open>
+        <summary>📁 src <span class="badge">3 changes</span></summary>
+        <entry open>
+          <summary>📁 components</summary>
+          <entry current selected>
+            <summary>
+              📄 <strong>Tree.js</strong> <small>Modified 2 min ago</small>
+              <button aria-label="More actions for Tree.js">⋯</button>
+            </summary>
+          </entry>
+          <entry><summary>📄 Tabs.js</summary></entry>
+        </entry>
+        <entry><summary>📄 index.js</summary></entry>
+      </entry>
+      <entry disabled><summary>🔒 .env</summary></entry>
+    </tree>
+    </xmp>
+
+    The tree shows five rows, indented by depth, with a disclosure toggle on "src" and
+    "components". Pressing Tab moves into the tree, to "Tree.js", and pressing Tab again leaves it.
+    The arrow keys move between rows and open and close folders.
+</div>
+
+* An <{entry}> with child entries is a folder. Any other entry is a leaf. Nothing else marks the
+    difference.
+* The <{summary}> is the row. It holds [=phrasing content=]: text, icons, badges, and, in this
+    level, at most one control.
+* The roles, <code>aria-expanded</code>, level, set size, and position come from the nesting. Authors
+    write no IDs and no ARIA attributes, except a name for the tree.
+* The tree is one stop in the tab order. The keys follow the ARIA [=tree view pattern=].
+* <{entry/selected}> is what the user has picked to act on. <{entry/current}> is the one entry the
+    page is showing, such as the open file. They are separate, as they are in a file explorer.
+* Find-in-page and links to an element inside a closed folder open that folder.
+* Without support, <{summary}> is still a block, so the rows show as an outline. See [[#fallback]].
+
+This specification has levels. Level 1 is everything outside [[#lazy]].
+<dfn>Level 1.1</dfn> adds [[#lazy]], which loads a folder's entries from a URL. [[#future]] lists what
+a level 2 could add.
+
+
+<h2 id=the-tree-element>The <code>tree</code> element</h2>
+
+<dl class=element>
+    <dt>[=Categories=]:</dt>
+    <dd>[=Flow content=].</dd>
+    <dd>[=Palpable content=].</dd>
+    <dd>[=Interactive content=].</dd>
+    <dt>[=Contexts in which this element can be used=]:</dt>
+    <dd>Where [=flow content=] is expected.</dd>
+    <dt>[=Content model=]:</dt>
+    <dd>Zero or more <{entry}> elements, optionally intermixed with [=script-supporting elements=].</dd>
+    <dt>[=Content attributes=]:</dt>
+    <dd>[=Global attributes=]</dd>
+    <dd><{tree/selectable}> — Whether the user can select no entries, one, or several</dd>
+    <dt>[=DOM interface=]:</dt>
+    <dd>{{HTMLTreeElement}}</dd>
+</dl>
+
+The <dfn element>tree</dfn> element [=represents=] a hierarchy of entries that the user can move
+through, open and close, and select from. A <{tree}> element must not have a <{tree}> element
+ancestor, and authors should give it an accessible name with <code>aria-label</code> or
+<code>aria-labelledby</code>.
+
+An element's <dfn export>child entries</dfn> are its [=child=] <{entry}> elements, in [=tree
+order=]. A <{tree}> element's <dfn export for=tree>entries</dfn> are its [=child entries=] and,
+after each, that entry's [=entry/descendant entries=], so that they are in [=tree order=]. An
+<{entry}> element's <dfn export for=entry>descendant entries</dfn> are its [=child entries=] and,
+after each, that entry's [=entry/descendant entries=].
+
+Note: An <{entry}> inside some other element, such as a <code>div</code> in an entry, isn't one of
+the tree's [=tree/entries=] and isn't rendered as part of the widget.
+
+The <dfn element-attr for=tree>selectable</dfn> content attribute is an [=enumerated attribute=]
+with these keywords and states:
+
+<table class=data>
+    <thead><tr><th>Keyword<th>State<th>Brief description
+    <tbody>
+        <tr><td><dfn attr-value for=tree/selectable>none</dfn><td>None<td>Entries can't be selected. Clicking a row activates it.
+        <tr><td><dfn attr-value for=tree/selectable>single</dfn><td>Single<td>At most one entry is selected at a time.
+        <tr><td><dfn attr-value for=tree/selectable>multiple</dfn><td>Multiple<td>Any number of entries can be selected.
+</table>
+
+The attribute's [=missing value default=] and [=invalid value default=] are both the None state.
+
+<h3 id=the-tree-idl>The <code>HTMLTreeElement</code> interface</h3>
+
+<xmp class=idl>
+[Exposed=Window]
+interface HTMLTreeElement : HTMLElement {
+  [HTMLConstructor] constructor();
+
+  [CEReactions] attribute DOMString selectable;
+  [SameObject] readonly attribute HTMLCollection entries;
+  [SameObject] readonly attribute HTMLCollection selectedEntries;
+  readonly attribute HTMLEntryElement? currentEntry;
+  readonly attribute HTMLEntryElement? activeEntry;
+
+  undefined expandAll();
+  undefined collapseAll();
+};
+</xmp>
+
+The <dfn attribute for=HTMLTreeElement>selectable</dfn> IDL attribute must [=reflect=] the
+<{tree/selectable}> content attribute, limited to only known values.
+
+The <dfn attribute for=HTMLTreeElement>entries</dfn> getter steps are to return an
+{{HTMLCollection}} rooted at [=this=], whose filter matches only [=this=]'s [=child entries=].
+
+The <dfn attribute for=HTMLTreeElement>selectedEntries</dfn> getter steps are to return an
+{{HTMLCollection}} rooted at [=this=], whose filter matches only those of [=this=]'s
+[=tree/entries=] whose [=entry/selected state=] is true.
+
+The <dfn attribute for=HTMLTreeElement>currentEntry</dfn> getter steps are to return [=this=]'s
+[=tree/current entry=], or null if it has none.
+
+The <dfn attribute for=HTMLTreeElement>activeEntry</dfn> getter steps are to return [=this=]'s
+[=tree/active entry=], or null if it has none.
+
+The <dfn method for=HTMLTreeElement>expandAll()</dfn> method steps are to set the <{entry/open}>
+attribute to the empty string on each of [=this=]'s [=tree/entries=] that is a [=entry/folder=] and
+doesn't have it. The <dfn method for=HTMLTreeElement>collapseAll()</dfn> method steps are to remove
+the <{entry/open}> attribute from each of [=this=]'s [=tree/entries=] that has it.
+
+
+<h2 id=the-entry-element>The <code>entry</code> element</h2>
+
+<dl class=element>
+    <dt>[=Categories=]:</dt>
+    <dd>None.</dd>
+    <dt>[=Contexts in which this element can be used=]:</dt>
+    <dd>As a child of a <{tree}> element.</dd>
+    <dd>As a child of an <{entry}> element, after its <{summary}>.</dd>
+    <dt>[=Content model=]:</dt>
+    <dd>One <{summary}> element, followed by zero or more <{entry}> elements, optionally intermixed
+        with [=script-supporting elements=].</dd>
+    <dt>[=Content attributes=]:</dt>
+    <dd>[=Global attributes=]</dd>
+    <dd><{entry/open}> — Whether the folder's entries show</dd>
+    <dd><{entry/selected}> — Whether the entry is selected</dd>
+    <dd><{entry/current}> — Whether the entry is the one the page is showing</dd>
+    <dd><{entry/disabled}> — Whether the user can select and activate the entry</dd>
+    <dd><{entry/src}> — Address of the folder's entries ([=level 1.1=])</dd>
+    <dt>[=DOM interface=]:</dt>
+    <dd>{{HTMLEntryElement}}</dd>
+</dl>
+
+The <dfn element>entry</dfn> element [=represents=] one item of a tree: a row, and the entries
+nested under it. An <{entry}> element's <dfn export for=entry>tree</dfn> is its [=parent=] if that
+is a <{tree}> element, its [=parent=]'s [=entry/tree=] if its parent is an <{entry}> element, and
+null otherwise. The rest of this specification applies to entries whose [=entry/tree=] is not null.
+
+An <{entry}> element's <dfn export for=entry>parent entry</dfn> is its [=parent=] if that is an
+<{entry}> element, and null otherwise. Its <dfn export for=entry>level</dfn> is 1 if it has no
+[=entry/parent entry=], and one more than its [=entry/parent entry=]'s [=entry/level=] otherwise.
+
+<h3 id=rows>Rows</h3>
+
+An <{entry}> element's <dfn export for=entry>row</dfn> is its first [=child=] <{summary}> element.
+It names the entry and is what the user sees, clicks, and moves between. If an entry has no
+<{summary}> child, the user agent provides a row with localized text such as "Entry".
+
+When a <{summary}> element is an entry's [=entry/row=], its content model is [=phrasing content=],
+with at most one [=interactive content=] descendant. An entry's
+<dfn export for=entry>row text</dfn> is its [=entry/row=]'s
+<a href="https://dom.spec.whatwg.org/#concept-descendant-text-content">descendant text content</a>,
+with leading and trailing ASCII whitespace removed and other runs of whitespace collapsed to one
+space.
+
+<div class=note>
+    A <{summary}> that isn't the first summary child of a <{details}> element has no behavior of its
+    own today, so nothing is taken away from it here. The row is not a button and doesn't toggle its
+    folder when clicked. See [[#pointer]].
+
+    The HTML Standard discourages interactive content in a <{summary}> because the summary of a
+    <{details}> is itself a button. A row isn't, so one link or button in it is allowed. That control
+    is reached with the Tab key from the row; see [[#keyboard]]. More than one control in a row, such
+    as a set of row actions, is left to a later level, because how a keyboard user moves among them
+    isn't settled in ARIA either.
+</div>
+
+<h3 id=folders>Folders and leaves</h3>
+
+An <{entry}> element is a <dfn export for=entry>folder</dfn> if it has one or more [=child
+entries=], or has a <{entry/src}> attribute. Otherwise it is a <dfn export for=entry>leaf</dfn>.
+
+The <dfn element-attr for=entry>open</dfn> attribute is a [=boolean attribute=]. An entry's
+<dfn export for=entry>open state</dfn> is true if it is a [=entry/folder=] and has an
+<{entry/open}> attribute, and false otherwise. The attribute has no effect on a [=entry/leaf=].
+
+An entry is <dfn export for=entry>visible</dfn> if the [=entry/open state=] of each of its ancestor
+<{entry}> elements is true. A tree's <dfn export for=tree>visible entries</dfn> are its
+[=tree/entries=] that are [=entry/visible=], in [=tree order=].
+
+<div algorithm>
+    To <dfn>toggle a folder for the user</dfn> given an <{entry}> element |entry|:
+
+    1. If |entry| is not a [=entry/folder=], then return.
+    1. If |entry| has an <{entry/open}> attribute, then remove it. Otherwise, set it to the empty
+        string.
+</div>
+
+Note: A disabled folder can still be opened and closed, so that the user can see what is in it.
+
+<h3 id=states>Selected, current, and disabled</h3>
+
+The <dfn element-attr for=entry>selected</dfn> attribute is a [=boolean attribute=]. An entry's
+<dfn export for=entry>selected state</dfn> is true if it has a <{entry/selected}> attribute and its
+[=entry/tree=]'s <{tree/selectable}> attribute is not in the None state, and false otherwise.
+
+The <dfn element-attr for=entry>current</dfn> attribute is a [=boolean attribute=]. It marks the one
+entry that the page is showing, such as the file open in an editor or the page the user is on. A
+tree's <dfn export for=tree>current entry</dfn> is the last of its [=tree/entries=] that has a
+<{entry/current}> attribute, or null if none has.
+
+The <dfn element-attr for=entry>disabled</dfn> attribute is a [=boolean attribute=]. The user can't
+select or activate an entry that has it. The entry can still be focused, so that keyboard and
+screen reader users learn that it exists. The attribute doesn't apply to the entry's
+[=entry/descendant entries=].
+
+<div class=note>
+    Selection and the current entry answer different questions. In a file explorer, the open file is
+    <{entry/current}> while the user selects three other files to delete. A navigation tree usually
+    has a current entry and no selection at all, and a picker has a selection and no current entry.
+</div>
+
+<div algorithm="entry exclusivity">
+    To keep one current entry, and one selected entry where only one is allowed, the user agent must
+    run these steps when an <{entry}> element |entry| whose [=entry/tree=] |tree| is not null gains
+    a <{entry/current}> or <{entry/selected}> attribute, and when an entry that has one becomes one
+    of |tree|'s [=tree/entries=]:
+
+    1. If |entry| has a <{entry/current}> attribute, then remove that attribute from each of
+        |tree|'s other [=tree/entries=] that has it.
+
+    1. If |entry| has a <{entry/selected}> attribute and |tree|'s <{tree/selectable}> attribute is
+        in the Single state, then remove that attribute from each of |tree|'s other [=tree/entries=]
+        that has it.
+
+    When a <{tree}> element's <{tree/selectable}> attribute changes to the Single state, the user
+    agent must remove the <{entry/selected}> attribute from all of its [=tree/entries=] that have it
+    but the last.
+</div>
+
+Note: The most recent entry wins. In parsed markup with two <{entry/current}> entries, that is the
+later one. A <{entry/selected}> attribute in a tree that isn't selectable stays in the markup and
+does nothing.
+
+<h3 id=selection>Selecting entries</h3>
+
+Each <{tree}> element has a <dfn for=tree>selection anchor</dfn>, an <{entry}> element or null,
+initially null. It is the entry a range selection starts from.
+
+<div algorithm>
+    To <dfn export>set the user's selection</dfn> of a <{tree}> element |tree| to a list of entries
+    |wanted|:
+
+    1. Let |before| be the list of |tree|'s [=tree/entries=] whose [=entry/selected state=] is true.
+
+    1. For each |entry| of |tree|'s [=tree/entries=] that doesn't have a <{entry/disabled}>
+        attribute: if |wanted| contains |entry|, set its <{entry/selected}> attribute to the empty
+        string if it has none; otherwise remove its <{entry/selected}> attribute.
+
+    1. If the list of |tree|'s [=tree/entries=] whose [=entry/selected state=] is true now differs
+        from |before|, then [=fire an event=] named <code>change</code> at |tree|, with the
+        {{Event/bubbles}} attribute initialized to true.
+</div>
+
+<div algorithm>
+    To <dfn export>toggle an entry's selection for the user</dfn> given an <{entry}> element
+    |entry|:
+
+    1. Let |tree| be |entry|'s [=entry/tree=].
+
+    1. If |entry| has a <{entry/disabled}> attribute, or |tree|'s <{tree/selectable}> attribute is in
+        the None state, then return.
+
+    1. Set |tree|'s [=tree/selection anchor=] to |entry|.
+
+    1. If |tree|'s <{tree/selectable}> attribute is in the Single state, then [=set the user's
+        selection=] of |tree| to « |entry| » and return.
+
+    1. Let |selected| be the list of |tree|'s [=tree/entries=] whose [=entry/selected state=] is
+        true. If it contains |entry|, remove |entry| from it; otherwise append |entry|.
+
+    1. [=Set the user's selection=] of |tree| to |selected|.
+</div>
+
+To <dfn export>select a range for the user</dfn> from an entry |from| to an entry |to| in a tree
+|tree|, [=set the user's selection=] of |tree| to those of its [=tree/visible entries=] from |from|
+to |to|, inclusive, in either order. If |from| is not [=entry/visible=], use « |to| » instead.
+
+Note: Disabled entries keep the selected state they had. Script selects an entry by setting its
+<{entry/selected}> attribute, which doesn't fire <code>change</code>.
+
+<h3 id=events>Events</h3>
+
+<h4 id=toggle-event>The <code>toggle</code> event</h4>
+
+When an entry's [=entry/open state=] changes, including when an entry is inserted with its
+[=entry/open state=] true, the user agent must queue an entry toggle event task for it.
+This is [=queue a details toggle event task=] for <{entry}> elements, with one difference: the
+<code>toggle</code> event it fires has its {{Event/bubbles}} attribute initialized to true. The
+event uses {{ToggleEvent}}, with {{ToggleEvent/oldState}} and {{ToggleEvent/newState}} set to
+"<code>open</code>" and "<code>closed</code>", and changes in one task fire one event.
+
+Note: The <{details}> element's <code>toggle</code> event doesn't bubble. This one does, so that one
+listener on the <{tree}> hears every folder. See [[#open-issues]].
+
+<h4 id=activate-event>The <code>activate</code> event</h4>
+
+Activating an entry is the user saying "do this": open this file, go to this page.
+
+<div algorithm>
+    To <dfn export>activate an entry</dfn> given an <{entry}> element |entry|:
+
+    1. If |entry| has a <{entry/disabled}> attribute, then return.
+
+    1. Let |continue| be the result of [=fire an event|firing an event=] named
+        <code>activate</code> at |entry|, with the {{Event/bubbles}} and {{Event/cancelable}}
+        attributes initialized to true.
+
+    1. If |continue| is false, then return.
+
+    1. If |entry|'s [=entry/row=] has a descendant <{a}> element with an <{a/href}> attribute,
+        then run the activation behavior of the first such element, as if the user had clicked it,
+        and return.
+
+    1. [=Toggle a folder for the user=] given |entry|.
+</div>
+
+Note: A row with a link in it behaves as one large link: the whole row follows it. Activating a
+folder without a link opens or closes it, unless a listener calls <code>preventDefault()</code>.
+Activating a leaf without a link does nothing more than fire the event.
+
+<h4 id=events-summary>Summary</h4>
+
+<table class=data>
+    <thead><tr><th>Event<th>Fires at<th>When<th>Bubbles<th>Cancelable
+    <tbody>
+        <tr><td><code>toggle</code> ({{ToggleEvent}})<td>An <{entry}> whose [=entry/open state=] changed<td>A task after any change, by the user or by script<td>Yes<td>No
+        <tr><td><code>change</code> ({{Event}})<td>The <{tree}> element<td>Synchronously, when the user changes which entries are selected<td>Yes<td>No
+        <tr><td><code>activate</code> ({{Event}})<td>An <{entry}><td>Synchronously, when the user activates it<td>Yes<td>Yes
+</table>
+
+<div class=example id=example-events>
+    <xmp highlight=js>
+    const tree = document.querySelector('tree');
+
+    tree.addEventListener('toggle', (event) => console.log(event.target.open));
+    tree.addEventListener('change', () => console.log([...tree.selectedEntries]));
+    tree.addEventListener('activate', (event) => {
+      if (event.target.folder) return;      // let folders open and close
+      openFile(event.target);
+      event.target.current = true;          // takes current from the entry that had it
+    });
+    </xmp>
+</div>
+
+<h3 id=the-entry-idl>The <code>HTMLEntryElement</code> interface</h3>
+
+<xmp class=idl>
+[Exposed=Window]
+interface HTMLEntryElement : HTMLElement {
+  [HTMLConstructor] constructor();
+
+  [CEReactions] attribute boolean open;
+  [CEReactions] attribute boolean selected;
+  [CEReactions] attribute boolean current;
+  [CEReactions] attribute boolean disabled;
+
+  readonly attribute HTMLEntryElement? parentEntry;
+  [SameObject] readonly attribute HTMLCollection entries;
+  readonly attribute boolean folder;
+  readonly attribute unsigned long level;
+};
+</xmp>
+
+The <dfn attribute for=HTMLEntryElement>open</dfn>,
+<dfn attribute for=HTMLEntryElement>selected</dfn>,
+<dfn attribute for=HTMLEntryElement>current</dfn>, and
+<dfn attribute for=HTMLEntryElement>disabled</dfn> IDL attributes must [=reflect=] the content
+attributes of the same names.
+
+The <dfn attribute for=HTMLEntryElement>parentEntry</dfn> getter steps are to return [=this=]'s
+[=entry/parent entry=].
+
+The <dfn attribute for=HTMLEntryElement>entries</dfn> getter steps are to return an
+{{HTMLCollection}} rooted at [=this=], whose filter matches only [=this=]'s [=child entries=].
+
+The <dfn attribute for=HTMLEntryElement>folder</dfn> getter steps are to return true if [=this=] is
+a [=entry/folder=], and false otherwise.
+
+The <dfn attribute for=HTMLEntryElement>level</dfn> getter steps are to return [=this=]'s
+[=entry/level=], or 0 if its [=entry/tree=] is null.
+
+Note: {{HTMLEntryElement/open}} and {{HTMLEntryElement/selected}} reflect the attributes, so they
+can be true on a leaf or in a tree that isn't selectable, where they have no effect.
+
+
+<h2 id=interaction>User interaction</h2>
+
+<h3 id=focus>Focus</h3>
+
+Each of a tree's [=tree/entries=] is a [=focusable area=]. When an entry has focus, the focus
+indicator is drawn around its [=entry/row=], not around its nested entries.
+
+Each <{tree}> element has a <dfn for=tree>last focused entry</dfn>, an <{entry}> element or null,
+initially null, which the user agent sets whenever one of the tree's [=tree/entries=] gains focus.
+
+A tree's <dfn export for=tree>active entry</dfn> is the first of these that exists:
+
+1. Its [=tree/last focused entry=], if that is still one of its [=tree/entries=]; or, if that entry
+    is no longer [=entry/visible=], its nearest ancestor entry that is.
+1. Its [=tree/current entry=], if that is [=entry/visible=].
+1. The first of its [=tree/visible entries=] whose [=entry/selected state=] is true.
+1. The first of its [=tree/visible entries=].
+
+Only the [=tree/active entry=] is in the [=sequential focus navigation order=], so the whole tree is
+one stop when tabbing through the page, and coming back to the tree returns to the entry the user
+left. The other entries can be focused by clicking them or from script. A focusable element in a
+[=entry/row=] is in the [=sequential focus navigation order=] only while its entry is the
+[=tree/active entry=].
+
+If the entry that has focus stops being [=entry/visible=], because an ancestor folder closed, the
+user agent must run the [=focusing steps=] for the tree's [=tree/active entry=]. If it is removed
+from the tree, focus is lost as it is for any removed element, and the [=tree/active entry=] is
+worked out again from the list above.
+
+Note: This is the "roving tabindex" of the ARIA [=tree view pattern=]. The tree is not a focus
+trap: Tab from a row goes to the control in that row if it has one, and then out of the tree.
+Shift+Tab goes back the same way.
+
+<h3 id=keyboard>Keyboard</h3>
+
+While one of a tree's [=tree/entries=], |entry|, has focus, the user agent must respond to these
+keys. "Move to" an entry means to run the [=focusing steps=] for it. Keys pressed while focus is on
+a control inside a row are left to that control.
+
+<table class=data>
+    <thead><tr><th>Key<th>Action
+    <tbody>
+        <tr><td>Down arrow<td>Move to the next of the [=tree/visible entries=].
+        <tr><td>Up arrow<td>Move to the previous of the [=tree/visible entries=].
+        <tr><td>Right arrow<td>On a closed [=entry/folder=], [=toggle a folder for the user|open it=]. On an open folder, move to its first child entry. On a [=entry/leaf=], nothing.
+        <tr><td>Left arrow<td>On an open [=entry/folder=], [=toggle a folder for the user|close it=]. Otherwise, move to |entry|'s [=entry/parent entry=], if it has one.
+        <tr><td>Home<td>Move to the first of the [=tree/visible entries=].
+        <tr><td>End<td>Move to the last of the [=tree/visible entries=].
+        <tr><td>Enter<td>[=Activate an entry|Activate=] |entry|.
+        <tr><td>Space<td>If the tree's <{tree/selectable}> attribute is in the None state, [=activate an entry|activate=] |entry|. Otherwise, [=toggle an entry's selection for the user|toggle its selection=].
+        <tr><td><kbd>*</kbd><td>Set the <{entry/open}> attribute on |entry| and each of its siblings that is a [=entry/folder=].
+        <tr><td>A printable character<td>Run [[#type-ahead]].
+</table>
+
+In a tree whose <{tree/selectable}> attribute is in the Multiple state, these also apply:
+
+<table class=data>
+    <thead><tr><th>Key<th>Action
+    <tbody>
+        <tr><td>Shift + Down arrow, Shift + Up arrow<td>Move to the next or previous visible entry, and [=toggle an entry's selection for the user|toggle its selection=].
+        <tr><td>Control + Shift + Home, Control + Shift + End<td>[=Select a range for the user=] from |entry| to the first or last visible entry, and move to that entry.
+        <tr><td>Control + A<td>[=Set the user's selection=] to all the [=tree/visible entries=].
+</table>
+
+When the <{tree}> element's [=directionality=] is right-to-left, the left and right arrow keys
+swap. On platforms where the Command key takes the place of Control, it does here too.
+
+Note: The arrow keys move focus without changing the selection, so a keyboard user can look around
+a tree without losing what they selected. Movement doesn't wrap from the last entry to the first.
+
+<h4 id=type-ahead>Type-ahead</h4>
+
+Each <{tree}> element has a <dfn for=tree>type-ahead buffer</dfn>, a string, initially empty. The
+user agent empties it when the user hasn't typed a character into it for a short time, such as
+500 milliseconds.
+
+<div algorithm="type-ahead">
+    When the user types a printable character |c| other than a space or <kbd>*</kbd>, without
+    Control, Alt, or Meta, while |entry| has focus in |tree|:
+
+    1. Append |c| to |tree|'s [=tree/type-ahead buffer=].
+
+    1. Let |candidates| be |tree|'s [=tree/visible entries=], reordered to start with the entry
+        after |entry| if the buffer is one character long, or with |entry| itself otherwise, and to
+        wrap around to end just before that entry.
+
+    1. Move to the first of |candidates| whose [=entry/row text=] starts with the buffer, compared
+        case-insensitively in a way suited to the row's language. If there is none, do nothing.
+</div>
+
+Note: Pressing one letter again and again steps through the entries that start with it. Typing
+several letters quickly narrows to the entry that starts with all of them.
+
+<h3 id=pointer>Pointer</h3>
+
+An entry that is a [=entry/folder=] has a disclosure toggle at the start of its row, the
+<a selector>::tree-toggle</a> pseudo-element.
+
+When the user clicks in an entry's [=entry/row=], the user agent must run these steps:
+
+1. If the click is on a focusable element in the row, such as a link or a button, then make the
+    entry the tree's [=tree/last focused entry=] and return. The element handles the click.
+1. Run the [=focusing steps=] for the entry.
+1. If the click is on the entry's <a selector>::tree-toggle</a>, then [=toggle a folder for the
+    user=] given the entry and return.
+1. If the entry has a <{entry/disabled}> attribute, then return.
+1. Otherwise, by the state of the tree's <{tree/selectable}> attribute:
+
+    : None
+    :: [=Activate an entry|Activate=] the entry.
+    : Single
+    :: [=Toggle an entry's selection for the user=] given the entry.
+    : Multiple
+    :: If Shift is held and the tree's [=tree/selection anchor=] is not null, [=select a range for
+        the user=] from the anchor to the entry. Otherwise, if Control is held (or Command, where
+        it takes Control's place), [=toggle an entry's selection for the user=] given the entry.
+        Otherwise, set the tree's [=tree/selection anchor=] to the entry and [=set the user's
+        selection=] to « the entry ».
+
+When the user double-clicks in an entry's [=entry/row=], outside its
+<a selector>::tree-toggle</a> and any focusable element, in a tree whose <{tree/selectable}>
+attribute is not in the None state, the user agent must [=activate an entry|activate=] the entry.
+
+Note: The toggle and the rest of the row are separate targets, so a folder can be selected without
+opening it and opened without selecting it. In a tree that isn't selectable, a click anywhere in a
+folder's row opens or closes it.
+
+<h3 id=revealing>Find-in-page and fragment links</h3>
+
+The entries of a closed folder are hidden the way <code>hidden="until-found"</code> content is:
+[=find-in-page=] can find their text, and a fragment link can point at them. When that happens, the
+folders around the match open.
+
+Extend the [=ancestor revealing algorithm=] with this step, which runs for each ancestor it
+visits:
+
+* If the ancestor is an <{entry}> element that is a [=entry/folder=], whose [=entry/tree=] is not
+    null, and that doesn't have an <{entry/open}> attribute, then set its <{entry/open}> attribute
+    to the empty string.
+
+<div class=example id=example-fragment>
+    <xmp highlight=html>
+    <a href="#install">Installing</a>
+    …
+    <tree aria-label="Contents">
+      <entry>
+        <summary>Getting started</summary>
+        <entry id="install"><summary><a href="/docs/install">Installing</a></summary></entry>
+      </entry>
+    </tree>
+    </xmp>
+
+    Following the first link opens "Getting started" and scrolls to the entry.
+</div>
+
+
+<h2 id=rendering>Rendering</h2>
+
+<h3 id=layout>Layout</h3>
+
+An <{entry}> element is rendered with these parts, in this order:
+
+* Its [=entry/row=], in its own place. The
+    <dfn selector>::tree-toggle</dfn> pseudo-element of an <{entry}> element is a [=tree-abiding
+    pseudo-element=] generated as the first child box of the row. On a [=entry/folder=] it is the
+    disclosure toggle. On a [=entry/leaf=] it is empty, and keeps the rows' text aligned.
+* Its <dfn selector>::tree-group</dfn> pseudo-element, a [=tree-abiding pseudo-element=] that holds
+    the boxes of its [=child entries=]. It is generated only for a [=entry/folder=].
+
+Each <{entry}> element has the custom property <dfn property>--tree-level</dfn> set to its
+[=entry/level=], as an integer, as if by a rule in the user agent style sheet. Authors use it to
+indent rows while keeping each row's box the full width of the tree.
+
+User agents are [=expected to=] use these styles, or ones that look and behave alike:
+
+<xmp highlight=css>
+tree, entry { display: block; }
+entry > summary:first-of-type {
+  display: block;
+  padding-inline-start: calc((var(--tree-level) - 1) * 1.25em);
+  cursor: default;
+  user-select: none;
+}
+entry::tree-toggle {
+  display: inline-block;
+  inline-size: 1.25em;
+  text-align: center;
+}
+entry:not(:open)::tree-toggle { content: "▸"; }
+entry:not(:open):dir(rtl)::tree-toggle { content: "◂"; }
+entry:open::tree-toggle { content: "▾"; }
+entry::tree-group { display: block; }
+entry:not(:open)::tree-group { content-visibility: hidden; display: none; }
+entry:selected > summary:first-of-type { background: SelectedItem; color: SelectedItemText; }
+entry:current > summary:first-of-type { font-weight: bold; }
+entry[disabled] > summary:first-of-type { color: GrayText; }
+entry:focus-visible { outline: none; }
+entry:focus-visible > summary:first-of-type { outline: auto; }
+</xmp>
+
+The <code>content</code> rules above apply only to folders, since a leaf's toggle is empty. The
+<code>display: none</code> is only for the group's box: entries in a closed folder are still found
+by [=find-in-page=], as [[#revealing]] says, the same way <{details}> content is.
+
+A user agent may render the toggle and the selection in the platform's style. Authors can change
+every part.
+
+<h3 id=selectors>Selectors</h3>
+
+* The <a selector>:open</a> pseudo-class also matches an <{entry}> element whose [=entry/open
+    state=] is true.
+* The <dfn selector>:selected</dfn> pseudo-class matches an <{entry}> element whose
+    [=entry/selected state=] is true.
+* The <a selector>:current</a> pseudo-class also matches an <{entry}> element that is its
+    [=entry/tree=]'s [=tree/current entry=].
+
+Issue: Selectors 4 already defines <a selector>:current</a> as a time-dimensional pseudo-class, for
+the element being read aloud or the WebVTT cue being shown. Matching the current entry stretches
+that meaning. If the CSS Working Group prefers, this could be a new name such as
+<code>:current-entry</code>, or authors could use <code>entry[current]</code>, which already works.
+
+<div class=example id=example-styling>
+    <xmp highlight=css>
+    entry > summary {
+      display: flex; gap: .5rem; align-items: center;
+      padding-inline-start: calc(var(--tree-level) * 1rem);
+    }
+    entry:current > summary { font-weight: bold; }
+    entry:selected > summary { background: SelectedItem; color: SelectedItemText; }
+    entry::tree-toggle { transition: rotate .15s; content: "›"; }
+    entry:open::tree-toggle { rotate: 90deg; }
+    </xmp>
+</div>
+
+<h3 id=fallback>Fallback</h3>
+
+*This section is non-normative.*
+
+User agents without support treat <{tree}> and <{entry}> as unknown inline elements. A <{summary}>
+is already a block everywhere, so each row shows on its own line, in order, with every folder open.
+Nothing is lost, and links in rows still work.
+
+Two lines of CSS add the indentation. The <a selector>::tree-toggle</a> test keeps them from
+applying where the elements are supported:
+
+<xmp highlight=css>
+@supports not selector(::tree-toggle) {
+  tree, entry { display: block; }
+  entry entry { margin-inline-start: 1.25em; }
+}
+</xmp>
+
+Script can test for support with <code>'HTMLTreeElement' in window</code>.
+
+
+<h2 id=lazy>Loading a folder's entries (level 1.1)</h2>
+
+This section is [=level 1.1=]. It is specified here so that level 1 leaves room for it, and it is
+expected to change more than the rest.
+
+The <dfn element-attr for=entry>src</dfn> attribute, if present, must be a [=valid non-empty URL
+potentially surrounded by spaces=]. It names a resource that holds the folder's entries: an HTML
+fragment made of <{entry}> elements. An entry with a <{entry/src}> attribute is a
+[=entry/folder=] even before it has [=child entries=]. An entry should not have both a
+<{entry/src}> attribute and child entries in its markup; if it has child entries, the attribute is
+not used.
+
+<div class=example id=example-lazy>
+    <xmp highlight=html>
+    <tree aria-label="Project files">
+      <entry open><summary>📁 src</summary>…</entry>
+      <entry src="/fragments/node_modules.html"><summary>📁 node_modules</summary></entry>
+    </tree>
+    </xmp>
+
+    The second folder shows a toggle and is closed. The first time it opens, the user agent fetches
+    <code>/fragments/node_modules.html</code>, which holds only entries, some of which can load
+    their own:
+
+    <xmp highlight=html>
+    <entry><summary>📄 package.json</summary></entry>
+    <entry src="/fragments/node_modules/lodash.html"><summary>📁 lodash</summary></entry>
+    </xmp>
+</div>
+
+Each <{entry}> element has a <dfn for=entry>load state</dfn>, one of "<code>idle</code>",
+"<code>loading</code>", "<code>loaded</code>", and "<code>error</code>", initially
+"<code>idle</code>". Setting, changing, or removing the <{entry/src}> attribute sets it back to
+"<code>idle</code>".
+
+<div algorithm>
+    To <dfn export>load an entry's entries</dfn> given an <{entry}> element |entry|:
+
+    1. If |entry|'s [=entry/load state=] is "<code>loading</code>", then return.
+
+    1. Let |url| be the result of [=encoding-parsing a URL=] given |entry|'s <{entry/src}>
+        attribute's value, relative to |entry|'s [=Node/node document=]. If that fails, set
+        |entry|'s [=entry/load state=] to "<code>error</code>", [=fire an event=] named
+        <code>error</code> at |entry|, and return.
+
+    1. Set |entry|'s [=entry/load state=] to "<code>loading</code>".
+
+    1. Fetch |url| with a request whose mode is "<code>cors</code>", whose credentials mode is
+        "<code>same-origin</code>", whose destination is the empty string, and whose
+        <code>Accept</code> header is <code>text/html</code>.
+
+    1. If the fetch fails, or the response's status is not an ok status, then set |entry|'s
+        [=entry/load state=] to "<code>error</code>", [=fire an event=] named <code>error</code> at
+        |entry|, and return.
+
+    1. Parse the response's body as an HTML fragment whose context element is |entry|, and
+        [=sanitize=] the fragment with the built-in safe default configuration, extended to allow
+        the <{entry}> element and its attributes.
+
+    1. Append each [=child=] of the fragment that is an <{entry}> element to |entry|, in order.
+        Drop everything else.
+
+    1. Set |entry|'s [=entry/load state=] to "<code>loaded</code>", and [=fire an event=] named
+        <code>load</code> at |entry|.
+</div>
+
+The user agent must [=load an entry's entries=] when the [=entry/open state=] of an entry that has
+a <{entry/src}> attribute and no [=child entries=] becomes true, if its [=entry/load state=] is
+"<code>idle</code>" or "<code>error</code>". Opening a folder again after a failure tries again.
+
+While an entry's [=entry/load state=] is "<code>loading</code>", it matches the
+<dfn selector>:loading</dfn> pseudo-class and is exposed to assistive technologies as busy. When
+loading finishes, focus must not move, and the user agent should announce politely how many entries
+arrived.
+
+<xmp class=idl>
+partial interface HTMLEntryElement {
+  [CEReactions] attribute USVString src;
+  readonly attribute DOMString loadState;
+  Promise<undefined> load();
+};
+</xmp>
+
+The <dfn attribute for=HTMLEntryElement>src</dfn> IDL attribute must [=reflect=] the <{entry/src}>
+content attribute. The <dfn attribute for=HTMLEntryElement>loadState</dfn> getter steps are to return
+[=this=]'s [=entry/load state=]. The <dfn method for=HTMLEntryElement>load()</dfn> method steps are
+to [=load an entry's entries=] given [=this=], whether or not it is open, and to return a promise
+that resolves when the [=entry/load state=] becomes "<code>loaded</code>" and rejects with a
+{{TypeError}} when it becomes "<code>error</code>", or at once with an "{{InvalidStateError}}" {{DOMException}} if
+[=this=] has no <{entry/src}> attribute.
+
+<div class=note>
+    Until a folder has loaded, the user agent doesn't know how many entries it has, so their set size
+    and positions aren't exposed, and [=find-in-page=] can't find them. A page that needs either
+    should put the entries in the markup, or call {{HTMLEntryElement/load()}} early.
+
+    Script can fill a folder without <{entry/src}> too: listen for <code>toggle</code>, and append
+    entries.
+</div>
+
+
+<h2 id=a11y>Accessibility considerations</h2>
+
+The elements map to the ARIA [=tree view pattern=], with no ARIA attributes needed:
+
+<table class=data>
+    <thead><tr><th>Part<th>Role<th>States and properties
+    <tbody>
+        <tr><td>The <{tree}> element<td><code>tree</code><td><code>aria-multiselectable="true"</code> when <{tree/selectable}> is in the Multiple state. <code>aria-orientation</code> is vertical. Its name comes from the author.
+        <tr><td>An <{entry}> element<td><code>treeitem</code><td>Named by its [=entry/row text=]. <code>aria-level</code> from its [=entry/level=]; <code>aria-setsize</code> and <code>aria-posinset</code> from its place among its parent's [=child entries=]; <code>aria-expanded</code> from its [=entry/open state=], on a [=entry/folder=] only; <code>aria-selected</code>, true or false, from its [=entry/selected state=], when the tree's <{tree/selectable}> attribute isn't in the None state; <code>aria-current="true"</code> on the tree's [=tree/current entry=]; <code>aria-disabled</code> from <{entry/disabled}>; <code>aria-busy</code> while loading.
+        <tr><td><a selector>::tree-group</a><td><code>group</code><td>Holds the folder's child entries.
+        <tr><td>The [=entry/row=]<td>None<td>It gives the entry its name. The control inside it, if any, keeps its own role.
+        <tr><td><a selector>::tree-toggle</a><td>None<td>Not a separate object or tab stop. The entry exposes expand and collapse as actions, so touch and switch users can open a folder without the keyboard.
+</table>
+
+* The level, set size, and position are worked out from the nesting each time the tree changes, so
+    they can't go stale.
+* An unselected entry in a selectable tree exposes <code>aria-selected="false"</code>, so that screen
+    readers can say "not selected".
+* Authors' <code>role</code> and <code>aria-*</code> attributes override these, as for any element.
+* The tree should have an accessible name. A conformance checker should warn when it has none.
+* The [[#keyboard|keyboard behavior]] follows the ARIA [=tree view pattern=], so screen reader users
+    find what they expect. Disabled entries stay focusable, as that pattern recommends.
+* A row's name is all of its text, including a badge or a second line. Authors should keep rows
+    short, and give an icon-only control in a row its own <code>aria-label</code>.
+* User agents must make sure that the selected and current entries are visible to users who can't
+    see color and in forced-colors mode, and that authors' styles can't take away the focus
+    indicator of a focused row without replacing it.
+
+These mappings would be added to [[HTML-AAM]].
+
+
+<h2 id=changes-to-html>Changes to the HTML Standard</h2>
+
+To integrate this specification into the HTML Standard [[!HTML]], make these changes:
+
+1. In <a href="https://html.spec.whatwg.org/multipage/interactive-elements.html">Interactive
+    elements</a>, add [[#the-tree-element]] and [[#the-entry-element]] after the <{details}> and
+    <{summary}> elements.
+1. In <a href="https://html.spec.whatwg.org/multipage/interactive-elements.html#the-summary-element">the
+    <code>summary</code> element</a>, add "as the first child of an <{entry}> element" to its
+    contexts, with the content model in [[#rows]]. A <{summary}> in an <{entry}> is not a summary
+    for its parent details and has no activation behavior. Nothing changes for a <{summary}> in a
+    <{details}>, and the <{label}> element is not changed.
+1. Add <{tree}> to [=flow content=], [=palpable content=], and [=interactive content=].
+1. In the [=ancestor revealing algorithm=], add the step in [[#revealing]].
+1. In <a href="https://html.spec.whatwg.org/multipage/interaction.html#focus">Focus</a>, add a
+    tree's entries to the focusable areas, with the sequential order in [[#focus]].
+1. In <a href="https://html.spec.whatwg.org/multipage/rendering.html">Rendering</a>, add the styles
+    in [[#layout]].
+1. In <a href="https://html.spec.whatwg.org/multipage/semantics-other.html#pseudo-classes">Pseudo-classes</a>,
+    say that <a selector>:open</a> matches an <{entry}> whose [=entry/open state=] is true.
+1. In the indexes, add the elements, their attributes, the {{HTMLTreeElement}} and
+    {{HTMLEntryElement}} interfaces, and the <code>toggle</code>, <code>change</code>, and
+    <code>activate</code> events.
+
+To integrate it into CSS, add <a selector>::tree-toggle</a> and <a selector>::tree-group</a> to CSS
+Pseudo-Elements [[CSS-PSEUDO-4]], next to <code>::details-content</code>, and
+<a selector>:selected</a> to Selectors [[SELECTORS-4]].
+
+The HTML parser needs no change. <{tree}> and <{entry}> parse like any unknown element today, and
+<{summary}> already parses anywhere.
+
+
+<h2 id=security-privacy>Security and privacy considerations</h2>
+
+* **No new data is exposed** by level 1. The elements expose which folders are open and which
+    entries are selected, which the page already controls.
+* **Find-in-page.** As with <code>hidden="until-found"</code> and <{details}>, a page can learn that
+    the user searched for something in a closed folder, because the folder opens and
+    <code>toggle</code> fires. User agents should use the mitigations they already use for those.
+* **Loading entries.** In [=level 1.1=], <{entry/src}> fetches with CORS, so a page can't read
+    another origin's markup without that origin's consent, and the fragment is sanitized, so the
+    resource can't run script in the page. Only <{entry}> elements are kept. The request is made
+    when the user opens the folder, which tells the server that they did.
+* **Fingerprinting.** The suggested styles use system colors only. The elements add nothing else
+    that differs between users.
+
+
+<h2 id=more-examples>More examples</h2>
+
+*This section is non-normative.*
+
+<div class=example id=example-nav>
+    Documentation navigation. No selection, links in the rows, and the page being read marked
+    <{entry/current}>. Clicking anywhere in a row follows its link.
+
+    <xmp highlight=html>
+    <nav>
+      <tree aria-label="Documentation">
+        <entry open>
+          <summary>Guides</summary>
+          <entry current><summary><a href="/guides/start">Getting started</a></summary></entry>
+          <entry><summary><a href="/guides/deploy">Deploying</a></summary></entry>
+        </entry>
+        <entry>
+          <summary>Reference</summary>
+          <entry><summary><a href="/ref/cli">Command line</a></summary></entry>
+        </entry>
+      </tree>
+    </nav>
+    </xmp>
+</div>
+
+<div class=example id=example-picker>
+    A folder picker in a dialog, where one entry is selected at a time.
+
+    <xmp highlight=html>
+    <tree id="folders" selectable="single" aria-label="Move to">
+      <entry open selected><summary>Inbox</summary>
+        <entry><summary>Receipts</summary></entry>
+        <entry><summary>Travel</summary></entry>
+      </entry>
+      <entry><summary>Archive</summary></entry>
+    </tree>
+    <script>
+      folders.addEventListener('change', () => {
+        moveButton.disabled = folders.selectedEntries.length === 0;
+      });
+    </script>
+    </xmp>
+</div>
+
+
+<h2 id=alternate-proposals>Alternate proposals</h2>
+
+*This section is non-normative.*
+
+HTML usually has one distinctive parent and short, plain children: <code>table</code>,
+<code>tr</code>, and <code>td</code>; <{select}> and <{option}>; <{details}> and <{summary}>. This
+proposal follows that, with one new container, one item, and a reused row. These are the other
+shapes that were considered.
+
+<h3 id=alt-ti>A <code>ti</code> element for the item</h3>
+
+<code>ti</code>, for "tree item", follows HTML's short-child names, <code>li</code>,
+<code>tr</code>, <code>td</code>, <code>dt</code>, and <code>dd</code>, and reads as
+<code>&lt;tree>&lt;ti>&lt;summary>…</code>. Being so short, it is very unlikely to clash with
+markup already on the web. It is the close second choice. <{entry}> was picked because it reads as
+a word, and fits both files and folders, navigation links, and other kinds of items. <{entry}> is a
+common word, though, so its use as an unknown element on existing pages needs checking; if that
+turns up a problem, <code>ti</code> is the name to switch to. See [[#open-issues]].
+
+<h3 id=alt-treeitem><code>treeitem</code> and <code>treelabel</code></h3>
+
+<xmp highlight=html>
+<tree>
+  <treeitem open>
+    <treelabel>src</treelabel>
+    <treeitem><treelabel>index.js</treelabel></treeitem>
+  </treeitem>
+</tree>
+</xmp>
+
+Names that mirror the ARIA roles are easy to map, but they put "tree" in every tag. HTML doesn't
+do that anywhere else: a table's rows aren't <code>tablerow</code>. Three new elements are also
+more to specify, teach, and implement than two.
+
+<h3 id=alt-node><code>node</code> or <code>item</code></h3>
+
+<code>node</code> is the computer science word, but in a web page every element is already a DOM
+node, so <code>node.parentNode</code> and "the node's children" would be ambiguous in every
+sentence and every line of script. <code>item</code> is the plainest word, and for that reason the
+most likely to be in use already as a made-up element, and it says nothing about being in a tree.
+
+<h3 id=alt-details>Reusing <code>details</code> for folders</h3>
+
+<code>tree > details > summary</code> would give folders <{details/open}>, the <code>toggle</code>
+event, and find-in-page for free. But a leaf has nothing to disclose, so a file would be either a
+<{details}> that can't open or some other element, and then a tree has two kinds of item with
+different rules. A <{details}> summary is also a button that toggles on any click, which conflicts
+with clicking a row to select it, and each one is a tab stop. A tree mode for <{details}> would
+have to turn all of that off, which is a new element in all but name.
+
+<h3 id=alt-option>Reusing <code>option</code></h3>
+
+Customizable <{select}> lets an <{option}> hold rich content, and it already has
+<code>selected</code> and <code>disabled</code>. But options don't nest, an option is a value to
+submit and not a thing to open or go to, and a tree of options would stretch <{option}> and its
+parsing rules well beyond picking a value.
+
+<h3 id=alt-label>A <code>label</code> for the row</h3>
+
+The tabs proposal in this repository reuses <{label}> for a tab's name. A row is different: it
+often holds a link or a button, and a <{label}> forwards clicks to its labeled control and can't
+contain another label's control cleanly. Making rows work would mean changing how <{label}> behaves
+inside an entry. <{summary}> already means "the visible line of something that can expand", allows
+the same phrasing content, has no behavior outside <{details}>, and is a block in every browser
+today, which is what makes the fallback readable.
+
+<h3 id=alt-lists>Nested lists with an attribute</h3>
+
+A tree could be a <code>ul</code> with an attribute, such as <code>&lt;ul tree></code>, keeping
+<code>li</code> for the items. The fallback is excellent. But an <code>li</code> holds any flow
+content, so there is no element that is the row, and the user agent would have to guess which part
+of each item is its name, its focus target, and its click target. The <code>menu</code> element's
+history suggests that changing a list's behavior with an attribute is hard to get adopted.
+
+<h3 id=alt-focusgroup><code>focusgroup</code> and ARIA alone</h3>
+
+Open UI's <code>focusgroup</code> attribute would give authors the arrow keys without script. It
+doesn't give the roles, levels, positions, open and closed folders, selection, or type-ahead, so an
+accessible tree would still need most of today's code. The two fit together: an engine could build
+<{tree}> on the same focus machinery.
+
+
+<h2 id=future>Future levels</h2>
+
+*This section is non-normative.*
+
+* **Level 1.1.** [[#lazy]]: <{entry/src}>, {{HTMLEntryElement/loadState}},
+    {{HTMLEntryElement/load()}}, and <a selector>:loading</a>, and possibly content to show while
+    loading, on error, and for an empty folder.
+* **Level 2: checkable trees.** A <code>checkable</code> attribute on <{tree}> that gives every
+    entry a checkbox, with a parent showing checked, unchecked, or mixed from its children, mapped
+    to <code>aria-checked</code> instead of <code>aria-selected</code>. It could submit the checked
+    entries with a form.
+* **Level 2: row actions.** More than one control in a row, such as rename and delete buttons, with
+    a keyboard model for moving among them, once the ARIA Working Group settles one.
+* **Later.** Inline rename (F2), drag and drop to move entries, an <code>exclusive</code> mode with
+    one open folder per level, selection that follows focus, and a tree grid with columns.
+
+
+<h2 id=open-issues>Open issues</h2>
+
+Issue: <strong>The name <code>entry</code>.</strong> Is <{entry}> used as an unknown element on
+enough existing pages to cause trouble? It is also the name of an Atom element, though that is XML
+and a different namespace. <code>ti</code> is the alternative; see [[#alt-ti]].
+
+Issue: <strong>Enter on a folder.</strong> This draft fires <code>activate</code> and then, unless
+the event is canceled or the row has a link, opens or closes the folder. The alternative is that
+Enter only fires <code>activate</code> and never toggles, leaving that to the arrow keys and the
+toggle, which is what the ARIA pattern's examples do. Toggling by default means a tree works with
+no script at all.
+
+Issue: <strong>Both <code>selected</code> and <code>current</code>.</strong> This draft keeps both,
+because a file explorer needs both at once and they map to different ARIA states. The alternative
+is <{entry/selected}> alone, with authors adding <code>aria-current</code> by hand. Is the second
+attribute worth its cost?
+
+Issue: <strong>The <code>:current</code> pseudo-class.</strong> See the issue in [[#selectors]].
+
+Issue: <strong>One control per row.</strong> Is one link or button in a row the right limit for
+level 1? Is Tab the right way to reach it, given that it makes a tree with a button in every row
+two stops instead of one?
+
+Issue: <strong><code>--tree-level</code>.</strong> Names that start with <code>--</code> belong to
+authors, and a user agent hasn't set one before. A function such as <code>tree-level()</code>, in
+the style of <code>sibling-index()</code>, or a <code>tree-indent</code> property may be better.
+
+Issue: <strong>A bubbling <code>toggle</code>.</strong> The <code>toggle</code> event of <{details}>
+and popovers doesn't bubble. Bubbling here is convenient, but a <{details}> inside a page that
+listens on a tree's ancestor wouldn't be affected either way. Should it match the others and not
+bubble?
+
+Issue: <strong>Empty folders.</strong> A folder whose last entry is removed becomes a leaf and
+loses its toggle. Should a boolean <code>folder</code> attribute keep it a folder?
+
+Issue: <strong>Cancelable toggling.</strong> Should a cancelable <code>beforetoggle</code> event
+fire, as it does for popovers, so a page can stop a folder from opening?
+
+Issue: <strong>Clicking a selectable folder's row.</strong> In a selectable tree a click selects
+and only the toggle or a double-click opens. Some file explorers open on a single click as well.
+
+Issue: <strong>Sanitizing loaded entries.</strong> [[#lazy]] sanitizes what it loads. Should there
+be an opt-out for trusted sources, like the <code>unsafe</code> attribute of the include element
+proposal in this repository?
+
+Issue: <strong>Large trees.</strong> A tree with many thousands of entries needs virtual scrolling,
+where most entries aren't in the document. That needs a way to state a folder's size and an
+entry's position that the nesting can't give.

@@ -1,0 +1,193 @@
+<!doctype html>
+<title>tree element: focus and keyboard</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tree-element/spec/#keyboard">
+<meta charset="utf-8">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/tree.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const press = (key) => test_driver.send_keys(document.activeElement, key);
+  const chord = (modifiers, key) => {
+    const actions = new test_driver.Actions();
+    for (const modifier of modifiers) actions.keyDown(modifier);
+    actions.keyDown(key).keyUp(key);
+    for (const modifier of modifiers) actions.keyUp(modifier);
+    return actions.send();
+  };
+  const focused = () => document.activeElement.id;
+
+  // Focuses the tree by tabbing from a button before it.
+  async function focusTree($) {
+    $('#before').focus();
+    await test_driver.send_keys($('#before'), KEY.Tab);
+  }
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, withButtons(FILES));
+    await focusTree($);
+    assert_equals(focused(), 'src', 'the first entry');
+    await press(KEY.Tab);
+    assert_equals(focused(), 'after', 'then out of the tree');
+  }, 'the tree is one stop in the tab order');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, withButtons(files('selectable="single"').replace('id="readme"', 'id="readme" selected')));
+    assert_equals($('#tree').activeEntry, $('#readme'), 'the selected entry');
+    $('#index').current = true;
+    assert_equals($('#tree').activeEntry, $('#index'), 'the current entry comes first');
+    await focusTree($);
+    assert_equals(focused(), 'index', 'Tab lands on it');
+    await press(KEY.Down);
+    await press(KEY.Tab);
+    $('#before').focus();
+    await press(KEY.Tab);
+    assert_equals(focused(), 'docs', 'coming back returns to the entry that had focus');
+  }, 'focus enters at the current entry, else the selected one, and returns to the last focused entry');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, withButtons(FILES));
+    await focusTree($);
+    const seen = [];
+    for (let i = 0; i < 5; i++) {
+      await press(KEY.Down);
+      seen.push(focused());
+    }
+    assert_array_equals(seen, ['lib', 'index', 'docs', 'readme', 'readme'], 'visible entries only, and no wrapping');
+    await press(KEY.Up);
+    assert_equals(focused(), 'docs', 'Up');
+    await press(KEY.Home);
+    assert_equals(focused(), 'src', 'Home');
+    await press(KEY.End);
+    assert_equals(focused(), 'readme', 'End');
+  }, 'Up, Down, Home, and End move between the visible entries');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, withButtons(FILES));
+    await focusTree($);
+    await press(KEY.Right);
+    assert_equals(focused(), 'lib', 'Right on an open folder moves to its first child');
+    await press(KEY.Right);
+    assert_true($('#lib').open, 'Right on a closed folder opens it');
+    assert_equals(focused(), 'lib', 'and focus stays');
+    await press(KEY.Right);
+    assert_equals(focused(), 'alpha', 'then moves in');
+    await press(KEY.Right);
+    assert_equals(focused(), 'alpha', 'Right on a leaf does nothing');
+    await press(KEY.Left);
+    assert_equals(focused(), 'lib', 'Left on a leaf moves to its parent');
+    await press(KEY.Left);
+    assert_false($('#lib').open, 'Left on an open folder closes it');
+    await press(KEY.Left);
+    assert_equals(focused(), 'src', 'Left on a closed folder moves to its parent');
+  }, 'Left and Right open and close folders and move between levels');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, withButtons(files('dir="rtl"')));
+    await focusTree($);
+    await press(KEY.Left);
+    assert_equals(focused(), 'lib', 'Left moves into the open folder');
+    await press(KEY.Right);
+    assert_equals(focused(), 'src', 'Right moves to the parent');
+  }, 'in a right-to-left tree, the left and right arrow keys swap');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, withButtons(FILES));
+    let activations = 0;
+    $('#tree').addEventListener('activate', () => activations++);
+    await focusTree($);
+    await press(KEY.Enter);
+    assert_false($('#src').open, 'Enter closes the open folder');
+    await press(KEY.Space);
+    assert_true($('#src').open, 'Space activates too when the tree isn\'t selectable');
+    assert_equals(activations, 2, 'activate fired each time');
+  }, 'Enter activates the focused entry');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, withButtons(FILES));
+    await focusTree($);
+    await press('*');
+    assert_true($('#docs').open, 'the sibling folder opens');
+    assert_false($('#lib').open, 'folders at other levels don\'t');
+  }, '* opens every folder at the focused entry\'s level');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, withButtons(FILES));
+    await focusTree($);
+    await press('r');
+    assert_equals(focused(), 'readme', 'the next entry that starts with r');
+    await new Promise((resolve) => t.step_timeout(resolve, 700));
+    await press('i');
+    assert_equals(focused(), 'index', 'wraps around');
+    await new Promise((resolve) => t.step_timeout(resolve, 700));
+    await press('a');
+    assert_equals(focused(), 'index', 'entries in closed folders aren\'t matched');
+  }, 'typing a letter moves to the next visible entry that starts with it');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, withButtons(files('selectable="multiple"')));
+    let changes = 0;
+    $('#tree').addEventListener('change', () => changes++);
+    await focusTree($);
+    await press(KEY.Down);
+    assert_array_equals(ids($('#tree').selectedEntries), [], 'arrows alone don\'t select');
+    await press(KEY.Space);
+    assert_array_equals(ids($('#tree').selectedEntries), ['lib'], 'Space selects');
+    await chord([KEY.Shift], KEY.Down);
+    assert_array_equals(ids($('#tree').selectedEntries), ['lib', 'index'], 'Shift+Down moves and selects');
+    await press(KEY.Space);
+    assert_array_equals(ids($('#tree').selectedEntries), ['lib'], 'Space again deselects');
+    assert_equals(changes, 3, 'change fired each time');
+    await chord([KEY.Control], 'a');
+    assert_array_equals(ids($('#tree').selectedEntries), ['src', 'lib', 'index', 'docs', 'readme'], 'Control+A selects every visible entry');
+  }, 'Space, Shift+arrows, and Control+A select in a multiple tree');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, withButtons(files('selectable="single"')));
+    await focusTree($);
+    await press(KEY.Space);
+    await press(KEY.Down);
+    await press(KEY.Space);
+    assert_array_equals(ids($('#tree').selectedEntries), ['lib'], 'only the latest');
+  }, 'Space moves the selection in a single tree');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, withButtons(FILES.replace('<summary>index.js</summary>', '<summary>index.js <button id="more">More</button></summary>')
+      .replace('<summary>readme.md</summary>', '<summary>readme.md <button id="other">More</button></summary>')));
+    await focusTree($);
+    await press(KEY.Tab);
+    assert_equals(focused(), 'after', 'controls in other rows are skipped');
+    $('#index').focus();
+    await press(KEY.Tab);
+    assert_equals(focused(), 'more', 'Tab reaches the focused row\'s control');
+    await press(KEY.Tab);
+    assert_equals(focused(), 'after', 'and then leaves the tree');
+  }, 'a control in a row is reached with Tab from that row only');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, withButtons(FILES));
+    $('#lib').open = true;
+    await rendered();
+    $('#alpha').focus();
+    $('#src').open = false;
+    await rendered();
+    assert_equals(focused(), 'src', 'focus moves to the nearest visible ancestor');
+  }, 'closing a folder around the focused entry moves focus to that folder');
+</script>

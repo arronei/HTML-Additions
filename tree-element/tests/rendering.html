@@ -1,0 +1,75 @@
+<!doctype html>
+<title>tree element: rendering</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tree-element/spec/#rendering">
+<meta charset="utf-8">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/tree.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const box = (element) => element.getBoundingClientRect();
+  const visible = (element) => element.checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true }) &&
+    box(element).height > 0;
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES);
+    const shown = () => ['#src', '#lib', '#alpha', '#index', '#docs', '#guide', '#readme'].filter((id) => visible(rowOf($(id))));
+    assert_array_equals(shown(), ['#src', '#lib', '#index', '#docs', '#readme'], 'at first');
+    $('#lib').open = true;
+    await rendered();
+    assert_array_equals(shown(), ['#src', '#lib', '#alpha', '#index', '#docs', '#readme'], 'after opening lib');
+    $('#src').open = false;
+    await rendered();
+    assert_array_equals(shown(), ['#src', '#docs', '#readme'], 'after closing src, with lib still marked open');
+  }, 'only the entries of open folders show');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES);
+    const tops = ['#src', '#lib', '#index', '#docs', '#readme'].map((id) => box(rowOf($(id))).top);
+    assert_array_equals(tops, [...tops].sort((a, b) => a - b), 'in order');
+    assert_equals(new Set(tops).size, tops.length, 'each on its own line');
+  }, 'rows stack in tree order');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES);
+    $('#lib').open = true;
+    await rendered();
+    assert_array_equals(['#src', '#lib', '#alpha'].map((id) => getComputedStyle($(id)).getPropertyValue('--tree-level').trim()),
+      ['1', '2', '3'], 'levels');
+    const range = document.createRange();
+    const start = (id) => {
+      range.selectNodeContents(rowOf($(id)).lastChild);
+      return range.getBoundingClientRect().left;
+    };
+    assert_true(start('#src') < start('#lib') && start('#lib') < start('#alpha'), 'deeper rows are indented further');
+    assert_equals(box(rowOf($('#alpha'))).left, box(rowOf($('#src'))).left, 'while every row\'s box starts at the same edge');
+  }, '--tree-level holds each entry\'s level, and rows indent by it');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, files('selectable="multiple"'));
+    $('#index').selected = true;
+    $('#readme').current = true;
+    assert_true($('#src').matches(':open'), ':open on an open folder');
+    assert_false($('#lib').matches(':open'), 'not on a closed one');
+    $('#readme').open = true;
+    assert_false($('#readme').matches(':open'), 'nor on a leaf with the attribute');
+    assert_true($('#index').matches(':selected'), ':selected');
+    assert_false($('#src').matches(':selected'), 'not on the others');
+    assert_true($('#readme').matches(':current'), ':current');
+  }, ':open, :selected, and :current match entries');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES);
+    assert_true(CSS.supports('selector(entry::tree-toggle)'), '::tree-toggle');
+    assert_true(CSS.supports('selector(entry::tree-group)'), '::tree-group');
+    assert_equals(getComputedStyle($('#src'), '::tree-group').display, 'block', 'an open folder\'s group');
+    assert_equals(getComputedStyle($('#lib'), '::tree-group').display, 'none', 'a closed folder\'s group');
+  }, '::tree-toggle and ::tree-group are supported');
+</script>

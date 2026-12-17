@@ -1,0 +1,57 @@
+<!doctype html>
+<title>tree element: loading a folder's entries (level 1.1)</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tree-element/spec/#lazy">
+<meta charset="utf-8">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/tree.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const LAZY = `
+    <tree id="tree" aria-label="Files">
+      <entry id="lazy" src="resources/entries.html"><summary>lazy</summary></entry>
+      <entry id="missing" src="resources/no-such-file.html"><summary>missing</summary></entry>
+    </tree>`;
+  const once = (target, type) => new Promise((resolve) => target.addEventListener(type, resolve, { once: true }));
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, LAZY);
+    const lazy = $('#lazy');
+    assert_true(lazy.folder, 'a folder before it has entries');
+    assert_equals(lazy.loadState, 'idle', 'idle while closed');
+    assert_equals(lazy.src, new URL('resources/entries.html', location.href).href, 'src reflects as a URL');
+    const loaded = once(lazy, 'load');
+    lazy.open = true;
+    assert_equals(lazy.loadState, 'loading', 'loading once open');
+    await loaded;
+    assert_equals(lazy.loadState, 'loaded', 'loaded');
+    assert_array_equals(ids(lazy.entries), ['loaded-1', 'loaded-2'], 'the fragment\'s entries, in order');
+    assert_equals(document.getElementById('not-an-entry'), null, 'other elements are dropped');
+    assert_equals(window.treeFragmentScriptRan, undefined, 'scripts don\'t run');
+    assert_equals($('#loaded-2').level, 2, 'loaded entries take their place in the tree');
+  }, 'a folder with src loads its entries the first time it opens');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, LAZY);
+    const missing = $('#missing');
+    const failed = once(missing, 'error');
+    missing.open = true;
+    await failed;
+    assert_equals(missing.loadState, 'error', 'error');
+    assert_equals(missing.entries.length, 0, 'no entries');
+    await promise_rejects_js(t, TypeError, missing.load(), 'load() rejects');
+  }, 'a failed load fires error');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, LAZY);
+    await $('#lazy').load();
+    assert_false($('#lazy').open, 'still closed');
+    assert_equals($('#lazy').entries.length, 2, 'entries loaded');
+    await promise_rejects_dom(t, 'InvalidStateError', $('#loaded-1').load(), 'an entry with no src');
+  }, 'load() loads a closed folder, and rejects without src');
+</script>

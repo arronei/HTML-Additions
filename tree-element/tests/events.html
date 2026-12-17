@@ -1,0 +1,108 @@
+<!doctype html>
+<title>tree element: events</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tree-element/spec/#events">
+<meta charset="utf-8">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/tree.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const watch = (target, type, log, describe) => target.addEventListener(type, (event) => log.push(describe(event)));
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES);
+    await nextTask(t);
+    await nextTask(t);
+    const log = [];
+    watch($('#tree'), 'toggle', log, (event) => `${event.target.id} ${event.oldState}>${event.newState}`);
+    $('#lib').open = true;
+    assert_array_equals(log, [], 'not synchronously');
+    await nextTask(t);
+    await nextTask(t);
+    assert_array_equals(log, ['lib closed>open'], 'a task later, bubbling to the tree');
+    $('#lib').open = false;
+    await nextTask(t);
+    await nextTask(t);
+    assert_equals(log[1], 'lib open>closed', 'closing');
+  }, 'toggle fires at a folder a task after it opens or closes, and bubbles');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES);
+    await nextTask(t);
+    await nextTask(t);
+    const log = [];
+    watch($('#tree'), 'toggle', log, (event) => event.target.id);
+    $('#readme').open = true;
+    $('#lib').open = true;
+    $('#lib').open = false;
+    $('#lib').open = true;
+    await nextTask(t);
+    await nextTask(t);
+    assert_array_equals(log, ['lib'], 'one event for the folder, none for the leaf');
+  }, 'toggle events are coalesced, and a leaf fires none');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, files('selectable="multiple"'));
+    let changes = 0;
+    $('#tree').addEventListener('change', () => changes++);
+    $('#index').selected = true;
+    assert_equals(changes, 0, 'not for script');
+    await test_driver.click(rowOf($('#readme')));
+    assert_equals(changes, 1, 'for a click');
+    assert_array_equals(ids($('#tree').selectedEntries), ['readme'], 'the clicked entry alone');
+    await test_driver.click(rowOf($('#readme')));
+    assert_equals(changes, 1, 'not when the selection stays the same');
+  }, 'change fires at the tree when the user changes the selection, not when script does');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES);
+    const log = [];
+    watch($('#tree'), 'activate', log, (event) => event.target.id);
+    await test_driver.click(rowOf($('#readme')));
+    assert_array_equals(log, ['readme'], 'a leaf');
+    await test_driver.click(rowOf($('#docs')));
+    assert_array_equals(log, ['readme', 'docs'], 'a folder');
+    assert_true($('#docs').open, 'and the folder opens');
+    await test_driver.click(rowOf($('#docs')));
+    assert_false($('#docs').open, 'and closes');
+  }, 'clicking a row in a tree that isn\'t selectable fires activate, which toggles a folder');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES);
+    $('#tree').addEventListener('activate', (event) => event.preventDefault());
+    await test_driver.click(rowOf($('#docs')));
+    assert_false($('#docs').open, 'stays closed');
+  }, 'canceling activate keeps a folder from toggling');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES.replace('<summary>readme.md</summary>', '<summary>readme <a id="link" href="#followed">open</a></summary>'));
+    t.add_cleanup(() => history.replaceState(null, '', location.pathname + location.search));
+    const row = rowOf($('#readme'));
+    // Click at the row's far end, away from the link.
+    const width = row.getBoundingClientRect().width;
+    await new test_driver.Actions().pointerMove(Math.floor(width / 2) - 5, 0, { origin: row }).pointerDown().pointerUp().send();
+    assert_equals(location.hash, '#followed', 'the link was followed');
+  }, 'activating a row with a link follows the link');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES);
+    $('#readme').disabled = true;
+    let activations = 0;
+    $('#tree').addEventListener('activate', () => activations++);
+    await test_driver.click(rowOf($('#readme')));
+    assert_equals(activations, 0, 'no event');
+    assert_equals(document.activeElement, $('#readme'), 'but it takes focus');
+  }, 'a disabled entry can be focused but not activated');
+</script>

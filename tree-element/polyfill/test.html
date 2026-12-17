@@ -1,0 +1,187 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>tree element polyfill: tests</title>
+<script src="tree-element.js"></script>
+<pre id="log"></pre>
+<script>
+  'use strict';
+  // Self-checking tests for the polyfill. Clicks and keys here are synthetic, which the polyfill answers like real
+  // ones. The conformance tests in ../tests/ use real input: run them with
+  // `node tools/run-tests.mjs --polyfill tree-element`.
+  const log = document.getElementById('log');
+  let failed = 0;
+  const tests = [];
+  const test = (name, body) => tests.push([name, body]);
+
+  function assertEqual(actual, expected, label) {
+    const a = JSON.stringify(actual);
+    const e = JSON.stringify(expected);
+    if (a !== e) throw new Error(`${label}: expected ${e}, got ${a}`);
+  }
+
+  function fixture(html) {
+    const container = document.createElement('div');
+    container.id = 'fixture';
+    container.innerHTML = html;
+    document.body.append(container);
+    return (id) => document.getElementById(id);
+  }
+
+  // The polyfill sees markup changes a microtask late, so its toggle events can come a task after the spec's.
+  const settle = () => new Promise((resolve) => setTimeout(() => setTimeout(resolve)));
+  const row = (entry) => entry.querySelector(':scope > summary');
+  const shown = (element) => element.checkVisibility({ contentVisibilityAuto: true });
+  const key = (target, name, init = {}) =>
+    target.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...init }));
+  const ids = (entries) => [...entries].map((entry) => entry.id);
+
+  const FILES = (attributes = '') => `
+    <tree id="tree" aria-label="Files" ${attributes}>
+      <entry id="src" open>
+        <summary>src</summary>
+        <entry id="lib"><summary>lib</summary>
+          <entry id="alpha"><summary>alpha.js</summary></entry>
+        </entry>
+        <entry id="index"><summary>index.js</summary></entry>
+      </entry>
+      <entry id="docs"><summary>docs</summary>
+        <entry id="guide"><summary>guide.md</summary></entry>
+      </entry>
+      <entry id="readme"><summary>readme.md</summary></entry>
+    </tree>`;
+
+  test('entries get roles, levels, positions, and expanded states from the nesting', async () => {
+    const $ = fixture(FILES());
+    await settle();
+    const aria = (id, name) => $(id).getAttribute(`aria-${name}`);
+    assertEqual([$('tree').getAttribute('role'), $('lib').getAttribute('role')], ['tree', 'treeitem'], 'roles');
+    assertEqual([aria('src', 'level'), aria('lib', 'level'), aria('alpha', 'level')], ['1', '2', '3'], 'levels');
+    assertEqual([aria('index', 'posinset'), aria('index', 'setsize')], ['2', '2'], 'position');
+    assertEqual([aria('src', 'expanded'), aria('lib', 'expanded'), aria('index', 'expanded')], ['true', 'false', null], 'expanded');
+    assertEqual($('index').getAttribute('aria-labelledby'), row($('index')).id, 'named by its row');
+    assertEqual($('lib').style.getPropertyValue('--tree-level'), '2', '--tree-level');
+    $('index').append(document.createElement('entry'));
+    await settle();
+    assertEqual([aria('index', 'expanded'), $('index').folder], ['false', true], 'a leaf that gains an entry is a folder');
+  });
+
+  test('only entries in open folders show, and one entry is in the tab order', async () => {
+    const $ = fixture(FILES());
+    await settle();
+    assertEqual(['src', 'lib', 'alpha', 'index', 'guide'].map((id) => shown(row($(id)))), [true, true, false, true, false], 'shown');
+    assertEqual(ids(document.querySelectorAll('entry[tabindex="0"]')), ['src'], 'tab stop');
+    $('lib').open = true;
+    await settle();
+    assertEqual(shown(row($('alpha'))), true, 'opened');
+  });
+
+  test('arrow keys move between visible entries and open and close folders', async () => {
+    const $ = fixture(FILES());
+    await settle();
+    $('src').focus();
+    key($('src'), 'ArrowDown');
+    assertEqual(document.activeElement.id, 'lib', 'Down');
+    key($('lib'), 'ArrowRight');
+    assertEqual($('lib').open, true, 'Right opens');
+    key($('lib'), 'ArrowRight');
+    assertEqual(document.activeElement.id, 'alpha', 'Right moves in');
+    key($('alpha'), 'ArrowLeft');
+    key($('lib'), 'ArrowLeft');
+    assertEqual([document.activeElement.id, $('lib').open], ['lib', false], 'Left moves out, then closes');
+    key($('lib'), 'End');
+    assertEqual(document.activeElement.id, 'readme', 'End');
+    assertEqual(ids(document.querySelectorAll('entry[tabindex="0"]')), ['readme'], 'the tab stop follows focus');
+  });
+
+  test('type-ahead moves to the next entry that starts with the typed text', async () => {
+    const $ = fixture(FILES());
+    await settle();
+    $('src').focus();
+    key($('src'), 'r');
+    assertEqual(document.activeElement.id, 'readme', 'r');
+    key($('readme'), 'e');
+    assertEqual(document.activeElement.id, 'readme', 're still matches');
+  });
+
+  test('clicking selects in a selectable tree and fires change', async () => {
+    const $ = fixture(FILES('selectable="multiple"'));
+    await settle();
+    let changes = 0;
+    $('tree').addEventListener('change', () => changes++);
+    row($('index')).click();
+    row($('readme')).dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
+    assertEqual([ids($('tree').selectedEntries), changes], [['index', 'readme'], 2], 'selection');
+    assertEqual([$('index').getAttribute('aria-selected'), $('src').getAttribute('aria-selected')], ['true', 'false'], 'aria-selected');
+    assertEqual($('tree').getAttribute('aria-multiselectable'), 'true', 'multiselectable');
+  });
+
+  test('a single tree and current keep one entry each', async () => {
+    const $ = fixture(FILES('selectable="single"'));
+    $('index').selected = true;
+    $('readme').selected = true;
+    $('index').current = true;
+    $('alpha').current = true;
+    assertEqual([ids($('tree').selectedEntries), $('tree').currentEntry.id], [['readme'], 'alpha'], 'latest wins');
+    await settle();
+    assertEqual([$('alpha').getAttribute('aria-current'), $('index').getAttribute('aria-current')], ['true', null], 'aria-current');
+  });
+
+  test('activate fires on Enter and toggles a folder unless canceled', async () => {
+    const $ = fixture(FILES());
+    await settle();
+    const log = [];
+    $('tree').addEventListener('activate', (event) => {
+      log.push(event.target.id);
+      if (event.target.id === 'lib') event.preventDefault();
+    });
+    key($('docs'), 'Enter');
+    key($('lib'), 'Enter');
+    key($('readme'), 'Enter');
+    assertEqual([log, $('docs').open, $('lib').open], [['docs', 'lib', 'readme'], true, false], 'activate');
+  });
+
+  test('toggle fires a task later and bubbles to the tree', async () => {
+    const $ = fixture(FILES());
+    await settle();
+    const events = [];
+    $('tree').addEventListener('toggle', (event) => events.push(`${event.target.id} ${event.oldState}>${event.newState}`));
+    $('docs').open = true;
+    assertEqual(events, [], 'synchronously');
+    await settle();
+    assertEqual(events, ['docs closed>open'], 'later');
+  });
+
+  test('controls in rows are in the tab order only for the active entry', async () => {
+    const $ = fixture(FILES().replace('<summary>index.js</summary>', '<summary>index.js <button id="more">More</button></summary>'));
+    await settle();
+    assertEqual($('more').tabIndex, -1, 'out of the tab order');
+    $('index').focus();
+    await settle();
+    assertEqual([$('more').tabIndex, $('more').hasAttribute('tabindex')], [0, false], 'restored');
+  });
+
+  test('fragment links open the folders around their target', async () => {
+    const $ = fixture(FILES());
+    await settle();
+    $('src').open = false;
+    location.hash = 'alpha';
+    await new Promise((resolve) => addEventListener('hashchange', resolve, { once: true }));
+    history.replaceState(null, '', location.pathname);
+    assertEqual([$('src').open, $('lib').open, $('docs').open], [true, true, false], 'opened');
+  });
+
+  (async () => {
+    for (const [name, body] of tests) {
+      document.getElementById('fixture')?.remove();
+      try {
+        await body();
+        log.textContent += `PASS  ${name}\n`;
+      } catch (error) {
+        failed++;
+        log.textContent += `FAIL  ${name}\n      ${error.message}\n`;
+      }
+    }
+    log.textContent += failed ? `\n${failed} FAILED\n` : '\nALL PASSED\n';
+    document.title = failed ? 'FAIL' : 'PASS';
+  })();
+</script>

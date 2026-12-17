@@ -165,6 +165,12 @@ The <dfn export for="checkbox group">children</dfn> of a [=checkbox group=] that
 [=checkbox group/parent=] are the elements in the group, other than the parent, whose
 <{input/relation}> attribute is not in the [=relation/Linked=] state.
 
+The <dfn export for="checkbox group">counted children</dfn> of a [=checkbox group=] are its
+[=checkbox group/children=] that are not
+<a href="https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#concept-fe-disabled">disabled</a>.
+If every one of its children is disabled, they are all of its children instead, so that a group
+the user can't change at all still shows its state.
+
 The <dfn export>linked checkboxes</dfn> of an element whose <{input/relation}> attribute is in the
 [=relation/Linked=] state are the other elements in its [=checkbox group=] whose <{input/relation}>
 attribute is also in the [=relation/Linked=] state.
@@ -217,9 +223,10 @@ The <dfn attribute for=HTMLInputElement>relation</dfn> IDL attribute must [=refl
 
     1. Let |before| be |parent|'s [=checkedness=].
 
-    1. Let |count| be the number of |group|'s [=checkbox group/children=] whose [=checkedness=] is true.
+    1. Let |count| be the number of |group|'s [=checkbox group/counted children=] whose
+        [=checkedness=] is true.
 
-    1. If |count| is the number of |group|'s [=checkbox group/children=], then set |parent|'s
+    1. If |count| is the number of |group|'s [=checkbox group/counted children=], then set |parent|'s
         [=checkedness=] to true and its {{HTMLInputElement/indeterminate}} IDL attribute to false.
 
     1. Otherwise, if |count| is 0, then set |parent|'s [=checkedness=] to false and its
@@ -240,6 +247,8 @@ When any of the following occur, the user agent must [=update the parent=] of ea
     while the user agent runs [=propagate the checkedness=].
 * The [=checkedness=] of a group's [=checkbox group/parent=] is changed by its [=reset algorithm=], or
     by the addition or removal of its <{input/checked}> content attribute.
+* One of a group's [=checkbox group/children=] becomes disabled or stops being disabled, whether
+    through its own <{input/disabled}> attribute or a <{fieldset}> ancestor's.
 * An element joins or leaves a group, or a group's [=checkbox group/parent=] changes. For example, an
     element is inserted or removed; its <{input/name}>, <{input/type}>, <{input/relation}>, or
     <{input/form}> attribute is set, changed, or removed; or its [=form owner=] changes.
@@ -260,7 +269,7 @@ When any of the following occur, the user agent must [=update the parent=] of ea
     1. Let |targets| be an empty [=list=], and |changed| be an empty [=list=].
 
     1. If |element| is |group|'s [=checkbox group/parent=], then set |targets| to |group|'s
-        [=checkbox group/children=].
+        [=checkbox group/children=] that are not disabled.
 
     1. Otherwise, if |element|'s <{input/relation}> attribute is in the [=relation/Linked=] state, then
         set |targets| to |element|'s [=linked checkboxes=].
@@ -377,8 +386,26 @@ the element or on the checkboxes it changes, as setting {{HTMLInputElement/check
 : {{HTMLInputElement/indeterminate}}
 :: Script can still set it, but the next change in the group replaces it.
 : <{input/disabled}>
-:: Disabled children are checked and unchecked along with the rest, and count toward the parent's
-    state. A disabled parent can't be clicked, but it still shows its children's state.
+:: A parent skips its disabled children. Checking or unchecking the parent leaves them as they are,
+    and they don't count toward its state: the parent is checked when every child that isn't
+    disabled is checked. A disabled child is one the user may not change, so a click somewhere
+    else doesn't change it either. If every child is disabled, the parent shows the state of all
+    of them. A disabled parent can't be clicked, but it still shows its children's state. Linked
+    checkboxes follow each other whether or not they are disabled.
+
+    <div class=example id=example-disabled-child>
+        Olives are out of stock, so that checkbox is disabled and unchecked. Clicking "All
+        toppings" checks Cheese and Peppers and leaves Olives alone. The parent then shows as
+        checked, not mixed, because every topping the user can choose is chosen. The form submits
+        <code>toppings=all&amp;toppings=cheese&amp;toppings=peppers</code>.
+
+        <xmp highlight=html>
+        <label><input type="checkbox" name="toppings" value="all" relation="parent"> All toppings</label>
+        <label><input type="checkbox" name="toppings" value="cheese"> Cheese</label>
+        <label><input type="checkbox" name="toppings" value="olives" disabled> Olives (out of stock)</label>
+        <label><input type="checkbox" name="toppings" value="peppers"> Peppers</label>
+        </xmp>
+    </div>
 : Constraint validation
 :: <{input/required}> on a checkbox checks that checkbox alone, as it does today.
 
@@ -515,6 +542,21 @@ Submitting it everywhere keeps one behavior for servers to handle. Two other des
     gives both results, at the cost of a rule that makes a missing attribute change what a form
     sends, which no other control does.
 
+<h3 id=alt-disabled-children>Other rules for disabled children</h3>
+
+A parent skips its disabled children: it doesn't change them, and they don't count toward its
+state. Two other rules were considered:
+
+* <strong>Change them too.</strong> This was the first draft. Disabled children were checked and
+    unchecked with the rest and counted toward the parent. The parent's state is then always the
+    plain state of every child, which is the simplest rule to explain. But one click changes a
+    checkbox that the page has said the user may not change, and a disabled checkbox isn't
+    submitted, so what the user sees checked and what the form sends disagree.
+* <strong>Leave them but count them.</strong> The parent doesn't change disabled children, but
+    they still count. This is the most literal picture of the group. A disabled, unchecked child
+    then keeps the parent at mixed for good: clicking the parent can never make it checked, so the
+    user can't tell from the parent whether everything available is selected.
+
 <h3 id=alt-script>Script</h3>
 
 Authors can already do this with <code>input</code> event listeners and the
@@ -537,8 +579,10 @@ Issue: <strong>Telling the events apart.</strong> The events fired at the other 
 same as the ones at the clicked checkbox. Should they say which checkbox the user clicked, for
 example through a property on the event?
 
-Issue: <strong>Disabled children.</strong> Should a parent skip disabled children, both when it
-checks them and when it counts them?
+Issue: <strong>Disabled linked checkboxes.</strong> A parent skips its disabled children, but a
+linked checkbox still follows the others while it is disabled. Should linked checkboxes skip
+disabled ones too? Should a child with the <code>readonly</code> attribute, which doesn't apply to
+checkboxes today, be skipped as well?
 
 Issue: <strong>Nesting.</strong> A checkbox has one name, so it can't be the parent of one group and a
 child of another. Should nested trees of checkboxes be supported, for example with

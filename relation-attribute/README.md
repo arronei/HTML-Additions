@@ -17,7 +17,8 @@ buttons are grouped.
 ```
 
 - **`parent`** goes on one checkbox in the group. It's unchecked when no other checkbox in the group is checked,
-  indeterminate when some are, and checked when all are. Clicking it checks or unchecks all of them.
+  indeterminate when some are, and checked when all are. Clicking it checks or unchecks all of them. It skips
+  disabled children: it doesn't change them, and they don't count toward its state.
 - **`linked`** goes on every checkbox that should follow the others. Checking one checks them all.
 - The group is every checkbox with the same `name` in the same form, like a radio button group.
 - A click fires `input` and `change` at the clicked checkbox, and then at every other checkbox it checked or

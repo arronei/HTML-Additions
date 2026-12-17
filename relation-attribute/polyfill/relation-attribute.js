@@ -40,9 +40,14 @@
   const parentOf = (group) => group.find((el) => relationState(el) === 'parent') ?? null;
   const childrenOf = (group, parent) => group.filter((el) => el !== parent && relationState(el) !== 'linked');
 
+  // §2.2 The counted children: the children that aren't disabled, or all of them when every one is disabled.
+  const isDisabled = (el) => el.matches(':disabled');
+  const countedChildren = (children) => children.some((el) => !isDisabled(el)) ? children.filter((el) => !isDisabled(el)) : children;
+
   // §3.1 Update the parent. Returns whether the parent's checkedness changed.
   function updateTheParent(parent, children) {
     if (!children.length) return false;
+    children = countedChildren(children);
     const before = isChecked(parent);
     const count = children.filter(isChecked).length;
     setCheckedness(parent, count === children.length);
@@ -54,7 +59,7 @@
   function propagateTheCheckedness(el) {
     const group = checkboxGroup(el);
     const parent = parentOf(group);
-    const targets = el === parent ? childrenOf(group, parent)
+    const targets = el === parent ? childrenOf(group, parent).filter((child) => !isDisabled(child)) // A parent skips disabled children.
       : relationState(el) === 'linked' ? group.filter((other) => other !== el && relationState(other) === 'linked')
       : [];
     const changed = [];
@@ -106,7 +111,7 @@
   const observer = new MutationObserver(updateEveryParent);
   observer.observe(document, {
     subtree: true, childList: true, attributes: true,
-    attributeFilter: ['name', 'type', 'relation', 'form', 'checked', 'id'],
+    attributeFilter: ['name', 'type', 'relation', 'form', 'checked', 'id', 'disabled'],
   });
 
   // The reset event fires before the controls are reset, so the parents are updated a task later.

@@ -81,9 +81,12 @@ node tools/run-tests.mjs chart-element  # one proposal, or one file
 ```
 
 Set `CHROME` to the path of a browser build that implements the proposals. The runner serves this repository itself,
-and the stand-ins in [resources/](https://github.com/arronei/HTML-Additions/tree/main/resources) load `testharness.js` from [wpt.live](https://wpt.live/), so it needs a
-network connection. With `--polyfill`, or `?polyfill` in a test's URL, each proposal's polyfill loads first. The
-polyfills fail some tests, each where their READMEs list a limitation.
+and [resources/](resources/) holds a pinned copy of `testharness.js` and `testdriver.js`, so it needs no network
+connection. With `--polyfill`, or `?polyfill` in a test's URL, each proposal's polyfill loads first. The
+polyfills fail some tests, each where their READMEs list a limitation. Those subtests are listed in each proposal's
+`polyfill/expected-failures.json`, and a `--polyfill` run fails only when a result differs from the lists. After a
+change that is meant to alter them, run `node tools/run-tests.mjs --polyfill --update-expectations` and check the
+difference. [A workflow](.github/workflows/checks.yml) runs the polyfill tests and builds every spec on each push.
 
 To run them in a WPT checkout instead, put this repository inside it, start its server, and open a test:
 

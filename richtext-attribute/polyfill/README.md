@@ -78,25 +78,23 @@ from the repository root. 280 of 282 pass in Chrome.
    default style of its own. Later changes to the textarea's classes aren't copied.
 7. **Empty paragraphs.** Blank paragraphs the user types are kept in the editor, but aren't in `value`, which is what
    Markdown would do too. Setting `value` removes them.
-8. **Selection.** `selectionStart`, `selectionEnd`, and `setSelectionRange()` still act on the hidden textarea and
-   aren't connected to the editor. The spec leaves their meaning open.
-9. **Drag and drop.** Dropped content is sanitized, but dragging text inside the editor copies it instead of moving it.
-10. **Missing values.** The browser decides `valueMissing` from whether the value string is empty, and a script can't
-    change that. A table with only empty cells, or an empty list item, has visible text of nothing, so the spec calls it
-    empty, but its value isn't an empty string. The polyfill sets a custom validity message, so `checkValidity()` is
-    right, but `validity.valueMissing` is `false`.
-11. **Focus and selection.** `focus()`, `blur()`, `select()`, `selectionStart`, `selectionEnd`, `setSelectionRange()`, and
+8. **Drag and drop.** Dropped content is sanitized, but dragging text inside the editor copies it instead of moving it.
+9. **Missing values.** The browser decides `valueMissing` from whether the value string is empty, and a script can't
+   change that. A table with only empty cells, or an empty list item, has visible text of nothing, so the spec calls it
+   empty, but its value isn't an empty string. The polyfill sets a custom validity message, so `checkValidity()` is
+   right, but `validity.valueMissing` is `false`.
+10. **Focus and selection.** `focus()`, `blur()`, `select()`, `selectionStart`, `selectionEnd`, `setSelectionRange()`, and
     `setRangeText()` are replaced on each rich textarea so that they act on the editor, counting visible text. A focus that
     reaches the hidden textarea some other way, such as a label click, is forwarded. `document.activeElement` is patched to
     report the textarea while its editor has focus, as the spec has it. `:focus` still matches the editor, not the
     textarea, and `selectionDirection` isn't covered.
-12. **Offsets are slow on long content.** Finding a point by its offset clones the content once per text node, which is
+11. **Offsets are slow on long content.** Finding a point by its offset clones the content once per text node, which is
     quadratic in the content's size.
-13. **Undo history.** The polyfill keeps its own undo history, because some formats change the content directly, which
+12. **Undo history.** The polyfill keeps its own undo history, because some formats change the content directly, which
     the browser's history doesn't see. It handles Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z, Cmd on macOS, and a menu's undo or redo
     when the browser fires `beforeinput` for it. Each step stores the whole content, and a run of typing is one step.
 
-The conformance tests' two failures with `--polyfill` are item 10.
+The conformance tests' two failures with `--polyfill` are item 9.
 
 ## Notes for browser engines
 

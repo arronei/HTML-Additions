@@ -1,0 +1,24 @@
+# Test resources
+
+The conformance tests load `/resources/testharness.js` and its companions, as tests in
+[web-platform-tests](https://github.com/web-platform-tests/wpt) do. This folder serves those paths outside a WPT
+checkout. In WPT, the checkout's own files are served there instead, and this folder isn't used.
+
+| File | What it is |
+| --- | --- |
+| `testharness.js`, `testdriver.js`, `testdriver-actions.js` | Unchanged copies from web-platform-tests at commit [`8935cc7204`](https://github.com/web-platform-tests/wpt/tree/8935cc7204a5769b98a35b75d43e4abe40203712/resources), under its [3-Clause BSD License](https://github.com/web-platform-tests/wpt/blob/8935cc7204a5769b98a35b75d43e4abe40203712/LICENSE.md). |
+| `testharnessreport.js` | Loads a proposal's polyfill when the URL has `?polyfill`, and hands results to [tools/run-tests.mjs](../tools/run-tests.mjs). |
+| `testdriver-vendor.js` | Connects `testdriver.js` to the input that `tools/run-tests.mjs` sends over the DevTools protocol. |
+| `demo-polyfill.js` | Used by the demos, not by the tests. |
+
+## Updating the copies
+
+The copies are pinned so that the tests run without a network connection and don't change when WPT does. To update
+them, download the three files from a newer WPT commit, run `node tools/run-tests.mjs --polyfill`, and change the
+commit in the table above.
+
+```sh
+for f in testharness.js testdriver.js testdriver-actions.js; do
+  curl -o resources/$f https://raw.githubusercontent.com/web-platform-tests/wpt/<commit>/resources/$f
+done
+```

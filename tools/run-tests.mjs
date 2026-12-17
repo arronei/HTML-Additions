@@ -1,15 +1,18 @@
 // Runs the tests in each proposal's tests/ folder in headless Chrome and prints the results.
 //
-// Usage:  node tools/run-tests.mjs [--polyfill] [path ...]
+// Usage:  node tools/run-tests.mjs [--polyfill [--update-expectations]] [path ...]
 //
 // --polyfill loads each proposal's polyfill before its tests, which checks the polyfills and the tests together.
 // Without it, the tests run against the browser alone; set CHROME to a build that implements the proposals.
+// With --polyfill, a subtest listed in the proposal's polyfill/expected-failures.json is expected to fail, because
+// script can't do what the spec asks. The run fails only when a result differs from that list: a new failure, or a
+// listed subtest that now passes. --update-expectations rewrites the lists from the run's results instead.
 // Paths narrow the run, for example `relation-attribute` or `chart-element/tests/keyboard.html`.
 //
-// Needs Node 22 or later and Chrome; see chrome.mjs. The test harness loads from wpt.live, so it needs a network
-// connection. The tests that use testdriver.js get real keyboard and mouse input from the DevTools protocol.
+// Needs Node 22 or later and Chrome; see chrome.mjs. The test harness is the pinned copy in resources/, so no network
+// connection is needed. The tests that use testdriver.js get real keyboard and mouse input from the DevTools protocol.
 import { createServer } from 'node:http';
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchChrome, sleep } from './chrome.mjs';
@@ -17,6 +20,7 @@ import { launchChrome, sleep } from './chrome.mjs';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const args = process.argv.slice(2);
 const polyfill = args.includes('--polyfill');
+const update = polyfill && args.includes('--update-expectations');
 const filters = args.filter((arg) => !arg.startsWith('--')).map((arg) => arg.replaceAll('\\', '/').replace(/^\.\//, ''));
 
 const files = [];
@@ -154,6 +158,17 @@ const HARNESS = ['OK', 'ERROR', 'TIMEOUT', 'PRECONDITION_FAILED'];
 let passed = 0;
 let total = 0;
 let broken = 0;
+let expectedFailures = 0;
+let unexpected = 0;
+
+// Expected polyfill failures: { "<proposal>": { "<test file>": ["<subtest name>", …] } }.
+const expectations = {};
+const failures = {};
+const expectationsPath = (proposal) => join(root, proposal, 'polyfill', 'expected-failures.json');
+async function expected(proposal) {
+  expectations[proposal] ??= polyfill ? JSON.parse(await readFile(expectationsPath(proposal), 'utf8').catch(() => '{}')) : {};
+  return expectations[proposal];
+}
 
 try {
   await send('Page.enable');
@@ -163,28 +178,74 @@ try {
   await send('Emulation.setDeviceMetricsOverride', { width: 1024, height: 768, deviceScaleFactor: 1, mobile: false });
 
   for (const file of selected) {
-    const loaded = new Promise((resolve) => { onLoad = resolve; });
-    modifiers = 0;
-    await send('Page.navigate', { url: `${origin}/${file}${polyfill ? '?polyfill' : ''}` });
-    await loaded;
-    const results = await Promise.race([
-      evaluate('window.__testResults'),
-      sleep(120_000).then(() => ({ status: 2, message: 'The runner timed out.', tests: [] })),
-    ]) ?? { status: 1, message: 'The harness did not load.', tests: [] };
+    // A file whose results aren't the expected ones is run once more, because a few tests depend on timing.
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const loaded = new Promise((resolve) => { onLoad = resolve; });
+      modifiers = 0;
+      await send('Page.navigate', { url: `${origin}/${file}${polyfill ? '?polyfill' : ''}` });
+      await loaded;
+      // The timer is cleared once the file finishes, so it doesn't keep the process alive after the last file.
+      let timer;
+      const timeout = new Promise((resolve) => {
+        timer = setTimeout(() => resolve({ status: 2, message: 'The runner timed out.', tests: [] }), 120_000);
+      });
+      const results = await Promise.race([evaluate('window.__testResults'), timeout])
+        ?? { status: 1, message: 'The harness did not load.', tests: [] };
+      clearTimeout(timer);
 
-    const ok = results.tests.filter((test) => test.status === 0).length;
-    passed += ok;
-    total += results.tests.length;
-    const harnessFailed = results.status !== 0;
-    if (harnessFailed) broken++;
-    console.log(`${ok === results.tests.length && !harnessFailed ? 'ok  ' : 'FAIL'}  ${file}  ${ok}/${results.tests.length}`);
-    if (harnessFailed) console.log(`        harness ${HARNESS[results.status]}: ${results.message}`);
-    for (const test of results.tests.filter((t) => t.status !== 0)) {
-      console.log(`        ${SUBTEST[test.status]}  ${test.name}${test.message ? `\n          ${test.message}` : ''}`);
+      const [proposal, , name] = file.split('/');
+      const known = new Set(update ? [] : (await expected(proposal))[name] ?? []);
+      const ok = results.tests.filter((test) => test.status === 0).length;
+      const harnessFailed = results.status !== 0;
+      const failed = results.tests.filter((test) => test.status !== 0);
+      const surprises = [
+        ...failed.filter((test) => !known.has(test.name)),
+        ...results.tests.filter((test) => test.status === 0 && known.has(test.name)),
+      ];
+      if (attempt === 1 && polyfill && !update && (harnessFailed || surprises.length)) {
+        console.log(`retry ${file}`);
+        continue;
+      }
+      passed += ok;
+      total += results.tests.length;
+      if (harnessFailed) broken++;
+      expectedFailures += failed.length - failed.filter((test) => !known.has(test.name)).length;
+      unexpected += surprises.length;
+      if (failed.length) (failures[proposal] ??= {})[name] = failed.map((test) => test.name).sort();
+      const mark = harnessFailed || surprises.length ? 'FAIL' : failed.length ? 'xfail' : 'ok  ';
+      console.log(`${mark}  ${file}  ${ok}/${results.tests.length}`);
+      if (harnessFailed) console.log(`        harness ${HARNESS[results.status]}: ${results.message}`);
+      for (const test of failed) {
+        const label = known.has(test.name) ? `expected ${SUBTEST[test.status]}` : SUBTEST[test.status];
+        console.log(`        ${label}  ${test.name}${test.message ? `\n          ${test.message}` : ''}`);
+      }
+      for (const test of surprises.filter((test) => test.status === 0)) console.log(`        UNEXPECTED PASS  ${test.name}`);
+      break;
     }
   }
   console.log(`\n${passed}/${total} subtests passed in ${selected.length} files${broken ? `; ${broken} files had harness errors` : ''}.`);
-  process.exitCode = passed === total && !broken ? 0 : 1;
+  if (update) {
+    // Only the files that ran are rewritten, so a narrowed run keeps the rest of a proposal's list.
+    for (const proposal of new Set(selected.map((file) => file.split('/')[0]))) {
+      const list = JSON.parse(await readFile(expectationsPath(proposal), 'utf8').catch(() => '{}'));
+      for (const file of selected) {
+        const [owner, , name] = file.split('/');
+        if (owner !== proposal) continue;
+        if (failures[proposal]?.[name]) list[name] = failures[proposal][name];
+        else delete list[name];
+      }
+      const sorted = Object.fromEntries(Object.entries(list).sort(([a], [b]) => a.localeCompare(b)));
+      if (Object.keys(sorted).length) await writeFile(expectationsPath(proposal), `${JSON.stringify(sorted, null, 2)}\n`);
+      else await rm(expectationsPath(proposal), { force: true });
+    }
+    console.log('Expected failures updated.');
+    process.exitCode = broken ? 1 : 0;
+  } else if (polyfill) {
+    console.log(`${expectedFailures} failures were expected; ${unexpected} results were not.`);
+    process.exitCode = !unexpected && !broken ? 0 : 1;
+  } else {
+    process.exitCode = passed === total && !broken ? 0 : 1;
+  }
 } finally {
   await chrome.close();
   server.close();

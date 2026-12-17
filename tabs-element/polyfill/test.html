@@ -1,0 +1,153 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>tabs element polyfill: tests</title>
+<script src="tabs-element.js"></script>
+<pre id="log"></pre>
+<script>
+  'use strict';
+  // Self-checking tests for the polyfill. Clicks and keys here are synthetic, which the polyfill answers like real
+  // ones. The conformance tests in ../tests/ use real input: run them with
+  // `node tools/run-tests.mjs --polyfill tabs-element`.
+  const log = document.getElementById('log');
+  let failed = 0;
+  const tests = [];
+  const test = (name, body) => tests.push([name, body]);
+
+  function assertEqual(actual, expected, label) {
+    const a = JSON.stringify(actual);
+    const e = JSON.stringify(expected);
+    if (a !== e) throw new Error(`${label}: expected ${e}, got ${a}`);
+  }
+
+  function fixture(html) {
+    const container = document.createElement('div');
+    container.id = 'fixture';
+    container.innerHTML = html;
+    document.body.append(container);
+    return (id) => document.getElementById(id);
+  }
+
+  // The polyfill sees markup changes a microtask late, so its toggle events can come a task after the spec's.
+  const settle = () => new Promise((resolve) => setTimeout(() => setTimeout(resolve)));
+  const label = (tab) => tab.querySelector(':scope > label');
+  const shown = (element) => element.checkVisibility();
+  const key = (target, name) => target.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }));
+
+  const THREE = `
+    <tabs id="tabs">
+      <tab id="a"><label>A</label><p><span id="pa">Alpha</span></p></tab>
+      <tab id="b"><label>B</label><p><span id="pb">Beta</span></p></tab>
+      <tab id="c"><label>C</label><p><span id="pc">Gamma</span></p></tab>
+    </tabs>`;
+
+  test('the first tab opens by default, and only its content shows', async () => {
+    const $ = fixture(THREE);
+    await settle();
+    assertEqual([$('tabs').selectedIndex, $('a').open, $('a').hasAttribute('open')], [0, true, false], 'state');
+    assertEqual(['pa', 'pb', 'pc'].map((id) => shown($(id))), [true, false, false], 'shown');
+  });
+
+  test('selectedIndex and open switch tabs and keep one open attribute', async () => {
+    const $ = fixture(THREE);
+    $('tabs').selectedIndex = 2;
+    assertEqual([$('c').open, $('c').hasAttribute('open')], [true, true], 'third');
+    $('b').open = true;
+    assertEqual([$('b').open, $('c').hasAttribute('open')], [true, false], 'second');
+    await settle();
+    assertEqual(['pa', 'pb', 'pc'].map((id) => shown($(id))), [false, true, false], 'shown');
+  });
+
+  test('labels get the tab role, the open tab the tabpanel role, and a tablist owns the labels', async () => {
+    const $ = fixture(THREE);
+    $('b').open = true;
+    const l = label($('b'));
+    assertEqual([l.getAttribute('role'), l.getAttribute('aria-selected'), l.tabIndex], ['tab', 'true', 0], 'open label');
+    assertEqual([label($('a')).getAttribute('aria-selected'), label($('a')).tabIndex], ['false', -1], 'closed label');
+    assertEqual([$('b').getAttribute('role'), $('b').getAttribute('aria-labelledby')], ['tabpanel', l.id], 'panel');
+    assertEqual($('a').hasAttribute('role'), false, 'closed tab has no role');
+    const list = $('tabs').querySelector('[role=tablist]');
+    assertEqual(list.getAttribute('aria-owns').split(' ').length, 3, 'tablist owns three labels');
+  });
+
+  test('clicking a label opens its tab and fires change; disabled tabs ignore clicks', async () => {
+    const $ = fixture(THREE);
+    $('c').disabled = true;
+    let changes = 0;
+    $('tabs').addEventListener('change', () => changes++);
+    label($('b')).click();
+    label($('c')).click();
+    label($('b')).click();
+    assertEqual([$('tabs').selectedIndex, changes], [1, 1], 'index and changes');
+  });
+
+  test('toggle events fire a task later at both tabs', async () => {
+    const $ = fixture(THREE);
+    await settle();
+    const events = [];
+    for (const tab of $('tabs').tabs) {
+      tab.addEventListener('toggle', (event) => events.push(`${tab.id} ${event.oldState}>${event.newState}`));
+    }
+    $('tabs').selectedIndex = 1;
+    assertEqual(events, [], 'synchronously');
+    await settle();
+    assertEqual(events.sort(), ['a open>closed', 'b closed>open'], 'later');
+  });
+
+  test('arrow keys, Home, and End move between tabs and skip disabled ones', async () => {
+    const $ = fixture(THREE);
+    $('b').disabled = true;
+    await settle();
+    key(label($('a')), 'ArrowRight');
+    assertEqual([$('tabs').selectedIndex, document.activeElement === label($('c'))], [2, true], 'right');
+    key(label($('c')), 'ArrowRight');
+    assertEqual($('tabs').selectedIndex, 0, 'wraps');
+    key(label($('a')), 'End');
+    assertEqual($('tabs').selectedIndex, 2, 'End');
+    key(label($('c')), 'Home');
+    assertEqual($('tabs').selectedIndex, 0, 'Home');
+  });
+
+  test('a tab without a label gets "Tab n", which goes when a label is added', async () => {
+    const $ = fixture('<tabs><tab id="a"><p>One</p></tab><tab id="b"><p>Two</p></tab></tabs>');
+    await settle();
+    assertEqual(label($('b')).textContent, 'Tab 2', 'generated');
+    const real = document.createElement('label');
+    real.textContent = 'Second';
+    $('b').append(real);
+    await settle();
+    assertEqual([...$('b').querySelectorAll('label')].map((l) => l.textContent), ['Second'], 'replaced');
+  });
+
+  test('content the page hid itself stays hidden when its tab opens', async () => {
+    const $ = fixture('<tabs><tab><label>A</label></tab><tab id="b"><label>B</label><p hidden><span id="p">Secret</span></p></tab></tabs>');
+    await settle();
+    $('b').open = true;
+    $('b').open = false;
+    $('b').open = true;
+    assertEqual([$('p').parentNode.getAttribute('hidden'), shown($('p'))], ['', false], 'hidden');
+  });
+
+  test('fragment links open the tab', async () => {
+    const $ = fixture(THREE);
+    await settle();
+    location.hash = 'pc';
+    await new Promise((resolve) => addEventListener('hashchange', resolve, { once: true }));
+    history.replaceState(null, '', location.pathname);
+    assertEqual($('tabs').selectedIndex, 2, 'opened');
+  });
+
+  (async () => {
+    for (const [name, body] of tests) {
+      document.getElementById('fixture')?.remove();
+      try {
+        await body();
+        log.textContent += `PASS  ${name}\n`;
+      } catch (error) {
+        failed++;
+        log.textContent += `FAIL  ${name}\n      ${error.message}\n`;
+      }
+    }
+    log.textContent += failed ? `\n${failed} FAILED\n` : '\nALL PASSED\n';
+    document.title = failed ? 'FAIL' : 'PASS';
+  })();
+</script>

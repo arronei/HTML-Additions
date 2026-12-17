@@ -1,0 +1,98 @@
+<!doctype html>
+<title>tabs element: toggle and change events</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/#events">
+<meta charset="utf-8">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/tabs.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // Records toggle events at each tab as "id old>new", and change events at the tabs element as "change n", with n
+  // the selectedIndex when it fired.
+  function record(tabs) {
+    const log = [];
+    for (const tab of tabs.querySelectorAll(':scope > tab')) {
+      tab.addEventListener('toggle', (event) => {
+        assert_true(event instanceof ToggleEvent, 'toggle is a ToggleEvent');
+        assert_false(event.bubbles, 'toggle doesn\'t bubble');
+        log.push(`${tab.id} ${event.oldState}>${event.newState}`);
+      });
+    }
+    tabs.addEventListener('change', (event) => {
+      assert_true(event.bubbles, 'change bubbles');
+      log.push(`change ${tabs.selectedIndex}`);
+    });
+    return log;
+  }
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    await nextTask(t);
+    const log = record($('#tabs'));
+    $('#tabs').selectedIndex = 1;
+    assert_array_equals(log, [], 'nothing synchronously');
+    await nextTask(t);
+    assert_array_equals(log.sort(), ['t1 open>closed', 't2 closed>open']);
+  }, 'switching tabs from script fires toggle at both tabs a task later, and no change event');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    await nextTask(t);
+    const log = record($('#tabs'));
+    $('#tabs').selectedIndex = 1;
+    $('#tabs').selectedIndex = 2;
+    await nextTask(t);
+    assert_array_equals(log.sort(), ['t1 open>closed', 't2 closed>closed', 't3 closed>open']);
+  }, 'changes in one task fire one toggle event per tab');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    await nextTask(t);
+    const log = record($('#tabs'));
+    await test_driver.click(labelOf($('#t2')));
+    assert_equals(log[0], 'change 1', 'change fires first, after the tab opens');
+    await nextTask(t);
+    assert_array_equals(log.slice(1).sort(), ['t1 open>closed', 't2 closed>open'], 'then toggle');
+  }, 'clicking a tab\'s label opens it and fires change, then toggle');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    $('#t3').disabled = true;
+    await nextTask(t);
+    const log = record($('#tabs'));
+    await test_driver.click(labelOf($('#t1')));
+    await test_driver.click(labelOf($('#t3')));
+    await nextTask(t);
+    assert_array_equals(log, [], 'no events');
+    assert_equals($('#tabs').selectedIndex, 0, 'still the first tab');
+  }, 'clicking the open tab or a disabled tab does nothing');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    await nextTask(t);
+    const log = record($('#tabs'));
+    labelOf($('#t3')).click();
+    assert_array_equals(log, ['change 2']);
+  }, 'click() on a label runs its activation behavior');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    $('#t2').open = true;
+    await nextTask(t);
+    const log = record($('#tabs'));
+    const removed = $('#t2');
+    removed.remove();
+    await nextTask(t);
+    assert_array_equals(log.sort(), ['t1 closed>open', 't2 open>closed']);
+  }, 'removing the open tab fires toggle at it and at the tab that opens instead');
+</script>

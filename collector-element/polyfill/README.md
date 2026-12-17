@@ -15,7 +15,7 @@ spec's behavior can be built and is useful. It isn't meant as a production libra
 <script src="collector-element.js"></script>
 
 <label for="phone">Phone number</label>
-<collector id="phone" name="phone" required format="({areaCode}) {centralOfficeCode}-{lineNumber}">
+<collector id="phone" name="phone" required formatter="({areaCode}) {centralOfficeCode}-{lineNumber}">
   (<input type="tel" name="areaCode" maxlength="3">)
   <input type="tel" name="centralOfficeCode" maxlength="3"> -
   <input type="tel" name="lineNumber" maxlength="4">
@@ -46,7 +46,7 @@ All 9 tests pass in Chrome. Without the script tag, all 9 fail.
 | Spec section | Code |
 | --- | --- |
 | 2.2 Collectable elements | `isCollectable`, `collectorOwner`, `formOwner`, `candidateControls` |
-| 2.3 The `format` attribute | `parseCollectorFormat` |
+| 2.3 The `formatter` attribute | `parseCollectorFormatter` |
 | 2.4 Collected controls | `collectedControls`, `isCollectedControl`, `collectedValue`, `isEmpty`, `isComplete` |
 | 2.5 The collector's value | `collectorValue` |
 | 2.6 The DOM interface | `HTMLCollectorElement`, `upgrade`, and the `createElement` wrapper |
@@ -90,7 +90,7 @@ Script can't see everything a browser engine can. Each difference below is marke
 
 - **Validity.** The collector is a listed, submittable element whose flags are its own constraints ORed with its
   enabled collected controls' flags. Recompute lazily when a descendant control's value or validity changes, or when
-  the subtree or the `format` attribute changes.
+  the subtree or the `formatter` attribute changes.
 - **Form validation.** Skip collected controls in "statically validate the constraints", and report the collector at
   its problem control. No `invalid` event fires at the pieces.
 - **Submission.** Two steps change in "construct the entry list": skip collected controls, and add the collector's

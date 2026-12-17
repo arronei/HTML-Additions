@@ -4,120 +4,172 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 7/7 proposal tests; web_tests: [4/4] wpt_internal/confirm-attribute/prompt.html failed unexpectedly (asserts failed) 5.8366s New failures: wpt_internal/confirm-attribute/submit.html, wpt_internal/confirm-attribute/actions.html, wpt_internal/confirm-attribute/edge-cases.html, wpt_internal/confirm-attribute/prompt.html
+**Not passed**: 23/34 proposal tests; web_tests: 0 tests ran as expected, 5 didn't: New failures: wpt_internal/confirm-attribute/submit.html, wpt_internal/confirm-attribute/prompt.html, wpt_internal/confirm-attribute/actions.html, wpt_internal/confirm-attribute/edge-cases.html, wpt_internal/confirm-attribute/idl.html
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/confirm-attribute`.
 
-Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 7.8 minutes.
+Ran 2026-12-17 23:26 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 1.4 minutes.
 
-9 tests: 2 passed, 7 failed.
+9 tests: 9 failed.
 
 ### Didn't pass or didn't run
 
-- `confirm-attribute/tests/actions.html`: **failed** (0/0 subtests). Subtests failed in Chrome with only this feature on.
+- `confirm-attribute/tests/actions.html`: **failed** (5/10 subtests). Subtests failed in Chrome with only this feature on.
   <details><summary>Log excerpt</summary>
 
   ```text
-  harness TIMEOUT: The runner timed out.
+  FAIL  a reset button resets only after the user confirms
+  assert_equals: expected "decline" but got "no answer"
+  FAIL  a custom command fires only after the user confirms
+  assert_array_equals: lengths differ, expected array ["click:b", "decline:b", "click:b", "confirm:b", "command:list"] length 5, got ["click:b", "click:b", "confirm:b", "command:list"] length 4
+  FAIL  a link is followed only after the user confirms
+  assert_array_equals: one click per activation lengths differ, expected array ["click:a", "decline:a", "click:a", "confirm:a"] length 4, got ["click:a", "click:a", "confirm:a"] length 3
+  FAIL  a button with no action of its own asks, and fires confirm or decline
+  assert_equals: expected "decline" but got "no answer"
+  FAIL  declining fires decline, which bubbles, and never cancel
+  assert_equals: expected "decline" but got "no answer"
   ```
   </details>
-- `confirm-attribute/tests/prompt.html`: **failed** (0/0 subtests). Subtests failed in Chrome with only this feature on.
+- `confirm-attribute/tests/idl.html`: **failed** (7/8 subtests). Subtests failed in Chrome with only this feature on.
   <details><summary>Log excerpt</summary>
 
   ```text
-  harness TIMEOUT: The runner timed out.
+  FAIL  ondecline is an event handler IDL attribute on GlobalEventHandlers
+  assert_true: [object HTMLElement] expected true got false
   ```
   </details>
-- `confirm-attribute/tests/submit.html`: **failed** (0/0 subtests). Subtests failed in Chrome with only this feature on.
+- `confirm-attribute/tests/prompt.html`: **failed** (4/7 subtests). Subtests failed in Chrome with only this feature on.
   <details><summary>Log excerpt</summary>
 
   ```text
-  harness TIMEOUT: The runner timed out.
+  FAIL  focus starts on the cancel button, so Enter declines
+  assert_equals: expected "decline" but got "no answer"
+  FAIL  Esc declines
+  assert_equals: expected "decline" but got "no answer"
+  FAIL  the rest of the page is inert while the prompt is open
+  assert_array_equals: lengths differ, expected array ["click:b", "decline:b"] length 2, got ["click:b"] length 1
   ```
   </details>
-- `wpt_internal/confirm-attribute/submit.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+- `confirm-attribute/tests/submit.html`: **failed** (7/9 subtests). Subtests failed in Chrome with only this feature on.
   <details><summary>Log excerpt</summary>
 
   ```text
-  Test output:
-  This is a testharness.js-based test.
-  [FAIL] declining fires cancel at the button and doesn't submit
-    assert_array_equals: nothing but the click before the answer lengths differ, expected array ["click:b"] length 1, got ["click:b", "confirm:b", "submit:f"] length 3
-  [FAIL] confirming fires confirm, then submit with the button as submitter
-    assert_array_equals: lengths differ, expected array ["click:b", "confirm:b", "submit:f"] length 3, got ["click:b", "confirm:b", "submit:f", "click:b", "confirm:b", "submit:f"] length 6
-  [FAIL] the prompt shows only after constraint validation passes
-    assert_array_equals: valid lengths differ, expected array ["click:b", "confirm:b", "submit:f"] length 3, got ["click:b", "confirm:b", "submit:f", "click:b", "confirm:b", "submit:f"] length 6
-  [FAIL] formnovalidate skips validation but still asks
-    assert_array_equals: lengths differ, expected array ["click:b", "confirm:b", "submit:f"] length 3, got ["click:b", "confirm:b", "submit:f", "click:b", "confirm:b", "submit:f"] length 6
-  [FAIL] implicit submission asks when the default button has the attribute
-    assert_equals: expected "cancel" but got "confirm"
-  [FAIL] requestSubmit(button) asks, and requestSubmit() doesn't
-    assert_array_equals: lengths differ, expected array ["confirm:b", "submit:f", "submit:f"] length 3, got ["confirm:b", "submit:f", "click:b", "confirm:b", "submit:f", "submit:f"] length 6
-  [FAIL] input type=submit and type=image ask too
-    assert_array_equals: lengths differ, expected array ["click:submit", "confirm:submit", "submit:f", "click:image", "confirm:image", "submit:f"] length 6, got ["click:submit", "confirm:submit", "submit:f", "click:image", "confirm:image", "submit:f", "click:image", "confirm:image", "submit:f", "click:submit", "confirm:submit", "submit:f"] length 12
+  FAIL  declining fires decline at the button and doesn't submit
+  assert_equals: expected "decline" but got "no answer"
+  FAIL  implicit submission asks when the default button has the attribute
+  assert_equals: expected "decline" but got "no answer"
   ```
   </details>
-- `wpt_internal/confirm-attribute/actions.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+- `wpt_internal/confirm-attribute/submit.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
   <details><summary>Log excerpt</summary>
 
   ```text
-  Test output:
-  This is a testharness.js-based test.
-  [FAIL] a reset button resets only after the user confirms
-    assert_equals: expected "cancel" but got "confirm"
-  [FAIL] a custom command fires only after the user confirms
-    assert_array_equals: lengths differ, expected array ["click:b", "cancel:b", "click:b", "confirm:b", "command:list"] length 5, got ["click:b", "confirm:b", "command:list", "click:b", "confirm:b", "command:list", "click:b", "confirm:b", "command:list", "click:b", "confirm:b", "command:list"] length 12
-  [FAIL] a built-in command runs only after the user confirms
-    assert_false: declined expected false got true
-  [FAIL] a command button in a form asks before its command, and doesn't submit
-    assert_array_equals: lengths differ, expected array ["click:b", "confirm:b", "command:list"] length 3, got ["click:b", "confirm:b", "command:list", "click:b", "confirm:b", "command:list"] length 6
-  [FAIL] a popover target button shows or hides the popover only after the user confirms
-    assert_true: confirmed expected true got false
-  [FAIL] a link is followed only after the user confirms
-    assert_equals: declined expected "" but got "#signed-out"
-  [FAIL] a button with no action of its own asks, and fires confirm or cancel
-    assert_equals: expected "confirm" but got "no answer"
+  Crash log:
+  crash log for renderer (pid <unknown>):
+  STDOUT: #CRASHED - renderer
+  STDERR: [24732:25568:1217/152603.870:FATAL:third_party\blink\renderer\core\css\media_query_evaluator.cc:1696] NOTREACHED hit. 
+  STDERR: 	base!base::debug::CollectStackTrace [0x7fffff462435+15] (o:\base\debug\stack_trace_win.cc:413)
+  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7fffff43cf92+112] (o:\base\debug\stack_trace.cc:282)
+  STDERR: 	base!logging::LogMessage::Flush [0x7fffff29e5be+be] (o:\base\logging.cc:689)
+  STDERR: 	base!logging::LogMessage::~LogMessage [0x7fffff29e499+19] (o:\base\logging.cc:678)
+  STDERR: 	base!logging::`anonymous namespace'::NotReachedLogMessage::~NotReachedLogMessage [0x7fffff2696eb+5b] (o:\base\check.cc:170)
+  STDERR: 	base!logging::NotReachedNoreturnError::~NotReachedNoreturnError [0x7fffff26917b+b] (o:\base\check.cc:459)
+  STDERR: 	blink_core!blink::MediaQueryEvaluator::EvalFeature [0x7fff924bc9ea+113a]
+  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b0f95+105]
+  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b0e22+52]
+  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b12a3+c3]
+  STDERR: 	blink_core!blink::RuleSet::MatchMediaForAddRules [0x7fff927b395e+3e]
+  STDERR: 	blink_core!blink::RuleSet::AddChildRules [0x7fff927b1acb+5ab]
   ```
   </details>
-- `wpt_internal/confirm-attribute/edge-cases.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+- `wpt_internal/confirm-attribute/prompt.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
   <details><summary>Log excerpt</summary>
 
   ```text
-  Test output:
-  This is a testharness.js-based test.
-  [FAIL] a button inside a link asks for itself only
-    assert_array_equals: only the button asks lengths differ, expected array ["click:b", "confirm:b"] length 2, got ["click:b", "confirm:b", "confirm:a"] length 3
-  Harness: the test ran to completion.
+  Crash log:
+  crash log for renderer (pid <unknown>):
+  STDOUT: #CRASHED - renderer
+  STDERR: [23428:9444:1217/152605.922:FATAL:third_party\blink\renderer\core\css\media_query_evaluator.cc:1696] NOTREACHED hit. 
+  STDERR: 	base!base::debug::CollectStackTrace [0x7fffff462435+15] (o:\base\debug\stack_trace_win.cc:413)
+  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7fffff43cf92+112] (o:\base\debug\stack_trace.cc:282)
+  STDERR: 	base!logging::LogMessage::Flush [0x7fffff29e5be+be] (o:\base\logging.cc:689)
+  STDERR: 	base!logging::LogMessage::~LogMessage [0x7fffff29e499+19] (o:\base\logging.cc:678)
+  STDERR: 	base!logging::`anonymous namespace'::NotReachedLogMessage::~NotReachedLogMessage [0x7fffff2696eb+5b] (o:\base\check.cc:170)
+  STDERR: 	base!logging::NotReachedNoreturnError::~NotReachedNoreturnError [0x7fffff26917b+b] (o:\base\check.cc:459)
+  STDERR: 	blink_core!blink::MediaQueryEvaluator::EvalFeature [0x7fff924bc9ea+113a]
+  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b0f95+105]
+  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b0e22+52]
+  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b12a3+c3]
+  STDERR: 	blink_core!blink::RuleSet::MatchMediaForAddRules [0x7fff927b395e+3e]
+  STDERR: 	blink_core!blink::RuleSet::AddChildRules [0x7fff927b1acb+5ab]
   ```
   </details>
-- `wpt_internal/confirm-attribute/prompt.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+- `wpt_internal/confirm-attribute/actions.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
   <details><summary>Log excerpt</summary>
 
   ```text
-  Test output:
-  This is a testharness.js-based test.
-  [FAIL] focus starts on the cancel button, so Enter declines
-    assert_equals: expected "cancel" but got "confirm"
-  [FAIL] Esc declines
-    assert_equals: expected "cancel" but got "no answer"
-  [FAIL] focus moves into the prompt, and back to the element when it closes
-    assert_not_equals: focus is in the prompt got disallowed value Element node <button type="button" id="b" confirm="Delete this file?">...
-  [FAIL] the rest of the page is inert while the prompt is open
-    assert_array_equals: lengths differ, expected array ["click:b", "cancel:b"] length 2, got ["click:b", "confirm:b", "click:other"] length 3
-  [FAIL] activating the element again while its prompt is open doesn't open another
-    assert_equals: expected 1 but got 3
-  [FAIL] removing the element closes its prompt without an answer
-    assert_false: expected false got true
-  Harness: the test ran to completion.
+  Crash log:
+  crash log for renderer (pid <unknown>):
+  STDOUT: #CRASHED - renderer
+  STDERR: [10212:30944:1217/152608.011:FATAL:third_party\blink\renderer\core\css\media_query_evaluator.cc:1696] NOTREACHED hit. 
+  STDERR: 	base!base::debug::CollectStackTrace [0x7fffff462435+15] (o:\base\debug\stack_trace_win.cc:413)
+  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7fffff43cf92+112] (o:\base\debug\stack_trace.cc:282)
+  STDERR: 	base!logging::LogMessage::Flush [0x7fffff29e5be+be] (o:\base\logging.cc:689)
+  STDERR: 	base!logging::LogMessage::~LogMessage [0x7fffff29e499+19] (o:\base\logging.cc:678)
+  STDERR: 	base!logging::`anonymous namespace'::NotReachedLogMessage::~NotReachedLogMessage [0x7fffff2696eb+5b] (o:\base\check.cc:170)
+  STDERR: 	base!logging::NotReachedNoreturnError::~NotReachedNoreturnError [0x7fffff26917b+b] (o:\base\check.cc:459)
+  STDERR: 	blink_core!blink::MediaQueryEvaluator::EvalFeature [0x7fff924bc9ea+113a]
+  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b0f95+105]
+  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b0e22+52]
+  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b12a3+c3]
+  STDERR: 	blink_core!blink::RuleSet::MatchMediaForAddRules [0x7fff927b395e+3e]
+  STDERR: 	blink_core!blink::RuleSet::AddChildRules [0x7fff927b1acb+5ab]
   ```
   </details>
+- `wpt_internal/confirm-attribute/edge-cases.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
+  <details><summary>Log excerpt</summary>
 
-<details><summary>2 passed</summary>
+  ```text
+  Crash log:
+  crash log for renderer (pid <unknown>):
+  STDOUT: #CRASHED - renderer
+  STDERR: [17628:34072:1217/152610.141:FATAL:third_party\blink\renderer\core\css\media_query_evaluator.cc:1696] NOTREACHED hit. 
+  STDERR: 	base!base::debug::CollectStackTrace [0x7fffff462435+15] (o:\base\debug\stack_trace_win.cc:413)
+  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7fffff43cf92+112] (o:\base\debug\stack_trace.cc:282)
+  STDERR: 	base!logging::LogMessage::Flush [0x7fffff29e5be+be] (o:\base\logging.cc:689)
+  STDERR: 	base!logging::LogMessage::~LogMessage [0x7fffff29e499+19] (o:\base\logging.cc:678)
+  STDERR: 	base!logging::`anonymous namespace'::NotReachedLogMessage::~NotReachedLogMessage [0x7fffff2696eb+5b] (o:\base\check.cc:170)
+  STDERR: 	base!logging::NotReachedNoreturnError::~NotReachedNoreturnError [0x7fffff26917b+b] (o:\base\check.cc:459)
+  STDERR: 	blink_core!blink::MediaQueryEvaluator::EvalFeature [0x7fff924bc9ea+113a]
+  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b0f95+105]
+  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b0e22+52]
+  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b12a3+c3]
+  STDERR: 	blink_core!blink::RuleSet::MatchMediaForAddRules [0x7fff927b395e+3e]
+  STDERR: 	blink_core!blink::RuleSet::AddChildRules [0x7fff927b1acb+5ab]
+  ```
+  </details>
+- `wpt_internal/confirm-attribute/idl.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
+  <details><summary>Log excerpt</summary>
 
-- `confirm-attribute/tests/idl.html` (7/7 subtests)
-- `wpt_internal/confirm-attribute/idl.html`
-
-</details>
+  ```text
+  Crash log:
+  crash log for renderer (pid <unknown>):
+  STDOUT: #CRASHED - renderer
+  STDERR: [41772:43780:1217/152612.179:FATAL:third_party\blink\renderer\core\css\media_query_evaluator.cc:1696] NOTREACHED hit. 
+  STDERR: 	base!base::debug::CollectStackTrace [0x7fffff462435+15] (o:\base\debug\stack_trace_win.cc:413)
+  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7fffff43cf92+112] (o:\base\debug\stack_trace.cc:282)
+  STDERR: 	base!logging::LogMessage::Flush [0x7fffff29e5be+be] (o:\base\logging.cc:689)
+  STDERR: 	base!logging::LogMessage::~LogMessage [0x7fffff29e499+19] (o:\base\logging.cc:678)
+  STDERR: 	base!logging::`anonymous namespace'::NotReachedLogMessage::~NotReachedLogMessage [0x7fffff2696eb+5b] (o:\base\check.cc:170)
+  STDERR: 	base!logging::NotReachedNoreturnError::~NotReachedNoreturnError [0x7fffff26917b+b] (o:\base\check.cc:459)
+  STDERR: 	blink_core!blink::MediaQueryEvaluator::EvalFeature [0x7fff924bc9ea+113a]
+  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b0f95+105]
+  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b0e22+52]
+  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b12a3+c3]
+  STDERR: 	blink_core!blink::RuleSet::MatchMediaForAddRules [0x7fff927b395e+3e]
+  STDERR: 	blink_core!blink::RuleSet::AddChildRules [0x7fff927b1acb+5ab]
+  ```
+  </details>
 
 ## Memory safety
 
@@ -125,7 +177,7 @@ Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test.
 
-Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 3.2 minutes.
+Ran 2026-12-17 23:26 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 3.2 minutes.
 
 145 tests: 137 passed, 2 expected failures, 1 flaky, 5 failed.
 
@@ -399,7 +451,7 @@ Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 Chromium's existing web_tests in the folders patch.json lists, with the feature on. Only a test that fails with the patch and not without it counts.
 
-Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 12.5 minutes.
+Ran 2026-12-17 23:26 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 12.5 minutes.
 
 140 tests: 136 passed, 3 expected failures, 1 known failure.
 
@@ -595,7 +647,7 @@ Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 Chromium's blink_perf suites, with the feature on and off in the same build, alternating, medians of 3 rounds. A suite fails if it's more than 10% slower overall. Each story's change is listed; it runs on a PC that's also in use, so single stories are noisy.
 
-Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 60.8 minutes.
+Ran 2026-12-17 23:26 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 60.8 minutes.
 
 27 stories: 27 passed.
 
@@ -633,7 +685,7 @@ Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 ## Security review
 
-**Passed**: No new parsing or IPC: the attribute value is passed as a String to the existing ChromeClient::OpenJavaScriptConfirm path that window.confirm() uses, with the same sandbox (allow-modals) and page-dismissal checks; a page can already show that dialog from script, so the attribute adds no new capability. The dialog and the confirm/cancel events run script during activation behavior and form submission, never during style or layout. After that script, the code re-checks state before acting: AskForConfirmation returns false if the element was removed or its document lost its frame, and PrepareForSubmission also checks the document's frame is the one it started with before using frame->Client(); a nested submission from a confirm listener is blocked by the existing in_user_js_submit_event_ guard. Raw pointers held across the script (LocalFrame*, LocalDOMWindow*) are garbage-collected objects on the stack. Nothing is cross-origin.
+**Passed**: No new parsing or IPC. The message is set as text content and as an aria-label of user-agent elements in a closed user-agent shadow root, never parsed as markup. The prompt is an ordinary modal <dialog> in the page's own document (top layer, inert, close watcher), so it can't show anything a page couldn't show with showModal(), it doesn't look like browser UI, and it doesn't block other pages. Script runs at the same points as before (activation behavior, form submission) plus when the user answers, never during style or layout. Removal from the DOM only updates a map and posts a task to close the dialog, since script and events are forbidden there. All references are Oilpan Members, the posted task holds a Persistent only until it runs, and the controller re-checks state after script: a prompt whose dialog went away is discarded, the confirmed-action pass-through is consumed once, and PrepareForSubmission re-checks the frame and connection as it always does. Nothing is cross-origin.
 
 The patch writer's review against Chromium's security guidelines.
 

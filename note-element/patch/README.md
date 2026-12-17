@@ -89,6 +89,7 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/html_tag_names.json5`
 - `third_party/blink/renderer/core/html/resources/html.css`
 - `third_party/blink/renderer/core/style/computed_style.h`
+- `third_party/blink/renderer/core/style/list_style_type_data.h`
 - `third_party/blink/renderer/modules/accessibility/ax_node_object.cc`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
 - `third_party/blink/web_tests/wpt_internal/note-element/accessibility.html`

@@ -19,7 +19,7 @@ const entries = (form) => [...new FormData(form)].map((entry) => entry.join('=')
 const PHONE = `
   <form id="form">
     <label for="phone" id="label">Phone number</label>
-    <collector id="phone" name="phone" required pattern="({areaCode}) {centralOfficeCode}-{lineNumber}">
+    <collector id="phone" name="phone" required format="({areaCode}) {centralOfficeCode}-{lineNumber}">
       (<input type="tel" id="area" name="areaCode" maxlength="3">)
       <input type="tel" id="office" name="centralOfficeCode" maxlength="3"> -
       <input type="tel" id="line" name="lineNumber" maxlength="4">

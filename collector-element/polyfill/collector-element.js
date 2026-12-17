@@ -34,8 +34,8 @@
   const candidateControls = (collector) => [...collector.querySelectorAll('input, select')].filter((el) =>
     isCollectable(el) && collectorOwner(el) === collector && el.form === formOwner(collector));
 
-  // §2.3 The pattern attribute: parse a collector pattern into { kind: 'literal' | 'placeholder', text } tokens.
-  function parseCollectorPattern(input) {
+  // §2.3 The format attribute: parse a collector format into { kind: 'literal' | 'placeholder', text } tokens.
+  function parseCollectorFormat(input) {
     const tokens = [];
     const codePoints = [...input];
     let literal = '';
@@ -68,8 +68,8 @@
   // §2.4 Collected controls
   function collectedControls(collector) {
     const candidates = candidateControls(collector);
-    if (!collector.hasAttribute('pattern')) return candidates;
-    const identifiers = new Set(parseCollectorPattern(collector.getAttribute('pattern'))
+    if (!collector.hasAttribute('format')) return candidates;
+    const identifiers = new Set(parseCollectorFormat(collector.getAttribute('format'))
       .filter((token) => token.kind === 'placeholder').map((token) => token.text));
     const names = new Set();
     return candidates.filter((control) => {
@@ -113,8 +113,8 @@
   function collectorValue(collector) {
     const controls = collectedControls(collector);
     if (isEmpty(controls)) return '';
-    if (!collector.hasAttribute('pattern')) return controls.map(collectedValue).join('');
-    return parseCollectorPattern(collector.getAttribute('pattern')).map((token) => {
+    if (!collector.hasAttribute('format')) return controls.map(collectedValue).join('');
+    return parseCollectorFormat(collector.getAttribute('format')).map((token) => {
       if (token.kind === 'literal') return token.text;
       const control = controls.find((el) => el.getAttribute('name') === token.text);
       return control ? collectedValue(control) : '';
@@ -311,7 +311,7 @@
     disabled: reflectBoolean('disabled'),
     required: reflectBoolean('required'),
     name: reflectString('name'),
-    pattern: reflectString('pattern'),
+    format: reflectString('format'),
     form: { get() { return formOwner(this); } },
     type: { get() { return 'collector'; } },
     value: { get() { return collectorValue(this); } },
@@ -500,7 +500,7 @@
     subtree: true,
     childList: true,
     attributes: true,
-    attributeFilter: ['id', 'name', 'pattern', 'required', 'disabled', 'form', 'for', 'type', 'multiple', 'value',
+    attributeFilter: ['id', 'name', 'format', 'required', 'disabled', 'form', 'for', 'type', 'multiple', 'value',
       'selected', 'minlength', 'maxlength', 'min', 'max', 'step', 'inert', 'hidden'],
   });
   refreshAll();

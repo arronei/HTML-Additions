@@ -13,7 +13,8 @@ button.
 ```
 
 - One click, or Enter or Space on the focused iframe, loads the frame. The click's user activation carries into
-  the frame, so a video can start playing with sound without a second click.
+  the frame for the features its `allow` attribute names, so with `allow="autoplay"` a video can start playing with
+  sound without a second click. The frame can't use the click for anything else, such as opening a popup.
 - The iframe is one tab stop, exposed as a button named by its `title`.
 - Canceling the `click` event keeps the iframe waiting, so a page can ask for consent first.
 - `iframe.loading = "eager"` loads it from script. `iframe.poster` reflects the attribute as a URL.

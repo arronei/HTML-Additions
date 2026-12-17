@@ -20,11 +20,20 @@
   const press = (key) => new test_driver.Actions().keyDown(key).keyUp(key).send();
 
   // An iframe that waits for interaction, once the user agent has had time to start (and cancel) its load.
-  async function waitingFrame(t, attributes = '') {
-    const $ = fixture(t, `<iframe id="f" src="${FRAME}?${Math.random()}" loading="interaction" title="Video" ${attributes}></iframe>`);
+  // attempt is what its document tries when it runs: "popup", "fullscreen", or nothing.
+  async function waitingFrame(t, attributes = '', attempt = '') {
+    const $ = fixture(t, `<iframe id="f" src="${FRAME}?try=${attempt}&${Math.random()}" loading="interaction" title="Video" ${attributes}></iframe>`);
     const record = watch($('f'));
     await settle(t);
     return [$('f'), record];
+  }
+
+  // Clicks the facade and resolves with what the frame's new document reports.
+  async function clickAndReport(t, attributes, attempt) {
+    const [frame] = await waitingFrame(t, attributes, attempt);
+    const ran = frameRan(frame);
+    await test_driver.click(frame);
+    return ran;
   }
 
   promise_test(async (t) => {
@@ -42,11 +51,26 @@
   }, 'clicking the facade loads the frame and fires its load event');
 
   promise_test(async (t) => {
-    const [frame] = await waitingFrame(t);
-    const ran = frameRan(frame);
-    await test_driver.click(frame);
-    assert_true((await ran).active, 'the new document has transient activation');
-  }, "the click's user activation carries into the frame's new document");
+    assert_true((await clickAndReport(t, 'allow="fullscreen"', 'fullscreen')).fullscreen, 'the new document can go fullscreen');
+  }, "the click's user activation carries into the frame for a feature that allow names");
+
+  promise_test(async (t) => {
+    assert_false((await clickAndReport(t, 'allow="fullscreen"', 'popup')).popup, 'the new document cannot open a popup');
+  }, 'the click does not let the frame open a popup, which no feature in allow controls');
+
+  promise_test(async (t) => {
+    assert_false((await clickAndReport(t, 'allow="fullscreen"')).active);
+  }, 'userActivation.isActive is false in the new document');
+
+  promise_test(async (t) => {
+    assert_false((await clickAndReport(t, '', 'fullscreen')).fullscreen,
+      'the new document cannot go fullscreen, although the policy lets a same-origin frame use it');
+    assert_false((await clickAndReport(t, '', 'popup')).popup, 'the new document cannot open a popup');
+  }, 'without an allow attribute, no user activation carries into the frame');
+
+  promise_test(async (t) => {
+    assert_false((await clickAndReport(t, `allow="fullscreen 'none'"`, 'fullscreen')).fullscreen);
+  }, "a feature that allow names with 'none' gets no user activation");
 
   promise_test(async (t) => {
     const [frame, record] = await waitingFrame(t);
@@ -74,12 +98,13 @@
   }, 'Space on the focused iframe loads the frame');
 
   promise_test(async (t) => {
-    const [frame] = await waitingFrame(t);
+    const [frame] = await waitingFrame(t, 'allow="fullscreen"', 'fullscreen');
     const ran = frameRan(frame);
     frame.click();
     const message = await ran;
     assert_equals(message.href, frame.src, 'loads');
     assert_false(message.active, 'no activation is passed for a synthetic click');
+    assert_false(message.fullscreen, 'the new document cannot go fullscreen');
   }, 'iframe.click() loads the frame without passing activation');
 
   promise_test(async (t) => {

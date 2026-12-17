@@ -11,7 +11,8 @@ Abstract: This specification extends HTML with an <code>interaction</code> keywo
     iframe with <code>loading="interaction"</code> doesn't load anything, and sends no request to the
     embedded page's server, until the user activates it. Until then, the user agent shows a facade in
     its place: the poster image, the iframe's title, and a play button. One click loads the frame and
-    passes the click's user activation into it, so an embedded video can start playing at once. This
+    passes the click's user activation into it for the features its <code>allow</code> attribute
+    names, so an embedded video can start playing at once. This
     is the "facade" pattern that sites build with script today for video players, maps, and social
     media embeds, built into the platform for privacy and performance.
 Markup Shorthands: markdown yes, css no
@@ -128,7 +129,9 @@ but loads nothing until the user activates it.
     The page shows <code>keynote-thumbnail.jpg</code> with the caption "Launch day keynote" and a
     play button. No request goes to <code>video.example</code>. When the user clicks it, or focuses
     it and presses <kbd>Enter</kbd> or <kbd>Space</kbd>, the frame loads, and the click's user
-    activation carries into the player, so it can start playing with sound at once.
+    activation carries into the player for the two features that <code>allow</code> names. It can
+    start playing with sound at once, and it can go fullscreen. It can't use the click for anything
+    else, such as opening a popup.
 </div>
 
 User agents that don't support this specification treat <code>interaction</code> as an invalid
@@ -180,6 +183,8 @@ Each <{iframe}> element has:
     because of the user or a script, and it lets later navigations of the same element go ahead.
 * A <dfn for=iframe>pending activation timestamp</dfn>, initially null, which carries a user's
     activation into the frame.
+* A <dfn for=iframe>pending activation features</dfn>, a [=set=] of [=strings=], initially empty,
+    which names the features the activation is for.
 
 <div algorithm>
     The <dfn export>will wait for interaction steps</dfn>, given an <{iframe}> element |element|,
@@ -199,8 +204,9 @@ scrolling through the requests lazy images make. A frame that is waiting for int
 when the user activates it, so its request tells the server nothing a link wouldn't.
 
 When an <{iframe}> element is removed from a document, set its [=iframe/waiting for interaction=]
-and [=iframe/interacted=] to false, and its [=iframe/interaction resumption steps=] and
-[=iframe/pending activation timestamp=] to null. An <{iframe}> that is inserted again waits again.
+and [=iframe/interacted=] to false, its [=iframe/interaction resumption steps=] and
+[=iframe/pending activation timestamp=] to null, and [=set/empty=] its
+[=iframe/pending activation features=]. An <{iframe}> that is inserted again waits again.
 
 <h3 id=patch-process-iframe-attributes>Changes to processing the iframe attributes</h3>
 
@@ -256,8 +262,13 @@ While an <{iframe}> element is [=iframe/waiting for interaction=], its [=EventTa
 given |event|, is:
 
 1. If |event|'s {{Event/isTrusted}} attribute is true, and |element|'s [=Node/node document=]'s
-    [=relevant global object=] has [=transient activation=], then set |element|'s
-    [=iframe/pending activation timestamp=] to that object's [=last activation timestamp=].
+    [=relevant global object=] has [=transient activation=], then:
+
+    1. Let |features| be the [=named features=] of |element|.
+
+    1. If |features| is not [=set/empty=], then set |element|'s
+        [=iframe/pending activation timestamp=] to that object's [=last activation timestamp=],
+        and its [=iframe/pending activation features=] to |features|.
 
 1. [=Load an iframe waiting for interaction=] given |element|.
 
@@ -294,6 +305,38 @@ One click on a video's facade should load the player and start the video. Autopl
 fullscreen, and similar features need [=transient activation=], which the new document in the frame
 doesn't have: the user clicked the parent's facade, not the player.
 
+The page styles the facade, so the user can't be sure what a click on it means. The frame therefore
+doesn't get the click's activation as a whole. It gets it only for the features that the page named
+in the iframe's <{iframe/allow}> attribute, which is where a page already says what an embedded
+document may do.
+
+<div algorithm>
+    The <dfn>named features</dfn> of an <{iframe}> element |element| are the result of these steps:
+
+    1. Let |features| be an empty [=set=].
+
+    1. If |element| has no <{iframe/allow}> attribute, then return |features|.
+
+    1. Let |policy| be the result of running
+        <a href="https://w3c.github.io/webappsec-permissions-policy/#parse-policy-directive">parse
+        policy directive</a> on the value of |element|'s <{iframe/allow}> attribute and
+        |element|'s [=Node/node document=]'s [=Document/origin=], as for the element's
+        <a href="https://w3c.github.io/webappsec-permissions-policy/#declared-policy">declared
+        policy</a>.
+
+    1. [=map/For each=] |feature| → |allowlist| of |policy|: if |allowlist| is not empty, then
+        [=set/append=] |feature| to |features|.
+
+    1. Return |features|.
+</div>
+
+Note: Only features that the attribute names count. A feature that a same-origin frame may use by
+default, without being named, is not in the set. <code>allow="fullscreen 'none'"</code> names
+<code>fullscreen</code> with an empty allowlist, so it is not in the set either.
+
+Each {{Window}} object has a <dfn for=Window>poster activation timestamp</dfn>, initially null, and
+<dfn for=Window>poster activation features</dfn>, a [=set=] of [=strings=], initially empty.
+
 The [=create and initialize a Document object=] algorithm [[!HTML]] is changed so that, after the
 new {{Window}} object |window| is created, the user agent runs these steps:
 
@@ -302,14 +345,59 @@ new {{Window}} object |window| is created, the user agent runs these steps:
 1. If |container| is an <{iframe}> element whose [=iframe/pending activation timestamp=] is not
     null, then:
 
-    1. Set |window|'s [=last activation timestamp=] to |container|'s
-        [=iframe/pending activation timestamp=].
+    1. Set |window|'s [=Window/poster activation timestamp=] to |container|'s
+        [=iframe/pending activation timestamp=], and |window|'s
+        [=Window/poster activation features=] to |container|'s
+        [=iframe/pending activation features=].
 
-    1. Set |container|'s [=iframe/pending activation timestamp=] to null.
+    1. Set |container|'s [=iframe/pending activation timestamp=] to null, and [=set/empty=] its
+        [=iframe/pending activation features=].
 
-Because the timestamp is the time of the user's click, the new document has [=transient activation=]
-only if it is created within the [=transient activation duration=] of that click, and only the
-first document created in the frame gets it.
+A {{Window}} object |window| <dfn>has poster activation</dfn> for a feature |feature| if all of
+these are true:
+
+* |window|'s [=Window/poster activation timestamp=] is not null;
+* the [=current high resolution time=] given |window| is less than |window|'s
+    [=Window/poster activation timestamp=] plus the [=transient activation duration=];
+* |window|'s [=Window/poster activation features=] [=set/contains=] |feature|; and
+* |feature| is
+    <a href="https://w3c.github.io/webappsec-permissions-policy/#is-feature-enabled">enabled</a> in
+    |window|'s [=associated Document=] for that document's [=Document/origin=].
+
+Where a specification requires a {{Window}} to have [=transient activation=] or
+[=sticky activation=] before an API that a
+<a href="https://w3c.github.io/webappsec-permissions-policy/#policy-controlled-feature">policy-controlled
+feature</a> controls can be used, a window that [=has poster activation=] for that feature meets the
+requirement. Where the API [=consume user activation|consumes user activation=], it also sets the
+window's [=Window/poster activation timestamp=] to null.
+
+User agents should treat a window that [=has poster activation=] for <code>autoplay</code> as one in
+which the user has allowed media to play.
+
+A poster activation changes nothing else. {{UserActivation/isActive}} and
+{{UserActivation/hasBeenActive}} don't report it, and APIs that no named feature controls, such as
+<code>window.open()</code>, behave as if the user hadn't clicked. Once the user interacts with the
+loaded frame itself, the frame has ordinary user activation.
+
+<div class=example id=example-named-features>
+    What one click on the facade lets the new document do, for each <code>allow</code> value:
+
+    <table class=data>
+        <thead>
+            <tr><th><code>allow</code><th>Play with sound<th>Go fullscreen<th>Open a popup
+        <tbody>
+            <tr><td>No attribute<td>No<td>No<td>No
+            <tr><td><code>autoplay</code><td>Yes<td>No<td>No
+            <tr><td><code>autoplay; fullscreen</code><td>Yes<td>Yes<td>No
+            <tr><td><code>autoplay 'none'</code><td>No<td>No<td>No
+    </table>
+
+    In every row the frame loads, and the user can click inside it afterwards as in any frame.
+</div>
+
+Because the timestamp is the time of the user's click, the new document can use it only if it is
+created within the [=transient activation duration=] of that click, and only the first document
+created in the frame gets it.
 
 <h3 id=changing-the-loading-attribute>Changing the <code>loading</code> attribute</h3>
 
@@ -438,8 +526,9 @@ iframe:waiting-for-interaction {
 :: Works the same way: the inline document isn't created, and its scripts don't run, until the user
     activates the iframe.
 : <{iframe/allow}>, <{iframe/sandbox}>, <code>referrerpolicy</code>, <code>credentialless</code>
-:: Unchanged. They apply when the frame loads. The facade is drawn by the user agent, outside the
-    frame, so <{iframe/sandbox}> doesn't restrict it.
+:: They apply when the frame loads. <{iframe/allow}> also decides which features the click's
+    activation is passed for ([[#passing-activation]]). The facade is drawn by the user agent,
+    outside the frame, so <{iframe/sandbox}> doesn't restrict it.
 : The <code>load</code> event
 :: The iframe fires no <code>load</code> event while it waits, and it doesn't delay its document's
     <code>load</code> event. It fires one when the frame loads after activation.
@@ -512,12 +601,14 @@ image, a link, and a separate button, or as a <code>div</code> that keyboard use
 * The poster is fetched from wherever its URL points. If authors point it at the embed provider's
     image server, the provider still learns about the visit. Authors who want the privacy benefit
     should serve the poster themselves.
-* Passing the activation into the frame gives a document that the user didn't click one
-    [=transient activation=]. The parent page can already do this with
-    [[CAPABILITY-DELEGATION inline]], by posting a message with a delegated capability, and here
-    the user clicked the area the frame occupies, to load that frame. The activation is passed only
-    for trusted events, only to the first document created in the frame, and only within the
-    [=transient activation duration=] of the click.
+* Passing the activation into the frame lets a document that the user didn't click act as if they
+    had. The page decides what the facade looks like, so the user can't know what they are agreeing
+    to. For that reason the activation counts only for the features the page named in
+    <{iframe/allow}>, which the page has already chosen to let the frame use. A frame can't turn
+    the click into a popup, a download, or a navigation of the top-level page. This follows
+    [[CAPABILITY-DELEGATION inline]], where a page passes its activation to a frame for one named
+    capability. The activation is passed only for trusted events, only to the first document
+    created in the frame, and only within the [=transient activation duration=] of the click.
 * The page styles the facade, so it can make the facade look like something else. This is no
     different from a script facade today, and the only thing a click does is load the frame the
     page already chose.
@@ -696,6 +787,22 @@ iframes today.
 Authors could use <code>getAttribute("poster")</code>, but every other URL attribute reflects, and
 the IDL attribute gives pages a simple feature test.
 
+<h3 id=alt-full-activation>Passing the whole activation</h3>
+
+An earlier draft set the new window's [=last activation timestamp=] to the time of the click, so the
+frame had ordinary [=transient activation=]. With
+<code>&lt;iframe loading="interaction" poster="prize.jpg" src="https://ads.example/"></code>, a
+click on a poster the page drew would let <code>ads.example</code> open a popup. It is simpler to
+specify and to build, and <code>navigator.userActivation.isActive</code> tells the frame what it
+has. It gives the frame more than the page asked for.
+
+<h3 id=alt-show-origin>Showing the frame's host first</h3>
+
+The facade could always show the host the frame will load from, in a label that the page can't
+style or cover, and then pass the whole activation. The user would know who they are clicking. It
+takes control of part of the facade away from authors, needs rules for small frames where the label
+doesn't fit, and still doesn't tell the user what the frame will do with the click.
+
 <h3 id=alt-no-activation>Not passing the activation</h3>
 
 The frame would load without activation, and embeds would rely on URL parameters such as
@@ -730,11 +837,14 @@ or should there be a way to use a <code>&lt;picture&gt;</code>?
 Issue: <strong>Other elements.</strong> Should <code>&lt;embed&gt;</code> and
 <code>&lt;object&gt;</code> accept the keyword?
 
-Issue: <strong>Passing user activation to another origin.</strong> A click on a poster the parent
-page styles gives user activation to a frame from another origin. That is a new power: the parent
-decides what the user thinks they are clicking. Should the activation be limited to the features
-named in <code>allow</code>, or given only after the user agent has shown the frame's origin in a
-way the parent can't style?
+Issue: <strong>Telling the frame what it was given.</strong>
+<code>navigator.userActivation.isActive</code> stays false in a frame that has a poster activation,
+so a player can't ask whether it may start with sound except by trying. Should there be a way to
+ask, such as a list of the features on {{UserActivation}}?
+
+Issue: <strong>Features that aren't policy-controlled.</strong> Only features with a name in
+Permissions Policy can be passed. Is there anything a facade's click should allow that has no such
+name?
 
 Issue: <strong>Consent gates without support.</strong> A browser without support loads the frame at
 once, so a page that uses the poster as a consent gate loads the content before the user agrees. The

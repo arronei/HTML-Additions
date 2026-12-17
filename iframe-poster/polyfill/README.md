@@ -63,11 +63,13 @@ The conformance tests in [../tests/](../tests/) also run against the polyfill:
 4. **CSS.** `:waiting-for-interaction`, `::poster-button`, and the user agent style sheet's `object-fit: cover`
    aren't polyfilled. A rule that uses either selector is dropped by browsers without support, so style the
    facade with `iframe[loading=interaction]`; the play button can't be restyled.
-5. **Activation.** The polyfill doesn't pass activation itself. In Chrome, a pointer click on the facade lands in
-   the frame's own document, and Chrome keeps that frame's activation when the new document loads, so the effect
-   is the same. A key press that reaches the parent document instead of the frame passes no activation.
-   Whether Chrome keeps the activation depends on timing, so the test for it passes in most runs and fails in
-   some. It is listed in [varying-results.json](varying-results.json), and the test runner accepts either result.
+5. **Activation.** The polyfill doesn't pass activation itself, and it can't limit it to the features that `allow`
+   names. In Chrome, a pointer click on the facade lands in the frame's own document, and Chrome often keeps that
+   frame's activation when the new document loads. When it does, the new document has the whole activation,
+   whatever `allow` says, so it can also open a popup. When it doesn't, the document has none. A key press that
+   reaches the parent document instead of the frame passes no activation. Which of the two happens depends on
+   timing, so the four tests for the limit pass in some runs and fail in others. They are listed in
+   [varying-results.json](varying-results.json), and the test runner accepts either result.
 6. **Timing.** The click is checked for cancellation in a bubbling listener on `window`, so a listener added later
    on `window` can still cancel it after the frame has started loading.
 7. **Shadow roots.** The polyfill doesn't watch inside shadow roots.
@@ -83,7 +85,9 @@ The conformance tests in [../tests/](../tests/) also run against the polyfill:
 - **The facade is the element's own rendering**, like a `<video>` poster: the content navigable keeps its
   `about:blank` document and isn't painted. The iframe element takes focus and hit tests itself.
 - **Activation.** Store the parent's last activation timestamp on the element when a trusted click activates it,
-  and give it to the first `Window` created in the frame. Because the timestamp is the click's, the usual
-  transient activation duration still limits it.
+  with the features its `allow` attribute names, and give both to the first `Window` created in the frame. Keep
+  them apart from the window's ordinary activation state: only the checks made for those features consult them,
+  and `userActivation.isActive` doesn't. Because the timestamp is the click's, the usual transient activation
+  duration still limits it.
 - **Accessibility.** Map the waiting iframe to a button, named by `title` or by the host, and map it back to a
   frame when it loads.

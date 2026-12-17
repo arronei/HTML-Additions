@@ -40,26 +40,31 @@
   const parentOf = (group) => group.find((el) => relationState(el) === 'parent') ?? null;
   const childrenOf = (group, parent) => group.filter((el) => el !== parent && relationState(el) !== 'linked');
 
-  // §3.1 Update the parent
+  // §3.1 Update the parent. Returns whether the parent's checkedness changed.
   function updateTheParent(parent, children) {
-    if (!children.length) return;
+    if (!children.length) return false;
+    const before = isChecked(parent);
     const count = children.filter(isChecked).length;
     setCheckedness(parent, count === children.length);
     parent.indeterminate = count > 0 && count < children.length;
+    return isChecked(parent) !== before;
   }
 
-  // §3.2 Propagate the checkedness
+  // §3.2 Propagate the checkedness. Returns the other checkboxes whose checkedness changed, in tree order.
   function propagateTheCheckedness(el) {
     const group = checkboxGroup(el);
     const parent = parentOf(group);
     const targets = el === parent ? childrenOf(group, parent)
       : relationState(el) === 'linked' ? group.filter((other) => other !== el && relationState(other) === 'linked')
       : [];
+    const changed = [];
     for (const target of targets) {
+      if (isChecked(target) !== isChecked(el)) changed.push(target);
       setCheckedness(target, isChecked(el));
       target.indeterminate = false;
     }
-    if (parent) updateTheParent(parent, childrenOf(group, parent));
+    if (parent && updateTheParent(parent, childrenOf(group, parent)) && parent !== el) changed.push(parent);
+    return group.filter((other) => changed.includes(other)); // The group is in tree order.
   }
 
   // TODO: arronei: recomputes every parent in the document on any relevant change, O(parents x inputs);
@@ -72,10 +77,28 @@
   }
 
   // §3.3 Activation behavior: the input event fires after the click wasn't canceled, before change.
+  // The other checkboxes that changed fire input and change once the clicked one has fired both.
+  let pending = null; // { target, changed }
+  function fireOnTheOthers() {
+    const others = pending?.changed ?? [];
+    pending = null;
+    for (const other of others) {
+      other.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+      other.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  }
   document.addEventListener('input', (event) => {
     const target = event.composedPath()[0];
-    if (event.isTrusted && isCheckbox(target)) propagateTheCheckedness(target);
+    if (!event.isTrusted || !isCheckbox(target)) return;
+    fireOnTheOthers(); // Anything left from a click whose change event never reached the window.
+    pending = { target, changed: propagateTheCheckedness(target) };
+    // TODO: arronei: a change listener that stops propagation keeps the event from the window, so the others fire
+    // a task later instead of straight after it.
+    setTimeout(() => { if (pending?.target === target) fireOnTheOthers(); });
   }, true);
+  addEventListener('change', (event) => {
+    if (event.isTrusted && pending?.target === event.composedPath()[0]) fireOnTheOthers();
+  });
 
   // Group membership changes, and checked content attribute changes. Mutation observers run a microtask late.
   // `id` is watched because a form's id changing can move checkboxes in or out of its groups.

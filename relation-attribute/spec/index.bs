@@ -210,9 +210,12 @@ The <dfn attribute for=HTMLInputElement>relation</dfn> IDL attribute must [=refl
 <div algorithm>
     To <dfn export>update the parent</dfn> of a [=checkbox group=] |group|:
 
-    1. If |group| has no [=checkbox group/parent=], or no [=checkbox group/children=], then return.
+    1. If |group| has no [=checkbox group/parent=], or no [=checkbox group/children=], then return
+        false.
 
     1. Let |parent| be |group|'s [=checkbox group/parent=].
+
+    1. Let |before| be |parent|'s [=checkedness=].
 
     1. Let |count| be the number of |group|'s [=checkbox group/children=] whose [=checkedness=] is true.
 
@@ -226,6 +229,8 @@ The <dfn attribute for=HTMLInputElement>relation</dfn> IDL attribute must [=refl
         IDL attribute to true.
 
     1. Set |parent|'s [=dirty checkedness flag=] to true.
+
+    1. Return true if |parent|'s [=checkedness=] is not |before|, and false otherwise.
 </div>
 
 When any of the following occur, the user agent must [=update the parent=] of each affected
@@ -252,7 +257,7 @@ When any of the following occur, the user agent must [=update the parent=] of ea
 
     1. Let |group| be |element|'s [=checkbox group=].
 
-    1. Let |targets| be an empty [=list=].
+    1. Let |targets| be an empty [=list=], and |changed| be an empty [=list=].
 
     1. If |element| is |group|'s [=checkbox group/parent=], then set |targets| to |group|'s
         [=checkbox group/children=].
@@ -262,14 +267,24 @@ When any of the following occur, the user agent must [=update the parent=] of ea
 
     1. [=list/For each=] |target| of |targets|:
 
+        1. If |target|'s [=checkedness=] is not |element|'s [=checkedness=], then
+            [=list/append=] |target| to |changed|.
+
         1. Set |target|'s [=checkedness=] to |element|'s [=checkedness=].
 
         1. Set |target|'s {{HTMLInputElement/indeterminate}} IDL attribute to false.
 
         1. Set |target|'s [=dirty checkedness flag=] to true.
 
-    1. [=Update the parent=] of |group|.
+    1. If the result of [=update the parent|updating the parent=] of |group| is true, and |group|'s
+        [=checkbox group/parent=] is not |element|, then [=list/append=] |group|'s
+        [=checkbox group/parent=] to |changed|.
+
+    1. Return |changed|, sorted in [=tree order=].
 </div>
+
+The algorithm returns the other checkboxes whose [=checkedness=] it changed. A parent that only
+became, or stopped being, indeterminate is not among them.
 
 The user agent must [=propagate the checkedness=] of an element when:
 
@@ -287,20 +302,50 @@ changed as follows. Inserted text is <ins>marked like this</ins>.
 <div algorithm="checkbox input activation behavior (patched)">
     1. If the element is not [=connected=], then return.
 
-    1. <ins>[=Propagate the checkedness=] of the element.</ins>
+    1. <ins>Let |changed| be the result of [=propagate the checkedness|propagating the
+        checkedness=] of the element.</ins>
 
     1. [=Fire an event=] named <code>input</code> at the element with the {{Event/bubbles}} and
         {{Event/composed}} attributes initialized to true.
 
     1. [=Fire an event=] named <code>change</code> at the element with the {{Event/bubbles}}
         attribute initialized to true.
+
+    1. <ins>[=list/For each=] |other| of |changed|:</ins>
+
+        1. <ins>[=Fire an event=] named <code>input</code> at |other| with the {{Event/bubbles}} and
+            {{Event/composed}} attributes initialized to true.</ins>
+
+        1. <ins>[=Fire an event=] named <code>change</code> at |other| with the {{Event/bubbles}}
+            attribute initialized to true.</ins>
+</div>
+
+<div class=example id=example-events>
+    Each add-on has a <code>change</code> listener that updates the total. None of the three is
+    checked, and the user clicks "All add-ons".
+
+    <xmp highlight=html>
+    <label><input type="checkbox" name="addon" value="all" relation="parent"> All add-ons</label>
+    <label><input type="checkbox" name="addon" value="gift" id="gift"> Gift wrap</label>
+    <label><input type="checkbox" name="addon" value="card" id="card"> Card</label>
+    <label><input type="checkbox" name="addon" value="fast" id="fast"> Fast delivery</label>
+    </xmp>
+
+    All four checkboxes become checked. Then <code>input</code> and <code>change</code> fire at the
+    parent, then at <code>gift</code>, then at <code>card</code>, then at <code>fast</code>, so each
+    listener runs and the total is right. If "Card" had already been checked, no events would fire
+    at it, because it didn't change.
+
+    If the user then unchecks "Card", the parent becomes indeterminate. Its checkedness goes from
+    true to false, so <code>input</code> and <code>change</code> fire at <code>card</code> and then
+    at the parent.
 </div>
 
 Note: The [=legacy-pre-activation behavior=] has already toggled the element's [=checkedness=] and
 cleared its {{HTMLInputElement/indeterminate}} IDL attribute. Because the change happens in the
 activation behavior, a <code>click</code> event listener that cancels the event stops the whole group
 from changing. Listeners for <code>input</code> and <code>change</code> see the whole group already
-updated.
+updated, on the clicked checkbox and on every other one.
 
 <h3 id=patch-checked-idl>Changes to the <code>checked</code> IDL attribute</h3>
 
@@ -313,15 +358,18 @@ The setter steps of the {{HTMLInputElement/checked}} IDL attribute [[!HTML]] are
 </blockquote>
 
 Note: Setting {{HTMLInputElement/checked}} propagates even when the value doesn't change. Setting
-<code>checked = true</code> on an indeterminate parent checks every child.
+<code>checked = true</code> on an indeterminate parent checks every child. It fires no events, on
+the element or on the checkboxes it changes, as setting {{HTMLInputElement/checked}} never has.
 
 <h3 id=other-features>Interaction with other features</h3>
 
 *This section is non-normative.*
 
 : Events
-:: Only the checkbox the user clicked fires <code>input</code> and <code>change</code>. The checkboxes
-    it changes don't, just as a radio button that is unchecked because another one was checked doesn't.
+:: The checkbox the user clicked fires <code>input</code> and <code>change</code>, and then so does
+    every other checkbox whose checkedness the click changed, in tree order. A checkbox that was
+    already in the new state fires nothing. This differs from radio buttons, where the button that
+    becomes unchecked fires nothing.
 : Form submission
 :: Nothing changes. Each checked checkbox submits its own entry, including the parent and every
     linked checkbox. Authors can give the parent a value such as <code>all</code> that the server
@@ -436,6 +484,18 @@ parent is itself the child of another parent, and it would let children have dif
 it needs an ID on every parent and an attribute on every child, and IDs don't work across shadow
 trees. Relating by name matches radio buttons and needs one attribute for the common case.
 
+<h3 id=alt-events>Events only on the clicked checkbox</h3>
+
+An earlier draft fired <code>input</code> and <code>change</code> only at the checkbox the user
+clicked, as radio buttons do: the radio button that becomes unchecked fires nothing. It is the
+smallest change to the platform, and a click fires at most two events however large the group. But
+pages put <code>change</code> listeners on individual checkboxes, for example to update a total,
+and those listeners would miss every change that came through the parent.
+
+A middle option fires <code>change</code> but not <code>input</code> at the other checkboxes, to
+mark that the user didn't touch them. Listeners for <code>input</code> would then miss the change,
+and no other control fires <code>change</code> without <code>input</code> for a user's action.
+
 <h3 id=alt-script>Script</h3>
 
 Authors can already do this with <code>input</code> event listeners and the
@@ -450,9 +510,13 @@ Issue: <strong>Attribute name.</strong> Alternatives include <code>checkboxgroup
 <code>group</code>, and <code>role</code>-like keywords such as <code>selectall</code> and
 <code>mirror</code>.
 
-Issue: <strong>Events on the changed checkboxes.</strong> Should the checkboxes that the user agent
-changes also fire <code>input</code> and <code>change</code>? Radio buttons don't, but authors may
-have <code>change</code> listeners on individual children.
+Issue: <strong>Events for an indeterminate parent.</strong> A parent that goes from unchecked to
+indeterminate, or back, fires nothing, because its checkedness is false both times. Should it fire
+<code>change</code>, or a new event, so a listener on the parent hears every change in its children?
+
+Issue: <strong>Telling the events apart.</strong> The events fired at the other checkboxes look the
+same as the ones at the clicked checkbox. Should they say which checkbox the user clicked, for
+example through a property on the event?
 
 Issue: <strong>Disabled children.</strong> Should a parent skip disabled children, both when it
 checks them and when it counts them?

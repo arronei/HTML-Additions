@@ -20,6 +20,8 @@ buttons are grouped.
   indeterminate when some are, and checked when all are. Clicking it checks or unchecks all of them.
 - **`linked`** goes on every checkbox that should follow the others. Checking one checks them all.
 - The group is every checkbox with the same `name` in the same form, like a radio button group.
+- A click fires `input` and `change` at the clicked checkbox, and then at every other checkbox it checked or
+  unchecked, so listeners on the individual checkboxes keep working.
 
 | Folder | Contents |
 | --- | --- |

@@ -41,7 +41,7 @@ browser without support doesn't change the group either.
 | 2.3 The IDL attribute | `relation` getter and setter |
 | 3.1 Updating the parent | `updateTheParent`, `updateEveryParent`, `catchUp`, the `MutationObserver` and `reset` listener |
 | 3.2 Propagating the checkedness | `propagateTheCheckedness` |
-| 3.3 Activation behavior | the capturing `input` listener |
+| 3.3 Activation behavior | the capturing `input` listener, and `fireOnTheOthers` |
 | 3.4 The `checked` IDL attribute | the patched `checked` setter |
 
 ## Where the polyfill differs from the spec
@@ -56,6 +56,9 @@ browser without support doesn't change the group either.
 3. **Shadow roots.** The polyfill doesn't watch inside shadow roots.
 4. **`indeterminate` set by script** on a parent is replaced after any watched change anywhere in the document, not
    only in that parent's group.
+5. **Events.** The `input` and `change` events at the other checkboxes are dispatched by script, so their
+   `isTrusted` is false. They fire when the clicked checkbox's `change` event reaches the window. If a listener
+   stops that event's propagation, they fire a task later.
 
 ## Notes for browser engines
 

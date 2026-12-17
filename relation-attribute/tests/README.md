@@ -13,5 +13,5 @@ test to read it.
 | Test | What it checks |
 | --- | --- |
 | [idl.html](https://github.com/arronei/HTML-Additions/blob/main/relation-attribute/tests/idl.html) | `relation` reflects its content attribute, limited to only known values. |
-| [linked.html](https://github.com/arronei/HTML-Additions/blob/main/relation-attribute/tests/linked.html) | Linked checkboxes change together within their group, only the clicked one fires `input` and `change`, and a canceled click changes nothing. |
-| [parent.html](https://github.com/arronei/HTML-Additions/blob/main/relation-attribute/tests/parent.html) | A parent checkbox shows and sets its children's state at once, through clicks, `checked`, form reset, and controls joining or leaving its group. Also covers how groups are formed, disabled checkboxes, and submission. |
+| [linked.html](https://github.com/arronei/HTML-Additions/blob/main/relation-attribute/tests/linked.html) | Linked checkboxes change together within their group, the clicked one fires `input` and `change` and then the others do, and a canceled click changes nothing. |
+| [parent.html](https://github.com/arronei/HTML-Additions/blob/main/relation-attribute/tests/parent.html) | A parent checkbox shows and sets its children's state at once, through clicks, `checked`, form reset, and controls joining or leaving its group. A click fires `input` and `change` at the clicked checkbox and then at every other checkbox whose checkedness it changed. Also covers how groups are formed, disabled checkboxes, and submission. |

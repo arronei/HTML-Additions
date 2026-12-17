@@ -22,9 +22,9 @@ them cover yet.
 | Check | Result | |
 | --- | --- | --- |
 | Works: the proposal's tests and the patch's own tests pass | Passed: 33/33 proposal tests; web_tests: All 5 tests ran as expected. | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| Memory safety: no errors under AddressSanitizer | Not passed: 157 tests ran as expected (156 passed, 1 didn't), 3 didn't: New failures: external/wpt/html/semantics/links/hyperlink-auditing/headers.optional.html | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Passed: 153 tests ran as expected (152 passed, 1 didn't), 2 didn't: 1 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
-| Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
+| Performance: no more than 10% slower (coarse screen) | Passed: blink_perf.dom -0.3% overall (slowest story modify_element_id_html_1 3%); blink_perf.parser -0.1% overall (slowest story not_in_button_scope_deeply_nested_html_1 2.6%). Medians of 3 rounds on a shared PC; fails above 10%. | [Details](RESULTS.md#performance) |
 | Security review | Passed: No new parser: URLs are resolved with the existing Document::CompleteURL and compared as KURL serializations and path strings using WTF String methods, with no raw indexing. The only new state is a GarbageCollected Supplement<Document> holding a traced HeapHashSet<Member<HTMLAnchorElementBase>>, and the microtask is bound with WrapWeakPersistent, so no dangling pointers. The update runs in a microtask, never during style or layout; it collects links into a HeapVector before setting or removing aria-current, so attribute changes can't disturb the traversal, and a re-entrancy flag keeps its own changes from counting as author changes. It only reads the document's own URL and writes aria-current on its own elements: no IPC, no fetching, nothing cross-origin, and iframes are compared with their own document's URL. All hooks are behind RuntimeEnabledFeatures::AutocurrentAttributeEnabled(). | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements

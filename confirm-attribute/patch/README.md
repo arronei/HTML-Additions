@@ -9,7 +9,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Patch | [`confirm-attribute.patch`](confirm-attribute.patch) · <a href="confirm-attribute.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=confirm-attribute), with the changed files listed on the left |
 | Chromium revision | [`1e0e8cc03e61c0029281d3878fa1d25c2400d044`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044) |
-| Status | **Not built or tested yet.** Written 2026-12-17 for the revision above. Build and test results show here as they come in. |
+| Status | **Builds; not tested yet.** It applied and built with every other patch on the revision above. Test results show here as they come in. |
 | Runtime flag | `ConfirmAttribute` |
 
 ## Checks
@@ -21,11 +21,11 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Pending: not run yet | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
-| Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Pending: not run yet | [Details](RESULTS.md#security-review) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 7/7 proposal tests; web_tests: [4/4] wpt_internal/confirm-attribute/prompt.html failed unexpectedly (asserts failed) 5.8366s New failures: wpt_internal/confirm-attribute/submit.html, wpt_internal/confirm-attribute/actions.html, wpt_internal/confirm-attribute/edge-cases.html, wpt_internal/confirm-attribute/prompt.html | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Not passed: 139 tests ran as expected (137 passed, 2 didn't), 6 didn't: New failures: external/wpt/html/semantics/links/hyperlink-auditing/headers.optional.html, wpt_internal/confirm-attribute/submit.html, wpt_internal/confirm-attribute/edge-cases.html, wpt_internal/confirm-attribute/actions.html, wpt_internal/confirm-attribute/prompt.html | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Passed: 139 tests ran as expected (136 passed, 3 didn't), 1 didn't: 1 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
+| Performance: no more than 10% slower (coarse screen) | Passed: blink_perf.events -0.2% overall (slowest story EventsDispatchingInDeeplyNestedV1ShadowTrees_html_1 0.4%); blink_perf.dom 0% overall (slowest story deep_tree_clonenode_html_1 4.7%). Medians of 3 rounds on a shared PC; fails above 10%. | [Details](RESULTS.md#performance) |
+| Security review | Passed: No new parsing or IPC: the attribute value is passed as a String to the existing ChromeClient::OpenJavaScriptConfirm path that window.confirm() uses, with the same sandbox (allow-modals) and page-dismissal checks; a page can already show that dialog from script, so the attribute adds no new capability. The dialog and the confirm/cancel events run script during activation behavior and form submission, never during style or layout. After that script, the code re-checks state before acting: AskForConfirmation returns false if the element was removed or its document lost its frame, and PrepareForSubmission also checks the document's frame is the one it started with before using frame->Client(); a nested submission from a confirm listener is blocked by the existing in_user_js_submit_event_ guard. Raw pointers held across the script (LocalFrame*, LocalDOMWindow*) are garbage-collected objects on the stack. Nothing is cross-origin. | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 

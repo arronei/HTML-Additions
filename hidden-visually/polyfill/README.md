@@ -31,7 +31,7 @@ Open `test.html` in a browser, or run it headless:
 chrome --headless=new --dump-dom hidden-visually/polyfill/test.html | grep -E "PASS|FAIL"
 ```
 
-All 10 tests pass in Chrome. Without the script tag, 7 fail. The tests that plain `hidden` still hides, and that
+All 10 tests pass in Chrome. Without the script tag, 8 fail. The tests that plain `hidden` still hides, and that
 author rules win, pass either way.
 
 ## Spec-to-code map

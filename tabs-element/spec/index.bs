@@ -313,6 +313,25 @@ element gets a <code>toggle</code> event from "<code>open</code>" to "<code>clos
 
     1. If |tab|'s [=tab/open state=] is true, then return.
 
+    1. Let |old| be |tabs|'s [=tabs/selected tab=].
+
+    1. If |old| is not null, and the result of [=firing an event=] named <code>beforetoggle</code>,
+        using {{ToggleEvent}}, at |old|, with the {{Event/cancelable}} attribute initialized to true,
+        the {{ToggleEvent/oldState}} attribute initialized to "<code>open</code>", and the
+        {{ToggleEvent/newState}} attribute initialized to "<code>closed</code>", is false, then
+        return.
+
+    1. If the result of [=firing an event=] named <code>beforetoggle</code>, using {{ToggleEvent}},
+        at |tab|, with the {{Event/cancelable}} attribute initialized to true, the
+        {{ToggleEvent/oldState}} attribute initialized to "<code>closed</code>", and the
+        {{ToggleEvent/newState}} attribute initialized to "<code>open</code>", is false, then
+        return.
+
+    1. If |tab|'s [=parent=] is not |tabs|, or |tab| has a <{tab/disabled}> attribute, or |tab|'s
+        [=tab/open state=] is true, then return.
+
+        Note: An event listener can move, disable, or open the tab.
+
     1. [=Select a tab=] given |tab|.
 
     1. [=Fire an event=] named <code>change</code> at |tabs|, with the {{Event/bubbles}} attribute
@@ -321,6 +340,25 @@ element gets a <code>toggle</code> event from "<code>open</code>" to "<code>clos
 
 Note: <code>change</code> fires when the user chooses a tab, as it does for <{select}>, and not when
 script changes the open tab. <code>toggle</code> fires for every change.
+
+Note: <code>beforetoggle</code> is the event popovers and <{dialog}> elements fire before they open
+or close. Here it fires only when the user chooses a tab, first at the tab about to close and then
+at the tab about to open, and canceling either one keeps the user in the open tab. It does not fire
+when script changes the open tab, or when find-in-page or a fragment link opens one, because those
+can't be refused.
+
+<div class=example id=example-beforetoggle>
+    A settings tab holds a form. Until its changes are saved, the page keeps the user in it:
+
+    <xmp highlight=js>
+    settingsTab.addEventListener('beforetoggle', (event) => {
+      if (event.newState === 'closed' && form.matches('.unsaved')) {
+        event.preventDefault();
+        showSaveFirstMessage();
+      }
+    });
+    </xmp>
+</div>
 
 <h3 id=the-tabs-idl>The <code>HTMLTabsElement</code> interface</h3>
 
@@ -523,6 +561,7 @@ In summary:
 <table class=data>
     <thead><tr><th>Event<th>Fires at<th>When<th>Bubbles
     <tbody>
+        <tr><td><code>beforetoggle</code> ({{ToggleEvent}}, cancelable)<td>The open <{tab}>, then the <{tab}> the user chose<td>Synchronously, before the user's choice takes effect<td>No
         <tr><td><code>toggle</code> ({{ToggleEvent}})<td>Each <{tab}> whose [=tab/open state=] changed<td>A task after any change<td>No
         <tr><td><code>change</code> ({{Event}})<td>The <{tabs}> element<td>Synchronously, when the user chooses a tab<td>Yes
 </table>
@@ -983,6 +1022,21 @@ designs were considered:
     can already differ. This keeps each mode simple on its own but makes <{tab/disabled}> behave in
     two ways.
 
+<h3 id=alt-cancelable>Other ways to refuse a tab switch</h3>
+
+A cancelable <code>beforetoggle</code> event lets a page keep the user in a tab. Two other designs
+were considered:
+
+* <strong>A <code>beforechange</code> event.</strong> A new cancelable event at the <{tabs}>
+    element, pairing with <code>change</code> and fired only for the user's choices, with the tab
+    being left and the tab being opened as properties. One listener on the <{tabs}> element covers
+    every tab, and the name says it is about the user's choice. It is a new event name and
+    interface, where <code>beforetoggle</code> and {{ToggleEvent}} already exist.
+* <strong>No cancelable event.</strong> A switch always happens and the page reacts afterwards with
+    <code>change</code>, for example by switching back or by keeping unsaved state in the closed
+    panel, which stays in the document. This is simpler and never leaves the user wondering why a
+    tab did not open, but a page can't hold the user in place without a visible flicker.
+
 <h3 id=alt-orientation>A CSS property for orientation</h3>
 
 A property such as <code>tab-orientation: vertical</code> could choose side tabs, so that a media
@@ -999,8 +1053,12 @@ loads, or submit it with a form.
 
 <h2 id=open-issues>Open issues</h2>
 
-Issue: <strong>Cancelable selection.</strong> Should a cancelable <code>beforetoggle</code> event fire,
-so a page can keep the user in a tab with unsaved changes?
+Issue: <strong>What <code>beforetoggle</code> covers.</strong> It fires only for the user's choices,
+and both the closing and the opening tab can cancel. For popovers only opening can be canceled, and
+the event fires for script too. Should script changes fire it, without being cancelable? Should it
+bubble, so that one listener on the <{tabs}> element can guard every tab? With the arrow keys, a
+canceled switch leaves focus on the label the user moved to while the old tab stays open; should
+focus move back?
 
 Issue: <strong>Focusable panels.</strong> The ARIA [=tabs pattern=] makes a panel focusable when it
 has no focusable content. Should the <a selector>::tab-panel</a> be a focus stop in that case?

@@ -95,4 +95,94 @@
     await nextTask(t);
     assert_array_equals(log.sort(), ['t1 closed>open', 't2 open>closed']);
   }, 'removing the open tab fires toggle at it and at the tab that opens instead');
+
+  // Records beforetoggle events at each tab as "id before old>new".
+  function recordBefore(tabs, log, cancel = () => false) {
+    for (const tab of tabs.querySelectorAll(':scope > tab')) {
+      tab.addEventListener('beforetoggle', (event) => {
+        assert_true(event instanceof ToggleEvent, 'beforetoggle is a ToggleEvent');
+        assert_true(event.cancelable, 'beforetoggle is cancelable');
+        assert_false(event.bubbles, 'beforetoggle doesn\'t bubble');
+        log.push(`${tab.id} before ${event.oldState}>${event.newState} at ${tabs.selectedIndex}`);
+        if (cancel(tab, event)) event.preventDefault();
+      });
+    }
+  }
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    await nextTask(t);
+    const log = [];
+    recordBefore($('#tabs'), log);
+    $('#tabs').addEventListener('change', () => log.push('change'));
+    await test_driver.click(labelOf($('#t2')));
+    assert_array_equals(log, ['t1 before open>closed at 0', 't2 before closed>open at 0', 'change']);
+  }, 'choosing a tab fires beforetoggle at the open tab, then at the chosen tab, then change');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    await nextTask(t);
+    const log = record($('#tabs'));
+    recordBefore($('#tabs'), log, (tab, event) => event.newState === 'closed');
+    await test_driver.click(labelOf($('#t2')));
+    await nextTask(t);
+    assert_array_equals(log, ['t1 before open>closed at 0'], 'no second beforetoggle, change or toggle');
+    assert_equals($('#tabs').selectedIndex, 0, 'the first tab stays open');
+    assert_false($('#t2').hasAttribute('open'), 'the chosen tab is not marked open');
+  }, 'canceling beforetoggle at the tab about to close keeps it open');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    await nextTask(t);
+    const log = record($('#tabs'));
+    recordBefore($('#tabs'), log, (tab, event) => tab.id === 't3' && event.newState === 'open');
+    await test_driver.click(labelOf($('#t3')));
+    await nextTask(t);
+    assert_array_equals(log, ['t1 before open>closed at 0', 't3 before closed>open at 0']);
+    assert_equals($('#tabs').selectedIndex, 0, 'the first tab stays open');
+    log.length = 0;
+    await test_driver.click(labelOf($('#t2')));
+    assert_equals($('#tabs').selectedIndex, 1, 'another tab still opens');
+  }, 'canceling beforetoggle at the tab about to open keeps the open tab');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    await nextTask(t);
+    const log = [];
+    recordBefore($('#tabs'), log, () => true);
+    $('#tabs').selectedIndex = 1;
+    assert_equals($('#tabs').selectedIndex, 1, 'selectedIndex');
+    $('#t3').open = true;
+    assert_equals($('#tabs').selectedIndex, 2, 'open');
+    await nextTask(t);
+    assert_array_equals(log, [], 'no beforetoggle');
+  }, 'script changes fire no beforetoggle and can\'t be canceled');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    $('#t3').disabled = true;
+    await nextTask(t);
+    const log = [];
+    recordBefore($('#tabs'), log);
+    await test_driver.click(labelOf($('#t1')));
+    await test_driver.click(labelOf($('#t3')));
+    assert_array_equals(log, []);
+  }, 'choosing the open tab or a disabled tab fires no beforetoggle');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    await nextTask(t);
+    let changes = 0;
+    $('#tabs').addEventListener('change', () => changes++);
+    $('#t2').addEventListener('beforetoggle', () => { $('#t2').disabled = true; });
+    await test_driver.click(labelOf($('#t2')));
+    assert_equals($('#tabs').selectedIndex, 0, 'not opened');
+    assert_equals(changes, 0, 'no change');
+  }, 'a tab disabled by a beforetoggle listener does not open');
 </script>

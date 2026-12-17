@@ -85,7 +85,15 @@
 
   function selectTabForUser(tab) {
     const tabs = tab.parentNode;
-    if (!isTabs(tabs) || tab.hasAttribute('disabled') || openState(tab)) return;
+    const blocked = () => tab.parentNode !== tabs || tab.hasAttribute('disabled') || openState(tab);
+    if (!isTabs(tabs) || blocked()) return;
+    // A cancelable beforetoggle at the tab about to close, then at the tab about to open.
+    const before = (target, oldState, newState) =>
+      target.dispatchEvent(new ToggleEvent('beforetoggle', { cancelable: true, oldState, newState }));
+    const old = selectedTab(tabs);
+    if (old && !before(old, 'open', 'closed')) return;
+    if (!before(tab, 'closed', 'open')) return;
+    if (blocked()) return;
     selectTab(tab);
     tabs.dispatchEvent(new Event('change', { bubbles: true }));
   }

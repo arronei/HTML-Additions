@@ -814,7 +814,11 @@
     const html = dt.getData('text/html'), text = dt.getData('text/plain');
     let h;
     if (html) {
-      const m = clean(parse(html), allowedOf(f.ta));
+      const source = parse(html);
+      // §4.3: pasted and dropped content loses its images and media, so it can't make the field fetch anything,
+      // unless it was cut, copied, or dragged from this same field.
+      if (html !== f.lastPut) for (const media of source.querySelectorAll('img, video, audio')) media.remove();
+      const m = clean(source, allowedOf(f.ta));
       h = m.children.length === 1 && m.firstChild.localName === 'p' ? m.firstChild.innerHTML : m.innerHTML;
     } else h = esc(text).replace(/\r?\n/g, '<br>');
     if (h) apply(f, type, text || null, () => document.execCommand('insertHTML', false, h));
@@ -909,6 +913,7 @@
       holder.append(sel.getRangeAt(0).cloneContents());
       const m = clean(holder, allowedOf(ta));
       data.setData('text/html', m.innerHTML);
+      f.lastPut = m.innerHTML;
       data.setData('text/plain', f.mode === 'markdown' ? toMarkdown(m) : visibleText(m)); // Markdown keeps its markers.
       return true;
     };

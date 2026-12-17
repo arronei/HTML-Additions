@@ -6,6 +6,7 @@
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
 <script src="/resources/testdriver-vendor.js"></script>
 <script src="resources/fixture.js"></script>
 <body>
@@ -211,6 +212,40 @@
     await test_driver.send_keys(ta, 'x');
     assert_equals(ta.value, '<p><del>cd</del>x</p>', 'the text is beside the piece');
   }, 'typing after a locked piece inserts text beside it, not in it');
+
+  // Paste and drop
+  const MOD = navigator.platform.startsWith('Mac') ? '\uE03D' : '\uE009';
+  const chord = (key) => new test_driver.Actions().keyDown(MOD).keyDown(key).keyUp(key).keyUp(MOD).send();
+  async function pasteHTML(html) {
+    await test_driver.set_permission({ name: 'clipboard-write' }, 'granted');
+    await navigator.clipboard.write([new ClipboardItem({
+      'text/html': new Blob([html], { type: 'text/html' }),
+      'text/plain': new Blob(['plain'], { type: 'text/plain' }),
+    })]);
+    await chord('v');
+  }
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.focus();
+    await pasteHTML('<p>Was <del>$40</del> <img src="resources/none.png" alt="photo" onerror="pwned++"> now <u>$30</u><video src="resources/none.mp4"></video><audio src="resources/none.mp3"></audio></p>');
+    await t.step_wait(() => ta.value !== '', 'the paste arrives');
+    assert_equals(ta.value, '<p>Was <del>$40</del> now <u>$30</u></p>');
+    assert_equals(window.pwned, 0, 'nothing ran');
+  }, 'a paste keeps text pieces as locked pieces and drops images, video, and audio');
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = '<p>a<img alt="pic" src="resources/none.png">b</p>';
+    ta.focus();
+    ta.setSelectionRange(1, 2);
+    await chord('x');
+    await t.step_wait(() => ta.value === '<p>ab</p>', 'the image is cut');
+    ta.setSelectionRange(2, 2);
+    await chord('v');
+    await t.step_wait(() => ta.value !== '<p>ab</p>', 'the paste arrives');
+    assert_equals(ta.value, '<p>ab<img alt="pic" src="resources/none.png"></p>');
+  }, 'an image cut from a field can be pasted back into the same field');
 
   promise_test(async (t) => {
     const ta = await field(t);

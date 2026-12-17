@@ -34,7 +34,7 @@ defined on each rich textarea, and are removed when `richtext` is.
 Open `test.html` in a browser, from a web server or from a file. All 20 tests pass in Chrome.
 
 The [conformance tests](../tests/) run against the polyfill with `node tools/run-tests.mjs --polyfill richtext-attribute`
-from the repository root. 335 of 337 pass in Chrome.
+from the repository root. 337 of 339 pass in Chrome.
 
 ## Spec-to-code map
 
@@ -96,7 +96,8 @@ from the repository root. 335 of 337 pass in Chrome.
 
 13. **Locked pieces.** A locked piece is an element with `contenteditable="false"` inside the editor, so the browser
     moves the caret over it and deletes it as one unit. How it looks while selected, and how assistive technology
-    reports it, are the browser's own behavior for such an element. The polyfill outlines a piece on hover only.
+    reports it, are the browser's own behavior for such an element. The polyfill outlines a piece on hover only. To
+    tell a paste from the same field, it compares the pasted HTML with what the field last put on the clipboard.
 
 The conformance tests' two failures with `--polyfill` are item 9.
 

@@ -28,7 +28,8 @@ what they type, and the element's `value` is the whole content, serialized as HT
   superscript text. The field shows a locked piece and keeps it in `value`, and the user can move or delete it as one
   unit but can't edit it, so opening a stored document and saving it loses nothing. Each piece is held to a short list
   of elements and attributes, so it carries no script, style, `id`, or `class`. `richtext-allow` has a ninth token,
-  `locked`, and a field that leaves it out drops this content instead.
+  `locked`, and a field that leaves it out drops this content instead. A paste keeps text pieces and rules but drops
+  images, video, and audio, so pasting never makes a field fetch anything.
 - A browser without support shows a plain `<textarea>` holding the same source. `"richText" in
   document.createElement("textarea")` detects support.
 - Version 1 keeps an image that is already in the value, as a locked piece, but can't insert or change one.

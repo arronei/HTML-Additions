@@ -156,8 +156,8 @@
 
     // §3.1 The collector's constraints
     flags.valueMissing = collector.hasAttribute('required') && isEmpty(controls);
-    flags.patternMismatch = !isEmpty(controls) && !isComplete(controls);
-    const ownProblem = flags.valueMissing || flags.patternMismatch;
+    flags.badInput = !isEmpty(controls) && !isComplete(controls);
+    const ownProblem = flags.valueMissing || flags.badInput;
     flags.customError = !!customMessages.get(collector);
 
     // ...and the rollup of its pieces.

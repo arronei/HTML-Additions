@@ -196,6 +196,8 @@
     let fragment;
     if (unsafe) {
       // Scripts parsed this way run when inserted, as the spec's unsafe steps require.
+    // TODO: arronei: the spec has CSP treat these scripts as parser-inserted, so 'strict-dynamic' doesn't trust them.
+    // A polyfill can't: scripts a page script inserts count as not parser-inserted, so a 'strict-dynamic' policy trusts them.
       const range = document.createRange();
       range.selectNodeContents(element);
       fragment = range.createContextualFragment(html);

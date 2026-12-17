@@ -17,7 +17,7 @@ headers, footers, and navigation without a build step or script:
   fire at it, and changing `src` loads a new fragment.
 - `src="/index.html#main-nav"` includes only the element with that ID.
 - The fragment is sanitized as `setHTML()` sanitizes it: no scripts, event handlers, or `javascript:` URLs; styles stay.
-  The `unsafe` attribute inserts it as written and runs its scripts.
+  The `unsafe` attribute inserts it as written and runs its scripts. Content Security Policy treats those scripts as written in the page, so `'strict-dynamic'` doesn't vouch for them.
 - Requests use CORS, relative URLs in the fragment resolve against the page, and nested includes stop at a repeated
   URL or 16 levels deep.
 

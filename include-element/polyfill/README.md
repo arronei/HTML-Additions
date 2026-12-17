@@ -78,6 +78,10 @@ python -m http.server
    can't construct.
 9. **Encoding and request.** `response.text()` decodes as UTF-8, as the spec does. `fetch()` can't set the request's
    destination, so it's left empty, as in the spec.
+10. **Content Security Policy.** The spec has CSP treat an unsafe include's scripts as parser-inserted, so
+    `'strict-dynamic'` doesn't trust them. Scripts that the polyfill inserts count as inserted by script, so a
+    `'strict-dynamic'` policy trusts them. Don't rely on the polyfill to keep injected unsafe includes from running
+    script under such a policy.
 
 ## Notes for browser engines
 

@@ -31,6 +31,7 @@ spec:html; type:element-attr; for:img; text:loading
 spec:html; type:dfn; text:reflect
 spec:html; type:dfn; text:parser document
 spec:html; type:dfn; text:already started
+spec:html; type:dfn; text:prepare the script element
 spec:dom; type:dfn; text:element
 spec:dom; type:dfn; text:ID; for:Element
 spec:dom; type:dfn; text:tree order
@@ -444,7 +445,8 @@ deeply nested, has loaded or failed.
 
     1. If |unsafe| is true, then for each <{script}> element |script| in |nodes| and their
         [=descendant|descendants=], set |script|'s [=already started=] to false and its [=parser document=] to
-        null, as {{Range/createContextualFragment()}} does, so that it runs when it's inserted.
+        null, as {{Range/createContextualFragment()}} does, so that it runs when it's inserted, and
+        set |script|'s [=script/from an include=] to true.
 
     1. If |url|'s [=url/fragment=] is neither null nor the empty string:
 
@@ -577,7 +579,25 @@ To integrate this specification into the HTML Standard [[!HTML]], make these cha
     the index of element interfaces.
 1. Next to the [=built-in safe default configuration=], add the [=include sanitizer
     configuration=].
+1. Give <{script}> elements the [=script/from an include=] flag, and apply the change to
+    [=prepare the script element=] in [[#patch-csp]].
 
+<h3 id=patch-csp>Scripts from an unsafe include and Content Security Policy</h3>
+
+Each <{script}> element has a <dfn for=script>from an include</dfn> boolean, initially false. It's
+true only for scripts that an <{include/unsafe}> include inserted, as set in
+[=insert the included content=], and it isn't copied when the element is cloned.
+
+In [=prepare the script element=], where the step sets <var ignore>parser metadata</var> to
+"<code>parser-inserted</code>" if the element's [=parser document=] is non-null, and to
+"<code>not-parser-inserted</code>" otherwise: also set it to "<code>parser-inserted</code>" if the
+element's [=script/from an include=] is true.
+
+Note: Content Security Policy's <code>'strict-dynamic'</code> trusts scripts that already-trusted
+script creates, which it recognises as "<code>not-parser-inserted</code>". An unsafe include's
+scripts come from fetched markup, not from trusted script, so they're judged as if they were written
+in the page: each needs a matching nonce or hash, or a source the policy allows. Inline scripts are
+already judged that way.
 The HTML parser needs no change. It parses <code>&lt;include></code> as it parses any other element
 it doesn't know.
 
@@ -618,7 +638,10 @@ them as follows:
 * **The <code>unsafe</code> attribute.** It inserts the fragment as written and runs its scripts,
     with the page's origin, as if the page had included the scripts itself. Use it only for
     fragments from a source the author controls. Content Security Policy still applies to the
-    scripts, as it would to scripts written in the page.
+    scripts, as it would to scripts written in the page: they count as parser-inserted, so a
+    policy's <code>'strict-dynamic'</code> doesn't vouch for them, and each needs a matching nonce
+    or hash, or a source the policy allows. Markup injected into a page with a strict policy can't use
+    an unsafe include to run script from elsewhere.
 * **Origins.** The request uses CORS. A fragment on another origin must opt in with
     <code>Access-Control-Allow-Origin</code>, and credentials are sent only to the page's own
     origin. The page can read nothing that <code>fetch()</code> couldn't already read.
@@ -874,7 +897,10 @@ or as a new <code>text/fragment</code> type, so that a page can't be included by
 
 Issue: <strong>Trusted Types.</strong> With Trusted Types enforced, should <{include/unsafe}>, or
 setting <{include/src}> on an unsafe include, need a trusted value, as
-<code>setHTMLUnsafe()</code> does?
+<code>setHTMLUnsafe()</code> does? Partly answered: under Content Security Policy, an unsafe
+include's scripts count as parser-inserted (see [[#patch-csp]]), so injected markup can't use one to
+get past a policy with <code>'strict-dynamic'</code>. Whether Trusted Types should also guard it
+is still open.
 
 Issue: <strong>Encoding.</strong> Fragments are decoded as UTF-8. Should the user agent use the
 <code>charset</code> in the response's <code>Content-Type</code>?

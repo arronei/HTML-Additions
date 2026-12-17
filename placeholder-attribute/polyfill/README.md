@@ -29,7 +29,7 @@ two custom properties instead:
 | --- | --- |
 | `img { image-placeholder: shimmer; }` | `img { --image-placeholder: shimmer; }` |
 | `img::image-placeholder { color: steelblue; }` | `img { --image-placeholder-color: steelblue; }` |
-| `img:placeholder-shown` | `img.placeholder-polyfill`, which matches only while a placeholder is shown |
+| `img:loading` | `img.placeholder-polyfill`, which matches only while a placeholder is shown |
 
 ## Run the tests
 
@@ -53,14 +53,15 @@ which need the CSS property and pseudo-element (item 1 below).
 | 2.2 The IDL attribute | `placeholder` getter and setter |
 | 3.1 Waiting for an image | `isWaitingForImage`, `posterState` |
 | 3.2 Painting the placeholder | `background`, `spinner`, `shimmer`, `updatePlaceholder` |
-| 4.2 The `:placeholder-shown` pseudo-class | the `matches()` stand-in |
+| 4.2 The `:loading`, `:failed`, and `:stalled` pseudo-classes | `isWaitingForImage`, `hasFailed`, and the `matches()` stand-in |
 
 ## Where the polyfill differs from the spec
 
-1. **No CSS property or pseudo-element.** `image-placeholder`, `::image-placeholder`, and `:placeholder-shown` in a
+1. **No CSS property or pseudo-element.** `image-placeholder`, `::image-placeholder`, `:loading`, `:failed`, and `:stalled` in a
    style sheet can't be polyfilled. Use the stand-ins above. `getComputedStyle(img).getPropertyValue('image-placeholder')`
-   and `img.matches(':placeholder-shown')` are patched for `img` and `video`, so scripts and the conformance tests can
-   read the state, but `querySelector(':placeholder-shown')` doesn't see it.
+   and `img.matches(':loading')` and `img.matches(':failed')` are patched for `img` and `video`, so scripts and the
+   conformance tests can read the state, but `querySelector(':loading')` doesn't see it. Script can't tell that an
+   image has stopped receiving data, so `matches(':stalled')` is always false.
 2. **The placeholder is the element's background**, set with `!important` while it shows. It paints below the image,
    not above it, so there is no fade: the image covers it at once. An author background on the element is hidden while
    the placeholder shows, and comes back after.
@@ -73,7 +74,8 @@ which need the CSS property and pseudo-element (item 1 below).
 ## Notes for browser engines
 
 - **Waiting.** The state is already tracked: an `img`'s current request state, and a `video`'s poster, error,
-  `networkState`, and `readyState`. `:placeholder-shown` needs invalidation when they change.
+  `networkState`, and `readyState`. `:loading`, `:failed`, and `:stalled` need invalidation when they change, and `:stalled` needs a timer per
+  image request, as media elements have.
 - **Painting.** `::image-placeholder` is like `::backdrop` with a fixed box: the content box of a replaced element.
   Spinner and shimmer can be drawn the way native progress indicators are, and should stop under reduced motion.
 - **Fetching.** A URL placeholder is a CSS image, fetched when the element is rendered. Most placeholders are `data:`

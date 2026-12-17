@@ -77,6 +77,16 @@
       && el.readyState < el.HAVE_CURRENT_DATA;
   }
 
+  // §4.2 :failed. TODO: arronei: an image with no pixels of its own, such as an SVG with no size, reads as failed.
+  function hasFailed(el) {
+    if (el instanceof HTMLImageElement) {
+      const hasSource = el.hasAttribute('src') || el.hasAttribute('srcset') || el.parentElement?.localName === 'picture';
+      return hasSource && el.complete && el.naturalWidth === 0;
+    }
+    if (!(el instanceof HTMLVideoElement)) return false;
+    return el.error !== null || el.networkState === el.NETWORK_NO_SOURCE;
+  }
+
   // §3.2 Painting the placeholder, as a background on the content box.
   // Stand-in for ::image-placeholder { color }: --image-placeholder-color.
   function placeholderColor(el) {
@@ -146,11 +156,14 @@
     });
   }
 
-  // Stand-ins so the conformance tests can see the polyfill's state: :placeholder-shown in matches(), and
-  // image-placeholder in getComputedStyle().
+  // Stand-ins so the conformance tests can see the polyfill's state: :loading, :failed, and :stalled in matches(),
+  // and image-placeholder in getComputedStyle().
+  // TODO: arronei: script can't tell that an image has stopped receiving data, so :stalled never matches.
+  const STATES = { ':loading': isWaitingForImage, ':failed': hasFailed, ':stalled': () => false };
   const matches = Element.prototype.matches;
   Element.prototype.matches = function (selectors) {
-    if (isMedia(this) && String(selectors).trim() === ':placeholder-shown') return isWaitingForImage(this);
+    const state = STATES[String(selectors).trim()];
+    if (state) return isMedia(this) && state(this);
     return matches.call(this, selectors);
   };
 

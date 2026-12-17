@@ -1,0 +1,112 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Image placeholders: the :loading, :failed, and :stalled pseudo-classes</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/placeholder-attribute/spec/#loading-state">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/placeholder-attribute/spec/#waiting">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const shown = (element) => element.matches(':loading');
+  const failed = (element) => element.matches(':failed');
+  const stalled = (element) => element.matches(':stalled');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<img id="a" loading="lazy" src="${freshImage()}" placeholder="spinner">`);
+    assert_true(shown($('a')), 'waiting');
+    const load = eventOn($('a'), 'load');
+    $('a').loading = 'eager';
+    await load;
+    assert_false(shown($('a')), 'loaded');
+  }, 'an img matches until its image has loaded');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<img id="a" loading="lazy" src="${freshImage()}"><img id="b" loading="lazy" src="${freshImage()}" placeholder="none">`);
+    assert_true(shown($('a')), 'no attribute');
+    assert_true(shown($('b')), 'none');
+  }, 'an img matches whether or not it has a placeholder');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<img id="a" src="${BROKEN_IMAGE}" placeholder="spinner"><img id="b" placeholder="spinner"><img id="c" src="" placeholder="spinner">`);
+    await eventOn($('a'), 'error');
+    assert_false(shown($('a')), 'broken');
+    assert_false(shown($('b')), 'no src');
+    assert_false(shown($('c')), 'empty src');
+  }, 'an img that failed, or has nothing to load, does not match');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<picture><source srcset="${freshImage()}"><img id="a" loading="lazy" placeholder="shimmer"></picture>`);
+    assert_true(shown($('a')));
+  }, 'an img whose source comes from a picture matches while it waits');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<video id="a" poster="${freshImage()}"></video>`);
+    assert_true(shown($('a')), 'poster loading');
+    const poster = new Image();
+    poster.src = $('a').poster;
+    await poster.decode();
+    await nextTask();
+    assert_false(shown($('a')), 'poster loaded');
+  }, 'a video with a poster matches until the poster has loaded');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<video id="a"></video><video id="b" src="${BROKEN_IMAGE}"></video>`);
+    assert_false(shown($('a')), 'no source');
+    if (!$('b').error) await eventOn($('b'), 'error');
+    assert_false(shown($('b')), 'error');
+  }, 'a video with no source, or one that failed, does not match');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<img id="a" src="${BROKEN_IMAGE}"><img id="b" src=""><img id="c"><img id="d" loading="lazy" src="${freshImage()}"><img id="e" src="${freshImage()}">`);
+    await Promise.all([eventOn($('a'), 'error'), eventOn($('e'), 'load')]);
+    assert_true(failed($('a')), 'a broken image');
+    assert_true(failed($('b')), 'an empty src');
+    assert_false(failed($('c')), 'no src');
+    assert_false(failed($('d')), 'still waiting');
+    assert_false(failed($('e')), 'loaded');
+  }, ':failed matches an img that could not load, including one with an empty src');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<img id="a" src="${BROKEN_IMAGE}">`);
+    await eventOn($('a'), 'error');
+    assert_true(failed($('a')), 'failed');
+    const load = eventOn($('a'), 'load');
+    $('a').src = freshImage();
+    await load;
+    assert_false(failed($('a')), 'no longer failed once a new src has loaded');
+    assert_false(shown($('a')), 'and not loading');
+  }, ':failed stops matching when a new image loads');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<video id="a"></video><video id="b" src="${BROKEN_IMAGE}"></video>`);
+    if (!$('b').error) await eventOn($('b'), 'error');
+    assert_false(failed($('a')), 'no source');
+    assert_true(failed($('b')), 'a source that is not video');
+  }, ':failed matches a video whose source failed');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<img id="a" src="${BROKEN_IMAGE}"><img id="b"><img id="c" src="${freshImage()}"><img id="d" loading="lazy" src="${freshImage()}">`);
+    await Promise.all([eventOn($('a'), 'error'), eventOn($('c'), 'load')]);
+    for (const id of ['a', 'b', 'c', 'd']) assert_false(stalled($(id)), id);
+  }, ':stalled does not match an img that failed, has nothing to load, has loaded, or has not started');
+
+  test(() => {
+    const div = document.createElement('div');
+    div.setAttribute('placeholder', 'spinner');
+    assert_false(div.matches(':loading'), 'div, :loading');
+    assert_false(div.matches(':failed'), 'div, :failed');
+    const input = document.createElement('input');
+    input.placeholder = 'Name';
+    assert_true(input.matches(':placeholder-shown'), 'input still matches :placeholder-shown');
+    assert_false(input.matches(':loading'), 'input, :loading');
+  }, 'other elements are unaffected');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<img id="a" loading="lazy" src="${freshImage()}" placeholder="spinner">`);
+    assert_true(shown($('a')), 'loading');
+    assert_false($('a').matches(':placeholder-shown'));
+  }, ':placeholder-shown does not match a loading img');
+</script>

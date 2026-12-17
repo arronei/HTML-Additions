@@ -70,6 +70,9 @@ spec: css-images-3; urlPrefix: https://drafts.csswg.org/css-images-3/
 spec: selectors-4; urlPrefix: https://drafts.csswg.org/selectors-4/
     type: selector
         text: :placeholder-shown; url: #placeholder
+spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/media.html
+    type: dfn
+        text: media element stall timeout; url: #media-element-stall-timeout
 spec: mediaqueries-5; urlPrefix: https://drafts.csswg.org/mediaqueries-5/
     type: descriptor
         text: prefers-reduced-motion; url: #descdef-media-prefers-reduced-motion
@@ -151,7 +154,11 @@ what they show today.
 * <a href="https://github.com/w3c/csswg-drafts/issues/1984">csswg-drafts#1984</a> resolved that a
     [=loading image=] is treated much like an invalid one, which leaves what is painted up to the
     user agent. <a href="https://github.com/w3c/csswg-drafts/issues/7467">csswg-drafts#7467</a>
-    proposes pseudo-classes for an image's loading state, and
+    proposes the <code>:loading</code>, <code>:failed</code>, and <code>:stalled</code>
+    pseudo-classes for an image's loading state, which this specification adopts in
+    [[#loading-state]]. Firefox has <code>:-moz-loading</code> and <code>:-moz-broken</code> for
+    its own style sheets, and Selectors already has <code>:buffering</code> and
+    <code>:stalled</code> for media playback. In addition,
     <a href="https://github.com/w3c/csswg-drafts/issues/13345">csswg-drafts#13345</a> proposes
     widening <code>::placeholder</code> to an image's fallback text.
 * The obsolete <code>lowsrc</code> attribute of early Netscape loaded a small image first.
@@ -401,14 +408,58 @@ the <code>animation</code> properties. Other properties are ignored.
     </xmp>
 </div>
 
-<h3 id=placeholder-shown>The <code>:placeholder-shown</code> pseudo-class</h3>
+<h3 id=loading-state>The <code>:loading</code>, <code>:failed</code>, and <code>:stalled</code> pseudo-classes</h3>
 
-The <a selector>:placeholder-shown</a> pseudo-class [[!SELECTORS-4]], which today matches an
-<code>input</code> or <code>textarea</code> showing its placeholder text, also matches an <{img}>
-or <{video}> element that is [=waiting for its image=].
+These three pseudo-classes are the ones proposed for images in
+<a href="https://github.com/w3c/csswg-drafts/issues/7467">csswg-drafts#7467</a>. This specification
+defines them for <{img}> and <{video}> elements so that the placeholder, and anything else on the
+page, can be styled by an image's loading state.
 
-Note: It matches whether or not the element has a placeholder, because a selector can't depend on
-a property's value. For backgrounds, which depend on style, it never matches.
+The <dfn selector>:loading</dfn> pseudo-class matches an <{img}> or <{video}> element that is
+[=waiting for its image=].
+
+The <dfn selector>:failed</dfn> pseudo-class matches:
+
+* an <{img}> element whose [=current request=]'s [=image request/state=] is
+    [=image request/broken=]; and
+* a <{video}> element whose [=media element/error=] is not null, or whose
+    [=media element/networkState=] is <code>NETWORK_NO_SOURCE</code>.
+
+The <code>:stalled</code> pseudo-class of Selectors [[!SELECTORS-4]] matches a media element that is
+trying to obtain media data and has received none for the [=media element stall timeout=]. This
+specification extends it: it also matches an <{img}> element that matches
+<a selector>:loading</a>, has started fetching its image, and has received no data for that same
+amount of time. It stops matching when data arrives, or when the element stops matching
+<a selector>:loading</a>.
+
+<div class=example id=example-loading-states>
+    <table class=data>
+        <thead>
+            <tr><th>Element<th><code>:loading</code><th><code>:failed</code>
+        <tbody>
+            <tr><td><code>&lt;img src="photo.jpg"></code>, still arriving<td>Yes<td>No
+            <tr><td><code>&lt;img src="photo.jpg" loading="lazy"></code>, far below the viewport<td>Yes<td>No
+            <tr><td><code>&lt;img src="photo.jpg"></code>, shown<td>No<td>No
+            <tr><td><code>&lt;img src="missing.jpg"></code>, after the 404<td>No<td>Yes
+            <tr><td><code>&lt;img src=""></code><td>No<td>Yes
+            <tr><td><code>&lt;img></code>, with no <code>src</code><td>No<td>No
+    </table>
+
+    An empty <code>src</code> is a failure: HTML sets the request to [=image request/broken=] and
+    fires <code>error</code> without fetching anything. An <{img}> with no <code>src</code> at all
+    has nothing to load and has not failed, so it matches none of the three.
+
+    <xmp highlight=css>
+    img:loading { outline: 1px dashed GrayText; }
+    img:stalled::image-placeholder { color: orange; }
+    img:failed { background: Canvas url(broken.svg) center no-repeat; }
+    </xmp>
+</div>
+
+Note: <a selector>:loading</a> matches whether or not the element has a placeholder, because a
+selector can't depend on a property's value. For backgrounds, which depend on style, none of the
+three ever matches. An element never matches both <a selector>:loading</a> and
+<a selector>:failed</a>.
 
 <h3 id=ua-styles>User agent styles</h3>
 
@@ -419,7 +470,7 @@ The user agent style sheet includes these rules:
   color: GrayText;
   transition: opacity 0.2s;
 }
-:not(:placeholder-shown)::image-placeholder {
+:not(:loading)::image-placeholder {
   opacity: 0;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -427,7 +478,7 @@ The user agent style sheet includes these rules:
 }
 </xmp>
 
-When the image arrives, the element stops matching <a selector>:placeholder-shown</a>, and the
+When the image arrives, the element stops matching <a selector>:loading</a>, and the
 placeholder fades out over 0.2 seconds above the image. An image that is already available, for
 example from the cache, never shows its placeholder. Authors change the fade with
 <code>transition</code>, or remove it with <code>transition: none</code>.
@@ -453,7 +504,8 @@ To integrate this specification into the HTML Standard [[!HTML]], make these cha
     <code>img</code>, <code>video</code>; description "What to show until the image loads"; value
     "<code>none</code>, <code>spinner</code>, <code>shimmer</code>, a CSS color, or a valid
     non-empty URL potentially surrounded by spaces".
-1. In "Pseudo-classes", extend <a selector>:placeholder-shown</a> as in [[#placeholder-shown]].
+1. In "Pseudo-classes", add <a selector>:loading</a> and <a selector>:failed</a>, and the
+    <{img}> case of <code>:stalled</code>, as in [[#loading-state]].
 
 CSS Images gets the property, CSS Pseudo-Elements gets the pseudo-element, and the HTML user agent
 style sheet gets the rules in [[#ua-styles]].
@@ -479,7 +531,8 @@ style sheet gets the rules in [[#ua-styles]].
     Security Policy (<code>img-src</code>), and cross-origin rules. Painting it doesn't expose its
     pixels to script.
 * <code>drawImage()</code> and other APIs that read an image's content never see the placeholder.
-* <a selector>:placeholder-shown</a> lets a style sheet react to whether an image has loaded, so a
+* <a selector>:loading</a>, <a selector>:failed</a>, and <code>:stalled</code> let a style sheet
+    react to whether an image has loaded, failed, or stopped receiving data, so a
     page without script could, for example, request a different background once it has. Script can
     already learn this from <code>complete</code> and <code>load</code> events, and caches are
     partitioned by site, so this exposes nothing new.
@@ -617,6 +670,30 @@ One name to learn, and csswg-drafts#13345 already proposes widening it to images
 style sheets have bare <code>::placeholder</code> rules written for text fields, which would start
 styling image placeholders.
 
+<h3 id=alt-placeholder-shown>Extending <code>:placeholder-shown</code></h3>
+
+An earlier draft extended <a selector>:placeholder-shown</a>, which matches a text field showing its
+placeholder text, to an <{img}> or <{video}> that is waiting for its image:
+
+<xmp highlight=css>
+img:placeholder-shown { outline: 1px dashed GrayText; }
+</xmp>
+
+It needs no new selector, and the name says what the user sees. But a site that already has
+<code>:placeholder-shown { font-style: italic; }</code> for its text fields would start matching
+every loading image, which is the same reason for not reusing <code>::placeholder</code>. It also
+says nothing about failure.
+
+<h3 id=alt-loading-names>Other names for the loading states</h3>
+
+The discussion in csswg-drafts#7467 has raised other names. <code>:loading-image</code> avoids a
+clash if <code>:loading</code> is later wanted for other things that load, such as frames or
+documents, and is longer. <code>:fully-loaded</code> and <code>:stale</code> describe the opposite
+states: an image that has completely arrived, and an image that no longer matches its
+<code>src</code>. They could be added alongside these three. Having both
+<a selector>:placeholder-shown</a> and <a selector>:loading</a> match a loading image was also
+considered, and gives two selectors for nearly the same state.
+
 <h3 id=alt-transition-property>Properties only</h3>
 
 <xmp highlight=css>
@@ -674,10 +751,20 @@ loses to any author rule, so <code>placeholder="none"</code> can't turn off a si
 Issue: <strong>More keywords.</strong> Should there be others, such as a pulsing box or a
 broken-image icon for the error state?
 
-Issue: <strong><code>:placeholder-shown</code> on images and video.</strong> The spec decides
-against reusing <code>::placeholder</code> because existing style sheets assume form controls, and
-then extends <code>:placeholder-shown</code> to images and video, where existing selectors make the
-same assumption. A new pseudo-class for loading would be consistent with the first decision.
+Issue: <strong>Following the CSS Working Group.</strong> <code>:loading</code>,
+<code>:failed</code>, and <code>:stalled</code> come from csswg-drafts#7467, which is not resolved.
+If the names or meanings change there, this specification should follow.
+
+Issue: <strong>Lazy images that haven't started.</strong> An <{img}> with
+<code>loading="lazy"</code> that is far from the viewport matches <a selector>:loading</a>, although
+no request has been made. Should that be a separate state?
+
+Issue: <strong>How long before an image is stalled.</strong> <code>:stalled</code> reuses the
+[=media element stall timeout=], which HTML leaves to the user agent and suggests is about three
+seconds. Is the media value right for images?
+
+Issue: <strong>Failure and <code>alt</code>.</strong> Should <a selector>:failed</a> also match an
+<{img}> that failed but shows its <code>alt</code> text, or only one that shows nothing useful?
 
 Issue: <strong>Existing <code>[placeholder]</code> selectors.</strong> Pages have selectors such as
 <code>[placeholder]</code> that are written for form controls and would now match images and video.

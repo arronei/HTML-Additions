@@ -28,22 +28,26 @@ The script watches the document for changes, so iframes added later work without
 Open `test.html` from a web server (not a `file:` URL, so the frames are same-origin), or run it headless with any
 script that serves the repository and waits for the page's title to become `PASS` or `FAIL`.
 
-All 10 tests pass in Chrome. Without the script tag, 9 fail.
+All 13 tests pass in Chrome. Without the script tag, 12 fail.
 
 The conformance tests in [../tests/](../tests/) also run against the polyfill:
-`node tools/run-tests.mjs --polyfill iframe-poster`. It passes 27 of 30. The 3 failures are the CSS features in
-[rendering.html](../tests/rendering.html), which script can't add (see 4 below).
+`node tools/run-tests.mjs --polyfill iframe-poster`. It passes 57 of 66 when the four activation tests that vary all pass
+(see 5 below). Seven failures are expected: the 3 CSS features in [rendering.html](../tests/rendering.html), which
+script can't add (see 4 below), and 4 in [embed-object.html](../tests/embed-object.html), where a waiting `embed` or
+`object` has already been fetched and holds the facade as its resource (see 9 below).
 
 ## Spec-to-code map
 
 | Spec section | Code |
 | --- | --- |
 | 2.1 The `interaction` keyword | `isInteraction` |
-| 2.3 Waiting for interaction | `waiting`, `interacted`, `willWaitForInteraction`, `forget` |
+| 2.3 Waiting for interaction | `waiting`, `interacted`, `activatedOrigin`, `resourceOrigin`, `willWaitForInteraction`, `forget` |
 | 2.4 Changes to processing the iframe attributes | `processTheIframeAttributes`, the `MutationObserver` |
 | 2.5 Activation | `loadAnIframeWaitingForInteraction`, `fireAClickEvent`, `onKey`, the `click` listener on `window` |
-| 2.7 Changing the `loading` attribute | the `loading` branch of the `MutationObserver` |
-| 2.8 The IDL attributes | the `poster` and `loading` properties |
+| 2.6 Navigating a waiting frame | `watchForNavigation` |
+| 2.8 Changing the `loading` attribute | the `loading` branch of the `MutationObserver` |
+| 2.9 The `embed` and `object` elements | `isPlugin`, `held`, `processThePluginAttributes`, the capturing `click` listener on `document` |
+| 2.10 The IDL attributes | the `poster` and `loading` properties |
 | 3.1 The facade | `renderTheFacade` |
 | 6 Accessibility considerations | `exposeAsButton`, `accessibleName` |
 
@@ -73,7 +77,18 @@ The conformance tests in [../tests/](../tests/) also run against the polyfill:
 6. **Timing.** The click is checked for cancellation in a bubbling listener on `window`, so a listener added later
    on `window` can still cancel it after the frame has started loading.
 7. **Shadow roots.** The polyfill doesn't watch inside shadow roots.
-8. **Navigation by name.** A link that targets a waiting iframe's `name` loads it, and the facade is replaced.
+8. **Navigation by name.** The polyfill learns that a link, a form, or `window.open()` navigated a waiting iframe
+   from the frame's `load` event, so the iframe stays a button until the new page has loaded. It passes no
+   activation for such a navigation. It doesn't notice a navigation of a waiting `object` by name.
+9. **`embed` and `object`.** Script can't draw into either, and can't stop their load, so the polyfill swaps the
+   element's `src` or `data` for an SVG image of the facade and keeps the author's value aside until activation.
+   The first request has already been sent by then, as in 1. While the element waits, `getAttribute` returns the
+   facade's `data:` URL; the `src` and `data` properties return the author's URL. The facade shows the poster, the
+   title, and the button, copied when it is drawn. Clicks on it don't reach the page, so the element ignores the
+   pointer and the polyfill takes clicks by their position, and the pointer shows no hand over it.
+10. **Waiting again.** When a loaded iframe is pointed at another origin, the browser has already started that
+    load. The polyfill replaces it with a blank document and draws the facade there, so the other server still
+    receives the first request, as in 1.
 
 ## Notes for browser engines
 
@@ -89,5 +104,10 @@ The conformance tests in [../tests/](../tests/) also run against the polyfill:
   them apart from the window's ordinary activation state: only the checks made for those features consult them,
   and `userActivation.isActive` doesn't. Because the timestamp is the click's, the usual transient activation
   duration still limits it.
+- **Waiting again.** Store the origin the frame loaded from at activation, or the origin of a navigation by name
+  that ended the wait. Compare it in "process the iframe attributes" before starting a load, so nothing is fetched
+  from another origin.
+- **`embed` and `object`.** Hold back the embed element setup steps and the object's "determine what it
+  represents" steps the same way, and paint the same facade in the element's own box.
 - **Accessibility.** Map the waiting iframe to a button, named by `title` or by the host, and map it back to a
   frame when it loads.

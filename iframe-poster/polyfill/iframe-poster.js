@@ -31,40 +31,162 @@
     get() { return isInteraction(this) ? 'interaction' : loading.get.call(this); },
   });
 
+  // §2.9 The embed and object elements get loading (eager or interaction) and poster too.
+  const isPlugin = (el) => el instanceof HTMLEmbedElement || el instanceof HTMLObjectElement;
+  const isHost = (el) => el instanceof HTMLIFrameElement || isPlugin(el);
+  const resourceAttribute = (el) => el instanceof HTMLObjectElement ? 'data' : 'src';
+  const held = new WeakMap(); // A waiting embed or object's own src or data, while the facade stands in for it.
+  const absolute = (el, value) => { try { return new URL(value.trim(), el.baseURI).href; } catch { return value; } };
+  for (const [Interface, name] of [[HTMLEmbedElement, 'src'], [HTMLObjectElement, 'data']]) {
+    Object.defineProperty(Interface.prototype, 'poster', Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'poster'));
+    Object.defineProperty(Interface.prototype, 'loading', {
+      configurable: true,
+      enumerable: true,
+      get() { return isInteraction(this) ? 'interaction' : 'eager'; },
+      set(value) { this.setAttribute('loading', value); },
+    });
+    // TODO: arronei: while the element waits, its src or data content attribute holds the facade. The IDL
+    // attribute still returns the author's URL.
+    const native = Object.getOwnPropertyDescriptor(Interface.prototype, name);
+    Object.defineProperty(Interface.prototype, name, {
+      ...native,
+      get() { return held.has(this) ? absolute(this, held.get(this)) : native.get.call(this); },
+    });
+  }
+
   // §2.3 Waiting for interaction
   const waiting = new Set();
   const interacted = new WeakSet();
+  const activatedOrigin = new WeakMap(); // The origin the element loaded from when it stopped waiting.
   const addedAttributes = new WeakMap(); // The role, aria-label, and tabindex the polyfill set.
 
+  // The author's resource: for a waiting embed or object, the one the polyfill is holding.
+  const resourceOf = (el) => held.get(el) ?? el.getAttribute(resourceAttribute(el));
+
   function hasSomethingToLoad(el) {
-    if (el.hasAttribute('srcdoc')) return true;
-    const src = el.getAttribute('src')?.trim();
+    if (el instanceof HTMLIFrameElement && el.hasAttribute('srcdoc')) return true;
+    const src = resourceOf(el)?.trim();
     return !!src && src !== 'about:blank';
   }
 
-  const willWaitForInteraction = (el) => isInteraction(el) && !interacted.has(el) && hasSomethingToLoad(el);
+  // The resource origin. An opaque origin, such as a data: URL's, is null: it never equals another.
+  function resourceOrigin(el) {
+    if (el instanceof HTMLIFrameElement && el.hasAttribute('srcdoc')) return location.origin;
+    try {
+      const origin = new URL(resourceOf(el), el.baseURI).origin;
+      return origin === 'null' ? null : origin;
+    } catch { return null; }
+  }
+
+  function willWaitForInteraction(el) {
+    if (!isInteraction(el) || !hasSomethingToLoad(el)) return false;
+    if (interacted.has(el)) {
+      const origin = resourceOrigin(el);
+      if (origin !== null && origin === activatedOrigin.get(el)) return false;
+      interacted.delete(el); // Another origin: the user hasn't agreed to it, so wait again.
+      activatedOrigin.delete(el);
+    }
+    return true;
+  }
+
+  const isBlank = (el) => { try { return el.contentDocument?.URL === 'about:blank'; } catch { return false; } };
 
   // §2.4 Changes to processing the iframe attributes. The browser has already started the
-  // navigation, so cancel it. A frame whose document already loaded can't wait any more.
+  // navigation, so cancel it.
   function processTheIframeAttributes(el) {
+    if (isPlugin(el)) return processThePluginAttributes(el);
     if (!el.isConnected || !willWaitForInteraction(el)) return;
-    if (el.contentDocument?.URL !== 'about:blank') return;
-    el.contentWindow.stop();
-    waiting.add(el);
-    exposeAsButton(el);
-    renderTheFacade(el);
+    watchForNavigation(el);
+    if (isBlank(el)) {
+      el.contentWindow.stop();
+      waiting.add(el);
+      exposeAsButton(el);
+      renderTheFacade(el);
+    } else if (reloadable.has(el)) {
+      // The frame had loaded and is now pointed at another origin. Put a blank document back, and draw the
+      // facade when it arrives. location.replace() is allowed across origins.
+      waiting.add(el);
+      exposeAsButton(el);
+      try { el.contentWindow.location.replace('about:blank'); } catch { /* Detached. */ }
+    }
+  }
+
+  // §2.6 Navigating a waiting frame. A link, form, or script navigated the frame while it waited: the wait is
+  // over, and the frame shows what was loaded. Also draws the facade once a blank document is back.
+  const reloadable = new WeakSet(); // Frames the user or a script has loaded at least once.
+  const watched = new WeakSet();
+  function watchForNavigation(el) {
+    if (watched.has(el)) return;
+    watched.add(el);
+    el.addEventListener('load', () => {
+      if (!waiting.has(el)) return;
+      if (isBlank(el)) { if (!facadeDocuments.has(el.contentDocument)) renderTheFacade(el); return; }
+      waiting.delete(el);
+      interacted.add(el);
+      reloadable.add(el);
+      let origin;
+      try { origin = el.contentWindow.location.origin; } catch { origin = undefined; } // Unknown across origins.
+      if (origin) activatedOrigin.set(el, origin); else activatedOrigin.delete(el);
+      removeAddedAttributes(el);
+    });
+  }
+
+  function removeAddedAttributes(el) {
+    for (const name of addedAttributes.get(el) ?? []) el.removeAttribute(name);
+    addedAttributes.delete(el);
   }
 
   // §2.5 Activation
+  const ownLoads = new WeakSet();
   function loadAnIframeWaitingForInteraction(el) {
     if (!waiting.delete(el)) return;
     interacted.add(el);
-    for (const name of addedAttributes.get(el) ?? []) el.removeAttribute(name);
-    addedAttributes.delete(el);
+    reloadable.add(el);
+    const origin = resourceOrigin(el);
+    if (origin) activatedOrigin.set(el, origin); else activatedOrigin.delete(el);
+    removeAddedAttributes(el);
+    ownLoads.add(el); // The observer must not take the change below for a new resource.
+    if (isPlugin(el)) { // Put the author's resource back, which loads it.
+      const value = held.get(el);
+      held.delete(el);
+      facades.delete(el);
+      el.setAttribute(resourceAttribute(el), value);
+      return;
+    }
     // Setting the attribute again navigates, and honors loading="lazy" if the page switched to it.
     const name = el.hasAttribute('srcdoc') ? 'srcdoc' : 'src';
     el.setAttribute(name, el.getAttribute(name));
   }
+
+  // §2.9 A waiting embed or object. Script can't draw into either, and an embed without a resource has no box, so
+  // the facade is an SVG document that stands in as the element's resource until the user activates it.
+  // TODO: arronei: clicks on that document don't reach this page, so the element ignores the pointer and the
+  // polyfill takes clicks by their position. The pointer shows no hand cursor over it.
+  const facades = new WeakMap(); // element to the facade URL the polyfill last set
+  const xml = (text) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  function processThePluginAttributes(el) {
+    if (!el.isConnected) return;
+    if (!waiting.has(el) && !willWaitForInteraction(el)) return;
+    const name = resourceAttribute(el);
+    if (!held.has(el)) held.set(el, el.getAttribute(name));
+    waiting.add(el);
+    exposeAsButton(el);
+    const style = getComputedStyle(el);
+    const poster = el.hasAttribute('poster') ? `<image href="${xml(el.poster)}" width="100%" height="100%" preserveAspectRatio="xMidYMid slice"/>` : '';
+    const caption = el.title ? `<rect width="100%" height="2.2em" fill="${captionBand(style.color)}"/><text x="0.75em" y="1.45em" fill="${xml(style.color)}">${xml(el.title)}</text>` : '';
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" style="font: ${xml(style.font)}">${poster}${caption}`
+      + '<svg x="50%" y="50%" overflow="visible"><rect x="-34" y="-24" width="68" height="48" rx="12" fill="rgb(0 0 0 / 0.7)"/><path d="M-6 -10 L10 0 L-6 10 Z" fill="white"/></svg></svg>';
+    const url = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+    if (facades.get(el) === url && el.getAttribute(name) === url) return;
+    facades.set(el, url);
+    el.setAttribute(name, url);
+  }
+  const hit = (el, x, y) => { const r = el.getBoundingClientRect(); return x >= r.left && x < r.right && y >= r.top && y < r.bottom; };
+  document.addEventListener('click', (event) => {
+    if (ownClicks.has(event) || !event.isTrusted) return;
+    const el = [...waiting].find((w) => isPlugin(w) && hit(w, event.clientX, event.clientY));
+    if (el) fireAClickEvent(el);
+  }, true);
 
   // The click the polyfill fires for a click or a key press on the facade, so pages can cancel it.
   const ownClicks = new WeakSet();
@@ -94,7 +216,7 @@
   }
   for (const type of ['keydown', 'keyup']) {
     document.addEventListener(type, (event) => {
-      if (event.target instanceof HTMLIFrameElement) onKey(event.target, event);
+      if (isHost(event.target)) onKey(event.target, event);
     });
   }
 
@@ -102,12 +224,12 @@
   function accessibleName(el) {
     if (el.title) return el.title;
     if (el.hasAttribute('srcdoc')) return 'Load embedded content';
-    try { return `Load content from ${new URL(el.getAttribute('src'), el.baseURI).host}`; } catch { return 'Load embedded content'; }
+    try { return `Load content from ${new URL(resourceOf(el), el.baseURI).host}`; } catch { return 'Load embedded content'; }
   }
 
   function exposeAsButton(el) {
     const added = addedAttributes.get(el) ?? [];
-    for (const [name, value] of [['role', 'button'], ['tabindex', '0']]) {
+    for (const [name, value] of [['role', 'button'], ['tabindex', '0'], ...(isPlugin(el) ? [['data-poster-waiting', '']] : [])]) {
       if (!el.hasAttribute(name)) { el.setAttribute(name, value); added.push(name); }
     }
     if (!el.hasAttribute('aria-label') || added.includes('aria-label')) {
@@ -161,10 +283,23 @@
   function forget(el) {
     waiting.delete(el);
     interacted.delete(el);
+    activatedOrigin.delete(el);
+    reloadable.delete(el);
+    if (held.has(el)) { // Give a removed embed or object its own resource back.
+      const value = held.get(el);
+      held.delete(el);
+      facades.delete(el);
+      removeAddedAttributes(el);
+      el.setAttribute(resourceAttribute(el), value);
+    }
   }
 
-  const iframesIn = (node) => node instanceof HTMLIFrameElement ? [node]
-    : node.querySelectorAll ? node.querySelectorAll('iframe') : [];
+  const style = new CSSStyleSheet();
+  style.replaceSync(':is(embed, object)[data-poster-waiting] { pointer-events: none; }');
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, style];
+
+  const iframesIn = (node) => isHost(node) ? [node]
+    : node.querySelectorAll ? node.querySelectorAll('iframe, embed, object') : [];
 
   // Watch for iframes and the attributes that change what they load or show.
   // TODO: arronei: doesn't look inside shadow roots.
@@ -174,12 +309,26 @@
       if (record.type === 'childList') {
         for (const node of record.removedNodes) for (const frame of iframesIn(node)) forget(frame);
         for (const node of record.addedNodes) for (const frame of iframesIn(node)) processTheIframeAttributes(frame);
-      } else if (!(el instanceof HTMLIFrameElement)) {
+      } else if (!isHost(el)) {
         continue;
       } else if (record.attributeName === 'loading') {
-        // §2.7 Changing the loading attribute.
+        // §2.8 Changing the loading attribute.
         if (waiting.has(el) && !isInteraction(el)) loadAnIframeWaitingForInteraction(el);
+        else if (!waiting.has(el) && isPlugin(el)) processTheIframeAttributes(el);
+      } else if (isPlugin(el)) {
+        const name = resourceAttribute(el);
+        if (record.attributeName === name) {
+          const value = el.getAttribute(name);
+          if (value === facades.get(el) || ownLoads.delete(el)) continue; // The polyfill's own change.
+          if (waiting.has(el)) { if (value === null) { forget(el); continue; } held.set(el, value); }
+          processTheIframeAttributes(el);
+        } else if (waiting.has(el) && record.attributeName !== 'srcdoc') {
+          processTheIframeAttributes(el); // The poster or the title changed: draw the facade again.
+        }
+      } else if (record.attributeName === 'data') {
+        continue;
       } else if (record.attributeName === 'src' || record.attributeName === 'srcdoc') {
+        if (ownLoads.delete(el)) continue; // The polyfill's own change, which loads the frame.
         // The browser has started loading the new resource, so cancel it again.
         waiting.delete(el);
         processTheIframeAttributes(el);
@@ -190,8 +339,8 @@
     }
   }).observe(document, {
     subtree: true, childList: true, attributes: true,
-    attributeFilter: ['src', 'srcdoc', 'loading', 'poster', 'title'],
+    attributeFilter: ['src', 'srcdoc', 'data', 'loading', 'poster', 'title'],
   });
 
-  for (const frame of document.querySelectorAll('iframe')) processTheIframeAttributes(frame);
+  for (const frame of document.querySelectorAll('iframe, embed, object')) processTheIframeAttributes(frame);
 })();

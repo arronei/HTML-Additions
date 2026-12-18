@@ -18,6 +18,14 @@ button.
 - The iframe is one tab stop, exposed as a button named by its `title`.
 - Canceling the `click` event keeps the iframe waiting, so a page can ask for consent first.
 - `iframe.loading = "eager"` loads it from script. `iframe.poster` reflects the attribute as a URL.
+- The user's click covers one origin. If script later points the frame at another origin, it waits again; the same
+  origin loads at once.
+- A link, a form, or `window.open()` that targets a waiting frame by name loads there and ends the wait.
+- `<embed>` and `<object>` take the same `loading="interaction"` and `poster`, and show the same facade.
+- A browser may show the host a frame will load from, may always load frames from sites the user trusts, and may
+  make other third-party frames wait in a data saver mode.
+- A page that uses the click as a consent gate needs a support check first, because a browser without support
+  loads the frame at once. The spec has the code.
 - CSS styles the facade: `object-fit` and `object-position` place the poster, the caption takes the iframe's
   `font` and `color`, `:waiting-for-interaction` matches while the iframe waits, and `::poster-button` is the
   play button.

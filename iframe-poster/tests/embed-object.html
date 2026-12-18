@@ -1,0 +1,143 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Click-to-load iframes: embed and object</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/iframe-poster/spec/#embed-and-object">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // An embed has no contentWindow to compare a message's source with, so these tests tell documents apart by a
+  // token in the URL.
+  const ran = [];
+  window.addEventListener('message', (event) => { if (event.data?.type === 'frame-ran') ran.push(event.data.href); });
+  const didRun = (url) => ran.includes(url);
+  function whenRan(t, url) {
+    return new Promise((resolve) => (function poll() { didRun(url) ? resolve() : t.step_timeout(poll, 20); })());
+  }
+  let count = 0;
+  const unique = (label) => `${FRAME}?${label}-${++count}`;
+  const KINDS = [
+    ['embed', 'src', (url, attrs = '') => `<embed id="e" src="${url}" width="200" height="100" ${attrs}>`],
+    ['object', 'data', (url, attrs = '') => `<object id="e" data="${url}" width="200" height="100" ${attrs}>fallback</object>`],
+  ];
+
+  for (const [kind, resource, markup] of KINDS) {
+    test((t) => {
+      const el = document.createElement(kind);
+      assert_equals(el.loading, 'eager', 'missing value default');
+      el.setAttribute('loading', 'INTERACTION');
+      assert_equals(el.loading, 'interaction');
+      el.setAttribute('loading', 'lazy');
+      assert_equals(el.loading, 'eager', 'no lazy keyword: the invalid value default');
+      el.loading = 'interaction';
+      assert_equals(el.getAttribute('loading'), 'interaction');
+    }, `${kind}.loading is limited to eager and interaction`);
+
+    test((t) => {
+      const el = document.createElement(kind);
+      assert_equals(el.poster, '');
+      el.setAttribute('poster', 'cover.png');
+      assert_equals(el.poster, new URL('cover.png', document.baseURI).href);
+      el.poster = 'other.png';
+      assert_equals(el.getAttribute('poster'), 'other.png');
+    }, `${kind}.poster reflects as a URL`);
+
+    promise_test(async (t) => {
+      const url = unique('control');
+      fixture(t, markup(url));
+      await whenRan(t, url);
+    }, `${kind} without loading="interaction" loads at once`);
+
+    promise_test(async (t) => {
+      const url = unique('waits');
+      const $ = fixture(t, markup(url, 'loading="interaction" title="Example"'));
+      await settle(t);
+      assert_false(didRun(url), 'nothing loaded');
+      const box = $('e').getBoundingClientRect();
+      assert_equals(box.width, 200, 'the facade has the element\'s width');
+      assert_equals(box.height, 100, 'the facade has the element\'s height');
+    }, `${kind} with loading="interaction" loads nothing and keeps its size`);
+
+    promise_test(async (t) => {
+      const url = unique('fetch');
+      fixture(t, markup(url, 'loading="interaction"'));
+      await settle(t);
+      assert_equals(performance.getEntriesByName(url).length, 0, 'no resource timing entry for the URL');
+    }, `a waiting ${kind} fetches nothing`);
+
+    promise_test(async (t) => {
+      const url = unique('click');
+      const $ = fixture(t, markup(url, 'loading="interaction"'));
+      await settle(t);
+      assert_false(didRun(url));
+      $('e').click();
+      await whenRan(t, url);
+    }, `click() loads a waiting ${kind}`);
+
+    promise_test(async (t) => {
+      const url = unique('canceled');
+      const $ = fixture(t, markup(url, 'loading="interaction"'));
+      await settle(t);
+      $('e').addEventListener('click', (event) => event.preventDefault(), { once: true });
+      $('e').click();
+      await settle(t);
+      assert_false(didRun(url), 'still waiting');
+      $('e').click();
+      await whenRan(t, url);
+    }, `canceling the click keeps a waiting ${kind} waiting`);
+
+    promise_test(async (t) => {
+      const url = unique('eager');
+      const $ = fixture(t, markup(url, 'loading="interaction"'));
+      await settle(t);
+      assert_false(didRun(url));
+      $('e').loading = 'eager';
+      await whenRan(t, url);
+    }, `setting loading to eager loads a waiting ${kind}`);
+
+    promise_test(async (t) => {
+      const first = unique('first');
+      const second = unique('second');
+      const $ = fixture(t, markup(first, 'loading="interaction"'));
+      await settle(t);
+      $('e').setAttribute(resource, second);
+      await settle(t);
+      assert_false(didRun(first) || didRun(second), 'still waiting, for the new resource');
+      $('e').click();
+      await whenRan(t, second);
+      assert_false(didRun(first), 'the first resource never loads');
+    }, `changing ${resource} while a ${kind} waits keeps it waiting for the new resource`);
+
+    promise_test(async (t) => {
+      const url = unique('other');
+      const other = `data:text/html,<script>parent.postMessage({type:'frame-ran',href:'other-${kind}'},'*')<\/script>`;
+      const $ = fixture(t, markup(url, 'loading="interaction"'));
+      await settle(t);
+      $('e').click();
+      await whenRan(t, url);
+      $('e').setAttribute(resource, other);
+      await settle(t);
+      assert_false(didRun(`other-${kind}`), 'another origin waits again');
+      $('e').click();
+      await whenRan(t, `other-${kind}`);
+    }, `after activation, a ${kind} pointed at another origin waits again`);
+
+    promise_test(async (t) => {
+      const url = unique('attribute');
+      const $ = fixture(t, markup(url, 'loading="interaction"'));
+      await settle(t);
+      assert_equals($('e').getAttribute(resource), url, 'content attribute');
+      assert_equals($('e')[resource], url, 'IDL attribute');
+    }, `a waiting ${kind} keeps the ${resource} the author wrote`);
+  }
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<embed id="e" loading="interaction" width="200" height="100"><object id="o" loading="interaction" width="200" height="100">fallback</object>');
+    await settle(t);
+    assert_equals($('o').innerText.trim(), 'fallback', 'an object with no data renders its fallback');
+    assert_false($('o').matches('[role=button]'));
+  }, 'an embed or object with nothing to load does not wait');
+</script>

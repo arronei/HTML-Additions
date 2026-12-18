@@ -151,6 +151,45 @@
     assertWaiting($('f'));
   });
 
+  test('after loading, a src from another origin waits again', async () => {
+    const $ = fixture(`<iframe id="f" src="${EMBED}?n" loading="interaction"></iframe>`);
+    await settle();
+    $('f').click();
+    await loaded($('f'));
+    $('f').src = 'data:text/html,<p>other';
+    await settle();
+    assertEqual($('f').getAttribute('role'), 'button', 'a button again');
+    assertEqual($('f').contentDocument?.URL, 'about:blank', 'frame URL');
+    $('f').click();
+    await until(() => $('f').getAttribute('role') === null && $('f').contentDocument === null, 'the other origin loads');
+  });
+
+  test('a link that targets a waiting iframe loads there and ends the wait', async () => {
+    const $ = fixture(`<iframe id="f" name="named" src="${EMBED}?o" loading="interaction"></iframe>
+      <a id="a" target="named" href="${EMBED}?p">link</a>`);
+    await settle();
+    assertWaiting($('f'));
+    $('a').click();
+    await loaded($('f'));
+    assertEqual(ran.get($('f'))[0].href, $('a').href, 'the link loaded');
+    assertEqual($('f').getAttribute('role'), null, 'no longer a button');
+  });
+
+  test('embed and object wait, show a facade, and load on click()', async () => {
+    const $ = fixture(`<embed id="e" src="${EMBED}?q" loading="interaction" width="200" height="100">
+      <object id="o" data="${EMBED}?r" loading="interaction" width="200" height="100">fallback</object>`);
+    await settle();
+    for (const [id, name] of [['e', 'src'], ['o', 'data']]) {
+      assertEqual($(id).loading, 'interaction', `${id} loading`);
+      assertEqual($(id).getAttribute('role'), 'button', `${id} role`);
+      assertEqual($(id)[name], new URL(`${EMBED}?${id === 'e' ? 'q' : 'r'}`, location.href).href, `${id} resource`);
+      assertEqual($(id).getAttribute(name).startsWith('data:image/svg+xml'), true, `${id} shows the facade`);
+      $(id).click();
+      assertEqual($(id).getAttribute(name).startsWith('data:'), false, `${id} loads its resource`);
+      assertEqual($(id).getAttribute('role'), null, `${id} is no longer a button`);
+    }
+  });
+
   (async () => {
     for (const [name, body] of tests) {
       document.getElementById('fixture')?.remove();

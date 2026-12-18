@@ -1,0 +1,69 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Click-to-load iframes: a resource from another origin waits again</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/iframe-poster/spec/#waiting-for-interaction">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // A data: URL has an opaque origin, so it is never the same origin as the one the user agreed to.
+  const OTHER = (token) => `data:text/html,<script>parent.postMessage({type:'frame-ran',href:'other-${token}'},'*')<\/script>`;
+
+  async function activatedFrame(t) {
+    const $ = fixture(t, `<iframe id="f" src="${FRAME}?${Math.random()}" loading="interaction"></iframe>`);
+    const record = watch($('f'));
+    await settle(t);
+    assert_unloaded($('f'), record);
+    const ran = frameRan($('f'));
+    $('f').click();
+    await ran;
+    return [$('f'), record];
+  }
+
+  promise_test(async (t) => {
+    const [frame] = await activatedFrame(t);
+    const ran = frameRan(frame);
+    frame.src = `${FRAME}?same-origin`;
+    assert_equals((await ran).href, frame.src);
+  }, 'after activation, changing src to the same origin loads at once');
+
+  promise_test(async (t) => {
+    const [frame, record] = await activatedFrame(t);
+    frame.src = OTHER('a');
+    await settle(t);
+    assert_false(record.ran.some((message) => message.href === 'other-a'), 'the other origin did not load');
+  }, 'after activation, changing src to another origin waits again');
+
+  promise_test(async (t) => {
+    const [frame] = await activatedFrame(t);
+    frame.src = OTHER('b');
+    await settle(t);
+    const ran = frameRan(frame);
+    frame.click();
+    assert_equals((await ran).href, 'other-b');
+  }, 'a frame that waits again loads the new resource when activated');
+
+  promise_test(async (t) => {
+    const [frame, record] = await activatedFrame(t);
+    frame.src = OTHER('c');
+    await settle(t);
+    assert_false(record.ran.some((message) => message.href === 'other-c'), 'waits for the other origin');
+    const ran = frameRan(frame);
+    frame.src = `${FRAME}?back`;
+    await settle(t);
+    assert_false(record.ran.some((message) => message.href === frame.src), 'still waits: the wait started over');
+    frame.click();
+    assert_equals((await ran).href, frame.src);
+  }, 'once a frame waits again, going back to the first origin still waits');
+
+  promise_test(async (t) => {
+    const [frame, record] = await activatedFrame(t);
+    frame.loading = 'eager';
+    const ran = frameRan(frame);
+    frame.src = OTHER('d');
+    assert_equals((await ran).href, 'other-d');
+  }, 'without loading="interaction", another origin loads at once');
+</script>

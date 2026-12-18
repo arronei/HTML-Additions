@@ -1,0 +1,63 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Click-to-load iframes: navigating a waiting frame by name</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/iframe-poster/spec/#navigating-a-waiting-frame">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+
+  let count = 0;
+  async function waitingFrame(t, extra = '') {
+    const name = `target-${++count}`;
+    const $ = fixture(t, `<iframe id="f" name="${name}" src="${FRAME}?own-${count}" loading="interaction"></iframe>${extra.replaceAll('NAME', name)}`);
+    const record = watch($('f'));
+    await settle(t);
+    assert_unloaded($('f'), record);
+    return [$('f'), record, $, name];
+  }
+
+  async function assert_wait_ended(t, frame, record, loaded) {
+    assert_equals(record.ran.length, 1, 'one document ran');
+    assert_equals(record.ran[0].href, loaded, 'it is the one the navigation asked for');
+    frame.click(); // No longer a button: a click loads nothing.
+    await settle(t);
+    assert_equals(record.ran.length, 1, 'the element\'s own resource never loads');
+  }
+
+  promise_test(async (t) => {
+    const [frame, record, $] = await waitingFrame(t, `<a id="a" target="NAME" href="${FRAME}?link">link</a>`);
+    const ran = frameRan(frame);
+    $('a').click();
+    await ran;
+    await assert_wait_ended(t, frame, record, $('a').href);
+  }, 'a link that targets a waiting frame loads the link there and ends the wait');
+
+  promise_test(async (t) => {
+    const [frame, record, $] = await waitingFrame(t, `<form id="form" target="NAME" action="${FRAME}"><input type="hidden" name="from" value="form"></form>`);
+    const ran = frameRan(frame);
+    $('form').submit();
+    await ran;
+    await assert_wait_ended(t, frame, record, `${FRAME}?from=form`);
+  }, 'a form that targets a waiting frame loads its result there and ends the wait');
+
+  promise_test(async (t) => {
+    const [frame, record, , name] = await waitingFrame(t);
+    const ran = frameRan(frame);
+    window.open(`${FRAME}?open`, name);
+    await ran;
+    await assert_wait_ended(t, frame, record, `${FRAME}?open`);
+  }, 'window.open() with a waiting frame\'s name loads the URL there and ends the wait');
+
+  promise_test(async (t) => {
+    const [frame, record, $] = await waitingFrame(t, `<a id="a" target="NAME" href="${FRAME}?link">link</a>`);
+    const ran = frameRan(frame);
+    $('a').click();
+    await ran;
+    const next = frameRan(frame);
+    frame.src = `${FRAME}?same-origin-after`;
+    assert_equals((await next).href, frame.src, 'the same origin as the link loads at once');
+  }, 'after a link ends the wait, a src of the same origin as the link loads at once');
+</script>

@@ -21,11 +21,11 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Pending: not run yet | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Pending: Couldn't run: no test results | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Pending: not run yet | [Details](RESULTS.md#security-review) |
+| Security review | Passed: No new parsing of untrusted input in C++ beyond case-insensitive keyword compares and one fixed pseudo-element name. The held-back request is a copied ResourceRequestHead in a unique_ptr owned by the element, cleared when the frame is cleared or disconnected and when the element is removed; GC objects are reached only through existing Members. No new IPC: the activation hand-off reuses LocalFrame::NotifyUserActivation, which is only called for the first regular commit in a same-process child, within kActivationLifespan of a trusted click while the parent had transient activation, matching the spec's limits and what the parent could already do with capability delegation. No script runs during style or layout: loading happens from the click default handler or an attribute change, and the frame view is detached or reattached outside layout. While waiting the frame stays about:blank and same-origin with nothing loaded, so no cross-origin data is exposed; the accessible name only uses the src the page set. | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 

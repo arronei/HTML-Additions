@@ -4,7 +4,7 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Pending**
+**Pending**: Couldn't run: no test results
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/iframe-poster`.
 
@@ -36,10 +36,8 @@ This check is still running, or hasn't run yet for this version of the patch.
 
 ## Security review
 
-**Pending**
+**Passed**: No new parsing of untrusted input in C++ beyond case-insensitive keyword compares and one fixed pseudo-element name. The held-back request is a copied ResourceRequestHead in a unique_ptr owned by the element, cleared when the frame is cleared or disconnected and when the element is removed; GC objects are reached only through existing Members. No new IPC: the activation hand-off reuses LocalFrame::NotifyUserActivation, which is only called for the first regular commit in a same-process child, within kActivationLifespan of a trusted click while the parent had transient activation, matching the spec's limits and what the parent could already do with capability delegation. No script runs during style or layout: loading happens from the click default handler or an attribute change, and the frame view is detached or reattached outside layout. While waiting the frame stays about:blank and same-origin with nothing loaded, so no cross-origin data is exposed; the accessible name only uses the src the page set.
 
 The patch writer's review against Chromium's security guidelines.
-
-This check is still running, or hasn't run yet for this version of the patch.
 
 Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)

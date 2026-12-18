@@ -34,7 +34,7 @@ const KEY = {
   Left: '\uE012', Up: '\uE013', Right: '\uE014', Down: '\uE015', Home: '\uE011', End: '\uE010',
 };
 
-// A small file tree. "src" is open and holds a closed folder, "lib", and a file. "docs" is closed.
+// A small file tree. "src" is open and holds a closed branch, "lib", and a file. "docs" is closed.
 //
 //   src            (open)
 //     lib          (closed)
@@ -46,20 +46,20 @@ const KEY = {
 //   readme.md
 const FILES = `
   <tree id="tree" aria-label="Files">
-    <entry id="src" open>
+    <branch id="src" open>
       <label>src</label>
-      <entry id="lib">
+      <branch id="lib">
         <label>lib</label>
-        <entry id="alpha"><label>alpha.js</label></entry>
-        <entry id="beta"><label>beta.js</label></entry>
-      </entry>
-      <entry id="index"><label>index.js</label></entry>
-    </entry>
-    <entry id="docs">
+        <leaf id="alpha"><label>alpha.js</label></leaf>
+        <leaf id="beta"><label>beta.js</label></leaf>
+      </branch>
+      <leaf id="index"><label>index.js</label></leaf>
+    </branch>
+    <branch id="docs">
       <label>docs</label>
-      <entry id="guide"><label><span id="guide-text">guide.md</span></label></entry>
-    </entry>
-    <entry id="readme"><label>readme.md</label></entry>
+      <leaf id="guide"><label><span id="guide-text">guide.md</span></label></leaf>
+    </branch>
+    <leaf id="readme"><label>readme.md</label></leaf>
   </tree>`;
 
 const files = (attributes = '') => FILES.replace('<tree id="tree"', `<tree id="tree" ${attributes}`);

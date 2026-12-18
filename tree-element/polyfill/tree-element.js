@@ -1,4 +1,4 @@
-// Polyfill for the tree and entry elements. See ../spec/index.bs.
+// Polyfill for the tree, branch, and leaf elements. See ../spec/index.bs.
 //
 // Load it with a plain <script> anywhere in the page. It does nothing in a browser that has HTMLTreeElement. It
 // can't add ::tree-toggle, ::tree-group, :selected, :current-entry, or :loading, and it adds attributes and a toggle
@@ -10,16 +10,21 @@
   const HTML = 'http://www.w3.org/1999/xhtml';
   const isHTML = (node, name) => node?.nodeType === 1 && node.localName === name && node.namespaceURI === HTML;
   const isTree = (node) => isHTML(node, 'tree');
-  const isEntry = (node) => isHTML(node, 'entry');
+  const isBranch = (node) => isHTML(node, 'branch');
+  const isLeaf = (node) => isHTML(node, 'leaf');
+  // An entry is a branch or a leaf.
+  const isEntry = (node) => isBranch(node) || isLeaf(node);
   const ours = (node) => node?.nodeType === 1 && node.hasAttribute('data-tree-polyfill');
 
   // 2 and 3. The structure: child entries, the tree an entry belongs to, folders, levels, and rows.
-  const childEntries = (parent) => [...parent.children].filter(isEntry);
-  const parentEntry = (entry) => (isEntry(entry.parentNode) ? entry.parentNode : null);
+  // A leaf holds no entries: branches and leaves inside one aren't part of the tree.
+  const childEntries = (parent) => (isLeaf(parent) ? [] : [...parent.children].filter(isEntry));
+  const parentEntry = (entry) => (isBranch(entry.parentNode) ? entry.parentNode : null);
 
   function treeOf(entry) {
-    let node = entry;
-    while (isEntry(node)) node = node.parentNode;
+    if (!isEntry(entry)) return isTree(entry) ? entry : null;
+    let node = entry.parentNode;
+    while (isBranch(node)) node = node.parentNode;
     return isTree(node) ? node : null;
   }
 
@@ -31,7 +36,8 @@
     return list;
   }
 
-  const isFolder = (entry) => childEntries(entry).length > 0 || entry.hasAttribute('src');
+  // A branch is a folder whatever it holds, so an empty one keeps its toggle.
+  const isFolder = isBranch;
   const isOpen = (entry) => isFolder(entry) && entry.hasAttribute('open');
   const disabled = (entry) => entry.hasAttribute('disabled');
 
@@ -221,7 +227,7 @@
     // A cancelable beforetoggle first; a listener can also empty, open or close the folder itself.
     const [oldState, newState] = open ? ['closed', 'open'] : ['open', 'closed'];
     const before = new ToggleEvent('beforetoggle', { bubbles: true, cancelable: true, oldState, newState });
-    if (!entry.dispatchEvent(before) || !isFolder(entry) || isOpen(entry) === open) return;
+    if (!entry.dispatchEvent(before) || isOpen(entry) === open) return;
     entry.toggleAttribute('open', open);
     flush();
   }
@@ -231,14 +237,14 @@
   const loads = new WeakMap();
 
   function maybeLoad(entry) {
-    if (!entry.hasAttribute('src') || childEntries(entry).length) return;
+    if (!isBranch(entry) || !entry.hasAttribute('src') || childEntries(entry).length) return;
     const state = loadStates.get(entry) ?? 'idle';
     if (state === 'idle' || state === 'error') load(entry).catch(() => {});
   }
 
   function load(entry) {
     if (loadStates.get(entry) === 'loading') return loads.get(entry);
-    if (!entry.hasAttribute('src')) return Promise.reject(new DOMException('The entry has no src.', 'InvalidStateError'));
+    if (!entry.hasAttribute('src')) return Promise.reject(new DOMException('The branch has no src.', 'InvalidStateError'));
     const url = new URL(entry.getAttribute('src'), entry.baseURI);
     loadStates.set(entry, 'loading');
     update(entry);
@@ -577,7 +583,7 @@
   }
 
   const entryTree = (entry) => { const tree = treeOf(entry); prepare(tree); return tree; };
-  const reflectBoolean = (name) => define(name, isEntry, function () { return this.hasAttribute(name); }, function (value) {
+  const reflectBoolean = (name, check = isEntry) => define(name, check, function () { return this.hasAttribute(name); }, function (value) {
     this.toggleAttribute(name, Boolean(value));
     flush();
   });
@@ -586,7 +592,7 @@
     this.setAttribute('selectable', value);
     flush();
   });
-  define('entries', (node) => isTree(node) || isEntry(node), function () {
+  define('entries', (node) => isTree(node) || isBranch(node), function () {
     return collection(this, 'entries', () => childEntries(this));
   });
   define('selectedEntries', isTree, function () {
@@ -603,18 +609,19 @@
     prepare(tree);
   });
 
-  for (const name of ['open', 'selected', 'current', 'disabled']) reflectBoolean(name);
-  define('src', isEntry, function () {
+  reflectBoolean('open', isBranch);
+  for (const name of ['selected', 'current', 'disabled']) reflectBoolean(name);
+  define('src', isBranch, function () {
     return this.hasAttribute('src') ? new URL(this.getAttribute('src'), this.baseURI).href : '';
   }, function (value) { this.setAttribute('src', value); flush(); });
   define('parentEntry', isEntry, function () { return parentEntry(this); });
-  define('folder', isEntry, function () { return isFolder(this); });
   define('level', isEntry, function () { return treeOf(this) ? levelOf(this) : 0; });
-  define('loadState', isEntry, function () { entryTree(this); return loadStates.get(this) ?? 'idle'; });
-  method('load', isEntry, (entry) => load(entry));
+  define('loadState', isBranch, function () { entryTree(this); return loadStates.get(this) ?? 'idle'; });
+  method('load', isBranch, (entry) => load(entry));
 
   // Stand-ins for the interfaces, so instanceof and feature checks work.
-  for (const [name, check] of [['HTMLTreeElement', isTree], ['HTMLEntryElement', isEntry]]) {
+  for (const [name, check] of [['HTMLTreeElement', isTree], ['HTMLTreeEntryElement', isEntry], ['HTMLBranchElement', isBranch],
+    ['HTMLLeafElement', isLeaf]]) {
     const constructor = { [name]: function () { throw new TypeError('Illegal constructor'); } }[name];
     Object.defineProperty(constructor, 'prototype', { value: proto });
     Object.defineProperty(constructor, Symbol.hasInstance, { value: check });
@@ -625,20 +632,20 @@
   const style = document.createElement('style');
   style.setAttribute('data-tree-polyfill', 'style');
   style.textContent = `
-    :where(tree, tree entry) { display: block; }
-    :where(tree entry > label:first-of-type) { display: block; cursor: default; user-select: none;
+    :where(tree, tree :is(branch, leaf)) { display: block; }
+    :where(tree :is(branch, leaf) > label:first-of-type) { display: block; cursor: default; user-select: none;
       padding-inline-start: calc((var(--tree-level, 1) - 1) * 1.25em); }
-    :where(tree entry > label:first-of-type > [data-tree-polyfill=toggle]) { display: inline-block;
+    :where(tree :is(branch, leaf) > label:first-of-type > [data-tree-polyfill=toggle]) { display: inline-block;
       inline-size: 1.25em; text-align: center; }
-    :where(tree entry[aria-expanded] > label:first-of-type > [data-tree-polyfill=toggle])::before { content: "\\25B8"; }
-    :where(tree entry[aria-expanded]:dir(rtl) > label:first-of-type > [data-tree-polyfill=toggle])::before { content: "\\25C2"; }
-    :where(tree entry[aria-expanded=true] > label:first-of-type > [data-tree-polyfill=toggle])::before { content: "\\25BE"; }
-    :where(tree entry[aria-busy=true] > label:first-of-type > [data-tree-polyfill=toggle])::before { content: "\\2026"; }
-    :where(tree entry[aria-selected=true] > label:first-of-type) { background: SelectedItem; color: SelectedItemText; }
-    :where(tree entry[current] > label:first-of-type) { font-weight: bold; }
-    :where(tree entry[disabled] > label:first-of-type) { color: GrayText; }
-    :where(tree entry):focus { outline: none; }
-    :where(tree entry):focus-visible > label:first-of-type { outline: 2px solid Highlight; outline-offset: -2px; }
+    :where(tree :is(branch, leaf)[aria-expanded] > label:first-of-type > [data-tree-polyfill=toggle])::before { content: "\\25B8"; }
+    :where(tree :is(branch, leaf)[aria-expanded]:dir(rtl) > label:first-of-type > [data-tree-polyfill=toggle])::before { content: "\\25C2"; }
+    :where(tree :is(branch, leaf)[aria-expanded=true] > label:first-of-type > [data-tree-polyfill=toggle])::before { content: "\\25BE"; }
+    :where(tree :is(branch, leaf)[aria-busy=true] > label:first-of-type > [data-tree-polyfill=toggle])::before { content: "\\2026"; }
+    :where(tree :is(branch, leaf)[aria-selected=true] > label:first-of-type) { background: SelectedItem; color: SelectedItemText; }
+    :where(tree :is(branch, leaf)[current] > label:first-of-type) { font-weight: bold; }
+    :where(tree :is(branch, leaf)[disabled] > label:first-of-type) { color: GrayText; }
+    :where(tree :is(branch, leaf)):focus { outline: none; }
+    :where(tree :is(branch, leaf)):focus-visible > label:first-of-type { outline: 2px solid Highlight; outline-offset: -2px; }
   `;
   (document.head ?? document.documentElement).prepend(style);
 

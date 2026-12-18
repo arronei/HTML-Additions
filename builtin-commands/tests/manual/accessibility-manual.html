@@ -1,0 +1,114 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Built-in commands: the states that command buttons expose (manual)</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#a11y">
+<script src="/resources/testharness.js"></script>
+<script>setup({ explicit_timeout: true });</script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="../resources/commands.js"></script>
+<style>
+  .step { border: 1px solid; padding: 0 1em 1em; margin-block: 1em; }
+  .step button { font: inherit; margin-inline-end: 0.5em; }
+  .precondition { font-weight: bold; color: #a40e26; }
+  #stage { padding: 1em; background: #ddeeff; color: black; }
+</style>
+<body>
+<h1>The states that command buttons expose</h1>
+<p>
+  "The user agent should expose the state that each toggling button controls", and every command button the target
+  it controls (#a11y). No web-exposed API reads a button's accessible expanded or pressed state or its controlled
+  element, so a person runs this test. Open the browser's accessibility inspector (in Chrome DevTools, the Elements
+  panel's Accessibility pane, with "Enable full-page accessibility tree"), or use a screen reader, and press Pass or
+  Fail for each step. None of these buttons has an ARIA attribute from the author, except in step 6.
+</p>
+
+<div class="step" data-step="details" data-target="faq" data-command="toggle">
+  <h2>1. toggle, open, and close on details expose expanded or collapsed</h2>
+  <details id="faq"><summary>Is it free?</summary>Yes.</details>
+  <button id="faq-toggle" commandfor="faq" command="toggle">Show the answer</button>
+  <button commandfor="faq" command="open">Expand</button>
+  <button commandfor="faq" command="close">Collapse</button>
+  <p>Inspect the three buttons. While the details element is closed, each should be exposed as collapsed
+    (Chrome: "Expanded: false"); press "Show the answer", and each should be exposed as expanded. Open and close the
+    details element with its own summary too: the buttons should follow.</p>
+</div>
+<div class="step" data-step="media" data-target="clip" data-command="play-pause">
+  <h2>2. play-pause and toggle-muted expose pressed</h2>
+  <audio id="clip" controls loop></audio>
+  <button id="clip-play" commandfor="clip" command="play-pause">Play</button>
+  <button id="clip-mute" commandfor="clip" command="toggle-muted">Mute</button>
+  <p>Inspect both buttons. "Play" should be exposed as not pressed while the audio is paused, and pressed while it plays
+    (press it, or use the audio element's own controls). "Mute" should be exposed as pressed while the audio is muted,
+    and not pressed otherwise.</p>
+</div>
+<div class="step" data-step="fullscreen" data-target="stage" data-command="toggle-fullscreen">
+  <h2>3. toggle-fullscreen exposes pressed</h2>
+  <div id="stage">A box to show fullscreen. <button commandfor="stage" command="toggle-fullscreen">Toggle fullscreen</button></div>
+  <p>Inspect "Toggle fullscreen": it should be exposed as not pressed. Press it: the box goes fullscreen, and the button
+    should be exposed as pressed. Press it again to leave fullscreen: not pressed.</p>
+</div>
+<div class="step" data-step="controls" data-target="faq" data-command="toggle">
+  <h2>4. Every command button exposes the element it controls</h2>
+  <p>Inspect "Show the answer" (step 1), "Play" (step 2), and "Copy" (step 5). Each should expose its target as the
+    element it controls, like <code>aria-controls</code> (Chrome: "Controls" lists the details element, the audio
+    element, and the <code>pre</code> element).</p>
+</div>
+<div class="step" data-step="copy" data-target="code" data-command="copy-text">
+  <h2>5. Copying is announced, and the label doesn't change</h2>
+  <pre id="code">npm install html-additions</pre>
+  <button commandfor="code" command="copy-text">Copy</button>
+  <p>With a screen reader on, press "Copy". The screen reader should announce that the text was copied, because
+    nothing on screen changes (#a11y). The button's name should still be "Copy" afterward: the command doesn't change
+    its label.</p>
+</div>
+<div class="step" data-step="author-wins" data-target="faq2" data-command="toggle">
+  <h2>6. ARIA attributes from the author win</h2>
+  <details id="faq2"><summary>Second question</summary>Answer.</details>
+  <button commandfor="faq2" command="toggle" aria-expanded="true" aria-controls="other">Toggle (author ARIA)</button>
+  <span id="other">Another element</span>
+  <p>Inspect "Toggle (author ARIA)". The details element is closed, but the author set
+    <code>aria-expanded="true"</code> and <code>aria-controls="other"</code>, so the button should be exposed as
+    expanded, and as controlling "Another element", not the details element.</p>
+</div>
+
+<script>
+  'use strict';
+  // A one-second tone, so step 2 needs no media file.
+  document.getElementById('clip').src = toneURL();
+  // Every step gets its buttons now, so the steps can be done in any order; the subtests wait for the answers. First,
+  // script checks that the step's command is valid for its target and fires a command event there (the event is
+  // canceled, so the command itself doesn't run). In a browser without the feature, the buttons do nothing and expose
+  // no state, which a person could mistake for a result of the step, so there the step fails at once and its Pass and
+  // Fail buttons are disabled.
+  for (const step of document.querySelectorAll('[data-step]')) {
+    const title = step.querySelector('h2').textContent.replace(/^\d+\.\s*/, '');
+    let precondition = null;
+    try {
+      const target = document.getElementById(step.dataset.target);
+      assert_not_equals(target, null, `precondition: the step's target #${step.dataset.target} should exist`);
+      assert_command_runs(target, step.dataset.command);
+      if (step.dataset.step === 'media') assert_command_runs(target, 'toggle-muted');
+    } catch (error) {
+      precondition = error;
+    }
+    const answer = new Promise((resolve, reject) => {
+      const pass = document.createElement('button');
+      const fail = document.createElement('button');
+      pass.textContent = 'Pass';
+      fail.textContent = 'Fail';
+      pass.onclick = () => { step.dataset.result = 'pass'; resolve(); };
+      fail.onclick = () => { step.dataset.result = 'fail'; reject(new Error('the tester saw a different result than the step describes')); };
+      step.append(pass, fail);
+      if (precondition) {
+        pass.disabled = fail.disabled = true;
+        step.dataset.result = 'fail';
+        const note = document.createElement('p');
+        note.className = 'precondition';
+        note.textContent = `Failed before you could check it: ${precondition.message}`;
+        step.append(note);
+      }
+    });
+    answer.catch(() => {});
+    promise_test(() => (precondition ? Promise.reject(precondition) : answer), title);
+  }
+</script>

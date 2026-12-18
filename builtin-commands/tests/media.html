@@ -2,6 +2,7 @@
 <meta charset="utf-8">
 <title>Built-in commands: media</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#media">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#patch-activation">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="/resources/testdriver.js"></script>
@@ -11,16 +12,17 @@
 <script>
   'use strict';
 
-  async function setup(t) {
-    const $ = fixture(t, `<audio id="a" loop></audio>
+  // With element "video", the media element is a <video>, still with the id "a".
+  async function setup(t, element = 'audio') {
+    const $ = fixture(t, `<${element} id="a" loop></${element}>
       <button id="pp" commandfor="a" command="play-pause">Play or pause</button>
       <button id="play" commandfor="a" command="play">Play</button>
       <button id="pause" commandfor="a" command="pause">Pause</button>
       <button id="mute" commandfor="a" command="toggle-muted">Mute</button>`);
-    assert_equals($('pp').command, 'play-pause', 'the command is supported'); // Fail fast instead of waiting.
+    assert_equals($('pp').command, 'play-pause', 'precondition: the play-pause keyword is supported (#idl)'); // Fail fast instead of waiting.
     const loaded = eventFired($('a'), 'loadeddata', 5000);
     $('a').src = toneURL();
-    assert_true(await loaded, 'loaded');
+    assert_true(await loaded, 'precondition: the generated tone loaded');
     const audio = $('a');
     t.add_cleanup(() => { audio.pause(); });
     return $;
@@ -30,31 +32,145 @@
     const $ = await setup(t);
     const playing = eventFired($('a'), 'playing', 5000);
     await test_driver.click($('pp'));
-    assert_true(await playing, 'playing');
-    assert_false($('a').paused, 'not paused');
+    assert_true(await playing, 'play-pause on a paused element plays it, as play() does, and a click lets it play with sound (#media)');
+    assert_false($('a').paused, 'play-pause on a paused element plays it, so paused is false (#media)');
     await test_driver.click($('pp'));
-    assert_true($('a').paused, 'paused');
+    assert_true($('a').paused, 'play-pause on a playing element pauses it, as pause() does (#media)');
   }, 'play-pause plays an unmuted element when the user clicks, and pauses it');
 
   promise_test(async (t) => {
     const $ = await setup(t);
     const playing = eventFired($('a'), 'playing', 5000);
     await test_driver.click($('play'));
-    assert_true(await playing, 'playing');
+    assert_true(await playing, 'play plays the element, as play() does (#media)');
     await test_driver.click($('play'));
-    assert_false($('a').paused, 'play again keeps playing');
+    assert_false($('a').paused, 'play on a playing element keeps it playing (#media)');
     await test_driver.click($('pause'));
     await test_driver.click($('pause'));
-    assert_true($('a').paused, 'pause twice stays paused');
+    assert_true($('a').paused, 'pause, run twice, leaves it paused (#media)');
   }, 'play and pause set one state');
 
   promise_test(async (t) => {
     const $ = await setup(t);
     $('mute').click();
-    assert_true($('a').muted, 'muted');
+    assert_true($('a').muted, 'toggle-muted on an unmuted element sets muted to true, with no user activation needed (#media)');
     const changed = eventFired($('a'), 'volumechange');
     $('mute').click();
-    assert_false($('a').muted, 'unmuted');
-    assert_true(await changed, 'volumechange');
+    assert_false($('a').muted, 'toggle-muted on a muted element sets muted to false (#media)');
+    assert_true(await changed, 'setting the muted attribute fires volumechange, as it does from script (#media)');
   }, 'toggle-muted mutes and unmutes');
+
+  // New subtests.
+
+  promise_test(async (t) => {
+    // A muted <video>: autoplay policies let script play muted video without user activation, but not always muted
+    // audio (Chromium blocks it until the page has had a click), so this doesn't depend on the subtests before it.
+    const $ = await setup(t, 'video');
+    const media = $('a');
+    media.muted = true;
+    const playing = eventFired(media, 'playing', 5000);
+    await media.play();
+    assert_true(await playing, 'precondition: play() from script plays the muted element');
+    await test_driver.click($('pp'));
+    assert_true(media.paused, 'play-pause on an element that script started pauses it: the command follows the paused attribute (#media)');
+    await test_driver.click($('pp'));
+    assert_false(media.paused, 'play-pause on a paused element plays it (#media)');
+    media.pause();
+    await test_driver.click($('pp'));
+    assert_false(media.paused, 'play-pause on an element that script paused plays it: the command follows the paused attribute (#media)');
+  }, 'play-pause follows the paused attribute, also after script plays or pauses the element');
+
+  test((t) => {
+    const $ = fixture(t, `<audio id="a" muted></audio><button id="mute" commandfor="a" command="toggle-muted">Mute</button>
+      <audio id="b"></audio><button id="mute-b" commandfor="b" command="toggle-muted">Mute</button>`);
+    const [a, b] = [$('a'), $('b')];
+    a.volume = 0.5;
+    assert_true(a.muted, 'precondition: an element created with the muted content attribute starts muted');
+    $('mute').click();
+    assert_false(a.muted, 'toggle-muted sets the muted IDL attribute to the opposite of its value, so it is false (#media)');
+    assert_true(a.hasAttribute('muted'),
+      'toggle-muted doesn\'t remove the muted content attribute, which is only the default: the muted IDL attribute changes (#media)');
+    assert_equals(a.volume, 0.5, 'toggle-muted leaves the volume alone (#media)');
+    $('mute').click();
+    assert_true(a.muted, 'toggle-muted again sets muted back to true (#media)');
+    assert_equals(a.volume, 0.5, 'toggle-muted leaves the volume alone (#media)');
+    $('mute-b').click();
+    assert_true(b.muted, 'toggle-muted on an unmuted element sets muted to true (#media)');
+    assert_false(b.hasAttribute('muted'), 'toggle-muted doesn\'t add the muted content attribute (#media)');
+  }, 'toggle-muted sets the muted IDL attribute, not the muted content attribute or the volume');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<video id="v" muted></video>
+      <button id="pp" commandfor="v" command="play-pause">Play or pause</button>
+      <button id="mute" commandfor="v" command="toggle-muted">Mute</button>`);
+    const video = $('v');
+    const loaded = eventFired(video, 'loadeddata', 5000);
+    video.src = toneURL();
+    assert_true(await loaded, 'precondition: the generated tone loaded');
+    t.add_cleanup(() => { video.pause(); });
+    await test_driver.click($('pp'));
+    assert_false(video.paused, 'play-pause on a paused <video> plays it: a media element is a video or audio element (#keywords, #media)');
+    await test_driver.click($('pp'));
+    assert_true(video.paused, 'play-pause on a playing <video> pauses it (#media)');
+    $('mute').click();
+    assert_false(video.muted, 'toggle-muted on a muted <video> unmutes it (#media)');
+  }, 'The media commands work on video elements');
+
+  promise_test(async (t) => {
+    // In a new frame, which has had no transient activation (activation from earlier real clicks doesn't reach it). A
+    // muted <video>, which autoplay policies let script play without activation; muted audio isn't always allowed.
+    const { win, $ } = await frameFixture(t, `<video id="a" loop muted></video>
+      <button id="pause" commandfor="a" command="pause">Pause</button>
+      <button id="mute" commandfor="a" command="toggle-muted">Mute</button>`);
+    const media = $('a');
+    t.add_cleanup(() => { media.pause(); });
+    const loaded = eventFired(media, 'loadeddata', 5000);
+    media.src = toneURL();
+    assert_true(await loaded, 'precondition: the generated tone loaded');
+    const playing = eventFired(media, 'playing', 5000);
+    await media.play();
+    assert_true(await playing, 'precondition: play() from script plays the muted element');
+    if (win.navigator.userActivation) {
+      assert_false(win.navigator.userActivation.isActive, 'precondition: the frame has no transient activation');
+    }
+    $('pause').click();
+    assert_true(media.paused, 'pause from a click in script pauses the element: the media command has no user activation check (#media)');
+    media.muted = false;
+    $('mute').click();
+    assert_true(media.muted, 'toggle-muted from a click in script mutes the element (#media)');
+  }, 'pause and toggle-muted need no user activation');
+
+  promise_test(async (t) => {
+    const $ = await setup(t);
+    const audio = $('a');
+    // A positive control first: without canceling, a real click on play plays the element.
+    const playing = eventFired(audio, 'playing', 5000);
+    await test_driver.click($('play'));
+    assert_true(await playing, 'positive control: play plays the element (#media)');
+    audio.pause();
+    const events = recordCommands(audio, { cancel: true });
+    await test_driver.click($('play'));
+    $('mute').click();
+    assert_array_equals(events.map((event) => event.command), ['play', 'toggle-muted'],
+      'precondition: the command events fired (#patch-activation)');
+    assert_true(audio.paused, 'when the command event is canceled, play doesn\'t run (#patch-activation)');
+    assert_false(audio.muted, 'when the command event is canceled, toggle-muted doesn\'t run (#patch-activation)');
+  }, 'Canceling the command event stops media commands');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<audio id="a" src="data:audio/wav,bad"></audio><button id="play" commandfor="a" command="play">Play</button>`);
+    const rejections = [];
+    const onrejection = (event) => { rejections.push(event.reason); event.preventDefault(); };
+    addEventListener('unhandledrejection', onrejection);
+    t.add_cleanup(() => removeEventListener('unhandledrejection', onrejection));
+    const events = recordCommands($('a'));
+    const failed = eventFired($('a'), 'error', 5000);
+    await test_driver.click($('play'));
+    assert_command_fired(events, 'play', 'play on an element whose source can\'t load');
+    assert_true(await failed, 'precondition: the source fails to load, so the promise that playing returns is rejected');
+    await tick();
+    await tick();
+    assert_array_equals(rejections.map(String), [],
+      'the command ignores the promise that playing returns, so its rejection isn\'t reported as unhandled (#media step 5)');
+  }, 'play on an element that can\'t play reports no unhandled rejection');
 </script>

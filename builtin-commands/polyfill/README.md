@@ -31,7 +31,8 @@ chrome --headless=new --virtual-time-budget=10000 --dump-dom builtin-commands/po
 
 All 9 tests pass in Chrome. They click buttons from script, which gives no user activation, so they stand in for the
 clipboard, sharing, fullscreen, and printing. The conformance tests in [../tests/](../tests/) use real clicks and the
-real features: `node tools/run-tests.mjs --polyfill builtin-commands`.
+real features: `node tools/run-tests.mjs --polyfill builtin-commands`. The subtests listed in
+[expected-failures.json](expected-failures.json) fail with the polyfill, for the reasons in the list below.
 
 ## Spec-to-code map
 
@@ -50,18 +51,26 @@ real features: `node tools/run-tests.mjs --polyfill builtin-commands`.
 ## Where the polyfill differs from the spec
 
 1. **The event is untrusted.** Script can't fire a trusted `command` event, so `event.isTrusted` is `false` for the
-   new commands.
+   new commands. The conformance test events.html: "The command event for a new keyword is trusted" fails for this
+   reason, and so does the native demo's command event check.
 2. **Click listeners run first.** The polyfill acts in a `click` listener on `window`, so a page listener that calls
    `stopPropagation()` on the click also stops the command. `preventDefault()` on the click stops it, as it does
    natively.
 3. **ARIA attributes.** The polyfill exposes the button's state by setting `aria-expanded` or `aria-pressed` on it,
    which scripts can see. It leaves an attribute the author set alone. It doesn't set `aria-controls`.
 4. **Announcements** use `document.ariaNotify()` where it exists, in English.
-5. **Cross-origin frames** can't be printed from script, so `print` on one does nothing.
+5. **Cross-origin frames** can't be printed from script, so `print` on one does nothing. The conformance test
+   print.html: "print on a cross-origin iframe prints the frame's document" fails for this reason.
 6. **Copying** uses `navigator.clipboard.writeText()`, which may ask for permission where the spec says it
    mustn't.
 7. **Browsers without `commandfor`.** The polyfill reads `commandfor` itself, but it doesn't add the popover and
    dialog commands or `commandForElement`.
+8. **The `command` event isn't composed.** HTML fires the `command` event with `composed` set to true, and the
+   polyfill's event for a new keyword has `composed` false, so where the target is in a shadow tree, listeners
+   outside that tree don't see it. This is a gap in the polyfill, not a limit of script: passing `composed: true` when
+   it creates the event would close it. The
+   conformance test events.html: "The command event for a new keyword is composed, like the event for an existing one"
+   fails until it is closed.
 
 ## Notes for browser engines
 

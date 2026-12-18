@@ -133,7 +133,7 @@
 
   function runTheDetailsCommand(keyword, target) {
     if (keyword === 'toggle') target.open = !target.open;
-    if (keyword === 'open') target.open = true;
+    if (keyword === 'open' && !target.hasAttribute('open')) target.setAttribute('open', '');
     if (keyword === 'close') target.open = false;
   }
 

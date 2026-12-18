@@ -4,32 +4,58 @@ Conformance tests for the [More Built-in Commands spec](../spec/), for browsers 
 not the polyfill, and load no polyfill unless the URL has `?polyfill`. The polyfill has its own self-checking tests:
 see [the polyfill](../polyfill/).
 
+- [REQUIREMENTS.md](REQUIREMENTS.md) lists every testable requirement in the spec, the subtests that check it, and
+  what is still manual or untestable.
+- [baseline-passes.json](baseline-passes.json) lists the only subtests that pass in a browser without the feature.
+  They are deliberate no-regression guards. Every other subtest fails without the feature, so a pass means the
+  browser does what the spec says. If another subtest passes in a browser without the feature, that subtest is broken:
+  `node tools/run-tests.mjs --baseline builtin-commands`, in a stock Chrome, fails and names it ("passes without the
+  feature").
+- To see the behavior by hand, open the demos:
+
+| Demo | What it shows |
+| --- | --- |
+| [Native demo (no polyfill)](../demo/) | The browser's own implementation only. A banner says whether the browser supports the feature, each behavior has a PASS, FAIL, or NOT SUPPORTED check where script can see it (UNCHANGED for behavior the feature mustn't change, and a loud PASSES WITHOUT THE FEATURE if a check is broken), and a check by eye where it can't (copying, sharing, fullscreen, and printing need a real click; the accessible states need an inspector or a screen reader). Checks by eye are disabled, reading NOT SUPPORTED, where the feature isn't there. |
+| [Polyfill demo](../polyfill/demo.html) | The spec's examples running on the polyfill, in any browser. It doesn't check a native implementation. |
+
 ## Automated tests
 
 These use [testharness.js](https://web-platform-tests.org/writing-tests/testharness.html), so they run from this
 repository's test runner or a web-platform-tests server, not from this site. [Tests](../../#tests) says how. Select a
-test to read it. Tests that need user activation click the button with `testdriver.js`.
+test to read it. Tests that need user activation click the button with `testdriver.js`; a test that needs a page
+without activation, or a document of its own, uses a new same-origin frame,
+[resources/frame.html](https://github.com/arronei/HTML-Additions/blob/main/builtin-commands/tests/resources/frame.html).
+Each assertion message says what the spec expects and which section says so. Every subtest that checks that a
+command did nothing first checks that its `command` event fired (`assert_command_fired()` in
+[resources/commands.js](https://github.com/arronei/HTML-Additions/blob/main/builtin-commands/tests/resources/commands.js)),
+or shows the command working in a positive control, so it fails in a browser without the feature.
 
 | Test | What it checks |
 | --- | --- |
-| [copy-text.html](https://github.com/arronei/HTML-Additions/blob/main/builtin-commands/tests/copy-text.html) | `copy-text` copies an element's rendered text, a control's value, a select's selected labels, and a button's own value. It doesn't copy passwords, inputs without text, or empty text, nor without user activation or when the `command` event is canceled. |
-| [details.html](https://github.com/arronei/HTML-Additions/blob/main/builtin-commands/tests/details.html) | `toggle`, `open`, and `close` on `<details>`, the `toggle` event, named groups, and that `close` still closes dialogs. |
-| [events.html](https://github.com/arronei/HTML-Additions/blob/main/builtin-commands/tests/events.html) | Which targets each command is valid for, the `command` event's `command`, `source`, and flags, canceling it, disabled buttons, and submit buttons. |
-| [fullscreen.html](https://github.com/arronei/HTML-Additions/blob/main/builtin-commands/tests/fullscreen.html) | `toggle-fullscreen`, `request-fullscreen`, and `exit-fullscreen`, and that a click from script doesn't enter fullscreen. |
-| [idl.html](https://github.com/arronei/HTML-Additions/blob/main/builtin-commands/tests/idl.html) | `button.command` returns each new keyword in lowercase, still returns `""` for other keywords, and keeps the existing and custom commands. |
-| [media.html](https://github.com/arronei/HTML-Additions/blob/main/builtin-commands/tests/media.html) | `play-pause`, `play`, `pause`, and `toggle-muted`, including playing an unmuted element after a real click. |
+| [copy-text.html](https://github.com/arronei/HTML-Additions/blob/main/builtin-commands/tests/copy-text.html) | `copy-text` copies an element's rendered text (what `innerText` returns), a control's current value (every input type whose value mode is "value", and `textarea`), a select's selected labels in tree order, an output's value, and a button's own value when it targets itself, but never another button's value. It doesn't copy passwords (in any case), other inputs, or empty text, nor without transient user activation (sticky activation isn't enough), when the `command` event is canceled, or where the `clipboard-write` permissions policy forbids it. Enter and Space copy, white space is copied as it is, and copying doesn't change the button's label. |
+| [details.html](https://github.com/arronei/HTML-Additions/blob/main/builtin-commands/tests/details.html) | `toggle`, `open`, and `close` on `<details>`: the `open` attribute's value, leaving it alone when it is already in the requested state, the `toggle` event, named groups (with `open`, `toggle`, and `close`), a details element that is also a popover, and that `close` still closes dialogs with the dialog's own steps. |
+| [events.html](https://github.com/arronei/HTML-Additions/blob/main/builtin-commands/tests/events.html) | Which targets each command is valid for (HTML elements only), ASCII case-insensitive keywords, the `command` event's `command`, `source`, flags, `composed`, and `isTrusted`, canceling it (for every command whose effect is synchronous), a listener that disconnects the target, disabled buttons, submit buttons, and targets outside the button's tree. |
+| [fullscreen.html](https://github.com/arronei/HTML-Additions/blob/main/builtin-commands/tests/fullscreen.html) | `toggle-fullscreen`, `request-fullscreen`, and `exit-fullscreen`: entering and leaving, only when the target itself is the fullscreen element, one level at a time, the `html` element, `fullscreenerror` and no fullscreen from a click in script, leaving fullscreen without activation, nothing for a target under the top of the fullscreen stack, a frame's own document, no unhandled rejection when a request fails, canceling, and the `fullscreen` permissions policy. |
+| [idl.html](https://github.com/arronei/HTML-Additions/blob/main/builtin-commands/tests/idl.html) | `button.command` returns each new keyword in lowercase, only for an ASCII case-insensitive match, still returns `""` for other keywords, and keeps the existing and custom commands; the spec's feature detection. |
+| [media.html](https://github.com/arronei/HTML-Additions/blob/main/builtin-commands/tests/media.html) | `play-pause`, `play`, `pause`, and `toggle-muted` on `<audio>` and `<video>`: playing an unmuted element after a real click, following the `paused` attribute, the `muted` IDL attribute (not the content attribute or the volume), no activation needed to pause or mute, no unhandled rejection when playing fails, and canceling. |
+| [print.html](https://github.com/arronei/HTML-Additions/blob/main/builtin-commands/tests/print.html) | `print` prints the button's document, or an iframe's document (also a cross-origin one) and not the page, watched through `beforeprint`; a frame sandboxed without `allow-modals` doesn't print; a click from script prints; canceling stops it. In a browser with a print dialog, each subtest that prints opens one. |
+| [share.optional.html](https://github.com/arronei/HTML-Additions/blob/main/builtin-commands/tests/share.optional.html) | The link `share` builds: the page's URL with the target's `id` as the fragment, or no fragment; a link's or area's own URL, resolved; not for an `<a>` without a valid `href` or another element with an `href` attribute; the document's URL, not its base URL, for an element, and the base URL for a link. Each button is in a frame whose `web-share` permissions policy is `'none'`, so the browser can't share and should copy the link instead, which script can read. That step is a "should", so the file is `.optional`. Also: no user activation, an expired (only sticky) activation, canceling, and the `clipboard-write` policy. |
 
-With the polyfill, the runner passes 48 of 52 subtests. The 4 in `fullscreen.html` report `PRECONDITION_FAILED`:
-headless Chrome refuses every fullscreen request, even a direct `requestFullscreen()` from a real click, so the file
-checks that first and skips its tests.
+With the polyfill, the runner passes 120 of 123 subtests. The 3 in
+[expected-failures.json](../polyfill/expected-failures.json) are listed in the polyfill README's
+[differences](../polyfill/README.md#where-the-polyfill-differs-from-the-spec): the `command` event can't be trusted
+from script, script can't print a cross-origin frame (both limits of script), and the polyfill's event isn't
+composed (a gap in the polyfill).
 
-## Manual checks
+## Manual tests
 
-`share` and `print` open the system's share sheet and print dialog, which automation can't inspect. Check them by
-hand with [the demo](../polyfill/demo.html):
+Some requirements have no web-exposed API. These pages are in WPT's manual test format: open them in the browser and
+press Pass or Fail for each step. The test runner doesn't run them. Each step first checks by script that its button's
+command is valid for the target and fires a `command` event there (canceled, so nothing happens); where it doesn't, as
+in a browser without the feature (where "nothing is announced" could look like a result), the step fails at once and
+its buttons are disabled.
 
-- **Share this section** opens the share sheet with the page's URL ending in `#share-section` and the page's title.
-  Where there is no share sheet, the link is copied instead.
-- **Share the spec link** shares the spec's URL with the text "The spec".
-- **Print this page** opens the print dialog for the whole page.
-- **Toggle fullscreen** shows the blue box fullscreen and outlines the button while it is.
+| Test | What it checks |
+| --- | --- |
+| [manual/share-print-manual.html](https://github.com/arronei/HTML-Additions/blob/main/builtin-commands/tests/manual/share-print-manual.html) | The share sheet gets the page's URL with the section's `id` and the page's title, or a link's URL and text; copying needs no permission prompt and is announced; the print dialog prints the whole page, or only an iframe's document. |
+| [manual/accessibility-manual.html](https://github.com/arronei/HTML-Additions/blob/main/builtin-commands/tests/manual/accessibility-manual.html) | With the accessibility inspector or a screen reader: details buttons are expanded or collapsed, `play-pause`, `toggle-muted`, and `toggle-fullscreen` buttons are pressed, every command button controls its target, author ARIA wins, and copying is announced without changing the button's label. |

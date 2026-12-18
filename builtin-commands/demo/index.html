@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="en" id="page">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>More built-in commands: native implementation demo</title>
+<!-- This page tests the browser's own implementation. It must never load the polyfill. -->
+<link rel="stylesheet" href="../../resources/native-demo.css">
+<script src="../../resources/native-demo.js"
+        data-feature="more built-in commands"
+        data-native="(b =&gt; (b.setAttribute('command', 'copy-text'), b.command === 'copy-text'))(document.createElement('button'))"
+        data-flag="Enable HTML Additions"
+        data-polyfill-demo="../polyfill/demo.html"></script>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+  body { max-width: 56rem; margin: 0 auto; padding: 1rem; }
+  button, input, textarea { font: inherit; }
+  pre, code { font-family: ui-monospace, monospace; }
+  pre { padding: 0.5rem 0.75rem; border-radius: 0.5rem; background: #8881; }
+  h2 { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid light-dark(#d1d9e0, #3d444d); }
+  .spec { color: light-dark(#59636e, #9198a1); }
+  .example { padding: 0.75rem 1rem; border: 1px solid light-dark(#d1d9e0, #3d444d); border-radius: 0.375rem; }
+  .example > :first-child { margin-top: 0; }
+  .example > :last-child { margin-bottom: 0; }
+  .row { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin: 0.5rem 0; }
+  #stage { display: grid; place-items: center; min-height: 6rem; border-radius: 0.5rem; background: #2a78d6; color: white; }
+  #stage:fullscreen { font-size: 3rem; }
+  #invoice { width: 100%; height: 4.5rem; border: 1px solid light-dark(#d1d9e0, #3d444d); }
+  textarea { width: 100%; box-sizing: border-box; }
+  /* Fixtures for the automated checks: in the page, so the commands can reach them, but not seen. */
+  .scratch { position: fixed; top: 0; left: 0; opacity: 0; pointer-events: none; }
+</style>
+
+<div id="native-demo-banner"></div>
+
+<header>
+  <h1>More built-in commands: native implementation demo</h1>
+  <p>
+    This page checks the browser’s own implementation of the new <code>command</code> keywords against the
+    <a href="../spec/index.html">More Built-in Commands spec</a>. It loads <strong>no polyfill</strong>. In a browser
+    without the feature, every check of the feature reads <strong>NOT SUPPORTED</strong>, the checks of behavior the
+    feature must not change read <strong>UNCHANGED</strong>, and the checks by eye are disabled. To see the behavior in
+    any browser, use the <a href="../polyfill/demo.html">polyfill demo</a>.
+  </p>
+  <p>
+    Rows marked <strong>PASS</strong>, <strong>FAIL</strong>, <strong>NOT SUPPORTED</strong>, or
+    <strong>UNCHANGED</strong> are checked by script when the page loads, on elements of their own, so using the
+    examples doesn’t change them; <strong>Run the checks again</strong> repeats them. Script can’t click with user
+    activation, so it can’t copy, share, go fullscreen, or print: those are checks by eye. A row that reads
+    <strong>PASSES WITHOUT THE FEATURE</strong> is a broken check: it passed in a browser that doesn’t have the
+    feature, so it doesn’t test it. Rows marked <strong>CHECK BY EYE</strong> are for you: follow the instruction,
+    compare with the reference, and press Pass or Fail. Each row links to the part of the spec it checks.
+  </p>
+</header>
+
+<main id="main">
+  <section aria-labelledby="keywords-heading">
+    <h2 id="keywords-heading">The keywords and the command event</h2>
+    <p class="spec">Thirteen keywords, matched ASCII case-insensitively, which <code>button.command</code> returns in
+      lowercase. Each is valid only for its targets: any HTML element, media elements, or <code>details</code>
+      (<code>close</code> also for <code>dialog</code>). A valid command fires a cancelable <code>command</code> event
+      at the target first; an invalid one does nothing.</p>
+    <div id="keyword-checks"></div>
+  </section>
+
+  <section aria-labelledby="copy-heading">
+    <h2 id="copy-heading">Copy</h2>
+    <p class="spec">After a click, <code>copy-text</code> copies the target’s rendered text, a control’s current value,
+      a select’s selected labels, or the button’s own <code>value</code> when it targets itself; never a password, and
+      nothing without user activation. The browser should tell the user it copied.</p>
+    <div class="example">
+      <pre id="install">npm install html-additions</pre>
+      <div class="row">
+        <button id="copy-install" commandfor="install" command="copy-text">Copy command</button>
+        <button id="coupon" commandfor="coupon" command="copy-text" value="SAVE20">Copy coupon code</button>
+        <input id="note" value="Edit me, then copy me" aria-label="A field to copy">
+        <button commandfor="note" command="copy-text">Copy field</button>
+        <input id="secret" type="password" value="hunter2" aria-label="A password">
+        <button commandfor="secret" command="copy-text">Copy password</button>
+      </div>
+      <label for="paste">Paste here to see what was copied:</label>
+      <textarea id="paste" rows="2"></textarea>
+    </div>
+    <div id="copy-checks"></div>
+  </section>
+
+  <section aria-labelledby="share-heading">
+    <h2 id="share-heading">Share</h2>
+    <p class="spec">After a click, <code>share</code> shares a link’s own URL and text, or the page’s URL with the
+      target’s <code>id</code> as the fragment and the page’s title. Where the page can’t share, the browser should
+      copy the link and say so.</p>
+    <div class="example">
+      <section id="share-section">
+        <div class="row">
+          <button commandfor="share-section" command="share">Share this section</button>
+          <a id="spec-link" href="../spec/index.html">The   spec</a>
+          <button commandfor="spec-link" command="share">Share the spec link</button>
+        </div>
+      </section>
+    </div>
+    <div id="share-checks"></div>
+  </section>
+
+  <section aria-labelledby="fullscreen-heading">
+    <h2 id="fullscreen-heading">Fullscreen</h2>
+    <p class="spec"><code>toggle-fullscreen</code>, <code>request-fullscreen</code>, and <code>exit-fullscreen</code>
+      request fullscreen for the target as <code>requestFullscreen()</code> does, after a click, or leave fullscreen
+      when the target is the fullscreen element.</p>
+    <div class="example">
+      <div id="stage">Fullscreen me
+        <button id="stage-toggle" commandfor="stage" command="toggle-fullscreen">Toggle fullscreen</button></div>
+      <div class="row">
+        <button commandfor="stage" command="request-fullscreen">Request fullscreen</button>
+        <button commandfor="page" command="toggle-fullscreen">Whole page fullscreen</button>
+      </div>
+    </div>
+    <div id="fullscreen-checks"></div>
+  </section>
+
+  <section aria-labelledby="print-heading">
+    <h2 id="print-heading">Print</h2>
+    <p class="spec"><code>print</code> prints the whole page, or an <code>iframe</code>’s document when it targets one.</p>
+    <div class="example">
+      <iframe id="invoice" title="Invoice" srcdoc="<p style='font: 1.25em serif; margin: 0.5em'>Invoice 123: only this frame prints.</p>"></iframe>
+      <div class="row">
+        <button commandfor="page" command="print">Print this page</button>
+        <button commandfor="invoice" command="print">Print the invoice</button>
+      </div>
+    </div>
+    <div id="print-checks"></div>
+  </section>
+
+  <section aria-labelledby="media-heading">
+    <h2 id="media-heading">Media</h2>
+    <p class="spec"><code>play-pause</code>, <code>play</code>, <code>pause</code>, and <code>toggle-muted</code> on
+      <code>video</code> and <code>audio</code>, as <code>play()</code>, <code>pause()</code>, and <code>muted</code> do.
+      After a click, the media may play with sound.</p>
+    <div class="example">
+      <audio id="tone" loop></audio>
+      <div class="row">
+        <button id="tone-pp" commandfor="tone" command="play-pause">Play / pause</button>
+        <button commandfor="tone" command="play">Play</button>
+        <button commandfor="tone" command="pause">Pause</button>
+        <button id="tone-mute" commandfor="tone" command="toggle-muted">Mute / unmute</button>
+        <output id="tone-state" aria-live="polite"></output>
+      </div>
+    </div>
+    <div id="media-checks"></div>
+  </section>
+
+  <section aria-labelledby="details-heading">
+    <h2 id="details-heading">Details</h2>
+    <p class="spec"><code>toggle</code>, <code>open</code>, and <code>close</code> set or remove the
+      <code>details</code> element’s <code>open</code> attribute, with the usual <code>toggle</code> event and named
+      groups. <code>close</code> still closes dialogs.</p>
+    <div class="example">
+      <div class="row">
+        <button id="faq-toggle" commandfor="faq-1" command="toggle">Toggle answer 1</button>
+        <button commandfor="faq-2" command="open">Open answer 2</button>
+        <button commandfor="faq-2" command="close">Close answer 2</button>
+      </div>
+      <details id="faq-1"><summary>Does this need script?</summary>Not in a browser that supports the commands.</details>
+      <details id="faq-2"><summary>Can I cancel a command?</summary>Yes: call <code>preventDefault()</code> on the <code>command</code> event.</details>
+    </div>
+    <div id="details-checks"></div>
+  </section>
+
+  <section aria-labelledby="a11y-heading">
+    <h2 id="a11y-heading">Accessibility</h2>
+    <p class="spec">Toggling buttons expose the state they control (expanded, or pressed), and every command button
+      exposes its target as the element it controls, with no ARIA attributes from the author. Author ARIA wins.</p>
+    <div id="a11y-checks"></div>
+  </section>
+</main>
+
+<script>
+  'use strict';
+  const D = NativeDemo;
+  const spec = (anchor) => `../spec/index.html#${anchor}`;
+  const $ = (id) => document.getElementById(id);
+
+  // A quiet one-second 440 Hz tone, generated so the page needs no media file.
+  function toneURL() {
+    const rate = 8000;
+    const view = new DataView(new ArrayBuffer(44 + rate));
+    const text = (offset, s) => [...s].forEach((c, i) => view.setUint8(offset + i, c.charCodeAt(0)));
+    text(0, 'RIFF'); view.setUint32(4, 36 + rate, true); text(8, 'WAVEfmt ');
+    view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+    view.setUint32(24, rate, true); view.setUint32(28, rate, true); view.setUint16(32, 1, true); view.setUint16(34, 8, true);
+    text(36, 'data'); view.setUint32(40, rate, true);
+    for (let i = 0; i < rate; i++) view.setUint8(44 + i, 128 + Math.round(20 * Math.sin(2 * Math.PI * 440 * i / rate)));
+    return URL.createObjectURL(new Blob([view], { type: 'audio/wav' }));
+  }
+  const TONE = toneURL();
+  $('tone').src = TONE;
+  const toneState = () => { $('tone-state').value = `${$('tone').paused ? 'paused' : 'playing'}, ${$('tone').muted ? 'muted' : 'unmuted'}`; };
+  for (const type of ['play', 'pause', 'volumechange']) $('tone').addEventListener(type, toneState);
+  toneState();
+
+  // Each automated check builds its own elements in a box at the end of the page, and removes them when it's done.
+  async function scratch(html, fn) {
+    const box = document.createElement('div');
+    box.className = 'scratch';
+    box.setAttribute('aria-hidden', 'true');
+    box.innerHTML = html;
+    document.body.append(box);
+    try {
+      return await fn((id) => box.querySelector(`#${id}`), box);
+    } finally {
+      box.remove();
+    }
+  }
+  // Clicks a button from script and returns the commands its target received, canceling them when cancel is set.
+  function commandsAt(target, button, { cancel = false } = {}) {
+    const seen = [];
+    const listener = (event) => { seen.push(event.command); if (cancel) event.preventDefault(); };
+    target.addEventListener('command', listener);
+    button.click();
+    target.removeEventListener('command', listener);
+    return seen;
+  }
+  // Clicks a scratch button aimed at target with the keyword, canceling the command; returns the commands fired.
+  function firedAt(target, keyword) {
+    const button = document.createElement('button');
+    button.setAttribute('command', keyword);
+    button.hidden = true;
+    document.body.append(button);
+    button.commandForElement = target;
+    try {
+      return commandsAt(target, button, { cancel: true });
+    } finally {
+      button.remove();
+    }
+  }
+  // For the checks by eye: true when a button with the keyword fires a command event at the target, so the command is
+  // valid there and runs. In a browser without the feature, pressing the example's button does nothing, which could
+  // pass for a right answer (nothing copied from a password field, say), so the row is disabled.
+  const works = (target, keyword) => () => {
+    const fired = firedAt(typeof target === 'string' ? $(target) : target, keyword);
+    return fired.join() === keyword ||
+      `A ${keyword} button fires no command event at its target here (it fired ${JSON.stringify(fired)}), so the browser doesn’t run the command.`;
+  };
+  const waitFor = (target, type, ms = 1000) => new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), ms);
+    target.addEventListener(type, () => { clearTimeout(timer); resolve(true); }, { once: true });
+  });
+
+  const KEYWORDS = ['copy-text', 'share', 'toggle-fullscreen', 'request-fullscreen', 'exit-fullscreen', 'print',
+    'play-pause', 'play', 'pause', 'toggle-muted', 'toggle', 'open', 'close'];
+
+  // The keywords and the command event.
+  D.check('button.command returns each new keyword, in lowercase', spec('idl'), () => {
+    const button = document.createElement('button');
+    const got = KEYWORDS.map((keyword) => {
+      button.setAttribute('command', keyword.toUpperCase());
+      return button.command || '""';
+    });
+    return D.same(KEYWORDS.join(' '), got.join(' '));
+  }, { in: '#keyword-checks' });
+  D.check('The spec’s feature detection reports support', spec('example-detect'), () => {
+    const probe = document.createElement('button');
+    probe.command = 'copy-text';
+    return D.same('copy-text', probe.command || '""');
+  }, { in: '#keyword-checks' });
+  D.check('Other keywords, existing commands, and custom commands read as before', spec('keywords'), () => {
+    const button = document.createElement('button');
+    const got = ['copy', 'mute', 'show-picker', 'show-modal', 'toggle-popover', '--copy-text'].map((value) => {
+      button.setAttribute('command', value);
+      return `${value}: ${JSON.stringify(button.command)}`;
+    });
+    return D.same('copy: "", mute: "", show-picker: "", show-modal: "show-modal", toggle-popover: "toggle-popover", ' +
+      '--copy-text: "--copy-text"', got.join(', '));
+  }, { in: '#keyword-checks', unchanged: true });
+  D.check('Each command fires a command event only at its valid targets', spec('valid-commands'), () => scratch(
+    '<div id="x-div"></div><video id="x-video"></video><audio id="x-audio"></audio><details id="x-details"></details>' +
+    '<dialog id="x-dialog"></dialog><svg><g id="x-svg"></g></svg>', (x) => {
+      const targets = ['x-div', 'x-video', 'x-audio', 'x-details', 'x-dialog', 'x-svg'];
+      const got = KEYWORDS.map((keyword) => `${keyword}: ${targets.filter((id) => firedAt(x(id), keyword).length).map((id) => id.slice(2)).join(' ') || 'none'}`);
+      const any = 'div video audio details dialog';
+      return D.same([...['copy-text', 'share', 'toggle-fullscreen', 'request-fullscreen', 'exit-fullscreen', 'print'].map((k) => `${k}: ${any}`),
+        ...['play-pause', 'play', 'pause', 'toggle-muted'].map((k) => `${k}: video audio`),
+        'toggle: details', 'open: details', 'close: details dialog'].join('; '), got.join('; '));
+    }), { in: '#keyword-checks' });
+  D.check('The command event is a trusted, cancelable CommandEvent with the lowercase command and the button',
+    spec('patch-activation'), () => scratch('<details id="x-d"></details><button id="x-b" commandfor="x-d" command="Open"></button>', (x) => {
+      let event = null;
+      x('x-d').addEventListener('command', (e) => { event = e; });
+      x('x-b').click();
+      const got = event ? `${event.constructor.name}, command ${JSON.stringify(event.command)}, source is the button: ${event.source === x('x-b')}, ` +
+        `cancelable ${event.cancelable}, bubbles ${event.bubbles}, trusted ${event.isTrusted}` : 'no command event';
+      return D.same('CommandEvent, command "open", source is the button: true, cancelable true, bubbles false, trusted true', got);
+    }), { in: '#keyword-checks' });
+  D.check('Canceling the command event, or disabling the button, stops the command', spec('patch-activation'),
+    () => scratch('<details id="x-d"></details><button id="x-b" commandfor="x-d" command="toggle"></button>', (x) => {
+      const [details, button] = [x('x-d'), x('x-b')];
+      const got = [];
+      button.click();
+      got.push(`not canceled: ${details.open ? 'open' : 'closed'}`);
+      details.open = false;
+      const fired = commandsAt(details, button, { cancel: true });
+      got.push(`canceled (${fired.length} event): ${details.open ? 'open' : 'closed'}`);
+      button.disabled = true;
+      const disabled = commandsAt(details, button);
+      got.push(`disabled (${disabled.length} events): ${details.open ? 'open' : 'closed'}`);
+      return D.same('not canceled: open; canceled (1 event): closed; disabled (0 events): closed', got.join('; '));
+    }), { in: '#keyword-checks' });
+
+  // Copy.
+  D.look('The copy buttons copy the text you see, the field’s current value, and the coupon’s own value', spec('copy-text'), {
+    in: '#copy-checks',
+    precondition: works('install', 'copy-text'),
+    instruction: '<p>Press “Copy command” and paste into the box under the example: it should hold ' +
+      '<code>npm install html-additions</code>. Press “Copy coupon code” and paste: <code>SAVE20</code>, the button’s ' +
+      '<code>value</code>, not its label. Type something new in the field, press “Copy field”, and paste: what you typed. ' +
+      'No permission prompt should appear.</p>',
+    reference: '<pre style="margin:0;font-family:ui-monospace,monospace">npm install html-additions\nSAVE20\n(what you typed in the field)</pre>',
+    referenceCaption: 'Reference: the three pastes',
+  });
+  D.look('“Copy password” copies nothing', spec('copy-text'), {
+    in: '#copy-checks',
+    precondition: works('secret', 'copy-text'),
+    instruction: '<p>Press “Copy command” first, then “Copy password”, and paste: the box should get ' +
+      '<code>npm install html-additions</code> again, never <code>hunter2</code>.</p>',
+  });
+  D.look('The browser tells you that it copied', spec('a11y'), {
+    in: '#copy-checks',
+    precondition: works('install', 'copy-text'),
+    instruction: '<p>With a screen reader on, press “Copy command”. The browser should announce that the text was copied ' +
+      '(or show a short message), because nothing on the page changes. The button’s name stays “Copy command”.</p>',
+  });
+
+  // Share.
+  D.look('“Share this section” shares this page’s URL ending in #share-section, with the page’s title', spec('share'), {
+    in: '#share-checks',
+    precondition: works('share-section', 'share'),
+    instruction: '<p>Press “Share this section”. The share sheet should offer a link to this page ending in ' +
+      '<code>#share-section</code> (any other fragment replaced), titled “More built-in commands: native implementation ' +
+      'demo”. Where there is no share sheet, the link should be copied instead, and the browser should say so: paste it ' +
+      'into the box in the Copy example to check.</p>',
+  });
+  D.look('“Share the spec link” shares the spec’s URL and the text “The spec”', spec('share'), {
+    in: '#share-checks',
+    precondition: works('spec-link', 'share'),
+    instruction: '<p>Press “Share the spec link”. The share sheet should offer the spec’s full URL (ending in ' +
+      '<code>spec/index.html</code>), not this page’s, with the text “The spec” (spaces collapsed). Where there is no share ' +
+      'sheet, that URL should be copied.</p>',
+  });
+
+  // Fullscreen.
+  D.check('exit-fullscreen does nothing when its target isn’t fullscreen', spec('fullscreen'),
+    () => scratch('<div id="x-t"></div><button id="x-b" commandfor="x-t" command="exit-fullscreen"></button>', async (x) => {
+      const change = waitFor(document, 'fullscreenchange', 300);
+      const fired = commandsAt(x('x-t'), x('x-b'));
+      return D.same('command events: exit-fullscreen; fullscreenchange: false; fullscreen element: none',
+        `command events: ${fired.join() || 'none'}; fullscreenchange: ${await change}; fullscreen element: ${document.fullscreenElement ? 'an element' : 'none'}`);
+    }), { in: '#fullscreen-checks' });
+  D.check('A click from script requests fullscreen, which fails without user activation', spec('fullscreen'),
+    () => scratch('<div id="x-t"></div><button id="x-b" commandfor="x-t" command="request-fullscreen"></button>', async (x) => {
+      if (navigator.userActivation?.isActive) return { skip: 'Your click just now gave the page user activation. Wait a few seconds and run the checks again.' };
+      if (document.fullscreenElement) return { skip: 'Something is fullscreen. Leave fullscreen and run the checks again.' };
+      const error = waitFor(document, 'fullscreenerror', 1000);
+      const fired = commandsAt(x('x-t'), x('x-b'));
+      return D.same('command events: request-fullscreen; fullscreenerror: true; fullscreen element: none',
+        `command events: ${fired.join() || 'none'}; fullscreenerror: ${await error}; fullscreen element: ${document.fullscreenElement ? 'an element' : 'none'}`);
+    }), { in: '#fullscreen-checks' });
+  D.look('“Toggle fullscreen” shows the blue box fullscreen, and leaves fullscreen', spec('fullscreen'), {
+    in: '#fullscreen-checks',
+    precondition: works('stage', 'toggle-fullscreen'),
+    instruction: '<p>Press “Toggle fullscreen”: the blue box should fill the screen, in large text. Press the button again ' +
+      '(it is inside the box): the page should come back. “Request fullscreen” should also show the box fullscreen, and ' +
+      '“Whole page fullscreen” the whole page (the <code>html</code> element).</p>',
+    reference: '<div style="display:grid;place-items:center;height:6rem;border-radius:0.5rem;background:#2a78d6;color:white;font-size:2rem">Fullscreen me</div>',
+    referenceCaption: 'Reference: the box, filling the screen',
+  });
+
+  // Print.
+  D.look('“Print this page” prints the whole page; “Print the invoice” only the frame', spec('print'), {
+    in: '#print-checks',
+    precondition: works('invoice', 'print'),
+    instruction: '<p>Press “Print this page”: the print dialog should open for this whole page, as the browser’s own Print ' +
+      'does. Cancel it. Press “Print the invoice”: the preview should show only “Invoice 123: only this frame prints.” ' +
+      'Cancel it.</p>',
+  });
+
+  // Media.
+  D.check('play-pause plays a muted clip from script, and pauses it; play and pause set one state', spec('media'),
+    // A muted <video>: autoplay policies let script play muted video without user activation, but not always muted audio.
+    () => scratch('<video id="x-a" loop muted></video><button id="x-pp" commandfor="x-a" command="play-pause"></button>' +
+      '<button id="x-play" commandfor="x-a" command="play"></button><button id="x-pause" commandfor="x-a" command="pause"></button>', async (x) => {
+      const media = x('x-a');
+      media.src = TONE;
+      if (!await waitFor(media, 'loadeddata', 3000)) return { skip: 'The generated tone didn’t load.' };
+      const got = [];
+      const playing = waitFor(media, 'playing', 3000);
+      x('x-pp').click();
+      got.push(`play-pause: ${await playing ? 'playing' : 'not playing'}`);
+      x('x-play').click();
+      got.push(`play: ${media.paused ? 'paused' : 'playing'}`);
+      x('x-pp').click();
+      got.push(`play-pause: ${media.paused ? 'paused' : 'playing'}`);
+      x('x-pause').click();
+      got.push(`pause: ${media.paused ? 'paused' : 'playing'}`);
+      media.pause();
+      return D.same('play-pause: playing; play: playing; play-pause: paused; pause: paused', got.join('; '));
+    }), { in: '#media-checks' });
+  D.check('toggle-muted flips the muted IDL attribute, not the muted content attribute or the volume', spec('media'),
+    () => scratch('<audio id="x-a" muted></audio><button id="x-m" commandfor="x-a" command="toggle-muted"></button>', (x) => {
+      const audio = x('x-a');
+      audio.volume = 0.5;
+      const got = [];
+      for (let i = 0; i < 2; i++) {
+        x('x-m').click();
+        got.push(`muted ${audio.muted}, attribute ${audio.hasAttribute('muted')}, volume ${audio.volume}`);
+      }
+      return D.same('muted false, attribute true, volume 0.5; muted true, attribute true, volume 0.5', got.join('; '));
+    }), { in: '#media-checks' });
+  D.look('“Play / pause” plays the tone with sound after a click', spec('media'), {
+    in: '#media-checks',
+    precondition: works('tone', 'play-pause'),
+    instruction: '<p>Press “Play / pause”: you should hear a quiet tone, and the line beside the buttons should say ' +
+      '“playing, unmuted”. Press “Mute / unmute”: silence, “muted”. Press it again, then “Pause”: “paused, unmuted”. The ' +
+      'click lets the clip play with sound even where the browser blocks autoplay.</p>',
+  });
+
+  // Details.
+  D.check('toggle opens and closes; open and close each set one state', spec('details'),
+    () => scratch('<details id="x-d"></details><button id="x-t" commandfor="x-d" command="toggle"></button>' +
+      '<button id="x-o" commandfor="x-d" command="open"></button><button id="x-c" commandfor="x-d" command="close"></button>', (x) => {
+      const details = x('x-d');
+      const got = [];
+      for (const id of ['x-t', 'x-t', 'x-o', 'x-o', 'x-c', 'x-c']) {
+        x(id).click();
+        got.push(`${x(id).getAttribute('command')}: ${details.hasAttribute('open') ? `open="${details.getAttribute('open')}"` : 'closed'}`);
+      }
+      return D.same('toggle: open=""; toggle: closed; open: open=""; open: open=""; close: closed; close: closed', got.join('; '));
+    }), { in: '#details-checks' });
+  D.check('Opening a details element fires toggle, and closes the others in its named group', spec('details'),
+    () => scratch('<details id="x-a" name="x-group" open></details><details id="x-b" name="x-group"></details>' +
+      '<button id="x-o" commandfor="x-b" command="open"></button>', async (x) => {
+      const toggled = waitFor(x('x-b'), 'toggle', 500);
+      x('x-o').click();
+      return D.same('a: closed, b: open, toggle event at b: true',
+        `a: ${x('x-a').open ? 'open' : 'closed'}, b: ${x('x-b').open ? 'open' : 'closed'}, toggle event at b: ${await toggled}`);
+    }), { in: '#details-checks' });
+  D.check('close still closes a dialog, with the button’s value as the return value', spec('keywords'),
+    () => scratch('<dialog id="x-dlg" open></dialog><button id="x-c" commandfor="x-dlg" command="close" value="done"></button>', (x) => {
+      x('x-c').click();
+      return D.same('closed, returnValue "done"', `${x('x-dlg').open ? 'open' : 'closed'}, returnValue ${JSON.stringify(x('x-dlg').returnValue)}`);
+    }), { in: '#details-checks', unchanged: true });
+
+  // Accessibility.
+  D.look('Details buttons are exposed as expanded or collapsed', spec('a11y'), {
+    in: '#a11y-checks',
+    precondition: works('faq-1', 'toggle'),
+    instruction: '<p>Open the accessibility inspector (Chrome DevTools, Elements panel, Accessibility pane) or a screen reader, ' +
+      'and inspect “Toggle answer 1”. It should be exposed as collapsed (“Expanded: false”) while answer 1 is closed, and ' +
+      'expanded after you press it, though it has no <code>aria-expanded</code> attribute. “Open answer 2” and “Close ' +
+      'answer 2” follow answer 2.</p>',
+  });
+  D.look('Media and fullscreen buttons are exposed as pressed', spec('a11y'), {
+    in: '#a11y-checks',
+    precondition: works('tone', 'toggle-muted'),
+    instruction: '<p>Inspect “Play / pause”: pressed while the tone plays, not pressed while it is paused. “Mute / unmute”: ' +
+      'pressed while muted. “Toggle fullscreen”: pressed while the blue box is fullscreen. None has <code>aria-pressed</code>.</p>',
+  });
+  D.look('Every command button exposes the element it controls', spec('a11y'), {
+    in: '#a11y-checks',
+    precondition: works('install', 'copy-text'),
+    instruction: '<p>Inspect “Copy command”, “Play / pause”, and “Toggle answer 1”: each should list its target (the ' +
+      '<code>pre</code>, the <code>audio</code>, the first <code>details</code>) as the element it controls, like ' +
+      '<code>aria-controls</code>.</p>',
+  });
+</script>

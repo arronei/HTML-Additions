@@ -2,6 +2,7 @@
 <meta charset="utf-8">
 <title>Built-in commands: toggle, open, and close on details</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#details">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#patch-activation">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="resources/commands.js"></script>
@@ -17,39 +18,181 @@
   test((t) => {
     const $ = setup(t);
     $('toggle').click();
-    assert_true($('d').open, 'opened');
+    assert_true($('d').open, 'toggle on a closed details element should open it (#details)');
     $('toggle').click();
-    assert_false($('d').open, 'closed');
+    assert_false($('d').open, 'toggle on an open details element should close it (#details)');
   }, 'toggle opens and closes');
 
   test((t) => {
     const $ = setup(t);
     $('open').click();
     $('open').click();
-    assert_true($('d').open, 'open twice');
+    assert_true($('d').open, 'open, run twice, should leave the details element open (#details)');
     $('close').click();
     $('close').click();
-    assert_false($('d').open, 'close twice');
+    assert_false($('d').open, 'close, run twice, should leave the details element closed (#details)');
   }, 'open and close set one state');
 
   promise_test(async (t) => {
     const $ = setup(t);
     const toggled = eventFired($('d'), 'toggle');
     $('open').click();
-    assert_true(await toggled, 'toggle event');
-    assert_true($('d').hasAttribute('open'), 'open attribute');
+    assert_true(await toggled, 'changing the open attribute runs the usual steps, so a toggle event fires (#details, note)');
+    assert_true($('d').hasAttribute('open'), 'open should set the open attribute (#details)');
   }, 'The open attribute changes, and the toggle event fires');
 
   test((t) => {
     const $ = fixture(t, `<details id="a" name="faq" open></details><details id="b" name="faq"></details>
       <button id="ob" commandfor="b" command="open"></button>`);
     $('ob').click();
-    assert_array_equals([$('a').open, $('b').open], [false, true]);
+    assert_array_equals([$('a').open, $('b').open], [false, true],
+      'opening a details element in a named group runs the usual steps, which close the other one ([a, b] open) (#details, note)');
   }, 'Opening a details element in a named group closes the others');
 
   test((t) => {
     const $ = fixture(t, '<dialog id="dlg" open></dialog><button id="c" commandfor="dlg" command="close"></button>');
     $('c').click();
-    assert_false($('dlg').open);
+    assert_false($('dlg').open, 'close on a dialog still runs the dialog\'s own command steps (#keywords, #patch-activation)');
   }, 'close still closes dialogs');
+
+  // New subtests.
+
+  test((t) => {
+    const $ = setup(t);
+    $('toggle').click();
+    assert_equals($('d').getAttribute('open'), '', 'toggle on a closed details element sets open to the empty string (#details)');
+    $('d').setAttribute('open', 'false');
+    $('toggle').click();
+    assert_false($('d').hasAttribute('open'),
+      'toggle removes the open attribute whatever its value, even "false" (#details: "if target has an open attribute, remove it")');
+  }, 'toggle sets the open attribute to the empty string, and removes it whatever its value');
+
+  test((t) => {
+    const $ = fixture(t, `<details id="o" open="yes"><summary>Q</summary>A</details>
+      <details id="c"><summary>Q</summary>A</details>
+      <button id="open-o" commandfor="o" command="open"></button>
+      <button id="close-c" commandfor="c" command="close"></button>
+      <button id="open-c" commandfor="c" command="open"></button>`);
+    // A positive control first: open on a closed element sets the attribute.
+    $('open-c').click();
+    assert_equals($('c').getAttribute('open'), '', 'positive control: open on a closed details element sets open="" (#details)');
+    $('c').removeAttribute('open');
+
+    const records = [];
+    const observer = new MutationObserver((list) => records.push(...list));
+    observer.observe($('o'), { attributes: true });
+    observer.observe($('c'), { attributes: true });
+    const opened = recordCommands($('o'));
+    const closed = recordCommands($('c'));
+    $('open-o').click();
+    $('close-c').click();
+    records.push(...observer.takeRecords());
+    observer.disconnect();
+    assert_command_fired(opened, 'open', 'open on an open details element');
+    assert_command_fired(closed, 'close', 'close on a closed details element');
+    assert_equals($('o').getAttribute('open'), 'yes', 'open leaves an existing open attribute, and its value, alone (#details)');
+    assert_array_equals(records.map((r) => `${r.target.id}: ${r.attributeName}`), [],
+      'open on an open element, and close on a closed one, don\'t set or remove the open attribute at all (#details)');
+  }, 'open on an open details element, and close on a closed one, change nothing');
+
+  // The same two cases, each in a subtest of its own, so a failure says which one.
+  test((t) => {
+    const $ = fixture(t, `<details id="o" open="yes"><summary>Q</summary>A</details>
+      <details id="c"><summary>Q</summary>A</details>
+      <button id="open-o" commandfor="o" command="open"></button>
+      <button id="open-c" commandfor="c" command="open"></button>`);
+    // A positive control first: open on a closed element sets the attribute.
+    $('open-c').click();
+    assert_equals($('c').getAttribute('open'), '', 'positive control: open on a closed details element sets open="" (#details step 2)');
+
+    const observer = new MutationObserver(() => {});
+    observer.observe($('o'), { attributes: true });
+    const events = recordCommands($('o'));
+    $('open-o').click();
+    const records = observer.takeRecords();
+    observer.disconnect();
+    assert_command_fired(events, 'open', 'open on an open details element');
+    assert_equals($('o').getAttribute('open'), 'yes',
+      'open sets the open attribute only when the target has none, so an existing one keeps its value (#details step 2)');
+    assert_array_equals(records.map((r) => r.attributeName), [],
+      'open on an open details element doesn\'t set the open attribute at all, so no mutation record is queued (#details step 2)');
+  }, 'open on an open details element leaves its open attribute alone');
+
+  test((t) => {
+    const $ = fixture(t, `<details id="c"><summary>Q</summary>A</details>
+      <details id="o" open><summary>Q</summary>A</details>
+      <button id="close-c" commandfor="c" command="close"></button>
+      <button id="close-o" commandfor="o" command="close"></button>`);
+    // A positive control first: close on an open element removes the attribute.
+    $('close-o').click();
+    assert_false($('o').hasAttribute('open'), 'positive control: close on an open details element removes open (#details step 3)');
+
+    const observer = new MutationObserver(() => {});
+    observer.observe($('c'), { attributes: true });
+    const events = recordCommands($('c'));
+    $('close-c').click();
+    const records = observer.takeRecords();
+    observer.disconnect();
+    assert_command_fired(events, 'close', 'close on a closed details element');
+    assert_false($('c').hasAttribute('open'), 'close on a closed details element leaves it closed (#details step 3)');
+    assert_array_equals(records.map((r) => r.attributeName), [],
+      'close removes the open attribute only when the target has one, so nothing changes and no mutation record is queued (#details step 3)');
+  }, 'close on a closed details element changes nothing');
+
+  test((t) => {
+    const $ = fixture(t, `<details id="a" name="faq" open></details><details id="b" name="faq"></details>
+      <button id="tb" commandfor="b" command="toggle"></button><button id="cb" commandfor="b" command="close"></button>`);
+    $('tb').click();
+    assert_array_equals([$('a').open, $('b').open], [false, true],
+      'toggle on a closed details element in a named group sets open, which runs the usual steps and closes the other one ([a, b] open) (#details step 1, note)');
+    $('cb').click();
+    assert_array_equals([$('a').open, $('b').open], [false, false],
+      'close on an open details element in a named group removes its open attribute ([a, b] open) (#details step 3)');
+  }, 'toggle and close work on details elements in a named group');
+
+  test((t) => {
+    const $ = setup(t);
+    const seen = [];
+    $('d').addEventListener('command', (event) => seen.push(`${event.command}, open=${$('d').open}`));
+    $('toggle').click();
+    $('toggle').click();
+    assert_array_equals(seen, ['toggle, open=false', 'toggle, open=true'],
+      'the command event fires before the details command runs (#patch-activation)');
+    assert_false($('d').open, 'then the command runs: toggle twice leaves it closed (#details)');
+  }, 'The command event fires before the details element changes');
+
+  promise_test(async (t) => {
+    const $ = setup(t);
+    $('open').click();
+    await tick();
+    const events = [];
+    $('d').addEventListener('toggle', (event) => events.push(`${event.oldState}->${event.newState}`));
+    $('close').click();
+    await tick();
+    assert_false($('d').open, 'close on an open details element closes it (#details)');
+    assert_array_equals(events, ['open->closed'], 'removing the open attribute fires the usual toggle event (#details, note)');
+  }, 'close closes an open details element, with the usual toggle event');
+
+  test((t) => {
+    const $ = fixture(t, `<details id="d" popover><summary>Q</summary>A</details>
+      <button id="toggle" commandfor="d" command="toggle"></button>`);
+    const events = recordCommands($('d'));
+    $('toggle').click();
+    assert_command_fired(events, 'toggle', 'toggle on a details element that is also a popover');
+    assert_true($('d').open,
+      'toggle on a details element runs the details command, also when the element is a popover (#patch-activation)');
+    assert_false($('d').matches(':popover-open'), 'toggle isn\'t a popover command, so the popover stays hidden (#keywords)');
+  }, 'toggle on a details element that is also a popover opens the details element, not the popover');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<dialog id="dlg" open>Dialog</dialog>
+      <button id="c" commandfor="dlg" command="close" value="from the button"></button>`);
+    const closed = eventFired($('dlg'), 'close');
+    $('c').click();
+    assert_false($('dlg').open, 'close on a dialog closes it (HTML, unchanged: #keywords)');
+    assert_equals($('dlg').returnValue, 'from the button',
+      'close on a dialog still runs the dialog\'s own command steps, which close it with the button\'s value as the return value ' +
+      '(the details row of #patch-activation applies only "when target is a details element")');
+    assert_true(await closed, 'and the dialog fires its close event');
+  }, 'close on a dialog still runs the dialog\'s own steps, with the button\'s value as the return value');
 </script>

@@ -2,6 +2,8 @@
 <meta charset="utf-8">
 <title>Built-in commands: valid targets and the command event</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#valid-commands">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#keywords">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#patch-activation">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="resources/commands.js"></script>
@@ -27,28 +29,30 @@
   const ANY = ['copy-text', 'share', 'toggle-fullscreen', 'request-fullscreen', 'exit-fullscreen', 'print'];
   const MEDIA = ['play-pause', 'play', 'pause', 'toggle-muted'];
   const DETAILS = ['toggle', 'open', 'close'];
+  const VALID = 'a valid command fires a command event at its target (#valid-commands)';
+  const INVALID = 'a command that isn\'t valid for its target fires no command event (#valid-commands)';
 
   for (const keyword of ANY) {
     test((t) => {
-      assert_array_equals(commandsFor(t, '<div id="t"></div>', keyword), [keyword], 'div');
-      assert_array_equals(commandsFor(t, '<video id="t"></video>', keyword), [keyword], 'video');
+      assert_array_equals(commandsFor(t, '<div id="t"></div>', keyword), [keyword], `${keyword} on a <div>: ${VALID}`);
+      assert_array_equals(commandsFor(t, '<video id="t"></video>', keyword), [keyword], `${keyword} on a <video>: ${VALID}`);
     }, `${keyword} is valid for any HTML element`);
   }
 
   for (const keyword of MEDIA) {
     test((t) => {
-      assert_array_equals(commandsFor(t, '<video id="t"></video>', keyword), [keyword], 'video');
-      assert_array_equals(commandsFor(t, '<audio id="t"></audio>', keyword), [keyword], 'audio');
-      assert_array_equals(commandsFor(t, '<div id="t"></div>', keyword), [], 'div');
-      assert_array_equals(commandsFor(t, '<details id="t"></details>', keyword), [], 'details');
+      assert_array_equals(commandsFor(t, '<video id="t"></video>', keyword), [keyword], `${keyword} on a <video>: ${VALID}`);
+      assert_array_equals(commandsFor(t, '<audio id="t"></audio>', keyword), [keyword], `${keyword} on an <audio>: ${VALID}`);
+      assert_array_equals(commandsFor(t, '<div id="t"></div>', keyword), [], `${keyword} on a <div>: ${INVALID}`);
+      assert_array_equals(commandsFor(t, '<details id="t"></details>', keyword), [], `${keyword} on a <details>: ${INVALID}`);
     }, `${keyword} is valid only for media elements`);
   }
 
   for (const keyword of DETAILS) {
     test((t) => {
-      assert_array_equals(commandsFor(t, '<details id="t"></details>', keyword), [keyword], 'details');
-      assert_array_equals(commandsFor(t, '<video id="t"></video>', keyword), [], 'video');
-      if (keyword !== 'close') assert_array_equals(commandsFor(t, '<dialog id="t"></dialog>', keyword), [], 'dialog');
+      assert_array_equals(commandsFor(t, '<details id="t"></details>', keyword), [keyword], `${keyword} on a <details>: ${VALID}`);
+      assert_array_equals(commandsFor(t, '<video id="t"></video>', keyword), [], `${keyword} on a <video>: ${INVALID}`);
+      if (keyword !== 'close') assert_array_equals(commandsFor(t, '<dialog id="t"></dialog>', keyword), [], `${keyword} on a <dialog>: ${INVALID}`);
     }, `${keyword} is valid for details elements`);
   }
 
@@ -57,35 +61,192 @@
     let event;
     $('d').addEventListener('command', (e) => { event = e; });
     $('b').click();
-    assert_true(event instanceof CommandEvent, 'CommandEvent');
-    assert_equals(event.command, 'open', 'command');
-    assert_equals(event.source, $('b'), 'source');
-    assert_true(event.cancelable, 'cancelable');
-    assert_false(event.bubbles, 'bubbles');
-    assert_true($('d').open, 'opened');
+    assert_true(event instanceof CommandEvent, 'the command event is a CommandEvent (#patch-activation, HTML)');
+    assert_equals(event.command, 'open', 'its command is the keyword, lowercased: keywords match ASCII case-insensitively (#keywords)');
+    assert_equals(event.source, $('b'), 'its source is the button (#patch-activation, HTML)');
+    assert_true(event.cancelable, 'it is cancelable (#patch-activation, HTML)');
+    assert_false(event.bubbles, 'it doesn\'t bubble (#patch-activation, HTML)');
+    assert_true($('d').open, 'and then the command runs (#details)');
   }, 'The command event carries the lowercased command and the button');
 
   test((t) => {
     const $ = fixture(t, '<details id="d"></details><button id="b" commandfor="d" command="toggle"></button>');
-    $('d').addEventListener('command', (event) => event.preventDefault());
+    // A positive control first: without canceling, the button opens the element.
     $('b').click();
-    assert_false($('d').open);
+    assert_true($('d').open, 'positive control: without canceling, toggle opens the details element (#details)');
+    $('d').open = false;
+    const events = recordCommands($('d'), { cancel: true });
+    $('b').click();
+    assert_command_fired(events, 'toggle', 'a canceled toggle');
+    assert_false($('d').open, 'when the command event is canceled, the activation behavior returns before the command (#patch-activation)');
   }, 'Canceling the command event stops the command');
 
   test((t) => {
     const $ = fixture(t, '<details id="d"></details><button id="b" commandfor="d" command="toggle" disabled></button>');
+    // A positive control first: the same button, enabled, runs the command.
+    $('b').disabled = false;
+    $('b').click();
+    assert_true($('d').open, 'positive control: the button, enabled, opens the details element (#details)');
+    $('d').open = false;
+    $('b').disabled = true;
     let fired = false;
     $('d').addEventListener('command', () => { fired = true; });
     $('b').click();
-    assert_false(fired, 'no event');
-    assert_false($('d').open, 'not opened');
+    assert_false(fired, 'a disabled button\'s activation behavior returns first, so no command event fires (HTML, unchanged by #patch-activation)');
+    assert_false($('d').open, 'and the command doesn\'t run');
   }, 'A disabled button runs no command');
 
   test((t) => {
     const $ = fixture(t, `<form id="f" action="javascript:void 0">
-      <details id="d"></details><button id="b" type="submit" commandfor="d" command="toggle"></button></form>`);
-    $('f').addEventListener('submit', (event) => event.preventDefault());
+      <details id="d"></details><button id="b" type="submit" commandfor="d" command="toggle"></button></form>
+      <details id="d2"></details><button id="b2" type="submit" commandfor="d2" command="toggle"></button>`);
+    // A positive control first: the same kind of button outside a form has no form owner, so it runs the command.
+    $('b2').click();
+    assert_true($('d2').open, 'positive control: a submit button with no form owner runs the command (#details)');
+    let submitted = false;
+    $('f').addEventListener('submit', (event) => { submitted = true; event.preventDefault(); });
     $('b').click();
-    assert_false($('d').open);
+    assert_true(submitted, 'a submit button in a form submits it (HTML, unchanged by #patch-activation)');
+    assert_false($('d').open, 'instead of running the command');
   }, 'A submit button in a form submits instead of running the command');
+
+  // New subtests.
+
+  test((t) => {
+    for (const keyword of ANY) {
+      assert_array_equals(commandsFor(t, '<span id="t"></span>', keyword), [keyword], `positive control, ${keyword} on a <span>: ${VALID}`);
+      assert_array_equals(commandsFor(t, '<svg><g id="t"></g></svg>', keyword), [],
+        `${keyword} on an SVG <g>: the command is valid for any HTML element, and an SVG element isn't one, so ${INVALID}`);
+      assert_array_equals(commandsFor(t, '<math><mi id="t">x</mi></math>', keyword), [],
+        `${keyword} on a MathML <mi>: the command is valid for any HTML element, and a MathML element isn't one, so ${INVALID}`);
+    }
+  }, 'Commands for any HTML element aren\'t valid for SVG or MathML elements');
+
+  test((t) => {
+    assert_array_equals(commandsFor(t, '<details id="t"></details>', 'close'), ['close'], `positive control, close on a <details>: ${VALID}`);
+    // The popover commands are valid for every HTML element in HTML, details elements included, so they aren't here.
+    for (const keyword of ['request-close', 'show-modal']) {
+      assert_array_equals(commandsFor(t, '<details id="t"></details>', keyword), [],
+        `${keyword} on a <details>: only Toggle, Open, and Close are added for details elements, so ${INVALID}`);
+    }
+    for (const keyword of ['toggle', 'open']) {
+      assert_array_equals(commandsFor(t, '<dialog id="t"></dialog>', keyword), [],
+        `${keyword} on a <dialog>: ${INVALID}`);
+    }
+    for (const keyword of [...MEDIA, ...DETAILS]) {
+      assert_array_equals(commandsFor(t, '<span id="t"></span>', keyword), [], `${keyword} on a <span>: ${INVALID}`);
+      assert_array_equals(commandsFor(t, '<img id="t">', keyword), [], `${keyword} on an <img>: ${INVALID}`);
+    }
+  }, 'Details and media commands are valid only for their own elements, and other dialog commands aren\'t added to details');
+
+  test((t) => {
+    assert_array_equals(commandsFor(t, '<div id="t"></div>', 'SHARE'), ['share'],
+      'positive control, SHARE: keywords match ASCII case-insensitively (#keywords)');
+    assert_array_equals(commandsFor(t, '<div id="t"></div>', 'Copy-Text'), ['copy-text'],
+      'positive control, Copy-Text: keywords match ASCII case-insensitively (#keywords)');
+    for (const keyword of ['\u017Fhare', 'pr\u0131nt', 'exit-fullscreen\u200B', 'copy\u2011text', ' copy-text', 'copy-text ']) {
+      assert_array_equals(commandsFor(t, '<div id="t"></div>', keyword), [],
+        `${JSON.stringify(keyword)}: only an ASCII case-insensitive match is a keyword, so this is an unknown command, which fires no event (#keywords)`);
+    }
+  }, 'Only an ASCII case-insensitive match is a keyword');
+
+  test((t) => {
+    const $ = fixture(t, '<details id="d"></details><button id="b" commandfor="d" command="toggle"></button>');
+    const events = recordCommands($('d'));
+    $('b').click();
+    assert_command_fired(events, 'toggle', 'toggle');
+    assert_true(events[0].isTrusted, 'the user agent fires the command event, so it is trusted (#patch-activation, HTML "fire an event")');
+  }, 'The command event for a new keyword is trusted');
+
+  test((t) => {
+    const $ = fixture(t, `<details id="d"></details><button id="b" commandfor="d" command="toggle"></button>
+      <audio id="a"></audio><button id="m" commandfor="a" command="toggle-muted"></button>`);
+    const [details, audio, toggle, mute] = [$('d'), $('a'), $('b'), $('m')];
+    // Positive controls first: the buttons work.
+    toggle.click();
+    mute.click();
+    assert_true(details.open, 'positive control: toggle opens the details element (#details)');
+    assert_true(audio.muted, 'positive control: toggle-muted mutes the audio element (#media)');
+    details.open = false;
+    audio.muted = false;
+    const events = [];
+    for (const target of [details, audio]) {
+      target.addEventListener('command', (event) => {
+        events.push(event.command);
+        target.remove();
+      });
+    }
+    toggle.click();
+    mute.click();
+    assert_array_equals(events, ['toggle', 'toggle-muted'], 'precondition: the command events fired (#patch-activation)');
+    assert_false(details.isConnected || audio.isConnected, 'precondition: the listeners disconnected the targets');
+    assert_false(details.open,
+      'when a command event listener disconnects the target, the activation behavior returns before the command (#patch-activation)');
+    assert_false(audio.muted,
+      'when a command event listener disconnects the target, the activation behavior returns before the command (#patch-activation)');
+  }, 'A target that a command event listener disconnects runs no command');
+
+  test((t) => {
+    const $ = fixture(t, '<details id="same"></details><div id="host"></div><button id="b" command="toggle"></button>');
+    // A positive control first: commandForElement naming a details element in the button's own tree runs the command.
+    $('b').commandForElement = $('same');
+    $('b').click();
+    assert_true($('same').open, 'positive control: a toggle button aimed at a details element in its tree opens it (#details)');
+
+    const shadowDetails = $('host').attachShadow({ mode: 'open' }).appendChild(document.createElement('details'));
+    const otherDetails = document.implementation.createHTMLDocument('').body.appendChild(document.createElement('details'));
+    for (const [target, what] of [[shadowDetails, 'in a shadow tree inside the button\'s tree'], [otherDetails, 'in another document']]) {
+      const events = recordCommands(target);
+      $('b').commandForElement = target;
+      $('b').click();
+      assert_array_equals(events, [], `a details element ${what}: "The target must be in the button's tree", so no command event fires (#security-privacy)`);
+      assert_false(target.open, `a details element ${what} stays closed (#security-privacy)`);
+    }
+  }, 'A command doesn\'t reach an element outside the button\'s tree');
+
+  test((t) => {
+    const $ = fixture(t, '<details id="d"></details><button id="b" commandfor="d" command="toggle"></button>');
+    const events = recordCommands($('d'));
+    $('b').click();
+    assert_command_fired(events, 'toggle', 'toggle');
+    assert_true(events[0].composed,
+      'the steps that fire the command event are unchanged (#patch-activation), and HTML fires it with composed ' +
+      'initialized to true, as it does for the existing commands');
+  }, 'The command event for a new keyword is composed, like the event for an existing one');
+
+  test((t) => {
+    // Every command whose effect script can see at once after button.click(), with no activation: the target's
+    // markup, how to start (from script) where it matters, and the state the command changes.
+    const CASES = [
+      ['toggle', '<details id="t"></details>', null, (el) => el.open],
+      ['open', '<details id="t"></details>', null, (el) => el.open],
+      ['close', '<details id="t" open></details>', null, (el) => el.open],
+      ['toggle-muted', '<audio id="t"></audio>', null, (el) => el.muted],
+      ['play', '<video id="t" muted></video>', null, (el) => el.paused],
+      ['pause', '<video id="t" muted></video>', (el) => el.play().catch(() => {}), (el) => el.paused],
+      ['play-pause', '<video id="t" muted></video>', (el) => el.play().catch(() => {}), (el) => el.paused],
+    ];
+    for (const [keyword, html, start, state] of CASES) {
+      for (const cancel of [false, true]) {
+        const container = document.createElement('div');
+        container.innerHTML = `${html}<button id="b" commandfor="t" command="${keyword}"></button>`;
+        document.body.append(container);
+        const target = container.querySelector('#t');
+        t.add_cleanup(() => { target.pause?.(); container.remove(); });
+        start?.(target);
+        const before = state(target);
+        const events = recordCommands(target, { cancel });
+        container.querySelector('#b').click();
+        if (!cancel) {
+          assert_not_equals(state(target), before, `positive control: ${keyword}, not canceled, changes its target at once`);
+        } else {
+          assert_command_fired(events, keyword, `a canceled ${keyword}`);
+          assert_equals(state(target), before,
+            `${keyword}: when the command event is canceled, the activation behavior returns before the command (#patch-activation)`);
+        }
+        target.pause?.();
+        container.remove();
+      }
+    }
+  }, 'Canceling the command event stops every command whose effect is synchronous');
 </script>

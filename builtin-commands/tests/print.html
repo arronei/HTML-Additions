@@ -1,0 +1,172 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Built-in commands: print</title>
+<meta name="timeout" content="long">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#print">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#patch-activation">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/commands.js"></script>
+<body>
+<script>
+  'use strict';
+  // The print dialog can't be inspected from script, but the printing steps fire beforeprint at the window whose
+  // document they print, before anything else ([HTML] "printing steps"), so these tests watch for it. This page never
+  // prints itself: every command prints a frame's document, so the only beforeprint this page should see is none. In
+  // a browser with a print dialog, each subtest that prints opens one; headless browsers print without a dialog.
+  // The dialog itself is checked by hand in manual/share-print-manual.html.
+
+  // Counts the beforeprint events at a window, including in a frame on another origin, whose resources/frame.html
+  // posts a message when it gets one.
+  function countPrints(win) {
+    const counter = { count: 0 };
+    try {
+      win.addEventListener('beforeprint', () => counter.count++);
+    } catch {
+      addEventListener('message', (event) => {
+        if (event.source === win && event.data?.type === 'beforeprint') counter.count++;
+      });
+    }
+    return counter;
+  }
+  const settle = () => new Promise((resolve) => step_timeout(resolve, 300)); // beforeprint fires in a task.
+
+  // Loads resources/frame.html (on another origin when cross is true) into an iframe of this page.
+  async function addFrame(t, { cross = false, sandbox, id = 'f' } = {}) {
+    const frame = document.createElement('iframe');
+    frame.id = id;
+    if (sandbox !== undefined) frame.sandbox = sandbox;
+    const url = `resources/frame.html${location.search}`;
+    frame.src = cross ? crossOriginURL(url) : url;
+    const loaded = frameLoaded(frame);
+    document.body.append(frame);
+    t.add_cleanup(() => frame.remove());
+    await loaded;
+    return frame;
+  }
+
+  // A button in this page that prints the frame.
+  function printButton(t, frame) {
+    const button = document.createElement('button');
+    button.textContent = 'Print the frame';
+    button.setAttribute('commandfor', frame.id);
+    button.setAttribute('command', 'print');
+    document.body.append(button);
+    t.add_cleanup(() => button.remove());
+    return button;
+  }
+
+  // This page's beforeprint events, counted per subtest: the count goes back to 0 when each subtest ends, so a subtest
+  // that prints this page fails by itself, and the subtests after it don't fail for it too.
+  const pagePrints = countPrints(window);
+  add_result_callback(() => { pagePrints.count = 0; });
+  function assert_page_not_printed(what) {
+    assert_equals(pagePrints.count, 0, `${what}: this page's document isn't printed, so it gets no beforeprint`);
+  }
+
+  promise_test(async (t) => {
+    const { frame, win, $ } = await frameFixture(t, '<div id="t">Receipt</div><button id="b" commandfor="t" command="print">Print</button>');
+    const prints = countPrints(win);
+    const events = recordCommands($('t'));
+    await clickInFrame(frame, $('b'));
+    await settle();
+    assert_command_fired(events, 'print', 'print on a <div>');
+    assert_equals(prints.count, 1,
+      'print on an element that isn\'t an iframe runs the printing steps for the button\'s document once, which fire beforeprint at its window (#print)');
+    assert_page_not_printed('print on a <div> in a frame');
+  }, 'print on an element prints the button\'s whole document');
+
+  promise_test(async (t) => {
+    const { frame, win, doc, $ } = await frameFixture(t, '<button id="b" command="print">Print this page</button>');
+    doc.documentElement.id = 'page';
+    $('b').setAttribute('commandfor', 'page');
+    const prints = countPrints(win);
+    const events = recordCommands(doc.documentElement);
+    await clickInFrame(frame, $('b'));
+    await settle();
+    assert_command_fired(events, 'print', 'print on the <html> element');
+    assert_equals(prints.count, 1, 'print on the html element prints the button\'s document (#print, #example-print)');
+  }, 'print on the html element prints the page');
+
+  promise_test(async (t) => {
+    const frame = await addFrame(t);
+    const button = printButton(t, frame);
+    const prints = countPrints(frame.contentWindow);
+    const events = recordCommands(frame);
+    await test_driver.click(button);
+    await settle();
+    assert_command_fired(events, 'print', 'print on an <iframe>');
+    assert_equals(prints.count, 1,
+      'print on an iframe runs the printing steps for its content navigable\'s active document, which fire beforeprint at the frame\'s window (#print)');
+    assert_page_not_printed('print on an <iframe>: the button\'s own document');
+  }, 'print on an iframe prints the frame\'s document, not the page');
+
+  promise_test(async (t) => {
+    const frame = await addFrame(t, { cross: true });
+    const button = printButton(t, frame);
+    const prints = countPrints(frame.contentWindow);
+    const events = recordCommands(frame);
+    await test_driver.click(button);
+    await settle();
+    assert_command_fired(events, 'print', 'print on a cross-origin <iframe>');
+    assert_equals(prints.count, 1,
+      'print on an iframe prints its document whatever its origin, as the browser\'s own "print frame" command does ' +
+      '(#print; #security-privacy, "Does it reach outside the frame?")');
+    assert_page_not_printed('print on a cross-origin <iframe>');
+  }, 'print on a cross-origin iframe prints the frame\'s document');
+
+  promise_test(async (t) => {
+    const allowed = await addFrame(t, { sandbox: 'allow-scripts allow-same-origin allow-modals', id: 'allowed' });
+    const allowedPrints = countPrints(allowed.contentWindow);
+    await test_driver.click(printButton(t, allowed));
+    await settle();
+    assert_equals(allowedPrints.count, 1, 'positive control: print on a sandboxed iframe with allow-modals prints it (#print)');
+
+    const frame = await addFrame(t, { sandbox: 'allow-scripts allow-same-origin', id: 'sandboxed' });
+    const prints = countPrints(frame.contentWindow);
+    const events = recordCommands(frame);
+    await test_driver.click(printButton(t, frame));
+    await settle();
+    assert_command_fired(events, 'print', 'print on an iframe sandboxed without allow-modals');
+    assert_equals(prints.count, 0,
+      'the command runs the printing steps, which return for a document with the sandboxed modals flag: "The printing ' +
+      'steps already respect sandboxing" (#print, note)');
+    assert_page_not_printed('print on a sandboxed <iframe>: the command doesn\'t print the button\'s document instead');
+  }, 'print on an iframe sandboxed without allow-modals prints nothing');
+
+  promise_test(async (t) => {
+    // In a new frame, which has had no transient activation.
+    const { win, $ } = await frameFixture(t, '<div id="t">Receipt</div><button id="b" commandfor="t" command="print">Print</button>');
+    if (win.navigator.userActivation) {
+      assert_false(win.navigator.userActivation.isActive, 'precondition: the frame has no transient activation');
+    }
+    const prints = countPrints(win);
+    const events = recordCommands($('t'));
+    $('b').click();
+    await settle();
+    assert_command_fired(events, 'print', 'print from a click in script');
+    assert_equals(prints.count, 1,
+      'run the print command has no transient activation check, unlike copying, sharing, fullscreen, and playing with ' +
+      'sound, so a click from script prints, as print() from script does (#print, #patch-activation note)');
+  }, 'print from a click in script prints: it needs no user activation');
+
+  promise_test(async (t) => {
+    const html = '<div id="t">Receipt</div><button id="b" commandfor="t" command="print">Print</button>';
+    const { frame, win, $ } = await frameFixture(t, html);
+    const prints = countPrints(win);
+    const events = recordCommands($('t'), { cancel: true });
+    await clickInFrame(frame, $('b'));
+    await settle();
+    assert_command_fired(events, 'print', 'a canceled print');
+    assert_equals(prints.count, 0, 'when the command event is canceled, the activation behavior returns before printing (#patch-activation)');
+    // A positive control after, in a new frame: the same markup prints.
+    const other = await frameFixture(t, html);
+    const otherPrints = countPrints(other.win);
+    await clickInFrame(other.frame, other.$('b'));
+    await settle();
+    assert_equals(otherPrints.count, 1, 'positive control: not canceled, the same button prints (#print)');
+  }, 'Canceling the command event doesn\'t print');
+</script>

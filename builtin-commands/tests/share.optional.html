@@ -1,0 +1,185 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Built-in commands: share copies the link where the page can't share</title>
+<meta name="timeout" content="long">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#share">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#patch-activation">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/commands.js"></script>
+<body>
+<script>
+  'use strict';
+  // The share sheet can't be inspected from script, so these tests make sharing impossible: each button is in a
+  // frame whose web-share permissions policy is 'none', so the user agent can't share from its document (#share, the
+  // step that checks navigator.share()'s conditions). The spec then says the user agent "should" write data["url"] to
+  // the clipboard instead, which script can read. That step is a "should", so this file is .optional: it checks the
+  // link the command builds (data["url"]) through that fallback. The share sheet itself is checked by hand in
+  // manual/share-print-manual.html.
+  const SENTINEL = 'clipboard before the test';
+  const NO_SHARE = "web-share 'none'";
+
+  promise_setup(async () => {
+    await test_driver.set_permission({ name: 'clipboard-write' }, 'granted');
+    await test_driver.set_permission({ name: 'clipboard-read' }, 'granted');
+  });
+
+  // The frame's URL with its fragment replaced: an id, or '' for no fragment at all.
+  function withFragment(url, id) {
+    const copy = new URL(url);
+    copy.hash = '';
+    return id === null ? copy.href.replace(/#$/, '') : `${copy.href}#${id}`;
+  }
+
+  // Loads a frame that can't share (and starts with the fragment #old), puts html in it, and returns it. setup() can
+  // point a button at an element through commandForElement, for a target that an ID can't name.
+  async function shareFrame(t, html, { allow = NO_SHARE, setup } = {}) {
+    const frame = await frameFixture(t, html, { allow, hash: '#old' });
+    setup?.(frame);
+    return frame;
+  }
+
+  // Clicks the button with id "b" in the frame for real, or from script, and returns the clipboard's text and the
+  // command events the target received. Before a click from script the frame gets focus, as a real click gives it, so
+  // that only the missing activation, not the missing focus, can stop the copy.
+  async function share(frame, targetEl, how = 'click') {
+    const events = recordCommands(targetEl);
+    await clipboardWrite(SENTINEL);
+    if (how === 'click') {
+      await clickInFrame(frame.frame, frame.$('b'));
+    } else {
+      frame.win.focus();
+      frame.$('b').click();
+    }
+    await tick();
+    return { text: await clipboardRead(), events };
+  }
+
+  async function assert_shares(t, html, target, expected, what, options) {
+    const frame = await shareFrame(t, html, options);
+    const el = typeof target === 'function' ? target(frame) : frame.$(target);
+    const { text, events } = await share(frame, el);
+    assert_command_fired(events, 'share', what);
+    assert_equals(text, typeof expected === 'function' ? expected(frame) : expected,
+      `${what}: where the page can't share, the user agent should copy data["url"] (#share)`);
+  }
+
+  promise_test(async (t) => {
+    const frame = await shareFrame(t, '<section id="install">Install</section><button id="b" commandfor="install" command="share">Share</button>');
+    assert_true(frame.doc.URL.endsWith('#old'), 'precondition: the frame\'s URL has the fragment #old');
+    const { text, events } = await share(frame, frame.$('install'));
+    assert_command_fired(events, 'share', 'share on a <section id="install">');
+    assert_equals(text, withFragment(frame.doc.URL, 'install'),
+      'share on an element with an id: data["url"] is a copy of the document\'s URL with the fragment set to the id, ' +
+      'replacing the URL\'s own fragment; where the page can\'t share, it is copied (#share)');
+  }, 'share on an element links to the page\'s URL with the id as the fragment');
+
+  promise_test(async (t) => {
+    const html = '<p>No id</p><p id="">Empty id</p><button id="b" command="share">Share</button>';
+    for (const [which, what] of [[0, 'a target with no id attribute'], [1, 'a target whose id is the empty string']]) {
+      await assert_shares(t, html, (frame) => frame.doc.querySelectorAll('p')[which],
+        (frame) => withFragment(frame.doc.URL, null),
+        `share on ${what}, set through commandForElement: the URL's fragment is set to null, so the link has no "#"`,
+        { setup: (frame) => { frame.$('b').commandForElement = frame.doc.querySelectorAll('p')[which]; } });
+    }
+  }, 'share on an element without an id links to the page\'s URL with no fragment');
+
+  promise_test(async (t) => {
+    await assert_shares(t, '<a id="t" href="downloads/app.zip?v=2#top">Download <b>the</b>   app</a><button id="b" commandfor="t" command="share">Share</button>', 't',
+      (frame) => new URL('downloads/app.zip?v=2#top', frame.doc.baseURI).href,
+      'share on an <a> with an href: data["url"] is the href, parsed against the document\'s base URL and serialized, with its own fragment');
+    await assert_shares(t, '<a id="t" href="https://example.com/a b">Example</a><button id="b" commandfor="t" command="share">Share</button>', 't',
+      'https://example.com/a%20b', 'share on an <a> with an absolute href: data["url"] is the parsed URL, serialized');
+    await assert_shares(t, '<map name="m"><area id="t" shape="default" href="/guide#install" alt="Guide"></map><button id="b" commandfor="t" command="share">Share</button>', 't',
+      (frame) => new URL('/guide#install', frame.doc.baseURI).href,
+      'share on an <area> with an href: data["url"] is the parsed href, serialized');
+  }, 'share on a link links to the link\'s own URL');
+
+  promise_test(async (t) => {
+    await assert_shares(t, '<a id="t">Not a link</a><button id="b" commandfor="t" command="share">Share</button>', 't',
+      (frame) => withFragment(frame.doc.URL, 't'),
+      'share on an <a> with no href: not a link, so data["url"] is the document\'s URL with the id as the fragment');
+    await assert_shares(t, '<a id="t" href="http://[">Bad link</a><button id="b" commandfor="t" command="share">Share</button>', 't',
+      (frame) => withFragment(frame.doc.URL, 't'),
+      'share on an <a> whose href doesn\'t parse to a URL: data["url"] is the document\'s URL with the id as the fragment');
+  }, 'share on an a element without a valid href links to the page\'s URL with the id as the fragment');
+
+  promise_test(async (t) => {
+    const html = '<section id="t">Section</section><button id="b" commandfor="t" command="share">Share</button>';
+    const frame = await shareFrame(t, html);
+    assert_false(frame.win.navigator.userActivation?.isActive ?? false, 'precondition: the new frame has no transient activation');
+    const script = await share(frame, frame.$('t'), 'script');
+    assert_command_fired(script.events, 'share', 'share from a click in script');
+    assert_equals(script.text, SENTINEL,
+      'without transient activation, share a link to an element returns before sharing or copying (#share step 1)');
+    // A positive control after: a real click on the same button copies the link.
+    const real = await share(frame, frame.$('t'));
+    assert_equals(real.text, withFragment(frame.doc.URL, 't'), 'positive control: a real click copies the link (#share)');
+  }, 'A click from script, without user activation, doesn\'t share or copy');
+
+  promise_test(async (t) => {
+    const html = '<section id="t">Section</section><button id="b" commandfor="t" command="share">Share</button>';
+    const frame = await shareFrame(t, html);
+    const canceled = recordCommands(frame.$('t'), { cancel: true });
+    await clipboardWrite(SENTINEL);
+    await clickInFrame(frame.frame, frame.$('b'));
+    await tick();
+    assert_command_fired(canceled, 'share', 'a canceled share');
+    assert_equals(await clipboardRead(), SENTINEL,
+      'when the command event is canceled, the activation behavior returns before sharing or copying (#patch-activation)');
+    // A positive control after, in a new frame: the same markup copies the link.
+    await assert_shares(t, html, 't', (f) => withFragment(f.doc.URL, 't'), 'positive control, not canceled');
+  }, 'Canceling the command event doesn\'t share or copy');
+
+  promise_test(async (t) => {
+    const html = '<section id="t">Section</section><button id="b" commandfor="t" command="share">Share</button>';
+    await assert_shares(t, html, 't', (f) => withFragment(f.doc.URL, 't'),
+      'positive control, in a frame that can\'t share but may write to the clipboard');
+    const frame = await shareFrame(t, html, { allow: `${NO_SHARE}; clipboard-write 'none'` });
+    const { text, events } = await share(frame, frame.$('t'));
+    assert_command_fired(events, 'share', 'share in a frame that may neither share nor write to the clipboard');
+    assert_equals(text, SENTINEL,
+      'the fallback writes to the clipboard "as in copy the text of an element", which returns where the clipboard-write ' +
+      'permissions policy doesn\'t allow it (#share, #copy-text)');
+  }, 'The copied link respects the clipboard-write permissions policy');
+
+  promise_test(async (t) => {
+    const frame = await shareFrame(t, '<section id="t">S</section><a id="l" href="x?y">L</a><button id="b" commandfor="t" command="share">Share</button>');
+    const base = frame.doc.createElement('base');
+    base.href = 'https://example.com/base/';
+    frame.doc.head.append(base);
+    assert_equals(frame.doc.baseURI, 'https://example.com/base/', 'precondition: the base element sets the frame\'s base URL');
+    let r = await share(frame, frame.$('t'));
+    assert_command_fired(r.events, 'share', 'share on a <section> in a document with a base element');
+    assert_equals(r.text, withFragment(frame.doc.URL, 't'),
+      'share on an element that isn\'t a link: data["url"] is a copy of the document\'s URL, not its base URL, with the id as the fragment (#share)');
+    frame.$('b').setAttribute('commandfor', 'l');
+    r = await share(frame, frame.$('l'));
+    assert_command_fired(r.events, 'share', 'share on an <a> in a document with a base element');
+    assert_equals(r.text, 'https://example.com/base/x?y',
+      'share on an <a>: data["url"] is the href, parsed against the document\'s base URL (#share)');
+  }, 'share uses the document\'s URL for an element, and its base URL for a link\'s href');
+
+  promise_test(async (t) => {
+    await assert_shares(t, '<span id="t" href="/elsewhere">Not a link</span><button id="b" commandfor="t" command="share">Share</button>', 't',
+      (frame) => withFragment(frame.doc.URL, 't'),
+      'share on a <span> with an href attribute: only an a or area element is a link, so data["url"] is the document\'s URL with the id as the fragment');
+  }, 'share on an element that isn\'t a or area ignores its href attribute');
+
+  promise_test(async (t) => {
+    assert_implements_optional('userActivation' in navigator, 'needs navigator.userActivation');
+    const frame = await shareFrame(t, '<section id="t">Section</section><button id="b" commandfor="t" command="share">Share</button><button id="other">Other</button>');
+    await clickInFrame(frame.frame, frame.$('other'));
+    assert_true(frame.win.navigator.userActivation.hasBeenActive, 'precondition: a real click gave the frame sticky activation');
+    await t.step_wait(() => !frame.win.navigator.userActivation.isActive,
+      'precondition: the frame\'s transient activation expires', 15000, 100);
+    const { text, events } = await share(frame, frame.$('t'), 'script');
+    assert_command_fired(events, 'share', 'share from a click in script after the activation expired');
+    assert_equals(text, SENTINEL,
+      'share a link to an element needs transient activation, not sticky activation, so a click from script after it ' +
+      'expired neither shares nor copies (#share step 1)');
+  }, 'A click from script after the user activation expired doesn\'t share or copy');
+</script>

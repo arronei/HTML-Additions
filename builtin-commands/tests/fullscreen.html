@@ -1,10 +1,13 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>Built-in commands: fullscreen</title>
+<meta name="timeout" content="long">
 <link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#fullscreen">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#patch-activation">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
 <script src="/resources/testdriver-vendor.js"></script>
 <script src="resources/commands.js"></script>
 <style>button { position: relative; z-index: 1; }</style>
@@ -35,6 +38,14 @@
     return canFullscreen;
   }
 
+  // The subtests that click from script expect the page to have no transient activation, so that the command's call
+  // to requestFullscreen() fails. They run before any real click, or right after a request consumed the activation.
+  function assert_no_activation() {
+    if (navigator.userActivation) {
+      assert_false(navigator.userActivation.isActive, 'precondition: the page has no transient activation');
+    }
+  }
+
   async function setup(t) {
     assert_implements_optional(await fullscreenWorks(), 'This browser refuses fullscreen requests here.');
     if (document.fullscreenElement) await document.exitFullscreen();
@@ -50,39 +61,266 @@
   // and a real click in an earlier test would leave activation that lets a script click enter fullscreen.
   promise_test(async (t) => {
     const $ = await setup(t);
+    assert_no_activation();
+    const events = recordCommands($('stage'));
     const change = eventFired(document, 'fullscreenchange', 500);
     $('request').click();
-    assert_false(await change, 'no change');
-    assert_equals(document.fullscreenElement, null);
+    assert_command_fired(events, 'request-fullscreen', 'a click from script');
+    assert_false(await change, 'without transient activation, requesting fullscreen fails, so nothing changes (#fullscreen, #patch-activation note)');
+    assert_equals(document.fullscreenElement, null, 'nothing is fullscreen (#fullscreen)');
   }, 'A click from script, without user activation, doesn\'t enter fullscreen');
+
+  // New subtest, also before any real click.
+  promise_test(async (t) => {
+    const $ = await setup(t);
+    assert_no_activation();
+    const events = recordCommands($('stage'));
+    const error = eventFired(document, 'fullscreenerror', 1000);
+    $('request').click();
+    assert_command_fired(events, 'request-fullscreen', 'request-fullscreen from a click in script');
+    assert_true(await error,
+      'the command requests fullscreen as requestFullscreen() does, which fails without transient activation and fires fullscreenerror (#fullscreen)');
+    assert_equals(document.fullscreenElement, null, 'and nothing is fullscreen (#fullscreen)');
+  }, 'request-fullscreen from a click in script requests fullscreen, which fails with fullscreenerror');
+
+  // New subtest, also before any real click.
+  promise_test(async (t) => {
+    const $ = await setup(t);
+    assert_no_activation();
+    const rejections = [];
+    const onrejection = (event) => { rejections.push(event.reason); event.preventDefault(); };
+    addEventListener('unhandledrejection', onrejection);
+    t.add_cleanup(() => removeEventListener('unhandledrejection', onrejection));
+    const events = recordCommands($('stage'));
+    const error = eventFired(document, 'fullscreenerror', 1000);
+    $('request').click();
+    assert_command_fired(events, 'request-fullscreen', 'request-fullscreen from a click in script');
+    assert_true(await error, 'precondition: without transient activation the request fails, so the promise it returns is rejected');
+    await tick();
+    await tick();
+    assert_array_equals(rejections.map(String), [],
+      'the command ignores the promise that requesting fullscreen returns, so its rejection isn\'t reported as unhandled (#fullscreen step 4)');
+  }, 'A request-fullscreen that fails reports no unhandled rejection');
 
   promise_test(async (t) => {
     const $ = await setup(t);
+    const events = recordCommands($('stage'));
     const change = eventFired(document, 'fullscreenchange', 500);
     await test_driver.click($('exit'));
-    assert_false(await change, 'no change');
+    assert_command_fired(events, 'exit-fullscreen', 'exit-fullscreen while nothing is fullscreen');
+    assert_false(await change, 'exit-fullscreen exits only if the target is the fullscreen element, so nothing changes (#fullscreen)');
   }, 'exit-fullscreen does nothing when the target isn\'t fullscreen');
+
+  // New subtests.
+
+
+  promise_test(async (t) => {
+    const $ = await setup(t);
+    t.add_cleanup(() => leaveFullscreen());
+    const events = [];
+    let cancel = true;
+    $('stage').addEventListener('command', (event) => {
+      events.push(event);
+      if (cancel) event.preventDefault();
+    });
+    const change = eventFired(document, 'fullscreenchange', 500);
+    const error = eventFired(document, 'fullscreenerror', 500);
+    await test_driver.click($('request'));
+    assert_command_fired(events, 'request-fullscreen', 'a canceled request-fullscreen');
+    assert_false(await change, 'when the command event is canceled, nothing enters fullscreen (#patch-activation)');
+    assert_false(await error, 'when the command event is canceled, fullscreen isn\'t even requested (#patch-activation)');
+    // A positive control after: the same button, not canceled, enters fullscreen from a real click.
+    cancel = false;
+    const entered = eventFired(document, 'fullscreenchange', 2000);
+    await test_driver.click($('request'));
+    assert_true(await entered, 'positive control: without canceling, request-fullscreen enters fullscreen (#fullscreen)');
+    assert_equals(document.fullscreenElement, $('stage'), 'positive control: the target is the fullscreen element (#fullscreen)');
+  }, 'Canceling the command event doesn\'t request fullscreen');
+
 
   promise_test(async (t) => {
     const $ = await setup(t);
     let change = eventFired(document, 'fullscreenchange', 2000);
     await test_driver.click($('toggle'));
-    assert_true(await change, 'entered');
-    assert_equals(document.fullscreenElement, $('stage'), 'fullscreen element');
+    assert_true(await change, 'toggle-fullscreen on an element that isn\'t fullscreen requests fullscreen for it (#fullscreen)');
+    assert_equals(document.fullscreenElement, $('stage'), 'the target is the fullscreen element (#fullscreen)');
     change = eventFired(document, 'fullscreenchange', 2000);
     await test_driver.click($('toggle'));
-    assert_true(await change, 'left');
-    assert_equals(document.fullscreenElement, null, 'no fullscreen element');
+    assert_true(await change, 'toggle-fullscreen on the fullscreen element exits fullscreen (#fullscreen)');
+    assert_equals(document.fullscreenElement, null, 'nothing is fullscreen any more (#fullscreen)');
   }, 'toggle-fullscreen enters and leaves fullscreen');
 
   promise_test(async (t) => {
     const $ = await setup(t);
     const change = eventFired(document, 'fullscreenchange', 2000);
     await test_driver.click($('request'));
-    assert_true(await change, 'entered');
+    assert_true(await change, 'request-fullscreen requests fullscreen for its target (#fullscreen)');
     const left = eventFired(document, 'fullscreenchange', 2000);
     await test_driver.click($('exit'));
-    assert_true(await left, 'left');
-    assert_equals(document.fullscreenElement, null);
+    assert_true(await left, 'exit-fullscreen on the fullscreen element exits fullscreen (#fullscreen)');
+    assert_equals(document.fullscreenElement, null, 'nothing is fullscreen any more (#fullscreen)');
   }, 'request-fullscreen and exit-fullscreen');
+
+  // A fixture where buttons inside the fullscreen element stay clickable while it is fullscreen.
+  async function nested(t) {
+    assert_implements_optional(await fullscreenWorks(), 'This browser refuses fullscreen requests here.');
+    await leaveFullscreen();
+    t.add_cleanup(() => leaveFullscreen());
+    return fixture(t, `<div id="outer"><div id="stage">
+        <div id="inner">Inner
+          <button id="toggle-inner" commandfor="inner" command="toggle-fullscreen">Toggle inner</button></div>
+        <button id="request-stage" commandfor="stage" command="request-fullscreen">Stage</button>
+        <button id="exit-stage" commandfor="stage" command="exit-fullscreen">Exit stage</button>
+        <button id="toggle-stage" commandfor="stage" command="toggle-fullscreen">Toggle stage</button>
+        <button id="exit-inner" commandfor="inner" command="exit-fullscreen">Exit inner</button>
+        <button id="exit-outer" commandfor="outer" command="exit-fullscreen">Exit outer</button>
+      </div></div>`);
+  }
+  async function enter($, button, element, what) {
+    const events = recordCommands($(element));
+    const change = eventFired(document, 'fullscreenchange', 2000);
+    await test_driver.click($(button));
+    // Fails at once, rather than after waiting for fullscreenchange, where the command doesn't run at all.
+    assert_command_fired(events, $(button).command, `precondition: ${what}`);
+    assert_true(await change, `precondition: ${what} enters fullscreen`);
+    assert_equals(document.fullscreenElement, $(element), `precondition: ${what} makes #${element} the fullscreen element`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await nested(t);
+    await enter($, 'request-stage', 'stage', 'request-fullscreen on #stage');
+    for (const [button, target, what] of [['exit-inner', 'inner', 'a descendant'], ['exit-outer', 'outer', 'an ancestor']]) {
+      const events = recordCommands($(target));
+      const change = eventFired(document, 'fullscreenchange', 500);
+      await test_driver.click($(button));
+      assert_command_fired(events, 'exit-fullscreen', `exit-fullscreen on ${what} of the fullscreen element`);
+      assert_false(await change,
+        `exit-fullscreen on ${what} of the fullscreen element does nothing: it exits only when the target itself is the fullscreen element (#fullscreen, #open-issues)`);
+      assert_equals(document.fullscreenElement, $('stage'), `#stage stays the fullscreen element (#fullscreen)`);
+    }
+  }, 'exit-fullscreen does nothing when another element, not the target, is fullscreen');
+
+  promise_test(async (t) => {
+    const $ = await nested(t);
+    await enter($, 'request-stage', 'stage', 'request-fullscreen on #stage');
+    let change = eventFired(document, 'fullscreenchange', 2000);
+    await test_driver.click($('toggle-inner'));
+    assert_true(await change, 'toggle-fullscreen on an element that isn\'t the fullscreen element requests fullscreen for it (#fullscreen)');
+    assert_equals(document.fullscreenElement, $('inner'), 'so #inner becomes the fullscreen element (#fullscreen)');
+    change = eventFired(document, 'fullscreenchange', 2000);
+    await test_driver.click($('toggle-inner'));
+    assert_true(await change, 'toggle-fullscreen on the fullscreen element exits fullscreen (#fullscreen)');
+    assert_equals(document.fullscreenElement, $('stage'),
+      'exit fullscreen leaves only the top fullscreen element, so #stage is fullscreen again, not nothing (#fullscreen, Fullscreen API "exit fullscreen")');
+  }, 'toggle-fullscreen requests fullscreen for its target while another element is fullscreen, and exits only one level');
+
+  promise_test(async (t) => {
+    const $ = await nested(t);
+    await enter($, 'request-stage', 'stage', 'request-fullscreen on #stage');
+    if (navigator.userActivation) {
+      assert_false(navigator.userActivation.isActive, 'precondition: requesting fullscreen consumed the click\'s user activation');
+    }
+    for (const button of ['exit-stage', 'toggle-stage']) {
+      if (!document.fullscreenElement) await enter($, 'request-stage', 'stage', 'request-fullscreen on #stage');
+      const events = recordCommands($('stage'));
+      const change = eventFired(document, 'fullscreenchange', 2000);
+      $(button).click();
+      assert_command_fired(events, $(button).command, `${$(button).command} from a click in script`);
+      assert_true(await change, `${$(button).command} from a click in script exits fullscreen: exiting needs no user activation (#fullscreen)`);
+      assert_equals(document.fullscreenElement, null, 'nothing is fullscreen any more (#fullscreen)');
+    }
+  }, 'exit-fullscreen and toggle-fullscreen exit fullscreen without user activation');
+
+  promise_test(async (t) => {
+    const $ = await nested(t);
+    await enter($, 'request-stage', 'stage', 'request-fullscreen on #stage');
+    if (navigator.userActivation) {
+      assert_false(navigator.userActivation.isActive, 'precondition: requesting fullscreen consumed the click\'s user activation');
+    }
+    const events = recordCommands($('stage'));
+    const change = eventFired(document, 'fullscreenchange', 500);
+    const error = eventFired(document, 'fullscreenerror', 500);
+    $('request-stage').click();
+    assert_command_fired(events, 'request-fullscreen', 'request-fullscreen on the fullscreen element, from a click in script');
+    assert_false(await error,
+      'request-fullscreen on the element that is already fullscreen doesn\'t request fullscreen again, which would fail without activation (#fullscreen step 4)');
+    assert_false(await change, 'and nothing changes (#fullscreen)');
+    assert_equals(document.fullscreenElement, $('stage'), '#stage stays fullscreen');
+  }, 'request-fullscreen does nothing when its target is already fullscreen');
+
+  promise_test(async (t) => {
+    assert_implements_optional(await fullscreenWorks(), 'This browser refuses fullscreen requests here.');
+    await leaveFullscreen();
+    t.add_cleanup(() => leaveFullscreen());
+    const root = document.documentElement;
+    const id = root.id;
+    root.id = 'root';
+    t.add_cleanup(() => { root.id = id; });
+    const $ = fixture(t, '<button id="toggle-root" commandfor="root" command="toggle-fullscreen">Page</button>');
+    let change = eventFired(document, 'fullscreenchange', 2000);
+    await test_driver.click($('toggle-root'));
+    assert_true(await change, 'toggle-fullscreen on the html element enters fullscreen (#fullscreen)');
+    assert_equals(document.fullscreenElement, root, 'the html element is the fullscreen element: the whole page (#fullscreen, note)');
+    change = eventFired(document, 'fullscreenchange', 2000);
+    await test_driver.click($('toggle-root'));
+    assert_true(await change, 'toggle-fullscreen again exits fullscreen (#fullscreen)');
+    assert_equals(document.fullscreenElement, null, 'nothing is fullscreen any more');
+  }, 'toggle-fullscreen on the html element shows the whole page fullscreen');
+
+  promise_test(async (t) => {
+    assert_implements_optional(await fullscreenWorks(), 'This browser refuses fullscreen requests here.');
+    await leaveFullscreen();
+    const html = `<div id="t">In a frame</div><button id="b" commandfor="t" command="request-fullscreen">Fullscreen</button>`;
+    for (const [allow, allowed] of [['', true], ["fullscreen 'none'", false]]) {
+      const { frame, doc, $ } = await frameFixture(t, html, { allow });
+      const events = recordCommands($('t'));
+      const change = eventFired(doc, 'fullscreenchange', 2000);
+      const error = eventFired(doc, 'fullscreenerror', 2000);
+      await clickInFrame(frame, $('b'));
+      assert_command_fired(events, 'request-fullscreen', `request-fullscreen in a frame with ${allow ? `allow="${allow}"` : 'no allow attribute'}`);
+      if (allowed) {
+        assert_true(await change, 'positive control: in a same-origin frame, which the fullscreen policy allows, the element enters fullscreen');
+        assert_equals(doc.fullscreenElement, $('t'), 'positive control: the frame\'s element is fullscreen');
+        await leaveFullscreen(doc);
+        await leaveFullscreen();
+      } else {
+        assert_true(await error,
+          'where the fullscreen permissions policy doesn\'t allow fullscreen, the request fails as requestFullscreen() does, with fullscreenerror (#fullscreen, note)');
+        assert_equals(doc.fullscreenElement, null, 'and nothing in the frame is fullscreen (#fullscreen)');
+      }
+      window.focus();
+      frame.remove();
+    }
+  }, 'request-fullscreen fails where the fullscreen permissions policy doesn\'t allow it');
+
+  promise_test(async (t) => {
+    const $ = await nested(t);
+    await enter($, 'request-stage', 'stage', 'request-fullscreen on #stage');
+    await enter($, 'toggle-inner', 'inner', 'toggle-fullscreen on #inner');
+    assert_true($('stage').matches(':fullscreen'), 'precondition: #stage is still in the fullscreen stack, under #inner');
+    const events = recordCommands($('stage'));
+    const change = eventFired(document, 'fullscreenchange', 500);
+    $('exit-stage').click(); // #stage's own buttons are hidden under #inner, so this click is from script.
+    assert_command_fired(events, 'exit-fullscreen', 'exit-fullscreen on a fullscreen element under another one');
+    assert_false(await change,
+      'isFullscreen is true only when the target is the document\'s fullscreen element, the top of the stack, so ' +
+      'exit-fullscreen on an element under it does nothing (#fullscreen steps 2 and 3)');
+    assert_equals(document.fullscreenElement, $('inner'), '#inner stays the fullscreen element (#fullscreen)');
+  }, 'exit-fullscreen does nothing when its target is fullscreen under another element');
+
+  promise_test(async (t) => {
+    assert_implements_optional(await fullscreenWorks(), 'This browser refuses fullscreen requests here.');
+    await leaveFullscreen();
+    const { frame, doc, $ } = await frameFixture(t, '<div id="t">In a frame <button id="b" commandfor="t" command="toggle-fullscreen">Toggle</button></div>');
+    t.add_cleanup(async () => { await leaveFullscreen(doc); await leaveFullscreen(); });
+    let change = eventFired(doc, 'fullscreenchange', 2000);
+    await clickInFrame(frame, $('b'));
+    assert_true(await change, 'precondition: toggle-fullscreen in a frame enters fullscreen');
+    assert_equals(doc.fullscreenElement, $('t'), 'precondition: the frame\'s element is the frame document\'s fullscreen element');
+    change = eventFired(doc, 'fullscreenchange', 2000);
+    $('b').click(); // Exiting needs no activation.
+    assert_true(await change,
+      'toggle-fullscreen checks the fullscreen element of the target\'s node document, the frame\'s, and exits fullscreen for that document (#fullscreen steps 1 to 3)');
+    assert_equals(doc.fullscreenElement, null, 'nothing in the frame is fullscreen any more (#fullscreen)');
+  }, 'toggle-fullscreen in a frame enters and exits fullscreen for the frame\'s document');
 </script>

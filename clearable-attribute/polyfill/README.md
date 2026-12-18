@@ -71,7 +71,7 @@ A form control can't have a button as a child, so the polyfill can't put a real 
    number, has an empty `value`, and the polyfill can't see what is on screen, so it shows no cross.
 5. **Undo.** Clearing sets the value by script, which empties the control's undo history. The spec asks for clearing
    to be one undoable step.
-6. **Events.** `input` and `change` are dispatched by script, so their `isTrusted` is false. The `click` event on
+6. **Events.** `beforeinput`, `input`, and `change` are dispatched by script, so their `isTrusted` is false. The `click` event on
    the control has its default action prevented.
 7. **Timing.** Controls added to the page and attribute changes are seen a microtask late, a form reset a task late.
    A control disabled or enabled through a `<fieldset>` is seen when the fieldset's `disabled` attribute changes.

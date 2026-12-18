@@ -125,8 +125,16 @@
   // §2.1 Clear the control.
   const nativeValue = new Map([HTMLInputElement, HTMLTextAreaElement].map((type) =>
     [type, Object.getOwnPropertyDescriptor(type.prototype, 'value')]));
+  // Some browsers' InputEvent constructor drops an input type it doesn't produce itself, so the type is set on the event.
+  const inputEvent = (type, cancelable) => {
+    const event = new InputEvent(type, { bubbles: true, cancelable, composed: true, inputType: 'deleteContent', data: null });
+    if (event.inputType !== 'deleteContent') Object.defineProperty(event, 'inputType', { value: 'deleteContent' });
+    return event;
+  };
   const clearTheControl = (el) => {
     if (!shown(el)) return;
+    const before = inputEvent('beforeinput', true);
+    if (!el.dispatchEvent(before) || !shown(el)) return;
     if (isSelect(el)) {
       const empty = emptyOption(el);
       for (const option of el.options) option.selected = false;
@@ -136,7 +144,7 @@
     }
     refresh(el);
     el.focus();
-    el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+    el.dispatchEvent(inputEvent('input', false));
     el.dispatchEvent(new Event('change', { bubbles: true }));
   };
 

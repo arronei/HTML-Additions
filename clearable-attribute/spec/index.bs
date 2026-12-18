@@ -34,6 +34,7 @@ spec:html; type:interface; text:HTMLTextAreaElement
 spec:html; type:interface; text:HTMLSelectElement
 spec:html; type:dfn; text:reflect
 spec:dom; type:dfn; text:fire an event
+spec:uievents; type:interface; text:InputEvent
 </pre>
 
 <pre class=anchors>
@@ -206,6 +207,17 @@ clear button on a control, not even the user agent's own, hides it with
 
     1. If |element|'s [=clear button=] is not [=clear button/shown=], then return.
 
+    1. Let |proceed| be the result of [=firing an event=] named <code>beforeinput</code> at
+        |element|, using {{InputEvent}}, with the <code>bubbles</code>, <code>cancelable</code>,
+        and <code>composed</code> attributes initialized to true, the <code>inputType</code>
+        attribute initialized to "<code>deleteContent</code>", and the <code>data</code> attribute
+        initialized to null.
+
+    1. If |proceed| is false, then return. The control keeps its content, and nothing else happens.
+
+    1. If |element|'s [=clear button=] is no longer [=clear button/shown=], because of what an
+        event listener did, then return.
+
     1. Switch on |element|:
 
         <dl class=switch>
@@ -227,8 +239,9 @@ clear button on a control, not even the user agent's own, hides it with
 
     1. Run the [=focusing steps=] for |element|.
 
-    1. [=Fire an event=] named <code>input</code> at |element|, with the <code>bubbles</code> and
-        <code>composed</code> attributes initialized to true.
+    1. [=Fire an event=] named <code>input</code> at |element|, using {{InputEvent}}, with the
+        <code>bubbles</code> and <code>composed</code> attributes initialized to true, and the
+        <code>inputType</code> attribute initialized to "<code>deleteContent</code>".
 
     1. [=Fire an event=] named <code>change</code> at |element|, with the <code>bubbles</code>
         attribute initialized to true.
@@ -238,6 +251,31 @@ When the user clicks or taps the [=clear button=] of an element while the button
 [=clear button/shown=], the user agent must [=clear the control=]. The click must not do what a
 click elsewhere on the control does: it does not move the text cursor, and it does not open a date
 picker or a file picker.
+
+The <code>beforeinput</code> event is the one a text control fires before the user's typing or
+deleting changes it, so a page that already guards edits that way hears a clear as one more
+deletion. It is new for the controls that don't take text: a file control, a <{select}>, and the
+date and time controls fire it for a clear and for nothing else.
+
+<div class=example id=example-beforeinput>
+    A page asks before a long draft is thrown away.
+
+    <xmp highlight=html>
+    <textarea name="comment" clearable></textarea>
+    <script>
+      const comment = document.querySelector('textarea');
+      comment.addEventListener('beforeinput', (event) => {
+        const all = comment.selectionStart === 0 && comment.selectionEnd === comment.value.length;
+        if (event.inputType === 'deleteContent' && !all && comment.value.length > 200) {
+          if (!confirm('Discard your draft?')) event.preventDefault();
+        }
+      });
+    </script>
+    </xmp>
+
+    When the user clicks the cross, the listener runs first. If they answer no, the draft stays
+    and no <code>input</code> or <code>change</code> event fires.
+</div>
 
 Where the control keeps a history of edits for undo, clearing should be one step in it, so that the
 user can undo a clear made by accident.
@@ -539,6 +577,18 @@ already treats as the placeholder of a required select. Two other rules were con
     option would be needed, but the blank box has no text to say what it is for, and the user
     can't get back to it any other way.
 
+<h3 id=alt-before-event>Other events before a clear</h3>
+
+A clear first fires a cancelable <code>beforeinput</code> event. Two other rules were considered:
+
+* <strong>A new <code>beforeclear</code> event</strong>, cancelable, on every clearable control. It
+    would mean only this button and its keys, with no input type to check, and no surprise
+    <code>beforeinput</code> on a file control or a <{select}>. It is one more event name, and a
+    page that already guards its text controls with <code>beforeinput</code> would not hear it.
+* <strong>No event before.</strong> The first draft fired only <code>input</code> and
+    <code>change</code>, after the fact. A page that wanted to confirm would have to keep its own
+    copy of the content and put it back.
+
 <h3 id=alt-names>Other names</h3>
 
 <code>clear</code> is shorter, but reads like a command. <code>clearbutton</code> says what appears,
@@ -555,9 +605,13 @@ next to it, and can it be a real element the author places?
 Issue: <strong>Delete in a select.</strong> <kbd>Delete</kbd> and <kbd>Backspace</kbd> clear a
 focused <{select}> that has the attribute. Do they clash with type-ahead on any platform?
 
-Issue: <strong><code>beforeinput</code>.</strong> Should clearing fire a cancelable
-<code>beforeinput</code> event first, with an <code>inputType</code> such as
-<code>deleteContent</code>, as typing does, so that a page can stop it?
+Issue: <strong>Telling a clear apart.</strong> A clear fires <code>beforeinput</code> with the
+<code>inputType</code> "<code>deleteContent</code>", which a text control also uses for other
+deletions. Should a clear have an input type of its own, such as "<code>deleteAll</code>", so that
+a page can tell it from the user deleting a selection?
+
+Issue: <strong>The rating control.</strong> The rating control's clear button fires
+<code>input</code> and <code>change</code> but no <code>beforeinput</code>. Should it, to match?
 
 Issue: <strong>Several files.</strong> A file control with <{input/multiple}> is cleared of all its
 files at once. Should the user be able to remove one file from the list?

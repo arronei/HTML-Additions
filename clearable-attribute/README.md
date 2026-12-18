@@ -27,7 +27,8 @@ end of the control that empties it.
   everything.
 - The button shows only while there is something to clear, and never on a read-only or disabled control. A required
   control keeps it.
-- Clicking it empties the control, fires `input` and then `change`, and leaves the focus in the control.
+- Clicking it empties the control, fires `input` and then `change`, and leaves the focus in the control. Before
+  that it fires a cancelable `beforeinput` with the input type `deleteContent`, so a page can stop the clear.
 - It is not a tab stop. The keys that edit a control already clear it. A file control and a select have no such keys, so
   Delete and Backspace clear a focused one that has the attribute.
 - The button has a slot inside the control's box that is always there, so text doesn't move when the cross comes and

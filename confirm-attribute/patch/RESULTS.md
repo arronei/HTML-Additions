@@ -4,62 +4,16 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 23/34 proposal tests; web_tests: 4 tests ran as expected, 1 didn't: New failures: wpt_internal/confirm-attribute/prompt.html
+**Not passed**: 34/34 proposal tests; web_tests: 4 tests ran as expected, 1 didn't: New failures: wpt_internal/confirm-attribute/prompt.html
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/confirm-attribute`.
 
-Ran 2026-12-18 00:06 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 1 minutes.
+Ran 2026-12-18 05:17 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 0.7 minutes.
 
-9 tests: 4 passed, 5 failed.
+9 tests: 8 passed, 1 failed.
 
 ### Didn't pass or didn't run
 
-- `confirm-attribute/tests/actions.html`: **failed** (5/10 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  ```text
-  FAIL  a reset button resets only after the user confirms
-  assert_equals: expected "decline" but got "no answer"
-  FAIL  a custom command fires only after the user confirms
-  assert_array_equals: lengths differ, expected array ["click:b", "decline:b", "click:b", "confirm:b", "command:list"] length 5, got ["click:b", "click:b", "confirm:b", "command:list"] length 4
-  FAIL  a link is followed only after the user confirms
-  assert_array_equals: one click per activation lengths differ, expected array ["click:a", "decline:a", "click:a", "confirm:a"] length 4, got ["click:a", "click:a", "confirm:a"] length 3
-  FAIL  a button with no action of its own asks, and fires confirm or decline
-  assert_equals: expected "decline" but got "no answer"
-  FAIL  declining fires decline, which bubbles, and never cancel
-  assert_equals: expected "decline" but got "no answer"
-  ```
-  </details>
-- `confirm-attribute/tests/idl.html`: **failed** (7/8 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  ```text
-  FAIL  ondecline is an event handler IDL attribute on GlobalEventHandlers
-  assert_true: [object HTMLElement] expected true got false
-  ```
-  </details>
-- `confirm-attribute/tests/prompt.html`: **failed** (4/7 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  ```text
-  FAIL  focus starts on the cancel button, so Enter declines
-  assert_equals: expected "decline" but got "no answer"
-  FAIL  Esc declines
-  assert_equals: expected "decline" but got "no answer"
-  FAIL  the rest of the page is inert while the prompt is open
-  assert_array_equals: lengths differ, expected array ["click:b", "decline:b"] length 2, got ["click:b"] length 1
-  ```
-  </details>
-- `confirm-attribute/tests/submit.html`: **failed** (7/9 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  ```text
-  FAIL  declining fires decline at the button and doesn't submit
-  assert_equals: expected "decline" but got "no answer"
-  FAIL  implicit submission asks when the default button has the attribute
-  assert_equals: expected "decline" but got "no answer"
-  ```
-  </details>
 - `wpt_internal/confirm-attribute/prompt.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
@@ -72,12 +26,16 @@ Ran 2026-12-18 00:06 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
   ```
   </details>
 
-<details><summary>4 passed</summary>
+<details><summary>8 passed</summary>
 
-- `wpt_internal/confirm-attribute/submit.html`
+- `confirm-attribute/tests/actions.html` (10/10 subtests)
+- `confirm-attribute/tests/idl.html` (8/8 subtests)
+- `confirm-attribute/tests/prompt.html` (7/7 subtests)
+- `confirm-attribute/tests/submit.html` (9/9 subtests)
+- `wpt_internal/confirm-attribute/edge-cases.html`
 - `wpt_internal/confirm-attribute/idl.html`
 - `wpt_internal/confirm-attribute/actions.html`
-- `wpt_internal/confirm-attribute/edge-cases.html`
+- `wpt_internal/confirm-attribute/submit.html`
 
 </details>
 
@@ -87,7 +45,7 @@ Ran 2026-12-18 00:06 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test.
 
-Ran 2026-12-18 00:06 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 3.2 minutes.
+Ran 2026-12-18 05:17 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 3.2 minutes.
 
 145 tests: 137 passed, 2 expected failures, 1 flaky, 5 failed.
 
@@ -361,7 +319,7 @@ Ran 2026-12-18 00:06 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 Chromium's existing web_tests in the folders patch.json lists, with the feature on. Only a test that fails with the patch and not without it counts.
 
-Ran 2026-12-18 00:06 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 12.5 minutes.
+Ran 2026-12-18 05:17 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 12.5 minutes.
 
 140 tests: 136 passed, 3 expected failures, 1 known failure.
 
@@ -557,7 +515,7 @@ Ran 2026-12-18 00:06 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 Chromium's blink_perf suites, with the feature on and off in the same build, alternating, medians of 3 rounds. A suite fails if it's more than 10% slower overall. Each story's change is listed; it runs on a PC that's also in use, so single stories are noisy.
 
-Ran 2026-12-18 00:06 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 60.8 minutes.
+Ran 2026-12-18 05:17 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 60.8 minutes.
 
 27 stories: 27 passed.
 

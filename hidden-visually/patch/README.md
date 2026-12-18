@@ -33,6 +33,7 @@ Adds the `visually` and `visually-until-focus` keywords to the `hidden` attribut
 
 ### Not implemented yet
 
+- **Behind the spec since 2026-12-17.** The 16/16 result predates tests/revealed.html, so it doesn't cover the :revealed pseudo-class, which the patch doesn't implement (it only uses an internal pseudo-class). The patch gets updated in the next round.
 - Find-in-page still matches visually hidden text.
 
 ## Before you start

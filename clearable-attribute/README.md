@@ -28,7 +28,7 @@ end of the control that empties it.
 - A file control with `multiple` lists its files, each with its own cross, so the user can take one wrong file out.
   Picking files again adds to the list, without duplicates. From the keyboard, the arrow keys reach a file and
   Delete removes it. `beforeinput` carries the files about to go
-  in its `dataTransfer`.
+  in its `dataTransfer`. `::file-list` and `::file-item` style the list and its rows.
 - The button shows only while there is something to clear, and never on a read-only or disabled control. A required
   control keeps it.
 - Clicking it empties the control, fires `input` and then `change`, and leaves the focus in the control. Before

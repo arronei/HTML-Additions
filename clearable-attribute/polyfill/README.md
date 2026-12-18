@@ -67,7 +67,8 @@ A form control can't have a button as a child, so the polyfill can't put a real 
 1. **The box.** The slot is padding added to the control, not space inside its content box, so a clearable control
    whose width is not set with `box-sizing: border-box` is about 1.25em wider than a plain one. One conformance test
    checks this and is the expected failure. An author's own `padding` on the control replaces the slot's.
-2. **Styling.** There is no `::clear-icon`. The cross is always a grey ✕; `input[data-clear-shown]` can restyle the
+2. **Styling.** There is no `::clear-icon`, `::file-list`, or `::file-item`. Style `ul[data-clear-files]`, its
+   `li`s, and their `button`s instead. The cross is always a grey ✕; `input[data-clear-shown]` can restyle the
    `background-image`, and `input[data-clear-hover]` matches while the pointer is over the slot.
 3. **Accessibility.** The button isn't in the accessibility tree. A screen reader user clears the control with the
    keyboard, as without the polyfill.

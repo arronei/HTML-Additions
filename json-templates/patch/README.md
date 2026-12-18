@@ -21,11 +21,11 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Pending: not run yet | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Pending: Couldn't run: no test results | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Pending: not run yet | [Details](RESULTS.md#security-review) |
+| Security review | Not passed: New network fetch from markup: the json URL is fetched with a ThreadableLoader in CORS mode with same-origin credentials, so cross-origin data needs CORS approval and is subject to CSP connect checks via the JSON request context; fetches happen without script, which is new for a template attribute. Untrusted JSON is parsed with Blink's existing JSONParser (depth-limited) in the renderer and copied into the DOM only as text or attribute values through setTextContent and SetAttributeWithoutValidation; no markup parsing. Behavior-adding inputs are filtered: attribute names starting with "on" (after ASCII lowercasing on HTML elements, and case-sensitively otherwise), srcdoc, values that parse as javascript: URLs, invalid attribute names, and HTML/SVG script elements. SetAttributeWithoutValidation bypasses Trusted Types checks; the excluded names cover the Trusted Types sinks for attributes known to me (event handlers, iframe srcdoc, script src), but other TT-sensitive attributes (for example embed/object URLs) are not checked, hence ok:false. Rendering runs in posted tasks and clones the JSON data before running custom element constructors, so script that changes the data mid-render can't free it under the loop; the loader and template are GC-traced, and stale loads are dropped by a generation counter. No new IPC. | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 

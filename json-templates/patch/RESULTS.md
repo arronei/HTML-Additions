@@ -4,7 +4,7 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Pending**
+**Pending**: Couldn't run: no test results
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/json-templates`.
 
@@ -36,10 +36,8 @@ This check is still running, or hasn't run yet for this version of the patch.
 
 ## Security review
 
-**Pending**
+**Not passed**: New network fetch from markup: the json URL is fetched with a ThreadableLoader in CORS mode with same-origin credentials, so cross-origin data needs CORS approval and is subject to CSP connect checks via the JSON request context; fetches happen without script, which is new for a template attribute. Untrusted JSON is parsed with Blink's existing JSONParser (depth-limited) in the renderer and copied into the DOM only as text or attribute values through setTextContent and SetAttributeWithoutValidation; no markup parsing. Behavior-adding inputs are filtered: attribute names starting with "on" (after ASCII lowercasing on HTML elements, and case-sensitively otherwise), srcdoc, values that parse as javascript: URLs, invalid attribute names, and HTML/SVG script elements. SetAttributeWithoutValidation bypasses Trusted Types checks; the excluded names cover the Trusted Types sinks for attributes known to me (event handlers, iframe srcdoc, script src), but other TT-sensitive attributes (for example embed/object URLs) are not checked, hence ok:false. Rendering runs in posted tasks and clones the JSON data before running custom element constructors, so script that changes the data mid-render can't free it under the loop; the loader and template are GC-traced, and stale loads are dropped by a generation counter. No new IPC.
 
 The patch writer's review against Chromium's security guidelines.
-
-This check is still running, or hasn't run yet for this version of the patch.
 
 Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)

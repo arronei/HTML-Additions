@@ -41,19 +41,29 @@
     assertEqual(document.createElement('div').scrollSyncMode, 'offset', 'missing attribute');
   });
 
-  test('any pane scrolls the others in its group, and only those', async () => {
-    const $ = fixture(pane('a', 'scrollsync="g"') + pane('b', 'scrollsync="g"') + pane('c', 'scrollsync="G"') + pane('d'));
+  const group = (inner, attributes = '') => `<div scrollsync="g" ${attributes}>${inner}</div>`;
+  const member = (id, attributes = '', size = undefined) => pane(id, `name="g" ${attributes}`, size);
+
+  test('any pane scrolls the others in its wrapper\'s group, and only those', async () => {
+    const $ = fixture(group(member('a') + member('b') + pane('c', 'name="G"') + pane('d')) + member('outside'));
     $('a').scrollTop = 120;
     $('a').scrollLeft = 30;
     await frame();
-    assertEqual(offsets($('b'), $('c'), $('d')), [[120, 30], [0, 0], [0, 0]], 'from a');
+    assertEqual(offsets($('b'), $('c'), $('d'), $('outside')), [[120, 30], [0, 0], [0, 0], [0, 0]], 'from a');
     $('b').scrollTop = 50;
     await frame();
     assertEqual(offsets($('a')), [[50, 30]], 'from b');
   });
 
+  test('a pane belongs to the nearest wrapper with its name', async () => {
+    const $ = fixture(group(member('a') + group(member('b') + member('c'))));
+    $('b').scrollTop = 80;
+    await frame();
+    assertEqual([$('a').scrollTop, $('c').scrollTop], [0, 80], 'offsets');
+  });
+
   test('a pane with less to scroll stops at its end; only the axes that moved are copied', async () => {
-    const $ = fixture(pane('a', 'scrollsync="g"', 'width: 50px; height: 500px') + pane('b', 'scrollsync="g"', 'width: 500px; height: 200px'));
+    const $ = fixture(group(member('a', '', 'width: 50px; height: 500px') + member('b', '', 'width: 500px; height: 200px')));
     $('b').scrollLeft = 200;
     await frame();
     $('a').scrollTop = 300;
@@ -62,7 +72,7 @@
   });
 
   test('the panes don\'t scroll each other back', async () => {
-    const $ = fixture(pane('a', 'scrollsync="g"') + pane('b', 'scrollsync="g"'));
+    const $ = fixture(group(member('a') + member('b')));
     $('a').scrollTop = 100;
     await frame();
     $('b').scrollTop = 150;
@@ -70,32 +80,41 @@
     assertEqual(offsets($('a'), $('b')), [[150, 0], [150, 0]], 'offsets');
   });
 
-  test('proportional only when both panes are proportional', async () => {
+  test('the wrapper\'s mode and axis apply to the whole group', async () => {
     const long = 'width: 50px; height: 1100px';
-    const $ = fixture(pane('a', 'scrollsync="g" scrollsyncmode="proportional"') +
-      pane('b', 'scrollsync="g" scrollsyncmode="proportional"', long) + pane('c', 'scrollsync="g"', long));
+    const $ = fixture(group(member('a') + member('b', '', long), 'scrollsyncmode="proportional" scrollsyncaxis="block"'));
     $('a').scrollTop = 200;
-    await frame();
-    assertEqual([$('b').scrollTop, $('c').scrollTop], [500, 200], 'offsets');
-  });
-
-  test('scrollsyncaxis limits the axes, and an axis needs both panes', async () => {
-    const $ = fixture(pane('a', 'scrollsync="g"') + pane('b', 'scrollsync="g" scrollsyncaxis="block"') +
-      pane('c', 'scrollsync="g" scrollsyncaxis="inline"'));
-    $('a').scrollTop = 100;
     $('a').scrollLeft = 100;
     await frame();
-    assertEqual(offsets($('b'), $('c')), [[100, 0], [0, 100]], 'offsets');
+    assertEqual(offsets($('b')), [[500, 0]], 'offsets');
   });
 
   test('offsets are measured from the start edge in right-to-left and vertical-rl panes', async () => {
-    const $ = fixture(pane('a', 'scrollsync="g"') + pane('rtl', 'scrollsync="g" dir="rtl"') +
-      pane('v', 'scrollsync="g" style="writing-mode: vertical-rl"'));
+    const $ = fixture(group(member('a') + member('rtl', 'dir="rtl"') + member('v', 'style="writing-mode: vertical-rl"')));
     $('a').scrollLeft = 100;
     await frame();
     $('a').scrollTop = 50;
     await frame();
     assertEqual(offsets($('rtl'), $('v')), [[50, -100], [100, -50]], 'offsets');
+  });
+
+  test('a pane that joins lines up with the pane scrolled last', async () => {
+    const $ = fixture(group(member('a') + member('b') + pane('c')));
+    await frame();
+    $('b').scrollTop = 140;
+    await frame();
+    $('c').setAttribute('name', 'g');
+    await frame();
+    assertEqual($('c').scrollTop, 140, 'offset');
+  });
+
+  test('a same-origin iframe is a pane', async () => {
+    const $ = fixture(group(member('a') + '<iframe id="f" name="g" srcdoc="<body style=\'margin:0;height:500px\'>" style="width:100px;height:100px;border:0"></iframe>'));
+    await new Promise((resolve) => $('f').addEventListener('load', resolve, { once: true }));
+    await frame();
+    $('a').scrollTop = 90;
+    await frame();
+    assertEqual($('f').contentDocument.scrollingElement.scrollTop, 90, 'framed page');
   });
 
   (async () => {

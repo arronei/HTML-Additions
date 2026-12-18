@@ -1,0 +1,106 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>scrollsync attribute: wrappers and panes</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/scrollsync-attribute/spec/#panes">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<body>
+<script>
+  'use strict';
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(member('a') + pane('upper', 'name="G"') + pane('other', 'name="g2"') + pane('none') +
+      pane('empty', 'name=""') + '<div id="host"></div>') + member('outside'));
+    const shadow = $('host').attachShadow({ mode: 'open' });
+    shadow.innerHTML = `<style>.pane { overflow: hidden; width: 100px; height: 100px; }</style>${member('inner')}`;
+    $('a').scrollTop = 100;
+    await frame();
+    const others = [$('upper'), $('other'), $('none'), $('empty'), $('outside'), shadow.getElementById('inner')];
+    assert_array_equals(others.map((p) => p.scrollTop), [0, 0, 0, 0, 0, 0]);
+  }, 'only elements inside the wrapper, in its tree, whose name is the wrapper\'s scrollsync value are panes');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, pane('a', 'name="g"') + pane('b', 'name="g"'));
+    $('a').scrollTop = 100;
+    await frame();
+    assert_equals($('b').scrollTop, 0);
+  }, 'named elements with no wrapper are in no group');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, pane('a', 'scrollsync="g"') + pane('b', 'scrollsync="g"'));
+    $('a').scrollTop = 100;
+    await frame();
+    assert_equals($('b').scrollTop, 0);
+  }, 'scrollsync on a pane alone does not make a group');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(`<section><div>${member('a')}</div></section><p></p>${member('b')}`));
+    $('a').scrollTop = 100;
+    await frame();
+    assert_equals($('b').scrollTop, 100);
+  }, 'panes can be at any depth inside the wrapper');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(member('a1') + member('b1')) + group(member('a2') + member('b2')));
+    $('a1').scrollTop = 100;
+    await frame();
+    assert_array_equals([$('b1'), $('a2'), $('b2')].map((p) => p.scrollTop), [100, 0, 0]);
+  }, 'two wrappers can use the same name: each has its own group');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(member('outer1') + group(member('inner1') + member('inner2')) + member('outer2')));
+    $('inner1').scrollTop = 100;
+    await frame();
+    assert_array_equals([$('inner2'), $('outer1'), $('outer2')].map((p) => p.scrollTop), [100, 0, 0], 'from an inner pane');
+    $('outer1').scrollTop = 50;
+    await frame();
+    assert_array_equals([$('outer2'), $('inner1'), $('inner2')].map((p) => p.scrollTop), [50, 100, 100], 'from an outer pane');
+  }, 'a pane belongs to the nearest wrapper with its name');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div scrollsync="one two" id="w">${pane('a', 'name="one two"')}${pane('b', 'name="one two"')}</div>
+      <div scrollsync="x">${pane('c', 'name="x"')}<div scrollsync="y">${pane('d', 'name="x"')}${pane('e', 'name="y"')}${pane('f', 'name="y"')}</div></div>`);
+    $('c').scrollTop = 100;
+    $('e').scrollTop = 60;
+    await frame();
+    assert_array_equals([$('d'), $('f')].map((p) => p.scrollTop), [100, 60]);
+  }, 'a wrapper of another name between a pane and its wrapper is passed over');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="w" class="pane" scrollsync="g" name="g"><div style="width: 500px; height: 500px"></div>${member('inside', 'style="position: fixed"')}</div>`);
+    $('w').scrollTop = 100;
+    await frame();
+    assert_equals($('inside').scrollTop, 100, 'from the wrapper');
+    $('inside').scrollTop = 40;
+    await frame();
+    assert_equals($('w').scrollTop, 40, 'from the pane inside it');
+  }, 'a wrapper whose name matches is one of its own panes');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(member('a') + member('b')));
+    await frame();
+    $('b').removeAttribute('name');
+    $('a').scrollTop = 100;
+    await frame();
+    assert_equals($('b').scrollTop, 0);
+  }, 'removing name takes a pane out of its group');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(member('a') + member('b'), 'id="w"'));
+    await frame();
+    $('w').removeAttribute('scrollsync');
+    $('a').scrollTop = 100;
+    await frame();
+    assert_equals($('b').scrollTop, 0);
+  }, 'removing scrollsync from the wrapper ends the group');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(`<form id="form"><textarea id="a" class="pane" name="g" rows="20">${'x\n'.repeat(60)}</textarea></form>` + member('b')));
+    $('a').scrollTop = 100;
+    await frame();
+    assert_equals($('b').scrollTop, 100);
+    assert_true(new FormData($('form')).has('g'), 'still submitted under its name');
+  }, 'a form control\'s name makes it a pane and keeps its form meaning');
+</script>

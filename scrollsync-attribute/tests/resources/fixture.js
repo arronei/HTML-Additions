@@ -19,3 +19,7 @@ const pane = (id, attributes = '', size = 'width: 500px; height: 500px') =>
 const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 
 const offsets = (...panes) => panes.map((p) => [p.scrollTop, p.scrollLeft]);
+
+// A wrapper for the group "g", and a pane of it.
+const group = (inner, attributes = '') => `<div scrollsync="g" ${attributes}>${inner}</div>`;
+const member = (id, attributes = '', size = undefined) => pane(id, `name="g" ${attributes}`, size);

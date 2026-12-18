@@ -2,25 +2,35 @@
 
 **Stage 0: Proposal.** [What the stages mean](../process/)
 
-The `scrollsync` attribute makes scroll containers scroll together. Every element with the same value is in one
-group, and scrolling any of them scrolls the rest, in the same frame.
+The `scrollsync` attribute makes scroll containers scroll together. It goes on a wrapper and names a group. Each
+scroll container inside the wrapper with that `name` is a pane, and scrolling any pane scrolls the rest, in the same
+frame.
 
 ```html
 <!-- A side-by-side diff: both panes keep the same offset, down and sideways -->
-<pre scrollsync="diff">…old version…</pre>
-<pre scrollsync="diff">…new version…</pre>
+<div scrollsync="diff">
+  <pre name="diff">…old version…</pre>
+  <pre name="diff">…new version…</pre>
+</div>
 
 <!-- An editor and its longer preview: the same proportion of the scroll range, vertically only -->
-<textarea scrollsync="doc" scrollsyncmode="proportional" scrollsyncaxis="block"></textarea>
-<div scrollsync="doc" scrollsyncmode="proportional" scrollsyncaxis="block">…</div>
+<div scrollsync="doc" scrollsyncmode="proportional" scrollsyncaxis="block">
+  <textarea name="doc"></textarea>
+  <div name="doc">…</div>
+</div>
 ```
 
-- **`scrollsync`** names the group. It works like a radio button's `name`: the same value in the same tree.
-- **`scrollsyncmode`** is `offset` (the default), for the same distance from the start, or `proportional`, for the
-  same proportion of the scroll range. Panes use `proportional` only if both are.
-- **`scrollsyncaxis`** is `both` (the default), `block`, or `inline`. An axis is kept in step between two panes only
-  if both sync it.
-- On the `<html>` element, it applies to the viewport.
+- **`scrollsync`** on the wrapper names the group. A pane joins with **`name`**, at any depth inside the wrapper. The
+  nearest wrapper with the name wins, so repeated components can reuse one name.
+- **`scrollsyncmode`**, on the wrapper, is `offset` (the default), for the same distance from the start, or
+  `proportional`, for the same proportion of the scroll range.
+- **`scrollsyncaxis`**, on the wrapper, is `both` (the default), `block`, or `inline`.
+- The settings are written once, so the panes of a group can't disagree.
+- A pane that joins a group that is already scrolled lines up with the pane that was scrolled last.
+- A same-origin `<iframe>` can be a pane: its page scrolls with the group.
+- The `<html>` element can be the wrapper and, with a matching `name`, a pane: its pane is the viewport.
+- `name` keeps its other meanings, so a `<textarea>` pane is also submitted under the group's name. This and the
+  earlier design, with the attributes on every pane, are discussed in the spec.
 
 ## Compared with CSS
 
@@ -30,8 +40,7 @@ The same idea as CSS properties is drafted in
 [This spec's "CSS properties" section](https://arronei.github.io/HTML-Additions/scrollsync-attribute/spec/#alt-css)
 summarizes the differences, and the
 [CSS spec's comparison](https://arronei.github.io/CSS-Additions/scroll-sync/spec/#comparison) has the full table. In
-short, CSS can turn syncing off in a media query, reuse one name in repeated components with `scroll-sync-scope`, and
-put one element in a different group on each axis. The attribute keeps the relationship in the markup, like a radio
+short, CSS can turn syncing off in a media query and put one element in a different group on each axis. The attribute keeps the relationship in the markup, like a radio
 button's `name`.
 
 | Folder | Contents |

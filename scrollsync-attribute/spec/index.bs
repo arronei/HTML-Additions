@@ -7,11 +7,12 @@ ED: https://arronei.github.io/HTML-Additions/scrollsync-attribute/spec/
 Repository: arronei/HTML-Additions
 Editor: Arron Eicholz
 Abstract: This specification extends HTML with a <code>scrollsync</code> content attribute that makes
-    scroll containers scroll together. Every element with the same <code>scrollsync</code> value is in
-    one group, and scrolling any of them scrolls the rest in the same frame, like the two panes of a
-    side-by-side diff. The <code>scrollsyncaxis</code> attribute limits this to the block or inline
-    axis. The <code>scrollsyncmode</code> attribute keeps the same proportion of the scroll range
-    instead of the same offset, for content of different lengths.
+    scroll containers scroll together. The attribute goes on a wrapper element and names a group.
+    Every scroll container inside the wrapper whose <code>name</code> is that name is a pane of the
+    group, and scrolling any pane scrolls the rest in the same frame, like the two sides of a
+    side-by-side diff. On the wrapper, the <code>scrollsyncaxis</code> attribute limits this to the
+    block or inline axis, and the <code>scrollsyncmode</code> attribute keeps the same proportion of
+    the scroll range instead of the same offset, for content of different lengths.
 Markup Shorthands: markdown yes, css no
 Complain About: accidental-2119 no, missing-example-ids yes
 Assume Explicit For: yes
@@ -23,6 +24,7 @@ spec:html; type:element; text:textarea
 spec:html; type:element; text:html
 spec:html; type:element; text:table
 spec:html; type:element; text:iframe
+spec:html; type:element; text:body
 spec:html; type:dfn; text:reflect
 spec:dom; type:dfn; text:tree
 spec:dom; type:dfn; text:tree order
@@ -54,6 +56,12 @@ spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
     urlPrefix: input.html
         type: dfn
             text: radio button group; url: #radio-button-group
+    urlPrefix: document-sequences.html
+        type: dfn
+            text: content document; url: #concept-bcc-content-document
+    urlPrefix: browsers.html
+        type: dfn
+            text: same origin; url: #same-origin
 spec: cssom-view; urlPrefix: https://drafts.csswg.org/cssom-view/
     type: dfn
         text: perform a scroll; url: #perform-a-scroll
@@ -94,8 +102,10 @@ other. That has three problems:
 * The other pane's own smooth scrolling and scroll snapping get in the way of the copy, and have to
     be worked around.
 
-The <{html-global/scrollsync}> attribute lets authors declare the group instead. Every element with
-the same value scrolls together, and the user agent moves them all in the same frame.
+The <{html-global/scrollsync}> attribute lets authors declare the group instead. It goes on an
+element that wraps the panes and gives the group a name. Each pane inside says it belongs with a
+<code>name</code> attribute of the same value. The panes scroll together, and the user agent moves
+them all in the same frame.
 
 <div class=example id=example-intro-diff>
     <xmp highlight=html>
@@ -103,9 +113,9 @@ the same value scrolls together, and the user agent moves them all in the same f
       .diff { display: flex; gap: 1rem; }
       .diff pre { flex: 1; height: 30em; overflow: auto; }
     </style>
-    <div class="diff">
-      <pre scrollsync="diff" aria-label="Before">…</pre>
-      <pre scrollsync="diff" aria-label="After">…</pre>
+    <div class="diff" scrollsync="diff">
+      <pre name="diff" aria-label="Before">…</pre>
+      <pre name="diff" aria-label="After">…</pre>
     </div>
     </xmp>
 
@@ -131,36 +141,82 @@ The same idea written as CSS properties is drafted in [[CSS-SCROLL-SYNC]], for c
 <h3 id=the-scrollsync-attribute>The <code>scrollsync</code> attribute</h3>
 
 All [=HTML elements=] may have the <dfn element-attr for=html-global>scrollsync</dfn> content
-attribute set. Its value is the name of the element's [=scroll sync group=]. If present, its value
-must not be the empty string and must not contain [=ASCII whitespace=].
+attribute set. Its value is the name of a [=scroll sync group=]. If present, its value must not be
+the empty string and must not contain [=ASCII whitespace=].
 
 Note: Whitespace is reserved so that a later version can allow a list of group names, for example one
 group per axis.
 
-The <dfn export>scroll sync group</dfn> that contains an element |a| also contains every other
-element |b| that fulfills all of the following conditions:
+A <dfn export>scroll sync wrapper</dfn> is an [=HTML element=] that has a
+<{html-global/scrollsync}> attribute whose value is not the empty string. The wrapper doesn't
+scroll with the group unless it is also one of its own panes. It says where the group is, and
+carries the group's settings: the <{html-global/scrollsyncmode}> and <{html-global/scrollsyncaxis}>
+attributes.
 
-* Both |a| and |b| have a <{html-global/scrollsync}> attribute, their <{html-global/scrollsync}>
-    attributes are not empty, and the value of |a|'s <{html-global/scrollsync}> attribute is
-    identical to the value of |b|'s.
-* Both |a| and |b| are in the same [=tree=].
+<h3 id=panes>Panes: the <code>name</code> attribute</h3>
 
-An element with no <{html-global/scrollsync}> attribute, or an empty one, is in a group on its own.
+All [=HTML elements=] may have a <dfn element-attr for=html-global>name</dfn> content attribute
+set, to name the [=scroll sync group=] the element is a pane of. On elements where HTML already
+defines a <code>name</code> attribute, such as form controls and <{iframe}> elements, this is the
+same attribute, and it keeps its other meaning as well.
 
-Note: This is the rule for a [=radio button group=], without the conditions on the form owner and
-the <code>type</code> attribute. Group names are case-sensitive. Groups don't cross shadow root
-boundaries, so a component's panes don't scroll with panes outside it that happen to share a name.
+<div algorithm>
+    The <dfn export>scroll sync wrapper of</dfn> an [=HTML element=] |pane| is the result of these
+    steps:
+
+    1. If |pane| does not have a <{html-global/name}> attribute, or its value is the empty string,
+        then return null.
+
+    1. Let |name| be the value of |pane|'s <{html-global/name}> attribute.
+
+    1. Return the nearest [=tree/inclusive ancestor=] of |pane| that is a [=scroll sync wrapper=]
+        whose <{html-global/scrollsync}> attribute's value is identical to |name|, or null if there
+        is none.
+</div>
+
+The <dfn export>scroll sync group</dfn> of a [=scroll sync wrapper=] |wrapper| is the list of the
+[=HTML elements=] whose [=scroll sync wrapper of|scroll sync wrapper=] is |wrapper|, in
+[=tree order=]. Each of them is a <dfn export>pane</dfn> of the group.
+
+<div class=note>
+    * Names are compared exactly, so they are case-sensitive.
+    * A pane can be at any depth inside its wrapper. The wrapper is best put close to the panes,
+        but a wrapper high in the document, such as the <{body}> element, reaches every element
+        below it that has the name.
+    * The nearest wrapper with the name wins, so a repeated component can use the same group name
+        in every copy: each copy's panes belong to that copy's wrapper.
+    * A wrapper can be one of its own panes, when its <code>name</code> matches its own
+        <code>scrollsync</code>. That is how the page's own scrollbar joins a group: see
+        <a href="#example-minimap">the outline example</a>.
+    * Ancestors are found in the element's own [=tree=], so groups don't cross shadow root
+        boundaries.
+    * An element with a <code>name</code> that no wrapper above it uses is in no group. Nothing
+        about it changes.
+</div>
+
+<div class=note id=note-name>
+    The <code>name</code> attribute already means something on some elements, and that meaning
+    stays. A <{textarea}> that is a pane of the group "doc" is also submitted under the name
+    "doc". An <{iframe}> pane named "preview" is also the target of links with
+    <code>target="preview"</code>. A <code>details</code> element's name also puts it in an
+    exclusive accordion. Authors choose a group name that works for both uses, or wrap the element
+    in a scroll container of their own and name that. See [[#alt-pane-attribute]] and
+    [[#open-issues]].
+</div>
 
 The <dfn export>synced box</dfn> of an element is:
 
 : If the element is the [=document element=]
 :: The [=viewport=].
+: If the element is an <{iframe}> element whose [=content document=] is not null and is
+    [=same origin=] with the element's [=Node/node document=]
+:: The [=viewport=] of that [=content document=]. See [[#across-documents]].
 : If the element's principal box is a [=scroll container=]
 :: That box.
 : Otherwise
 :: None.
 
-An element with no [=synced box=] is still in its [=scroll sync group=], but it takes no part: it
+A [=pane=] with no [=synced box=] is still in its [=scroll sync group=], but it takes no part: it
 doesn't scroll the others, and they don't scroll it. It takes part again as soon as it has one.
 
 <div class=note>
@@ -173,7 +229,9 @@ doesn't scroll the others, and they don't scroll it. It takes part again as soon
 <h3 id=the-scrollsyncmode-attribute>The <code>scrollsyncmode</code> attribute</h3>
 
 All [=HTML elements=] may have the <dfn element-attr for=html-global>scrollsyncmode</dfn> content
-attribute set. It is an [=enumerated attribute=] with the following [=keywords=] and states:
+attribute set. It has an effect on a [=scroll sync wrapper=], and applies to the whole of the
+wrapper's [=scroll sync group=]. It is an [=enumerated attribute=] with the following [=keywords=]
+and states:
 
 <table class=data>
     <thead>
@@ -182,11 +240,11 @@ attribute set. It is an [=enumerated attribute=] with the following [=keywords=]
         <tr>
             <td><dfn attr-value for=html-global/scrollsyncmode>offset</dfn>
             <td><dfn for=scrollsyncmode>Offset</dfn>
-            <td>The others in the group scroll to the same distance from their start.
+            <td>The panes scroll to the same distance from their start.
         <tr>
             <td><dfn attr-value for=html-global/scrollsyncmode>proportional</dfn>
             <td><dfn for=scrollsyncmode>Proportional</dfn>
-            <td>The others in the group scroll to the same proportion of their scroll range.
+            <td>The panes scroll to the same proportion of their scroll range.
 </table>
 
 The attribute's [=missing value default=] and [=invalid value default=] are both the
@@ -195,7 +253,9 @@ The attribute's [=missing value default=] and [=invalid value default=] are both
 <h3 id=the-scrollsyncaxis-attribute>The <code>scrollsyncaxis</code> attribute</h3>
 
 All [=HTML elements=] may have the <dfn element-attr for=html-global>scrollsyncaxis</dfn> content
-attribute set. It is an [=enumerated attribute=] with the following [=keywords=] and states:
+attribute set. It has an effect on a [=scroll sync wrapper=], and applies to the whole of the
+wrapper's [=scroll sync group=]. It is an [=enumerated attribute=] with the following [=keywords=]
+and states:
 
 <table class=data>
     <thead>
@@ -218,22 +278,44 @@ attribute set. It is an [=enumerated attribute=] with the following [=keywords=]
 The attribute's [=missing value default=] and [=invalid value default=] are both the
 [=scrollsyncaxis/Both=] state.
 
-The <dfn>synced axes</dfn> of an element are its [=synced box=]'s [=block axis=] and [=inline axis=]
-when its <{html-global/scrollsyncaxis}> attribute is in the [=scrollsyncaxis/Both=] state, only the
-[=block axis=] in the [=scrollsyncaxis/Block=] state, and only the [=inline axis=] in the
-[=scrollsyncaxis/Inline=] state. The axes are those of the [=synced box=]'s [=writing mode=], which
-for the [=viewport=] is the [=principal writing mode=].
+The <dfn>synced axes</dfn> of a [=scroll sync wrapper=] are the block axis and the inline axis when
+its <{html-global/scrollsyncaxis}> attribute is in the [=scrollsyncaxis/Both=] state, only the
+block axis in the [=scrollsyncaxis/Block=] state, and only the inline axis in the
+[=scrollsyncaxis/Inline=] state. For each [=pane=], the axes are those of its [=synced box=]'s
+[=writing mode=], which for a [=viewport=] is the [=principal writing mode=].
 
-<h3 id=mixed-settings>Groups with mixed settings</h3>
+Note: The settings are written once, on the wrapper, so the panes of a group can't disagree. The
+<{html-global/scrollsyncmode}> and <{html-global/scrollsyncaxis}> attributes do nothing on an
+element that is only a pane. An earlier draft put all three attributes on every pane: see
+[[#alt-on-each-pane]].
 
-Authors should give every element in a [=scroll sync group=] the same <{html-global/scrollsyncmode}>
-and <{html-global/scrollsyncaxis}> values. When they differ, user agents decide each pair of elements
-on its own, so the result doesn't depend on which element was scrolled:
+<h3 id=across-documents>Panes in other documents</h3>
 
-* An axis is kept in step between two elements only if it is one of the [=synced axes=] of both.
-* Two elements use the [=scrollsyncmode/Proportional=] state only if both of their
-    <{html-global/scrollsyncmode}> attributes are in that state. Otherwise they use the
-    [=scrollsyncmode/Offset=] state.
+An <{iframe}> element can be a [=pane=]. When its [=content document=] is [=same origin=] with the
+document the <{iframe}> element is in, its [=synced box=] is the [=viewport=] of that content
+document, so the framed page scrolls with the group. Nothing is written in the framed document.
+
+<div class=example id=example-iframe>
+    <xmp highlight=html>
+    <div class="editor" scrollsync="doc" scrollsyncmode="proportional" scrollsyncaxis="block">
+      <textarea name="doc" aria-label="Source"></textarea>
+      <iframe name="doc" src="preview.html" title="Preview"></iframe>
+    </div>
+    </xmp>
+
+    Scrolling the source scrolls the preview page inside the frame to the same proportion, and
+    scrolling the preview scrolls the source. The text area is also submitted as <code>doc</code>,
+    and a link with <code>target="doc"</code> opens in the frame: see <a href="#note-name">the note
+    on <code>name</code></a>.
+</div>
+
+An <{iframe}> element whose [=content document=] is null or is not [=same origin=] with its
+[=Node/node document=] has no [=synced box=] from this rule. The check is made each time the
+[=synced box=] is needed, so a frame joins when it loads a same-origin page and leaves when it
+navigates to another origin.
+
+Note: The framed document's own markup is not consulted. Its <{html}> element can separately be a
+pane of a group inside that document, and then a scroll of its viewport moves both groups.
 
 <h3 id=the-idl-attributes>The IDL attributes</h3>
 
@@ -254,16 +336,23 @@ The <dfn attribute for=HTMLElement>scrollSyncMode</dfn> IDL attribute must [=ref
 The <dfn attribute for=HTMLElement>scrollSyncAxis</dfn> IDL attribute must [=reflect=] the
 <{html-global/scrollsyncaxis}> content attribute, [=limited to only known values=].
 
+Note: This specification adds no IDL attribute for <{html-global/name}> on elements that don't
+already have one. Script uses <code>getAttribute("name")</code> and
+<code>setAttribute("name", …)</code>.
+
 <div class=example id=example-idl>
     <xmp highlight=js>
-    const pane = document.querySelector('pre');
+    const wrapper = document.querySelector('.diff');
 
-    pane.scrollSync;      // "diff"
-    pane.scrollSyncMode;  // "offset", the default
-    pane.scrollSyncAxis;  // "both", the default
+    wrapper.scrollSync;      // "diff"
+    wrapper.scrollSyncMode;  // "offset", the default
+    wrapper.scrollSyncAxis;  // "both", the default
 
-    // Take a pane out of its group, for example when the panes stack on a narrow screen.
-    pane.removeAttribute('scrollsync');
+    // Turn the group off, for example when the panes stack on a narrow screen.
+    wrapper.removeAttribute('scrollsync');
+
+    // Take one pane out of the group.
+    wrapper.querySelector('pre').removeAttribute('name');
 
     // Feature detection.
     const supported = 'scrollSync' in HTMLElement.prototype;
@@ -297,43 +386,54 @@ distance from where their lines begin.
 
 Each {{Document}} has a <dfn for=Document>synchronizing scroll</dfn> boolean, initially false.
 
-<div algorithm>
-    To <dfn export>synchronize the scroll sync group</dfn> of an element |source|, given a [=set=] of
-    axes |moved|:
+Each [=scroll sync wrapper=] has a <dfn for="scroll sync wrapper">last scrolled pane</dfn>, an
+element or null, initially null.
 
-    1. Let |document| be |source|'s [=Node/node document=].
+<div algorithm>
+    To <dfn>move a pane</dfn> |target| to match a [=pane=] |source|, given a
+    [=scroll sync wrapper=] |wrapper| and a [=set=] of axes |moved|:
+
+    1. Let |sourceBox| be |source|'s [=synced box=], and |box| be |target|'s [=synced box=]. If
+        either is none, then return.
+
+    1. Let |offsets| be |box|'s current [=scroll offsets=] on its [=block axis=] and its
+        [=inline axis=].
+
+    1. [=set/For each=] |axis| of |moved|:
+
+        1. If |axis| is not one of |wrapper|'s [=synced axes=], then continue.
+
+        1. If |wrapper|'s <{html-global/scrollsyncmode}> attribute is in the
+            [=scrollsyncmode/Proportional=] state, then set |offsets|' value on |axis| to
+            |sourceBox|'s [=scroll proportion=] on |axis| multiplied by |box|'s
+            [=maximum scroll offset=] on |axis|.
+
+        1. Otherwise, set |offsets|' value on |axis| to the smaller of |sourceBox|'s
+            [=scroll offset=] on |axis| and |box|'s [=maximum scroll offset=] on |axis|.
+
+    1. If |offsets| differs from |box|'s current [=scroll offsets=], then [=perform a scroll=]
+        of |box| to the position at which its [=scroll offsets=] are |offsets|, with |target| as
+        the associated element and a scroll behavior of "<code>instant</code>". The user agent
+        must not snap this scroll to any snap position of |box| [[CSS-SCROLL-SNAP-1]].
+</div>
+
+<div algorithm>
+    To <dfn export>synchronize the scroll sync group</dfn> of a [=pane=] |source|, given a [=set=]
+    of axes |moved|:
+
+    1. Let |wrapper| be the [=scroll sync wrapper of=] |source|. If it is null, then return.
+
+    1. Let |document| be |wrapper|'s [=Node/node document=].
 
     1. If |document|'s [=Document/synchronizing scroll=] is true, then return.
 
-    1. Let |sourceBox| be |source|'s [=synced box=].
+    1. Set |wrapper|'s [=scroll sync wrapper/last scrolled pane=] to |source|.
 
     1. Set |document|'s [=Document/synchronizing scroll=] to true.
 
-    1. For each element |target| of |source|'s [=scroll sync group=], other than |source|, in
-        [=tree order=]:
-
-        1. Let |box| be |target|'s [=synced box=]. If |box| is none, then continue.
-
-        1. Let |offsets| be |box|'s current [=scroll offsets=] on its [=block axis=] and its
-            [=inline axis=].
-
-        1. [=set/For each=] |axis| of |moved|:
-
-            1. If |axis| is not one of |source|'s [=synced axes=], or the same axis of |box| is not
-                one of |target|'s [=synced axes=], then continue.
-
-            1. If |source|'s and |target|'s <{html-global/scrollsyncmode}> attributes are both in
-                the [=scrollsyncmode/Proportional=] state, then set |offsets|' value on |axis| to
-                |sourceBox|'s [=scroll proportion=] on |axis| multiplied by |box|'s
-                [=maximum scroll offset=] on |axis|.
-
-            1. Otherwise, set |offsets|' value on |axis| to the smaller of |sourceBox|'s
-                [=scroll offset=] on |axis| and |box|'s [=maximum scroll offset=] on |axis|.
-
-        1. If |offsets| differs from |box|'s current [=scroll offsets=], then [=perform a scroll=]
-            of |box| to the position at which its [=scroll offsets=] are |offsets|, with |target| as
-            the associated element and a scroll behavior of "<code>instant</code>". The user agent
-            must not snap this scroll to any snap position of |box| [[CSS-SCROLL-SNAP-1]].
+    1. For each [=pane=] |target| of |wrapper|'s [=scroll sync group=], other than |source|, in
+        [=tree order=], [=move a pane|move=] |target| to match |source|, given |wrapper| and
+        |moved|.
 
     1. Set |document|'s [=Document/synchronizing scroll=] to false.
 </div>
@@ -355,16 +455,21 @@ Each {{Document}} has a <dfn for=Document>synchronizing scroll</dfn> boolean, in
 Whenever an element or a [=viewport=] [=gets scrolled=] [[!CSSOM-VIEW]], for any reason, the user
 agent must run these steps before it queues the <code>scroll</code> event:
 
-1. Let |source| be the element that got scrolled, or for a [=viewport=], its document's
-    [=document element=].
+1. Let |sources| be a list containing the element that got scrolled, or for a [=viewport=], its
+    document's [=document element=].
 
-1. If |source| is not an [=HTML element=] with a non-empty <{html-global/scrollsync}> attribute, then
-    return.
+1. If a [=viewport=] got scrolled, and its document is the [=content document=] of an <{iframe}>
+    element |frame| whose [=synced box=] is that viewport, then append |frame| to |sources|.
 
-1. Let |moved| be the [=set=] of axes of |source|'s [=synced box=] on which its
-    [=scroll offset=] changed.
+1. For each |source| of |sources|:
 
-1. [=Synchronize the scroll sync group=] of |source|, given |moved|.
+    1. If |source| is not an [=HTML element=], or the [=scroll sync wrapper of=] |source| is null,
+        then continue.
+
+    1. Let |moved| be the [=set=] of axes of |source|'s [=synced box=] on which its
+        [=scroll offset=] changed.
+
+    1. [=Synchronize the scroll sync group=] of |source|, given |moved|.
 
 This includes scrolls by the user, by script, by each step of a smooth scroll, by fragment
 navigation and {{Element/scrollIntoView()}}, by focus, by find-in-page, by scroll anchoring, and by
@@ -374,9 +479,60 @@ User agents must show every [=synced box=] in a [=scroll sync group=] at its upd
 same frame: no frame may show the source at its new position and a target at its old one.
 
 Note: The steps run while the source is scrolled, so a page's script never sees the group out of
-step. Right after <code>a.scrollTop = 100</code>, the rest of <code>a</code>'s group has already
-moved. User agents that scroll on a separate thread need to move the whole group on that thread, or
+step. Right after <code>a.scrollTop = 100</code>, the other panes of <code>a</code>'s group have
+already moved. User agents that scroll on a separate thread need to move the whole group on that thread, or
 they would draw the frame-behind wobble that this specification exists to remove.
+
+<h3 id=joining>Joining a group</h3>
+
+A pane that joins a group that is already scrolled is lined up with it at once, so a group is never
+shown out of step.
+
+<div algorithm="line up a pane that joins">
+    When an element |pane| that has a [=synced box=] becomes a [=pane=] of the
+    [=scroll sync group=] of a [=scroll sync wrapper=] |wrapper|, or a pane of that group that had
+    no [=synced box=] gets one, the user agent must run these steps the next time it
+    <a href="https://html.spec.whatwg.org/multipage/webappapis.html#update-the-rendering">updates
+    the rendering</a> for |wrapper|'s [=Node/node document=], after style and layout are up to date
+    and before it runs the scroll steps:
+
+    1. If |pane| is no longer a pane of |wrapper|'s group, or has no [=synced box=], or is
+        |wrapper|'s [=scroll sync wrapper/last scrolled pane=], then return.
+
+    1. Let |settled| be the panes of |wrapper|'s group that have a [=synced box=] and for which
+        these steps are not waiting to run in this rendering update.
+
+    1. Let |reference| be |wrapper|'s [=scroll sync wrapper/last scrolled pane=], if |settled|
+        contains it. Otherwise, let |reference| be the first item of |settled|, in [=tree order=].
+        If |settled| is empty, then return.
+
+    1. Set |wrapper|'s [=Node/node document=]'s [=Document/synchronizing scroll=] to true.
+
+    1. [=Move a pane|Move=] |pane| to match |reference|, given |wrapper| and |wrapper|'s
+        [=synced axes=].
+
+    1. Set that document's [=Document/synchronizing scroll=] to false.
+</div>
+
+<div class=example id=example-joining>
+    <xmp highlight=html>
+    <div scrollsync="diff">
+      <pre name="diff">…old…</pre>
+      <pre name="diff">…new…</pre>
+    </div>
+    </xmp>
+
+    The user scrolls the first pane to line 400, and the second follows. Script then inserts a
+    third <code>&lt;pre name="diff"></code> into the wrapper. In the next frame it is at line 400
+    too: it lines up with the pane that was scrolled last, and the other two don't move. Panes
+    that join together, as when the page loads with the wrapper already in the markup, don't line
+    up with each other: none of them is settled yet, so each stays where it is until one is
+    scrolled.
+</div>
+
+Note: Only the pane that joins moves. A pane becomes a member when its or its wrapper's attributes
+change, when either is inserted, or when a nearer wrapper with the name is removed. A pane whose
+[=scroll sync wrapper of|wrapper=] changes joins the new wrapper's group.
 
 <h3 id=other-features>Interaction with other features</h3>
 
@@ -392,10 +548,13 @@ they would draw the frame-behind wobble that this specification exists to remove
 : Scroll snapping
 :: Targets aren't snapped, since that would pull them away from the source. Snapping the source
     still works, and the targets follow it to the snap position.
-: Joining a group
-:: An element that joins a group isn't moved until the next scroll in the group. To line it up at
-    once, scroll it to the group's position, for example
-    <code>newPane.scrollTop = oldPane.scrollTop</code>.
+: Content that changes size
+:: In the [=scrollsyncmode/Proportional=] state, when one pane's content grows, its
+    [=scroll proportion=] changes but nothing scrolls, so the group can be out of step until the
+    next scroll. See [[#alt-resync]].
+: Scroll anchoring
+:: A scroll anchoring adjustment is a scroll like any other, and the other panes follow it. See
+    [[#alt-anchoring]].
 : Scroll-driven animations
 :: A scroll timeline follows its own scroll container's position, so a timeline on any member of a
     group moves with the group.
@@ -409,21 +568,27 @@ they would draw the frame-behind wobble that this specification exists to remove
 To integrate this specification into the HTML Standard [[!HTML]], make these changes:
 
 1. In <a href="https://html.spec.whatwg.org/multipage/dom.html#global-attributes">Global
-    attributes</a>, add <{html-global/scrollsync}>, <{html-global/scrollsyncaxis}>, and
-    <{html-global/scrollsyncmode}> to the list of attributes common to all HTML elements.
+    attributes</a>, add <{html-global/scrollsync}>, <{html-global/scrollsyncaxis}>,
+    <{html-global/scrollsyncmode}>, and <{html-global/name}> to the list of attributes common to
+    all HTML elements, and say that on an element with its own definition of <code>name</code>,
+    that definition applies as well.
 1. Add the {{HTMLElement/scrollSync}}, {{HTMLElement/scrollSyncMode}}, and
     {{HTMLElement/scrollSyncAxis}} IDL attributes to the {{HTMLElement}} interface.
 1. Add a section, "Synchronized scrolling", in the "User interaction" chapter, with the contents of
     [[#the-attributes]] and [[#behavior]].
 1. In the index of element attributes, add these rows:
-    * <code>scrollsync</code>; HTML elements; "Scroll sync group name"; text.
-    * <code>scrollsyncaxis</code>; HTML elements; "Which axes are kept in step with the scroll sync
+    * <code>scrollsync</code>; HTML elements; "Name of the scroll sync group this element wraps";
+        text.
+    * <code>scrollsyncaxis</code>; HTML elements; "Which axes are kept in step in the scroll sync
         group"; "<code>both</code>; <code>block</code>; <code>inline</code>".
     * <code>scrollsyncmode</code>; HTML elements; "How positions map between the scroll sync group's
-        members"; "<code>offset</code>; <code>proportional</code>".
+        panes"; "<code>offset</code>; <code>proportional</code>".
+    * <code>name</code>; HTML elements; "Name of the scroll sync group this element is a pane of";
+        text.
 
 In CSSOM View [[!CSSOM-VIEW]], in the steps that run whenever an element or a viewport gets
-scrolled, add a first step that runs the steps in [[#when-to-synchronize]].
+scrolled, add a first step that runs the steps in [[#when-to-synchronize]]. In "update the
+rendering", before the scroll steps, run the steps in [[#joining]].
 
 
 <h2 id=a11y>Accessibility considerations</h2>
@@ -437,15 +602,25 @@ Keyboard users scroll a pane by focusing it, and the others follow. A pane with
 content there that the user can only see by scrolling it.
 
 The panes that follow move only when the user, or the page, scrolls one of them, and in the same
-way, so the group introduces no motion of its own.
+way, so the group introduces no motion of its own. A pane that joins a group moves once, to where
+the group already is.
+
+The wrapper has no role of its own from this specification, and the <code>name</code> attribute
+that makes an element a pane is not its accessible name.
 
 
 <h2 id=security-privacy>Security and privacy considerations</h2>
 
 * This specification exposes no new information. Script can already read and set the scroll
     position of any element in its own tree.
-* A group is limited to one [=tree=] in one document. It can't move scroll containers in another
-    document, such as an <{iframe}>'s, or inside a shadow tree that the page can't reach.
+* A group is limited to one [=tree=], and to the pages in the <{iframe}> elements that are its
+    panes when those pages are [=same origin=] with the document. Script in the document can
+    already read and set the scroll position of such a page. A group never moves, and never learns
+    the scroll position of, a page from another origin: such a frame has no [=synced box=]. A
+    frame that navigates to another origin drops out of its group at once.
+* A group can't reach inside a shadow tree that the page can't reach.
+* A pane's <code>name</code> can be read by anything that could already read the element's
+    attributes. A form control that is a pane submits under that name, as it always did.
 * Each scroll moves each member of a group at most once, so a group can't make the user agent loop.
 
 
@@ -460,10 +635,10 @@ way, so the group introduces no motion of its own.
     shouldn't move it, so only the block axis is kept in step.
 
     <xmp highlight=html>
-    <textarea scrollsync="doc" scrollsyncmode="proportional" scrollsyncaxis="block"
-              aria-label="Markdown source"></textarea>
-    <div scrollsync="doc" scrollsyncmode="proportional" scrollsyncaxis="block"
-         role="region" aria-label="Preview" class="preview"></div>
+    <div class="editor" scrollsync="doc" scrollsyncmode="proportional" scrollsyncaxis="block">
+      <textarea name="doc" aria-label="Markdown source"></textarea>
+      <div name="doc" role="region" aria-label="Preview" class="preview"></div>
+    </div>
     </xmp>
 
     <figure>
@@ -483,11 +658,13 @@ way, so the group introduces no motion of its own.
       .head { overflow: hidden; }
       .body { overflow: auto; height: 20em; }
     </style>
-    <div class="head" scrollsync="columns" scrollsyncaxis="inline">
-      <table>…column headers…</table>
-    </div>
-    <div class="body" scrollsync="columns" scrollsyncaxis="inline">
-      <table>…rows…</table>
+    <div scrollsync="columns" scrollsyncaxis="inline">
+      <div class="head" name="columns">
+        <table>…column headers…</table>
+      </div>
+      <div class="body" name="columns">
+        <table>…rows…</table>
+      </div>
     </div>
     </xmp>
 
@@ -499,19 +676,67 @@ way, so the group introduces no motion of its own.
 </div>
 
 <div class=example id=example-minimap>
-    A long document has a scaled-down outline beside it, which follows the page. The attribute on
-    the <{html}> element applies to the [=viewport=].
+    A long document has a scaled-down outline beside it, which follows the page. The <{html}>
+    element is the wrapper, and it is also a pane of its own group, because its <code>name</code>
+    matches. Its [=synced box=] is the [=viewport=].
 
     <xmp highlight=html>
-    <html scrollsync="page" scrollsyncmode="proportional">
+    <html scrollsync="page" name="page" scrollsyncmode="proportional" scrollsyncaxis="block">
       …
-      <nav class="minimap" scrollsync="page" scrollsyncmode="proportional" scrollsyncaxis="block">…</nav>
+      <nav class="minimap" name="page">…</nav>
     </xmp>
 
-    The page's <{html-global/scrollsyncaxis}> is the default, [=scrollsyncaxis/Both=], and the
-    outline's is [=scrollsyncaxis/Block=]. As in [[#mixed-settings]], only the block axis is kept in
-    step between them.
+    Only the block axis is kept in step, so a wide page that scrolls sideways doesn't move the
+    outline.
 </div>
+
+<div class=example id=example-repeated>
+    A page shows one diff for each changed file. Every diff uses the same group name, and each
+    pane belongs to the nearest wrapper, so the files scroll on their own.
+
+    <xmp highlight=html>
+    <section class="file" scrollsync="diff">
+      <h2>index.html</h2>
+      <pre name="diff">…</pre> <pre name="diff">…</pre>
+    </section>
+    <section class="file" scrollsync="diff">
+      <h2>style.css</h2>
+      <pre name="diff">…</pre> <pre name="diff">…</pre>
+    </section>
+    </xmp>
+</div>
+
+
+<h2 id=later class=no-num>For later</h2>
+
+*This section is non-normative.* These ideas are not part of this specification. They are written
+down so that they aren't lost.
+
+<h3 id=later-matching-content class=no-num>Lining up matching content</h3>
+
+An editor and its preview don't line up exactly by proportion, because a heading or an image takes
+more room in the preview than in the source. A later mode could line up marked points in each pane
+instead: when a marker reaches the top of one pane, the marker with the same key is at the top of
+the others, and positions between two markers are interpolated.
+
+<xmp highlight=html>
+<div scrollsync="doc" scrollsyncmode="anchors">
+  <div name="doc" class="source">
+    <p scrollsyncanchor="intro">…</p>
+    <p scrollsyncanchor="setup">…</p>
+  </div>
+  <div name="doc" class="preview">
+    <h2 scrollsyncanchor="intro">…</h2>
+    <h2 scrollsyncanchor="setup">…</h2>
+  </div>
+</div>
+</xmp>
+
+The names <code>anchors</code> and <code>scrollsyncanchor</code> are placeholders. Questions to
+settle then: what a pane without a given key does; how a text control such as <{textarea}>, which
+has no elements inside it, marks its lines; whether markers must be in the same order in every
+pane; and how this relates to CSS anchor positioning and scroll-driven animations, which also name
+points in scrolling content.
 
 
 <h2 id=alternate-proposals>Alternate proposals</h2>
@@ -525,6 +750,92 @@ Each pane could list the IDs of the panes it follows, as in
 follows another without driving it. But every pane would need an ID, each pane would have to list
 all the others, and IDs don't cross shadow root boundaries. A shared name, like a radio button's,
 needs one attribute per pane, and adding a third pane means adding one attribute.
+
+<h3 id=alt-on-each-pane>The attributes on every pane</h3>
+
+An earlier draft had no wrapper. Each pane carried <code>scrollsync</code> with the group's name,
+and its own <code>scrollsyncmode</code> and <code>scrollsyncaxis</code>:
+
+<xmp highlight=html>
+<pre scrollsync="diff" scrollsyncaxis="block">…</pre>
+<pre scrollsync="diff" scrollsyncaxis="block">…</pre>
+</xmp>
+
+Every element in the same tree with the same value was one group, as for radio buttons, so panes
+could be anywhere and no common ancestor had to be chosen. It had three costs:
+
+* The settings were repeated on every pane, and could disagree. That draft decided each pair of
+    panes on its own: an axis was kept in step between two panes only if both synced it, and two
+    panes used proportions only if both asked for them. The other answer considered was that the
+    first pane in tree order decides for the whole group. Either way an author had to learn a rule
+    for a mistake. With the wrapper, the settings are written once.
+* One pane could deliberately differ, for example follow the group vertically but not sideways.
+    The wrapper design gives that up.
+* A repeated component needed a different group name in each copy, because a name reached across
+    the whole tree. With a wrapper, the nearest one wins.
+
+<h3 id=alt-pane-attribute>Other ways for a pane to join its wrapper</h3>
+
+A pane joins with the <code>name</code> attribute. Other designs considered:
+
+* <strong>A marker with no name.</strong> A boolean attribute such as <code>scrollsyncpane</code>
+    on each pane, which belongs to the nearest wrapper above it. Nothing is named twice and no
+    existing attribute is reused, but one wrapper can then hold only one group, where names let a
+    wrapper high in the tree hold several.
+* <strong>A new named attribute</strong>, such as <code>scrollsyncgroup="diff"</code> or
+    <code>pane="diff"</code>. It leaves <code>name</code> alone, so a <{textarea}> pane can be
+    submitted under any name and an <{iframe}> pane can have its own target name. It adds an
+    attribute that does what <code>name</code> does for radio buttons.
+* <strong>Every scroll container inside the wrapper.</strong> No attribute on the panes at all.
+    It is the shortest to write, and it sweeps in scroll containers the author didn't mean, such
+    as a code block inside one of the panes.
+
+<h3 id=alt-names>Other names for the attribute</h3>
+
+<code>scrollgroup</code> says that there is a group and not what the group does.
+<code>syncscroll</code> puts the verb first. <code>scrollsync</code> was kept: it is short, it
+says what happens, and it matches the <code>scroll-sync</code> property in [[#alt-css]].
+
+<h3 id=alt-joining>Other positions for a pane that joins</h3>
+
+A pane that joins lines up with the pane that was scrolled last (see [[#joining]]). Two other
+designs were considered:
+
+* <strong>The first pane in tree order</strong>, whichever was scrolled. It needs no memory of
+    the last scroll. When a pane has stopped at its end in the [=scrollsyncmode/Offset=] state, the
+    first pane may not be where the user is reading.
+* <strong>Not until the next scroll</strong>, as in an earlier draft. The group is shown out of
+    step until then, and pages line the new pane up with script.
+
+<h3 id=alt-resync>Lining up again when content changes size</h3>
+
+In the [=scrollsyncmode/Proportional=] state, a pane whose content grows is at a different
+proportion without having scrolled, and this specification leaves the group as it is until the
+next scroll. The alternative is to synchronize the group again, from the
+[=scroll sync wrapper/last scrolled pane=], whenever a pane's [=scrollable overflow rectangle=]
+changes size. That keeps an editor and its preview in step while images load, and it moves panes
+the user is reading when nothing was scrolled.
+
+<h3 id=alt-anchoring>Leaving scroll anchoring out</h3>
+
+When content is inserted above the visible part of one pane, scroll anchoring scrolls that pane to
+keep its visible content still, and the other panes follow by the same amount, although their
+content didn't change. The alternative is that scroll anchoring adjustments don't synchronize the
+group. Then the panes' positions differ by the adjustment afterwards, and the next scroll snaps
+them back together, which this specification avoids by treating every scroll alike.
+
+<h3 id=alt-physical-axes>Physical axes</h3>
+
+<{html-global/scrollsyncaxis}> could also accept <code>x</code> and <code>y</code>, as
+<code>scroll-snap-type</code> does. Panes with different writing modes are matched by logical
+axis, block to block, so a physical keyword would mean a different logical axis in each pane, and
+the logical keywords already cover every case.
+
+<h3 id=alt-one-document>One document only</h3>
+
+A group could be limited to elements of one document, as in an earlier draft, with a page in an
+<{iframe}> synchronized by script that the two documents share. See [[#across-documents]] for what
+this specification does.
 
 <h3 id=alt-css>CSS properties</h3>
 
@@ -549,19 +860,21 @@ examples as this specification's.
 The behavior is the same in both: the same offsets, the same algorithm, and the same hook into
 scrolling. Only how a group is written differs. The properties can be turned off in a media query,
 for example when the panes stack on a narrow screen; with the attribute, script has to remove it.
-<code>scroll-sync-scope</code> lets repeated components reuse one name; with the attribute, each
-needs its own. One element can be in a different group on each axis, for a frozen header row and
+<code>scroll-sync-scope</code> lets repeated components reuse one name, which the wrapper does
+here. One element can be in a different group on each axis, for a frozen header row and
 column, which this specification reserves whitespace for but can't express. And the axes include
 <code>x</code> and <code>y</code>.
 
 On the other hand, which panes belong together is about the content, not how it looks, and other
 relationships between elements, such as <code>name</code> on radio buttons and <code>for</code> on
-labels, are written in HTML. See <a href="#issue-html-or-css">the open issue</a>.
+labels, are written in HTML. This specification stays an attribute of its own. A further design
+makes the attributes presentational hints: defaults for those CSS properties, which a style sheet
+can then override. See <a href="#issue-html-or-css">the open issue</a>.
 
 <h3 id=alt-single-attribute>Axis and mode in one attribute</h3>
 
 The axis and mode could be keywords after the group name, as in
-<code>scrollsync="diff block proportional"</code>. Then a group couldn't be named "block", and the
+<code>scrollsync="diff block proportional"</code> on the wrapper. Then a group couldn't be named "block", and the
 attribute's value would be harder to read and to set from script.
 
 <h3 id=alt-one-mode>One mapping only</h3>
@@ -582,42 +895,41 @@ that follow. See [[#intro]].
 
 <h2 id=open-issues>Open issues</h2>
 
-Issue: <strong>Attribute name.</strong> Alternatives include <code>scrollgroup</code> and
-<code>syncscroll</code>.
+<p class=issue id=issue-html-or-css><strong>The CSS that explains it.</strong> Every element is a
+box, and what this specification describes should in the end be expressible in CSS, as the default
+style sheet for these attributes. Which CSS concepts does that need: the properties drafted in
+[[CSS-SCROLL-SYNC]], or something that already exists, such as scroll timelines? This is to be
+answered once the HTML is settled. See [[#alt-css]].
 
-<p class=issue id=issue-html-or-css><strong>HTML or CSS.</strong> Should this be CSS properties instead, as
-drafted in [[CSS-SCROLL-SYNC]], so that media queries can turn it off? Or both, with this attribute as a
-presentational hint for them? See [[#alt-css]].
+Issue: <strong>Reusing <code>name</code>.</strong> A pane's <code>name</code> is also its form
+submission name on a control, its navigable target name on an <{iframe}>, its accordion group on a
+<code>details</code> element, and its slot name on a <code>slot</code>. Is one value for both
+uses acceptable, or should those elements have another way to join? Does making <code>name</code>
+a global attribute break pages that use it on other elements, for example as
+<code>document.getElementsByName()</code> hooks or on <code>a</code> elements as link anchors?
 
-Issue: <strong>Lining up a new member.</strong> Should an element that joins a group be moved to the
-group's position at once? If so, to which member's position: the first in [=tree order=], or the one
-scrolled most recently?
+Issue: <strong>A wrapper that is far away.</strong> A wrapper on the <{body}> element reaches
+every element with the name. Should authors be advised, or required, to put the wrapper on the
+nearest common ancestor?
 
-Issue: <strong>Layout changes.</strong> In the [=scrollsyncmode/Proportional=] state, when one pane's
-content grows, its [=scroll proportion=] changes but nothing scrolls, so the group is out of step
-until the next scroll. Should the user agent synchronize the group again when a member's
-[=scrollable overflow rectangle=] changes size?
+Issue: <strong>One pane, one group.</strong> A pane belongs to one group, the one its
+<code>name</code> gives. A frozen header row and column need a cell area that follows one group
+sideways and another vertically. The reserved whitespace in <code>scrollsync</code> doesn't
+answer that for the pane.
 
-Issue: <strong>Scroll anchoring.</strong> When content is inserted above the visible part of one
-pane, scroll anchoring scrolls that pane to keep its visible content still, and this specification
-moves the other panes by the same amount, although their content didn't change. Should scroll
-anchoring adjustments be left out?
+Issue: <strong>Frames from other origins.</strong> A cross-origin <{iframe}> can't be a pane.
+Should a framed page be able to opt in, for example with a response header or an attribute on its
+own <{html}> element, so that an embedded preview on another origin can follow?
 
-Issue: <strong>Physical axes.</strong> Should <{html-global/scrollsyncaxis}> also accept
-<code>x</code> and <code>y</code>, as <code>scroll-snap-type</code> does?
+Issue: <strong>Frames inside frames.</strong> Only the page directly inside an <{iframe}> pane is
+synchronized. Should a scroll container deeper inside a framed document be able to be a pane of
+the outer group?
 
-Issue: <strong>Mixed settings.</strong> [[#mixed-settings]] decides each pair of elements on its
-own. Should the first element in the group decide for all of them instead, as the first parent does
-for a group of checkboxes?
-
-Issue: <strong>Matching content, not positions.</strong> An editor and its preview don't line up
-exactly by proportion, because a heading or an image takes more room in the preview than in the
-source. A later mode could line up marked elements, such as a source line and the paragraph it
-became.
-
-Issue: <strong>Across documents.</strong> Should groups be able to include the viewport of a
-same-origin <{iframe}>?
+Issue: <strong>When a joining pane lines up.</strong> [[#joining]] lines the pane up at the next
+rendering update. Should it be synchronous, so that script that adds a pane sees it in place at
+once, at the cost of forcing layout?
 
 Issue: <strong>Syncing on the compositor.</strong> Scrolling runs on the compositor thread in
-today's browsers. Members that are kept in step from the main thread lag a frame behind. The spec
-should say that members scroll in the same frame, which the polyfill can't show.
+today's browsers. Members that are kept in step from the main thread lag a frame behind. The
+requirement in [[#when-to-synchronize]] that panes move in the same frame needs review by
+implementers, including for a pane in another document.

@@ -238,6 +238,74 @@
     selectTabForUser(tab);
   });
 
+  // 4.1 A panel with nothing to focus. A tab is a panel stop when it is open and nothing in its panel is in the
+  // tab order. The polyfill's tab is display: contents, which browsers won't focus, so the first element of the
+  // panel stands in: it gets tabindex="-1" while it has focus, document.activeElement reports the tab, and the
+  // polyfill steers Tab and Shift+Tab around it.
+  const TABBABLE = 'a[href], area[href], button, input, select, textarea, summary, iframe, [tabindex], ' +
+    '[contenteditable], audio[controls], video[controls]';
+  const standIn = (tab) => [...tab.children].find((child) => child !== tabLabel(tab) && !ours(child) || child.getAttribute('data-tabs-polyfill') === 'text');
+  function isPanelStop(tab) {
+    if (!openState(tab) || tab.hasAttribute('tabindex') || !standIn(tab)) return false;
+    const label = tabLabel(tab);
+    return ![...tab.querySelectorAll(TABBABLE)].some((element) =>
+      element !== label && !label?.contains(element) && !element.hasAttribute('data-tabs-stop') &&
+      element.tabIndex >= 0 && !element.disabled && element.checkVisibility?.() !== false);
+  }
+  function focusPanel(tab) {
+    const target = standIn(tab);
+    if (!target.hasAttribute('tabindex')) {
+      target.setAttribute('data-tabs-stop', '');
+      target.setAttribute('tabindex', '-1');
+    }
+    tab.setAttribute('data-tabs-stop', '');
+    target.focus();
+  }
+  const stopTab = (node) => {
+    const tab = node?.parentNode;
+    return isTab(tab) && tab.hasAttribute('data-tabs-stop') && node !== tabLabel(tab) ? tab : null;
+  };
+  document.addEventListener('focusout', (event) => {
+    const tab = stopTab(event.target);
+    if (!tab) return;
+    tab.removeAttribute('data-tabs-stop');
+    if (event.target.hasAttribute('data-tabs-stop')) {
+      event.target.removeAttribute('data-tabs-stop');
+      event.target.removeAttribute('tabindex');
+    }
+  });
+  const activeElement = Object.getOwnPropertyDescriptor(Document.prototype, 'activeElement');
+  Object.defineProperty(Document.prototype, 'activeElement', {
+    configurable: true,
+    enumerable: true,
+    get() {
+      const active = activeElement.get.call(this);
+      return stopTab(active) ?? active;
+    },
+  });
+  let shiftTabAt = 0;
+  document.addEventListener('keydown', (event) => {
+    shiftTabAt = event.key === 'Tab' && event.shiftKey ? performance.now() : 0;
+    const tab = stopTab(event.target);
+    if (event.key !== 'Tab' || !tab || event.altKey || event.ctrlKey || event.metaKey) return;
+    const label = tabLabel(tab);
+    if (label && event.shiftKey) {
+      // Back to the strip.
+      event.preventDefault();
+      label.focus();
+    }
+  }, true);
+  // Shift+Tab into the tabs from after them reaches the open tab's label first; the panel stop comes before it.
+  document.addEventListener('focusin', (event) => {
+    const tab = labelTab(event.target);
+    if (!tab || performance.now() - shiftTabAt > 100) return;
+    shiftTabAt = 0;
+    const from = event.relatedTarget;
+    if (!from || tab.parentNode.contains(from)) return;
+    if (!(tab.parentNode.compareDocumentPosition(from) & Node.DOCUMENT_POSITION_FOLLOWING)) return;
+    if (isPanelStop(tab)) focusPanel(tab);
+  });
+
   document.addEventListener('keydown', (event) => {
     const label = event.target;
     const tab = labelTab(label);
@@ -250,7 +318,11 @@
     // focus events at that label).
     if (event.key === 'Tab') {
       const open = tabChildren(tabs).find(openState);
-      if (open && open !== tab) tabLabel(open)?.focus({ preventScroll: true });
+      if (open && !event.shiftKey && isPanelStop(open)) {
+        // 4.1 A panel with nothing to focus: the open tab takes focus after the strip.
+        event.preventDefault();
+        focusPanel(open);
+      } else if (open && open !== tab) tabLabel(open)?.focus({ preventScroll: true });
       return;
     }
     let step = {
@@ -384,6 +456,7 @@
       user-select: none; border-block-end: 1px solid GrayText; }
     :where(tabs > tab > label:first-of-type[aria-selected=true]) { box-shadow: inset 0 -2px currentColor; }
     :where(tabs > tab[disabled] > label:first-of-type) { color: GrayText; }
+    :where(tabs > tab[data-tabs-stop] > :focus-visible) { outline: auto; }
     :where(tabs > tab > :not(label:first-of-type)) { order: 1; flex: 1 1 100%; min-inline-size: 0; }
     :where(tabs > tab > [data-tabs-closed]) { position: absolute; clip-path: inset(50%); pointer-events: none; }
 

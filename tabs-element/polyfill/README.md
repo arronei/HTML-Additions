@@ -86,6 +86,10 @@ below), and the `events.html` test that removing the open tab fires `toggle` bef
 9. **Leaving the tab strip fires focus events.** The spec starts Tab and Shift+Tab from the open tab's label without
    focusing it. The polyfill focuses that label in `keydown` and lets the browser carry on, so `focus` and `blur`
    fire at it on the way.
+10. **The panel stop is a stand-in.** The polyfill's `tab` is `display: contents`, which browsers don't focus. When a
+    panel has nothing in the tab order, the polyfill focuses the panel's first element instead (with a temporary
+    `tabindex="-1"`), marks the tab with `data-tabs-stop`, and makes `document.activeElement` report the tab. Focus
+    events fire at that first element, `tab:focus` doesn't match, and an empty panel is not a stop.
 
 ## Notes for browser engines
 

@@ -21,11 +21,11 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Pending: not run yet | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 44/48 proposal tests; web_tests: 3 tests ran as expected, 3 didn't: New failures: wpt_internal/linked-form-controls/edge-cases.html, wpt_internal/linked-form-controls/paste.html, wpt_internal/linked-form-controls/typing.html | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Pending: not run yet | [Details](RESULTS.md#security-review) |
+| Security review | Passed: No new parsing of untrusted input beyond comparing the link attribute string. Distribution uses WTF String substr with lengths clamped to the string sizes and maxlength checked for negative values; no raw buffers or integer overflow (lengths are bounded by maxlength and string lengths). Posted tasks hold controls with WrapPersistent and re-check isConnected and linkage before changing anything, so removal mid-operation can't leave dangling pointers. Focus only moves within one tree and form owner, in response to the user's own editing, and never across documents or shadow roots. No IPC, no cross-origin access. Script can run during the posted tasks (focus, input and change events), not during style or layout. | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 

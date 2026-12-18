@@ -78,6 +78,8 @@ labels, `required`, `readonly`, `disabled`, and reset keep working, and changes 
    `" 3"` or `"3abc"`. More than 1000 ratings are cut off.
 7. **Other gaps.** Ratings inside shadow roots aren't watched, IME composition can't be canceled, and
    `stepUp()` and `stepDown()` use a simpler algorithm than HTML's that gives the same results for ratings.
+8. **No dragging.** The spec lets a browser pick a rating by dragging across the symbols. The polyfill doesn't:
+   a press released on another symbol is a click where it was released.
 
 ## Notes for browser engines
 

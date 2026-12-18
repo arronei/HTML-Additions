@@ -65,7 +65,7 @@ const server = createServer(async (request, response) => {
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;
 
-const chrome = await launchChrome(9335);
+const chrome = await launchChrome(Number(process.env.CHROME_PORT) || 9335);
 const { send, evaluate, on } = chrome;
 
 // testdriver.js commands, sent by resources/testdriver-vendor.js. Keys use WebDriver's code points.

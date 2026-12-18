@@ -21,7 +21,7 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 114/339 proposal tests; web_tests: 2 tests ran as expected, 9 didn't: New failures: wpt_internal/richtext-attribute/state.html, wpt_internal/richtext-attribute/allow.html, wpt_internal/richtext-attribute/sanitize.html, wpt_internal/richtext-attribute/length.html, wpt_internal/richtext-attribute/selection.html, wpt_internal/richtext-attribute/value.html, wpt_internal/richtext-attribute/format.html, wpt_internal/richtext-attribute/form-attributes.html, wpt_internal/richtext-attribute/editing.html | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 114/339 proposal tests; web_tests: 2 tests ran as expected, 10 didn't: New failures: wpt_internal/richtext-attribute/sanitize.html, wpt_internal/richtext-attribute/form-attributes.html, wpt_internal/richtext-attribute/locked.html, wpt_internal/richtext-attribute/value.html, wpt_internal/richtext-attribute/length.html, wpt_internal/richtext-attribute/selection.html, wpt_internal/richtext-attribute/allow.html, wpt_internal/richtext-attribute/format.html, wpt_internal/richtext-attribute/state.html, wpt_internal/richtext-attribute/editing.html | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |

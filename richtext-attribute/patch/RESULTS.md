@@ -4,13 +4,13 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 114/339 proposal tests; web_tests: 2 tests ran as expected, 9 didn't: New failures: wpt_internal/richtext-attribute/state.html, wpt_internal/richtext-attribute/allow.html, wpt_internal/richtext-attribute/sanitize.html, wpt_internal/richtext-attribute/length.html, wpt_internal/richtext-attribute/selection.html, wpt_internal/richtext-attribute/value.html, wpt_internal/richtext-attribute/format.html, wpt_internal/richtext-attribute/form-attributes.html, wpt_internal/richtext-attribute/editing.html
+**Not passed**: 114/339 proposal tests; web_tests: 2 tests ran as expected, 10 didn't: New failures: wpt_internal/richtext-attribute/sanitize.html, wpt_internal/richtext-attribute/form-attributes.html, wpt_internal/richtext-attribute/locked.html, wpt_internal/richtext-attribute/value.html, wpt_internal/richtext-attribute/length.html, wpt_internal/richtext-attribute/selection.html, wpt_internal/richtext-attribute/allow.html, wpt_internal/richtext-attribute/format.html, wpt_internal/richtext-attribute/state.html, wpt_internal/richtext-attribute/editing.html
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/richtext-attribute`.
 
-Ran 2026-12-18 01:13 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 2 minutes.
+Ran 2026-12-18 05:36 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 2.4 minutes.
 
-24 tests: 4 passed, 1 skipped, 19 failed.
+25 tests: 4 passed, 1 skipped, 20 failed.
 
 ### Didn't pass or didn't run
 
@@ -66,26 +66,26 @@ Ran 2026-12-18 01:13 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
   [FAIL] format("list", {}) formats the selection
   ```
   </details>
-- `wpt_internal/richtext-attribute/value.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+- `wpt_internal/richtext-attribute/allow.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
   ```text
   Test output:
   This is a testharness.js-based test.
-  Found 50 FAIL, 0 TIMEOUT, 0 NOTRUN.
-  [FAIL] html: setting "<div>a <b>b</b> <i>c</i></div>" reads back as the canonical form
-    assert_equals: expected "<p>a <strong>b</strong> <em>c</em></p>" but got "<div>a <b>b</b> <i>c</i></div>"
-  [FAIL] html: setting "<ol start=\\"1\\"><li>a</li></ol>" reads back as the canonical form
-    assert_equals: expected "<ol><li>a</li></ol>" but got "<ol start=\\"1\\"><li>a</li></ol>"
-  [FAIL] html: setting "<ol start=\\"-2\\"><li>a</li></ol>" reads back as the canonical form
-    assert_equals: expected "<ol><li>a</li></ol>" but got "<ol start=\\"-2\\"><li>a</li></ol>"
-  [FAIL] html: setting "<ol start=\\"3x\\"><li>a</li></ol>" reads back as the canonical form
-    assert_equals: expected "<ol><li>a</li></ol>" but got "<ol start=\\"3x\\"><li>a</li></ol>"
-  [FAIL] html: setting "<ol start=\\"1000000000\\"><li>a</li></ol>" reads back as the canonical form
-    assert_equals: expected "<ol><li>a</li></ol>" but got "<ol start=\\"1000000000\\"><li>a</li></ol>"
-  [FAIL] html: setting "<ul start=\\"3\\"><li>a</li></ul>" reads back as the canonical form
-    assert_equals: expected "<ul><li>a</li></ul>" but got "<ul start=\\"3\\"><li>a</li></ul>"
-  [FAIL] html: setting "<table><tr><th>a</th><th>b</th></tr><tr><td>1</td><td>2</td></tr></table>" reads back as the canonical form
+  [FAIL] an empty richtext-allow allows no format, only paragraphs and line breaks
+    assert_equals: only text expected "<p>a</p><p>a</p><p>a</p><p>a</p><p>a</p><p>b</p><p>a</p><p>a</p><p>b</p><p>a</p><p>b</p>" but got "<p><strong>a</strong></p><p><em>a</em></p><p><a href=\\"/x\\">a</a></p><h3>a</h3><ul><li>a</li></ul><ol><li>b</li></ol><blockquote><p>a</p></blockquote><p><code>a</code></p><pre><code>b</code></pre><table><thead><tr><th>a</th></tr></thead><tbody><tr><td>b</td></tr></tbody></table>"
+  [FAIL] without the bold token, bold is removed and its visible text is kept
+    assert_equals: the format is removed and its text kept expected "<p>a</p>" but got "<p><strong>a</strong></p>"
+  [FAIL] without the italic token, italic is removed and its visible text is kept
+    assert_equals: the format is removed and its text kept expected "<p>a</p>" but got "<p><em>a</em></p>"
+  [FAIL] without the link token, link is removed and its visible text is kept
+    assert_equals: the format is removed and its text kept expected "<p>a</p>" but got "<p><a href=\\"/x\\">a</a></p>"
+  [FAIL] without the heading token, heading is removed and its visible text is kept
+    assert_equals: the format is removed and its text kept expected "<p>a</p>" but got "<h3>a</h3>"
+  [FAIL] without the list token, list is removed and its visible text is kept
+    assert_equals: the format is removed and its text kept expected "<p>a</p><p>b</p>" but got "<ul><li>a</li></ul><ol><li>b</li></ol>"
+  [FAIL] without the quote token, quote is removed and its visible text is kept
+    assert_equals: the format is removed and its text kept expected "<p>a</p>" but got "<blockquote><p>a</p></blockquote>"
   ```
   </details>
 - `wpt_internal/richtext-attribute/selection.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
@@ -132,63 +132,48 @@ Ran 2026-12-18 01:13 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
     assert_equals: expected 4 but got 19
   ```
   </details>
-- `wpt_internal/richtext-attribute/sanitize.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+- `wpt_internal/richtext-attribute/value.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
   ```text
   Test output:
   This is a testharness.js-based test.
-  [FAIL] html: setting value removes an event handler
-    assert_equals: expected "<p>a</p>" but got "<p onclick=\\"pwned++\\">a</p>"
-  [FAIL] html: setting value removes an attribute that is not href
-    assert_equals: expected "<p>a</p>" but got "<p id=\\"x\\" class=\\"y\\" style=\\"color: red\\" title=\\"t\\">a</p>"
-  [FAIL] html: setting value removes a script, with its text
-    assert_equals: expected "<p>ab</p>" but got "<p>a<script>pwned++</script>b</p>"
-  [FAIL] html: setting value removes a style element, with its text
-    assert_equals: expected "<p>a</p>" but got "<style>p { color: red }</style><p>a</p>"
-  [FAIL] html: setting value removes an image
-    assert_equals: expected "<p>ab</p>" but got "<p>a<img src=\\"x\\" onerror=\\"pwned++\\">b</p>"
-  [FAIL] html: setting value removes an iframe
-    assert_equals: expected "<p>a</p>" but got "<p>a</p><iframe src=\\"about:blank\\"></iframe>"
-  [FAIL] html: setting value removes form controls
-    assert_equals: expected "<p>a</p>" but got "<p>a</p><input value=\\"x\\"><button>b</button><select><option>c</option></select>"
+  Found 49 FAIL, 0 TIMEOUT, 0 NOTRUN.
+  [FAIL] html: setting "<div>a <b>b</b> <i>c</i></div>" reads back as the canonical form
+    assert_equals: expected "<p>a <strong>b</strong> <em>c</em></p>" but got "<div>a <b>b</b> <i>c</i></div>"
+  [FAIL] html: setting "<ol start=\\"1\\"><li>a</li></ol>" reads back as the canonical form
+    assert_equals: expected "<ol><li>a</li></ol>" but got "<ol start=\\"1\\"><li>a</li></ol>"
+  [FAIL] html: setting "<ol start=\\"-2\\"><li>a</li></ol>" reads back as the canonical form
+    assert_equals: expected "<ol><li>a</li></ol>" but got "<ol start=\\"-2\\"><li>a</li></ol>"
+  [FAIL] html: setting "<ol start=\\"3x\\"><li>a</li></ol>" reads back as the canonical form
+    assert_equals: expected "<ol><li>a</li></ol>" but got "<ol start=\\"3x\\"><li>a</li></ol>"
+  [FAIL] html: setting "<ol start=\\"1000000000\\"><li>a</li></ol>" reads back as the canonical form
+    assert_equals: expected "<ol><li>a</li></ol>" but got "<ol start=\\"1000000000\\"><li>a</li></ol>"
+  [FAIL] html: setting "<ul start=\\"3\\"><li>a</li></ul>" reads back as the canonical form
+    assert_equals: expected "<ul><li>a</li></ul>" but got "<ul start=\\"3\\"><li>a</li></ul>"
+  [FAIL] html: setting "<table><tr><th>a</th><th>b</th></tr><tr><td>1</td><td>2</td></tr></table>" reads back as the canonical form
   ```
   </details>
-- `wpt_internal/richtext-attribute/allow.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+- `wpt_internal/richtext-attribute/locked.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
   ```text
   Test output:
   This is a testharness.js-based test.
-  [FAIL] an empty richtext-allow allows no format, only paragraphs and line breaks
-    assert_equals: only text expected "<p>a</p><p>a</p><p>a</p><p>a</p><p>a</p><p>b</p><p>a</p><p>a</p><p>b</p><p>a</p><p>b</p>" but got "<p><strong>a</strong></p><p><em>a</em></p><p><a href=\\"/x\\">a</a></p><h3>a</h3><ul><li>a</li></ul><ol><li>b</li></ol><blockquote><p>a</p></blockquote><p><code>a</code></p><pre><code>b</code></pre><table><thead><tr><th>a</th></tr></thead><tbody><tr><td>b</td></tr></tbody></table>"
-  [FAIL] without the bold token, bold is removed and its visible text is kept
-    assert_equals: the format is removed and its text kept expected "<p>a</p>" but got "<p><strong>a</strong></p>"
-  [FAIL] without the italic token, italic is removed and its visible text is kept
-    assert_equals: the format is removed and its text kept expected "<p>a</p>" but got "<p><em>a</em></p>"
-  [FAIL] without the link token, link is removed and its visible text is kept
-    assert_equals: the format is removed and its text kept expected "<p>a</p>" but got "<p><a href=\\"/x\\">a</a></p>"
-  [FAIL] without the heading token, heading is removed and its visible text is kept
-    assert_equals: the format is removed and its text kept expected "<p>a</p>" but got "<h3>a</h3>"
-  [FAIL] without the list token, list is removed and its visible text is kept
-    assert_equals: the format is removed and its text kept expected "<p>a</p><p>b</p>" but got "<ul><li>a</li></ul><ol><li>b</li></ol>"
-  [FAIL] without the quote token, quote is removed and its visible text is kept
-    assert_equals: the format is removed and its text kept expected "<p>a</p>" but got "<blockquote><p>a</p></blockquote>"
-  ```
-  </details>
-- `wpt_internal/richtext-attribute/state.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
-  <details><summary>Log excerpt</summary>
-
-  ```text
-  Test output:
-  This is a testharness.js-based test.
-  [FAIL] changing html to markdown and back converts the content, keeping its formatting
-    assert_equals: to markdown expected "## T\\n\\na **b** _c_ [l](/x)\\n\\n- one\\n\\n> q\\n\\n```\\nx\\n```\\n\\n| h |\\n| --- |\\n| i |" but got "<h2>T</h2><p>a <strong>b</strong> <em>c</em> <a href=\\"/x\\">l</a></p><ul><li>one</li></ul><blockquote><p>q</p></blockquote><pre><code>x</code></pre><table><thead><tr><th>h</th></tr></thead><tbody><tr><td>i</td></tr></tbody></table>"
-  [FAIL] adding richtext to a plain text field parses its text in the new format
-    assert_equals: switching converts, so the formatting stays expected "<p>a <strong>b</strong> and <em>c</em></p>" but got "a **b** and _c_"
-  [FAIL] changing richtext-allow sanitizes the content again
-    assert_equals: sanitized again, keeping text expected "<p>T</p><p><strong>a</strong> b c</p>" but got "<h2>T</h2><p><strong>a</strong> <em>b</em> <a href=\\"/x\\">c</a></p>"
-  Harness: the test ran to completion.
+  Found 42 FAIL, 0 TIMEOUT, 0 NOTRUN.
+  [FAIL] html: a locked piece loses event handlers, style, id, name, and class
+    assert_equals: expected "<p><img src=\\"x.png\\"> <del>f</del></p>" but got "<p><img src=\\"x.png\\" onerror=\\"pwned++\\" onload=\\"pwned++\\" style=\\"position: fixed\\" id=\\"a\\" name=\\"b\\" class=\\"c\\"> <del onclick=\\"pwned++\\" id=\\"d\\" class=\\"e\\">f</del></p>"
+  [FAIL] html: a locked piece loses an image's javascript: URL, keeping the image
+    assert_equals: expected "<p><img alt=\\"a\\"></p>" but got "<p><img alt=\\"a\\" src=\\"javascript:pwned++\\"></p>"
+  [FAIL] html: a locked piece loses an image's data: URL
+    assert_equals: expected "<p><img alt=\\"a\\"></p>" but got "<p><img alt=\\"a\\" src=\\"data:image/svg+xml,<svg onload=pwned++>\\"></p>"
+  [FAIL] html: a locked piece loses a cite that is not a web URL
+    assert_equals: expected "<p><q>a</q></p>" but got "<p><q cite=\\"javascript:pwned++\\">a</q></p>"
+  [FAIL] html: a locked piece loses a script inside a locked piece, with its text
+    assert_equals: expected "<p><del>ab</del></p>" but got "<p><del>a<script>pwned++</script>b</del></p>"
+  [FAIL] html: a locked piece loses the content of a video
+    assert_equals: expected "<p><video src=\\"a.mp4\\"></video></p>" but got "<p><video src=\\"a.mp4\\"><source src=\\"b.mp4\\">fallback <a href=\\"/c\\">link</a></video></p>"
+  [FAIL] html: a locked piece loses a rule's attributes
   ```
   </details>
 - `wpt_internal/richtext-attribute/form-attributes.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
@@ -206,108 +191,75 @@ Ran 2026-12-18 01:13 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
   Harness: the test ran to completion.
   ```
   </details>
-- `richtext-attribute/tests/value.html`: **failed** (25/74 subtests). Subtests failed in Chrome with only this feature on.
+- `wpt_internal/richtext-attribute/sanitize.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
   ```text
-  FAIL  html: setting "<div>a <b>b</b> <i>c</i></div>" reads back as the canonical form
-  assert_equals: expected "<p>a <strong>b</strong> <em>c</em></p>" but got "<div>a <b>b</b> <i>c</i></div>"
-  FAIL  html: setting "<ol start=\"1\"><li>a</li></ol>" reads back as the canonical form
-  assert_equals: expected "<ol><li>a</li></ol>" but got "<ol start=\"1\"><li>a</li></ol>"
-  FAIL  html: setting "<ol start=\"-2\"><li>a</li></ol>" reads back as the canonical form
-  assert_equals: expected "<ol><li>a</li></ol>" but got "<ol start=\"-2\"><li>a</li></ol>"
-  FAIL  html: setting "<ol start=\"3x\"><li>a</li></ol>" reads back as the canonical form
-  assert_equals: expected "<ol><li>a</li></ol>" but got "<ol start=\"3x\"><li>a</li></ol>"
-  FAIL  html: setting "<ol start=\"1000000000\"><li>a</li></ol>" reads back as the canonical form
-  assert_equals: expected "<ol><li>a</li></ol>" but got "<ol start=\"1000000000\"><li>a</li></ol>"
-  FAIL  html: setting "<ul start=\"3\"><li>a</li></ul>" reads back as the canonical form
-  assert_equals: expected "<ul><li>a</li></ul>" but got "<ul start=\"3\"><li>a</li></ul>"
-  FAIL  html: setting "<table><tr><th>a</th><th>b</th></tr><tr><td>1</td><td>2</td></tr></table>" reads back as the canonical form
-  assert_equals: expected "<table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table>" but got "<table><tr><th>a</th><th>b</th></tr><tr><td>1</td><td>2</td></tr></table>"
-  FAIL  html: setting "<p>  spaced   out  </p>\n\n<p>next</p>" reads back as the canonical form
-  assert_equals: expected "<p>spaced out</p><p>next</p>" but got "<p>  spaced   out  </p>\n\n<p>next</p>"
-  FAIL  html: setting "<p></p><p><br></p>" reads back as the canonical form
-  assert_equals: expected "" but got "<p></p><p><br></p>"
-  FAIL  html: setting "<p>a<br><br></p>" reads back as the canonical form
-  assert_equals: expected "<p>a</p>" but got "<p>a<br><br></p>"
-  FAIL  html: setting "<p>a&nbsp;&nbsp;b</p>" reads back as the canonical form
-  assert_equals: expected "<p>a b</p>" but got "<p>a&nbsp;&nbsp;b</p>"
-  FAIL  html: setting "text <b>outside</b> a block" reads back as the canonical form
-  assert_equals: expected "<p>text <strong>outside</strong> a block</p>" but got "text <b>outside</b> a block"
-  FAIL  html: setting "<blockquote>loose text</blockquote>" reads back as the canonical form
-  assert_equals: expected "<blockquote><p>loose text</p></blockquote>" but got "<blockquote>loose text</blockquote>"
-  FAIL  html: setting "<p><code>a <b>b</b></code></p>" reads back as the canonical form
-  assert_equals: expected "<p><code>a b</code></p>" but got "<p><code>a <b>b</b></code></p>"
-  FAIL  html: setting "<pre>a\n\n  b\n</pre>" reads back as the canonical form
-  assert_equals: expected "<pre><code>a\n\n  b</code></pre>" but got "<pre>a\n\n  b\n</pre>"
-  FAIL  html: setting "<ul><li><p>a</p><p>b</p></li></ul>" reads back as the canonical form
-  assert_equals: expected "<ul><li>a<br>b</li></ul>" but got "<ul><li><p>a</p><p>b</p></li></ul>"
-  FAIL  html: setting "<ul><li><b>a</b> <i>b</i></li></ul>" reads back as the canonical form
-  assert_equals: expected "<ul><li><strong>a</strong> <em>b</em></li></ul>" but got "<ul><li><b>a</b> <i>b</i></li></ul>"
-  FAIL  html: setting "<ul><li>a\n  <ul><li>b</li></ul>\n</li></ul>" reads back as the canonical form
-  assert_equals: expected "<ul><li>a<ul><li>b</li></ul></li></ul>" but got "<ul><li>a\n  <ul><li>b</li></ul>\n</li></ul>"
-  FAIL  html: setting "<ul><li><h2>a</h2></li></ul>" reads back as the canonical form
-  assert_equals: expected "<ul><li>a</li></ul>" but got "<ul><li><h2>a</h2></li></ul>"
-  FAIL  html: setting "<table><tr><td><ul><li>a</li><li>b</li></ul></td></tr></table>" reads back as the canonical form
-  assert_equals: expected "<table><thead><tr><th>a<br>b</th></tr></thead></table>" but got "<table><tr><td><ul><li>a</li><li>b</li></ul></td></tr></table>"
-  FAIL  html: setting "<table><tr><td><pre>a\nb</pre></td></tr></table>" reads back as the canonical form
-  assert_equals: expected "<table><thead><tr><th>a<br>b</th></tr></thead></table>" but got "<table><tr><td><pre>a\nb</pre></td></tr></table>"
-  FAIL  html: setting "<table><tr><th>a</th><th>b</th></tr><tr><td>1</td></tr><tr><td>1</td><td>2</td><td>3</td></tr></table>" reads back as the canonical form
-  assert_equals: expected "<table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>1</td><td></td></tr><tr><td>1</td><td>2</td></tr></tbody></table>" but got "<table><tr><th>a</th><th>b</th></tr><tr><td>1</td></tr><tr><td>1</td><td>2</td><td>3</td></tr></table>"
-  FAIL  html: setting "<table><tbody><tr><td>a</td></tr></tbody><tfoot><tr><td>b</td></tr></tfoot></table>" reads back as the canonical form
-  assert_equals: expected "<table><thead><tr><th>a</th></tr></thead><tbody><tr><td>b</td></tr></tbody></table>" but got "<table><tbody><tr><td>a</td></tr></tbody><tfoot><tr><td>b</td></tr></tfoot></table>"
-  FAIL  html: setting "<table></table><p>a</p>" reads back as the canonical form
-  assert_equals: expected "<p>a</p>" but got "<table></table><p>a</p>"
-  FAIL  markdown: setting "Hello *it* and __bold__" reads back as the canonical form
-  assert_equals: expected "Hello _it_ and **bold**" but got "Hello *it* and __bold__"
-  FAIL  markdown: setting "* a\n* b" reads back as the canonical form
-  assert_equals: expected "- a\n- b" but got "* a\n* b"
-  FAIL  markdown: setting "1) a\n2) b" reads back as the canonical form
-  assert_equals: expected "1. a\n2. b" but got "1) a\n2) b"
-  FAIL  markdown: setting "Title\n\n\n\nNext" reads back as the canonical form
-  assert_equals: expected "Title\n\nNext" but got "Title\n\n\n\nNext"
-  FAIL  markdown: setting "a  \nb" reads back as the canonical form
-  assert_equals: expected "a\\\nb" but got "a  \nb"
-  FAIL  markdown: setting "3. a\n7. b\n1. c" reads back as the canonical form
-  assert_equals: expected "3. a\n4. b\n5. c" but got "3. a\n7. b\n1. c"
-  FAIL  markdown: setting "`` a`b ``" reads back as the canonical form
-  assert_equals: expected "``a`b``" but got "`` a`b ``"
-  FAIL  the value is the child text, is submitted with the form, and resets
-  assert_equals: a new value is submitted in canonical form expected "changed _it_" but got "changed *it*"
-  FAIL  the child text is parsed in the field's format
-  assert_equals: the default value is parsed and canonical expected "<p>a <strong>b</strong></p>" but got "<div>a <b>b</b></div>"
-  FAIL  html: spaces move out of, and neighbors merge into, "<p><strong>a </strong>b</p>"
-  assert_equals: expected "<p><strong>a</strong> b</p>" but got "<p><strong>a </strong>b</p>"
-  FAIL  html: spaces move out of, and neighbors merge into, "<p>a<em> b</em></p>"
-  assert_equals: expected "<p>a <em>b</em></p>" but got "<p>a<em> b</em></p>"
-  FAIL  html: spaces move out of, and neighbors merge into, "<p><a href=\"/x\"> a </a>b</p>"
-  assert_equals: expected "<p><a href=\"/x\">a</a> b</p>" but got "<p><a href=\"/x\"> a </a>b</p>"
-  FAIL  html: spaces move out of, and neighbors merge into, "<p><em>a</em><em>b</em></p>"
-  assert_equals: expected "<p><em>ab</em></p>" but got "<p><em>a</em><em>b</em></p>"
-  FAIL  html: spaces move out of, and neighbors merge into, "<p><b>a</b><strong>b</strong></p>"
-  assert_equals: expected "<p><strong>ab</strong></p>" but got "<p><b>a</b><strong>b</strong></p>"
-  FAIL  markdown: "<p>foo<em>bar</em>baz</p>" is written as "foo*bar*baz" and reads back
-  assert_equals: to Markdown expected "foo*bar*baz" but got "<p>foo<em>bar</em>baz</p>"
-  FAIL  markdown: "<p><em>a</em> b</p>" is written as "_a_ b" and reads back
-  assert_equals: to Markdown expected "_a_ b" but got "<p><em>a</em> b</p>"
-  FAIL  markdown: "<p>a<strong>\"b\"</strong>c</p>" is written as "a<strong>\"b\"</strong>c" and reads back
-  assert_equals: to Markdown expected "a<strong>\"b\"</strong>c" but got "<p>a<strong>\"b\"</strong>c</p>"
-  FAIL  markdown: "<p>a<em>(b)</em></p>" is written as "a<em>(b)</em>" and reads back
-  assert_equals: to Markdown expected "a<em>(b)</em>" but got "<p>a<em>(b)</em></p>"
-  FAIL  markdown: "<p><strong>\"a\"</strong> b</p>" is written as "**\"a\"** b" and reads back
-  assert_equals: to Markdown expected "**\"a\"** b" but got "<p><strong>\"a\"</strong> b</p>"
-  FAIL  markdown: "<p>AT&amp;T &amp;copy; &amp;#169;</p>" is written as "AT&T \\&copy; \\&#169;" and reads back
-  assert_equals: to Markdown expected "AT&T \\&copy; \\&#169;" but got "<p>AT&amp;T &amp;copy; &amp;#169;</p>"
-  FAIL  markdown: "**a **b" reads as GFM does
-  assert_equals: expected "<p>**a **b</p>" but got "**a **b"
-  FAIL  markdown: "foo_bar_baz" reads as GFM does
-  assert_equals: expected "<p>foo_bar_baz</p>" but got "foo_bar_baz"
-  FAIL  markdown: "a**\"b\"**c" reads as GFM does
-  assert_equals: expected "<p>a**\"b\"**c</p>" but got "a**\"b\"**c"
-  FAIL  markdown: "&copy; &#169; &amp;" reads as GFM does
-  assert_equals: expected "<p>┬⌐ ┬⌐ &amp;</p>" but got "&copy; &#169; &amp;"
-  FAIL  markdown: "<em>a</em> and <span style=\"color: red\">b</span>" reads as GFM does
-  assert_equals: expected "<p><em>a</em> and b</p>" but got "<em>a</em> and <span style=\"color: red\">b</span>"
+  Test output:
+  This is a testharness.js-based test.
+  [FAIL] html: setting value removes an event handler
+    assert_equals: expected "<p>a</p>" but got "<p onclick=\\"pwned++\\">a</p>"
+  [FAIL] html: setting value removes an attribute that is not href
+    assert_equals: expected "<p>a</p>" but got "<p id=\\"x\\" class=\\"y\\" style=\\"color: red\\" title=\\"t\\">a</p>"
+  [FAIL] html: setting value removes a script, with its text
+    assert_equals: expected "<p>ab</p>" but got "<p>a<script>pwned++</script>b</p>"
+  [FAIL] html: setting value removes a style element, with its text
+    assert_equals: expected "<p>a</p>" but got "<style>p { color: red }</style><p>a</p>"
+  [FAIL] html: setting value removes an image's event handler, keeping the image as a locked piece
+    assert_equals: expected "<p>a<img src=\\"x\\">b</p>" but got "<p>a<img src=\\"x\\" onerror=\\"pwned++\\">b</p>"
+  [FAIL] html: setting value removes an image, when locked pieces are not allowed
+    assert_equals: expected "<p>ab</p>" but got "<p>a<img src=\\"x\\" onerror=\\"pwned++\\">b</p>"
+  [FAIL] html: setting value removes an iframe
+    assert_equals: expected "<p>a</p>" but got "<p>a</p><iframe src=\\"about:blank\\"></iframe>"
+  ```
+  </details>
+- `wpt_internal/richtext-attribute/state.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+  <details><summary>Log excerpt</summary>
+
+  ```text
+  Test output:
+  This is a testharness.js-based test.
+  [FAIL] changing html to markdown and back converts the content, keeping its formatting
+    assert_equals: to markdown expected "## T\\n\\na **b** _c_ [l](/x)\\n\\n- one\\n\\n> q\\n\\n```\\nx\\n```\\n\\n| h |\\n| --- |\\n| i |" but got "<h2>T</h2><p>a <strong>b</strong> <em>c</em> <a href=\\"/x\\">l</a></p><ul><li>one</li></ul><blockquote><p>q</p></blockquote><pre><code>x</code></pre><table><thead><tr><th>h</th></tr></thead><tbody><tr><td>i</td></tr></tbody></table>"
+  [FAIL] adding richtext to a plain text field parses its text in the new format
+    assert_equals: switching converts, so the formatting stays expected "<p>a <strong>b</strong> and <em>c</em></p>" but got "a **b** and _c_"
+  [FAIL] changing richtext-allow sanitizes the content again
+    assert_equals: sanitized again, keeping text expected "<p>T</p><p><strong>a</strong> b c</p>" but got "<h2>T</h2><p><strong>a</strong> <em>b</em> <a href=\\"/x\\">c</a></p>"
+  Harness: the test ran to completion.
+  ```
+  </details>
+- `wpt_internal/richtext-attribute/editing.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+  <details><summary>Log excerpt</summary>
+
+  ```text
+  Test output:
+  This is a testharness.js-based test.
+  [FAIL] typing fires beforeinput and input on the textarea, and changes the value
+    assert_equals: the typed text is in the value expected "<p>hi</p>" but got "hi"
+  [FAIL] canceling beforeinput stops the user's edit
+    assert_equals: the canceled key did nothing expected "<p>ab</p>" but got "ab"
+  [FAIL] the bold shortcut fires beforeinput formatBold and applies bold
+    assert_array_equals: beforeinput formatBold expected property 0 to be "formatBold" but got "insertText" (expected array ["formatBold"] got ["insertText"])
+  [FAIL] the shortcut for a disallowed format does nothing
+    assert_array_equals: no beforeinput for a disallowed format lengths differ, expected array [] length 0, got ["insertText"] length 1
+  [FAIL] a page restricts a format by canceling its beforeinput
+    assert_equals: canceled expected "<p>word</p>" but got "b"
+  [FAIL] maxlength stops typing at the limit, counted in visible text
+    assert_equals: typing stops at maxlength expected "<p>abcde</p>" but got "abcde"
+  [FAIL] maxlength counts visible text, not markup
+    assert_equals: markup does not count expected 4 but got 74
+  ```
+  </details>
+- `richtext-attribute/tests/state.html`: **failed** (3/6 subtests). Subtests failed in Chrome with only this feature on.
+  <details><summary>Log excerpt</summary>
+
+  ```text
+  FAIL  changing html to markdown and back converts the content, keeping its formatting
+  assert_equals: to markdown expected "## T\n\na **b** _c_ [l](/x)\n\n- one\n\n> q\n\n```\nx\n```\n\n| h |\n| --- |\n| i |" but got "<h2>T</h2><p>a <strong>b</strong> <em>c</em> <a href=\"/x\">l</a></p><ul><li>one</li></ul><blockquote><p>q</p></blockquote><pre><code>x</code></pre><table><thead><tr><th>h</th></tr></thead><tbody><tr><td>i</td></tr></tbody></table>"
+  FAIL  adding richtext to a plain text field parses its text in the new format
+  assert_equals: switching converts, so the formatting stays expected "<p>a <strong>b</strong> and <em>c</em></p>" but got "a **b** and _c_"
+  FAIL  changing richtext-allow sanitizes the content again
+  assert_equals: sanitized again, keeping text expected "<p>T</p><p><strong>a</strong> b c</p>" but got "<h2>T</h2><p><strong>a</strong> <em>b</em> <a href=\"/x\">c</a></p>"
   ```
   </details>
 - `richtext-attribute/tests/selection.html`: **failed** (7/18 subtests). Subtests failed in Chrome with only this feature on.
@@ -674,38 +626,108 @@ Ran 2026-12-18 01:13 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
   assert_equals: typed expected "<p>wordab</p>" but got "<p>word</p>ab"
   ```
   </details>
-- `richtext-attribute/tests/state.html`: **failed** (3/6 subtests). Subtests failed in Chrome with only this feature on.
+- `richtext-attribute/tests/value.html`: **failed** (25/74 subtests). Subtests failed in Chrome with only this feature on.
   <details><summary>Log excerpt</summary>
 
   ```text
-  FAIL  changing html to markdown and back converts the content, keeping its formatting
-  assert_equals: to markdown expected "## T\n\na **b** _c_ [l](/x)\n\n- one\n\n> q\n\n```\nx\n```\n\n| h |\n| --- |\n| i |" but got "<h2>T</h2><p>a <strong>b</strong> <em>c</em> <a href=\"/x\">l</a></p><ul><li>one</li></ul><blockquote><p>q</p></blockquote><pre><code>x</code></pre><table><thead><tr><th>h</th></tr></thead><tbody><tr><td>i</td></tr></tbody></table>"
-  FAIL  adding richtext to a plain text field parses its text in the new format
-  assert_equals: switching converts, so the formatting stays expected "<p>a <strong>b</strong> and <em>c</em></p>" but got "a **b** and _c_"
-  FAIL  changing richtext-allow sanitizes the content again
-  assert_equals: sanitized again, keeping text expected "<p>T</p><p><strong>a</strong> b c</p>" but got "<h2>T</h2><p><strong>a</strong> <em>b</em> <a href=\"/x\">c</a></p>"
-  ```
-  </details>
-- `wpt_internal/richtext-attribute/editing.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
-  <details><summary>Log excerpt</summary>
-
-  ```text
-  Test output:
-  This is a testharness.js-based test.
-  [FAIL] typing fires beforeinput and input on the textarea, and changes the value
-    assert_equals: the typed text is in the value expected "<p>hi</p>" but got "hi"
-  [FAIL] canceling beforeinput stops the user's edit
-    assert_equals: the canceled key did nothing expected "<p>ab</p>" but got "ab"
-  [FAIL] the bold shortcut fires beforeinput formatBold and applies bold
-    assert_array_equals: beforeinput formatBold expected property 0 to be "formatBold" but got "insertText" (expected array ["formatBold"] got ["insertText"])
-  [FAIL] the shortcut for a disallowed format does nothing
-    assert_array_equals: no beforeinput for a disallowed format lengths differ, expected array [] length 0, got ["insertText"] length 1
-  [FAIL] a page restricts a format by canceling its beforeinput
-    assert_equals: canceled expected "<p>word</p>" but got "b"
-  [FAIL] maxlength stops typing at the limit, counted in visible text
-    assert_equals: typing stops at maxlength expected "<p>abcde</p>" but got "abcde"
-  [FAIL] maxlength counts visible text, not markup
-    assert_equals: markup does not count expected 4 but got 74
+  FAIL  html: setting "<div>a <b>b</b> <i>c</i></div>" reads back as the canonical form
+  assert_equals: expected "<p>a <strong>b</strong> <em>c</em></p>" but got "<div>a <b>b</b> <i>c</i></div>"
+  FAIL  html: setting "<ol start=\"1\"><li>a</li></ol>" reads back as the canonical form
+  assert_equals: expected "<ol><li>a</li></ol>" but got "<ol start=\"1\"><li>a</li></ol>"
+  FAIL  html: setting "<ol start=\"-2\"><li>a</li></ol>" reads back as the canonical form
+  assert_equals: expected "<ol><li>a</li></ol>" but got "<ol start=\"-2\"><li>a</li></ol>"
+  FAIL  html: setting "<ol start=\"3x\"><li>a</li></ol>" reads back as the canonical form
+  assert_equals: expected "<ol><li>a</li></ol>" but got "<ol start=\"3x\"><li>a</li></ol>"
+  FAIL  html: setting "<ol start=\"1000000000\"><li>a</li></ol>" reads back as the canonical form
+  assert_equals: expected "<ol><li>a</li></ol>" but got "<ol start=\"1000000000\"><li>a</li></ol>"
+  FAIL  html: setting "<ul start=\"3\"><li>a</li></ul>" reads back as the canonical form
+  assert_equals: expected "<ul><li>a</li></ul>" but got "<ul start=\"3\"><li>a</li></ul>"
+  FAIL  html: setting "<table><tr><th>a</th><th>b</th></tr><tr><td>1</td><td>2</td></tr></table>" reads back as the canonical form
+  assert_equals: expected "<table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table>" but got "<table><tr><th>a</th><th>b</th></tr><tr><td>1</td><td>2</td></tr></table>"
+  FAIL  html: setting "<p>  spaced   out  </p>\n\n<p>next</p>" reads back as the canonical form
+  assert_equals: expected "<p>spaced out</p><p>next</p>" but got "<p>  spaced   out  </p>\n\n<p>next</p>"
+  FAIL  html: setting "<p></p><p><br></p>" reads back as the canonical form
+  assert_equals: expected "" but got "<p></p><p><br></p>"
+  FAIL  html: setting "<p>a<br><br></p>" reads back as the canonical form
+  assert_equals: expected "<p>a</p>" but got "<p>a<br><br></p>"
+  FAIL  html: setting "<p>a&nbsp;&nbsp;b</p>" reads back as the canonical form
+  assert_equals: expected "<p>a b</p>" but got "<p>a&nbsp;&nbsp;b</p>"
+  FAIL  html: setting "text <b>outside</b> a block" reads back as the canonical form
+  assert_equals: expected "<p>text <strong>outside</strong> a block</p>" but got "text <b>outside</b> a block"
+  FAIL  html: setting "<blockquote>loose text</blockquote>" reads back as the canonical form
+  assert_equals: expected "<blockquote><p>loose text</p></blockquote>" but got "<blockquote>loose text</blockquote>"
+  FAIL  html: setting "<p><code>a <b>b</b></code></p>" reads back as the canonical form
+  assert_equals: expected "<p><code>a b</code></p>" but got "<p><code>a <b>b</b></code></p>"
+  FAIL  html: setting "<pre>a\n\n  b\n</pre>" reads back as the canonical form
+  assert_equals: expected "<pre><code>a\n\n  b</code></pre>" but got "<pre>a\n\n  b\n</pre>"
+  FAIL  html: setting "<ul><li><p>a</p><p>b</p></li></ul>" reads back as the canonical form
+  assert_equals: expected "<ul><li>a<br>b</li></ul>" but got "<ul><li><p>a</p><p>b</p></li></ul>"
+  FAIL  html: setting "<ul><li><b>a</b> <i>b</i></li></ul>" reads back as the canonical form
+  assert_equals: expected "<ul><li><strong>a</strong> <em>b</em></li></ul>" but got "<ul><li><b>a</b> <i>b</i></li></ul>"
+  FAIL  html: setting "<ul><li>a\n  <ul><li>b</li></ul>\n</li></ul>" reads back as the canonical form
+  assert_equals: expected "<ul><li>a<ul><li>b</li></ul></li></ul>" but got "<ul><li>a\n  <ul><li>b</li></ul>\n</li></ul>"
+  FAIL  html: setting "<ul><li><h2>a</h2></li></ul>" reads back as the canonical form
+  assert_equals: expected "<ul><li>a</li></ul>" but got "<ul><li><h2>a</h2></li></ul>"
+  FAIL  html: setting "<table><tr><td><ul><li>a</li><li>b</li></ul></td></tr></table>" reads back as the canonical form
+  assert_equals: expected "<table><thead><tr><th>a<br>b</th></tr></thead></table>" but got "<table><tr><td><ul><li>a</li><li>b</li></ul></td></tr></table>"
+  FAIL  html: setting "<table><tr><td><pre>a\nb</pre></td></tr></table>" reads back as the canonical form
+  assert_equals: expected "<table><thead><tr><th>a<br>b</th></tr></thead></table>" but got "<table><tr><td><pre>a\nb</pre></td></tr></table>"
+  FAIL  html: setting "<table><tr><th>a</th><th>b</th></tr><tr><td>1</td></tr><tr><td>1</td><td>2</td><td>3</td></tr></table>" reads back as the canonical form
+  assert_equals: expected "<table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>1</td><td></td></tr><tr><td>1</td><td>2</td></tr></tbody></table>" but got "<table><tr><th>a</th><th>b</th></tr><tr><td>1</td></tr><tr><td>1</td><td>2</td><td>3</td></tr></table>"
+  FAIL  html: setting "<table><tbody><tr><td>a</td></tr></tbody><tfoot><tr><td>b</td></tr></tfoot></table>" reads back as the canonical form
+  assert_equals: expected "<table><thead><tr><th>a</th></tr></thead><tbody><tr><td>b</td></tr></tbody></table>" but got "<table><tbody><tr><td>a</td></tr></tbody><tfoot><tr><td>b</td></tr></tfoot></table>"
+  FAIL  html: setting "<table></table><p>a</p>" reads back as the canonical form
+  assert_equals: expected "<p>a</p>" but got "<table></table><p>a</p>"
+  FAIL  markdown: setting "Hello *it* and __bold__" reads back as the canonical form
+  assert_equals: expected "Hello _it_ and **bold**" but got "Hello *it* and __bold__"
+  FAIL  markdown: setting "* a\n* b" reads back as the canonical form
+  assert_equals: expected "- a\n- b" but got "* a\n* b"
+  FAIL  markdown: setting "1) a\n2) b" reads back as the canonical form
+  assert_equals: expected "1. a\n2. b" but got "1) a\n2) b"
+  FAIL  markdown: setting "Title\n\n\n\nNext" reads back as the canonical form
+  assert_equals: expected "Title\n\nNext" but got "Title\n\n\n\nNext"
+  FAIL  markdown: setting "a  \nb" reads back as the canonical form
+  assert_equals: expected "a\\\nb" but got "a  \nb"
+  FAIL  markdown: setting "3. a\n7. b\n1. c" reads back as the canonical form
+  assert_equals: expected "3. a\n4. b\n5. c" but got "3. a\n7. b\n1. c"
+  FAIL  markdown: setting "`` a`b ``" reads back as the canonical form
+  assert_equals: expected "``a`b``" but got "`` a`b ``"
+  FAIL  the value is the child text, is submitted with the form, and resets
+  assert_equals: a new value is submitted in canonical form expected "changed _it_" but got "changed *it*"
+  FAIL  the child text is parsed in the field's format
+  assert_equals: the default value is parsed and canonical expected "<p>a <strong>b</strong></p>" but got "<div>a <b>b</b></div>"
+  FAIL  html: spaces move out of, and neighbors merge into, "<p><strong>a </strong>b</p>"
+  assert_equals: expected "<p><strong>a</strong> b</p>" but got "<p><strong>a </strong>b</p>"
+  FAIL  html: spaces move out of, and neighbors merge into, "<p>a<em> b</em></p>"
+  assert_equals: expected "<p>a <em>b</em></p>" but got "<p>a<em> b</em></p>"
+  FAIL  html: spaces move out of, and neighbors merge into, "<p><a href=\"/x\"> a </a>b</p>"
+  assert_equals: expected "<p><a href=\"/x\">a</a> b</p>" but got "<p><a href=\"/x\"> a </a>b</p>"
+  FAIL  html: spaces move out of, and neighbors merge into, "<p><em>a</em><em>b</em></p>"
+  assert_equals: expected "<p><em>ab</em></p>" but got "<p><em>a</em><em>b</em></p>"
+  FAIL  html: spaces move out of, and neighbors merge into, "<p><b>a</b><strong>b</strong></p>"
+  assert_equals: expected "<p><strong>ab</strong></p>" but got "<p><b>a</b><strong>b</strong></p>"
+  FAIL  markdown: "<p>foo<em>bar</em>baz</p>" is written as "foo*bar*baz" and reads back
+  assert_equals: to Markdown expected "foo*bar*baz" but got "<p>foo<em>bar</em>baz</p>"
+  FAIL  markdown: "<p><em>a</em> b</p>" is written as "_a_ b" and reads back
+  assert_equals: to Markdown expected "_a_ b" but got "<p><em>a</em> b</p>"
+  FAIL  markdown: "<p>a<strong>\"b\"</strong>c</p>" is written as "a<strong>\"b\"</strong>c" and reads back
+  assert_equals: to Markdown expected "a<strong>\"b\"</strong>c" but got "<p>a<strong>\"b\"</strong>c</p>"
+  FAIL  markdown: "<p>a<em>(b)</em></p>" is written as "a<em>(b)</em>" and reads back
+  assert_equals: to Markdown expected "a<em>(b)</em>" but got "<p>a<em>(b)</em></p>"
+  FAIL  markdown: "<p><strong>\"a\"</strong> b</p>" is written as "**\"a\"** b" and reads back
+  assert_equals: to Markdown expected "**\"a\"** b" but got "<p><strong>\"a\"</strong> b</p>"
+  FAIL  markdown: "<p>AT&amp;T &amp;copy; &amp;#169;</p>" is written as "AT&T \\&copy; \\&#169;" and reads back
+  assert_equals: to Markdown expected "AT&T \\&copy; \\&#169;" but got "<p>AT&amp;T &amp;copy; &amp;#169;</p>"
+  FAIL  markdown: "**a **b" reads as GFM does
+  assert_equals: expected "<p>**a **b</p>" but got "**a **b"
+  FAIL  markdown: "foo_bar_baz" reads as GFM does
+  assert_equals: expected "<p>foo_bar_baz</p>" but got "foo_bar_baz"
+  FAIL  markdown: "a**\"b\"**c" reads as GFM does
+  assert_equals: expected "<p>a**\"b\"**c</p>" but got "a**\"b\"**c"
+  FAIL  markdown: "&copy; &#169; &amp;" reads as GFM does
+  assert_equals: expected "<p>┬⌐ ┬⌐ &amp;</p>" but got "&copy; &#169; &amp;"
+  FAIL  markdown: "<em>a</em> and <span style=\"color: red\">b</span>" reads as GFM does
+  assert_equals: expected "<p><em>a</em> and b</p>" but got "<em>a</em> and <span style=\"color: red\">b</span>"
   ```
   </details>
 - `wpt_internal/richtext-attribute/paste-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.

@@ -136,6 +136,59 @@ U+002C COMMA (,). The first is its <dfn export>low value</dfn>, where the low th
 second is its <dfn export>high value</dfn>, where the high thumb sits. The low value is never greater
 than the high value.
 
+<h3 id=the-mingap-attribute>The <code>mingap</code> attribute</h3>
+
+The <dfn element-attr for=input>mingap</dfn> content attribute says how far apart the two thumbs of
+a [=multiple range=] must stay. If specified, its value must be a [=valid floating-point number=]
+that is not negative. It applies only to a [=multiple range=].
+
+<div algorithm>
+    The <dfn export>minimum gap</dfn> of a [=multiple range=] |element| is found by these steps:
+
+    1. If |element| has no <{input/mingap}> attribute, then return 0.
+
+    1. Let |gap| be the result of parsing the attribute's value using the
+        [=rules for parsing floating-point number values=]. If that is an error, or |gap| is
+        negative, then return 0.
+
+    1. Let |span| be |element|'s [=maximum=] minus its [=minimum=]. If |span| is less than 0, then
+        set |span| to 0.
+
+    1. If |gap| is greater than |span|, then return |span|.
+
+    1. Return |gap|.
+</div>
+
+The [=high value=] minus the [=low value=] is never less than the [=minimum gap=]. With no
+<{input/mingap}> attribute the minimum gap is 0, so the thumbs can meet.
+
+<div class=example id=example-mingap>
+    <xmp highlight=html>
+    <label>Price
+      <input type="range" name="price" min="0" max="200" step="5"
+             value="20,80" mingap="10" multiple>
+    </label>
+    </xmp>
+
+    The user drags the low thumb up. It stops at 70, ten below the high thumb, and the arrow keys
+    stop there too. A search for prices "from 50 to 50" can't be made.
+</div>
+
+The gap is in the same units as the value. It doesn't have to be a multiple of the
+[=allowed value step=]: each thumb still sits on a step, so with <code>step="5"</code> and
+<code>mingap="12"</code> the thumbs are never closer than 15.
+
+<div algorithm="the limits a minimum gap sets">
+    For a [=multiple range=] |element| and a number |n|:
+
+    * the <dfn export>highest low value</dfn> for |n| is the greatest number that
+        [=clamp a range number|clamping=] would leave unchanged and that is not greater than |n|
+        minus |element|'s [=minimum gap=], or |element|'s [=minimum=] if there is no such number;
+    * the <dfn export>lowest high value</dfn> for |n| is the least number that clamping would leave
+        unchanged and that is not less than |n| plus |element|'s [=minimum gap=], or, if there is
+        no such number, the greatest number that clamping would leave unchanged.
+</div>
+
 <h3 id=the-value>The value</h3>
 
 The <{input/value}> content attribute of a [=multiple range=], if specified, must be two
@@ -167,6 +220,13 @@ greater than the second.
     1. Set |high| to the result of [=clamping a range number=] |high| for |element|.
 
     1. If |low| is greater than |high|, then swap |low| and |high|.
+
+    1. If |high| minus |low| is less than |element|'s [=minimum gap=], then:
+
+        1. Set |high| to the [=lowest high value=] for |low|.
+
+        1. If |high| minus |low| is still less than the [=minimum gap=], then set |low| to the
+            [=highest low value=] for |high|.
 
     1. Set |element|'s [=form control/value=] to the concatenation of the
         [=best representation of the number as a floating-point number|best representation=] of
@@ -214,15 +274,19 @@ isn't a number.
             <tr><td><code>-5,107</code><td><code>0,100</code>
             <tr><td><code>a,b</code><td><code>0,100</code>
             <tr><td><code>14,15</code> with <code>step="10"</code><td><code>10,20</code>
+            <tr><td><code>50,50</code> with <code>mingap="10"</code><td><code>50,60</code>
+            <tr><td><code>95,100</code> with <code>mingap="10"</code><td><code>90,100</code>
     </table>
 </div>
 
 Note: A missing number means the end of the range, so a filter starts out covering everything.
-Numbers after the second are ignored.
+Numbers after the second are ignored. When the two numbers are closer than the [=minimum gap=], the
+high number moves up to make room, and the low number moves down only when the high one has reached
+the end of the range.
 
 <h3 id=attribute-changes>Changes to attributes</h3>
 
-When the <{input/min}>, <{input/max}>, or <{input/step}> attribute of a [=multiple range=] is set,
+When the <{input/min}>, <{input/max}>, <{input/step}>, or <{input/mingap}> attribute of a [=multiple range=] is set,
 changed, or removed, the user agent must run the [=value sanitization algorithm=]. A single range
 does the same through its underflow, overflow, and step mismatch rules.
 
@@ -247,8 +311,13 @@ multiple range with the value <code>20,80</code>.
 <xmp class=idl>
 partial interface HTMLInputElement {
   attribute FrozenArray<double> values;
+  [CEReactions] attribute DOMString minGap;
 };
 </xmp>
+
+The <dfn attribute for=HTMLInputElement>minGap</dfn> IDL attribute must [=reflect=] the
+<{input/mingap}> content attribute, as {{HTMLInputElement/min}} and {{HTMLInputElement/max}}
+reflect theirs.
 
 The <dfn attribute for=HTMLInputElement>values</dfn> getter steps are:
 
@@ -331,12 +400,14 @@ A [=multiple range=] responds to the same keys as a single range, such as the ar
 [=active thumb=], as if the element were a single range whose value were that thumb's number, with
 these limits:
 
-* The low thumb never moves above the [=high value=], and the high thumb never moves below the
-    [=low value=].
-* <kbd>Home</kbd> moves the high thumb to the low value, and <kbd>End</kbd> moves the low thumb to
-    the high value.
+* The low thumb never moves above the [=highest low value=] for the [=high value=], and the high
+    thumb never moves below the [=lowest high value=] for the [=low value=]. With no
+    <{input/mingap}> attribute, those are the high value and the low value themselves.
+* <kbd>Home</kbd> moves the high thumb to that lowest high value, and <kbd>End</kbd> moves the low
+    thumb to that highest low value.
 
-A key that would move a thumb past the other thumb leaves it where it is, and changes nothing.
+A key that would move a thumb past the other thumb, or closer to it than the [=minimum gap=], leaves
+it where it is, and changes nothing.
 
 <h3 id=pointer>Pointer</h3>
 
@@ -345,7 +416,7 @@ where they pressed, moves it there, and makes it the [=active thumb=], focusing 
 are at the same position, the user agent picks the low thumb if the press is before them and the high
 thumb if it is after them; if the press is on them, it waits and picks by the direction the user
 first drags. While the user drags, the picked thumb follows the pointer, and stops at the other
-thumb.
+thumb, or the [=minimum gap=] away from it.
 
 <h3 id=events>Events</h3>
 
@@ -402,7 +473,8 @@ This specification extends the pseudo-elements in CSS Form Control Styling [[css
 To integrate this specification into the HTML Standard [[!HTML]], make these changes:
 
 1. In the table that summarizes which content attributes apply to each <{input/type}> state, mark
-    <{input/multiple}> as applying to the Range state.
+    <{input/multiple}> as applying to the Range state, and add a row for <{input/mingap}>, which
+    applies to the Range state only.
 1. In <a href="https://html.spec.whatwg.org/multipage/input.html#attr-input-multiple">the
     <code>multiple</code> attribute</a>, say that it applies to the Range state too, and link to
     [[#multiple-ranges]].
@@ -440,10 +512,11 @@ A [=multiple range=] follows the [=multi-thumb slider pattern=] of the ARIA Auth
     low thumb and "maximum" for the high thumb. A slider labeled "Price" has thumbs named
     "Price minimum" and "Price maximum".
 * The low thumb's <code>aria-valuenow</code> is the [=low value=], its <code>aria-valuemin</code> is
-    the element's [=minimum=], and its <code>aria-valuemax</code> is the [=high value=]. The high
-    thumb's <code>aria-valuenow</code> is the [=high value=], its <code>aria-valuemin</code> is the
-    low value, and its <code>aria-valuemax</code> is the element's [=maximum=]. This tells users how
-    far each thumb can move.
+    the element's [=minimum=], and its <code>aria-valuemax</code> is the [=highest low value=] for
+    the [=high value=]. The high thumb's <code>aria-valuenow</code> is the [=high value=], its
+    <code>aria-valuemin</code> is the [=lowest high value=] for the low value, and its
+    <code>aria-valuemax</code> is the element's [=maximum=]. This tells users how far each thumb
+    can move, with the [=minimum gap=] counted in.
 * The orientation is the same as for a single range.
 
 Because each thumb is its own tab stop and responds to the keys users already know from a single
@@ -553,8 +626,19 @@ relates to the other two, and the form would need a way to submit both numbers.
 
 <h3 id=alt-crossing>Crossing thumbs</h3>
 
-* <strong>A minimum gap</strong>, through an attribute such as <code>mingap="10"</code>, so the
-    thumbs stop that far apart. This is an [[#open-issues|open issue]].
+The thumbs can meet unless a <{input/mingap}> attribute keeps them apart. Other arrangements were
+considered:
+
+* <strong>No minimum gap.</strong> This was the first draft: the thumbs could always meet, and a page
+    that needed a span of at least one night or ten dollars checked it in script or on the server.
+    Every range slider library has an option for this, so authors would go on reaching for one.
+* <strong>Other names</strong> for the attribute: <code>minrange</code>, which could be read as a
+    limit on the low thumb; <code>margin</code>, the name noUiSlider uses, which reads like the CSS
+    property; and <code>gap</code>, the shortest, which reads like the CSS property too and doesn't
+    say it is a minimum. <code>mingap</code> follows <code>min</code>, <code>max</code>,
+    <code>minlength</code>, and <code>maxlength</code>.
+* <strong>A maximum gap as well</strong>, such as <code>maxgap="30"</code> for a stay of at most
+    thirty nights. It is an [[#open-issues|open issue]].
 * <strong>Swapping</strong>: the dragged thumb passes the other and they trade roles. The value stays
     sorted, but the focused thumb's meaning changes under the user, which is confusing for keyboard
     and screen reader users.
@@ -581,8 +665,14 @@ filled in.
 
 <h2 id=open-issues>Open issues</h2>
 
-Issue: <strong>Minimum gap.</strong> Should an attribute, such as <code>mingap</code>, keep the
-thumbs a set distance apart?
+Issue: <strong>Which thumb gives way.</strong> When a value is set with its numbers closer than the
+[=minimum gap=], the high number moves up, and the low number moves down only at the end of the
+range. Should the number that was just changed be the one that stays, where the user agent can
+tell?
+
+Issue: <strong>A maximum gap.</strong> Should a <code>maxgap</code> attribute keep the thumbs from
+moving too far apart, so that dragging one pulls the other along? noUiSlider calls this
+<code>limit</code>.
 
 Issue: <strong>More than two thumbs.</strong> Should a value such as <code>10,40,70</code> give three
 thumbs? The value syntax and {{HTMLInputElement/values}} would allow it, but the accessible names and

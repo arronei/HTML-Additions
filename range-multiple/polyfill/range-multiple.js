@@ -42,7 +42,7 @@
   const validFloat = (s) => (s !== undefined && VALID_FLOAT.test(s) && Number.isFinite(Number(s)) ? Number(s) : null);
   const stripWhitespace = (s) => s.replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '');
 
-  // §2.2 Clamp a range number
+  // §2.3 Clamp a range number
   function clampARangeNumber(n, el) {
     const min = minimum(el);
     const max = maximum(el);
@@ -57,24 +57,53 @@
     return n;
   }
 
-  // §2.2 The value sanitization algorithm
+  // §2.2 The mingap attribute: the minimum gap, and the limits it sets on each thumb.
+  function minimumGap(el) {
+    const gap = parse(el.getAttribute('mingap'));
+    if (gap === null || gap < 0) return 0;
+    return Math.min(gap, Math.max(maximum(el) - minimum(el), 0));
+  }
+  const tidy = (n) => Number(n.toPrecision(15));
+  // The greatest value a thumb can have: the maximum, or the last step below it.
+  const greatest = (el) => clampARangeNumber(Math.max(maximum(el), minimum(el)), el);
+  function highestLowValue(el, n) {
+    const min = minimum(el);
+    const step = allowedValueStep(el);
+    let limit = tidy(n - minimumGap(el));
+    if (step !== null) limit = tidy(min + Math.floor(tidy((limit - min) / step)) * step);
+    return Math.max(limit, min);
+  }
+  function lowestHighValue(el, n) {
+    const min = minimum(el);
+    const step = allowedValueStep(el);
+    let limit = tidy(n + minimumGap(el));
+    if (step !== null) limit = tidy(min + Math.ceil(tidy((limit - min) / step)) * step);
+    return Math.min(limit, greatest(el));
+  }
+
+  // §2.3 The value sanitization algorithm
   function sanitize(el, value) {
     const tokens = value.split(',').map(stripWhitespace);
     let low = clampARangeNumber(validFloat(tokens[0]) ?? minimum(el), el);
     let high = clampARangeNumber(validFloat(tokens[1]) ?? maximum(el), el);
     if (low > high) [low, high] = [high, low];
+    const gap = minimumGap(el);
+    if (tidy(high - low) < gap) {
+      high = lowestHighValue(el, low);
+      if (tidy(high - low) < gap) low = highestLowValue(el, high);
+    }
     return `${low},${high}`;
   }
   const numbers = (value) => value.split(',').map(Number);
 
   // The value and dirty value flag of each multiple range. Reading it re-sanitizes, which covers changes to min,
-  // max, and step (§2.3) without waiting for the mutation observer.
+  // max, and step (§2.4) without waiting for the mutation observer.
   const states = new WeakMap();
   function state(el) {
     const attribute = el.getAttribute('value') ?? '';
     let s = states.get(el);
     if (!s) {
-      // §2.3 A range that gains `multiple` keeps its value if it was changed. Script can't read the dirty value
+      // §2.4 A range that gains `multiple` keeps its value if it was changed. Script can't read the dirty value
       // flag, but a copy keeps it, and follows a new value attribute only if the flag is clear.
       const copy = el.cloneNode();
       const before = getValue(copy);
@@ -89,7 +118,7 @@
     return s;
   }
 
-  // §2.3 Losing `multiple` leaves the low value. The input's own value already holds it.
+  // §2.4 Losing `multiple` leaves the low value. The input's own value already holds it.
   function forget(el) {
     if (!states.has(el)) return;
     setValue(el, String(numbers(states.get(el).value)[0]));
@@ -127,7 +156,7 @@
         nativeValueAsNumber.set.call(this, value);
       },
     },
-    // §2.3 Losing `multiple` keeps the low value, so read it while the input is still a multiple range.
+    // §2.4 Losing `multiple` keeps the low value, so read it while the input is still a multiple range.
     multiple: {
       ...multipleDescriptor,
       set(value) {
@@ -168,6 +197,14 @@
       if (!isRange(this)) throw invalidState();
       this.value = isMultipleRange(this) ? items.slice(0, 2).join() : items.length ? String(items[0]) : '';
     },
+  });
+
+  // §3.1 minGap reflects the mingap content attribute.
+  Object.defineProperty(proto, 'minGap', {
+    configurable: true,
+    enumerable: true,
+    get() { return this.getAttribute('mingap') ?? ''; },
+    set(value) { this.setAttribute('mingap', value); },
   });
 
   // §6 Rendering and styling. Zero specificity, so page styles win. --range-low and --range-high, from 0 to 1,
@@ -280,8 +317,8 @@
       const s = state(el);
       const before = s.value;
       let [low, high] = numbers(s.value);
-      if (thumb === el) low = Math.min(Number(getValue(el)), high);
-      else high = Math.max(Number(getValue(thumb)), low);
+      if (thumb === el) low = Math.min(Number(getValue(el)), highestLowValue(el, high));
+      else high = Math.max(Number(getValue(thumb)), lowestHighValue(el, low));
       s.value = `${low},${high}`;
       s.dirty = true;
       update(el);
@@ -330,7 +367,7 @@
         thumb = v < l ? 'low' : 'high';
       }
       (thumb === 'low' ? el : highThumbs.get(el))?.focus();
-      const next = thumb === 'low' ? `${Math.min(v, h)},${h}` : `${l},${Math.max(v, l)}`;
+      const next = thumb === 'low' ? `${Math.min(v, highestLowValue(el, h))},${h}` : `${l},${Math.max(v, lowestHighValue(el, l))}`;
       if (next === s.value) return;
       s.value = next;
       s.dirty = true;
@@ -381,7 +418,7 @@
     setTimeout(() => ranges.forEach(update));
   }, true);
 
-  // §2.3 Changes to attributes, and inputs added or removed. Mutation observers run a microtask late.
+  // §2.4 Changes to attributes, and inputs added or removed. Mutation observers run a microtask late.
   // TODO: arronei: doesn't see into shadow roots.
   function updateAll(root) {
     if (isRange(root) && !owners.has(root)) update(root);
@@ -402,7 +439,7 @@
     }
   }).observe(document, {
     subtree: true, childList: true, attributes: true,
-    attributeFilter: ['type', 'multiple', 'min', 'max', 'step', 'value', 'disabled', 'aria-label'],
+    attributeFilter: ['type', 'multiple', 'min', 'max', 'step', 'mingap', 'value', 'disabled', 'aria-label'],
   });
 
   // The thumbs stay in place as the window resizes.

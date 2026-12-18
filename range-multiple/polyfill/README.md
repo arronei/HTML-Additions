@@ -47,8 +47,9 @@ also pass with the polyfill: run `node tools/run-tests.mjs --polyfill range-mult
 | Spec section | Code |
 | --- | --- |
 | 2.1 Multiple ranges | `isMultipleRange` |
-| 2.2 The value | `sanitize`, `clampARangeNumber`, `state` |
-| 2.3 Changes to attributes | `state` (re-sanitizes on every read), `forget`, the patched `multiple` setter, the `MutationObserver` |
+| 2.2 The `mingap` attribute | `minimumGap`, `highestLowValue`, `lowestHighValue`, and the `minGap` accessor |
+| 2.3 The value | `sanitize`, `clampARangeNumber`, `state` |
+| 2.4 Changes to attributes | `state` (re-sanitizes on every read), `forget`, the patched `multiple` setter, the `MutationObserver` |
 | 3.1 The `values` attribute | `values` getter and setter |
 | 3.2 Other IDL members | the patched `value`, `valueAsNumber`, `stepUp()`, and `stepDown()` |
 | 4.1 Focus | the high thumb, inserted right after the input by `update` |

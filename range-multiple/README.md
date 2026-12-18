@@ -14,7 +14,8 @@ as a price filter:
   `<input type=email multiple>` does.
 - `values` reads and sets them as numbers: `input.values` is `[20, 80]`, and `input.values = [40, 120]` moves both
   thumbs.
-- The thumbs never cross, but can meet. A value such as `80,20` is sorted, a missing number means the end of the
+- `mingap="10"` keeps the thumbs at least that far apart, for filters where an empty range makes no sense.
+- The thumbs never cross, but can meet when there is no `mingap`. A value such as `80,20` is sorted, a missing number means the end of the
   range, and each number is clamped to `min`, `max`, and `step`.
 - Each thumb is its own tab stop and slider, named "minimum" and "maximum" after the label, and moves with the keys
   a single range uses.

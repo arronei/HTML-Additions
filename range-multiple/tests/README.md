@@ -14,9 +14,9 @@ test to read it.
 | --- | --- |
 | [form-submission.html](https://github.com/arronei/HTML-Additions/blob/main/range-multiple/tests/form-submission.html) | A multiple range submits its value as one entry, in tree order, and form reset restores the sanitized `value` attribute. |
 | [idl.html](https://github.com/arronei/HTML-Additions/blob/main/range-multiple/tests/idl.html) | `values` reads and sets the numbers, is frozen and cached, has one number on a single range, and throws on other inputs. `valueAsNumber`, `stepUp()`, and `stepDown()` don't apply. |
-| [keyboard.html](https://github.com/arronei/HTML-Additions/blob/main/range-multiple/tests/keyboard.html) | Uses `testdriver.js`. The thumbs are two tab stops, low then high; the arrow keys, `Home`, and `End` move only the focused thumb and stop at the other; `input` and `change` fire at the input, and not when nothing changes. |
+| [keyboard.html](https://github.com/arronei/HTML-Additions/blob/main/range-multiple/tests/keyboard.html) | Uses `testdriver.js`. The thumbs are two tab stops, low then high; the arrow keys, `Home`, and `End` move only the focused thumb and stop at the other, or a `mingap` away from it; `input` and `change` fire at the input, and not when nothing changes. |
 | [pointer.html](https://github.com/arronei/HTML-Additions/blob/main/range-multiple/tests/pointer.html) | Uses `testdriver.js`. Pressing moves and focuses the nearer thumb, a drag stops at the other thumb, the drag direction picks a thumb when they meet, and dragging fires `input` then `change`. |
-| [value.html](https://github.com/arronei/HTML-Additions/blob/main/range-multiple/tests/value.html) | The value sanitization algorithm: sorting, clamping, steps, missing and extra numbers, whitespace, and invalid numbers. Changes to `min`, `max`, `step`, the `value` attribute, and `multiple`. |
+| [value.html](https://github.com/arronei/HTML-Additions/blob/main/range-multiple/tests/value.html) | The value sanitization algorithm: sorting, clamping, steps, missing and extra numbers, whitespace, invalid numbers, and the `mingap` attribute, with `minGap` reflecting it. Changes to `min`, `max`, `step`, the `value` attribute, and `multiple`. |
 
 ## Not covered
 

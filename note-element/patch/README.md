@@ -21,11 +21,11 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Pending: not run yet | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 15/27 proposal tests; web_tests: 2 tests ran as expected, 4 didn't: New failures: wpt_internal/note-element/edge-cases.html, wpt_internal/note-element/dynamic.html, wpt_internal/note-element/rendering.html, wpt_internal/note-element/keyboard.html | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Pending: not run yet | [Details](RESULTS.md#security-review) |
+| Security review | Passed: No new parsing of untrusted input in C++ beyond three fixed CSS keywords handled by the generated keyword parser, and two tag names added to the generated tag tables. The style adjuster only reads and writes existing ComputedStyle fields (float, display, width, margins) with float arithmetic on lengths already computed. The accessibility code walks the DOM tree of the note's footnote scope with ElementTraversal (stack-local raw pointers, no stored pointers, no script during the walk) and generates a counter representation with the existing CounterStyle code. No new IPC, no cross-origin behavior, no script runs during style or layout. Numbering a note is O(n) in the size of its scope, so computing names for many notes is O(n^2): a performance, not a memory-safety, concern. | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 

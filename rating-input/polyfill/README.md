@@ -32,7 +32,7 @@ Open `test.html` in a browser, or run it headless:
 chrome --headless=new --virtual-time-budget=5000 --dump-dom rating-input/polyfill/test.html | grep -E "PASS|FAIL"
 ```
 
-All 12 tests pass in Chrome. Without the script tag, all 12 fail. The conformance tests in [tests/](../tests/) also
+All 13 tests pass in Chrome. Without the script tag, all 13 fail. The conformance tests in [tests/](../tests/) also
 pass with the polyfill: run `node tools/run-tests.mjs --polyfill rating-input` from the repository root.
 
 ## Spec-to-code map
@@ -40,7 +40,7 @@ pass with the polyfill: run `node tools/run-tests.mjs --polyfill rating-input` f
 | Spec section | Code |
 | --- | --- |
 | 2.1 Values | `minimum`, `maximum`, `step`, `symbolCount`, `ratingValues`, `snapARating`, `sanitize`, and `update`, which re-snaps the value |
-| 2.2 User interaction | `setTheRating`; the `keydown`, `beforeinput`, `mousedown`, and `click` listeners; `drawnBox` |
+| 2.2 User interaction | `setTheRating`; the `keydown`, `beforeinput`, `mousedown`, and `click` listeners; `pickedAt`; `preview` and the `pointermove`, `pointerout`, and `pointercancel` listeners; `drawnBox` |
 | 2.3 The `clearable` attribute | `hasClearButton`, `clearButtonShown`, `slotCount`, and the slot check in the `click` listener |
 | 2.4 Form submission and constraint validation | the `formdata` listener; `required` is the text input's own |
 | 2.5 Content attributes, IDL members, and events | the patched `type`, `value`, `valueAsNumber`, `stepUp()`, and `stepDown()`, and `clearable` |

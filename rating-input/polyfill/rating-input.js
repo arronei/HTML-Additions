@@ -131,23 +131,62 @@
     event.preventDefault(); // No caret, no text selection, no datalist popup.
     el.focus();
   }, true);
-  document.addEventListener('click', (event) => {
-    const el = event.composedPath()[0];
-    if (!isRating(el) || !event.isTrusted || !isMutable(el)) return;
+  // The rating value under a pointer event: a number, 'clear' over the clear button's slot, or undefined when the
+  // point is outside the control.
+  function pickedAt(el, event) {
     const { left, width, rect } = drawnBox(el);
     const { clientX: x, clientY: y } = event;
     // A click forwarded from a <label> has the label's coordinates, and doesn't pick a rating.
-    if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom || !width) return;
+    if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom || !width) return undefined;
     const fraction = Math.min(Math.max((x - left) / width, 0), 1);
     const at = (isRtl(el) ? 1 - fraction : fraction) * slotCount(el);
-    if (at > symbolCount(el)) { // The clear button's slot.
+    if (at > symbolCount(el)) return 'clear';
+    const values = ratingValues(el);
+    return values.find((v) => v >= at - 1e-9) ?? values.at(-1);
+  }
+  document.addEventListener('click', (event) => {
+    const el = event.composedPath()[0];
+    if (!isRating(el) || !event.isTrusted || !isMutable(el)) return;
+    const picked = pickedAt(el, event);
+    if (picked === undefined) return;
+    // §2.2 After a click there is no preview until the pointer moves to another rating.
+    previews.delete(el);
+    clicked.set(el, picked);
+    if (picked === 'clear') {
       if (clearButtonShown(el)) setTheRating(el, null);
+      else drawTheSymbols(el);
       return;
     }
-    const values = ratingValues(el);
-    const picked = values.find((v) => v >= at - 1e-9) ?? values.at(-1);
     setTheRating(el, picked === parse(getValue(el)) ? null : picked);
   }, true);
+
+  // §2.2 The preview rating: while a pointer that can hover is over the symbols, they are drawn for the rating a
+  // click there would pick. The value doesn't change.
+  const previews = new WeakMap(); // input -> its preview rating
+  const clicked = new WeakMap(); // input -> the rating last clicked, which isn't previewed until the pointer moves on
+  function preview(el, picked) {
+    if (clicked.has(el)) {
+      if (clicked.get(el) === picked) return;
+      clicked.delete(el);
+    }
+    const next = typeof picked === 'number' && isMutable(el) ? picked : undefined;
+    if (previews.get(el) === next) return;
+    if (next === undefined) previews.delete(el);
+    else previews.set(el, next);
+    drawTheSymbols(el);
+  }
+  document.addEventListener('pointermove', (event) => {
+    const el = event.composedPath()[0];
+    if (isRating(el) && event.pointerType !== 'touch') preview(el, pickedAt(el, event));
+  }, true);
+  for (const type of ['pointerout', 'pointercancel']) {
+    document.addEventListener(type, (event) => {
+      const el = event.composedPath()[0];
+      if (!isRating(el)) return;
+      clicked.delete(el);
+      preview(el, undefined);
+    }, true);
+  }
 
   // §2.4 Form submission: a rating with no value adds no entry, like a radio group with none checked.
   document.addEventListener('formdata', (event) => {
@@ -272,7 +311,7 @@
     const style = getComputedStyle(el);
     const n = symbolCount(el);
     const slots = slotCount(el);
-    const value = parse(getValue(el));
+    const value = previews.get(el) ?? parse(getValue(el));
     const rtl = style.direction === 'rtl';
     const filled = style.accentColor === 'auto' ? DEFAULT_FILL : style.accentColor;
     // TODO: arronei: text symbols only; an SVG image can't load the url() images that `content` allows.

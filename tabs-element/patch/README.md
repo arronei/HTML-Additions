@@ -21,7 +21,7 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 37/51 proposal tests; web_tests: 0 tests ran as expected, 8 didn't: New failures: wpt_internal/tabs-element/selection.html, wpt_internal/tabs-element/rendering.html, wpt_internal/tabs-element/events.html, wpt_internal/tabs-element/keyboard.html, wpt_internal/tabs-element/idl.html, wpt_internal/tabs-element/revealing.html, wpt_internal/tabs-element/edge-cases.html, wpt_internal/tabs-element/accessibility.html | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 51/54 proposal tests; web_tests: 5 tests ran as expected, 3 didn't: New failures: wpt_internal/tabs-element/keyboard.html, wpt_internal/tabs-element/rendering.html, wpt_internal/tabs-element/accessibility.html | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |

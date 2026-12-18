@@ -47,7 +47,7 @@ Open `test.html` in a browser, or run it headless:
 chrome --headless=new --dump-dom collector-element/polyfill/test.html | grep -E "PASS|FAIL"
 ```
 
-All 10 tests pass in Chrome. Without the script tags, all 10 fail.
+All 11 tests pass in Chrome. Without the script tags, all 11 fail.
 
 ## Spec-to-code map
 

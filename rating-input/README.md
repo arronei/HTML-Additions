@@ -16,7 +16,7 @@ touch, or keyboard.
 - It starts with no rating, and its `value` is then the empty string. Clicking the current rating again, or pressing
   Delete or Backspace, clears it.
 - The `clearable` attribute adds a small clear button after the last symbol. It shows only while there is a rating
-  to clear, never on a required, read-only, or disabled rating, and `::clear-icon` styles it. The [clearable attribute](../clearable-attribute/)
+  to clear, never on a read-only or disabled rating, and `::clear-icon` styles it. The [clearable attribute](../clearable-attribute/)
   proposal gives the same attribute to text, date, file, and other inputs.
 - `min`, `max`, and `step` default to 1, 5, and 1. `max` is the number of symbols, and `step="0.5"` gives half stars. Whole numbers are recommended but not required: for a finer scale, more symbols (`max="10"`) are easier to see, hit, and hear than halves. There is no limit on `max`, but every symbol is drawn in one row, so a long scale such as 1 to 100 belongs in `type="range"`.
 - A browser without support shows a text box. `placeholder="1 to 5"` is allowed as a hint for those browsers; a browser that draws the symbols ignores it.

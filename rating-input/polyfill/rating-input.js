@@ -82,7 +82,7 @@
   // §2.3 The clearable attribute: the clear button has a slot after the last symbol, and is shown only while the
   // rating can be cleared.
   const hasClearButton = (el) => el.hasAttribute('clearable');
-  const clearButtonShown = (el) => hasClearButton(el) && isMutable(el) && !el.required && getValue(el) !== '';
+  const clearButtonShown = (el) => hasClearButton(el) && isMutable(el) && getValue(el) !== '';
   const slotCount = (el) => symbolCount(el) + (hasClearButton(el) ? 1 : 0); // Symbols, plus the button's slot.
   const isRtl = (el) => getComputedStyle(el).direction === 'rtl';
 

@@ -22,6 +22,7 @@ test to read it.
 
 - **Accessibility.** testdriver.js reads the computed role and label of elements, but each thumb is a part of the
   input, not an element, so the thumbs' names and values can't be checked.
-- **Styling.** `::slider-thumb()` belongs to CSS Form Control Styling, which no browser ships yet.
+- **Styling.** `::slider-thumb()` and the states on it, such as `::slider-thumb(high):focus-visible`, belong to
+  CSS Form Control Styling, which no browser ships yet.
 - **Focus.** `document.activeElement` should be the input while either thumb is focused. The tests don't check it,
   because the polyfill's high thumb is a separate element.

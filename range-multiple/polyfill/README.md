@@ -71,6 +71,8 @@ also pass with the polyfill: run `node tools/run-tests.mjs --polyfill range-mult
 4. **Styling.** `::slider-thumb()` and `::slider-fill` can't be polyfilled. The polyfill sets `--range-low` and
    `--range-high`, from 0 to 1, in the input's `style` attribute to draw the selected track. It doesn't draw `list`
    tick marks.
+   The high thumb is a real input, so `input[data-range-high]:focus-visible` stands in for
+   `::slider-thumb(high):focus-visible`, and `:focus-visible` on the input itself for the low thumb.
 5. **Pointer mapping** assumes 16px thumbs and a horizontal control. A page that resizes the thumbs, or a vertical
    writing mode, gets pointer positions that are off.
 6. **Layout.** The high thumb is placed again when the input or the window resizes. A layout change that moves the

@@ -21,6 +21,7 @@ as a price filter:
 - Each thumb is its own tab stop and slider, named "low" and "high" after the label, and moves with the keys
   a single range uses.
 - `::slider-thumb(low)` and `::slider-thumb(high)` style one thumb, and `::slider-fill` is the track between them.
+  `::slider-thumb(high):focus-visible`, `:hover`, and `:active` match only the thumb in that state.
 - Browsers without support show one thumb in the middle.
 - Three or more thumbs are left for later; the spec's [For later](spec/#later) section says what that would take.
 

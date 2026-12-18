@@ -47,7 +47,7 @@ Subtest names are quoted exactly; "…" shortens a long one. "(guard)" marks the
 | RM-19 | [#example-sanitization](https://arronei.github.io/HTML-Additions/range-multiple/spec/#example-sanitization) | Every row of the sanitization example table. | value.html: one subtest per row (`{}`, `{"value":"20,80"}`, `{"value":"80,20"}`, `{"value":"30"}`, `{"value":",30"}`, `{"value":" 20 , 80 "}`, `{"value":"20,80,90"}`, `{"value":"-5,107"}`, `{"value":"a,b"}`, `{"step":"10","value":"14,15"}`, `{"value":"50,50"}`); native demo "Every row of the spec's sanitization table" | automated | covered |
 | RM-20 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Note: the two numbers may be equal; `50,50` is a valid value. | value.html: `{"value":"50,50"}`, `{"value":"50,50","mingap":"10"}` | automated | covered |
 | RM-21 | [#attribute-changes](https://arronei.github.io/HTML-Additions/range-multiple/spec/#attribute-changes) | Setting, changing, or removing `min`, `max`, or `step` runs the value sanitization algorithm (on the current value). | value.html: "changing min and max clamps the value", "changing step rounds the value to a step", "removing step, and min or max past both numbers, re-sanitize the value" | automated | covered |
-| RM-22 | [#attribute-changes](https://arronei.github.io/HTML-Additions/range-multiple/spec/#attribute-changes) | Gaining `multiple` runs the multiple range sanitization: a range whose value was `30` has the value `30,100` (through the IDL attribute and `setAttribute()`). | value.html: "a range that gains multiple keeps its number as the low value", "gaining and losing the multiple attribute through setAttribute() and toggleAttribute()" | automated | covered (with a changed value; the case of an unchanged value with no `value` attribute is [Ambiguity 1](#ambiguities)) |
+| RM-22 | [#attribute-changes](https://arronei.github.io/HTML-Additions/range-multiple/spec/#attribute-changes) | Gaining `multiple` first sets the value from the `value` attribute if the dirty value flag is false, then runs the multiple range sanitization: a range whose value was `30` has the value `30,100` (through the IDL attribute and `setAttribute()`). | value.html: "a range that gains multiple keeps its number as the low value", "gaining and losing the multiple attribute through setAttribute() and toggleAttribute()" | automated | covered (a changed value here; an unchanged range re-reads the `value` attribute first, owner decision 2026-12-18, covered by the existing value.html cases that build the range attribute by attribute) |
 | RM-23 | [#attribute-changes](https://arronei.github.io/HTML-Additions/range-multiple/spec/#attribute-changes) | Losing `multiple` sets the value to the low value, then runs the Range state's sanitization (through the IDL attribute, `removeAttribute()`, and `toggleAttribute()`, also while the `value` attribute isn't a number). | value.html: "a range that loses multiple keeps its low value", "a range that loses multiple through removeAttribute() keeps its low value, though its value attribute isn't a number", "gaining and losing the multiple attribute through setAttribute() and toggleAttribute()" | automated | covered |
 | RM-24 | [#attribute-changes](https://arronei.github.io/HTML-Additions/range-multiple/spec/#attribute-changes) | Note: changing `type` runs the new state's sanitization, so a text field with `multiple` and the value `80,20` becomes a multiple range with the value `20,80` (a changed value, and one from the attribute). | value.html: "a text field with multiple whose type changes to range becomes a multiple range with a sorted value" | automated | covered |
 | RM-25 | [#attribute-changes](https://arronei.github.io/HTML-Additions/range-multiple/spec/#attribute-changes) | Derived: leaving the Range state isn't losing `multiple`, so a multiple range whose type changes to text keeps `20,80`, and is a multiple range again when it changes back. | value.html: "a multiple range whose type changes to text keeps both numbers" | automated | covered |
@@ -73,7 +73,7 @@ Subtest names are quoted exactly; "…" shortens a long one. "(guard)" marks the
 | RM-45 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | Step 5: the low value plus delta is clamped, then set to the high value if greater. | idl.html: "stepUp() and stepDown() move the named thumb by steps", "a thumb that steps past an end stops at the last step, …"; examples.html: "the stepping example" | automated | covered |
 | RM-46 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | Step 6: the high value plus delta is clamped (to the last step not above the maximum), then set to the low value if less. | idl.html: "stepUp() and stepDown() move the named thumb by steps", "a thumb that steps past an end stops at the last step, …" | automated | covered |
 | RM-47 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | Step 7: the value is set and the dirty value flag set to true. | idl.html: "stepping a thumb marks the value as changed" | automated | covered |
-| RM-48 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | On any other `input` the thumb argument is ignored. | idl.html: "a single range is unchanged" (guard), "the thumb argument is ignored on a single range and on other inputs, and picks the thumb on a multiple range" | automated | covered (for a valid thumb; an invalid one throws, per the IDL: [Ambiguity 6](#ambiguities)) |
+| RM-48 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | On any other `input` the thumb argument is ignored. | idl.html: "a single range is unchanged" (guard), "the thumb argument is ignored on a single range and on other inputs, and picks the thumb on a multiple range" | automated | covered (for a valid thumb; an invalid one throws, per the IDL: [Ambiguity 5](#ambiguities)) |
 | RM-49 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | The methods fire no events. | idl.html: "stepping a thumb fires no events" | automated | covered |
 | RM-50 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | A thumb already at its limit (an end, or the other thumb) stays there without an error. | idl.html: "a thumb that steps past an end stops at the last step, and a thumb at its limit stays there" | automated | covered |
 | RM-51 | [#example-stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#example-stepping) | The stepping example. | examples.html: "the stepping example" | automated | covered |
@@ -209,34 +209,23 @@ failure, difference 13). The four mutants above survived the tests before the su
 
 ## Ambiguities
 
-The spec wasn't changed; these are for the owner.
+The spec was changed only for gaining `multiple` (owner decision 2026-12-18: an unchanged range re-reads the `value` attribute first); these are for the owner.
 
-1. **Gaining `multiple`: the current value, or the `value` attribute?** "When an input element in the Range state
-   gains a multiple attribute, the user agent must run the value sanitization algorithm of a multiple range" sanitizes
-   the element's current value. A range with no `value` attribute has the value `50` (its default), so read literally
-   it becomes `50,100` on gaining `multiple`, and `<input type=range value="20,80" multiple>`, if its attributes are
-   added one by one, would be `50,100` too (the `value` attribute, `20,80`, sanitizes to `50` as a single range). The
-   spec's own examples, the existing value.html cases `{}` → `0,100` and `{"min":"10","max":"50"}` → `10,50` (which
-   build the range with `createElement()`, then `type`, then `multiple`, then the attributes), the polyfill, and the
-   Chromium patch all take the other reading: a range whose dirty value flag is false takes its value from the `value`
-   attribute again. A sentence such as "if the dirty value flag is false, first set the value to the value of the
-   `value` attribute" would settle it. No new subtest depends on it; if the literal reading is meant, those two existing
-   cases are wrong.
-2. **Normative or not?** #changes-to-html asks HTML to add "the focus, keyboard, pointer, and event behavior in
+1. **Normative or not?** #changes-to-html asks HTML to add "the focus, keyboard, pointer, and event behavior in
    #interaction as non-normative guidance for the control's user interface", while #interaction itself isn't marked
    non-normative and is written as plain declaratives (the focus order, `document.activeElement`, which thumb a key
    moves, where events fire). The tests treat #interaction as requirements. Likewise #a11y is titled "Accessibility
    considerations" but is what #changes-to-html asks HTML-AAM to map.
-3. **Focus events between thumbs.** Moving focus from the low thumb to the high thumb keeps the same focused element.
+2. **Focus events between thumbs.** Moving focus from the low thumb to the high thumb keeps the same focused element.
    Whether `blur`/`focus`/`focusout`/`focusin` fire at the input then isn't said (HTML's focus update steps run for the
    two focusable areas, with the same DOM anchor). Not tested.
-4. **Constraint validation.** The spec doesn't say whether a multiple range can suffer from underflow, overflow, or a
+3. **Constraint validation.** The spec doesn't say whether a multiple range can suffer from underflow, overflow, or a
    step mismatch. Its value is always sanitized, and HTML's checks convert the value as one number, which fails for
    `20,80`, so presumably never, and `validity.valid` is true. Not tested.
-5. **Vertical ranges and the pointer.** #pointer picks "the thumb whose position is nearest", and #rendering says the
+4. **Vertical ranges and the pointer.** #pointer picks "the thumb whose position is nearest", and #rendering says the
    control follows the writing mode, but the pointer tests cover horizontal ranges only (left to right, right to left);
    a vertical range is in the manual test.
-6. **"The thumb argument is ignored" on other inputs, or a `TypeError`?** #stepping's prose says "On any other
+5. **"The thumb argument is ignored" on other inputs, or a `TypeError`?** #stepping's prose says "On any other
    `input` element the thumb argument is ignored", but its IDL makes the argument an optional `RangeThumb`, and Web IDL
    converts arguments before the method's steps run, on every input: so `single.stepUp(1, "middle")` on a single range,
    or `number.stepDown(1, "LOW")` on a number input, throws a `TypeError` instead of ignoring the argument. The tests

@@ -4,11 +4,85 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Pending**: Couldn't run: no test results
+**Not passed**: 27/35 proposal tests; web_tests: 4 tests ran as expected, 2 didn't: New failures: wpt_internal/reveal-attribute/edge-cases.html, wpt_internal/reveal-attribute/css.html
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/reveal-attribute`.
 
-This check is still running, or hasn't run yet for this version of the patch.
+Ran 2026-12-18 01:11 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 0.4 minutes.
+
+11 tests: 6 passed, 5 failed.
+
+### Didn't pass or didn't run
+
+- `reveal-attribute/tests/css.html`: **failed** (1/2 subtests). Subtests failed in Chrome with only this feature on.
+  <details><summary>Log excerpt</summary>
+
+  ```text
+  FAIL  ::reveal and :revealed are supported selectors
+  assert_true: ::reveal expected true got false
+  ```
+  </details>
+- `reveal-attribute/tests/events.html`: **failed** (0/6 subtests). Subtests failed in Chrome with only this feature on.
+  <details><summary>Log excerpt</summary>
+
+  ```text
+  FAIL  revealing fires a cancelable beforereveal, then reveal in a later task
+  assert_array_equals: synchronous lengths differ, expected array ["beforereveal hidden>revealed cancelable"] length 1, got [] length 0
+  FAIL  revealing and hiding fire no beforetoggle or toggle, which belong to popovers
+  assert_array_equals: lengths differ, expected array [] length 0, got ["beforetoggle", "toggle", "beforetoggle", "toggle"] length 4
+  FAIL  hiding fires a beforereveal that cannot be canceled, then reveal
+  assert_array_equals: lengths differ, expected array ["beforereveal revealed>hidden", "reveal revealed>hidden"] length 2, got [] length 0
+  FAIL  canceling beforereveal keeps the password hidden and fires no reveal
+  assert_false: still hidden expected false got true
+  FAIL  changes in one task fire one reveal event
+  assert_array_equals: lengths differ, expected array ["beforereveal hidden>revealed cancelable", "beforereveal revealed>hidden", "reveal hidden>hidden"] length 3, got [] length 0
+  FAIL  hiding the password again fires the events too
+  assert_array_equals: lengths differ, expected array ["beforereveal revealed>hidden", "reveal revealed>hidden"] length 2, got [] length 0
+  ```
+  </details>
+- `reveal-attribute/tests/idl.html`: **failed** (9/10 subtests). Subtests failed in Chrome with only this feature on.
+  <details><summary>Log excerpt</summary>
+
+  ```text
+  FAIL  onbeforereveal and onreveal are event handler IDL attributes on GlobalEventHandlers
+  assert_true: onbeforereveal in [object HTMLElement] expected true got false
+  ```
+  </details>
+- `wpt_internal/reveal-attribute/edge-cases.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+  <details><summary>Log excerpt</summary>
+
+  ```text
+  Test output:
+  This is a testharness.js-based test.
+  [FAIL] removing the field hides it, and toggle still fires
+    assert_array_equals: expected property 0 to be "toggle revealed>hidden" but got "toggle hidden>hidden" (expected array ["toggle revealed>hidden"] got ["toggle hidden>hidden"])
+  [FAIL] Alt+F8 in the field reveals and hides the password
+    promise_test: Unhandled rejection with value: object "Error: No support for this code: U+e038"
+  Harness: the test ran to completion.
+  ```
+  </details>
+- `wpt_internal/reveal-attribute/css.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+  <details><summary>Log excerpt</summary>
+
+  ```text
+  Test output:
+  This is a testharness.js-based test.
+  [FAIL] ::reveal and :revealed are supported selectors
+    assert_true: ::reveal expected true got false
+  Harness: the test ran to completion.
+  ```
+  </details>
+
+<details><summary>6 passed</summary>
+
+- `reveal-attribute/tests/hiding.html` (13/13 subtests)
+- `reveal-attribute/tests/type.html` (4/4 subtests)
+- `wpt_internal/reveal-attribute/type.html`
+- `wpt_internal/reveal-attribute/events.html`
+- `wpt_internal/reveal-attribute/hiding.html`
+- `wpt_internal/reveal-attribute/idl.html`
+
+</details>
 
 ## Memory safety
 
@@ -16,7 +90,7 @@ This check is still running, or hasn't run yet for this version of the patch.
 
 The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test.
 
-Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 7.6 minutes.
+Ran 2026-12-18 01:11 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 7.6 minutes.
 
 419 tests: 404 passed, 4 skipped, 2 expected failures, 3 known failures, 6 failed.
 
@@ -627,7 +701,7 @@ Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 Chromium's existing web_tests in the folders patch.json lists, with the feature on. Only a test that fails with the patch and not without it counts.
 
-Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 6.7 minutes.
+Ran 2026-12-18 01:11 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 6.7 minutes.
 
 413 tests: 405 passed, 4 skipped, 1 expected failure, 3 known failures.
 
@@ -1106,7 +1180,7 @@ Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 Chromium's blink_perf suites, with the feature on and off in the same build, alternating, medians of 3 rounds. A suite fails if it's more than 10% slower overall. Each story's change is listed; it runs on a PC that's also in use, so single stories are noisy.
 
-Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 128.3 minutes.
+Ran 2026-12-18 01:11 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 128.3 minutes.
 
 166 stories: 165 passed, 1 slower.
 

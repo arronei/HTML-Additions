@@ -1,0 +1,149 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Range inputs with two thumbs: the spec's examples</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple/spec/#example-intro-price">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple/spec/#example-values">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple/spec/#example-stepping">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple/spec/#example-without-support">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple/spec/#more-examples">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<body>
+<!-- The sanitization example (#example-sanitization) is in value.html, one subtest per row. -->
+<script>
+  'use strict';
+
+  function fixture(t, html) {
+    const container = document.createElement('div');
+    container.innerHTML = html;
+    document.body.append(container);
+    t.add_cleanup(() => container.remove());
+    return (id) => container.querySelector(`#${id}`);
+  }
+  const press = (key) => new test_driver.Actions().keyDown(key).keyUp(key).send();
+  const [TAB, LEFT, RIGHT] = ['\uE004', '\uE012', '\uE014'];
+
+  const PRICE_FORM = `
+    <form id="form" action="/search">
+      <label>Price
+        <input type="range" name="price" min="0" max="200" step="5"
+               value="20,80" multiple>
+      </label>
+      <button>Search</button>
+    </form>`;
+
+  test((t) => {
+    const $ = fixture(t, PRICE_FORM);
+    const price = $('form').elements.price;
+    assert_equals(price.value, '20,80', 'the control starts at 20 and 80 (#example-intro-price)');
+    price.values = [20, 120];
+    assert_equals(price.value, '20,120', 'value returns "20,120" (#example-intro-price)');
+    assert_array_equals(price.values, [20, 120], 'values returns [20, 120] (#example-intro-price)');
+    assert_array_equals([...new FormData($('form'))].flat(), ['price', '20,120'], 'the form has one entry, price=20,120 (#example-intro-price)');
+  }, 'the first example: the price filter');
+
+  test((t) => {
+    const $ = fixture(t, PRICE_FORM.replace(' step="5"', ''));
+    const price = $('form').elements.price;
+    assert_array_equals(price.values, [20, 80], 'price.values is [20, 80] (#example-values)');
+    price.values = [120, 40];
+    assert_equals(price.value, '40,120', 'sorted when set (#example-values)');
+    price.values = [60];
+    assert_equals(price.value, '60,200', 'a missing number means the end of the range (#example-values)');
+    assert_throws_js(TypeError, () => { price.values = [NaN]; }, 'throws a TypeError, as for any double (#example-values)');
+    const [low, high] = price.values;
+    assert_array_equals([low, high], [60, 200], 'destructuring gives the low and the high value (#example-values)');
+  }, 'the values example');
+
+  test((t) => {
+    const $ = fixture(t, PRICE_FORM);
+    const price = $('form').elements.price;
+    assert_equals(price.value, '20,80', '"20,80", with step="5" (#example-stepping)');
+    price.stepUp(2, 'high');
+    assert_equals(price.value, '20,90', 'stepUp(2, "high") gives "20,90" (#example-stepping)');
+    price.stepDown(1, 'low');
+    assert_equals(price.value, '15,90', 'stepDown(1, "low") gives "15,90" (#example-stepping)');
+    price.stepUp(40, 'low');
+    assert_equals(price.value, '90,90', 'stepUp(40, "low") gives "90,90": the low thumb stops at the high one (#example-stepping)');
+    assert_throws_dom('InvalidStateError', () => price.stepUp(), 'stepUp() throws InvalidStateError: which thumb? (#example-stepping)');
+  }, 'the stepping example');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <form id="form" action="/search">
+        <label>Price <input type="range" name="price" multiple min="0" max="200" value="20,80"></label>
+        <input type="hidden" name="price-is-range" value="no">
+        <button>Search</button>
+      </form>`);
+    if ('values' in HTMLInputElement.prototype) {
+      $('form').querySelector('[name="price-is-range"]').value = 'yes';
+    }
+    assert_equals(new URLSearchParams(new FormData($('form'))).toString(), 'price=20%2C80&price-is-range=yes',
+      'a user agent with support sends price=20%2C80&price-is-range=yes (#example-without-support)');
+  }, 'the example for user agents without support: the page tells the server it sent two numbers');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <label>Ages
+        <input type="range" id="ages" name="ages" min="18" max="88" value="25,40"
+               multiple list="decades">
+      </label>
+      <datalist id="decades">
+        <option value="20"><option value="30"><option value="40"><option value="50">
+        <option value="60"><option value="70"><option value="80">
+      </datalist>`);
+    assert_array_equals($('ages').values, [25, 40], 'the thumbs start at 25 and 40, which a list doesn\'t change (#example-ages, #list-ticks)');
+    assert_equals($('ages').list, $('decades'), 'the list attribute applies to a multiple range, as to a single range (#list-ticks)');
+    $('ages').stepUp(1, 'low');
+    assert_equals($('ages').value, '26,40', 'the thumbs move one year at a time (#example-ages)');
+  }, 'the ages example: a list of tick marks, and steps of one year');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <label>Year
+        <input type="range" id="years" min="1950" max="2025" value="1970,1999" multiple>
+      </label>
+      <output for="years" id="shown">1970 to 1999</output>`);
+    const years = $('years');
+    const shown = $('shown');
+    // step_func: in a browser without the feature, values is undefined and the listener throws; that fails this subtest.
+    years.addEventListener('input', t.step_func(() => {
+      const [from, to] = years.values;
+      shown.value = `${from} to ${to}`;
+    }));
+    years.focus();
+    await press(RIGHT);
+    assert_equals(shown.value, '1971 to 1999', 'moving the low thumb fires input, and the output shows the range (#example-output)');
+    await press(TAB);
+    await press(LEFT);
+    assert_equals(shown.value, '1971 to 1998', 'moving the high thumb does too (#example-output)');
+  }, 'the output example shows the range as the user moves either thumb');
+
+  test((t) => {
+    const $ = fixture(t, PRICE_FORM);
+    const form = $('form');
+    // step_func: in a browser without the feature the listener throws, and that fails this subtest.
+    form.addEventListener('formdata', t.step_func(({ formData }) => {
+      const [min, max] = form.elements.price.values;
+      formData.delete('price');
+      formData.set('minPrice', min);
+      formData.set('maxPrice', max);
+    }));
+    assert_array_equals([...new FormData(form)].flat(), ['minPrice', '20', 'maxPrice', '80'],
+      'a formdata listener can split the value into two fields (#example-two-fields)');
+  }, 'the two-fields example');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="range" id="split" name="split" min="0" max="100" value="10,40,70" multiple>
+      <input type="range" id="nights" name="nights" min="1" max="60" value="5,50" mingap="10" maxgap="30" multiple>
+      <input type="range" id="close" min="1" max="60" value="5,5" mingap="1" multiple>`);
+    assert_equals($('split').value, '10,40', 'numbers after the second are ignored (#example-later-thumbs)');
+    assert_equals($('nights').value, '5,50', 'mingap and maxgap do nothing in this document: 45 apart is kept (#example-later-gap)');
+    assert_equals($('close').value, '5,5', 'mingap does nothing: the thumbs can meet (#example-later-gap)');
+  }, 'the For later examples: a third number, mingap, and maxgap change nothing');
+</script>

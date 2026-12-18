@@ -30,34 +30,34 @@
   promise_test(async (t) => {
     const input = fixture(t, '20,50');
     await at(input, 80).pointerDown().pointerUp().send();
-    assert_equals(input.values[0], 20, 'low');
-    near(input.values[1], 90, 'high');
+    assert_equals(input.values[0], 20, 'the low thumb, farther from the press, stays (#pointer)');
+    near(input.values[1], 90, 'the nearest thumb, the high one, moves to where the user pressed (#pointer)');
     const high = input.values[1];
     await new test_driver.Actions().keyDown(RIGHT).keyUp(RIGHT).send();
-    assert_array_equals(input.values, [20, high + 10], 'the high thumb has focus');
+    assert_array_equals(input.values, [20, high + 10], 'the picked thumb becomes the active thumb and has focus, so ArrowRight moves it (#pointer)');
   }, 'pressing nearer the high thumb moves and focuses it');
 
   promise_test(async (t) => {
     const input = fixture(t, '20,50');
     await at(input, -100).pointerDown().pointerUp().send();
-    assert_array_equals(input.values, [0, 50]);
+    assert_array_equals(input.values, [0, 50], 'the nearest thumb, the low one, moves to where the user pressed (#pointer)');
   }, 'pressing nearer the low thumb moves it');
 
   promise_test(async (t) => {
     const input = fixture(t, '20,50');
     await at(input, -60).pointerDown().pointerMove(80, 0, { origin: input }).pointerUp().send();
-    assert_array_equals(input.values, [50, 50]);
+    assert_array_equals(input.values, [50, 50], 'while the user drags, the picked thumb follows the pointer and stops at the other thumb (#pointer)');
   }, 'a dragged thumb stops at the other thumb');
 
   promise_test(async (t) => {
     const input = fixture(t, '50,50');
     await at(input, 0).pointerDown().pointerMove(-80, 0, { origin: input }).pointerUp().send();
-    assert_equals(input.values[1], 50, 'dragging down from both thumbs keeps the high thumb');
-    near(input.values[0], 10, 'and moves the low one');
+    assert_equals(input.values[1], 50, 'a press on two thumbs that meet, then a drag down, picks the low thumb, so the high one stays (#pointer)');
+    near(input.values[0], 10, 'and the low thumb follows the pointer (#pointer)');
     input.value = '50,50';
     await at(input, 0).pointerDown().pointerMove(80, 0, { origin: input }).pointerUp().send();
-    assert_equals(input.values[0], 50, 'dragging up from both thumbs keeps the low thumb');
-    near(input.values[1], 90, 'and moves the high one');
+    assert_equals(input.values[0], 50, 'a press on two thumbs that meet, then a drag up, picks the high thumb, so the low one stays (#pointer)');
+    near(input.values[1], 90, 'and the high thumb follows the pointer (#pointer)');
   }, 'when the thumbs meet, the drag direction picks the thumb');
 
   promise_test(async (t) => {
@@ -66,8 +66,56 @@
     input.addEventListener('input', () => seen.push('input'));
     input.addEventListener('change', () => seen.push(`change ${input.value}`));
     await at(input, 80).pointerDown().pointerMove(60, 0, { origin: input }).pointerUp().send();
-    assert_true(seen.length >= 2, 'events fired');
-    assert_equals(seen.at(-1), `change ${input.value}`, 'change comes last');
-    assert_array_equals(seen.slice(0, -1).filter((e) => e !== 'input'), [], 'only input events before it');
+    assert_equals(input.values[0], 20, 'precondition: the drag moved only the high thumb, and the low value stayed (#pointer)');
+    near(input.values[1], 80, 'precondition: the high thumb followed the pointer (#pointer)');
+    assert_true(seen.length >= 2, 'input fires as the thumb moves, and change when the user commits (#events)');
+    assert_equals(seen.at(-1), `change ${input.value}`, 'change fires last, on releasing the pointer (#events)');
+    assert_array_equals(seen.slice(0, -1).filter((e) => e !== 'input'), [], 'only input events fire before change (#events)');
   }, 'dragging fires input as the thumb moves and change on release');
+  // Subtests added with REQUIREMENTS.md.
+  promise_test(async (t) => {
+    const input = fixture(t, '50,50');
+    await at(input, -80).pointerDown().pointerUp().send();
+    assert_equals(input.values[1], 50, 'thumbs at the same position: a press before them picks the low thumb, so the high one stays (#pointer)');
+    near(input.values[0], 10, 'and the low thumb moves to where the user pressed (#pointer)');
+    input.value = '50,50';
+    await at(input, 80).pointerDown().pointerUp().send();
+    assert_equals(input.values[0], 50, 'a press after them picks the high thumb, so the low one stays (#pointer)');
+    near(input.values[1], 90, 'and the high thumb moves to where the user pressed (#pointer)');
+  }, 'when the thumbs meet, a press before them moves the low thumb, and a press after them the high thumb');
+
+  promise_test(async (t) => {
+    const input = fixture(t, '20,50');
+    input.dir = 'rtl';
+    await at(input, 80).pointerDown().pointerUp().send();
+    assert_equals(input.values[1], 50, 'in a right-to-left context the right end is the minimum, so a press there is nearer the low thumb and the high one stays (#rendering, #pointer)');
+    near(input.values[0], 10, 'and the low thumb moves to it (#rendering, #pointer)');
+  }, 'in a right-to-left context the low thumb is on the right');
+
+  promise_test(async (t) => {
+    const input = fixture(t, '20,50');
+    await at(input, 80).pointerDown().pointerUp().send();
+    near(input.values[1], 90, 'precondition: the press moved the high thumb (#pointer)');
+    assert_equals(document.activeElement, input, 'the picked thumb is focused, and when either thumb is focused the input is the focused element (#pointer, #focus)');
+  }, 'after a press moves the high thumb, the input is the focused element');
+
+  promise_test(async (t) => {
+    const input = fixture(t, '20,80');
+    await at(input, -20).pointerDown().pointerUp().send();
+    near(input.values[0], 40, 'a press between the thumbs at about 40 is nearest the low thumb (20), so the low thumb moves there (#pointer)');
+    assert_equals(input.values[1], 80, 'and the high thumb, farther from the press, stays (#pointer)');
+  }, 'a press between the thumbs, nearer the low one, moves the low thumb');
+
+  promise_test(async (t) => {
+    const input = fixture(t, '20,80');
+    await at(input, 20).pointerDown().pointerUp().send();
+    near(input.values[1], 60, 'a press between the thumbs at about 60 is nearest the high thumb (80), so the high thumb moves there (#pointer)');
+    assert_equals(input.values[0], 20, 'and the low thumb, farther from the press, stays (#pointer)');
+  }, 'a press between the thumbs, nearer the high one, moves the high thumb');
+
+  promise_test(async (t) => {
+    const input = fixture(t, '20,50');
+    await at(input, 0).pointerDown().pointerMove(-100, 0, { origin: input }).pointerUp().send();
+    assert_array_equals(input.values, [20, 20], 'while the user drags, the picked high thumb follows the pointer and stops at the low thumb (#pointer)');
+  }, 'a dragged high thumb stops at the low thumb');
 </script>

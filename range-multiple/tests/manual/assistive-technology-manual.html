@@ -1,0 +1,103 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Range inputs with two thumbs: the group and its two sliders in the accessibility tree (manual)</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple/spec/#a11y">
+<script src="/resources/testharness.js"></script>
+<script>setup({ explicit_timeout: true });</script>
+<script src="/resources/testharnessreport.js"></script>
+<style>
+  .step { border: 1px solid; padding: 0 1em 1em; margin-block: 1em; }
+  .step button { font: inherit; margin-inline-end: 0.5em; }
+  .precondition { font-weight: bold; color: #a40e26; }
+  input[type=range] { width: 300px; }
+</style>
+<body>
+<h1>The group and its two sliders in the accessibility tree</h1>
+<p>
+  "The input element is exposed as a group, named by its label. Each thumb is exposed as its own slider, inside the
+  group, in the order low then high" (#a11y). Each thumb is a part of the input, not an element, so testdriver.js can't
+  read its role, name, or values; a person runs this test. Turn on a screen reader, or open the browser's accessibility
+  inspector (in Chrome DevTools, the Elements panel's Accessibility pane, with the full accessibility tree), and press
+  Pass or Fail for each step. Each step first checks by script that its range is a multiple range with the value the step
+  expects; in a browser without the feature it isn't, and the step fails at once with its buttons disabled.
+</p>
+
+<div class="step" data-step="group" data-range="price" data-values="20,80">
+  <h2>1. The input is a group named by its label, with two sliders, low then high</h2>
+  <p><label>Price <input type="range" id="price" min="0" max="200" value="20,80" multiple></label></p>
+  <p>Inspect the range: it should be a <code>group</code> named "Price", and its children should be two sliders, the
+    low one first. A screen reader moving into it should say something like "Price, group", and Tab should reach the
+    low slider, then the high one.</p>
+</div>
+
+<div class="step" data-step="names" data-range="stay" data-values="3,10">
+  <h2>2. The sliders are named after the label, plus "low" and "high"</h2>
+  <p><label>Stay, in nights <input type="range" id="stay" min="1" max="31" value="3,10" multiple></label></p>
+  <p>The first slider should be named "Stay, in nights low" and the second "Stay, in nights high", with the two words in
+    the browser's language. Neither name may be just the label.</p>
+</div>
+
+<div class="step" data-step="values" data-range="budget" data-values="20,80">
+  <h2>3. Each slider's value, minimum, and maximum tell how far it can move</h2>
+  <p><label>Budget <input type="range" id="budget" min="0" max="200" value="20,80" multiple></label></p>
+  <p>The low slider should have <code>aria-valuenow</code> 20, <code>aria-valuemin</code> 0 (the minimum), and
+    <code>aria-valuemax</code> 80 (the high value). The high slider should have <code>aria-valuenow</code> 80,
+    <code>aria-valuemin</code> 20 (the low value), and <code>aria-valuemax</code> 200 (the maximum). A screen reader
+    reads the low slider as "Budget low, 20" and the high one as "Budget high, 80".</p>
+</div>
+
+<div class="step" data-step="live" data-range="years" data-values="1970,1999">
+  <h2>4. The values follow the thumbs</h2>
+  <p><label>Years <input type="range" id="years" min="1950" max="2025" value="1970,1999" multiple></label></p>
+  <p>Tab to the low thumb and press the Right arrow key three times. The low slider should now report 1973, and the high
+    slider's <code>aria-valuemin</code> should be 1973 too. Tab to the high thumb and press the Left arrow key: it should
+    report 1998, and the low slider's <code>aria-valuemax</code> 1998. Each change should be announced.</p>
+</div>
+
+<div class="step" data-step="orientation" data-range="vertical" data-values="20,80">
+  <h2>5. The orientation is the same as for a single range</h2>
+  <p>
+    <label>Level <input type="range" id="vertical" value="20,80" multiple style="writing-mode: vertical-lr; height: 150px; width: auto"></label>
+    <label>Single <input type="range" id="vertical-single" value="50" style="writing-mode: vertical-lr; height: 150px; width: auto"></label>
+  </p>
+  <p>Inspect the single range: note its orientation (vertical in a browser that lays a vertical range out vertically).
+    Both sliders of "Level" should have the same orientation as it.</p>
+</div>
+<script>
+  'use strict';
+  // Every step gets its buttons now, so the steps can be done in any order; the subtests (which run one at a time) wait
+  // for the answers. First, script checks each step's precondition: its range is a multiple range with the expected
+  // value. In a browser without the feature it isn't, and what the inspector shows (one slider) could be mistaken for a
+  // pass or a fail of the step itself, so there the step fails at once and its Pass and Fail buttons are disabled.
+  for (const step of document.querySelectorAll('[data-step]')) {
+    const title = step.querySelector('h2').textContent.replace(/^\d+\.\s*/, '');
+    let precondition = null;
+    try {
+      assert_true('values' in HTMLInputElement.prototype, 'precondition: the browser supports values, the spec\'s feature detection (#intro)');
+      const range = document.getElementById(step.dataset.range);
+      assert_equals(range.value, step.dataset.values, `precondition: #${range.id} is a multiple range whose value is "${step.dataset.values}" (#the-value)`);
+      assert_array_equals(range.values, step.dataset.values.split(',').map(Number), `precondition: #${range.id}.values is its two numbers (#the-values-attribute)`);
+    } catch (error) {
+      precondition = error;
+    }
+    const answer = new Promise((resolve, reject) => {
+      const pass = document.createElement('button');
+      const fail = document.createElement('button');
+      pass.textContent = 'Pass';
+      fail.textContent = 'Fail';
+      pass.onclick = () => { step.dataset.result = 'pass'; resolve(); };
+      fail.onclick = () => { step.dataset.result = 'fail'; reject(new Error('the tester heard or saw a different result than the step describes')); };
+      step.append(pass, fail);
+      if (precondition) {
+        pass.disabled = fail.disabled = true;
+        step.dataset.result = 'fail';
+        const note = document.createElement('p');
+        note.className = 'precondition';
+        note.textContent = `Failed before you could check it: ${precondition.message}`;
+        step.append(note);
+      }
+    });
+    answer.catch(() => {});
+    promise_test(() => (precondition ? Promise.reject(precondition) : answer), title);
+  }
+</script>

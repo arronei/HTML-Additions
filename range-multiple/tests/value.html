@@ -22,8 +22,8 @@
 
   test(() => {
     const input = document.getElementById('parsed');
-    assert_equals(input.value, '20,80');
-    assert_equals(input.defaultValue, '80,20', 'the value attribute is left as written');
+    assert_equals(input.value, '20,80', 'the value sanitization algorithm swaps a low number greater than the high one (#the-value)');
+    assert_equals(input.defaultValue, '80,20', 'the value attribute is left as written (sanitization changes the value, not the attribute; #the-value)');
   }, 'a parsed multiple range sorts its value');
 
   const cases = [
@@ -56,45 +56,46 @@
   ];
   for (const [attributes, expected] of cases) {
     test((t) => {
-      assert_equals(range(t, attributes).value, expected);
+      assert_equals(range(t, attributes).value, expected,
+        `the value sanitization algorithm and clamping a range number should give "${expected}" (#the-value)`);
     }, `${JSON.stringify(attributes)} gives the value "${expected}"`);
   }
 
   test((t) => {
     const input = range(t);
     input.value = '80,20';
-    assert_equals(input.value, '20,80', 'sorted');
+    assert_equals(input.value, '20,80', 'setting value runs the value sanitization algorithm, which sorts the numbers (#stepping, #the-value)');
     input.value = '';
-    assert_equals(input.value, '0,100', 'empty');
+    assert_equals(input.value, '0,100', 'an empty value gives the minimum and the maximum (#the-value)');
     input.value = null;
-    assert_equals(input.value, '0,100', 'null');
+    assert_equals(input.value, '0,100', 'null is the empty string for the value setter, so the minimum and the maximum (#the-value)');
   }, 'setting value sanitizes it');
 
   test((t) => {
     const input = range(t, { value: '20,80' });
     input.max = '50';
-    assert_equals(input.value, '20,50', 'max lowered');
+    assert_equals(input.value, '20,50', 'lowering max runs the value sanitization algorithm, clamping the high number (#attribute-changes)');
     input.min = '30';
-    assert_equals(input.value, '30,50', 'min raised');
+    assert_equals(input.value, '30,50', 'raising min runs the value sanitization algorithm, clamping the low number (#attribute-changes)');
     input.removeAttribute('min');
     input.removeAttribute('max');
-    assert_equals(input.value, '30,50', 'removing them clamps nothing back');
+    assert_equals(input.value, '30,50', 'removing min and max sanitizes the current value, which brings nothing back (#attribute-changes)');
   }, 'changing min and max clamps the value');
 
   test((t) => {
     const input = range(t, { value: '21,79' });
     input.step = '10';
-    assert_equals(input.value, '20,80');
+    assert_equals(input.value, '20,80', 'changing step runs the value sanitization algorithm, which rounds each number to a step (#attribute-changes)');
   }, 'changing step rounds the value to a step');
 
   test((t) => {
     const input = range(t, { value: '20,80' });
     input.setAttribute('value', '10,90');
-    assert_equals(input.value, '10,90', 'before the value is changed');
+    assert_equals(input.value, '10,90', 'while the dirty value flag is false, the value follows the value attribute (#the-value)');
     input.value = '30,70';
     input.setAttribute('value', '40,60');
-    assert_equals(input.value, '30,70', 'after');
-    assert_equals(input.defaultValue, '40,60', 'defaultValue');
+    assert_equals(input.value, '30,70', 'the value setter sets the dirty value flag, so the value no longer follows the attribute (#stepping)');
+    assert_equals(input.defaultValue, '40,60', 'defaultValue still reflects the value attribute');
   }, 'the value follows the value attribute until it is changed');
 
   test((t) => {
@@ -102,12 +103,110 @@
     input.multiple = false;
     input.value = '30';
     input.multiple = true;
-    assert_equals(input.value, '30,100');
+    assert_equals(input.value, '30,100', 'gaining multiple runs the multiple range sanitization: the number is the low value and the high value is the maximum (#attribute-changes)');
   }, 'a range that gains multiple keeps its number as the low value');
 
   test((t) => {
     const input = range(t, { value: '20,80' });
     input.multiple = false;
-    assert_equals(input.value, '20');
+    assert_equals(input.value, '20', 'losing multiple sets the value to the low value (#attribute-changes)');
   }, 'a range that loses multiple keeps its low value');
+  // Cases added with REQUIREMENTS.md. Each one gives a value that a browser without the feature never gives (it has one
+  // number), so none passes there.
+  function parsed(t, html) {
+    const container = document.createElement('div');
+    container.innerHTML = html;
+    document.body.append(container);
+    t.add_cleanup(() => container.remove());
+    return container.firstElementChild;
+  }
+
+  // Subtest names spell non-ASCII characters as \uXXXX, so they can be read and matched.
+  const ascii = (text) => text.replace(/[^\x20-\x7E]/g, (c) => `\\u${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}`);
+  const moreCases = [
+    // Only ASCII whitespace is stripped (#the-value: "strip leading and trailing ASCII whitespace").
+    [{ value: '\t20\n,\f80\r' }, '20,80', 'tab, line feed, form feed, and carriage return are ASCII whitespace and are stripped'],
+    [{ value: '\u00A020,80' }, '0,80', 'U+00A0 isn\'t ASCII whitespace, so the first number isn\'t valid and is the minimum'],
+    [{ value: '20,80\u3000' }, '20,100', 'U+3000 isn\'t ASCII whitespace, so the second number isn\'t valid and is the maximum'],
+    // Strictly splitting keeps empty tokens, and only the first two count.
+    [{ value: '20,,80' }, '20,100', 'the second token is empty, so the high value is the maximum; the third is ignored'],
+    [{ value: ',,' }, '0,100', 'empty tokens are the minimum and the maximum'],
+    [{ value: '20 80' }, '0,100', 'a space doesn\'t separate numbers: "20 80" is one token that isn\'t a valid floating-point number'],
+    // Valid floating-point numbers only.
+    [{ step: 'any', value: '.5,5.' }, '0.5,100', '".5" is a valid floating-point number; "5." isn\'t'],
+    [{ value: 'Infinity,1' }, '0,1', '"Infinity" isn\'t a valid floating-point number'],
+    [{ value: '0x10,20' }, '0,20', 'hexadecimal isn\'t a valid floating-point number'],
+    [{ value: '2e1,8E1' }, '20,80', 'an exponent with either e or E is valid, and the best representation has none'],
+    [{ min: '-10', value: '-0,5' }, '0,5', 'the best representation of negative zero is "0"'],
+    // Clamping a range number.
+    [{ min: '50', max: '10', value: '60,70' }, '60,70', 'when the maximum is less than the minimum, numbers are only clamped up to the minimum'],
+    [{ min: '50', max: '10', value: '20,30' }, '50,50', 'numbers below the minimum are clamped to it even when the maximum is less than the minimum'],
+    [{ min: '-10', step: '10', value: '-5,5' }, '0,10', 'two equally near steps: the greater one, also below zero'],
+    [{ step: '10', value: '5,15' }, '10,20', 'two equally near steps: the greater one'],
+    // The step base of a multiple range is always its minimum.
+    [{ step: '5', value: '3,13' }, '5,15', 'the step base is the minimum (0), not the value attribute: 3 rounds to 5'],
+    [{ min: '1', step: '5', value: '3,13' }, '1,11', 'the step base is the minimum (1): 3 rounds to 1 and 13 to 11'],
+  ];
+  for (const [attributes, expected, why] of moreCases) {
+    test((t) => {
+      assert_equals(range(t, attributes).value, expected, `${why} (#the-value)`);
+    }, `${ascii(JSON.stringify(attributes))} gives the value "${expected}" (more cases)`);
+  }
+
+  test((t) => {
+    const input = range(t, { step: 'any', value: '20.5,80.5' });
+    assert_equals(input.value, '20.5,80.5', 'precondition: with step="any" the numbers aren\'t rounded (#the-value)');
+    input.removeAttribute('step');
+    assert_equals(input.value, '21,81', 'removing step runs the value sanitization algorithm with the default step of 1; 20.5 and 80.5 round up (#attribute-changes)');
+    input.setAttribute('max', '10');
+    assert_equals(input.value, '10,10', 'a maximum below both numbers clamps both to it (#attribute-changes)');
+    input.removeAttribute('max');
+    input.setAttribute('min', '90');
+    assert_equals(input.value, '90,90', 'a minimum above both numbers clamps both to it (#attribute-changes)');
+  }, 'removing step, and min or max past both numbers, re-sanitize the value');
+
+  test((t) => {
+    const input = parsed(t, '<input type="RANGE" multiple="false" value="80,20">');
+    assert_equals(input.value, '20,80', 'type="RANGE" is the Range state, and a multiple attribute of any value makes a multiple range (#definitions)');
+    assert_array_equals(input.values, [20, 80], 'values is the low and high value (#the-values-attribute)');
+    const empty = parsed(t, '<input type="range" multiple="" value="80,20">');
+    assert_equals(empty.value, '20,80', 'an empty multiple attribute makes a multiple range (#definitions)');
+  }, 'a multiple attribute with any value makes a range input a multiple range');
+
+  test((t) => {
+    const input = range(t);
+    input.removeAttribute('multiple');
+    input.value = '30';
+    assert_equals(input.value, '30', 'precondition: a single range');
+    input.setAttribute('multiple', '');
+    assert_equals(input.value, '30,100', 'gaining a multiple attribute through setAttribute() runs the multiple range sanitization (#attribute-changes)');
+    input.toggleAttribute('multiple');
+    assert_equals(input.value, '30', 'losing it through toggleAttribute() keeps the low value (#attribute-changes)');
+  }, 'gaining and losing the multiple attribute through setAttribute() and toggleAttribute()');
+
+  test((t) => {
+    const input = parsed(t, '<input type="range" value="20,80" multiple>');
+    assert_equals(input.value, '20,80', 'precondition: a multiple range with the value 20,80 (#the-value)');
+    input.removeAttribute('multiple');
+    assert_equals(input.value, '20', 'losing multiple sets the value to the low value, even while the value attribute, which isn\'t a number, still says "20,80" (#attribute-changes)');
+  }, 'a range that loses multiple through removeAttribute() keeps its low value, though its value attribute isn\'t a number');
+
+  test((t) => {
+    const dirty = parsed(t, '<input type="text" multiple>');
+    dirty.value = '80,20';
+    dirty.type = 'range';
+    assert_equals(dirty.value, '20,80', 'changing the type to range runs the multiple range sanitization on the changed value (#attribute-changes, note)');
+    const clean = parsed(t, '<input type="text" value="80,20" multiple>');
+    clean.type = 'range';
+    assert_equals(clean.value, '20,80', 'and on a value that comes from the value attribute (#attribute-changes, note)');
+  }, 'a text field with multiple whose type changes to range becomes a multiple range with a sorted value');
+
+  test((t) => {
+    const input = parsed(t, '<input type="range" value="80,20" multiple>');
+    assert_equals(input.value, '20,80', 'precondition: a multiple range with the value 20,80 (#the-value)');
+    input.type = 'text';
+    assert_equals(input.value, '20,80', 'changing the type runs only the new state\'s sanitization; the rule for losing multiple doesn\'t apply, since the attribute stays (#attribute-changes, note)');
+    input.type = 'range';
+    assert_equals(input.value, '20,80', 'back in the Range state it is a multiple range again (#attribute-changes, note)');
+  }, 'a multiple range whose type changes to text keeps both numbers');
 </script>

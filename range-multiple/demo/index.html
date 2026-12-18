@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Range inputs with two thumbs: native implementation demo</title>
+<!-- This page tests the browser's own implementation. It must never load the polyfill. -->
+<link rel="stylesheet" href="../../resources/native-demo.css">
+<script src="../../resources/native-demo.js"
+        data-feature="range inputs with two thumbs (multiple on type=range)"
+        data-native="'values' in HTMLInputElement.prototype"
+        data-flag="Enable HTML Additions"
+        data-polyfill-demo="../polyfill/demo.html"></script>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+  body { max-width: 56rem; margin: 0 auto; padding: 1rem; }
+  button, input { font: inherit; }
+  code, output { font-family: ui-monospace, monospace; }
+  h2 { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid light-dark(#d1d9e0, #3d444d); }
+  .spec { color: light-dark(#59636e, #9198a1); }
+  .example { padding: 0.75rem 1rem; border: 1px solid light-dark(#d1d9e0, #3d444d); border-radius: 0.375rem; }
+  .example > :first-child { margin-top: 0; }
+  .example > :last-child { margin-bottom: 0; }
+  .example input[type=range] { width: 18rem; }
+  output { display: block; white-space: pre-wrap; }
+  /* Fixtures for the automated checks: rendered, but not seen. */
+  .scratch { position: fixed; top: 0; left: 0; opacity: 0; pointer-events: none; }
+  /* The spec's styling examples (#example-styling, #example-thumb-states, #example-thumb-states-single), on ranges of
+     their own so the other rows show the browser's default look. */
+  #styled::slider-thumb { background: navy; }
+  #styled::slider-thumb(high) { background: teal; }
+  #styled::slider-fill { background: skyblue; }
+  #focus-styled::slider-thumb:focus-visible { outline: 2px solid navy; outline-offset: 2px; }
+  #focus-styled::slider-thumb(high):active { scale: 1.2; }
+  #hover-single::slider-thumb:hover { scale: 1.5; }
+  #hover-single::slider-thumb:active { scale: 2; }
+</style>
+
+<div id="native-demo-banner"></div>
+
+<header>
+  <h1>Range inputs with two thumbs: native implementation demo</h1>
+  <p>
+    This page checks the browser’s own implementation of <code>&lt;input type=range multiple&gt;</code> against the
+    <a href="../spec/index.html">Range Inputs with Two Thumbs spec</a>. It loads <strong>no polyfill</strong>. In a
+    browser without the feature, every check of the feature reads <strong>NOT SUPPORTED</strong>, the checks of
+    behavior the feature must not change read <strong>UNCHANGED</strong>, and the checks by eye are disabled. To see
+    the behavior in any browser, use the <a href="../polyfill/demo.html">polyfill demo</a>.
+  </p>
+  <p>
+    Rows marked <strong>PASS</strong>, <strong>FAIL</strong>, <strong>NOT SUPPORTED</strong>, or
+    <strong>UNCHANGED</strong> are checked by script when the page loads, on ranges of their own, so moving the thumbs
+    in the examples doesn’t change them; <strong>Run the checks again</strong> repeats them. A row that reads
+    <strong>PASSES WITHOUT THE FEATURE</strong> is a broken check. Rows marked <strong>CHECK BY EYE</strong> are for
+    you: the keyboard, the pointer, how the control looks, and what assistive technology reports can’t be checked by
+    script. Follow the instruction, compare with the reference, and press Pass or Fail. Each row links to the part of
+    the spec it checks.
+  </p>
+</header>
+
+<main id="main">
+  <section aria-labelledby="price-heading">
+    <h2 id="price-heading">The price filter</h2>
+    <p class="spec">A range input with <code>multiple</code> has a low thumb and a high thumb. Its value is the two
+      numbers with a comma, <code>values</code> reads them as numbers, and the form submits the value as one entry.</p>
+    <div class="example">
+      <form id="search" action="#">
+        <label for="price">Price</label>
+        <input type="range" id="price" name="price" min="0" max="200" step="5" value="20,80" multiple>
+        <button>Search</button> <button type="reset">Reset</button>
+      </form>
+      <output id="price-state" aria-live="polite"></output>
+      <output id="price-events"></output>
+    </div>
+    <div id="price-checks"></div>
+  </section>
+
+  <section aria-labelledby="value-heading">
+    <h2 id="value-heading">The value</h2>
+    <p class="spec">The value sanitization algorithm splits the value on the comma, strips ASCII whitespace, fills a
+      missing or invalid number with the minimum or the maximum, clamps each number and rounds it to a step whose base
+      is the minimum, and sorts the two. It runs again when <code>min</code>, <code>max</code>, <code>step</code>, or
+      <code>multiple</code> changes.</p>
+    <div id="value-checks"></div>
+  </section>
+
+  <section aria-labelledby="idl-heading">
+    <h2 id="idl-heading">values, valueAsNumber, stepUp(), and stepDown()</h2>
+    <p class="spec"><code>values</code> is a frozen array of the two numbers, the same object until they change; setting
+      it sets the value. <code>valueAsNumber</code> doesn’t apply. <code>stepUp()</code> and <code>stepDown()</code>
+      take the thumb to move.</p>
+    <div id="idl-checks"></div>
+  </section>
+
+  <section aria-labelledby="keyboard-heading">
+    <h2 id="keyboard-heading">Focus and the keyboard</h2>
+    <p class="spec">Each thumb is its own tab stop, low then high, and the input is the focused element while either
+      has focus. The keys a single range uses move only the focused thumb, which stops at the other. Script can’t
+      press keys, so these are checks by eye, in the price filter above.</p>
+    <div id="keyboard-checks"></div>
+  </section>
+
+  <section aria-labelledby="pointer-heading">
+    <h2 id="pointer-heading">The pointer and events</h2>
+    <p class="spec">A press moves the nearer thumb there and focuses it; a drag stops at the other thumb. When the thumbs
+      meet, the side of the press, or the direction of the drag, picks the thumb. <code>input</code> fires as a thumb
+      moves and <code>change</code> when the user lets go, both at the input.</p>
+    <div id="pointer-checks"></div>
+  </section>
+
+  <section aria-labelledby="form-heading">
+    <h2 id="form-heading">Form submission</h2>
+    <p class="spec">The value is submitted as one entry, <code>price=20%2C80</code>; resetting the form restores the
+      sanitized <code>value</code> attribute.</p>
+    <div id="form-checks"></div>
+  </section>
+
+  <section aria-labelledby="rendering-heading">
+    <h2 id="rendering-heading">Rendering and styling</h2>
+    <p class="spec">Two thumbs on one track, with the part between them drawn as selected, following the writing mode
+      and direction. <code>::slider-thumb(low)</code> and <code>::slider-thumb(high)</code> style one thumb,
+      <code>::slider-fill</code> the part between them, and <code>:focus-visible</code>, <code>:hover</code>, and
+      <code>:active</code> after <code>::slider-thumb</code> match only the thumb in that state.</p>
+    <div id="rendering-checks"></div>
+    <div class="example" id="ticks-info">
+      <h3>Informational: tick marks from a list (optional, so neither Pass nor Fail)</h3>
+      <p>The spec says user agents <em>may</em> draw a <code>list</code>’s suggestions as tick marks and <em>may</em>
+        snap either thumb to them (<a href="https://arronei.github.io/HTML-Additions/range-multiple/spec/#list-ticks">#list-ticks</a>),
+        so a browser that does neither still conforms. Compare the two ranges, which share a list of every ten years
+        from 20: whatever this browser does for the single range, it would usually do for both thumbs.</p>
+      <p><label>Ages <input type="range" min="18" max="88" value="25,40" multiple list="demo-decades"></label></p>
+      <p><label>Age (single range) <input type="range" min="18" max="88" value="25" list="demo-decades"></label></p>
+      <datalist id="demo-decades"><option value="20"><option value="30"><option value="40"><option value="50"><option value="60"><option value="70"><option value="80"></datalist>
+    </div>
+  </section>
+
+  <section aria-labelledby="a11y-heading">
+    <h2 id="a11y-heading">Assistive technology</h2>
+    <p class="spec">The input is a group named by its label, with two sliders named after the label plus “low” and
+      “high”, whose minimum and maximum say how far each can move.</p>
+    <div id="a11y-checks"></div>
+  </section>
+</main>
+
+<script>
+  'use strict';
+  const D = NativeDemo;
+  const spec = (anchor) => `../spec/index.html#${anchor}`;
+  const $ = (id) => document.getElementById(id);
+
+  // The price filter: what the input says now, and the events it fired.
+  const price = $('price');
+  const shown = () => {
+    const values = 'values' in HTMLInputElement.prototype ? JSON.stringify(price.values) : '(values isn’t supported)';
+    const focus = document.activeElement === price ? 'the input (#price)' : document.activeElement?.id ? `#${document.activeElement.id}` : document.activeElement?.localName;
+    $('price-state').value = `value: ${JSON.stringify(price.value)}   values: ${values}\n` +
+      `submits: ${new URLSearchParams(new FormData($('search')))}\ndocument.activeElement: ${focus}`;
+  };
+  const log = [];
+  for (const type of ['input', 'change']) {
+    price.addEventListener(type, (event) => {
+      log.push(`${type} at #${event.target.id}${event.isTrusted ? '' : ' (untrusted)'} → ${price.value}`);
+      $('price-events').value = `events: ${log.slice(-4).join(';  ')}`;
+      shown();
+    });
+  }
+  document.addEventListener('focusin', shown);
+  document.addEventListener('focusout', () => setTimeout(shown));
+  $('search').addEventListener('submit', (event) => {
+    event.preventDefault();
+    $('price-events').value = `Search would send ?${new URLSearchParams(new FormData($('search')))}`;
+  });
+  $('search').addEventListener('reset', () => setTimeout(shown));
+  shown();
+  $('price-events').value = 'events: (none yet)';
+
+  // Each automated check builds its own controls in a box at the end of the page and removes them before it returns.
+  function scratch(html, fn, tag = 'div') {
+    const box = document.createElement(tag);
+    box.className = 'scratch';
+    box.setAttribute('aria-hidden', 'true');
+    box.innerHTML = html;
+    document.body.append(box);
+    try {
+      return fn((id) => box.querySelector(`#${id}`), box);
+    } finally {
+      box.remove();
+    }
+  }
+  const range = (attributes) => `<input type="range" id="x" ${attributes}>`;
+  // The value a range with these attributes gets.
+  const valueOf = (attributes) => scratch(range(attributes), (x) => x('x').value);
+  const threw = (fn) => { try { fn(); return 'no error'; } catch (e) { return e.name; } };
+
+  // Whether the feature works here: what the checks by eye need.
+  const works = () => scratch(range('value="80,20" multiple'), (x) =>
+    x('x').value === '20,80' || `A range with multiple and value="80,20" has the value ${JSON.stringify(x('x').value)}, not "20,80", so the browser doesn’t implement the feature.`);
+  const worksAndParses = (...selectors) => () => {
+    const ok = works();
+    if (ok !== true) return ok;
+    const missing = selectors.filter((s) => !CSS.supports(`selector(${s})`));
+    return !missing.length || `${missing.join(', ')} doesn’t parse here, so the page’s rules for it are dropped.`;
+  };
+
+  // A two-thumb slider drawn with plain HTML and CSS, for the references.
+  function drawn({ low = 20, high = 80, rtl = false, vertical = false, thumb = '#767676', high_thumb = thumb, fill = '#0075ff', ring = '' } = {}) {
+    const pos = (n) => `calc(${rtl ? 100 - n : n}% - 8px)`;
+    const along = vertical ? 'top' : 'left';
+    const box = vertical ? 'width:16px;height:150px' : 'width:18rem;height:16px';
+    const track = vertical ? 'left:6px;top:0;bottom:0;width:4px' : 'top:6px;left:0;right:0;height:4px';
+    const [a, b] = rtl ? [100 - high, 100 - low] : [low, high];
+    const fillBox = vertical ? `left:6px;width:4px;top:${a}%;height:${b - a}%` : `top:6px;height:4px;left:${a}%;width:${b - a}%`;
+    const dot = (n, color, extra = '') => `<span style="position:absolute;${along}:${pos(n)};${vertical ? 'left' : 'top'}:0;width:16px;height:16px;border-radius:50%;background:${color};${extra}"></span>`;
+    return `<span style="position:relative;display:inline-block;${box}">` +
+      `<span style="position:absolute;${track};background:#c4c4c4;border-radius:2px"></span>` +
+      `<span style="position:absolute;${fillBox};background:${fill}"></span>` +
+      dot(low, thumb, ring === 'low' ? 'outline:2px solid navy;outline-offset:2px' : '') +
+      dot(high, high_thumb, ring === 'high' ? 'outline:2px solid navy;outline-offset:2px' : '') + '</span>';
+  }
+
+  // The price filter.
+  D.check('The price filter starts at 20 and 80, and values reads them as numbers', spec('example-intro-price'), () => {
+    const values = scratch(range('min="0" max="200" step="5" value="20,80" multiple'), (x) => `value "${x('x').value}", values ${JSON.stringify(x('x').values)}`);
+    return D.same('value "20,80", values [20,80]', values);
+  }, { in: '#price-checks' });
+  D.look('Two thumbs on one track, with the part between them drawn as selected', spec('rendering'), {
+    in: '#price-checks',
+    precondition: works,
+    instruction: '<p>Look at the price filter above. It should show two thumbs, a tenth and two fifths of the way along ' +
+      'the track (20 and 80 of 200), and the part of the track between them drawn as selected, the way a single range ' +
+      'draws the part from its start to its thumb. Colors and thumb shapes are the browser’s own.</p>',
+    reference: drawn({ low: 10, high: 40 }),
+    referenceCaption: 'Reference: the positions, and which part is selected',
+  });
+
+  // The value.
+  D.check('Every row of the spec’s sanitization table', spec('example-sanitization'), () => {
+    const rows = [['', '0,100'], ['value="20,80"', '20,80'], ['value="80,20"', '20,80'], ['value="30"', '30,100'],
+      ['value=",30"', '0,30'], ['value=" 20 , 80 "', '20,80'], ['value="20,80,90"', '20,80'], ['value="-5,107"', '0,100'],
+      ['value="a,b"', '0,100'], ['value="14,15" step="10"', '10,20'], ['value="50,50"', '50,50']];
+    const got = rows.map(([a]) => `${a || '(none)'} → ${valueOf(`min="0" max="100" ${a} multiple`)}`);
+    return D.same(rows.map(([a, v]) => `${a || '(none)'} → ${v}`).join('; '), got.join('; '));
+  }, { in: '#value-checks' });
+  D.check('Only ASCII whitespace is stripped, and empty or invalid numbers are the minimum or the maximum', spec('the-value'), () => {
+    const rows = [['\t20\n,\f80\r', '20,80'], ['\u00A020,80', '0,80'], ['20,,80', '20,100'], ['20 80', '0,100'], ['+20,80', '0,80'], ['2e1,8E1', '20,80']];
+    const label = (s) => JSON.stringify(s).replace('\u00A0', '\\u00A0');
+    const got = rows.map(([v]) => scratch(range('multiple'), (x) => { x('x').setAttribute('value', v); return `${label(v)} → ${x('x').value}`; }));
+    return D.same(rows.map(([v, r]) => `${label(v)} → ${r}`).join('; '), got.join('; '));
+  }, { in: '#value-checks' });
+  D.check('Each number is clamped, and rounded to a step whose base is the minimum (ties round up)', spec('the-value'), () => {
+    const rows = [['step="5" value="3,13"', '5,15'], ['min="1" step="5" value="3,13"', '1,11'], ['min="3" step="5" value="9,100"', '8,98'],
+      ['min="-10" step="10" value="-5,5"', '0,10'], ['min="50" max="10" value="20,30"', '50,50'], ['min="50" max="10" value="60,70"', '60,70']];
+    return D.same(rows.map(([a, r]) => `${a} → ${r}`).join('; '), rows.map(([a]) => `${a} → ${valueOf(`${a} multiple`)}`).join('; '));
+  }, { in: '#value-checks' });
+  D.check('Changing min, max, or step sanitizes the value again', spec('attribute-changes'), () => scratch(range('value="21,79" multiple'), (x) => {
+    const el = x('x');
+    const got = [];
+    el.step = '10'; got.push(`step=10: ${el.value}`);
+    el.max = '50'; got.push(`max=50: ${el.value}`);
+    el.min = '30'; got.push(`min=30: ${el.value}`);
+    el.removeAttribute('min'); el.removeAttribute('max'); got.push(`both removed: ${el.value}`);
+    return D.same('step=10: 20,80; max=50: 20,50; min=30: 30,50; both removed: 30,50', got.join('; '));
+  }), { in: '#value-checks' });
+  D.check('Gaining multiple keeps the number as the low value; losing it keeps the low value', spec('attribute-changes'), () => scratch(range('value="30"'), (x) => {
+    const el = x('x');
+    el.multiple = true;
+    const gained = el.value;
+    el.values = [20, 80];
+    el.multiple = false;
+    return D.same('gained: 30,100; lost from 20,80: 20', `gained: ${gained}; lost from 20,80: ${el.value}`);
+  }), { in: '#value-checks' });
+  D.check('A text field with multiple becomes a multiple range with a sorted value when its type changes', spec('attribute-changes'),
+    () => scratch('<input id="x" multiple>', (x) => {
+      x('x').value = '80,20';
+      x('x').type = 'range';
+      return D.same('20,80', x('x').value);
+    }), { in: '#value-checks' });
+  D.check('The value follows the value attribute until it is changed', spec('the-value'), () => scratch(range('value="20,80" multiple'), (x) => {
+    const el = x('x');
+    el.setAttribute('value', '10,90');
+    const following = el.value;
+    el.value = '30,70';
+    el.setAttribute('value', '40,60');
+    return D.same('following: 10,90; changed: 30,70', `following: ${following}; changed: ${el.value}`);
+  }), { in: '#value-checks' });
+
+  // values and the methods.
+  D.check('values is a frozen array of the two numbers, the same object until they change', spec('the-values-attribute'),
+    () => scratch(range('value="20,80" multiple'), (x) => {
+      const el = x('x');
+      const first = el.values;
+      const same = el.values === first;
+      el.value = '30,80';
+      return D.same('[20,80], frozen, same object: true; after a change: [30,80], new object: true',
+        `${JSON.stringify(first)}, ${Object.isFrozen(first) ? 'frozen' : 'not frozen'}, same object: ${same}; after a change: ${JSON.stringify(el.values)}, new object: ${el.values !== first}`);
+    }), { in: '#idl-checks' });
+  D.check('The values example: sorted when set, a missing number is the end, NaN throws', spec('example-values'),
+    () => scratch(range('min="0" max="200" value="20,80" multiple'), (x) => {
+      const p = x('x');
+      const got = [JSON.stringify(p.values)];
+      p.values = [120, 40]; got.push(p.value);
+      p.values = [60]; got.push(p.value);
+      got.push(threw(() => { p.values = [NaN]; }));
+      return D.same('[20,80]; 40,120; 60,200; TypeError', got.join('; '));
+    }), { in: '#idl-checks' });
+  D.check('values on a single range is one number; on other inputs it is empty, and setting it throws', spec('the-values-attribute'), () => {
+    const single = scratch(range('value="30"'), (x) => JSON.stringify(x('x').values));
+    const text = scratch('<input id="x" multiple value="20,80">', (x) => `${JSON.stringify(x('x').values)}, setting: ${threw(() => { x('x').values = [1]; })}`);
+    return D.same('single range: [30]; text with multiple: [], setting: InvalidStateError', `single range: ${single}; text with multiple: ${text}`);
+  }, { in: '#idl-checks' });
+  D.check('valueAsNumber doesn’t apply: it is NaN, and setting it throws', spec('other-idl'), () => scratch(range('value="20,80" multiple'), (x) =>
+    D.same('NaN, setting: InvalidStateError, value 20,80', `${x('x').valueAsNumber}, setting: ${threw(() => { x('x').valueAsNumber = 50; })}, value ${x('x').value}`)),
+  { in: '#idl-checks' });
+  D.check('The stepping example', spec('example-stepping'), () => scratch(range('min="0" max="200" step="5" value="20,80" multiple'), (x) => {
+    const p = x('x');
+    const got = [];
+    p.stepUp(2, 'high'); got.push(p.value);
+    p.stepDown(1, 'low'); got.push(p.value);
+    p.stepUp(40, 'low'); got.push(p.value);
+    got.push(threw(() => p.stepUp()));
+    return D.same('20,90; 15,90; 90,90; InvalidStateError', got.join('; '));
+  }), { in: '#idl-checks' });
+  D.check('An unknown thumb throws TypeError, and step="any" throws InvalidStateError', spec('stepping'), () => scratch(range('value="20,80" multiple'), (x) => {
+    const el = x('x');
+    const got = [`"middle": ${threw(() => el.stepUp(1, 'middle'))}`];
+    el.step = 'any';
+    got.push(`step=any: ${threw(() => el.stepUp(1, 'high'))}`, `value ${el.value}`);
+    return D.same('"middle": TypeError; step=any: InvalidStateError; value 20,80', got.join('; '));
+  }), { in: '#idl-checks' });
+  D.check('Stepping a thumb fires no events', spec('stepping'), () => scratch(range('value="20,80" multiple'), (x) => {
+    const el = x('x');
+    let events = 0;
+    el.addEventListener('input', () => events++);
+    el.addEventListener('change', () => events++);
+    el.stepUp(1, 'high');
+    return D.same('value 20,81, 0 events', `value ${el.value}, ${events} events`);
+  }), { in: '#idl-checks' });
+  D.check('A single range is unchanged: valueAsNumber, stepUp(), and a thumb argument ignored', spec('stepping'), () => scratch(range('value="30"'), (x) => {
+    const el = x('x');
+    const got = [`valueAsNumber ${el.valueAsNumber}`];
+    el.stepUp(); got.push(`stepUp() ${el.value}`);
+    el.stepDown(2, 'high'); got.push(`stepDown(2, "high") ${el.value}`);
+    return D.same('valueAsNumber 30; stepUp() 31; stepDown(2, "high") 29', got.join('; '));
+  }), { in: '#idl-checks', unchanged: true });
+
+  // Focus and the keyboard.
+  D.look('Tab reaches the low thumb, then the high thumb, then the next control; the input stays the focused element', spec('focus'), {
+    in: '#keyboard-checks',
+    precondition: works,
+    instruction: '<p>Click just before the price filter’s “Price” label text, outside any control, and press Tab: the ' +
+      '<strong>low</strong> thumb should show the focus indicator, drawn on that thumb only, not around the whole ' +
+      'control. Press Tab again: the indicator should move to the high thumb. The line under the filter should say ' +
+      '<code>document.activeElement: the input (#price)</code> for both. Press Tab once more: focus moves to Search. ' +
+      'Shift+Tab should come back to the high thumb, then the low one.</p>',
+    reference: drawn({ low: 10, high: 40, ring: 'low' }) + '<p style="margin:0.25rem 0 0">then</p>' + drawn({ low: 10, high: 40, ring: 'high' }),
+    referenceCaption: 'Reference: where the focus indicator is after the first Tab, and after the second',
+  });
+  D.look('The keys move only the focused thumb, and it stops at the other', spec('keyboard'), {
+    in: '#keyboard-checks',
+    precondition: works,
+    instruction: '<p>Press Reset, then Tab to the low thumb. Right arrow: the value should become <code>25,80</code> (one ' +
+      'step of 5). Page Up moves it by a larger amount, as on a single range. End: the low thumb should jump to the high ' +
+      'one, <code>80,80</code>, and Right arrow then changes nothing and fires no event. Home: <code>0,80</code>. Press ' +
+      'Reset again, Tab to the low thumb, then Tab once more to the high thumb, and press Home: the high thumb should ' +
+      'stop at the low one, <code>20,20</code>, not go to the minimum; End: <code>20,200</code>. Each change should be logged as ' +
+      '<code>input</code> then <code>change</code> at <code>#price</code>, with no “(untrusted)”.</p>',
+  });
+  D.look('Clicking the label focuses the low thumb', spec('focus'), {
+    in: '#keyboard-checks',
+    precondition: works,
+    instruction: '<p>Press Reset, click the word “Price”, and press Right arrow: the value should become ' +
+      '<code>25,80</code>, so the low thumb had focus.</p>',
+  });
+
+  // The pointer and events.
+  D.look('A press moves the nearer thumb there and focuses it; a drag stops at the other thumb', spec('pointer'), {
+    in: '#pointer-checks',
+    precondition: works,
+    instruction: '<p>Press Reset. Press on the track near its right end: the <strong>high</strong> thumb should jump ' +
+      'there and get the focus indicator, and the low one stay at 20. Drag it to the left past the low thumb: it should ' +
+      'stop at the low thumb, giving equal numbers such as <code>20,20</code>, never crossing. While you drag, ' +
+      '<code>input</code> events should be logged, and one <code>change</code> when you let go.</p>',
+  });
+  D.look('When the thumbs meet, the side of the press, or the direction of the drag, picks the thumb', spec('pointer'), {
+    in: '#pointer-checks',
+    precondition: works,
+    instruction: '<p>Make the thumbs meet in the middle (drag one onto the other). Press on the track well to the left of ' +
+      'them: the low thumb should move there. Make them meet again and press well to the right: the high thumb should ' +
+      'move. Make them meet again, press right on them, and drag left: the low thumb should follow; press on them and ' +
+      'drag right: the high thumb should follow.</p>',
+  });
+
+  // Form submission.
+  D.check('The form submits the value as one entry, price=20%2C80', spec('form-submission'),
+    () => scratch(`<input name="q" value="shoes">${range('name="price" min="0" max="200" value="80,20" multiple')}`, (x, form) =>
+      D.same('q=shoes&price=20%2C80', new URLSearchParams(new FormData(form)).toString()), 'form'),
+  { in: '#form-checks' });
+  D.check('Resetting the form restores the sanitized value attribute', spec('form-submission'),
+    () => scratch(range('name="price" min="0" max="50" value="80,20" multiple'), (x, form) => {
+      x('x').values = [10, 30];
+      const before = x('x').value;
+      form.reset();
+      return D.same('changed: 10,30; reset: 20,50', `changed: ${before}; reset: ${x('x').value}`);
+    }, 'form'), { in: '#form-checks' });
+  D.check('A disabled multiple range submits nothing, and an enabled one submits its value', spec('form-submission'),
+    () => scratch(`${range('name="a" value="20,80" multiple disabled')}<input type="range" name="b" value="80,20" multiple>`, (x, form) =>
+      D.same('b=20%2C80', new URLSearchParams(new FormData(form)).toString()), 'form'),
+  { in: '#form-checks' });
+  D.check('The two-fields example: a formdata listener splits the value', spec('example-two-fields'),
+    () => scratch(range('name="price" min="0" max="200" value="20,80" multiple'), (x, form) => {
+      form.addEventListener('formdata', ({ formData }) => {
+        if (!('values' in HTMLInputElement.prototype)) return; // Without the feature, leave the entry list alone.
+        const [min, max] = x('x').values;
+        formData.delete('price');
+        formData.set('minPrice', min);
+        formData.set('maxPrice', max);
+      });
+      return D.same('minPrice=20&maxPrice=80', new URLSearchParams(new FormData(form)).toString());
+    }, 'form'), { in: '#form-checks' });
+  D.check('The example for browsers without support: the page tells the server it sent two numbers', spec('example-without-support'),
+    () => scratch(`${range('name="price" min="0" max="200" value="20,80" multiple')}<input type="hidden" name="price-is-range" value="no">`, (x, form) => {
+      if ('values' in HTMLInputElement.prototype) form.querySelector('[name="price-is-range"]').value = 'yes';
+      return D.same('price=20%2C80&price-is-range=yes', new URLSearchParams(new FormData(form)).toString());
+    }, 'form'), { in: '#form-checks' });
+
+  // Rendering and styling.
+  D.check('::slider-thumb(low), ::slider-thumb(high), and the thumb states parse; other arguments don’t', spec('rendering'), () => {
+    const good = ['::slider-thumb(low)', '::slider-thumb(high)', '::slider-thumb:focus-visible', '::slider-thumb(high):active', '::slider-thumb:hover'];
+    const bad = ['::slider-thumb(middle)', '::slider-thumb(low high)'];
+    const parses = (s) => CSS.supports(`selector(${s})`);
+    return D.same([...good.map((s) => `${s}: valid`), ...bad.map((s) => `${s}: invalid`)].join('; '),
+      [...good, ...bad].map((s) => `${s}: ${parses(s) ? 'valid' : 'invalid'}`).join('; '));
+  }, { in: '#rendering-checks' });
+  D.look('In a right-to-left context the low thumb is on the right', spec('rendering'), {
+    in: '#rendering-checks',
+    precondition: works,
+    live: '<p dir="rtl" style="margin:0"><input type="range" min="0" max="100" value="20,80" multiple aria-label="Price, right to left" style="width:18rem"></p>',
+    instruction: '<p>The range below is at <code>20,80</code> in a right-to-left paragraph. Its low thumb should be a fifth ' +
+      'of the way from the <strong>right</strong> end, and the high thumb four fifths, with the part between them ' +
+      'selected.</p>',
+    reference: `<div dir="rtl">${drawn({ rtl: true })}</div>`,
+  });
+  D.look('In a vertical writing mode the thumbs are drawn along the vertical track', spec('rendering'), {
+    in: '#rendering-checks',
+    precondition: works,
+    live: '<p style="margin:0"><input type="range" value="20,80" multiple aria-label="Level, vertical" style="writing-mode:vertical-lr;width:auto;height:150px"> ' +
+      '<input type="range" value="20" aria-label="Single, vertical" style="writing-mode:vertical-lr;width:auto;height:150px"></p>',
+    instruction: '<p>The first range should be drawn like the second, a single vertical range at 20, with a second thumb at ' +
+      '80 and the part between the thumbs selected.</p>',
+    reference: drawn({ vertical: true }),
+    referenceCaption: 'Reference: in writing-mode: vertical-lr, 20 is near the top',
+  });
+  D.look('::slider-thumb styles both thumbs, ::slider-thumb(high) one, and ::slider-fill the part between them', spec('example-styling'), {
+    in: '#rendering-checks',
+    precondition: worksAndParses('::slider-thumb(high)', '::slider-fill'),
+    live: '<input type="range" id="styled" min="0" max="100" value="20,80" multiple aria-label="Styled" style="width:18rem">',
+    instruction: '<p>The page styles <code>#styled::slider-thumb { background: navy }</code>, ' +
+      '<code>#styled::slider-thumb(high) { background: teal }</code>, and <code>#styled::slider-fill { background: ' +
+      'skyblue }</code>. The low thumb should be navy, the high thumb teal, and the track from one thumb to the other ' +
+      'sky blue.</p>',
+    reference: drawn({ thumb: 'navy', high_thumb: 'teal', fill: 'skyblue' }),
+  });
+  D.look('::slider-thumb:focus-visible matches only the focused thumb, and ::slider-thumb(high):active only the pressed high thumb', spec('example-thumb-states'), {
+    in: '#rendering-checks',
+    precondition: worksAndParses('::slider-thumb:focus-visible', '::slider-thumb(high):active'),
+    live: '<p style="margin:0"><button type="button">Start here</button> <input type="range" id="focus-styled" min="0" max="100" value="20,80" multiple aria-label="Focus styled" style="width:18rem"></p>',
+    instruction: '<p>Click “Start here” and press Tab: a navy outline should appear around the low thumb only. Tab ' +
+      'again: it should move to the high thumb. Press and hold the high thumb: it should grow, and the low thumb ' +
+      'shouldn’t.</p>',
+    reference: drawn({ ring: 'low' }),
+    referenceCaption: 'Reference: after the first Tab',
+  });
+  D.look('On a single range, ::slider-thumb:hover and :active match only on the thumb', spec('example-thumb-states-single'), {
+    in: '#rendering-checks',
+    precondition: worksAndParses('::slider-thumb:hover', '::slider-thumb:active'),
+    live: '<input type="range" id="hover-single" min="0" max="100" value="50" aria-label="Single, hover styled" style="width:18rem">',
+    instruction: '<p>Move the pointer over the track of this single range, away from its thumb: the thumb shouldn’t grow. ' +
+      'Over the thumb, it should grow to one and a half times its size, and while you press it, to twice.</p>',
+  });
+
+  // Assistive technology.
+  D.look('The input is a group named “Price”, with two sliders “Price low” and “Price high”', spec('a11y'), {
+    in: '#a11y-checks',
+    precondition: works,
+    instruction: '<p>Open the accessibility inspector (Chrome DevTools, Elements panel, Accessibility pane, full tree) or a ' +
+      'screen reader, and look at the price filter. The input should be a <code>group</code> named “Price” with two ' +
+      '<code>slider</code> children, the low one first, named “Price low” and “Price high” (the two words in the ' +
+      'browser’s language).</p>',
+    reference: '<pre style="margin:0">group "Price"\n  slider "Price low"   value 20\n  slider "Price high"  value 80</pre>',
+  });
+  D.look('Each slider’s minimum and maximum say how far it can move', spec('a11y'), {
+    in: '#a11y-checks',
+    precondition: works,
+    instruction: '<p>Press Reset. The low slider should have value 20, minimum 0, and maximum 80 (the high value); the high ' +
+      'slider value 80, minimum 20 (the low value), and maximum 200. Move the high thumb to 100: the low slider’s ' +
+      'maximum should become 100.</p>',
+    reference: '<pre style="margin:0">slider "Price low":  aria-valuenow 20, aria-valuemin 0,  aria-valuemax 80\n' +
+      'slider "Price high": aria-valuenow 80, aria-valuemin 20, aria-valuemax 200</pre>',
+  });
+</script>

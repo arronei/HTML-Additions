@@ -40,12 +40,12 @@
     const $ = fixture(t, PRICE);
     $('price').focus();
     await press(RIGHT);
-    assert_equals($('price').value, '25,80', 'ArrowRight');
+    assert_equals($('price').value, '25,80', 'focus() focuses the low thumb, and ArrowRight moves it up a step (#focus, #keyboard)');
     await press(UP);
-    assert_equals($('price').value, '30,80', 'ArrowUp');
+    assert_equals($('price').value, '30,80', 'ArrowUp moves the low thumb up a step (#keyboard)');
     await press(DOWN);
     await press(LEFT);
-    assert_equals($('price').value, '20,80', 'ArrowDown and ArrowLeft');
+    assert_equals($('price').value, '20,80', 'ArrowDown and ArrowLeft move the low thumb down a step each (#keyboard)');
   }, 'focus() focuses the low thumb, and the arrow keys move it by a step');
 
   promise_test(async (t) => {
@@ -53,10 +53,10 @@
     $('price').focus();
     await press(TAB);
     await press(RIGHT);
-    assert_equals($('price').value, '20,85', 'ArrowRight on the high thumb');
+    assert_equals($('price').value, '20,85', 'Tab moves from the low thumb to the high thumb, and ArrowRight moves only it (#focus, #keyboard)');
     await press(TAB, SHIFT);
     await press(RIGHT);
-    assert_equals($('price').value, '25,85', 'ArrowRight back on the low thumb');
+    assert_equals($('price').value, '25,85', 'Shift+Tab moves back to the low thumb (#focus)');
   }, 'Tab moves from the low thumb to the high thumb, and Shift+Tab back');
 
   promise_test(async (t) => {
@@ -64,32 +64,32 @@
     $('price').focus();
     await press(TAB);
     await press(TAB);
-    assert_equals(document.activeElement, $('after'), 'Tab from the high thumb');
+    assert_equals(document.activeElement, $('after'), 'Tab from the high thumb moves on to the next control (#focus)');
     await press(TAB, SHIFT);
     await press(LEFT);
-    assert_equals($('price').value, '20,75', 'Shift+Tab from the next control reaches the high thumb');
+    assert_equals($('price').value, '20,75', 'Shift+Tab from the next control reaches the high thumb (#focus)');
     $('before').focus();
     await press(TAB);
     await press(LEFT);
-    assert_equals($('price').value, '15,75', 'Tab from the previous control reaches the low thumb');
+    assert_equals($('price').value, '15,75', 'Tab from the previous control reaches the low thumb (#focus)');
   }, 'the thumbs sit in the sequential focus order, low then high');
 
   promise_test(async (t) => {
     const $ = fixture(t, PRICE);
     $('price').focus();
     await press(END);
-    assert_equals($('price').value, '80,80', 'End on the low thumb goes to the high value');
+    assert_equals($('price').value, '80,80', 'End moves the low thumb to the high value (#keyboard)');
     await press(RIGHT);
-    assert_equals($('price').value, '80,80', 'ArrowRight can\'t pass the high thumb');
+    assert_equals($('price').value, '80,80', 'the low thumb never moves above the high value (#keyboard)');
     await press(HOME);
-    assert_equals($('price').value, '0,80', 'Home on the low thumb goes to the minimum');
+    assert_equals($('price').value, '0,80', 'Home on the low thumb goes to the minimum, as on a single range (#keyboard)');
     await press(TAB);
     await press(HOME);
-    assert_equals($('price').value, '0,0', 'Home on the high thumb goes to the low value');
+    assert_equals($('price').value, '0,0', 'Home moves the high thumb to the low value (#keyboard)');
     await press(LEFT);
-    assert_equals($('price').value, '0,0', 'ArrowLeft can\'t pass the low thumb');
+    assert_equals($('price').value, '0,0', 'the high thumb never moves below the low value (#keyboard)');
     await press(END);
-    assert_equals($('price').value, '0,100', 'End on the high thumb goes to the maximum');
+    assert_equals($('price').value, '0,100', 'End on the high thumb goes to the maximum, as on a single range (#keyboard)');
   }, 'Home and End stop at the other thumb, and the thumbs never cross');
 
   promise_test(async (t) => {
@@ -102,7 +102,8 @@
     await press(RIGHT);
     await press(TAB);
     await press(LEFT);
-    assert_array_equals(seen, ['input price 25,80', 'change price 25,80', 'input price 25,75', 'change price 25,75']);
+    assert_array_equals(seen, ['input price 25,80', 'change price 25,80', 'input price 25,75', 'change price 25,75'],
+      'input and change fire at the input element whichever thumb moved, as for a single range (#events)');
   }, 'moving either thumb fires input and change at the input');
 
   promise_test(async (t) => {
@@ -114,7 +115,173 @@
     await press(RIGHT);
     await press(TAB);
     await press(LEFT);
-    assert_equals($('price').value, '50,50');
-    assert_array_equals(seen, []);
+    assert_equals($('price').value, '50,50', 'a key that would move a thumb past the other leaves it where it is (#keyboard)');
+    assert_array_equals(seen, [], 'and changes nothing, so no input or change event fires (#keyboard, #events)');
   }, 'a key that would move a thumb past the other fires no events');
+  // Subtests added with REQUIREMENTS.md.
+  const [PAGE_UP, PAGE_DOWN] = ['\uE00E', '\uE00F'];
+
+  // What a key does to a single range with the same attributes whose value is `value`: the keyboard section says a key
+  // moves the active thumb "as if the element were a single range whose value were that thumb's number".
+  async function onSingleRange(t, attributes, value, key) {
+    const container = document.createElement('div');
+    container.innerHTML = `<input type="range" ${attributes} value="${value}">`;
+    document.body.append(container);
+    t.add_cleanup(() => container.remove());
+    const single = container.firstElementChild;
+    single.focus();
+    await press(key);
+    const result = single.value;
+    single.blur();
+    return result;
+  }
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PRICE);
+    $('price').focus();
+    await press(TAB);
+    await press(RIGHT);
+    assert_equals($('price').value, '20,85', 'precondition: Tab moved to the high thumb, and ArrowRight moved it (#focus, #keyboard)');
+    assert_equals(document.activeElement, $('price'), 'when either thumb is focused, the input is the focused element (#focus)');
+    assert_true($('price').matches(':focus'), 'the input matches :focus while its high thumb has focus (#focus, #rendering)');
+    assert_true($('price').matches(':focus-visible'), 'the input matches :focus-visible when either thumb has focus from the keyboard (#rendering)');
+    await press(TAB);
+    assert_equals(document.activeElement, $('after'), 'Tab from the high thumb moves on to the next control (#focus)');
+  }, 'while the high thumb has focus, the input is the focused element and matches :focus and :focus-visible');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `${PRICE}<label for="price" id="label">Price</label>`);
+    $('before').focus();
+    await test_driver.click($('label'));
+    assert_equals(document.activeElement, $('price'), 'precondition: clicking the label focuses the input (HTML)');
+    await press(RIGHT);
+    assert_equals($('price').value, '25,80', 'focusing the element through its label focuses the low thumb, which ArrowRight moves (#focus)');
+  }, 'focusing a multiple range through its label focuses the low thumb');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PRICE);
+    const attributes = 'min="0" max="100" step="5"';
+    const up = await onSingleRange(t, attributes, '20', PAGE_UP);
+    const down = await onSingleRange(t, attributes, '80', PAGE_DOWN);
+    assert_not_equals(up, '20', 'precondition: Page Up moves a single range');
+    assert_not_equals(down, '80', 'precondition: Page Down moves a single range');
+    assert_true(Number(up) <= Number(down), 'precondition: the two moves don\'t cross, so the limits don\'t apply');
+    $('price').focus();
+    await press(PAGE_UP);
+    assert_equals($('price').value, `${up},80`, 'Page Up moves the low thumb as it moves a single range at the low value (#keyboard)');
+    await press(TAB);
+    await press(PAGE_DOWN);
+    assert_equals($('price').value, `${up},${down}`, 'Page Down moves the high thumb as it moves a single range at the high value (#keyboard)');
+  }, 'Page Up and Page Down move the focused thumb as they move a single range');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div dir="rtl">${PRICE}</div>`);
+    const attributes = 'min="0" max="100" step="5" dir="rtl"';
+    const right = await onSingleRange(t, attributes, '20', RIGHT);
+    const left = await onSingleRange(t, attributes, '80', LEFT);
+    assert_not_equals(right, '20', 'precondition: ArrowRight moves a single right-to-left range');
+    assert_not_equals(left, '80', 'precondition: ArrowLeft moves a single right-to-left range');
+    $('price').focus();
+    await press(RIGHT);
+    assert_equals($('price').value, `${right},80`, 'ArrowRight moves the low thumb as it moves a single right-to-left range (#keyboard, #rendering)');
+    await press(TAB);
+    await press(LEFT);
+    assert_equals($('price').value, `${right},${left}`, 'ArrowLeft moves the high thumb as it moves a single right-to-left range (#keyboard, #rendering)');
+  }, 'in a right-to-left context the arrow keys move each thumb as on a single right-to-left range');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PRICE);
+    const seen = [];
+    const record = (event) => seen.push(`${event.type} at ${event.target.id || event.target.localName}`);
+    for (const type of ['input', 'change']) {
+      window.addEventListener(type, record, true);
+      t.add_cleanup(() => window.removeEventListener(type, record, true));
+    }
+    $('price').focus();
+    await press(RIGHT);
+    await press(TAB);
+    await press(LEFT);
+    assert_equals($('price').value, '25,75', 'precondition: both thumbs moved (#keyboard)');
+    assert_array_equals(seen, ['input at price', 'change at price', 'input at price', 'change at price'],
+      'input and change fire at the input element, whichever thumb moved, and at no other element, even as seen by a capturing listener on the window (#events)');
+  }, 'events from either thumb are dispatched at the input element and nowhere else');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PRICE);
+    const seen = [];
+    const record = (event) => seen.push(`${event.type} ${event.isTrusted} ${event.bubbles}`);
+    for (const type of ['input', 'change']) {
+      document.body.addEventListener(type, record);
+      t.add_cleanup(() => document.body.removeEventListener(type, record));
+    }
+    $('price').focus();
+    await press(TAB);
+    await press(LEFT);
+    assert_equals($('price').value, '20,75', 'precondition: the high thumb moved (#keyboard)');
+    assert_array_equals(seen, ['input true true', 'change true true'],
+      'the user agent fires input and change for the high thumb as for a single range: trusted, and bubbling (#events)');
+  }, 'input and change for the high thumb are trusted and bubble, as for a single range');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PRICE);
+    $('price').focus();
+    await press(TAB);
+    await press(HOME);
+    assert_equals($('price').value, '20,20', 'Home on the high thumb moves it to the low value, also when the low thumb isn\'t at the minimum (#keyboard)');
+  }, 'Home on the high thumb moves it to the low value when the low thumb is above the minimum');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PRICE);
+    $('price').focus();
+    await press(TAB);
+    await press(RIGHT);
+    assert_equals($('price').value, '20,85', 'precondition: Tab moved to the high thumb, and ArrowRight moved it (#focus, #keyboard)');
+    await press(TAB);
+    assert_equals(document.activeElement, $('after'), 'precondition: Tab from the high thumb moved on to the next control (#focus)');
+    $('price').focus();
+    await press(RIGHT);
+    assert_equals($('price').value, '25,85', 'focus() focuses the low thumb, even after the high thumb last had focus, so ArrowRight moves the low thumb (#focus)');
+  }, 'focus() focuses the low thumb after the high thumb had focus');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `${PRICE}<label for="price" id="label">Price</label>`);
+    $('price').focus();
+    await press(TAB);
+    await press(RIGHT);
+    assert_equals($('price').value, '20,85', 'precondition: Tab moved to the high thumb, and ArrowRight moved it (#focus, #keyboard)');
+    await press(TAB);
+    assert_equals(document.activeElement, $('after'), 'precondition: Tab from the high thumb moved on to the next control (#focus)');
+    await test_driver.click($('label'));
+    assert_equals(document.activeElement, $('price'), 'precondition: clicking the label focuses the input (HTML)');
+    await press(RIGHT);
+    assert_equals($('price').value, '25,85', 'focusing the element through its label focuses the low thumb, even after the high thumb last had focus (#focus)');
+  }, 'focusing a multiple range through its label focuses the low thumb after the high thumb had focus');
+
+  promise_test(async (t) => {
+    const attributes = 'min="0" max="100" step="5"';
+    const up = await onSingleRange(t, attributes, '75', PAGE_UP);
+    const down = await onSingleRange(t, attributes, '25', PAGE_DOWN);
+    assert_greater_than(Number(up), 80, 'precondition: Page Up moves a single range at 75 above 80');
+    assert_less_than(Number(down), 20, 'precondition: Page Down moves a single range at 25 below 20');
+
+    const $ = fixture(t, PRICE.replace('20,80', '75,80'));
+    const seen = [];
+    $('price').addEventListener('input', () => seen.push('input'));
+    $('price').addEventListener('change', () => seen.push('change'));
+    $('price').focus();
+    await press(PAGE_UP);
+    assert_equals($('price').value, '75,80', 'a key that would move the low thumb past the high one leaves it where it is, and doesn\'t stop it at the high value (#keyboard)');
+    assert_array_equals(seen, [], 'and changes nothing, so no input or change event fires (#keyboard, #events)');
+    await press(RIGHT);
+    assert_equals($('price').value, '80,80', 'precondition: the low thumb has focus, and ArrowRight moves it to the high value (#keyboard)');
+    $('price').value = '20,25';
+    seen.length = 0;
+    await press(TAB);
+    await press(PAGE_DOWN);
+    assert_equals($('price').value, '20,25', 'a key that would move the high thumb past the low one leaves it where it is, and doesn\'t stop it at the low value (#keyboard)');
+    assert_array_equals(seen, [], 'and changes nothing, so no input or change event fires (#keyboard, #events)');
+    await press(LEFT);
+    assert_equals($('price').value, '20,20', 'precondition: the high thumb has focus, and ArrowLeft moves it to the low value (#keyboard)');
+    assert_array_equals(seen, ['input', 'change'], 'ArrowLeft, which moved the thumb, fired input and change (#events)');
+  }, 'a key whose step would carry a thumb past the other leaves it where it is');
 </script>

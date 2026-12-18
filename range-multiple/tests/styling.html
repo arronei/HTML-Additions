@@ -1,0 +1,86 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Range inputs with two thumbs: the thumb pseudo-elements and their states parse</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple/spec/#rendering">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<body>
+<!-- Which thumb a rule styles, and whether a state matches, can't be read by script: getComputedStyle() doesn't take
+     these pseudo-elements. manual/rendering-manual.html and the native demo check those by eye. -->
+<script>
+  'use strict';
+
+  const parses = (selector) => CSS.supports(`selector(${selector})`);
+
+  // A rule with the selector is kept in a style sheet, and its selectorText serializes to the same selector.
+  function kept(t, selector) {
+    const style = document.createElement('style');
+    document.head.append(style);
+    t.add_cleanup(() => style.remove());
+    try {
+      style.sheet.insertRule(`${selector} { color: red }`);
+    } catch {
+      return null;
+    }
+    return style.sheet.cssRules[0].selectorText;
+  }
+
+  test((t) => {
+    // CSSOM serializes attribute values as quoted strings, so the third selector comes back with "range".
+    for (const [selector, serialized] of [['::slider-thumb(low)', '::slider-thumb(low)'], ['::slider-thumb(high)', '::slider-thumb(high)'],
+      ['input[type=range][multiple]::slider-thumb(high)', 'input[type="range"][multiple]::slider-thumb(high)']]) {
+      assert_true(parses(selector), `${selector} is a valid selector: ::slider-thumb() takes low or high (#rendering)`);
+      assert_equals(kept(t, selector), serialized, `a style sheet keeps a rule with ${selector} (#rendering)`);
+    }
+  }, '::slider-thumb(low) and ::slider-thumb(high) parse');
+
+  test(() => {
+    assert_true(parses('::slider-thumb(low)'), 'precondition: ::slider-thumb(low) parses (#rendering)');
+    for (const selector of ['::slider-thumb(middle)', '::slider-thumb(low high)', '::slider-thumb(low, high)',
+      '::slider-thumb()', '::slider-thumb(1)']) {
+      assert_false(parses(selector), `${selector} isn't valid: the grammar is ::slider-thumb( [ low | high ] ) (#rendering)`);
+    }
+  }, '::slider-thumb() takes only the keyword low or high');
+
+  test((t) => {
+    assert_true(parses('::slider-thumb(low)'), 'precondition: ::slider-thumb(low) parses (#rendering)');
+    for (const selector of ['::slider-thumb:focus', '::slider-thumb:focus-visible', '::slider-thumb:hover', '::slider-thumb:active',
+      '::slider-thumb(low):focus-visible', '::slider-thumb(high):active', '::slider-thumb(high):hover', '::slider-thumb(low):focus']) {
+      assert_true(parses(selector), `${selector} is valid: :focus, :focus-visible, :hover, and :active can follow the thumb pseudo-elements (#rendering)`);
+      assert_equals(kept(t, `input[type=range]${selector}`), `input[type="range"]${selector}`, `a style sheet keeps a rule with ${selector} (#rendering)`);
+    }
+  }, ':focus, :focus-visible, :hover, and :active can follow ::slider-thumb, ::slider-thumb(low), and ::slider-thumb(high)');
+
+  test((t) => {
+    assert_true(parses('::slider-thumb(low)'), 'precondition: ::slider-thumb(low) parses (#rendering)');
+    // The examples in #example-thumb-states, #example-thumb-states-single, and #example-styling.
+    const style = document.createElement('style');
+    style.textContent = `
+      input[type=range][multiple]::slider-thumb:focus-visible { outline: 2px solid navy; outline-offset: 2px; }
+      input[type=range][multiple]::slider-thumb(high):active { scale: 1.2; }
+      input[type=range]::slider-thumb:hover { scale: 1.1; }
+      input[type=range]::slider-thumb:active { scale: 1.25; }
+      input[type=range][multiple]::slider-thumb { background: navy; }
+      input[type=range][multiple]::slider-thumb(high) { background: teal; }
+      input[type=range][multiple]::slider-fill { background: skyblue; }`;
+    document.head.append(style);
+    t.add_cleanup(() => style.remove());
+    assert_array_equals([...style.sheet.cssRules].map((rule) => rule.selectorText), [
+      'input[type="range"][multiple]::slider-thumb:focus-visible',
+      'input[type="range"][multiple]::slider-thumb(high):active',
+      'input[type="range"]::slider-thumb:hover',
+      'input[type="range"]::slider-thumb:active',
+      'input[type="range"][multiple]::slider-thumb',
+      'input[type="range"][multiple]::slider-thumb(high)',
+      'input[type="range"][multiple]::slider-fill',
+    ], 'every rule of the spec\'s styling examples is kept (#example-thumb-states, #example-thumb-states-single, #example-styling)');
+  }, 'the styling examples\' rules are all kept');
+
+  test(() => {
+    assert_true(parses('::slider-thumb(low)'), 'precondition: ::slider-thumb(low) parses (#rendering)');
+    // CSS keywords, like the names of pseudo-elements, are ASCII case-insensitive (CSS Values 4 §3.1, Selectors 4 §4.4).
+    for (const selector of ['::slider-thumb(LOW)', '::slider-thumb(High)', '::SLIDER-THUMB(high)']) {
+      assert_true(parses(selector), `${selector} is valid: the keywords of ::slider-thumb( [ low | high ] ) are ASCII case-insensitive (#rendering)`);
+    }
+  }, 'the keyword of ::slider-thumb() is ASCII case-insensitive');
+</script>

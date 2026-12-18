@@ -23,7 +23,8 @@
         <input type="range" name="price" min="0" max="200" value="80,20" multiple>
         <input name="sort" value="new">
       </form>`);
-    assert_array_equals([...new FormData($('form'))].flat(), ['q', 'shoes', 'price', '20,80', 'sort', 'new']);
+    assert_array_equals([...new FormData($('form'))].flat(), ['q', 'shoes', 'price', '20,80', 'sort', 'new'],
+      'a multiple range submits its value as one entry, in tree order; constructing the entry list doesn\'t change (#form-submission)');
   }, 'a multiple range submits its value as one entry, in tree order');
 
   test((t) => {
@@ -33,7 +34,8 @@
         <input type="range" name="a" value="30,40" multiple>
         <input type="range" name="a" value="50">
       </form>`);
-    assert_array_equals(new FormData($('form')).getAll('a'), ['10,20', '30,40', '50']);
+    assert_array_equals(new FormData($('form')).getAll('a'), ['10,20', '30,40', '50'],
+      'each range submits its own value as one entry (#form-submission)');
   }, 'ranges sharing a name each submit their own value');
 
   test((t) => {
@@ -45,7 +47,7 @@
     let seen;
     $('form').addEventListener('formdata', (event) => { seen = event.formData.get('price'); });
     new FormData($('form'));
-    assert_equals(seen, '30,60');
+    assert_equals(seen, '30,60', 'the entry list holds the current value, so a formdata listener sees it (#form-submission)');
   }, 'formdata listeners see the current value');
 
   test((t) => {
@@ -53,8 +55,10 @@
       <form id="form">
         <input type="range" name="a" value="20,80" multiple disabled>
         <fieldset disabled><input type="range" name="b" value="20,80" multiple></fieldset>
+        <input type="range" name="c" value="80,20" multiple>
       </form>`);
-    assert_array_equals([...new FormData($('form'))], []);
+    assert_array_equals([...new FormData($('form'))].flat(), ['c', '20,80'],
+      'only the enabled multiple range submits, as one entry with its value; the disabled ones submit nothing, as for any control (#form-submission)');
   }, 'a disabled multiple range submits nothing');
 
   test((t) => {
@@ -64,8 +68,47 @@
       </form>`);
     $('price').values = [10, 30];
     $('form').reset();
-    assert_equals($('price').value, '20,50', 'after reset');
+    assert_equals($('price').value, '20,50', 'resetting sets the value back to the sanitized value attribute (#form-submission)');
     $('price').setAttribute('value', '5,15');
-    assert_equals($('price').value, '5,15', 'follows the value attribute again');
+    assert_equals($('price').value, '5,15', 'resetting clears the dirty value flag, so the value follows the value attribute again (#form-submission)');
   }, 'resetting the form restores the sanitized value attribute');
+  // Subtests added with REQUIREMENTS.md.
+  promise_test(async (t) => {
+    // Each load is told apart by a unique token, so a stray load event of the reused iframe can't resolve the wrong
+    // wait. A GET submission replaces the action's query but keeps its fragment, so the token rides in the fragment.
+    const token = `run-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const $ = fixture(t, `
+      <iframe id="target" name="range-multiple-target"></iframe>
+      <form id="form" action="resources/blank.html#${token}" target="range-multiple-target">
+        <input name="q" value="shoes">
+        <input type="range" id="price" name="price" min="0" max="200" step="5" value="20,80" multiple>
+      </form>`);
+    const loadedWhere = (check) => new Promise((resolve) => {
+      $('target').onload = () => {
+        const location = $('target').contentWindow.location;
+        if (check(location)) resolve();
+      };
+    });
+    const started = loadedWhere((location) => location.search === `?start-${token}`);
+    $('target').src = `resources/blank.html?start-${token}`;
+    await started;
+    $('price').values = [20, 120];
+    assert_equals($('price').value, '20,120', 'precondition: the value is the two numbers with a comma (#the-values-attribute)');
+    const submitted = loadedWhere((location) => location.hash === `#${token}` && location.search !== `?start-${token}`);
+    $('form').submit();
+    await submitted;
+    assert_equals($('target').contentWindow.location.search, '?q=shoes&price=20%2C120',
+      'the form submits the value as one entry, and the comma is percent-encoded as %2C (#example-intro-price, #form-submission)');
+  }, 'submitting a form sends price=20%2C120, as in the first example');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <form id="form">
+        <input type="range" id="price" name="price" min="0" max="200" value="20,80" multiple>
+        <input type="range" id="other" min="0" max="200" value="20,80" multiple>
+      </form>`);
+    assert_array_equals($('other').values, [20, 80], 'precondition: a multiple range without a name has two numbers (#the-values-attribute)');
+    assert_array_equals([...new FormData($('form'))].flat(), ['price', '20,80'],
+      'a multiple range with a name submits one entry; one without a name submits nothing, as for any control (#form-submission)');
+  }, 'only a multiple range with a name submits an entry');
 </script>

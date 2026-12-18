@@ -24,7 +24,6 @@ control, as in the tabs proposal, and nothing changes for a `<label>` anywhere e
     </branch>
     <leaf><label>📄 index.js</label></leaf>
   </branch>
-  <branch src="/fragments/node_modules.html"><label>📁 node_modules</label></branch>
   <branch><label>📁 drafts</label></branch>      <!-- empty, and still a branch -->
   <leaf disabled><label>🔒 .env</label></leaf>
 </tree>
@@ -51,8 +50,10 @@ Selecting items and marking the current one are left for later. They are a secon
 `expand="click"` on top of this one; the spec's [For later](spec/#later) section says what it holds. A navigation
 tree marks its current page with `aria-current="page"` on the link until then.
 
-`src`, which loads a branch's items from a URL the first time it opens, is in the spec marked as level 1.1, and the
-polyfill has it. Checkable trees and more than one control in a row are ideas for later.
+Loading a branch's items from a URL the first time it opens, with a `src` attribute on the branch, is left for
+later too. The same section describes it, the full design is kept under the spec's
+[alternate proposals](spec/#alt-lazy), and the polyfill has it behind a switch. Checkable trees and more than one
+control in a row are other ideas for later.
 
 The spec's [alternate proposals](spec/#alternate-proposals) say why there are two item elements and not one `<entry>`
 that works out whether it is a folder, why they are `<branch>` and `<leaf>` and not `<folder>`, `<group>`, `<ti>`,

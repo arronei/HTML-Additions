@@ -19,7 +19,7 @@ repository's test runner or a web-platform-tests server, not from this site. [Te
 | [rendering.html](https://github.com/arronei/HTML-Additions/blob/main/tree-element/tests/rendering.html) | Only items in open branches show, rows stack in order and indent by level, and `tree-level()` gives the level. `:open`, `::tree-toggle`, and `::tree-group`. |
 | [accessibility.html](https://github.com/arronei/HTML-Additions/blob/main/tree-element/tests/accessibility.html) | The tree and treeitem roles, an item named by its row, and the row the browser provides when there is no label. |
 | [revealing.html](https://github.com/arronei/HTML-Additions/blob/main/tree-element/tests/revealing.html) | A fragment link to an item, or to an element in a closed branch, opens every branch around it. |
-| [lazy.html](https://github.com/arronei/HTML-Additions/blob/main/tree-element/tests/lazy.html) | Level 1.1: a branch with `src` loads its items when it first opens, keeps only items, runs no scripts, and fires `load` or `error`. `load()` and `loadState`. |
+| [lazy.html](https://github.com/arronei/HTML-Additions/blob/main/tree-element/tests/lazy.html) | For later, not part of the spec yet: a branch with `src` loads its items when it first opens, keeps only items, runs no scripts, and fires `load` or `error`. `load()` and `loadState`. |
 
 [resources/tree.js](resources/tree.js) has the helpers they share, and
 [resources/items.html](https://github.com/arronei/HTML-Additions/blob/main/tree-element/tests/resources/items.html)

@@ -241,12 +241,14 @@
     flush();
   }
 
-  // 6. Lazy loading (level 1.1).
+  // Lazy loading: an idea for later (see "Loading a branch's items from a URL" under Alternate proposals). It is
+  // off unless the page sets window.treeLoadingPolyfill = true before this script, as the demo does.
+  const LAZY = window.treeLoadingPolyfill === true;
   const loadStates = new WeakMap();
   const loads = new WeakMap();
 
   function maybeLoad(item) {
-    if (!isBranch(item) || !item.hasAttribute('src') || childItems(item).length) return;
+    if (!LAZY || !isBranch(item) || !item.hasAttribute('src') || childItems(item).length) return;
     const state = loadStates.get(item) ?? 'idle';
     if (state === 'idle' || state === 'error') load(item).catch(() => {});
   }
@@ -631,13 +633,13 @@
   reflectBoolean('open', isBranch);
   reflectBoolean('disabled');
   if (LEVEL2) for (const name of ['selected', 'current']) reflectBoolean(name);
-  define('src', isBranch, function () {
+  if (LAZY) define('src', isBranch, function () {
     return this.hasAttribute('src') ? new URL(this.getAttribute('src'), this.baseURI).href : '';
   }, function (value) { this.setAttribute('src', value); flush(); });
   define('parentItem', isItem, function () { return parentItem(this); });
   define('level', isItem, function () { return treeOf(this) ? levelOf(this) : 0; });
-  define('loadState', isBranch, function () { itemTree(this); return loadStates.get(this) ?? 'idle'; });
-  method('load', isBranch, (item) => load(item));
+  if (LAZY) define('loadState', isBranch, function () { itemTree(this); return loadStates.get(this) ?? 'idle'; });
+  if (LAZY) method('load', isBranch, (item) => load(item));
 
   // Stand-ins for the interfaces, so instanceof and feature checks work.
   for (const [name, check] of [['HTMLTreeElement', isTree], ['HTMLTreeItemElement', isItem], ['HTMLBranchElement', isBranch],

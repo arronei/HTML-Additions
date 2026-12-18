@@ -9,7 +9,7 @@ behavior can be built and is useful. It isn't meant as a production library. See
 | [tree-element.js](tree-element.js) | The polyfill. One script, no dependencies, no build step. It does nothing when the browser has `HTMLTreeElement`. |
 | [demo.html](demo.html) | The spec's examples, running live, with a log of `toggle` and `activate` events. Add `?polyfill=off` to see the fallback. |
 | [test.html](test.html) | Self-checking tests. Open the page and it prints `PASS`/`FAIL` lines. |
-| [fragments/](https://github.com/arronei/HTML-Additions/tree/main/tree-element/polyfill/fragments) | The items that the demo's `node_modules` branch loads with `src`. |
+| [fragments/](https://github.com/arronei/HTML-Additions/tree/main/tree-element/polyfill/fragments) | The items that the demo's `node_modules` branch loads with `src`, an idea for later. |
 
 ## Use it
 
@@ -26,12 +26,16 @@ behavior can be built and is useful. It isn't meant as a production library. See
 ```
 
 The script watches the document, so trees and items added later work without any setup. The polyfill can't add
-pseudo-classes, so style the states with the attributes it sets: `branch[aria-expanded="true"]` for `:open` and
-`branch[aria-busy="true"]` for `:loading`. The demo's stylesheet shows rules that work both ways.
+pseudo-classes, so style the states with the attributes it sets: `branch[aria-expanded="true"]` for `:open`. The demo's stylesheet shows rules that work both ways.
 
 Selection and the current item are a second document, [Tree selection](../../tree-selection/). Its half of the
 polyfill is in this file too, switched off. Load
 [tree-selection.js](../../tree-selection/polyfill/tree-selection.js) in place of this script to turn it on.
+
+Loading a branch's items from `src` is an idea for later, kept under the spec's
+[alternate proposals](../spec/#alt-lazy). The polyfill has it, switched off. Put
+`<script>window.treeLoadingPolyfill = true</script>` before this script to turn it on, as the demo does; a branch
+that is loading then has `aria-busy="true"`, which stands in for `:loading`.
 
 ## Run the tests
 
@@ -63,15 +67,15 @@ and the pseudo-elements (the first three items below).
 | 4.3 Pointer | `hit`, the `click` and `dblclick` listeners |
 | 4.4 Find-in-page and fragment links | `reveal`, the `beforematch` listener, `revealHash` |
 | 5 Rendering | the injected `<style>`, the toggle `<span>`, `--tree-level` and `hidden="until-found"` in `renderItems` |
-| 6 Loading a branch's items | `maybeLoad`, `load`, and the `src`, `loadState`, and `load` accessors |
-| 7 Accessibility | `render` and `renderItems` (roles and `aria-*`) |
+| 6 Accessibility | `render` and `renderItems` (roles and `aria-*`) |
+| Alternate proposals: loading a branch's items from a URL | everything behind `LAZY`: `maybeLoad`, `load`, and the `src`, `loadState`, and `load` accessors |
 | [Tree selection](../../tree-selection/spec/) | everything behind `LEVEL2`: `selectable`, `isSelected`, `currentItem`, `clearOthers`, `enforce`, `selectForUser`, `toggleSelection`, `selectRange`, `expandsOnClick` |
 
 ## Where the polyfill differs from the spec
 
 1. **No `tree-level()`.** A script can't add a CSS function. The polyfill sets a `--tree-level` custom property on
    each item instead, so write `var(--tree-level)` where the spec has `tree-level()`.
-1. **No `:loading` or `:open` on branches.** Use the attributes listed under
+1. **No `:open` on branches.** Use the attributes listed under
    [Use it](#use-it).
 2. **No `::tree-toggle` or `::tree-group`.** The toggle is a real `<span data-tree-polyfill="toggle">` that the
    polyfill adds as the first child of every row, hidden from assistive technology. Style it with
@@ -90,8 +94,8 @@ and the pseudo-elements (the first three items below).
    state. `toggle` fires from `setTimeout`.
 6. **Synthetic input.** The polyfill answers synthetic `keydown` and `click` events the same as real ones.
 7. **Type-ahead** compares with `toLowerCase()`, not by the row's language.
-8. **Loaded items aren't sanitized by the browser.** The polyfill removes `<script>` elements and `on…`
-   attributes from a loaded fragment and keeps only its top-level items. That is weaker than the spec's
+8. **Loaded items aren't sanitized by the browser.** This is for the `src` idea, when it is switched on. The polyfill removes `<script>` elements and `on…`
+   attributes from a loaded fragment and keeps only its top-level items. That is weaker than the design's
    sanitizing, so load fragments only from sources you trust. `load()` doesn't announce the new items.
 9. **Detached trees.** The polyfill only watches the document. Trees outside it update when their IDL attributes
    are used.

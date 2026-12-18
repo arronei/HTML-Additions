@@ -15,9 +15,8 @@ Abstract: This specification extends HTML with <code>tree</code>, <code>branch</
     arrow-key navigation and type-ahead. The <code>open</code> and <code>disabled</code>
     attributes hold each item's state, <code>beforetoggle</code>, <code>toggle</code>, and
     <code>activate</code> events say when the user acts, and the <code>::tree-toggle</code> and
-    <code>::tree-group</code> pseudo-elements style the parts. Later levels load a branch's items
-    from a URL the first time it opens, and add selecting one or several items and marking the
-    current one. In user agents without support, the content shows as an
+    <code>::tree-group</code> pseudo-elements style the parts. Selecting one or several items and marking the
+    current one are a second document, and loading a branch's items from a URL is described for later. In user agents without support, the content shows as an
     outline with every branch open.
 Markup Shorthands: markdown yes, css no
 Complain About: accidental-2119 no, missing-example-ids yes
@@ -170,15 +169,14 @@ This specification adds one container, two kinds of item, and reuses the <{label
 * Find-in-page and links to an element inside a closed branch open that branch.
 * Without support, two lines of CSS show the rows as an outline. See [[#fallback]].
 
-<h3 id=levels>Levels</h3>
+<h3 id=levels>What this document covers</h3>
 
-This document is level 1: a tree the user can move through and open and close. It has no
-selection. A click on a row activates it, which opens or closes a branch or follows a leaf's link.
-
-<dfn>Level 1.1</dfn> adds [[#lazy]], which loads a branch's items from a URL.
+This document is a tree the user can move through and open and close. It has no selection. A click
+on a row activates it, which opens or closes a branch or follows a leaf's link.
 
 Selecting items, and marking one item as the current one, are left for later and are written up in
-a second document, <a href="../../tree-selection/spec/">Tree selection</a>. See [[#later]].
+a second document, <a href="../../tree-selection/spec/">Tree selection</a>. Loading a branch's
+items from a URL is left for later too. See [[#later]].
 
 
 <h2 id=the-tree-element>The <code>tree</code> element</h2>
@@ -257,7 +255,6 @@ the <{branch/open}> attribute from each of [=this=]'s [=tree/items=] that has it
     <dd>[=Global attributes=]</dd>
     <dd><{branch/open}> — Whether the branch's items show</dd>
     <dd><{branch/disabled}> — Whether the user can activate the item</dd>
-    <dd><{branch/src}> — Address of the branch's items ([=level 1.1=])</dd>
     <dt>[=DOM interface=]:</dt>
     <dd>{{HTMLBranchElement}}</dd>
 </dl>
@@ -731,105 +728,6 @@ applying where the elements are supported:
 Script can test for support with <code>'HTMLTreeElement' in window</code>.
 
 
-<h2 id=lazy>Loading a branch's items (level 1.1)</h2>
-
-This section is [=level 1.1=]. It is specified here so that level 1 leaves room for it, and it is
-expected to change more than the rest.
-
-The <dfn element-attr for=branch>src</dfn> attribute, if present, must be a [=valid non-empty URL
-potentially surrounded by spaces=]. It names a resource that holds the branch's items: an HTML
-fragment made of [=items=]. A <{branch}> should not have both a <{branch/src}> attribute and
-[=child items=] in its markup; if it has child items, the attribute is not used.
-
-<div class=example id=example-lazy>
-    <xmp highlight=html>
-    <tree aria-label="Project files">
-      <branch open><label>📁 src</label>…</branch>
-      <branch src="/fragments/node_modules.html"><label>📁 node_modules</label></branch>
-    </tree>
-    </xmp>
-
-    The second branch shows a toggle and is closed. The first time it opens, the user agent fetches
-    <code>/fragments/node_modules.html</code>, which holds only items, some of which can load
-    their own:
-
-    <xmp highlight=html>
-    <leaf><label>📄 package.json</label></leaf>
-    <branch src="/fragments/node_modules/lodash.html"><label>📁 lodash</label></branch>
-    </xmp>
-</div>
-
-Each [=item=] has a <dfn for=item>load state</dfn>, one of "<code>idle</code>",
-"<code>loading</code>", "<code>loaded</code>", and "<code>error</code>", initially
-"<code>idle</code>". Setting, changing, or removing the <{branch/src}> attribute sets it back to
-"<code>idle</code>".
-
-<div algorithm>
-    To <dfn export>load an item's items</dfn> given an [=item=] |item|:
-
-    1. If |item|'s [=item/load state=] is "<code>loading</code>", then return.
-
-    1. Let |url| be the result of [=encoding-parsing a URL=] given |item|'s <{branch/src}>
-        attribute's value, relative to |item|'s [=Node/node document=]. If that fails, set
-        |item|'s [=item/load state=] to "<code>error</code>", [=fire an event=] named
-        <code>error</code> at |item|, and return.
-
-    1. Set |item|'s [=item/load state=] to "<code>loading</code>".
-
-    1. Fetch |url| with a request whose mode is "<code>cors</code>", whose credentials mode is
-        "<code>same-origin</code>", whose destination is the empty string, and whose
-        <code>Accept</code> header is <code>text/html</code>.
-
-    1. If the fetch fails, or the response's status is not an ok status, then set |item|'s
-        [=item/load state=] to "<code>error</code>", [=fire an event=] named <code>error</code> at
-        |item|, and return.
-
-    1. Parse the response's body as an HTML fragment whose context element is |item|, and
-        [=sanitize=] the fragment with the built-in safe default configuration, extended to allow
-        the [=item=] and its attributes.
-
-    1. Append each [=child=] of the fragment that is an [=item=] to |item|, in order.
-        Drop everything else.
-
-    1. Set |item|'s [=item/load state=] to "<code>loaded</code>", and [=fire an event=] named
-        <code>load</code> at |item|.
-</div>
-
-The user agent must [=load an item's items=] when the [=item/open state=] of an item that has
-a <{branch/src}> attribute and no [=child items=] becomes true, if its [=item/load state=] is
-"<code>idle</code>" or "<code>error</code>". Opening a branch again after a failure tries again.
-
-While an item's [=item/load state=] is "<code>loading</code>", it matches the
-<dfn selector>:loading</dfn> pseudo-class and is exposed to assistive technologies as busy. When
-loading finishes, focus must not move, and the user agent should announce politely how many items
-arrived.
-
-<xmp class=idl>
-partial interface HTMLBranchElement {
-  [CEReactions] attribute USVString src;
-  readonly attribute DOMString loadState;
-  Promise<undefined> load();
-};
-</xmp>
-
-The <dfn attribute for=HTMLBranchElement>src</dfn> IDL attribute must [=reflect=] the <{branch/src}>
-content attribute. The <dfn attribute for=HTMLBranchElement>loadState</dfn> getter steps are to return
-[=this=]'s [=item/load state=]. The <dfn method for=HTMLBranchElement>load()</dfn> method steps are
-to [=load an item's items=] given [=this=], whether or not it is open, and to return a promise
-that resolves when the [=item/load state=] becomes "<code>loaded</code>" and rejects with a
-{{TypeError}} when it becomes "<code>error</code>", or at once with an "{{InvalidStateError}}" {{DOMException}} if
-[=this=] has no <{branch/src}> attribute.
-
-<div class=note>
-    Until a branch has loaded, the user agent doesn't know how many items it has, so their set size
-    and positions aren't exposed, and [=find-in-page=] can't find them. A page that needs either
-    should put the items in the markup, or call {{HTMLBranchElement/load()}} early.
-
-    Script can fill a branch without <{branch/src}> too: listen for <code>toggle</code>, and append
-    items.
-</div>
-
-
 <h2 id=a11y>Accessibility considerations</h2>
 
 The elements map to the ARIA [=tree view pattern=], with no ARIA attributes needed:
@@ -893,17 +791,11 @@ The HTML parser needs no change. <{tree}>, <{branch}>, and <{leaf}> parse like a
 
 <h2 id=security-privacy>Security and privacy considerations</h2>
 
-* **No new data is exposed** by level 1. The elements expose which branches are open, which
+* **No new data is exposed.** The elements expose which branches are open, which
     the page already controls.
 * **Find-in-page.** As with <code>hidden="until-found"</code> and <{details}>, a page can learn that
     the user searched for something in a closed branch, because the branch opens and
     <code>toggle</code> fires. User agents should use the mitigations they already use for those.
-* **Loading items.** In [=level 1.1=], <{branch/src}> fetches with CORS, so a page can't read
-    another origin's markup without that origin's consent, and the fragment is sanitized, so the
-    resource can't run script in the page. Only [=items=] are kept. The request is made
-    when the user opens the branch, which tells the server that they did.
-* **Fingerprinting.** The suggested styles use system colors only. The elements add nothing else
-    that differs between users.
 
 
 <h2 id=more-examples>More examples</h2>
@@ -996,7 +888,7 @@ replacing the element.
 
 The API needs one word for both kinds of element: {{HTMLTreeElement/items}}, {{HTMLTreeElement/activeItem}}, and
 {{HTMLTreeItemElement/parentItem}} here, and <code>selectedItems</code>, <code>currentItem</code>,
-and <code>:current-item</code> in level 2. "Item" is what ARIA calls
+and <code>:current-item</code> in the tree selection document. "Item" is what ARIA calls
 them, in the <code>treeitem</code> role, and needs no explaining. Two other words were considered:
 
 * <strong>Entry.</strong> <code>entries</code>, <code>selectedEntries</code>,
@@ -1133,15 +1025,125 @@ would be the only <code>toggle</code> events in HTML that bubble: those of <{det
 <{dialog}>, and the tabs proposal in this repository don't. A capture listener on the tree gives the
 same single listener without either cost.
 
-<h3 id=alt-selection-level-1>Selection and the current item in level 1</h3>
+<h3 id=alt-selection-level-1>Selection and the current item in this document</h3>
 
 The first draft had <code>selectable</code> on the tree and <code>selected</code> and
-<code>current</code> on its items in this level, so that a file explorer or a picker could be built
+<code>current</code> on its items in this document, so that a file explorer or a picker could be built
 from the first release. That made the proposal about twice the size: two more attributes on the
 tree, two on every item, a <code>change</code> event, two pseudo-classes, a selection anchor and
-range rules, a second set of keys, and click rules that depend on the selection mode. This level
+range rules, a second set of keys, and click rules that depend on the selection mode. This document
 now has only the tree itself. All of that is kept, unchanged, in <a href="../../tree-selection/spec/">Tree selection</a>. Marking the levels inside one
 document was also considered, but a specification is one level; a later level is its own document.
+
+<h3 id=alt-lazy>Loading a branch's items from a URL</h3>
+
+A branch could name a resource that holds its items and fetch it the first time it opens, so that
+a large tree arrives a folder at a time without script. This document leaves that for later; see
+[[#later]]. The design that an earlier draft carried is kept here in full, written as it would
+read in a specification, so that a later document can start from it. None of it is part of this
+document.
+
+The <code>src</code> attribute, if present, would be a [=valid non-empty URL
+potentially surrounded by spaces=]. It names a resource that holds the branch's items: an HTML
+fragment made of [=items=]. A <{branch}> should not have both a <code>src</code> attribute and
+[=child items=] in its markup; if it has child items, the attribute is not used.
+
+<div class=example id=example-lazy>
+    <xmp highlight=html>
+    <tree aria-label="Project files">
+      <branch open><label>📁 src</label>…</branch>
+      <branch src="/fragments/node_modules.html"><label>📁 node_modules</label></branch>
+    </tree>
+    </xmp>
+
+    The second branch shows a toggle and is closed. The first time it opens, the user agent fetches
+    <code>/fragments/node_modules.html</code>, which holds only items, some of which can load
+    their own:
+
+    <xmp highlight=html>
+    <leaf><label>📄 package.json</label></leaf>
+    <branch src="/fragments/node_modules/lodash.html"><label>📁 lodash</label></branch>
+    </xmp>
+</div>
+
+Each [=item=] has a <i>load state</i>, one of "<code>idle</code>",
+"<code>loading</code>", "<code>loaded</code>", and "<code>error</code>", initially
+"<code>idle</code>". Setting, changing, or removing the <code>src</code> attribute sets it back to
+"<code>idle</code>".
+
+<div>
+    To <i>load an item's items</i> given an [=item=] |item|:
+
+    1. If |item|'s load state is "<code>loading</code>", then return.
+
+    1. Let |url| be the result of [=encoding-parsing a URL=] given |item|'s <code>src</code>
+        attribute's value, relative to |item|'s [=Node/node document=]. If that fails, set
+        |item|'s load state to "<code>error</code>", [=fire an event=] named
+        <code>error</code> at |item|, and return.
+
+    1. Set |item|'s load state to "<code>loading</code>".
+
+    1. Fetch |url| with a request whose mode is "<code>cors</code>", whose credentials mode is
+        "<code>same-origin</code>", whose destination is the empty string, and whose
+        <code>Accept</code> header is <code>text/html</code>.
+
+    1. If the fetch fails, or the response's status is not an ok status, then set |item|'s
+        load state to "<code>error</code>", [=fire an event=] named <code>error</code> at
+        |item|, and return.
+
+    1. Parse the response's body as an HTML fragment whose context element is |item|, and
+        [=sanitize=] the fragment with the built-in safe default configuration, extended to allow
+        the [=item=] and its attributes.
+
+    1. Append each [=child=] of the fragment that is an [=item=] to |item|, in order.
+        Drop everything else.
+
+    1. Set |item|'s load state to "<code>loaded</code>", and [=fire an event=] named
+        <code>load</code> at |item|.
+</div>
+
+The user agent would load an item's items when the [=item/open state=] of an item that has
+a <code>src</code> attribute and no [=child items=] becomes true, if its load state is
+"<code>idle</code>" or "<code>error</code>". Opening a branch again after a failure tries again.
+
+While an item's load state is "<code>loading</code>", it matches the
+<code>:loading</code> pseudo-class and is exposed to assistive technologies as busy. When
+loading finishes, focus would not move, and the user agent would announce politely how many items
+arrived.
+
+<xmp highlight=webidl>
+partial interface HTMLBranchElement {
+  [CEReactions] attribute USVString src;
+  readonly attribute DOMString loadState;
+  Promise<undefined> load();
+};
+</xmp>
+
+The <code>src</code> IDL attribute would [=reflect=] the <code>src</code>
+content attribute. The <code>loadState</code> getter steps are to return
+[=this=]'s load state. The <code>load()</code> method steps are
+to load an item's items given [=this=], whether or not it is open, and to return a promise
+that resolves when the load state becomes "<code>loaded</code>" and rejects with a
+{{TypeError}} when it becomes "<code>error</code>", or at once with an "{{InvalidStateError}}" {{DOMException}} if
+[=this=] has no <code>src</code> attribute.
+
+<div class=note>
+    Until a branch has loaded, the user agent doesn't know how many items it has, so their set size
+    and positions aren't exposed, and [=find-in-page=] can't find them. A page that needs either
+    should put the items in the markup, or call <code>load()</code> early.
+
+    Script can fill a branch without <code>src</code> too: listen for <code>toggle</code>, and append
+    items.
+</div>
+
+The fetch uses CORS, so a page can't read another origin's markup without that origin's consent,
+and the fragment is sanitized, so the resource can't run script in the page. Only [=items=] are
+kept. The request is made when the user opens the branch, which tells the server that they did.
+
+Still to settle for this idea: content to show while loading, on error, and for a branch that
+turns out to be empty; and whether there should be an opt-out from sanitizing for trusted sources,
+like the <code>unsafe</code> attribute of the include element proposal in this repository.
+
 
 <h3 id=alt-lists>Nested lists with an attribute</h3>
 
@@ -1159,11 +1161,11 @@ accessible tree would still need most of today's code. The two fit together: an 
 <{tree}> on the same focus machinery.
 
 
-<h2 id=later>For later: selection and the current item</h2>
+<h2 id=later>For later: selection, the current item, and loading items</h2>
 
 *This section is non-normative.*
 
-Two things a file explorer or a picker needs are left out of this level and written up in a second
+Two things a file explorer or a picker needs are left out of this document and written up in a second
 document, <a href="../../tree-selection/spec/">Tree selection</a>, which builds on this one:
 
 * **Selection.** A <code>selectable</code> attribute on the tree with the values
@@ -1176,25 +1178,32 @@ document, <a href="../../tree-selection/spec/">Tree selection</a>, which builds 
     <code>:current-item</code> pseudo-class.
 
 Until then, a page that needs these listens for <code>activate</code>, keeps its own selection,
-and marks the item being shown with <code>aria-current</code>. Nothing in this level needs to change
-for that document: it only adds attributes, members, an event, and steps.
+and marks the item being shown with <code>aria-current</code>. Nothing in this document needs to change
+for that one: it only adds attributes, members, an event, and steps.
+
+A third thing is left for later without a document of its own yet:
+
+* **Loading a branch's items.** A <code>src</code> attribute on a branch that names a resource
+    holding its items, fetched and sanitized the first time the branch opens, with a
+    <code>loadState</code>, a <code>load()</code> method, <code>load</code> and <code>error</code>
+    events, and a <code>:loading</code> pseudo-class. An empty branch is still a branch, so a
+    branch waiting for its items needs nothing special in this document. Until then, a page
+    listens for <code>toggle</code> and appends the items itself. [[#alt-lazy]] has the design in
+    detail.
 
 
-<h2 id=future>Future levels</h2>
+<h2 id=future>Ideas for later</h2>
 
 *This section is non-normative.*
 
-* **Level 1.1.** [[#lazy]]: <{branch/src}>, {{HTMLBranchElement/loadState}},
-    {{HTMLBranchElement/load()}}, and <a selector>:loading</a>, and possibly content to show while
-    loading, on error, and for an empty branch.
-* **Level 2: selection and the current item.** See [[#later]] and <a href="../../tree-selection/spec/">Tree selection</a>.
-* **Level 2: checkable trees.** A <code>checkable</code> attribute on <{tree}> that gives every
+* **Selection, the current item, and loading a branch's items.** See [[#later]].
+* **Checkable trees.** A <code>checkable</code> attribute on <{tree}> that gives every
     item a checkbox, with a parent showing checked, unchecked, or mixed from its children, mapped
     to <code>aria-checked</code> instead of <code>aria-selected</code>. It could submit the checked
     items with a form.
-* **Level 2: row actions.** More than one control in a row, such as rename and delete buttons, with
+* **Row actions.** More than one control in a row, such as rename and delete buttons, with
     a keyboard model for moving among them, once the ARIA Working Group settles one.
-* **Later.** Inline rename (F2), drag and drop to move items, an <code>exclusive</code> mode with
+* **More.** Inline rename (F2), drag and drop to move items, an <code>exclusive</code> mode with
     one open branch per level, selection that follows focus, and a tree grid with columns.
 
 
@@ -1209,7 +1218,7 @@ item onto a leaf? A <{leaf}> with items inside it is not part of the tree; shoul
 shown anyway, so that a mistake is visible?
 
 Issue: <strong>One control per row.</strong> Is one link or button in a row the right limit for
-level 1? Is Tab the right way to reach it, given that it makes a tree with a button in every row
+now? Is Tab the right way to reach it, given that it makes a tree with a button in every row
 two stops instead of one?
 
 Issue: <strong><code>tree-level()</code> outside trees.</strong> The function is 0 on an element
@@ -1222,10 +1231,6 @@ and both opening and closing can be canceled. For popovers only opening can be c
 event fires for script too. Should script changes fire it, without being
 cancelable? Activating a branch fires <code>activate</code> and then <code>beforetoggle</code>, both
 cancelable; is that one event too many?
-
-Issue: <strong>Sanitizing loaded items.</strong> [[#lazy]] sanitizes what it loads. Should there
-be an opt-out for trusted sources, like the <code>unsafe</code> attribute of the include element
-proposal in this repository?
 
 Issue: <strong>Large trees.</strong> A tree with many thousands of items needs virtual scrolling,
 where most items aren't in the document. That needs a way to state a branch's size and an

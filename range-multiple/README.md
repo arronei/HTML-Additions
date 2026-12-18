@@ -15,9 +15,10 @@ as a price filter:
 - `values` reads and sets them as numbers: `input.values` is `[20, 80]`, and `input.values = [40, 120]` moves both
   thumbs.
 - `mingap="10"` keeps the thumbs at least that far apart, for filters where an empty range makes no sense.
+- `stepUp(1, "high")` and `stepDown(1, "low")` move one thumb by steps from script.
 - The thumbs never cross, but can meet when there is no `mingap`. A value such as `80,20` is sorted, a missing number means the end of the
   range, and each number is clamped to `min`, `max`, and `step`.
-- Each thumb is its own tab stop and slider, named "minimum" and "maximum" after the label, and moves with the keys
+- Each thumb is its own tab stop and slider, named "low" and "high" after the label, and moves with the keys
   a single range uses.
 - `::slider-thumb(low)` and `::slider-thumb(high)` style one thumb, and `::slider-fill` is the track between them.
 - Browsers without support show one thumb in the middle.

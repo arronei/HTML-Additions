@@ -51,7 +51,8 @@ also pass with the polyfill: run `node tools/run-tests.mjs --polyfill range-mult
 | 2.3 The value | `sanitize`, `clampARangeNumber`, `state` |
 | 2.4 Changes to attributes | `state` (re-sanitizes on every read), `forget`, the patched `multiple` setter, the `MutationObserver` |
 | 3.1 The `values` attribute | `values` getter and setter |
-| 3.2 Other IDL members | the patched `value`, `valueAsNumber`, `stepUp()`, and `stepDown()` |
+| 3.2 Other IDL members | the patched `value` and `valueAsNumber` |
+| 3.3 Stepping a thumb | `stepper`, behind the patched `stepUp()` and `stepDown()` |
 | 4.1 Focus | the high thumb, inserted right after the input by `update` |
 | 4.2 Keyboard, 4.4 Events | `onUserChange` |
 | 4.3 Pointer | the `pointerdown` listener, `valueAt` |
@@ -64,8 +65,8 @@ also pass with the polyfill: run `node tools/run-tests.mjs --polyfill range-mult
 1. **Two elements.** The high thumb is a separate `<input>`, so while it has focus, `document.activeElement` is that
    element, the input gets `blur`, and `querySelectorAll('input')` and `fieldset.elements` find it.
 2. **Events from the high thumb** are copies the polyfill fires at the input, so their `isTrusted` is false.
-3. **Accessibility.** The input stays one slider named by its label, so the low thumb isn't named "minimum" and
-   there is no group. The high thumb is named after the label, plus "maximum". Neither thumb's `aria-valuemin` or
+3. **Accessibility.** The input stays one slider named by its label, so the low thumb isn't named "low" and
+   there is no group. The high thumb is named after the label, plus "high". Neither thumb's `aria-valuemin` or
    `aria-valuemax` follows the other thumb.
 4. **Styling.** `::slider-thumb()` and `::slider-fill` can't be polyfilled. The polyfill sets `--range-low` and
    `--range-high`, from 0 to 1, in the input's `style` attribute to draw the selected track. It doesn't draw `list`

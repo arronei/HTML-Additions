@@ -371,9 +371,61 @@ The {{HTMLInputElement/values}} setter steps are:
 
 <h3 id=other-idl>Other IDL members</h3>
 
-For a [=multiple range=], {{HTMLInputElement/valueAsNumber}}, {{HTMLInputElement/stepUp(n)}}, and
-{{HTMLInputElement/stepDown(n)}} [=do not apply=]. Getting {{HTMLInputElement/valueAsNumber}} returns
-NaN, and setting it or calling either method throws an "{{InvalidStateError}}" {{DOMException}}.
+For a [=multiple range=], {{HTMLInputElement/valueAsNumber}} [=do not apply|does not apply=].
+Getting it returns NaN, and setting it throws an "{{InvalidStateError}}" {{DOMException}}.
+
+<h3 id=stepping>Stepping a thumb</h3>
+
+{{HTMLInputElement/stepUp(n)}} and {{HTMLInputElement/stepDown(n)}} gain a second, optional
+argument that names a thumb:
+
+<xmp highlight=webidl>
+enum RangeThumb { "low", "high" };
+
+partial interface HTMLInputElement {
+  undefined stepUp(optional long n = 1, optional RangeThumb thumb);
+  undefined stepDown(optional long n = 1, optional RangeThumb thumb);
+};
+</xmp>
+
+<div algorithm="step a thumb">
+    When either method is called on a [=multiple range=] |element| with |n| and |thumb|, the user
+    agent must run these steps in place of the method's usual ones:
+
+    1. If |thumb| was not given, then throw an "{{InvalidStateError}}" {{DOMException}}.
+
+    1. If |element| has no [=allowed value step=], then throw an "{{InvalidStateError}}"
+        {{DOMException}}.
+
+    1. Let |delta| be |n| multiplied by the [=allowed value step=], negated if the method is
+        {{HTMLInputElement/stepDown(n)}}.
+
+    1. Let |low| be |element|'s [=low value=] and |high| its [=high value=].
+
+    1. If |thumb| is "<code>low</code>", then set |low| to the result of [=clamping a range
+        number=] |low| plus |delta| for |element|, and then, if |low| is greater than the
+        [=highest low value=] for |high|, set |low| to that value.
+
+    1. Otherwise, set |high| to the result of [=clamping a range number=] |high| plus |delta|
+        for |element|, and then, if |high| is less than the [=lowest high value=] for |low|, set
+        |high| to that value.
+
+    1. Set |element|'s [=form control/value=] to |low| and |high| as the last step of the
+        [=value sanitization algorithm=] writes them, and set its [=dirty value flag=] to true.
+</div>
+
+On any other <{input}> element the thumb argument is ignored. As with a single range, the methods
+fire no events, and a thumb that is already at its limit stays there without an error.
+
+<div class=example id=example-stepping>
+    <xmp highlight=js>
+    price.value;              // "20,80", with step="5"
+    price.stepUp(2, "high");  // "20,90"
+    price.stepDown(1, "low"); // "15,90"
+    price.stepUp(40, "low");  // "90,90": the low thumb stops at the high one
+    price.stepUp();           // throws InvalidStateError: which thumb?
+    </xmp>
+</div>
 
 The {{HTMLInputElement/value}} IDL attribute is unchanged. It is in the value mode, so it returns the
 value, such as <code>"20,80"</code>, and setting it sets the value and runs the value sanitization
@@ -484,9 +536,9 @@ To integrate this specification into the HTML Standard [[!HTML]], make these cha
         [[#attribute-changes]].
     * Say that the [=step base=] of a [=multiple range=] is its [=minimum=].
     * List {{HTMLInputElement/values}} among the IDL attributes that apply, and say that
-        {{HTMLInputElement/valueAsNumber}}, {{HTMLInputElement/stepUp(n)}}, and
-        {{HTMLInputElement/stepDown(n)}} don't apply when the element has a <{input/multiple}>
-        attribute.
+        {{HTMLInputElement/valueAsNumber}} doesn't apply when the element has a <{input/multiple}>
+        attribute, and that {{HTMLInputElement/stepUp(n)}} and {{HTMLInputElement/stepDown(n)}} take
+        a thumb, as in [[#stepping]].
     * Add the focus, keyboard, pointer, and event behavior in [[#interaction]] as non-normative
         guidance for the control's user interface, as the Range state does today for a single thumb.
 1. Add the {{HTMLInputElement/values}} attribute in [[#the-values-attribute]] to the
@@ -508,9 +560,10 @@ A [=multiple range=] follows the [=multi-thumb slider pattern=] of the ARIA Auth
 
 * The <{input}> element is exposed as a <code>group</code>, named by its <{label}>.
 * Each thumb is exposed as its own <code>slider</code>, inside the group, in the order low then high.
-* Each slider's accessible name is the element's name followed by a localized word: "minimum" for the
-    low thumb and "maximum" for the high thumb. A slider labeled "Price" has thumbs named
-    "Price minimum" and "Price maximum". Authors can't change the two words, so they should word
+* Each slider's accessible name is the element's name followed by a localized word: "low" for the
+    low thumb and "high" for the high thumb, the words this specification uses for the thumbs
+    everywhere else. A slider labeled "Price" has thumbs named
+    "Price low" and "Price high". Authors can't change the two words, so they should word
     the label so that the words fit it: "Stay, in nights" reads better with them than "Stay".
 * The low thumb's <code>aria-valuenow</code> is the [=low value=], its <code>aria-valuemin</code> is
     the element's [=minimum=], and its <code>aria-valuemax</code> is the [=highest low value=] for
@@ -610,8 +663,14 @@ relates to the other two, and the form would need a way to submit both numbers.
 * <strong>{{HTMLInputElement/valueAsNumber}} as the low value.</strong> No new IDL, but scripts would
     have to parse {{HTMLInputElement/value}} to read the high value.
 * <strong>{{HTMLInputElement/stepUp(n)}} moves the high thumb and {{HTMLInputElement/stepDown(n)}}
-    the low thumb.</strong> That makes the two methods do unrelated things. They throw instead, and
-    scripts set {{HTMLInputElement/values}}.
+    the low thumb.</strong> That makes the two methods do unrelated things. They take the thumb as
+    an argument instead.
+* <strong>{{HTMLInputElement/stepUp(n)}} and {{HTMLInputElement/stepDown(n)}} always throw</strong>
+    on a multiple range. This was the first draft, and scripts set {{HTMLInputElement/values}}
+    instead: <code>price.values = [low, high + 5]</code>. That works, but the script has to read
+    the step and do the sum itself, which the methods exist to do.
+* <strong>Separate methods</strong>, such as <code>stepLowUp()</code> and
+    <code>stepHighDown()</code>, which add four names where one argument does.
 * <strong>{{HTMLInputElement/values}} is null on a single range.</strong> Returning a one-number
     array lets scripts handle single and multiple ranges the same way.
 
@@ -627,7 +686,7 @@ relates to the other two, and the form would need a way to submit both numbers.
 
 <h3 id=alt-thumb-names>Names for the thumbs from the author</h3>
 
-The user agent names the thumbs, with the element's name followed by "minimum" and "maximum". Two
+The user agent names the thumbs, with the element's name followed by "low" and "high". Two
 attributes could let the author name them instead:
 
 <xmp highlight=html>
@@ -637,11 +696,18 @@ attributes could let the author name them instead:
 </label>
 </xmp>
 
-A screen reader hears only these names, and "Stay minimum" says less than "Check-in day". But the
+A screen reader hears only these names, and "Stay low" says less than "Check-in day". But the
 two words are translated by the user agent into the user's language for free, while author names
 are one more thing to write and translate, and most two-thumb ranges are a least and a most, which
 the words fit. A range whose ends are two different things, such as check-in and check-out, is
-often better as two controls with a label each. Other names considered for the attributes were
+often better as two controls with a label each.
+
+The words themselves were "minimum" and "maximum" in the first draft. They are "low" and "high" so
+that what a user hears matches <code>::slider-thumb(low)</code>, <code>::slider-thumb(high)</code>,
+and the thumb argument of {{HTMLInputElement/stepUp(n)}}, and because "minimum" and "maximum" also
+name the ends of the track, which the <code>min</code> and <code>max</code> attributes set.
+
+Other names considered for the attributes were
 <code>minlabel</code> and <code>maxlabel</code>, and a single <code>thumblabels</code> with two
 values.
 
@@ -717,7 +783,7 @@ settle:
 * <strong>How many thumbs.</strong> The number of thumbs would come from the number of values in
     the <{input/value}> attribute, so a missing number could no longer mean "the end of the
     range", as it does for two.
-* <strong>Names.</strong> "Minimum" and "maximum" only fit two. Three or more thumbs need names
+* <strong>Names.</strong> "Low" and "high" only fit two. Three or more thumbs need names
     from the author, or numbers such as "Price, thumb 2 of 3".
 * <strong>Styling.</strong> <code>::slider-thumb(low)</code> and
     <code>::slider-thumb(high)</code> would need a form that takes a position, such as
@@ -746,9 +812,6 @@ Issue: <strong>Focus styling.</strong> <code>:focus-visible</code> matches the e
 thumb is focused. Should pseudo-classes on <code>::slider-thumb(low)</code> and
 <code>::slider-thumb(high)</code>, such as <code>::slider-thumb(high):focus-visible</code>, match
 only the focused thumb?
-
-Issue: <strong>Stepping a thumb.</strong> Should {{HTMLInputElement/stepUp(n)}} and
-{{HTMLInputElement/stepDown(n)}} take a second argument that names the thumb?
 
 Issue: <strong>Separator.</strong> The value uses a comma, as <code>&lt;input type=email
 multiple&gt;</code> does. Numbers in the value are never localized, so the comma can't be confused

@@ -132,13 +132,23 @@
     update(el);
   }
 
-  // §3.2 Other IDL members, and the value IDL attribute.
-  const guard = (method) => ({
-    [method.name](...args) {
-      if (isMultipleRange(this)) throw invalidState();
-      return method.apply(this, args);
+  // §3.3 Stepping a thumb: stepUp(n, thumb) and stepDown(n, thumb).
+  const stepper = (method, sign) => ({
+    [method.name](n = 1, thumb) {
+      if (!isMultipleRange(this)) return method.call(this, ...(arguments.length ? [n] : []));
+      if (thumb === undefined) throw invalidState();
+      if (thumb !== 'low' && thumb !== 'high') throw new TypeError(`'${thumb}' is not a valid RangeThumb.`);
+      const step = allowedValueStep(this);
+      if (step === null) throw invalidState();
+      const delta = sign * Math.trunc(Number(n) || 0) * step;
+      let [low, high] = numbers(state(this).value);
+      if (thumb === 'low') low = Math.min(clampARangeNumber(low + delta, this), highestLowValue(this, high));
+      else high = Math.max(clampARangeNumber(high + delta, this), lowestHighValue(this, low));
+      setMultipleValue(this, `${low},${high}`);
     },
   })[method.name];
+
+  // §3.2 Other IDL members, and the value IDL attribute.
   Object.defineProperties(proto, {
     value: {
       ...nativeValue,
@@ -164,8 +174,8 @@
         multipleDescriptor.set.call(this, value);
       },
     },
-    stepUp: { configurable: true, enumerable: true, writable: true, value: guard(stepUp) },
-    stepDown: { configurable: true, enumerable: true, writable: true, value: guard(stepDown) },
+    stepUp: { configurable: true, enumerable: true, writable: true, value: stepper(stepUp, 1) },
+    stepDown: { configurable: true, enumerable: true, writable: true, value: stepper(stepDown, -1) },
   });
 
   // §3.1 The values attribute
@@ -246,8 +256,8 @@
     :where(input[type=range][multiple]:disabled, input[data-range-high]:disabled) { opacity: 0.5; }`;
   document.head ? document.head.append(style) : document.documentElement.append(style);
 
-  // §8 Accessibility: the high thumb is named after the input, plus "maximum".
-  // TODO: arronei: the input stays one slider named by its label; the spec's group, the "minimum" name, and the
+  // §8 Accessibility: the high thumb is named after the input, plus "high".
+  // TODO: arronei: the input stays one slider named by its label; the spec's group, the "low" name, and the
   // thumbs' dynamic aria-valuemin and aria-valuemax need the engine.
   const nameOf = (el) =>
     el.getAttribute('aria-label') ?? [...(el.labels ?? [])].map((label) => label.textContent.trim()).join(' ');
@@ -275,7 +285,7 @@
       if (el.hasAttribute(name)) high.setAttribute(name, el.getAttribute(name));
       else high.removeAttribute(name);
     }
-    high.setAttribute('aria-label', `${nameOf(el)} maximum`.trim());
+    high.setAttribute('aria-label', `${nameOf(el)} high`.trim());
 
     const [low, hi] = numbers(state(el).value);
     setValue(el, String(low));

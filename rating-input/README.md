@@ -18,6 +18,7 @@ touch, or keyboard.
 - The `clearable` attribute adds a small clear button after the last symbol. It shows only while there is a rating
   to clear, never on a required, read-only, or disabled rating, and `::clear-icon` styles it.
 - `min`, `max`, and `step` default to 1, 5, and 1. `max` is the number of symbols, and `step="0.5"` gives half stars. Whole numbers are recommended but not required: for a finer scale, more symbols (`max="10"`) are easier to see, hit, and hear than halves. There is no limit on `max`, but every symbol is drawn in one row, so a long scale such as 1 to 100 belongs in `type="range"`.
+- A browser without support shows a text box. `placeholder="1 to 5"` is allowed as a hint for those browsers; a browser that draws the symbols ignores it.
 - While a mouse or pen is over the symbols, the control draws the rating a click would pick. The value, events, and what assistive technology reports do not change until the click. A browser may also let the user drag across the symbols and pick the rating where the drag ends, but pages can't count on it.
 - A form submits `stars=4`, or nothing when there is no rating, like a radio group. `required` fails until the user
   picks a rating.

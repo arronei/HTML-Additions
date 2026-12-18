@@ -32,8 +32,9 @@ Open `test.html` in a browser, or run it headless:
 chrome --headless=new --virtual-time-budget=5000 --dump-dom rating-input/polyfill/test.html | grep -E "PASS|FAIL"
 ```
 
-All 13 tests pass in Chrome. Without the script tag, all 13 fail. The conformance tests in [tests/](../tests/) also
-pass with the polyfill: run `node tools/run-tests.mjs --polyfill rating-input` from the repository root.
+All 14 tests pass in Chrome. Without the script tag, all 14 fail. The conformance tests in [tests/](../tests/) also
+pass with the polyfill, except the one listed in [expected-failures.json](expected-failures.json): run
+`node tools/run-tests.mjs --polyfill rating-input` from the repository root.
 
 ## Spec-to-code map
 
@@ -80,6 +81,8 @@ labels, `required`, `readonly`, `disabled`, and reset keep working, and changes 
    `stepUp()` and `stepDown()` use a simpler algorithm than HTML's that gives the same results for ratings.
 8. **No dragging.** The spec lets a browser pick a rating by dragging across the symbols. The polyfill doesn't:
    a press released on another symbol is a click where it was released.
+9. **Placeholder.** The polyfill hides a `placeholder`, but the browser still uses it as the accessible name of a
+   rating that has no label, which the spec rules out. Give the rating a label.
 
 ## Notes for browser engines
 

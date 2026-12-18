@@ -370,6 +370,7 @@
       cursor: pointer; vertical-align: middle;
     }
     :where(input[type=rating i])::selection { background: transparent; }
+    :where(input[type=rating i])::placeholder { color: transparent; -webkit-text-fill-color: transparent; }
     :where(input[type=rating i])::-webkit-calendar-picker-indicator { display: none !important; }
     :where(input[type=rating i]:is([readonly], :disabled)) { cursor: default; }
     :where(input[type=rating i]:disabled) { opacity: 0.5; }`;

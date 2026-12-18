@@ -8,7 +8,7 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/scrollsync-attribute`.
 
-Ran 2026-12-18 01:13 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 0.2 minutes.
+Ran 2026-12-18 05:37 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 0.2 minutes.
 
 11 tests: 11 passed.
 
@@ -19,12 +19,12 @@ Ran 2026-12-18 01:13 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `scrollsync-attribute/tests/mode.html` (3/3 subtests)
 - `scrollsync-attribute/tests/sync.html` (12/12 subtests)
 - `scrollsync-attribute/tests/viewport.html` (1/1 subtests)
-- `wpt_internal/scrollsync-attribute/idl.html`
-- `wpt_internal/scrollsync-attribute/mode.html`
 - `wpt_internal/scrollsync-attribute/axis.html`
 - `wpt_internal/scrollsync-attribute/sync.html`
-- `wpt_internal/scrollsync-attribute/viewport.html`
+- `wpt_internal/scrollsync-attribute/idl.html`
 - `wpt_internal/scrollsync-attribute/edge-cases.html`
+- `wpt_internal/scrollsync-attribute/viewport.html`
+- `wpt_internal/scrollsync-attribute/mode.html`
 
 </details>
 

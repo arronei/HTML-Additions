@@ -119,7 +119,7 @@
     }
     const timer = setTimeout(() => {
       pendingToggle.delete(item);
-      item.dispatchEvent(new ToggleEvent('toggle', { oldState, newState, bubbles: true }));
+      item.dispatchEvent(new ToggleEvent('toggle', { oldState, newState }));
     });
     pendingToggle.set(item, { oldState, timer });
   }
@@ -226,7 +226,7 @@
     if (!isFolder(item) || isOpen(item) === open) return;
     // A cancelable beforetoggle first; a listener can also empty, open or close the folder itself.
     const [oldState, newState] = open ? ['closed', 'open'] : ['open', 'closed'];
-    const before = new ToggleEvent('beforetoggle', { bubbles: true, cancelable: true, oldState, newState });
+    const before = new ToggleEvent('beforetoggle', { cancelable: true, oldState, newState });
     if (!item.dispatchEvent(before) || isOpen(item) === open) return;
     item.toggleAttribute('open', open);
     flush();

@@ -383,8 +383,8 @@ An item is <dfn export for=item>visible</dfn> if the [=item/open state=] of each
     1. If |item| is not a <{branch}>, then return.
     1. Let |wasOpen| be true if |item| has an <{branch/open}> attribute, and false otherwise.
     1. Let |continue| be the result of [=fire an event|firing an event=] named
-        <code>beforetoggle</code>, using {{ToggleEvent}}, at |item|, with the {{Event/bubbles}} and
-        {{Event/cancelable}} attributes initialized to true, the {{ToggleEvent/oldState}} attribute
+        <code>beforetoggle</code>, using {{ToggleEvent}}, at |item|, with the
+        {{Event/cancelable}} attribute initialized to true, the {{ToggleEvent/oldState}} attribute
         initialized to "<code>open</code>" if |wasOpen| is true and "<code>closed</code>" otherwise,
         and the {{ToggleEvent/newState}} attribute initialized to "<code>closed</code>" if |wasOpen|
         is true and "<code>open</code>" otherwise.
@@ -502,18 +502,19 @@ Note: Disabled items keep the selected state they had. Script selects an item by
 
 When an item's [=item/open state=] changes, including when an item is inserted with its
 [=item/open state=] true, the user agent must queue an item toggle event task for it.
-This is [=queue a details toggle event task=] for [=items=], with one difference: the
-<code>toggle</code> event it fires has its {{Event/bubbles}} attribute initialized to true. The
+This is [=queue a details toggle event task=] for [=items=]. The
 event uses {{ToggleEvent}}, with {{ToggleEvent/oldState}} and {{ToggleEvent/newState}} set to
 "<code>open</code>" and "<code>closed</code>", and changes in one task fire one event.
 
-Note: The <{details}> element's <code>toggle</code> event doesn't bubble. This one does, so that one
-listener on the <{tree}> hears every branch. See [[#open-issues]].
+Note: Like the <code>toggle</code> event of <{details}> and popovers, this one doesn't bubble, so a
+listener on a branch hears only that branch and not the branches nested in it. One listener can
+still hear every branch of a tree by listening in the capture phase:
+<code>tree.addEventListener('toggle', listener, { capture: true })</code>. See [[#alt-bubbling]].
 
 <h4 id=beforetoggle-event>The <code>beforetoggle</code> event</h4>
 
 Before the user opens or closes a branch, [=toggle a branch for the user=] fires a cancelable
-<code>beforetoggle</code> event at it, which bubbles as <code>toggle</code> does here. A page can
+<code>beforetoggle</code> event at it, which doesn't bubble either. A page can
 cancel it to keep the branch as it is.
 
 <div class=example id=example-beforetoggle>
@@ -525,7 +526,7 @@ cancel it to keep the branch as it is.
         event.preventDefault();
         showSignIn();
       }
-    });
+    }, { capture: true });   // the event doesn't bubble, so listen in the capture phase
     </xmp>
 </div>
 
@@ -560,8 +561,8 @@ Activating a leaf without a link does nothing more than fire the event.
 <table class=data>
     <thead><tr><th>Event<th>Fires at<th>When<th>Bubbles<th>Cancelable
     <tbody>
-        <tr><td><code>beforetoggle</code> ({{ToggleEvent}})<td>A <{branch}> the user is about to open or close<td>Synchronously, before it changes<td>Yes<td>Yes
-        <tr><td><code>toggle</code> ({{ToggleEvent}})<td>An [=item=] whose [=item/open state=] changed<td>A task after any change, by the user or by script<td>Yes<td>No
+        <tr><td><code>beforetoggle</code> ({{ToggleEvent}})<td>A <{branch}> the user is about to open or close<td>Synchronously, before it changes<td>No<td>Yes
+        <tr><td><code>toggle</code> ({{ToggleEvent}})<td>An [=item=] whose [=item/open state=] changed<td>A task after any change, by the user or by script<td>No<td>No
         <tr><td><code>change</code> ({{Event}})<td>The <{tree}> element<td>Synchronously, when the user changes which items are selected<td>Yes<td>No
         <tr><td><code>activate</code> ({{Event}})<td>An [=item=]<td>Synchronously, when the user activates it<td>Yes<td>Yes
 </table>
@@ -570,7 +571,7 @@ Activating a leaf without a link does nothing more than fire the event.
     <xmp highlight=js>
     const tree = document.querySelector('tree');
 
-    tree.addEventListener('toggle', (event) => console.log(event.target.open));
+    tree.addEventListener('toggle', (event) => console.log(event.target.open), { capture: true });
     tree.addEventListener('change', () => console.log([...tree.selectedItems]));
     tree.addEventListener('activate', (event) => {
       if (event.target instanceof HTMLBranchElement) return;   // let branches open and close
@@ -1322,6 +1323,15 @@ designs were considered:
     arithmetic, but the level itself can't be read, so designs that vary color, guide lines or
     font size by depth would have nothing to use.
 
+<h3 id=alt-bubbling>Bubbling <code>toggle</code> and <code>beforetoggle</code> events</h3>
+
+An earlier draft made both events bubble, so that a plain listener on the <{tree}> heard every
+branch, which suits a widget with hundreds of branches. The cost was that a listener on a branch
+also heard every branch nested in it and had to check {{Event/target}} each time, and that these
+would be the only <code>toggle</code> events in HTML that bubble: those of <{details}>, popovers,
+<{dialog}>, and the tabs proposal in this repository don't. A capture listener on the tree gives the
+same single listener without either cost.
+
 <h3 id=alt-lists>Nested lists with an attribute</h3>
 
 A tree could be a <code>ul</code> with an attribute, such as <code>&lt;ul tree></code>, keeping
@@ -1379,14 +1389,9 @@ that is not in an item. Should it be invalid at computed-value time there instea
 general function, such as one that counts ancestors matching a selector, replace it, so that nested
 lists and comment threads can use it too?
 
-Issue: <strong>A bubbling <code>toggle</code>.</strong> The <code>toggle</code> event of <{details}>
-and popovers doesn't bubble. Bubbling here is convenient, but a <{details}> inside a page that
-listens on a tree's ancestor wouldn't be affected either way. Should it match the others and not
-bubble?
-
 Issue: <strong>What <code>beforetoggle</code> covers.</strong> It fires only for the user's actions,
-both opening and closing can be canceled, and it bubbles. For popovers only opening can be canceled,
-the event doesn't bubble, and it fires for script too. Should script changes fire it, without being
+and both opening and closing can be canceled. For popovers only opening can be canceled, and the
+event fires for script too. Should script changes fire it, without being
 cancelable? Activating a branch fires <code>activate</code> and then <code>beforetoggle</code>, both
 cancelable; is that one event too many?
 

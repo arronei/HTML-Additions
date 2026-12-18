@@ -12,7 +12,9 @@
 <script>
   'use strict';
 
-  const watch = (target, type, log, describe) => target.addEventListener(type, (event) => log.push(describe(event)));
+  // Listens in the capture phase, since toggle and beforetoggle don't bubble.
+  const watch = (target, type, log, describe) =>
+    target.addEventListener(type, (event) => log.push(describe(event)), { capture: true });
 
   promise_test(async (t) => {
     assert_supported();
@@ -25,12 +27,12 @@
     assert_array_equals(log, [], 'not synchronously');
     await nextTask(t);
     await nextTask(t);
-    assert_array_equals(log, ['lib closed>open'], 'a task later, bubbling to the tree');
+    assert_array_equals(log, ['lib closed>open'], 'a task later, heard by a capture listener on the tree');
     $('#lib').open = false;
     await nextTask(t);
     await nextTask(t);
     assert_equals(log[1], 'lib open>closed', 'closing');
-  }, 'toggle fires at a branch a task after it opens or closes, and bubbles');
+  }, 'toggle fires at a branch a task after it opens or closes');
 
   promise_test(async (t) => {
     assert_supported();
@@ -120,7 +122,7 @@
     watch($('#tree'), 'toggle', log, (event) => `${event.target.id} ${event.oldState}>${event.newState}`);
     $('#lib').focus();
     await test_driver.send_keys(document.activeElement, KEY.Right);
-    assert_array_equals(log, ['lib before closed>open false'], 'synchronously, before it opens, bubbling');
+    assert_array_equals(log, ['lib before closed>open false'], 'synchronously, before it opens');
     assert_true($('#lib').open, 'then it opens');
     await nextTask(t);
     await nextTask(t);
@@ -128,7 +130,7 @@
     await nextTask(t);
     await nextTask(t);
     assert_array_equals(log.slice(1), ['lib closed>open', 'lib before open>closed true', 'lib open>closed']);
-  }, 'beforetoggle fires at a branch before the user opens or closes it, and bubbles');
+  }, 'beforetoggle fires at a branch before the user opens or closes it');
 
   promise_test(async (t) => {
     assert_supported();
@@ -154,7 +156,7 @@
     await nextTask(t);
     await nextTask(t);
     let fired = 0;
-    $('#tree').addEventListener('beforetoggle', (event) => { fired++; event.preventDefault(); });
+    $('#tree').addEventListener('beforetoggle', (event) => { fired++; event.preventDefault(); }, { capture: true });
     $('#lib').open = true;
     assert_true($('#lib').open, 'script opens it');
     $('#lib').open = false;
@@ -163,4 +165,25 @@
     await test_driver.click(rowOf($('#readme')));
     assert_equals(fired, 0);
   }, 'script changes and leaves fire no beforetoggle');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES);
+    await nextTask(t);
+    await nextTask(t);
+    const log = [];
+    for (const type of ['beforetoggle', 'toggle']) {
+      $('#src').addEventListener(type, (event) => log.push(`src heard ${type}`));
+      $('#tree').addEventListener(type, (event) => log.push(`tree heard ${type}`));
+      $('#lib').addEventListener(type, (event) => {
+        assert_false(event.bubbles, `${type} doesn't bubble`);
+        log.push(`lib ${type}`);
+      });
+    }
+    $('#lib').focus();
+    await test_driver.send_keys(document.activeElement, KEY.Right);
+    await nextTask(t);
+    await nextTask(t);
+    assert_array_equals(log, ['lib beforetoggle', 'lib toggle'], 'only at the branch itself');
+  }, 'toggle and beforetoggle don\'t bubble to the branches and tree around a branch');
 </script>

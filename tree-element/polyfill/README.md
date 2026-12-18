@@ -111,5 +111,5 @@ pseudo-elements (items 1 and 2 below).
 - **Hidden items.** Reuse `details`' find-in-page and ancestor revealing support for closed branches.
 - **Focus.** The roving tab stop, and taking a row's control out of the tab order while its item isn't active, are
   new. Both are close to what `focusgroup` needs.
-- **Events.** Reuse the `details` `ToggleEvent` coalescing, with a bubbling event.
+- **Events.** Reuse the `details` `ToggleEvent` coalescing. Neither `toggle` nor `beforetoggle` bubbles.
 - **Loading.** Reuse the fetch and sanitize steps of client-side includes.

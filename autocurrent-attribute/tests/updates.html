@@ -18,7 +18,7 @@
   };
 
   test(() => {
-    assert_equals(stateOf(document.querySelector('#parsed a')), 'page');
+    assert_state(document.querySelector('#parsed a'), 'page', 'a parsed link with href="", which resolves to the document\'s URL,');
   }, 'links in the parsed document are current');
 
   test((t) => {
@@ -81,7 +81,7 @@
     expect(div, '', 'page');
     assert_marked(div, 'after href changes');
     div.append(Object.assign(document.createElement('a'), { href: '/a' }));
-    assert_equals(stateOf(div.lastChild), 'page', 'inserted link');
+    assert_state(div.lastChild, 'page', 'an inserted link to the page');
     visit(t, '/a/deeper');
     div.autoCurrent = 'section';
     expect(div, '', 'true');
@@ -90,4 +90,127 @@
     expect(div, '', '');
     assert_marked(div, 'after autocurrent is removed');
   }, 'adding and changing autocurrent and href, and inserting links, update the links');
+
+  promise_test(async (t) => {
+    const container = fixture(t, NAV);
+    visit(t, '/a');
+    history.pushState(null, '', '/b');
+    expect(container, '', 'page');
+    assert_marked(container, 'after pushState() to /b');
+    const popped = () => new Promise((resolve) => addEventListener('popstate', resolve, { once: true }));
+    let pop = popped();
+    history.back();
+    await pop;
+    expect(container, 'page', '');
+    assert_marked(container, 'after going back to /a');
+    pop = popped();
+    history.forward();
+    await pop;
+    expect(container, '', 'page');
+    assert_marked(container, 'after going forward to /b again');
+  }, 'traversing the history updates the links both ways, back and forward');
+
+  promise_test(async (t) => {
+    assert_implements('navigation' in window, 'the Navigation API');
+    const container = fixture(t, NAV);
+    visit(t, '/a');
+    const intercept = (event) => event.intercept();
+    navigation.addEventListener('navigate', intercept);
+    t.add_cleanup(() => navigation.removeEventListener('navigate', intercept));
+    await navigation.navigate('/b').committed;
+    expect(container, '', 'page');
+    assert_marked(container, 'after an intercepted push navigation to /b');
+    await navigation.back().committed;
+    expect(container, 'page', '');
+    assert_marked(container, 'after an intercepted traversal back to /a');
+    await navigation.forward().committed;
+    expect(container, '', 'page');
+    assert_marked(container, 'after an intercepted traversal forward to /b');
+    await navigation.navigate('/a', { history: 'replace' }).committed;
+    expect(container, 'page', '');
+    assert_marked(container, 'after an intercepted replace navigation to /a');
+  }, 'intercepted Navigation API navigations update the links both ways: push, replace, and traversals');
+
+  promise_test(async (t) => {
+    const container = fixture(t, `
+      <nav autocurrent="section">
+        <a href="" data-expect="page">empty</a><a href="?q" data-expect="page">query</a><a href="/a/b" data-expect="page">x</a>
+        <a href="/a/" data-expect="true">x</a><a href="#y" data-expect="">x</a><a href="/a/b#y" data-expect="">x</a>
+        <a href="/a/#y" data-expect="">x</a>
+      </nav>`);
+    visit(t, '/a/b#x');
+    assert_marked(container, 'on /a/b#x');
+    location.hash = 'y';
+    assert_equals(location.hash, '#y', 'precondition: the fragment navigation happened');
+    assert_marked(container, 'after a fragment navigation to #y: the document\'s fragment never matters, and links with a fragment never match (#comparing-urls)');
+    container.querySelector('[href="#y"]').click();
+    location.hash = '';
+    assert_marked(container, 'after following a fragment link and clearing the fragment');
+  }, 'a fragment navigation changes no link\'s state: links to the page stay current, and links with a fragment stay unmarked');
+
+  promise_test(async (t) => {
+    const container = fixture(t, `
+      <nav autocurrent="section"><a href="b" data-expect="">b</a><a href="a" data-expect="page">a</a><a href="./" data-expect="true">./</a></nav>`);
+    visit(t, '/docs/a');
+    assert_marked(container, 'on /docs/a: "b" resolves to /docs/b and "a" to /docs/a');
+    history.pushState(null, '', '/blog/x/b');
+    expect(container, 'page', '');
+    container.querySelector('[href="./"]').dataset.expect = 'true';
+    assert_marked(container, 'after pushState() to /blog/x/b: the links resolve against the new URL, "b" to /blog/x/b (#current-values)');
+    history.replaceState(null, '', '/c');
+    container.querySelectorAll('a').forEach((a) => { a.dataset.expect = ''; });
+    container.querySelector('[href="./"]').dataset.expect = '';
+    assert_marked(container, 'after replaceState() to /c: "./" resolves to /, which is never a section');
+  }, 'relative links are resolved again whenever the document\'s URL changes');
+
+  promise_test(async (t) => {
+    const container = fixture(t, '<nav autocurrent><a href="page" data-expect="page">x</a><a href="/y/page" data-expect="">x</a></nav>');
+    visit(t, '/x/page');
+    assert_marked(container, 'with no base element, on /x/page');
+    const base = document.createElement('base');
+    base.href = '/y/';
+    document.head.append(base);
+    t.add_cleanup(() => base.remove());
+    container.querySelector('[href="page"]').dataset.expect = '';
+    assert_marked(container, 'once a base element points at /y/, "page" resolves to /y/page (#current-values, #other-features)');
+    history.replaceState(null, '', '/y/page');
+    expect(container, 'page', 'page');
+    assert_marked(container, 'on /y/page with that base');
+    base.href = '/z/';
+    expect(container, '', 'page');
+    assert_marked(container, 'once the base element points at /z/, "page" resolves to /z/page');
+    base.remove();
+    expect(container, 'page', 'page');
+    assert_marked(container, 'once the base element is removed, "page" resolves against the document\'s URL, /y/page');
+  }, 'inserting, changing, and removing a base element updates the links both ways');
+
+  promise_test(async (t) => {
+    const container = fixture(t, `
+      <nav id="outer" autocurrent="section"><div id="inner"><a href="/docs/" data-expect="true">x</a><a href="/docs/intro" data-expect="page">x</a></div></nav>`);
+    visit(t, '/docs/intro');
+    const outer = container.querySelector('#outer');
+    const inner = container.querySelector('#inner');
+    assert_marked(container, 'in the outer section container');
+    inner.setAttribute('autocurrent', 'page');
+    container.querySelector('[href="/docs/"]').dataset.expect = '';
+    assert_marked(container, 'once the inner element becomes a page container, it decides (#the-content-attribute)');
+    inner.setAttribute('autocurrent', 'section');
+    container.querySelector('[href="/docs/"]').dataset.expect = 'true';
+    assert_marked(container, 'once it is a section container');
+    inner.setAttribute('autocurrent', 'other');
+    container.querySelector('[href="/docs/"]').dataset.expect = '';
+    assert_marked(container, 'once its value is invalid, the Page state');
+    inner.removeAttribute('autocurrent');
+    container.querySelector('[href="/docs/"]').dataset.expect = 'true';
+    assert_marked(container, 'once it loses the attribute, the outer section container decides again');
+    outer.autoCurrent = 'page';
+    container.querySelector('[href="/docs/"]').dataset.expect = '';
+    assert_marked(container, 'once the outer container becomes page');
+    const wrapper = document.createElement('section');
+    wrapper.setAttribute('autocurrent', 'section');
+    container.append(wrapper);
+    wrapper.append(inner);
+    container.querySelector('[href="/docs/"]').dataset.expect = 'true';
+    assert_marked(container, 'once the links move into another section container');
+  }, 'a container\'s state, and which container is nearest, update its links both ways');
 </script>

@@ -115,4 +115,217 @@
     container.querySelector('a').dataset.expect = '';
     assert_marked(container, 'after the base changes');
   }, 'links are compared by their resolved URL, using the document base URL');
+
+  promise_test(async (t) => {
+    const container = fixture(t, `
+      <nav autocurrent>
+        <a href="/docs/intro" data-expect="page">x</a>
+        <a href="/docs/intro/" data-expect="page">x</a>
+        <a href="/docs/intro//" data-expect="">x</a>
+        <a href="/docs/intro///" data-expect="">x</a>
+      </nav>`);
+    visit(t, '/docs/intro');
+    assert_marked(container, 'on /docs/intro: trim removes one empty last segment, not two (#comparing-urls)');
+    container.querySelectorAll('a').forEach((a, i) => { a.dataset.expect = i === 2 ? 'page' : ''; });
+    visit(t, '/docs/intro//');
+    assert_marked(container, 'on /docs/intro//, which trims to /docs/intro/ (#comparing-urls)');
+  }, 'only one trailing slash is ignored: an empty segment before it counts');
+
+  promise_test(async (t) => {
+    const { protocol, host, hostname, port } = location;
+    const otherPort = String((Number(port) || 80) + 1);
+    const container = fixture(t, `
+      <nav autocurrent>
+        <a href="${protocol}//${host.toUpperCase()}/docs/intro" data-expect="page">x</a>
+        <a href="  /docs/intro\t" data-expect="page">x</a>
+        <a href="/docs/./x/../intro" data-expect="page">x</a>
+        <a href="${protocol}//user@${host}/docs/intro" data-expect="">x</a>
+        <a href="${protocol}//user:pw@${host}/docs/intro" data-expect="">x</a>
+        <a href="${protocol === 'https:' ? 'http:' : 'https:'}//${host}/docs/intro" data-expect="">x</a>
+        <a href="${protocol}//${hostname}:${otherPort}/docs/intro" data-expect="">x</a>
+        <a href="/docs/%69ntro" data-expect="">x</a>
+        <a href="/docs/INTRO" data-expect="">x</a>
+        <a href="/Docs/intro" data-expect="">x</a>
+      </nav>`);
+    visit(t, '/docs/intro');
+    assert_marked(container, 'on /docs/intro: the trimmed URLs\' serializations are compared (#comparing-urls)');
+  }, 'URLs are compared as parsed and serialized: userinfo, scheme, port, case in the path, and percent-encoding count');
+
+  promise_test(async (t) => {
+    const { protocol, host, hostname, port } = location;
+    const otherPort = String((Number(port) || 80) + 1);
+    const container = fixture(t, `
+      <nav autocurrent="section">
+        <a href="/docs/" data-expect="true">x</a>
+        <a href="${location.origin}/docs" data-expect="true">x</a>
+        <a href="${protocol === 'https:' ? 'http:' : 'https:'}//${host}/docs/" data-expect="">x</a>
+        <a href="${protocol}//${hostname}:${otherPort}/docs/" data-expect="">x</a>
+        <a href="${protocol}//other.example/docs/" data-expect="">x</a>
+      </nav>`);
+    visit(t, '/docs/intro');
+    assert_marked(container, 'on /docs/intro: a section has the page\'s scheme, host, and port (#comparing-urls)');
+  }, 'a section must have the page\'s scheme, host, and port');
+
+  promise_test(async (t) => {
+    const container = fixture(t, `
+      <nav autocurrent="section">
+        <a href="/docs/?a=1" data-expect="true">x</a>
+        <a href="/docs/forms?b" data-expect="true">x</a>
+        <a href="/docs/forms/validation?c" data-expect="page">x</a>
+        <a href="/docs//" data-expect="">x</a>
+        <a href="/docs//forms/" data-expect="">x</a>
+        <a href="/Docs/" data-expect="">x</a>
+        <a href="/docs/form" data-expect="">x</a>
+        <a href="/docs/forms/#top" data-expect="">x</a>
+        <a href="/docs/forms/validation/more" data-expect="">x</a>
+      </nav>`);
+    visit(t, '/docs/forms/validation');
+    assert_marked(container, 'on /docs/forms/validation: segments are compared one by one, after trimming (#comparing-urls)');
+  }, 'a section is compared segment by segment: the link\'s query is ignored; empty segments, case, and fragments count');
+
+  promise_test(async (t) => {
+    const container = fixture(t, `
+      <nav autocurrent="section">
+        <a href="/docs/" data-expect="true">x</a>
+        <a href="/docs//" data-expect="true">x</a>
+        <a href="/docs/intro" data-expect="">x</a>
+        <a href="/docs/intro/" data-expect="">x</a>
+        <a href="/docs//intro" data-expect="page">x</a>
+      </nav>`);
+    visit(t, '/docs//intro');
+    assert_marked(container, 'on /docs//intro, whose path is « docs, "", intro » (#comparing-urls)');
+  }, 'an empty segment in the page\'s path is a segment like any other');
+
+  promise_test(async (t) => {
+    const container = fixture(t, `
+      <nav autocurrent>
+        <a href="/docs/" data-expect="">outer, page</a>
+        <div autocurrent="section">
+          <a href="/docs/" data-expect="true">inner, section</a>
+          <p><span autocurrent="nonsense"><a href="/docs/" data-expect="">innermost, page</a>
+            <a href="/docs/intro" data-expect="page">x</a></span></p>
+          <a href="/docs/intro" data-expect="page">x</a>
+        </div>
+        <a href="/docs/intro" data-expect="page">x</a>
+      </nav>`);
+    visit(t, '/docs/intro');
+    assert_marked(container, 'on /docs/intro: the nearest container\'s state decides (#the-content-attribute, #current-values)');
+  }, 'the nearest container decides in both directions: a section container inside a page one, and a page one inside that');
+
+  promise_test(async (t) => {
+    const container = fixture(t, `
+      <nav autocurrent="\u017Fection"><a href="/docs/" data-expect="">x</a><a href="/docs/intro" data-expect="page">x</a></nav>
+      <nav autocurrent="sect\u0131on"><a href="/docs/" data-expect="">x</a></nav>
+      <nav autocurrent="Section"><a href="/docs/" data-expect="true">x</a></nav>`);
+    visit(t, '/docs/intro');
+    assert_marked(container, 'on /docs/intro: keywords are matched ASCII case-insensitively, so a non-ASCII lookalike is the Page state (#the-content-attribute)');
+  }, 'a value with a non-ASCII letter whose uppercase is ASCII is the Page state');
+
+  promise_test(async (t) => {
+    const container = fixture(t, `
+      <nav autocurrent>
+        <a href="/docs/intro" data-expect="page">x</a>
+        <area href="/docs/intro" data-expect="page">
+        <link rel="help" href="/docs/intro" data-expect="">
+        <x-link href="/docs/intro" data-expect="">x</x-link>
+        <area data-expect="">
+        <img usemap="#outside-map" alt="">
+      </nav>
+      <map name="outside-map"><area href="/docs/intro" data-expect=""></map>`);
+    visit(t, '/docs/intro');
+    assert_marked(container, 'on /docs/intro: a candidate link is an a or area element with an href attribute and a container ancestor (#the-content-attribute)');
+  }, 'only a and area elements with an href attribute are candidate links, and an area\'s ancestors count, not its image\'s');
+
+  promise_test(async (t) => {
+    const container = fixture(t, `
+      <nav autocurrent><a href="/docs/intro" data-expect="page">light link</a><span id="host"></span></nav>
+      <span id="host2"><a href="/docs/intro" data-expect="">slotted light link</a></span>`);
+    const root = container.querySelector('#host').attachShadow({ mode: 'open' });
+    root.innerHTML = '<a href="/docs/intro">x</a>';
+    const root2 = container.querySelector('#host2').attachShadow({ mode: 'open' });
+    root2.innerHTML = '<nav autocurrent><slot></slot></nav>';
+    assert_equals(container.querySelector('#host2 a').assignedSlot, root2.querySelector('slot'), 'precondition: the light link is slotted into the container in the shadow tree');
+    visit(t, '/docs/intro');
+    assert_marked(container, 'on /docs/intro: only ancestors in the same tree count (#the-content-attribute)');
+    assert_state(root.querySelector('a'), '', 'a link in a shadow tree, inside a light-tree container,');
+  }, 'a container doesn\'t reach into a shadow tree, and a container in a shadow tree doesn\'t reach slotted light-tree links');
+
+  promise_test(async (t) => {
+    visit(t, '/docs/intro');
+    const here = fixture(t, '<nav autocurrent><a href="/docs/intro" data-expect="page">x</a></nav>');
+    assert_marked(here, 'positive control, in this document on /docs/intro');
+    const iframe = document.createElement('iframe');
+    iframe.srcdoc = `<nav autocurrent="section"><a href="about:srcdoc" data-expect="page">x</a>
+      <a href="/docs/intro" data-expect="">x</a><a href="/docs/" data-expect="">x</a></nav>`;
+    const loaded = new Promise((resolve) => { iframe.onload = resolve; });
+    here.append(iframe);
+    await loaded;
+    const doc = iframe.contentDocument;
+    assert_equals(doc.URL, 'about:srcdoc', 'precondition: the iframe\'s document URL is about:srcdoc');
+    assert_equals(doc.querySelectorAll('a')[1].href, `${location.origin}/docs/intro`, 'precondition: its links resolve with this document\'s base URL');
+    assert_marked(doc.body, 'in an iframe: "Links in other documents, including iframes, are compared with their own document\'s URL" (#security-privacy, #current-values)');
+  }, 'links in an iframe are compared with the iframe document\'s URL, not the parent\'s');
+
+  promise_test(async (t) => {
+    const { origin, protocol, host } = location;
+    const container = fixture(t, `
+      <nav autocurrent="section">
+        <a href="${origin}//a" data-expect="true">x</a>
+        <a href="${origin}//a/b" data-expect="page">x</a>
+        <a href="${origin}/" data-expect="">x</a>
+        <a href="${origin}//" data-expect="">x</a>
+      </nav>`);
+    visit(t, `${origin}//a/b`);
+    assert_marked(container, 'on //a/b, whose path is « "", a, b »: a prefix that is « the empty string » (the root, and // trimmed) isn\'t a section, though it is the start of the page\'s path (#comparing-urls)');
+    const root = fixture(t, `
+      <nav autocurrent="section"><a href="/" data-expect="page">x</a><a href="${protocol}//user@${host}/" data-expect="">x</a></nav>`);
+    visit(t, '/');
+    assert_marked(root, 'on /: a link to the root with userinfo isn\'t the current page, whose serialization has none, and the root is never a section (#comparing-urls)');
+  }, 'the root is never a section, also of a page whose path starts with an empty segment');
+
+  promise_test(async (t) => {
+    const { protocol, host } = location;
+    const links = `
+      <a href="${protocol}//user@${host}/docs/" data-expect="true">x</a>
+      <a href="${protocol}//user:pw@${host}/docs/intro" data-expect="true">x</a>`;
+    const section = fixture(t, `<nav autocurrent="section"><a href="/docs/intro" data-expect="page">x</a>${links}</nav>`);
+    const plain = fixture(t, `<nav autocurrent>${links.replaceAll('data-expect="true"', 'data-expect=""')}</nav>`);
+    visit(t, '/docs/intro');
+    assert_marked(section, 'on /docs/intro, in a section container: "is a section of" compares the scheme, host, and port, not the username and password, and the link\'s path may be as long as the page\'s (#comparing-urls)');
+    assert_marked(plain, 'on /docs/intro, in a container in the Page state: "is the current page" compares the whole serialization, userinfo included, and there is no section rule (#comparing-urls, #current-values)');
+  }, 'a section link may have a username and password, and a path as long as the page\'s: only its scheme, host, and port must be the page\'s');
+
+  promise_test(async (t) => {
+    visit(t, '/docs/intro');
+    const here = fixture(t, '<nav autocurrent="section"><a href="/docs/" data-expect="true">x</a></nav>');
+    assert_marked(here, 'positive control, in this document on /docs/intro');
+    const url = URL.createObjectURL(new Blob(['<!doctype html><title>blob</title><body>'], { type: 'text/html' }));
+    t.add_cleanup(() => URL.revokeObjectURL(url));
+    const iframe = document.createElement('iframe');
+    iframe.src = url;
+    const loaded = new Promise((resolve) => { iframe.onload = resolve; });
+    here.append(iframe);
+    await loaded;
+    const doc = iframe.contentDocument;
+    assert_equals(doc.URL, url, 'precondition: the iframe\'s document URL is the blob URL');
+    assert_true(new URL(url).pathname.startsWith(`${location.origin}/`), 'precondition: the blob URL\'s opaque path is this document\'s origin, "/", and an ID');
+    doc.body.innerHTML = `
+      <nav autocurrent="section">
+        <a href="${url}" data-expect="page">x</a>
+        <a href="blob:${location.origin}" data-expect="">x</a>
+        <a href="blob:${location.origin}/" data-expect="">x</a>
+      </nav>`;
+    assert_marked(doc.body, 'in an iframe whose document URL is a blob URL: "is the current page" compares the whole serialization, and "is a section of" is false when the link or the page has an opaque path, so a URL with an opaque path is never split into segments (#comparing-urls, #current-values)');
+  }, 'a link in a document whose URL has an opaque path is the current page only when it is that URL, and is never a section');
+
+  promise_test(async (t) => {
+    const container = fixture(t, `
+      <nav autocurrent="section">
+        <a href="/docs/" autocurrent data-expect="true">x</a>
+        <a href="/docs/intro" autocurrent="section" data-expect="page">x</a>
+      </nav>
+      <nav autocurrent><a href="/docs/" autocurrent="section" data-expect="">x</a></nav>`);
+    visit(t, '/docs/intro');
+    assert_marked(container, 'on /docs/intro: a link\'s container is its nearest container ancestor, never the link itself, even when the link has an autocurrent attribute (#the-content-attribute)');
+  }, 'a link\'s own autocurrent attribute doesn\'t make it its container: the nearest container ancestor decides');
 </script>

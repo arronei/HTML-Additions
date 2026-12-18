@@ -1,0 +1,123 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>autocurrent attribute: assistive technology is told which links are current (manual)</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#exposing-the-state">
+<script src="/resources/testharness.js"></script>
+<script>setup({ explicit_timeout: true });</script>
+<script src="/resources/testharnessreport.js"></script>
+<style>
+  .step { border: 1px solid; padding: 0 1em 1em; margin-block: 1em; }
+  .step button { font: inherit; margin-inline-end: 0.5em; }
+  .step nav a { margin-inline-end: 1em; }
+  .precondition { font-weight: bold; color: #a40e26; }
+</style>
+<body>
+<h1>Assistive technology is told which links are current</h1>
+<p>
+  "When an element's automatic current state is not null, the user agent must expose the element to accessibility APIs
+  as if it had an aria-current attribute with that value" (#exposing-the-state). No web-exposed or WebDriver API reads
+  the current state given to assistive technologies, so a person runs this test. Turn on a screen reader, or open the
+  browser's accessibility inspector (in Chrome DevTools, the Elements panel's Accessibility pane, with the full
+  accessibility tree), and press Pass or Fail for each step. No link on this page has an <code>aria-current</code>
+  attribute unless the step says so, and nothing writes one. Each step first checks by script that its links match the
+  pseudo-classes as the spec says; in a browser without the feature they don't, and the step fails at once with its
+  buttons disabled.
+</p>
+
+<div class="step" data-step="page" data-current="page-link" data-not="page-other">
+  <h2>1. A link to this page is exposed as the current page</h2>
+  <nav autocurrent>
+    <a id="page-link" href="assistive-technology-manual.html">This test</a>
+    <a id="page-other" href="../">The tests</a>
+  </nav>
+  <p>Move to "This test": it should be announced as the current page ("current page, link"), exactly as a link with
+    <code>aria-current="page"</code> (Chrome's inspector: "Current: page" or an <code>aria-current</code> of page in the
+    computed properties). "The tests" should be announced as an ordinary link.</p>
+</div>
+
+<div class="step" data-step="section" data-section="section-link" data-not="section-other">
+  <h2>2. A link to a section this page is in is exposed as current, not as the page</h2>
+  <nav autocurrent="section">
+    <a id="section-link" href="./">The manual tests</a>
+    <a id="section-other" href="../../polyfill/">The polyfill</a>
+  </nav>
+  <p>Move to "The manual tests": it should be announced as "current" (as with <code>aria-current="true"</code>), and not
+    as the current page. "The polyfill" should be announced as an ordinary link.</p>
+</div>
+
+<div class="step" data-step="author" data-current="author-control" data-not="author-false author-step">
+  <h2>3. The author's aria-current wins</h2>
+  <nav autocurrent>
+    <a id="author-control" href="assistive-technology-manual.html">This test</a>
+    <a id="author-false" href="assistive-technology-manual.html" aria-current="false">This test, opted out</a>
+    <a id="author-step" href="assistive-technology-manual.html" aria-current="step">This test, step</a>
+  </nav>
+  <p>All three links point at this page. "This test" should be announced as the current page; "This test, opted out"
+    as an ordinary link; "This test, step" as the current step, as its attribute says.</p>
+</div>
+
+<div class="step" data-step="url" data-current="url-link" data-not="url-other">
+  <h2>4. The state follows the URL</h2>
+  <nav autocurrent>
+    <a id="url-link" href="assistive-technology-manual.html">This test</a>
+    <a id="url-other" href="elsewhere.html">Elsewhere</a>
+  </nav>
+  <p><button type="button" id="go">Change the URL to elsewhere.html</button>
+    <button type="button" id="back">Change it back</button></p>
+  <p>Press "Change the URL to elsewhere.html" (it uses <code>history.replaceState()</code>; nothing loads). Move to the
+    links: "Elsewhere" should now be announced as the current page, and "This test" as an ordinary link. Press "Change it
+    back": the announcements should swap back.</p>
+</div>
+<script>
+  'use strict';
+  const here = location.href;
+  document.getElementById('go').onclick = () => history.replaceState(null, '', 'elsewhere.html');
+  document.getElementById('back').onclick = () => history.replaceState(null, '', here);
+  addEventListener('pagehide', () => history.replaceState(null, '', here));
+  // Every step gets its buttons now, so the steps can be done in any order; the subtests (which run one at a time) wait
+  // for the answers. First, when the page loads, script checks each step's precondition: the links match the
+  // pseudo-classes as the spec says. In a browser without the feature they don't (or the selectors don't parse), and an
+  // announcement of the browser's ordinary behavior could be mistaken for a pass or a fail of the step itself, so there
+  // the step fails at once and its Pass and Fail buttons are disabled.
+  const ids = (list) => (list ?? '').split(' ').filter(Boolean).map((id) => document.getElementById(id));
+  for (const step of document.querySelectorAll('[data-step]')) {
+    const title = step.querySelector('h2').textContent.replace(/^\d+\.\s*/, '');
+    let precondition = null;
+    try {
+      for (const link of ids(step.dataset.current)) {
+        assert_true(link.matches(':current-page'), `precondition: #${link.id} should match :current-page (#the-pseudo-classes)`);
+      }
+      for (const link of ids(step.dataset.section)) {
+        assert_true(link.matches(':current-section'), `precondition: #${link.id} should match :current-section (#the-pseudo-classes)`);
+        assert_false(link.matches(':current-page'), `precondition: #${link.id} should not match :current-page (#current-values)`);
+      }
+      for (const link of ids(step.dataset.not)) {
+        assert_false(link.matches(':current-page') || link.matches(':current-section'),
+          `precondition: #${link.id} should match neither pseudo-class (#the-automatic-current-state)`);
+      }
+      assert_equals(step.querySelectorAll('[aria-current]').length, step.querySelectorAll('#author-false, #author-step').length,
+        'precondition: no aria-current attribute but the author\'s (#the-automatic-current-state)');
+    } catch (error) {
+      precondition = error;
+    }
+    const answer = new Promise((resolve, reject) => {
+      const pass = document.createElement('button');
+      const fail = document.createElement('button');
+      pass.textContent = 'Pass';
+      fail.textContent = 'Fail';
+      pass.onclick = () => { step.dataset.result = 'pass'; resolve(); };
+      fail.onclick = () => { step.dataset.result = 'fail'; reject(new Error('the tester heard or saw a different result than the step describes')); };
+      step.append(pass, fail);
+      if (precondition) {
+        pass.disabled = fail.disabled = true;
+        step.dataset.result = 'fail';
+        const note = document.createElement('p');
+        note.className = 'precondition';
+        note.textContent = `Failed before you could check it: ${precondition.message}`;
+        step.append(note);
+      }
+    });
+    answer.catch(() => {});
+    promise_test(() => (precondition ? Promise.reject(precondition) : answer), title);
+  }
+</script>

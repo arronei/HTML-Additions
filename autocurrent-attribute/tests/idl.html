@@ -9,8 +9,8 @@
 
   test(() => {
     const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'autoCurrent');
-    assert_equals(typeof descriptor?.get, 'function', 'getter');
-    assert_equals(typeof descriptor.set, 'function', 'setter');
+    assert_equals(typeof descriptor?.get, 'function', 'autoCurrent should have a getter on HTMLElement.prototype (#the-idl-attribute)');
+    assert_equals(typeof descriptor.set, 'function', 'autoCurrent should have a setter: it isn\'t readonly (#the-idl-attribute)');
   }, 'HTMLElement.prototype has an autoCurrent attribute');
 
   const cases = [[null, ''], ['', 'page'], ['page', 'page'], ['PAGE', 'page'], ['section', 'section'],
@@ -19,7 +19,8 @@
     test(() => {
       const nav = document.createElement('nav');
       if (attribute !== null) nav.setAttribute('autocurrent', attribute);
-      assert_equals(nav.autoCurrent, expected);
+      assert_equals(nav.autoCurrent, expected,
+        'autoCurrent reflects autocurrent, limited to only known values: the canonical keyword, or "" for a missing value (#the-idl-attribute)');
     }, `autoCurrent is "${expected}" when the attribute is ${attribute === null ? 'missing' : `"${attribute}"`}`);
   }
 
@@ -27,16 +28,66 @@
     for (const name of ['div', 'ul', 'footer', 'a']) {
       const el = document.createElement(name);
       el.setAttribute('autocurrent', 'section');
-      assert_equals(el.autoCurrent, 'section', name);
+      assert_equals(el.autoCurrent, 'section', `${name}: every HTML element has autoCurrent (#the-idl-attribute)`);
     }
   }, 'autoCurrent is on every HTML element');
 
   test(() => {
     const nav = document.createElement('nav');
     nav.autoCurrent = 'Section';
-    assert_equals(nav.getAttribute('autocurrent'), 'Section', 'set as given');
+    assert_equals(nav.getAttribute('autocurrent'), 'Section', 'the setter sets the content attribute to the value as given (#the-idl-attribute)');
     nav.autoCurrent = '';
-    assert_equals(nav.getAttribute('autocurrent'), '', 'the empty string');
-    assert_equals(nav.autoCurrent, 'page', 'which is the page state');
+    assert_equals(nav.getAttribute('autocurrent'), '', 'the setter sets the empty string as given (#the-idl-attribute)');
+    assert_equals(nav.autoCurrent, 'page', 'the empty string is the Page state, whose canonical keyword is page (#the-content-attribute, #the-idl-attribute)');
   }, 'setting autoCurrent sets the content attribute');
+
+  test(() => {
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'autoCurrent');
+    assert_equals(typeof descriptor?.get, 'function', 'precondition: autoCurrent is an accessor on HTMLElement.prototype (#the-idl-attribute)');
+    assert_true(descriptor.enumerable, 'a Web IDL attribute is enumerable (#the-idl-attribute)');
+    assert_true(descriptor.configurable, 'a Web IDL attribute is configurable (#the-idl-attribute)');
+    assert_false('value' in descriptor, 'a Web IDL attribute is an accessor, not a data property (#the-idl-attribute)');
+    assert_false(Object.hasOwn(Element.prototype, 'autoCurrent'), 'the partial interface is HTMLElement, not Element (#the-idl-attribute)');
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    svg.setAttribute('autocurrent', 'section');
+    assert_false('autoCurrent' in svg, 'an SVG element isn\'t an HTMLElement, so it has no autoCurrent (#the-idl-attribute)');
+    assert_throws_js(TypeError, () => descriptor.get.call(svg), 'the getter, called on an object that isn\'t an HTMLElement, throws a TypeError (#the-idl-attribute)');
+    assert_throws_js(TypeError, () => descriptor.set.call(svg, 'page'), 'the setter, called on an object that isn\'t an HTMLElement, throws a TypeError (#the-idl-attribute)');
+    assert_equals(svg.getAttribute('autocurrent'), 'section', 'the setter that threw changed nothing (#the-idl-attribute)');
+  }, 'autoCurrent is a Web IDL attribute of HTMLElement only: enumerable, configurable, and only for HTML elements');
+
+  test(() => {
+    const nav = document.createElement('nav');
+    for (const value of ['\u017Fection', 'sect\u0131on', 'SECT\u0130ON', 'secti\u00F6n']) {
+      nav.setAttribute('autocurrent', value);
+      assert_equals(nav.autoCurrent, 'page',
+        `"${value}": keywords are matched ASCII case-insensitively, so a non-ASCII lookalike is an invalid value, the Page state (#the-content-attribute)`);
+    }
+    nav.setAttribute('autocurrent', 'SECTION');
+    assert_equals(nav.autoCurrent, 'section', 'positive control: "SECTION" is the Section state (#the-content-attribute)');
+  }, 'a value with a non-ASCII letter whose uppercase is ASCII is not the section keyword');
+
+  test(() => {
+    const nav = document.createElement('nav');
+    nav.autoCurrent = null;
+    assert_equals(nav.getAttribute('autocurrent'), 'null', 'null is converted to the string "null" (DOMString) (#the-idl-attribute)');
+    assert_equals(nav.autoCurrent, 'page', '"null" is an invalid value, the Page state (#the-content-attribute)');
+    nav.autoCurrent = { toString: () => 'SECTION' };
+    assert_equals(nav.getAttribute('autocurrent'), 'SECTION', 'an object is converted with its toString() (#the-idl-attribute)');
+    assert_equals(nav.autoCurrent, 'section', 'and reads back as the canonical keyword (#the-idl-attribute)');
+    nav.removeAttribute('autocurrent');
+    assert_equals(nav.autoCurrent, '', 'with the attribute removed, the missing value default: "" (#the-idl-attribute)');
+  }, 'setting autoCurrent converts the value to a string');
+
+  test((t) => {
+    const name = `x-autocurrent-${Math.random().toString(36).slice(2)}`;
+    const seen = [];
+    customElements.define(name, class extends HTMLElement {
+      static observedAttributes = ['autocurrent'];
+      attributeChangedCallback(attr, oldValue, newValue) { seen.push(`${oldValue}->${newValue}`); }
+    });
+    const el = document.createElement(name);
+    el.autoCurrent = 'section';
+    assert_array_equals(seen, ['null->section'], '[CEReactions]: attributeChangedCallback has run when the setter returns (#the-idl-attribute)');
+  }, 'setting autoCurrent runs custom element reactions before it returns');
 </script>

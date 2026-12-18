@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The autocurrent attribute: native implementation demo</title>
+<!-- This page tests the browser's own implementation. It must never load the polyfill. -->
+<link rel="stylesheet" href="../../resources/native-demo.css">
+<script src="../../resources/native-demo.js"
+        data-feature="the autocurrent attribute"
+        data-native="'autoCurrent' in HTMLElement.prototype"
+        data-flag="Enable HTML Additions"
+        data-polyfill-demo="../polyfill/demo.html"></script>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+  body { max-width: 56rem; margin: 0 auto; padding: 1rem; }
+  button { font: inherit; }
+  code, output { font-family: ui-monospace, monospace; }
+  h2 { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid light-dark(#d1d9e0, #3d444d); }
+  .spec { color: light-dark(#59636e, #9198a1); }
+  .example { padding: 0.75rem 1rem; border: 1px solid light-dark(#d1d9e0, #3d444d); border-radius: 0.375rem; }
+  .example > :first-child { margin-top: 0; }
+  .example > :last-child { margin-bottom: 0; }
+  .site nav { display: flex; gap: 1rem; flex-wrap: wrap; }
+  .site a { color: inherit; }
+  /* Only the pseudo-classes style the links: no aria-current attribute is ever written. */
+  .site a:current-page { font-weight: bold; text-decoration: none; }
+  .site a:current-section { font-weight: bold; }
+  .site a:current-page::after { content: " (current page)"; font-weight: normal; color: GrayText; }
+  .site a:current-section::after { content: " (current section)"; font-weight: normal; color: GrayText; }
+  .sidebar { margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px dashed #8886; }
+  .sidebar ul { margin: 0; padding-inline-start: 1.25rem; }
+  output { display: block; margin-top: 0.5rem; white-space: pre-wrap; }
+  /* Fixtures for the automated checks and the probe: in the page, but not seen and out of the tab order. */
+  .scratch { position: fixed; top: 0; left: 0; opacity: 0; pointer-events: none; }
+</style>
+
+<div id="native-demo-banner"></div>
+<!-- The probe for the checks by eye: a link to whatever page this is, in a container, which matches :current-page while
+     the feature works. -->
+<div class="scratch" aria-hidden="true"><nav autocurrent><a id="probe" href="" tabindex="-1">probe</a></nav></div>
+
+<header>
+  <h1>The autocurrent attribute: native implementation demo</h1>
+  <p>
+    This page checks the browser’s own implementation of the <code>autocurrent</code> attribute against the
+    <a href="../spec/index.html">Autocurrent Attribute spec</a>. It loads <strong>no polyfill</strong>. In a browser
+    without the feature, every check of the feature reads <strong>NOT SUPPORTED</strong>, the check of behavior the
+    feature must not change reads <strong>UNCHANGED</strong>, and the checks by eye are disabled. To see the behavior in
+    any browser, use the <a href="../polyfill/demo.html">polyfill demo</a>.
+  </p>
+  <p>
+    Rows marked <strong>PASS</strong>, <strong>FAIL</strong>, <strong>NOT SUPPORTED</strong>, or
+    <strong>UNCHANGED</strong> are checked by script when the page loads, on links of their own: each check changes the
+    page’s URL with <code>history.replaceState()</code> and puts it back before it returns, so the pretend site doesn’t
+    change. <strong>Run the checks again</strong> repeats them. A row that reads <strong>PASSES WITHOUT THE
+    FEATURE</strong> is a broken check: it passed in a browser that doesn’t have the feature, so it doesn’t test it.
+    Rows marked <strong>CHECK BY EYE</strong> are for you: follow the instruction, compare with the reference, and press
+    Pass or Fail. Each row links to the part of the spec it checks.
+  </p>
+</header>
+
+<main id="main">
+  <section aria-labelledby="site-heading">
+    <h2 id="site-heading">A pretend site</h2>
+    <p class="spec">The header uses <code>autocurrent</code>, so the link to the page you are on matches
+      <code>:current-page</code>. The sidebar uses <code>autocurrent="section"</code>, so it also marks the sections the
+      page is in, which match <code>:current-section</code>. The bold text and the words in brackets come only from those
+      pseudo-classes. Clicking a link changes the page’s URL with <code>history.pushState()</code>, like a single-page
+      app, and no script marks anything. “About” has <code>aria-current="false"</code>, so it is never marked.</p>
+    <div class="example site" id="site">
+      <header autocurrent>
+        <nav aria-label="Site">
+          <a data-path="">Home</a>
+          <a data-path="docs/">Docs</a>
+          <a data-path="blog/">Blog</a>
+          <a data-path="about" aria-current="false">About (opted out)</a>
+        </nav>
+      </header>
+      <nav class="sidebar" aria-label="Docs" autocurrent="section">
+        <ul>
+          <li><a data-path="docs/">Docs</a>
+            <ul>
+              <li><a data-path="docs/forms/">Forms</a>
+                <ul>
+                  <li><a data-path="docs/forms/validation">Validation</a>
+                  <li><a data-path="docs/forms/autofill">Autofill</a>
+                </ul>
+              <li><a data-path="docs/links/">Links</a>
+            </ul>
+        </ul>
+      </nav>
+      <output id="url" aria-live="polite"></output>
+    </div>
+    <p>The address bar points at pages that don’t exist on this server while you use the site.
+      <button type="button" id="reset">Back to the demo’s own URL</button></p>
+    <div id="site-checks"></div>
+  </section>
+
+  <section aria-labelledby="matching-heading">
+    <h2 id="matching-heading">Which links are current</h2>
+    <p class="spec">A link is the current page when its URL, without its query and one trailing slash, is the page’s URL
+      without its query, fragment, and one trailing slash. A link with a fragment of its own is never current. With
+      <code>section</code>, a link is also current when its path is the start of the page’s path, segment by segment,
+      except the root. The nearest container decides, and an <code>aria-current</code> attribute the author sets wins.</p>
+    <div id="matching-checks"></div>
+  </section>
+
+  <section aria-labelledby="updates-heading">
+    <h2 id="updates-heading">Updates, style, and the DOM</h2>
+    <p class="spec">The state is never stored: it is right as soon as the URL, the base URL, an <code>href</code>, or an
+      <code>autocurrent</code> attribute changes, and style sheets follow it. Nothing is written into the page, so the
+      markup, <code>ariaCurrent</code>, and mutation observers see nothing.</p>
+    <div id="updates-checks"></div>
+  </section>
+
+  <section aria-labelledby="idl-heading">
+    <h2 id="idl-heading">The IDL attribute</h2>
+    <p class="spec"><code>autoCurrent</code> reflects the attribute, limited to only known values.</p>
+    <div id="idl-checks"></div>
+  </section>
+</main>
+
+<script>
+  'use strict';
+  const D = NativeDemo;
+  const spec = (anchor) => `../spec/index.html#${anchor}`;
+  const $ = (id) => document.getElementById(id);
+
+  // The pretend site lives under site/ beside this page; its Home is this page.
+  const HOME = location.pathname;
+  const BASE = new URL('site/', location.href).pathname;
+  const original = location.href;
+  for (const a of $('site').querySelectorAll('a[data-path]')) a.setAttribute('href', a.dataset.path ? BASE + a.dataset.path : HOME);
+  const show = () => {
+    let marked;
+    try {
+      marked = [...$('site').querySelectorAll('a')].filter((a) => a.matches(':current-page, :current-section'))
+        .map((a) => `  ${a.textContent.trim()}: ${a.matches(':current-page') ? ':current-page' : ':current-section'}`);
+    } catch {
+      marked = ['  (this browser doesn’t know :current-page)'];
+    }
+    $('url').value = `URL: ${location.pathname}\n${marked.join('\n') || '  no links are current'}`;
+  };
+  $('site').addEventListener('click', (event) => {
+    const link = event.target.closest('a');
+    if (!link) return;
+    event.preventDefault();
+    history.pushState(null, '', link.href);
+    show();
+  });
+  $('reset').addEventListener('click', () => { history.pushState(null, '', original); show(); });
+  addEventListener('popstate', show);
+  show();
+
+  // Each automated check puts links in a box at the end of the page, with "@/" in an href standing for the pretend
+  // site's folder, moves the page's URL to a path under it, and puts the URL and the page back before it returns (or,
+  // for an async check, once its promise settles).
+  function scratch(html, path, fn) {
+    const before = location.href;
+    const box = document.createElement('div');
+    box.className = 'scratch';
+    box.setAttribute('aria-hidden', 'true');
+    box.innerHTML = html.replaceAll('"@/', `"${BASE}`);
+    for (const a of box.querySelectorAll('a')) a.tabIndex = -1;
+    document.body.append(box);
+    const restore = () => {
+      history.replaceState(null, '', before);
+      box.remove();
+    };
+    let result;
+    try {
+      history.replaceState(null, '', BASE + path);
+      result = fn((id) => box.querySelector(`#${id}`), box);
+    } catch (error) {
+      restore();
+      throw error;
+    }
+    if (result instanceof Promise) return result.finally(restore);
+    restore();
+    return result;
+  }
+  // A link's state through the pseudo-classes: "page", "true" (a section), or "–" (neither).
+  const stateOf = (a) => (a.matches(':current-page') ? 'page' : a.matches(':current-section') ? 'true' : '–');
+  const states = (box) => [...box.querySelectorAll('a')].map((a) => `${a.textContent}: ${stateOf(a)}`).join(', ');
+
+  // What the checks by eye need: a link to this page, in a container, matches :current-page.
+  const works = () => {
+    $('probe').setAttribute('href', location.href.split('#')[0]);
+    return $('probe').matches(':current-page') || 'A link to this page, in a container, doesn’t match :current-page here.';
+  };
+
+  // The pretend site.
+  D.check('On the Blog page, only Blog matches :current-page', spec('example-intro'),
+    () => scratch('<nav autocurrent><a href="@/">Home</a><a href="@/docs/">Docs</a><a href="@/blog/">Blog</a></nav>', 'blog/',
+      (x, box) => D.same('Home: –, Docs: –, Blog: page', states(box))), { in: '#site-checks', expected: 'Home: –, Docs: –, Blog: page' });
+  D.check('On Validation, the sidebar marks the page and the sections it is in', spec('example-intro-section'),
+    () => scratch('<nav autocurrent="section"><a href="@/docs/">Docs</a><a href="@/docs/forms/">Forms</a>' +
+      '<a href="@/docs/forms/validation">Validation</a><a href="@/docs/forms/autofill">Autofill</a><a href="@/docs/links/">Links</a></nav>',
+      'docs/forms/validation', (x, box) => D.same('Docs: true, Forms: true, Validation: page, Autofill: –, Links: –', states(box))),
+    { in: '#site-checks', expected: 'Docs: true, Forms: true, Validation: page, Autofill: –, Links: –' });
+  D.look('The current link looks current, and follows your clicks', spec('the-pseudo-classes'), {
+    in: '#site-checks',
+    precondition: works,
+    instruction: '<p>In the pretend site, “Home” should be bold with “(current page)” after it. Click Validation in the ' +
+      'sidebar: Validation should be bold with “(current page)”, and Docs (in the sidebar only, not the header) and Forms ' +
+      'bold with “(current section)”, like the reference. Click Blog: only Blog should be marked. “About” is never ' +
+      'marked. Press “Back to the demo’s own URL” when you’re done.</p>',
+    reference: '<div style="font-family:system-ui,sans-serif"><nav style="display:flex;gap:1rem"><u>Home</u><u>Docs</u><u>Blog</u>' +
+      '<u>About (opted out)</u></nav><ul style="margin:.75rem 0 0;padding-inline-start:1.25rem;border-top:1px dashed #8886;padding-top:.75rem">' +
+      '<li><b><u>Docs</u></b> <span style="color:GrayText">(current section)</span><ul><li><b><u>Forms</u></b> ' +
+      '<span style="color:GrayText">(current section)</span><ul><li><b>Validation</b> <span style="color:GrayText">(current page)</span>' +
+      '<li><u>Autofill</u></ul><li><u>Links</u></ul></ul></div>',
+    referenceCaption: 'Reference: on Validation',
+  });
+  D.look('Back and Forward move the marks with the URL', spec('the-automatic-current-state'), {
+    in: '#site-checks',
+    precondition: works,
+    instruction: '<p>Click Docs, then Blog, in the pretend site’s header. Press the browser’s Back button: Docs should be ' +
+      'marked again, and the line under the site should say so. Press Forward: Blog should be marked. Press “Back to the ' +
+      'demo’s own URL” when you’re done.</p>',
+  });
+  D.look('A screen reader says “current page” for the current link, and “current” for a section', spec('exposing-the-state'), {
+    in: '#site-checks',
+    precondition: works,
+    instruction: '<p>Click Validation in the sidebar. With a screen reader, or the browser’s accessibility inspector (in ' +
+      'Chrome DevTools, the Elements panel’s Accessibility pane), move to the sidebar’s Validation link: it should be ' +
+      'announced as the current page (“current page, link”), exactly as with <code>aria-current="page"</code>. Its Forms ' +
+      'link should be announced as “current”, as with <code>aria-current="true"</code>. Autofill and “About (opted out)” ' +
+      'should be announced as ordinary links. Nothing on this page writes an <code>aria-current</code> attribute but the ' +
+      'one on About.</p>',
+  });
+  D.check('Links in a container are still ordinary links, and attribute selectors don’t see the state', spec('other-features'),
+    () => scratch('<style>.scratch a[aria-current=page] { color: rgb(1, 2, 3); }</style><nav autocurrent><a href="@/blog/">Blog</a></nav>', 'blog/',
+      (x, box) => {
+        const a = box.querySelector('a');
+        return D.same(`link: true, href: ${location.origin}${BASE}blog/, aria-current: null, a[aria-current=page] rule: no`,
+          `link: ${a.matches(':any-link')}, href: ${a.href}, aria-current: ${a.getAttribute('aria-current')}, ` +
+          `a[aria-current=page] rule: ${getComputedStyle(a).color === 'rgb(1, 2, 3)' ? 'yes' : 'no'}`);
+      }), { in: '#site-checks', expected: `link: true, href: ${location.origin}${BASE}blog/, aria-current: null, a[aria-current=page] rule: no`, unchanged: true });
+
+  // Which links are current.
+  D.check('The query, the page’s fragment, and one trailing slash are ignored', spec('comparing-urls'),
+    () => scratch('<nav autocurrent><a href="@/blog/">/blog/</a><a href="@/blog">/blog</a><a href="@/blog/?page=2">/blog/?page=2</a>' +
+      '<a href="@/blog//">/blog//</a></nav>', 'blog/?utm_source=mail#comments',
+      (x, box) => D.same('/blog/: page, /blog: page, /blog/?page=2: page, /blog//: –', states(box))), { in: '#matching-checks', expected: '/blog/: page, /blog: page, /blog/?page=2: page, /blog//: –' });
+  D.check('A link with a fragment of its own is never current', spec('comparing-urls'),
+    () => scratch('<nav autocurrent="section"><a href="@/docs/intro">page</a><a href="#install">#install</a>' +
+      '<a href="@/docs/intro#setup">page#setup</a><a href="@/docs/#top">section#top</a></nav>', 'docs/intro#setup',
+      (x, box) => D.same('page: page, #install: –, page#setup: –, section#top: –', states(box))), { in: '#matching-checks', expected: 'page: page, #install: –, page#setup: –, section#top: –' });
+  D.check('Sections match whole segments, and only with autocurrent="section"', spec('comparing-urls'),
+    () => scratch('<nav autocurrent="section"><a href="@/docs/">docs/</a><a href="@/docs">docs</a><a href="@/doc">doc</a>' +
+      '</nav><nav autocurrent><a href="@/docs/">plain docs/</a></nav>', 'docs/intro',
+      (x, box) => D.same('docs/: true, docs: true, doc: –, plain docs/: –', states(box))), { in: '#matching-checks', expected: 'docs/: true, docs: true, doc: –, plain docs/: –' });
+  // The root's path is « "" », which starts only a path that starts with an empty segment, such as that of //a/b.
+  D.check('The root is never a section, even of a page whose path starts with an empty segment', spec('comparing-urls'),
+    () => scratch(`<nav autocurrent="section"><a href="${location.origin}//a">//a</a><a href="${location.origin}/">root</a>` +
+      `<a href="${location.origin}//">//</a></nav>`, '', (x, box) => {
+      history.replaceState(null, '', `${location.origin}//a/b`);
+      return D.same('//a: true, root: –, //: –', states(box));
+    }), { in: '#matching-checks', expected: '//a: true, root: –, //: –' });
+  D.check('The nearest container decides', spec('the-content-attribute'),
+    () => scratch('<nav autocurrent="section"><a href="@/docs/">outer</a><ul autocurrent><li><a href="@/docs/">inner</a>' +
+      '<li><a href="@/docs/intro">inner page</a></ul></nav>', 'docs/intro',
+      (x, box) => D.same('outer: true, inner: –, inner page: page', states(box))), { in: '#matching-checks', expected: 'outer: true, inner: –, inner page: page' });
+  D.check('The author’s aria-current wins, whatever its value', spec('the-automatic-current-state'),
+    () => scratch('<nav autocurrent><a href="@/">plain</a><a href="@/" aria-current="false">false</a>' +
+      '<a href="@/" aria-current="step">step</a><a href="@/" aria-current="page">page</a></nav>', '',
+      (x, box) => D.same('plain: page, false: –, step: –, page: –', states(box))), { in: '#matching-checks', expected: 'plain: page, false: –, step: –, page: –' });
+  D.check('Only a and area elements with href are marked, and only inside a container', spec('the-content-attribute'),
+    () => scratch('<nav autocurrent><a href="@/">a</a><map name="nd-m"><area href="@/" alt="area"></map><a>no href</a>' +
+      '<svg><a href="@/"><text>svg</text></a></svg></nav><a href="@/">outside</a>', '',
+      (x, box) => D.same('a: page, area: page, no href: –, svg: –, outside: –',
+        [...box.querySelectorAll('a, area')].map((a) => `${a.textContent || a.alt}: ${stateOf(a)}`).join(', '))),
+    { in: '#matching-checks', expected: 'a: page, area: page, no href: –, svg: –, outside: –' });
+
+  // Updates, style, and the DOM.
+  D.check('The links update at once when the URL, an href, the base URL, or autocurrent changes', spec('the-automatic-current-state'),
+    () => scratch('<nav id="n" autocurrent><a id="a" href="@/a">a</a><a id="b" href="b">b</a></nav>', 'a', (x, box) => {
+      const got = [states(box)];
+      history.replaceState(null, '', `${BASE}b`);
+      got.push(states(box));
+      x('a').setAttribute('href', `${BASE}b`);
+      got.push(states(box));
+      const base = document.createElement('base');
+      base.href = `${BASE}elsewhere/`;
+      document.head.append(base);
+      try {
+        got.push(states(box));
+      } finally {
+        base.remove();
+      }
+      x('n').removeAttribute('autocurrent');
+      got.push(states(box));
+      return D.same('a: page, b: – | a: –, b: page | a: page, b: page | a: page, b: – | a: –, b: –', got.join(' | '));
+    }), { in: '#updates-checks', expected: 'a: page, b: – | a: –, b: page | a: page, b: page | a: page, b: – | a: –, b: –' });
+  D.check('Style sheet rules with the pseudo-classes apply, and follow the URL', spec('the-pseudo-classes'),
+    () => scratch('<style>.scratch a:current-page { color: rgb(0, 128, 0); } .scratch a:current-section { color: rgb(0, 0, 255); }</style>' +
+      '<nav autocurrent="section"><a href="@/docs/">docs</a><a href="@/docs/intro">intro</a></nav>', 'docs/intro', (x, box) => {
+      const color = () => [...box.querySelectorAll('a')].map((a) => getComputedStyle(a).color).join(', ');
+      const before = color();
+      history.replaceState(null, '', `${BASE}docs/`);
+      const [docs, intro] = box.querySelectorAll('a');
+      const green = (a) => (getComputedStyle(a).color === 'rgb(0, 128, 0)' ? 'green' : 'not green');
+      return D.same('on intro: rgb(0, 0, 255), rgb(0, 128, 0); on docs/: docs green, intro not green',
+        `on intro: ${before}; on docs/: docs ${green(docs)}, intro ${green(intro)}`);
+    }), { in: '#updates-checks', expected: 'on intro: rgb(0, 0, 255), rgb(0, 128, 0); on docs/: docs green, intro not green' });
+  D.check('Nothing is written: the markup, ariaCurrent, and mutation observers see no change', spec('the-automatic-current-state'),
+    () => scratch('<nav autocurrent="section"><a href="@/docs/">docs</a><a href="@/docs/intro">intro</a></nav>', 'x', async (x, box) => {
+      const before = box.innerHTML;
+      const records = [];
+      const observer = new MutationObserver((list) => records.push(...list));
+      observer.observe(box, { subtree: true, attributes: true });
+      history.replaceState(null, '', `${BASE}docs/intro`);
+      const marked = states(box);
+      // Give anything that writes attributes later, in a task, the time to do it.
+      await new Promise((done) => setTimeout(done));
+      records.push(...observer.takeRecords());
+      observer.disconnect();
+      const [docs, intro] = box.querySelectorAll('a');
+      return D.same('docs: true, intro: page; markup unchanged: true; records: 0; ariaCurrent: null, null',
+        `${marked}; markup unchanged: ${box.innerHTML === before}; records: ${records.length}; ariaCurrent: ${docs.ariaCurrent}, ${intro.ariaCurrent}`);
+    }), { in: '#updates-checks', expected: 'docs: true, intro: page; markup unchanged: true; records: 0; ariaCurrent: null, null' });
+
+  // The IDL attribute.
+  D.check('autoCurrent reflects autocurrent, limited to only known values', spec('the-idl-attribute'), () => {
+    const nav = document.createElement('nav');
+    const got = [nav.autoCurrent];
+    for (const value of ['', 'Section', 'bogus']) {
+      nav.setAttribute('autocurrent', value);
+      got.push(nav.autoCurrent);
+    }
+    nav.autoCurrent = 'section';
+    got.push(nav.getAttribute('autocurrent'));
+    return D.same('"", "page", "section", "page", "section"', got.map((v) => JSON.stringify(v)).join(', '));
+  }, { in: '#idl-checks', expected: '"", "page", "section", "page", "section"' });
+</script>

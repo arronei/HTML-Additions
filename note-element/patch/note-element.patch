@@ -1,4 +1,4 @@
-From c1a1a219bc75856355945f89c88a71139022de70 Mon Sep 17 00:00:00 2001
+From 1edb6a188dcba831ba0661713d9751b827b0397c Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 09:38:45 -0800
 Subject: [PATCH] [Project Incubator] The note element
@@ -20,9 +20,12 @@ Not upstreamed: an experiment published by Project Incubator.
  .../core/css/css_value_keywords.json5         |   4 +
  .../renderer/core/html/html_tag_names.json5   |  12 ++
  .../renderer/core/html/resources/html.css     |  16 +++
+ .../renderer/core/layout/layout_object.cc     |   7 +
  .../renderer/core/style/computed_style.h      |  17 ++-
  .../core/style/list_style_type_data.h         |   2 +-
+ .../renderer/modules/accessibility/ax_enums.h |   2 +
  .../modules/accessibility/ax_node_object.cc   |  92 +++++++++++++
+ .../accessibility/ax_object_cache_impl.cc     |  12 ++
  .../platform/runtime_enabled_features.json5   |  14 ++
  .../note-element/accessibility.html           |  54 ++++++++
  .../wpt_internal/note-element/dynamic.html    |  46 +++++++
@@ -32,7 +35,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../wpt_internal/note-element/rendering.html  |  51 +++++++
  .../note-element/resources/fixture.js         |  19 +++
  tools/metrics/histograms/enums.xml            |   2 +
- 20 files changed, 563 insertions(+), 3 deletions(-)
+ 23 files changed, 584 insertions(+), 3 deletions(-)
  create mode 100644 third_party/blink/web_tests/wpt_internal/note-element/accessibility.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/note-element/dynamic.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/note-element/edge-cases.html
@@ -195,6 +198,24 @@ index 777cfb66242b4..a82e03eafdde8 100644
  /* states */
  
  :focus-visible {
+diff --git a/third_party/blink/renderer/core/layout/layout_object.cc b/third_party/blink/renderer/core/layout/layout_object.cc
+index 9a3789486d8e9..2b846c19fcaaf 100644
+--- a/third_party/blink/renderer/core/layout/layout_object.cc
++++ b/third_party/blink/renderer/core/layout/layout_object.cc
+@@ -3722,6 +3722,13 @@ void LayoutObject::StyleDidChange(
+     if (AXObjectCache* cache = GetDocument().ExistingAXObjectCache()) {
+       cache->StyleChanged(this);
+     }
++  } else if (old_style &&
++             old_style->HasNoteFloat() != new_style.HasNoteFloat()) {
++    // Project Incubator: a note's role follows its presentation.
++    // https://arronei.github.io/HTML-Additions/note-element/#a11y
++    if (AXObjectCache* cache = GetDocument().ExistingAXObjectCache()) {
++      cache->StyleChanged(this);
++    }
+   }
+ 
+   if (old_style &&
 diff --git a/third_party/blink/renderer/core/style/computed_style.h b/third_party/blink/renderer/core/style/computed_style.h
 index 3adc84a9a8927..e7da4566dad4f 100644
 --- a/third_party/blink/renderer/core/style/computed_style.h
@@ -243,6 +264,19 @@ index 13408acff62b1..f2619da8209bd 100644
  
   private:
    Type type_;
+diff --git a/third_party/blink/renderer/modules/accessibility/ax_enums.h b/third_party/blink/renderer/modules/accessibility/ax_enums.h
+index a8075dceccc75..c13bc1ffae7b2 100644
+--- a/third_party/blink/renderer/modules/accessibility/ax_enums.h
++++ b/third_party/blink/renderer/modules/accessibility/ax_enums.h
+@@ -157,6 +157,8 @@ enum class TreeUpdateReason : uint8_t {
+   kRoleMaybeChangedFromEventListener,
+   kRoleMaybeChangedFromHref,
+   kRoleMaybeChangedOnSelect,
++  // Project Incubator: a note's float changed between footnote and none.
++  kRoleMaybeChangedFromNoteFloat,
+   kTextChangedOnNode,
+   kTextChangedOnClosestNodeForLayoutObject,
+   kTextMarkerDataAdded,
 diff --git a/third_party/blink/renderer/modules/accessibility/ax_node_object.cc b/third_party/blink/renderer/modules/accessibility/ax_node_object.cc
 index 970236cdaa320..fecb87e097d4f 100644
 --- a/third_party/blink/renderer/modules/accessibility/ax_node_object.cc
@@ -380,6 +414,50 @@ index 970236cdaa320..fecb87e097d4f 100644
    if (auto* menulist = DynamicTo<HTMLMenuListElement>(node)) {
      Element* invoker = nullptr;
      if (menulist->GetPopoverData()) {
+diff --git a/third_party/blink/renderer/modules/accessibility/ax_object_cache_impl.cc b/third_party/blink/renderer/modules/accessibility/ax_object_cache_impl.cc
+index 5da51e2fc61dc..ef5ceacb97b5e 100644
+--- a/third_party/blink/renderer/modules/accessibility/ax_object_cache_impl.cc
++++ b/third_party/blink/renderer/modules/accessibility/ax_object_cache_impl.cc
+@@ -895,6 +895,7 @@ static std::string TreeUpdateReasonAsDebugString(
+     DEBUG_STRING_CASE(kRoleMaybeChangedFromEventListener);
+     DEBUG_STRING_CASE(kRoleMaybeChangedFromHref);
+     DEBUG_STRING_CASE(kRoleMaybeChangedOnSelect);
++    DEBUG_STRING_CASE(kRoleMaybeChangedFromNoteFloat);
+     DEBUG_STRING_CASE(kNameDependentRolesMaybeChangedFromLabel);
+     DEBUG_STRING_CASE(kNameDependentRolesMaybeChangedFromLabelledBy);
+     DEBUG_STRING_CASE(kNameDependentRolesMaybeChangedFromTitle);
+@@ -2674,6 +2675,15 @@ void AXObjectCacheImpl::StyleChanged(const LayoutObject* layout_object,
+     }
+   }
+   MarkAXObjectDirty(ax_object);
++
++  // Project Incubator: a note's role follows its presentation, so its role
++  // may change with its float.
++  // https://arronei.github.io/HTML-Additions/note-element/#a11y
++  Node* node = layout_object->GetNode();
++  if (RuntimeEnabledFeatures::NoteElementEnabled() && node &&
++      node->HasTagName(html_names::kNoteTag)) {
++    DeferTreeUpdate(TreeUpdateReason::kRoleMaybeChangedFromNoteFloat, node);
++  }
+ }
+ 
+ void AXObjectCacheImpl::ClearBlockFlowCachedData(const LayoutObject* object) {
+@@ -4775,6 +4785,7 @@ void AXObjectCacheImpl::FireTreeUpdatedEventForNode(
+     case TreeUpdateReason::kRoleMaybeChangedFromEventListener:
+     case TreeUpdateReason::kRoleMaybeChangedFromHref:
+     case TreeUpdateReason::kRoleMaybeChangedOnSelect:
++    case TreeUpdateReason::kRoleMaybeChangedFromNoteFloat:
+       HandleRoleMaybeChangedWithCleanLayout(node);
+       break;
+     case TreeUpdateReason::kNameDependentRolesMaybeChangedFromLabel:
+@@ -5936,6 +5947,7 @@ bool AXObjectCacheImpl::IsImmediateProcessingRequired(
+     case TreeUpdateReason::kRoleMaybeChangedFromEventListener:
+     case TreeUpdateReason::kRoleMaybeChangedFromHref:
+     case TreeUpdateReason::kRoleMaybeChangedOnSelect:
++    case TreeUpdateReason::kRoleMaybeChangedFromNoteFloat:
+     case TreeUpdateReason::kNameDependentRolesMaybeChangedFromLabel:
+     case TreeUpdateReason::kNameDependentRolesMaybeChangedFromLabelledBy:
+     case TreeUpdateReason::kNameDependentRolesMaybeChangedFromTitle:
 diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
 index 89014c92ad338..719b9fbd894e8 100644
 --- a/third_party/blink/renderer/platform/runtime_enabled_features.json5

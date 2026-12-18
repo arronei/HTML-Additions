@@ -153,7 +153,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-First patch.
+Dates and times now match Intl.DateTimeFormat's spacing: the ICU output's U+202F before AM/PM and U+2009 between date and time (zh) are replaced with a plain space, as V8 does (https://crbug.com/1414292). The spec changes since the first patch are open issues only, so nothing else changed.
 
 ## Feedback
 

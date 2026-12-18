@@ -1,4 +1,4 @@
-From a52143a37791a15bcf7c37274c3a439f168218dc Mon Sep 17 00:00:00 2001
+From 6c08ca530ab4a05f35751c66fc25c6ab36b94549 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Wed, 16 Dec 2026 17:07:17 -0800
 Subject: [PATCH] [Project Incubator] The confirm attribute on buttons and
@@ -6,9 +6,9 @@ Subject: [PATCH] [Project Incubator] The confirm attribute on buttons and
 
 Adds the confirm attribute: buttons, button-like inputs, and links with
 href ask in an in-page modal prompt (a user-agent <dialog> in the top
-layer) that doesn't block script, then fire confirm or cancel and run the
+layer) that doesn't block script, then fire confirm or decline and run the
 action only on confirm. Submit buttons ask after constraint validation.
-confirmMessage and onconfirm are added. Gated on ConfirmAttribute, implied
+confirmMessage, onconfirm, and ondecline are added. Gated on ConfirmAttribute, implied
 by HTMLAdditions. Tests in wpt_internal/confirm-attribute.
 
 Not upstreamed: an experiment published by Project Incubator.
@@ -16,9 +16,9 @@ Not upstreamed: an experiment published by Project Incubator.
  chrome/browser/about_flags.cc                 |   3 +
  chrome/browser/flag-metadata.json             |   7 +
  chrome/browser/flag_descriptions.h            |   6 +
- .../renderer/core/dom/events/event_target.h   |   2 +
- .../core/dom/global_event_handlers.idl        |   1 +
- .../core/events/event_type_names.json5        |   1 +
+ .../renderer/core/dom/events/event_target.h   |   4 +
+ .../core/dom/global_event_handlers.idl        |   2 +
+ .../core/events/event_type_names.json5        |   2 +
  .../blink/renderer/core/html/build.gni        |   2 +
  .../renderer/core/html/confirm_prompt.cc      | 391 ++++++++++++++++++
  .../blink/renderer/core/html/confirm_prompt.h |  82 ++++
@@ -35,18 +35,18 @@ Not upstreamed: an experiment published by Project Incubator.
  .../renderer/core/html/html_anchor_element.h  |   6 +-
  .../core/html/html_anchor_element.idl         |   1 +
  .../renderer/core/html/html_area_element.idl  |   1 +
- .../core/html/html_attribute_names.json5      |   2 +
- .../blink/renderer/core/html/html_element.cc  |  30 ++
+ .../core/html/html_attribute_names.json5      |   3 +
+ .../blink/renderer/core/html/html_element.cc  |  37 ++
  .../blink/renderer/core/html/html_element.h   |  18 +
  .../platform/runtime_enabled_features.json5   |  14 +
- .../confirm-attribute/actions.html            | 133 ++++++
- .../confirm-attribute/edge-cases.html         | 330 +++++++++++++++
- .../wpt_internal/confirm-attribute/idl.html   |  45 ++
+ .../confirm-attribute/actions.html            | 142 +++++++
+ .../confirm-attribute/edge-cases.html         | 354 ++++++++++++++++
+ .../wpt_internal/confirm-attribute/idl.html   |  57 +++
  .../confirm-attribute/prompt.html             |  92 +++++
  .../confirm-attribute/resources/helpers.js    |  53 +++
  .../confirm-attribute/submit.html             | 136 ++++++
  tools/metrics/histograms/enums.xml            |   2 +
- 33 files changed, 1464 insertions(+), 3 deletions(-)
+ 33 files changed, 1521 insertions(+), 3 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/confirm_prompt.cc
  create mode 100644 third_party/blink/renderer/core/html/confirm_prompt.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/confirm-attribute/actions.html
@@ -106,7 +106,7 @@ index 9d7bff4c1477c..fe9c881d4f9b3 100644
      kSafeBrowsingHashPrefixRealTimeLookupsOnIncognitoAndGuestName[] =
          "Safe Browsing Hash Prefix Real Time Lookups on Incognito and Guest";
 diff --git a/third_party/blink/renderer/core/dom/events/event_target.h b/third_party/blink/renderer/core/dom/events/event_target.h
-index bb6ece39d911e..b3f1a08a59d63 100644
+index bb6ece39d911e..6dc0a386c1508 100644
 --- a/third_party/blink/renderer/core/dom/events/event_target.h
 +++ b/third_party/blink/renderer/core/dom/events/event_target.h
 @@ -275,6 +275,8 @@ class CORE_EXPORT EventTarget : public ScriptWrappable {
@@ -118,8 +118,17 @@ index bb6ece39d911e..b3f1a08a59d63 100644
    DEFINE_ATTRIBUTE_EVENT_LISTENER(contentvisibilityautostatechange,
                                    kContentvisibilityautostatechange)
    DEFINE_ATTRIBUTE_EVENT_LISTENER(contextmenu, kContextmenu)
+@@ -282,6 +284,8 @@ class CORE_EXPORT EventTarget : public ScriptWrappable {
+   DEFINE_ATTRIBUTE_EVENT_LISTENER(contextrestored, kContextrestored)
+   DEFINE_ATTRIBUTE_EVENT_LISTENER(cuechange, kCuechange)
+   DEFINE_ATTRIBUTE_EVENT_LISTENER(dblclick, kDblclick)
++  // Project Incubator: the confirm attribute's decline event.
++  DEFINE_ATTRIBUTE_EVENT_LISTENER(decline, kDecline)
+   DEFINE_ATTRIBUTE_EVENT_LISTENER(drag, kDrag)
+   DEFINE_ATTRIBUTE_EVENT_LISTENER(dragend, kDragend)
+   DEFINE_ATTRIBUTE_EVENT_LISTENER(dragenter, kDragenter)
 diff --git a/third_party/blink/renderer/core/dom/global_event_handlers.idl b/third_party/blink/renderer/core/dom/global_event_handlers.idl
-index b0f534bd6f562..e4149d717f930 100644
+index b0f534bd6f562..8530485127118 100644
 --- a/third_party/blink/renderer/core/dom/global_event_handlers.idl
 +++ b/third_party/blink/renderer/core/dom/global_event_handlers.idl
 @@ -42,6 +42,7 @@ interface mixin GlobalEventHandlers {
@@ -130,8 +139,16 @@ index b0f534bd6f562..e4149d717f930 100644
    [RuntimeEnabled=LoginElement] attribute EventHandler oncomplete;
    attribute EventHandler oncontentvisibilityautostatechange;
    attribute EventHandler oncontextlost;
+@@ -49,6 +50,7 @@ interface mixin GlobalEventHandlers {
+   attribute EventHandler oncontextrestored;
+   attribute EventHandler oncuechange;
+   attribute EventHandler ondblclick;
++  [RuntimeEnabled=ConfirmAttribute] attribute EventHandler ondecline;
+   attribute EventHandler ondrag;
+   attribute EventHandler ondragend;
+   attribute EventHandler ondragenter;
 diff --git a/third_party/blink/renderer/core/events/event_type_names.json5 b/third_party/blink/renderer/core/events/event_type_names.json5
-index 13f18dff34a18..919cbe0d9dcdd 100644
+index 13f18dff34a18..4ecd21b51e13c 100644
 --- a/third_party/blink/renderer/core/events/event_type_names.json5
 +++ b/third_party/blink/renderer/core/events/event_type_names.json5
 @@ -73,6 +73,7 @@
@@ -142,6 +159,14 @@ index 13f18dff34a18..919cbe0d9dcdd 100644
      "connect",
      "connecting",
      "connectionavailable",
+@@ -94,6 +95,7 @@
+     "dataavailable",
+     "datachannel",
+     "dblclick",
++    "decline",
+     "dequeue",
+     "devicechange",
+     "devicemotion",
 diff --git a/third_party/blink/renderer/core/html/build.gni b/third_party/blink/renderer/core/html/build.gni
 index e99427226ca02..4dcf8f5c62081 100644
 --- a/third_party/blink/renderer/core/html/build.gni
@@ -157,7 +182,7 @@ index e99427226ca02..4dcf8f5c62081 100644
    "custom/ce_reactions_scope.cc",
 diff --git a/third_party/blink/renderer/core/html/confirm_prompt.cc b/third_party/blink/renderer/core/html/confirm_prompt.cc
 new file mode 100644
-index 0000000000000..6e0b907d01766
+index 0000000000000..8e407bf156e2d
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/confirm_prompt.cc
 @@ -0,0 +1,391 @@
@@ -494,9 +519,9 @@ index 0000000000000..6e0b907d01766
 +  // and move focus back.
 +  prompt.CloseDialog();
 +
-+  // 4. If confirmed is false, fire cancel at element and return.
++  // 4. If confirmed is false, fire decline at element and return.
 +  if (!confirmed) {
-+    element->DispatchEvent(*Event::CreateBubble(event_type_names::kCancel));
++    element->DispatchEvent(*Event::CreateBubble(event_type_names::kDecline));
 +    return;
 +  }
 +
@@ -554,7 +579,7 @@ index 0000000000000..6e0b907d01766
 +}  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/confirm_prompt.h b/third_party/blink/renderer/core/html/confirm_prompt.h
 new file mode 100644
-index 0000000000000..2c2364434d671
+index 0000000000000..2c25357245e61
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/confirm_prompt.h
 @@ -0,0 +1,82 @@
@@ -587,7 +612,7 @@ index 0000000000000..2c2364434d671
 +// user-agent shadow root of the document element, so it is in the top layer
 +// with a ::backdrop, makes the rest of the document inert, takes focus, and
 +// closes on Esc, without blocking script and without being in the DOM that
-+// script can see. The answer fires confirm or cancel at the element that
++// script can see. The answer fires confirm or decline at the element that
 +// asked, and then runs its action.
 +class ConfirmPromptController final
 +    : public GarbageCollected<ConfirmPromptController>,
@@ -956,7 +981,7 @@ index c921b55b3aa9a..b86ed616172eb 100644
      [CEReactions, Reflect] attribute DOMString coords;
      [CEReactions, Reflect] attribute DOMString download;
 diff --git a/third_party/blink/renderer/core/html/html_attribute_names.json5 b/third_party/blink/renderer/core/html/html_attribute_names.json5
-index bf29267d3f50d..01844011642c3 100644
+index bf29267d3f50d..a18b8f818a64e 100644
 --- a/third_party/blink/renderer/core/html/html_attribute_names.json5
 +++ b/third_party/blink/renderer/core/html/html_attribute_names.json5
 @@ -61,6 +61,7 @@
@@ -975,8 +1000,16 @@ index bf29267d3f50d..01844011642c3 100644
      "oncontentvisibilityautostatechange",
      "oncontextlost",
      "oncontextmenu",
+@@ -215,6 +217,7 @@
+     "oncuechange",
+     "oncut",
+     "ondblclick",
++    "ondecline",
+     "ondrag",
+     "ondragend",
+     "ondragenter",
 diff --git a/third_party/blink/renderer/core/html/html_element.cc b/third_party/blink/renderer/core/html/html_element.cc
-index 2175e7788cf3e..69ca002e08601 100644
+index 2175e7788cf3e..89b845785a8da 100644
 --- a/third_party/blink/renderer/core/html/html_element.cc
 +++ b/third_party/blink/renderer/core/html/html_element.cc
 @@ -102,6 +102,7 @@
@@ -998,19 +1031,33 @@ index 2175e7788cf3e..69ca002e08601 100644
        {html_names::kOncontentvisibilityautostatechangeAttr, kNoWebFeature,
         event_type_names::kContentvisibilityautostatechange, nullptr},
        {html_names::kOncontextlostAttr, kNoWebFeature,
-@@ -3736,6 +3741,31 @@ bool HTMLElement::HandleCommandForActivation(UIEvent* activate_event) {
+@@ -626,6 +631,10 @@ const AttributeTriggers* HTMLElement::TriggersForAttributeName(
+       {html_names::kOncutAttr, kNoWebFeature, event_type_names::kCut, nullptr},
+       {html_names::kOndblclickAttr, kNoWebFeature, event_type_names::kDblclick,
+        nullptr},
++      // Project Incubator: the confirm attribute's event handler, set only
++      // while the feature is on.
++      {html_names::kOndeclineAttr, kNoWebFeature, kNoEvent,
++       &HTMLElement::OnConfirmHandlerAttrChanged},
+       {html_names::kOndragAttr, kNoWebFeature, event_type_names::kDrag,
+        nullptr},
+       {html_names::kOndragendAttr, kNoWebFeature, event_type_names::kDragend,
+@@ -3736,6 +3745,34 @@ bool HTMLElement::HandleCommandForActivation(UIEvent* activate_event) {
    return true;
  }
  
-+// Project Incubator: the onconfirm content attribute.
++// Project Incubator: the onconfirm and ondecline content attributes.
 +// https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#the-idl-attributes
 +void HTMLElement::OnConfirmHandlerAttrChanged(
 +    const AttributeModificationParams& params) {
 +  if (!RuntimeEnabledFeatures::ConfirmAttributeEnabled()) {
 +    return;
 +  }
++  const AtomicString& event_type = params.name == html_names::kOndeclineAttr
++                                       ? event_type_names::kDecline
++                                       : event_type_names::kConfirm;
 +  SetElementAttributeEventListenerFromScriptBody(
-+      event_type_names::kConfirm, params.name, params.new_value, params.reason);
++      event_type, params.name, params.new_value, params.reason);
 +}
 +
 +// Project Incubator: the confirm attribute.
@@ -1031,7 +1078,7 @@ index 2175e7788cf3e..69ca002e08601 100644
    if (!IsInTreeScope() || IsDisabledFormControl()) {
      return nullptr;
 diff --git a/third_party/blink/renderer/core/html/html_element.h b/third_party/blink/renderer/core/html/html_element.h
-index 1d4210240fb76..4fb8a840073e6 100644
+index 1d4210240fb76..e545e615d8f7d 100644
 --- a/third_party/blink/renderer/core/html/html_element.h
 +++ b/third_party/blink/renderer/core/html/html_element.h
 @@ -404,6 +404,22 @@ class CORE_EXPORT HTMLElement : public Element {
@@ -1061,7 +1108,7 @@ index 1d4210240fb76..4fb8a840073e6 100644
    void OnContainerTimingAttrChanged(const AttributeModificationParams&);
    void OnContainerTimingIgnoreAttrChanged(const AttributeModificationParams&);
    void OnAutocorrectAttrChanged(const AttributeModificationParams&);
-+  // Project Incubator: the onconfirm content attribute.
++  // Project Incubator: the onconfirm and ondecline content attributes.
 +  void OnConfirmHandlerAttrChanged(const AttributeModificationParams&);
    void OnRoleAttrChanged(const AttributeModificationParams&);
  
@@ -1100,10 +1147,10 @@ index 89014c92ad338..e9ed540badf4d 100644
      // iterations. This shipped in M148 and the flag can be removed in M150.
 diff --git a/third_party/blink/web_tests/wpt_internal/confirm-attribute/actions.html b/third_party/blink/web_tests/wpt_internal/confirm-attribute/actions.html
 new file mode 100644
-index 0000000000000..f3a940a30c743
+index 0000000000000..d100003dcdbbc
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/confirm-attribute/actions.html
-@@ -0,0 +1,133 @@
+@@ -0,0 +1,142 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>confirm attribute: reset, command, popover, and link actions</title>
@@ -1136,14 +1183,14 @@ index 0000000000000..f3a940a30c743
 +      </form>`);
 +    const events = record(t);
 +    $('i').value = 'typed';
-+    assert_equals(await clickAndAnswer($('b'), decline), 'cancel');
++    assert_equals(await clickAndAnswer($('b'), decline), 'decline');
 +    assert_equals($('i').value, 'typed', 'declined');
 +    assert_equals(await clickAndAnswer($('b'), accept), 'confirm');
 +    assert_equals($('i').value, 'default', 'confirmed');
 +    $('i').value = 'typed';
 +    await clickAndAnswer($('r'), accept);
 +    assert_equals($('i').value, 'default', 'input type=reset');
-+    assert_array_equals(events, ['click:b', 'cancel:b', 'click:b', 'confirm:b', 'reset:f', 'click:r', 'confirm:r', 'reset:f']);
++    assert_array_equals(events, ['click:b', 'decline:b', 'click:b', 'confirm:b', 'reset:f', 'click:r', 'confirm:r', 'reset:f']);
 +  }, 'a reset button resets only after the user confirms');
 +
 +  promise_test(async (t) => {
@@ -1154,7 +1201,7 @@ index 0000000000000..f3a940a30c743
 +    await clickAndAnswer($('b'), decline);
 +    await clickAndAnswer($('b'), accept);
 +    await settle();
-+    assert_array_equals(events, ['click:b', 'cancel:b', 'click:b', 'confirm:b', 'command:list']);
++    assert_array_equals(events, ['click:b', 'decline:b', 'click:b', 'confirm:b', 'command:list']);
 +  }, 'a custom command fires only after the user confirms');
 +
 +  promise_test(async (t) => {
@@ -1201,7 +1248,7 @@ index 0000000000000..f3a940a30c743
 +    await clickAndAnswer($('a'), accept);
 +    await settle();
 +    assert_equals(location.hash, '#signed-out', 'confirmed');
-+    assert_array_equals(events, ['click:a', 'cancel:a', 'click:a', 'confirm:a'], 'one click per activation');
++    assert_array_equals(events, ['click:a', 'decline:a', 'click:a', 'confirm:a'], 'one click per activation');
 +  }, 'a link is followed only after the user confirms');
 +
 +  promise_test(async (t) => {
@@ -1210,9 +1257,18 @@ index 0000000000000..f3a940a30c743
 +      <input type="button" id="i" value="Empty trash" confirm="Empty the trash?">`);
 +    const events = record(t);
 +    assert_equals(await clickAndAnswer($('b'), accept), 'confirm');
-+    assert_equals(await clickAndAnswer($('i'), decline), 'cancel');
-+    assert_array_equals(events, ['click:b', 'confirm:b', 'click:i', 'cancel:i']);
-+  }, 'a button with no action of its own asks, and fires confirm or cancel');
++    assert_equals(await clickAndAnswer($('i'), decline), 'decline');
++    assert_array_equals(events, ['click:b', 'confirm:b', 'click:i', 'decline:i']);
++  }, 'a button with no action of its own asks, and fires confirm or decline');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <div id="outer"><button type="button" id="b" confirm="Go?">Go</button></div>`);
++    const heard = [];
++    for (const type of ['cancel', 'decline']) $('outer').addEventListener(type, () => heard.push(type));
++    assert_equals(await clickAndAnswer($('b'), decline), 'decline');
++    assert_array_equals(heard, ['decline']);
++  }, 'declining fires decline, which bubbles, and never cancel');
 +
 +  promise_test(async (t) => {
 +    const $ = fixture(t, `<div id="outer"><button type="button" id="b" confirm="Go?">Go</button></div>`);
@@ -1239,10 +1295,10 @@ index 0000000000000..f3a940a30c743
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/confirm-attribute/edge-cases.html b/third_party/blink/web_tests/wpt_internal/confirm-attribute/edge-cases.html
 new file mode 100644
-index 0000000000000..581e39b6a9f18
+index 0000000000000..437bfb2bb8fcd
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/confirm-attribute/edge-cases.html
-@@ -0,0 +1,330 @@
+@@ -0,0 +1,354 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>confirm attribute: edge cases</title>
@@ -1261,9 +1317,9 @@ index 0000000000000..581e39b6a9f18
 +
 +  // The prompt doesn't block script, so these activate elements with click() or requestSubmit() and answer with keys
 +  // (helpers.js): accept() is Tab then Enter, decline() is Enter. Cases that must not ask check that neither confirm
-+  // nor cancel fires.
++  // nor decline fires.
 +
-+  // Presses Esc and waits, so that a prompt opened by mistake fires cancel, which the caller's record() catches.
++  // Presses Esc and waits, so that a prompt opened by mistake fires decline, which the caller's record() catches.
 +  async function escapeAndSettle() {
 +    await press(ESC);
 +    await settle();
@@ -1354,12 +1410,12 @@ index 0000000000000..581e39b6a9f18
 +  promise_test(async (t) => {
 +    const $ = fixture(t, `<button type="button" id="b" confirm="Go?">Go</button>`);
 +    let seen;
-+    $('b').addEventListener('cancel', (e) => {
++    $('b').addEventListener('decline', (e) => {
 +      seen = { bubbles: e.bubbles, cancelable: e.cancelable, trusted: e.isTrusted };
 +    });
 +    await clickAndAnswer($('b'), decline);
 +    assert_object_equals(seen, { bubbles: true, cancelable: false, trusted: true });
-+  }, 'cancel bubbles, can\'t be canceled, and is trusted');
++  }, 'decline bubbles, can\'t be canceled, and is trusted');
 +
 +  promise_test(async (t) => {
 +    const $ = fixture(t, `
@@ -1425,7 +1481,7 @@ index 0000000000000..581e39b6a9f18
 +  promise_test(async (t) => {
 +    const $ = fixture(t, `
 +      <form id="f"><input id="required" required><button id="b" confirm="Send?">Send</button></form>`);
-+    const events = record(t, ['click', 'confirm', 'cancel', 'submit', 'invalid']);
++    const events = record(t, ['click', 'confirm', 'decline', 'submit', 'invalid']);
 +    $('b').click();
 +    await escapeAndSettle();
 +    assert_array_equals(events, ['click:b', 'invalid:required']);
@@ -1460,8 +1516,8 @@ index 0000000000000..581e39b6a9f18
 +    assert_array_equals(events, ['click:b', 'confirm:b', 'submit:f'], 'the first answer submits');
 +    const second = answered($('b'));
 +    await decline();
-+    assert_equals(await second, 'cancel', 'submitting from the confirm listener asked again');
-+    assert_array_equals(events, ['click:b', 'confirm:b', 'submit:f', 'cancel:b']);
++    assert_equals(await second, 'decline', 'submitting from the confirm listener asked again');
++    assert_array_equals(events, ['click:b', 'confirm:b', 'submit:f', 'decline:b']);
 +  }, 'submitting again from a confirm listener opens a new prompt');
 +
 +  promise_test(async (t) => {
@@ -1496,27 +1552,27 @@ index 0000000000000..581e39b6a9f18
 +    assert_equals(document.documentElement.shadowRoot, null, 'no shadow root that script can see');
 +    const answer = answered($('b'));
 +    await decline();
-+    assert_equals(await answer, 'cancel');
++    assert_equals(await answer, 'decline');
 +  }, 'the prompt isn\'t part of the page\'s DOM');
 +
 +  promise_test(async (t) => {
 +    const $ = fixture(t, `
 +      <button type="button" id="one" confirm="First?">One</button>
 +      <button type="button" id="two" confirm="Second?">Two</button>`);
-+    const events = record(t, ['confirm', 'cancel']);
++    const events = record(t, ['confirm', 'decline']);
 +    $('one').click();
 +    $('two').click();
 +    await decline();
 +    await settle();
-+    assert_array_equals(events, ['cancel:two'], 'the last prompt opened answers first');
++    assert_array_equals(events, ['decline:two'], 'the last prompt opened answers first');
 +    await accept();
 +    await settle();
-+    assert_array_equals(events, ['cancel:two', 'confirm:one']);
++    assert_array_equals(events, ['decline:two', 'confirm:one']);
 +  }, 'two elements can each have a prompt open, and the newest is on top');
 +
 +  promise_test(async (t) => {
 +    const $ = fixture(t, `<div id="holder"><button type="button" id="b" confirm="Go?">Go</button></div>`);
-+    const events = record(t, ['confirm', 'cancel']);
++    const events = record(t, ['confirm', 'decline']);
 +    const b = $('b');
 +    b.click();
 +    b.remove();
@@ -1537,7 +1593,7 @@ index 0000000000000..581e39b6a9f18
 +    await clickAndAnswer($('b'), accept);
 +    const second = answered($('b'));
 +    await decline();
-+    assert_equals(await second, 'cancel', 'clicking from the confirm listener asks again');
++    assert_equals(await second, 'decline', 'clicking from the confirm listener asks again');
 +    assert_equals(confirms, 1);
 +  }, 'activating the element from its confirm listener opens a new prompt');
 +
@@ -1563,22 +1619,46 @@ index 0000000000000..581e39b6a9f18
 +    const $ = fixture(t, `
 +      <button type="button" id="b" commandfor="list" command="--go" confirm="Go?">Go</button>
 +      <ul id="list"></ul>`);
-+    const events = record(t, ['confirm', 'cancel', 'command']);
++    const events = record(t, ['confirm', 'decline', 'command']);
 +    $('list').addEventListener('command', () => $('b').click(), { once: true });
 +    await clickAndAnswer($('b'), accept);
 +    await settle();
 +    assert_array_equals(events, ['confirm:b', 'command:list'], 'the click during the action opened a prompt');
 +    const second = answered($('b'));
 +    await decline();
-+    assert_equals(await second, 'cancel');
++    assert_equals(await second, 'decline');
 +  }, 'activating the element during its confirmed action asks again');
++  test((t) => {
++    const button = document.createElement('button');
++    window.declined = 0;
++    t.add_cleanup(() => { delete window.declined; });
++    button.setAttribute('ondecline', 'window.declined++');
++    assert_equals(typeof button.ondecline, 'function', 'the content attribute sets the handler');
++    button.dispatchEvent(new Event('decline'));
++    button.dispatchEvent(new Event('cancel'));
++    assert_equals(window.declined, 1, 'runs for decline only');
++    button.removeAttribute('ondecline');
++    assert_equals(button.ondecline, null, 'removing the attribute removes the handler');
++  }, 'the ondecline content attribute');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<dialog id="d" open><button type="button" id="b" confirm="Go?">Go</button></dialog>`);
++    let cancels = 0;
++    $('d').addEventListener('cancel', () => cancels++);
++    $('b').click();
++    const answer = answered($('b'));
++    await decline();
++    assert_equals(await answer, 'decline');
++    assert_equals(cancels, 0, 'a dialog around the button hears no cancel');
++    assert_true($('d').open, 'and stays open');
++  }, 'declining a prompt inside a dialog doesn\'t cancel the dialog');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/confirm-attribute/idl.html b/third_party/blink/web_tests/wpt_internal/confirm-attribute/idl.html
 new file mode 100644
-index 0000000000000..c36006b22035c
+index 0000000000000..af504bf316bb9
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/confirm-attribute/idl.html
-@@ -0,0 +1,45 @@
+@@ -0,0 +1,57 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>confirm attribute: IDL</title>
@@ -1623,10 +1703,22 @@ index 0000000000000..c36006b22035c
 +    button.dispatchEvent(new Event('confirm'));
 +    assert_equals(calls, 1, 'calls');
 +  }, 'onconfirm is an event handler IDL attribute on GlobalEventHandlers');
++
++  test(() => {
++    for (const target of [HTMLElement.prototype, Document.prototype, window]) {
++      assert_true('ondecline' in target, String(target));
++    }
++    const button = document.createElement('button');
++    assert_equals(button.ondecline, null, 'initial value');
++    let calls = 0;
++    button.ondecline = () => calls++;
++    button.dispatchEvent(new Event('decline'));
++    assert_equals(calls, 1, 'calls');
++  }, 'ondecline is an event handler IDL attribute on GlobalEventHandlers');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/confirm-attribute/prompt.html b/third_party/blink/web_tests/wpt_internal/confirm-attribute/prompt.html
 new file mode 100644
-index 0000000000000..9df7bb0cf61d8
+index 0000000000000..16c8d31afe060
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/confirm-attribute/prompt.html
 @@ -0,0 +1,92 @@
@@ -1655,7 +1747,7 @@ index 0000000000000..9df7bb0cf61d8
 +    await test_driver.click($('b'));
 +    const answer = answered($('b'));
 +    await press(ENTER);
-+    assert_equals(await answer, 'cancel');
++    assert_equals(await answer, 'decline');
 +  }, 'focus starts on the cancel button, so Enter declines');
 +
 +  promise_test(async (t) => {
@@ -1671,7 +1763,7 @@ index 0000000000000..9df7bb0cf61d8
 +    await test_driver.click($('b'));
 +    const answer = answered($('b'));
 +    await press(ESC);
-+    assert_equals(await answer, 'cancel');
++    assert_equals(await answer, 'decline');
 +  }, 'Esc declines');
 +
 +  promise_test(async (t) => {
@@ -1693,7 +1785,7 @@ index 0000000000000..9df7bb0cf61d8
 +    const answer = answered($('b'));
 +    await press(ESC);
 +    await answer;
-+    assert_array_equals(events, ['click:b', 'cancel:b']);
++    assert_array_equals(events, ['click:b', 'decline:b']);
 +  }, 'the rest of the page is inert while the prompt is open');
 +
 +  promise_test(async (t) => {
@@ -1714,7 +1806,7 @@ index 0000000000000..9df7bb0cf61d8
 +    const $ = fixture(t, BUTTON);
 +    let ran = false;
 +    $('b').addEventListener('confirm', () => { ran = true; });
-+    $('b').addEventListener('cancel', () => { ran = true; });
++    $('b').addEventListener('decline', () => { ran = true; });
 +    await test_driver.click($('b'));
 +    $('b').remove();
 +    await press(TAB, ENTER);
@@ -1724,7 +1816,7 @@ index 0000000000000..9df7bb0cf61d8
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/confirm-attribute/resources/helpers.js b/third_party/blink/web_tests/wpt_internal/confirm-attribute/resources/helpers.js
 new file mode 100644
-index 0000000000000..7858ef6faa340
+index 0000000000000..f1a7e8a156d5c
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/confirm-attribute/resources/helpers.js
 @@ -0,0 +1,53 @@
@@ -1757,7 +1849,7 @@ index 0000000000000..7858ef6faa340
 +
 +// Records events at the fixture, captured so non-bubbling ones such as command count, as "type:target id".
 +// Submissions are canceled so the page stays put.
-+function record(t, types = ['click', 'confirm', 'cancel', 'submit', 'reset', 'command']) {
++function record(t, types = ['click', 'confirm', 'decline', 'submit', 'reset', 'command']) {
 +  const events = [];
 +  for (const type of types) {
 +    const listener = (e) => {
@@ -1771,11 +1863,11 @@ index 0000000000000..7858ef6faa340
 +  return events;
 +}
 +
-+// Resolves with "confirm" or "cancel", whichever fires first at the element, or with "no answer" after 2 seconds,
++// Resolves with "confirm" or "decline", whichever fires first at the element, or with "no answer" after 2 seconds,
 +// so a browser without a prompt fails the test instead of timing out.
 +const answered = (el) => new Promise((resolve) => {
 +  el.addEventListener('confirm', () => resolve('confirm'), { once: true });
-+  el.addEventListener('cancel', () => resolve('cancel'), { once: true });
++  el.addEventListener('decline', () => resolve('decline'), { once: true });
 +  step_timeout(() => resolve('no answer'), 2000);
 +});
 +
@@ -1783,7 +1875,7 @@ index 0000000000000..7858ef6faa340
 +const settle = () => new Promise((resolve) => step_timeout(resolve, 100));
 diff --git a/third_party/blink/web_tests/wpt_internal/confirm-attribute/submit.html b/third_party/blink/web_tests/wpt_internal/confirm-attribute/submit.html
 new file mode 100644
-index 0000000000000..92e40966369f8
+index 0000000000000..31df53cb369a4
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/confirm-attribute/submit.html
 @@ -0,0 +1,136 @@
@@ -1815,10 +1907,10 @@ index 0000000000000..92e40966369f8
 +    assert_array_equals(events, ['click:b'], 'nothing but the click before the answer');
 +    const answer = answered($('b'));
 +    await decline();
-+    assert_equals(await answer, 'cancel');
++    assert_equals(await answer, 'decline');
 +    await settle();
-+    assert_array_equals(events, ['click:b', 'cancel:b']);
-+  }, 'declining fires cancel at the button and doesn\'t submit');
++    assert_array_equals(events, ['click:b', 'decline:b']);
++  }, 'declining fires decline at the button and doesn\'t submit');
 +
 +  promise_test(async (t) => {
 +    const $ = fixture(t, FORM);
@@ -1840,7 +1932,7 @@ index 0000000000000..92e40966369f8
 +        <input id="required" required>
 +        <button id="b" confirm="Send?">Send</button>
 +      </form>`);
-+    const events = record(t, ['click', 'confirm', 'cancel', 'submit', 'invalid']);
++    const events = record(t, ['click', 'confirm', 'decline', 'submit', 'invalid']);
 +    await test_driver.click($('b'));
 +    await press(ESC);
 +    await settle();
@@ -1871,9 +1963,9 @@ index 0000000000000..92e40966369f8
 +    await test_driver.send_keys($('text'), ENTER);
 +    const answer = answered($('b'));
 +    await decline();
-+    assert_equals(await answer, 'cancel');
++    assert_equals(await answer, 'decline');
 +    await settle();
-+    assert_array_equals(events, ['click:b', 'cancel:b']);
++    assert_array_equals(events, ['click:b', 'decline:b']);
 +  }, 'implicit submission asks when the default button has the attribute');
 +
 +  promise_test(async (t) => {

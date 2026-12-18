@@ -33,13 +33,13 @@ A first, deliberately small patch for the richtext attribute on <textarea>. It a
 
 ### Not implemented yet
 
-- The rich text content model: parsing and canonical serialization of HTML and GFM Markdown, sanitizing, and the content-model rules. `value` is still the plain textarea value in a rich text field.
+- The rich text content model: parsing and canonical serialization of HTML and GFM Markdown, sanitizing, and the content-model rules, including locked pieces (the `locked` token, the locked elements and their kept attributes, rules, U+FFFC for void pieces in the visible text, selection offsets snapping around pieces, and removing pasted images and media). `value` is still the plain textarea value in a rich text field.
 - Rendering and editing of formatted content in the field (the inner editor stays plain text), the keyboard shortcuts, Tab and list nesting keys, paste, drop, copy and cut.
 - `format()` makes no change and fires no `beforeinput` or `input`: after its argument checks it returns false. `formats` is always empty and `formatOptions()` always null.
 - `valueText`, `textLength`, `maxlength`, `minlength`, `required` and the selection offsets don't count visible text yet; `valueText` returns the value.
 - Changing `richtext` (converting between states) and changing `richtext-allow` (re-sanitizing) do nothing beyond reflection.
 - Undo/redo integration, `wrap` and `dirname` handling, and accessibility mapping of the formatted content.
-- Most of the proposal's tests (allow, editing, format, length, sanitize, selection, state, value, form-attributes) are expected to fail until the content model lands; idl.html and edge-cases.html cover what this patch implements.
+- Most of the proposal's tests (allow, editing, format, length, locked, sanitize, selection, state, value, form-attributes) are expected to fail until the content model lands; idl.html and edge-cases.html cover what this patch implements.
 - Not verified by building: the generated dictionary binding `v8_rich_text_format_options` (listed by hand in generated_in_core.gni) and the `FrozenArray<DOMString>` getter returning `Vector<String>`.
 
 ## Before you start
@@ -91,6 +91,7 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/html_attribute_names.json5`
 - `third_party/blink/renderer/core/html/keywords.json5`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
+- `third_party/blink/web_tests/wpt_internal/richtext-attribute/README.md`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/allow.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/edge-cases.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/editing.html`
@@ -98,6 +99,7 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/format.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/idl.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/length.html`
+- `third_party/blink/web_tests/wpt_internal/richtext-attribute/locked.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/paste-manual.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/resources/fixture.js`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/sanitize.html`
@@ -153,7 +155,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-First patch.
+Second patch (2026-12-17): resynced wpt_internal with the proposal's tests (the new locked.html, and sanitize.html, value.html and README.md), and noted in the code that `locked` is a richtext-allow token that format() never accepts. The content model, which every failing test needs (now including locked pieces), is still not implemented.
 
 ## Feedback
 

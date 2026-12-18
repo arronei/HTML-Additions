@@ -1,4 +1,4 @@
-From d168e35e1580496dabbd420a812aa8fd683ed291 Mon Sep 17 00:00:00 2001
+From 3b3de8d51ddb0e9a472950bc1d6ae06dfc39f21a Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 09:28:39 -0800
 Subject: [PATCH] [Project Incubator] The richtext attribute on <textarea>
@@ -17,13 +17,14 @@ Not upstreamed: an experiment published by Project Incubator.
  chrome/browser/flag_descriptions.h            |   6 +
  .../renderer/bindings/generated_in_core.gni   |   2 +
  .../blink/renderer/bindings/idl_in_core.gni   |   1 +
- .../core/html/forms/html_text_area_element.cc | 129 ++++++++
+ .../core/html/forms/html_text_area_element.cc | 132 ++++++++
  .../core/html/forms/html_text_area_element.h  |  27 ++
  .../html/forms/html_text_area_element.idl     |   9 +
  .../html/forms/rich_text_format_options.idl   |  15 +
  .../core/html/html_attribute_names.json5      |   2 +
  .../blink/renderer/core/html/keywords.json5   |   5 +
  .../platform/runtime_enabled_features.json5   |  14 +
+ .../wpt_internal/richtext-attribute/README.md |  41 +++
  .../richtext-attribute/allow.html             |  79 +++++
  .../richtext-attribute/edge-cases.html        | 128 ++++++++
  .../richtext-attribute/editing.html           | 190 +++++++++++
@@ -31,15 +32,17 @@ Not upstreamed: an experiment published by Project Incubator.
  .../richtext-attribute/format.html            | 308 ++++++++++++++++++
  .../wpt_internal/richtext-attribute/idl.html  |  71 ++++
  .../richtext-attribute/length.html            |  71 ++++
+ .../richtext-attribute/locked.html            | 258 +++++++++++++++
  .../richtext-attribute/paste-manual.html      |  56 ++++
  .../richtext-attribute/resources/fixture.js   |  26 ++
- .../richtext-attribute/sanitize.html          |  63 ++++
+ .../richtext-attribute/sanitize.html          |  64 ++++
  .../richtext-attribute/selection.html         | 114 +++++++
  .../richtext-attribute/state.html             |  80 +++++
  .../richtext-attribute/value.html             | 175 ++++++++++
  tools/metrics/histograms/enums.xml            |   2 +
- 26 files changed, 1614 insertions(+)
+ 28 files changed, 1917 insertions(+)
  create mode 100644 third_party/blink/renderer/core/html/forms/rich_text_format_options.idl
+ create mode 100644 third_party/blink/web_tests/wpt_internal/richtext-attribute/README.md
  create mode 100644 third_party/blink/web_tests/wpt_internal/richtext-attribute/allow.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/richtext-attribute/edge-cases.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/richtext-attribute/editing.html
@@ -47,6 +50,7 @@ Not upstreamed: an experiment published by Project Incubator.
  create mode 100644 third_party/blink/web_tests/wpt_internal/richtext-attribute/format.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/richtext-attribute/idl.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/richtext-attribute/length.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/richtext-attribute/locked.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/richtext-attribute/paste-manual.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/richtext-attribute/resources/fixture.js
  create mode 100644 third_party/blink/web_tests/wpt_internal/richtext-attribute/sanitize.html
@@ -129,7 +133,7 @@ index 7331941b83076..03800e9f4cc09 100644
    "//third_party/blink/renderer/core/html/forms/submit_event_init.idl",
    "//third_party/blink/renderer/core/html/forms/validity_state.idl",
 diff --git a/third_party/blink/renderer/core/html/forms/html_text_area_element.cc b/third_party/blink/renderer/core/html/forms/html_text_area_element.cc
-index f4b4f82cb1d08..a2adb2f159c9c 100644
+index f4b4f82cb1d08..8c9f66f4a574e 100644
 --- a/third_party/blink/renderer/core/html/forms/html_text_area_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/html_text_area_element.cc
 @@ -26,18 +26,22 @@
@@ -168,7 +172,7 @@ index f4b4f82cb1d08..a2adb2f159c9c 100644
    } else {
      TextControlElement::ParseAttribute(params);
    }
-@@ -984,6 +994,125 @@ WebFormControlElement::TextInfo HTMLTextAreaElement::GetTextInfo() const {
+@@ -984,6 +994,128 @@ WebFormControlElement::TextInfo HTMLTextAreaElement::GetTextInfo() const {
    return results;
  }
  
@@ -182,7 +186,10 @@ index f4b4f82cb1d08..a2adb2f159c9c 100644
 +
 +namespace {
 +
-+// The format tokens of richtext-allow, in the spec's order.
++// The format tokens of richtext-allow that are editing actions, in the spec's
++// order. richtext-allow also has `locked`, which keeps locked pieces but is
++// never an editing action, so format("locked") returns false.
++// https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#editing-locked
 +constexpr auto kRichTextFormatTokens = std::to_array<const char*>(
 +    {"bold", "italic", "link", "heading", "list", "quote", "code", "table"});
 +
@@ -461,6 +468,53 @@ index 89014c92ad338..284ccf98398e0 100644
      {
        // If enabled, makes the root scrollbars' foreground elements follow the
        // browser
+diff --git a/third_party/blink/web_tests/wpt_internal/richtext-attribute/README.md b/third_party/blink/web_tests/wpt_internal/richtext-attribute/README.md
+new file mode 100644
+index 0000000000000..2dbf53d36bda5
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/richtext-attribute/README.md
+@@ -0,0 +1,41 @@
++# Richtext attribute: tests
++
++Conformance tests for the [Richtext attribute spec](../spec/), for browsers that implement it. They test the spec, not
++the polyfill, and load no polyfill unless the URL has `?polyfill`. The polyfill has its own self-checking tests: see
++[the polyfill](../polyfill/).
++
++## Automated tests
++
++These use [testharness.js](https://web-platform-tests.org/writing-tests/testharness.html), so they run from this
++repository's test runner or a web-platform-tests server, not from this site. [Tests](../../#tests) says how. Select a
++test to read it.
++
++`resources/fixture.js` has helpers that the tests share. A polyfill reacts to a changed attribute on a mutation
++observer, at the end of the task, so tests wait one task after changing an attribute. A browser that implements the
++spec isn't affected.
++
++| Test | What it checks |
++| --- | --- |
++| [allow.html](https://github.com/arronei/HTML-Additions/blob/main/richtext-attribute/tests/allow.html) | `richtext-allow`: absent allows every format, empty allows none, and each token allows its format and no other. A format that isn't allowed is removed and its visible text kept, in HTML and Markdown. Unknown tokens are ignored, and `format()` refuses a disallowed format without firing `beforeinput`. |
++| [editing.html](https://github.com/arronei/HTML-Additions/blob/main/richtext-attribute/tests/editing.html) | The user's own input, sent by `testdriver.js`: typing fires a cancelable `beforeinput` then `input` on the textarea, canceling stops the edit, the bold shortcut fires `formatBold`, the shortcut for a disallowed format does nothing, `maxlength` stops typing at the limit in visible text, `change` fires when focus leaves after an edit, Tab leaves the field from a paragraph, a list item, or a table cell, Ctrl+] and Ctrl+[ nest and un-nest list items, Ctrl+Z undoes typing and each `format()` call with `historyUndo`, Ctrl+Y redoes with `historyRedo`, and setting `value` clears the undo history. |
++| [form-attributes.html](https://github.com/arronei/HTML-Additions/blob/main/richtext-attribute/tests/form-attributes.html) | `wrap="hard"` adds no newlines to the submitted value in either state, and `dirname` sends the field's direction, taken from the visible text when `dir` is `auto`, so markup before right-to-left text doesn't count. |
++| [format.html](https://github.com/arronei/HTML-Additions/blob/main/richtext-attribute/tests/format.html) | `format()` applies every format to the selection in HTML and Markdown, toggles it off again or switches a list's kind or a heading's level, returns `false` for a disabled, read-only, or fieldset-disabled field, fires a cancelable `beforeinput` before the change and `input` after, with the matching Input Events `inputType` (`list` picks ordered or unordered from `ordered`) and the `href` as `data` for a link, removes the links the selection touches when `link` has no `href`, sets or changes an ordered list's `start`, nests and un-nests the selected list items with `indent` and `outdent` (which need `list` allowed and aren't states), is stopped by canceling, throws a `TypeError` for a missing or out of range option, returns `false` for a name that isn't a format token, input type names included, `formats` names the allowed formats that apply at the selection, in the spec's order, and `formatOptions()` gives a link's `href`, a heading's level, the innermost list's kind, and whether code is a block, or `null` when the format doesn't apply or isn't allowed. |
++| [idl.html](https://github.com/arronei/HTML-Additions/blob/main/richtext-attribute/tests/idl.html) | `richText` reflects `richtext`, limited to known values, so `"richText" in textarea` detects support. `richTextAllow` is a `DOMTokenList` that stays in step with `richtext-allow`. A textarea with no state formats nothing. |
++| [length.html](https://github.com/arronei/HTML-Additions/blob/main/richtext-attribute/tests/length.html) | `textLength` counts visible text, with one character between each two runs, blocks, rows, and cells, and one for each line break, and not tags, markers, or a link's URL. `required` treats a value with no visible text as empty, and a value with some as not. |
++| [locked.html](https://github.com/arronei/HTML-Additions/blob/main/richtext-attribute/tests/locked.html) | Locked pieces: content with no format, such as struck or underlined text, an image, media, or a rule, is kept in `value` in HTML and Markdown, with only its kept attributes, in alphabetical order, and no event handler, style, `id`, `class`, or unsafe URL. Its content is sanitized like other inline content. Without `locked` in `richtext-allow`, a piece becomes its content and images and rules are removed. `format("locked")` returns `false`. An image or rule is one U+FFFC of visible text, so a field holding only one isn't empty. Markdown writes `~~`, `![alt](src)`, `***`, or inline HTML. The selection can't end inside a piece, `setRangeText()` there replaces the whole piece, Backspace removes a piece whole, typing lands beside it, and a format applies to the text around it. A paste keeps text pieces and drops images, video, and audio, except an image cut from the same field. |
++| [sanitize.html](https://github.com/arronei/HTML-Additions/blob/main/richtext-attribute/tests/sanitize.html) | Setting `value`, and the default value, removes event handlers, other attributes, scripts, styles, an image's handlers (and the image itself when locked pieces aren't allowed), frames, form controls, and link URLs that aren't `https:`, `http:`, `mailto:`, `tel:`, or relative, and nothing runs. Allowed and relative links are kept as written. Raw HTML in Markdown is sanitized like any other HTML, and the tags GFM filters, such as `<script>`, stay text. |
++| [selection.html](https://github.com/arronei/HTML-Additions/blob/main/richtext-attribute/tests/selection.html) | `selectionStart`, `selectionEnd`, `setSelectionRange()`, and `select()` count visible text in both states, setting `value` puts the caret at the end, `focus()` keeps the selection, with blocks and line breaks one apart, and clamp to the text length. `valueText` is the visible text in both states, as long as `textLength`, and slicing it by the offsets gives the selected text. `setRangeText()` replaces visible text as plain text, joins blocks it crosses, turns newlines into line breaks, sets the selection by `selectMode`, fires no events, and throws `IndexSizeError` when the start is after the end. |
++| [state.html](https://github.com/arronei/HTML-Additions/blob/main/richtext-attribute/tests/state.html) | Changing `richtext` between `html` and `markdown` converts the content. Removing it leaves a plain textarea holding the serialized source. Adding it parses the text. An invalid value is no state. Changing `richtext-allow` sanitizes the content again. |
++| [value.html](https://github.com/arronei/HTML-Additions/blob/main/richtext-attribute/tests/value.html) | `value` reads back in the canonical form for every version 1 format, in HTML and Markdown, and is stable. Spaces move out of the edges of bold, italic, and links, and adjacent bold or italic spans merge. Markdown is written so a GFM reader reads it back: `*` for italic inside a word, inline HTML for emphasis that delimiters can't express, and `\\&` before text that looks like a character reference; and Markdown is read as GFM reads it. The content model is enforced: whitespace collapses, empty blocks go, paragraphs in a list item and blocks in a table cell become line-separated inline content, inline code is text only, and table rows are padded or cut to the header's width. An ordered list keeps a valid start number, from `start` in HTML or its first number in Markdown, and its items are numbered on from it; any other `start` is dropped. The child text is the default value, is parsed in the field's format, is submitted with the form, and comes back on reset. |
++
++## Manual tests
++
++[paste-manual.html](https://github.com/arronei/HTML-Additions/blob/main/richtext-attribute/tests/paste-manual.html) needs
++a person, because a script can't put formatted content on the clipboard. Copy formatted content from another page, and
++paste it into three fields. The page says what each should keep, and that canceling `beforeinput` stops a paste.
++
++## With the polyfill
++
++`node tools/run-tests.mjs --polyfill richtext-attribute` runs these tests against the polyfill. Two tests fail, both
++because a script can't change what the browser counts as a missing value: `required` for a table with only empty
++cells, and for an empty list item. See [the polyfill's notes](../polyfill/#where-the-polyfill-differs-from-the-spec).
 diff --git a/third_party/blink/web_tests/wpt_internal/richtext-attribute/allow.html b/third_party/blink/web_tests/wpt_internal/richtext-attribute/allow.html
 new file mode 100644
 index 0000000000000..094d73128c51d
@@ -1381,6 +1435,270 @@ index 0000000000000..830d923fc1e3c
 +    assert_false(ta.checkValidity(), 'invalid again');
 +  }, 'the validity follows the value as it changes');
 +</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/richtext-attribute/locked.html b/third_party/blink/web_tests/wpt_internal/richtext-attribute/locked.html
+new file mode 100644
+index 0000000000000..5c40165f913cd
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/richtext-attribute/locked.html
+@@ -0,0 +1,258 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>richtext attribute: locked pieces</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#locked-pieces">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#editing-locked">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-actions.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<script src="resources/fixture.js"></script>
++<body>
++<script>
++  'use strict';
++
++  window.pwned = 0;
++  const BACKSPACE = '\uE003';
++
++  // Content the field has no format for is kept as a locked piece, so a value survives being loaded and saved.
++  const kept = [
++    ['struck text', '<p>a <del>b</del> c</p>'],
++    ['underlined, subscript, superscript, and marked text', '<p><u>a</u> <sub>b</sub> <sup>c</sup> <mark>d</mark></p>'],
++    ['ins, s, strike, small, kbd, samp, var, cite, q, dfn, bdi', '<p><ins>a</ins> <s>b</s> <strike>c</strike> <small>d</small> <kbd>e</kbd> <samp>f</samp> <var>g</var> <cite>h</cite> <q>i</q> <dfn>j</dfn> <bdi>k</bdi></p>'],
++    ['an image', '<p>a <img alt="A chart" src="chart.png"> b</p>'],
++    ['an image with a size and a title', '<p><img alt="" height="20" src="/img/x.png" title="t" width="10"></p>'],
++    ['a video and an audio with controls', '<p><video controls="" src="clip.mp4"></video><audio controls="" src="clip.mp3"></audio></p>'],
++    ['a rule between paragraphs', '<p>a</p><hr><p>b</p>'],
++    ['a rule in a quote and after a list item\'s text', '<blockquote><p>a</p><hr></blockquote><ul><li>b<hr></li></ul>'],
++    ['an abbreviation\'s title, a time\'s datetime, a quote\'s cite, and lang and dir', '<p><abbr title="World Wide Web">WWW</abbr> <time datetime="2026-12-17">today</time> <q cite="/source">x</q> <bdo dir="rtl" lang="en">abc</bdo></p>'],
++    ['a locked piece inside bold, a link, a heading, and a table cell', '<h2><strong>a <del>b</del></strong></h2><p><a href="/x"><img src="y.png"></a></p><table><thead><tr><th><u>c</u></th></tr></thead></table>'],
++    ['formats inside a locked piece, and a piece inside a piece', '<p><del>a <strong>b</strong> <a href="/x">c</a> <u>d</u></del></p>'],
++  ];
++  for (const [what, source] of kept) {
++    promise_test(async (t) => {
++      const ta = await field(t);
++      assert_equals(roundTrip(ta, source), source);
++    }, `html: the value keeps ${what}`);
++  }
++
++  // A locked piece is held to its own lists of elements and attributes.
++  const madeSafe = [
++    ['event handlers, style, id, name, and class', '<p><img src="x.png" onerror="pwned++" onload="pwned++" style="position: fixed" id="a" name="b" class="c"> <del onclick="pwned++" id="d" class="e">f</del></p>', '<p><img src="x.png"> <del>f</del></p>'],
++    ['an image\'s javascript: URL, keeping the image', '<p><img alt="a" src="javascript:pwned++"></p>', '<p><img alt="a"></p>'],
++    ['an image\'s data: URL', '<p><img alt="a" src="data:image/svg+xml,<svg onload=pwned++>"></p>', '<p><img alt="a"></p>'],
++    ['a cite that is not a web URL', '<p><q cite="javascript:pwned++">a</q></p>', '<p><q>a</q></p>'],
++    ['a script inside a locked piece, with its text', '<p><del>a<script>pwned++<\/script>b</del></p>', '<p><del>ab</del></p>'],
++    ['the content of a video', '<p><video src="a.mp4"><source src="b.mp4">fallback <a href="/c">link</a></video></p>', '<p><video src="a.mp4"></video></p>'],
++    ['a rule\'s attributes', '<p>a</p><hr title="t" class="c"><p>b</p>', '<p>a</p><hr><p>b</p>'],
++    ['elements that are not locked elements inside a piece, keeping their text', '<p><del><span style="color: red">a</span><font>b</font><x-y>c</x-y></del></p>', '<p><del>abc</del></p>'],
++    ['a locked piece with nothing in it', '<p>a<del></del><u><b></b></u>b</p>', '<p>ab</p>'],
++    ['a rule in a table cell', '<table><thead><tr><th>a<hr>b</th></tr></thead></table>', '<table><thead><tr><th>ab</th></tr></thead></table>'],
++  ];
++  for (const [what, set, expected] of madeSafe) {
++    promise_test(async (t) => {
++      const ta = await field(t);
++      assert_equals(roundTrip(ta, set), expected);
++      await new Promise((resolve) => setTimeout(resolve, 50));
++      assert_equals(window.pwned, 0, 'nothing ran');
++    }, `html: a locked piece loses ${what}`);
++  }
++
++  promise_test(async (t) => {
++    const ta = await field(t);
++    assert_equals(roundTrip(ta, '<p><img width="1" title="t" src="x.png" height="2" alt="a"></p>'), '<p><img alt="a" height="2" src="x.png" title="t" width="1"></p>');
++  }, 'html: a locked piece\'s attributes are written in alphabetical order');
++
++  promise_test(async (t) => {
++    const ta = await field(t, 'richtext="html"', text('<p>Was <del>$40</del> $30. <img src="/img/tag.png" alt="Sale" width="16"></p><hr><p>Ends <u onclick="pwned++">Friday</u>.</p>'));
++    assert_equals(ta.value, '<p>Was <del>$40</del> $30. <img alt="Sale" src="/img/tag.png" width="16"></p><hr><p>Ends <u>Friday</u>.</p>');
++    assert_equals(new FormData(ta.form).get('body'), ta.value, 'the submitted value has them too');
++  }, 'the default value keeps locked pieces, and they are submitted');
++
++  // richtext-allow
++  promise_test(async (t) => {
++    const ta = await field(t, 'richtext="html" richtext-allow="bold italic link"');
++    assert_equals(roundTrip(ta, '<p>Was <del>$40</del> $30. <img src="tag.png" alt="Sale"></p><hr><p>Ends <u><b>Friday</b></u>.</p>'),
++      '<p>Was $40 $30.</p><p>Ends <strong>Friday</strong>.</p>');
++  }, 'richtext-allow without locked: a piece with content becomes its content, and images and rules are removed');
++
++  promise_test(async (t) => {
++    const ta = await field(t, 'richtext="html" richtext-allow="locked"');
++    assert_equals(roundTrip(ta, '<p><b>a</b> <del>b</del></p><hr>'), '<p>a <del>b</del></p><hr>');
++  }, 'richtext-allow="locked" keeps locked pieces and no other format');
++
++  promise_test(async (t) => {
++    const ta = await field(t);
++    ta.value = '<p>a <del>b</del> <img src="x.png"></p><hr>';
++    ta.setAttribute('richtext-allow', 'bold');
++    await settle();
++    assert_equals(ta.value, '<p>a b</p>');
++    ta.removeAttribute('richtext-allow');
++    await settle();
++    assert_equals(ta.value, '<p>a b</p>', 'what was removed does not come back');
++  }, 'taking locked out of richtext-allow removes the locked pieces already there');
++
++  promise_test(async (t) => {
++    const ta = await field(t);
++    ta.value = '<p>a <del>b</del> c</p>';
++    let events = 0;
++    ta.addEventListener('beforeinput', () => events++);
++    ta.focus();
++    ta.select();
++    assert_false(ta.format('locked'), 'locked is not an editing action');
++    assert_equals(events, 0, 'no beforeinput');
++    ta.setSelectionRange(2, 5);
++    assert_false(ta.formats.includes('locked'), 'formats never lists locked');
++  }, 'format("locked") returns false, and formats never has locked');
++
++  // Visible text, length, and emptiness
++  for (const [source, visible] of [
++    ['<p>a<img src="x.png">b</p>', 'a\uFFFCb'],
++    ['<p>a</p><hr><p>b</p>', 'a\n\uFFFC\nb'],
++    ['<p>a <del>bcd</del> e</p>', 'a bcd e'],
++    ['<p><video src="a.mp4"></video><audio src="a.mp3"></audio></p>', '\uFFFC\uFFFC'],
++    ['<p><img alt="not counted" src="x.png"></p>', '\uFFFC'],
++  ]) {
++    promise_test(async (t) => {
++      const ta = await field(t);
++      ta.value = source;
++      assert_equals(ta.valueText, visible);
++      assert_equals(ta.textLength, visible.length);
++    }, `visible text of ${source}`);
++  }
++
++  for (const source of ['<p><img src="x.png"></p>', '<hr>']) {
++    promise_test(async (t) => {
++      const ta = await field(t, 'richtext="html" required');
++      ta.value = source;
++      assert_false(ta.validity.valueMissing, 'not missing');
++      assert_false(ta.matches(':placeholder-shown'), 'the placeholder is not shown');
++    }, `required: a field holding only ${source} is not empty`);
++  }
++
++  // Markdown
++  const markdown = [
++    ['a ~~b~~ c', 'a ~~b~~ c', '<p>a <del>b</del> c</p>'],
++    ['![A chart](chart.png)', '![A chart](chart.png)', '<p><img alt="A chart" src="chart.png"></p>'],
++    ['![](x.png)', '![](x.png)', '<p><img alt="" src="x.png"></p>'],
++    ['![a](x.png "The title")', '![a](x.png "The title")', '<p><img alt="a" src="x.png" title="The title"></p>'],
++    ['a <u>very **important**</u> b', 'a <u>very **important**</u> b', '<p>a <u>very <strong>important</strong></u> b</p>'],
++    ['<img src="x.png" width="10" alt="a">', '<img alt="a" src="x.png" width="10">', '<p><img alt="a" src="x.png" width="10"></p>'],
++    ['<del cite="/why">a</del>', '<del cite="/why">a</del>', '<p><del cite="/why">a</del></p>'],
++    ['H<sub>2</sub>O and x<sup>2</sup>', 'H<sub>2</sub>O and x<sup>2</sup>', '<p>H<sub>2</sub>O and x<sup>2</sup></p>'],
++    ['a\n\n***\n\nb', 'a\n\n***\n\nb', '<p>a</p><hr><p>b</p>'],
++    ['a\n\n---\n\nb', 'a\n\n***\n\nb', '<p>a</p><hr><p>b</p>'],
++    ['a\n\n___\n\nb', 'a\n\n***\n\nb', '<p>a</p><hr><p>b</p>'],
++    ['- a\n  ***\n- b', '- a\n  ***\n- b', '<ul><li>a<hr></li><li>b</li></ul>'],
++    ['<img src="x.png" onerror="pwned++"> ![a](javascript:pwned++)', '<img src="x.png"> <img alt="a">', '<p><img src="x.png"> <img alt="a"></p>'],
++  ];
++  for (const [set, expected, html] of markdown) {
++    promise_test(async (t) => {
++      const ta = await field(t, 'richtext="markdown"');
++      assert_equals(roundTrip(ta, set), expected, 'the canonical Markdown');
++      assert_equals(roundTrip(ta, expected), expected, 'which reads back as itself');
++      ta.richText = 'html';
++      await settle();
++      assert_equals(ta.value, html, 'the same content as HTML');
++      assert_equals(window.pwned, 0, 'nothing ran');
++    }, `markdown: ${JSON.stringify(set)}`);
++  }
++
++  promise_test(async (t) => {
++    const ta = await field(t, 'richtext="markdown" richtext-allow="bold"');
++    assert_equals(roundTrip(ta, 'a ~~b~~ ![c](d.png) <u>e</u>\n\n***\n\nf'), 'a b e\n\nf');
++  }, 'markdown: without locked, strikethrough and raw HTML keep their text, and images and rules are removed');
++
++  // Selection offsets
++  promise_test(async (t) => {
++    const ta = await field(t);
++    ta.value = '<p>a <del>bcd</del> e</p>';
++    ta.setSelectionRange(3, 3);
++    assert_array_equals([ta.selectionStart, ta.selectionEnd], [2, 5], 'a caret inside selects the piece');
++    ta.setSelectionRange(0, 3);
++    assert_array_equals([ta.selectionStart, ta.selectionEnd], [0, 5], 'an end inside moves to after the piece');
++    ta.setSelectionRange(4, 7);
++    assert_array_equals([ta.selectionStart, ta.selectionEnd], [2, 7], 'a start inside moves to before the piece');
++    ta.setSelectionRange(2, 5);
++    assert_array_equals([ta.selectionStart, ta.selectionEnd], [2, 5], 'the edges of a piece are positions');
++  }, 'the selection cannot end inside a locked piece');
++
++  promise_test(async (t) => {
++    const ta = await field(t);
++    ta.value = '<p>a<img src="x.png">b</p>';
++    ta.setSelectionRange(1, 2);
++    assert_equals(ta.valueText.slice(ta.selectionStart, ta.selectionEnd), '\uFFFC', 'the image is selected');
++    ta.setRangeText('');
++    assert_equals(ta.value, '<p>ab</p>', 'and removed');
++  }, 'an image is one position wide, so script can select and remove it');
++
++  promise_test(async (t) => {
++    const ta = await field(t);
++    ta.value = '<p>a <del>bcd</del> e</p>';
++    ta.setRangeText('X', 3, 4);
++    assert_equals(ta.value, '<p>a X e</p>');
++  }, 'setRangeText() inside a locked piece replaces the whole piece');
++
++  // The user's own editing
++  promise_test(async (t) => {
++    const ta = await field(t);
++    ta.value = '<p>ab<del>cd</del></p>';
++    ta.focus();
++    ta.setSelectionRange(4, 4);
++    await test_driver.send_keys(ta, BACKSPACE);
++    assert_equals(ta.value, '<p>ab</p>', 'the whole piece went, not one character');
++  }, 'Backspace after a locked piece removes all of it');
++
++  promise_test(async (t) => {
++    const ta = await field(t);
++    ta.value = '<p><del>cd</del></p>';
++    ta.focus();
++    ta.setSelectionRange(2, 2);
++    await test_driver.send_keys(ta, 'x');
++    assert_equals(ta.value, '<p><del>cd</del>x</p>', 'the text is beside the piece');
++  }, 'typing after a locked piece inserts text beside it, not in it');
++
++  // Paste and drop
++  const MOD = navigator.platform.startsWith('Mac') ? '\uE03D' : '\uE009';
++  const chord = (key) => new test_driver.Actions().keyDown(MOD).keyDown(key).keyUp(key).keyUp(MOD).send();
++  async function pasteHTML(html) {
++    await test_driver.set_permission({ name: 'clipboard-write' }, 'granted');
++    await navigator.clipboard.write([new ClipboardItem({
++      'text/html': new Blob([html], { type: 'text/html' }),
++      'text/plain': new Blob(['plain'], { type: 'text/plain' }),
++    })]);
++    await chord('v');
++  }
++
++  promise_test(async (t) => {
++    const ta = await field(t);
++    ta.focus();
++    await pasteHTML('<p>Was <del>$40</del> <img src="resources/none.png" alt="photo" onerror="pwned++"> now <u>$30</u><video src="resources/none.mp4"></video><audio src="resources/none.mp3"></audio></p>');
++    await t.step_wait(() => ta.value !== '', 'the paste arrives');
++    assert_equals(ta.value, '<p>Was <del>$40</del> now <u>$30</u></p>');
++    assert_equals(window.pwned, 0, 'nothing ran');
++  }, 'a paste keeps text pieces as locked pieces and drops images, video, and audio');
++
++  promise_test(async (t) => {
++    const ta = await field(t);
++    ta.value = '<p>a<img alt="pic" src="resources/none.png">b</p>';
++    ta.focus();
++    ta.setSelectionRange(1, 2);
++    await chord('x');
++    await t.step_wait(() => ta.value === '<p>ab</p>', 'the image is cut');
++    ta.setSelectionRange(2, 2);
++    await chord('v');
++    await t.step_wait(() => ta.value !== '<p>ab</p>', 'the paste arrives');
++    assert_equals(ta.value, '<p>ab<img alt="pic" src="resources/none.png"></p>');
++  }, 'an image cut from a field can be pasted back into the same field');
++
++  promise_test(async (t) => {
++    const ta = await field(t);
++    ta.value = '<p>a <del>b</del> c</p>';
++    ta.focus();
++    ta.select();
++    assert_true(ta.format('bold'));
++    assert_equals(ta.value, '<p><strong>a</strong> <del>b</del> <strong>c</strong></p>', 'the text on each side is bold, and the piece is as it was');
++  }, 'a format applies to the text around a locked piece and leaves the piece as it is');
++</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/richtext-attribute/paste-manual.html b/third_party/blink/web_tests/wpt_internal/richtext-attribute/paste-manual.html
 new file mode 100644
 index 0000000000000..82e00e9743940
@@ -1477,10 +1795,10 @@ index 0000000000000..7059dc86c0421
 +};
 diff --git a/third_party/blink/web_tests/wpt_internal/richtext-attribute/sanitize.html b/third_party/blink/web_tests/wpt_internal/richtext-attribute/sanitize.html
 new file mode 100644
-index 0000000000000..0d1f0b3377b66
+index 0000000000000..5ce9f8fbedf12
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/richtext-attribute/sanitize.html
-@@ -0,0 +1,63 @@
+@@ -0,0 +1,64 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>richtext attribute: sanitizing</title>
@@ -1499,7 +1817,8 @@ index 0000000000000..0d1f0b3377b66
 +    ['an attribute that is not href', '<p id="x" class="y" style="color: red" title="t">a</p>', '<p>a</p>'],
 +    ['a script, with its text', '<p>a<script>pwned++<\/script>b</p>', '<p>ab</p>'],
 +    ['a style element, with its text', '<style>p { color: red }</style><p>a</p>', '<p>a</p>'],
-+    ['an image', '<p>a<img src="x" onerror="pwned++">b</p>', '<p>ab</p>'],
++    ['an image\'s event handler, keeping the image as a locked piece', '<p>a<img src="x" onerror="pwned++">b</p>', '<p>a<img src="x">b</p>'],
++    ['an image, when locked pieces are not allowed', '<p>a<img src="x" onerror="pwned++">b</p>', '<p>ab</p>', 'richtext="html" richtext-allow="bold"'],
 +    ['an iframe', '<p>a</p><iframe src="about:blank"></iframe>', '<p>a</p>'],
 +    ['form controls', '<p>a</p><input value="x"><button>b</button><select><option>c</option></select>', '<p>a</p>'],
 +    ['svg and math', '<p>a</p><svg><script>pwned++<\/script></svg><math><mi>x</mi></math>', '<p>a</p>'],
@@ -1512,9 +1831,9 @@ index 0000000000000..0d1f0b3377b66
 +    ['a link with an ftp: URL', '<p><a href="ftp://a.test/">a</a></p>', '<p>a</p>'],
 +    ['a link attribute that is not href', '<p><a href="/x" target="_blank" rel="opener" onclick="pwned++">a</a></p>', '<p><a href="/x">a</a></p>'],
 +  ];
-+  for (const [what, set, expected] of removed) {
++  for (const [what, set, expected, attributes] of removed) {
 +    promise_test(async (t) => {
-+      const ta = await field(t);
++      const ta = await field(t, attributes);
 +      assert_equals(roundTrip(ta, set), expected);
 +      assert_equals(window.pwned, 0, 'nothing ran');
 +    }, `html: setting value removes ${what}`);
@@ -1752,7 +2071,7 @@ index 0000000000000..eafe019f4afd7
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/richtext-attribute/value.html b/third_party/blink/web_tests/wpt_internal/richtext-attribute/value.html
 new file mode 100644
-index 0000000000000..d608570dff1d6
+index 0000000000000..0bd372c078465
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/richtext-attribute/value.html
 @@ -0,0 +1,175 @@
@@ -1826,7 +2145,7 @@ index 0000000000000..d608570dff1d6
 +    ['0. a', '0. a'],
 +    ['1. a\n\n```\nx\n```\n\n2. b', '1. a\n\n```\nx\n```\n\n2. b'],
 +    ['a\\\nb', 'a\\\nb'],
-+    ['a ~~b~~', 'a b'],
++    ['a ~~b~~', 'a ~~b~~'],
 +    ['`` a`b ``', '``a`b``'],
 +    ['\\# not a heading', '\\# not a heading'],
 +    ['a \\* b', 'a \\* b'],

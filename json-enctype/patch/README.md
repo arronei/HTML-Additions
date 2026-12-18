@@ -29,7 +29,7 @@ them cover yet.
 
 ## What the patch implements
 
-Adds the application/json keyword to enctype and formenctype, and the submitunchecked attribute on <input> (reflected as submitUnchecked), behind the JsonEnctype runtime feature (implied by HTMLAdditions). The enctype, encoding and formEnctype IDL attributes return application/json for the keyword. FormSubmission sends JSON only for a POST to an HTTP(S) URL that is same origin with the form's document; then the entry list is built in UTF-8 and with the json flag, so an unchecked checkbox with submitunchecked adds an entry whose JSON value is unchecked. Entries carry an optional JSON value that FormData never shows: number and range inputs give a number (null when empty), and a checked checkbox without a value attribute gives true. A new encoder implements the spec's algorithm: names are parsed as bracket paths with indexes limited to the number of entries, values are set with the list/map/repeat rules, empty list items become null, files become {type, name, body} with the bytes read synchronously and base64-encoded, and the result is serialized like JSON.stringify (iteratively, so deep names can't exhaust the stack). Every other case, including other origins, GET, new FormData(form) and the formdata event, is unchanged, and a JSON form to another origin submits application/x-www-form-urlencoded.
+Adds the application/json keyword to enctype and formenctype, and the submitunchecked attribute on <input> (reflected as submitUnchecked), behind the JsonEnctype runtime feature (implied by HTMLAdditions). The enctype, encoding and formEnctype IDL attributes return application/json for the keyword. FormSubmission sends JSON only for a POST to an HTTP(S) URL that is same origin with the form's document; then the entry list is built in UTF-8 and with the json flag, so an unchecked checkbox with submitunchecked adds an entry whose JSON value is unchecked. Entries carry an optional JSON value that FormData never shows: number and range inputs give a number (null when empty), and a checked checkbox without a value attribute gives true. A new encoder implements the spec's algorithm: names are parsed as bracket paths with indexes of any size, values are set with the list/map/repeat rules, lists keep only their set items, a list with a gap is written as an object keyed by index and one without as an array (both in index order), files become {type, name, body} with the bytes read synchronously and base64-encoded, and the result is serialized like JSON.stringify (iteratively, so deep names can't exhaust the stack). Every other case, including other origins, GET, new FormData(form) and the formdata event, is unchanged, and a JSON form to another origin submits application/x-www-form-urlencoded.
 
 ### Not implemented yet
 
@@ -38,7 +38,8 @@ Adds the application/json keyword to enctype and formenctype, and the submitunch
 - Files are read synchronously on the main thread (as a synchronous drag-and-drop read is), so a large file blocks the page while it is encoded; a read error submits an empty body.
 - The empty file of a file input with no file selected is recognized as a backing File with an empty path, and gets the type application/octet-stream.
 - In the path parser, the step that advances past the closing bracket advances past any character, as the spec text says, so a name such as a[x[[y] is parsed as a path.
-- Sparse indexes are bounded by the number of entries per array, but many distinct arrays can still use memory quadratic in the number of entries.
+- A list keeps only its set items and their indexes (as decimal strings, so any number of digits works), so memory stays in proportion to the entries; sorting by index happens once per list when it is written.
+- A formdata listener sees the entry list twice in the combined build (the proposal test 'entries that a formdata listener adds or replaces submit strings' saw a second, non-JSON entry list); the cause wasn't found by reading.
 
 ## Before you start
 
@@ -151,7 +152,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-First patch.
+Follows the spec's new gap rule: indexes have no limit, gaps are never filled with null, and a list with a gap is submitted as an object keyed by index (in index order). Fixed a harness error in edge-cases.https.html (a test() after promise_setup) and updated its index cases to the new rule.
 
 ## Feedback
 

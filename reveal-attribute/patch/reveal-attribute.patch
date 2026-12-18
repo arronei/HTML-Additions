@@ -1,46 +1,55 @@
-From 9ed78f0b6d74d3368f25b9d0dd64fd43d09a102f Mon Sep 17 00:00:00 2001
+From 3fe1e5239989d3a56ca4c6717937dd1ba7e3f44a Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Wed, 16 Dec 2026 17:34:21 -0800
 Subject: [PATCH] [Project Incubator] The reveal attribute on password fields
 
 Adds the reveal attribute: <input type=password reveal> gets the browser's
 reveal button, input.revealed reveals (with transient activation) and
-hides the password, beforetoggle and toggle fire, :revealed matches, and
-the password hides again on blur, submit, page hide, value changes, and
-when it can no longer be revealed. Gated on RevealAttribute, implied by
-HTMLAdditions. Tests in wpt_internal/reveal-attribute.
+hides the password, beforereveal and reveal fire (with onbeforereveal and
+onreveal handlers), ::reveal and :revealed match, and the password hides
+again on blur, submit, page hide, value changes, and when it can no longer
+be revealed. Gated on RevealAttribute, implied by HTMLAdditions. Tests in
+wpt_internal/reveal-attribute.
 
 Not upstreamed: an experiment published by Project Incubator.
 ---
  chrome/browser/about_flags.cc                 |   3 +
  chrome/browser/flag-metadata.json             |   7 +
  chrome/browser/flag_descriptions.h            |   6 +
- .../blink/renderer/core/css/css_selector.cc   |  11 ++
- .../blink/renderer/core/css/css_selector.h    |   3 +
- .../rule_invalidation_data_visitor.cc         |   1 +
- .../renderer/core/css/selector_checker.cc     |   7 +
+ .../blink/renderer/core/css/css_selector.cc   |  20 ++
+ .../blink/renderer/core/css/css_selector.h    |   5 +
+ .../rule_invalidation_data_visitor.cc         |   2 +
+ .../core/css/parser/css_selector_parser.cc    |   2 +
+ .../blink/renderer/core/css/rule_set.cc       |   7 +
+ .../renderer/core/css/selector_checker.cc     |  13 ++
  .../blink/renderer/core/dom/document.cc       |   6 +
+ .../renderer/core/dom/events/event_target.h   |   3 +
+ .../core/dom/global_event_handlers.idl        |   2 +
  .../blink/renderer/core/editing/editor.cc     |   5 +-
+ .../core/events/event_type_names.json5        |   2 +
  .../renderer/core/events/toggle_event.cc      |  12 +-
  .../core/html/forms/html_form_element.cc      |  26 +++
  .../core/html/forms/html_form_element.h       |   3 +
- .../core/html/forms/html_input_element.cc     | 169 ++++++++++++++++++
+ .../core/html/forms/html_input_element.cc     | 169 +++++++++++++++++
  .../core/html/forms/html_input_element.h      |  26 +++
  .../core/html/forms/html_input_element.idl    |   2 +
- .../core/html/forms/password_input_type.cc    | 157 ++++++++++++++--
+ .../core/html/forms/password_input_type.cc    | 160 ++++++++++++++--
  .../core/html/forms/password_input_type.h     |  14 ++
  .../html/forms/text_control_inner_elements.cc |  16 ++
  .../core/html/html_attribute_names.json5      |   1 +
+ .../html/shadow/shadow_element_names.json5    |   5 +
  .../platform/runtime_enabled_features.json5   |  14 ++
+ .../wpt_internal/reveal-attribute/README.md   |  31 ++++
  .../wpt_internal/reveal-attribute/css.html    |  27 +++
- .../reveal-attribute/edge-cases.html          | 155 ++++++++++++++++
- .../wpt_internal/reveal-attribute/events.html |  79 ++++++++
+ .../reveal-attribute/edge-cases.html          | 174 ++++++++++++++++++
+ .../wpt_internal/reveal-attribute/events.html |  90 +++++++++
  .../wpt_internal/reveal-attribute/hiding.html |  69 +++++++
- .../wpt_internal/reveal-attribute/idl.html    |  73 ++++++++
+ .../wpt_internal/reveal-attribute/idl.html    |  87 +++++++++
  .../reveal-attribute/resources/reveal.js      |  21 +++
  .../wpt_internal/reveal-attribute/type.html   |  45 +++++
  tools/metrics/histograms/enums.xml            |   2 +
- 28 files changed, 941 insertions(+), 19 deletions(-)
+ 35 files changed, 1058 insertions(+), 19 deletions(-)
+ create mode 100644 third_party/blink/web_tests/wpt_internal/reveal-attribute/README.md
  create mode 100644 third_party/blink/web_tests/wpt_internal/reveal-attribute/css.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/reveal-attribute/edge-cases.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/reveal-attribute/events.html
@@ -99,31 +108,37 @@ index 9d7bff4c1477c..fe9c881d4f9b3 100644
      kSafeBrowsingHashPrefixRealTimeLookupsOnIncognitoAndGuestName[] =
          "Safe Browsing Hash Prefix Real Time Lookups on Incognito and Guest";
 diff --git a/third_party/blink/renderer/core/css/css_selector.cc b/third_party/blink/renderer/core/css/css_selector.cc
-index 79f07052f9900..fc009e7994a64 100644
+index 79f07052f9900..986e23e9b05e7 100644
 --- a/third_party/blink/renderer/core/css/css_selector.cc
 +++ b/third_party/blink/renderer/core/css/css_selector.cc
-@@ -572,6 +572,7 @@ PseudoId CSSSelector::GetPseudoId(PseudoType type) {
+@@ -572,6 +572,10 @@ PseudoId CSSSelector::GetPseudoId(PseudoType type) {
      case kPseudoPopoverOpen:
      case kPseudoReadOnly:
      case kPseudoReadWrite:
 +    case kPseudoRevealed:
++    // Project Incubator: ::reveal matches a UA shadow element, like
++    // ::-webkit-* pseudo-elements, and has no PseudoId of its own.
++    case kPseudoReveal:
      case kPseudoRelativeAnchor:
      case kPseudoRequired:
      case kPseudoRightPage:
-@@ -778,6 +779,7 @@ constexpr static NameToPseudoStruct kPseudoTypeWithoutArgumentsMap[] = {
+@@ -778,6 +782,8 @@ constexpr static NameToPseudoStruct kPseudoTypeWithoutArgumentsMap[] = {
      {"read-only", CSSSelector::kPseudoReadOnly},
      {"read-write", CSSSelector::kPseudoReadWrite},
      {"required", CSSSelector::kPseudoRequired},
++    {"reveal", CSSSelector::kPseudoReveal},
 +    {"revealed", CSSSelector::kPseudoRevealed},
      {"right", CSSSelector::kPseudoRightPage},
      {"root", CSSSelector::kPseudoRoot},
      {"scope", CSSSelector::kPseudoScope},
-@@ -939,6 +941,12 @@ CSSSelector::PseudoType CSSSelector::NameToPseudoType(
+@@ -939,6 +945,14 @@ CSSSelector::PseudoType CSSSelector::NameToPseudoType(
      return CSSSelector::kPseudoUnknown;
    }
  
-+  // Project Incubator: the reveal attribute's :revealed pseudo-class.
-+  if (match->type == CSSSelector::kPseudoRevealed &&
++  // Project Incubator: the reveal attribute's :revealed pseudo-class and
++  // ::reveal pseudo-element.
++  if ((match->type == CSSSelector::kPseudoRevealed ||
++       match->type == CSSSelector::kPseudoReveal) &&
 +      !RuntimeEnabledFeatures::RevealAttributeEnabled()) {
 +    return CSSSelector::kPseudoUnknown;
 +  }
@@ -131,7 +146,15 @@ index 79f07052f9900..fc009e7994a64 100644
    if (match->type == CSSSelector::kPseudoHasSlotted &&
        !RuntimeEnabledFeatures::CSSPseudoHasSlottedEnabled()) {
      return CSSSelector::kPseudoUnknown;
-@@ -1200,6 +1208,7 @@ void CSSSelector::UpdatePseudoType(AtomicString value,
+@@ -1084,6 +1098,7 @@ void CSSSelector::UpdatePseudoType(AtomicString value,
+     case kPseudoViewTransitionOld:
+     case kPseudoViewTransitionNew:
+     case kPseudoDetailsContent:
++    case kPseudoReveal:
+       if (Match() != kPseudoElement) {
+         bits_.set<PseudoTypeField>(kPseudoUnknown);
+       }
+@@ -1200,6 +1215,7 @@ void CSSSelector::UpdatePseudoType(AtomicString value,
      case kPseudoPopoverOpen:
      case kPseudoReadOnly:
      case kPseudoReadWrite:
@@ -139,7 +162,23 @@ index 79f07052f9900..fc009e7994a64 100644
      case kPseudoRelativeAnchor:
      case kPseudoRequired:
      case kPseudoRoot:
-@@ -1999,6 +2008,7 @@ bool CSSSelector::IsAllowedAfterPart() const {
+@@ -1862,6 +1878,7 @@ bool CSSSelector::IsTreeAbidingPseudoElement() const {
+           GetPseudoType() == kPseudoMarker ||
+           GetPseudoType() == kPseudoPlaceholder ||
+           GetPseudoType() == kPseudoFileSelectorButton ||
++          GetPseudoType() == kPseudoReveal ||
+           GetPseudoType() == kPseudoBackdrop ||
+           GetPseudoType() == kPseudoViewTransition ||
+           GetPseudoType() == kPseudoViewTransitionGroup ||
+@@ -1906,6 +1923,7 @@ bool CSSSelector::IsAllowedAfterPart() const {
+     case kPseudoInterestButton:
+     case kPseudoPlaceholder:
+     case kPseudoFileSelectorButton:
++    case kPseudoReveal:
+     case kPseudoFirstLine:
+     case kPseudoFirstLetter:
+     case kPseudoPicker:
+@@ -1999,6 +2017,7 @@ bool CSSSelector::IsAllowedAfterPart() const {
      case kPseudoPlaceholderShown:
      case kPseudoReadOnly:
      case kPseudoReadWrite:
@@ -147,7 +186,7 @@ index 79f07052f9900..fc009e7994a64 100644
      case kPseudoRequired:
      case kPseudoSeeking:
      case kPseudoSelectContainsInput:
-@@ -2368,6 +2378,7 @@ bool CSSSelector::SupportsPseudoStateChange(PseudoType type) {
+@@ -2368,6 +2387,7 @@ bool CSSSelector::SupportsPseudoStateChange(PseudoType type) {
      case CSSSelector::kPseudoPopoverOpen:
      case CSSSelector::kPseudoReadOnly:
      case CSSSelector::kPseudoReadWrite:
@@ -156,21 +195,23 @@ index 79f07052f9900..fc009e7994a64 100644
      case CSSSelector::kPseudoSeeking:
      case CSSSelector::kPseudoSelectContainsInput:
 diff --git a/third_party/blink/renderer/core/css/css_selector.h b/third_party/blink/renderer/core/css/css_selector.h
-index 3390bef3e9234..be69280ce2148 100644
+index 3390bef3e9234..c6b27e7e318db 100644
 --- a/third_party/blink/renderer/core/css/css_selector.h
 +++ b/third_party/blink/renderer/core/css/css_selector.h
-@@ -313,6 +313,9 @@ class CORE_EXPORT CSSSelector {
+@@ -313,6 +313,11 @@ class CORE_EXPORT CSSSelector {
      kPseudoPlaceholderShown,
      kPseudoReadOnly,
      kPseudoReadWrite,
 +    // Project Incubator: the reveal attribute.
 +    // https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#the-revealed-pseudo-class
 +    kPseudoRevealed,
++    // https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#the-reveal-pseudo-element
++    kPseudoReveal,
      kPseudoRequired,
      kPseudoResizer,
      kPseudoRightPage,
 diff --git a/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc b/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc
-index e363eba9e8107..fdd660907b0f0 100644
+index e363eba9e8107..5a6ebb5337617 100644
 --- a/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc
 +++ b/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc
 @@ -86,6 +86,7 @@ bool SupportsInvalidation(CSSSelector::PseudoType type) {
@@ -181,19 +222,73 @@ index e363eba9e8107..fdd660907b0f0 100644
      case CSSSelector::kPseudoUserInvalid:
      case CSSSelector::kPseudoUserValid:
      case CSSSelector::kPseudoValid:
+@@ -113,6 +114,7 @@ bool SupportsInvalidation(CSSSelector::PseudoType type) {
+     case CSSSelector::kPseudoDetailsContent:
+     case CSSSelector::kPseudoPermissionIcon:
+     case CSSSelector::kPseudoFileSelectorButton:
++    case CSSSelector::kPseudoReveal:
+     case CSSSelector::kPseudoResizer:
+     case CSSSelector::kPseudoRoot:
+     case CSSSelector::kPseudoScope:
+diff --git a/third_party/blink/renderer/core/css/parser/css_selector_parser.cc b/third_party/blink/renderer/core/css/parser/css_selector_parser.cc
+index 360de6c415ae8..2a7aa3db32346 100644
+--- a/third_party/blink/renderer/core/css/parser/css_selector_parser.cc
++++ b/third_party/blink/renderer/core/css/parser/css_selector_parser.cc
+@@ -73,6 +73,7 @@ CSSSelector::RelationType GetImplicitCombinatorForMatching(
+     case CSSSelector::PseudoType::kPseudoDetailsContent:
+     case CSSSelector::PseudoType::kPseudoPlaceholder:
+     case CSSSelector::PseudoType::kPseudoFileSelectorButton:
++    case CSSSelector::PseudoType::kPseudoReveal:
+     case CSSSelector::PseudoType::kPseudoPicker:
+     case CSSSelector::PseudoType::kPseudoPermissionIcon:
+     case CSSSelector::PseudoType::kPseudoSelectListbox:
+@@ -1180,6 +1181,7 @@ bool IsPseudoClassValidAfterPseudoElement(
+     case CSSSelector::kPseudoWebKitCustomElement:
+     case CSSSelector::kPseudoBlinkInternalElement:
+     case CSSSelector::kPseudoFileSelectorButton:
++    case CSSSelector::kPseudoReveal:
+       return IsUserActionPseudoClass(pseudo_class);
+     case CSSSelector::kPseudoViewTransitionGroup:
+     case CSSSelector::kPseudoViewTransitionGroupChildren:
+diff --git a/third_party/blink/renderer/core/css/rule_set.cc b/third_party/blink/renderer/core/css/rule_set.cc
+index e38820b414b23..05d7a186485ed 100644
+--- a/third_party/blink/renderer/core/css/rule_set.cc
++++ b/third_party/blink/renderer/core/css/rule_set.cc
+@@ -315,6 +315,7 @@ bool ShouldStopExtractingAtPseudoElement(
+     case CSSSelector::kPseudoGrammarError:
+     case CSSSelector::kPseudoPlaceholder:
+     case CSSSelector::kPseudoFileSelectorButton:
++    case CSSSelector::kPseudoReveal:
+     case CSSSelector::kPseudoDetailsContent:
+     case CSSSelector::kPseudoPermissionIcon:
+     case CSSSelector::kPseudoPicker:
+@@ -426,6 +427,12 @@ static bool ExtractBucketingValues(const CSSSelector* selector,
+         case CSSSelector::kPseudoBlinkInternalElement:
+           values.custom_pseudo_element_name = selector->Value();
+           break;
++        case CSSSelector::kPseudoReveal:
++          // Project Incubator: ::reveal matches the password reveal button,
++          // a UA shadow element with its own pseudo ID.
++          values.custom_pseudo_element_name =
++              shadow_element_names::kPseudoPasswordRevealButton;
++          break;
+         case CSSSelector::kPseudoPart:
+           values.part_name = selector->Value();
+           break;
 diff --git a/third_party/blink/renderer/core/css/selector_checker.cc b/third_party/blink/renderer/core/css/selector_checker.cc
-index 500caedb2719f..c5d0b736c2d3c 100644
+index 500caedb2719f..46f32b8021c79 100644
 --- a/third_party/blink/renderer/core/css/selector_checker.cc
 +++ b/third_party/blink/renderer/core/css/selector_checker.cc
-@@ -757,6 +757,7 @@ SelectorChecker::FeaturelessMatch SelectorChecker::MatchShadowHost(
+@@ -757,6 +757,8 @@ SelectorChecker::FeaturelessMatch SelectorChecker::MatchShadowHost(
      case CSSSelector::kPseudoPlaceholderShown:
      case CSSSelector::kPseudoReadOnly:
      case CSSSelector::kPseudoReadWrite:
 +    case CSSSelector::kPseudoRevealed:
++    case CSSSelector::kPseudoReveal:
      case CSSSelector::kPseudoRequired:
      case CSSSelector::kPseudoResizer:
      case CSSSelector::kPseudoRightPage:
-@@ -2767,6 +2768,12 @@ bool SelectorChecker::CheckPseudoClass(const SelectorCheckingContext& context,
+@@ -2767,6 +2769,12 @@ bool SelectorChecker::CheckPseudoClass(const SelectorCheckingContext& context,
        }
        return element.MatchesReadWritePseudoClass();
      }
@@ -206,6 +301,18 @@ index 500caedb2719f..c5d0b736c2d3c 100644
      case CSSSelector::kPseudoOptional: {
        probe::ForcePseudoState(&element, CSSSelector::kPseudoOptional,
                                &force_pseudo_state);
+@@ -3383,6 +3391,11 @@ bool SelectorChecker::CheckPseudoElement(const SelectorCheckingContext& context,
+     case CSSSelector::kPseudoFileSelectorButton:
+       return MatchesUAShadowElement(
+           element, shadow_element_names::kPseudoFileUploadButton);
++    case CSSSelector::kPseudoReveal:
++      // Project Incubator: the reveal attribute's button.
++      // https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#the-reveal-pseudo-element
++      return MatchesUAShadowElement(
++          element, shadow_element_names::kPseudoPasswordRevealButton);
+     case CSSSelector::kPseudoPicker:
+       if (selector.Argument() == "select") {
+         return MatchesUAShadowElement(element,
 diff --git a/third_party/blink/renderer/core/dom/document.cc b/third_party/blink/renderer/core/dom/document.cc
 index f56ef9d5e2dc8..2697dfb822195 100644
 --- a/third_party/blink/renderer/core/dom/document.cc
@@ -223,6 +330,47 @@ index f56ef9d5e2dc8..2697dfb822195 100644
    DispatchEvent(*Event::CreateBubble(event_type_names::kVisibilitychange));
    // Also send out the deprecated version until it can be removed.
    DispatchEvent(
+diff --git a/third_party/blink/renderer/core/dom/events/event_target.h b/third_party/blink/renderer/core/dom/events/event_target.h
+index bb6ece39d911e..4e2e3939ec51b 100644
+--- a/third_party/blink/renderer/core/dom/events/event_target.h
++++ b/third_party/blink/renderer/core/dom/events/event_target.h
+@@ -265,6 +265,8 @@ class CORE_EXPORT EventTarget : public ScriptWrappable {
+   DEFINE_ATTRIBUTE_EVENT_LISTENER(beforefilter, kBeforefilter)
+   DEFINE_ATTRIBUTE_EVENT_LISTENER(beforeinput, kBeforeinput)
+   DEFINE_ATTRIBUTE_EVENT_LISTENER(beforematch, kBeforematch)
++  // Project Incubator: the reveal attribute's events.
++  DEFINE_ATTRIBUTE_EVENT_LISTENER(beforereveal, kBeforereveal)
+   DEFINE_ATTRIBUTE_EVENT_LISTENER(beforetoggle, kBeforetoggle)
+   DEFINE_ATTRIBUTE_EVENT_LISTENER(blur, kBlur)
+   DEFINE_ATTRIBUTE_EVENT_LISTENER(cancel, kCancel)
+@@ -337,6 +339,7 @@ class CORE_EXPORT EventTarget : public ScriptWrappable {
+   DEFINE_ATTRIBUTE_EVENT_LISTENER(ratechange, kRatechange)
+   DEFINE_ATTRIBUTE_EVENT_LISTENER(reset, kReset)
+   DEFINE_ATTRIBUTE_EVENT_LISTENER(resize, kResize)
++  DEFINE_ATTRIBUTE_EVENT_LISTENER(reveal, kReveal)
+   DEFINE_ATTRIBUTE_EVENT_LISTENER(scroll, kScroll)
+   DEFINE_ATTRIBUTE_EVENT_LISTENER(scrollend, kScrollend)
+   DEFINE_ATTRIBUTE_EVENT_LISTENER(securitypolicyviolation,
+diff --git a/third_party/blink/renderer/core/dom/global_event_handlers.idl b/third_party/blink/renderer/core/dom/global_event_handlers.idl
+index b0f534bd6f562..97b62d6ce9713 100644
+--- a/third_party/blink/renderer/core/dom/global_event_handlers.idl
++++ b/third_party/blink/renderer/core/dom/global_event_handlers.idl
+@@ -33,6 +33,7 @@ interface mixin GlobalEventHandlers {
+   [RuntimeEnabled=FilteringPrimitives] attribute EventHandler onbeforefilter;
+   attribute EventHandler onbeforeinput;
+   attribute EventHandler onbeforematch;
++  [RuntimeEnabled=RevealAttribute] attribute EventHandler onbeforereveal;
+   attribute EventHandler onbeforetoggle;
+   attribute EventHandler onblur;
+   attribute EventHandler oncancel;
+@@ -92,6 +93,7 @@ interface mixin GlobalEventHandlers {
+   attribute EventHandler onratechange;
+   attribute EventHandler onreset;
+   attribute EventHandler onresize;
++  [RuntimeEnabled=RevealAttribute] attribute EventHandler onreveal;
+   attribute EventHandler onscroll;
+   attribute EventHandler onscrollend;
+   attribute EventHandler onsecuritypolicyviolation;
 diff --git a/third_party/blink/renderer/core/editing/editor.cc b/third_party/blink/renderer/core/editing/editor.cc
 index c55c86cc5f7a8..e9948d7851bba 100644
 --- a/third_party/blink/renderer/core/editing/editor.cc
@@ -241,8 +389,28 @@ index c55c86cc5f7a8..e9948d7851bba 100644
    }
    return false;
  }
+diff --git a/third_party/blink/renderer/core/events/event_type_names.json5 b/third_party/blink/renderer/core/events/event_type_names.json5
+index 13f18dff34a18..2a8b3b5c1f488 100644
+--- a/third_party/blink/renderer/core/events/event_type_names.json5
++++ b/third_party/blink/renderer/core/events/event_type_names.json5
+@@ -42,6 +42,7 @@
+     "beforematch",
+     "beforepaste",
+     "beforeprint",
++    "beforereveal",
+     "beforetoggle",
+     "beforeunload",
+     "beforexrselect",
+@@ -266,6 +267,7 @@
+     "resourcetimingbufferfull",
+     "result",
+     "resume",
++    "reveal",
+     "rtcsenderencodedsource",
+     "rtctransform",
+     "samplebufferfull",
 diff --git a/third_party/blink/renderer/core/events/toggle_event.cc b/third_party/blink/renderer/core/events/toggle_event.cc
-index 04898d59f3244..3795d7038b053 100644
+index 04898d59f3244..5e6d2bc641c37 100644
 --- a/third_party/blink/renderer/core/events/toggle_event.cc
 +++ b/third_party/blink/renderer/core/events/toggle_event.cc
 @@ -29,10 +29,14 @@ ToggleEvent::ToggleEvent(const AtomicString& type,
@@ -253,7 +421,7 @@ index 04898d59f3244..3795d7038b053 100644
 -      << " old_state should be \"closed\" or \"open\". Was: " << old_state;
 -  DCHECK(new_state == keywords::kClosed || new_state == keywords::kOpen)
 -      << " new_state should be \"closed\" or \"open\". Was: " << new_state;
-+  // The reveal attribute's toggle events use "hidden" and "revealed".
++  // The reveal attribute's beforereveal and reveal events use "hidden" and "revealed".
 +  auto valid = [](const String& state) {
 +    return state == keywords::kClosed || state == keywords::kOpen ||
 +           (RuntimeEnabledFeatures::RevealAttributeEnabled() &&
@@ -265,7 +433,7 @@ index 04898d59f3244..3795d7038b053 100644
  
  ToggleEvent::ToggleEvent(const AtomicString& type,
 diff --git a/third_party/blink/renderer/core/html/forms/html_form_element.cc b/third_party/blink/renderer/core/html/forms/html_form_element.cc
-index 9f596101d9db9..e2a56c001f9f9 100644
+index 9f596101d9db9..5e8447fb62620 100644
 --- a/third_party/blink/renderer/core/html/forms/html_form_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/html_form_element.cc
 @@ -846,6 +846,11 @@ void HTMLFormElement::PrepareForSubmission(const Event* event,
@@ -273,10 +441,10 @@ index 9f596101d9db9..e2a56c001f9f9 100644
        }
      } else {
 +      // Project Incubator: the reveal attribute hides revealed passwords before
-+      // the submit event, even if it's canceled. No beforetoggle fires here,
++      // the submit event, even if it's canceled. No beforereveal fires here,
 +      // so that no script runs between validation and the submit event.
 +      // https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#hiding-again
-+      HideRevealedPasswords(/*fire_beforetoggle=*/false);
++      HideRevealedPasswords(/*fire_beforereveal=*/false);
        frame->Client()->DispatchWillSendSubmitEvent(this);
        SubmitEventInit* submit_event_init = SubmitEventInit::Create();
        submit_event_init->setBubbles(true);
@@ -286,7 +454,7 @@ index 9f596101d9db9..e2a56c001f9f9 100644
  void HTMLFormElement::submitFromJavaScript() {
 +  // Project Incubator: the reveal attribute hides revealed passwords when
 +  // submit() skips the submit event too.
-+  HideRevealedPasswords(/*fire_beforetoggle=*/true);
++  HideRevealedPasswords(/*fire_beforereveal=*/true);
    ScheduleFormSubmission(nullptr, nullptr);
  
    // If a WebMCP tool is running, resolving it here handles the case where
@@ -296,7 +464,7 @@ index 9f596101d9db9..e2a56c001f9f9 100644
  
 +// Project Incubator: the reveal attribute.
 +// https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#hiding-again
-+void HTMLFormElement::HideRevealedPasswords(bool fire_beforetoggle) {
++void HTMLFormElement::HideRevealedPasswords(bool fire_beforereveal) {
 +  if (!RuntimeEnabledFeatures::RevealAttributeEnabled()) {
 +    return;
 +  }
@@ -308,7 +476,7 @@ index 9f596101d9db9..e2a56c001f9f9 100644
 +    }
 +  }
 +  for (HTMLInputElement* input : revealed_inputs) {
-+    input->HidePassword(fire_beforetoggle);
++    input->HidePassword(fire_beforereveal);
 +  }
 +}
 +
@@ -316,7 +484,7 @@ index 9f596101d9db9..e2a56c001f9f9 100644
    requestSubmit(nullptr, exception_state);
  }
 diff --git a/third_party/blink/renderer/core/html/forms/html_form_element.h b/third_party/blink/renderer/core/html/forms/html_form_element.h
-index 7146b3929b134..ab717aca238a1 100644
+index 7146b3929b134..c472586b10ec1 100644
 --- a/third_party/blink/renderer/core/html/forms/html_form_element.h
 +++ b/third_party/blink/renderer/core/html/forms/html_form_element.h
 @@ -110,6 +110,9 @@ class CORE_EXPORT HTMLFormElement final : public HTMLElement {
@@ -325,12 +493,12 @@ index 7146b3929b134..ab717aca238a1 100644
    void PrepareForSubmission(const Event* event, Element* submitter);
 +  // Project Incubator: the reveal attribute. Hides the password of every
 +  // revealed input in this form.
-+  void HideRevealedPasswords(bool fire_beforetoggle);
++  void HideRevealedPasswords(bool fire_beforereveal);
    void submitFromJavaScript();
    void requestSubmit(ExceptionState& exception_state);
    void requestSubmit(HTMLElement* submitter, ExceptionState& exception_state);
 diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.cc b/third_party/blink/renderer/core/html/forms/html_input_element.cc
-index bd4e89cd4c321..043c4c342334f 100644
+index bd4e89cd4c321..b68157656a18b 100644
 --- a/third_party/blink/renderer/core/html/forms/html_input_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/html_input_element.cc
 @@ -65,6 +65,7 @@
@@ -370,10 +538,10 @@ index bd4e89cd4c321..043c4c342334f 100644
 +  void Trace(Visitor*) const {}
 +
 +  bool revealed = false;
-+  // The queued toggle event, and the old state of the first change it covers,
-+  // so that changes within one task fire one toggle event.
-+  TaskHandle pending_toggle_task;
-+  String pending_toggle_old_state;
++  // The queued reveal event, and the old state of the first change it covers,
++  // so that changes within one task fire one reveal event.
++  TaskHandle pending_reveal_task;
++  String pending_reveal_old_state;
 +};
 +
 +namespace {
@@ -401,7 +569,7 @@ index bd4e89cd4c321..043c4c342334f 100644
 +  // Project Incubator: the reveal attribute hides the password when focus
 +  // leaves the field.
 +  // https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#hiding-again
-+  HidePassword(/*fire_beforetoggle=*/true);
++  HidePassword(/*fire_beforereveal=*/true);
  }
  
  void HTMLInputElement::setType(const AtomicString& type) {
@@ -411,7 +579,7 @@ index bd4e89cd4c321..043c4c342334f 100644
  
 +  // Project Incubator: a revealed password hides when the type changes, and
 +  // stays hidden if it changes back.
-+  HidePassword(/*fire_beforetoggle=*/false);
++  HidePassword(/*fire_beforereveal=*/false);
 +
    HTMLRangeGroupElement* const old_range_group =
        RuntimeEnabledFeatures::RangeGroupEnabled()
@@ -461,7 +629,7 @@ index bd4e89cd4c321..043c4c342334f 100644
 +// https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#dom-htmlinputelement-revealed
 +void HTMLInputElement::setRevealed(bool value) {
 +  if (!value) {
-+    HidePassword(/*fire_beforetoggle=*/true);
++    HidePassword(/*fire_beforereveal=*/true);
 +    return;
 +  }
 +  if (!LocalFrame::HasTransientUserActivation(GetDocument().GetFrame())) {
@@ -487,40 +655,40 @@ index bd4e89cd4c321..043c4c342334f 100644
 +    return;
 +  }
 +  ToggleEvent* before_event = ToggleEvent::Create(
-+      event_type_names::kBeforetoggle, Event::Cancelable::kYes,
++      event_type_names::kBeforereveal, Event::Cancelable::kYes,
 +      kRevealHiddenState, kRevealRevealedState, /*source=*/nullptr);
 +  if (DispatchEvent(*before_event) != DispatchEventResult::kNotCanceled) {
 +    return;
 +  }
-+  // A beforetoggle listener could have changed the element.
++  // A beforereveal listener could have changed the element.
 +  if (!CanRevealPassword() || revealed()) {
 +    return;
 +  }
 +  SetRevealedState(true);
-+  QueueRevealToggleEvent(kRevealHiddenState, kRevealRevealedState);
++  QueueRevealEvent(kRevealHiddenState, kRevealRevealedState);
 +}
 +
 +// https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#hide-the-password
-+void HTMLInputElement::HidePassword(bool fire_beforetoggle) {
++void HTMLInputElement::HidePassword(bool fire_beforereveal) {
 +  if (!revealed()) {
 +    return;
 +  }
-+  if (fire_beforetoggle) {
++  if (fire_beforereveal) {
 +    DispatchEvent(*ToggleEvent::Create(
-+        event_type_names::kBeforetoggle, Event::Cancelable::kNo,
++        event_type_names::kBeforereveal, Event::Cancelable::kNo,
 +        kRevealRevealedState, kRevealHiddenState, /*source=*/nullptr));
-+    // A beforetoggle listener could have hidden it already.
++    // A beforereveal listener could have hidden it already.
 +    if (!revealed()) {
 +      return;
 +    }
 +  }
 +  SetRevealedState(false);
-+  QueueRevealToggleEvent(kRevealRevealedState, kRevealHiddenState);
++  QueueRevealEvent(kRevealRevealedState, kRevealHiddenState);
 +}
 +
 +void HTMLInputElement::HidePasswordIfCannotReveal() {
 +  if (revealed() && !CanRevealPassword()) {
-+    HidePassword(/*fire_beforetoggle=*/false);
++    HidePassword(/*fire_beforereveal=*/false);
 +  }
 +}
 +
@@ -536,7 +704,7 @@ index bd4e89cd4c321..043c4c342334f 100644
 +    }
 +  }
 +  for (HTMLInputElement* input : revealed_inputs) {
-+    input->HidePassword(/*fire_beforetoggle=*/true);
++    input->HidePassword(/*fire_beforereveal=*/true);
 +  }
 +}
 +
@@ -556,20 +724,20 @@ index bd4e89cd4c321..043c4c342334f 100644
 +  }
 +}
 +
-+// https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#queue-a-reveal-toggle-event-task
-+void HTMLInputElement::QueueRevealToggleEvent(const String& old_state,
++// https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#queue-a-reveal-event-task
++void HTMLInputElement::QueueRevealEvent(const String& old_state,
 +                                              const String& new_state) {
 +  DCHECK(reveal_state_);
 +  String first_old_state = old_state;
-+  if (reveal_state_->pending_toggle_task.IsActive()) {
-+    first_old_state = reveal_state_->pending_toggle_old_state;
-+    reveal_state_->pending_toggle_task.Cancel();
++  if (reveal_state_->pending_reveal_task.IsActive()) {
++    first_old_state = reveal_state_->pending_reveal_old_state;
++    reveal_state_->pending_reveal_task.Cancel();
 +  }
-+  reveal_state_->pending_toggle_old_state = first_old_state;
++  reveal_state_->pending_reveal_old_state = first_old_state;
 +  ToggleEvent* event =
-+      ToggleEvent::Create(event_type_names::kToggle, Event::Cancelable::kNo,
++      ToggleEvent::Create(event_type_names::kReveal, Event::Cancelable::kNo,
 +                          first_old_state, new_state, /*source=*/nullptr);
-+  reveal_state_->pending_toggle_task = PostCancellableTask(
++  reveal_state_->pending_reveal_task = PostCancellableTask(
 +      *GetDocument().GetTaskRunner(TaskType::kDOMManipulation), FROM_HERE,
 +      BindOnce(
 +          [](HTMLInputElement* input, ToggleEvent* event) {
@@ -582,7 +750,7 @@ index bd4e89cd4c321..043c4c342334f 100644
    if (!RuntimeEnabledFeatures::AriaNotifyEnabled(GetExecutionContext())) {
      return;
 diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.h b/third_party/blink/renderer/core/html/forms/html_input_element.h
-index fde816b895617..5ed64268b7403 100644
+index fde816b895617..e018d7976fc62 100644
 --- a/third_party/blink/renderer/core/html/forms/html_input_element.h
 +++ b/third_party/blink/renderer/core/html/forms/html_input_element.h
 @@ -52,6 +52,7 @@ class InputTypeView;
@@ -606,10 +774,10 @@ index fde816b895617..5ed64268b7403 100644
 +  // wasn't autofilled.
 +  bool CanRevealPassword() const;
 +  // The spec's "reveal the password" and "hide the password". Hiding fires
-+  // beforetoggle only if `fire_beforetoggle`; callers in the middle of DOM or
++  // beforereveal only if `fire_beforereveal`; callers in the middle of DOM or
 +  // value changes pass false so that no script runs there.
 +  void RevealPassword();
-+  void HidePassword(bool fire_beforetoggle);
++  void HidePassword(bool fire_beforereveal);
 +  // Hides the password of every revealed input in `document`, for when the
 +  // page is hidden.
 +  static void HideRevealedPasswords(Document& document);
@@ -623,7 +791,7 @@ index fde816b895617..5ed64268b7403 100644
    void AnnouncePasswordVisibility();
 +  // Project Incubator: the reveal attribute.
 +  void SetRevealedState(bool value);
-+  void QueueRevealToggleEvent(const String& old_state,
++  void QueueRevealEvent(const String& old_state,
 +                              const String& new_state);
 +  void HidePasswordIfCannotReveal();
  
@@ -653,7 +821,7 @@ index aed36b56fff9a..2a6f88d3a48b2 100644
      [CEReactions, Reflect, URL] attribute DOMString src;
      [CEReactions, Reflect] attribute DOMString step;
 diff --git a/third_party/blink/renderer/core/html/forms/password_input_type.cc b/third_party/blink/renderer/core/html/forms/password_input_type.cc
-index 073670c1efd6e..d03acc161060d 100644
+index 073670c1efd6e..262382806f684 100644
 --- a/third_party/blink/renderer/core/html/forms/password_input_type.cc
 +++ b/third_party/blink/renderer/core/html/forms/password_input_type.cc
 @@ -32,8 +32,10 @@
@@ -803,10 +971,10 @@ index 073670c1efd6e..d03acc161060d 100644
 -  if (RuntimeEnabledFeatures::PasswordRevealEnabled()) {
 +  if (UsesRevealAttribute()) {
 +    // Project Incubator: a value set other than by the user editing it (script,
-+    // form reset, autofill) hides the password. No beforetoggle fires here, so
++    // form reset, autofill) hides the password. No beforereveal fires here, so
 +    // that no script runs in the middle of setting the value.
 +    // https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#hiding-again
-+    GetElement().HidePassword(/*fire_beforetoggle=*/false);
++    GetElement().HidePassword(/*fire_beforereveal=*/false);
 +    if (HasCreatedShadowSubtree()) {
 +      UpdatePasswordRevealButton();
 +    }
@@ -879,7 +1047,7 @@ index 073670c1efd6e..d03acc161060d 100644
      // This is the only scenario we go from no reveal button to showing the
      // reveal button: the password is empty and we have some user input.
      if (GetElement().Value().empty() && !text.empty()) {
-@@ -227,7 +342,21 @@ String PasswordInputType::FilterBeforeTextInserted(const String& text) {
+@@ -227,7 +342,24 @@ String PasswordInputType::FilterBeforeTextInserted(const String& text) {
  }
  
  void PasswordInputType::HandleKeydownEvent(KeyboardEvent& event) {
@@ -889,10 +1057,13 @@ index 073670c1efd6e..d03acc161060d 100644
 +    // the PasswordReveal feature's button.
 +    // TODO: arronei: the button itself isn't focusable, so this shortcut is
 +    // the only keyboard access; the spec asks for the button to be reachable.
-+    if (event.altKey() && event.key() == "F8") {
++    // Only a real key press: a page can't reveal the password by dispatching
++    // a synthetic keydown, any more than by setting revealed without
++    // activation.
++    if (event.isTrusted() && event.altKey() && event.key() == "F8") {
 +      HTMLInputElement& input = GetElement();
 +      if (input.revealed()) {
-+        input.HidePassword(/*fire_beforetoggle=*/true);
++        input.HidePassword(/*fire_beforereveal=*/true);
 +      } else {
 +        input.RevealPassword();
 +      }
@@ -935,7 +1106,7 @@ index 2a54d3e383a1e..280b5ccc6aaac 100644
    bool should_show_reveal_button_ = false;
  };
 diff --git a/third_party/blink/renderer/core/html/forms/text_control_inner_elements.cc b/third_party/blink/renderer/core/html/forms/text_control_inner_elements.cc
-index 7a6b9edd22c60..b04a4066159eb 100644
+index 7a6b9edd22c60..339483b565ed9 100644
 --- a/third_party/blink/renderer/core/html/forms/text_control_inner_elements.cc
 +++ b/third_party/blink/renderer/core/html/forms/text_control_inner_elements.cc
 @@ -303,6 +303,22 @@ void PasswordRevealButtonElement::DefaultEventHandler(Event& event) {
@@ -943,15 +1114,15 @@ index 7a6b9edd22c60..b04a4066159eb 100644
    }
  
 +  // Project Incubator: with the reveal attribute, the button reveals or hides
-+  // the password through the spec's algorithms, which fire beforetoggle and
-+  // toggle at the input.
++  // the password through the spec's algorithms, which fire beforereveal and
++  // reveal at the input.
 +  // https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#the-reveal-button
 +  if (event.type() == event_type_names::kClick && IsA<MouseEvent>(event) &&
 +      RuntimeEnabledFeatures::RevealAttributeEnabled() &&
 +      input->FastHasAttribute(html_names::kRevealAttr)) {
 +    event.SetDefaultHandled();
 +    if (input->revealed()) {
-+      input->HidePassword(/*fire_beforetoggle=*/true);
++      input->HidePassword(/*fire_beforereveal=*/true);
 +    } else {
 +      input->RevealPassword();
 +    }
@@ -973,6 +1144,22 @@ index bf29267d3f50d..4b6a41e5d9ca8 100644
      "reversed",
      "role",
      "rows",
+diff --git a/third_party/blink/renderer/core/html/shadow/shadow_element_names.json5 b/third_party/blink/renderer/core/html/shadow/shadow_element_names.json5
+index 56c4bd5841dba..8ee2b40ef5b4c 100644
+--- a/third_party/blink/renderer/core/html/shadow/shadow_element_names.json5
++++ b/third_party/blink/renderer/core/html/shadow/shadow_element_names.json5
+@@ -110,6 +110,11 @@
+       name: "-webkit-file-upload-button",
+       Symbol: "kPseudoFileUploadButton",
+     },
++    // Project Incubator: the password reveal button, which ::reveal matches.
++    {
++      name: "-internal-reveal",
++      Symbol: "kPseudoPasswordRevealButton",
++    },
+     {
+       name: "-internal-input-suggested",
+       Symbol: "kPseudoInternalInputSuggested",
 diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
 index 89014c92ad338..e10cdff43b4a1 100644
 --- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
@@ -1005,6 +1192,43 @@ index 89014c92ad338..e10cdff43b4a1 100644
      {
        // If enabled, makes the root scrollbars' foreground elements follow the
        // browser
+diff --git a/third_party/blink/web_tests/wpt_internal/reveal-attribute/README.md b/third_party/blink/web_tests/wpt_internal/reveal-attribute/README.md
+new file mode 100644
+index 0000000000000..9131ba5f3ce2d
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/reveal-attribute/README.md
+@@ -0,0 +1,31 @@
++# Reveal attribute: tests
++
++Conformance tests for the [Reveal attribute spec](../spec/), for browsers that implement it. They test the spec, not
++the polyfill, and load no polyfill unless the URL has `?polyfill`. The polyfill has its own self-checking tests: see
++[the polyfill](../polyfill/).
++
++## Automated tests
++
++These use [testharness.js](https://web-platform-tests.org/writing-tests/testharness.html), so they run from this
++repository's test runner or a web-platform-tests server, not from this site. [Tests](../../#tests) says how. They
++use `testdriver.js` to click, because only a click can reveal a password. Select a test to read it.
++
++| Test | What it checks |
++| --- | --- |
++| [idl.html](https://github.com/arronei/HTML-Additions/blob/main/reveal-attribute/tests/idl.html) | `reveal` reflects its content attribute. `revealed` can be set to true only with transient activation, and only on a connected, enabled password field with `reveal`. |
++| [events.html](https://github.com/arronei/HTML-Additions/blob/main/reveal-attribute/tests/events.html) | `beforereveal` fires before each change and can cancel revealing but not hiding. `reveal` fires a task later, once per task. |
++| [hiding.html](https://github.com/arronei/HTML-Additions/blob/main/reveal-attribute/tests/hiding.html) | The password hides again on blur, on submit (before `submit` listeners, even when canceled), on reset, when script sets the value, and when the field stops being revealable. |
++| [type.html](https://github.com/arronei/HTML-Additions/blob/main/reveal-attribute/tests/type.html) | A revealed field keeps its `type`, value, and selection, and submits as before. |
++| [css.html](https://github.com/arronei/HTML-Additions/blob/main/reveal-attribute/tests/css.html) | `::reveal` and `:revealed` are supported, and `:revealed` matches while the password shows. |
++
++[resources/reveal.js](resources/reveal.js) has the helpers they share.
++
++## Not covered
++
++These need a browser's own features, so they aren't automated yet:
++
++- Pressing the reveal button itself, and its accessible role, name, and pressed state. The button is inside the
++  field, where testdriver can't point at it.
++- Hiding when the page is hidden. A test would need to switch tabs.
++- Autofilled values that can't be revealed. A test would need the browser to autofill.
++- That spelling, input methods, and password managers still treat a revealed field as a password field.
 diff --git a/third_party/blink/web_tests/wpt_internal/reveal-attribute/css.html b/third_party/blink/web_tests/wpt_internal/reveal-attribute/css.html
 new file mode 100644
 index 0000000000000..215491aa6c8da
@@ -1040,10 +1264,10 @@ index 0000000000000..215491aa6c8da
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/reveal-attribute/edge-cases.html b/third_party/blink/web_tests/wpt_internal/reveal-attribute/edge-cases.html
 new file mode 100644
-index 0000000000000..5152b5987e4a9
+index 0000000000000..a266dbd98fb4e
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/reveal-attribute/edge-cases.html
-@@ -0,0 +1,155 @@
+@@ -0,0 +1,174 @@
 +<!doctype html>
 +<title>reveal attribute: edge cases</title>
 +<link rel="help" href="https://arronei.github.io/HTML-Additions/reveal-attribute/spec/">
@@ -1059,10 +1283,10 @@ index 0000000000000..5152b5987e4a9
 +<script>
 +  'use strict';
 +
-+  // Records beforetoggle and toggle events at input as "type oldState>newState".
++  // Records beforereveal and reveal events at input as "type oldState>newState".
 +  function record(input) {
 +    const log = [];
-+    for (const type of ['beforetoggle', 'toggle']) {
++    for (const type of ['beforereveal', 'reveal']) {
 +      input.addEventListener(type, (event) => log.push(`${type} ${event.oldState}>${event.newState}`));
 +    }
 +    return log;
@@ -1108,12 +1332,12 @@ index 0000000000000..5152b5987e4a9
 +  promise_test(async (t) => {
 +    const input = passwordField(t);
 +    const log = record(input);
-+    input.addEventListener('beforetoggle', () => input.removeAttribute('reveal'), { once: true });
++    input.addEventListener('beforereveal', () => input.removeAttribute('reveal'), { once: true });
 +    await revealFromClick(input);
 +    assert_false(input.revealed);
 +    await nextTask(t);
-+    assert_array_equals(log, ['beforetoggle hidden>revealed']);
-+  }, 'a beforetoggle listener that removes the attribute stops the reveal');
++    assert_array_equals(log, ['beforereveal hidden>revealed']);
++  }, 'a beforereveal listener that removes the attribute stops the reveal');
 +
 +  promise_test(async (t) => {
 +    const input = passwordField(t);
@@ -1126,22 +1350,24 @@ index 0000000000000..5152b5987e4a9
 +    assert_true(input.revealed);
 +    await nextTask(t);
 +    assert_array_equals(log, [
-+      'beforetoggle hidden>revealed', 'beforetoggle revealed>hidden', 'beforetoggle hidden>revealed',
-+      'toggle hidden>revealed']);
-+  }, 'several changes in one task fire one toggle, from the first old state');
++      'beforereveal hidden>revealed', 'beforereveal revealed>hidden', 'beforereveal hidden>revealed',
++      'reveal hidden>revealed']);
++  }, 'several changes in one task fire one reveal event, from the first old state');
 +
 +  promise_test(async (t) => {
 +    const input = passwordField(t);
 +    await revealFromClick(input);
++    // Let the reveal event from revealing fire first, or hiding in the same task coalesces with it.
++    await nextTask(t);
 +    const log = record(input);
 +    const form = input.form;
 +    input.remove();
 +    assert_false(input.revealed, 'hidden at once');
 +    await nextTask(t);
-+    assert_array_equals(log.filter((e) => e.startsWith('toggle')), ['toggle revealed>hidden']);
++    assert_array_equals(log.filter((e) => e.startsWith('reveal')), ['reveal revealed>hidden']);
 +    form.append(input);
 +    assert_false(input.revealed, 'stays hidden when put back');
-+  }, 'removing the field hides it, and toggle still fires');
++  }, 'removing the field hides it, and reveal still fires');
 +
 +  promise_test(async (t) => {
 +    const input = passwordField(t);
@@ -1176,13 +1402,30 @@ index 0000000000000..5152b5987e4a9
 +  promise_test(async (t) => {
 +    const input = passwordField(t);
 +    input.focus();
-+    const ALT = '';
-+    const F8 = '';
-+    await new test_driver.Actions().keyDown(ALT).keyDown(F8).keyUp(F8).keyUp(ALT).send();
++    // testdriver-vendor.js can't send F8, so press it with eventSender, which content_shell has.
++    assert_implements_optional(window.eventSender, 'eventSender');
++    eventSender.keyDown('F8', ['altKey']);
 +    assert_true(input.revealed, 'Alt+F8 reveals');
-+    await new test_driver.Actions().keyDown(ALT).keyDown(F8).keyUp(F8).keyUp(ALT).send();
++    eventSender.keyDown('F8', ['altKey']);
 +    assert_false(input.revealed, 'Alt+F8 hides');
 +  }, 'Alt+F8 in the field reveals and hides the password');
++
++  test((t) => {
++    const input = passwordField(t);
++    input.focus();
++    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'F8', code: 'F8', altKey: true, bubbles: true, cancelable: true }));
++    assert_false(input.revealed);
++  }, 'a synthetic Alt+F8 keydown doesn\'t reveal the password');
++
++  promise_test(async (t) => {
++    const input = passwordField(t);
++    const log = [];
++    input.onbeforereveal = (event) => log.push(`onbeforereveal ${event.newState}`);
++    input.onreveal = (event) => log.push(`onreveal ${event.newState}`);
++    await revealFromClick(input);
++    await nextTask(t);
++    assert_array_equals(log, ['onbeforereveal revealed', 'onreveal revealed']);
++  }, 'the event handler IDL attributes run for the events');
 +
 +  promise_test(async (t) => {
 +    const input = passwordField(t);
@@ -1196,17 +1439,17 @@ index 0000000000000..5152b5987e4a9
 +    await click();
 +    assert_false(input.revealed, 'hidden');
 +    await nextTask(t);
-+    assert_equals(log[0], 'beforetoggle hidden>revealed');
++    assert_equals(log[0], 'beforereveal hidden>revealed');
 +  }, 'the reveal button reveals and hides the password');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/reveal-attribute/events.html b/third_party/blink/web_tests/wpt_internal/reveal-attribute/events.html
 new file mode 100644
-index 0000000000000..dc5d5ba90b479
+index 0000000000000..5093551b2e169
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/reveal-attribute/events.html
-@@ -0,0 +1,79 @@
+@@ -0,0 +1,90 @@
 +<!doctype html>
-+<title>reveal attribute: beforetoggle and toggle events</title>
++<title>reveal attribute: beforereveal and reveal events</title>
 +<link rel="help" href="https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#events">
 +<meta charset="utf-8">
 +<script src="/resources/testharness.js"></script>
@@ -1218,10 +1461,10 @@ index 0000000000000..dc5d5ba90b479
 +<script>
 +  'use strict';
 +
-+  // Records beforetoggle and toggle events at input as "type oldState>newState".
++  // Records beforereveal and reveal events at input as "type oldState>newState".
 +  function record(input) {
 +    const log = [];
-+    for (const type of ['beforetoggle', 'toggle']) {
++    for (const type of ['beforereveal', 'reveal']) {
 +      input.addEventListener(type, (event) => {
 +        assert_true(event instanceof ToggleEvent, `${type} is a ToggleEvent`);
 +        assert_false(event.bubbles, `${type} doesn't bubble`);
@@ -1235,32 +1478,43 @@ index 0000000000000..dc5d5ba90b479
 +    const input = passwordField(t);
 +    const log = record(input);
 +    await revealFromClick(input);
-+    assert_array_equals(log, ['beforetoggle hidden>revealed cancelable'], 'synchronous');
++    assert_array_equals(log, ['beforereveal hidden>revealed cancelable'], 'synchronous');
 +    await nextTask(t);
-+    assert_array_equals(log, ['beforetoggle hidden>revealed cancelable', 'toggle hidden>revealed'], 'later');
-+  }, 'revealing fires a cancelable beforetoggle, then toggle in a later task');
++    assert_array_equals(log, ['beforereveal hidden>revealed cancelable', 'reveal hidden>revealed'], 'later');
++  }, 'revealing fires a cancelable beforereveal, then reveal in a later task');
++
++  promise_test(async (t) => {
++    const input = passwordField(t);
++    const heard = [];
++    for (const type of ['beforetoggle', 'toggle']) input.addEventListener(type, () => heard.push(type));
++    await revealFromClick(input);
++    await nextTask(t);
++    input.revealed = false;
++    await nextTask(t);
++    assert_array_equals(heard, []);
++  }, 'revealing and hiding fire no beforetoggle or toggle, which belong to popovers');
 +
 +  promise_test(async (t) => {
 +    const input = passwordField(t);
 +    await revealFromClick(input);
 +    await nextTask(t);
 +    const log = record(input);
-+    input.addEventListener('beforetoggle', (event) => event.preventDefault());
++    input.addEventListener('beforereveal', (event) => event.preventDefault());
 +    input.revealed = false;
 +    assert_false(input.revealed, 'hidden anyway');
 +    await nextTask(t);
-+    assert_array_equals(log, ['beforetoggle revealed>hidden', 'toggle revealed>hidden']);
-+  }, 'hiding fires a beforetoggle that cannot be canceled, then toggle');
++    assert_array_equals(log, ['beforereveal revealed>hidden', 'reveal revealed>hidden']);
++  }, 'hiding fires a beforereveal that cannot be canceled, then reveal');
 +
 +  promise_test(async (t) => {
 +    const input = passwordField(t);
 +    const log = record(input);
-+    input.addEventListener('beforetoggle', (event) => event.preventDefault());
++    input.addEventListener('beforereveal', (event) => event.preventDefault());
 +    await revealFromClick(input);
 +    assert_false(input.revealed, 'still hidden');
 +    await nextTask(t);
-+    assert_array_equals(log, ['beforetoggle hidden>revealed cancelable']);
-+  }, 'canceling beforetoggle keeps the password hidden and fires no toggle');
++    assert_array_equals(log, ['beforereveal hidden>revealed cancelable']);
++  }, 'canceling beforereveal keeps the password hidden and fires no reveal');
 +
 +  promise_test(async (t) => {
 +    const input = passwordField(t);
@@ -1270,8 +1524,8 @@ index 0000000000000..dc5d5ba90b479
 +      input.revealed = false;
 +    });
 +    await nextTask(t);
-+    assert_array_equals(log, ['beforetoggle hidden>revealed cancelable', 'beforetoggle revealed>hidden', 'toggle hidden>hidden']);
-+  }, 'changes in one task fire one toggle event');
++    assert_array_equals(log, ['beforereveal hidden>revealed cancelable', 'beforereveal revealed>hidden', 'reveal hidden>hidden']);
++  }, 'changes in one task fire one reveal event');
 +
 +  promise_test(async (t) => {
 +    const input = passwordField(t);
@@ -1281,7 +1535,7 @@ index 0000000000000..dc5d5ba90b479
 +    const log = record(input);
 +    input.form.elements.other.focus();
 +    await nextTask(t);
-+    assert_array_equals(log, ['beforetoggle revealed>hidden', 'toggle revealed>hidden']);
++    assert_array_equals(log, ['beforereveal revealed>hidden', 'reveal revealed>hidden']);
 +  }, 'hiding the password again fires the events too');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/reveal-attribute/hiding.html b/third_party/blink/web_tests/wpt_internal/reveal-attribute/hiding.html
@@ -1361,10 +1615,10 @@ index 0000000000000..217b313965bcd
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/reveal-attribute/idl.html b/third_party/blink/web_tests/wpt_internal/reveal-attribute/idl.html
 new file mode 100644
-index 0000000000000..6c91cc511d775
+index 0000000000000..dfda7f710d0f1
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/reveal-attribute/idl.html
-@@ -0,0 +1,73 @@
+@@ -0,0 +1,87 @@
 +<!doctype html>
 +<title>reveal attribute: the reveal and revealed IDL attributes</title>
 +<link rel="help" href="https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#the-idl-attributes">
@@ -1437,10 +1691,24 @@ index 0000000000000..6c91cc511d775
 +    await revealFromClick(input);
 +    assert_false(input.revealed);
 +  }, 'revealed stays false when the field is not connected');
++
++  test(() => {
++    for (const name of ['onbeforereveal', 'onreveal']) {
++      for (const target of [HTMLElement.prototype, Document.prototype, window]) {
++        assert_true(name in target, `${name} in ${target}`);
++      }
++      const input = document.createElement('input');
++      assert_equals(input[name], null, `${name} initial value`);
++      let calls = 0;
++      input[name] = () => calls++;
++      input.dispatchEvent(new Event(name.slice(2)));
++      assert_equals(calls, 1, `${name} calls`);
++    }
++  }, 'onbeforereveal and onreveal are event handler IDL attributes on GlobalEventHandlers');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/reveal-attribute/resources/reveal.js b/third_party/blink/web_tests/wpt_internal/reveal-attribute/resources/reveal.js
 new file mode 100644
-index 0000000000000..93bed99ba7192
+index 0000000000000..e235eba78cb95
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/reveal-attribute/resources/reveal.js
 @@ -0,0 +1,21 @@
@@ -1463,7 +1731,7 @@ index 0000000000000..93bed99ba7192
 +  return test_driver.bless('reveal the password', () => { input.revealed = true; });
 +}
 +
-+// Waits for queued tasks, such as toggle events and the polyfill's mutation observer.
++// Waits for queued tasks, such as reveal events and the polyfill's mutation observer.
 +const nextTask = (t) => new Promise((resolve) => t.step_timeout(resolve, 0));
 diff --git a/third_party/blink/web_tests/wpt_internal/reveal-attribute/type.html b/third_party/blink/web_tests/wpt_internal/reveal-attribute/type.html
 new file mode 100644

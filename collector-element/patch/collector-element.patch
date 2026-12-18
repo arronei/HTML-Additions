@@ -1,4 +1,4 @@
-From dcb5af5f98ddfe9a1b5b338ac1982dcd4e162897 Mon Sep 17 00:00:00 2001
+From 081c9b917978bdac4c80eec6a0fa4b08e56c15cb Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 09:29:39 -0800
 Subject: [PATCH] [Project Incubator] The collector element
@@ -6,7 +6,7 @@ Subject: [PATCH] [Project Incubator] The collector element
 Adds the <collector> element (HTMLCollectorElement), behind the
 CollectorElement runtime feature (implied by the Enable HTML Additions
 switch): a listed, labelable form control whose value combines its
-collected controls through its pattern attribute, submitted in their place,
+collected controls through its formatter attribute, submitted in their place,
 validated as a whole with their validity rolled up, and disabling the
 controls inside it. Tests are in wpt_internal/collector-element.
 
@@ -18,28 +18,32 @@ Not upstreamed: an experiment published by Project Incubator.
  .../renderer/bindings/generated_in_core.gni   |   2 +
  .../blink/renderer/bindings/idl_in_core.gni   |   1 +
  .../core/css/resolver/style_adjuster.cc       |   1 +
+ .../renderer/core/css/selector_checker.cc     |  15 +
  .../blink/renderer/core/html/build.gni        |   2 +
- .../core/html/forms/html_collector_element.cc | 452 ++++++++++++++++++
- .../core/html/forms/html_collector_element.h  |  95 ++++
+ .../core/html/forms/html_collector_element.cc | 485 ++++++++++++++++++
+ .../core/html/forms/html_collector_element.h  | 101 ++++
  .../html/forms/html_collector_element.idl     |  30 ++
  .../html/forms/html_form_control_element.cc   |   9 +
+ .../html_form_control_element_with_state.cc   |   5 +
+ .../html_form_control_element_with_state.h    |   5 +
  .../core/html/forms/html_form_element.cc      |  15 +-
  .../core/html/forms/html_label_element.cc     |  11 +
  .../core/html/forms/listed_element.cc         |  47 +-
+ .../core/html/html_attribute_names.json5      |   1 +
  .../renderer/core/html/html_tag_names.json5   |   7 +
  .../modules/accessibility/ax_node_object.cc   |   7 +
  .../platform/runtime_enabled_features.json5   |  14 +
  .../collector-element/disabled.html           |  44 ++
- .../collector-element/edge-cases.html         | 126 +++++
+ .../collector-element/edge-cases.html         | 155 ++++++
  .../collector-element/form-submission.html    |  58 +++
- .../collector-element/interface.html          |  81 ++++
+ .../collector-element/interface.html          |  81 +++
  .../collector-element/labels.html             |  34 ++
  .../collector-element/pseudo-classes.html     |  47 ++
- .../collector-element/resources/fixture.js    |  27 ++
+ .../collector-element/resources/fixture.js    |  27 +
  .../collector-element/validation.html         | 183 +++++++
  .../wpt_internal/collector-element/value.html | 130 +++++
  tools/metrics/histograms/enums.xml            |   2 +
- 27 files changed, 1437 insertions(+), 4 deletions(-)
+ 31 files changed, 1531 insertions(+), 4 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/forms/html_collector_element.cc
  create mode 100644 third_party/blink/renderer/core/html/forms/html_collector_element.h
  create mode 100644 third_party/blink/renderer/core/html/forms/html_collector_element.idl
@@ -139,6 +143,46 @@ index 2f5e232ab8214..fa18e3362dc76 100644
      case ElementType::kHTMLCredentialElement:
      case ElementType::kHTMLDataElement:
      case ElementType::kHTMLDataListElement:
+diff --git a/third_party/blink/renderer/core/css/selector_checker.cc b/third_party/blink/renderer/core/css/selector_checker.cc
+index 500caedb2719f..8b7d92c2d3e14 100644
+--- a/third_party/blink/renderer/core/css/selector_checker.cc
++++ b/third_party/blink/renderer/core/css/selector_checker.cc
+@@ -67,6 +67,7 @@
+ #include "third_party/blink/renderer/core/fullscreen/fullscreen.h"
+ #include "third_party/blink/renderer/core/html/custom/element_internals.h"
+ #include "third_party/blink/renderer/core/html/forms/html_button_element.h"
++#include "third_party/blink/renderer/core/html/forms/html_collector_element.h"
+ #include "third_party/blink/renderer/core/html/forms/html_data_list_element.h"
+ #include "third_party/blink/renderer/core/html/forms/html_field_set_element.h"
+ #include "third_party/blink/renderer/core/html/forms/html_form_control_element.h"
+@@ -2808,6 +2809,13 @@ bool SelectorChecker::CheckPseudoClass(const SelectorCheckingContext& context,
+               DynamicTo<HTMLFormControlElementWithState>(element)) {
+         return form_control->MatchesUserInvalidPseudo();
+       }
++      // Project Incubator: the collector element.
++      // https://arronei.github.io/HTML-Additions/collector-element/spec/#user-validity
++      if (RuntimeEnabledFeatures::CollectorElementEnabled()) {
++        if (auto* collector = DynamicTo<HTMLCollectorElement>(element)) {
++          return collector->MatchesUserInvalidPseudo();
++        }
++      }
+       return false;
+     }
+     case CSSSelector::kPseudoUserValid: {
+@@ -2825,6 +2833,13 @@ bool SelectorChecker::CheckPseudoClass(const SelectorCheckingContext& context,
+               DynamicTo<HTMLFormControlElementWithState>(element)) {
+         return form_control->MatchesUserValidPseudo();
+       }
++      // Project Incubator: the collector element.
++      // https://arronei.github.io/HTML-Additions/collector-element/spec/#user-validity
++      if (RuntimeEnabledFeatures::CollectorElementEnabled()) {
++        if (auto* collector = DynamicTo<HTMLCollectorElement>(element)) {
++          return collector->MatchesUserValidPseudo();
++        }
++      }
+       return false;
+     }
+     case CSSSelector::kPseudoValid:
 diff --git a/third_party/blink/renderer/core/html/build.gni b/third_party/blink/renderer/core/html/build.gni
 index e99427226ca02..af3a4cb904a3f 100644
 --- a/third_party/blink/renderer/core/html/build.gni
@@ -154,10 +198,10 @@ index e99427226ca02..af3a4cb904a3f 100644
    "forms/html_data_list_options_collection.h",
 diff --git a/third_party/blink/renderer/core/html/forms/html_collector_element.cc b/third_party/blink/renderer/core/html/forms/html_collector_element.cc
 new file mode 100644
-index 0000000000000..a65f3971bbe17
+index 0000000000000..50d47ed2f3be1
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/forms/html_collector_element.cc
-@@ -0,0 +1,452 @@
+@@ -0,0 +1,485 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -165,12 +209,14 @@ index 0000000000000..a65f3971bbe17
 +#include "third_party/blink/renderer/core/html/forms/html_collector_element.h"
 +
 +#include "third_party/blink/public/strings/grit/blink_strings.h"
++#include "third_party/blink/renderer/core/css/css_selector.h"
 +#include "third_party/blink/renderer/core/dom/document.h"
 +#include "third_party/blink/renderer/core/dom/element_traversal.h"
 +#include "third_party/blink/renderer/core/dom/events/event_dispatch_forbidden_scope.h"
 +#include "third_party/blink/renderer/core/html/custom/element_internals.h"
 +#include "third_party/blink/renderer/core/html/forms/form_data.h"
 +#include "third_party/blink/renderer/core/html/forms/html_data_list_element.h"
++#include "third_party/blink/renderer/core/html/forms/html_form_control_element_with_state.h"
 +#include "third_party/blink/renderer/core/html/forms/html_input_element.h"
 +#include "third_party/blink/renderer/core/html/forms/html_option_element.h"
 +#include "third_party/blink/renderer/core/html/forms/html_select_element.h"
@@ -183,17 +229,17 @@ index 0000000000000..a65f3971bbe17
 +
 +namespace {
 +
-+// https://arronei.github.io/HTML-Additions/collector-element/spec/#pattern-token
-+struct PatternToken {
++// https://arronei.github.io/HTML-Additions/collector-element/spec/#formatter-token
++struct FormatterToken {
 +  bool is_placeholder;
 +  String text;
 +};
 +
-+// https://arronei.github.io/HTML-Additions/collector-element/spec/#parse-a-collector-pattern
++// https://arronei.github.io/HTML-Additions/collector-element/spec/#parse-a-collector-formatter
 +// Braces are ASCII, so walking code units gives the same result as walking
 +// code points.
-+Vector<PatternToken> ParsePattern(const String& input) {
-+  Vector<PatternToken> tokens;
++Vector<FormatterToken> ParseFormatter(const String& input) {
++  Vector<FormatterToken> tokens;
 +  StringBuilder literal;
 +  const wtf_size_t length = input.length();
 +  wtf_size_t position = 0;
@@ -212,11 +258,11 @@ index 0000000000000..a65f3971bbe17
 +      }
 +      if (end > position + 1 && end < length && input[end] == '}') {
 +        if (!literal.empty()) {
-+          tokens.push_back(PatternToken{false, literal.ToString()});
++          tokens.push_back(FormatterToken{false, literal.ToString()});
 +          literal.Clear();
 +        }
-+        tokens.push_back(
-+            PatternToken{true, input.substr(position + 1, end - position - 1)});
++        tokens.push_back(FormatterToken{
++            true, input.substr(position + 1, end - position - 1)});
 +        position = end + 1;
 +        continue;
 +      }
@@ -226,14 +272,14 @@ index 0000000000000..a65f3971bbe17
 +    ++position;
 +  }
 +  if (!literal.empty()) {
-+    tokens.push_back(PatternToken{false, literal.ToString()});
++    tokens.push_back(FormatterToken{false, literal.ToString()});
 +  }
 +  return tokens;
 +}
 +
-+bool HasPlaceholder(const Vector<PatternToken>& tokens,
++bool HasPlaceholder(const Vector<FormatterToken>& tokens,
 +                    const AtomicString& name) {
-+  for (const PatternToken& token : tokens) {
++  for (const FormatterToken& token : tokens) {
 +    if (token.is_placeholder && token.text == name) {
 +      return true;
 +    }
@@ -312,7 +358,7 @@ index 0000000000000..a65f3971bbe17
 +void HTMLCollectorElement::ParseAttribute(
 +    const AttributeModificationParams& params) {
 +  HTMLFormControlElement::ParseAttribute(params);
-+  if (params.name == html_names::kPatternAttr) {
++  if (params.name == html_names::kFormatterAttr) {
 +    CollectedControlsChanged();
 +  }
 +}
@@ -331,12 +377,12 @@ index 0000000000000..a65f3971bbe17
 +    }
 +    candidates.push_back(control);
 +  }
-+  if (!FastHasAttribute(html_names::kPatternAttr)) {
++  if (!FastHasAttribute(html_names::kFormatterAttr)) {
 +    return candidates;
 +  }
 +
-+  const Vector<PatternToken> tokens =
-+      ParsePattern(FastGetAttribute(html_names::kPatternAttr));
++  const Vector<FormatterToken> tokens =
++      ParseFormatter(FastGetAttribute(html_names::kFormatterAttr));
 +  HeapVector<Member<HTMLFormControlElement>> result;
 +  for (HTMLFormControlElement* control : candidates) {
 +    const AtomicString& name = control->FastGetAttribute(html_names::kNameAttr);
@@ -393,14 +439,14 @@ index 0000000000000..a65f3971bbe17
 +  const HeapVector<Member<HTMLFormControlElement>> controls =
 +      CollectedControls();
 +  StringBuilder result;
-+  if (!FastHasAttribute(html_names::kPatternAttr)) {
++  if (!FastHasAttribute(html_names::kFormatterAttr)) {
 +    for (HTMLFormControlElement* control : controls) {
 +      result.Append(CollectedValue(*control));
 +    }
 +    return result.ToString();
 +  }
-+  for (const PatternToken& token :
-+       ParsePattern(FastGetAttribute(html_names::kPatternAttr))) {
++  for (const FormatterToken& token :
++       ParseFormatter(FastGetAttribute(html_names::kFormatterAttr))) {
 +    if (!token.is_placeholder) {
 +      result.Append(token.text);
 +      continue;
@@ -451,6 +497,36 @@ index 0000000000000..a65f3971bbe17
 +void HTMLCollectorElement::CollectedControlsChanged() {
 +  UpdateWillValidateCache();
 +  SetNeedsValidityCheck();
++  // User validity depends on the collected controls, so invalidate it even
++  // when the collector's own validity was already dirty.
++  PseudoStateChanged(CSSSelector::kPseudoUserValid);
++  PseudoStateChanged(CSSSelector::kPseudoUserInvalid);
++}
++
++// https://arronei.github.io/HTML-Additions/collector-element/spec/#user-validity
++bool HTMLCollectorElement::HasUserValidity() const {
++  bool any_user_valid = false;
++  bool focused_without_user_validity = false;
++  for (HTMLFormControlElement* control : CollectedControls()) {
++    const auto* with_state = DynamicTo<HTMLFormControlElementWithState>(
++        static_cast<Element*>(control));
++    const bool user_valid = with_state && with_state->HasUserValidity();
++    any_user_valid |= user_valid;
++    if (control->IsFocused() && !user_valid) {
++      focused_without_user_validity = true;
++    }
++  }
++  return any_user_valid && !focused_without_user_validity;
++}
++
++bool HTMLCollectorElement::MatchesUserInvalidPseudo() {
++  return HasUserValidity() && MatchesValidityPseudoClasses() &&
++         !ListedElement::IsValidElement();
++}
++
++bool HTMLCollectorElement::MatchesUserValidPseudo() {
++  return HasUserValidity() && MatchesValidityPseudoClasses() &&
++         ListedElement::IsValidElement();
 +}
 +
 +// https://arronei.github.io/HTML-Additions/collector-element/spec/#collector-constraints
@@ -478,8 +554,7 @@ index 0000000000000..a65f3971bbe17
 +}
 +
 +bool HTMLCollectorElement::PatternMismatch() const {
-+  return (!IsCollectorEmpty() && !IsCollectorComplete()) ||
-+         AnyCollectedControlSuffers(&ListedElement::PatternMismatch);
++  return AnyCollectedControlSuffers(&ListedElement::PatternMismatch);
 +}
 +
 +bool HTMLCollectorElement::CustomError() const {
@@ -487,8 +562,10 @@ index 0000000000000..a65f3971bbe17
 +         AnyCollectedControlSuffers(&ListedElement::CustomError);
 +}
 +
++// A collector that is neither empty nor complete is suffering from bad input.
 +bool HTMLCollectorElement::HasBadInput() const {
-+  return AnyCollectedControlSuffers(&ListedElement::HasBadInput);
++  return (!IsCollectorEmpty() && !IsCollectorComplete()) ||
++         AnyCollectedControlSuffers(&ListedElement::HasBadInput);
 +}
 +
 +bool HTMLCollectorElement::RangeOverflow() const {
@@ -612,10 +689,10 @@ index 0000000000000..a65f3971bbe17
 +}  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/forms/html_collector_element.h b/third_party/blink/renderer/core/html/forms/html_collector_element.h
 new file mode 100644
-index 0000000000000..f7f7661fbaeca
+index 0000000000000..084ddfa65d527
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/forms/html_collector_element.h
-@@ -0,0 +1,95 @@
+@@ -0,0 +1,101 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -667,6 +744,11 @@ index 0000000000000..f7f7661fbaeca
 +  // Focuses the first focusable enabled collected control, for a label.
 +  void FocusFirstCollectedControl();
 +
++  // https://arronei.github.io/HTML-Additions/collector-element/spec/#user-validity
++  // For :user-valid and :user-invalid.
++  bool MatchesUserInvalidPseudo();
++  bool MatchesUserValidPseudo();
++
 +  // ListedElement:
 +  String validationMessage() const override;
 +  bool CustomError() const override;
@@ -698,6 +780,7 @@ index 0000000000000..f7f7661fbaeca
 +  void AncestorDisabledStateWasChanged(DisabledChangedReason) override;
 +
 +  void CollectedControlsChanged();
++  bool HasUserValidity() const;
 +  HeapVector<Member<HTMLFormControlElement>> EnabledCollectedControls() const;
 +  // https://arronei.github.io/HTML-Additions/collector-element/spec/#collector-empty
 +  bool IsCollectorEmpty() const;
@@ -713,7 +796,7 @@ index 0000000000000..f7f7661fbaeca
 +#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_HTML_FORMS_HTML_COLLECTOR_ELEMENT_H_
 diff --git a/third_party/blink/renderer/core/html/forms/html_collector_element.idl b/third_party/blink/renderer/core/html/forms/html_collector_element.idl
 new file mode 100644
-index 0000000000000..372eaf2ab6ac2
+index 0000000000000..c2e7a33f9b106
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/forms/html_collector_element.idl
 @@ -0,0 +1,30 @@
@@ -732,7 +815,7 @@ index 0000000000000..372eaf2ab6ac2
 +    [CEReactions, Reflect] attribute boolean disabled;
 +    [ImplementedAs=formForBinding] readonly attribute HTMLElement? form;
 +    [CEReactions, Reflect] attribute DOMString name;
-+    [CEReactions, Reflect] attribute DOMString pattern;
++    [CEReactions, Reflect] attribute DOMString formatter;
 +    [CEReactions, Reflect] attribute boolean required;
 +
 +    readonly attribute DOMString type;
@@ -748,7 +831,7 @@ index 0000000000000..372eaf2ab6ac2
 +    readonly attribute NodeList labels;
 +};
 diff --git a/third_party/blink/renderer/core/html/forms/html_form_control_element.cc b/third_party/blink/renderer/core/html/forms/html_form_control_element.cc
-index 0782e587b6913..f52d596b2139f 100644
+index 0782e587b6913..3f47eac0058cf 100644
 --- a/third_party/blink/renderer/core/html/forms/html_form_control_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/html_form_control_element.cc
 @@ -44,6 +44,7 @@
@@ -763,7 +846,7 @@ index 0782e587b6913..f52d596b2139f 100644
      }
    }
    HTMLElement::AttributeChanged(params);
-+  // Project Incubator: a collector's pattern picks controls by name, and only
++  // Project Incubator: a collector's formatter picks controls by name, and only
 +  // some types of control are collectable.
 +  // https://arronei.github.io/HTML-Additions/collector-element/
 +  if (params.name == html_names::kNameAttr ||
@@ -774,6 +857,51 @@ index 0782e587b6913..f52d596b2139f 100644
    if (params.name == html_names::kDisabledAttr &&
        params.old_value.IsNull() != params.new_value.IsNull()) {
      DisabledAttributeChanged(DisabledChangedReason::kAttributeChanged);
+diff --git a/third_party/blink/renderer/core/html/forms/html_form_control_element_with_state.cc b/third_party/blink/renderer/core/html/forms/html_form_control_element_with_state.cc
+index 567817b13970f..3bff34d01aef3 100644
+--- a/third_party/blink/renderer/core/html/forms/html_form_control_element_with_state.cc
++++ b/third_party/blink/renderer/core/html/forms/html_form_control_element_with_state.cc
+@@ -27,6 +27,7 @@
+ #include "base/no_destructor.h"
+ #include "third_party/blink/renderer/core/dom/document.h"
+ #include "third_party/blink/renderer/core/dom/events/event.h"
++#include "third_party/blink/renderer/core/html/forms/html_collector_element.h"
+ #include "third_party/blink/renderer/core/html/forms/html_form_element.h"
+ #include "third_party/blink/renderer/core/html_names.h"
+ #include "third_party/blink/renderer/core/input_type_names.h"
+@@ -439,12 +440,16 @@ void HTMLFormControlElementWithState::SetUserHasEditedTheFieldAndBlurred() {
+   interacted_state_ = InteractedState::kInteractedAndBlurred;
+   PseudoStateChanged(CSSSelector::kPseudoUserInvalid);
+   PseudoStateChanged(CSSSelector::kPseudoUserValid);
++  // Project Incubator: a collector's user validity follows its controls'.
++  HTMLCollectorElement::CollectedControlMayHaveChanged(*this);
+ }
+ 
+ void HTMLFormControlElementWithState::ForceUserValid() {
+   force_user_valid_ = true;
+   PseudoStateChanged(CSSSelector::kPseudoUserInvalid);
+   PseudoStateChanged(CSSSelector::kPseudoUserValid);
++  // Project Incubator: a collector's user validity follows its controls'.
++  HTMLCollectorElement::CollectedControlMayHaveChanged(*this);
+ }
+ 
+ bool HTMLFormControlElementWithState::MatchesUserInvalidPseudo() {
+diff --git a/third_party/blink/renderer/core/html/forms/html_form_control_element_with_state.h b/third_party/blink/renderer/core/html/forms/html_form_control_element_with_state.h
+index c83b63b3d0d90..1c71284701b8f 100644
+--- a/third_party/blink/renderer/core/html/forms/html_form_control_element_with_state.h
++++ b/third_party/blink/renderer/core/html/forms/html_form_control_element_with_state.h
+@@ -61,6 +61,11 @@ class CORE_EXPORT HTMLFormControlElementWithState
+   void SetUserHasEditedTheFieldAndBlurred();
+ 
+   void ForceUserValid();
++  // Project Incubator: the control's user validity, for the collector element.
++  // https://arronei.github.io/HTML-Additions/collector-element/spec/#user-validity
++  bool HasUserValidity() const {
++    return UserHasEditedTheFieldAndBlurred() || force_user_valid_;
++  }
+ 
+   bool MatchesUserInvalidPseudo();
+   bool MatchesUserValidPseudo();
 diff --git a/third_party/blink/renderer/core/html/forms/html_form_element.cc b/third_party/blink/renderer/core/html/forms/html_form_element.cc
 index 9f596101d9db9..ffbeb3daecb81 100644
 --- a/third_party/blink/renderer/core/html/forms/html_form_element.cc
@@ -965,6 +1093,18 @@ index 3b3977bd454ec..327ca95abba56 100644
        }
      }
    }
+diff --git a/third_party/blink/renderer/core/html/html_attribute_names.json5 b/third_party/blink/renderer/core/html/html_attribute_names.json5
+index bf29267d3f50d..41edd7dc417b3 100644
+--- a/third_party/blink/renderer/core/html/html_attribute_names.json5
++++ b/third_party/blink/renderer/core/html/html_attribute_names.json5
+@@ -114,6 +114,7 @@
+     "for",
+     "form",
+     "formaction",
++    "formatter",
+     "formenctype",
+     "formmethod",
+     "formnovalidate",
 diff --git a/third_party/blink/renderer/core/html/html_tag_names.json5 b/third_party/blink/renderer/core/html/html_tag_names.json5
 index 93ddab877bd76..19a397c8ed3a4 100644
 --- a/third_party/blink/renderer/core/html/html_tag_names.json5
@@ -1085,10 +1225,10 @@ index 0000000000000..5e6dc321c7583
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/collector-element/edge-cases.html b/third_party/blink/web_tests/wpt_internal/collector-element/edge-cases.html
 new file mode 100644
-index 0000000000000..0686433b2c034
+index 0000000000000..6f495f4d785d1
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/collector-element/edge-cases.html
-@@ -0,0 +1,126 @@
+@@ -0,0 +1,155 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>collector element: edge cases</title>
@@ -1102,11 +1242,11 @@ index 0000000000000..0686433b2c034
 +
 +  promise_test(async (t) => {
 +    const $ = await fixture(t, `
-+      <form id="form"><collector id="c" name="c" pattern="{a}-{b}"><input id="a" name="a" value="1"><input id="b" name="b" value="2"></collector></form>`);
++      <form id="form"><collector id="c" name="c" formatter="{a}-{b}"><input id="a" name="a" value="1"><input id="b" name="b" value="2"></collector></form>`);
 +    assert_true($('c').willValidate, 'collected');
 +    $('a').name = 'x';
 +    $('b').name = 'y';
-+    assert_false($('c').willValidate, 'renamed out of the pattern');
++    assert_false($('c').willValidate, 'renamed out of the formatter');
 +    assert_array_equals(entries($('form')), ['c=', 'x=1', 'y=2'], 'renamed controls submit on their own');
 +    $('a').name = 'a';
 +    assert_true($('c').willValidate, 'renamed back');
@@ -1136,13 +1276,14 @@ index 0000000000000..0686433b2c034
 +
 +  promise_test(async (t) => {
 +    const $ = await fixture(t, '<collector id="c" required><input id="a" value="1"><input id="b"></collector>');
-+    assert_true($('c').validity.patternMismatch, 'partly filled');
++    assert_true($('c').validity.badInput, 'partly filled');
++    const a = $('a');
 +    $('b').remove();
 +    assert_true($('c').validity.valid, 'the empty piece was removed');
-+    $('a').remove();
++    a.remove();
 +    assert_false($('c').willValidate, 'no controls left');
 +    assert_equals($('c').value, '');
-+    $('c').append($('a'));
++    $('c').append(a);
 +    assert_true($('c').willValidate, 'put back');
 +    assert_equals($('c').value, '1');
 +  }, 'removing and inserting controls updates value and validity');
@@ -1182,7 +1323,7 @@ index 0000000000000..0686433b2c034
 +  promise_test(async (t) => {
 +    const $ = await fixture(t, `
 +      <form id="f1"></form><form id="f2"></form>
-+      <collector id="c" name="c" form="f1"><input id="a" form="f1" value="1"><input id="b" value="2"></collector>`);
++      <collector id="c" name="c" form="f1"><input id="a" name="a" form="f1" value="1"><input id="b" name="b" value="2"></collector>`);
 +    assert_array_equals(entries($('f1')), ['c=1'], 'f1');
 +    $('c').setAttribute('form', 'f2');
 +    $('b').setAttribute('form', 'f2');
@@ -1206,18 +1347,46 @@ index 0000000000000..0686433b2c034
 +  }, 'a flag from the collector and its control is reported once');
 +
 +  promise_test(async (t) => {
-+    const $ = await fixture(t, '<collector id="c" pattern="{a}"><input name="a" value="1"></collector>');
-+    for (const pattern of ['{', '}', '{{', '}}', '{}', '{{}}', '{a', 'a}', '{{a}}', '{\u{1F600}}']) {
-+      $('c').pattern = pattern;
-+      assert_equals(typeof $('c').value, 'string', pattern);
++    const $ = await fixture(t, '<collector id="c" formatter="{a}"><input name="a" value="1"></collector>');
++    for (const formatter of ['{', '}', '{{', '}}', '{}', '{{}}', '{a', 'a}', '{{a}}', '{\u{1F600}}']) {
++      $('c').formatter = formatter;
++      assert_equals(typeof $('c').value, 'string', formatter);
 +    }
-+    $('c').pattern = '\u{1F600}{a}\u{1F600}';
++    $('c').formatter = '\u{1F600}{a}\u{1F600}';
 +    assert_equals($('c').value, '\u{1F600}1\u{1F600}', 'non-BMP literal text');
-+  }, 'unusual patterns');
++  }, 'unusual formatters');
++  promise_test(async (t) => {
++    const $ = await fixture(t, '<collector id="c" pattern="({a})"><input name="a" value="1"></collector>');
++    assert_equals($('c').value, '1', 'pattern is not the formatter');
++    assert_equals($('c').formatter, '');
++  }, 'a pattern attribute on a collector is ignored');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, `
++      <form id="form"><collector id="c" formatter="{a}-{b}"><input id="a" name="a" value="1"><input id="b" name="b" value="2"></collector></form>`);
++    $('form').addEventListener('submit', (event) => event.preventDefault());
++    assert_false($('c').matches(':user-valid'), 'before');
++    $('form').requestSubmit();
++    assert_true($('c').matches(':user-valid'), 'complete, after a submission');
++    $('b').value = '';
++    assert_true($('c').matches(':user-invalid'), 'partly filled');
++    assert_true($('c').validity.badInput);
++    $('form').reset();
++    assert_false($('c').matches(':user-valid') || $('c').matches(':user-invalid'), 'after a reset');
++  }, ':user-valid and :user-invalid follow the collected controls');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, `
++      <form id="form"><collector id="c" formatter="{a}"><input id="a" name="a"><input id="other" name="other"></collector></form>`);
++    $('form').addEventListener('submit', (event) => event.preventDefault());
++    $('a').disabled = true;
++    $('form').requestSubmit();
++    assert_false($('c').matches(':user-invalid') || $('c').matches(':user-valid'), 'barred');
++  }, 'a collector barred from constraint validation matches neither user validity pseudo-class');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/collector-element/form-submission.html b/third_party/blink/web_tests/wpt_internal/collector-element/form-submission.html
 new file mode 100644
-index 0000000000000..a231bd5dbfc3d
+index 0000000000000..9f3cc048d12bd
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/collector-element/form-submission.html
 @@ -0,0 +1,58 @@
@@ -1236,7 +1405,7 @@ index 0000000000000..a231bd5dbfc3d
 +    const $ = await fixture(t, `
 +      <form id="form">
 +        <input name="before" value="b">
-+        <collector name="phone" pattern="({areaCode}) {lineNumber}">
++        <collector name="phone" formatter="({areaCode}) {lineNumber}">
 +          <input name="areaCode" value="206">
 +          <input name="save" value="yes">
 +          <input name="lineNumber" value="5550123">
@@ -1249,8 +1418,8 @@ index 0000000000000..a231bd5dbfc3d
 +  promise_test(async (t) => {
 +    const $ = await fixture(t, `
 +      <form id="form">
-+        <collector name="blank" pattern="({x})"><input name="x"></collector>
-+        <collector name="partial" pattern="({x}) {y}"><input name="x" value="206"><input name="y"></collector>
++        <collector name="blank" formatter="({x})"><input name="x"></collector>
++        <collector name="partial" formatter="({x}) {y}"><input name="x" value="206"><input name="y"></collector>
 +        <collector name="off" disabled><input name="y" value="1"><input type="checkbox" name="box" checked></collector>
 +        <collector><input name="z" value="2"></collector>
 +        <collector name=""><input name="w" value="3"></collector>
@@ -1262,7 +1431,7 @@ index 0000000000000..a231bd5dbfc3d
 +  promise_test(async (t) => {
 +    const $ = await fixture(t, `
 +      <form id="form"></form>
-+      <collector name="outside" form="form" pattern="{w}"><input name="w" form="form" value="w"></collector>`);
++      <collector name="outside" form="form" formatter="{w}"><input name="w" form="form" value="w"></collector>`);
 +    assert_array_equals(entries($('form')), ['outside=w']);
 +  }, 'a collector associated by the form attribute submits with that form');
 +
@@ -1281,7 +1450,7 @@ index 0000000000000..a231bd5dbfc3d
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/collector-element/interface.html b/third_party/blink/web_tests/wpt_internal/collector-element/interface.html
 new file mode 100644
-index 0000000000000..b96036487671a
+index 0000000000000..c6034c9a5aac3
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/collector-element/interface.html
 @@ -0,0 +1,81 @@
@@ -1313,13 +1482,13 @@ index 0000000000000..b96036487671a
 +  test(() => {
 +    const collector = document.createElement('collector');
 +    assert_equals(collector.name, '', 'name missing');
-+    assert_equals(collector.pattern, '', 'pattern missing');
++    assert_equals(collector.formatter, '', 'formatter missing');
 +    collector.setAttribute('name', 'phone');
-+    collector.setAttribute('pattern', '({a})');
-+    assert_array_equals([collector.name, collector.pattern], ['phone', '({a})'], 'getters');
++    collector.setAttribute('formatter', '({a})');
++    assert_array_equals([collector.name, collector.formatter], ['phone', '({a})'], 'getters');
 +    collector.name = 'n';
-+    collector.pattern = '{b}';
-+    assert_array_equals([collector.getAttribute('name'), collector.getAttribute('pattern')], ['n', '{b}'], 'setters');
++    collector.formatter = '{b}';
++    assert_array_equals([collector.getAttribute('name'), collector.getAttribute('formatter')], ['n', '{b}'], 'setters');
 +    for (const flag of ['disabled', 'required']) {
 +      assert_false(collector[flag], `${flag} missing`);
 +      collector[flag] = true;
@@ -1328,7 +1497,7 @@ index 0000000000000..b96036487671a
 +      collector.setAttribute(flag, 'false');
 +      assert_true(collector[flag], `${flag} present`);
 +    }
-+  }, 'name, pattern, disabled, and required reflect their content attributes');
++  }, 'name, formatter, disabled, and required reflect their content attributes');
 +
 +  test(() => {
 +    const collector = document.createElement('collector');
@@ -1368,7 +1537,7 @@ index 0000000000000..b96036487671a
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/collector-element/labels.html b/third_party/blink/web_tests/wpt_internal/collector-element/labels.html
 new file mode 100644
-index 0000000000000..72c332ba64214
+index 0000000000000..3b05741440f9c
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/collector-element/labels.html
 @@ -0,0 +1,34 @@
@@ -1395,7 +1564,7 @@ index 0000000000000..72c332ba64214
 +  promise_test(async (t) => {
 +    const $ = await fixture(t, `
 +      <label for="c" id="label">Code</label>
-+      <collector id="c" pattern="{a}{b}{c}"><input name="a" disabled><input name="b" hidden><input name="c" id="third"></collector>`);
++      <collector id="c" formatter="{a}{b}{c}"><input name="a" disabled><input name="b" hidden><input name="c" id="third"></collector>`);
 +    $('label').click();
 +    assert_equals(document.activeElement, $('third'));
 +  }, 'the label skips disabled and unfocusable controls');
@@ -1461,7 +1630,7 @@ index 0000000000000..1dcd715f8e32d
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/collector-element/resources/fixture.js b/third_party/blink/web_tests/wpt_internal/collector-element/resources/fixture.js
 new file mode 100644
-index 0000000000000..6869a3b5a5dcc
+index 0000000000000..bd23b5953e40e
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/collector-element/resources/fixture.js
 @@ -0,0 +1,27 @@
@@ -1486,7 +1655,7 @@ index 0000000000000..6869a3b5a5dcc
 +const PHONE = `
 +  <form id="form">
 +    <label for="phone" id="label">Phone number</label>
-+    <collector id="phone" name="phone" required pattern="({areaCode}) {centralOfficeCode}-{lineNumber}">
++    <collector id="phone" name="phone" required formatter="({areaCode}) {centralOfficeCode}-{lineNumber}">
 +      (<input type="tel" id="area" name="areaCode" maxlength="3">)
 +      <input type="tel" id="office" name="centralOfficeCode" maxlength="3"> -
 +      <input type="tel" id="line" name="lineNumber" maxlength="4">
@@ -1494,7 +1663,7 @@ index 0000000000000..6869a3b5a5dcc
 +  </form>`;
 diff --git a/third_party/blink/web_tests/wpt_internal/collector-element/validation.html b/third_party/blink/web_tests/wpt_internal/collector-element/validation.html
 new file mode 100644
-index 0000000000000..e692bd9efd9c3
+index 0000000000000..8b90bbc7cf7c6
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/collector-element/validation.html
 @@ -0,0 +1,183 @@
@@ -1517,13 +1686,13 @@ index 0000000000000..e692bd9efd9c3
 +      assert_equals($('phone').validity.valid, !expected.length, `${area}|${office}|${line}: valid`);
 +    };
 +    row('', '', '', ['valueMissing']);
-+    row('206', '', '', ['patternMismatch']);
++    row('206', '', '', ['badInput']);
 +    row('206', '555', '0123', []);
-+  }, 'a required collector is missing when empty, and mismatched when partly filled in');
++  }, 'a required collector is missing when empty, and has bad input when partly filled in');
 +
 +  promise_test(async (t) => {
 +    const $ = await fixture(t, `
-+      <collector id="c" pattern="({a})"><input name="a"></collector>
++      <collector id="c" formatter="({a})"><input name="a"></collector>
 +      <collector id="none"></collector>
 +      <collector id="none-required" required></collector>`);
 +    assert_true($('c').validity.valid, 'blank optional collector');
@@ -1535,7 +1704,7 @@ index 0000000000000..e692bd9efd9c3
 +    const $ = await fixture(t, `
 +      <form id="form">
 +        <collector id="none" required></collector>
-+        <collector id="unmatched" required pattern="{nothing}"><input name="a"></collector>
++        <collector id="unmatched" required formatter="{nothing}"><input name="a"></collector>
 +        <collector id="off" required><input id="piece" disabled></collector>
 +      </form>`);
 +    for (const id of ['none', 'unmatched', 'off']) {
@@ -1550,7 +1719,7 @@ index 0000000000000..e692bd9efd9c3
 +
 +  promise_test(async (t) => {
 +    const $ = await fixture(t, `
-+      <collector id="c" pattern="{user}@{domain}">
++      <collector id="c" formatter="{user}@{domain}">
 +        <input id="user" name="user" value="me">
 +        <input id="domain" name="domain" type="url" value="not a url">
 +      </collector>
@@ -1568,7 +1737,7 @@ index 0000000000000..e692bd9efd9c3
 +  promise_test(async (t) => {
 +    const $ = await fixture(t, `
 +      <collector id="c"><input id="a" type="email" value="x"><input type="email" value="y" disabled></collector>
-+      <collector id="d" pattern="{a}"><input name="a" value="1"><input name="z" type="email" value="x"></collector>`);
++      <collector id="d" formatter="{a}"><input name="a" value="1"><input name="z" type="email" value="x"></collector>`);
 +    assert_array_equals(flags($('c')), ['typeMismatch'], 'one enabled invalid control');
 +    $('a').value = 'a@example.com';
 +    assert_true($('c').validity.valid, 'disabled controls don\'t count');
@@ -1587,7 +1756,7 @@ index 0000000000000..e692bd9efd9c3
 +
 +  promise_test(async (t) => {
 +    const $ = await fixture(t, `
-+      <collector id="c" pattern="{user}@{domain}">
++      <collector id="c" formatter="{user}@{domain}">
 +        <input id="user" name="user" value="me">
 +        <input id="domain" name="domain" type="url" value="not a url">
 +      </collector>`);
@@ -1638,7 +1807,7 @@ index 0000000000000..e692bd9efd9c3
 +  promise_test(async (t) => {
 +    const $ = await fixture(t, `
 +      <form id="form">
-+        <collector pattern="{a}"><input name="a" value="1"><input id="other" type="email" value="x"></collector>
++        <collector formatter="{a}"><input name="a" value="1"><input id="other" type="email" value="x"></collector>
 +      </form>`);
 +    const fired = [];
 +    $('other').addEventListener('invalid', () => fired.push('other'));
@@ -1673,7 +1842,7 @@ index 0000000000000..e692bd9efd9c3
 +
 +  promise_test(async (t) => {
 +    const $ = await fixture(t, `
-+      <collector id="c" required pattern="{a}{b}{c}">
++      <collector id="c" required formatter="{a}{b}{c}">
 +        <input name="a" disabled><input name="b" hidden><input name="c" id="third">
 +      </collector><input id="after">`);
 +    $('after').focus();
@@ -1683,14 +1852,14 @@ index 0000000000000..e692bd9efd9c3
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/collector-element/value.html b/third_party/blink/web_tests/wpt_internal/collector-element/value.html
 new file mode 100644
-index 0000000000000..5d7f3ac9cca55
+index 0000000000000..db4416efef984
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/collector-element/value.html
 @@ -0,0 +1,130 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>collector element: the collector's value</title>
-+<link rel="help" href="https://arronei.github.io/HTML-Additions/collector-element/spec/#the-pattern-attribute">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/collector-element/spec/#the-formatter-attribute">
 +<link rel="help" href="https://arronei.github.io/HTML-Additions/collector-element/spec/#the-collected-controls">
 +<link rel="help" href="https://arronei.github.io/HTML-Additions/collector-element/spec/#the-value">
 +<script src="/resources/testharness.js"></script>
@@ -1714,17 +1883,17 @@ index 0000000000000..5d7f3ac9cca55
 +    ['}{areaCode}{', '}206{'],
 +    ['{{areaCode}{areaCode}', '{areaCode}206'],
 +  ];
-+  for (const [pattern, expected] of cases) {
++  for (const [formatter, expected] of cases) {
 +    promise_test(async (t) => {
-+      const $ = await fixture(t, `<collector id="c" pattern="${pattern}"><input name="areaCode" value="206"></collector>`);
++      const $ = await fixture(t, `<collector id="c" formatter="${formatter}"><input name="areaCode" value="206"></collector>`);
 +      assert_equals($('c').value, expected);
-+    }, `pattern="${pattern}" gives "${expected}"`);
++    }, `formatter="${formatter}" gives "${expected}"`);
 +  }
 +
 +  promise_test(async (t) => {
-+    const $ = await fixture(t, '<collector id="c" pattern="fixed {nothing}"><input name="a" value="1"></collector>');
++    const $ = await fixture(t, '<collector id="c" formatter="fixed {nothing}"><input name="a" value="1"></collector>');
 +    assert_equals($('c').value, '');
-+  }, 'a pattern that names no control collects nothing, so the collector is empty');
++  }, 'a formatter that names no control collects nothing, so the collector is empty');
 +
 +  promise_test(async (t) => {
 +    const $ = await fixture(t, PHONE);
@@ -1743,21 +1912,21 @@ index 0000000000000..5d7f3ac9cca55
 +      <collector id="named"><input name="b" value="1"><input name="a" value="2"></collector>`);
 +    assert_equals($('code').value, '482', 'unnamed controls');
 +    assert_equals($('named').value, '12', 'named controls');
-+  }, 'without a pattern, the value joins every collectable control in tree order');
++  }, 'without a formatter, the value joins every collectable control in tree order');
 +
 +  promise_test(async (t) => {
 +    const $ = await fixture(t, `
-+      <collector id="c" pattern="{a}|{b}|{c}">
++      <collector id="c" formatter="{a}|{b}|{c}">
 +        <input name="a" value="1">
 +        <input name="a" value="duplicate">
 +        <input value="unnamed">
-+        <input name="other" value="not in the pattern">
++        <input name="other" value="not in the formatter">
 +        <input type="checkbox" name="b" checked>
 +        <input type="radio" name="b" checked>
 +        <select name="c" multiple><option selected>m</option></select>
 +      </collector>`);
 +    assert_equals($('c').value, '1||');
-+  }, 'with a pattern, only the first collectable control with each placeholder\'s name is collected');
++  }, 'with a formatter, only the first collectable control with each placeholder\'s name is collected');
 +
 +  const COLLECTABLE = {
 +    text: 'a', search: 'a', tel: '1', url: 'https://example.com/', email: 'a@example.com', password: 'p',
@@ -1772,7 +1941,7 @@ index 0000000000000..5d7f3ac9cca55
 +
 +  promise_test(async (t) => {
 +    const $ = await fixture(t, `
-+      <collector id="s" pattern="{month}/{day}">
++      <collector id="s" formatter="{month}/{day}">
 +        <select name="month"><option value="">Month</option><option value="07" selected>July</option></select>
 +        <select name="day"><option value="04" disabled selected>4</option><option value="05">5</option></select>
 +      </collector>`);
@@ -1781,8 +1950,8 @@ index 0000000000000..5d7f3ac9cca55
 +
 +  promise_test(async (t) => {
 +    const $ = await fixture(t, `
-+      <collector id="c" pattern="+{cc} {n}"><input name="cc" value="1" disabled><input name="n" value="555"></collector>
-+      <fieldset disabled><collector id="f" pattern="{n}"><input name="n" value="x"></collector></fieldset>`);
++      <collector id="c" formatter="+{cc} {n}"><input name="cc" value="1" disabled><input name="n" value="555"></collector>
++      <fieldset disabled><collector id="f" formatter="{n}"><input name="n" value="x"></collector></fieldset>`);
 +    assert_equals($('c').value, '+ 555', 'a disabled control');
 +    assert_equals($('f').value, '', 'every control disabled');
 +  }, 'a disabled control contributes the empty string');
@@ -1804,18 +1973,18 @@ index 0000000000000..5d7f3ac9cca55
 +  }, 'controls in a shadow tree are not collected');
 +
 +  promise_test(async (t) => {
-+    const $ = await fixture(t, '<collector id="c" pattern="{a}-{b}"><input name="a"></collector>');
++    const $ = await fixture(t, '<collector id="c" formatter="{a}-{b}"><input name="a"></collector>');
 +    const b = document.createElement('input');
 +    b.name = 'b';
 +    b.value = '2';
 +    $('c').append(b);
 +    $('c').querySelector('[name=a]').value = '1';
 +    assert_equals($('c').value, '1-2', 'control added');
-+    $('c').pattern = '{b}';
-+    assert_equals($('c').value, '2', 'pattern changed');
++    $('c').formatter = '{b}';
++    assert_equals($('c').value, '2', 'formatter changed');
 +    b.name = 'c';
 +    assert_equals($('c').value, '', 'control renamed');
-+  }, 'the value is computed from the current controls and pattern');
++  }, 'the value is computed from the current controls and formatter');
 +</script>
 diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
 index 97a01b03286e6..339c4337a7270 100644

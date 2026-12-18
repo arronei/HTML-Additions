@@ -35,7 +35,7 @@ Adds the multiple attribute on <input type=range> behind the RangeMultiple runti
 
 - Only one thumb is drawn: the slider's existing thumb shows the active thumb's number; the second thumb, and the fill between the thumbs, aren't rendered.
 - The thumbs aren't separate focusable areas: the active thumb is tracked on the one focusable input, and Tab/Shift+Tab are intercepted to switch thumbs.
-- A press on the drawn thumb itself doesn't re-pick a thumb (it drags the active one), and when both thumbs meet the drag direction doesn't pick the thumb (the low one is used), so the pointer tests for meeting thumbs fail.
+- A press on the drawn thumb of a multiple range picks a thumb by moving to the pressed point (as a press on the track does), so a press slightly off the thumb's center can move it by a step.
 - Touch input moves the last active thumb; it doesn't pick the nearer one.
 - Accessibility is unchanged: the control is still one slider (with no value while multiple); there's no group with two sliders named "minimum" and "maximum".
 - `::slider-thumb(low)`, `::slider-thumb(high)` and `::slider-fill` aren't implemented.
@@ -147,7 +147,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-First patch.
+A press on two thumbs that meet now waits and picks the thumb by the drag direction, as the spec says, and a press on the drawn thumb itself picks a thumb too (it used to drag the last active one).
 
 ## Feedback
 

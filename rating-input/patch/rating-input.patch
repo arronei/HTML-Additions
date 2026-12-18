@@ -1,4 +1,4 @@
-From eb9fe1bb79fea2fb59f587d936174e7933a23295 Mon Sep 17 00:00:00 2001
+From 8bb7906decfa3e5736a11981b30bee9075dc18e8 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 09:14:32 -0800
 Subject: [PATCH] [Project Incubator] The rating input type, <input
@@ -20,28 +20,32 @@ Not upstreamed: an experiment published by Project Incubator.
  .../browser/page_content_proto_util.cc        |   3 +
  .../mojom/forms/form_control_type.mojom       |   3 +
  .../blink/renderer/core/html/build.gni        |   2 +
+ .../core/html/forms/html_input_element.idl    |   2 +
  .../renderer/core/html/forms/input_type.cc    |  24 +
  .../renderer/core/html/forms/input_type.h     |   4 +
  .../core/html/forms/input_type_names.json5    |   1 +
- .../core/html/forms/rating_input_type.cc      | 431 ++++++++++++++++++
- .../core/html/forms/rating_input_type.h       |  87 ++++
- .../renderer/core/html/resources/html.css     |  62 +++
+ .../core/html/forms/rating_input_type.cc      | 490 ++++++++++++++++++
+ .../core/html/forms/rating_input_type.h       |  92 ++++
+ .../core/html/html_attribute_names.json5      |   1 +
+ .../renderer/core/html/resources/html.css     |  90 ++++
  .../modules/accessibility/ax_node_object.cc   |   4 +
  .../platform/runtime_enabled_features.json5   |  14 +
- .../wpt_internal/rating-input/README.md       |  22 +
- .../rating-input/accessibility.html           |  28 ++
- .../wpt_internal/rating-input/edge-cases.html | 176 +++++++
+ .../wpt_internal/rating-input/README.md       |  23 +
+ .../rating-input/accessibility.html           |  28 +
+ .../wpt_internal/rating-input/clearable.html  |  89 ++++
+ .../wpt_internal/rating-input/edge-cases.html | 215 ++++++++
  .../wpt_internal/rating-input/keyboard.html   |  90 ++++
  .../wpt_internal/rating-input/pointer.html    |  89 ++++
  .../rating-input/resources/fixture.js         |  20 +
  .../wpt_internal/rating-input/submission.html |  67 +++
- .../wpt_internal/rating-input/value.html      | 108 +++++
+ .../wpt_internal/rating-input/value.html      | 108 ++++
  tools/metrics/histograms/enums.xml            |   2 +
- 25 files changed, 1255 insertions(+)
+ 28 files changed, 1479 insertions(+)
  create mode 100644 third_party/blink/renderer/core/html/forms/rating_input_type.cc
  create mode 100644 third_party/blink/renderer/core/html/forms/rating_input_type.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/rating-input/README.md
  create mode 100644 third_party/blink/web_tests/wpt_internal/rating-input/accessibility.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/rating-input/clearable.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/rating-input/edge-cases.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/rating-input/keyboard.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/rating-input/pointer.html
@@ -161,6 +165,19 @@ index e99427226ca02..82d92049dc2d4 100644
    "forms/reset_input_type.cc",
    "forms/reset_input_type.h",
    "forms/search_input_type.cc",
+diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.idl b/third_party/blink/renderer/core/html/forms/html_input_element.idl
+index aed36b56fff9a..37dd859d036e7 100644
+--- a/third_party/blink/renderer/core/html/forms/html_input_element.idl
++++ b/third_party/blink/renderer/core/html/forms/html_input_element.idl
+@@ -33,6 +33,8 @@ enum SelectionMode { "select", "start", "end", "preserve" };
+     [CEReactions, Reflect] attribute DOMString alt;
+     [RuntimeEnabled=InputTypeColorEnhancements, CEReactions, Reflect, ReflectOnly=("limited-srgb","display-p3"), ReflectMissing="limited-srgb", ReflectInvalid="limited-srgb"] attribute DOMString colorSpace;
+     [CEReactions, ImplementedAs=IDLExposedAutofillValue] attribute DOMString autocomplete;
++    // Project Incubator: https://arronei.github.io/HTML-Additions/rating-input/spec/#the-clearable-attribute
++    [RuntimeEnabled=RatingInput, CEReactions, Reflect] attribute boolean clearable;
+     [CEReactions, Reflect=checked] attribute boolean defaultChecked;
+     [ImplementedAs=checkedForBinding] attribute boolean checked;
+     [CEReactions, Reflect] attribute DOMString dirName;
 diff --git a/third_party/blink/renderer/core/html/forms/input_type.cc b/third_party/blink/renderer/core/html/forms/input_type.cc
 index 3b227717c6e68..5214ff90d497a 100644
 --- a/third_party/blink/renderer/core/html/forms/input_type.cc
@@ -295,10 +312,10 @@ index 848598827c024..7c1582b53c9ef 100644
      "submit",
 diff --git a/third_party/blink/renderer/core/html/forms/rating_input_type.cc b/third_party/blink/renderer/core/html/forms/rating_input_type.cc
 new file mode 100644
-index 0000000000000..c06add05a33b3
+index 0000000000000..d6fc1f94665b9
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/forms/rating_input_type.cc
-@@ -0,0 +1,431 @@
+@@ -0,0 +1,490 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -313,6 +330,7 @@ index 0000000000000..c06add05a33b3
 +#include "third_party/blink/renderer/core/accessibility/ax_object_cache.h"
 +#include "third_party/blink/renderer/core/css/css_primitive_value.h"
 +#include "third_party/blink/renderer/core/css/css_property_names.h"
++#include "third_party/blink/renderer/core/css_value_keywords.h"
 +#include "third_party/blink/renderer/core/dom/document.h"
 +#include "third_party/blink/renderer/core/dom/events/scoped_event_queue.h"
 +#include "third_party/blink/renderer/core/dom/shadow_root.h"
@@ -357,6 +375,13 @@ index 0000000000000..c06add05a33b3
 +  return String::FromUtf8("\xE2\x98\x85");
 +}
 +
++// U+2715 MULTIPLICATION X, drawn in the clear button.
++// TODO: arronei: ::clear-icon and its content property aren't implemented,
++// so the clear button's icon can't be changed.
++String ClearIcon() {
++  return String::FromUtf8("\xE2\x9C\x95");
++}
++
 +}  // namespace
 +
 +RatingInputType::RatingInputType(HTMLInputElement& element)
@@ -366,6 +391,7 @@ index 0000000000000..c06add05a33b3
 +  visitor->Trace(row_);
 +  visitor->Trace(fills_);
 +  visitor->Trace(fill_glyphs_);
++  visitor->Trace(clear_button_);
 +  InputTypeView::Trace(visitor);
 +  InputType::Trace(visitor);
 +}
@@ -496,6 +522,16 @@ index 0000000000000..c06add05a33b3
 +  return static_cast<wtf_size_t>(count);
 +}
 +
++bool RatingInputType::HasClearButton() const {
++  return GetElement().FastHasAttribute(html_names::kClearableAttr);
++}
++
++bool RatingInputType::IsClearButtonShown() const {
++  // https://arronei.github.io/HTML-Additions/rating-input/spec/#clear-button-shown
++  return HasClearButton() && GetElement().isMutable() &&
++         !GetElement().IsRequired() && !GetElement().Value().empty();
++}
++
 +// static
 +Decimal RatingInputType::RatingStep(const StepRange& step_range) {
 +  return step_range.HasStep() ? step_range.Step() : Decimal(1);
@@ -564,10 +600,24 @@ index 0000000000000..c06add05a33b3
 +  }
 +  fraction = std::clamp(fraction, 0.0, 1.0);
 +
++  // With a clear button, the symbols and its slot, after the last symbol,
++  // share the content box equally.
++  const wtf_size_t symbol_count = SymbolCount();
++  const double slot_count =
++      static_cast<double>(symbol_count) + (HasClearButton() ? 1.0 : 0.0);
++  const double slot_position = fraction * slot_count;
++  if (HasClearButton() && slot_position >= static_cast<double>(symbol_count)) {
++    // A click on the slot does nothing while the button isn't shown.
++    if (IsClearButtonShown()) {
++      SetRating(std::nullopt);
++    }
++    return;
++  }
++
 +  const StepRange step_range(CreateStepRange(kRejectAny));
 +  const Decimal minimum = step_range.Minimum();
 +  const Decimal step = RatingStep(step_range);
-+  const Decimal at = Decimal::FromDouble(fraction * SymbolCount());
++  const Decimal at = Decimal::FromDouble(slot_position);
 +  // The least rating value that is greater than or equal to `at`, or the
 +  // greatest rating value if none is.
 +  Decimal picked = minimum;
@@ -662,6 +712,7 @@ index 0000000000000..c06add05a33b3
 +  row_ = row;
 +  fills_.clear();
 +  fill_glyphs_.clear();
++  clear_button_ = nullptr;
 +  UpdateView();
 +}
 +
@@ -670,6 +721,7 @@ index 0000000000000..c06add05a33b3
 +  row_ = nullptr;
 +  fills_.clear();
 +  fill_glyphs_.clear();
++  clear_button_ = nullptr;
 +}
 +
 +void RatingInputType::DidSetValue(const String&, bool value_changed) {
@@ -710,6 +762,30 @@ index 0000000000000..c06add05a33b3
 +      fills_.push_back(fill);
 +      fill_glyphs_.push_back(glyph);
 +    }
++    // The clear button's slot, after the last symbol. html.css shows the slot
++    // only when the element has a clearable attribute, so the box doesn't
++    // change size when a rating is picked or cleared.
++    // https://arronei.github.io/HTML-Additions/rating-input/spec/#the-clearable-attribute
++    auto* clear_button = MakeGarbageCollected<HTMLSpanElement>(document);
++    clear_button->SetShadowPseudoId(AtomicString("-internal-rating-clear"));
++    auto* clear_icon = MakeGarbageCollected<HTMLSpanElement>(document);
++    clear_icon->SetShadowPseudoId(AtomicString("-internal-rating-clear-icon"));
++    clear_icon->AppendChild(Text::Create(document, ClearIcon()));
++    clear_button->AppendChild(clear_icon);
++    row_->AppendChild(clear_button);
++    clear_button_ = clear_button;
++  }
++
++  // The icon is drawn only while the button is shown: with no rating, the
++  // slot is empty. html.css also hides it on a required, read-only or disabled
++  // rating, which don't call UpdateView() when they change.
++  if (!clear_button_) {
++    // Not reached: the slot is built with the symbols.
++  } else if (GetElement().Value().empty()) {
++    clear_button_->SetInlineStyleProperty(CSSPropertyID::kVisibility,
++                                          CSSValueID::kHidden);
++  } else {
++    clear_button_->RemoveInlineStyleProperty(CSSPropertyID::kVisibility);
 +  }
 +
 +  const Decimal value = ParseToNumberOrNaN(GetElement().Value());
@@ -732,10 +808,10 @@ index 0000000000000..c06add05a33b3
 +}  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/forms/rating_input_type.h b/third_party/blink/renderer/core/html/forms/rating_input_type.h
 new file mode 100644
-index 0000000000000..691b126bbad28
+index 0000000000000..722a998e1b755
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/forms/rating_input_type.h
-@@ -0,0 +1,87 @@
+@@ -0,0 +1,92 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -800,6 +876,10 @@ index 0000000000000..691b126bbad28
 +
 +  // The number of symbols drawn.
 +  wtf_size_t SymbolCount() const;
++  // Whether the element has a clear button, and whether it is shown.
++  // https://arronei.github.io/HTML-Additions/rating-input/spec/#the-clearable-attribute
++  bool HasClearButton() const;
++  bool IsClearButtonShown() const;
 +  // The greatest of the rating values.
 +  Decimal GreatestRatingValue(const StepRange&) const;
 +  // The step between rating values: the allowed value step, or 1 if there is
@@ -811,6 +891,7 @@ index 0000000000000..691b126bbad28
 +  Member<HTMLElement> row_;
 +  HeapVector<Member<HTMLElement>> fills_;
 +  HeapVector<Member<HTMLElement>> fill_glyphs_;
++  Member<HTMLElement> clear_button_;
 +};
 +
 +template <>
@@ -823,11 +904,23 @@ index 0000000000000..691b126bbad28
 +}  // namespace blink
 +
 +#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_HTML_FORMS_RATING_INPUT_TYPE_H_
+diff --git a/third_party/blink/renderer/core/html/html_attribute_names.json5 b/third_party/blink/renderer/core/html/html_attribute_names.json5
+index bf29267d3f50d..8510b07ef15d8 100644
+--- a/third_party/blink/renderer/core/html/html_attribute_names.json5
++++ b/third_party/blink/renderer/core/html/html_attribute_names.json5
+@@ -53,6 +53,7 @@
+     "classid",
+     "clientid",
+     "clear",
++    "clearable",
+     "closedby",
+     "code",
+     "codebase",
 diff --git a/third_party/blink/renderer/core/html/resources/html.css b/third_party/blink/renderer/core/html/resources/html.css
-index 777cfb66242b4..555ee2102bd7e 100644
+index 777cfb66242b4..f46c9521270ae 100644
 --- a/third_party/blink/renderer/core/html/resources/html.css
 +++ b/third_party/blink/renderer/core/html/resources/html.css
-@@ -1058,6 +1058,68 @@ input[type="range" i]:disabled {
+@@ -1058,6 +1058,96 @@ input[type="range" i]:disabled {
    color: #c5c5c5;
  }
  
@@ -881,6 +974,34 @@ index 777cfb66242b4..555ee2102bd7e 100644
 +    display: block;
 +    text-align: center;
 +    white-space: nowrap;
++}
++
++/* The clear button's slot, the size of one symbol, after the last symbol.
++ * It is there only with the clearable attribute, and its icon is drawn only
++ * while the button is shown.
++ * https://arronei.github.io/HTML-Additions/rating-input/spec/#the-clearable-attribute
++ * TODO: arronei: ::clear-icon isn't implemented, so authors can't restyle it. */
++input[type="rating" i]::-internal-rating-clear {
++    display: none;
++}
++
++input[type="rating" i][clearable]::-internal-rating-clear {
++    display: block;
++    flex: 1 1 0;
++    inline-size: 1.25em;
++    min-inline-size: 0;
++    block-size: 1.25em;
++    line-height: 1.25em;
++    text-align: center;
++    white-space: nowrap;
++}
++
++input[type="rating" i]::-internal-rating-clear-icon {
++    font-size: 0.6em;
++}
++
++input[type="rating" i]:is(:read-only, :disabled, :required)::-internal-rating-clear {
++    visibility: hidden;
 +}
 +
 +@media ua-forced-colors {
@@ -945,10 +1066,10 @@ index 89014c92ad338..9d903e2e331c5 100644
        // allowing callers to specify the minimum number of bytes to be read into
 diff --git a/third_party/blink/web_tests/wpt_internal/rating-input/README.md b/third_party/blink/web_tests/wpt_internal/rating-input/README.md
 new file mode 100644
-index 0000000000000..40f10317c2f61
+index 0000000000000..fee94ebfff0e4
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/rating-input/README.md
-@@ -0,0 +1,22 @@
+@@ -0,0 +1,23 @@
 +# Rating input: tests
 +
 +Conformance tests for the [Rating input spec](../spec/), for browsers that implement it. They test the spec, not the
@@ -967,6 +1088,7 @@ index 0000000000000..40f10317c2f61
 +| [submission.html](https://github.com/arronei/HTML-Additions/blob/main/rating-input/tests/submission.html) | A rating submits its value, or nothing when there is no rating; `required`, `readonly`, `disabled`, validity, and form reset. |
 +| [keyboard.html](https://github.com/arronei/HTML-Additions/blob/main/rating-input/tests/keyboard.html) | One tab stop; the arrow keys, Home, End, Delete, and Backspace, by step, without wrapping, right to left, and read-only; typing changes nothing; `input` then `change`. |
 +| [pointer.html](https://github.com/arronei/HTML-Additions/blob/main/rating-input/tests/pointer.html) | Clicking a symbol, or half of one, picks its rating, and clicking it again clears it; `max`, right to left, and read-only; label clicks and `click()` don't rate. |
++| [clearable.html](https://github.com/arronei/HTML-Additions/blob/main/rating-input/tests/clearable.html) | `clearable` reflects, and gives the clear button a slot the size of one symbol. Clicking the button clears the rating and fires `input` and `change`. It isn't shown on a required, read-only, or disabled rating, the other ways to clear still work, and it is on the left in a right-to-left rating. Uses `testdriver.js`. |
 +| [accessibility.html](https://github.com/arronei/HTML-Additions/blob/main/rating-input/tests/accessibility.html) | A rating is a `radiogroup`, named by its label. |
 +
 +The radios inside the group, and their names, are in the user agent's shadow tree, which `testdriver.js` can't reach.
@@ -1005,12 +1127,107 @@ index 0000000000000..e8999384e6536
 +    assert_equals(await test_driver.get_computed_label($('#c')), 'Value for money', 'aria-label wins');
 +  }, 'a rating is named by its label');
 +</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/rating-input/clearable.html b/third_party/blink/web_tests/wpt_internal/rating-input/clearable.html
+new file mode 100644
+index 0000000000000..01e47ee0273b9
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/rating-input/clearable.html
+@@ -0,0 +1,89 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Rating input: the clearable attribute and the clear button</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/rating-input/spec/#the-clearable-attribute">
++<meta name="timeout" content="long">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-actions.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<script src="resources/fixture.js"></script>
++<style>
++  /* The symbols and the clear button's slot share the content box equally: with five symbols, six equal slots. */
++  input { padding: 0; border: 0; margin: 0; }
++</style>
++<body>
++<script>
++  'use strict';
++
++  // Clicks the rating in the middle of a slot, counted from 1 at its left edge, and returns its value.
++  async function clickSlot(input, slot, slots = 6) {
++    const { width } = input.getBoundingClientRect();
++    await new test_driver.Actions()
++      .pointerMove(Math.round(((slot - 0.5) / slots - 0.5) * width), 0, { origin: input })
++      .pointerDown().pointerUp().send();
++    return input.value;
++  }
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, '<input type="rating" id="r"><input type="rating" id="c" clearable>');
++    assert_false($('#r').clearable, 'missing');
++    assert_true($('#c').clearable, 'present');
++    $('#r').clearable = true;
++    assert_equals($('#r').getAttribute('clearable'), '', 'setter adds the attribute');
++    $('#r').clearable = false;
++    assert_false($('#r').hasAttribute('clearable'), 'setter removes the attribute');
++  }, 'clearable reflects the clearable content attribute');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, '<input type="rating" id="r"><input type="rating" id="c" clearable><input type="rating" id="v" clearable value="3">');
++    const width = (id) => $(id).getBoundingClientRect().width;
++    assert_approx_equals(width('#c') / width('#r'), 6 / 5, 0.02, 'one more slot than five symbols');
++    assert_equals(width('#v'), width('#c'), 'the same size with and without a rating');
++  }, 'the clear button has a slot the size of one symbol, whether or not it is shown');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, '<input type="rating" id="r" clearable>');
++    assert_equals(await clickSlot($('#r'), 3), '3', 'the third symbol');
++    assert_equals(await clickSlot($('#r'), 5), '5', 'the fifth symbol');
++    assert_equals(await clickSlot($('#r'), 1), '1', 'the first symbol');
++  }, 'with clearable, the symbols share the box with the slot');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, '<input type="rating" id="r" clearable value="4">');
++    const events = recordEvents($('#r'));
++    assert_equals(await clickSlot($('#r'), 6), '', 'cleared');
++    assert_array_equals(events, ['input', 'change'], 'events');
++    assert_equals(await clickSlot($('#r'), 6), '', 'a second click does nothing');
++    assert_array_equals(events, ['input', 'change'], 'no more events');
++  }, 'clicking the clear button clears the rating and fires input, then change');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, `
++      <input type="rating" id="required" clearable required value="4">
++      <input type="rating" id="readonly" clearable readonly value="4">
++      <input type="rating" id="disabled" clearable disabled value="4">`);
++    for (const id of ['#required', '#readonly', '#disabled']) assert_equals(await clickSlot($(id), 6), '4', id);
++  }, 'the clear button is not shown on a required, read-only, or disabled rating');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, '<input type="rating" id="r" clearable value="2">');
++    assert_equals(await clickSlot($('#r'), 2), '', 'clicking the current rating');
++    assert_equals(await clickSlot($('#r'), 2), '2', 'and once more');
++    $('#r').focus();
++    await new test_driver.Actions().keyDown('\uE017').keyUp('\uE017').send();
++    assert_equals($('#r').value, '', 'Delete');
++  }, 'with clearable, clicking the current rating and Delete still clear it');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, '<input type="rating" id="r" clearable dir="rtl" value="2">');
++    assert_equals(await clickSlot($('#r'), 6), '1', 'the rightmost slot is the first symbol');
++    assert_equals(await clickSlot($('#r'), 1), '', 'the leftmost slot is the clear button');
++  }, 'in a right-to-left rating the clear button is on the left');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, '<input type="rating" id="r" value="4">');
++    assert_equals(await clickSlot($('#r'), 5, 5), '5', 'the fifth of five slots is the fifth symbol');
++  }, 'without clearable there is no slot');
++</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/rating-input/edge-cases.html b/third_party/blink/web_tests/wpt_internal/rating-input/edge-cases.html
 new file mode 100644
-index 0000000000000..cecfdcda9fde5
+index 0000000000000..e3157161672a9
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/rating-input/edge-cases.html
-@@ -0,0 +1,176 @@
+@@ -0,0 +1,215 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>Rating input: edge cases</title>
@@ -1186,6 +1403,45 @@ index 0000000000000..cecfdcda9fde5
 +    assert_greater_than(input.getBoundingClientRect().width, 0, 'laid out');
 +    input.remove();
 +  }, 'a huge max');
++
++  // Clicks the middle of a slot, counted from 1 at the left edge, of a rating with `slots` slots.
++  async function clickSlot(input, slot, slots) {
++    const { width } = input.getBoundingClientRect();
++    await new test_driver.Actions()
++      .pointerMove(Math.round(((slot - 0.5) / slots - 0.5) * width), 0, { origin: input })
++      .pointerDown().pointerUp().send();
++    return input.value;
++  }
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, '<input type="rating" id="r" style="padding: 0; border: 0" value="3">');
++    const plain = $('#r').getBoundingClientRect().width;
++    $('#r').setAttribute('clearable', 'clearable');
++    assert_approx_equals($('#r').getBoundingClientRect().width / plain, 6 / 5, 0.02, 'adding clearable adds a slot');
++    assert_equals(await clickSlot($('#r'), 6, 6), '', 'the new slot clears');
++    $('#r').value = '3';
++    $('#r').removeAttribute('clearable');
++    assert_approx_equals($('#r').getBoundingClientRect().width, plain, 0.5, 'removing clearable removes the slot');
++    assert_equals(await clickSlot($('#r'), 5, 5), '5', 'the last slot is the fifth symbol again');
++  }, 'adding and removing clearable');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, '<input type="rating" id="r" style="padding: 0; border: 0" clearable value="3" required>');
++    assert_equals(await clickSlot($('#r'), 6, 6), '3', 'required: not shown');
++    $('#r').required = false;
++    assert_equals(await clickSlot($('#r'), 6, 6), '', 'no longer required: shown');
++    $('#r').value = '2';
++    $('#r').readOnly = true;
++    assert_equals(await clickSlot($('#r'), 6, 6), '2', 'read-only: not shown');
++  }, 'the clear button follows required and readonly as they change');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, '<input type="rating" id="r" style="padding: 0; border: 0" clearable max="3" value="2">');
++    assert_equals(await clickSlot($('#r'), 4, 4), '', 'with three symbols, the fourth slot clears');
++    $('#r').max = '10';
++    $('#r').value = '7';
++    assert_equals(await clickSlot($('#r'), 11, 11), '', 'with ten symbols, the eleventh slot clears');
++  }, 'the clear button follows the symbol count');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/rating-input/keyboard.html b/third_party/blink/web_tests/wpt_internal/rating-input/keyboard.html
 new file mode 100644

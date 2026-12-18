@@ -29,11 +29,11 @@ them cover yet.
 
 ## What the patch implements
 
-Adds the `<collector>` element and its `HTMLCollectorElement` interface behind the CollectorElement runtime feature (implied by the Enable HTML Additions switch). The collector is a listed, labelable, submittable form control (modelled on `<output>` and `<rangegroup>`) with reflecting `disabled`, `name`, `pattern` and `required` attributes, `form`, `type` ("collector"), `value`, `labels` and the constraint validation API. Its collected controls are the collectable inputs (value mode "value") and single selects whose nearest collector ancestor it is and that share its form owner, filtered by the placeholders of its `pattern`, which is parsed leniently as the spec defines (doubled braces escape, unmatched braces are literal). Its value fills the pattern (or joins the values in tree order) and is the empty string when every piece is empty. Form submission appends the collector's entry and skips its collected controls; static validation checks the collector instead of its collected controls. A collector is barred when disabled, in a datalist, or without enabled collected controls; it suffers from being missing (required and empty), from a pattern mismatch (partly filled in), from a custom error, and from every flag of its candidate collected controls. `validationMessage` gives the custom message, a user-agent message, or the first invalid piece's message. `reportValidity()` and interactive validation focus the problem control, and clicking a collector's label focuses its first focusable collected control. A `disabled` collector disables the controls inside it, like a fieldset. `:required`, `:optional`, `:valid`, `:invalid`, `:enabled` and `:disabled` match collectors, and the accessibility tree maps the element to the group role.
+Adds the `<collector>` element and its `HTMLCollectorElement` interface behind the CollectorElement runtime feature (implied by the Enable HTML Additions switch). The collector is a listed, labelable, submittable form control (modelled on `<output>` and `<rangegroup>`) with reflecting `disabled`, `name`, `formatter` and `required` attributes, `form`, `type` ("collector"), `value`, `labels` and the constraint validation API. Its collected controls are the collectable inputs (value mode "value") and single selects whose nearest collector ancestor it is and that share its form owner, filtered by the placeholders of its `formatter`, which is parsed leniently as the spec defines (doubled braces escape, unmatched braces are literal). Its value fills the formatter (or joins the values in tree order) and is the empty string when every piece is empty. Form submission appends the collector's entry and skips its collected controls; static validation checks the collector instead of its collected controls. A collector is barred when disabled, in a datalist, or without enabled collected controls; it suffers from being missing (required and empty), from bad input (partly filled in), from a custom error, and from every flag of its candidate collected controls. `validationMessage` gives the custom message, a user-agent message, or the first invalid piece's message. `reportValidity()` and interactive validation focus the problem control, and clicking a collector's label focuses its first focusable collected control. A `disabled` collector disables the controls inside it, like a fieldset. `:required`, `:optional`, `:valid`, `:invalid`, `:enabled`, `:disabled`, `:user-valid` and `:user-invalid` match collectors (a collector has user validity when one of its collected controls does and no collected control without it is focused), and the accessibility tree maps the element to the group role.
 
 ### Not implemented yet
 
-- `:user-valid` / `:user-invalid` don't match collectors yet (the spec's user-validity rollup across collected controls and focus isn't implemented), so the two user-validity tests in pseudo-classes.html are expected to fail.
+- `:user-valid` / `:user-invalid` on a collector are re-evaluated for styling when a collected control's validity or user validity changes, but not when focus alone moves between its collected controls, so a style can lag until the next change (`matches()` is always current).
 - The user-agent message for an empty or partly filled collector reuses the localized "Please fill out this field." string instead of a new "Please fill out all parts of this field" string.
 - `FormControlType()` returns the existing `kOutput` value rather than a new form control type, so autofill and other embedder code see a collector as an output element.
 - The accessible name from a `<label>` isn't verified: only the group role is mapped, and labels.html's name check may fail.
@@ -84,14 +84,18 @@ The patch changes these files:
 - `third_party/blink/renderer/bindings/generated_in_core.gni`
 - `third_party/blink/renderer/bindings/idl_in_core.gni`
 - `third_party/blink/renderer/core/css/resolver/style_adjuster.cc`
+- `third_party/blink/renderer/core/css/selector_checker.cc`
 - `third_party/blink/renderer/core/html/build.gni`
 - `third_party/blink/renderer/core/html/forms/html_collector_element.cc`
 - `third_party/blink/renderer/core/html/forms/html_collector_element.h`
 - `third_party/blink/renderer/core/html/forms/html_collector_element.idl`
 - `third_party/blink/renderer/core/html/forms/html_form_control_element.cc`
+- `third_party/blink/renderer/core/html/forms/html_form_control_element_with_state.cc`
+- `third_party/blink/renderer/core/html/forms/html_form_control_element_with_state.h`
 - `third_party/blink/renderer/core/html/forms/html_form_element.cc`
 - `third_party/blink/renderer/core/html/forms/html_label_element.cc`
 - `third_party/blink/renderer/core/html/forms/listed_element.cc`
+- `third_party/blink/renderer/core/html/html_attribute_names.json5`
 - `third_party/blink/renderer/core/html/html_tag_names.json5`
 - `third_party/blink/renderer/modules/accessibility/ax_node_object.cc`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
@@ -153,7 +157,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-First patch.
+Follows the spec's renames: the `pattern` attribute and IDL attribute are now `formatter` (with a new `formatter` entry in html_attribute_names.json5, the same line the formatter-attribute patch adds), and a partly filled collector now reports `badInput` instead of `patternMismatch` (`patternMismatch` only rolls up from the pieces). Adds `:user-valid` / `:user-invalid` for collectors from the spec's user-validity rule, with the collector notified when a collected control's user validity changes. Resynced the wpt_internal copies with the proposal's tests and fixed two of the patch's own edge-case tests.
 
 ## Feedback
 

@@ -160,4 +160,11 @@ This check is still running, or hasn't run yet for this version of the patch.
 
 The patch writer's review against Chromium's security guidelines.
 
+## Changes to tests
+
+After a test failed, these tests were changed instead of the code. Each says why, and quotes the spec where the old test disagreed with it.
+
+- `wpt_internal/collector-element/edge-cases.html`: 'removing and inserting controls updates value and validity' keeps a reference to the removed input and appends that, instead of appending `$('a')` (which is null once the input is out of the fixture, so it appended the text "null"). Its partly-filled check now expects `badInput`. Harness bug in the patch's own test: the lookup helper only finds elements inside the fixture. The flag follows the spec change. Spec: A <collector> element that is neither empty nor complete is suffering from bad input.
+- `wpt_internal/collector-element/edge-cases.html`: 'changing the form attribute changes the collected controls' gives the two inputs name attributes. Harness bug in the patch's own test: an input without a name submits no entry, so `a=1` could never appear in f1's entries whatever the collector did.
+
 Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)

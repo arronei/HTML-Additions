@@ -29,7 +29,7 @@ them cover yet.
 
 ## What the patch implements
 
-Adds the placeholder content and IDL attribute to img and video (a reflected DOMString), mapped as a presentational hint to a new image-placeholder CSS property: keywords none, spinner and shimmer (ASCII case-insensitive), then a CSS color, then a URL resolved against the document, with whitespace stripped and empty or unparsable values ignored. The image-placeholder property parses none | spinner | shimmer | <color> | <image>, is not inherited, and computes colors to rgb() and url() to an absolute URL (getComputedStyle, CSS.supports, author rules win over the hint). :placeholder-shown also matches an img that selected a source whose image is not yet loaded or broken (lazy images included), and a video whose poster is loading or, without a poster, whose media is loading with no error and readyState below HAVE_CURRENT_DATA; image and media state changes invalidate it. ::image-placeholder is a new style-only pseudo-element (selector, getComputedStyle and author rules), with the user agent styles color: GrayText, an opacity 0.2s transition (none under prefers-reduced-motion) and opacity 0 on img and video that no longer match :placeholder-shown. Everything is gated on the PlaceholderAttribute runtime feature, implied by HTMLAdditions.
+Adds the placeholder content and IDL attribute to img and video (a reflected DOMString), mapped as a presentational hint to a new image-placeholder CSS property: keywords none, spinner and shimmer (ASCII case-insensitive), then a CSS color, then a URL resolved against the document, with whitespace stripped and empty or unparsable values ignored. The image-placeholder property parses none | spinner | shimmer | <color> | <image>, is not inherited, and computes colors to rgb() and url() to an absolute URL (getComputedStyle, CSS.supports, author rules win over the hint). New :loading and :failed pseudo-classes: :loading matches an img that selected a source whose image is not yet loaded or broken (lazy images included), and a video whose poster is loading or, without a poster, whose media is loading with no error and readyState below HAVE_CURRENT_DATA; :failed matches an img whose request is broken (a failed image, or a source with no URL to fetch such as src="") and a video with an error or networkState NETWORK_NO_SOURCE; image and media state changes invalidate both. :placeholder-shown is unchanged. ::image-placeholder is a new style-only pseudo-element (selector, getComputedStyle and author rules), with the user agent styles color: GrayText, an opacity 0.2s transition (none under prefers-reduced-motion) and opacity 0 on img and video that no longer match :loading. Everything is gated on the PlaceholderAttribute runtime feature, implied by HTMLAdditions.
 
 ### Not implemented yet
 
@@ -42,6 +42,8 @@ Adds the placeholder content and IDL attribute to img and video (a reflected DOM
 - A relative URL in the attribute is resolved when the hint is built, so a later change of the document base URL doesn't update it (as with the background attribute).
 - The DevTools protocol gains a DOM.PseudoType value, image-placeholder, which the DevTools front end doesn't know.
 - Not verified by a build: the image-placeholder computed style field (pointer template with the new StyleImagePlaceholder class), the converter's handling of every color value form, and that no test in webexposed/ needs a baseline for the new property, pseudo-element or IDL attribute.
+- :stalled isn't extended to images: it never matches an img, even one that has received no data for the stall timeout.
+- DevTools can't force :loading or :failed.
 
 ## Before you start
 
@@ -119,7 +121,7 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/placeholder-attribute/README.md`
 - `third_party/blink/web_tests/wpt_internal/placeholder-attribute/edge-cases.html`
 - `third_party/blink/web_tests/wpt_internal/placeholder-attribute/idl.html`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/placeholder-shown.html`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/loading-state.html`
 - `third_party/blink/web_tests/wpt_internal/placeholder-attribute/presentational-hint.html`
 - `third_party/blink/web_tests/wpt_internal/placeholder-attribute/property.html`
 - `third_party/blink/web_tests/wpt_internal/placeholder-attribute/pseudo-element.html`
@@ -173,7 +175,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-First patch.
+Follows the spec's switch from :placeholder-shown to new :loading and :failed pseudo-classes: :placeholder-shown no longer matches images or video, the UA fade rule uses :not(:loading), and the wpt_internal copy replaces placeholder-shown.html with loading-state.html, with new :failed edge cases.
 
 ## Feedback
 

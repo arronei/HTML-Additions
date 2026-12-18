@@ -29,7 +29,7 @@ them cover yet.
 
 ## What the patch implements
 
-Adds the `json` attribute on `<template>` and the `template`, `templateElement` and `key` attributes on HTML elements. When a template with `json` becomes connected, or its `json` changes, it fetches the URL (destination `json`, CORS mode, same-origin credentials) with a ThreadableLoader, parses the body as JSON, and keeps the result as its data (a non-list value is a list of one); then, in a task, it renders every host in its tree and fires `load`. A bad URL, a network or CORS failure, a non-2xx status or invalid JSON fires `error` from a task, and hosts keep their fallback. Disconnecting the template or changing `json` cancels the load and forgets the data. A host renders (from a DOM manipulation task) when it becomes connected, when its `template` attribute changes, and when a template's `id` changes: it finds its referenced template through the attr-associated element, skips rendering if an ancestor renders the same template, imports one copy of the template contents per object item, binds every `key`ed element (strings, numbers in ECMAScript form, booleans and null as text; object properties as attributes, with `content` as text; `true` adds an empty attribute and `false`/`null` remove it), and replaces the host's children. Event handler attributes, `srcdoc`, `javascript:` URLs, invalid attribute names and HTML or SVG `script` elements are never bound. `json` reflects as a URL; `template` and `key` reflect as strings; `templateElement` reflects `template` as an element reference.
+Adds the `json` attribute on `<template>` and the `template`, `templateElement` and `key` attributes on HTML elements. When a template with `json` becomes connected, or its `json` changes, it fetches the URL from a task (destination `json`, CORS mode, same-origin credentials) with a ThreadableLoader, parses the body as JSON, and keeps the result as its data (a non-list value is a list of one); then, in a task, it renders every host in its tree and fires `load`. A bad URL, a network or CORS failure, a non-2xx status or invalid JSON fires `error` from a task, and hosts keep their fallback. Disconnecting the template or changing `json` cancels the load and forgets the data. A host renders (from a DOM manipulation task) when it becomes connected, when its `template` attribute changes, and when a template's `id` changes: it finds its referenced template through the attr-associated element, skips rendering if an ancestor renders the same template, imports one copy of the template contents per object item, binds every `key`ed element (strings, numbers in ECMAScript form, booleans and null as text; object properties as attributes, only those that the element's `bindattrs` lists (read once, lowercased on HTML elements), with `content` as text; `true` adds an empty attribute and `false`/`null` remove it), and replaces the host's children. Event handler attributes, `srcdoc`, `bindattrs` itself, `javascript:` URLs, invalid attribute names and HTML or SVG `script` elements are never bound. `json` reflects as a URL; `template` and `key` reflect as strings; `templateElement` reflects `template` as an element reference. The fetch is subject to `connect-src`, and when the document's policy has a nonce in its script-src-elem, script-src or default-src directive, a template without that nonce fires `error` and loads nothing. `bindAttrs` reflects `bindattrs`.
 
 ### Not implemented yet
 
@@ -39,6 +39,7 @@ Adds the `json` attribute on `<template>` and the `template`, `templateElement` 
 - Replacing a host's children uses RemoveChildren plus AppendChild, so mutation observers see two records rather than one replace-all.
 - No use counters, DevTools initiator info or Resource Timing initiator type beyond what ThreadableLoader records.
 - Not verified by a build: the new `json_template_loader.{h,cc}` (ThreadableLoader client, JSON parsing and DOM binding) was checked by reading only, as were the generated bindings for the `templateElement` element reflection.
+- The nonce check reads the policies of the document's execution context when the fetch starts; a policy added later (by a later meta element) applies only to later loads.
 
 ## Before you start
 
@@ -91,7 +92,9 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/json_template_loader.cc`
 - `third_party/blink/renderer/core/html/json_template_loader.h`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
+- `third_party/blink/web_tests/wpt_internal/json-templates/README.md`
 - `third_party/blink/web_tests/wpt_internal/json-templates/binding.html`
+- `third_party/blink/web_tests/wpt_internal/json-templates/csp.html`
 - `third_party/blink/web_tests/wpt_internal/json-templates/edge-cases.html`
 - `third_party/blink/web_tests/wpt_internal/json-templates/idl.html`
 - `third_party/blink/web_tests/wpt_internal/json-templates/loading.html`
@@ -99,6 +102,7 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/json-templates/resources/fixture.js`
 - `third_party/blink/web_tests/wpt_internal/json-templates/resources/invalid.json`
 - `third_party/blink/web_tests/wpt_internal/json-templates/resources/rows.json`
+- `third_party/blink/web_tests/wpt_internal/json-templates/resources/styled.json`
 - `tools/metrics/histograms/enums.xml`
 
 ## Build
@@ -148,7 +152,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-First patch.
+Second patch (2026-12-17): the proposal test run hung. Reading the tests and the patch found no test waiting on an event the patch never fires (every wait in the tests has a timeout) and nothing that delays the document's load event. The one risky path was the fetch starting synchronously inside InsertedInto(), RemovedFrom() and attribute changes, where a synchronous CSP or loader failure runs in the middle of a DOM mutation; the fetch now starts from a task. The patch also added HTMLTemplateElement::InsertedInto(), which tooltip-template adds too (known-mistakes.md): the hook now lives in HTMLElement::InsertedInto(). The spec's new `bindattrs` allowlist (with the `bindAttrs` IDL attribute) and the nonce rule for templates are implemented. Resynced wpt_internal with the proposal's tests (binding.html, the new csp.html, idl.html, README.md, resources/styled.json); the patch's own edge-cases.html now lists bindattrs where it binds attributes, and covers changing bindattrs in the template content and several json changes in one task.
 
 ## Feedback
 

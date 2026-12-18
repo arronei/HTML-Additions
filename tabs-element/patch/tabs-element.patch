@@ -1,16 +1,17 @@
-From 1a82293f20046ed53c0db47af5ddc5f5d4478f46 Mon Sep 17 00:00:00 2001
+From ac09798ca655ac4fef1d1b2de910e502ce1d36e3 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 09:57:06 -0800
 Subject: [PATCH] [Project Incubator] The tabs and tab elements
 
 Adds the tabs and tab elements (HTMLTabsElement, HTMLTabElement) with
-orientation, tabs, selectedTab, selectedIndex, open and disabled; the
-selected-tab rules, exclusivity and coalesced async toggle events; label
-clicks and arrow/Home/End keys with change events; roving focus on tab
-labels; :open on the open tab; fragment links that open closed tabs;
-tab/tabpanel roles; and UA styles that lay out labels and the open panel.
-Gated on the TabsElement feature, implied by HTMLAdditions. Tests in
-wpt_internal/tabs-element.
+orientation, activation, tabs, selectedTab, selectedIndex, open and
+disabled; the selected-tab rules, exclusivity and coalesced async toggle
+events; label clicks and arrow/Home/End keys (stopping on disabled tabs,
+and only moving focus with activation=manual), with cancelable beforetoggle
+and change events; roving focus on tab labels; :open on the open tab;
+fragment links that open closed tabs; tab/tabpanel roles; and UA styles that
+lay out labels and the open panel. Gated on the TabsElement feature, implied
+by HTMLAdditions. Tests in wpt_internal/tabs-element.
 
 Not upstreamed: an experiment published by Project Incubator.
 ---
@@ -33,31 +34,31 @@ Not upstreamed: an experiment published by Project Incubator.
  .../renderer/core/html/collection_type.h      |   2 +
  .../core/html/forms/html_label_element.cc     |  31 +++
  .../core/html/forms/html_label_element.h      |   6 +
- .../core/html/html_attribute_names.json5      |   1 +
+ .../core/html/html_attribute_names.json5      |   2 +
  .../renderer/core/html/html_collection.cc     |   5 +
- .../renderer/core/html/html_tab_element.cc    | 188 ++++++++++++++++
+ .../renderer/core/html/html_tab_element.cc    | 188 +++++++++++++++
  .../renderer/core/html/html_tab_element.h     |  67 ++++++
  .../renderer/core/html/html_tab_element.idl   |  14 ++
- .../renderer/core/html/html_tabs_element.cc   | 205 ++++++++++++++++++
- .../renderer/core/html/html_tabs_element.h    |  58 +++++
- .../renderer/core/html/html_tabs_element.idl  |  16 ++
+ .../renderer/core/html/html_tabs_element.cc   | 222 ++++++++++++++++++
+ .../renderer/core/html/html_tabs_element.h    |  61 +++++
+ .../renderer/core/html/html_tabs_element.idl  |  17 ++
  .../renderer/core/html/html_tag_names.json5   |  12 +
  .../blink/renderer/core/html/keywords.json5   |   4 +
- .../renderer/core/html/resources/tabs.css     |  76 +++++++
- .../modules/accessibility/ax_node_object.cc   |  14 ++
+ .../renderer/core/html/resources/tabs.css     |  76 ++++++
+ .../modules/accessibility/ax_node_object.cc   |  24 +-
  .../platform/runtime_enabled_features.json5   |  14 ++
  .../wpt_internal/tabs-element/README.md       |  31 +++
  .../tabs-element/accessibility.html           |  42 ++++
- .../wpt_internal/tabs-element/edge-cases.html | 166 ++++++++++++++
- .../wpt_internal/tabs-element/events.html     |  98 +++++++++
- .../wpt_internal/tabs-element/idl.html        | 118 ++++++++++
- .../wpt_internal/tabs-element/keyboard.html   | 110 ++++++++++
+ .../wpt_internal/tabs-element/edge-cases.html | 216 +++++++++++++++++
+ .../wpt_internal/tabs-element/events.html     | 188 +++++++++++++++
+ .../wpt_internal/tabs-element/idl.html        | 129 ++++++++++
+ .../wpt_internal/tabs-element/keyboard.html   | 219 +++++++++++++++++
  .../wpt_internal/tabs-element/rendering.html  |  69 ++++++
  .../tabs-element/resources/tabs.js            |  34 +++
- .../wpt_internal/tabs-element/revealing.html  |  62 ++++++
+ .../wpt_internal/tabs-element/revealing.html  |  62 +++++
  .../wpt_internal/tabs-element/selection.html  |  72 ++++++
  tools/metrics/histograms/enums.xml            |   2 +
- 43 files changed, 1607 insertions(+), 1 deletion(-)
+ 43 files changed, 1898 insertions(+), 2 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/html_tab_element.cc
  create mode 100644 third_party/blink/renderer/core/html/html_tab_element.h
  create mode 100644 third_party/blink/renderer/core/html/html_tab_element.idl
@@ -541,10 +542,18 @@ index 82ff50e6c7a12..b87aaa614f28e 100644
  
    // Overridden to update the hover/active state of the corresponding control.
 diff --git a/third_party/blink/renderer/core/html/html_attribute_names.json5 b/third_party/blink/renderer/core/html/html_attribute_names.json5
-index bf29267d3f50d..e556f62816349 100644
+index bf29267d3f50d..c829ef7694a87 100644
 --- a/third_party/blink/renderer/core/html/html_attribute_names.json5
 +++ b/third_party/blink/renderer/core/html/html_attribute_names.json5
-@@ -320,6 +320,7 @@
+@@ -14,6 +14,7 @@
+     "accesskey",
+     "accuracymode",
+     "action",
++    "activation",
+     "align",
+     "alink",
+     "allow",
+@@ -320,6 +321,7 @@
      "onwheel",
      "open",
      "optimum",
@@ -878,10 +887,10 @@ index 0000000000000..c5938ea955647
 +};
 diff --git a/third_party/blink/renderer/core/html/html_tabs_element.cc b/third_party/blink/renderer/core/html/html_tabs_element.cc
 new file mode 100644
-index 0000000000000..b6be14ff8e1d5
+index 0000000000000..1beffe9afcfdd
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/html_tabs_element.cc
-@@ -0,0 +1,205 @@
+@@ -0,0 +1,222 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -896,6 +905,7 @@ index 0000000000000..b6be14ff8e1d5
 +#include "third_party/blink/renderer/core/dom/node_lists_node_data.h"
 +#include "third_party/blink/renderer/core/event_type_names.h"
 +#include "third_party/blink/renderer/core/events/keyboard_event.h"
++#include "third_party/blink/renderer/core/events/toggle_event.h"
 +#include "third_party/blink/renderer/core/html/forms/html_label_element.h"
 +#include "third_party/blink/renderer/core/html/html_collection.h"
 +#include "third_party/blink/renderer/core/html/html_tab_element.h"
@@ -982,6 +992,11 @@ index 0000000000000..b6be14ff8e1d5
 +      FastGetAttribute(html_names::kOrientationAttr), "vertical");
 +}
 +
++bool HTMLTabsElement::IsManualActivation() const {
++  return EqualIgnoringAsciiCase(
++      FastGetAttribute(html_names::kActivationAttr), keywords::kManual);
++}
++
 +void HTMLTabsElement::UpdateSelectedTab() {
 +  HTMLTabElement* old_tab = last_selected_tab_.Get();
 +  HTMLTabElement* new_tab = SelectedTab();
@@ -1000,6 +1015,26 @@ index 0000000000000..b6be14ff8e1d5
 +}
 +
 +void HTMLTabsElement::SelectTabForUser(HTMLTabElement& tab) {
++  if (tab.OwnerTabs() != this || IsTabDisabled(tab) || tab.IsOpen()) {
++    return;
++  }
++  // A cancelable beforetoggle fires at the open tab, then at the chosen tab.
++  // Either can keep the user in the open tab.
++  if (HTMLTabElement* old_tab = SelectedTab()) {
++    ToggleEvent* closing = ToggleEvent::Create(
++        event_type_names::kBeforetoggle, Event::Cancelable::kYes,
++        keywords::kOpen, keywords::kClosed, /*source=*/nullptr);
++    if (old_tab->DispatchEvent(*closing) != DispatchEventResult::kNotCanceled) {
++      return;
++    }
++  }
++  ToggleEvent* opening = ToggleEvent::Create(
++      event_type_names::kBeforetoggle, Event::Cancelable::kYes,
++      keywords::kClosed, keywords::kOpen, /*source=*/nullptr);
++  if (tab.DispatchEvent(*opening) != DispatchEventResult::kNotCanceled) {
++    return;
++  }
++  // A listener can move, disable, or open the tab.
 +  if (tab.OwnerTabs() != this || IsTabDisabled(tab) || tab.IsOpen()) {
 +    return;
 +  }
@@ -1052,47 +1087,38 @@ index 0000000000000..b6be14ff8e1d5
 +    return false;
 +  }
 +
++  // The keys stop on disabled tabs too, so that keyboard users learn they
++  // exist; SelectTabForUser() doesn't open them.
++  // https://arronei.github.io/HTML-Additions/tabs-element/spec/#move-to-a-tab
 +  HTMLTabElement* target = nullptr;
-+  if (*move == Move::kFirst || *move == Move::kLast) {
-+    for (HTMLTabElement* tab : all_tabs) {
-+      if (!IsTabDisabled(*tab)) {
-+        target = tab;
-+        if (*move == Move::kFirst) {
-+          break;
-+        }
-+      }
-+    }
++  if (*move == Move::kFirst) {
++    target = all_tabs.front().Get();
++  } else if (*move == Move::kLast) {
++    target = all_tabs.back().Get();
 +  } else {
-+    // The next or previous tab that isn't disabled, wrapping around.
-+    for (wtf_size_t step = 1; step <= count; ++step) {
-+      const wtf_size_t index = *move == Move::kNext
-+                                   ? (from_index + step) % count
-+                                   : (from_index + count - step) % count;
-+      HTMLTabElement* tab = all_tabs[index].Get();
-+      if (!IsTabDisabled(*tab)) {
-+        target = tab;
-+        break;
-+      }
-+    }
-+  }
-+  if (!target) {
-+    return true;
++    const wtf_size_t index = *move == Move::kNext
++                                 ? (from_index + 1) % count
++                                 : (from_index + count - 1) % count;
++    target = all_tabs[index].Get();
 +  }
 +  // HTMLLabelElement hides Element::Focus(), so call it through Element.
 +  if (Element* label = target->TabLabel()) {
 +    label->Focus();
 +  }
-+  SelectTabForUser(*target);
++  // In the Manual state the keys only move focus.
++  if (!IsManualActivation()) {
++    SelectTabForUser(*target);
++  }
 +  return true;
 +}
 +
 +}  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/html_tabs_element.h b/third_party/blink/renderer/core/html/html_tabs_element.h
 new file mode 100644
-index 0000000000000..3c512e8bb95ec
+index 0000000000000..9fe3d7c74a90d
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/html_tabs_element.h
-@@ -0,0 +1,58 @@
+@@ -0,0 +1,61 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1132,6 +1158,9 @@ index 0000000000000..3c512e8bb95ec
 +  // https://arronei.github.io/HTML-Additions/tabs-element/spec/#tabs-selected-tab
 +  HTMLTabElement* SelectedTab() const;
 +  bool IsVertical() const;
++  // Whether the activation attribute is in the Manual state.
++  // https://arronei.github.io/HTML-Additions/tabs-element/spec/#attr-tabs-activation
++  bool IsManualActivation() const;
 +
 +  // https://arronei.github.io/HTML-Additions/tabs-element/spec/#update-the-selected-tab
 +  void UpdateSelectedTab();
@@ -1153,10 +1182,10 @@ index 0000000000000..3c512e8bb95ec
 +#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_HTML_HTML_TABS_ELEMENT_H_
 diff --git a/third_party/blink/renderer/core/html/html_tabs_element.idl b/third_party/blink/renderer/core/html/html_tabs_element.idl
 new file mode 100644
-index 0000000000000..46b58346a4e85
+index 0000000000000..c3200bf847a13
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/html_tabs_element.idl
-@@ -0,0 +1,16 @@
+@@ -0,0 +1,17 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1169,6 +1198,7 @@ index 0000000000000..46b58346a4e85
 +  [HTMLConstructor] constructor();
 +
 +  [CEReactions, Reflect, ReflectOnly=("horizontal","vertical"), ReflectMissing="horizontal", ReflectInvalid="horizontal"] attribute DOMString orientation;
++  [CEReactions, Reflect, ReflectOnly=("auto","manual"), ReflectMissing="auto", ReflectInvalid="auto"] attribute DOMString activation;
 +  [SameObject] readonly attribute HTMLCollection tabs;
 +  readonly attribute HTMLTabElement? selectedTab;
 +  attribute long selectedIndex;
@@ -1294,7 +1324,7 @@ index 0000000000000..2b94da4bab462
 +    box-shadow: inset -2px 0 currentColor;
 +}
 diff --git a/third_party/blink/renderer/modules/accessibility/ax_node_object.cc b/third_party/blink/renderer/modules/accessibility/ax_node_object.cc
-index 970236cdaa320..6fca416f4a33c 100644
+index 970236cdaa320..3e4a84db4b881 100644
 --- a/third_party/blink/renderer/modules/accessibility/ax_node_object.cc
 +++ b/third_party/blink/renderer/modules/accessibility/ax_node_object.cc
 @@ -134,6 +134,7 @@
@@ -1325,6 +1355,30 @@ index 970236cdaa320..6fca416f4a33c 100644
    if (IsA<HTMLDetailsElement>(*GetNode()))
      return ax::mojom::blink::Role::kDetails;
  
+@@ -6912,6 +6926,15 @@ bool AXNodeObject::CanHaveChildren() const {
+       // Option elements are allowed to have children according to the content
+       // model in the HTML spec.
+       break;
++    case ax::mojom::blink::Role::kTab:
++      // Project Incubator: a <tab>'s label is a tab, and holds its name in DOM
++      // children, which must stay exposed so that the name can be computed
++      // from contents.
++      // https://arronei.github.io/HTML-Additions/tabs-element/spec/#a11y
++      if (IsA<HTMLLabelElement>(GetElement())) {
++        break;
++      }
++      [[fallthrough]];
+     case ax::mojom::blink::Role::kCheckBox:
+     case ax::mojom::blink::Role::kRadioButton:
+       // A checkable menu item maps to checkbox/radio when its menu violates
+@@ -6927,7 +6950,6 @@ bool AXNodeObject::CanHaveChildren() const {
+     case ax::mojom::blink::Role::kSlider:
+     case ax::mojom::blink::Role::kSplitter:
+     case ax::mojom::blink::Role::kSwitch:
+-    case ax::mojom::blink::Role::kTab:
+       DCHECK(!result) << "Expected to disallow children for:" << "\n* Node: "
+                       << GetNode() << "\n* Layout Object: " << GetLayoutObject()
+                       << "\n* Native role: " << native_role_
 diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
 index 89014c92ad338..75c13dd7f37a3 100644
 --- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
@@ -1359,7 +1413,7 @@ index 89014c92ad338..75c13dd7f37a3 100644
        status: "stable",
 diff --git a/third_party/blink/web_tests/wpt_internal/tabs-element/README.md b/third_party/blink/web_tests/wpt_internal/tabs-element/README.md
 new file mode 100644
-index 0000000000000..4f59b0bf30c06
+index 0000000000000..274103fb14016
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/tabs-element/README.md
 @@ -0,0 +1,31 @@
@@ -1379,8 +1433,8 @@ index 0000000000000..4f59b0bf30c06
 +| --- | --- |
 +| [idl.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/idl.html) | `HTMLTabsElement` and `HTMLTabElement`: `orientation` and `disabled` reflect, `tabs` is a live collection of the tab children, `selectedIndex` and `selectedTab` read and set the open tab, and `open` reads the open state. |
 +| [selection.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/selection.html) | Which tab is open: the one marked `open`, else the first that isn't disabled, else the first. Only one tab keeps `open`, and the choice updates when tabs change. |
-+| [events.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/events.html) | `toggle` fires at the tab that closes and the one that opens, a task later and coalesced. `change` fires when the user clicks a label, not when script switches tabs. |
-+| [keyboard.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/keyboard.html) | The strip is one tab stop. Arrow keys move and open, wrap, and skip disabled tabs, by orientation and direction. Home and End. |
++| [events.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/events.html) | A cancelable `beforetoggle` fires at the open tab and the chosen tab before the user's choice takes effect, and canceling either keeps the open tab. `toggle` fires at the tab that closes and the one that opens, a task later and coalesced. `change` fires when the user clicks a label, not when script switches tabs. |
++| [keyboard.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/keyboard.html) | The strip is one tab stop. Arrow keys move and open, wrap, and stop on disabled tabs without opening them, by orientation and direction. Home and End. With `activation="manual"`, the keys only move focus and Enter or Space opens. |
 +| [rendering.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/rendering.html) | Labels lay out in a row, or a column for vertical tabs, and only the open panel shows. `::tab-list`, `::tab-panel`, and `:open`. |
 +| [accessibility.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/accessibility.html) | Labels are tabs and the open tab is a tabpanel, with names. A tab without a label gets one. |
 +| [revealing.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/revealing.html) | A fragment link to a tab, or to an element in a closed tab, opens it, including nested and disabled tabs. |
@@ -1444,10 +1498,10 @@ index 0000000000000..ad989e7d3a5ef
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/tabs-element/edge-cases.html b/third_party/blink/web_tests/wpt_internal/tabs-element/edge-cases.html
 new file mode 100644
-index 0000000000000..23621c6b78632
+index 0000000000000..85c8c23d88514
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/tabs-element/edge-cases.html
-@@ -0,0 +1,166 @@
+@@ -0,0 +1,216 @@
 +<!doctype html>
 +<title>tabs element: edge cases</title>
 +<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/">
@@ -1613,13 +1667,63 @@ index 0000000000000..23621c6b78632
 +    assert_true($('#c4').checkVisibility(), 'its content shows');
 +    assert_false($('#c1').checkVisibility(), 'the first tab\'s content is hidden');
 +  }, 'inserting a tab marked open');
++
++  test(() => {
++    const tabs = document.createElement('tabs');
++    for (const [value, expected] of [[null, 'auto'], ['', 'auto'], ['MANUAL', 'manual'], [' manual', 'auto'], ['auto', 'auto']]) {
++      if (value === null) tabs.removeAttribute('activation'); else tabs.setAttribute('activation', value);
++      assert_equals(tabs.activation, expected, String(value));
++    }
++    tabs.activation = 'bogus';
++    assert_equals(tabs.getAttribute('activation'), 'bogus', 'the setter sets the attribute as given');
++    assert_equals(tabs.activation, 'auto', 'and reads back the invalid value default');
++  }, 'activation values, set and changed');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, THREE_TABS);
++    const other = document.createElement('div');
++    document.body.append(other);
++    t.add_cleanup(() => other.remove());
++    let changes = 0;
++    $('#tabs').addEventListener('change', () => changes++);
++    $('#t2').addEventListener('beforetoggle', () => other.append($('#t2')), { once: true });
++    $('#t2').querySelector('label').click();
++    assert_equals($('#tabs').selectedTab, $('#t1'), 'the moved tab is not opened');
++    assert_equals(changes, 0, 'no change event');
++  }, 'a tab moved out by a beforetoggle listener does not open');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, THREE_TABS);
++    let changes = 0;
++    $('#tabs').addEventListener('change', () => changes++);
++    $('#t1').addEventListener('beforetoggle', () => { $('#t3').open = true; }, { once: true });
++    $('#t3').querySelector('label').click();
++    assert_equals($('#tabs').selectedTab, $('#t3'), 'opened by the listener');
++    assert_equals(changes, 0, 'already open, so no change event');
++  }, 'a tab opened by a beforetoggle listener fires no change');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, THREE_TABS);
++    const log = [];
++    for (const id of ['#t1', '#t2']) $(id).addEventListener('beforetoggle', (e) => log.push(`${id} ${e.newState}`));
++    $('#tabs').selectedIndex = 1;
++    $('#t1').open = true;
++    assert_array_equals(log, [], 'script changes fire no beforetoggle');
++    $('#tabs').setAttribute('activation', 'manual');
++    $('#t2').querySelector('label').click();
++    assert_array_equals(log, ['#t1 closed', '#t2 open'], 'a click fires it in the Manual state too');
++    assert_equals($('#tabs').selectedTab, $('#t2'));
++  }, 'beforetoggle fires for clicks in both activation states, and not for script');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/tabs-element/events.html b/third_party/blink/web_tests/wpt_internal/tabs-element/events.html
 new file mode 100644
-index 0000000000000..2365245ce775c
+index 0000000000000..100f015362c45
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/tabs-element/events.html
-@@ -0,0 +1,98 @@
+@@ -0,0 +1,188 @@
 +<!doctype html>
 +<title>tabs element: toggle and change events</title>
 +<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/#events">
@@ -1717,13 +1821,103 @@ index 0000000000000..2365245ce775c
 +    await nextTask(t);
 +    assert_array_equals(log.sort(), ['t1 closed>open', 't2 open>closed']);
 +  }, 'removing the open tab fires toggle at it and at the tab that opens instead');
++
++  // Records beforetoggle events at each tab as "id before old>new".
++  function recordBefore(tabs, log, cancel = () => false) {
++    for (const tab of tabs.querySelectorAll(':scope > tab')) {
++      tab.addEventListener('beforetoggle', (event) => {
++        assert_true(event instanceof ToggleEvent, 'beforetoggle is a ToggleEvent');
++        assert_true(event.cancelable, 'beforetoggle is cancelable');
++        assert_false(event.bubbles, 'beforetoggle doesn\'t bubble');
++        log.push(`${tab.id} before ${event.oldState}>${event.newState} at ${tabs.selectedIndex}`);
++        if (cancel(tab, event)) event.preventDefault();
++      });
++    }
++  }
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, THREE_TABS);
++    await nextTask(t);
++    const log = [];
++    recordBefore($('#tabs'), log);
++    $('#tabs').addEventListener('change', () => log.push('change'));
++    await test_driver.click(labelOf($('#t2')));
++    assert_array_equals(log, ['t1 before open>closed at 0', 't2 before closed>open at 0', 'change']);
++  }, 'choosing a tab fires beforetoggle at the open tab, then at the chosen tab, then change');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, THREE_TABS);
++    await nextTask(t);
++    const log = record($('#tabs'));
++    recordBefore($('#tabs'), log, (tab, event) => event.newState === 'closed');
++    await test_driver.click(labelOf($('#t2')));
++    await nextTask(t);
++    assert_array_equals(log, ['t1 before open>closed at 0'], 'no second beforetoggle, change or toggle');
++    assert_equals($('#tabs').selectedIndex, 0, 'the first tab stays open');
++    assert_false($('#t2').hasAttribute('open'), 'the chosen tab is not marked open');
++  }, 'canceling beforetoggle at the tab about to close keeps it open');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, THREE_TABS);
++    await nextTask(t);
++    const log = record($('#tabs'));
++    recordBefore($('#tabs'), log, (tab, event) => tab.id === 't3' && event.newState === 'open');
++    await test_driver.click(labelOf($('#t3')));
++    await nextTask(t);
++    assert_array_equals(log, ['t1 before open>closed at 0', 't3 before closed>open at 0']);
++    assert_equals($('#tabs').selectedIndex, 0, 'the first tab stays open');
++    log.length = 0;
++    await test_driver.click(labelOf($('#t2')));
++    assert_equals($('#tabs').selectedIndex, 1, 'another tab still opens');
++  }, 'canceling beforetoggle at the tab about to open keeps the open tab');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, THREE_TABS);
++    await nextTask(t);
++    const log = [];
++    recordBefore($('#tabs'), log, () => true);
++    $('#tabs').selectedIndex = 1;
++    assert_equals($('#tabs').selectedIndex, 1, 'selectedIndex');
++    $('#t3').open = true;
++    assert_equals($('#tabs').selectedIndex, 2, 'open');
++    await nextTask(t);
++    assert_array_equals(log, [], 'no beforetoggle');
++  }, 'script changes fire no beforetoggle and can\'t be canceled');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, THREE_TABS);
++    $('#t3').disabled = true;
++    await nextTask(t);
++    const log = [];
++    recordBefore($('#tabs'), log);
++    await test_driver.click(labelOf($('#t1')));
++    await test_driver.click(labelOf($('#t3')));
++    assert_array_equals(log, []);
++  }, 'choosing the open tab or a disabled tab fires no beforetoggle');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, THREE_TABS);
++    await nextTask(t);
++    let changes = 0;
++    $('#tabs').addEventListener('change', () => changes++);
++    $('#t2').addEventListener('beforetoggle', () => { $('#t2').disabled = true; });
++    await test_driver.click(labelOf($('#t2')));
++    assert_equals($('#tabs').selectedIndex, 0, 'not opened');
++    assert_equals(changes, 0, 'no change');
++  }, 'a tab disabled by a beforetoggle listener does not open');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/tabs-element/idl.html b/third_party/blink/web_tests/wpt_internal/tabs-element/idl.html
 new file mode 100644
-index 0000000000000..123a4338e2854
+index 0000000000000..af78816fa0cab
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/tabs-element/idl.html
-@@ -0,0 +1,118 @@
+@@ -0,0 +1,129 @@
 +<!doctype html>
 +<title>tabs element: HTMLTabsElement and HTMLTabElement</title>
 +<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/#the-tabs-idl">
@@ -1740,7 +1934,7 @@ index 0000000000000..123a4338e2854
 +    assert_true(document.createElement('tabs') instanceof HTMLTabsElement, 'tabs');
 +    assert_true(document.createElement('tab') instanceof HTMLTabElement, 'tab');
 +    assert_false(document.createElement('div') instanceof HTMLTabsElement, 'div');
-+    for (const name of ['orientation', 'tabs', 'selectedTab', 'selectedIndex']) {
++    for (const name of ['orientation', 'activation', 'tabs', 'selectedTab', 'selectedIndex']) {
 +      assert_true(name in HTMLTabsElement.prototype, `HTMLTabsElement.${name}`);
 +    }
 +    for (const name of ['open', 'disabled']) assert_true(name in HTMLTabElement.prototype, `HTMLTabElement.${name}`);
@@ -1756,6 +1950,17 @@ index 0000000000000..123a4338e2854
 +    tabs.orientation = 'vertical';
 +    assert_equals(tabs.getAttribute('orientation'), 'vertical', 'set');
 +  }, 'orientation reflects its content attribute, limited to known values');
++
++  test(() => {
++    const tabs = document.createElement('tabs');
++    assert_equals(tabs.activation, 'auto', 'missing');
++    tabs.setAttribute('activation', 'MANUAL');
++    assert_equals(tabs.activation, 'manual', 'ASCII case-insensitive');
++    tabs.setAttribute('activation', 'never');
++    assert_equals(tabs.activation, 'auto', 'invalid');
++    tabs.activation = 'manual';
++    assert_equals(tabs.getAttribute('activation'), 'manual', 'set');
++  }, 'activation reflects its content attribute, limited to known values');
 +
 +  test(() => {
 +    const tab = document.createElement('tab');
@@ -1844,10 +2049,10 @@ index 0000000000000..123a4338e2854
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/tabs-element/keyboard.html b/third_party/blink/web_tests/wpt_internal/tabs-element/keyboard.html
 new file mode 100644
-index 0000000000000..05d4c7e585a8e
+index 0000000000000..33e7ca1c7dbc3
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/tabs-element/keyboard.html
-@@ -0,0 +1,110 @@
+@@ -0,0 +1,219 @@
 +<!doctype html>
 +<title>tabs element: focus and keyboard</title>
 +<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/#keyboard">
@@ -1862,7 +2067,7 @@ index 0000000000000..05d4c7e585a8e
 +  'use strict';
 +
 +  const KEY = {
-+    Tab: '\uE004', Left: '\uE012', Up: '\uE013', Right: '\uE014', Down: '\uE015', Home: '\uE011', End: '\uE010',
++    Tab: '\uE004', Left: '\uE012', Up: '\uE013', Right: '\uE014', Down: '\uE015', Home: '\uE011', End: '\uE010', Enter: '\uE007', Space: ' ',
 +  };
 +  const press = (key) => test_driver.send_keys(document.activeElement, key);
 +
@@ -1917,14 +2122,42 @@ index 0000000000000..05d4c7e585a8e
 +    const $ = await fixture(t, markup());
 +    $('#t2').disabled = true;
 +    await focusTabs($);
++    let changes = 0;
++    $('#tabs').addEventListener('change', () => changes++);
 +    await press(KEY.Right);
-+    assert_equals($('#tabs').selectedIndex, 2, 'skips the disabled tab');
++    assert_equals(document.activeElement, labelOf($('#t2')), 'focus stops on the disabled tab');
++    assert_equals($('#tabs').selectedIndex, 0, 'the first tab stays open');
++    assert_equals(changes, 0, 'no change event');
++    await press(KEY.Enter);
++    await press(KEY.Space);
++    assert_equals($('#tabs').selectedIndex, 0, 'Enter and Space do not open it');
++    await press(KEY.Right);
++    assert_equals(document.activeElement, labelOf($('#t3')), 'then the next tab');
++    assert_equals($('#tabs').selectedIndex, 2, 'which opens');
++    await press(KEY.Left);
++    assert_equals(document.activeElement, labelOf($('#t2')), 'and back');
++    assert_equals($('#tabs').selectedIndex, 2, 'the third tab stays open');
++    $('#before').focus();
++    await focusTabs($);
++    assert_equals(document.activeElement, labelOf($('#t3')), 'the stop is the open tab\'s label');
++  }, 'the arrow keys stop on a disabled tab without opening it');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, markup());
++    $('#t3').open = true;
++    $('#t1').disabled = true;
++    $('#t3').disabled = true;
++    await focusTabs($);
 +    await press(KEY.Home);
-+    assert_equals($('#tabs').selectedIndex, 0, 'Home');
++    assert_equals(document.activeElement, labelOf($('#t1')), 'Home goes to a disabled first tab');
 +    await press(KEY.End);
-+    assert_equals($('#tabs').selectedIndex, 2, 'End');
-+    assert_equals(document.activeElement, labelOf($('#t3')), 'focus');
-+  }, 'the arrow keys skip disabled tabs, and Home and End go to the first and last');
++    assert_equals(document.activeElement, labelOf($('#t3')), 'End goes to a disabled last tab');
++    assert_equals($('#tabs').selectedIndex, 2, 'the open tab is unchanged');
++    await press(KEY.Home);
++    await press(KEY.Right);
++    assert_equals($('#tabs').selectedIndex, 1, 'moving on opens the next tab');
++  }, 'Home and End go to the first and last tab, disabled or not');
 +
 +  promise_test(async (t) => {
 +    assert_supported();
@@ -1957,6 +2190,87 @@ index 0000000000000..05d4c7e585a8e
 +    await press(KEY.Right);
 +    assert_equals($('#tabs').selectedIndex, 0, 'Right to the previous');
 +  }, 'in right-to-left tabs, the left and right arrow keys swap');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, markup('activation="manual"'));
++    let changes = 0;
++    $('#tabs').addEventListener('change', () => changes++);
++    await focusTabs($);
++    await press(KEY.Right);
++    assert_equals(document.activeElement, labelOf($('#t2')), 'Right moves focus');
++    await press(KEY.End);
++    assert_equals(document.activeElement, labelOf($('#t3')), 'End moves focus');
++    await press(KEY.Right);
++    assert_equals(document.activeElement, labelOf($('#t1')), 'wraps');
++    await press(KEY.Left);
++    assert_equals(document.activeElement, labelOf($('#t3')), 'Left moves focus');
++    await press(KEY.Home);
++    assert_equals(document.activeElement, labelOf($('#t1')), 'Home moves focus');
++    await press(KEY.Right);
++    assert_equals($('#tabs').selectedIndex, 0, 'the open tab is unchanged');
++    assert_true($('#t1').open, 'the first tab is still open');
++    assert_equals(changes, 0, 'no change event');
++  }, 'with activation="manual", the arrow keys, Home and End move focus and do not open a tab');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, markup('activation="manual"'));
++    let changes = 0;
++    $('#tabs').addEventListener('change', () => changes++);
++    await focusTabs($);
++    await press(KEY.Right);
++    await press(KEY.Enter);
++    assert_equals($('#tabs').selectedIndex, 1, 'Enter opens the focused tab');
++    assert_equals(changes, 1, 'change fired once');
++    await press(KEY.Right);
++    assert_equals($('#tabs').selectedIndex, 1, 'still the second tab');
++    await press(KEY.Space);
++    assert_equals($('#tabs').selectedIndex, 2, 'Space opens the focused tab');
++    assert_equals(changes, 2, 'change fired again');
++    assert_equals(document.activeElement, labelOf($('#t3')), 'focus stays on the label');
++  }, 'with activation="manual", Enter and Space open the focused tab');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, markup('activation="manual"'));
++    await focusTabs($);
++    await press(KEY.Right);
++    await press(KEY.Right);
++    assert_equals(document.activeElement, labelOf($('#t3')), 'focus on the third label');
++    await press(KEY.Tab);
++    assert_equals(document.activeElement, $('#after'), 'Tab leaves the tabs');
++    await focusTabs($);
++    assert_equals(document.activeElement, labelOf($('#t1')), 'the stop is still the open tab\'s label');
++  }, 'with activation="manual", the tab stop stays at the open tab\'s label');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, markup('activation="manual"'));
++    await test_driver.click(labelOf($('#t3')));
++    assert_equals($('#tabs').selectedIndex, 2, 'a click opens the tab');
++  }, 'with activation="manual", a click still opens a tab');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, markup('activation="MANUAL"'));
++    await focusTabs($);
++    await press(KEY.Right);
++    assert_equals($('#tabs').selectedIndex, 0, 'manual, in any case');
++    $('#tabs').setAttribute('activation', 'sometimes');
++    await press(KEY.Right);
++    assert_equals($('#tabs').selectedIndex, 2, 'an invalid value is automatic');
++  }, 'the activation attribute is ASCII case-insensitive, and an invalid value means automatic');
++
++  promise_test(async (t) => {
++    assert_supported();
++    const $ = await fixture(t, markup());
++    $('#t1').addEventListener('beforetoggle', (event) => event.preventDefault());
++    await focusTabs($);
++    await press(KEY.Right);
++    assert_equals($('#tabs').selectedIndex, 0, 'the first tab stays open');
++    assert_equals(document.activeElement, labelOf($('#t2')), 'focus has moved');
++  }, 'an arrow key whose switch is canceled moves focus and keeps the open tab');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/tabs-element/rendering.html b/third_party/blink/web_tests/wpt_internal/tabs-element/rendering.html
 new file mode 100644

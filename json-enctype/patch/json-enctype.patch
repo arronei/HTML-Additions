@@ -1,4 +1,4 @@
-From 1c6e788b88d68b0d59bf6f9034cd02db59a70380 Mon Sep 17 00:00:00 2001
+From 80c6205d9480dd043102477c7247f8b9de85f3d8 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 00:11:26 -0800
 Subject: [PATCH] [Project Incubator] JSON form submission
@@ -19,8 +19,8 @@ Not upstreamed: an experiment published by Project Incubator.
  .../blink/renderer/core/html/build.gni        |   2 +
  .../html/forms/base_checkable_input_type.cc   |  27 +
  .../renderer/core/html/forms/form_data.cc     |  19 +
- .../renderer/core/html/forms/form_data.h      |  29 ++
- .../core/html/forms/form_data_json_encoder.cc | 479 ++++++++++++++++++
+ .../renderer/core/html/forms/form_data.h      |  29 +
+ .../core/html/forms/form_data_json_encoder.cc | 537 ++++++++++++++++++
  .../core/html/forms/form_data_json_encoder.h  |  28 +
  .../core/html/forms/html_form_element.cc      |   5 +-
  .../core/html/forms/html_form_element.h       |   5 +-
@@ -30,16 +30,16 @@ Not upstreamed: an experiment published by Project Incubator.
  .../renderer/core/loader/form_submission.cc   |  44 +-
  .../platform/runtime_enabled_features.json5   |  14 +
  .../wpt_internal/json-enctype/README.md       |  27 +
- .../json-enctype/edge-cases.https.html        | 188 +++++++
- .../json-enctype/encoding.https.html          | 176 +++++++
+ .../json-enctype/edge-cases.https.html        | 197 +++++++
+ .../json-enctype/encoding.https.html          | 185 ++++++
  .../wpt_internal/json-enctype/idl.html        |  36 ++
  .../json-enctype/resources/echo-sw.js         |  19 +
- .../json-enctype/resources/fixture.js         |  85 ++++
+ .../json-enctype/resources/fixture.js         |  85 +++
  .../json-enctype/resources/frame.html         |   8 +
  .../json-enctype/resources/register.html      |   7 +
  .../json-enctype/submission.https.html        |  76 +++
  tools/metrics/histograms/enums.xml            |   2 +
- 26 files changed, 1309 insertions(+), 6 deletions(-)
+ 26 files changed, 1385 insertions(+), 6 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/forms/form_data_json_encoder.cc
  create mode 100644 third_party/blink/renderer/core/html/forms/form_data_json_encoder.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/json-enctype/README.md
@@ -279,16 +279,17 @@ index 7ff92b1a1ac14..e167ea648a2f9 100644
  }  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/forms/form_data_json_encoder.cc b/third_party/blink/renderer/core/html/forms/form_data_json_encoder.cc
 new file mode 100644
-index 0000000000000..da92e43ef9723
+index 0000000000000..6ed00204b498e
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/forms/form_data_json_encoder.cc
-@@ -0,0 +1,479 @@
+@@ -0,0 +1,537 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
 +#include "third_party/blink/renderer/core/html/forms/form_data_json_encoder.h"
 +
++#include <algorithm>
 +#include <cmath>
 +#include <optional>
 +#include <string_view>
@@ -310,9 +311,10 @@ index 0000000000000..da92e43ef9723
 +namespace {
 +
 +// https://arronei.github.io/HTML-Additions/json-enctype/spec/#path-step
++// An index can be any non-negative integer, so it is kept as its base-ten
++// string, without leading zeros, rather than as a number.
 +struct PathStep {
 +  String key;
-+  wtf_size_t index = 0;
 +  bool is_index = false;
 +  bool append = false;
 +};
@@ -323,9 +325,9 @@ index 0000000000000..da92e43ef9723
 +  return step;
 +}
 +
-+PathStep IndexStep(wtf_size_t index) {
++PathStep IndexStep(const String& index) {
 +  PathStep step;
-+  step.index = index;
++  step.key = index;
 +  step.is_index = true;
 +  return step;
 +}
@@ -334,9 +336,45 @@ index 0000000000000..da92e43ef9723
 +  return c >= '0' && c <= '9';
 +}
 +
++// Whether index `a` is less than index `b`, both base-ten strings without
++// leading zeros.
++bool IndexLess(const String& a, const String& b) {
++  if (a.length() != b.length()) {
++    return a.length() < b.length();
++  }
++  return CodeUnitCompareLessThan(a, b);
++}
++
++// `index` + 1, as a base-ten string.
++String NextIndex(const String& index) {
++  StringBuilder digits;
++  bool carry = true;
++  for (wtf_size_t i = index.length(); i > 0; --i) {
++    UChar digit = index[i - 1];
++    if (carry) {
++      if (digit == '9') {
++        digit = '0';
++      } else {
++        ++digit;
++        carry = false;
++      }
++    }
++    digits.Append(digit);
++  }
++  if (carry) {
++    digits.Append('1');
++  }
++  // The digits were added from the last one.
++  String reversed = digits.ToString();
++  StringBuilder result;
++  for (wtf_size_t i = reversed.length(); i > 0; --i) {
++    result.Append(reversed[i - 1]);
++  }
++  return result.ToString();
++}
++
 +// https://arronei.github.io/HTML-Additions/json-enctype/spec/#parse-a-json-path
-+std::optional<Vector<PathStep>> ParseJsonPath(const String& name,
-+                                              wtf_size_t limit) {
++std::optional<Vector<PathStep>> ParseJsonPath(const String& name) {
 +  Vector<PathStep> steps;
 +  const wtf_size_t length = name.length();
 +  wtf_size_t position = 0;
@@ -378,16 +416,13 @@ index 0000000000000..da92e43ef9723
 +      steps.push_back(KeyStep(key));
 +      continue;
 +    }
-+    // Each prefix of the digits is at most the whole number, so stopping at
-+    // the limit also keeps the arithmetic from overflowing.
-+    uint64_t index = 0;
-+    for (wtf_size_t i = 0; i < key.length(); ++i) {
-+      index = index * 10 + (key[i] - '0');
-+      if (index >= limit) {
-+        return std::nullopt;
-+      }
++    // The index as a base-ten string without leading zeros, so that any
++    // number of digits is an index and "007" is index 7.
++    wtf_size_t first_digit = 0;
++    while (first_digit + 1 < key.length() && key[first_digit] == '0') {
++      ++first_digit;
 +    }
-+    steps.push_back(IndexStep(static_cast<wtf_size_t>(index)));
++    steps.push_back(IndexStep(key.substr(first_digit)));
 +  }
 +  return steps;
 +}
@@ -396,7 +431,7 @@ index 0000000000000..da92e43ef9723
 +// so containers can be replaced and converted without pointers into it.
 +class JsonBuilder {
 + private:
-+  enum class Type { kEmpty, kNull, kBoolean, kNumber, kString, kList, kMap };
++  enum class Type { kNull, kBoolean, kNumber, kString, kList, kMap };
 +  using NodeId = wtf_size_t;
 +
 +  struct Node {
@@ -405,23 +440,24 @@ index 0000000000000..da92e43ef9723
 +    bool boolean = false;
 +    double number = 0;
 +    String string;
-+    // A list's items, or a map's values in insertion order.
++    // A map's values, or a list's set items, in the order they were added.
++    // A list keeps only the items that are set, so an index costs nothing
++    // however large it is: empty items are never stored.
 +    Vector<NodeId> items;
-+    // A map's keys, in the same order as `items`.
++    // A map's keys, or a list's indexes, in the same order as `items`.
 +    Vector<String> keys;
-+    // A map's keys, to their positions in `keys` and `items`.
++    // The keys, to their positions in `keys` and `items`.
 +    HashMap<String, wtf_size_t> positions;
++    // A list's size: one more than its highest index, or 0.
++    String size = "0";
 +  };
 +
 +  static constexpr NodeId kRoot = 0;
-+  // The one node that stands for every empty item of a list.
-+  static constexpr NodeId kEmptyNode = 1;
 +  static constexpr NodeId kMissing = static_cast<NodeId>(-1);
 +
 + public:
 +  JsonBuilder() {
-+    nodes_.push_back(Node(Type::kMap));    // kRoot
-+    nodes_.push_back(Node(Type::kEmpty));  // kEmptyNode
++    nodes_.push_back(Node(Type::kMap));  // kRoot
 +  }
 +
 +  // Returns the node for an entry's JSON value, or nullopt for unchecked.
@@ -485,34 +521,38 @@ index 0000000000000..da92e43ef9723
 +    if (existing == kMissing) {
 +      if (last.append) {
 +        NodeId list = NewNode(Type::kList);
-+        nodes_[list].items.push_back(*value);
++        ListAppend(list, *value);
 +        Store(container, last, list);
 +      } else {
 +        Store(container, last, *value);
 +      }
 +    } else if (nodes_[existing].type == Type::kList) {
-+      nodes_[existing].items.push_back(*value);
++      ListAppend(existing, *value);
 +    } else {
 +      NodeId list = NewNode(Type::kList);
-+      nodes_[list].items.push_back(existing);
-+      nodes_[list].items.push_back(*value);
++      ListAppend(list, existing);
++      ListAppend(list, *value);
 +      Store(container, last, list);
 +    }
 +  }
 +
-+  // Serializes the result like JSON.stringify(), with every empty item as
-+  // null. Iterative, so deep nesting can't exhaust the stack.
++  // Serializes the result like JSON.stringify(). A list with a gap is written
++  // as an object keyed by its indexes, and one without as an array, both in
++  // the order of their indexes. Iterative, so deep nesting can't exhaust the
++  // stack.
 +  String Serialize() const {
 +    StringBuilder out;
 +    struct Frame {
 +      NodeId node;
 +      wtf_size_t next;
++      // The positions of the node's items in the order they're written.
++      Vector<wtf_size_t> order;
++      bool with_keys;
 +    };
 +    Vector<Frame> stack;
 +    auto write = [&](NodeId id) {
 +      const Node& node = nodes_[id];
 +      switch (node.type) {
-+        case Type::kEmpty:
 +        case Type::kNull:
 +          out.Append("null");
 +          return;
@@ -525,35 +565,45 @@ index 0000000000000..da92e43ef9723
 +        case Type::kString:
 +          AppendQuoted(out, node.string);
 +          return;
-+        case Type::kList:
-+          out.Append('[');
-+          stack.push_back(Frame{id, 0});
++        case Type::kList: {
++          const bool has_gap = HasGap(node);
++          out.Append(has_gap ? '{' : '[');
++          stack.push_back(Frame{id, 0, IndexOrder(node), has_gap});
 +          return;
-+        case Type::kMap:
++        }
++        case Type::kMap: {
 +          out.Append('{');
-+          stack.push_back(Frame{id, 0});
++          Vector<wtf_size_t> order;
++          order.reserve(node.items.size());
++          for (wtf_size_t i = 0; i < node.items.size(); ++i) {
++            order.push_back(i);
++          }
++          stack.push_back(Frame{id, 0, std::move(order), true});
 +          return;
++        }
 +      }
 +    };
 +    write(kRoot);
 +    while (!stack.empty()) {
-+      const NodeId id = stack.back().node;
-+      const wtf_size_t index = stack.back().next;
-+      const Node& node = nodes_[id];
-+      if (index >= node.items.size()) {
-+        out.Append(node.type == Type::kList ? ']' : '}');
++      Frame& frame = stack.back();
++      const Node& node = nodes_[frame.node];
++      const wtf_size_t index = frame.next;
++      if (index >= frame.order.size()) {
++        out.Append(frame.with_keys ? '}' : ']');
 +        stack.pop_back();
 +        continue;
 +      }
-+      stack.back().next = index + 1;
++      frame.next = index + 1;
 +      if (index > 0) {
 +        out.Append(',');
 +      }
-+      if (node.type == Type::kMap) {
-+        AppendQuoted(out, node.keys[index]);
++      const wtf_size_t position = frame.order[index];
++      if (frame.with_keys) {
++        AppendQuoted(out, node.keys[position]);
 +        out.Append(':');
 +      }
-+      write(node.items[index]);
++      // `frame` may move when write() pushes a frame.
++      write(node.items[position]);
 +    }
 +    return out.ToString();
 +  }
@@ -618,64 +668,75 @@ index 0000000000000..da92e43ef9723
 +    return Base64Encode(contents.ByteSpan());
 +  }
 +
-+  static String KeyString(const PathStep& step) {
-+    return step.is_index ? String::Number(step.index) : step.key;
-+  }
-+
 +  // Returns the item of `container` at the step's key, or kMissing if it
-+  // doesn't exist or is empty.
++  // doesn't exist or is empty. In a map, an index is its base-ten string.
 +  NodeId Get(NodeId container, const PathStep& step) const {
 +    const Node& node = nodes_[container];
-+    NodeId child = kMissing;
-+    if (node.type == Type::kMap) {
-+      auto it = node.positions.find(KeyString(step));
-+      if (it != node.positions.end()) {
-+        child = node.items[it->value];
-+      }
-+    } else if (step.is_index && step.index < node.items.size()) {
-+      child = node.items[step.index];
-+    }
-+    if (child == kMissing || nodes_[child].type == Type::kEmpty) {
++    // A list is only made or kept for a step whose key is an index.
++    if (node.type == Type::kList && !step.is_index) {
 +      return kMissing;
 +    }
-+    return child;
++    auto it = node.positions.find(step.key);
++    if (it == node.positions.end()) {
++      return kMissing;
++    }
++    return node.items[it->value];
 +  }
 +
 +  // https://arronei.github.io/HTML-Additions/json-enctype/spec/#store
++  // A list doesn't store its empty items, but grows its size to cover the
++  // index.
 +  void Store(NodeId container, const PathStep& step, NodeId value) {
-+    if (nodes_[container].type == Type::kMap) {
-+      String key = KeyString(step);
-+      Node& map = nodes_[container];
-+      auto it = map.positions.find(key);
-+      if (it != map.positions.end()) {
-+        map.items[it->value] = value;
-+        return;
-+      }
-+      map.positions.Set(key, map.items.size());
-+      map.keys.push_back(key);
-+      map.items.push_back(value);
++    Node& node = nodes_[container];
++    if (node.type == Type::kList && !step.is_index) {
 +      return;
 +    }
-+    // A list is only made or kept for a step whose next key is an index.
-+    if (!step.is_index) {
++    auto it = node.positions.find(step.key);
++    if (it != node.positions.end()) {
++      node.items[it->value] = value;
 +      return;
 +    }
-+    Node& list = nodes_[container];
-+    while (list.items.size() <= step.index) {
-+      list.items.push_back(kEmptyNode);
++    node.positions.Set(step.key, node.items.size());
++    node.keys.push_back(step.key);
++    node.items.push_back(value);
++    if (node.type == Type::kList && !IndexLess(step.key, node.size)) {
++      node.size = NextIndex(step.key);
 +    }
-+    list.items[step.index] = value;
 +  }
 +
-+  // A map with the same items as `list`, keyed by their indexes, leaving out
-+  // empty items.
++  // Appends `value` to `list`, at the index equal to its size.
++  void ListAppend(NodeId list, NodeId value) {
++    String index = nodes_[list].size;
++    Store(list, IndexStep(index), value);
++  }
++
++  // Whether a list has an empty item: its set items are fewer than its size.
++  static bool HasGap(const Node& list) {
++    return String::Number(list.items.size()) != list.size;
++  }
++
++  // The positions of a list's items, in the order of their indexes.
++  static Vector<wtf_size_t> IndexOrder(const Node& list) {
++    Vector<wtf_size_t> order;
++    order.reserve(list.items.size());
++    for (wtf_size_t i = 0; i < list.items.size(); ++i) {
++      order.push_back(i);
++    }
++    std::ranges::sort(order, [&list](wtf_size_t a, wtf_size_t b) {
++      return IndexLess(list.keys[a], list.keys[b]);
++    });
++    return order;
++  }
++
++  // A map with the same items as `list`, keyed by their indexes, in the order
++  // of their indexes. Empty items aren't stored, so they're left out.
 +  NodeId ListToMap(NodeId list) {
++    const Vector<wtf_size_t> order = IndexOrder(nodes_[list]);
 +    NodeId map = NewNode(Type::kMap);
-+    const Vector<NodeId> items = nodes_[list].items;
-+    for (wtf_size_t i = 0; i < items.size(); ++i) {
-+      if (nodes_[items[i]].type != Type::kEmpty) {
-+        Store(map, IndexStep(i), items[i]);
-+      }
++    for (wtf_size_t position : order) {
++      const String key = nodes_[list].keys[position];
++      const NodeId item = nodes_[list].items[position];
++      Store(map, KeyStep(key), item);
 +    }
 +    return map;
 +  }
@@ -746,12 +807,9 @@ index 0000000000000..da92e43ef9723
 +    const FormData& form_data,
 +    scoped_refptr<base::SingleThreadTaskRunner> task_runner) {
 +  JsonBuilder builder;
-+  // An index must be less than the number of entries.
-+  const wtf_size_t limit = static_cast<wtf_size_t>(form_data.size());
 +  for (const auto& entry : form_data.Entries()) {
 +    std::optional<wtf_size_t> value = builder.ValueFor(*entry, task_runner);
-+    std::optional<Vector<PathStep>> path =
-+        ParseJsonPath(entry->name(), limit);
++    std::optional<Vector<PathStep>> path = ParseJsonPath(entry->name());
 +    if (!path) {
 +      path.emplace();
 +      path->push_back(KeyStep(entry->name()));
@@ -1046,7 +1104,7 @@ index 89014c92ad338..cf5949f965111 100644
        status: "experimental",
 diff --git a/third_party/blink/web_tests/wpt_internal/json-enctype/README.md b/third_party/blink/web_tests/wpt_internal/json-enctype/README.md
 new file mode 100644
-index 0000000000000..ea3a849b0216e
+index 0000000000000..9140026d686ab
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/json-enctype/README.md
 @@ -0,0 +1,27 @@
@@ -1064,7 +1122,7 @@ index 0000000000000..ea3a849b0216e
 +
 +| Test | What it checks |
 +| --- | --- |
-+| [encoding.html](https://github.com/arronei/HTML-Additions/blob/main/json-enctype/tests/encoding.html) | The JSON body: paths, repeated names, `[]`, invalid paths, the index limit, numbers, `null`, `true`, `submitunchecked`, files, UTF-8 with any `accept-charset`, and entries that a `formdata` listener changes. |
++| [encoding.html](https://github.com/arronei/HTML-Additions/blob/main/json-enctype/tests/encoding.html) | The JSON body: paths, repeated names, `[]`, invalid paths, arrays with gaps, numbers, `null`, `true`, `submitunchecked`, files, UTF-8 with any `accept-charset`, and entries that a `formdata` listener changes. |
 +| [idl.html](https://github.com/arronei/HTML-Additions/blob/main/json-enctype/tests/idl.html) | `enctype`, `encoding`, and `formEnctype` know the `application/json` keyword, and `submitUnchecked` reflects its content attribute. |
 +| [submission.html](https://github.com/arronei/HTML-Additions/blob/main/json-enctype/tests/submission.html) | When JSON is sent: `formenctype`, `form.submit()`, `GET` forms, a canceled submit event, and the fallback to `application/x-www-form-urlencoded` for another origin. `new FormData(form)` is unchanged. |
 +
@@ -1079,10 +1137,10 @@ index 0000000000000..ea3a849b0216e
 +Not yet tested: a 307 redirect to another origin, which needs a server that redirects.
 diff --git a/third_party/blink/web_tests/wpt_internal/json-enctype/edge-cases.https.html b/third_party/blink/web_tests/wpt_internal/json-enctype/edge-cases.https.html
 new file mode 100644
-index 0000000000000..4ef469b2ec75f
+index 0000000000000..e59c83b2e4221
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/json-enctype/edge-cases.https.html
-@@ -0,0 +1,188 @@
+@@ -0,0 +1,197 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>application/json form submission: edge cases</title>
@@ -1102,7 +1160,7 @@ index 0000000000000..4ef469b2ec75f
 +    return report.body;
 +  }
 +
-+  test(() => {
++  promise_test(async () => {
 +    const form = document.createElement('form');
 +    for (const value of ['application/json ', ' application/json', 'application/json;', 'application/jsonx', 'json', '']) {
 +      form.setAttribute('enctype', value);
@@ -1203,7 +1261,7 @@ index 0000000000000..4ef469b2ec75f
 +  promise_test(async (t) => {
 +    assert_equals(await body(t, `
 +      <input type="hidden" name="a[1]" value="x"><input type="hidden" name="b" value="y">`),
-+    '{"a":[null,"x"],"b":"y"}', 'the last index below the limit');
++    '{"a":{"1":"x"},"b":"y"}', 'a gap makes an object');
 +    assert_equals(await body(t, `
 +      <input type="hidden" name="a[0]" value="x"><input type="hidden" name="a[0]" value="y">`),
 +    '{"a":[["x","y"]]}', 'a repeated index');
@@ -1213,6 +1271,15 @@ index 0000000000000..4ef469b2ec75f
 +    assert_equals(await body(t, `
 +      <input type="hidden" name="a[x][]" value="1"><input type="hidden" name="a" value="2">`),
 +    '{"a":[{"x":["1"]},"2"]}', 'a value after an object');
++    assert_equals(await body(t, `
++      <input type="hidden" name="a[99999999999999999999]" value="x"><input type="hidden" name="a[]" value="y">`),
++    '{"a":{"99999999999999999999":"x","100000000000000000000":"y"}}', '[] after an index past 64 bits');
++    assert_equals(await body(t, `
++      <input type="hidden" name="a[10]" value="x"><input type="hidden" name="a[9]" value="y"><input type="hidden" name="a[00]" value="z">`),
++    '{"a":{"0":"z","9":"y","10":"x"}}', 'keys in the order of their indexes, not as strings');
++    assert_equals(await body(t, `
++      <input type="hidden" name="a[1]" value="x"><input type="hidden" name="a[0]" value="y"><input type="hidden" name="a[k]" value="z">`),
++    '{"a":{"0":"y","1":"x","k":"z"}}', 'a string key after indexes, in the order of the indexes');
 +  }, 'Indexes and repeats');
 +
 +  promise_test(async (t) => {
@@ -1273,10 +1340,10 @@ index 0000000000000..4ef469b2ec75f
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/json-enctype/encoding.https.html b/third_party/blink/web_tests/wpt_internal/json-enctype/encoding.https.html
 new file mode 100644
-index 0000000000000..23e47a14fc7f7
+index 0000000000000..292ef009891a3
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/json-enctype/encoding.https.html
-@@ -0,0 +1,176 @@
+@@ -0,0 +1,185 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>application/json form submission: the encoding</title>
@@ -1315,8 +1382,16 @@ index 0000000000000..23e47a14fc7f7
 +    [[['size[]', 'S']], '{"size":["S"]}'],
 +    [[['size[]', 'S'], ['size[]', 'M']], '{"size":["S","M"]}'],
 +    [[['kids[1]', 'Thelma'], ['kids[0]', 'Ashley']], '{"kids":["Ashley","Thelma"]}'],
-+    [[['beat[0]', 'a'], ['beat[2]', 'b'], ['tempo', 'fast']], '{"beat":["a",null,"b"],"tempo":"fast"}'],
-+    [[['beat[0]', 'a'], ['beat[2]', 'b']], '{"beat":["a"],"beat[2]":"b"}'],
++    [[['beat[0]', 'a'], ['beat[2]', 'b']], '{"beat":{"0":"a","2":"b"}}'],
++    [[['beat[0]', 'a'], ['beat[2]', 'b'], ['tempo', 'fast']], '{"beat":{"0":"a","2":"b"},"tempo":"fast"}'],
++    [[['beat[2]', 'b']], '{"beat":{"2":"b"}}'],
++    [[['beat[2]', 'c'], ['beat[0]', 'a'], ['beat[1]', 'b']], '{"beat":["a","b","c"]}'],
++    [[['beat[2]', 'b'], ['beat[0]', 'a']], '{"beat":{"0":"a","2":"b"}}'],
++    [[['a[4294967295]', 'x']], '{"a":{"4294967295":"x"}}'],
++    [[['a[99999999999999999999]', 'x'], ['a[0]', 'y']], '{"a":{"0":"y","99999999999999999999":"x"}}'],
++    [[['a[1]', 'x'], ['a[]', 'y']], '{"a":{"1":"x","2":"y"}}'],
++    [[['a[1][b]', 'x']], '{"a":{"1":{"b":"x"}}}'],
++    [[['a[0][1]', 'x']], '{"a":[{"1":"x"}]}'],
 +    [[['pets[0][species]', 'cat'], ['pets[0][name]', 'Felix'], ['pets[1][species]', 'dog']],
 +      '{"pets":[{"species":"cat","name":"Felix"},{"species":"dog"}]}'],
 +    [[['a[b][]', 'x'], ['a[b][]', 'y']], '{"a":{"b":["x","y"]}}'],
@@ -1326,8 +1401,8 @@ index 0000000000000..23e47a14fc7f7
 +    [[['m[b]', '1'], ['m[0]', '2']], '{"m":{"b":"1","0":"2"}}'],
 +    [[['a[2]', 'x'], ['a[b]', 'y'], ['z', 'z']], '{"a":{"2":"x","b":"y"},"z":"z"}'],
 +    [[['a', '1'], ['a[]', '2']], '{"a":["1","2"]}'],
-+    [[['n[007]', 'x'], ['n[1]', 'y'], ['p', ''], ['q', ''], ['r', ''], ['s', ''], ['t', ''], ['u', '']],
-+      '{"n":[null,"y",null,null,null,null,null,"x"],"p":"","q":"","r":"","s":"","t":"","u":""}'],
++    [[['n[007]', 'x'], ['n[1]', 'y']], '{"n":{"1":"y","7":"x"}}'],
++    [[['n[01]', 'y'], ['n[0]', 'x']], '{"n":["x","y"]}'],
 +  ];
 +  for (const [pairs, expected] of PATHS) {
 +    promise_test(async (t) => {
@@ -1342,9 +1417,10 @@ index 0000000000000..23e47a14fc7f7
 +  }, 'a name that is not a valid path is one key');
 +
 +  promise_test(async (t) => {
-+    assert_equals(await body(t, hidden([['n[1]', 'x']])), '{"n[1]":"x"}', 'one entry');
-+    assert_equals(await body(t, hidden([['n[4294967295]', 'x'], ['m', 'y']])), '{"n[4294967295]":"x","m":"y"}', 'huge index');
-+  }, 'an index must be less than the number of entries');
++    assert_equals(await body(t, hidden([['n[1]', 'x']])), '{"n":{"1":"x"}}', 'alone');
++    assert_equals(await body(t, hidden([['n[1]', 'x'], ['m', 'y'], ['o', 'z']])), '{"n":{"1":"x"},"m":"y","o":"z"}', 'with other entries');
++    assert_equals(await body(t, hidden([['n[4294967295]', 'x'], ['m', 'y']])), '{"n":{"4294967295":"x"},"m":"y"}', 'huge index');
++  }, 'an index means the same whatever else the form submits, and a gap is never filled in');
 +
 +  promise_test(async (t) => {
 +    assert_equals(await body(t, `

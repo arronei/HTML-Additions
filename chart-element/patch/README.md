@@ -157,7 +157,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-First patch.
+Fixed two of the patch's own edge-case tests (no code change). The spec changes since the first patch are open issues only (forced colors, values only in attributes, arrow keys with screen readers, printing).
 
 ## Feedback
 

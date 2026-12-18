@@ -29,14 +29,14 @@ them cover yet.
 
 ## What the patch implements
 
-Adds the `link` content attribute and its reflecting `link` IDL attribute on `<input>` and `<select>`, behind the LinkedFormControls runtime feature (implied by the Enable HTML Additions switch). Link groups are computed as the spec defines them: the linkable controls (text, search, tel and password inputs, and selects without `multiple`) in the same tree with the same `link` value and form owner, in tree order. Linked controls that share a name submit one joined entry at the first member (with at most one `dirname` entry), which `FormData` and the `formdata` event also see. While the user types, a linked text control that becomes full with the caret at the end moves focus to the next available control and selects its contents; text the user inserts (typing, pasting, dropping) that doesn't fit is spread across the following controls, stopping at a select and at a password/non-password boundary, with `input` events at each changed control and `change` at the controls focus skipped over. Backspace at the start of a control deletes from the end of the previous available control, and ArrowLeft/ArrowRight cross between text controls (reversed in right-to-left controls). The core lives in `core/html/forms/linked_form_controls.{h,cc}`, hooked from `HTMLFormElement::ConstructEntryList`, `HTMLInputElement::DefaultEventHandler` and `TextFieldInputType::FilterBeforeTextInserted`.
+Adds the `link` content attribute and its reflecting `link` IDL attribute on `<input>` and `<select>`, behind the LinkedFormControls runtime feature (implied by the Enable HTML Additions switch). Link groups are computed as the spec defines them: the linkable controls (text, search, tel and password inputs, and selects without `multiple`) in the same tree with the same `link` value and form owner, in tree order. Linked controls that share a name submit one joined entry at the first member (with at most one `dirname` entry), which `FormData` and the `formdata` event also see. While the user types, a linked text control that becomes full with the caret at the end moves focus to the next available control and selects its contents; text the user inserts (typing, pasting, dropping) that doesn't fit is spread across the following controls, stopping at a select and at a password/non-password boundary, with `input` events at each changed control and `change` at the controls focus skipped over. Backspace at the start of a control deletes from the end of the previous available control, and ArrowLeft/ArrowRight cross between text controls (reversed in right-to-left controls). The core lives in `core/html/forms/linked_form_controls.{h,cc}`, hooked from `HTMLFormElement::ConstructEntryList`, `HTMLInputElement::DefaultEventHandler` and `TextFieldInputType::FilterBeforeTextInserted`. Pasted or dropped text into a numeric link group (every linked text control has inputmode=numeric) keeps only its decimal digits (Unicode Nd) before it is inserted or distributed.
 
 ### Not implemented yet
 
 - Picking an option from a linked `<select>`'s drop-down box doesn't advance focus yet.
-- Autofill doesn't distribute a long value across the group (the spec's `move focus` = false path is not implemented).
+- Autofill doesn't distribute a long value across the group (the spec's `move focus` = false path is not implemented), and isn't filtered to digits in a numeric link group.
 - No user setting to turn off automatic focus advancement, and link groups aren't exposed to accessibility APIs.
-- Distribution runs in a task posted from the editing command's text filter, which then inserts nothing. When the selection isn't collapsed, the editing command still deletes it first and may fire an extra `input` event at the control the user was in before the distribution's own events; unverified by a build.
+- Distribution runs in a task posted from the editing command's text filter, which then inserts nothing. When the selection isn't collapsed, the editing command still deletes it first. A paste or drop command that hands its text to distribution (or whose text a numeric group filters to nothing) doesn't fire its own `input` event (a flag that CompositeEditCommand::AppliedEditing reads); a typing command still does.
 - Values set by distribution use `SetValue()`, so they don't count as user edits for undo, and the change event the spec expects on blur for the starting control may not fire (or may fire early when focus moves during distribution).
 - Drag-and-drop into a control that isn't focused is truncated as usual instead of distributed.
 - The Backspace path relies on the editor carrying out the deletion at the frame selection after focus moves during the keydown default handler; not verified by a build.
@@ -83,6 +83,8 @@ The patch changes these files:
 - `chrome/browser/about_flags.cc`
 - `chrome/browser/flag-metadata.json`
 - `chrome/browser/flag_descriptions.h`
+- `third_party/blink/renderer/core/editing/commands/composite_edit_command.cc`
+- `third_party/blink/renderer/core/editing/commands/replace_selection_command.cc`
 - `third_party/blink/renderer/core/html/build.gni`
 - `third_party/blink/renderer/core/html/forms/html_form_element.cc`
 - `third_party/blink/renderer/core/html/forms/html_input_element.cc`
@@ -92,11 +94,12 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/forms/linked_form_controls.h`
 - `third_party/blink/renderer/core/html/forms/text_field_input_type.cc`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
+- `third_party/blink/web_tests/wpt_internal/linked-form-controls/README.md`
 - `third_party/blink/web_tests/wpt_internal/linked-form-controls/edge-cases.html`
 - `third_party/blink/web_tests/wpt_internal/linked-form-controls/form-submission.html`
 - `third_party/blink/web_tests/wpt_internal/linked-form-controls/idl.html`
 - `third_party/blink/web_tests/wpt_internal/linked-form-controls/keyboard-navigation.html`
-- `third_party/blink/web_tests/wpt_internal/linked-form-controls/paste.html`
+- `third_party/blink/web_tests/wpt_internal/linked-form-controls/paste.https.html`
 - `third_party/blink/web_tests/wpt_internal/linked-form-controls/typing.html`
 - `tools/metrics/histograms/enums.xml`
 
@@ -147,7 +150,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-First patch.
+Numeric link groups: pasted or dropped text keeps only its Unicode Nd digits, and a paste filtered to nothing inserts nothing and fires no input event. A paste or drop whose text is distributed no longer fires an extra input event at the starting control. Added README.md to the wpt_internal copy, renamed paste.html to paste.https.html, and made edge-cases.html wait for the distribution task.
 
 ## Feedback
 

@@ -1,4 +1,4 @@
-From 140afacdf164132f497618b5629cf0aa275b20a6 Mon Sep 17 00:00:00 2001
+From 781a5b3f9183d4f5fc43d9923dad1a935448993c Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 00:18:20 -0800
 Subject: [PATCH] [Project Incubator] Image placeholders: the placeholder
@@ -6,8 +6,8 @@ Subject: [PATCH] [Project Incubator] Image placeholders: the placeholder
 
 Adds the placeholder attribute on img and video, a presentational hint
 for the new image-placeholder CSS property, the ::image-placeholder
-pseudo-element with its user agent styles, and :placeholder-shown for
-img and video waiting for their image. Gated on PlaceholderAttribute,
+pseudo-element with its user agent styles, and the :loading and :failed
+pseudo-classes for an img or video's image loading state. Gated on PlaceholderAttribute,
 implied by HTMLAdditions. Tests: wpt_internal/placeholder-attribute/.
 
 Not upstreamed: an experiment published by Project Incubator.
@@ -19,50 +19,50 @@ Not upstreamed: an experiment published by Project Incubator.
  .../use_counter/metrics/css_property_id.mojom |   2 +
  .../renderer/core/css/css_properties.json5    |  17 ++
  .../core/css/css_property_equality.cc         |   3 +
- .../blink/renderer/core/css/css_selector.cc   |  11 +
- .../blink/renderer/core/css/css_selector.h    |   2 +
+ .../blink/renderer/core/css/css_selector.cc   |  23 ++
+ .../blink/renderer/core/css/css_selector.h    |   6 +
  .../renderer/core/css/css_test_helpers.cc     |   2 +
  .../core/css/css_value_keywords.json5         |   4 +
- .../rule_invalidation_data_visitor.cc         |   1 +
+ .../rule_invalidation_data_visitor.cc         |   3 +
  .../properties/longhands/longhands_custom.cc  |  43 ++++
- .../css/resolver/style_builder_converter.cc   |  36 ++++
+ .../css/resolver/style_builder_converter.cc   |  36 +++
  .../css/resolver/style_builder_converter.h    |   4 +
  .../blink/renderer/core/css/rule_set.cc       |   2 +
- .../renderer/core/css/selector_checker.cc     |  11 +
+ .../renderer/core/css/selector_checker.cc     |  29 +++
  .../core/dom/presentation_attribute_style.cc  |   5 +
  .../blink/renderer/core/html/html_element.cc  |  54 +++++
  .../blink/renderer/core/html/html_element.h   |   4 +
  .../renderer/core/html/html_image_element.cc  |   8 +
- .../renderer/core/html/html_image_element.h   |   6 +
+ .../renderer/core/html/html_image_element.h   |   9 +
  .../renderer/core/html/html_image_element.idl |   2 +
- .../core/html/media/html_media_element.cc     |  12 ++
+ .../core/html/media/html_media_element.cc     |  13 +
  .../core/html/media/html_media_element.h      |   2 +
  .../core/html/media/html_video_element.cc     |  21 ++
  .../core/html/media/html_video_element.h      |   4 +
  .../core/html/media/html_video_element.idl    |   2 +
- .../renderer/core/html/resources/html.css     |  13 ++
+ .../renderer/core/html/resources/html.css     |  13 +
  .../core/inspector/inspector_dom_agent.cc     |   5 +
- .../renderer/core/loader/image_loader.cc      |  31 +++
- .../blink/renderer/core/loader/image_loader.h |   7 +
+ .../renderer/core/loader/image_loader.cc      |  46 ++++
+ .../blink/renderer/core/loader/image_loader.h |  11 +
  .../blink/renderer/core/style/build.gni       |   1 +
  .../core/style/computed_style_constants.h     |   3 +
  .../core/style/style_image_placeholder.h      |  56 +++++
  .../platform/runtime_enabled_features.json5   |  14 ++
  .../placeholder-attribute/README.md           |  22 ++
- .../placeholder-attribute/edge-cases.html     | 195 ++++++++++++++++++
+ .../placeholder-attribute/edge-cases.html     | 224 ++++++++++++++++++
  .../placeholder-attribute/idl.html            |  32 +++
- .../placeholder-shown.html                    |  68 ++++++
- .../presentational-hint.html                  |  60 ++++++
- .../placeholder-attribute/property.html       |  46 +++++
- .../placeholder-attribute/pseudo-element.html |  49 +++++
+ .../placeholder-attribute/loading-state.html  | 112 +++++++++
+ .../presentational-hint.html                  |  60 +++++
+ .../placeholder-attribute/property.html       |  46 ++++
+ .../placeholder-attribute/pseudo-element.html |  49 ++++
  .../resources/fixture.js                      |  21 ++
  tools/metrics/histograms/enums.xml            |   2 +
- 45 files changed, 900 insertions(+)
+ 45 files changed, 1032 insertions(+)
  create mode 100644 third_party/blink/renderer/core/style/style_image_placeholder.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/placeholder-attribute/README.md
  create mode 100644 third_party/blink/web_tests/wpt_internal/placeholder-attribute/edge-cases.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/placeholder-attribute/idl.html
- create mode 100644 third_party/blink/web_tests/wpt_internal/placeholder-attribute/placeholder-shown.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/placeholder-attribute/loading-state.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/placeholder-attribute/presentational-hint.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/placeholder-attribute/property.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/placeholder-attribute/pseudo-element.html
@@ -192,7 +192,7 @@ index 1bcbb14bda6f1..1cb0ffccaa34c 100644
        return ValueEquals(a.ImageRendering(), b.ImageRendering());
      case CSSPropertyID::kInitialLetter:
 diff --git a/third_party/blink/renderer/core/css/css_selector.cc b/third_party/blink/renderer/core/css/css_selector.cc
-index 79f07052f9900..ff0b4a227117e 100644
+index 79f07052f9900..63d92330a5d1e 100644
 --- a/third_party/blink/renderer/core/css/css_selector.cc
 +++ b/third_party/blink/renderer/core/css/css_selector.cc
 @@ -480,6 +480,8 @@ PseudoId CSSSelector::GetPseudoId(PseudoType type) {
@@ -204,7 +204,24 @@ index 79f07052f9900..ff0b4a227117e 100644
      case kPseudoAnimatedImage:
      case kPseudoActive:
      case kPseudoActiveOption:
-@@ -743,6 +745,7 @@ constexpr static NameToPseudoStruct kPseudoTypeWithoutArgumentsMap[] = {
+@@ -584,6 +586,8 @@ PseudoId CSSSelector::GetPseudoId(PseudoType type) {
+     case kPseudoSlotted:
+     case kPseudoSpatialNavigationFocus:
+     case kPseudoStalled:
++    case kPseudoLoading:
++    case kPseudoFailed:
+     case kPseudoStart:
+     case kPseudoState:
+     case kPseudoTarget:
+@@ -725,6 +729,7 @@ constexpr static NameToPseudoStruct kPseudoTypeWithoutArgumentsMap[] = {
+     {"enabled", CSSSelector::kPseudoEnabled},
+     {"end", CSSSelector::kPseudoEnd},
+     {"expand-icon", CSSSelector::kPseudoExpandIcon},
++    {"failed", CSSSelector::kPseudoFailed},
+     {"file-selector-button", CSSSelector::kPseudoFileSelectorButton},
+     {"filtered", CSSSelector::kPseudoFiltered},
+     {"first", CSSSelector::kPseudoFirstPage},
+@@ -743,6 +748,7 @@ constexpr static NameToPseudoStruct kPseudoTypeWithoutArgumentsMap[] = {
      {"horizontal", CSSSelector::kPseudoHorizontal},
      {"host", CSSSelector::kPseudoHost},
      {"hover", CSSSelector::kPseudoHover},
@@ -212,12 +229,22 @@ index 79f07052f9900..ff0b4a227117e 100644
      {"in-range", CSSSelector::kPseudoInRange},
      {"increment", CSSSelector::kPseudoIncrement},
      {"indeterminate", CSSSelector::kPseudoIndeterminate},
-@@ -970,6 +973,12 @@ CSSSelector::PseudoType CSSSelector::NameToPseudoType(
+@@ -754,6 +760,7 @@ constexpr static NameToPseudoStruct kPseudoTypeWithoutArgumentsMap[] = {
+     {"last-of-type", CSSSelector::kPseudoLastOfType},
+     {"left", CSSSelector::kPseudoLeftPage},
+     {"link", CSSSelector::kPseudoLink},
++    {"loading", CSSSelector::kPseudoLoading},
+     {"marker", CSSSelector::kPseudoMarker},
+     {"modal", CSSSelector::kPseudoModal},
+     {"muted", CSSSelector::kPseudoMuted},
+@@ -970,6 +977,14 @@ CSSSelector::PseudoType CSSSelector::NameToPseudoType(
      return CSSSelector::kPseudoUnknown;
    }
  
 +  // Project Incubator: image placeholders.
-+  if (match->type == CSSSelector::kPseudoImagePlaceholder &&
++  if ((match->type == CSSSelector::kPseudoImagePlaceholder ||
++       match->type == CSSSelector::kPseudoLoading ||
++       match->type == CSSSelector::kPseudoFailed) &&
 +      !RuntimeEnabledFeatures::PlaceholderAttributeEnabled()) {
 +    return CSSSelector::kPseudoUnknown;
 +  }
@@ -225,7 +252,7 @@ index 79f07052f9900..ff0b4a227117e 100644
    return static_cast<CSSSelector::PseudoType>(match->type);
  }
  
-@@ -1100,6 +1109,7 @@ void CSSSelector::UpdatePseudoType(AtomicString value,
+@@ -1100,6 +1115,7 @@ void CSSSelector::UpdatePseudoType(AtomicString value,
        }
        break;
      case kPseudoSkeleton:
@@ -233,7 +260,16 @@ index 79f07052f9900..ff0b4a227117e 100644
        if (Match() != kPseudoElement) {
          bits_.set<PseudoTypeField>(kPseudoUnknown);
        }
-@@ -1942,6 +1952,7 @@ bool CSSSelector::IsAllowedAfterPart() const {
+@@ -1208,6 +1224,8 @@ void CSSSelector::UpdatePseudoType(AtomicString value,
+     case kPseudoSelectHasSlottedButton:
+     case kPseudoSingleButton:
+     case kPseudoStalled:
++    case kPseudoLoading:
++    case kPseudoFailed:
+     case kPseudoStart:
+     case kPseudoState:
+     case kPseudoTarget:
+@@ -1942,6 +1960,7 @@ bool CSSSelector::IsAllowedAfterPart() const {
      case kPseudoViewTransitionOld:
      case kPseudoOverscrollAreaParent:
      case kPseudoSkeleton:
@@ -241,8 +277,26 @@ index 79f07052f9900..ff0b4a227117e 100644
        return true;
  
      // It's possible that we should support ::slotted() after ::part().
+@@ -2004,6 +2023,8 @@ bool CSSSelector::IsAllowedAfterPart() const {
+     case kPseudoSelectContainsInput:
+     case kPseudoSelectHasSlottedButton:
+     case kPseudoStalled:
++    case kPseudoLoading:
++    case kPseudoFailed:
+     case kPseudoState:
+     case kPseudoTarget:
+     case kPseudoUserInvalid:
+@@ -2374,6 +2395,8 @@ bool CSSSelector::SupportsPseudoStateChange(PseudoType type) {
+     case CSSSelector::kPseudoSelectHasSlottedButton:
+     case CSSSelector::kPseudoSelection:
+     case CSSSelector::kPseudoStalled:
++    case CSSSelector::kPseudoLoading:
++    case CSSSelector::kPseudoFailed:
+     case CSSSelector::kPseudoState:
+     case CSSSelector::kPseudoTarget:
+     case CSSSelector::kPseudoTargetAfter:
 diff --git a/third_party/blink/renderer/core/css/css_selector.h b/third_party/blink/renderer/core/css/css_selector.h
-index 3390bef3e9234..823f3a6469c80 100644
+index 3390bef3e9234..36924396b1519 100644
 --- a/third_party/blink/renderer/core/css/css_selector.h
 +++ b/third_party/blink/renderer/core/css/css_selector.h
 @@ -309,6 +309,8 @@ class CORE_EXPORT CSSSelector {
@@ -254,6 +308,17 @@ index 3390bef3e9234..823f3a6469c80 100644
      kPseudoPlaceholder,
      kPseudoPlaceholderShown,
      kPseudoReadOnly,
+@@ -435,6 +437,10 @@ class CORE_EXPORT CSSSelector {
+     // https://drafts.csswg.org/selectors/#media-loading-state
+     kPseudoBuffering,
+     kPseudoStalled,
++    // Project Incubator: an img or video's image loading state.
++    // https://arronei.github.io/HTML-Additions/placeholder-attribute/spec/#loading-state
++    kPseudoLoading,
++    kPseudoFailed,
+     // https://drafts.csswg.org/selectors/#sound-state
+     kPseudoMuted,
+     kPseudoVolumeLocked,
 diff --git a/third_party/blink/renderer/core/css/css_test_helpers.cc b/third_party/blink/renderer/core/css/css_test_helpers.cc
 index 7a1d01a4e2591..df52fad17bf14 100644
 --- a/third_party/blink/renderer/core/css/css_test_helpers.cc
@@ -282,10 +347,17 @@ index 48c5f467d22d4..8cada407684ac 100644
    ],
  }
 diff --git a/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc b/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc
-index e363eba9e8107..ed2279587f0d0 100644
+index e363eba9e8107..a5af3e26d39c2 100644
 --- a/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc
 +++ b/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc
-@@ -206,6 +206,7 @@ bool SupportsInvalidation(CSSSelector::PseudoType type) {
+@@ -201,11 +201,14 @@ bool SupportsInvalidation(CSSSelector::PseudoType type) {
+     case CSSSelector::kPseudoSeeking:
+     case CSSSelector::kPseudoBuffering:
+     case CSSSelector::kPseudoStalled:
++    case CSSSelector::kPseudoLoading:
++    case CSSSelector::kPseudoFailed:
+     case CSSSelector::kPseudoMuted:
+     case CSSSelector::kPseudoVolumeLocked:
      case CSSSelector::kPseudoToolFormActive:
      case CSSSelector::kPseudoToolSubmitActive:
      case CSSSelector::kPseudoSkeleton:
@@ -451,10 +523,19 @@ index e38820b414b23..4c4cc697e50e0 100644
      case CSSSelector::kPseudoScrollbarButton:
      case CSSSelector::kPseudoScrollbarCorner:
 diff --git a/third_party/blink/renderer/core/css/selector_checker.cc b/third_party/blink/renderer/core/css/selector_checker.cc
-index 500caedb2719f..d3d236265d02e 100644
+index 500caedb2719f..3486ea615a8f1 100644
 --- a/third_party/blink/renderer/core/css/selector_checker.cc
 +++ b/third_party/blink/renderer/core/css/selector_checker.cc
-@@ -847,6 +847,7 @@ SelectorChecker::FeaturelessMatch SelectorChecker::MatchShadowHost(
+@@ -822,6 +822,8 @@ SelectorChecker::FeaturelessMatch SelectorChecker::MatchShadowHost(
+     case CSSSelector::kPseudoSpatialNavigationFocus:
+     case CSSSelector::kPseudoSpellingError:
+     case CSSSelector::kPseudoStalled:
++    case CSSSelector::kPseudoLoading:
++    case CSSSelector::kPseudoFailed:
+     case CSSSelector::kPseudoTargetText:
+     case CSSSelector::kPseudoVideoPersistent:
+     case CSSSelector::kPseudoVideoPersistentAncestor:
+@@ -847,6 +849,7 @@ SelectorChecker::FeaturelessMatch SelectorChecker::MatchShadowHost(
      case CSSSelector::kPseudoSelectContainsInput:
      case CSSSelector::kPseudoSelectHasSlottedButton:
      case CSSSelector::kPseudoSkeleton:
@@ -462,23 +543,41 @@ index 500caedb2719f..d3d236265d02e 100644
        // These pseudos are not allowed to match featureless elements. When
        // adding new pseudos here, they would typically be allowed if they are
        // logical pseudos which take selector arguments.
-@@ -2449,6 +2450,16 @@ bool SelectorChecker::CheckPseudoClass(const SelectorCheckingContext& context,
-       if (auto* text_control = ToTextControlOrNull(element)) {
-         return text_control->IsPlaceholderVisible();
+@@ -3101,8 +3104,34 @@ bool SelectorChecker::CheckPseudoClass(const SelectorCheckingContext& context,
+         return true;
        }
-+      // Project Incubator: an img or video waiting for its image.
-+      // https://arronei.github.io/HTML-Additions/placeholder-attribute/spec/#placeholder-shown
-+      if (RuntimeEnabledFeatures::PlaceholderAttributeEnabled()) {
-+        if (auto* image = DynamicTo<HTMLImageElement>(element)) {
-+          return image->IsWaitingForImage();
-+        }
-+        if (auto* video = DynamicTo<HTMLVideoElement>(element)) {
-+          return video->IsWaitingForImage();
-+        }
-+      }
-       break;
+       auto* media_element = DynamicTo<HTMLMediaElement>(element);
++      // TODO: arronei: Project Incubator: :stalled doesn't match an img that
++      // has received no data for the stall timeout yet.
++      // https://arronei.github.io/HTML-Additions/placeholder-attribute/spec/#loading-state
+       return media_element && media_element->MatchesStalledPseudo();
      }
-     case CSSSelector::kPseudoNthChild:
++    // Project Incubator: an img or video waiting for its image.
++    // https://arronei.github.io/HTML-Additions/placeholder-attribute/spec/#loading-state
++    case CSSSelector::kPseudoLoading: {
++      if (auto* image = DynamicTo<HTMLImageElement>(element)) {
++        return image->IsWaitingForImage();
++      }
++      if (auto* video = DynamicTo<HTMLVideoElement>(element)) {
++        return video->IsWaitingForImage();
++      }
++      return false;
++    }
++    // Project Incubator: an img whose image is broken, or a video whose media
++    // failed or has no source.
++    case CSSSelector::kPseudoFailed: {
++      if (auto* image = DynamicTo<HTMLImageElement>(element)) {
++        return image->IsImageBroken();
++      }
++      if (auto* video = DynamicTo<HTMLVideoElement>(element)) {
++        return video->error() || video->getNetworkState() ==
++                                     HTMLMediaElement::kNetworkNoSource;
++      }
++      return false;
++    }
+     case CSSSelector::kPseudoMuted: {
+       auto* media_element = DynamicTo<HTMLMediaElement>(element);
+       return media_element && media_element->muted();
 diff --git a/third_party/blink/renderer/core/dom/presentation_attribute_style.cc b/third_party/blink/renderer/core/dom/presentation_attribute_style.cc
 index 838ea0a3c3560..e2cfbd5fd7e5d 100644
 --- a/third_party/blink/renderer/core/dom/presentation_attribute_style.cc
@@ -609,10 +708,10 @@ index ebd6fd18f3a79..06c5a91c68337 100644
      HTMLElement::CollectStyleForPresentationAttribute(name, value, style);
    }
 diff --git a/third_party/blink/renderer/core/html/html_image_element.h b/third_party/blink/renderer/core/html/html_image_element.h
-index 732348339cfa5..bd06b56036855 100644
+index 732348339cfa5..67e7e32c197d6 100644
 --- a/third_party/blink/renderer/core/html/html_image_element.h
 +++ b/third_party/blink/renderer/core/html/html_image_element.h
-@@ -112,6 +112,12 @@ class CORE_EXPORT HTMLImageElement
+@@ -112,6 +112,15 @@ class CORE_EXPORT HTMLImageElement
      return GetImageLoader().GetContent();
    }
  
@@ -621,6 +720,9 @@ index 732348339cfa5..bd06b56036855 100644
 +  bool IsWaitingForImage() const {
 +    return GetImageLoader().IsWaitingForImage();
 +  }
++  // Project Incubator: whether the current request is broken (:failed).
++  // https://arronei.github.io/HTML-Additions/placeholder-attribute/spec/#loading-state
++  bool IsImageBroken() const { return GetImageLoader().IsBroken(); }
 +
    void LoadDeferredImageFromMicrotask() {
      GetImageLoader().LoadDeferredImage(/*force_blocking*/ false,
@@ -639,7 +741,7 @@ index 7f652caa3316c..fe8e0c13fa00c 100644
      // obsolete members
      // https://html.spec.whatwg.org/C/#HTMLImageElement-partial
 diff --git a/third_party/blink/renderer/core/html/media/html_media_element.cc b/third_party/blink/renderer/core/html/media/html_media_element.cc
-index f5fb543946f55..66e17e1aebcf5 100644
+index f5fb543946f55..b4c561afcd8a0 100644
 --- a/third_party/blink/renderer/core/html/media/html_media_element.cc
 +++ b/third_party/blink/renderer/core/html/media/html_media_element.cc
 @@ -2454,6 +2454,7 @@ void HTMLMediaElement::SetReadyState(ReadyState state) {
@@ -658,23 +760,24 @@ index f5fb543946f55..66e17e1aebcf5 100644
    if (network_state_ > network_state_maximum_) {
      network_state_maximum_ = network_state_;
    }
-@@ -5787,6 +5789,15 @@ bool HTMLMediaElement::MediaShouldBeOpaque() const {
+@@ -5787,6 +5789,16 @@ bool HTMLMediaElement::MediaShouldBeOpaque() const {
           network_state_maximum_ >= NetworkState::kNetworkLoading;
  }
  
 +// Project Incubator: image placeholders.
-+// https://arronei.github.io/HTML-Additions/placeholder-attribute/spec/#placeholder-shown
++// https://arronei.github.io/HTML-Additions/placeholder-attribute/spec/#loading-state
 +void HTMLMediaElement::WaitingForImageMayHaveChanged() {
 +  if (IsHTMLVideoElement() &&
 +      RuntimeEnabledFeatures::PlaceholderAttributeEnabled()) {
-+    PseudoStateChanged(CSSSelector::kPseudoPlaceholderShown);
++    PseudoStateChanged(CSSSelector::kPseudoLoading);
++    PseudoStateChanged(CSSSelector::kPseudoFailed);
 +  }
 +}
 +
  bool HTMLMediaElement::ErrorMessageShouldBeOpaque() const {
    if (ready_state_ < kHaveMetadata) {
      return MediaShouldBeOpaque();
-@@ -5797,6 +5808,7 @@ bool HTMLMediaElement::ErrorMessageShouldBeOpaque() const {
+@@ -5797,6 +5809,7 @@ bool HTMLMediaElement::ErrorMessageShouldBeOpaque() const {
  
  void HTMLMediaElement::SetError(MediaError* error) {
    error_ = error;
@@ -683,14 +786,14 @@ index f5fb543946f55..66e17e1aebcf5 100644
    if (error) {
      DLOG(ERROR) << __func__ << ": {code=" << error->code()
 diff --git a/third_party/blink/renderer/core/html/media/html_media_element.h b/third_party/blink/renderer/core/html/media/html_media_element.h
-index ffc88dfe59fa8..31b64064292aa 100644
+index ffc88dfe59fa8..7a11ecb6dbfb3 100644
 --- a/third_party/blink/renderer/core/html/media/html_media_element.h
 +++ b/third_party/blink/renderer/core/html/media/html_media_element.h
 @@ -408,6 +408,8 @@ class CORE_EXPORT HTMLMediaElement
    // dedicated helpers.)
    bool MatchesBufferingPseudo() const;
    bool MatchesStalledPseudo() const;
-+  // Project Incubator: invalidates :placeholder-shown on a video.
++  // Project Incubator: invalidates :loading and :failed on a video.
 +  void WaitingForImageMayHaveChanged();
  
    void VideoWillBeDrawnToCanvas() const;
@@ -770,7 +873,7 @@ index 88838d13f03da..b698a59086d4b 100644
      // The number of frames that have been decoded and made available for
      // playback.
 diff --git a/third_party/blink/renderer/core/html/resources/html.css b/third_party/blink/renderer/core/html/resources/html.css
-index 777cfb66242b4..54ec45548f904 100644
+index 777cfb66242b4..13d44dc29f7ca 100644
 --- a/third_party/blink/renderer/core/html/resources/html.css
 +++ b/third_party/blink/renderer/core/html/resources/html.css
 @@ -2236,6 +2236,19 @@ img:is([sizes="auto" i], [sizes^="auto," i]) {
@@ -785,8 +888,8 @@ index 777cfb66242b4..54ec45548f904 100644
 +  transition: if(media(prefers-reduced-motion: reduce): none; else: opacity 0.2s);
 +}
 +
-+img:not(:placeholder-shown)::image-placeholder,
-+video:not(:placeholder-shown)::image-placeholder {
++img:not(:loading)::image-placeholder,
++video:not(:loading)::image-placeholder {
 +  opacity: 0;
 +}
 +
@@ -817,10 +920,10 @@ index 7ac2c1b74cc27..fb2864910395a 100644
    // string sent by the client.
    return kPseudoIdInvalid;
 diff --git a/third_party/blink/renderer/core/loader/image_loader.cc b/third_party/blink/renderer/core/loader/image_loader.cc
-index ce29411f93418..a7a7ec98266e2 100644
+index ce29411f93418..de40a0a746294 100644
 --- a/third_party/blink/renderer/core/loader/image_loader.cc
 +++ b/third_party/blink/renderer/core/loader/image_loader.cc
-@@ -469,6 +469,33 @@ void ImageLoader::UpdateImageState(ImageResourceContent* new_image_content) {
+@@ -469,6 +469,48 @@ void ImageLoader::UpdateImageState(ImageResourceContent* new_image_content) {
      }
    }
    delay_until_image_notify_finished_ = nullptr;
@@ -844,17 +947,32 @@ index ce29411f93418..a7a7ec98266e2 100644
 +  return !image_content_->IsLoaded() && !image_content_->ErrorOccurred();
 +}
 +
++bool ImageLoader::IsBroken() const {
++  if (HadError()) {
++    return true;
++  }
++  if (image_content_) {
++    return image_content_->ErrorOccurred();
++  }
++  // Nothing was fetched: the request is broken if there was a source, but no
++  // URL to fetch, such as for an empty src.
++  const AtomicString image_source_url = element_->ImageSourceURL();
++  return image_complete_ && !image_source_url.IsNull() &&
++         ImageSourceToKURL(image_source_url).IsEmpty();
++}
++
 +void ImageLoader::WaitingForImageMayHaveChanged() {
 +  if (!RuntimeEnabledFeatures::PlaceholderAttributeEnabled()) {
 +    return;
 +  }
 +  if (IsA<HTMLImageElement>(*element_) || IsA<HTMLVideoElement>(*element_)) {
-+    element_->PseudoStateChanged(CSSSelector::kPseudoPlaceholderShown);
++    element_->PseudoStateChanged(CSSSelector::kPseudoLoading);
++    element_->PseudoStateChanged(CSSSelector::kPseudoFailed);
 +  }
  }
  
  void ImageLoader::DoUpdateFromElement(const DOMWrapperWorld* world,
-@@ -731,6 +758,7 @@ void ImageLoader::UpdateFromElement(UpdateFromElementBehavior update_behavior,
+@@ -731,6 +773,7 @@ void ImageLoader::UpdateFromElement(UpdateFromElementBehavior update_behavior,
        LazyImageHelper::StopMonitoring(GetElement());
        lazy_image_load_state_ = LazyImageLoadState::kNone;
      }
@@ -862,7 +980,7 @@ index ce29411f93418..a7a7ec98266e2 100644
    } else {
      image_complete_ = false;
    }
-@@ -818,6 +846,9 @@ void ImageLoader::ImageNotifyFinished(ImageResourceContent* content) {
+@@ -818,6 +861,9 @@ void ImageLoader::ImageNotifyFinished(ImageResourceContent* content) {
  
    CHECK(!image_complete_);
  
@@ -873,10 +991,10 @@ index ce29411f93418..a7a7ec98266e2 100644
      // Some other content may have triggered the load of this image, but that
      // shouldn't fire this <img loading="lazy">'s load event at this time,
 diff --git a/third_party/blink/renderer/core/loader/image_loader.h b/third_party/blink/renderer/core/loader/image_loader.h
-index 61d9e27302824..b94ea8e937fdc 100644
+index 61d9e27302824..44ec8a47ba4b1 100644
 --- a/third_party/blink/renderer/core/loader/image_loader.h
 +++ b/third_party/blink/renderer/core/loader/image_loader.h
-@@ -105,6 +105,11 @@ class CORE_EXPORT ImageLoader : public GarbageCollected<ImageLoader>,
+@@ -105,6 +105,15 @@ class CORE_EXPORT ImageLoader : public GarbageCollected<ImageLoader>,
    // available.
    bool ImageIsPotentiallyAvailable() const;
  
@@ -884,15 +1002,19 @@ index 61d9e27302824..b94ea8e937fdc 100644
 +  // source was selected, and its image is neither loaded nor broken.
 +  // https://arronei.github.io/HTML-Additions/placeholder-attribute/spec/#waiting
 +  bool IsWaitingForImage() const;
++  // Project Incubator: whether the image request is broken: the image failed
++  // to load, or the source wasn't a URL that could be fetched (such as an
++  // empty src).
++  bool IsBroken() const;
 +
    // Returns the density corrected natural size (with any image orientation
    // applied) of the loaded image content.
    // https://html.spec.whatwg.org/#density-corrected-intrinsic-width-and-height
-@@ -210,6 +215,8 @@ class CORE_EXPORT ImageLoader : public GarbageCollected<ImageLoader>,
+@@ -210,6 +219,8 @@ class CORE_EXPORT ImageLoader : public GarbageCollected<ImageLoader>,
    // TODO(hiroshige): Cleanup these methods.
    void SetImageWithoutConsideringPendingLoadEvent(ImageResourceContent*);
    void UpdateImageState(ImageResourceContent*);
-+  // Project Incubator: invalidates :placeholder-shown on img and video.
++  // Project Incubator: invalidates :loading and :failed on img and video.
 +  void WaitingForImageMayHaveChanged();
  
    void ClearFailedLoadURL();
@@ -1019,7 +1141,7 @@ index 89014c92ad338..04e1752b912b4 100644
      {
 diff --git a/third_party/blink/web_tests/wpt_internal/placeholder-attribute/README.md b/third_party/blink/web_tests/wpt_internal/placeholder-attribute/README.md
 new file mode 100644
-index 0000000000000..5ad6b9c8b7436
+index 0000000000000..f02dd11f12400
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/placeholder-attribute/README.md
 @@ -0,0 +1,22 @@
@@ -1042,15 +1164,15 @@ index 0000000000000..5ad6b9c8b7436
 +| --- | --- |
 +| [idl.html](https://github.com/arronei/HTML-Additions/blob/main/placeholder-attribute/tests/idl.html) | `placeholder` reflects its content attribute on `HTMLImageElement` and `HTMLVideoElement`, and isn't added to other elements. |
 +| [presentational-hint.html](https://github.com/arronei/HTML-Additions/blob/main/placeholder-attribute/tests/presentational-hint.html) | The attribute parses as a keyword, then a color, then a URL, and sets `image-placeholder`. Covers case, whitespace, `transparent`, relative and invalid URLs, words that aren't keywords, and `video`. |
-+| [placeholder-shown.html](https://github.com/arronei/HTML-Additions/blob/main/placeholder-attribute/tests/placeholder-shown.html) | `:placeholder-shown` matches an `img` until its image loads, and a `video` until its poster loads, but not after an error or with nothing to load. Inputs are unaffected. |
++| [loading-state.html](https://github.com/arronei/HTML-Additions/blob/main/placeholder-attribute/tests/loading-state.html) | `:loading` matches an `img` until its image loads, and a `video` until its poster loads, but not after an error or with nothing to load. `:failed` matches an `img` or `video` that could not load, including `src=""`, and stops when a new image loads. `:stalled` does not match images that are not stuck. Inputs, and `:placeholder-shown`, are unaffected. |
 +| [property.html](https://github.com/arronei/HTML-Additions/blob/main/placeholder-attribute/tests/property.html) | The `image-placeholder` property's values, initial value, and computed URLs; it isn't inherited, and author rules win over the attribute. |
 +| [pseudo-element.html](https://github.com/arronei/HTML-Additions/blob/main/placeholder-attribute/tests/pseudo-element.html) | `::image-placeholder` is a selector, has the user agent styles (`GrayText`, a 0.2s opacity transition, opacity 0 once loaded), and takes author styles. |
 diff --git a/third_party/blink/web_tests/wpt_internal/placeholder-attribute/edge-cases.html b/third_party/blink/web_tests/wpt_internal/placeholder-attribute/edge-cases.html
 new file mode 100644
-index 0000000000000..e11acfc69fc77
+index 0000000000000..a9ac431584460
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/placeholder-attribute/edge-cases.html
-@@ -0,0 +1,195 @@
+@@ -0,0 +1,224 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>Image placeholders: edge cases</title>
@@ -1070,7 +1192,7 @@ index 0000000000000..e11acfc69fc77
 +
 +  const base = new URL('.', location.href).href;
 +  const computed = (element) => getComputedStyle(element).getPropertyValue('image-placeholder');
-+  const shown = (element) => element.matches(':placeholder-shown');
++  const shown = (element) => element.matches(':loading');
 +  const pseudo = (element) => getComputedStyle(element, '::image-placeholder');
 +
 +  function withElement(t, html) {
@@ -1177,7 +1299,7 @@ index 0000000000000..e11acfc69fc77
 +    assert_equals(computed(div), 'shimmer');
 +  }, 'the property applies to any element');
 +
-+  // :placeholder-shown.
++  // :loading.
 +
 +  promise_test(async (t) => {
 +    const $ = fixture(t, `<img id="a" loading="lazy" src="${freshImage()}">`);
@@ -1224,11 +1346,40 @@ index 0000000000000..e11acfc69fc77
 +    assert_false(shown($('a')), 'no poster and no source');
 +  }, 'removing the poster of a video');
 +
++  // :failed.
++
++  test(() => {
++    assert_true(CSS.supports('selector(:loading)'), ':loading');
++    assert_true(CSS.supports('selector(img:failed)'), ':failed');
++    assert_false(CSS.supports('selector(:loading())'), ':loading as a function');
++  }, ':loading and :failed selector syntax');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<img id="a" src="${BROKEN_IMAGE}">`);
++    await eventOn($('a'), 'error');
++    assert_true($('a').matches(':failed'), 'broken');
++    assert_false(shown($('a')), 'never both');
++    $('a').removeAttribute('src');
++    assert_false($('a').matches(':failed'), 'no src');
++    $('a').src = '';
++    assert_true($('a').matches(':failed'), 'empty src');
++  }, ':failed follows changes of src');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<img id="a" src="${BROKEN_IMAGE}"><p id="p">x</p>`);
++    const style = document.createElement('style');
++    style.textContent = 'img:failed + p { color: rgb(1, 2, 3); }';
++    document.head.append(style);
++    t.add_cleanup(() => style.remove());
++    await eventOn($('a'), 'error');
++    assert_equals(getComputedStyle($('p')).color, 'rgb(1, 2, 3)');
++  }, 'a style rule using :failed is invalidated when the image fails');
++
 +  // ::image-placeholder.
 +
 +  test(() => {
 +    assert_true(CSS.supports('selector(img::image-placeholder)'), 'after a type selector');
-+    assert_true(CSS.supports('selector(:not(:placeholder-shown)::image-placeholder)'), 'after a pseudo-class');
++    assert_true(CSS.supports('selector(:not(:loading)::image-placeholder)'), 'after a pseudo-class');
 +    assert_false(CSS.supports('selector(:image-placeholder)'), 'as a pseudo-class');
 +    assert_false(CSS.supports('selector(::image-placeholder())'), 'as a function');
 +    assert_false(CSS.supports('selector(::image-placeholder::before)'), 'followed by ::before');
@@ -1284,16 +1435,16 @@ index 0000000000000..dc76a4aee4111
 +    assert_false('placeholder' in HTMLIFrameElement.prototype, 'iframe');
 +  }, 'placeholder is not added to other elements');
 +</script>
-diff --git a/third_party/blink/web_tests/wpt_internal/placeholder-attribute/placeholder-shown.html b/third_party/blink/web_tests/wpt_internal/placeholder-attribute/placeholder-shown.html
+diff --git a/third_party/blink/web_tests/wpt_internal/placeholder-attribute/loading-state.html b/third_party/blink/web_tests/wpt_internal/placeholder-attribute/loading-state.html
 new file mode 100644
-index 0000000000000..5356a891a49b4
+index 0000000000000..f3c8e552a831d
 --- /dev/null
-+++ b/third_party/blink/web_tests/wpt_internal/placeholder-attribute/placeholder-shown.html
-@@ -0,0 +1,68 @@
++++ b/third_party/blink/web_tests/wpt_internal/placeholder-attribute/loading-state.html
+@@ -0,0 +1,112 @@
 +<!doctype html>
 +<meta charset="utf-8">
-+<title>Image placeholders: :placeholder-shown matches an image or video waiting for its image</title>
-+<link rel="help" href="https://arronei.github.io/HTML-Additions/placeholder-attribute/spec/#placeholder-shown">
++<title>Image placeholders: the :loading, :failed, and :stalled pseudo-classes</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/placeholder-attribute/spec/#loading-state">
 +<link rel="help" href="https://arronei.github.io/HTML-Additions/placeholder-attribute/spec/#waiting">
 +<script src="/resources/testharness.js"></script>
 +<script src="/resources/testharnessreport.js"></script>
@@ -1302,7 +1453,9 @@ index 0000000000000..5356a891a49b4
 +<script>
 +  'use strict';
 +
-+  const shown = (element) => element.matches(':placeholder-shown');
++  const shown = (element) => element.matches(':loading');
++  const failed = (element) => element.matches(':failed');
++  const stalled = (element) => element.matches(':stalled');
 +
 +  promise_test(async (t) => {
 +    const $ = fixture(t, `<img id="a" loading="lazy" src="${freshImage()}" placeholder="spinner">`);
@@ -1349,14 +1502,56 @@ index 0000000000000..5356a891a49b4
 +    assert_false(shown($('b')), 'error');
 +  }, 'a video with no source, or one that failed, does not match');
 +
++  promise_test(async (t) => {
++    const $ = fixture(t, `<img id="a" src="${BROKEN_IMAGE}"><img id="b" src=""><img id="c"><img id="d" loading="lazy" src="${freshImage()}"><img id="e" src="${freshImage()}">`);
++    await Promise.all([eventOn($('a'), 'error'), eventOn($('e'), 'load')]);
++    assert_true(failed($('a')), 'a broken image');
++    assert_true(failed($('b')), 'an empty src');
++    assert_false(failed($('c')), 'no src');
++    assert_false(failed($('d')), 'still waiting');
++    assert_false(failed($('e')), 'loaded');
++  }, ':failed matches an img that could not load, including one with an empty src');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<img id="a" src="${BROKEN_IMAGE}">`);
++    await eventOn($('a'), 'error');
++    assert_true(failed($('a')), 'failed');
++    const load = eventOn($('a'), 'load');
++    $('a').src = freshImage();
++    await load;
++    assert_false(failed($('a')), 'no longer failed once a new src has loaded');
++    assert_false(shown($('a')), 'and not loading');
++  }, ':failed stops matching when a new image loads');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<video id="a"></video><video id="b" src="${BROKEN_IMAGE}"></video>`);
++    if (!$('b').error) await eventOn($('b'), 'error');
++    assert_false(failed($('a')), 'no source');
++    assert_true(failed($('b')), 'a source that is not video');
++  }, ':failed matches a video whose source failed');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<img id="a" src="${BROKEN_IMAGE}"><img id="b"><img id="c" src="${freshImage()}"><img id="d" loading="lazy" src="${freshImage()}">`);
++    await Promise.all([eventOn($('a'), 'error'), eventOn($('c'), 'load')]);
++    for (const id of ['a', 'b', 'c', 'd']) assert_false(stalled($(id)), id);
++  }, ':stalled does not match an img that failed, has nothing to load, has loaded, or has not started');
++
 +  test(() => {
 +    const div = document.createElement('div');
 +    div.setAttribute('placeholder', 'spinner');
-+    assert_false(div.matches(':placeholder-shown'), 'div');
++    assert_false(div.matches(':loading'), 'div, :loading');
++    assert_false(div.matches(':failed'), 'div, :failed');
 +    const input = document.createElement('input');
 +    input.placeholder = 'Name';
-+    assert_true(input.matches(':placeholder-shown'), 'input, as today');
++    assert_true(input.matches(':placeholder-shown'), 'input still matches :placeholder-shown');
++    assert_false(input.matches(':loading'), 'input, :loading');
 +  }, 'other elements are unaffected');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<img id="a" loading="lazy" src="${freshImage()}" placeholder="spinner">`);
++    assert_true(shown($('a')), 'loading');
++    assert_false($('a').matches(':placeholder-shown'));
++  }, ':placeholder-shown does not match a loading img');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/placeholder-attribute/presentational-hint.html b/third_party/blink/web_tests/wpt_internal/placeholder-attribute/presentational-hint.html
 new file mode 100644

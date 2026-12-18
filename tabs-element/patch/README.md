@@ -29,7 +29,7 @@ them cover yet.
 
 ## What the patch implements
 
-Adds the tabs and tab elements behind the TabsElement runtime feature (implied by HTMLAdditions). HTMLTabsElement has orientation (reflected, limited to horizontal/vertical), a live tabs collection of its tab children, selectedTab and selectedIndex; HTMLTabElement has open (the open state, with a setter that selects the tab or removes the attribute) and a reflected disabled. The selected tab is worked out from the markup (first marked open, else first not disabled, else first), with the exclusivity steps on attribute changes and insertions, and a coalesced async toggle event at each tab whose open state changes. Clicking a tab label, or Enter/Space on it, selects the tab and fires change at the tabs element; arrow keys (by orientation, swapped in RTL), Home and End move focus to another label and select its tab, skipping disabled tabs. Tab labels are focusable, only the open tab's label is in the sequential focus order (roving tabIndex), and a tab label has no labeled control. :open matches the open tab, fragment navigation opens the closed tabs around the target (through the ancestor revealing algorithm), the accessibility tree gives tab labels the tab role and the open tab the tabpanel role, and UA styles lay out the labels in a row (or a column for vertical tabs) with only the open tab's panel content shown.
+Adds the tabs and tab elements behind the TabsElement runtime feature (implied by HTMLAdditions). HTMLTabsElement has orientation (reflected, limited to horizontal/vertical), a live tabs collection of its tab children, selectedTab and selectedIndex; HTMLTabElement has open (the open state, with a setter that selects the tab or removes the attribute) and a reflected disabled. The selected tab is worked out from the markup (first marked open, else first not disabled, else first), with the exclusivity steps on attribute changes and insertions, and a coalesced async toggle event at each tab whose open state changes. Clicking a tab label, or Enter/Space on it, selects the tab and fires change at the tabs element; arrow keys (by orientation, swapped in RTL), Home and End move focus to another label and select its tab, skipping disabled tabs. Tab labels are focusable, only the open tab's label is in the sequential focus order (roving tabIndex), and a tab label has no labeled control. :open matches the open tab, fragment navigation opens the closed tabs around the target (through the ancestor revealing algorithm), the accessibility tree gives tab labels the tab role and the open tab the tabpanel role, and UA styles lay out the labels in a row (or a column for vertical tabs) with only the open tab's panel content shown. Added in the second patch: the activation attribute (auto or manual, reflected limited to known values), where manual makes the arrow keys, Home and End only move focus; the keys now stop on disabled tabs without opening them; and a user's choice fires a cancelable beforetoggle at the open tab and then at the chosen tab before the switch and its change event.
 
 ### Not implemented yet
 
@@ -37,11 +37,11 @@ Adds the tabs and tab elements behind the TabsElement runtime feature (implied b
 - Text directly inside a tab (not wrapped in an element) isn't hidden when the tab is closed, because the UA styles hide the panel's child elements, not a panel box.
 - Find-in-page doesn't search or open closed tabs: their content is display: none, not hidden until found. Fragment links do open them.
 - Accessibility: no tablist role for the strip (there is no ::tab-list to carry it), no aria-selected, aria-controls, aria-orientation, position-in-set or set-size, the open tabpanel isn't named by its label, and a tab without a label gets no "Tab N" name or user-agent-provided label.
-- A disabled tab's label is only shown in GrayText; it isn't exposed to accessibility as disabled.
-- Manual activation (arrow keys that only move focus) isn't offered; the arrows always select.
+- A disabled tab's label is only shown in GrayText; it isn't exposed to accessibility as disabled, though the arrow keys now stop on it.
 - Toggle events queued while parsing don't set the document's toggle-during-parsing flag as details does.
 - Uses a new HTMLCollection type (kTabsTabs). The collection type bitfield in LiveNodeListBase is 5 bits wide and this makes the enum exactly 32 values, so a stacked patch that adds another collection type would overflow it.
 - Not verified by a build: the generated bindings for the new interfaces, the ElementType and HTMLTag enum values from html_tag_names.json5 (the json5 generators were run and produce kHTMLTabElement, kHTMLTabsElement, kTabTag, kTabsTag and kOrientationAttr), and the focus overrides on HTMLLabelElement were checked by reading only.
+- With the arrow keys, a canceled switch leaves focus on the label the user moved to (an open issue in the spec).
 
 ## Before you start
 
@@ -171,7 +171,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-First patch.
+Second patch (2026-12-17): fixed the renderer crash in every wpt_internal test (a tab label has the native tab role, and ax_node_object.cc's CanHaveChildren DCHECKs that a tab has no children; tab labels are now exempted, like checkable menu items, so their name comes from their content). Earlier the same day the tabs UA rules moved from html.css into their own sheet, tabs.css, loaded only when a tabs or tab element appears (universal-rule DCHECK). Implemented the spec's new activation attribute, cancelable beforetoggle on user choices, and arrow keys that stop on disabled tabs. Resynced wpt_internal with the proposal's tests (events.html, idl.html, keyboard.html, README.md) and added edge cases for activation values and beforetoggle listeners that move or open tabs.
 
 ## Feedback
 

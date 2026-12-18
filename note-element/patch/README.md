@@ -86,9 +86,12 @@ The patch changes these files:
 - `third_party/blink/renderer/core/css/css_value_keywords.json5`
 - `third_party/blink/renderer/core/html/html_tag_names.json5`
 - `third_party/blink/renderer/core/html/resources/html.css`
+- `third_party/blink/renderer/core/layout/layout_object.cc`
 - `third_party/blink/renderer/core/style/computed_style.h`
 - `third_party/blink/renderer/core/style/list_style_type_data.h`
+- `third_party/blink/renderer/modules/accessibility/ax_enums.h`
 - `third_party/blink/renderer/modules/accessibility/ax_node_object.cc`
+- `third_party/blink/renderer/modules/accessibility/ax_object_cache_impl.cc`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
 - `third_party/blink/web_tests/wpt_internal/note-element/accessibility.html`
 - `third_party/blink/web_tests/wpt_internal/note-element/dynamic.html`
@@ -146,7 +149,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Removed level 2 (Arron's rule: no patches for level 2): the `sidenote` and `popover` float keywords, their `EFloat` mappings, the sidenote inline-end mapping in `Floating()`, the style adjuster's sidenote width and margin and popover hiding (`AdjustStyleForNote()` and its style-cache exclusion are gone, since `footnote` needed nothing there), and the level 2 subtests in the wpt_internal copy.
+Removed level 2 (Arron's rule: no patches for level 2): the `sidenote` and `popover` float keywords, their `EFloat` mappings, the sidenote inline-end mapping in `Floating()`, the style adjuster's sidenote width and margin and popover hiding (`AdjustStyleForNote()` and its style-cache exclusion are gone, since `footnote` needed nothing there), and the level 2 subtests in the wpt_internal copy. A note's role now follows a change of its float between footnote and none (LayoutObject::StyleDidChange tells the AX cache, which rechecks the role).
 
 ## Feedback
 

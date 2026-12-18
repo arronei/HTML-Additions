@@ -1,4 +1,4 @@
-From 0bdf13d0bd95f24c5fe51ef017364b1244ee85cd Mon Sep 17 00:00:00 2001
+From d0ea619c89b85833cceb672ddeada3851194b843 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 09:46:54 -0800
 Subject: [PATCH] [Project Incubator] The include element
@@ -24,7 +24,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../core/css/resolver/style_adjuster.cc       |   1 +
  .../blink/renderer/core/html/build.gni        |   2 +
  .../core/html/html_attribute_names.json5      |   1 +
- .../core/html/html_include_element.cc         | 496 ++++++++++++++++++
+ .../core/html/html_include_element.cc         | 524 ++++++++++++++++++
  .../renderer/core/html/html_include_element.h |  93 ++++
  .../core/html/html_include_element.idl        |  15 +
  .../renderer/core/html/html_tag_names.json5   |   5 +
@@ -32,7 +32,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../platform/runtime_enabled_features.json5   |  14 +
  .../wpt_internal/include-element/README.md    |  26 +
  .../wpt_internal/include-element/csp.html     |  35 ++
- .../include-element/edge-cases.html           | 123 +++++
+ .../include-element/edge-cases.html           | 123 ++++
  .../include-element/fragments.html            |  52 ++
  .../wpt_internal/include-element/idl.html     |  71 +++
  .../wpt_internal/include-element/loading.html | 130 +++++
@@ -51,7 +51,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../include-element/resources/self.html       |   2 +
  .../include-element/sanitizing.html           |  57 ++
  tools/metrics/histograms/enums.xml            |   2 +
- 37 files changed, 1301 insertions(+), 1 deletion(-)
+ 37 files changed, 1329 insertions(+), 1 deletion(-)
  create mode 100644 third_party/blink/renderer/core/html/html_include_element.cc
  create mode 100644 third_party/blink/renderer/core/html/html_include_element.h
  create mode 100644 third_party/blink/renderer/core/html/html_include_element.idl
@@ -259,10 +259,10 @@ index bf29267d3f50d..197bb52f2a984 100644
      "value",
 diff --git a/third_party/blink/renderer/core/html/html_include_element.cc b/third_party/blink/renderer/core/html/html_include_element.cc
 new file mode 100644
-index 0000000000000..33582e898838c
+index 0000000000000..30bba0755c978
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/html_include_element.cc
-@@ -0,0 +1,496 @@
+@@ -0,0 +1,524 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -279,6 +279,7 @@ index 0000000000000..33582e898838c
 +#include "third_party/blink/renderer/core/dom/element_traversal.h"
 +#include "third_party/blink/renderer/core/dom/events/event.h"
 +#include "third_party/blink/renderer/core/dom/increment_load_event_delay_count.h"
++#include "third_party/blink/renderer/core/editing/serializers/serialization.h"
 +#include "third_party/blink/renderer/core/event_type_names.h"
 +#include "third_party/blink/renderer/core/frame/local_dom_window.h"
 +#include "third_party/blink/renderer/core/frame/settings.h"
@@ -406,7 +407,9 @@ index 0000000000000..33582e898838c
 +
 +// https://arronei.github.io/HTML-Additions/include-element/spec/#include-sanitizer-configuration
 +// The built-in safe default configuration, plus include, style and link
-+// elements and style attributes.
++// elements and style, id and class attributes.
++// TODO: arronei: id, class and style are allowed as global attributes, so
++// they're kept on SVG and MathML elements too, not only HTML ones.
 +const Sanitizer* IncludeSanitizer() {
 +  Sanitizer* sanitizer = SanitizerBuiltins::GetDefaultSafe()->Clone();
 +  SanitizerNameSet include_attributes;
@@ -427,9 +430,24 @@ index 0000000000000..33582e898838c
 +  link_attributes.insert(html_names::kBlockingAttr);
 +  sanitizer->AllowElement(html_names::kLinkTag, &link_attributes);
 +  sanitizer->AllowAttribute(html_names::kStyleAttr);
++  sanitizer->AllowAttribute(html_names::kIdAttr);
++  sanitizer->AllowAttribute(html_names::kClassAttr);
 +  // What is never safe stays out, whatever the lines above allow.
 +  sanitizer->removeUnsafe();
 +  return sanitizer;
++}
++
++// The first element, in tree order, whose ID is the percent-decoded fragment
++// of `url`.
++Element* FindIncludeTarget(DocumentFragment& fragment, const KURL& url) {
++  String id =
++      DecodeUrlEscapeSequences(url.FragmentIdentifier(), DecodeUrlMode::kUtf8);
++  for (Element& element : ElementTraversal::DescendantsOf(fragment)) {
++    if (element.GetIdAttribute() == id) {
++      return &element;
++    }
++  }
++  return nullptr;
 +}
 +
 +// TODO: arronei: uses the "unknown connection" image margin, without the
@@ -701,29 +719,39 @@ index 0000000000000..33582e898838c
 +  // it is sanitized while it's parsed, as setHTML() does. With unsafe, its
 +  // scripts aren't marked as already started, as createContextualFragment()
 +  // does, so that they run when they're inserted.
++  const bool has_id =
++      url.HasFragmentIdentifier() && !url.FragmentIdentifier().empty();
++  String markup = html;
++  if (has_id && !unsafe) {
++    // The element with the ID is picked out before the content is sanitized,
++    // so an ID on (or in) an element the sanitizer drops is still found. Find
++    // it in an inert document, so
++    // that nothing in the unsanitized markup loads, then sanitize its markup.
++    // TODO: arronei: the target is serialized and parsed again, which can
++    // differ from sanitizing the picked-out nodes in rare markup.
++    DocumentFragment* raw =
++        DocumentFragment::Create(GetDocument().EnsureTemplateDocument());
++    raw->ParseHTML(html, this, /*registry=*/nullptr, kAllowScriptingContent);
++    Element* target = FindIncludeTarget(*raw, url);
++    if (!target) {
++      return false;
++    }
++    markup = CreateMarkup(target);
++  }
++
 +  DocumentFragment* fragment = DocumentFragment::Create(GetDocument());
 +  if (unsafe) {
-+    fragment->ParseHTML(html, this, customElementRegistry(),
++    fragment->ParseHTML(markup, this, customElementRegistry(),
 +                        kAllowScriptingContentAndDoNotMarkAlreadyStarted);
 +  } else {
-+    fragment->ParseHTML(html, this, customElementRegistry(),
++    fragment->ParseHTML(markup, this, customElementRegistry(),
 +                        kAllowScriptingContent,
 +                        MakeGarbageCollected<StreamingSanitizer>(
 +                            IncludeSanitizer(), Sanitizer::Mode::kSafe));
 +  }
 +
-+  if (url.HasFragmentIdentifier() && !url.FragmentIdentifier().empty()) {
-+    // TODO: arronei: the fragment is sanitized before the element is picked
-+    // out, so an ID on an element the sanitizer drops isn't found.
-+    String id = DecodeUrlEscapeSequences(url.FragmentIdentifier(),
-+                                         DecodeUrlMode::kUtf8);
-+    Element* target = nullptr;
-+    for (Element& element : ElementTraversal::DescendantsOf(*fragment)) {
-+      if (element.GetIdAttribute() == id) {
-+        target = &element;
-+        break;
-+      }
-+    }
++  if (has_id && unsafe) {
++    Element* target = FindIncludeTarget(*fragment, url);
 +    if (!target) {
 +      return false;
 +    }

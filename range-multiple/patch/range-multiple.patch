@@ -1,4 +1,4 @@
-From 72acb2cd52db9b11555e2620487802f6bb398d9a Mon Sep 17 00:00:00 2001
+From 4c73470d2c5c0616bdc637b0b7dfce20c767c55f Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 09:26:54 -0800
 Subject: [PATCH] [Project Incubator] Range inputs with two thumbs, <input
@@ -22,8 +22,8 @@ Not upstreamed: an experiment published by Project Incubator.
  .../renderer/core/html/forms/input_type.cc    |  13 +
  .../core/html/forms/range_input_type.cc       | 240 +++++++++++++++++-
  .../core/html/forms/range_input_type.h        |  27 ++
- .../core/html/forms/slider_thumb_element.cc   |  28 ++
- .../core/html/forms/slider_thumb_element.h    |  10 +
+ .../core/html/forms/slider_thumb_element.cc   |  40 +++
+ .../core/html/forms/slider_thumb_element.h    |  13 +
  .../platform/runtime_enabled_features.json5   |  14 +
  .../wpt_internal/range-multiple/README.md     |  27 ++
  .../range-multiple/edge-cases.html            | 144 +++++++++++
@@ -33,7 +33,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../wpt_internal/range-multiple/pointer.html  |  73 ++++++
  .../wpt_internal/range-multiple/value.html    | 111 ++++++++
  tools/metrics/histograms/enums.xml            |   2 +
- 20 files changed, 1039 insertions(+), 6 deletions(-)
+ 20 files changed, 1054 insertions(+), 6 deletions(-)
  create mode 100644 third_party/blink/web_tests/wpt_internal/range-multiple/README.md
  create mode 100644 third_party/blink/web_tests/wpt_internal/range-multiple/edge-cases.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/range-multiple/form-submission.html
@@ -620,7 +620,7 @@ index ffd8883001572..4c88ead79f9b8 100644
    bool tick_mark_values_dirty_;
    Vector<Decimal> tick_mark_values_;
 diff --git a/third_party/blink/renderer/core/html/forms/slider_thumb_element.cc b/third_party/blink/renderer/core/html/forms/slider_thumb_element.cc
-index ed43352704eab..491305625e605 100644
+index ed43352704eab..b097ebf46804d 100644
 --- a/third_party/blink/renderer/core/html/forms/slider_thumb_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/slider_thumb_element.cc
 @@ -31,6 +31,8 @@
@@ -651,7 +651,7 @@ index ed43352704eab..491305625e605 100644
  }
  
  void SliderThumbElement::SetPositionFromPoint(const PhysicalOffset& point) {
-@@ -164,6 +170,28 @@ void SliderThumbElement::SetPositionFromPoint(const PhysicalOffset& point) {
+@@ -164,6 +170,32 @@ void SliderThumbElement::SetPositionFromPoint(const PhysicalOffset& point) {
    }
  
    String value_string = SerializeForNumberType(value);
@@ -665,10 +665,14 @@ index ed43352704eab..491305625e605 100644
 +      return;
 +    }
 +    if (pick_thumb_) {
-+      // TODO: arronei: when the thumbs meet and the press is on them, the
-+      // spec picks by the drag direction; this picks the low thumb.
++      // When the thumbs meet and the press is on them, the thumb is picked
++      // later, by the direction of the drag.
++      pick_by_direction_ = low == high && value == low;
 +      high_thumb_active_ =
 +          value > high || (value > low && (value - low) > (high - value));
++    } else if (pick_by_direction_ && value != low) {
++      pick_by_direction_ = false;
++      high_thumb_active_ = value > low;
 +    }
 +    if (high_thumb_active_) {
 +      high = std::max(value, low);
@@ -680,8 +684,23 @@ index ed43352704eab..491305625e605 100644
    if (value_string == input->Value())
      return;
  
+@@ -240,6 +272,14 @@ void SliderThumbElement::DefaultEventHandler(Event& event) {
+   // MediaControlTimelineElement::defaultEventHandler() wants to handle these
+   // mouse events.
+   if (event_type == event_type_names::kMousedown && is_left_button) {
++    // Project Incubator: a press on the drawn thumb of a multiple range picks
++    // a thumb too, as a press on the track does: the nearer one, or, when the
++    // thumbs meet, the one the drag direction picks.
++    // https://arronei.github.io/HTML-Additions/range-multiple/spec/#pointer
++    if (input->IsMultipleRange()) {
++      DragFrom(PhysicalOffset::FromPointFFloor(mouse_event.AbsoluteLocation()));
++      return;
++    }
+     StartDragging();
+     return;
+   }
 diff --git a/third_party/blink/renderer/core/html/forms/slider_thumb_element.h b/third_party/blink/renderer/core/html/forms/slider_thumb_element.h
-index 1b8a94364f82b..2f30212cd5ca8 100644
+index 1b8a94364f82b..3fc9888987eab 100644
 --- a/third_party/blink/renderer/core/html/forms/slider_thumb_element.h
 +++ b/third_party/blink/renderer/core/html/forms/slider_thumb_element.h
 @@ -66,6 +66,12 @@ class SliderThumbElement final : public HTMLDivElement {
@@ -697,7 +716,7 @@ index 1b8a94364f82b..2f30212cd5ca8 100644
   private:
    LayoutObject* CreateLayoutObject(const ComputedStyle&) override;
    void AdjustStyle(ComputedStyleBuilder&) final;
-@@ -78,6 +84,10 @@ class SliderThumbElement final : public HTMLDivElement {
+@@ -78,6 +84,13 @@ class SliderThumbElement final : public HTMLDivElement {
  
    // Mouse only. Touch is handled by SliderContainerElement.
    bool in_drag_mode_;
@@ -705,6 +724,9 @@ index 1b8a94364f82b..2f30212cd5ca8 100644
 +  // position from a point picks the nearer thumb, at the start of a press.
 +  bool high_thumb_active_ = false;
 +  bool pick_thumb_ = false;
++  // True after a press on two thumbs that meet, until the drag moves away
++  // from them and picks one by its direction.
++  bool pick_by_direction_ = false;
  };
  
  inline Element& SliderThumbElement::CloneWithoutAttributesAndChildren(

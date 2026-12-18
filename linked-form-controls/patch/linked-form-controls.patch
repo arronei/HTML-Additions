@@ -1,4 +1,4 @@
-From aedd828dfc95e567ef61236d356be5d4f6a68518 Mon Sep 17 00:00:00 2001
+From 1b7da33177959c30f5e0f47afd95719fcc20b6a3 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 09:11:05 -0800
 Subject: [PATCH] [Project Incubator] The link attribute for linked form
@@ -16,30 +16,34 @@ Not upstreamed: an experiment published by Project Incubator.
  chrome/browser/about_flags.cc                 |   3 +
  chrome/browser/flag-metadata.json             |   7 +
  chrome/browser/flag_descriptions.h            |   6 +
+ .../commands/composite_edit_command.cc        |  16 +-
+ .../commands/replace_selection_command.cc     |  13 +
  .../blink/renderer/core/html/build.gni        |   2 +
  .../core/html/forms/html_form_element.cc      |   7 +-
  .../core/html/forms/html_input_element.cc     |  11 +
  .../core/html/forms/html_input_element.idl    |   2 +
  .../core/html/forms/html_select_element.idl   |   2 +
- .../core/html/forms/linked_form_controls.cc   | 457 ++++++++++++++++++
- .../core/html/forms/linked_form_controls.h    |  58 +++
- .../core/html/forms/text_field_input_type.cc  |   8 +
+ .../core/html/forms/linked_form_controls.cc   | 527 ++++++++++++++++++
+ .../core/html/forms/linked_form_controls.h    |  83 +++
+ .../core/html/forms/text_field_input_type.cc  |  14 +
  .../platform/runtime_enabled_features.json5   |  14 +
- .../linked-form-controls/edge-cases.html      | 180 +++++++
- .../linked-form-controls/form-submission.html | 118 +++++
+ .../linked-form-controls/README.md            |  22 +
+ .../linked-form-controls/edge-cases.html      | 182 ++++++
+ .../linked-form-controls/form-submission.html | 118 ++++
  .../linked-form-controls/idl.html             |  33 ++
  .../keyboard-navigation.html                  | 103 ++++
- .../linked-form-controls/paste.html           | 120 +++++
+ .../linked-form-controls/paste.https.html     | 180 ++++++
  .../linked-form-controls/typing.html          | 160 ++++++
  tools/metrics/histograms/enums.xml            |   2 +
- 19 files changed, 1292 insertions(+), 1 deletion(-)
+ 22 files changed, 1501 insertions(+), 6 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/forms/linked_form_controls.cc
  create mode 100644 third_party/blink/renderer/core/html/forms/linked_form_controls.h
+ create mode 100644 third_party/blink/web_tests/wpt_internal/linked-form-controls/README.md
  create mode 100644 third_party/blink/web_tests/wpt_internal/linked-form-controls/edge-cases.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/linked-form-controls/form-submission.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/linked-form-controls/idl.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/linked-form-controls/keyboard-navigation.html
- create mode 100644 third_party/blink/web_tests/wpt_internal/linked-form-controls/paste.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/linked-form-controls/paste.https.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/linked-form-controls/typing.html
 
 diff --git a/chrome/browser/about_flags.cc b/chrome/browser/about_flags.cc
@@ -91,6 +95,80 @@ index 9d7bff4c1477c..fe9c881d4f9b3 100644
  inline constexpr char
      kSafeBrowsingHashPrefixRealTimeLookupsOnIncognitoAndGuestName[] =
          "Safe Browsing Hash Prefix Real Time Lookups on Incognito and Guest";
+diff --git a/third_party/blink/renderer/core/editing/commands/composite_edit_command.cc b/third_party/blink/renderer/core/editing/commands/composite_edit_command.cc
+index 5f8bf41d50be6..e74278b2faf6e 100644
+--- a/third_party/blink/renderer/core/editing/commands/composite_edit_command.cc
++++ b/third_party/blink/renderer/core/editing/commands/composite_edit_command.cc
+@@ -79,6 +79,7 @@
+ #include "third_party/blink/renderer/core/events/input_event.h"
+ #include "third_party/blink/renderer/core/frame/local_frame.h"
+ #include "third_party/blink/renderer/core/html/forms/html_input_element.h"
++#include "third_party/blink/renderer/core/html/forms/linked_form_controls.h"
+ #include "third_party/blink/renderer/core/html/html_br_element.h"
+ #include "third_party/blink/renderer/core/html/html_div_element.h"
+ #include "third_party/blink/renderer/core/html/html_element.h"
+@@ -2498,11 +2499,16 @@ void CompositeEditCommand::AppliedEditing() {
+                                        undo_step.EndingRootEditableElement());
+   Editor& editor = frame->GetEditor();
+   // TODO(editing-dev): Filter empty InputType after spec is finalized.
+-  DispatchInputEventEditableContentChanged(
+-      undo_step.StartingRootEditableElement(),
+-      undo_step.EndingRootEditableElement(), GetInputType(),
+-      TextDataForInputEvent(), IsComposingFromCommand(this),
+-      data_transfer_.Get());
++  // Project Incubator: linked form controls may have taken over the text, and
++  // then fire input events of their own.
++  // https://arronei.github.io/HTML-Additions/linked-form-controls/
++  if (!linked_form_controls::TakeSuppressedCommandInputEvent()) {
++    DispatchInputEventEditableContentChanged(
++        undo_step.StartingRootEditableElement(),
++        undo_step.EndingRootEditableElement(), GetInputType(),
++        TextDataForInputEvent(), IsComposingFromCommand(this),
++        data_transfer_.Get());
++  }
+ 
+   const SelectionInDomTree& new_selection =
+       CorrectedSelectionAfterCommand(EndingSelection(), &GetDocument());
+diff --git a/third_party/blink/renderer/core/editing/commands/replace_selection_command.cc b/third_party/blink/renderer/core/editing/commands/replace_selection_command.cc
+index 4c4e84321efc1..63b9f8550e83c 100644
+--- a/third_party/blink/renderer/core/editing/commands/replace_selection_command.cc
++++ b/third_party/blink/renderer/core/editing/commands/replace_selection_command.cc
+@@ -26,6 +26,8 @@
+ 
+ #include "third_party/blink/renderer/core/editing/commands/replace_selection_command.h"
+ 
++#include <optional>
++
+ #include "base/no_destructor.h"
+ #include "third_party/blink/renderer/core/css/css_property_names.h"
+ #include "third_party/blink/renderer/core/css/css_property_value_set.h"
+@@ -59,6 +61,7 @@
+ #include "third_party/blink/renderer/core/html/forms/html_input_element.h"
+ #include "third_party/blink/renderer/core/html/forms/html_select_element.h"
+ #include "third_party/blink/renderer/core/html/forms/html_text_area_element.h"
++#include "third_party/blink/renderer/core/html/forms/linked_form_controls.h"
+ #include "third_party/blink/renderer/core/html/html_base_element.h"
+ #include "third_party/blink/renderer/core/html/html_body_element.h"
+ #include "third_party/blink/renderer/core/html/html_br_element.h"
+@@ -1695,8 +1698,18 @@ void ReplaceSelectionCommand::DoApply(EditingState* editing_state) {
+   if (!selection.RootEditableElement())
+     return;
+ 
++  // Project Incubator: linked form controls treat pasted and dropped text
++  // differently from typed text.
++  // https://arronei.github.io/HTML-Additions/linked-form-controls/
++  std::optional<linked_form_controls::ScopedPasteOrDrop> paste_or_drop;
++  if (RuntimeEnabledFeatures::LinkedFormControlsEnabled() &&
++      (input_type_ == InputEvent::InputType::kInsertFromPaste ||
++       input_type_ == InputEvent::InputType::kInsertFromDrop)) {
++    paste_or_drop.emplace();
++  }
+   ReplacementFragment fragment(&GetDocument(), document_fragment_.Get(),
+                                selection);
++  paste_or_drop.reset();
+   ABORT_EDITING_COMMAND_IF(!selection.IsValidFor(GetDocument()) ||
+                            !EndingSelection().IsValidFor(GetDocument()));
+ 
 diff --git a/third_party/blink/renderer/core/html/build.gni b/third_party/blink/renderer/core/html/build.gni
 index e99427226ca02..36362d88a7a28 100644
 --- a/third_party/blink/renderer/core/html/build.gni
@@ -189,10 +267,10 @@ index c140c45f58e54..2284cf741f8c1 100644
      [CEReactions, Reflect] attribute boolean required;
 diff --git a/third_party/blink/renderer/core/html/forms/linked_form_controls.cc b/third_party/blink/renderer/core/html/forms/linked_form_controls.cc
 new file mode 100644
-index 0000000000000..0ef401ed4e82a
+index 0000000000000..726f0724d086c
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/forms/linked_form_controls.cc
-@@ -0,0 +1,457 @@
+@@ -0,0 +1,527 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -219,12 +297,20 @@ index 0000000000000..0ef401ed4e82a
 +#include "third_party/blink/renderer/platform/runtime_enabled_features.h"
 +#include "third_party/blink/renderer/platform/wtf/functional.h"
 +#include "third_party/blink/renderer/platform/wtf/text/string_builder.h"
++#include "third_party/blink/renderer/platform/wtf/text/unicode.h"
 +
 +namespace blink {
 +
 +namespace linked_form_controls {
 +
 +namespace {
++
++// Main thread only. True while a paste or drop is inserting text.
++bool g_in_paste_or_drop = false;
++// True when the editing command that's running inserted nothing because its
++// text was distributed across a link group or filtered to nothing, so the
++// command shouldn't fire its own input event.
++bool g_suppress_command_input_event = false;
 +
 +// https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#linkable-element
 +bool IsLinkable(const HTMLFormControlElement& element) {
@@ -259,6 +345,24 @@ index 0000000000000..0ef401ed4e82a
 +  return RuntimeEnabledFeatures::LinkedFormControlsEnabled() &&
 +         !LinkValue(element).empty() && IsLinkable(element) &&
 +         LinkGroup(element).size() > 1;
++}
++
++// https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#numeric-link-group
++// Every linked text control in the group has inputmode in the Numeric state,
++// and there is at least one.
++bool IsNumericLinkGroup(HTMLFormControlElement& control) {
++  bool has_text_control = false;
++  for (HTMLFormControlElement* member : LinkGroup(control)) {
++    if (!IsA<HTMLInputElement>(*member)) {
++      continue;
++    }
++    has_text_control = true;
++    if (!EqualIgnoringAsciiCase(
++            member->FastGetAttribute(html_names::kInputmodeAttr), "numeric")) {
++      return false;
++    }
++  }
++  return has_text_control;
 +}
 +
 +// https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#linked-control-available
@@ -617,6 +721,44 @@ index 0000000000000..0ef401ed4e82a
 +                                     WrapPersistent(&control)));
 +}
 +
++ScopedPasteOrDrop::ScopedPasteOrDrop() : previous_(g_in_paste_or_drop) {
++  g_in_paste_or_drop = true;
++  g_suppress_command_input_event = false;
++}
++
++ScopedPasteOrDrop::~ScopedPasteOrDrop() {
++  g_in_paste_or_drop = previous_;
++}
++
++bool TakeSuppressedCommandInputEvent() {
++  const bool suppress = g_suppress_command_input_event;
++  g_suppress_command_input_event = false;
++  return suppress;
++}
++
++// https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#numeric-link-group
++String FilterPastedText(HTMLInputElement& control, const String& text) {
++  if (!RuntimeEnabledFeatures::LinkedFormControlsEnabled() ||
++      !g_in_paste_or_drop || text.empty() || !IsLinkedControl(control) ||
++      !IsNumericLinkGroup(control)) {
++    return text;
++  }
++  // TODO: arronei: autofill into a numeric group isn't filtered yet.
++  StringBuilder digits;
++  for (wtf_size_t i = 0; i < text.length();) {
++    const UChar32 c = text.CodePointAtAndNext(i);
++    if (unicode::Category(c) & unicode::kNumber_DecimalDigit) {
++      digits.Append(c);
++    }
++  }
++  if (digits.empty()) {
++    // Nothing is inserted, and no input event fires.
++    g_suppress_command_input_event = true;
++    return g_empty_string;
++  }
++  return digits.ReleaseString();
++}
++
 +// https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#distributing-text
 +bool MaybeDistributeText(HTMLInputElement& control, const String& text) {
 +  if (!RuntimeEnabledFeatures::LinkedFormControlsEnabled() || text.empty() ||
@@ -638,7 +780,13 @@ index 0000000000000..0ef401ed4e82a
 +  // The editing command that asked is still running, so change the values in
 +  // a task of its own rather than under it. The command then inserts nothing.
 +  // TODO: arronei: when the selection isn't collapsed, the command still
-+  // deletes it (and may fire an input event) before the task runs.
++  // deletes it before the task runs.
++  // The distribution fires input at each control it changes, so a paste or
++  // drop command, which inserts nothing, doesn't fire its own.
++  // TODO: arronei: a typing command still fires its input event.
++  if (g_in_paste_or_drop) {
++    g_suppress_command_input_event = true;
++  }
 +  control.GetDocument()
 +      .GetTaskRunner(TaskType::kUserInteraction)
 +      ->PostTask(FROM_HERE,
@@ -652,10 +800,10 @@ index 0000000000000..0ef401ed4e82a
 +}  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/forms/linked_form_controls.h b/third_party/blink/renderer/core/html/forms/linked_form_controls.h
 new file mode 100644
-index 0000000000000..ea2424d0c32a7
+index 0000000000000..486c7a3301fc9
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/forms/linked_form_controls.h
-@@ -0,0 +1,58 @@
+@@ -0,0 +1,83 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -664,6 +812,7 @@ index 0000000000000..ea2424d0c32a7
 +#define THIRD_PARTY_BLINK_RENDERER_CORE_HTML_FORMS_LINKED_FORM_CONTROLS_H_
 +
 +#include "third_party/blink/renderer/platform/heap/collection_support/heap_vector.h"
++#include "third_party/blink/renderer/platform/wtf/allocator/allocator.h"
 +#include "third_party/blink/renderer/platform/heap/member.h"
 +#include "third_party/blink/renderer/platform/wtf/text/wtf_string.h"
 +
@@ -704,6 +853,30 @@ index 0000000000000..ea2424d0c32a7
 +// user's insertion of text fired at `control`.
 +void HandleInputEvent(HTMLInputElement& control, const Event& event);
 +
++// Marks the text that an editing command inserts while it's alive as pasted
++// or dropped, rather than typed. Main thread only.
++class ScopedPasteOrDrop {
++  STACK_ALLOCATED();
++
++ public:
++  ScopedPasteOrDrop();
++  ScopedPasteOrDrop(const ScopedPasteOrDrop&) = delete;
++  ScopedPasteOrDrop& operator=(const ScopedPasteOrDrop&) = delete;
++  ~ScopedPasteOrDrop();
++
++ private:
++  const bool previous_;
++};
++
++// Called by a finished editing command before it fires its input event:
++// returns true, once, if linked form controls took over the command's
++// inserted text, so that the command shouldn't fire it.
++bool TakeSuppressedCommandInputEvent();
++
++// Pasted or dropped text for `control`: in a numeric link group, only its
++// decimal digits (Unicode Nd). Otherwise `text` unchanged.
++String FilterPastedText(HTMLInputElement& control, const String& text);
++
 +// Called with text the user is inserting into `control` (after line breaks
 +// are removed). If the text doesn't fit, queues the distribution of the text
 +// across the link group and returns true; the caller then inserts nothing.
@@ -715,7 +888,7 @@ index 0000000000000..ea2424d0c32a7
 +
 +#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_HTML_FORMS_LINKED_FORM_CONTROLS_H_
 diff --git a/third_party/blink/renderer/core/html/forms/text_field_input_type.cc b/third_party/blink/renderer/core/html/forms/text_field_input_type.cc
-index 0dca58188ff3f..51c44e4522e48 100644
+index 0dca58188ff3f..a8a28d14e4bf4 100644
 --- a/third_party/blink/renderer/core/html/forms/text_field_input_type.cc
 +++ b/third_party/blink/renderer/core/html/forms/text_field_input_type.cc
 @@ -49,6 +49,7 @@
@@ -726,13 +899,19 @@ index 0dca58188ff3f..51c44e4522e48 100644
  #include "third_party/blink/renderer/core/html/forms/text_control_inner_elements.h"
  #include "third_party/blink/renderer/core/html/shadow/shadow_element_names.h"
  #include "third_party/blink/renderer/core/html_names.h"
-@@ -730,6 +731,13 @@ String TextFieldInputType::FilterBeforeTextInserted(const String& text) {
+@@ -730,6 +731,19 @@ String TextFieldInputType::FilterBeforeTextInserted(const String& text) {
    result_text.Replace('\r', ' ');
    result_text.Replace('\n', ' ');
  
-+  // Project Incubator: text that doesn't fit a linked control is spread across
-+  // its link group.
++  // Project Incubator: pasted text keeps only its digits in a numeric link
++  // group, and text that doesn't fit a linked control is spread across its
++  // link group.
 +  // https://arronei.github.io/HTML-Additions/linked-form-controls/
++  result_text =
++      linked_form_controls::FilterPastedText(GetElement(), result_text);
++  if (result_text.empty()) {
++    return result_text;
++  }
 +  if (linked_form_controls::MaybeDistributeText(GetElement(), result_text)) {
 +    return g_empty_string;
 +  }
@@ -772,12 +951,40 @@ index 89014c92ad338..b874ded6316ea 100644
      {
        // Kill switch for firing `load` instead of `error` events on
        // <link rel="prefetch"> when receiving HTTP 4xx/5xx responses, matching
+diff --git a/third_party/blink/web_tests/wpt_internal/linked-form-controls/README.md b/third_party/blink/web_tests/wpt_internal/linked-form-controls/README.md
+new file mode 100644
+index 0000000000000..d52f2461acfac
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/linked-form-controls/README.md
+@@ -0,0 +1,22 @@
++# Linked form controls: tests
++
++Conformance tests for the [Linked form controls spec](../spec/), for browsers that implement it. They test the spec, not the
++polyfill, and load no polyfill unless the URL has `?polyfill`. The polyfill has its own self-checking tests: see
++[the polyfill](../polyfill/).
++
++## Automated tests
++
++These use [testharness.js](https://web-platform-tests.org/writing-tests/testharness.html), so they run from this
++repository's test runner or a web-platform-tests server, not from this site. [Tests](../../#tests) says how. Select a
++test to read it.
++
++`keyboard-navigation.html`, `paste.html`, and `typing.html` use [testdriver.js](https://web-platform-tests.org/writing-tests/testdriver.html) to send
++trusted input or read the accessibility tree.
++
++| Test | What it checks |
++| --- | --- |
++| [form-submission.html](https://github.com/arronei/HTML-Additions/blob/main/linked-form-controls/tests/form-submission.html) | Linked controls that share a name submit one joined entry, where the first of them is, with at most one `dirname` entry. Covers disabled and datalist members, form owners, empty and case-sensitive group names, unlinkable controls, other trees, and the `formdata` event. |
++| [idl.html](https://github.com/arronei/HTML-Additions/blob/main/linked-form-controls/tests/idl.html) | `link` reflects the `link` attribute on `input` and `select`, and there is no `linkElement`. |
++| [keyboard-navigation.html](https://github.com/arronei/HTML-Additions/blob/main/linked-form-controls/tests/keyboard-navigation.html) | The arrow keys and Backspace cross between linked controls, but not while extending or collapsing a selection, not into or out of a select, and not when `keydown` is canceled. |
++| [paste.html](https://github.com/arronei/HTML-Additions/blob/main/linked-form-controls/tests/paste.html) | Pasting spreads text across the group as the spec's distribution example shows, keeps only the digits when every text control in the group has `inputmode="numeric"` (and every character otherwise, and typed text is never filtered), never splits a surrogate pair, stops at selects and between password and other controls, fires `input` and `change`, and stops when `beforeinput` is canceled. |
++| [typing.html](https://github.com/arronei/HTML-Additions/blob/main/linked-form-controls/tests/typing.html) | Typing fills each control and advances focus when the control is full and the caret is at the end, as the spec's distribution example shows, skipping unavailable controls and stopping when `beforeinput` is canceled. |
 diff --git a/third_party/blink/web_tests/wpt_internal/linked-form-controls/edge-cases.html b/third_party/blink/web_tests/wpt_internal/linked-form-controls/edge-cases.html
 new file mode 100644
-index 0000000000000..b841cbd83fc00
+index 0000000000000..587abc241d1c9
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/linked-form-controls/edge-cases.html
-@@ -0,0 +1,180 @@
+@@ -0,0 +1,182 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>Linked form controls: edge cases</title>
@@ -952,6 +1159,8 @@ index 0000000000000..b841cbd83fc00
 +    $('b').value = '34';
 +    focusAt($('a'), 2);
 +    await type('5');
++    // The distribution runs in a task of its own.
++    await t.step_wait(() => $('b').value === '54', 'the 5 spills into b');
 +    $('b').link = 'h';
 +    focusAt($('b'), 0);
 +    await press(BACKSPACE);
@@ -1230,12 +1439,12 @@ index 0000000000000..f3d433db7388d
 +    assert_equals(document.activeElement.id, 's');
 +  }, 'changing a closed select\'s option with the arrow keys doesn\'t advance focus');
 +</script>
-diff --git a/third_party/blink/web_tests/wpt_internal/linked-form-controls/paste.html b/third_party/blink/web_tests/wpt_internal/linked-form-controls/paste.html
+diff --git a/third_party/blink/web_tests/wpt_internal/linked-form-controls/paste.https.html b/third_party/blink/web_tests/wpt_internal/linked-form-controls/paste.https.html
 new file mode 100644
-index 0000000000000..893fb273c677a
+index 0000000000000..6cf64fe9c5783
 --- /dev/null
-+++ b/third_party/blink/web_tests/wpt_internal/linked-form-controls/paste.html
-@@ -0,0 +1,120 @@
++++ b/third_party/blink/web_tests/wpt_internal/linked-form-controls/paste.https.html
+@@ -0,0 +1,180 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>Linked form controls: pasting spreads text across the group</title>
@@ -1289,6 +1498,66 @@ index 0000000000000..893fb273c677a
 +    assert_array_equals(values($('area'), $('office'), $('line')), ['800', '555', '0199'], 'at the start of areaCode: values');
 +    assert_array_equals(focus(), ['line', 4, 4], 'at the start of areaCode: focus');
 +  }, 'the pasting rows of the spec\'s distribution example');
++
++  const NUMERIC_PHONE = PHONE.replace(/<input /g, '<input inputmode="numeric" ');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, NUMERIC_PHONE);
++    focusAt($('area'), 0);
++    await paste('(555) 123-4567');
++    assert_array_equals(values($('area'), $('office'), $('line')), ['555', '123', '4567'], 'values');
++    assert_array_equals(focus(), ['line', 4, 4], 'focus');
++  }, 'a paste into a numeric group keeps only the digits');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, NUMERIC_PHONE);
++    let inputs = 0;
++    $('area').addEventListener('input', () => inputs++);
++    focusAt($('area'), 0);
++    await paste('5-5');
++    assert_array_equals([...values($('area'), $('office')), ...focus()], ['55', '', 'area', 2, 2], 'digits that fit stay in the control');
++    assert_equals(inputs, 1, 'one input event');
++    await paste('abc-');
++    assert_array_equals(values($('area'), $('office')), ['55', ''], 'a paste with no digits inserts nothing');
++    assert_equals(inputs, 1, 'and fires no input event');
++  }, 'a paste into a numeric group is filtered even when it fits, and can leave nothing');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, NUMERIC_PHONE);
++    let data = null;
++    $('area').addEventListener('beforeinput', (event) => { data = event.data ?? event.dataTransfer?.getData('text/plain'); });
++    focusAt($('area'), 0);
++    await paste('(555) 123-4567');
++    assert_equals(data, '(555) 123-4567');
++  }, 'beforeinput carries the text as it was pasted');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, NUMERIC_PHONE);
++    focusAt($('area'), 0);
++    await paste('\u0665\u0665\u0665-123');
++    assert_array_equals(values($('area'), $('office')), ['\u0665\u0665\u0665', '123']);
++  }, 'digits of other scripts are kept');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, PHONE.replace('id="area"', 'id="area" inputmode="numeric"'));
++    focusAt($('area'), 0);
++    await paste('(555) 123-4567');
++    assert_array_equals(values($('area'), $('office'), $('line')), ['(55', '5) ', '123-'], 'spread as it is');
++  }, 'a group is numeric only when every text control in it has inputmode="numeric"');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, PHONE);
++    focusAt($('area'), 0);
++    await paste('(555) 123-4567');
++    assert_array_equals(values($('area'), $('office'), $('line')), ['(55', '5) ', '123-']);
++  }, 'a paste into a group that is not numeric keeps every character');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, NUMERIC_PHONE);
++    focusAt($('area'), 0);
++    await test_driver.send_keys($('area'), '5-');
++    assert_equals($('area').value, '5-');
++  }, 'typed text is not filtered in a numeric group');
 +
 +  promise_test(async (t) => {
 +    const $ = fixture(t, PHONE);

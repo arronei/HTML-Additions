@@ -29,13 +29,12 @@ them cover yet.
 
 ## What the patch implements
 
-Adds the `reveal` attribute to `<input type=password>`. With it, the field gets the browser's existing reveal button (the PasswordReveal feature's eye icon, shown while the field has a value that wasn't autofilled), which shows and hides the password; Alt+F8 does the same from the keyboard. Revealing changes only the rendering (`-webkit-text-security` is turned off for the inner editor): the type stays `password`, and copy and cut stay blocked. `reveal` reflects the attribute; `revealed` reads the state, can be set to `true` only with transient activation and always to `false`. Revealing fires a cancelable `beforetoggle` (`hidden` to `revealed`), hiding a non-cancelable one, and a `toggle` event follows in a task, coalesced like popovers' toggle events. The `:revealed` pseudo-class matches while the value shows. The password hides again on blur, before the `submit` event (even if canceled) and on `form.submit()`, when the page becomes hidden, when the value is set by script, reset or autofill, when the type changes, and when the field can no longer be revealed (attribute removed, disabled directly or by a fieldset, removed from the document). Autofilled values can't be revealed until the user edits them.
+Adds the `reveal` attribute to `<input type=password>`. With it, the field gets the browser's existing reveal button (the PasswordReveal feature's eye icon, shown while the field has a value that wasn't autofilled), which shows and hides the password; Alt+F8 does the same from the keyboard (real key presses only). Revealing changes only the rendering (`-webkit-text-security` is turned off for the inner editor): the type stays `password`, and copy and cut stay blocked. `reveal` reflects the attribute; `revealed` reads the state, can be set to `true` only with transient activation and always to `false`. Revealing fires a cancelable `beforereveal` (`hidden` to `revealed`, a `ToggleEvent`), hiding a non-cancelable one, and a `reveal` event follows in a task, coalesced like popovers' toggle events; `onbeforereveal` and `onreveal` are GlobalEventHandlers attributes. No `beforetoggle` or `toggle` fires. The `::reveal` pseudo-element matches the reveal button (the existing UA shadow element), and the `:revealed` pseudo-class matches while the value shows. The password hides again on blur, before the `submit` event (even if canceled) and on `form.submit()`, when the page becomes hidden, when the value is set by script, reset or autofill, when the type changes, and when the field can no longer be revealed (attribute removed, disabled directly or by a fieldset, removed from the document). Autofilled values can't be revealed until the user edits them.
 
 ### Not implemented yet
 
-- No `::reveal` pseudo-element: the button is the existing UA shadow element `::-internal-reveal`, which authors can't style, so `CSS.supports('selector(::reveal)')` is false and that part of `css.html` fails.
 - The reveal button isn't focusable; Alt+F8 is the only keyboard access, and there's no accessible name or role for the button beyond what the PasswordReveal feature already had. No aria-notify announcement when revealing or hiding.
-- `beforetoggle` doesn't fire when the password hides because of a value change, a form reset, the `submit` event path, a type change, removal, disabling or the attribute's removal; only `toggle` fires then, so that no script runs in the middle of those DOM and value changes. It does fire for blur, `revealed = false`, the button, Alt+F8, `form.submit()` and page hide.
+- `beforereveal` doesn't fire when the password hides because of a value change, a form reset, the `submit` event path, a type change, removal, disabling or the attribute's removal; only `reveal` fires then, so that no script runs in the middle of those DOM and value changes. It does fire for blur, `revealed = false`, the button, Alt+F8, `form.submit()` and page hide.
 - Setting the value to the same value also hides the password (the spec says when the value changes).
 - Page hide only finds inputs in the document tree, not in shadow trees.
 - The password also hides when the window loses focus, because the focused field gets a blur.
@@ -44,7 +43,9 @@ Adds the `reveal` attribute to `<input type=password>`. With it, the field gets 
 - Spell checking, autocapitalization and input method behavior while revealed weren't checked; they follow the existing PasswordReveal behavior.
 - With the PasswordReveal feature also on, its own button logic is used for fields without the attribute, unchanged.
 - Not built or run while writing: compiles and behavior are verified by reading only.
-- `webexposed` global interface listings will need new baselines for `reveal` and `revealed`.
+- `webexposed` global interface listings will need new baselines for `reveal`, `revealed`, `onbeforereveal` and `onreveal`.
+- `::reveal` has no PseudoId of its own: `getComputedStyle(input, '::reveal')` returns the input's style, and the UA style of the button stays on `::-internal-reveal`, so author `::reveal` rules override it by the cascade only.
+- The `onbeforereveal` and `onreveal` content attributes aren't mapped to event handlers (the IDL attributes are).
 
 ## Before you start
 
@@ -89,9 +90,14 @@ The patch changes these files:
 - `third_party/blink/renderer/core/css/css_selector.cc`
 - `third_party/blink/renderer/core/css/css_selector.h`
 - `third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc`
+- `third_party/blink/renderer/core/css/parser/css_selector_parser.cc`
+- `third_party/blink/renderer/core/css/rule_set.cc`
 - `third_party/blink/renderer/core/css/selector_checker.cc`
 - `third_party/blink/renderer/core/dom/document.cc`
+- `third_party/blink/renderer/core/dom/events/event_target.h`
+- `third_party/blink/renderer/core/dom/global_event_handlers.idl`
 - `third_party/blink/renderer/core/editing/editor.cc`
+- `third_party/blink/renderer/core/events/event_type_names.json5`
 - `third_party/blink/renderer/core/events/toggle_event.cc`
 - `third_party/blink/renderer/core/html/forms/html_form_element.cc`
 - `third_party/blink/renderer/core/html/forms/html_form_element.h`
@@ -102,7 +108,9 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/forms/password_input_type.h`
 - `third_party/blink/renderer/core/html/forms/text_control_inner_elements.cc`
 - `third_party/blink/renderer/core/html/html_attribute_names.json5`
+- `third_party/blink/renderer/core/html/shadow/shadow_element_names.json5`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
+- `third_party/blink/web_tests/wpt_internal/reveal-attribute/README.md`
 - `third_party/blink/web_tests/wpt_internal/reveal-attribute/css.html`
 - `third_party/blink/web_tests/wpt_internal/reveal-attribute/edge-cases.html`
 - `third_party/blink/web_tests/wpt_internal/reveal-attribute/events.html`
@@ -159,7 +167,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-First patch.
+Second patch (2026-12-17): the events are now `beforereveal` and `reveal` (renamed from `beforetoggle` and `toggle` in the spec), with `onbeforereveal` and `onreveal` on GlobalEventHandlers; `::reveal` is implemented as a pseudo-element matching the reveal button; Alt+F8 now needs a trusted key event. Resynced wpt_internal with the proposal's tests (events.html, idl.html, resources/reveal.js, README.md). In the patch's own edge-cases.html: the event names follow the spec, the removal test waits for the reveal event from revealing before recording (otherwise the two changes coalesce, as the spec says), and Alt+F8 is pressed with eventSender because testdriver-vendor.js can't send F8; new tests cover the event handler attributes and a synthetic Alt+F8.
 
 ## Feedback
 

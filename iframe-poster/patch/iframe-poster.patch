@@ -1,4 +1,4 @@
-From a24ae29687d94b59529d3572e8f718cbae5e4c59 Mon Sep 17 00:00:00 2001
+From 2577f7ee0944098111a8f956a6dbaeaa47eceb2b Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Wed, 16 Dec 2026 23:59:03 -0800
 Subject: [PATCH] [Project Incubator] Click-to-load iframes:
@@ -6,10 +6,11 @@ Subject: [PATCH] [Project Incubator] Click-to-load iframes:
 
 Adds loading="interaction" for iframes, which holds back the frame's
 navigation until the user clicks the iframe or presses Enter or Space on it,
-and passes the click's user activation into the new document. Adds the poster
-IDL attribute, :waiting-for-interaction, ::poster-button parsing, the UA
-style rules, and button semantics while waiting. Gated on the IframePoster
-runtime feature, implied by HTMLAdditions. Tests in wpt_internal/iframe-poster.
+and passes the click's activation into the new document for the fullscreen
+feature when the allow attribute names it. Adds the poster IDL attribute,
+:waiting-for-interaction, ::poster-button parsing, the UA style rules, and
+button semantics while waiting. Gated on the IframePoster runtime feature,
+implied by HTMLAdditions. Tests in wpt_internal/iframe-poster.
 
 Not upstreamed: an experiment published by Project Incubator.
 ---
@@ -22,29 +23,29 @@ Not upstreamed: an experiment published by Project Incubator.
  .../core/css/parser/css_selector_parser.cc    |  17 ++
  .../renderer/core/css/selector_checker.cc     |   7 +
  .../core/html/html_frame_element_base.cc      |   6 +
- .../core/html/html_frame_owner_element.cc     | 162 +++++++++++++
- .../core/html/html_frame_owner_element.h      |  46 ++++
+ .../core/html/html_frame_owner_element.cc     | 189 +++++++++++++
+ .../core/html/html_frame_owner_element.h      |  50 ++++
  .../renderer/core/html/html_iframe_element.cc |  50 ++++
  .../renderer/core/html/html_iframe_element.h  |  10 +
  .../core/html/html_iframe_element.idl         |   9 +-
  .../renderer/core/html/resources/html.css     |  11 +
- .../renderer/core/loader/document_loader.cc   |  34 +++
+ .../renderer/core/loader/document_loader.cc   |  42 +++
  .../renderer/core/page/focus_controller.cc    |  11 +
- .../modules/accessibility/ax_node_object.cc   |  43 +++-
+ .../modules/accessibility/ax_node_object.cc   |  43 ++-
  .../modules/accessibility/ax_object.cc        |   6 +-
- .../platform/runtime_enabled_features.json5   |  14 ++
+ .../platform/runtime_enabled_features.json5   |  14 +
  .../wpt_internal/iframe-poster/README.md      |  24 ++
  .../iframe-poster/accessibility.html          |  48 ++++
- .../iframe-poster/activation.html             |  91 +++++++
- .../iframe-poster/edge-cases.html             | 229 ++++++++++++++++++
- .../wpt_internal/iframe-poster/idl.html       |  41 ++++
+ .../iframe-poster/activation.html             | 116 ++++++++
+ .../iframe-poster/edge-cases.html             | 249 ++++++++++++++++++
+ .../wpt_internal/iframe-poster/idl.html       |  41 +++
  .../wpt_internal/iframe-poster/rendering.html |  37 +++
- .../iframe-poster/resources/frame.html        |   8 +
+ .../iframe-poster/resources/frame.html        |  22 ++
  .../iframe-poster/resources/helpers.js        |  51 ++++
  .../wpt_internal/iframe-poster/script.html    |  78 ++++++
- .../wpt_internal/iframe-poster/waiting.html   |  54 +++++
+ .../wpt_internal/iframe-poster/waiting.html   |  54 ++++
  tools/metrics/histograms/enums.xml            |   2 +
- 31 files changed, 1118 insertions(+), 3 deletions(-)
+ 31 files changed, 1216 insertions(+), 3 deletions(-)
  create mode 100644 third_party/blink/web_tests/wpt_internal/iframe-poster/README.md
  create mode 100644 third_party/blink/web_tests/wpt_internal/iframe-poster/accessibility.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/iframe-poster/activation.html
@@ -274,7 +275,7 @@ index 227efa300602c..e4e5631efa601 100644
        page->GetFocusController().SetFocusedFrame(ContentFrame());
      } else if (page->GetFocusController().FocusedFrame() == ContentFrame()) {
 diff --git a/third_party/blink/renderer/core/html/html_frame_owner_element.cc b/third_party/blink/renderer/core/html/html_frame_owner_element.cc
-index 1ee74931bbb9c..cba7b17ab2e56 100644
+index 1ee74931bbb9c..af9d82f90d47c 100644
 --- a/third_party/blink/renderer/core/html/html_frame_owner_element.cc
 +++ b/third_party/blink/renderer/core/html/html_frame_owner_element.cc
 @@ -40,6 +40,7 @@
@@ -397,7 +398,7 @@ index 1ee74931bbb9c..cba7b17ab2e56 100644
    // Check if the newly created child frame is eligible to be lazy-loaded.
    // This method should be called before starting the navigation.
    if (!lazy_load_frame_observer_ &&
-@@ -893,6 +950,104 @@ void HTMLFrameOwnerElement::CancelPendingLazyLoad() {
+@@ -893,6 +950,131 @@ void HTMLFrameOwnerElement::CancelPendingLazyLoad() {
    lazy_load_frame_observer_->CancelPendingLazyLoad();
  }
  
@@ -468,6 +469,15 @@ index 1ee74931bbb9c..cba7b17ab2e56 100644
 +    return true;
 +  }
 +
++  // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#named-features
++  // The activation is passed only for the features that the allow attribute
++  // names with a non-empty allowlist, and fullscreen is the only one that can
++  // be passed (see DocumentLoader::CommitNavigation()).
++  if (activation_time &&
++      !AllowAttributeNamesFeature(
++          network::mojom::PermissionsPolicyFeature::kFullscreen)) {
++    activation_time.reset();
++  }
 +  pending_activation_time_ = activation_time;
 +  FrameLoadRequest frame_load_request(GetDocument().domWindow(),
 +                                      info->resource_request);
@@ -483,6 +493,24 @@ index 1ee74931bbb9c..cba7b17ab2e56 100644
 +    pending_activation_time_.reset();
 +  }
 +  return true;
++}
++
++bool HTMLFrameOwnerElement::AllowAttributeNamesFeature(
++    network::mojom::PermissionsPolicyFeature feature) const {
++  if (!FastHasAttribute(html_names::kAllowAttr)) {
++    return false;
++  }
++  // TODO: arronei: the container policy also holds what allowfullscreen and
++  // similar attributes add; the spec counts the allow attribute only.
++  for (const auto& declaration : frame_policy_.container_policy) {
++    if (declaration.feature == feature) {
++      return declaration.matches_all_origins ||
++             declaration.matches_opaque_src ||
++             declaration.self_if_matches.has_value() ||
++             !declaration.allowed_origins.empty();
++    }
++  }
++  return false;
 +}
 +
 +void HTMLFrameOwnerElement::ResetWaitForInteraction() {
@@ -502,7 +530,7 @@ index 1ee74931bbb9c..cba7b17ab2e56 100644
  bool HTMLFrameOwnerElement::ShouldLazyLoadChildren() const {
    return should_lazy_load_children_;
  }
-@@ -926,6 +1081,13 @@ void HTMLFrameOwnerElement::UpdateThrottlingStatusAfterMove() {
+@@ -926,6 +1108,13 @@ void HTMLFrameOwnerElement::UpdateThrottlingStatusAfterMove() {
  void HTMLFrameOwnerElement::ParseAttribute(
      const AttributeModificationParams& params) {
    if (params.name == html_names::kLoadingAttr) {
@@ -517,7 +545,7 @@ index 1ee74931bbb9c..cba7b17ab2e56 100644
      if (loading == LoadingAttributeValue::kEager) {
        UseCounter::Count(GetDocument(),
 diff --git a/third_party/blink/renderer/core/html/html_frame_owner_element.h b/third_party/blink/renderer/core/html/html_frame_owner_element.h
-index 212752db87ad8..5bc148967de3e 100644
+index 212752db87ad8..552abf2215726 100644
 --- a/third_party/blink/renderer/core/html/html_frame_owner_element.h
 +++ b/third_party/blink/renderer/core/html/html_frame_owner_element.h
 @@ -21,12 +21,18 @@
@@ -564,7 +592,7 @@ index 212752db87ad8..5bc148967de3e 100644
    // By default, inserting an HTMLFrameOwnerElement (such as <iframe>) into a
    // user-agent shadow tree triggers a CHECK failure. Bugs that expose a
    // user-agent ShadowRoot to JavaScript can otherwise be escalated into
-@@ -272,6 +296,20 @@ class CORE_EXPORT HTMLFrameOwnerElement : public HTMLElement,
+@@ -272,6 +296,24 @@ class CORE_EXPORT HTMLFrameOwnerElement : public HTMLElement,
      return network::mojom::ReferrerPolicy::kDefault;
    }
  
@@ -580,12 +608,16 @@ index 212752db87ad8..5bc148967de3e 100644
 +                                  WebFrameLoadType frame_load_type);
 +  // Forgets a held-back navigation without running it.
 +  void ResetWaitForInteraction();
++  // Whether the allow attribute names `feature` with a non-empty allowlist.
++  // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#named-features
++  bool AllowAttributeNamesFeature(
++      network::mojom::PermissionsPolicyFeature feature) const;
 +  void WaitingForInteractionChanged();
 +
    // Updates `embedded_content_view_` and notifies the browser of changed
    // FrameOwnerProperties. When `defer_display_none_notification` is true and
    // clearing the view during an atomic move's eager detach, defers the
-@@ -285,6 +323,14 @@ class CORE_EXPORT HTMLFrameOwnerElement : public HTMLElement,
+@@ -285,6 +327,14 @@ class CORE_EXPORT HTMLFrameOwnerElement : public HTMLElement,
    FramePolicy frame_policy_;
  
    Member<LazyLoadFrameObserver> lazy_load_frame_observer_;
@@ -739,24 +771,28 @@ index 777cfb66242b4..0e0c46a7bff8b 100644
      border: 2px inset;
      object-fit: contain !important;
 diff --git a/third_party/blink/renderer/core/loader/document_loader.cc b/third_party/blink/renderer/core/loader/document_loader.cc
-index 9ea151377885e..4737db288cecc 100644
+index 9ea151377885e..5c18172751913 100644
 --- a/third_party/blink/renderer/core/loader/document_loader.cc
 +++ b/third_party/blink/renderer/core/loader/document_loader.cc
 @@ -75,6 +75,7 @@
  #include "third_party/blink/public/mojom/commit_result/commit_result.mojom-blink.h"
  #include "third_party/blink/public/mojom/fetch/fetch_api_request.mojom-blink.h"
  #include "third_party/blink/public/mojom/frame/frame.mojom-blink.h"
-+#include "third_party/blink/public/mojom/frame/user_activation_notification_type.mojom-blink.h"
++#include "third_party/blink/public/mojom/messaging/delegated_capability.mojom-blink.h"
  #include "third_party/blink/public/mojom/loader/same_document_navigation_type.mojom-shared.h"
  #include "third_party/blink/public/mojom/origin_trials/origin_trial_feature.mojom-shared.h"
  #include "third_party/blink/public/mojom/page/page.mojom-blink.h"
-@@ -3363,6 +3364,39 @@ void DocumentLoader::CommitNavigation() {
+@@ -3363,6 +3364,47 @@ void DocumentLoader::CommitNavigation() {
      frame_->SetStickyUserActivationState();
    }
  
 +  // Project Incubator: the first document created in a click-to-load iframe
-+  // gets the transient activation of the click that loaded it, if the click
-+  // was within the transient activation duration.
++  // gets the activation of the click that loaded it, for the features that
++  // the iframe's allow attribute names, if the click was within the transient
++  // activation duration. Only fullscreen can be passed this way: it uses the
++  // fullscreen capability token of Capability Delegation, which gives the
++  // document no other activation (no popups, and userActivation.isActive
++  // stays false).
 +  // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#passing-activation
 +  if (commit_reason_ == CommitReason::kRegular) {
 +    if (HTMLFrameOwnerElement* owner = frame_->DeprecatedLocalOwner()) {
@@ -764,23 +800,27 @@ index 9ea151377885e..4737db288cecc 100644
 +          owner->TakePendingActivationTime();
 +      if (activation_time &&
 +          base::TimeTicks::Now() - *activation_time < kActivationLifespan) {
-+        // Notify in a task, after DidCommitNavigation has reached the
-+        // browser: the browser clears the activation of a frame that commits
-+        // a cross-site document, so an earlier notification would be lost.
-+        // TODO: arronei: this activates the frame after the commit, not at the
-+        // time of the click, so the activation lasts a little longer than the
-+        // spec says. It also reaches only a frame in this process: a
-+        // cross-site frame that loads in another process doesn't get it.
++        // Activate in a task, after DidCommitNavigation has reached the
++        // browser, so the browser's token belongs to the new document.
++        // TODO: arronei: the token starts at the commit, not at the time of
++        // the click, so it lasts a little longer than the spec says. It also
++        // reaches only a frame in this process: a cross-site frame that loads
++        // in another process doesn't get it. Features other than fullscreen
++        // (autoplay, for one) aren't passed.
 +        frame_->GetTaskRunner(TaskType::kUserInteraction)
 +            ->PostTask(FROM_HERE,
 +                       blink::BindOnce(
 +                           [](LocalFrame* frame) {
-+                             if (frame && !frame->IsDetached()) {
-+                               LocalFrame::NotifyUserActivation(
-+                                   frame, mojom::blink::
-+                                              UserActivationNotificationType::
-+                                                  kInteraction);
++                             if (!frame || frame->IsDetached() ||
++                                 !frame->DomWindow()) {
++                               return;
 +                             }
++                             constexpr auto kFullscreen = mojom::blink::
++                                 DelegatedCapability::kFullscreenRequest;
++                             frame->GetLocalFrameHostRemote()
++                                 .ReceivedDelegatedCapability(kFullscreen);
++                             frame->DomWindow()->ActivateDelegatedCapability(
++                                 kFullscreen);
 +                           },
 +                           WrapWeakPersistent(frame_.Get())));
 +      }
@@ -932,7 +972,7 @@ index 89014c92ad338..53d00c7bb11a5 100644
        // coordinates (pageX/pageY and layout zoom factor).
 diff --git a/third_party/blink/web_tests/wpt_internal/iframe-poster/README.md b/third_party/blink/web_tests/wpt_internal/iframe-poster/README.md
 new file mode 100644
-index 0000000000000..22c27c8687590
+index 0000000000000..39991f9f41d77
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/iframe-poster/README.md
 @@ -0,0 +1,24 @@
@@ -951,7 +991,7 @@ index 0000000000000..22c27c8687590
 +| Test | What it checks |
 +| --- | --- |
 +| [accessibility.html](https://github.com/arronei/HTML-Additions/blob/main/iframe-poster/tests/accessibility.html) | A waiting iframe is a button named by its title, or by the host it will load from, and a tab stop. Once loaded, it is no longer a button. Uses `testdriver.js`. |
-+| [activation.html](https://github.com/arronei/HTML-Additions/blob/main/iframe-poster/tests/activation.html) | A click, Enter, Space, or `click()` loads the frame and fires its `load` event. A trusted click passes its user activation into the new document; `click()` doesn't. Canceling the click keeps it waiting. Covers `srcdoc`. Uses `testdriver.js`. |
++| [activation.html](https://github.com/arronei/HTML-Additions/blob/main/iframe-poster/tests/activation.html) | A click, Enter, Space, or `click()` loads the frame and fires its `load` event. A trusted click passes its user activation into the new document for the features that `allow` names, and for nothing else; `click()` passes none. Canceling the click keeps it waiting. Covers `srcdoc`. Uses `testdriver.js`. |
 +| [idl.html](https://github.com/arronei/HTML-Additions/blob/main/iframe-poster/tests/idl.html) | `poster` reflects as a URL, `loading` returns `interaction`, and the keyword doesn't apply to `<img>`. |
 +| [rendering.html](https://github.com/arronei/HTML-Additions/blob/main/iframe-poster/tests/rendering.html) | `:waiting-for-interaction` matches only while the iframe waits, `::poster-button` parses, and the user agent style sheet sets `object-fit: cover`. |
 +| [script.html](https://github.com/arronei/HTML-Additions/blob/main/iframe-poster/tests/script.html) | Setting `loading` to `eager` or `lazy`, or removing it, loads the frame. Later `src` changes load at once, and an iframe that is removed and inserted again waits again. |
@@ -1016,10 +1056,10 @@ index 0000000000000..b8774eca1f12b
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/iframe-poster/activation.html b/third_party/blink/web_tests/wpt_internal/iframe-poster/activation.html
 new file mode 100644
-index 0000000000000..fc123ebbac737
+index 0000000000000..f84b76f2e56ba
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/iframe-poster/activation.html
-@@ -0,0 +1,91 @@
+@@ -0,0 +1,116 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>Click-to-load iframes: activation</title>
@@ -1042,11 +1082,20 @@ index 0000000000000..fc123ebbac737
 +  const press = (key) => new test_driver.Actions().keyDown(key).keyUp(key).send();
 +
 +  // An iframe that waits for interaction, once the user agent has had time to start (and cancel) its load.
-+  async function waitingFrame(t, attributes = '') {
-+    const $ = fixture(t, `<iframe id="f" src="${FRAME}?${Math.random()}" loading="interaction" title="Video" ${attributes}></iframe>`);
++  // attempt is what its document tries when it runs: "popup", "fullscreen", or nothing.
++  async function waitingFrame(t, attributes = '', attempt = '') {
++    const $ = fixture(t, `<iframe id="f" src="${FRAME}?try=${attempt}&${Math.random()}" loading="interaction" title="Video" ${attributes}></iframe>`);
 +    const record = watch($('f'));
 +    await settle(t);
 +    return [$('f'), record];
++  }
++
++  // Clicks the facade and resolves with what the frame's new document reports.
++  async function clickAndReport(t, attributes, attempt) {
++    const [frame] = await waitingFrame(t, attributes, attempt);
++    const ran = frameRan(frame);
++    await test_driver.click(frame);
++    return ran;
 +  }
 +
 +  promise_test(async (t) => {
@@ -1064,11 +1113,26 @@ index 0000000000000..fc123ebbac737
 +  }, 'clicking the facade loads the frame and fires its load event');
 +
 +  promise_test(async (t) => {
-+    const [frame] = await waitingFrame(t);
-+    const ran = frameRan(frame);
-+    await test_driver.click(frame);
-+    assert_true((await ran).active, 'the new document has transient activation');
-+  }, "the click's user activation carries into the frame's new document");
++    assert_true((await clickAndReport(t, 'allow="fullscreen"', 'fullscreen')).fullscreen, 'the new document can go fullscreen');
++  }, "the click's user activation carries into the frame for a feature that allow names");
++
++  promise_test(async (t) => {
++    assert_false((await clickAndReport(t, 'allow="fullscreen"', 'popup')).popup, 'the new document cannot open a popup');
++  }, 'the click does not let the frame open a popup, which no feature in allow controls');
++
++  promise_test(async (t) => {
++    assert_false((await clickAndReport(t, 'allow="fullscreen"')).active);
++  }, 'userActivation.isActive is false in the new document');
++
++  promise_test(async (t) => {
++    assert_false((await clickAndReport(t, '', 'fullscreen')).fullscreen,
++      'the new document cannot go fullscreen, although the policy lets a same-origin frame use it');
++    assert_false((await clickAndReport(t, '', 'popup')).popup, 'the new document cannot open a popup');
++  }, 'without an allow attribute, no user activation carries into the frame');
++
++  promise_test(async (t) => {
++    assert_false((await clickAndReport(t, `allow="fullscreen 'none'"`, 'fullscreen')).fullscreen);
++  }, "a feature that allow names with 'none' gets no user activation");
 +
 +  promise_test(async (t) => {
 +    const [frame, record] = await waitingFrame(t);
@@ -1096,12 +1160,13 @@ index 0000000000000..fc123ebbac737
 +  }, 'Space on the focused iframe loads the frame');
 +
 +  promise_test(async (t) => {
-+    const [frame] = await waitingFrame(t);
++    const [frame] = await waitingFrame(t, 'allow="fullscreen"', 'fullscreen');
 +    const ran = frameRan(frame);
 +    frame.click();
 +    const message = await ran;
 +    assert_equals(message.href, frame.src, 'loads');
 +    assert_false(message.active, 'no activation is passed for a synthetic click');
++    assert_false(message.fullscreen, 'the new document cannot go fullscreen');
 +  }, 'iframe.click() loads the frame without passing activation');
 +
 +  promise_test(async (t) => {
@@ -1113,10 +1178,10 @@ index 0000000000000..fc123ebbac737
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/iframe-poster/edge-cases.html b/third_party/blink/web_tests/wpt_internal/iframe-poster/edge-cases.html
 new file mode 100644
-index 0000000000000..25e38deee2630
+index 0000000000000..3e45f4b4d4f15
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/iframe-poster/edge-cases.html
-@@ -0,0 +1,229 @@
+@@ -0,0 +1,249 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>Click-to-load iframes: edge cases</title>
@@ -1345,6 +1410,26 @@ index 0000000000000..25e38deee2630
 +    assert_equals(document.activeElement, frame, 'the loaded iframe can still be focused');
 +    assert_false(frame.matches(':waiting-for-interaction'));
 +  }, 'a loaded iframe is focusable as before');
++
++  // Clicks a facade whose document tries `attempt`, and resolves with what it reports.
++  async function clickTrying(t, attributes, attempt) {
++    const $ = fixture(t, `<iframe id="f" src="${FRAME}?try=${attempt}&${Math.random()}" loading="interaction" ${attributes}></iframe>`);
++    await settle(t);
++    const ran = frameRan($('f'));
++    await test_driver.click($('f'));
++    return ran;
++  }
++
++  promise_test(async (t) => {
++    assert_false((await clickTrying(t, 'allow="autoplay"', 'fullscreen')).fullscreen, 'autoplay only');
++    assert_false((await clickTrying(t, 'allowfullscreen', 'fullscreen')).fullscreen, 'allowfullscreen is not allow');
++  }, 'the activation is passed only for features that allow names');
++
++  promise_test(async (t) => {
++    const message = await clickTrying(t, 'allow="fullscreen; autoplay"', 'popup');
++    assert_false(message.popup, 'no popup');
++    assert_false(message.active, 'userActivation.isActive is false');
++  }, 'a passed activation never opens a popup or shows as transient activation');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/iframe-poster/idl.html b/third_party/blink/web_tests/wpt_internal/iframe-poster/idl.html
 new file mode 100644
@@ -1438,17 +1523,31 @@ index 0000000000000..28c7bb20e871e
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/iframe-poster/resources/frame.html b/third_party/blink/web_tests/wpt_internal/iframe-poster/resources/frame.html
 new file mode 100644
-index 0000000000000..c7b7be75ffe9b
+index 0000000000000..564b334ae79db
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/iframe-poster/resources/frame.html
-@@ -0,0 +1,8 @@
+@@ -0,0 +1,22 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>Embedded page</title>
 +<body style="margin: 0; block-size: 100vh; background: green">
 +<script>
 +  // Tells the parent that this document ran, and whether it started with transient activation.
-+  parent.postMessage({ type: 'frame-ran', href: location.href, active: navigator.userActivation.isActive }, '*');
++  // With ?try=popup or ?try=fullscreen in the URL, it first tries that, and reports whether it worked. Each one
++  // uses up the activation, so a document tries only one.
++  (async () => {
++    const message = { type: 'frame-ran', href: location.href, active: navigator.userActivation.isActive };
++    const attempt = new URLSearchParams(location.search).get('try');
++    if (attempt === 'popup') {
++      const popup = window.open('about:blank', '_blank', 'popup,width=100,height=100');
++      message.popup = popup !== null;
++      popup?.close();
++    } else if (attempt === 'fullscreen') {
++      message.fullscreen = await document.documentElement.requestFullscreen().then(() => true, () => false);
++      if (message.fullscreen) await document.exitFullscreen().catch(() => {});
++    }
++    parent.postMessage(message, '*');
++  })();
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/iframe-poster/resources/helpers.js b/third_party/blink/web_tests/wpt_internal/iframe-poster/resources/helpers.js
 new file mode 100644

@@ -29,7 +29,7 @@ them cover yet.
 
 ## What the patch implements
 
-Adds <input type=rating> behind the RatingInput runtime feature (implied by HTMLAdditions). A new RatingInputType (and a kInputRating FormControlType) gives the Rating state: the value is a number or the empty string for no rating, sanitized by snapping to min/max/step with defaults 1, 5 and 1 (step base is the minimum, halves round up, step=any only clamps); changing min, max or step re-snaps the value. valueAsNumber, stepUp() and stepDown() apply. A mouse press picks the least rating value at or past the pressed point along the inline axis (right to left and vertical writing modes included), and pressing the current rating clears it; label clicks and click() don't rate. ArrowRight/ArrowUp, ArrowLeft/ArrowDown (mirrored in right to left), Home, End, Delete and Backspace set the rating without wrapping, firing input then change; a read-only rating is focusable but unchangeable. required fails while there is no rating, read-only bars validation, and a rating with no rating adds no form entry. The control is exposed as a radiogroup named by its labels. It renders as a row of star symbols in a user-agent shadow tree that share the content box equally, with each symbol's filled part (value minus i, clamped to 0..1) drawn over it, styled by a feature-gated block in html.css.
+Adds <input type=rating> behind the RatingInput runtime feature (implied by HTMLAdditions). A new RatingInputType (and a kInputRating FormControlType) gives the Rating state: the value is a number or the empty string for no rating, sanitized by snapping to min/max/step with defaults 1, 5 and 1 (step base is the minimum, halves round up, step=any only clamps); changing min, max or step re-snaps the value. valueAsNumber, stepUp() and stepDown() apply. A mouse press picks the least rating value at or past the pressed point along the inline axis (right to left and vertical writing modes included), and pressing the current rating clears it; label clicks and click() don't rate. ArrowRight/ArrowUp, ArrowLeft/ArrowDown (mirrored in right to left), Home, End, Delete and Backspace set the rating without wrapping, firing input then change; a read-only rating is focusable but unchangeable. required fails while there is no rating, read-only bars validation, and a rating with no rating adds no form entry. The control is exposed as a radiogroup named by its labels. It renders as a row of star symbols in a user-agent shadow tree that share the content box equally, with each symbol's filled part (value minus i, clamped to 0..1) drawn over it, styled by a feature-gated block in html.css. The clearable attribute (reflected by HTMLInputElement.clearable) adds a clear button: a slot the size of one symbol after the last symbol, in the same row, there whether or not the button is shown. The button is shown (an × in the slot) while the rating is mutable, not required and has a value; clicking it clears the rating and fires input then change, and clicking the slot while the button isn't shown does nothing.
 
 ### Not implemented yet
 
@@ -40,6 +40,8 @@ Adds <input type=rating> behind the RatingInput runtime feature (implied by HTML
 - At most 100 symbols are drawn (the spec leaves a limit open); pointer picking uses the drawn count.
 - A partly filled symbol is clipped over the symbol's box, not the glyph's own ink box, so a 50% fill may not look exactly half of the star.
 - Not verified by building: the new FormControlType value also needed cases in components/autofill (form_autofill_util.cc), components/optimization_guide (page_content_proto_util.cc) and chrome/browser/ui/autofill (autofill_context_menu_utils.cc); any other exhaustive switch over blink::mojom::FormControlType outside the files searched would break the build. Unit tests that enumerate form control types (e.g. html_form_control_element_test.cc) don't list the new type.
+- The clear button isn't exposed to accessibility (the spec maps it to a "Clear rating" button in the group while it is shown): the whole shadow row is aria-hidden.
+- `::clear-icon` isn't implemented: the clear button always draws U+2715 at 0.6em in the empty color, and authors can't restyle it.
 
 ## Before you start
 
@@ -86,16 +88,19 @@ The patch changes these files:
 - `components/optimization_guide/content/browser/page_content_proto_util.cc`
 - `third_party/blink/public/mojom/forms/form_control_type.mojom`
 - `third_party/blink/renderer/core/html/build.gni`
+- `third_party/blink/renderer/core/html/forms/html_input_element.idl`
 - `third_party/blink/renderer/core/html/forms/input_type.cc`
 - `third_party/blink/renderer/core/html/forms/input_type.h`
 - `third_party/blink/renderer/core/html/forms/input_type_names.json5`
 - `third_party/blink/renderer/core/html/forms/rating_input_type.cc`
 - `third_party/blink/renderer/core/html/forms/rating_input_type.h`
+- `third_party/blink/renderer/core/html/html_attribute_names.json5`
 - `third_party/blink/renderer/core/html/resources/html.css`
 - `third_party/blink/renderer/modules/accessibility/ax_node_object.cc`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
 - `third_party/blink/web_tests/wpt_internal/rating-input/README.md`
 - `third_party/blink/web_tests/wpt_internal/rating-input/accessibility.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/clearable.html`
 - `third_party/blink/web_tests/wpt_internal/rating-input/edge-cases.html`
 - `third_party/blink/web_tests/wpt_internal/rating-input/keyboard.html`
 - `third_party/blink/web_tests/wpt_internal/rating-input/pointer.html`
@@ -151,7 +156,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-First patch.
+Second patch (2026-12-17): added the clearable attribute and its clear button (the clearable IDL attribute, the slot in the shadow row, pointer hit-testing that counts the slot, and html.css for the slot), for the new clearable.html test. Resynced wpt_internal with the proposal's tests (clearable.html, README.md) and added edge cases for adding and removing clearable, required and readonly changing, and the symbol count.
 
 ## Feedback
 

@@ -29,7 +29,7 @@ them cover yet.
 
 ## What the patch implements
 
-Adds the `confirm` attribute to `<button>`, `<input type=submit|image|reset|button>`, and `<a href>` and `<area href>`. When the attribute isn't empty, activating the element opens an in-page modal prompt instead of running its action: a user-agent `<dialog>` (role `alertdialog`, named by the message) in the top layer with a `::backdrop`, holding the message (line breaks kept), a Cancel button and a confirm button labeled with the element's name. It doesn't block script. The rest of the document is inert, focus starts on Cancel and returns to the previously focused element when the prompt closes, and Esc or another close request declines. The answer fires a bubbling, non-cancelable `confirm` or `cancel` event at the element; only after `confirm` does the action run (submitting or resetting the form, running a `commandfor` command, toggling a `popovertarget` popover, following or downloading the link), with the transient activation of the click on the confirm button. Activating the element again while its prompt is open doesn't open another, and removing the element closes its prompt without an answer. A submit button or input with a form owner asks after constraint validation and before the `submit` event, so it covers clicks, implicit submission and `requestSubmit(button)`; `requestSubmit()` and `form.submit()` don't ask. `confirmMessage` reflects the attribute on all four interfaces, and `onconfirm` is on `GlobalEventHandlers` and works as a content attribute on HTML elements.
+Adds the `confirm` attribute to `<button>`, `<input type=submit|image|reset|button>`, and `<a href>` and `<area href>`. When the attribute isn't empty, activating the element opens an in-page modal prompt instead of running its action: a user-agent `<dialog>` (role `alertdialog`, named by the message) in the top layer with a `::backdrop`, holding the message (line breaks kept), a Cancel button and a confirm button labeled with the element's name. It doesn't block script. The rest of the document is inert, focus starts on Cancel and returns to the previously focused element when the prompt closes, and Esc or another close request declines. The answer fires a bubbling, non-cancelable `confirm` or `decline` event at the element; only after `confirm` does the action run (submitting or resetting the form, running a `commandfor` command, toggling a `popovertarget` popover, following or downloading the link), with the transient activation of the click on the confirm button. Activating the element again while its prompt is open doesn't open another, and removing the element closes its prompt without an answer. A submit button or input with a form owner asks after constraint validation and before the `submit` event, so it covers clicks, implicit submission and `requestSubmit(button)`; `requestSubmit()` and `form.submit()` don't ask. `confirmMessage` reflects the attribute on all four interfaces, and `onconfirm` and `ondecline` are on `GlobalEventHandlers` and work as content attributes on HTML elements.
 
 ### Not implemented yet
 
@@ -41,10 +41,11 @@ Adds the `confirm` attribute to `<button>`, `<input type=submit|image|reset|butt
 - The confirm button's label approximates the accessible name (`aria-label`, then an input's value or alt text, then the element's text), without `aria-labelledby` or `title`. "Cancel" and "OK" aren't localized.
 - In a document whose root isn't `<html>`, or that isn't fully active, there's nowhere to show the prompt: the action doesn't run and no event fires.
 - If the attribute is removed or the element becomes disabled while its prompt is open, the prompt stays (the spec leaves this open). If the user confirms after the element changed (for example it lost its form owner), the action uses the element's state at that time.
-- The `onconfirm` content attribute works on HTML elements only, not on SVG or MathML elements (their event handler attributes come from a different table).
+- The `onconfirm` and `ondecline` content attributes work on HTML elements only, not on SVG or MathML elements (their event handler attributes come from a different table).
 - Only the `CleanUpActivationBehavior` path (shipped) asks for buttons and inputs; the legacy `DOMActivate` path doesn't.
 - Not built or run while writing: compiles and behavior are verified by reading only.
-- `webexposed` global interface listings will need new baselines for `confirmMessage` and `onconfirm`.
+- `webexposed` global interface listings will need new baselines for `confirmMessage`, `onconfirm` and `ondecline`.
+- In content_shell, wpt_internal `prompt.html` 'the rest of the page is inert while the prompt is open' fails before reaching its assertions: content_shell's testdriver rejects a pointer action whose origin element is covered by the prompt ("element event-dispatch intercepted"). Chrome runs it.
 
 ## Before you start
 
@@ -164,7 +165,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Replaced the blocking `window.confirm()` dialog with the spec's in-page modal prompt: a user-agent `<dialog>` in the top layer that doesn't block script, starts with focus on Cancel, makes the page inert, declines on Esc, restores focus when it closes, and closes without an answer when the element is removed. The action now runs after the user answers (re-running the element's activation behavior, or the form submission from the same submitter). The proposal's tests had timed out in Chrome and failed in content_shell, which answered `window.confirm()` at once. `edge-cases.html` is rewritten for the non-blocking prompt.
+Follows the spec's new `decline` event: declining the prompt (Cancel, Esc or another close request) now fires a bubbling, non-cancelable `decline` event at the element instead of `cancel`, so a `cancel` listener on an enclosing `<dialog>` no longer hears it. Adds `ondecline` to `GlobalEventHandlers` (with `decline` in event_type_names.json5 and an `ondecline` content attribute on HTML elements). Resynced the wpt_internal copies with the proposal's tests, and updated edge-cases.html for the new event name with tests for the `ondecline` content attribute and a prompt inside a dialog.
 
 ## Feedback
 

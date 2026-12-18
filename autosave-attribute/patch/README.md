@@ -9,7 +9,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Patch | [`autosave-attribute.patch`](autosave-attribute.patch) · <a href="autosave-attribute.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=autosave-attribute), with the changed files listed on the left |
 | Chromium revision | [`1e0e8cc03e61c0029281d3878fa1d25c2400d044`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044) |
-| Status | **Builds; not tested yet.** It applied and built with every other patch on the revision above. Test results show here as they come in. |
+| Status | Verified 2026-12-18: it applied, built, and passed 39 of 39 tests |
 | Runtime flag | `AutosaveAttribute` |
 
 ## Checks
@@ -21,7 +21,7 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 39/39 proposal tests; web_tests: 0 tests ran as expected, 5 didn't: New failures: wpt_internal/autosave-attribute/edge-cases.html, wpt_internal/autosave-attribute/clearing.html, wpt_internal/autosave-attribute/exclusions.html, wpt_internal/autosave-attribute/idl.html, wpt_internal/autosave-attribute/restore.html | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 39/39 proposal tests; web_tests: All 5 tests ran as expected. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |

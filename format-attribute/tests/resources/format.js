@@ -18,8 +18,8 @@ function formatted(tag, attributes, lang = 'en-US', text = '') {
   }
 }
 
-const formattedData = (value, format, lang) => formatted('data', { value, format }, lang);
-const formattedTime = (datetime, format, lang) => formatted('time', { datetime, format }, lang);
+const formattedData = (value, format, lang) => formatted('data', { value, displayformat: format }, lang);
+const formattedTime = (datetime, format, lang) => formatted('time', { datetime, displayformat: format }, lang);
 
 // A YYYY-MM-DD string for the reader's local date, days from today.
 function localDate(days) {

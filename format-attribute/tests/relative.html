@@ -17,21 +17,41 @@
     for (const [seconds, n, unit] of [
       [-30, 0, 'second'], [20, 0, 'second'],
       [-5 * MINUTE - 10, -5, 'minute'], [59 * MINUTE + 10, 59, 'minute'],
-      [-3 * HOUR - MINUTE, -3, 'hour'], [23 * HOUR + MINUTE, 23, 'hour'],
-      [-DAY - HOUR, -1, 'day'], [3 * DAY + HOUR, 3, 'day'],
-      [-15 * DAY, -2, 'week'], [29 * DAY + HOUR, 4, 'week'],
-      [-90 * DAY, -3, 'month'], [364 * DAY, 12, 'month'],
-      [-800 * DAY, -2, 'year'],
+      [-3 * HOUR - MINUTE, -3, 'hour'], [23 * HOUR + MINUTE, 23, 'hour'], [-23 * HOUR - 59 * MINUTE, -23, 'hour'],
     ]) {
       assert_equals(formattedTime(fromNow(seconds), 'relative'), rtf(n, unit), `${seconds} seconds`);
     }
-  }, 'A global date and time picks the largest unit and rounds toward zero');
+  }, 'A global date and time less than 24 hours away counts hours, minutes, or seconds, rounded toward zero');
+
+  // Calendar days from today to the day a moment falls on, both in the reader's time zone.
+  function calendarDays(seconds) {
+    const day = (d) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+    return Math.round((day(new Date(Date.now() + seconds * 1000)) - day(new Date())) / 86400000);
+  }
+  // The spec's table for dates.
+  function fromDays(d) {
+    const a = Math.abs(d);
+    const [n, unit] = a < 7 ? [d, 'day'] : a < 30 ? [d / 7, 'week'] : a < 365 ? [d / 30, 'month'] : [d / 365, 'year'];
+    return rtf(Math.trunc(n) || 0, unit);
+  }
+
+  test(() => {
+    for (const seconds of [-DAY - HOUR, DAY + MINUTE, -47 * HOUR, 47 * HOUR, 3 * DAY + HOUR, -15 * DAY, 29 * DAY + HOUR,
+      -90 * DAY, 364 * DAY, -800 * DAY]) {
+      const days = calendarDays(seconds);
+      assert_equals(formattedTime(fromNow(seconds), 'relative'), fromDays(days), `${seconds} seconds is ${days} calendar days`);
+    }
+    // 47 hours back is one or two calendar days back, depending on the time of day now.
+    const days = calendarDays(-47 * HOUR);
+    assert_equals(formattedTime(fromNow(-47 * HOUR), 'relative'), rtf(days, 'day'), '47 hours ago follows the calendar');
+  }, 'A global date and time 24 hours or more away counts calendar days in the reader\'s time zone');
 
   test(() => {
     const local = (s) => { const d = new Date(Date.now() + s * 1000); const p = (n) => String(n).padStart(2, '0');
       return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; };
     assert_equals(formattedTime(local(-2 * HOUR - 5 * MINUTE), 'relative'), rtf(-2, 'hour'), 'two hours ago');
     assert_equals(formattedTime(local(10 * MINUTE + 30), 'relative'), rtf(10, 'minute'), 'in ten minutes');
+    assert_equals(formattedTime(local(-3 * DAY - HOUR), 'relative'), fromDays(calendarDays(-3 * DAY - HOUR)), 'days ago');
   }, 'A local date and time is read in the reader\'s time zone');
 
   test(() => {

@@ -92,7 +92,7 @@
 
   test(() => {
     for (const format of ['', '   ', 'bogus', 'date', 'relative', 'numbers']) {
-      assert_equals(formattedData('5', format), '', `format="${format}"`);
+      assert_equals(formattedData('5', format), '', `displayformat="${format}"`);
     }
   }, 'An empty attribute, an unknown keyword, or a time keyword is not formatted');
 
@@ -100,6 +100,45 @@
     for (const value of ['', ' 5', '5 ', '+5', '5.', '1,234', '0x10', 'Infinity', 'NaN', '1e', 'abc']) {
       assert_equals(formattedData(value, 'number'), '', `value="${value}"`);
     }
-    assert_equals(formatted('data', { format: 'number' }), '', 'no value attribute');
+    assert_equals(formatted('data', { displayformat: 'number' }), '', 'no value attribute');
   }, 'A value that is not a valid floating-point number is not formatted');
+
+  // The reader's measurement system, by the region of the first preferred language: the spec's default when the
+  // reader has set none.
+  const region = new Intl.Locale(navigator.languages[0]).maximize().region;
+  const system = ['US', 'LR', 'MM'].includes(region) ? 'US' : region === 'GB' ? 'UK' : 'metric';
+  const unit = (value, unit, options) => new Intl.NumberFormat('en-US', { style: 'unit', unit, ...options }).format(value);
+  const exact = { minimumFractionDigits: 0, maximumFractionDigits: 0 };
+
+  test(() => {
+    assert_equals(formattedData('5', 'unit kilometer'), unit(5, 'kilometer', exact), 'kilometer');
+    assert_equals(formattedData('5', 'unit mile'), unit(5, 'mile', exact), 'mile');
+    assert_equals(formattedData('20', 'unit celsius'), unit(20, 'celsius', exact), 'celsius');
+  }, 'A unit is never converted without the convert option');
+
+  test(() => {
+    // Long distance: metric readers see kilometers, US and UK readers see miles.
+    const miles = system !== 'metric';
+    assert_equals(formattedData('5', 'unit kilometer convert'),
+      miles ? unit(5 / 1.609344, 'mile', { maximumSignificantDigits: 2 }) : unit(5, 'kilometer', exact), 'kilometer');
+    assert_equals(formattedData('100', 'unit mile CONVERT'),
+      miles ? unit(100, 'mile', exact) : unit(100 * 1.609344, 'kilometer', { maximumSignificantDigits: 3 }), 'mile');
+    // Temperature: only US readers see Fahrenheit.
+    const fahrenheit = system === 'US';
+    assert_equals(formattedData('20', 'unit celsius convert'),
+      fahrenheit ? unit(68, 'fahrenheit', { maximumSignificantDigits: 2 }) : unit(20, 'celsius', exact), 'celsius');
+    assert_equals(formattedData('98.6', 'unit fahrenheit convert'),
+      fahrenheit ? unit('98.6', 'fahrenheit', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+        : unit(37, 'celsius', { maximumSignificantDigits: 3 }), 'fahrenheit');
+    assert_equals(formattedData('2', 'unit kilogram convert long'),
+      fahrenheit ? unit(2 / 0.45359237, 'pound', { maximumSignificantDigits: 2, unitDisplay: 'long' })
+        : unit(2, 'kilogram', { ...exact, unitDisplay: 'long' }), 'kilogram, with a display option');
+  }, 'convert shows a unit in the reader\'s measurement system');
+
+  test(() => {
+    assert_equals(formattedData('2.5', 'unit gigabyte convert'),
+      unit('2.5', 'gigabyte', { minimumFractionDigits: 1, maximumFractionDigits: 1 }), 'gigabyte');
+    assert_equals(formattedData('5', 'number convert'), '5', 'convert is not an option of number');
+    assert_equals(formattedData('5', 'unit convert'), '', 'convert is not a unit');
+  }, 'convert leaves units outside the conversion table alone, and belongs to unit only');
 </script>

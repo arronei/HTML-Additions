@@ -1,28 +1,33 @@
-# The `format` attribute
+# The `displayformat` attribute
 
 **Stage 0: Proposal.** [What the stages mean](../process/)
 
-The `format` attribute on `<data>` and `<time>` elements shows the element's machine-readable value in a
+The `displayformat` attribute on `<data>` and `<time>` elements shows the element's machine-readable value in a
 human-readable format, in the language of the page and the reader's own regional conventions:
 
 ```html
 <html lang="en">
-<data value="1234.5" format="currency EUR">1234.50 EUR</data>
-<time datetime="2026-12-14" format="date long">2026-12-14</time>
-<time datetime="2026-12-14T09:00Z" format="relative">2026-12-14 09:00 UTC</time>
+<data value="1234.5" displayformat="currency EUR">1234.50 EUR</data>
+<time datetime="2026-12-14" displayformat="date long">2026-12-14</time>
+<time datetime="2026-12-14T09:00Z" displayformat="relative">2026-12-14 09:00 UTC</time>
 <!-- a reader who prefers en-GB sees: €1,234.50  14 December 2026  3 hours ago -->
 <!-- a reader who prefers en-US sees: €1,234.50  December 14, 2026  3 hours ago -->
 ```
 
 - `<data>` takes `number`, `percent`, `currency <code>`, `unit <unit>`, and `compact`, each with `signed`.
+- A unit is shown as written unless the author adds `convert`: `displayformat="unit kilometer convert"` shows miles
+  to a reader in the United States.
 - `<time>` takes `date`, `time`, `datetime` (with a style and an optional time zone), `relative`, and `duration`.
 - The precision comes from the value: `value="3.10"` shows two decimal places, and a time with seconds shows them.
 - The words follow the element's `lang`. When `lang` has no region, the region comes from the reader's preferred
   languages, if one is the same language, so a British reader of an English page gets British dates.
-- Global dates and times are shown in the reader's time zone, unless a zone is named: `format="datetime long
+- Settings the reader made in their operating system, such as a 24-hour clock, are honoured. Pages can read them from
+  the formatted text, and the spec's privacy section says so.
+- Relative times count hours up to 24 hours away, then calendar days in the reader's time zone.
+- Global dates and times are shown in the reader's time zone, unless a zone is named: `displayformat="datetime long
   Europe/London"`.
 - The element's contents are fallback. The browser shows the formatted text in their place without changing the DOM,
-  and `element.formattedValue` returns it.
+  and `element.formattedValue` and `innerText` return it.
 
 | Folder | Contents |
 | --- | --- |

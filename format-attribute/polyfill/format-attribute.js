@@ -1,5 +1,5 @@
 /**
- * Polyfill for the HTML `format` attribute on <data> and <time>, as defined in ../spec/index.bs ("The Format
+ * Polyfill for the HTML `displayformat` attribute on <data> and <time>, as defined in ../spec/index.bs ("The Format
  * Attribute").
  *
  * Load it once, anywhere in the page:  <script src="format-attribute.js"></script>
@@ -36,6 +36,7 @@
     if (DATA_KEYWORDS.has(keyword) && lower === 'signed') return ['sign', lower];
     if (DISPLAYS[keyword]?.includes(lower)) return ['display', lower];
     if (keyword === 'currency' && /^[a-z]{3}$/i.test(token)) return ['currency', token.toUpperCase()];
+    if (keyword === 'unit' && lower === 'convert') return ['convert', lower];
     if (keyword === 'unit' && isUnitIdentifier(lower)) return ['unit', lower];
     if (DATE_FIELD_KEYWORDS.has(keyword) && STYLES.includes(lower)) return ['style', lower];
     if (DATE_FIELD_KEYWORDS.has(keyword) && isTimeZone(token)) return ['zone', token];
@@ -79,6 +80,39 @@
     return locale.toString();
   }
 
+  // §2.4 Converting units. Each row: [metric unit, US unit, UK unit, metric units in one US unit].
+  const CONVERSIONS = [
+    ['kilometer', 'mile', 'mile', 1.609344],
+    ['meter', 'foot', 'meter', 0.3048],
+    ['centimeter', 'inch', 'centimeter', 2.54],
+    ['kilogram', 'pound', 'kilogram', 0.45359237],
+    ['gram', 'ounce', 'gram', 28.349523125],
+    ['liter', 'gallon', 'liter', 3.785411784],
+    ['kilometer-per-hour', 'mile-per-hour', 'mile-per-hour', 1.609344],
+    ['celsius', 'fahrenheit', 'celsius', null],
+  ];
+
+  // TODO: arronei: script can't read a measurement system the reader set in the operating system, so this is
+  // always the default for the region of the first preferred language.
+  function readersMeasurementSystem() {
+    let region;
+    try { region = new Intl.Locale(navigator.languages?.[0] ?? navigator.language).maximize().region; } catch { /* metric */ }
+    return ['US', 'LR', 'MM'].includes(region) ? 1 : region === 'GB' ? 2 : 0; // The column in CONVERSIONS.
+  }
+
+  function convertUnit(value, unit) {
+    const row = CONVERSIONS.find((r) => r[0] === unit || r[1] === unit);
+    if (!row) return null;
+    const target = row[readersMeasurementSystem()];
+    if (target === unit) return null;
+    const toMetric = target === row[0];
+    const x = Number(value);
+    // TODO: arronei: converts as a double, not as an exact decimal.
+    const number = row[3] === null ? (toMetric ? (x - 32) * 5 / 9 : x * 9 / 5 + 32) : toMetric ? x * row[3] : x / row[3];
+    const written = value.replace(/[eE].*$/, '').replace(/\D/g, '').replace(/^0+/, '').length;
+    return { value: number, unit: target, significant: Math.max(2, written) };
+  }
+
   // §2.3 Numbers
   const FLOAT = /^-?(?:\d+(?:\.(\d+))?|\.(\d+))(?:[eE]([+-]?\d+))?$/; // A valid floating-point number.
 
@@ -113,6 +147,16 @@
         intl.unit = options.get('unit');
         if (display) intl.unitDisplay = display;
         intl.minimumFractionDigits = intl.maximumFractionDigits = digits;
+        if (options.has('convert')) {
+          const converted = convertUnit(value, intl.unit);
+          if (converted) {
+            delete intl.minimumFractionDigits;
+            delete intl.maximumFractionDigits;
+            intl.unit = converted.unit;
+            intl.maximumSignificantDigits = converted.significant;
+            return new Intl.NumberFormat(locale, intl).format(converted.value);
+          }
+        }
         break;
       case 'compact':
         intl.notation = 'compact';
@@ -124,7 +168,7 @@
     return new Intl.NumberFormat(locale, intl).format(value); // A string is formatted as an exact decimal.
   }
 
-  // §2.4 Dates and times: the machine-readable equivalent of a <time> element's datetime value, per HTML.
+  // §2.5 Dates and times: the machine-readable equivalent of a <time> element's datetime value, per HTML.
   const DATE = String.raw`(\d{4,})-(\d\d)-(\d\d)`;
   const TIME = String.raw`(\d\d):(\d\d)(?::(\d\d)(?:\.(\d{1,3}))?)?`;
   const PATTERNS = [
@@ -248,7 +292,7 @@
     return new Intl.DateTimeFormat(locale, intl).format(instant);
   }
 
-  // §2.5 Relative times
+  // §2.6 Relative times
   function formatRelativeTime(parsed, options, locale) {
     const now = new Date(); // The reader's time zone is the local time of Date.
     let n;
@@ -257,9 +301,15 @@
       const instant = parsed.kind === 'global' ? instantOf(parsed) : asWrittenInReaderZone(parsed);
       const d = (instant - now) / 1000;
       const a = Math.abs(d);
-      [n, unit] = a < 60 ? [0, 'second'] : a < 3600 ? [d / 60, 'minute'] : a < 86400 ? [d / 3600, 'hour']
-        : a < 604800 ? [d / 86400, 'day'] : a < 2592000 ? [d / 604800, 'week'] : a < 31536000 ? [d / 2592000, 'month']
-          : [d / 31536000, 'year'];
+      if (a < 86400) {
+        [n, unit] = a < 60 ? [0, 'second'] : a < 3600 ? [d / 60, 'minute'] : [d / 3600, 'hour'];
+      } else {
+        // A day or more away: count calendar days to the date the moment falls on in the reader's zone.
+        parsed = { kind: 'date', year: instant.getFullYear(), month: instant.getMonth() + 1, day: instant.getDate() };
+      }
+    }
+    if (unit) {
+      // Counted in hours, minutes, or seconds above.
     } else if (parsed.kind === 'date') {
       const today = asWrittenInUTC({ year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate() });
       const d = Math.round((asWrittenInUTC(parsed) - today) / 86400000);
@@ -285,7 +335,7 @@
     return date;
   }
 
-  // §2.6 Durations
+  // §2.7 Durations
   function formatDuration(parsed, options, locale) {
     if (parsed.kind !== 'duration') return '';
     if (!Intl.DurationFormat) return ''; // TODO: arronei: browsers without Intl.DurationFormat show the fallback.
@@ -311,7 +361,7 @@
 
   // §2.2 The formatted value
   function computeFormattedValue(element) {
-    const format = element.getAttribute('format');
+    const format = element.getAttribute('displayformat');
     const result = format === null ? null : parseFormatAttribute(format);
     if (!result) return '';
     const { keyword, options } = result;
@@ -327,7 +377,7 @@
 
   // The absolute date and time of a relative time, for its tooltip.
   function absoluteTime(element) {
-    const result = parseFormatAttribute(element.getAttribute('format') ?? '');
+    const result = parseFormatAttribute(element.getAttribute('displayformat') ?? '');
     if (result?.keyword !== 'relative') return '';
     const parsed = parseDatetimeValue(datetimeValue(element));
     return parsed ? formatDateFields(parsed, 'datetime', new Map([['style', 'long']]), formattingLocale(element)) : '';
@@ -381,13 +431,13 @@
     }
   }
 
-  // §2.7 The IDL attributes
+  // §2.8 The IDL attributes
   for (const proto of [HTMLDataElement.prototype, HTMLTimeElement.prototype]) {
-    Object.defineProperty(proto, 'format', {
+    Object.defineProperty(proto, 'displayFormat', {
       configurable: true,
       enumerable: true,
-      get() { return this.getAttribute('format') ?? ''; },
-      set(value) { this.setAttribute('format', value); },
+      get() { return this.getAttribute('displayformat') ?? ''; },
+      set(value) { this.setAttribute('displayformat', value); },
     });
     Object.defineProperty(proto, 'formattedValue', {
       configurable: true,
@@ -398,11 +448,11 @@
 
   // The user agent style sheet rule.
   const sheet = new CSSStyleSheet();
-  sheet.replaceSync('data[format], time[format] { unicode-bidi: isolate; }');
+  sheet.replaceSync('data[displayformat], time[displayformat] { unicode-bidi: isolate; }');
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
 
   // Updating the rendering when an input to the formatted value changes.
-  const SELECTOR = 'data[format], time[format]';
+  const SELECTOR = 'data[displayformat], time[displayformat]';
   const updateAll = () => document.querySelectorAll(SELECTOR).forEach(updateRendering);
 
   const observer = new MutationObserver((records) => {
@@ -423,13 +473,13 @@
   });
   observer.observe(document, {
     subtree: true, childList: true, characterData: true, attributes: true,
-    attributeFilter: ['format', 'value', 'datetime', 'lang'],
+    attributeFilter: ['displayformat', 'value', 'datetime', 'lang'],
   });
 
   addEventListener('languagechange', updateAll);
   // Relative times: at least once a minute. TODO: arronei: time zone changes are only seen on this tick.
-  setInterval(() => document.querySelectorAll('time[format]').forEach((element) => {
-    if (rendered.has(element) || /^\s*relative(\s|$)/i.test(element.getAttribute('format'))) updateRendering(element);
+  setInterval(() => document.querySelectorAll('time[displayformat]').forEach((element) => {
+    if (rendered.has(element) || /^\s*relative(\s|$)/i.test(element.getAttribute('displayformat'))) updateRendering(element);
   }), 30000);
   updateAll();
 })();

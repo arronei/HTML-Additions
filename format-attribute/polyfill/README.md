@@ -1,11 +1,11 @@
-# `format` attribute polyfill
+# `displayformat` attribute polyfill
 
 A working JavaScript implementation of [The Format Attribute](../spec/index.bs). It exists to show that the spec's
 behavior can be built and is useful. It isn't meant as a production library.
 
 | File | What it is |
 | --- | --- |
-| [format-attribute.js](format-attribute.js) | The polyfill. One script, no dependencies, no build step. It does nothing when the browser supports `format` natively. |
+| [format-attribute.js](format-attribute.js) | The polyfill. One script, no dependencies, no build step. It does nothing when the browser supports `displayformat` natively. |
 | [demo.html](demo.html) | The spec's examples, running live, with a picker that changes the `lang` they're formatted in. |
 | [test.html](test.html) | Self-checking tests for the normative behavior. Open the page and it prints `PASS`/`FAIL` lines. |
 
@@ -15,12 +15,12 @@ behavior can be built and is useful. It isn't meant as a production library.
 <script src="format-attribute.js"></script>
 
 <html lang="en">
-<data value="1234.5" format="currency EUR">1234.50 EUR</data>
-<time datetime="2026-12-14T09:00Z" format="relative">2026-12-14 09:00 UTC</time>
+<data value="1234.5" displayformat="currency EUR">1234.50 EUR</data>
+<time datetime="2026-12-14T09:00Z" displayformat="relative">2026-12-14 09:00 UTC</time>
 <!-- a reader who prefers en-GB sees: €1,234.50 3 hours ago -->
 ```
 
-The script watches the document, so elements added later, and changes to `format`, `value`, `datetime`, and `lang`,
+The script watches the document, so elements added later, and changes to `displayformat`, `value`, `datetime`, and `lang`,
 work without any setup.
 
 ## Run the tests
@@ -31,7 +31,7 @@ Open `test.html` in a browser, or run it headless:
 chrome --headless=new --virtual-time-budget=5000 --dump-dom format-attribute/polyfill/test.html | grep -E "PASS|FAIL"
 ```
 
-All 12 tests pass in Chrome. The conformance tests in [../tests/](../tests/) also run against the polyfill with
+All 14 tests pass in Chrome. The conformance tests in [../tests/](../tests/) also run against the polyfill with
 `node tools/run-tests.mjs --polyfill format-attribute`.
 
 ## Spec-to-code map
@@ -41,10 +41,11 @@ All 12 tests pass in Chrome. The conformance tests in [../tests/](../tests/) als
 | 2.1 The content attribute | `parseFormatAttribute`, `classifyFormatOption` |
 | 2.2 The formatted value | `computeFormattedValue` |
 | 2.3 Numbers | `formatNumber` |
-| 2.4 Dates and times | `parseDatetimeValue`, `parseDuration`, `formatDateFields` |
-| 2.5 Relative times | `formatRelativeTime` |
-| 2.6 Durations | `formatDuration` |
-| 2.7 The IDL attributes | `format` and `formattedValue` on `HTMLDataElement` and `HTMLTimeElement` |
+| 2.4 Converting units | `convertUnit`, `readersMeasurementSystem`, the `CONVERSIONS` table |
+| 2.5 Dates and times | `parseDatetimeValue`, `parseDuration`, `formatDateFields` |
+| 2.6 Relative times | `formatRelativeTime` |
+| 2.7 Durations | `formatDuration` |
+| 2.8 The IDL attributes | `displayFormat` and `formattedValue` on `HTMLDataElement` and `HTMLTimeElement` |
 | 3.1 The formatting locale | `formattingLocale` |
 | 4 Rendering | `updateRendering`, the `MutationObserver`, and the style sheet |
 
@@ -62,6 +63,12 @@ All 12 tests pass in Chrome. The conformance tests in [../tests/](../tests/) als
    "content-language">`, and the `Content-Language` header are ignored.
 5. **Time zone changes** are picked up on the next 30-second tick, not at once.
 6. **Durations** need `Intl.DurationFormat`. Without it, a duration shows its fallback.
+7. **The reader's regional settings** are out of reach. Script can't read a 24-hour clock, a date order, a separator,
+   or a measurement system that the reader set in the operating system, so the polyfill formats with the locale's
+   defaults, and `convert` goes by the region of the first preferred language. This is the part of the spec a
+   browser has to do itself.
+8. **Converted units** are computed as doubles, not exact decimals.
+9. **`innerText`** returns the formatted text only because the polyfill puts that text in the DOM (item 1).
 
 ## Notes for browser engines
 

@@ -8,6 +8,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | --- | --- |
 | Patch | [`relation-attribute.patch`](relation-attribute.patch) · <a href="relation-attribute.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=relation-attribute), with the changed files listed on the left |
+| Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`1e0e8cc03e61c0029281d3878fa1d25c2400d044`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044) |
 | Status | Verified 2026-12-17: it applied, built, and passed 38 of 38 tests |
 | Runtime flag | `RelationAttribute` |

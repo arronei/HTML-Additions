@@ -26,17 +26,17 @@ item's property with the same name, and its `bindattrs` attribute lists the attr
 [
   {
     "city":  "Seattle",
-    "link":  { "href": "/wa/seattle", "content": "Details" },
+    "link":  { "href": "/wa/seattle", "#text": "Details" },
     "photo": { "src": "seattle.jpg", "alt": "Seattle skyline" }
   }
 ]
 ```
 
-- A string value becomes the element's text. An object value sets attributes, and its `content` property sets the text.
+- A string value becomes the element's text. An object value sets attributes, and its `#text` property sets the text.
 - Data can only set or remove the attributes that the element lists in `bindattrs`. Without it, data sets text only.
 - `true` adds an attribute with an empty value, and `false` or `null` removes it, which suits `required` or `selected`.
-- Data can't add behavior: `on*` attributes, `srcdoc`, `javascript:` URLs, and `<script>` elements are never bound,
-  even when listed.
+- Data can't add behavior: `on*` attributes, `srcdoc`, `is`, `nonce`, `javascript:` URLs, `<script>` elements, and the
+  SVG animation elements are never bound, even when listed.
 - Content Security Policy applies: `connect-src` governs the request, a bound `style` attribute counts as inline style,
   and when the policy gives scripts a nonce, a template needs that `nonce` too or it loads nothing.
 - Keys don't need to be unique, and copies keep them, so `[key="city"]` selects the rendered cells.
@@ -45,6 +45,11 @@ item's property with the same name, and its `bindattrs` attribute lists the attr
 - A JSON array renders one copy per object. A single object renders one copy.
 - The template fires `load` when rendering finishes and `error` if the data can't be loaded or parsed.
 - `templateElement` sets the template from script, like `commandForElement`, so the template needs no ID.
+- `template.reload()` fetches the data again, and `template.data = [...]` renders data the page already has.
+  `element.bindAttrs` is a token list, like `classList`.
+- The page's `load` event doesn't wait for template data.
+- Kept for later, in the spec's "For later" section: lists inside an item (nested templates) and rendering one part of
+  the file.
 
 | Folder | Contents |
 | --- | --- |

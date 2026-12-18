@@ -28,7 +28,7 @@
     },
     set(value) { this.setAttribute('json', value); },
   });
-  for (const [name, attribute] of [['template', 'template'], ['key', 'key'], ['bindAttrs', 'bindattrs']]) {
+  for (const [name, attribute] of [['template', 'template'], ['key', 'key']]) {
     Object.defineProperty(HTMLElement.prototype, name, {
       configurable: true,
       enumerable: true,
@@ -36,6 +36,64 @@
       set(value) { this.setAttribute(attribute, value); },
     });
   }
+
+  // §5.2 bindAttrs is a DOMTokenList. Script can't make one for a new attribute, so this class stands in. Its
+  // prototype chain includes DOMTokenList.prototype, so instanceof works, and it overrides every member.
+  const tokenLists = new WeakMap();
+  const tokensOf = (element) => [...new Set((element.getAttribute('bindattrs') ?? '').split(/[\t\n\f\r ]+/).filter(Boolean))];
+  const checkToken = (token) => {
+    token = String(token);
+    if (token === '') throw new DOMException('The token must not be empty.', 'SyntaxError');
+    if (/[\t\n\f\r ]/.test(token)) throw new DOMException('The token must not contain whitespace.', 'InvalidCharacterError');
+    return token;
+  };
+  class BindAttrsList {
+    #element;
+    constructor(element) { this.#element = element; }
+    #set(tokens) { this.#element.setAttribute('bindattrs', tokens.join(' ')); }
+    get length() { return tokensOf(this.#element).length; }
+    get value() { return this.#element.getAttribute('bindattrs') ?? ''; }
+    set value(value) { this.#element.setAttribute('bindattrs', value); }
+    item(index) { return tokensOf(this.#element)[index] ?? null; }
+    contains(token) { return tokensOf(this.#element).includes(String(token)); }
+    add(...tokens) { this.#set([...new Set([...tokensOf(this.#element), ...tokens.map(checkToken)])]); }
+    remove(...tokens) {
+      tokens = tokens.map(checkToken);
+      this.#set(tokensOf(this.#element).filter((token) => !tokens.includes(token)));
+    }
+    toggle(token, force) {
+      token = checkToken(token);
+      const has = this.contains(token);
+      if (has && force !== true) { this.remove(token); return false; }
+      if (!has && force !== false) { this.add(token); return true; }
+      return has;
+    }
+    replace(token, newToken) {
+      token = checkToken(token);
+      newToken = checkToken(newToken);
+      const tokens = tokensOf(this.#element);
+      if (!tokens.includes(token)) return false;
+      this.#set([...new Set(tokens.map((t) => (t === token ? newToken : t)))]);
+      return true;
+    }
+    supports() { throw new TypeError('bindAttrs has no supported tokens.'); }
+    forEach(callback, thisArg) { tokensOf(this.#element).forEach((token, index) => callback.call(thisArg, token, index, this)); }
+    keys() { return tokensOf(this.#element).keys(); }
+    values() { return tokensOf(this.#element).values(); }
+    entries() { return tokensOf(this.#element).entries(); }
+    [Symbol.iterator]() { return this.values(); }
+    toString() { return this.value; }
+  }
+  Object.setPrototypeOf(BindAttrsList.prototype, DOMTokenList.prototype);
+  Object.defineProperty(HTMLElement.prototype, 'bindAttrs', {
+    configurable: true,
+    enumerable: true,
+    get() {
+      if (!tokenLists.has(this)) tokenLists.set(this, new BindAttrsList(this));
+      return tokenLists.get(this);
+    },
+    set(value) { this.setAttribute('bindattrs', value); }, // PutForwards=value
+  });
 
   // §3.2 templateElement. explicitlySet holds the element set through it.
   const explicitlySet = new WeakMap();
@@ -78,11 +136,37 @@
   const jsonData = new WeakMap();
   const controllers = new WeakMap();
 
+  // §2.2 reload() and data. dataObjects holds the copy the getter returns.
+  const dataObjects = new WeakMap();
+  HTMLTemplateElement.prototype.reload = function reload() { updateJsonData(this); };
+  Object.defineProperty(HTMLTemplateElement.prototype, 'data', {
+    configurable: true,
+    enumerable: true,
+    get() {
+      const items = jsonData.get(this);
+      if (!items) return null;
+      if (!dataObjects.has(this)) dataObjects.set(this, structuredClone(items));
+      return dataObjects.get(this);
+    },
+    set(value) {
+      controllers.get(this)?.abort();
+      controllers.delete(this);
+      dataObjects.delete(this);
+      if (value === null || value === undefined) { jsonData.delete(this); return; }
+      const text = JSON.stringify(value); // Throws for cycles and BigInt, as the spec's serializing does.
+      if (text === undefined) throw new TypeError('The value can\'t be serialized to JSON.');
+      const parsed = JSON.parse(text);
+      jsonData.set(this, Array.isArray(parsed) ? parsed : [parsed]);
+      for (const host of templateHosts(this)) renderTemplate(host);
+    },
+  });
+
   // §2.3 Update the JSON data
   async function updateJsonData(template) {
     controllers.get(template)?.abort();
     controllers.delete(template);
     jsonData.delete(template);
+    dataObjects.delete(template);
     if (!template.isConnected || !template.hasAttribute('json')) return;
     if (lacksARequiredNonce(template)) {
       queueMicrotask(() => template.dispatchEvent(new Event('error')));
@@ -160,7 +244,7 @@
     if (!isMap(value)) return bindText(element, value);
     const allowed = bindableAttributeNames(element); // Read once, so data can't add to the list.
     for (const [name, propertyValue] of Object.entries(value)) {
-      if (name === 'content') bindText(element, propertyValue);
+      if (name === '#text') bindText(element, propertyValue);
       else bindAttribute(element, name, propertyValue, allowed);
     }
   }
@@ -173,7 +257,9 @@
   function bindAttribute(element, name, value, allowed) {
     if (element instanceof HTMLElement) name = name.toLowerCase();
     if (!allowed.has(name)) return;
-    if (name.startsWith('on') || name === 'srcdoc' || name === 'bindattrs') return;
+    if (name.startsWith('on') || ['srcdoc', 'is', 'nonce', 'bindattrs'].includes(name)) return;
+    if (element.namespaceURI === 'http://www.w3.org/2000/svg'
+        && ['animate', 'animateMotion', 'animateTransform', 'set'].includes(element.localName)) return;
     try {
       if (value === false || value === null) return element.removeAttribute(name);
       if (typeof value === 'object') return;

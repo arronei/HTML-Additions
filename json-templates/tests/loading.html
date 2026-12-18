@@ -102,4 +102,56 @@
     await Promise.all(['many', 'one', 'scalar'].map((id) => loaded($(`#${id}`))));
     assert_array_equals(['p1', 'p2', 'p3'].map((id) => $(`#${id}`).textContent), ['12', '3', '']);
   }, 'a list is the data; any other value is a list of one');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<template id="t"><p key="city"></p></template><div template="t">fallback</div>');
+    const events = [];
+    for (const type of ['load', 'error']) $('template').addEventListener(type, () => events.push(type));
+    const mine = [{ city: 'Boise' }, { city: 'Spokane' }];
+    $('template').data = mine;
+    assert_equals($('div').textContent, 'BoiseSpokane', 'rendered at once, with no json attribute');
+    assert_not_equals($('template').data, mine, 'the getter returns the template\'s own copy');
+    assert_equals($('template').data, $('template').data, 'the same copy each time');
+    assert_equals(JSON.stringify($('template').data), JSON.stringify(mine), 'with the same contents');
+    mine[0].city = 'Changed';
+    assert_equals(JSON.stringify($('template').data[0]), '{"city":"Boise"}', 'later changes to the object are not seen');
+    $('template').data = { city: 'Tacoma' };
+    assert_equals($('div').textContent, 'Tacoma', 'a single object renders one copy');
+    assert_equals(JSON.stringify($('template').data), '[{"city":"Tacoma"}]', 'and reads back as an array');
+    await settle();
+    assert_array_equals(events, [], 'setting data fires no event');
+    $('template').data = null;
+    assert_equals($('template').data, null, 'null clears the data');
+    assert_equals($('div').textContent, 'Tacoma', 'and leaves what was rendered');
+  }, 'setting data renders it in every host, as if it had been loaded');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<template id="t"><p key="city"></p></template><div template="t"></div>');
+    const loop = {};
+    loop.self = loop;
+    assert_throws_js(TypeError, () => { $('template').data = loop; }, 'a cycle');
+    assert_equals($('template').data, null, 'nothing was set');
+  }, 'data that can\'t be serialized to JSON throws');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<template id="t" json="resources/rows.json"><p key="city"></p></template><div template="t"></div>');
+    assert_equals(await loaded($('template')), 'load');
+    assert_equals(JSON.stringify($('template').data.map((item) => item.city)), '["Seattle","Portland"]', 'data returns what was loaded');
+    $('template').data = [{ city: 'Mine' }];
+    assert_equals($('div').textContent, 'Mine', 'script data replaces loaded data');
+    const again = loaded($('template'));
+    $('template').reload();
+    assert_equals($('div').textContent, 'Mine', 'hosts keep what they show until the data arrives');
+    assert_equals(await again, 'load', 'reload() fires load again');
+    assert_equals($('div').textContent, 'SeattlePortland', 'and renders the fetched data');
+  }, 'reload() fetches the data again and renders every host');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<template id="t"><p key="city"></p></template><div template="t">fallback</div>');
+    $('template').data = [{ city: 'Mine' }];
+    $('template').reload();
+    await settle();
+    assert_equals($('template').data, null, 'with no json attribute, reload() leaves no data');
+    assert_equals($('div').textContent, 'Mine', 'and fetches nothing');
+  }, 'reload() on a template with no json attribute');
 </script>

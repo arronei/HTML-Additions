@@ -57,7 +57,7 @@ python -m http.server
 | 2.3 Loading the data | `updateJsonData` |
 | 3.1 The content attribute | `referencedTemplate`, `templateHosts` |
 | 2.4 Content Security Policy | `requiredNonce`, `lacksARequiredNonce` |
-| 3.2, 4.2, and 5.2 The IDL attributes | `template`, `templateElement`, `key`, and `bindAttrs` getters and setters, `getTheAttrAssociatedElement` |
+| 3.2, 4.2, and 5.2 The IDL attributes | `template`, `templateElement`, `key` getters and setters, `BindAttrsList`, `getTheAttrAssociatedElement` |
 | 5.1 The content attribute | `bindableAttributeNames` |
 | 6.1 When to render | `connected` and the `MutationObserver` |
 | 6.2 Rendering a template | `renderTemplate` |
@@ -74,6 +74,10 @@ python -m http.server
 5. **Nonce.** Script can't read the page's Content Security Policy, so the polyfill takes the nonce from its own
    script tag. If that tag has a nonce, templates need the same one. A policy whose nonce isn't on the polyfill's tag
    goes unnoticed, and so does one that the page delivers after the polyfill has loaded.
+6. **`bindAttrs`** is a stand-in class, because script can't make a `DOMTokenList` for a new attribute. It has the
+   same members and `instanceof DOMTokenList` is true, but indexed access (`bindAttrs[0]`) isn't supported; use
+   `item(0)`.
+7. **`data`** copies with `JSON.stringify` and `JSON.parse`, and the getter's copy is made with `structuredClone`.
 
 ## Notes for browser engines
 

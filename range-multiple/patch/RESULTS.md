@@ -4,47 +4,65 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 61/62 proposal tests; web_tests: 5 tests ran as expected, 1 didn't: New failures: wpt_internal/range-multiple/pointer.html
+**Not passed**: 67/79 proposal tests; web_tests: All 6 tests ran as expected.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/range-multiple`.
 
-Ran 2026-12-18 01:09 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 0.4 minutes.
+Ran 2026-12-18 05:33 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 0.3 minutes.
 
-11 tests: 9 passed, 2 failed.
+12 tests: 10 passed, 2 failed.
 
 ### Didn't pass or didn't run
 
-- `range-multiple/tests/pointer.html`: **failed** (4/5 subtests). Subtests failed in Chrome with only this feature on.
+- `range-multiple/tests/idl.html`: **failed** (15/17 subtests). Subtests failed in Chrome with only this feature on.
   <details><summary>Log excerpt</summary>
 
   ```text
-  FAIL  when the thumbs meet, the drag direction picks the thumb
-  assert_approx_equals: and moves the high one expected 90 +/- 10 but got 50
+  FAIL  stepUp() and stepDown() move the named thumb by steps
+  Failed to execute 'stepUp' on 'HTMLInputElement': stepUp() and stepDown() don't apply to a range with two thumbs.
+  FAIL  stepping a thumb fires no events
+  Failed to execute 'stepUp' on 'HTMLInputElement': stepUp() and stepDown() don't apply to a range with two thumbs.
   ```
   </details>
-- `wpt_internal/range-multiple/pointer.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+- `range-multiple/tests/mingap.html`: **failed** (3/13 subtests). Subtests failed in Chrome with only this feature on.
   <details><summary>Log excerpt</summary>
 
   ```text
-  Test output:
-  This is a testharness.js-based test.
-  [FAIL] when the thumbs meet, the drag direction picks the thumb
-    assert_approx_equals: and moves the high one expected 90 +/- 10 but got 50
-  Harness: the test ran to completion.
+  FAIL  {"mingap":"10","value":"50,50"} is sanitized to 50,60
+  assert_equals: expected "50,60" but got "50,50"
+  FAIL  {"mingap":"10","value":"95,100"} is sanitized to 90,100
+  assert_equals: expected "90,100" but got "95,100"
+  FAIL  {"mingap":"10","value":"100,100"} is sanitized to 90,100
+  assert_equals: expected "90,100" but got "100,100"
+  FAIL  {"mingap":"12","step":"5","value":"20,25"} is sanitized to 20,35
+  assert_equals: expected "20,35" but got "20,25"
+  FAIL  {"mingap":"500","value":"40,60"} is sanitized to 0,100
+  assert_equals: expected "0,100" but got "40,60"
+  FAIL  minGap reflects mingap, and changing it sanitizes the value
+  assert_equals: no attribute expected (string) "" but got (undefined) undefined
+  FAIL  with mingap, the number that was changed is the one that gives way
+  assert_equals: only the low number changed, so it stops a gap below the high one expected "70,80" but got "75,80"
+  FAIL  a changed value attribute follows the same rule
+  assert_equals: the value attribute, while the value is not dirty expected "70,80" but got "75,80"
+  FAIL  stepUp and stepDown on a thumb stop at the gap
+  assert_equals: mingap moved them apart expected "80,100" but got "90,100"
+  FAIL  with mingap the thumbs stop that far apart
+  assert_equals: End on the low thumb stops a gap below the high value, on a step expected "65,80" but got "80,80"
   ```
   </details>
 
-<details><summary>9 passed</summary>
+<details><summary>10 passed</summary>
 
 - `range-multiple/tests/form-submission.html` (5/5 subtests)
-- `range-multiple/tests/idl.html` (15/15 subtests)
 - `range-multiple/tests/keyboard.html` (6/6 subtests)
-- `range-multiple/tests/value.html` (31/31 subtests)
-- `wpt_internal/range-multiple/edge-cases.html`
+- `range-multiple/tests/pointer.html` (5/5 subtests)
+- `range-multiple/tests/value.html` (33/33 subtests)
 - `wpt_internal/range-multiple/value.html`
-- `wpt_internal/range-multiple/form-submission.html`
-- `wpt_internal/range-multiple/idl.html`
 - `wpt_internal/range-multiple/keyboard.html`
+- `wpt_internal/range-multiple/idl.html`
+- `wpt_internal/range-multiple/edge-cases.html`
+- `wpt_internal/range-multiple/pointer.html`
+- `wpt_internal/range-multiple/form-submission.html`
 
 </details>
 

@@ -1,0 +1,97 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>hidden attribute: assistive technology reads visually hidden content (manual)</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/hidden-visually/spec/#visually-hidden">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/hidden-visually/spec/#other-features">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/hidden-visually/spec/#find-in-page">
+<script src="/resources/testharness.js"></script>
+<script>setup({ explicit_timeout: true });</script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="../resources/helpers.js"></script>
+<style>
+  .step { border: 1px solid; padding: 0 1em 1em; margin-block: 1em; }
+  .step button { font: inherit; margin-inline-end: 0.5em; }
+  .precondition { font-weight: bold; color: #a40e26; }
+</style>
+<body>
+<h1>Assistive technology reads visually hidden content</h1>
+<p>
+  The automated tests read accessible names and roles through testdriver.js. These steps cover what they can't: an
+  accessible description, live region announcements, and what a screen reader actually says. Turn on a screen reader,
+  or open the browser's accessibility inspector (in Chrome DevTools, the Elements panel's Accessibility pane), and press
+  Pass or Fail for each step.
+</p>
+
+<div class="step" data-step="describedby" data-target="settings-desc">
+  <h2>1. <code>aria-describedby</code> pointing at visually hidden text</h2>
+  <p><button id="settings" aria-describedby="settings-desc">Settings</button>
+    <span id="settings-desc" hidden="visually">Opens a dialog</span></p>
+  <p>Move to the Settings button. The screen reader should say "Settings, button, Opens a dialog", or the inspector
+    should show the description "Opens a dialog".</p>
+</div>
+<div class="step" data-step="read" data-target="new-tab">
+  <h2>2. A link with visually hidden text</h2>
+  <p><a href="#top" target="_blank">Annual report <span id="new-tab" hidden="visually">(opens in a new tab)</span></a></p>
+  <p>Move to the link. The screen reader should say "Annual report (opens in a new tab), link". On screen, only
+    "Annual report" shows.</p>
+</div>
+<div class="step" data-step="live" data-target="status">
+  <h2>3. A visually hidden live region</h2>
+  <p><button id="search">Search</button></p>
+  <div id="status" hidden="visually" aria-live="polite"></div>
+  <p>Press Search. The screen reader should announce "3 results found" (then 6, 9, …). Nothing new shows on screen.</p>
+</div>
+<div class="step" data-step="at-find" data-target="new-tab">
+  <h2>4. The screen reader's own find command</h2>
+  <p>Use the screen reader's find command (for example NVDA+Ctrl+F, or VoiceOver's VO+F) to search for "new tab". It
+    should find the link in step 2: a note in #find-in-page says assistive technologies still find visually hidden
+    text, even though the browser's find-in-page doesn't.</p>
+</div>
+
+<script>
+  'use strict';
+  let count = 0;
+  document.getElementById('search').onclick = () => {
+    document.getElementById('status').textContent = `${++count * 3} results found`;
+  };
+
+  // Every step gets its buttons now, so the steps can be done in any order; the subtests (which run one at a time)
+  // wait for the answers. First, when the page loads, script checks each step's target: that it is rendered and
+  // visually hidden (tests/resources/helpers.js). In a browser without the feature the text isn't rendered at all,
+  // which a person can't tell from the right result (no match, or a description read from hidden content), so there
+  // the step fails at once and its Pass and Fail buttons are disabled.
+  for (const step of document.querySelectorAll('[data-step]')) {
+    const title = step.querySelector('h2').textContent.replace(/^\d+\.\s*/, '');
+    let precondition = null;
+    try {
+      const target = document.getElementById(step.dataset.target);
+      assert_not_equals(target, null, `precondition: the step's target #${step.dataset.target} should exist`);
+      if (step.dataset.expect === 'shown') {
+        assert_greater_than(target.getClientRects().length, 0, `precondition: #${target.id} should be rendered`);
+      } else {
+        assert_visually_hidden(target, `precondition: #${target.id}`);
+      }
+    } catch (error) {
+      precondition = error;
+    }
+    const answer = new Promise((resolve, reject) => {
+      const pass = document.createElement('button');
+      const fail = document.createElement('button');
+      pass.textContent = 'Pass';
+      fail.textContent = 'Fail';
+      pass.onclick = () => { step.dataset.result = 'pass'; resolve(); };
+      fail.onclick = () => { step.dataset.result = 'fail'; reject(new Error('the tester saw a different result than the step describes')); };
+      step.append(pass, fail);
+      if (precondition) {
+        pass.disabled = fail.disabled = true;
+        step.dataset.result = 'fail';
+        const note = document.createElement('p');
+        note.className = 'precondition';
+        note.textContent = `Failed before you could check it: ${precondition.message}`;
+        step.append(note);
+      }
+    });
+    answer.catch(() => {});
+    promise_test(() => (precondition ? Promise.reject(precondition) : answer), title);
+  }
+</script>

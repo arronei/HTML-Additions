@@ -2,67 +2,100 @@
 <meta charset="utf-8">
 <title>hidden attribute: the :revealed pseudo-class</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/hidden-visually/spec/#selectordef-revealed">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/hidden-visually/spec/#revealed">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="resources/helpers.js"></script>
 <body>
 <script>
   'use strict';
 
-  function fixture(t, html) {
-    const container = document.createElement('div');
-    container.innerHTML = html;
-    document.body.append(container);
-    t.add_cleanup(() => container.remove());
-    return (id) => container.querySelector(`#${id}`);
-  }
+  // :revealed matches an element whose hidden attribute is in the Visually Hidden Until Focus state while it is
+  // revealed: it matches :focus-within, it is the target element or an ancestor of it, or a showing popover's trigger
+  // is it or a descendant of it (#revealed, #selectordef-revealed).
   const revealed = (el) => el.matches(':revealed');
 
   test(() => {
-    assert_true(CSS.supports('selector(:revealed)'));
-    assert_equals(document.querySelector(':revealed'), null, 'nothing matches in a page with nothing revealed');
+    assert_true(CSS.supports('selector(:revealed)'), 'CSS.supports("selector(:revealed)") should be true: :revealed is a pseudo-class (#selectordef-revealed)');
+    assert_equals(document.querySelector(':revealed'), null, 'nothing should match in a page with nothing revealed');
   }, ':revealed parses');
 
   test((t) => {
     const $ = fixture(t, `
       <a id="skip" href="#x" hidden="visually-until-focus">Skip</a>
       <div id="menu" hidden="visually-until-focus"><a id="link" href="#x">Search</a></div>`);
-    assert_false(revealed($('skip')), 'not before focus');
+    assert_false(revealed($('skip')), 'should not match before focus');
     $('skip').focus();
-    assert_true(revealed($('skip')), 'while focused');
+    assert_true(revealed($('skip')), 'should match while the element has focus (:focus-within, #revealed)');
     $('link').focus();
-    assert_false(revealed($('skip')), 'not after focus leaves');
-    assert_true(revealed($('menu')), 'while a descendant is focused');
-    assert_false(revealed($('link')), 'the focused descendant itself does not match');
+    assert_false(revealed($('skip')), 'should not match after focus leaves');
+    assert_true(revealed($('menu')), 'should match while a descendant has focus (:focus-within, #revealed)');
+    assert_false(revealed($('link')), 'the focused descendant itself has no hidden attribute, so it should not match');
     $('link').blur();
-    assert_false(revealed($('menu')), 'not after blur');
+    assert_false(revealed($('menu')), 'should not match after blur');
   }, ':revealed matches a visually-until-focus element while it, or a descendant, has focus');
 
   test((t) => {
     const $ = fixture(t, `
       <a id="skip" hidden="visually-until-focus">Skip</a>
       <div id="menu" hidden="visually-until-focus"><span id="inner">x</span></div>`);
-    const hash = location.hash;
-    t.add_cleanup(() => history.replaceState(null, '', hash || location.pathname));
+    restore_fragment(t);
     location.hash = 'skip';
-    assert_true(revealed($('skip')), 'while it is the target');
+    assert_true(revealed($('skip')), 'should match while it is the target element (#revealed)');
     location.hash = 'inner';
-    assert_true(revealed($('menu')), 'while a descendant is the target');
-    assert_false(revealed($('skip')), 'not after the fragment changes');
+    assert_true(revealed($('menu')), 'should match while it is an ancestor of the target element (#revealed)');
+    assert_false(revealed($('skip')), 'should not match after the fragment changes');
   }, ':revealed matches a visually-until-focus element while it, or a descendant, is the fragment target');
 
   test((t) => {
     const $ = fixture(t, `
       <button id="opener" hidden="visually-until-focus" popovertarget="pop">Help</button>
       <div id="pop" popover><button id="item">Item</button></div>`);
+    t.add_cleanup(() => { if ($('pop').matches(':popover-open')) $('pop').hidePopover(); });
     $('opener').focus();
     $('opener').click();
-    assert_true($('pop').matches(':popover-open'), 'popover open');
+    assert_true($('pop').matches(':popover-open'), 'precondition: clicking the popovertarget button should open the popover');
     $('item').focus();
-    assert_true(revealed($('opener')), 'while its popover is showing and focus is inside the popover');
+    assert_true(revealed($('opener')), 'should match while its popover is showing and focus is inside the popover (popover trigger, #revealed)');
     $('pop').hidePopover();
     document.activeElement.blur();
-    assert_false(revealed($('opener')), 'not after the popover closes and focus leaves');
+    assert_false(revealed($('opener')), 'should not match after the popover closes and focus leaves');
   }, ':revealed matches a visually-until-focus element while a popover it opened is showing');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <div id="holder" hidden="visually-until-focus"><span><button id="opener" popovertarget="pop">Menu</button></span></div>
+      <div id="pop" popover><button id="item">Item</button></div>
+      <button id="elsewhere">Elsewhere</button>`);
+    t.add_cleanup(() => { if ($('pop').matches(':popover-open')) $('pop').hidePopover(); });
+    $('opener').click();
+    assert_true($('pop').matches(':popover-open'), 'precondition: clicking the popovertarget button should open the popover');
+    $('elsewhere').focus();
+    assert_true(revealed($('holder')),
+      'should match while a showing popover\'s trigger is a descendant, with focus elsewhere (#revealed)');
+    assert_false(revealed($('opener')), 'the trigger itself has no hidden attribute, so it should not match');
+    $('pop').hidePopover();
+    assert_false(revealed($('holder')), 'should not match after the popover closes');
+  }, ':revealed matches a visually-until-focus element while a popover opened from inside it is showing');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <button id="opener" hidden="visually-until-focus">Help</button>
+      <div id="pop" popover>Shortcuts</div>
+      <div id="other" popover>Other</div>`);
+    t.add_cleanup(() => {
+      for (const id of ['pop', 'other']) if ($(id).matches(':popover-open')) $(id).hidePopover();
+    });
+    $('pop').showPopover({ source: $('opener') });
+    assert_true($('pop').matches(':popover-open'), 'precondition: showPopover() should open the popover');
+    assert_false(document.activeElement === $('opener'), 'precondition: the button should not have focus');
+    assert_true(revealed($('opener')), 'should match while it is the trigger of a popover opened with showPopover({source}) (#revealed)');
+    $('pop').hidePopover();
+    assert_false(revealed($('opener')), 'should not match after that popover closes');
+    $('other').showPopover();
+    assert_true($('other').matches(':popover-open'), 'precondition: the popover with no trigger should be showing');
+    assert_false(revealed($('opener')), 'a popover shown with no trigger should not reveal it');
+  }, ':revealed matches while a popover opened from script with the element as its source is showing');
 
   test((t) => {
     const $ = fixture(t, `
@@ -71,23 +104,67 @@
       <button id="found" hidden="until-found">Found</button>
       <a id="shown" href="#x" hidden="visually-until-focus">Skip</a>`);
     $('v').focus();
-    assert_false(revealed($('v')), 'hidden=visually with focus');
+    assert_focused($('v'), 'precondition: the hidden="visually" checkbox should take focus');
+    assert_false(revealed($('v')), 'hidden="visually" with focus: never matches (#other-features, Selectors)');
     $('plain').focus();
-    assert_false(revealed($('plain')), 'no hidden attribute, with focus');
-    assert_false(revealed($('found')), 'hidden=until-found');
+    assert_focused($('plain'), 'precondition: the button should take focus');
+    assert_false(revealed($('plain')), 'no hidden attribute, with focus: never matches');
+    assert_false(revealed($('found')), 'hidden="until-found": never matches');
     $('shown').focus();
+    assert_true(revealed($('shown')), 'precondition: the visually-until-focus link should match while it has focus');
     $('shown').setAttribute('hidden', 'visually');
-    assert_false(revealed($('shown')), 'stops matching when the keyword changes');
+    assert_focused($('shown'),
+      'precondition: the link should keep focus when its keyword changes; it is still rendered (#visually-hidden)');
+    assert_false(revealed($('shown')), 'should stop matching when the keyword changes to visually');
     $('shown').setAttribute('hidden', 'VISUALLY-UNTIL-FOCUS');
-    assert_true(revealed($('shown')), 'the keyword matches ASCII case-insensitively');
+    assert_true(revealed($('shown')), 'should match again: the keyword matches ASCII case-insensitively (#the-content-attribute)');
   }, ':revealed matches only elements in the visually-until-focus state');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <span id="v" hidden="visually">x</span>
+      <span id="plain">x</span>
+      <button id="v-opener" hidden="visually">Open</button>
+      <button id="plain-opener">Open</button>
+      <div id="pop1" popover="manual">1</div><div id="pop2" popover="manual">2</div>`);
+    restore_fragment(t);
+    t.add_cleanup(() => {
+      for (const id of ['pop1', 'pop2']) if ($(id).matches(':popover-open')) $(id).hidePopover();
+    });
+    location.hash = 'v';
+    assert_true($('v').matches(':target'), 'precondition: the hidden="visually" span should be the target element');
+    assert_false(revealed($('v')), 'hidden="visually" as the fragment target: never matches (#selectordef-revealed)');
+    location.hash = 'plain';
+    assert_true($('plain').matches(':target'), 'precondition: the span with no hidden attribute should be the target element');
+    assert_false(revealed($('plain')), 'no hidden attribute, as the fragment target: never matches');
+    $('pop1').showPopover({ source: $('v-opener') });
+    $('pop2').showPopover({ source: $('plain-opener') });
+    assert_true($('pop1').matches(':popover-open'), 'precondition: the popover triggered by the hidden="visually" button should be showing');
+    assert_true($('pop2').matches(':popover-open'), 'precondition: the popover triggered by the plain button should be showing');
+    assert_false(revealed($('v-opener')), 'hidden="visually" as a showing popover\'s trigger: never matches');
+    assert_false(revealed($('plain-opener')), 'no hidden attribute, as a showing popover\'s trigger: never matches');
+  }, ':revealed never matches other elements, even as the fragment target or a popover\'s trigger');
 
   test((t) => {
     const $ = fixture(t, `
       <style>#skip:revealed { outline: 3px solid rgb(0, 128, 0); }</style>
       <a id="skip" href="#x" hidden="visually-until-focus">Skip</a>`);
     $('skip').focus();
-    assert_equals(getComputedStyle($('skip')).outlineColor, 'rgb(0, 128, 0)', 'author rule applies');
-    assert_equals(getComputedStyle($('skip')).position, 'static', 'the user agent rule no longer hides it');
+    assert_equals(getComputedStyle($('skip')).outlineColor, 'rgb(0, 128, 0)', 'an author rule with :revealed should apply while the element has focus');
+    assert_equals(getComputedStyle($('skip')).position, 'static', 'the user agent rule should no longer hide it (#rendering)');
   }, 'authors can style the shown state with :revealed');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <style>#opener:revealed { outline: 3px solid rgb(0, 128, 0); }</style>
+      <button id="opener" hidden="visually-until-focus">Help</button>
+      <div id="pop" popover>Shortcuts</div>`);
+    t.add_cleanup(() => { if ($('pop').matches(':popover-open')) $('pop').hidePopover(); });
+    assert_not_equals(getComputedStyle($('opener')).outlineColor, 'rgb(0, 128, 0)', 'the :revealed rule should not apply before the popover opens');
+    $('pop').showPopover({ source: $('opener') });
+    assert_equals(getComputedStyle($('opener')).outlineColor, 'rgb(0, 128, 0)',
+      'an author rule with :revealed should apply as soon as the popover it triggered is showing (style is updated)');
+    $('pop').hidePopover();
+    assert_not_equals(getComputedStyle($('opener')).outlineColor, 'rgb(0, 128, 0)', 'the :revealed rule should stop applying after the popover closes');
+  }, 'author styles with :revealed follow a popover opening and closing');
 </script>

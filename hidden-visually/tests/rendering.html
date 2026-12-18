@@ -2,64 +2,235 @@
 <meta charset="utf-8">
 <title>hidden attribute: rendering of visually hidden content</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/hidden-visually/spec/#rendering">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/hidden-visually/spec/#visually-hidden">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/hidden-visually/spec/#the-content-attribute">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/hidden-visually/spec/#other-features">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="resources/helpers.js"></script>
 <body>
 <script>
   'use strict';
-
-  function fixture(t, html) {
-    const container = document.createElement('div');
-    container.innerHTML = html;
-    document.body.append(container);
-    t.add_cleanup(() => container.remove());
-    return (id) => container.querySelector(`#${id}`);
-  }
-
-  function assert_visually_hidden(el, description) {
-    const style = getComputedStyle(el);
-    const rect = el.getBoundingClientRect();
-    assert_not_equals(style.display, 'none', `${description}: display`);
-    assert_equals(style.position, 'absolute', `${description}: position`);
-    assert_less_than_equal(rect.width, 1, `${description}: width`);
-    assert_less_than_equal(rect.height, 1, `${description}: height`);
-    assert_equals(style.overflow, 'hidden', `${description}: overflow`);
-    assert_equals(style.clipPath, 'inset(50%)', `${description}: clip-path`);
-    assert_equals(style.whiteSpace, 'nowrap', `${description}: white-space`);
-  }
 
   test((t) => {
     const $ = fixture(t, `
       <span id="a" hidden="visually">text</span>
       <div id="b" hidden="VISUALLY">text</div>
       <span id="c" hidden="visually-until-focus">text</span>`);
-    assert_visually_hidden($('a'), 'span');
-    assert_visually_hidden($('b'), 'div, uppercase keyword');
-    assert_visually_hidden($('c'), 'visually-until-focus without focus');
+    assert_visually_hidden($('a'), 'span hidden="visually"');
+    assert_visually_hidden($('b'), 'div hidden="VISUALLY" (keywords match ASCII case-insensitively)');
+    assert_visually_hidden($('c'), 'span hidden="visually-until-focus" without focus');
   }, 'visually hidden elements are rendered as a clipped 1px box out of the flow');
 
   test((t) => {
-    const $ = fixture(t, '<p><span id="before">Report</span><span hidden="visually">(opens in a new tab)</span><span id="after">.</span></p>');
-    assert_equals($('after').getBoundingClientRect().left, $('before').getBoundingClientRect().right);
+    const $ = fixture(t, `
+      <a id="d" href="#x" hidden="Visually-Until-FOCUS">text</a>
+      <button id="e" hidden="visually">Close</button>`);
+    assert_visually_hidden($('d'), 'a hidden="Visually-Until-FOCUS" without focus');
+    assert_visually_hidden($('e'), 'button hidden="visually", which keeps its padding and border');
+  }, 'a link and a button are rendered as a clipped 1px box too, in any keyword case');
+
+  test((t) => {
+    const $ = fixture(t, '<p><span id="before">Report</span><span id="hidden" hidden="visually">(opens in a new tab)</span><span id="after">.</span></p>');
+    // Without this, a browser that doesn't render the element at all would pass: it takes up no space either.
+    assert_visually_hidden($('hidden'), 'precondition: the span');
+    assert_equals($('after').getBoundingClientRect().left, $('before').getBoundingClientRect().right,
+      'the text after a visually hidden span should start where the text before it ends: it takes up no space (#visually-hidden, #rendering)');
   }, 'visually hidden content takes up no space');
 
   test((t) => {
+    const $ = fixture(t, '<div id="above">Above</div><div id="block" hidden="visually">A whole block of visually hidden text</div><div id="below">Below</div>');
+    assert_visually_hidden($('block'), 'precondition: the div');
+    assert_equals($('below').getBoundingClientRect().top, $('above').getBoundingClientRect().bottom,
+      'the block after a visually hidden div should start where the block before it ends: it takes up no space (#visually-hidden, #rendering)');
+  }, 'a visually hidden block takes up no space');
+
+  test((t) => {
+    // This passes in a browser without the feature too: it guards the states the HTML Standard already has.
     const $ = fixture(t, `
       <span id="a" hidden>x</span>
       <span id="b" hidden="">x</span>
       <span id="c" hidden="visual">x</span>
       <span id="d" hidden="until-found">x</span>
       <div hidden><span id="e" hidden="visually">x</span></div>`);
-    for (const id of ['a', 'b', 'c']) assert_equals(getComputedStyle($(id)).display, 'none', id);
-    assert_equals($('e').getClientRects().length, 0, 'inside a hidden element');
-    assert_equals(getComputedStyle($('d')).contentVisibility, 'hidden', 'until-found');
+    for (const [id, value] of [['a', 'hidden'], ['b', 'hidden=""'], ['c', 'hidden="visual"']]) {
+      assert_equals(getComputedStyle($(id)).display, 'none',
+        `${value}: should be the Hidden state, display: none (empty string and invalid values are Hidden, #the-content-attribute)`);
+    }
+    assert_equals($('e').getClientRects().length, 0,
+      'hidden="visually" inside a hidden element should have no box (a hidden ancestor hides everything, #other-features)');
+    assert_equals(getComputedStyle($('d')).contentVisibility, 'hidden',
+      'hidden="until-found" should still be content-visibility: hidden (unchanged, #rendering)');
   }, 'the other states are unchanged, and a hidden ancestor still hides everything');
+
+  test((t) => {
+    // This passes in a browser without the feature too: values that are not keywords are the Hidden state, as before.
+    const $ = fixture(t, `
+      <span id="g" hidden="visually ">x</span>
+      <span id="h" hidden="V&#x130;SUALLY">x</span>
+      <span id="i" hidden="visually-until-found">x</span>
+      <span id="k" hidden=" visually">x</span>`);
+    for (const [id, value] of [['g', 'hidden="visually " (trailing space)'], ['h', 'hidden="V\u0130SUALLY" (non-ASCII capital I)'],
+      ['i', 'hidden="visually-until-found"'], ['k', 'hidden=" visually" (leading space)']]) {
+      assert_equals(getComputedStyle($(id)).display, 'none',
+        `${value}: not a keyword, so the Hidden state, display: none (invalid value default, ASCII case-insensitive match only, #the-content-attribute)`);
+    }
+  }, 'values that are almost a visually hidden keyword are the Hidden state');
+
+  test((t) => {
+    // This passes in a browser without the feature too: hidden still hides everything inside it, and inside a
+    // visually hidden element (#other-features, Nesting).
+    const $ = fixture(t, `
+      <span hidden="visually"><span id="f" hidden>x</span></span>
+      <div hidden><span id="j" hidden="visually-until-focus">x</span></div>`);
+    assert_equals($('j').getClientRects().length, 0,
+      'hidden="visually-until-focus" inside a hidden element should have no box (#other-features, Nesting)');
+    assert_equals(getComputedStyle($('f')).display, 'none',
+      'hidden inside hidden="visually" should be display: none (hidden from everyone, #other-features, Nesting)');
+  }, 'hidden nested with a visually hidden state still hides everything');
 
   test((t) => {
     const $ = fixture(t, `
       <style>.shown { position: static; width: auto; height: auto; clip-path: none; }</style>
       <span id="a" hidden="visually" class="shown">x</span>`);
-    assert_equals(getComputedStyle($('a')).position, 'static', 'position');
-    assert_greater_than($('a').getBoundingClientRect().width, 1, 'width');
+    assert_not_equals(getComputedStyle($('a')).display, 'none',
+      'precondition: hidden="visually" should be rendered, not display: none (#rendering)');
+    assert_equals(getComputedStyle($('a')).position, 'static',
+      'an author rule setting position: static should win over the user agent rule (#rendering, note)');
+    assert_greater_than($('a').getBoundingClientRect().width, 1,
+      'an author rule setting width: auto should win over the user agent rule (#rendering, note)');
   }, 'author rules override the user agent rule');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <style>:where(.shown-weak) { position: static; width: auto; height: auto; clip-path: none; }</style>
+      <span id="b" hidden="visually" class="shown-weak">x</span>`);
+    assert_not_equals(getComputedStyle($('b')).display, 'none',
+      'precondition: hidden="visually" should be rendered, not display: none (#rendering)');
+    assert_equals(getComputedStyle($('b')).position, 'static',
+      'an author rule with zero specificity, :where(), should still win: the rule is in the user agent style sheet (#rendering)');
+    assert_greater_than($('b').getBoundingClientRect().width, 1,
+      'an author rule with zero specificity should still undo width: 1px (#rendering)');
+  }, 'author rules with zero specificity override the user agent rule');
+
+  test((t) => {
+    // Each pair is laid out in the same way, so even the used values of top and left are the same. The reference
+    // has no hidden attribute and an author rule with exactly the declarations of the user agent rule in #rendering.
+    // So any other property that the visually hidden element's rule sets, such as margin, padding, border, opacity,
+    // or pointer-events, shows up as a difference. (The [hidden] rule's display: none is skipped for these states, and
+    // both elements are blockified by position: absolute, so display matches too.)
+    const $ = fixture(t, `
+      <style>
+        .cb { position: relative; height: 3em; }
+        .ref { ${UA_RULE_DECLARATIONS} }
+      </style>
+      <div class="cb"><button id="button" hidden="visually">Close</button></div>
+      <div class="cb"><button id="button-ref" class="ref">Close</button></div>
+      <div class="cb"><span id="span" hidden="visually">(opens in a new tab)</span></div>
+      <div class="cb"><span id="span-ref" class="ref">(opens in a new tab)</span></div>
+      <div class="cb"><a id="link" href="#x" hidden="visually-until-focus">Skip</a></div>
+      <div class="cb"><a id="link-ref" href="#x" class="ref">Skip</a></div>`);
+    for (const id of ['button', 'span', 'link']) {
+      const el = $(id);
+      const what = `<${el.localName} hidden="${el.getAttribute('hidden')}">`;
+      assert_visually_hidden(el, `precondition: ${what}`);
+      const differences = computed_differences(el, $(`${id}-ref`));
+      assert_array_equals(differences, [],
+        `${what}: every computed value should equal that of the same element with an author rule of exactly the user agent ` +
+        `rule's declarations (${UA_RULE_DECLARATIONS}), and no other (#rendering); these differ`);
+    }
+  }, 'the user agent rule sets exactly the declarations in the spec, and nothing else');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <style>.revert { position: revert; clip-path: revert; white-space: revert; }</style>
+      <span id="a" hidden="visually" class="revert">x</span>`);
+    const s = getComputedStyle($('a'));
+    assert_not_equals(s.display, 'none', 'precondition: hidden="visually" should be rendered, not display: none (#rendering)');
+    // revert in an author rule rolls the cascade back to the user agent origin, so it lands on the rule's values only if
+    // the rule is in the user agent style sheet, as #rendering says, and not in an author style sheet.
+    assert_equals(s.position, 'absolute', 'position: revert should go back to the user agent rule\'s absolute (#rendering: "In the user agent style sheet")');
+    assert_equals(s.clipPath, 'inset(50%)', 'clip-path: revert should go back to the user agent rule\'s inset(50%) (#rendering)');
+    assert_equals(s.whiteSpace, 'nowrap', 'white-space: revert should go back to the user agent rule\'s nowrap (#rendering)');
+  }, 'the rule is in the user agent style sheet, so revert in an author rule returns to it');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <span id="span" hidden="visually">text</span>
+      <a id="a" href="#x" hidden="visually">text</a>
+      <button id="button" hidden="visually">text</button>
+      <li id="li" hidden="visually">text</li>`);
+    // An absolutely positioned box is blockified (CSS 2 §9.7), so the rule's position: absolute changes display.
+    assert_equals(getComputedStyle($('span')).display, 'block', 'span hidden="visually": display should be blockified to block (position: absolute, #rendering; #other-features display)');
+    assert_equals(getComputedStyle($('a')).display, 'block', 'a hidden="visually": display should be blockified to block');
+    assert_equals(getComputedStyle($('button')).display, 'block', 'button hidden="visually": inline-block should be blockified to block');
+    assert_equals(getComputedStyle($('li')).display, 'list-item', 'li hidden="visually": list-item is already block-level and should stay list-item');
+  }, 'visually hidden elements are blockified');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <style>#box { display: block; width: 200px; height: 200px; } .pad { padding: 20px; }</style>
+      <button id="button" class="pad" hidden="visually">Close</button>
+      <div id="outer" hidden="visually"><span id="box">A large box inside</span></div>`);
+    scrollTo(0, 0);
+    for (const id of ['button', 'outer']) {
+      const el = $(id);
+      assert_visually_hidden(el, `precondition: #${id}`);
+      const rect = el.getBoundingClientRect();
+      // Points across the element's border box and the space its content would overflow into.
+      for (const [x, y] of [[rect.left + rect.width / 2, rect.top + rect.height / 2], [rect.left + 0.5, rect.top + 0.5],
+        [rect.left + 100, rect.top + 100]]) {
+        const hits = document.elementsFromPoint(x, y);
+        // A point outside the viewport hits nothing at all, which would pass vacuously.
+        assert_true(hits.includes(document.documentElement),
+          `precondition: hit testing at (${x}, ${y}) should reach the root element, so the point is in the viewport`);
+        for (const hit of hits) {
+          assert_false(el.contains(hit),
+            `#${id}: hit testing at (${x}, ${y}) found ${hit.localName}#${hit.id}; the rule clips the element "so nothing of it is painted or can be clicked" (#rendering)`);
+        }
+      }
+    }
+  }, 'nothing of a visually hidden element can be hit by the pointer');
+
+  test((t) => {
+    const $ = fixture(t, '<span id="a">text</span>');
+    const a = $('a');
+    a.setAttribute('hidden', 'visually');
+    assert_visually_hidden(a, 'after setAttribute("hidden", "visually")');
+    a.setAttribute('hidden', '');
+    assert_equals(getComputedStyle(a).display, 'none', 'after setAttribute("hidden", ""): the Hidden state, display: none (#the-content-attribute)');
+    a.hidden = 'visually-until-focus';
+    assert_visually_hidden(a, 'after hidden = "visually-until-focus"');
+    a.setAttribute('hidden', 'until-found');
+    assert_equals(getComputedStyle(a).contentVisibility, 'hidden', 'after setAttribute("hidden", "until-found"): content-visibility: hidden');
+    assert_equals(getComputedStyle(a).position, 'static', 'after setAttribute("hidden", "until-found"): the visually hidden rule no longer applies');
+    a.setAttribute('hidden', 'VISUALLY');
+    assert_visually_hidden(a, 'after setAttribute("hidden", "VISUALLY")');
+    a.removeAttribute('hidden');
+    assert_equals(getComputedStyle(a).position, 'static', 'after removing the attribute: not hidden, so the rule no longer applies');
+    assert_equals(getComputedStyle(a).clipPath, 'none', 'after removing the attribute: clip-path none');
+  }, 'changing the attribute between states restyles the element each time');
+
+  test((t) => {
+    const $ = fixture(t, '<div id="host"></div>');
+    const root = $('host').attachShadow({ mode: 'open' });
+    root.innerHTML = '<span id="a" hidden="visually">text</span><a id="b" href="#x" hidden="visually-until-focus">Skip</a>';
+    // The user agent style sheet applies to every element, including those in shadow trees.
+    assert_visually_hidden(root.getElementById('a'), 'hidden="visually" in a shadow tree');
+    assert_visually_hidden(root.getElementById('b'), 'hidden="visually-until-focus" in a shadow tree, without focus');
+  }, 'the rule applies inside shadow trees');
+
+  test((t) => {
+    // These pass in a browser without the feature too: the embed[hidden] rule applies to every hidden value, and has
+    // to keep doing so in the new states.
+    const $ = fixture(t, '<embed id="a" hidden="visually"><embed id="b" hidden="visually-until-focus">');
+    for (const id of ['a', 'b']) {
+      const s = getComputedStyle($(id));
+      const what = `embed hidden="${$(id).getAttribute('hidden')}"`;
+      assert_not_equals(s.position, 'absolute', `${what}: the visually hidden rule skips embed (:not(embed), #rendering)`);
+      assert_equals(s.display, 'inline', `${what}: the existing embed[hidden] rule still applies, display: inline (#rendering)`);
+      assert_equals(s.width, '0px', `${what}: the existing embed[hidden] rule still applies, width: 0 (#rendering)`);
+      assert_equals(s.height, '0px', `${what}: the existing embed[hidden] rule still applies, height: 0 (#rendering)`);
+    }
+  }, 'embed keeps the existing embed[hidden] rule in the visually hidden states');
 </script>

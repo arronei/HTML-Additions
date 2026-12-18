@@ -2,11 +2,24 @@
 <meta charset="utf-8">
 <title>hidden attribute: visually hidden keywords in the IDL attribute</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/hidden-visually/spec/#the-idl-attribute">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/hidden-visually/spec/#the-content-attribute">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <body>
 <script>
   'use strict';
+
+  // The getter's steps (#the-idl-attribute): until-found returns "until-found", Visually Hidden returns "visually",
+  // Visually Hidden Until Focus returns "visually-until-focus", any other value returns true, and no attribute false.
+  const getter = (value) => `hidden="${value}": the getter should return`;
+
+  test(() => {
+    const probe = document.createElement('span');
+    probe.hidden = 'visually';
+    assert_equals(probe.hidden, 'visually',
+      'span.hidden = "visually"; span.hidden should be "visually" (example in #the-idl-attribute). ' +
+      'Without support the setter stores "" and the getter returns true');
+  }, 'feature detection from the spec\'s example reports support');
 
   test(() => {
     const el = document.createElement('span');
@@ -16,25 +29,105 @@
       ['visually ', true], ['visual', true], ['until-focus', true],
     ]) {
       el.setAttribute('hidden', value);
-      assert_equals(el.hidden, expected, JSON.stringify(value));
+      const why = typeof expected === 'string'
+        ? `the keyword "${expected}" (keywords match ASCII case-insensitively, #the-content-attribute)`
+        : 'true (not a keyword, so the Hidden state, #the-content-attribute)';
+      assert_equals(el.hidden, expected, `${getter(value)} ${why}`);
     }
     el.removeAttribute('hidden');
-    assert_false(el.hidden, 'missing');
+    assert_false(el.hidden, 'no hidden attribute: the getter should return false (#the-idl-attribute)');
   }, 'the getter returns the keyword for the visually hidden states');
 
   test(() => {
     const el = document.createElement('span');
     el.hidden = 'VISUALLY';
-    assert_equals(el.getAttribute('hidden'), 'visually', 'visually');
+    assert_equals(el.getAttribute('hidden'), 'visually',
+      'hidden = "VISUALLY": the setter should store "visually", lowercased (#the-idl-attribute)');
     el.hidden = 'visually-UNTIL-focus';
-    assert_equals(el.getAttribute('hidden'), 'visually-until-focus', 'visually-until-focus');
+    assert_equals(el.getAttribute('hidden'), 'visually-until-focus',
+      'hidden = "visually-UNTIL-focus": the setter should store "visually-until-focus", lowercased (#the-idl-attribute)');
     el.hidden = 'visually-until-found';
-    assert_equals(el.getAttribute('hidden'), '', 'other strings');
+    assert_equals(el.getAttribute('hidden'), '',
+      'hidden = "visually-until-found": not a keyword, so the setter should store "" as before (#the-idl-attribute)');
     el.hidden = 'visually';
     el.hidden = true;
-    assert_equals(el.getAttribute('hidden'), '', 'true');
+    assert_equals(el.getAttribute('hidden'), '', 'hidden = true after "visually": the setter should store "" (#the-idl-attribute)');
     el.hidden = 'visually';
     el.hidden = false;
-    assert_false(el.hasAttribute('hidden'), 'false');
+    assert_false(el.hasAttribute('hidden'), 'hidden = false after "visually": the setter should remove the attribute (#the-idl-attribute)');
   }, 'the setter stores the keyword, lowercased; other values behave as before');
+
+  test(() => {
+    const el = document.createElement('span');
+    for (const value of [false, '', null, 0, NaN]) {
+      el.hidden = 'visually-until-focus';
+      assert_equals(el.getAttribute('hidden'), 'visually-until-focus',
+        'precondition: hidden = "visually-until-focus" should store the keyword (#the-idl-attribute)');
+      el.hidden = value;
+      assert_false(el.hasAttribute('hidden'),
+        `hidden = ${String(value) || '""'} after "visually-until-focus": the setter should remove the attribute (unchanged step, #the-idl-attribute)`);
+      assert_false(el.hidden, `hidden = ${String(value) || '""'}: the getter should then return false`);
+    }
+    for (const value of [true, 1, -1, 'x', 'hidden', 'visually-hidden']) {
+      el.hidden = 'visually';
+      assert_equals(el.getAttribute('hidden'), 'visually', 'precondition: hidden = "visually" should store the keyword (#the-idl-attribute)');
+      el.hidden = value;
+      assert_equals(el.getAttribute('hidden'), '',
+        `hidden = ${JSON.stringify(value)} after "visually": the setter should store "" (unchanged step, #the-idl-attribute)`);
+      assert_true(el.hidden, `hidden = ${JSON.stringify(value)}: the getter should then return true`);
+    }
+  }, 'the setter replaces a visually hidden keyword with the old behavior for every other value');
+
+  test(() => {
+    const el = document.createElement('span');
+    el.hidden = 'Visually';
+    assert_equals(el.hidden, 'visually', 'precondition: hidden = "Visually" should give "visually" (#the-idl-attribute)');
+    // U+0130 LATIN CAPITAL LETTER I WITH DOT ABOVE and U+0131 LATIN SMALL LETTER DOTLESS I lowercase or uppercase
+    // to an ASCII "i" only under Unicode case folding, which an ASCII case-insensitive match doesn't do.
+    for (const value of ['V\u0130SUALLY', 'v\u0131sually', 'visually-unt\u0130l-focus']) {
+      el.hidden = value;
+      assert_equals(el.getAttribute('hidden'), '',
+        `hidden = ${JSON.stringify(value)}: only an ASCII case-insensitive match is a keyword, so the setter should store "" (#the-idl-attribute)`);
+      el.setAttribute('hidden', value);
+      assert_true(el.hidden,
+        `hidden=${JSON.stringify(value)}: not a keyword (ASCII case-insensitive only, #the-content-attribute), so the getter should return true`);
+    }
+  }, 'only an ASCII case-insensitive match is a keyword');
+
+  test(() => {
+    const el = document.createElement('span');
+    // Only a string that is an ASCII case-insensitive match for a keyword is stored as one. The setter doesn't trim
+    // whitespace, and U+017F LATIN SMALL LETTER LONG S uppercases to an ASCII "S" only under Unicode case mapping.
+    for (const value of ['visually ', ' visually', 'visually-until-focus ', 'vi\u017Fually']) {
+      el.hidden = 'visually';
+      assert_equals(el.getAttribute('hidden'), 'visually', 'precondition: hidden = "visually" should store the keyword (#the-idl-attribute)');
+      el.hidden = value;
+      assert_equals(el.getAttribute('hidden'), '',
+        `hidden = ${JSON.stringify(value)}: not an ASCII case-insensitive match for a keyword, so the setter should store "" (#the-idl-attribute)`);
+      assert_true(el.hidden, `hidden = ${JSON.stringify(value)}: the getter should then return true`);
+    }
+    // undefined converts to null for the attribute's nullable type, and null removes the attribute (unchanged step).
+    el.hidden = 'visually';
+    assert_equals(el.getAttribute('hidden'), 'visually', 'precondition: hidden = "visually" should store the keyword (#the-idl-attribute)');
+    el.hidden = undefined;
+    assert_false(el.hasAttribute('hidden'), 'hidden = undefined after "visually": the setter should remove the attribute (unchanged step, #the-idl-attribute)');
+    assert_false(el.hidden, 'hidden = undefined: the getter should then return false');
+  }, 'the setter doesn\'t store a keyword for near misses, and undefined removes the attribute');
+
+  test(() => {
+    // These pass in a browser without the feature too. They guard against an implementation that breaks the states
+    // and values the HTML Standard already has.
+    const el = document.createElement('span');
+    assert_false(el.hidden, 'no attribute: the getter should return false (missing value default is Not Hidden, #the-content-attribute)');
+    el.setAttribute('hidden', '');
+    assert_true(el.hidden, 'hidden="": the getter should return true (the empty string is still the Hidden state, #the-content-attribute)');
+    el.setAttribute('hidden', 'Until-Found');
+    assert_equals(el.hidden, 'until-found', 'hidden="Until-Found": the getter should return "until-found" (unchanged, #the-idl-attribute)');
+    el.hidden = 'UNTIL-FOUND';
+    assert_equals(el.getAttribute('hidden'), 'until-found', 'hidden = "UNTIL-FOUND": the setter should store "until-found" (unchanged)');
+    el.hidden = true;
+    assert_equals(el.getAttribute('hidden'), '', 'hidden = true: the setter should store "" (unchanged)');
+    el.hidden = 0;
+    assert_false(el.hasAttribute('hidden'), 'hidden = 0: the setter should remove the attribute (unchanged)');
+  }, 'the existing states and values behave as before');
 </script>

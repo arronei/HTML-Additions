@@ -1,0 +1,103 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>hidden attribute: find-in-page skips visually hidden text (manual)</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/hidden-visually/spec/#find-in-page">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/hidden-visually/spec/#visually-hidden">
+<script src="/resources/testharness.js"></script>
+<script>setup({ explicit_timeout: true });</script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="../resources/helpers.js"></script>
+<style>
+  /* The words to search for are written by CSS, which find-in-page doesn't search, so the instructions don't match. */
+  [data-word]::after { content: attr(data-word); font-weight: bold; }
+  .step { border: 1px solid; padding: 0 1em 1em; margin-block: 1em; }
+  .step button { font: inherit; margin-inline-end: 0.5em; }
+  .precondition { font-weight: bold; color: #a40e26; }
+</style>
+<body>
+<h1>Find-in-page skips visually hidden text</h1>
+<p>
+  Find-in-page has no web-exposed API, so a person runs this test. For each step, open the browser's find bar
+  (Ctrl+F, or Cmd+F on macOS), search for the word shown in bold, and press Pass or Fail. Close the find bar between
+  steps. The bold words are drawn by CSS, so they don't count as matches.
+</p>
+
+<p id="content">
+  The lighthouse keeper read the report <span id="target-visually" hidden="visually">(opens a zephyr window)</span> and the
+  <span id="target-descendant" hidden="visually">notes about <b>quokka</b> sightings</span> by <span id="target-visible">lantern</span> light.
+  <a id="skip" href="#top" hidden="visually-until-focus">Skip to the marmot list</a>
+  <span id="results" hidden="visually-until-focus">Results about the wombat survey</span>
+</p>
+
+<div class="step" data-step="visible" data-target="target-visible" data-expect="shown">
+  <h2>1. Visible text is found</h2>
+  <p>Search for <span data-word="lantern"></span>. The browser should report <strong>1 match</strong>. This checks that
+    find-in-page works on this page at all.</p>
+</div>
+<div class="step" data-step="visually" data-target="target-visually">
+  <h2>2. Text in a <code>hidden="visually"</code> element</h2>
+  <p>Search for <span data-word="zephyr"></span>. The browser should report <strong>no matches</strong>: it "must not
+    match text in a visually hidden element".</p>
+</div>
+<div class="step" data-step="descendant" data-target="target-descendant">
+  <h2>3. Text in a descendant of a <code>hidden="visually"</code> element</h2>
+  <p>Search for <span data-word="quokka"></span>. The browser should report <strong>no matches</strong>: the
+    requirement covers the element's descendants too.</p>
+</div>
+<div class="step" data-step="until-focus" data-target="skip">
+  <h2>4. Text in a <code>hidden="visually-until-focus"</code> element that isn't revealed</h2>
+  <p>Search for <span data-word="marmot"></span>. The browser should report <strong>no matches</strong>.</p>
+</div>
+<div class="step" data-step="revealed" data-target="results">
+  <h2>5. Text in a <code>hidden="visually-until-focus"</code> element while it is revealed</h2>
+  <p>Press <button id="reveal">Reveal the survey results</button>, which navigates to <code>#results</code>. The text
+    "Results about the" and the word should now be visible above. Search for <span data-word="wombat"></span>. The
+    browser should report <strong>1 match</strong>: while it is the fragment target, the element is revealed, so it is
+    not visually hidden (#revealed). Then press <button id="unreveal">Hide it again</button>.</p>
+</div>
+
+<script>
+  'use strict';
+  document.getElementById('reveal').onclick = () => { location.hash = 'results'; };
+  document.getElementById('unreveal').onclick = () => { location.hash = 'top'; };
+
+  // Every step gets its buttons now, so the steps can be done in any order; the subtests (which run one at a time)
+  // wait for the answers. First, when the page loads, script checks each step's target: that it is rendered and
+  // visually hidden (tests/resources/helpers.js). In a browser without the feature the text isn't rendered at all,
+  // which a person can't tell from the right result (no match, or a description read from hidden content), so there
+  // the step fails at once and its Pass and Fail buttons are disabled.
+  for (const step of document.querySelectorAll('[data-step]')) {
+    const title = step.querySelector('h2').textContent.replace(/^\d+\.\s*/, '');
+    let precondition = null;
+    try {
+      const target = document.getElementById(step.dataset.target);
+      assert_not_equals(target, null, `precondition: the step's target #${step.dataset.target} should exist`);
+      if (step.dataset.expect === 'shown') {
+        assert_greater_than(target.getClientRects().length, 0, `precondition: #${target.id} should be rendered`);
+      } else {
+        assert_visually_hidden(target, `precondition: #${target.id}`);
+      }
+    } catch (error) {
+      precondition = error;
+    }
+    const answer = new Promise((resolve, reject) => {
+      const pass = document.createElement('button');
+      const fail = document.createElement('button');
+      pass.textContent = 'Pass';
+      fail.textContent = 'Fail';
+      pass.onclick = () => { step.dataset.result = 'pass'; resolve(); };
+      fail.onclick = () => { step.dataset.result = 'fail'; reject(new Error('the tester saw a different result than the step describes')); };
+      step.append(pass, fail);
+      if (precondition) {
+        pass.disabled = fail.disabled = true;
+        step.dataset.result = 'fail';
+        const note = document.createElement('p');
+        note.className = 'precondition';
+        note.textContent = `Failed before you could check it: ${precondition.message}`;
+        step.append(note);
+      }
+    });
+    answer.catch(() => {});
+    promise_test(() => (precondition ? Promise.reject(precondition) : answer), title);
+  }
+</script>

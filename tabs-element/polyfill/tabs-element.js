@@ -245,6 +245,14 @@
     const tabs = tab.parentNode;
     const vertical = tabs.getAttribute('orientation')?.toLowerCase() === 'vertical';
     const rtl = getComputedStyle(tabs).direction === 'rtl';
+    // 4.1 Leaving the tab strip: Tab and Shift+Tab start from the open tab's label, whichever label has focus.
+    // Focusing it here lets the browser's own navigation carry on from there (the polyfill can't do it without
+    // focus events at that label).
+    if (event.key === 'Tab') {
+      const open = tabChildren(tabs).find(openState);
+      if (open && open !== tab) tabLabel(open)?.focus({ preventScroll: true });
+      return;
+    }
     let step = {
       ArrowRight: vertical ? 0 : rtl ? -1 : 1,
       ArrowLeft: vertical ? 0 : rtl ? 1 : -1,

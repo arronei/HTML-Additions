@@ -83,6 +83,9 @@ below), and the `events.html` test that removing the open tab fires `toggle` bef
 8. **Interfaces.** `HTMLTabsElement` and `HTMLTabElement` are stand-ins whose `prototype` is
    `HTMLUnknownElement.prototype`, which carries the new accessors; `instanceof` checks the element's name. `tabs` is
    a live array-like object, not an `HTMLCollection`. The polyfill doesn't watch inside shadow roots.
+9. **Leaving the tab strip fires focus events.** The spec starts Tab and Shift+Tab from the open tab's label without
+   focusing it. The polyfill focuses that label in `keydown` and lets the browser carry on, so `focus` and `blur`
+   fire at it on the way.
 
 ## Notes for browser engines
 

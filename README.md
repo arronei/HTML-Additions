@@ -81,6 +81,7 @@ To run them in headless Chrome, with Node 22 or later:
 node tools/run-tests.mjs                # against the browser alone
 node tools/run-tests.mjs --polyfill     # against each proposal's polyfill
 node tools/run-tests.mjs chart-element  # one proposal, or one file
+node tools/run-tests.mjs --baseline     # in a stock browser: which tests pass without the feature
 ```
 
 Set `CHROME` to the path of a browser build that implements the proposals. The runner serves this repository itself,
@@ -90,7 +91,10 @@ polyfills fail some tests, each where their READMEs list a limitation. Those sub
 `polyfill/expected-failures.json`, and a `--polyfill` run fails only when a result differs from the lists. After a
 change that is meant to alter them, run `node tools/run-tests.mjs --polyfill --update-expectations` and check the
 difference. A subtest whose result with a polyfill depends on timing in the browser is listed in that proposal's
-`polyfill/varying-results.json`, and either result is accepted. [A workflow](.github/workflows/checks.yml) runs the polyfill tests and builds every spec on each push.
+`polyfill/varying-results.json`, and either result is accepted. A test that passes in a browser without the feature proves
+nothing, so `--baseline`, run in a stock Chrome, fails when a subtest passes that isn't in the proposal's
+`tests/baseline-passes.json`, the deliberate no-regression guards, and prints it as "passes without the feature".
+Proposals that don't have that file yet get warnings instead. [A workflow](.github/workflows/checks.yml) runs the polyfill tests and builds every spec on each push.
 
 To run them in a WPT checkout instead, put this repository inside it, start its server, and open a test:
 

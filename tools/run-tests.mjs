@@ -1,9 +1,15 @@
 // Runs the tests in each proposal's tests/ folder in headless Chrome and prints the results.
 //
-// Usage:  node tools/run-tests.mjs [--polyfill [--update-expectations]] [path ...]
+// Usage:  node tools/run-tests.mjs [--polyfill [--update-expectations] | --baseline] [path ...]
 //
 // --polyfill loads each proposal's polyfill before its tests, which checks the polyfills and the tests together.
 // Without it, the tests run against the browser alone; set CHROME to a build that implements the proposals.
+// --baseline runs the tests, with no polyfill, in a browser assumed NOT to implement the proposals (a stock build),
+// to find tests that would pass without the feature and so prove nothing. A proposal's tests/baseline-passes.json
+// lists the subtests that are meant to pass anyway, { "<test file>": { "<subtest name>": "why", … } }: no-regression
+// guards for behavior the proposal must not change. The run fails when any other subtest passes (printed as "passes
+// without the feature"), or a listed one fails. For a proposal with no baseline-passes.json, its passes are printed
+// as warnings and don't fail the run, so proposals can adopt the list one at a time.
 // With --polyfill, a subtest listed in the proposal's polyfill/expected-failures.json is expected to fail, because
 // script can't do what the spec asks. The run fails only when a result differs from that list: a new failure, or a
 // listed subtest that now passes. --update-expectations rewrites the lists from the run's results instead.
@@ -23,6 +29,8 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const args = process.argv.slice(2);
 const polyfill = args.includes('--polyfill');
 const update = polyfill && args.includes('--update-expectations');
+const baseline = args.includes('--baseline');
+if (baseline && polyfill) throw new Error('--baseline runs without the polyfills, so it can\'t be combined with --polyfill.');
 const filters = args.filter((arg) => !arg.startsWith('--')).map((arg) => arg.replaceAll('\\', '/').replace(/^\.\//, ''));
 
 const files = [];
@@ -230,6 +238,19 @@ async function varies(proposal) {
   return varying[proposal];
 }
 
+// Subtests that pass in a browser without the feature on purpose: { "<test file>": { "<subtest name>": "why" } } in a
+// proposal's tests/baseline-passes.json, or null when the proposal has no such list.
+const baselines = {};
+async function baselinePasses(proposal) {
+  if (!(proposal in baselines)) {
+    const text = await readFile(join(root, proposal, 'tests', 'baseline-passes.json'), 'utf8').catch(() => null);
+    baselines[proposal] = text === null ? null : JSON.parse(text);
+  }
+  return baselines[proposal];
+}
+let baselineOffenders = 0;
+let baselineWarnings = 0;
+
 try {
   await send('Page.enable');
   await send('Runtime.enable');
@@ -270,6 +291,41 @@ try {
         console.log(`retry ${file}`);
         continue;
       }
+      if (baseline) {
+        const list = await baselinePasses(proposal);
+        const listed = new Set(Object.keys(list?.[name] ?? {}));
+        const passing = results.tests.filter((test) => test.status === 0);
+        const offenders = list ? passing.filter((test) => !listed.has(test.name)) : [];
+        const missing = list ? results.tests.filter((test) => test.status !== 0 && listed.has(test.name)) : [];
+        const absent = [...listed].filter((subtest) => !results.tests.some((test) => test.name === subtest));
+        if (attempt === 1 && (offenders.length || missing.length)) {
+          console.log(`retry ${file}`);
+          continue;
+        }
+        const bad = offenders.length + missing.length + absent.length;
+        baselineOffenders += bad;
+        passed += passing.length;
+        total += results.tests.length;
+        if (harnessFailed) broken++;
+        const mark = bad ? 'FAIL' : !list && passing.length ? 'warn' : 'ok  ';
+        console.log(`${mark}  ${file}  ${passing.length}/${results.tests.length} pass without the feature`);
+        if (harnessFailed) console.log(`        harness ${HARNESS[results.status]}: ${results.message}`);
+        for (const test of passing) {
+          if (!list) {
+            baselineWarnings++;
+            console.log(`        WARNING passes without the feature (${proposal} has no tests/baseline-passes.json)  ${test.name}`);
+          } else if (listed.has(test.name)) {
+            console.log(`        guard, listed in baseline-passes.json  ${test.name}`);
+          } else {
+            console.log(`        FAIL passes without the feature, and isn't in baseline-passes.json  ${test.name}`);
+          }
+        }
+        for (const test of missing) {
+          console.log(`        FAIL listed in baseline-passes.json, but ${SUBTEST[test.status]}  ${test.name}${test.message ? `\n          ${test.message}` : ''}`);
+        }
+        for (const subtest of absent) console.log(`        FAIL listed in baseline-passes.json, but there is no such subtest  ${subtest}`);
+        break;
+      }
       passed += ok;
       total += results.tests.length;
       if (harnessFailed) broken++;
@@ -290,7 +346,11 @@ try {
     }
   }
   console.log(`\n${passed}/${total} subtests passed in ${selected.length} files${broken ? `; ${broken} files had harness errors` : ''}.`);
-  if (update) {
+  if (baseline) {
+    console.log(`Baseline: ${baselineOffenders} results differ from baseline-passes.json` +
+      `${baselineWarnings ? `; ${baselineWarnings} passes in proposals without a baseline-passes.json (warnings only)` : ''}.`);
+    process.exitCode = baselineOffenders ? 1 : 0;
+  } else if (update) {
     // Only the files that ran are rewritten, so a narrowed run keeps the rest of a proposal's list.
     for (const proposal of new Set(selected.map((file) => file.split('/')[0]))) {
       const list = JSON.parse(await readFile(expectationsPath(proposal), 'utf8').catch(() => '{}'));

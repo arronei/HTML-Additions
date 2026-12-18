@@ -7,9 +7,10 @@ checkout. In WPT, the checkout's own files are served there instead, and this fo
 | File | What it is |
 | --- | --- |
 | `testharness.js`, `testdriver.js`, `testdriver-actions.js` | Unchanged copies from web-platform-tests at commit [`8935cc7204`](https://github.com/web-platform-tests/wpt/tree/8935cc7204a5769b98a35b75d43e4abe40203712/resources), under its [3-Clause BSD License](https://github.com/web-platform-tests/wpt/blob/8935cc7204a5769b98a35b75d43e4abe40203712/LICENSE.md). |
-| `testharnessreport.js` | Loads a proposal's polyfill when the URL has `?polyfill`, with its own nonce so a test with a Content Security Policy can load it, and hands results to [tools/run-tests.mjs](../tools/run-tests.mjs). |
+| `testharnessreport.js` | Loads a proposal's polyfill when the URL has `?polyfill` (also for a test in a folder under `tests/`, such as `tests/manual/`), with its own nonce so a test with a Content Security Policy can load it, and hands results to [tools/run-tests.mjs](../tools/run-tests.mjs). |
 | `testdriver-vendor.js` | Connects `testdriver.js` to the input that `tools/run-tests.mjs` sends over the DevTools protocol. |
 | `demo-polyfill.js` | Used by the demos, not by the tests. |
+| `native-demo.js`, `native-demo.css` | Used by native demos (a proposal's `demo/` page), not by the tests. They load no polyfill: a banner says whether the browser implements the feature, and the page lists automated checks (PASS, FAIL, NOT SUPPORTED, UNCHANGED for behavior the feature mustn't change, and PASSES WITHOUT THE FEATURE for a broken check) and checks by eye with a reference, disabled where the feature or a row's precondition is missing. The script's header documents the API. |
 
 ## Updating the copies
 

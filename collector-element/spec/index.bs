@@ -180,6 +180,8 @@ forms works with both kinds of user agent.
         {{HTMLFormElement/elements|form.elements}} API
     <dd><{collector/formatter}> — Template that combines the collected controls' values
     <dd><{collector/required}> — Whether the value is required for form submission
+    <dd><{collector/linked}> — Whether typing, pasting, and deleting move across the collected
+        controls
 
     <dt>DOM interface:
     <dd>{{HTMLCollectorElement}}
@@ -197,6 +199,9 @@ child, if any.
 
 The <dfn element-attr for=collector>required</dfn> attribute is a [=boolean attribute=]. When
 specified, the collector's value is required. See [[#constraint-validation]].
+
+The <dfn element-attr for=collector>linked</dfn> attribute is a [=boolean attribute=]. When
+specified, the collector's collected controls are edited as one field. See [[#linked-collectors]].
 
 Note: The <{collector}> element has no special rendering. It has no default styles, so it is
 <code>display: inline</code>, as it is in user agents that don't support it. It needs no changes to
@@ -408,6 +413,38 @@ Note: A collector with no enabled collected controls is both empty and complete.
     1. Return |result|.
 </div>
 
+A placeholder whose identifier matches none of the collector's [=collected controls=] is an
+<dfn>unmatched placeholder</dfn>. It adds nothing to the value. When a user agent finds an unmatched
+placeholder, it should [=report a warning to the console=] that names the identifier, at most once
+for each collector and identifier until the collector's <{collector/formatter}> attribute or its
+[=candidate controls=] change.
+
+<div class=example id=example-unmatched>
+    <xmp highlight=html>
+    <collector name="phone" formatter="({areacode}) {exchange}-{line}">
+      <input type="tel" name="areaCode" maxlength="3">
+      <input type="tel" name="exchange" maxlength="3">
+      <input type="tel" name="line" maxlength="4">
+    </collector>
+    </xmp>
+
+    The formatter says <code>areacode</code> and the control is named <code>areaCode</code>. Names
+    are compared exactly, so the placeholder is unmatched: the collector submits
+    <code>() 555-0123</code>, the area code control is submitted on its own as it would be outside
+    a collector, and the developer console shows a warning such as "collector: no control named
+    'areacode' for the placeholder {areacode}".
+</div>
+
+Note: The warning is for the author. The collector stays valid, because the user can't fix the
+page's markup, and blocking submission would punish the wrong person.
+
+Note: A collected control gives the collector the value the user typed. If the control has a
+<code>formatter</code> attribute of its own, from the <a
+href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/">formatter attribute</a>
+proposal, that formatter is not applied: it formats a control's own submitted entry, and a
+collected control has none. The collector's formatter decides the whole shape of the value. See
+[[#alt-piece-formatter]].
+
 Note: An empty collector's value is the empty string, not the formatter's literal text. An optional
 telephone number that the user leaves blank therefore submits <code>phone=</code>, not
 <code>phone=() -</code>.
@@ -415,6 +452,63 @@ telephone number that the user leaves blank therefore submits <code>phone=</code
 Note: The collector fires no events of its own. The <code>input</code> and {{HTMLElement/change}}
 events of its collected controls bubble through it, so authors can listen for them on the
 collector and read its {{HTMLCollectorElement/value}}.
+
+<h3 id=linked-collectors>Linked collectors</h3>
+
+By default a collector changes nothing about how its controls are edited: the user moves from one
+piece to the next with the Tab key. The <{collector/linked}> attribute turns on the editing
+behavior of <a href="https://arronei.github.io/HTML-Additions/linked-form-controls/spec/">Linked
+Form Controls</a> for the collector's pieces, without a <code>link</code>
+attribute on each one.
+
+A <dfn export>linked collector</dfn> is a <{collector}> element that has a <{collector/linked}>
+attribute.
+
+<div algorithm="link group of a collected control">
+    The <a href="https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#link-group">link
+    group</a> of a <a
+    href="https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#linkable-element">linkable
+    element</a> |element| that is a [=collected control=] of a [=linked collector=] |collector| is
+    the [=list=] of |collector|'s [=collected controls=] that are linkable elements, in order.
+    |element|'s own <code>link</code> attribute, if any, is ignored.
+</div>
+
+Everything Linked Form Controls says about a link group's user interaction then applies to those
+controls:
+
+* when a text control fills to its <code>maxlength</code>, focus moves to the next control;
+* pasted, dropped, and autofilled text is spread across the controls, and a group whose text
+    controls all have <code>inputmode="numeric"</code> keeps only the digits;
+* Backspace, Delete, and the arrow keys cross from one control to the next at its edge; and
+* the user's setting that turns automatic advance off applies.
+
+Its form submission rules do not apply. A collected control is never submitted on its own, and the
+collector's [=collector/value=] is the only entry.
+
+A control that is not a linkable element, such as an <{input}> element in the Date state, is still
+a collected control. It is not part of the link group, and focus moves past it as Linked Form
+Controls describes for any control between two linked ones.
+
+<div class=example id=example-linked>
+    <xmp highlight=html>
+    <label for="phone">Phone number</label>
+    <collector id="phone" name="phone" formatter="({areaCode}) {exchange}-{line}" linked required>
+      (<input type="tel" name="areaCode" maxlength="3" inputmode="numeric" aria-label="Area code">)
+      <input type="tel" name="exchange" maxlength="3" inputmode="numeric" aria-label="Exchange"> -
+      <input type="tel" name="line" maxlength="4" inputmode="numeric" aria-label="Line number">
+    </collector>
+    </xmp>
+
+    After the user types <kbd>206</kbd>, the cursor is in the exchange field. Pasting
+    <code>(206) 555-0123</code> into the first field fills <code>206</code>, <code>555</code>, and
+    <code>0123</code>. Backspace in an empty field deletes the last digit of the field before it.
+    The form submits <code>phone=(206) 555-0123</code>. Without <code>linked</code>, the same markup
+    submits the same value, and the user presses Tab between the fields.
+</div>
+
+Note: The attribute is a switch because moving focus for the user is not always wanted: pieces
+whose length varies, such as the parts of a postal address, have no point at which a field is
+"full". See [[#alt-linked]].
 
 <h3 id=the-dom-interface>The DOM interface</h3>
 
@@ -428,6 +522,7 @@ interface HTMLCollectorElement : HTMLElement {
   [CEReactions, Reflect] attribute DOMString name;
   [CEReactions, Reflect] attribute DOMString formatter;
   [CEReactions, Reflect] attribute boolean required;
+  [CEReactions, Reflect] attribute boolean linked;
 
   readonly attribute DOMString type;
   readonly attribute DOMString value;
@@ -445,8 +540,9 @@ interface HTMLCollectorElement : HTMLElement {
 
 The <dfn attribute for=HTMLCollectorElement>disabled</dfn>,
 <dfn attribute for=HTMLCollectorElement>name</dfn>,
-<dfn attribute for=HTMLCollectorElement>formatter</dfn>, and
-<dfn attribute for=HTMLCollectorElement>required</dfn> IDL attributes must [=reflect=] the content
+<dfn attribute for=HTMLCollectorElement>formatter</dfn>,
+<dfn attribute for=HTMLCollectorElement>required</dfn>, and
+<dfn attribute for=HTMLCollectorElement>linked</dfn> IDL attributes must [=reflect=] the content
 attributes of the same name.
 
 The <dfn attribute for=HTMLCollectorElement>form</dfn> IDL attribute returns the element's
@@ -667,7 +763,9 @@ collected controls, exactly as the server does.
 
 Note: A form with <{form/novalidate}>, or one submitted with {{HTMLFormElement/submit()}}, skips
 validation. A collector that is only partly filled in then submits its partial value, such as
-<code>(206) -</code>, so that the server can tell it apart from a value the user left blank.
+<code>(206) -</code>, so that the server can tell it apart from a value the user left blank, and so
+that a form that saves a draft keeps what the user typed. Servers must be ready for a value that
+doesn't have the formatter's full shape. See [[#alt-partial-submission]].
 
 
 <h2 id=changes-to-html>Changes to the HTML Standard</h2>
@@ -681,6 +779,8 @@ To integrate this specification into the HTML Standard [[!HTML]], make these cha
     [=form-associated elements=], and [=listed=], [=labelable=], and [=submittable=] elements.
 1. In the definition of a [=form control/disabled=] form control, add: "or it is a descendant of a
     <{collector}> element whose <{collector/disabled}> attribute is specified".
+1. Add [[#linked-collectors]], and make the definition of a link group in Linked Form Controls
+    defer to it.
 1. Apply the changes in [[#patch-static-validation]] and [[#patch-construct-the-entry-list]].
 1. In [=interactively validate the constraints=], add the requirements in [[#reporting]].
 1. In "Pseudo-classes", add <{collector}> elements to the elements that <code>:enabled</code>,
@@ -703,6 +803,8 @@ To integrate this specification into the HTML Standard [[!HTML]], make these cha
     attribute, and as invalid when it matches <code>:user-invalid</code>.
 * Authors should still give each collected control its own accessible name, such as "Area code",
     because assistive technology announces the pieces one at a time as the user moves through them.
+* In a [=linked collector=], focus moves when a piece fills. The accessibility considerations of
+    Linked Form Controls apply, including the user's setting that turns this off.
 * Showing one message for the whole value, and moving focus to the piece that needs attention, gives
     screen reader users one clear error instead of a separate announcement for every piece.
 
@@ -788,6 +890,52 @@ how the collector's error message is exposed on its collected controls.
 </div>
 
 
+<h2 id=later class=no-num>For later</h2>
+
+*This section is non-normative.* These ideas are not part of this specification. They are written
+down so that they aren't lost.
+
+<h3 id=later-setting-the-value class=no-num>Setting the whole value</h3>
+
+A collector's {{HTMLCollectorElement/value}} is read-only, and it has no <code>value</code> content
+attribute. A server that shows a saved phone number for editing splits it into the pieces itself. A
+later version could accept a whole value and split it by matching it against the formatter:
+
+<xmp highlight=html>
+<collector name="phone" formatter="({areaCode}) {exchange}-{line}" value="(206) 555-0123">
+  (<input type="tel" name="areaCode" maxlength="3">)
+  <input type="tel" name="exchange" maxlength="3"> -
+  <input type="tel" name="line" maxlength="4">
+</collector>
+</xmp>
+
+<xmp highlight=js>
+phone.value = "(206) 555-0123";   // areaCode 206, exchange 555, line 0123
+</xmp>
+
+The same splitting would let a user agent autofill a whole value, such as an
+<code>autocomplete="tel"</code> number, into the pieces. Questions to settle then: what happens to a
+value that doesn't match the formatter's literal text; how adjacent placeholders such as
+<code>{a}{b}</code> are split, for which each piece's <code>maxlength</code> is one answer; whether the
+content attribute is a default value, as on <{input}>, with the pieces' own <code>value</code>
+attributes winning or losing; and which events fire.
+
+<h3 id=later-more-controls class=no-num>More kinds of collected control</h3>
+
+Only <{input}> elements with a single text-like value and <{select}> elements without
+<{select/multiple}> are [=collectable elements=]. A later version could add:
+
+* <strong>Form-associated custom elements</strong>, such as a country picker, contributing the
+    value they would submit.
+* <strong>A collector inside a collector</strong>, such as a phone number inside a contact block,
+    contributing its own formatted value as one piece. The content model forbids this today.
+* <strong><{textarea}> elements</strong>, contributing their value, with a decision about line
+    breaks.
+* <strong>Checkboxes and radio button groups</strong>, contributing their value when checked. An
+    unchecked box has no value, so this needs a decision about whether the collector is then partly
+    filled in or the piece is simply empty.
+
+
 <h2 id=alternate-proposals>Alternate proposals</h2>
 
 *This section is non-normative.*
@@ -832,6 +980,74 @@ A partly filled collector reports {{ValidityState/badInput}}. Two other designs 
     <code>pattern</code> attribute, and a piece with its own <code>pattern</code> sets the same flag
     through the rollup.
 
+<h3 id=alt-identifiers>What a placeholder matches</h3>
+
+A placeholder matches a control's <{input/name}>. Names can repeat, so a collector can be copied or
+generated in a loop without changing its formatter, and a user agent without support submits each
+piece under a meaningful name. Two other designs were considered:
+
+* <strong>The <code>id</code>.</strong> <code>{areaCode}</code> finds the control whose ID is
+    <code>areaCode</code>. IDs are unique in a document, so every copy of a collector needs its own
+    IDs and its own formatter, and the pieces still need names for user agents without support.
+* <strong>Either, name first.</strong> A placeholder matches a name, and falls back to an ID. It
+    saves a <code>name</code> on pieces that already have an ID, and gives authors two ways to
+    write the same thing.
+
+<h3 id=alt-linked>Other ways to move between the pieces</h3>
+
+Moving focus and spreading pasted text is opt-in, through the <{collector/linked}> attribute on the
+collector. Other designs considered:
+
+* <strong>Always on.</strong> Every collector behaves as a [=linked collector=]. Most segmented
+    fields want it, but a collector of free-length pieces doesn't, and an author would need a way
+    to turn it off.
+* <strong>Never.</strong> The collector only provides the value and validation, and an author who
+    wants the editing behavior adds a <code>link</code> attribute, with a group name, to each
+    piece. It keeps the two proposals apart, and makes the common case longer to write.
+* <strong>Other names.</strong> <code>link</code>, the attribute Linked Form Controls uses, but
+    there it takes a group name and here it would be a boolean; <code>autoadvance</code>, which
+    names only one of the behaviors; and <code>flow</code>, which is short and has no tie to
+    linking.
+
+<h3 id=alt-unmatched>Other handling of an unmatched placeholder</h3>
+
+An [=unmatched placeholder=] adds nothing and is reported in the developer console. Two other
+designs were considered:
+
+* <strong>The collector is invalid.</strong> The form can't be submitted until the formatter is
+    fixed. The author can't miss it, but if the mistake ships, every user is blocked by an error
+    they can't correct, and a placeholder can be unmatched on purpose while script adds or removes
+    a piece.
+* <strong>Silent.</strong> Nothing is reported, as in an earlier draft. The mistake shows only as
+    a malformed value on the server.
+
+<h3 id=alt-partial-submission>Other values for a partly filled collector</h3>
+
+When validation is skipped, a partly filled collector submits its partial value, such as
+<code>(206) -</code>. Two other designs were considered:
+
+* <strong>The empty string.</strong> This is what a half-filled date control does: its value is
+    empty until every part is filled in. The server never sees a malformed value, and a saved
+    draft loses what the user typed.
+* <strong>The pieces, by their own names.</strong> A partly filled collector submits
+    <code>areaCode=206</code> and the other pieces in place of its own entry. Nothing is lost, and
+    the server must handle two shapes for one field.
+
+<h3 id=alt-problem-property>A property for the piece with the problem</h3>
+
+{{ValidityState/badInput}} is true both when a piece is blank and when a piece itself has bad
+input, and script tells them apart by checking the pieces. The alternative is a property on the
+collector, such as <code>problemControl</code>, that returns the [=problem control=]. The pieces
+are a short list that script already has, so the property was left out.
+
+<h3 id=alt-piece-formatter>A piece that contributes its formatted value</h3>
+
+A collected control contributes its plain value, and a <code>formatter</code> attribute of its own
+is ignored. The alternative is to apply it, so that an area code control with
+<code>formatter="({value})"</code> gives <code>(206)</code> to a collector whose formatter is
+<code>{areaCode} {exchange}-{line}</code>. Formatting could then be split between the pieces and
+the collector, and a reader would have to look in two places to see the shape of the value.
+
 <h3 id=alt-linked-form-controls>Linked form controls</h3>
 
 <a href="https://arronei.github.io/HTML-Additions/linked-form-controls/spec/">Linked Form
@@ -848,12 +1064,19 @@ The two designs differ in these ways:
         <tr><td>How pieces are grouped<td>By containment in one element<td>By a shared <code>link</code> value
         <tr><td>Separators and ordering<td>Any, through <{collector/formatter}><td>None; values are joined in tree order
         <tr><td>Whole-value validation<td>Yes, with a rollup error message<td>No; each control is validated on its own
-        <tr><td>Focus moves as pieces fill<td>No<td>Yes, along with pasting and autofill spread across the pieces
+        <tr><td>Focus moves as pieces fill<td>With the <{collector/linked}> attribute<td>Yes, along with pasting and autofill spread across the pieces
         <tr><td>Without support<td>Each piece submitted under its own name<td>Each piece submitted under the shared name
 </table>
 
-The designs don't conflict. Collected controls could also be linked, so that a collector provides the
-value and validation and the links provide the editing behavior.
+An author would pick the <code>link</code> attribute when the pieces are just one string cut into
+boxes, such as a one-time code or a card number: there is nothing to format, the pieces can sit
+anywhere in the form's markup, and no wrapper element is needed. An author would pick a
+<{collector}> when the submitted value has a shape of its own, with separators or pieces of
+different kinds such as a country <{select}>, or when the value should be validated and reported as
+a whole.
+
+The designs don't conflict, and they share one model for editing: a [=linked collector=] uses the
+link group, the focus movement, and the pasting rules of Linked Form Controls unchanged.
 
 
 <h2 id=open-issues>Open issues</h2>
@@ -862,44 +1085,20 @@ Issue: <strong>Element name.</strong> The name <code>collector</code> needs chec
 content that uses it as an unknown element. Alternatives include <code>compound</code>,
 <code>fieldgroup</code>, and <code>composite</code>.
 
-Issue: <strong>Identifiers.</strong> Placeholders match the <{input/name}> attribute, so that a
-collector can be copied without ID clashes and so that user agents without support submit
-meaningful entries. Should they match <code>id</code> instead, or as well?
-
-Issue: <strong>Setting the value.</strong> Should {{HTMLCollectorElement/value}} be settable, or
-should there be a <code>value</code> content attribute, that splits a whole value into the pieces by
-matching it against the formatter? That would also let the user agent autofill a whole value, such as
-an <code>autocomplete="tel"</code> number, into the pieces. Adjacent placeholders such as
-<code>{a}{b}</code> can't be split without extra information, such as each piece's
-<code>maxlength</code>.
-
-Issue: <strong>Moving focus.</strong> Should the user agent move focus to the next collected control
-when one fills up, and spread pasted text across the pieces?
-
-Issue: <strong>More controls.</strong> Should <{textarea}> elements, checkboxes, radio buttons, and
-form-associated custom elements be collectable? Should a collector be allowed inside another and act
-as one of its pieces?
-
-Issue: <strong>Telling a partly filled collector from a bad piece.</strong> A partly filled collector
-reports {{ValidityState/badInput}}, and so does a collector whose pieces are all filled in when one
-of them, such as a number control, itself has bad input. Script can tell them apart by checking the
-pieces. Is that enough?
-
-Issue: <strong>Unmatched placeholders.</strong> A placeholder that matches no control is silently
-replaced with nothing. Should the collector be invalid instead, so that authoring mistakes show up in
-testing?
-
-Issue: <strong>Partial submission.</strong> When validation is skipped, should a partly filled
-collector submit its partial value, as specified, or the empty string?
-
-Issue: <strong>Relation to linked form controls.</strong> The <a
-href="https://arronei.github.io/HTML-Additions/linked-form-controls/spec/">linked form controls</a>
-proposal solves the same segmented-field problem with an attribute on existing controls. Both stay
-as proposals. Each should say when an author would pick it over the other, and whether the two could
-share one model for moving focus and for pasting.
-
 Issue: <strong>One model with the formatter attribute.</strong> The <a
 href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/">formatter attribute</a>
 proposal uses the same name and template syntax on a single control. Should the two specifications
-share one definition of the syntax, and what should a control with its own <code>formatter</code>
-contribute when it is inside a collector: its plain value or its formatted one?
+share one definition of the syntax?
+
+Issue: <strong>The name <code>linked</code>.</strong> The attribute is close to the
+<code>link</code> attribute it borrows from, which takes a group name. Is a boolean with a near
+name clear enough, and should a control inside a linked collector that also has its own
+<code>link</code> attribute be an authoring error?
+
+Issue: <strong>Linked pieces that are not text.</strong> Linked Form Controls links text controls
+and <{select}> elements only. A collector can also collect date, number, and color controls. Should
+focus advance out of those too, for example after the last part of a date is typed?
+
+Issue: <strong>Wording of the console warning.</strong> Should the warning for an
+[=unmatched placeholder=] also be given for a control name that appears twice, where only the first
+control is collected?

@@ -28,7 +28,18 @@
 
   // §2.4 Link groups: the same link value, in the same tree, with the same form owner, in tree order.
   // TODO: arronei: scans every [link] element in the tree on each call; cache per event if forms get very large.
+  // A collector with a `linked` attribute makes its collected controls one group (The Collector Element, "Linked
+  // collectors"). The collector polyfill, when loaded, says which controls those are.
+  function collectorGroup(element) {
+    const collector = element.parentElement?.closest('collector');
+    if (!collector?.hasAttribute('linked')) return null;
+    const collected = window.collectorPolyfill?.collectedControls(collector) ?? [];
+    return collected.includes(element) ? collected.filter(isLinkable) : null;
+  }
+
   function linkGroup(element) {
+    const collected = collectorGroup(element);
+    if (collected) return collected;
     const name = element.getAttribute('link');
     if (!name) return [element];
     const root = element.getRootNode();
@@ -285,6 +296,7 @@
   const enabledSelectedOptions = (select) => [...select.selectedOptions].filter((option) => !option.matches(':disabled'));
 
   function joinedGroup(control) {
+    if (collectorGroup(control)) return [control]; // The collector decides what is submitted.
     return linkGroup(control).filter((member) =>
       member.getAttribute('name') === control.getAttribute('name') && member.form && member.form === control.form &&
       !member.matches(':disabled') && !member.closest('datalist'));

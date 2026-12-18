@@ -23,6 +23,14 @@ spec's behavior can be built and is useful. It isn't meant as a production libra
 <!-- submits phone=(206) 555-0123 -->
 ```
 
+For a collector with the `linked` attribute, also load the
+[link attribute polyfill](../../linked-form-controls/polyfill/), which supplies the editing behavior:
+
+```html
+<script src="collector-element.js"></script>
+<script src="../../linked-form-controls/polyfill/link-attribute.js"></script>
+```
+
 The script watches the whole document, so collectors added later work without any setup. Style errors with both
 the real pseudo-class and the polyfill's attribute, in separate rules:
 
@@ -39,7 +47,7 @@ Open `test.html` in a browser, or run it headless:
 chrome --headless=new --dump-dom collector-element/polyfill/test.html | grep -E "PASS|FAIL"
 ```
 
-All 9 tests pass in Chrome. Without the script tag, all 9 fail.
+All 10 tests pass in Chrome. Without the script tags, all 10 fail.
 
 ## Spec-to-code map
 
@@ -48,8 +56,9 @@ All 9 tests pass in Chrome. Without the script tag, all 9 fail.
 | 2.2 Collectable elements | `isCollectable`, `collectorOwner`, `formOwner`, `candidateControls` |
 | 2.3 The `formatter` attribute | `parseCollectorFormatter` |
 | 2.4 Collected controls | `collectedControls`, `isCollectedControl`, `collectedValue`, `isEmpty`, `isComplete` |
-| 2.5 The collector's value | `collectorValue` |
-| 2.6 The DOM interface | `HTMLCollectorElement`, `upgrade`, and the `createElement` wrapper |
+| 2.5 The collector's value | `collectorValue`, `warnAboutUnmatchedPlaceholders` |
+| 2.6 Linked collectors | `window.collectorPolyfill`, and `collectorGroup` in the link attribute polyfill |
+| 2.7 The DOM interface | `HTMLCollectorElement`, `upgrade`, and the `createElement` wrapper |
 | 3.1–3.3 Constraints, problem control, validation message | `computeState` |
 | 3.4–3.5 Reporting and form validation | `refreshAll`, `reportValidity`, the `setCustomValidity`/`checkValidity`/`reportValidity` wrappers, and the `invalid` listener |
 | 3.6 User validity | `hasUserValidity` and `computeState` |
@@ -70,7 +79,12 @@ Script can't see everything a browser engine can. Each difference below is marke
 3. **Pseudo-classes** can't match an unknown element. The polyfill sets `data-invalid`, `data-user-invalid`, and
    `data-user-valid` instead, along with `role="group"`, `aria-required`, `aria-invalid`, and an `aria-label` copied
    from `<label for>`. User validity needs `:user-valid` support in the browser.
-4. **Upgrading.** Collectors created with `document.createElement()` are upgraded at once. Parsed or cloned ones are
+4. **Linked collectors need a second script.** `linked` does nothing unless the link attribute polyfill is loaded
+   too. That polyfill's own differences apply, such as untrusted events and its stand-in for the user setting,
+   `<html data-link-auto-advance="off">`.
+5. **The console warning** for an unmatched placeholder is given when the polyfill next refreshes, not when the
+   value is read.
+6. **Upgrading.** Collectors created with `document.createElement()` are upgraded at once. Parsed or cloned ones are
    upgraded on the next refresh, which is a microtask after they're inserted. Collectors inside shadow roots aren't
    upgraded.
 5. **Staying current.** The polyfill refreshes on `input`, `change`, focus, click, and key events, on form

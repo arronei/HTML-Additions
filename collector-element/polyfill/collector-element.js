@@ -109,6 +109,23 @@
     return false;
   }
 
+  // An unmatched placeholder is reported in the console, once for each collector, formatter, and identifier.
+  const warned = new WeakMap(); // collector to { formatter, identifiers }
+  function warnAboutUnmatchedPlaceholders(collector, controls) {
+    if (!collector.hasAttribute('formatter') || !collector.isConnected) return;
+    const formatter = collector.getAttribute('formatter');
+    let record = warned.get(collector);
+    if (record?.formatter !== formatter) warned.set(collector, record = { formatter, identifiers: new Set() });
+    const names = new Set(controls.map((el) => el.getAttribute('name')));
+    for (const token of parseCollectorFormatter(formatter)) {
+      if (token.kind !== 'placeholder') continue;
+      if (names.has(token.text)) { record.identifiers.delete(token.text); continue; }
+      if (record.identifiers.has(token.text)) continue;
+      record.identifiers.add(token.text);
+      console.warn(`collector: no control named '${token.text}' for the placeholder {${token.text}}`, collector);
+    }
+  }
+
   // §2.5 The collector's value
   function collectorValue(collector) {
     const controls = collectedControls(collector);
@@ -120,6 +137,10 @@
       return control ? collectedValue(control) : '';
     }).join('');
   }
+
+  // §2.6 Linked collectors. The editing behavior is the link attribute polyfill's
+  // (../../linked-form-controls/polyfill/link-attribute.js); this tells it which controls a collector collects.
+  window.collectorPolyfill = { collectedControls };
 
   // §3 Constraint validation.
   // TODO: arronei: script can't give an unknown element validity, so the polyfill puts the collector's message on its
@@ -254,6 +275,7 @@
       for (const collector of collectors) {
         upgrade(collector);
         syncDisabled(collector);
+        warnAboutUnmatchedPlaceholders(collector, collectedControls(collector));
       }
       const computed = collectors.map((collector) => [collector, computeState(collector)]);
       for (const [collector, state] of computed) {
@@ -312,6 +334,7 @@
     required: reflectBoolean('required'),
     name: reflectString('name'),
     formatter: reflectString('formatter'),
+    linked: reflectBoolean('linked'),
     form: { get() { return formOwner(this); } },
     type: { get() { return 'collector'; } },
     value: { get() { return collectorValue(this); } },

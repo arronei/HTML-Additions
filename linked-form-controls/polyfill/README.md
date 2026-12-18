@@ -42,6 +42,7 @@ All 13 tests pass in Chrome. Without the script tag, all 13 fail.
 | 3.1 Advancing focus | `advanceFocus`, `checkForAutomaticAdvance`, and the `input`, `compositionend`, and `select` `change` listeners |
 | 3.2 Distributing text | `distributeText` and the `beforeinput` listener |
 | 3.3 Moving between linked text controls | the `keydown` listener and `deleteBackward` |
+| 2.4 Link groups (linked collectors) | `collectorGroup`, which asks the collector polyfill for a collector's collected controls |
 | 4 Form submission | `joinedGroup`, `joinedValue`, and the `formdata` listener |
 | 6 Accessibility (user setting) | `<html data-link-auto-advance="off">` |
 

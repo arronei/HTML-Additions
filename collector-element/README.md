@@ -20,6 +20,12 @@ Its `formatter` attribute says how, with each `{identifier}` replaced by the val
   invalid, and it shows one error message for the whole value.
 - `{{` and `}}` are literal braces, so `formatter="{{{areaCode}}}"` gives `{206}`.
 - A collector that's left entirely blank has an empty value, not `() -`.
+- Add `linked` to the collector and its fields are edited as one: the cursor moves on when a field fills, a pasted
+  value spreads across the fields, and Backspace crosses between them, as in
+  [linked form controls](../linked-form-controls/). It is off by default.
+- A placeholder that matches no control adds nothing, and the browser reports it in the developer console.
+- A field's own `formatter` attribute is ignored inside a collector; the collector's formatter shapes the value.
+- With validation skipped, a partly filled collector submits what it has, such as `(206) -`, so a draft keeps it.
 
 | Folder | Contents |
 | --- | --- |

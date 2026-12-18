@@ -18,6 +18,8 @@ phone number, a one-time code, or a card number, work as a unit without script:
   End stay inside the field.
 - When every text control in a group has `inputmode="numeric"`, pasted text keeps only its digits, so
   `(555) 123-4567` fills `555`, `123`, and `4567`.
+- A [collector element](../collector-element/) with the `linked` attribute makes the fields it collects a group
+  without a `link` attribute on each.
 - Linked controls that share a `name` submit one joined entry: `phoneNumber=5551234567`. Nothing goes between the
   pieces; for `555-123-4567` or `(555) 123-4567`, use the [collector element](../collector-element/) and its
   `formatter`.

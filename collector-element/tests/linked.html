@@ -1,0 +1,107 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>The collector element: the linked attribute</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/collector-element/spec/#linked-collectors">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script>
+  // The editing behavior is Linked Form Controls', so with ?polyfill its polyfill is loaded too.
+  if (new URLSearchParams(location.search).has('polyfill')) {
+    document.write('<script src="../../linked-form-controls/polyfill/link-attribute.js"><\/script>');
+  }
+</script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const phone = (attributes) => `
+    <form id="form">
+      <collector id="phone" name="phone" formatter="({areaCode}) {exchange}-{line}" ${attributes}>
+        (<input type="tel" id="area" name="areaCode" maxlength="3" inputmode="numeric">)
+        <input type="tel" id="exchange" name="exchange" maxlength="3" inputmode="numeric"> -
+        <input type="tel" id="line" name="line" maxlength="4" inputmode="numeric">
+        <input type="text" id="note" name="note" maxlength="3">
+      </collector>
+    </form>`;
+  const active = () => document.activeElement.id;
+  async function type(text) {
+    for (const key of text) await test_driver.send_keys(document.activeElement, key);
+  }
+
+  test(() => {
+    const collector = document.createElement('collector');
+    assert_false(collector.linked);
+    collector.linked = true;
+    assert_true(collector.hasAttribute('linked'));
+    collector.removeAttribute('linked');
+    assert_false(collector.linked);
+  }, 'linked reflects as a boolean');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, phone(''));
+    $('area').focus();
+    await type('206');
+    assert_equals(active(), 'area', 'focus stays');
+    assert_equals($('phone').value, '(206) -');
+  }, 'without linked, a full piece keeps focus');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, phone('linked'));
+    $('area').focus();
+    await type('2065550123');
+    assert_equals(active(), 'line');
+    assert_equals($('phone').value, '(206) 555-0123');
+    assert_array_equals(entries($('form')), ['phone=(206) 555-0123', 'note=']);
+  }, 'with linked, typing moves through the collected controls and the collector submits one entry');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, phone('linked'));
+    $('area').focus();
+    await type('2065550123');
+    await type('9');
+    assert_equals(active(), 'line', 'the last collected control is the end of the group');
+    assert_equals($('note').value, '', 'a control the formatter does not name is not in the group');
+  }, 'the group is the collected controls only');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, phone('linked'));
+    $('area').focus();
+    await type('2065');
+    assert_equals(active(), 'exchange');
+    await test_driver.send_keys(document.activeElement, '\uE003'); // Backspace
+    await test_driver.send_keys(document.activeElement, '\uE003');
+    assert_equals(active(), 'area', 'Backspace in an empty piece crosses to the piece before it');
+    assert_equals($('area').value, '20');
+  }, 'with linked, Backspace crosses between the collected controls');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, phone('linked'));
+    $('area').value = '206';
+    $('exchange').focus();
+    $('phone').linked = false;
+    await Promise.resolve();
+    await type('555');
+    assert_equals(active(), 'exchange', 'no longer linked');
+  }, 'removing linked turns the behavior off');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="form">
+        <collector id="code" name="code" linked>
+          <input type="text" id="a" name="a" maxlength="2" link="other">
+          <input type="text" id="b" name="b" maxlength="2">
+        </collector>
+        <input type="text" id="c" name="c" maxlength="2" link="other">
+      </form>`);
+    $('a').focus();
+    await type('123');
+    assert_equals(active(), 'b', 'the collector, not the link attribute, decides the group');
+    assert_equals($('b').value, '3');
+    assert_array_equals(entries($('form')), ['code=123', 'c=']);
+  }, 'a collected control\'s own link attribute is ignored in a linked collector');
+</script>

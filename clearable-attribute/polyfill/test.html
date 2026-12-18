@@ -1,0 +1,131 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Clearable attribute polyfill: tests</title>
+<script src="clearable-attribute.js"></script>
+<pre id="log"></pre>
+<script>
+  'use strict';
+  const log = document.getElementById('log');
+  let failed = 0;
+  const tests = [];
+  const test = (name, body) => tests.push([name, body]);
+
+  function assertEqual(actual, expected, label) {
+    const a = JSON.stringify(actual);
+    const e = JSON.stringify(expected);
+    if (a !== e) throw new Error(`${label}: expected ${e}, got ${a}`);
+  }
+
+  // The polyfill sees new markup and attribute changes a microtask late.
+  async function fixture(html) {
+    const container = document.createElement('div');
+    container.id = 'fixture';
+    container.innerHTML = html;
+    document.body.append(container);
+    await Promise.resolve();
+    return (id) => document.getElementById(id);
+  }
+
+  const shown = (el) => el.hasAttribute('data-clear-shown');
+
+  // A mouse event over the polyfill's slot: the padding at the control's right edge.
+  const overSlot = (el, type) => {
+    const box = el.getBoundingClientRect();
+    return new MouseEvent(type, { bubbles: true, cancelable: true, detail: 1, clientX: box.right - 8, clientY: box.top + box.height / 2 });
+  };
+
+  test('the button is marked as shown only while there is something to clear', async () => {
+    const $ = await fixture('<input id="a" clearable><input id="b" clearable value="x"><input id="c" value="x">');
+    assertEqual([shown($('a')), shown($('b')), shown($('c'))], [false, true, false], 'at first');
+    $('a').value = 'y';
+    $('b').value = '';
+    assertEqual([shown($('a')), shown($('b'))], [true, false], 'after script sets the values');
+  });
+
+  test('the cross is drawn as a background, in padding that is always there', async () => {
+    const $ = await fixture('<input id="a" clearable><input id="b" clearable value="x"><input id="c">');
+    const style = (id) => getComputedStyle($(id));
+    assertEqual(style('a').backgroundImage, 'none', 'no cross on an empty control');
+    assertEqual(style('b').backgroundImage.startsWith('url("data:image/svg+xml'), true, 'a cross');
+    assertEqual(style('a').paddingRight, style('b').paddingRight, 'the same slot with and without the cross');
+    assertEqual(parseFloat(style('a').paddingRight) > parseFloat(style('c').paddingRight), true, 'wider than a plain control');
+  });
+
+  test('a click on the slot clears, and a click elsewhere does not', async () => {
+    const $ = await fixture('<input id="a" clearable value="x">');
+    const box = $('a').getBoundingClientRect();
+    $('a').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: box.left + 5, clientY: box.top + 5 }));
+    assertEqual($('a').value, 'x', 'a click on the text');
+    const events = [];
+    for (const type of ['input', 'change']) $('a').addEventListener(type, () => events.push(type));
+    $('a').dispatchEvent(overSlot($('a'), 'click'));
+    assertEqual([$('a').value, events, shown($('a')), document.activeElement === $('a')], ['', ['input', 'change'], false, true], 'a click on the slot');
+  });
+
+  test('a press on the slot is canceled, so the text cursor does not move', async () => {
+    const $ = await fixture('<input id="a" clearable value="x"><input id="b" clearable>');
+    const press = overSlot($('a'), 'mousedown');
+    $('a').dispatchEvent(press);
+    assertEqual(press.defaultPrevented, true, 'while the button is shown');
+    const other = overSlot($('b'), 'mousedown');
+    $('b').dispatchEvent(other);
+    assertEqual(other.defaultPrevented, false, 'while it is not');
+  });
+
+  test('read-only, disabled, and the attributes changing', async () => {
+    const $ = await fixture('<fieldset id="f"><input id="a" clearable value="x"></fieldset>');
+    $('a').readOnly = true;
+    await Promise.resolve();
+    assertEqual(shown($('a')), false, 'read-only');
+    $('a').readOnly = false;
+    $('f').disabled = true;
+    await Promise.resolve();
+    assertEqual(shown($('a')), false, 'in a disabled fieldset');
+    $('f').disabled = false;
+    await Promise.resolve();
+    assertEqual(shown($('a')), true, 'enabled again');
+    $('a').removeAttribute('clearable');
+    await Promise.resolve();
+    assertEqual(shown($('a')), false, 'without the attribute');
+  });
+
+  test('a rating, and the states the attribute does not apply to, are left alone', async () => {
+    const $ = await fixture('<input id="a" type="rating" clearable value="3"><input id="b" type="range" clearable><input id="c" type="color" clearable>');
+    assertEqual([shown($('a')), shown($('b')), shown($('c'))], [false, false, false], 'not marked');
+    assertEqual(getComputedStyle($('b')).backgroundImage, 'none', 'no cross on a range');
+  });
+
+  test('a form reset brings the button back', async () => {
+    const $ = await fixture('<form id="f"><input id="a" clearable value="x"></form>');
+    $('a').dispatchEvent(overSlot($('a'), 'click'));
+    assertEqual(shown($('a')), false, 'cleared');
+    $('f').reset();
+    await new Promise((resolve) => setTimeout(resolve));
+    assertEqual([$('a').value, shown($('a'))], ['x', true], 'after reset');
+  });
+
+  test('the pointer over the slot is marked, for the cursor', async () => {
+    const $ = await fixture('<input id="a" clearable value="x">');
+    const box = $('a').getBoundingClientRect();
+    const move = (x) => $('a').dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: x, clientY: box.top + box.height / 2 }));
+    move(box.right - 8);
+    assertEqual($('a').hasAttribute('data-clear-hover'), true, 'over the slot');
+    move(box.left + 5);
+    assertEqual($('a').hasAttribute('data-clear-hover'), false, 'over the text');
+  });
+
+  (async () => {
+    for (const [name, body] of tests) {
+      document.getElementById('fixture')?.remove();
+      try {
+        await body();
+        log.textContent += `PASS  ${name}\n`;
+      } catch (error) {
+        failed++;
+        log.textContent += `FAIL  ${name}\n      ${error.message}\n`;
+      }
+    }
+    log.textContent += failed ? `\n${failed} FAILED\n` : '\nALL PASSED\n';
+    document.title = failed ? 'FAIL' : 'PASS';
+  })();
+</script>

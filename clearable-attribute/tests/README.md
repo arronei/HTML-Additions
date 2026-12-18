@@ -1,0 +1,22 @@
+# Clearable attribute: tests
+
+Conformance tests for the [Clearable Attribute spec](../spec/), for browsers that implement it. They test the spec,
+not the polyfill, and load no polyfill unless the URL has `?polyfill`. The polyfill has its own self-checking tests:
+see [the polyfill](../polyfill/).
+
+## Automated tests
+
+These use [testharness.js](https://web-platform-tests.org/writing-tests/testharness.html), so they run from this
+repository's test runner or a web-platform-tests server, not from this site. [Tests](../../#tests) says how. Select a
+test to read it. All but the first use `testdriver.js` to click and press keys.
+
+| Test | What it checks |
+| --- | --- |
+| [idl.html](https://github.com/arronei/HTML-Additions/blob/main/clearable-attribute/tests/idl.html) | `clearable` is a member of `HTMLInputElement` and reflects the boolean attribute, in every state. |
+| [clear.html](https://github.com/arronei/HTML-Additions/blob/main/clearable-attribute/tests/clear.html) | Clicking the clear button of a text control empties it, fires `input` then `change`, which bubble, and focuses it. No button without the attribute, on an empty, read-only, or disabled control, or for `click()`; a required control keeps it; it is on the left in a right-to-left control; it follows script-set values, form reset, and the attribute being added and removed. |
+| [types.html](https://github.com/arronei/HTML-Additions/blob/main/clearable-attribute/tests/types.html) | The button clears each state the attribute applies to, from search to datetime-local, and does nothing on a range or a checkbox. The box is the same size with and without the button, and no wider than a plain control. |
+| [file.html](https://github.com/arronei/HTML-Additions/blob/main/clearable-attribute/tests/file.html) | The button removes a file control's files, all of them when it is `multiple`; Delete and Backspace do the same; a control without the attribute, or disabled, keeps its files. |
+
+The tests find the clear button by position: 8 pixels inside the control's inline-end edge, which is inside the
+1em slot the spec gives the button at the tests' 16px font. The button's accessible name is in the user agent's
+shadow tree, which `testdriver.js` can't reach, so no test covers it.

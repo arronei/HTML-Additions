@@ -7,7 +7,7 @@ behavior can be built and is useful. It isn't meant as a production library. See
 | File | What it is |
 | --- | --- |
 | [tree-element.js](tree-element.js) | The polyfill. One script, no dependencies, no build step. It does nothing when the browser has `HTMLTreeElement`. |
-| [demo.html](demo.html) | The spec's examples, running live, with a log of `toggle`, `change`, and `activate` events. Add `?polyfill=off` to see the fallback. |
+| [demo.html](demo.html) | The spec's examples, running live, with a log of `toggle` and `activate` events. Add `?polyfill=off` to see the fallback. |
 | [test.html](test.html) | Self-checking tests. Open the page and it prints `PASS`/`FAIL` lines. |
 | [fragments/](https://github.com/arronei/HTML-Additions/tree/main/tree-element/polyfill/fragments) | The items that the demo's `node_modules` branch loads with `src`. |
 
@@ -16,7 +16,7 @@ behavior can be built and is useful. It isn't meant as a production library. See
 ```html
 <script src="tree-element.js"></script>
 
-<tree selectable="single" aria-label="Files">
+<tree aria-label="Files">
   <branch open>
     <label>src</label>
     <leaf><label>index.js</label></leaf>
@@ -26,9 +26,12 @@ behavior can be built and is useful. It isn't meant as a production library. See
 ```
 
 The script watches the document, so trees and items added later work without any setup. The polyfill can't add
-pseudo-classes, so style the states with the attributes it sets: `[aria-selected="true"]` for `:selected`,
-`branch[aria-expanded="true"]` for `:open`, `[current]` for `:current-item`, and `branch[aria-busy="true"]` for
-`:loading`. The demo's stylesheet shows rules that work both ways.
+pseudo-classes, so style the states with the attributes it sets: `branch[aria-expanded="true"]` for `:open` and
+`branch[aria-busy="true"]` for `:loading`. The demo's stylesheet shows rules that work both ways.
+
+Selection and the current item are a second document, [Tree selection](../../tree-selection/). Its half of the
+polyfill is in this file too, switched off. Load
+[tree-selection.js](../../tree-selection/polyfill/tree-selection.js) in place of this script to turn it on.
 
 ## Run the tests
 
@@ -37,25 +40,24 @@ chrome --headless=new --virtual-time-budget=5000 --dump-dom tree-element/polyfil
 node tools/run-tests.mjs --polyfill tree-element
 ```
 
-All 10 tests in `test.html` pass in Chrome. Without the script tag, all 10 fail. The demo's lazy branch and the
+All 8 tests in `test.html` pass in Chrome. Without the script tag, all 8 fail. The demo's lazy branch and the
 `lazy.html` conformance test fetch files, so they need a web server and don't work from `file:` addresses.
 
-With the polyfill, the conformance tests fail 2 of 51 subtests, both in `rendering.html`: the pseudo-classes and the
-pseudo-elements (items 1 and 2 below).
+With the polyfill, the conformance tests fail 3 of 44 subtests, all in `rendering.html`: `tree-level()`, `:open`,
+and the pseudo-elements (the first three items below).
 
 ## Spec-to-code map
 
 | Spec section | Code |
 | --- | --- |
-| 2 The `tree` element | `childItems`, `allItems`, `selectable` |
-| 2.1 The `HTMLTreeElement` interface | the `selectable`, `expand`, `items`, `selectedItems`, `currentItem`, `activeItem`, `expandAll`, and `collapseAll` accessors, `collection` |
+| 2 The `tree` element | `childItems`, `allItems` |
+| 2.1 The `HTMLTreeElement` interface | the `items`, `activeItem`, `expandAll`, and `collapseAll` accessors, `collection` |
 | 3 The `branch` and `leaf` elements | `treeOf`, `parentItem`, `levelOf` |
-| 3.1 Rows | `rowOf`, `rowText`, and the generated label in `renderItems` |
-| 3.2 Branches and leaves | `isFolder`, `isOpen`, `isVisible`, `visibleItems`, `setOpen` |
-| 3.3 Selected, current, and disabled | `isSelected`, `currentItem`, `clearOthers`, `enforce`, and `handle` for new attributes |
-| 3.4 Selecting items | `selectForUser`, `toggleSelection`, `selectRange` |
-| 3.5 Events | `queueToggle`, `activate`, and `change` in `selectForUser` |
-| 3.6 The `HTMLTreeItemElement`, `HTMLBranchElement`, and `HTMLLeafElement` interfaces | the `open`, `selected`, `current`, `disabled`, `parentItem`, `items`, and `level` accessors |
+| 3.4 Rows | `rowOf`, `rowText`, and the generated label in `renderItems` |
+| 3.5 Branches and leaves | `isFolder`, `isOpen`, `isVisible`, `visibleItems`, `setOpen` |
+| 3.6 Disabled items | `disabled` |
+| 3.7 Events | `queueToggle`, `activate` |
+| 3.8 The `HTMLTreeItemElement`, `HTMLBranchElement`, and `HTMLLeafElement` interfaces | the `open`, `disabled`, `parentItem`, `items`, and `level` accessors |
 | 4.1 Focus | `activeItem`, `focusItem`, the `focusin` listener, and `tabindex` in `render` |
 | 4.2 Keyboard | the `keydown` listener, `typeAhead` |
 | 4.3 Pointer | `hit`, the `click` and `dblclick` listeners |
@@ -63,12 +65,13 @@ pseudo-elements (items 1 and 2 below).
 | 5 Rendering | the injected `<style>`, the toggle `<span>`, `--tree-level` and `hidden="until-found"` in `renderItems` |
 | 6 Loading a branch's items | `maybeLoad`, `load`, and the `src`, `loadState`, and `load` accessors |
 | 7 Accessibility | `render` and `renderItems` (roles and `aria-*`) |
+| [Tree selection](../../tree-selection/spec/) | everything behind `LEVEL2`: `selectable`, `isSelected`, `currentItem`, `clearOthers`, `enforce`, `selectForUser`, `toggleSelection`, `selectRange`, `expandsOnClick` |
 
 ## Where the polyfill differs from the spec
 
 1. **No `tree-level()`.** A script can't add a CSS function. The polyfill sets a `--tree-level` custom property on
    each item instead, so write `var(--tree-level)` where the spec has `tree-level()`.
-1. **No `:selected`, `:current-item`, `:loading`, or `:open` on items.** Use the attributes listed under
+1. **No `:loading` or `:open` on branches.** Use the attributes listed under
    [Use it](#use-it).
 2. **No `::tree-toggle` or `::tree-group`.** The toggle is a real `<span data-tree-polyfill="toggle">` that the
    polyfill adds as the first child of every row, hidden from assistive technology. Style it with
@@ -81,9 +84,9 @@ pseudo-elements (items 1 and 2 below).
    `tabindex="-1"`, with their own value kept in `data-tree-tabindex` and put back when their item becomes active.
 4. **No group role.** Nested items are direct children of their parent item, without an element with the
    `group` role between them. The explicit `aria-level`, `aria-setsize`, and `aria-posinset` carry the structure.
-5. **Timing.** The polyfill sees markup changes a microtask late, so an item inserted with `current`, or an
+5. **Timing.** The polyfill sees markup changes a microtask late, so an item that is inserted, or an
    attribute set with `setAttribute()`, updates then, and `toggle` events can come one task later than the spec's.
-   The IDL attributes catch up first, so script that reads `selectedItems` or `currentItem` sees the spec's
+   The IDL attributes catch up first, so script that reads `items` or `open` sees the spec's
    state. `toggle` fires from `setTimeout`.
 6. **Synthetic input.** The polyfill answers synthetic `keydown` and `click` events the same as real ones.
 7. **Type-ahead** compares with `toLowerCase()`, not by the row's language.
@@ -95,7 +98,7 @@ pseudo-elements (items 1 and 2 below).
 10. **Interfaces.** `HTMLTreeElement`, `HTMLTreeItemElement`, `HTMLBranchElement`, and `HTMLLeafElement` are stand-ins whose `prototype` is
     `HTMLUnknownElement.prototype`, which carries the new accessors; `instanceof` checks the element's name. So `'open' in leaf` is true with the polyfill,
     though `leaf.open` is `undefined`; natively a leaf has no `open`, `items`, `src`, or `load()` at all.
-    `items` and `selectedItems` are live array-like objects, not `HTMLCollection`s. The polyfill doesn't watch
+    `items` is a live array-like object, not an `HTMLCollection`. The polyfill doesn't watch
     inside shadow roots.
 11. **With the tabs polyfill.** Both polyfills define `open` and `disabled` on `HTMLUnknownElement.prototype`. This
     one passes on to an accessor that was there before it, so load `tabs-element.js` first when a page uses both.

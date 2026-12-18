@@ -71,15 +71,21 @@
     return (rowOf(item)?.textContent ?? '').trim().replace(/\s+/g, ' ');
   }
 
+  // Level 2, selection and the current item, is a separate proposal (../../tree-selection/). Its polyfill is this
+  // same script with the switch below turned on, so the two can't drift apart. With the switch off, the
+  // selectable, expand, selected, and current attributes do nothing, as in a browser with level 1 only.
+  const LEVEL2 = window.treeSelectionPolyfill === true;
   const selectable = (tree) => {
+    if (!LEVEL2) return 'none';
     const value = tree.getAttribute('selectable')?.toLowerCase();
     return value === 'single' || value === 'multiple' ? value : 'none';
   };
-  const expandsOnClick = (tree) => tree.getAttribute('expand')?.toLowerCase() === 'click';
+  const expandsOnClick = (tree) => LEVEL2 && tree.getAttribute('expand')?.toLowerCase() === 'click';
   const isSelected = (item, tree = treeOf(item)) =>
     Boolean(tree) && selectable(tree) !== 'none' && item.hasAttribute('selected');
   const selectedItems = (tree) => allItems(tree).filter((item) => isSelected(item, tree));
-  const currentItem = (tree) => allItems(tree).findLast((item) => item.hasAttribute('current')) ?? null;
+  const isCurrent = (item) => LEVEL2 && item.hasAttribute('current');
+  const currentItem = (tree) => allItems(tree).findLast(isCurrent) ?? null;
 
   // 3.3 Exclusivity: one current item in a tree, and one selected item in a single-selection tree.
   function clearOthers(item, attribute) {
@@ -92,6 +98,7 @@
     const items = allItems(tree);
     const keepLast = (attribute) => items.filter((item) => item.hasAttribute(attribute)).slice(0, -1)
       .forEach((item) => item.removeAttribute(attribute));
+    if (!LEVEL2) return;
     keepLast('current');
     if (selectable(tree) === 'single') keepLast('selected');
   }
@@ -106,7 +113,7 @@
     }
     active.delete(tree);
     const visible = visibleItems(tree);
-    return visible.find((candidate) => candidate.hasAttribute('current')) ??
+    return visible.find(isCurrent) ??
       visible.find((candidate) => isSelected(candidate, tree)) ?? visible[0] ?? null;
   }
 
@@ -203,7 +210,8 @@
       setAttr(item, 'aria-posinset', index + 1);
       setAttr(item, 'aria-expanded', folder ? String(open) : null);
       setAttr(item, 'aria-selected', mode === 'none' ? null : String(item.hasAttribute('selected')));
-      setAttr(item, 'aria-current', item.hasAttribute('current') ? 'true' : null);
+      // In level 1 an aria-current is the author's own, and is left alone.
+      if (LEVEL2) setAttr(item, 'aria-current', item.hasAttribute('current') ? 'true' : null);
       setAttr(item, 'aria-disabled', disabled(item) ? 'true' : null);
       setAttr(item, 'aria-busy', loadStates.get(item) === 'loading' ? 'true' : null);
       // The polyfill can't add the tree-level() function, so it sets a custom property as a stand-in.
@@ -297,7 +305,7 @@
         // The last item to gain current, or selected in a single-selection tree, keeps it.
         if (isItem(target) && record.oldValue === null && target.hasAttribute(record.attributeName)) {
           const tree = treeOf(target);
-          if (record.attributeName === 'current') clearOthers(target, 'current');
+          if (LEVEL2 && record.attributeName === 'current') clearOthers(target, 'current');
           if (record.attributeName === 'selected' && tree && selectable(tree) === 'single') clearOthers(target, 'selected');
         }
         if (isItem(target) && record.attributeName === 'src') {
@@ -594,20 +602,22 @@
     flush();
   });
 
-  define('selectable', isTree, function () { return selectable(this); }, function (value) {
-    this.setAttribute('selectable', value);
-    flush();
-  });
-  define('expand', isTree, function () { return expandsOnClick(this) ? 'click' : 'dblclick'; }, function (value) {
-    this.setAttribute('expand', value);
-  });
+  if (LEVEL2) {
+    define('selectable', isTree, function () { return selectable(this); }, function (value) {
+      this.setAttribute('selectable', value);
+      flush();
+    });
+    define('expand', isTree, function () { return expandsOnClick(this) ? 'click' : 'dblclick'; }, function (value) {
+      this.setAttribute('expand', value);
+    });
+    define('selectedItems', isTree, function () {
+      return collection(this, 'selected', () => { prepare(this); return selectedItems(this); });
+    });
+    define('currentItem', isTree, function () { prepare(this); return currentItem(this); });
+  }
   define('items', (node) => isTree(node) || isBranch(node), function () {
     return collection(this, 'items', () => childItems(this));
   });
-  define('selectedItems', isTree, function () {
-    return collection(this, 'selected', () => { prepare(this); return selectedItems(this); });
-  });
-  define('currentItem', isTree, function () { prepare(this); return currentItem(this); });
   define('activeItem', isTree, function () { prepare(this); return activeItem(this); });
   method('expandAll', isTree, (tree) => {
     for (const item of allItems(tree)) if (isFolder(item)) item.setAttribute('open', '');
@@ -619,7 +629,8 @@
   });
 
   reflectBoolean('open', isBranch);
-  for (const name of ['selected', 'current', 'disabled']) reflectBoolean(name);
+  reflectBoolean('disabled');
+  if (LEVEL2) for (const name of ['selected', 'current']) reflectBoolean(name);
   define('src', isBranch, function () {
     return this.hasAttribute('src') ? new URL(this.getAttribute('src'), this.baseURI).href : '';
   }, function (value) { this.setAttribute('src', value); flush(); });
@@ -651,7 +662,7 @@
     :where(tree :is(branch, leaf)[aria-expanded=true] > label:first-of-type > [data-tree-polyfill=toggle])::before { content: "\\25BE"; }
     :where(tree :is(branch, leaf)[aria-busy=true] > label:first-of-type > [data-tree-polyfill=toggle])::before { content: "\\2026"; }
     :where(tree :is(branch, leaf)[aria-selected=true] > label:first-of-type) { background: SelectedItem; color: SelectedItemText; }
-    :where(tree :is(branch, leaf)[current] > label:first-of-type) { font-weight: bold; }
+    ${LEVEL2 ? ':where(tree :is(branch, leaf)[current] > label:first-of-type) { font-weight: bold; }' : ''}
     :where(tree :is(branch, leaf)[disabled] > label:first-of-type) { color: GrayText; }
     :where(tree :is(branch, leaf)):focus { outline: none; }
     :where(tree :is(branch, leaf)):focus-visible > label:first-of-type { outline: 2px solid Highlight; outline-offset: -2px; }

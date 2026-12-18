@@ -1,0 +1,90 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>tree selection polyfill: tests</title>
+<script src="tree-selection.js"></script>
+<pre id="log"></pre>
+<script>
+  'use strict';
+  // Self-checking tests for the polyfill. Clicks and keys here are synthetic, which the polyfill answers like real
+  // ones. The conformance tests in ../tests/ use real input: run them with
+  // `node tools/run-tests.mjs --polyfill tree-selection`.
+  const log = document.getElementById('log');
+  let failed = 0;
+  const tests = [];
+  const test = (name, body) => tests.push([name, body]);
+
+  function assertEqual(actual, expected, label) {
+    const a = JSON.stringify(actual);
+    const e = JSON.stringify(expected);
+    if (a !== e) throw new Error(`${label}: expected ${e}, got ${a}`);
+  }
+
+  function fixture(html) {
+    const container = document.createElement('div');
+    container.id = 'fixture';
+    container.innerHTML = html;
+    document.body.append(container);
+    return (id) => document.getElementById(id);
+  }
+
+  // The polyfill sees markup changes a microtask late, so its toggle events can come a task after the spec's.
+  const settle = () => new Promise((resolve) => setTimeout(() => setTimeout(resolve)));
+  const row = (item) => item.querySelector(':scope > label');
+  const shown = (element) => element.checkVisibility({ contentVisibilityAuto: true });
+  const key = (target, name, init = {}) =>
+    target.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...init }));
+  const ids = (items) => [...items].map((item) => item.id);
+
+  const FILES = (attributes = '') => `
+    <tree id="tree" aria-label="Files" ${attributes}>
+      <branch id="src" open>
+        <label>src</label>
+        <branch id="lib"><label>lib</label>
+          <leaf id="alpha"><label>alpha.js</label></leaf>
+        </branch>
+        <leaf id="index"><label>index.js</label></leaf>
+      </branch>
+      <branch id="docs"><label>docs</label>
+        <leaf id="guide"><label>guide.md</label></leaf>
+      </branch>
+      <leaf id="readme"><label>readme.md</label></leaf>
+    </tree>`;
+
+  test('clicking selects in a selectable tree and fires change', async () => {
+    const $ = fixture(FILES('selectable="multiple"'));
+    await settle();
+    let changes = 0;
+    $('tree').addEventListener('change', () => changes++);
+    row($('index')).click();
+    row($('readme')).dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
+    assertEqual([ids($('tree').selectedItems), changes], [['index', 'readme'], 2], 'selection');
+    assertEqual([$('index').getAttribute('aria-selected'), $('src').getAttribute('aria-selected')], ['true', 'false'], 'aria-selected');
+    assertEqual($('tree').getAttribute('aria-multiselectable'), 'true', 'multiselectable');
+  });
+
+  test('a single tree and current keep one item each', async () => {
+    const $ = fixture(FILES('selectable="single"'));
+    $('index').selected = true;
+    $('readme').selected = true;
+    $('index').current = true;
+    $('alpha').current = true;
+    assertEqual([ids($('tree').selectedItems), $('tree').currentItem.id], [['readme'], 'alpha'], 'latest wins');
+    await settle();
+    assertEqual([$('alpha').getAttribute('aria-current'), $('index').getAttribute('aria-current')], ['true', null], 'aria-current');
+  });
+
+  (async () => {
+    for (const [name, body] of tests) {
+      document.getElementById('fixture')?.remove();
+      try {
+        await body();
+        log.textContent += `PASS  ${name}\n`;
+      } catch (error) {
+        failed++;
+        log.textContent += `FAIL  ${name}\n      ${error.message}\n`;
+      }
+    }
+    log.textContent += failed ? `\n${failed} FAILED\n` : '\nALL PASSED\n';
+    document.title = failed ? 'FAIL' : 'PASS';
+  })();
+</script>

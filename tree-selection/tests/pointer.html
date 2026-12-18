@@ -1,0 +1,149 @@
+<!doctype html>
+<title>tree element: pointer</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tree-element/spec/#pointer">
+<meta charset="utf-8">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/tree.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const click = (element, modifiers = []) => {
+    const actions = new test_driver.Actions();
+    for (const modifier of modifiers) actions.keyDown(modifier);
+    actions.addTick().pointerMove(0, 0, { origin: element }).pointerDown().pointerUp().addTick();
+    for (const modifier of modifiers) actions.keyUp(modifier);
+    return actions.send();
+  };
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, files('selectable="single"'));
+    await click(rowOf($('#docs')));
+    assert_array_equals(ids($('#tree').selectedItems), ['docs'], 'selected');
+    assert_false($('#docs').open, 'not opened');
+    assert_equals(document.activeElement, $('#docs'), 'focused');
+    await click(rowOf($('#readme')));
+    assert_array_equals(ids($('#tree').selectedItems), ['readme'], 'the selection moves');
+  }, 'clicking a row in a selectable tree selects the item without opening it');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, files('selectable="multiple"'));
+    await click(rowOf($('#lib')));
+    await click(rowOf($('#readme')), [KEY.Control]);
+    assert_array_equals(ids($('#tree').selectedItems), ['lib', 'readme'], 'Control adds');
+    await click(rowOf($('#lib')), [KEY.Control]);
+    assert_array_equals(ids($('#tree').selectedItems), ['readme'], 'and removes');
+    await click(rowOf($('#lib')));
+    await click(rowOf($('#docs')), [KEY.Shift]);
+    assert_array_equals(ids($('#tree').selectedItems), ['lib', 'index', 'docs'], 'Shift selects the visible range');
+    await click(rowOf($('#src')));
+    assert_array_equals(ids($('#tree').selectedItems), ['src'], 'a plain click selects one');
+  }, 'Control and Shift clicks extend the selection in a multiple tree');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, files('selectable="multiple"'));
+    $('#index').disabled = true;
+    await click(rowOf($('#index')));
+    assert_array_equals(ids($('#tree').selectedItems), [], 'not selected');
+    await click(rowOf($('#lib')));
+    await click(rowOf($('#docs')), [KEY.Shift]);
+    assert_array_equals(ids($('#tree').selectedItems), ['lib', 'docs'], 'a range skips it');
+  }, 'the user can\'t select a disabled item');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, files('selectable="single"'));
+    const log = [];
+    $('#tree').addEventListener('activate', (event) => log.push(event.target.id));
+    const row = rowOf($('#docs'));
+    await new test_driver.Actions().pointerMove(0, 0, { origin: row })
+      .pointerDown().pointerUp().pointerDown().pointerUp().send();
+    assert_array_equals(log, ['docs'], 'activate fired once');
+    assert_true($('#docs').open, 'the branch opened');
+  }, 'double-clicking a row in a selectable tree activates the item');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, files('selectable="single"'));
+    const row = rowOf($('#docs')).getBoundingClientRect();
+    // The toggle is at the start of the row.
+    await new test_driver.Actions().pointerMove(Math.round(row.left + 8), Math.round(row.top + row.height / 2))
+      .pointerDown().pointerUp().send();
+    assert_true($('#docs').open, 'opened');
+    assert_array_equals(ids($('#tree').selectedItems), [], 'not selected');
+  }, 'clicking a branch\'s toggle opens it without selecting it');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, files('selectable="single"').replace('<label>readme.md</label>', '<label>readme.md <button id="more">More</button></label>'));
+    let clicks = 0;
+    $('#more').addEventListener('click', () => clicks++);
+    await test_driver.click($('#more'));
+    assert_equals(clicks, 1, 'the button was clicked');
+    assert_array_equals(ids($('#tree').selectedItems), [], 'the item was not selected');
+    assert_equals($('#tree').activeItem, $('#readme'), 'but it became the active item');
+  }, 'clicking a control in a row is left to the control');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, files('selectable="multiple" expand="click"'));
+    await test_driver.click(rowOf($('#docs')));
+    assert_array_equals(ids($('#tree').selectedItems), ['docs'], 'selected');
+    assert_true($('#docs').open, 'and opened');
+    await test_driver.click(rowOf($('#docs')));
+    assert_false($('#docs').open, 'a second click closes it');
+    assert_array_equals(ids($('#tree').selectedItems), ['docs'], 'still selected');
+    await test_driver.click(rowOf($('#readme')));
+    assert_array_equals(ids($('#tree').selectedItems), ['readme'], 'a leaf is only selected');
+  }, 'with expand="click", a click on a branch\'s row selects it and opens or closes it');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, files('selectable="multiple" expand="click"'));
+    await test_driver.click(rowOf($('#readme')));
+    await click(rowOf($('#docs')), [KEY.Control]);
+    assert_array_equals(ids($('#tree').selectedItems), ['docs', 'readme'], 'Control+click adds to the selection');
+    assert_false($('#docs').open, 'without opening the branch');
+    await click(rowOf($('#src')), [KEY.Shift]);
+    assert_true($('#src').open, 'Shift+click leaves an open branch open');
+  }, 'with expand="click", Control and Shift clicks only change the selection');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, files('selectable="single" expand="click"'));
+    const log = [];
+    $('#tree').addEventListener('activate', (event) => log.push(event.target.id));
+    $('#docs').addEventListener('beforetoggle', (event) => { log.push('beforetoggle'); event.preventDefault(); });
+    await test_driver.click(rowOf($('#docs')));
+    assert_false($('#docs').open, 'canceling beforetoggle keeps it closed');
+    assert_array_equals(log, ['beforetoggle'], 'the click fires beforetoggle and no activate');
+    const row = rowOf($('#lib'));
+    await new test_driver.Actions().pointerMove(0, 0, { origin: row })
+      .pointerDown().pointerUp().pointerDown().pointerUp().send();
+    assert_false($('#lib').open, 'a double-click opens and closes a branch');
+    assert_array_equals(log, ['beforetoggle'], 'and does not activate it');
+  }, 'with expand="click", opening goes through beforetoggle, and a double-click on a branch does not activate');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, files('selectable="single"'));
+    const tree = $('#tree');
+    assert_equals(tree.expand, 'dblclick', 'missing value default');
+    tree.setAttribute('expand', 'CLICK');
+    assert_equals(tree.expand, 'click', 'case-insensitive');
+    tree.setAttribute('expand', 'hover');
+    assert_equals(tree.expand, 'dblclick', 'invalid value default');
+    tree.expand = 'click';
+    assert_equals(tree.getAttribute('expand'), 'click', 'setter');
+    tree.removeAttribute('expand');
+    await test_driver.click(rowOf($('#docs')));
+    assert_false($('#docs').open, 'without the attribute a click only selects');
+  }, 'expand reflects, limited to known values, and defaults to double-click');
+</script>

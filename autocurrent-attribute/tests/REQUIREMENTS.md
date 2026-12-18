@@ -10,24 +10,17 @@ describe other designs and aren't rows; where they bear on the current text, the
 How it's checked: **automated** (testharness.js, no input), **manual** (a person, with a page in [manual/](manual/) or
 the [native demo](../demo/)).
 
-Summary: 48 requirements. **42 covered** (one of them, AC-8, only by a tentative test), **0 proxy**, **4 partly** (the
-state given to accessibility APIs has no web-exposed or WebDriver API, so a person checks it; the spec contradicts itself
-on a container inside a shadow tree, so that case isn't tested; and the security section's negatives have nothing to
-observe), **0 gaps**, **2 untestable** (the editorial integration into HTML and HTML-AAM, and authoring advice). Every
-testable requirement has a subtest, among them the root rule of "is a section of" (AC-20), userinfo in section links
-(AC-19), and opaque paths with a "/" in them (AC-18). The intro's "User agents that don't support this specification
+Summary: 48 requirements. **43 covered**, **0 proxy**, **3 partly** (the state given to accessibility APIs has no
+web-exposed or WebDriver API, so a person checks it; and the security section's negatives have nothing to observe),
+**0 gaps**, **2 untestable** (the editorial integration into HTML and HTML-AAM, and authoring advice). Every testable
+requirement has a subtest, among them the root rule of "is a section of" (AC-20), userinfo in section links (AC-19),
+opaque paths with a "/" in them (AC-18), and links outside a document tree (AC-7, AC-8). The intro's "User agents that don't support this specification
 ignore the attribute" describes browsers without the feature and isn't a row.
-
-**For the owner:** the spec contradicts itself on links that aren't in the document tree: the normative definition of
-candidate link marks them, and "For later: Shadow trees" says they aren't marked. The subtests that take the normative
-side are in [candidate-links-outside-the-document.tentative.html](candidate-links-outside-the-document.tentative.html),
-and the case, with the container inside a shadow tree, is [Ambiguity 1](#ambiguities).
 
 Before this work the tests had 34 subtests, none of which passed in a browser without the feature, but one passed in a
 browser that parses the pseudo-classes and never matches them (see
 [Subtests that pass in a browser without the feature](#subtests-that-pass-in-a-browser-without-the-feature)). Now there
-are 73 subtests in 6 files (2 of them in the tentative file) and a manual test with 4 steps, and none passes without the
-feature.
+are 75 subtests in 6 files and a manual test with 4 steps, and none passes without the feature.
 
 Subtest names are quoted exactly; "…" shortens a long one.
 
@@ -39,8 +32,8 @@ Subtest names are quoted exactly; "…" shortens a long one.
 | AC-4 | [#the-content-attribute](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#the-content-attribute) | "All HTML elements may have it": any element works as a container (`nav`, `div`, `ul`, `ol`, `span`, `map`, `header`). | matching.html: "a and area elements with href …", "the nearest container decides in both directions: …"; examples.html: the breadcrumbs and opt-out examples; idl.html: "autoCurrent is on every HTML element" | automated | covered |
 | AC-5 | [#the-content-attribute](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#the-content-attribute) | A candidate link is an `a` or `area` element with an `href` attribute (also `href=""`) and an ancestor that is a container: not the container itself, not an `a` without `href`, an SVG `a`, a `link`, or another element with `href`; an `area`'s own ancestors count, not its image's; a link whose `href` is removed stops being one. | matching.html: "a and area elements with href inside a container are marked; others are not", "only a and area elements with an href attribute are candidate links, and an area's ancestors count, not its image's", "a link's own autocurrent attribute doesn't make it its container: …"; updates.html: "links in the parsed document are current"; author.html: "links that were current stop being current … and are current again when they return" | automated | covered |
 | AC-6 | [#the-content-attribute](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#the-content-attribute) | The candidate link's container is the nearest container ancestor, and its state decides: a container inside another overrides it, in both directions (section inside page, page inside section), at any depth. | matching.html: "the nearest container decides; …", "the nearest container decides in both directions: …", "a link's own autocurrent attribute doesn't make it its container: the nearest container ancestor decides" (an ancestor, so never the link itself); updates.html: "a container's state, and which container is nearest, update its links both ways" | automated | covered |
-| AC-7 | [#the-content-attribute](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#the-content-attribute) | Note: only ancestors in the same tree count: a link in a shadow tree isn't a candidate link because of a light-tree container, and a light-tree link slotted into a container in a shadow tree isn't one either. | matching.html: "a container doesn't reach into a shadow tree, and a container in a shadow tree doesn't reach slotted light-tree links" | automated | partly: the two cases in the note are covered; whether a container inside a shadow tree marks the links beside it in that tree is contradicted by "For later: Shadow trees" (Ambiguity 1), so it isn't tested |
-| AC-8 | [#the-content-attribute](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#the-content-attribute), [#current-values](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#current-values) | Derived: the definition needs only a container ancestor, not a connected one, so a link in a container that isn't connected is a candidate link, compared with its node document's URL. | candidate-links-outside-the-document.tentative.html: "a link in a container that isn't connected is still a candidate link" | automated | covered, by a tentative test: "For later: Shadow trees" contradicts it (Ambiguity 1) |
+| AC-7 | [#the-content-attribute](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#the-content-attribute) | A candidate link is in a document tree, and only ancestors in the same tree count (note): a link in a shadow tree isn't a candidate link, not because of a light-tree container, and not because of a container in the same shadow tree (open or closed), also one moved there from the document; a light-tree link slotted into a container in a shadow tree isn't one either. | matching.html: "a container doesn't reach into a shadow tree, and a container in a shadow tree doesn't reach slotted light-tree links"; candidate-links-in-a-document-tree.html: "a link in a shadow tree isn't a candidate link, even in a container in the same shadow tree" | automated | covered |
+| AC-8 | [#the-content-attribute](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#the-content-attribute), [#current-values](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#current-values) | A candidate link is [in a document tree](https://dom.spec.whatwg.org/#in-a-document-tree): a link in a container that isn't in a document has no state, before it is first inserted, after it is removed, and in a document fragment, and has one once inserted; a link in a document that script creates is in that document's tree, so it is a candidate link, compared with that document's URL (AC-23). | candidate-links-in-a-document-tree.html: "a link in a container that isn't in a document isn't a candidate link: not before it is inserted, nor after it is removed", "a link in a document fragment isn't a candidate link until it is inserted into a document", "a link in another document is compared with that document's URL, and an opaque path is compared whole" | automated | covered |
 | AC-9 | [#the-idl-attribute](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#the-idl-attribute), [#example-idl](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#example-idl) | The partial interface adds `autoCurrent` to `HTMLElement` as a Web IDL attribute: an enumerable, configurable accessor with a getter and a setter, whose getter and setter throw a `TypeError` for an object that isn't an `HTMLElement`; not on `Element` or SVG elements; feature detection is `"autoCurrent" in HTMLElement.prototype`. | idl.html: "HTMLElement.prototype has an autoCurrent attribute", "autoCurrent is a Web IDL attribute of HTMLElement only: enumerable, configurable, and only for HTML elements" | automated | covered |
 | AC-10 | [#the-idl-attribute](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#the-idl-attribute) | `[CEReactions]`: the setter runs custom element reactions before it returns. | idl.html: "setting autoCurrent runs custom element reactions before it returns" | automated | covered |
 | AC-11 | [#the-idl-attribute](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#the-idl-attribute), [#example-idl](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#example-idl) | `autoCurrent` must reflect the content attribute, limited to only known values: "" for a missing value, the canonical keyword (`page` for the Page state, also for "" and invalid values) otherwise; the setter sets the attribute as given, converted to a string (`null` → "null"). | idl.html: the 9 `autoCurrent is "…" when the attribute is …` subtests, "setting autoCurrent sets the content attribute", "setting autoCurrent converts the value to a string" | automated | covered |
@@ -48,14 +41,14 @@ Subtest names are quoted exactly; "…" shortens a long one.
 | AC-13 | [#comparing-urls](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#comparing-urls) | Trim, step 3: one empty last segment is removed when the path isn't opaque and has more than one segment; a second one counts, and the root's single empty segment stays. | matching.html: "one trailing slash is ignored, on the link and on the page", "only one trailing slash is ignored: an empty segment before it counts", "the root is never a section", "an empty segment in the page's path is a segment like any other" | automated | covered |
 | AC-14 | [#comparing-urls](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#comparing-urls) | "Is the current page": the link's fragment is null; any fragment, even an empty one (`#`) or the page's own, means no match. | matching.html: "links to the current page match …" (`#install`, `#setup`, `?v=2#setup`, `?v=2#`); updates.html: "fragment navigations leave links …", "a fragment navigation changes no link's state: …" | automated | covered |
 | AC-15 | [#comparing-urls](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#comparing-urls) | "Is the current page": the serializations of the trimmed URLs are identical: scheme, userinfo, host (as parsed, so its case doesn't matter), port, and path (case, percent-encoding; dot segments and surrounding spaces go when parsing) all count. | matching.html: "URLs are compared as parsed and serialized: userinfo, scheme, port, case in the path, and percent-encoding count", "links to the current page match …" (relative, absolute, other origin) | automated | covered |
-| AC-16 | [#comparing-urls](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#comparing-urls) | An opaque path is never trimmed, so it is compared whole: in a document whose URL is `about:blank` or `about:srcdoc`, a link to that URL is the current page. | matching.html: "links in an iframe are compared with the iframe document's URL, not the parent's" (`about:srcdoc`), "a link in a document whose URL has an opaque path is the current page only when it is that URL, …" (a `blob:` URL); candidate-links-outside-the-document.tentative.html: "a link in another document is compared with that document's URL, and an opaque path is compared whole" (`about:blank`) | automated | covered |
+| AC-16 | [#comparing-urls](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#comparing-urls) | An opaque path is never trimmed, so it is compared whole: in a document whose URL is `about:blank` or `about:srcdoc`, a link to that URL is the current page. | matching.html: "links in an iframe are compared with the iframe document's URL, not the parent's" (`about:srcdoc`), "a link in a document whose URL has an opaque path is the current page only when it is that URL, …" (a `blob:` URL); candidate-links-in-a-document-tree.html: "a link in another document is compared with that document's URL, and an opaque path is compared whole" (`about:blank`) | automated | covered |
 | AC-17 | [#comparing-urls](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#comparing-urls) | "Is a section of": the link's fragment is null. | matching.html: "with autocurrent="section", …" (`/docs/#top`), "a section is compared segment by segment: …" (`/docs/forms/#top`); updates.html: "a fragment navigation changes no link's state: …" (`/a/#y`) | automated | covered |
 | AC-18 | [#comparing-urls](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#comparing-urls) | "Is a section of": neither the link nor the page has an opaque path. | matching.html: "a link in a document whose URL has an opaque path is the current page only when it is that URL, and is never a section": in an iframe whose document URL is a same-origin `blob:` URL (opaque path `<origin>/<id>`), in a section container, the blob URL itself is "page" and `blob:<origin>` and `blob:<origin>/` are neither, though a rule that split the opaque paths at "/" would make them sections; "links in an iframe are compared …" (`about:srcdoc` links in a section container) | automated | covered |
 | AC-19 | [#comparing-urls](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#comparing-urls) | "Is a section of": the link's scheme, host, and port are the page's, and nothing else of the origin part is compared: a link with a username and password is a section (in a section container on `/docs/intro`, `//user@host/docs/` and `//user:pw@host/docs/intro` are "true"), while "is the current page", which compares serializations, makes the same links nothing in a container in the Page state. | matching.html: "a section must have the page's scheme, host, and port", "with autocurrent="section", …" (`https://other.example/docs/`), "a section link may have a username and password, and a path as long as the page's: …" | automated | covered |
 | AC-20 | [#comparing-urls](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#comparing-urls) | "Is a section of": the trimmed link's path isn't « "" » (the root), is no longer than the page's, and matches it item by item: whole segments, case-sensitive, empty segments included, in the link's path and the page's. | matching.html: "with autocurrent="section", …", "the root is never a section", "the root is never a section, also of a page whose path starts with an empty segment" (on `//a/b`, whose path « "", a, b » starts with « "" »: `//a` is "true", `//a/b` "page", `/` and `//`, which trims to `/`, neither; on `/`, `//user@host/` is neither), "a section link may have a username and password, and a path as long as the page's: …" (a prefix as long as the path), "a section is compared segment by segment: …", "an empty segment in the page's path is a segment like any other", "every matching link is marked" | automated | covered |
 | AC-21 | [#comparing-urls](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#comparing-urls), [#example-matching](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#example-matching) | "The query never matters, on the link or on the page": `/list?page=2` and `/list?page=3` are both current on either; the example table's rows. | matching.html: "links to the current page match …" (every row of the example table, and `/docs/intro?v=1` on `?v=2`), "with autocurrent="section", …" | automated | covered |
 | AC-22 | [#current-values](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#current-values) | Step 1: the `href` value is encoding-parsed relative to the node document (its document base URL, so a `base` element counts); failure gives null. | matching.html: "links are compared by their resolved URL, using the document base URL", "links to the current page match …" (`http://[invalid`, relative URLs); updates.html: "relative links are resolved again whenever the document's URL changes", "inserting, changing, and removing a base element updates the links both ways" | automated | covered |
-| AC-23 | [#current-values](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#current-values) | Step 2: the page is the URL of the link's node document, not another document's. | matching.html: "links in an iframe are compared with the iframe document's URL, not the parent's", "a link in a document whose URL has an opaque path …"; candidate-links-outside-the-document.tentative.html: "a link in another document is compared with that document's URL, …" | automated | covered |
+| AC-23 | [#current-values](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#current-values) | Step 2: the page is the URL of the link's node document, not another document's. | matching.html: "links in an iframe are compared with the iframe document's URL, not the parent's", "a link in a document whose URL has an opaque path …"; candidate-links-in-a-document-tree.html: "a link in another document is compared with that document's URL, …" | automated | covered |
 | AC-24 | [#current-values](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#current-values) | Step 3 before step 4: a link to the page is "page" in a section container too. | matching.html: "with autocurrent="section", …"; examples.html: "the intro section example: …" | automated | covered |
 | AC-25 | [#current-values](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#current-values) | Step 4: a section link is "true" only when the container is in the Section state; step 5: otherwise null. | matching.html: "links to the current page match …" (`/docs/` is null without `section`); every subtest with a section container | automated | covered |
 | AC-26 | [#the-automatic-current-state](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#the-automatic-current-state) | The state is null for an element that isn't a candidate link. | matching.html: "a and area elements …", "only a and area elements with an href attribute …" | automated | covered |
@@ -75,7 +68,7 @@ Subtest names are quoted exactly; "…" shortens a long one.
 | AC-40 | [#other-features](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#other-features) | Derived (CSS): rules with `a[aria-current=page]` don't match links that are current automatically. | author.html: "style sheet rules with the pseudo-classes follow every change at once, both ways"; native demo: "Links in a container are still ordinary links, and attribute selectors don’t see the state" (unchanged) | automated | covered |
 | AC-41 | [#other-features](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#other-features) | Derived (Cloning and serializing): nothing is copied or saved; a clone is current only once inserted into a container where it matches, and then follows the URL. | author.html: "a clone of a current link is an ordinary link", "the user agent writes, changes, and removes no attribute …" | automated | covered |
 | AC-42 | [#other-features](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#other-features) | Derived (Script, single-page apps, `base`): `link.matches(":current-page")` reads the state; routers need no code; a `base` element changes what links point at. | every automated subtest (`matches()`); updates.html: the history and Navigation API subtests, "inserting, changing, and removing a base element …" | automated | covered |
-| AC-43 | [#security-privacy](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#security-privacy) | "Links in other documents, including iframes, are compared with their own document's URL." | matching.html: "links in an iframe are compared with the iframe document's URL, not the parent's", "a link in a document whose URL has an opaque path …" (a `blob:` iframe); candidate-links-outside-the-document.tentative.html: "a link in another document is compared with that document's URL, …" | automated | covered |
+| AC-43 | [#security-privacy](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#security-privacy) | "Links in other documents, including iframes, are compared with their own document's URL." | matching.html: "links in an iframe are compared with the iframe document's URL, not the parent's", "a link in a document whose URL has an opaque path …" (a `blob:` iframe); candidate-links-in-a-document-tree.html: "a link in another document is compared with that document's URL, …" | automated | covered |
 | AC-44 | [#security-privacy](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#security-privacy) | The comparison uses only the document's URL: no information about other pages, history, or visited links is exposed; the attribute writes nothing, and can't run script or load anything. | author.html: the subtests that nothing is written | automated | partly: "writes nothing" is covered; exposing nothing else, running no script, and loading nothing are negatives with nothing to observe |
 | AC-45 | [#example-intro](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#example-intro), [#example-intro-section](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#example-intro-section) | The intro examples: on `/blog/`, only Blog is current (also on `/blog/?utm_source=mail#comments`); on `/docs/forms/validation`, Docs is a section and Validation the page, and Home is neither. | examples.html: "the intro example: on /blog/, only the Blog link is the current page", "the intro section example: …"; native demo | automated | covered |
 | AC-46 | [#example-breadcrumbs](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#example-breadcrumbs), [#example-sidebar](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#example-sidebar), [#example-opt-out](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#example-opt-out) | The breadcrumbs (only the last link), sidebar (the page, its section, and `details:has(a:current-page)`), and opt-out (the logo with `aria-current="false"` isn't marked, Home is) examples. | examples.html: "the breadcrumbs example: …", "the sidebar example: the page and the section it is in are marked", "the sidebar example: details:has(a:current-page) finds …", "the opt-out example: …" | automated | covered |
@@ -92,14 +85,16 @@ wasn't changed, because it isn't vacuous in stock Chromium; the new subtest "lin
 when they leave their container, and are current again when they return" checks the same moves with each link shown
 current first.
 
-Now 0 of 73 pass in stock Chromium. [baseline-passes.json](baseline-passes.json) is empty: there are no no-regression
+Now 0 of 75 pass in stock Chromium. [baseline-passes.json](baseline-passes.json) is empty: there are no no-regression
 guards, because every subtest that checks that something isn't marked first shows a link that is.
 `node tools/run-tests.mjs --baseline autocurrent-attribute` exits 0.
 
 ## Changes to existing subtests (needs owner approval)
 
 These subtests existed before this work. None was renamed, no assertion was removed, weakened, or changed in what it
-checks, and new cases went into new subtests or the new file [examples.html](examples.html).
+checks, and new cases went into new subtests or the new file [examples.html](examples.html). The exception is the two
+subtests of the tentative file, which followed the side of the spec that the owner's decision of 2026-12-18 overruled
+(the last two rows).
 
 | Subtest | Old behavior | New behavior | Why |
 | --- | --- | --- | --- |
@@ -107,26 +102,27 @@ checks, and new cases went into new subtests or the new file [examples.html](exa
 | idl.html: "HTMLElement.prototype has an autoCurrent attribute", the 9 `autoCurrent is "…" when the attribute is …` subtests, "autoCurrent is on every HTML element", "setting autoCurrent sets the content attribute" | Assertions with short or no messages ("getter", "set as given", none). | Messages only: each says what the spec expects and which section says so. | Brief, item 2. |
 | author.html: every existing subtest; updates.html: "links in the parsed document are current", "adding and changing autocurrent and href, and inserting links, update the links" | Short messages ("current", "the markup is unchanged", "inserted link"). | Messages only, as above; `assert_equals(stateOf(…))` became `assert_state(…)`, the same comparison with a longer message. | Brief, item 2. |
 | Every existing subtest that calls `visit()` in [resources/helpers.js](resources/helpers.js) more than once (matching.html "one trailing slash is ignored, …", "the root is never a section"; updates.html "adding and changing autocurrent and href, …") | Each call registered a cleanup that put back the URL from before that call. Cleanups run in the order they were added, so the last one won, and the test ended on the URL of the call before the last (`/docs` instead of the test page's own URL). | The cleanup is registered on the first call in a test only, so the test ends on the URL it started on. No assertion, and nothing a subtest sees while it runs, changes: only the URL left for the next subtest. | A helper bug, found in review: later subtests started on a URL that wasn't the test page's. |
+| candidate-links-outside-the-document.tentative.html: "a link in a container that isn't connected is still a candidate link" | A link in a container that was never inserted was a candidate link, compared with its node document's URL: on /docs/intro its links were "page", "true", and null. | Deleted with the tentative file. Replaced in [candidate-links-in-a-document-tree.html](candidate-links-in-a-document-tree.html) by "a link in a container that isn't in a document isn't a candidate link: not before it is inserted, nor after it is removed", which first shows the same links marked in a container in this document, then expects no state before insertion and after removal, and by "a link in a document fragment isn't a candidate link until it is inserted into a document". | Owner decision 2026-12-18: only links in the document tree are candidate links ("For later: Shadow trees" wins over the old definition), and the definition of candidate link now requires the element to be in a document tree. |
+| candidate-links-outside-the-document.tentative.html: "a link in another document is compared with that document's URL, and an opaque path is compared whole" | In the tentative file. | Moved, with the same name and the same expectations, into [candidate-links-in-a-document-tree.html](candidate-links-in-a-document-tree.html), with one added precondition: the links' root is the created document. The tentative file is deleted. | Owner decision 2026-12-18: a document that script creates is a document tree, so its links are candidate links under the new definition, and the subtest is no longer tentative. |
 
 ## Polyfill results
 
-Before this work the runner passed 31 of 34 subtests with the polyfill, with 3 expected failures. Now 59 of 73 pass, and
+Before this work the runner passed 31 of 34 subtests with the polyfill, with 3 expected failures. Now 62 of 75 pass, and
 [expected-failures.json](../polyfill/expected-failures.json), rewritten with `--update-expectations` after every
-failure was triaged, lists 14: the 3 old ones and 11 new subtests. Each is in the polyfill README's
+failure was triaged, lists 13: the 3 old ones and 10 new subtests. Each is in the polyfill README's
 [expected failures](../polyfill/README.md#expected-failures-in-the-conformance-tests), with its kind:
 
 - Limit of script (2): author.html "the user agent writes no aria-current attribute" and "the user agent writes,
   changes, and removes no attribute …": script can't give an ordinary link a current state for accessibility APIs
   without writing `aria-current` (difference 1).
-- Polyfill gaps (12): author.html "the pseudo-classes parse", "the pseudo-classes work in style sheets and in
+- Polyfill gaps (11): author.html "the pseudo-classes parse", "the pseudo-classes work in style sheets and in
   querySelectorAll", "style sheet rules with the pseudo-classes follow every change at once, both ways", examples.html
   "the pseudo-class example: …" (script can't add a pseudo-class to the selector parser, but these style sheets are
   same-origin, so rewriting their text and patching the selector APIs could pass them; difference 2); author.html
   "ariaCurrent returns null for a link that is current automatically" (it could hide its own attribute from the
   `ariaCurrent` and `getAttribute()` getters; difference 1); idl.html "autoCurrent is a Web IDL attribute of HTMLElement
-  only: …" (no brand check; difference 6); candidate-links-outside-the-document.tentative.html "a link in a container that
-  isn't connected is still a candidate link" and "a link in another document is compared with that document's URL, …"
-  (it scans only `document`; difference 7); matching.html "links in an iframe are compared with the iframe document's
+  only: …" (no brand check; difference 6); candidate-links-in-a-document-tree.html "a link in another document is compared
+  with that document's URL, …" (it scans only `document`, so it misses a document made by script; difference 7); matching.html "links in an iframe are compared with the iframe document's
   URL, not the parent's" and "a link in a document whose URL has an opaque path is the current page only when it is
   that URL, and is never a section" (it runs only in the document that loads it, and these iframes don't load it;
   difference 8); author.html "the pseudo-classes work inside :is(), :not(),
@@ -138,9 +134,11 @@ failure was triaged, lists 14: the 3 old ones and 11 new subtests. Each is in th
 
 Eleven wrong implementations, each a copy of the polyfill changed in one plausible way, were run against the tests, and
 a twelfth that parses the pseudo-classes and never matches them was run as a check on the positive preconditions. An
-independent review then ran twelve more: eight were already caught, and four survived (the last four rows below), so
-subtests were added for them. Every one of the twenty-four now fails at least one subtest that the real polyfill
-passes:
+independent review then ran twelve more: eight were already caught, and four survived, so subtests were added for
+them. After the owner's decision of 2026-12-18 that only links in a document tree are candidate links, seven more were
+run, each marking links that aren't in a document tree in one way (the seven rows before the last); all were caught by
+the new subtests in [candidate-links-in-a-document-tree.html](candidate-links-in-a-document-tree.html). Every one of the thirty-one now fails at least one subtest that the
+real polyfill passes:
 
 | Wrong implementation | Caught by |
 | --- | --- |
@@ -159,7 +157,14 @@ passes:
 | The root is a section (no « the empty string » rule) | matching.html "the root is never a section, also of a page whose path starts with an empty segment" |
 | A section's path must be shorter than the page's, not as long | matching.html "a section link may have a username and password, and a path as long as the page's: …" |
 | A link with an `autocurrent` attribute is its own container (`closest()` from the link) | matching.html "a link's own autocurrent attribute doesn't make it its container: …" |
-| Parses the pseudo-classes but never matches (precondition check) | Every subtest that reads a state, 40 in all; the only one it passes is the existing author.html "links that leave their container stop being current" (see above) |
+| No document-tree condition: a link in any tree with a container ancestor is compared with its node document's URL (the old definition) | candidate-links-in-a-document-tree.html: "a link in a container that isn't in a document isn't a candidate link: …", "a link in a document fragment isn't a candidate link …", "a link in a shadow tree isn't a candidate link, …" |
+| Connected instead of in a document tree: links in containers in (open) shadow trees are marked | candidate-links-in-a-document-tree.html: "a link in a shadow tree isn't a candidate link, …" |
+| Shadow trees count, open and closed, but nothing else outside the document does | candidate-links-in-a-document-tree.html: "a link in a shadow tree isn't a candidate link, …" |
+| Only closed shadow trees count | candidate-links-in-a-document-tree.html: "a link in a shadow tree isn't a candidate link, …" (the closed root) |
+| Links that leave the document keep their state | candidate-links-in-a-document-tree.html: "a link in a container that isn't in a document isn't a candidate link: …"; author.html "links that were current stop being current when they leave their container, …" |
+| Links whose root isn't connected (an element or a document fragment) are marked | candidate-links-in-a-document-tree.html: "a link in a container that isn't in a document isn't a candidate link: …", "a link in a document fragment isn't a candidate link …" |
+| Links in a document fragment are marked | candidate-links-in-a-document-tree.html: "a link in a document fragment isn't a candidate link until it is inserted into a document" |
+| Parses the pseudo-classes but never matches (precondition check) | Every subtest that reads a state, 58 in all; the only one it passes is the existing author.html "links that leave their container stop being current" (see above) |
 
 Because the polyfill's `matches()` brings the links up to date before it answers, mutants that miss a trigger (such as
 `popstate`) can't be seen through it; the update subtests are written for a native implementation, and each checks a
@@ -167,31 +172,11 @@ link becoming current and one stopping.
 
 ## Ambiguities
 
-The spec wasn't changed; these are for the owner.
+These are for the owner. The spec was changed only for the owner's decision of 2026-12-18 that only links in a
+document tree are candidate links (AC-7, AC-8), which settled what was Ambiguity 1.
 
-1. **Contradiction: are links outside the document tree marked?** The normative definition of
-   [candidate link](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#the-content-attribute) needs
-   only an `a` or `area` with `href` and an ancestor with `autocurrent`. The non-normative
-   ["For later: Shadow trees"](https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#later-shadow-trees)
-   says "Only links in the document tree are marked in this version" and sketches the shadow-tree case as future work.
-   They disagree on three cases:
-   - **A container that isn't connected** (`document.createElement('nav')` with links in it): a candidate link by the
-     definition, not in the document tree.
-   - **A document made by script** (`document.implementation.createHTMLDocument()`): a candidate link by the
-     definition. Its tree is a document tree in DOM's sense, but not "the" document's tree, which may be what the note
-     means.
-   - **A container inside the same shadow tree as its links** (a component that puts `<nav autocurrent>` and its links
-     in its own shadow root): a candidate link by the definition, since its ancestor is in the same tree, and the note
-     under the definition rules out only containers across the boundary; not marked by "For later".
-
-   The tests take the normative side for the first two, in
-   [candidate-links-outside-the-document.tentative.html](candidate-links-outside-the-document.tentative.html), named
-   `.tentative` so the subtests can change when the spec settles; the third isn't tested (AC-7 is partly for that
-   reason). If "only links in the document tree" is meant, the definition needs that condition (and the polyfill
-   already behaves that way for the first two); if the definition is meant, "For later" needs rewording, and the
-   shadow-tree case gets a subtest.
-2. **Containers that aren't HTML elements.** "An element that has an autocurrent attribute is a current-link
+1. **Containers that aren't HTML elements.** "An element that has an autocurrent attribute is a current-link
    container" doesn't say HTML element, so `<svg autocurrent><foreignObject><a href>` would mark the link, though the
    attribute is defined for HTML elements. Not tested.
-3. **srcdoc iframes.** A srcdoc document's URL is `about:srcdoc` but its base URL is its parent's, so its relative and
+2. **srcdoc iframes.** A srcdoc document's URL is `about:srcdoc` but its base URL is its parent's, so its relative and
    path links are never current (only a link to `about:srcdoc` is). The tests follow the text.

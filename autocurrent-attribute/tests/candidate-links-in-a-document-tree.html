@@ -1,0 +1,111 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>autocurrent attribute: only links in a document tree are candidate links</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#the-content-attribute">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#current-values">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autocurrent-attribute/spec/#security-privacy">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // A candidate link is an a or area element that is in a document tree (DOM: its root is a document), with an href
+  // attribute and a container ancestor (#the-content-attribute). So a link whose root is an element, a document
+  // fragment, or a shadow root has no state, and a link in a document that script creates is compared with that
+  // document's URL (#current-values). Each subtest first shows the same links marked in this document's tree.
+
+  // On /docs/intro, in a container in the Section state: "page", "true", and null.
+  const LINKS = '<a href="/docs/intro" data-expect="page">x</a><a href="/docs/" data-expect="true">x</a><a href="/blog/" data-expect="">x</a><area href="/docs/intro" data-expect="page">';
+
+  function sectionNav() {
+    const nav = document.createElement('nav');
+    nav.setAttribute('autocurrent', 'section');
+    nav.innerHTML = LINKS;
+    return nav;
+  }
+
+  // Every link with a data-expect attribute has no state, whatever its data-expect says it would have in a document
+  // tree.
+  function assert_unmarked(root, when) {
+    const links = root.querySelectorAll('[data-expect]');
+    assert_greater_than(links.length, 0, 'the fixture has links to check');
+    for (const link of links) {
+      assert_state(link, '', `${link.outerHTML.replace(/ data-expect="[^"]*"/, '')} ${when}: it isn't in a document tree, so it isn't a candidate link (#the-content-attribute), and`);
+    }
+  }
+
+  test((t) => {
+    visit(t, '/docs/intro');
+    const control = fixture(t, `<nav autocurrent="section">${LINKS}</nav>`);
+    assert_marked(control, 'positive control: on /docs/intro, in a container in this document\'s tree,');
+
+    const nav = sectionNav();
+    const wrapper = document.createElement('div');
+    wrapper.append(sectionNav());
+    assert_false(nav.isConnected || wrapper.isConnected, 'precondition: the containers aren\'t in a document');
+    assert_unmarked(nav, 'on /docs/intro, in a container that was never inserted');
+    assert_unmarked(wrapper, 'on /docs/intro, in a container inside an element that was never inserted');
+
+    document.body.append(nav);
+    t.add_cleanup(() => nav.remove());
+    assert_marked(nav, 'on /docs/intro, once the container is inserted into this document,');
+    nav.remove();
+    assert_unmarked(nav, 'on /docs/intro, once the container is removed again');
+    control.remove();
+    assert_unmarked(control, 'on /docs/intro, once the positive control\'s container is removed');
+  }, 'a link in a container that isn\'t in a document isn\'t a candidate link: not before it is inserted, nor after it is removed');
+
+  test((t) => {
+    visit(t, '/docs/intro');
+    const control = fixture(t, `<nav autocurrent="section">${LINKS}</nav>`);
+    assert_marked(control, 'positive control: on /docs/intro, in a container in this document\'s tree,');
+    const host = fixture(t, '');
+    const fragment = document.createDocumentFragment();
+    const nav = sectionNav();
+    fragment.append(nav);
+    assert_unmarked(fragment, 'on /docs/intro, in a container in a document fragment');
+    host.append(fragment);
+    assert_equals(nav.parentNode, host, 'precondition: inserting the fragment moved its container into this document');
+    assert_marked(host, 'on /docs/intro, once the fragment\'s container is inserted into this document,');
+  }, 'a link in a document fragment isn\'t a candidate link until it is inserted into a document');
+
+  test((t) => {
+    visit(t, '/docs/intro');
+    const container = fixture(t, `<nav autocurrent="section">${LINKS}</nav><span id="open"></span><span id="closed"></span>`);
+    const lightNav = container.querySelector('nav');
+    assert_marked(lightNav, 'positive control: on /docs/intro, in a container in this document\'s tree,');
+
+    for (const mode of ['open', 'closed']) {
+      const root = container.querySelector(`#${mode}`).attachShadow({ mode });
+      root.innerHTML = `<nav autocurrent="section">${LINKS}</nav>`;
+      assert_true(root.querySelector('a').isConnected, `precondition: the links in the ${mode} shadow tree are connected`);
+      assert_equals(root.querySelector('a').getRootNode(), root, `precondition: the links' root is the ${mode} shadow root`);
+      assert_unmarked(root, `on /docs/intro, in a container in the same ${mode} shadow tree`);
+    }
+
+    const root = container.querySelector('#open').shadowRoot;
+    root.append(lightNav);
+    assert_unmarked(lightNav, 'on /docs/intro, once the positive control\'s container is moved into a shadow tree');
+    container.prepend(lightNav);
+    assert_marked(lightNav, 'on /docs/intro, once the container is moved back into this document\'s tree,');
+  }, 'a link in a shadow tree isn\'t a candidate link, even in a container in the same shadow tree');
+
+  test((t) => {
+    visit(t, '/docs/intro');
+    const doc = document.implementation.createHTMLDocument('');
+    assert_equals(doc.URL, 'about:blank', 'precondition: a created document\'s URL is about:blank');
+    doc.body.innerHTML = `
+      <nav autocurrent="section">
+        <a href="about:blank" data-expect="page">x</a>
+        <a href="about:blank?q" data-expect="page">x</a>
+        <a href="about:blank#f" data-expect="">x</a>
+        <a href="about:srcdoc" data-expect="">x</a>
+        <a href="${location.origin}/docs/intro" data-expect="">x</a>
+        <a href="${location.origin}/docs/" data-expect="">x</a>
+      </nav>`;
+    assert_equals(doc.querySelector('a').getRootNode(), doc, 'precondition: the links are in the created document\'s tree, a document tree');
+    assert_marked(doc.body, 'in a document whose URL is about:blank, while this document is on /docs/intro: links in a document tree are candidate links (#the-content-attribute) compared with their node document\'s URL (#current-values, #security-privacy); an opaque path is compared whole (#comparing-urls)');
+  }, 'a link in another document is compared with that document\'s URL, and an opaque path is compared whole');
+</script>

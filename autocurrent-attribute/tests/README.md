@@ -33,7 +33,7 @@ a link becoming current and one stopping.
 | [author.html](https://github.com/arronei/HTML-Additions/blob/main/autocurrent-attribute/tests/author.html) | The pseudo-classes parse and work in style sheets, `querySelectorAll()`, `:is()`, `:not()`, and `:has()`, and style follows every change at once. The user agent writes, changes, and removes no attribute, and `ariaCurrent` stays null; a link with an `aria-current` attribute, whatever its value, is left to the author; links that leave their container, or are cloned, are handled. Whether assistive technology is told can't be tested with `testdriver.js`: see the manual test. |
 | [updates.html](https://github.com/arronei/HTML-Additions/blob/main/autocurrent-attribute/tests/updates.html) | The state is live, and follows, both ways, `pushState()`, `replaceState()`, history traversal back and forward, Navigation API push, replace, and traversals, fragment navigations, relative links resolving against the new URL, a `base` element, and changes to `autocurrent`, `href`, which container is nearest, and the links in a container. |
 | [examples.html](https://github.com/arronei/HTML-Additions/blob/main/autocurrent-attribute/tests/examples.html) | The spec's examples: the intro, the intro section example, breadcrumbs, the sidebar with `details:has(a:current-page)`, the opt-out logo, and the pseudo-class style sheet. |
-| [candidate-links-outside-the-document.tentative.html](https://github.com/arronei/HTML-Additions/blob/main/autocurrent-attribute/tests/candidate-links-outside-the-document.tentative.html) | Tentative: links in a container that isn't connected, and in a document made by script, are candidate links compared with their own document's URL, as the definition of candidate link says. "For later: Shadow trees" says only links in the document tree are marked, so these change if the spec settles the other way: see [Ambiguity 1](REQUIREMENTS.md#ambiguities). |
+| [candidate-links-in-a-document-tree.html](https://github.com/arronei/HTML-Additions/blob/main/autocurrent-attribute/tests/candidate-links-in-a-document-tree.html) | Only links in a document tree are candidate links: a link in a container that isn't in a document (before it is inserted and after it is removed), in a document fragment, or in a shadow tree, even in a container in the same shadow tree (open and closed), has no state, though the same links are marked in this document's tree; a link in a document made by script is in that document's tree, so it is compared with that document's URL (`about:blank`, an opaque path, compared whole). |
 
 The shared helpers are in [resources/helpers.js](resources/helpers.js).
 
@@ -50,13 +50,13 @@ browser without the feature, the step fails at once and its buttons are disabled
 
 ## With the polyfill
 
-`node tools/run-tests.mjs --polyfill autocurrent-attribute` runs these tests against the polyfill. The 14 subtests in
+`node tools/run-tests.mjs --polyfill autocurrent-attribute` runs these tests against the polyfill. The 13 subtests in
 [expected-failures.json](../polyfill/expected-failures.json) fail for two reasons, each explained in the polyfill's
 [expected failures](../polyfill/README.md#expected-failures-in-the-conformance-tests):
 
 - **Limit of script** (2): the subtests that no attribute is written (script can't tell accessibility APIs that an
   ordinary link is current without writing `aria-current`).
-- **Polyfill gaps** (12): the pseudo-classes in style sheets, in `CSS.supports()`, in `querySelectorAll()`, and inside
+- **Polyfill gaps** (11): the pseudo-classes in style sheets, in `CSS.supports()`, in `querySelectorAll()`, and inside
   `:is()`, `:not()`, and `:has()` (script can't add them to the selector parser, but could rewrite same-origin style
-  sheets and patch the selector APIs); `ariaCurrent` hiding the written attribute; the IDL brand check; and links in a
-  container that isn't connected, in another document, or in an iframe (`about:srcdoc` and `blob:`).
+  sheets and patch the selector APIs); `ariaCurrent` hiding the written attribute; the IDL brand check; and links in
+  another document made by script, or in an iframe (`about:srcdoc` and `blob:`).

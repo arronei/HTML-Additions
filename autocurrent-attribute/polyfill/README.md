@@ -65,9 +65,10 @@ All 7 tests pass in Chrome. Without the script tag, 6 fail. The test that a link
 5. **Performance.** Every update rescans all the links in all containers. See the `TODO: arronei:` comment.
 6. **No brand check on `autoCurrent`.** The getter and setter work on any object, where Web IDL throws a `TypeError`
    for one that isn't an `HTMLElement`.
-7. **Only links in the document.** The polyfill scans `document` for links. A link in a container that isn't
-   connected, or in another document made by script (such as `document.implementation.createHTMLDocument()`), never
-   matches, though the spec makes it a candidate link compared with its own document's URL.
+7. **Only links in this document.** The polyfill scans `document` for links. A link in another document made by
+   script (such as `document.implementation.createHTMLDocument()`) never matches, though that document's tree is a
+   document tree, so the spec makes the link a candidate link compared with that document's URL. Links in a container
+   that isn't in a document, or in a shadow tree, aren't in a document tree, so the spec doesn't mark them either.
 8. **Only the document that loads it.** An iframe's document runs the polyfill only if it loads the script itself.
 9. **Selectors in other forms.** The patched `matches()` answers only for exactly `:current-page` or
    `:current-section`. Inside `:is()`, `:not()`, or `:has()`, or in `querySelector()`, `querySelectorAll()`, and
@@ -93,9 +94,8 @@ polyfill. The subtests in [expected-failures.json](expected-failures.json) fail 
     `ariaCurrent` and `getAttribute()` getters to hide the attribute it writes (difference 1).
   - idl.html "autoCurrent is a Web IDL attribute of HTMLElement only: enumerable, configurable, and only for HTML
     elements" (difference 6).
-  - candidate-links-outside-the-document.tentative.html "a link in a container that isn't connected is still a
-    candidate link" and "a link in another document is compared with that document's URL, and an opaque path is
-    compared whole" (difference 7).
+  - candidate-links-in-a-document-tree.html "a link in another document is compared with that document's URL, and an
+    opaque path is compared whole" (difference 7).
   - matching.html "links in an iframe are compared with the iframe document's URL, not the parent's" and "a link in a
     document whose URL has an opaque path is the current page only when it is that URL, and is never a section": both
     put links in an iframe that doesn't load the polyfill (difference 8).

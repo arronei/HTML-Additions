@@ -115,9 +115,9 @@
     if (action === 'clear') setTheRating(el, null);
   }, true);
 
-  // Typing, pasting, and dropping don't change a rating. TODO: arronei: IME composition can't be canceled.
+  // Typing, pasting, and dropping don't change a rating. The clear button's own beforeinput is not trusted, and passes. TODO: arronei: IME composition can't be canceled.
   document.addEventListener('beforeinput', (event) => {
-    if (isRating(event.composedPath()[0])) event.preventDefault();
+    if (event.isTrusted && isRating(event.composedPath()[0])) event.preventDefault();
   }, true);
 
   // §3.1 The symbols share the content box equally. The drawing keeps its aspect ratio, so find where it is.

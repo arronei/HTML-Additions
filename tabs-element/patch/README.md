@@ -83,9 +83,15 @@ The patch changes these files:
 - `chrome/browser/about_flags.cc`
 - `chrome/browser/flag-metadata.json`
 - `chrome/browser/flag_descriptions.h`
+- `third_party/blink/public/BUILD.gn`
+- `third_party/blink/public/blink_resources.grd`
 - `third_party/blink/renderer/bindings/generated_in_core.gni`
 - `third_party/blink/renderer/bindings/idl_in_core.gni`
+- `third_party/blink/renderer/core/css/css_default_style_sheets.cc`
+- `third_party/blink/renderer/core/css/css_default_style_sheets.h`
 - `third_party/blink/renderer/core/css/resolver/style_adjuster.cc`
+- `third_party/blink/renderer/core/css/resolver/style_resolver.cc`
+- `third_party/blink/renderer/core/css/resolver/style_resolver.h`
 - `third_party/blink/renderer/core/css/selector_checker.cc`
 - `third_party/blink/renderer/core/display_lock/display_lock_utilities.cc`
 - `third_party/blink/renderer/core/dom/live_node_list_base.h`
@@ -103,7 +109,7 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/html_tabs_element.idl`
 - `third_party/blink/renderer/core/html/html_tag_names.json5`
 - `third_party/blink/renderer/core/html/keywords.json5`
-- `third_party/blink/renderer/core/html/resources/html.css`
+- `third_party/blink/renderer/core/html/resources/tabs.css`
 - `third_party/blink/renderer/modules/accessibility/ax_node_object.cc`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
 - `third_party/blink/web_tests/wpt_internal/tabs-element/README.md`

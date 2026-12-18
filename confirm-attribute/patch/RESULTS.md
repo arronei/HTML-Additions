@@ -4,13 +4,13 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 23/34 proposal tests; web_tests: 0 tests ran as expected, 5 didn't: New failures: wpt_internal/confirm-attribute/submit.html, wpt_internal/confirm-attribute/prompt.html, wpt_internal/confirm-attribute/actions.html, wpt_internal/confirm-attribute/edge-cases.html, wpt_internal/confirm-attribute/idl.html
+**Not passed**: 23/34 proposal tests; web_tests: 4 tests ran as expected, 1 didn't: New failures: wpt_internal/confirm-attribute/prompt.html
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/confirm-attribute`.
 
-Ran 2026-12-17 23:26 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 1.4 minutes.
+Ran 2026-12-18 00:06 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 1 minutes.
 
-9 tests: 9 failed.
+9 tests: 4 passed, 5 failed.
 
 ### Didn't pass or didn't run
 
@@ -60,116 +60,26 @@ Ran 2026-12-17 23:26 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
   assert_equals: expected "decline" but got "no answer"
   ```
   </details>
-- `wpt_internal/confirm-attribute/submit.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
+- `wpt_internal/confirm-attribute/prompt.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
   ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
-  STDOUT: #CRASHED - renderer
-  STDERR: [24732:25568:1217/152603.870:FATAL:third_party\blink\renderer\core\css\media_query_evaluator.cc:1696] NOTREACHED hit. 
-  STDERR: 	base!base::debug::CollectStackTrace [0x7fffff462435+15] (o:\base\debug\stack_trace_win.cc:413)
-  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7fffff43cf92+112] (o:\base\debug\stack_trace.cc:282)
-  STDERR: 	base!logging::LogMessage::Flush [0x7fffff29e5be+be] (o:\base\logging.cc:689)
-  STDERR: 	base!logging::LogMessage::~LogMessage [0x7fffff29e499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::NotReachedLogMessage::~NotReachedLogMessage [0x7fffff2696eb+5b] (o:\base\check.cc:170)
-  STDERR: 	base!logging::NotReachedNoreturnError::~NotReachedNoreturnError [0x7fffff26917b+b] (o:\base\check.cc:459)
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::EvalFeature [0x7fff924bc9ea+113a]
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b0f95+105]
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b0e22+52]
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b12a3+c3]
-  STDERR: 	blink_core!blink::RuleSet::MatchMediaForAddRules [0x7fff927b395e+3e]
-  STDERR: 	blink_core!blink::RuleSet::AddChildRules [0x7fff927b1acb+5ab]
+  Test output:
+  This is a testharness.js-based test.
+  [FAIL] the rest of the page is inert while the prompt is open
+    promise_test: Unhandled rejection with value: object "Error: element event-dispatch intercepted error"
+  Harness: the test ran to completion.
   ```
   </details>
-- `wpt_internal/confirm-attribute/prompt.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
-  <details><summary>Log excerpt</summary>
 
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
-  STDOUT: #CRASHED - renderer
-  STDERR: [23428:9444:1217/152605.922:FATAL:third_party\blink\renderer\core\css\media_query_evaluator.cc:1696] NOTREACHED hit. 
-  STDERR: 	base!base::debug::CollectStackTrace [0x7fffff462435+15] (o:\base\debug\stack_trace_win.cc:413)
-  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7fffff43cf92+112] (o:\base\debug\stack_trace.cc:282)
-  STDERR: 	base!logging::LogMessage::Flush [0x7fffff29e5be+be] (o:\base\logging.cc:689)
-  STDERR: 	base!logging::LogMessage::~LogMessage [0x7fffff29e499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::NotReachedLogMessage::~NotReachedLogMessage [0x7fffff2696eb+5b] (o:\base\check.cc:170)
-  STDERR: 	base!logging::NotReachedNoreturnError::~NotReachedNoreturnError [0x7fffff26917b+b] (o:\base\check.cc:459)
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::EvalFeature [0x7fff924bc9ea+113a]
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b0f95+105]
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b0e22+52]
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b12a3+c3]
-  STDERR: 	blink_core!blink::RuleSet::MatchMediaForAddRules [0x7fff927b395e+3e]
-  STDERR: 	blink_core!blink::RuleSet::AddChildRules [0x7fff927b1acb+5ab]
-  ```
-  </details>
-- `wpt_internal/confirm-attribute/actions.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
-  <details><summary>Log excerpt</summary>
+<details><summary>4 passed</summary>
 
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
-  STDOUT: #CRASHED - renderer
-  STDERR: [10212:30944:1217/152608.011:FATAL:third_party\blink\renderer\core\css\media_query_evaluator.cc:1696] NOTREACHED hit. 
-  STDERR: 	base!base::debug::CollectStackTrace [0x7fffff462435+15] (o:\base\debug\stack_trace_win.cc:413)
-  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7fffff43cf92+112] (o:\base\debug\stack_trace.cc:282)
-  STDERR: 	base!logging::LogMessage::Flush [0x7fffff29e5be+be] (o:\base\logging.cc:689)
-  STDERR: 	base!logging::LogMessage::~LogMessage [0x7fffff29e499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::NotReachedLogMessage::~NotReachedLogMessage [0x7fffff2696eb+5b] (o:\base\check.cc:170)
-  STDERR: 	base!logging::NotReachedNoreturnError::~NotReachedNoreturnError [0x7fffff26917b+b] (o:\base\check.cc:459)
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::EvalFeature [0x7fff924bc9ea+113a]
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b0f95+105]
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b0e22+52]
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b12a3+c3]
-  STDERR: 	blink_core!blink::RuleSet::MatchMediaForAddRules [0x7fff927b395e+3e]
-  STDERR: 	blink_core!blink::RuleSet::AddChildRules [0x7fff927b1acb+5ab]
-  ```
-  </details>
-- `wpt_internal/confirm-attribute/edge-cases.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
-  <details><summary>Log excerpt</summary>
+- `wpt_internal/confirm-attribute/submit.html`
+- `wpt_internal/confirm-attribute/idl.html`
+- `wpt_internal/confirm-attribute/actions.html`
+- `wpt_internal/confirm-attribute/edge-cases.html`
 
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
-  STDOUT: #CRASHED - renderer
-  STDERR: [17628:34072:1217/152610.141:FATAL:third_party\blink\renderer\core\css\media_query_evaluator.cc:1696] NOTREACHED hit. 
-  STDERR: 	base!base::debug::CollectStackTrace [0x7fffff462435+15] (o:\base\debug\stack_trace_win.cc:413)
-  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7fffff43cf92+112] (o:\base\debug\stack_trace.cc:282)
-  STDERR: 	base!logging::LogMessage::Flush [0x7fffff29e5be+be] (o:\base\logging.cc:689)
-  STDERR: 	base!logging::LogMessage::~LogMessage [0x7fffff29e499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::NotReachedLogMessage::~NotReachedLogMessage [0x7fffff2696eb+5b] (o:\base\check.cc:170)
-  STDERR: 	base!logging::NotReachedNoreturnError::~NotReachedNoreturnError [0x7fffff26917b+b] (o:\base\check.cc:459)
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::EvalFeature [0x7fff924bc9ea+113a]
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b0f95+105]
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b0e22+52]
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b12a3+c3]
-  STDERR: 	blink_core!blink::RuleSet::MatchMediaForAddRules [0x7fff927b395e+3e]
-  STDERR: 	blink_core!blink::RuleSet::AddChildRules [0x7fff927b1acb+5ab]
-  ```
-  </details>
-- `wpt_internal/confirm-attribute/idl.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
-  <details><summary>Log excerpt</summary>
-
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
-  STDOUT: #CRASHED - renderer
-  STDERR: [41772:43780:1217/152612.179:FATAL:third_party\blink\renderer\core\css\media_query_evaluator.cc:1696] NOTREACHED hit. 
-  STDERR: 	base!base::debug::CollectStackTrace [0x7fffff462435+15] (o:\base\debug\stack_trace_win.cc:413)
-  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7fffff43cf92+112] (o:\base\debug\stack_trace.cc:282)
-  STDERR: 	base!logging::LogMessage::Flush [0x7fffff29e5be+be] (o:\base\logging.cc:689)
-  STDERR: 	base!logging::LogMessage::~LogMessage [0x7fffff29e499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::NotReachedLogMessage::~NotReachedLogMessage [0x7fffff2696eb+5b] (o:\base\check.cc:170)
-  STDERR: 	base!logging::NotReachedNoreturnError::~NotReachedNoreturnError [0x7fffff26917b+b] (o:\base\check.cc:459)
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::EvalFeature [0x7fff924bc9ea+113a]
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b0f95+105]
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b0e22+52]
-  STDERR: 	blink_core!blink::MediaQueryEvaluator::Eval [0x7fff924b12a3+c3]
-  STDERR: 	blink_core!blink::RuleSet::MatchMediaForAddRules [0x7fff927b395e+3e]
-  STDERR: 	blink_core!blink::RuleSet::AddChildRules [0x7fff927b1acb+5ab]
-  ```
-  </details>
+</details>
 
 ## Memory safety
 
@@ -177,7 +87,7 @@ Ran 2026-12-17 23:26 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test.
 
-Ran 2026-12-17 23:26 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 3.2 minutes.
+Ran 2026-12-18 00:06 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 3.2 minutes.
 
 145 tests: 137 passed, 2 expected failures, 1 flaky, 5 failed.
 
@@ -451,7 +361,7 @@ Ran 2026-12-17 23:26 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 Chromium's existing web_tests in the folders patch.json lists, with the feature on. Only a test that fails with the patch and not without it counts.
 
-Ran 2026-12-17 23:26 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 12.5 minutes.
+Ran 2026-12-18 00:06 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 12.5 minutes.
 
 140 tests: 136 passed, 3 expected failures, 1 known failure.
 
@@ -647,7 +557,7 @@ Ran 2026-12-17 23:26 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 Chromium's blink_perf suites, with the feature on and off in the same build, alternating, medians of 3 rounds. A suite fails if it's more than 10% slower overall. Each story's change is listed; it runs on a PC that's also in use, so single stories are noisy.
 
-Ran 2026-12-17 23:26 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 60.8 minutes.
+Ran 2026-12-18 00:06 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 60.8 minutes.
 
 27 stories: 27 passed.
 

@@ -15,7 +15,7 @@ Screen readers say "current page", and `:current-page` styles the link. Nothing 
 ```
 
 - One trailing slash and the page's fragment are ignored, so a link to `/blog` is current on `/blog/` and on
-  `/blog/#comments`. The query counts.
+  `/blog/#comments`. The query is ignored too, so it is also current on `/blog/?utm_source=mail`.
 - Links with their own fragment, such as a table of contents, are never marked.
 - `autocurrent="section"` also marks links to the sections the page is in, as if they had `aria-current="true"`: on
   `/docs/forms/validation`, links to `/docs/` and `/docs/forms/`. They match `:current-section`.

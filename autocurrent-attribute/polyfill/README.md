@@ -60,9 +60,7 @@ All 7 tests pass in Chrome. Without the script tag, 6 fail. The test that a link
 4. **URL changes in browsers without the Navigation API.** The polyfill wraps `History.prototype.pushState()` and
    `replaceState()`, and listens for `popstate` and `hashchange`. Code that saved a reference to the original methods
    before the polyfill loaded isn't seen.
-5. **Encoding.** Links are parsed as UTF-8, not in the document's encoding, so a query with non-ASCII characters in a
-   page that isn't UTF-8 can compare differently.
-6. **Performance.** Every update rescans all the links in all containers. See the `TODO: arronei:` comment.
+5. **Performance.** Every update rescans all the links in all containers. See the `TODO: arronei:` comment.
 
 ## Notes for browser engines
 

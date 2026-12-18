@@ -196,7 +196,7 @@ keyword of the [=autocurrent/Page=] state is <code>page</code>.
 
     1. Let |result| be a copy of |url|.
 
-    1. Set |result|'s [=url/fragment=] to null.
+    1. Set |result|'s [=url/fragment=] and [=url/query=] to null.
 
     1. If |result| does not [=url/has an opaque path|have an opaque path=], its [=url/path=]'s [=list/size=] is greater
         than 1, and the last item of its [=url/path=] is the empty string, then remove that item.
@@ -204,8 +204,8 @@ keyword of the [=autocurrent/Page=] state is <code>page</code>.
     1. Return |result|.
 </div>
 
-Note: Trimming makes <code>/docs</code> and <code>/docs/</code> the same, and removes the fragment.
-The path of <code>/</code> is a single empty string, so it stays as it is.
+Note: Trimming makes <code>/docs</code> and <code>/docs/</code> the same, and removes the query and
+the fragment. The path of <code>/</code> is a single empty string, so it stays as it is.
 
 <div algorithm>
     A [=URL=] |link| <dfn export>is the current page</dfn> for a [=URL=] |page| if all of the
@@ -229,9 +229,16 @@ The path of <code>/</code> is a single empty string, so it stays as it is.
         index.
 </div>
 
-The query is part of the comparison for [=is the current page=], and not for [=is a section of=].
-The document's own fragment never matters, but a link with a fragment points into a page rather than
-at it, so it never matches.
+The query never matters, on the link or on the page. A page reached with a tracking parameter, such
+as <code>/blog/?utm_source=mail</code>, is still the page that <code>/blog/</code> links to, and
+the navigation that marks the current page should not break because of how the reader arrived.
+The other side of this rule is that a site whose pages differ only in the query, such as
+<code>/list?page=2</code> and <code>/list?page=3</code>, has every such link marked on every such
+page. Authors of those links opt them out with <code>aria-current="false"</code>, or mark the right
+one by hand. [[#alt-query]] describes the other choices.
+
+The document's own fragment never matters either, but a link with a fragment points into a page
+rather than at it, so it never matches.
 
 <div class=example id=example-matching>
     On <code>https://example.com/docs/intro?v=2#setup</code>:
@@ -242,8 +249,8 @@ at it, so it never matches.
         <tbody>
             <tr><td><code>/docs/intro?v=2</code><td><code>page</code><td><code>page</code>
             <tr><td><code>/docs/intro/?v=2</code><td><code>page</code><td><code>page</code>
-            <tr><td><code>/docs/intro</code><td>none<td><code>true</code>
-            <tr><td><code>/docs/intro?v=1</code><td>none<td><code>true</code>
+            <tr><td><code>/docs/intro</code><td><code>page</code><td><code>page</code>
+            <tr><td><code>/docs/intro?v=1</code><td><code>page</code><td><code>page</code>
             <tr><td><code>#install</code><td>none<td>none
             <tr><td><code>/docs/intro?v=2#setup</code><td>none<td>none
             <tr><td><code>/docs/</code><td>none<td><code>true</code>
@@ -253,8 +260,8 @@ at it, so it never matches.
             <tr><td><code>https://other.example/docs/intro?v=2</code><td>none<td>none
     </table>
 
-    A link without the query, <code>/docs/intro</code>, isn't the current page here, but it is in the
-    same section.
+    The links with another query, or with none, are the current page, because the query is not
+    compared. The link that repeats the page's own fragment is not, because it has a fragment.
 </div>
 
 <h3 id=current-values>The current value of a link</h3>
@@ -466,6 +473,56 @@ choose it per container.
 </div>
 
 
+<h2 id=later class=no-num>For later</h2>
+
+*This section is non-normative.*
+
+These features are not part of this version. They are sketched here so that the ideas aren't lost.
+The names are placeholders.
+
+<h3 id=later-shadow-trees class=no-num>Shadow trees</h3>
+
+Only links in the document tree are marked in this version. Web components often render their
+navigation into a shadow root, and two things would help them:
+
+* The attribute could work inside a shadow tree, so a component marks its own links:
+
+    <xmp highlight=html>
+    <site-header>
+      <template shadowrootmode="open">
+        <nav autocurrent>
+          <a href="/">Home</a>
+          <a href="/blog/">Blog</a>
+        </nav>
+      </template>
+    </site-header>
+    </xmp>
+
+    The links would be compared with the URL of the document the shadow tree is in.
+
+* A container could also cover the links in the shadow trees of the components inside it, so
+    <code>&lt;header autocurrent>&lt;site-nav>&lt;/site-nav>&lt;/header></code> marks the links
+    that <code>site-nav</code> renders. This reaches across the shadow boundary from outside, which
+    components don't expect, so it might need the component to agree, or be limited to open shadow
+    roots.
+
+<h3 id=later-patterns class=no-num>Links that are current on other pages</h3>
+
+A link is sometimes current on pages it doesn't point at: a "Products" link to
+<code>/products/</code> that should be marked on every <code>/p/123</code> page. An attribute on
+the link could hold a URL pattern [[URLPATTERN]] for the pages it is current on:
+
+<xmp highlight=html>
+<nav autocurrent>
+  <a href="/products/" currentfor="/p/*">Products</a>
+  <a href="/blog/">Blog</a>
+</nav>
+</xmp>
+
+Until then, authors mark such links with <code>aria-current</code>, as they do today, and the user
+agent leaves a link with that attribute alone.
+
+
 <h2 id=alternate-proposals>Alternate proposals</h2>
 
 *This section is non-normative.*
@@ -555,6 +612,58 @@ Authors who want a link left out can set <code>aria-current="false"</code> on it
 * **Matching the link's fragment** with the document's, so <code>#setup</code> is current after the
     user follows it. That is closer to a scroll spy than to marking the current page.
 
+<h3 id=alt-query>Counting the query</h3>
+
+This specification ignores the query when it compares a link with the page. Two other rules were
+considered.
+
+: The query counts
+:: A link is the current page only when its query is identical to the page's, as this proposal
+    said at first. A shop's <code>/list?page=2</code> and <code>/list?page=3</code> links are told
+    apart, but a link to <code>/blog/</code> is not marked on <code>/blog/?utm_source=mail</code>,
+    and the navigation loses its marker without any sign of why. With this rule a further question
+    follows, whether <code>?a=1&amp;b=2</code> and <code>?b=2&amp;a=1</code> are the same; URLs
+    elsewhere on the web treat them as different.
+: The author chooses
+:: The query counts by default, and a keyword on the attribute, such as
+    <code>autocurrent="page ignore-query"</code>, makes that container ignore it. Both kinds of
+    site are served, at the cost of a second keyword and of a default that still breaks for tracking
+    parameters until the author learns of it.
+
+<h3 id=alt-index-files>Index files</h3>
+
+A link to <code>/docs/</code> could be current on <code>/docs/index.html</code>, by ignoring a
+final <code>index.html</code>. The user agent can't know what a server calls its index file
+(<code>index.htm</code>, <code>index.php</code>, <code>default.aspx</code>), or whether the two
+URLs are the same page at all, and choosing one name would be arbitrary. An attribute that names
+the site's index file would remove the guess, at the cost of something else to set.
+
+<h3 id=alt-svg-links>SVG links</h3>
+
+SVG <code>a</code> elements inside a container could be candidate links too, so a site map or a
+menu drawn in SVG is marked. They are links to users and to assistive technologies. They are left
+out to keep this version to the two HTML link elements; their <code>href</code> is an animated
+string with its own base URL rules, and the accessibility mapping for SVG is a separate document.
+
+<h3 id=alt-author-marked>Pseudo-classes that match author-marked links</h3>
+
+<a selector>:current-page</a> could also match a link on which the author wrote
+<code>aria-current="page"</code>, and <a selector>:current-section</a> one with
+<code>aria-current="true"</code>, so one selector covers both. That would be the first time an ARIA
+attribute changed what a selector matches. Today ARIA attributes only change what assistive
+technologies are told: <code>aria-disabled="true"</code> does not make a button match
+<code>:disabled</code>, and <code>aria-checked="true"</code> does not make an element match
+<code>:checked</code>. It would also make the pseudo-classes match hand-marked links anywhere in a
+document, outside any container. Authors who mix the two write
+<code>a:is(:current-page, [aria-current=page])</code>, as in [[#the-pseudo-classes]].
+
+<h3 id=alt-script-property>A property for the state</h3>
+
+Links could have a read-only property, such as <code>link.currentState</code>, that returns
+<code>"page"</code>, <code>"section"</code>, or the empty string. Scripts and test tools would not
+need a selector to read the state. <code>link.matches(":current-page")</code> already answers the
+question, so this version adds no property.
+
 <h3 id=alt-section-value>Other values for section links</h3>
 
 <code>aria-current="location"</code> is meant for the current location in a flow chart or map, and
@@ -578,21 +687,10 @@ too, but a static page copied into many files can't.
 
 <h2 id=open-issues>Open issues</h2>
 
-Issue: <strong>Index files.</strong> Should <code>/docs/index.html</code> match <code>/docs/</code>?
-Servers map them differently, so this specification doesn't.
-
-Issue: <strong>Query strings.</strong> Tracking parameters such as <code>utm_source</code> stop an
-exact match. Should exact matching ignore the query, or should a keyword choose that?
-
-Issue: <strong>Shadow trees.</strong> Only links in the document tree are updated. Should containers
-and links inside shadow trees work too, and should a container's links include those in the shadow
-trees of its descendants, so web components that render links into shadow roots are covered?
-
-Issue: <strong>SVG links.</strong> Should SVG <code>a</code> elements be candidate links too?
-
-Issue: <strong>Other matching.</strong> Should authors be able to mark a link as current for URLs it
-doesn't point at, for example with a URL pattern, such as a "Products" link that is current on every
-<code>/p/*</code> page?
+Issue: <strong>Pages that differ only in the query.</strong> Because the query is ignored, every
+link to <code>/list?page=<var ignore>n</var></code> is current on every such page. Is opting those
+links out with <code>aria-current="false"</code> enough, or do such sites need the keyword in
+[[#alt-query]]?
 
 Issue: <strong>Internal state or a written attribute.</strong> This specification exposes the
 current state internally and adds pseudo-classes. Writing a real <code>aria-current</code>
@@ -600,20 +698,6 @@ attribute ([[#alt-write-attribute]]), or doing both ([[#alt-both]]), are still u
 The deciding questions are how much existing CSS and tooling depends on the attribute being in the
 markup, and how badly frameworks handle an attribute they didn't write.
 
-Issue: <strong>Names of the pseudo-classes.</strong> Are <code>:current-page</code> and
-<code>:current-section</code> the right names ([[#alt-pseudo-class-names]])?
-
-Issue: <strong>Author-marked links and the pseudo-classes.</strong> A link with
-<code>aria-current="page"</code> written by the author doesn't match <a selector>:current-page</a>.
-Should it, so one selector covers both?
-
-Issue: <strong>Reading the state from script.</strong> <code>ariaCurrent</code> returns null for an
-automatically current link. Is <code>matches(":current-page")</code> enough for scripts and test
-tools, or should there be a property that returns the computed state?
-
 Issue: <strong>Cost of matching.</strong> The pseudo-classes depend on the document's URL, so a URL
 change has to restyle every candidate link. Implementations do the same for <code>:target</code>,
 for one element.
-
-Issue: <strong>Query parameter order.</strong> When two URLs are compared, do
-<code>?a=1&amp;b=2</code> and <code>?b=2&amp;a=1</code> match?

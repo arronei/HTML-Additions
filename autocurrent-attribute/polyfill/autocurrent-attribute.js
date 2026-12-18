@@ -44,6 +44,7 @@
   function trim(url) {
     const result = new URL(url);
     result.hash = '';
+    result.search = '';
     if (!hasOpaquePath(result)) result.pathname = `/${pathOf(result).join('/')}`;
     return result.href;
   }

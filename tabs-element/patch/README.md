@@ -21,11 +21,11 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Pending: not run yet | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 37/51 proposal tests; web_tests: 0 tests ran as expected, 8 didn't: New failures: wpt_internal/tabs-element/selection.html, wpt_internal/tabs-element/rendering.html, wpt_internal/tabs-element/events.html, wpt_internal/tabs-element/keyboard.html, wpt_internal/tabs-element/idl.html, wpt_internal/tabs-element/revealing.html, wpt_internal/tabs-element/edge-cases.html, wpt_internal/tabs-element/accessibility.html | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Pending: not run yet | [Details](RESULTS.md#security-review) |
+| Security review | Passed: Renderer-only DOM, style and accessibility code with no new IPC, parsing of untrusted bytes or cross-origin access. GC objects are held with Member<> and traced (the last selected tab, the pending ToggleEvent); the toggle task binds WrapPersistent(this) and is cancelled by replacing its TaskHandle, as details does. Script runs only from events dispatched outside style and layout: toggle in a posted task, change synchronously from a user click or key in a default event handler, as select does. Attribute changes made during insertion (removing a duplicate open attribute) follow details' exclusivity code. Index arithmetic in the keyboard code works on a bounds-checked HeapVector with a non-zero count. With the feature off the tags create HTMLUnknownElement and the UA styles are inside @supports blink-feature(TabsElement), so behaviour is unchanged. | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 

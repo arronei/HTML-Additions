@@ -92,7 +92,7 @@ pseudo-elements (items 1 and 2 below).
    sanitizing, so load fragments only from sources you trust. `load()` doesn't announce the new entries.
 9. **Detached trees.** The polyfill only watches the document. Trees outside it update when their IDL attributes
    are used.
-10. **Interfaces.** `HTMLTreeElement` and `HTMLEntryElement` are stand-ins whose `prototype` is
+10. **Interfaces.** `HTMLTreeElement`, `HTMLTreeEntryElement`, `HTMLBranchElement`, and `HTMLLeafElement` are stand-ins whose `prototype` is
     `HTMLUnknownElement.prototype`, which carries the new accessors; `instanceof` checks the element's name. So `'open' in leaf` is true with the polyfill,
     though `leaf.open` is `undefined`; natively a leaf has no `open`, `entries`, `src`, or `load()` at all.
     `entries` and `selectedEntries` are live array-like objects, not `HTMLCollection`s. The polyfill doesn't watch

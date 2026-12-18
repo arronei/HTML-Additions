@@ -1,0 +1,129 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Clearable attribute: removing one file of several</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#files">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/clear.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const three = '<input id="a" type="file" multiple clearable>';
+  async function withThree(t, markup = three) {
+    const $ = await fixture(t, markup);
+    $('#a').files = someFiles('beach.jpg', 'cat.png', 'dinner.jpg');
+    $('#a').focus();
+    return $('#a');
+  }
+
+  promise_test(async (t) => {
+    const a = await withThree(t);
+    const events = recordEvents(a);
+    await press(ARROW_DOWN);
+    await press(ARROW_DOWN);
+    await press(DELETE);
+    assert_array_equals(names(a), ['beach.jpg', 'dinner.jpg'], 'the second file is gone');
+    assert_array_equals(events, ['input', 'change'], 'the events');
+    assert_equals(document.activeElement, a, 'the control keeps focus');
+  }, 'the down arrow reaches a file, and Delete removes that file alone');
+
+  promise_test(async (t) => {
+    const a = await withThree(t);
+    await press(ARROW_DOWN);
+    await press(BACKSPACE);
+    assert_array_equals(names(a), ['cat.png', 'dinner.jpg'], 'the first file is gone');
+    await press(BACKSPACE);
+    assert_array_equals(names(a), ['dinner.jpg'], 'the file that followed it became active, and is gone too');
+    await press(BACKSPACE);
+    assert_array_equals(names(a), [], 'and the last');
+  }, 'after a file is removed the next one is active');
+
+  promise_test(async (t) => {
+    const a = await withThree(t);
+    for (let i = 0; i < 5; i++) await press(ARROW_DOWN);
+    await press(DELETE);
+    assert_array_equals(names(a), ['beach.jpg', 'cat.png'], 'the down arrow stops at the last file');
+    await press(DELETE);
+    assert_array_equals(names(a), ['beach.jpg'], 'the file before becomes active when there is none after');
+  }, 'the down arrow does not go past the last file');
+
+  promise_test(async (t) => {
+    const a = await withThree(t);
+    await press(ARROW_DOWN);
+    await press(ARROW_DOWN);
+    await press(ARROW_UP);
+    await press(DELETE);
+    assert_array_equals(names(a), ['cat.png', 'dinner.jpg'], 'up from the second file is the first');
+    await press(ARROW_UP);
+    await press(DELETE);
+    assert_array_equals(names(a), [], 'up from the first file leaves none active, and Delete clears the control');
+  }, 'the up arrow moves back, and off the first file');
+
+  promise_test(async (t) => {
+    const a = await withThree(t);
+    const events = recordEvents(a);
+    await press(DELETE);
+    assert_array_equals(names(a), [], 'no files');
+    assert_array_equals(events, ['input', 'change'], 'the events');
+  }, 'with no active file, Delete clears every file');
+
+  promise_test(async (t) => {
+    const a = await withThree(t);
+    const seen = [];
+    a.addEventListener('beforeinput', (event) => {
+      seen.push([event.inputType, event.cancelable, [...event.dataTransfer.files].map((file) => file.name).join()]);
+    });
+    await press(ARROW_DOWN);
+    await press(DELETE);
+    assert_array_equals(seen[0], ['deleteContent', true, 'beach.jpg'], 'removing one file');
+    a.blur();
+    a.focus();
+    await press(DELETE);
+    assert_array_equals(seen[1], ['deleteContent', true, 'cat.png,dinner.jpg'], 'clearing the rest');
+  }, 'beforeinput carries the files about to be removed');
+
+  promise_test(async (t) => {
+    const a = await withThree(t);
+    const events = recordEvents(a);
+    a.addEventListener('beforeinput', (event) => {
+      if ([...event.dataTransfer.files].some((file) => file.name === 'cat.png')) event.preventDefault();
+    });
+    await press(ARROW_DOWN);
+    await press(ARROW_DOWN);
+    await press(DELETE);
+    assert_array_equals(names(a), ['beach.jpg', 'cat.png', 'dinner.jpg'], 'kept');
+    assert_array_equals(events, [], 'no input or change');
+    await press(ARROW_UP);
+    await press(DELETE);
+    assert_array_equals(names(a), ['cat.png', 'dinner.jpg'], 'another file can still be removed');
+  }, 'canceling beforeinput keeps the file');
+
+  promise_test(async (t) => {
+    const a = await withThree(t);
+    await press(ARROW_DOWN);
+    a.blur();
+    a.focus();
+    await press(DELETE);
+    assert_array_equals(names(a), [], 'Delete cleared the control');
+  }, 'the active file is none again after the control loses focus');
+
+  promise_test(async (t) => {
+    const a = await withThree(t);
+    await press(ARROW_DOWN);
+    a.files = someFiles('x.txt', 'y.txt');
+    await press(DELETE);
+    assert_array_equals(names(a), [], 'Delete cleared the control');
+  }, 'the active file is none again after script sets the files');
+
+  promise_test(async (t) => {
+    const a = await withThree(t, '<input id="a" type="file" multiple>');
+    await press(ARROW_DOWN);
+    await press(DELETE);
+    assert_equals(a.files.length, 3);
+  }, 'without clearable there is no file list, and no file is removed');
+</script>

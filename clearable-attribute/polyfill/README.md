@@ -29,7 +29,7 @@ Open `test.html` in a browser, or run it headless:
 chrome --headless=new --virtual-time-budget=5000 --dump-dom clearable-attribute/polyfill/test.html | grep -E "PASS|FAIL"
 ```
 
-All 11 tests pass in Chrome. Without the script tag, all 11 fail. The conformance tests in [tests/](../tests/) also
+All 13 tests pass in Chrome. Without the script tag, all 13 fail. The conformance tests in [tests/](../tests/) also
 pass with the polyfill, except the one listed in [expected-failures.json](expected-failures.json): run
 `node tools/run-tests.mjs --polyfill clearable-attribute` from the repository root.
 
@@ -40,7 +40,8 @@ pass with the polyfill, except the one listed in [expected-failures.json](expect
 | 2 The `clearable` attribute | `STATES`, `state`, `applies`, `isEmpty`, `isMutable`, and `shown` |
 | 2.1 Clearing | `clearTheControl`; the `mousedown`, `click`, and `keydown` listeners; `buttonUnder` |
 | 2.2 A list of options | `isListBox` and `emptyOption` |
-| 2.3 The `clearable` IDL attribute | the `clearable` accessors |
+| 2.3 Several files | `hasFileList`, `drawTheFileList`, `removeAFile`, `active`, and the arrow keys in the `keydown` listener |
+| 2.4 The `clearable` IDL attribute | the `clearable` accessors |
 | 3 Rendering and styling | the `@layer` style sheet, `cross`, `refresh`, and `overSlot` |
 
 ## How it works
@@ -56,6 +57,8 @@ A form control can't have a button as a child, so the polyfill can't put a real 
   when `clearable`, `type`, `readonly`, `disabled`, `multiple`, or `size` change.
 - **A click** whose position is over the slot is taken as a click on the button. The press before it is canceled, so
   the text cursor doesn't move and a file picker doesn't open.
+- **A file list** can't be drawn inside a file control, so it is a `<ul data-clear-files>` placed after the control,
+  with a real `<button>` for each file. The active file's item has `data-active`.
 - A search field's own cancel button is hidden while the control has the attribute, so there is one cross.
 
 ## Where the polyfill differs from the spec
@@ -77,7 +80,10 @@ A form control can't have a button as a child, so the polyfill can't put a real 
    A control disabled or enabled through a `<fieldset>` is seen when the fieldset's `disabled` attribute changes.
 8. **Selects.** A list box gets no cross: its options cover its box. Delete and Backspace clear it. Setting an
    option's `selected` from script isn't seen until the next event on the select.
-9. **Types.** A control whose `type` attribute is not a known keyword, such as `type="foo"`, is a text control, but
+9. **The file list.** It is an element after the control, not part of its box, so it takes part in the page's
+   layout and selectors (`input + *`, `:last-child`), and the control still shows "3 files" beside it. It isn't
+   tied to the control in the accessibility tree.
+10. **Types.** A control whose `type` attribute is not a known keyword, such as `type="foo"`, is a text control, but
    the polyfill skips it, so that it leaves `type="rating"` to the rating polyfill. Controls in shadow roots aren't
    watched.
 

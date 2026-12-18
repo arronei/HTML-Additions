@@ -35,6 +35,7 @@ spec:html; type:interface; text:HTMLSelectElement
 spec:html; type:dfn; text:reflect
 spec:dom; type:dfn; text:fire an event
 spec:uievents; type:interface; text:InputEvent
+spec:html; type:interface; text:DataTransfer
 </pre>
 
 <pre class=anchors>
@@ -211,7 +212,9 @@ clear button on a control, not even the user agent's own, hides it with
         |element|, using {{InputEvent}}, with the <code>bubbles</code>, <code>cancelable</code>,
         and <code>composed</code> attributes initialized to true, the <code>inputType</code>
         attribute initialized to "<code>deleteContent</code>", and the <code>data</code> attribute
-        initialized to null.
+        initialized to null. If |element| is in the [=File Upload=] state, the
+        <code>dataTransfer</code> attribute is initialized to a new {{DataTransfer}} object that
+        holds |element|'s [=selected files=], the files about to be removed; otherwise it is null.
 
     1. If |proceed| is false, then return. The control keeps its content, and nothing else happens.
 
@@ -284,7 +287,8 @@ clears a control with the keys they already use to edit it. The [=File Upload=] 
 <{select}> element have no such keys, so there this specification adds them: when an <{input}>
 element in the [=File Upload=] state or a <{select}> element has focus and its clear button is
 [=clear button/shown=], and the user presses <kbd>Delete</kbd> or <kbd>Backspace</kbd>, the user
-agent must [=clear the control=].
+agent must [=clear the control=], unless the element has an [=active file=]; [[#files]] says what
+the keys do then.
 
 <div class=example id=example-file>
     <xmp highlight=html>
@@ -340,6 +344,89 @@ After a <{select}> is cleared, the <code>input</code> and <code>change</code> ev
 [=clear the control=] stand in for those of [=send select update notifications=]; they are fired
 once.
 
+<h3 id=files>Several files</h3>
+
+A file control that takes several files shows them today as a count, "3 files", and the user who
+picked one wrong file has to pick them all again. With <{input/clearable}>, such a control lists its
+files, and each file has a button that removes it.
+
+An <{input}> element in the [=File Upload=] state that has a <{input/multiple}> attribute and a
+[=clear button=] has a <dfn export>file list</dfn>. While its list of [=selected files=] is not
+empty, the control shows, in place of a count, each selected file's name in order, and with each
+name a <dfn export>remove button</dfn> for that file. The remove buttons are shown while the clear
+button is [=clear button/shown=]. The clear button stays, and clears every file.
+
+<div class=example id=example-files>
+    <xmp highlight=html>
+    <label>Photos <input type="file" name="photos" accept="image/*" multiple clearable></label>
+    </xmp>
+
+    The user picks three photos. The control lists <code>beach.jpg</code>, <code>cat.png</code>,
+    and <code>dinner.jpg</code>, each with a small cross, and has a cross of its own. The user
+    clicks the cross beside <code>cat.png</code>; the other two stay. With the keyboard, they
+    press the down arrow twice to reach <code>cat.png</code> and press <kbd>Delete</kbd>.
+</div>
+
+<div algorithm="remove a file">
+    To <dfn export>remove a file</dfn> |file| from an element |element|, the user agent must run
+    these steps:
+
+    1. If |element|'s [=clear button=] is not [=clear button/shown=], or |file| is not in
+        |element|'s list of [=selected files=], then return.
+
+    1. Let |proceed| be the result of [=firing an event=] named <code>beforeinput</code> at
+        |element|, using {{InputEvent}}, with the <code>bubbles</code>, <code>cancelable</code>,
+        and <code>composed</code> attributes initialized to true, the <code>inputType</code>
+        attribute initialized to "<code>deleteContent</code>", and the <code>dataTransfer</code>
+        attribute initialized to a new {{DataTransfer}} object that holds |file| alone.
+
+    1. If |proceed| is false, or |file| is no longer in |element|'s list of [=selected files=],
+        then return.
+
+    1. Remove |file| from |element|'s list of [=selected files=]. The other files keep their
+        order.
+
+    1. Run the [=focusing steps=] for |element|.
+
+    1. [=Fire an event=] named <code>input</code> at |element|, using {{InputEvent}}, with the
+        <code>bubbles</code> and <code>composed</code> attributes initialized to true, and the
+        <code>inputType</code> attribute initialized to "<code>deleteContent</code>".
+
+    1. [=Fire an event=] named <code>change</code> at |element|, with the <code>bubbles</code>
+        attribute initialized to true.
+</div>
+
+When the user clicks or taps a file's [=remove button=] while it is shown, the user agent must
+[=remove a file|remove that file=] from the element. Removing the last file leaves the control
+[=empty=], as clearing it does.
+
+The remove buttons are not tab stops. An element with a [=file list=] has an
+<dfn export>active file</dfn>, which is one of its [=selected files=] or none, and is none when the
+element gains focus, when it loses focus, and when its list of selected files is set or cleared.
+While the element has focus:
+
+* the arrow key that points to the block-end direction, usually the down arrow, makes the first
+    file active if none is, and otherwise the file after the active one, if there is one;
+* the arrow key that points to the block-start direction makes the file before the active one
+    active, or none if the active file is the first;
+* <kbd>Delete</kbd> or <kbd>Backspace</kbd>, while there is an active file,
+    [=remove a file|removes that file=]. If it was removed, the file that followed it becomes
+    active, or else the file before it, or none. While there is no active file, the keys
+    [=clear the control=], as in [[#clearing]].
+
+The user agent must show which file is active, in the way it shows focus.
+
+<div class=example id=example-files-beforeinput>
+    The <code>beforeinput</code> event says which files are about to go, so a page can keep one.
+
+    <xmp highlight=js>
+    photos.addEventListener('beforeinput', (event) => {
+      const going = [...event.dataTransfer.files].map((file) => file.name);
+      if (going.includes('cover.jpg')) event.preventDefault();   // the cover photo stays
+    });
+    </xmp>
+</div>
+
 <h3 id=idl>The <code>clearable</code> IDL attribute</h3>
 
 <xmp class=idl>
@@ -392,6 +479,11 @@ inline-end edge of the content box, for the whole of its height, before any scro
 button is drawn at the block-start end of the strip, in a square 1em on each side. In a <{select}>
 that is a drop-down box, the slot is before the drop-down arrow along the inline axis.
 
+A [=file list=] is laid out inside the control's box, after the button that opens the file picker
+along the block axis, one file to a line. The box's block size grows to fit it. Each line holds the
+file's name and then, at the line's inline-end edge, the file's [=remove button=], which is drawn
+by a <a selector>::clear-icon</a> pseudo-element as the clear button is.
+
 The button is drawn in the slot, centered, by the <a selector>::clear-icon</a> pseudo-element.
 
 <h3 id=the-clear-icon-pseudo-element>The <code>::clear-icon</code> pseudo-element</h3>
@@ -430,6 +522,10 @@ In [=forced colors mode=] the button is drawn in <code>ButtonText</code>.
     accessibility tree, a child of the control, with an accessible name in the user's language that
     says what it does, such as "Clear". It is not focusable. Assistive technology that lets its
     user explore a control's parts, or act by touch, can find it and press it.
+* A [=file list=] is a <code>list</code> in the accessibility tree, a child of the control, with one
+    <code>listitem</code> for each file, named by the file's name. Each item's [=remove button=]
+    is a <code>button</code> named for what it does and the file, such as "Remove cat.png". The
+    [=active file=]'s item is exposed as the control's active descendant.
 * The button does not add to the control's own accessible name or description.
 * When the control is cleared, assistive technology learns of it as it learns of any change to the
     control's value. No separate announcement is made.
@@ -588,6 +684,14 @@ A clear first fires a cancelable <code>beforeinput</code> event. Two other rules
     <code>change</code>, after the fact. A page that wanted to confirm would have to keep its own
     copy of the content and put it back.
 
+<h3 id=alt-files>All files or none</h3>
+
+The first draft had only the control's clear button, which removes every file, and left removing
+one file as an open issue or a later addition. That is all a control that shows "3 files" can
+offer. Removing one file means the control has to list its files, which is a larger change to how
+it looks, but it is what users ask of every upload form, and what authors build over a hidden file
+control today.
+
 <h3 id=alt-names>Other names</h3>
 
 <code>clear</code> is shorter, but reads like a command. <code>clearbutton</code> says what appears,
@@ -609,8 +713,17 @@ Issue: <strong>Telling a clear apart.</strong> A clear fires <code>beforeinput</
 deletions. Should a clear have an input type of its own, such as "<code>deleteAll</code>", so that
 a page can tell it from the user deleting a selection?
 
-Issue: <strong>Several files.</strong> A file control with <{input/multiple}> is cleared of all its
-files at once. Should the user be able to remove one file from the list?
+Issue: <strong>Styling the file list.</strong> The file list has no pseudo-elements of its own
+beyond <a selector>::clear-icon</a> for its buttons. Should there be some, such as
+<code>::file-list</code> and <code>::file-list-item</code>, and should an author be able to lay
+the files out as thumbnails?
+
+Issue: <strong>A file list without the buttons.</strong> A control with <{input/multiple}> and no
+<{input/clearable}> still shows a count. Should every multiple file control list its files, with
+the attribute adding only the buttons?
+
+Issue: <strong>Adding files.</strong> Picking files again replaces the list. Once a user can remove
+one file, should they also be able to add one to those already picked?
 
 Issue: <strong>The slot's size.</strong> The slot is 1em wide by default, which is smaller than most
 platforms' smallest touch target. Should it be wider on touch devices, and should authors set its

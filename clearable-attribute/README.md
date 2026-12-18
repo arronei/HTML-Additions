@@ -25,6 +25,9 @@ end of the control that empties it.
 - It applies to every `<textarea>`, where the cross is in the top end corner. A drop-down `<select>` goes back to
   its first option with an empty value, and has no button without one. A list box is cleared by deselecting
   everything.
+- A file control with `multiple` lists its files, each with its own cross, so the user can take one wrong file out.
+  From the keyboard, the arrow keys reach a file and Delete removes it. `beforeinput` carries the files about to go
+  in its `dataTransfer`.
 - The button shows only while there is something to clear, and never on a read-only or disabled control. A required
   control keeps it.
 - Clicking it empties the control, fires `input` and then `change`, and leaves the focus in the control. Before

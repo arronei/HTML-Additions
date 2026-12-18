@@ -147,6 +147,44 @@
     assertEqual([$('a').hasAttribute('data-clear-slot'), shown($('a'))], [false, true], 'a list box has a button the polyfill does not draw');
   });
 
+  test('a multiple file control lists its files after it, each with a button that removes it', async () => {
+    const $ = await fixture('<input id="a" type="file" multiple clearable><input id="b" type="file" multiple>');
+    const data = new DataTransfer();
+    for (const name of ['beach.jpg', 'cat.png', 'dinner.jpg']) data.items.add(new File(['x'], name));
+    $('a').files = data.files;
+    $('b').files = data.files;
+    const list = $('a').nextElementSibling;
+    assertEqual([list.localName, list.hasAttribute('data-clear-files')], ['ul', true], 'a list after the control');
+    assertEqual([...list.children].map((item) => item.firstChild.textContent), ['beach.jpg', 'cat.png', 'dinner.jpg'], 'the names');
+    assertEqual($('b').nextElementSibling, null, 'none without clearable');
+    const button = list.children[1].querySelector('button');
+    assertEqual([button.getAttribute('aria-label'), button.tabIndex], ['Remove cat.png', -1], 'the button');
+    const events = [];
+    for (const type of ['input', 'change']) $('a').addEventListener(type, () => events.push(type));
+    button.click();
+    assertEqual([[...$('a').files].map((file) => file.name), events], [['beach.jpg', 'dinner.jpg'], ['input', 'change']], 'after a click');
+    assertEqual($('a').nextElementSibling.children.length, 2, 'the list is redrawn');
+    $('a').disabled = true;
+    await Promise.resolve();
+    assertEqual($('a').nextElementSibling.querySelectorAll('button').length, 0, 'a disabled control lists its files without buttons');
+    $('a').disabled = false;
+    $('a').value = '';
+    assertEqual($('a').nextElementSibling === $('b'), true, 'no list when there are no files');
+  });
+
+  test('the active file is marked', async () => {
+    const $ = await fixture('<input id="a" type="file" multiple clearable>');
+    const data = new DataTransfer();
+    for (const name of ['beach.jpg', 'cat.png']) data.items.add(new File(['x'], name));
+    $('a').files = data.files;
+    $('a').focus();
+    $('a').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    const marked = () => [...$('a').nextElementSibling.children].map((item) => item.hasAttribute('data-active'));
+    assertEqual(marked(), [true, false], 'after the down arrow');
+    $('a').blur();
+    assertEqual(marked(), [false, false], 'after the control loses focus');
+  });
+
   test('the pointer over the slot is marked, for the cursor', async () => {
     const $ = await fixture('<input id="a" clearable value="x">');
     const box = $('a').getBoundingClientRect();

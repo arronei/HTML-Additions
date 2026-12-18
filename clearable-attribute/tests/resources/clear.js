@@ -47,3 +47,13 @@ function oneFile(name = 'a.txt') {
   data.items.add(new File(['a'], name, { type: 'text/plain' }));
   return data.files;
 }
+
+// A list of small text files with the given names, for a multiple file control.
+function someFiles(...names) {
+  const data = new DataTransfer();
+  for (const name of names) data.items.add(new File([name], name, { type: 'text/plain' }));
+  return data.files;
+}
+const names = (input) => [...input.files].map((file) => file.name);
+const ARROW_DOWN = '\uE015';
+const ARROW_UP = '\uE013';

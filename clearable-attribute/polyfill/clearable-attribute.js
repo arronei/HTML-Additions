@@ -47,7 +47,7 @@
   const isMutable = (el) => !el.matches(':disabled') && !el.readOnly;
   const shown = (el) => applies(el) && isMutable(el) && !isEmpty(el);
 
-  // §2.3 The IDL attribute.
+  // §2.4 The IDL attribute.
   for (const { prototype } of [HTMLInputElement, HTMLTextAreaElement, HTMLSelectElement]) {
     if (Object.getOwnPropertyDescriptor(prototype, 'clearable')) continue;
     Object.defineProperty(prototype, 'clearable', {
@@ -83,6 +83,12 @@
       :where(${DROPDOWN})[data-clear-shown]:dir(rtl) { background-position: left 1.5em center; }
       :where(${INPUT}, ${TEXTAREA}, ${DROPDOWN})[data-clear-hover] { cursor: default; }
       :where(${INPUT})::-webkit-search-cancel-button { display: none; }
+      :where(ul[data-clear-files]) { list-style: none; margin: 0.25em 0; padding: 0; font-size: smaller; }
+      :where(ul[data-clear-files] > li) { width: fit-content; }
+      :where(ul[data-clear-files] > li[data-active]) { outline: auto; }
+      :where(ul[data-clear-files] button) {
+        border: 0; padding: 0 0.25em; background: none; color: #767676; font: inherit; cursor: default;
+      }
     }`;
   (document.head || document.documentElement).append(style);
 
@@ -92,6 +98,7 @@
     if (isSelect(el)) el.toggleAttribute('data-clear-slot', applies(el) && !isListBox(el));
     el.toggleAttribute('data-clear-shown', shown(el));
     if (!shown(el)) el.removeAttribute('data-clear-hover');
+    if (isFile(el) || lists.has(el)) drawTheFileList(el);
   };
   const refreshAll = (root) => {
     if (isControl(root)) refresh(root);
@@ -126,15 +133,24 @@
   const nativeValue = new Map([HTMLInputElement, HTMLTextAreaElement].map((type) =>
     [type, Object.getOwnPropertyDescriptor(type.prototype, 'value')]));
   // Some browsers' InputEvent constructor drops an input type it doesn't produce itself, so the type is set on the event.
-  const inputEvent = (type, cancelable) => {
-    const event = new InputEvent(type, { bubbles: true, cancelable, composed: true, inputType: 'deleteContent', data: null });
+  // `files`, for a file control's beforeinput, are the files about to be removed, in the event's dataTransfer.
+  const transfer = (files) => {
+    const data = new DataTransfer();
+    for (const file of files) data.items.add(file);
+    return data;
+  };
+  const inputEvent = (type, cancelable, files = null) => {
+    const dataTransfer = files ? transfer(files) : null;
+    const event = new InputEvent(type, { bubbles: true, cancelable, composed: true, inputType: 'deleteContent', data: null, dataTransfer });
     if (event.inputType !== 'deleteContent') Object.defineProperty(event, 'inputType', { value: 'deleteContent' });
+    if (dataTransfer && !event.dataTransfer) Object.defineProperty(event, 'dataTransfer', { value: dataTransfer });
     return event;
   };
   const clearTheControl = (el) => {
     if (!shown(el)) return;
-    const before = inputEvent('beforeinput', true);
+    const before = inputEvent('beforeinput', true, isFile(el) ? el.files : null);
     if (!el.dispatchEvent(before) || !shown(el)) return;
+    active.delete(el);
     if (isSelect(el)) {
       const empty = emptyOption(el);
       for (const option of el.options) option.selected = false;
@@ -147,6 +163,70 @@
     el.dispatchEvent(inputEvent('input', false));
     el.dispatchEvent(new Event('change', { bubbles: true }));
   };
+
+  // §2.3 Several files. A file control can't show a list inside its box, so the list is a <ul> placed after it, with
+  // a real button for each file. The active file is the one the arrow keys have reached.
+  const lists = new WeakMap();
+  const owners = new WeakMap();
+  const active = new WeakMap();
+  const nativeFiles = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'files');
+  const hasFileList = (el) => isFile(el) && el.multiple && applies(el);
+  const drawTheFileList = (el) => {
+    let list = lists.get(el);
+    if (!el.isConnected || !hasFileList(el) || el.files.length === 0) {
+      list?.remove();
+      lists.delete(el);
+      active.delete(el);
+      return;
+    }
+    if (!list) {
+      list = document.createElement('ul');
+      list.setAttribute('data-clear-files', '');
+      lists.set(el, list);
+      owners.set(list, el);
+    }
+    if (el.nextSibling !== list) el.after(list);
+    if (active.get(el) >= el.files.length) active.delete(el);
+    list.replaceChildren(...[...el.files].map((file, index) => {
+      const item = document.createElement('li');
+      item.toggleAttribute('data-active', active.get(el) === index);
+      const name = document.createElement('span');
+      name.textContent = file.name;
+      item.append(name);
+      if (shown(el)) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.tabIndex = -1;
+        button.textContent = '✕';
+        button.setAttribute('aria-label', `Remove ${file.name}`);
+        button.dataset.clearFile = index;
+        item.append(' ', button);
+      }
+      return item;
+    }));
+  };
+  const removeAFile = (el, index) => {
+    const file = el.files[index];
+    if (!shown(el) || !file) return false;
+    if (!el.dispatchEvent(inputEvent('beforeinput', true, [file])) || ![...el.files].includes(file)) return false;
+    nativeFiles.set.call(el, transfer([...el.files].filter((other) => other !== file)).files);
+    refresh(el);
+    el.focus();
+    el.dispatchEvent(inputEvent('input', false));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  };
+  document.addEventListener('click', (event) => {
+    const button = event.target.closest?.('[data-clear-file]');
+    const el = button && owners.get(button.closest('[data-clear-files]'));
+    if (el) removeAFile(el, Number(button.dataset.clearFile));
+  });
+  document.addEventListener('focusout', (event) => {
+    if (active.has(event.target)) {
+      active.delete(event.target);
+      drawTheFileList(event.target);
+    }
+  });
 
   // A press on the button must not move the text cursor or open a picker, and the click clears.
   document.addEventListener('mousedown', (event) => {
@@ -171,9 +251,28 @@
   document.addEventListener('keydown', (event) => {
     const el = event.target;
     if (!(isFile(el) || isSelect(el)) || !shown(el)) return;
-    if (event.key !== 'Delete' && event.key !== 'Backspace') return;
     if (event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return;
+    // §2.3 The arrow keys move the active file through a file list, and the keys then remove that file.
+    if (hasFileList(el) && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+      event.preventDefault();
+      const at = active.get(el);
+      if (event.key === 'ArrowDown') active.set(el, at === undefined ? 0 : Math.min(at + 1, el.files.length - 1));
+      else if (at === 0) active.delete(el);
+      else if (at !== undefined) active.set(el, at - 1);
+      drawTheFileList(el);
+      return;
+    }
+    if (event.key !== 'Delete' && event.key !== 'Backspace') return;
     event.preventDefault();
+    if (hasFileList(el) && active.has(el)) {
+      const at = active.get(el);
+      if (removeAFile(el, at)) {
+        if (el.files.length === 0) active.delete(el);
+        else active.set(el, Math.min(at, el.files.length - 1));
+        drawTheFileList(el);
+      }
+      return;
+    }
     clearTheControl(el);
   });
 
@@ -198,6 +297,7 @@
         ...descriptor,
         set(value) {
           descriptor.set.call(this, value);
+          active.delete(this);
           if (this.hasAttribute('clearable')) refresh(this);
         },
       });
@@ -208,6 +308,10 @@
       if (record.type === 'attributes') refreshAll(record.target);
       else {
         for (const node of record.addedNodes) refreshAll(node);
+        for (const node of record.removedNodes) {
+          if (lists.has(node)) drawTheFileList(node);
+          for (const el of node.querySelectorAll?.('input[type=file i][clearable]') ?? []) drawTheFileList(el);
+        }
         if (record.target.closest?.('select')) refresh(record.target.closest('select'));
       }
     }

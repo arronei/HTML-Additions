@@ -18,11 +18,13 @@ test to read it. All but the first use `testdriver.js` to click and press keys.
 | [file.html](https://github.com/arronei/HTML-Additions/blob/main/clearable-attribute/tests/file.html) | The button removes a file control's files, all of them when it is `multiple`; Delete and Backspace do the same; a control without the attribute, or disabled, keeps its files. |
 | [textarea.html](https://github.com/arronei/HTML-Additions/blob/main/clearable-attribute/tests/textarea.html) | `clearable` reflects on a textarea; the button, at the top of the slot, empties it and fires `input` then `change`; none without the attribute, read-only, or disabled; required, form reset, and script-set values. |
 | [select.html](https://github.com/arronei/HTML-Additions/blob/main/clearable-attribute/tests/select.html) | `clearable` reflects on a select; Delete and Backspace take a drop-down back to its empty option, which may be disabled, and fire `input` and `change` once; no button without an empty option; a list box is deselected. |
+| [files.html](https://github.com/arronei/HTML-Additions/blob/main/clearable-attribute/tests/files.html) | In a `multiple` file control the arrow keys move the active file, and Delete or Backspace removes it alone, then the next is active; with no active file they clear every file; `beforeinput` carries the files about to go and can keep one; the active file resets on blur and when script sets the files; nothing without `clearable`. |
 
-Each of the last four files also checks that a clear first fires a cancelable `beforeinput` with the input type
+`clear.html`, `file.html`, `textarea.html`, and `select.html` also check that a clear first fires a cancelable `beforeinput` with the input type
 `deleteContent`, and that canceling it keeps the content and fires nothing more.
 
 The tests find the clear button by position: 8 pixels inside the control's inline-end edge, which is inside the
 1em slot the spec gives the button at the tests' 16px font. The button's accessible name is in the user agent's
 shadow tree, which `testdriver.js` can't reach, so no test covers it. A drop-down select's button sits beside its arrow, at a
-place that differs between browsers, so the select tests use the keyboard.
+place that differs between browsers, so the select tests use the keyboard. So do the
+file list tests: where each file's remove button is drawn is up to the browser.

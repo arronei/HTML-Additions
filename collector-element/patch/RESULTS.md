@@ -4,13 +4,13 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 29/52 proposal tests; web_tests: 0 tests ran as expected, 8 didn't: New failures: wpt_internal/collector-element/form-submission.html, wpt_internal/collector-element/disabled.html, wpt_internal/collector-element/labels.html, wpt_internal/collector-element/edge-cases.html, wpt_internal/collector-element/pseudo-classes.html, wpt_internal/collector-element/validation.html, wpt_internal/collector-element/interface.html, wpt_internal/collector-element/value.html
+**Not passed**: 29/52 proposal tests; web_tests: 6 tests ran as expected, 2 didn't: New failures: wpt_internal/collector-element/edge-cases.html, wpt_internal/collector-element/pseudo-classes.html
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/collector-element`.
 
-Ran 2026-12-17 23:51 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 1.4 minutes.
+Ran 2026-12-18 00:05 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 0.3 minutes.
 
-15 tests: 2 passed, 13 failed.
+15 tests: 8 passed, 7 failed.
 
 ### Didn't pass or didn't run
 
@@ -90,187 +90,43 @@ Ran 2026-12-17 23:51 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
   assert_equals: control added expected "1-2" but got "12"
   ```
   </details>
-- `wpt_internal/collector-element/form-submission.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
+- `wpt_internal/collector-element/edge-cases.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
   ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
-  STDOUT: #CRASHED - renderer
-  STDERR: [40664:36988:1217/155008.159:FATAL:third_party\blink\renderer\core\css\css_default_style_sheets.cc:213] DCHECK failed: default_html_style_->UniversalRules().empty(). 
-  STDERR: 	base!base::debug::CollectStackTrace [0x7ffff0972435+15] (o:\base\debug\stack_trace_win.cc:413)
-  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7ffff094cf92+112] (o:\base\debug\stack_trace.cc:282)
-  STDERR: 	base!logging::LogMessage::Flush [0x7ffff07ae5be+be] (o:\base\logging.cc:689)
-  STDERR: 	base!logging::LogMessage::~LogMessage [0x7ffff07ae499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ffff077956a+5a] (o:\base\check.cc:187)
-  STDERR: 	base!logging::CheckError::~CheckError [0x7ffff0778bcc+2c] (o:\base\check.cc:352)
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::VerifyUniversalRuleCount [0x7fff9211f73f+15f]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::InitializeDefaultStyles [0x7fff9211d811+591]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::CSSDefaultStyleSheets [0x7fff9211d00b+2eb]
-  STDERR: 	blink_core!blink::MakeGarbageCollected<blink::CSSDefaultStyleSheets> [0x7fff9211c872+32]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::Instance [0x7fff9211c7ea+7a]
-  STDERR: 	blink_core!blink::CoreInitializer::Initialize [0x7fff91e38e0d+1cd]
+  Test output:
+  This is a testharness.js-based test.
+  [FAIL] removing and inserting controls updates value and validity
+    assert_true: put back expected true got false
+  [FAIL] changing the form attribute changes the collected controls
+    assert_array_equals: a is no longer collected lengths differ, expected array ["a=1"] length 1, got [] length 0
+  Harness: the test ran to completion.
   ```
   </details>
-- `wpt_internal/collector-element/disabled.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
+- `wpt_internal/collector-element/pseudo-classes.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
   ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
-  STDOUT: #CRASHED - renderer
-  STDERR: [32480:37324:1217/155010.455:FATAL:third_party\blink\renderer\core\css\css_default_style_sheets.cc:213] DCHECK failed: default_html_style_->UniversalRules().empty(). 
-  STDERR: 	base!base::debug::CollectStackTrace [0x7ffff0972435+15] (o:\base\debug\stack_trace_win.cc:413)
-  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7ffff094cf92+112] (o:\base\debug\stack_trace.cc:282)
-  STDERR: 	base!logging::LogMessage::Flush [0x7ffff07ae5be+be] (o:\base\logging.cc:689)
-  STDERR: 	base!logging::LogMessage::~LogMessage [0x7ffff07ae499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ffff077956a+5a] (o:\base\check.cc:187)
-  STDERR: 	base!logging::CheckError::~CheckError [0x7ffff0778bcc+2c] (o:\base\check.cc:352)
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::VerifyUniversalRuleCount [0x7fff9211f73f+15f]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::InitializeDefaultStyles [0x7fff9211d811+591]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::CSSDefaultStyleSheets [0x7fff9211d00b+2eb]
-  STDERR: 	blink_core!blink::MakeGarbageCollected<blink::CSSDefaultStyleSheets> [0x7fff9211c872+32]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::Instance [0x7fff9211c7ea+7a]
-  STDERR: 	blink_core!blink::CoreInitializer::Initialize [0x7fff91e38e0d+1cd]
-  ```
-  </details>
-- `wpt_internal/collector-element/labels.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
-  <details><summary>Log excerpt</summary>
-
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
-  STDOUT: #CRASHED - renderer
-  STDERR: [44668:32432:1217/155012.655:FATAL:third_party\blink\renderer\core\css\css_default_style_sheets.cc:213] DCHECK failed: default_html_style_->UniversalRules().empty(). 
-  STDERR: 	base!base::debug::CollectStackTrace [0x7ffff0972435+15] (o:\base\debug\stack_trace_win.cc:413)
-  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7ffff094cf92+112] (o:\base\debug\stack_trace.cc:282)
-  STDERR: 	base!logging::LogMessage::Flush [0x7ffff07ae5be+be] (o:\base\logging.cc:689)
-  STDERR: 	base!logging::LogMessage::~LogMessage [0x7ffff07ae499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ffff077956a+5a] (o:\base\check.cc:187)
-  STDERR: 	base!logging::CheckError::~CheckError [0x7ffff0778bcc+2c] (o:\base\check.cc:352)
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::VerifyUniversalRuleCount [0x7fff9211f73f+15f]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::InitializeDefaultStyles [0x7fff9211d811+591]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::CSSDefaultStyleSheets [0x7fff9211d00b+2eb]
-  STDERR: 	blink_core!blink::MakeGarbageCollected<blink::CSSDefaultStyleSheets> [0x7fff9211c872+32]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::Instance [0x7fff9211c7ea+7a]
-  STDERR: 	blink_core!blink::CoreInitializer::Initialize [0x7fff91e38e0d+1cd]
-  ```
-  </details>
-- `wpt_internal/collector-element/edge-cases.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
-  <details><summary>Log excerpt</summary>
-
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
-  STDOUT: #CRASHED - renderer
-  STDERR: [24244:39648:1217/155014.730:FATAL:third_party\blink\renderer\core\css\css_default_style_sheets.cc:213] DCHECK failed: default_html_style_->UniversalRules().empty(). 
-  STDERR: 	base!base::debug::CollectStackTrace [0x7ffff0972435+15] (o:\base\debug\stack_trace_win.cc:413)
-  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7ffff094cf92+112] (o:\base\debug\stack_trace.cc:282)
-  STDERR: 	base!logging::LogMessage::Flush [0x7ffff07ae5be+be] (o:\base\logging.cc:689)
-  STDERR: 	base!logging::LogMessage::~LogMessage [0x7ffff07ae499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ffff077956a+5a] (o:\base\check.cc:187)
-  STDERR: 	base!logging::CheckError::~CheckError [0x7ffff0778bcc+2c] (o:\base\check.cc:352)
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::VerifyUniversalRuleCount [0x7fff9211f73f+15f]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::InitializeDefaultStyles [0x7fff9211d811+591]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::CSSDefaultStyleSheets [0x7fff9211d00b+2eb]
-  STDERR: 	blink_core!blink::MakeGarbageCollected<blink::CSSDefaultStyleSheets> [0x7fff9211c872+32]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::Instance [0x7fff9211c7ea+7a]
-  STDERR: 	blink_core!blink::CoreInitializer::Initialize [0x7fff91e38e0d+1cd]
-  ```
-  </details>
-- `wpt_internal/collector-element/pseudo-classes.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
-  <details><summary>Log excerpt</summary>
-
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
-  STDOUT: #CRASHED - renderer
-  STDOUT: Content-Type: text/plain
-  STDOUT: #EOF
-  STDOUT: #EOF
-  STDERR: [32328:45828:1217/155017.113:FATAL:third_party\blink\renderer\core\css\css_default_style_sheets.cc:213] DCHECK failed: default_html_style_->UniversalRules().empty(). 
-  STDERR: 	base!base::debug::CollectStackTrace [0x7ffff0972435+15] (o:\base\debug\stack_trace_win.cc:413)
-  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7ffff094cf92+112] (o:\base\debug\stack_trace.cc:282)
-  STDERR: 	base!logging::LogMessage::Flush [0x7ffff07ae5be+be] (o:\base\logging.cc:689)
-  STDERR: 	base!logging::LogMessage::~LogMessage [0x7ffff07ae499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ffff077956a+5a] (o:\base\check.cc:187)
-  STDERR: 	base!logging::CheckError::~CheckError [0x7ffff0778bcc+2c] (o:\base\check.cc:352)
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::VerifyUniversalRuleCount [0x7fff9211f73f+15f]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::InitializeDefaultStyles [0x7fff9211d811+591]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::CSSDefaultStyleSheets [0x7fff9211d00b+2eb]
-  ```
-  </details>
-- `wpt_internal/collector-element/validation.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
-  <details><summary>Log excerpt</summary>
-
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
-  STDOUT: #CRASHED - renderer
-  STDERR: [30016:33684:1217/155019.328:FATAL:third_party\blink\renderer\core\css\css_default_style_sheets.cc:213] DCHECK failed: default_html_style_->UniversalRules().empty(). 
-  STDERR: 	base!base::debug::CollectStackTrace [0x7ffff0972435+15] (o:\base\debug\stack_trace_win.cc:413)
-  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7ffff094cf92+112] (o:\base\debug\stack_trace.cc:282)
-  STDERR: 	base!logging::LogMessage::Flush [0x7ffff07ae5be+be] (o:\base\logging.cc:689)
-  STDERR: 	base!logging::LogMessage::~LogMessage [0x7ffff07ae499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ffff077956a+5a] (o:\base\check.cc:187)
-  STDERR: 	base!logging::CheckError::~CheckError [0x7ffff0778bcc+2c] (o:\base\check.cc:352)
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::VerifyUniversalRuleCount [0x7fff9211f73f+15f]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::InitializeDefaultStyles [0x7fff9211d811+591]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::CSSDefaultStyleSheets [0x7fff9211d00b+2eb]
-  STDERR: 	blink_core!blink::MakeGarbageCollected<blink::CSSDefaultStyleSheets> [0x7fff9211c872+32]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::Instance [0x7fff9211c7ea+7a]
-  STDERR: 	blink_core!blink::CoreInitializer::Initialize [0x7fff91e38e0d+1cd]
-  ```
-  </details>
-- `wpt_internal/collector-element/interface.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
-  <details><summary>Log excerpt</summary>
-
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
-  STDOUT: #CRASHED - renderer
-  STDERR: [40336:31432:1217/155021.591:FATAL:third_party\blink\renderer\core\css\css_default_style_sheets.cc:213] DCHECK failed: default_html_style_->UniversalRules().empty(). 
-  STDERR: 	base!base::debug::CollectStackTrace [0x7ffff0972435+15] (o:\base\debug\stack_trace_win.cc:413)
-  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7ffff094cf92+112] (o:\base\debug\stack_trace.cc:282)
-  STDERR: 	base!logging::LogMessage::Flush [0x7ffff07ae5be+be] (o:\base\logging.cc:689)
-  STDERR: 	base!logging::LogMessage::~LogMessage [0x7ffff07ae499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ffff077956a+5a] (o:\base\check.cc:187)
-  STDERR: 	base!logging::CheckError::~CheckError [0x7ffff0778bcc+2c] (o:\base\check.cc:352)
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::VerifyUniversalRuleCount [0x7fff9211f73f+15f]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::InitializeDefaultStyles [0x7fff9211d811+591]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::CSSDefaultStyleSheets [0x7fff9211d00b+2eb]
-  STDERR: 	blink_core!blink::MakeGarbageCollected<blink::CSSDefaultStyleSheets> [0x7fff9211c872+32]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::Instance [0x7fff9211c7ea+7a]
-  STDERR: 	blink_core!blink::CoreInitializer::Initialize [0x7fff91e38e0d+1cd]
-  ```
-  </details>
-- `wpt_internal/collector-element/value.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
-  <details><summary>Log excerpt</summary>
-
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
-  STDOUT: #CRASHED - renderer
-  STDERR: [15792:10716:1217/155023.678:FATAL:third_party\blink\renderer\core\css\css_default_style_sheets.cc:213] DCHECK failed: default_html_style_->UniversalRules().empty(). 
-  STDERR: 	base!base::debug::CollectStackTrace [0x7ffff0972435+15] (o:\base\debug\stack_trace_win.cc:413)
-  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7ffff094cf92+112] (o:\base\debug\stack_trace.cc:282)
-  STDERR: 	base!logging::LogMessage::Flush [0x7ffff07ae5be+be] (o:\base\logging.cc:689)
-  STDERR: 	base!logging::LogMessage::~LogMessage [0x7ffff07ae499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ffff077956a+5a] (o:\base\check.cc:187)
-  STDERR: 	base!logging::CheckError::~CheckError [0x7ffff0778bcc+2c] (o:\base\check.cc:352)
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::VerifyUniversalRuleCount [0x7fff9211f73f+15f]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::InitializeDefaultStyles [0x7fff9211d811+591]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::CSSDefaultStyleSheets [0x7fff9211d00b+2eb]
-  STDERR: 	blink_core!blink::MakeGarbageCollected<blink::CSSDefaultStyleSheets> [0x7fff9211c872+32]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::Instance [0x7fff9211c7ea+7a]
-  STDERR: 	blink_core!blink::CoreInitializer::Initialize [0x7fff91e38e0d+1cd]
+  Test output:
+  This is a testharness.js-based test.
+  [FAIL] :user-invalid matches once the user has changed a piece and left the collector
+    assert_true: after leaving the collector expected true got false
+  [FAIL] :user-invalid matches once a submission has been attempted
+    assert_true: after expected true got false
+  Harness: the test ran to completion.
   ```
   </details>
 
-<details><summary>2 passed</summary>
+<details><summary>8 passed</summary>
 
 - `collector-element/tests/disabled.html` (2/2 subtests)
 - `collector-element/tests/labels.html` (3/3 subtests)
+- `wpt_internal/collector-element/interface.html`
+- `wpt_internal/collector-element/validation.html`
+- `wpt_internal/collector-element/disabled.html`
+- `wpt_internal/collector-element/value.html`
+- `wpt_internal/collector-element/form-submission.html`
+- `wpt_internal/collector-element/labels.html`
 
 </details>
 

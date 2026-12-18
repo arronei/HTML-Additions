@@ -54,4 +54,23 @@
     await settle();
     assert_equals(window.includeScriptRuns, 0, 'nested script didn\'t run');
   }, 'sanitized content can include fragments, but can\'t make them unsafe');
+
+  // A data: URL is another origin, and can be fetched with CORS.
+  const dataFragment = (html) => 'data:text/html,' + encodeURIComponent(html);
+  const STYLED = '<style>p { color: rgb(255, 0, 0); } :scope { outline: 3px solid rgb(0, 0, 255); }</style><p id="in" style="margin: 7px">in</p>';
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<p id="out">out</p><include id="inc" src="${dataFragment(STYLED)}"></include>`);
+    assert_equals(await loaded($('#inc')), 'load');
+    assert_equals(getComputedStyle($('#in')).color, 'rgb(255, 0, 0)', 'the fragment\'s rule styles its own content');
+    assert_not_equals(getComputedStyle($('#out')).color, 'rgb(255, 0, 0)', 'and not the rest of the page');
+    assert_equals(getComputedStyle($('#inc')).outlineColor, 'rgb(0, 0, 255)', ':scope is the include element');
+    assert_equals(getComputedStyle($('#in')).marginTop, '7px', 'style attributes are kept');
+  }, 'style sheets in a sanitized fragment from another origin apply only inside the include');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<p id="out">out</p><include id="inc" unsafe src="${dataFragment(STYLED)}"></include>`);
+    assert_equals(await loaded($('#inc')), 'load');
+    assert_equals(getComputedStyle($('#out')).color, 'rgb(255, 0, 0)', 'the rule reaches the page');
+  }, 'an unsafe fragment from another origin is not scoped');
 </script>

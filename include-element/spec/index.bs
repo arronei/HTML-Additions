@@ -194,6 +194,13 @@ its children. Pages can put a working fallback there, such as a link to the site
     <dd>{{HTMLIncludeElement}}
 </dl>
 
+Note: The HTML parser treats <code>&lt;include></code> as an ordinary element; this specification
+does not change the parser. So an include can't be used in <{head}>, where the parser would end the
+head and put it in the body, or directly in a <{table}>, <code>tbody</code>, or <code>tr</code>,
+where the parser moves it out in front of the table. Shared <code>meta</code> and
+<code>link</code> elements, and shared table rows, can't be included; a whole table, or a list
+item's contents, can. See [[#alt-parser]].
+
 The <dfn element>include</dfn> element represents its children. Its children are first the
 author's <dfn export for=include>fallback content</dfn>, and are replaced by the
 <dfn export for=include>included content</dfn> when the fragment named by its <{include/src}>
@@ -279,7 +286,12 @@ Each <{include}> element has:
     content the element last inserted.
 * A <dfn for=include>fetch controller</dfn>, a [=fetch controller=] or null, initially null.
 
-The <dfn export>include depth limit</dfn> is 16.
+The <dfn export>include depth limit</dfn> is an [=implementation-defined=] number of <{include}>
+ancestors beyond which an include doesn't load. A user agent may have no limit. This
+specification gives no number: a loop is stopped by the check for a repeated URL, and the limit only
+guards the user agent against chains of different fragments that are too deep for it, as its limit
+on script recursion does. It should be far deeper than any real site nests its fragments. See
+[[#alt-depth]].
 
 <h3 id=when-to-load>When to load</h3>
 
@@ -344,7 +356,16 @@ stop it from [=delay the load event|delaying the load event=].
 
         1. Let |html| be the result of running [=UTF-8 decode=] on |bodyBytes|.
 
-        1. If [=insert the included content=] given |element|, |html|, and |url| returns failure,
+            Note: Fragments are always UTF-8. A <code>charset</code> in the response's
+            <code>Content-Type</code> is ignored, as it is for JSON and module scripts. See
+            [[#alt-encoding]].
+
+        1. Let |crossOrigin| be true if |response|'s [=response/URL=]'s [=url/origin=] is not
+            [=same origin=] with |element|'s [=Node/node document=]'s [=Document/origin=], and
+            false otherwise.
+
+        1. If [=insert the included content=] given |element|, |html|, |url|, and |crossOrigin|
+            returns failure,
             then [=fail the include=] of |element|, and return.
 
         1. [=Finish the include=] of |element|.
@@ -356,14 +377,15 @@ stop it from [=delay the load event|delaying the load event=].
     An <{include}> element |element| <dfn>is a repeated include</dfn> of a [=URL=] |url| if either
     of the following is true:
 
-    * |element| has at least the [=include depth limit=] [=ancestor|ancestors=] that are <{include}>
-        elements.
+    * The user agent has an [=include depth limit=], and |element| has at least that many
+        [=ancestor|ancestors=] that are <{include}> elements.
     * One of |element|'s [=ancestor|ancestors=] is an <{include}> element whose [=include/include URL=]
         [=url/equals=] |url|.
 
     Note: Included content is inserted as the <{include}> element's children, so an include inside a
     fragment is a [=descendant=] of the include that loaded it. A fragment that includes itself
-    stops at the second level, and a chain of different fragments stops at the 16th.
+    stops at the second level, and a chain of different fragments stops at the user agent's
+    [=include depth limit=], if it has one.
 </div>
 
 <div algorithm>
@@ -423,6 +445,10 @@ agent stops waiting after an implementation-defined timeout.
 
 <h3 id=load-event>The document's load event</h3>
 
+Includes don't delay <code>DOMContentLoaded</code>, which fires when the page's own markup has been
+parsed. A script that needs included content listens for the include's <code>load</code> event, or
+the window's. See [[#alt-domcontentloaded]].
+
 While it fetches, an <{include}> element [=delay the load event|delays the load event=] of its document, as an image
 does. A lazy include doesn't delay it until it starts fetching. Includes inside included content
 delay it too, so the <code>load</code> event fires at the window once every eager include, however
@@ -433,7 +459,7 @@ deeply nested, has loaded or failed.
 
 <div algorithm>
     To <dfn export>insert the included content</dfn> given an <{include}> element |element|, a
-    [=string=] |html|, and a [=URL=] |url|:
+    [=string=] |html|, a [=URL=] |url|, and a boolean |crossOrigin|:
 
     1. Let |unsafe| be true if |element| has an <{include/unsafe}> attribute, and false otherwise.
 
@@ -467,6 +493,10 @@ deeply nested, has loaded or failed.
     1. If |unsafe| is false, then [=sanitize=] |fragment| given the [=include sanitizer
         configuration=] and true.
 
+    1. If |unsafe| is false and |crossOrigin| is true, then for each <{style}> element and each
+        <{link}> element among the [=descendants=] of |fragment|, set its
+        [=scoped to its include=] flag.
+
     1. Set |element|'s [=include/include URL=] to |url|.
 
         Note: This happens before the content is inserted, so that includes inside it, which start
@@ -475,6 +505,62 @@ deeply nested, has loaded or failed.
     1. [=Replace all=] with |fragment| within |element|.
 
     1. Return success.
+</div>
+
+<h3 id=streaming>Inserting as the fragment arrives</h3>
+
+A user agent may insert the included content piece by piece while the response is still arriving,
+as the parser does for a page, instead of waiting for the whole response. It need not. If it does:
+
+* What ends up in the element once the response is complete must be what
+    [=insert the included content=] would have inserted, and nothing is inserted before it has been
+    sanitized as that algorithm would sanitize it.
+* The [=include/fallback content=], or the previous fragment, is removed when the first piece is
+    inserted.
+* When the URL has a fragment, the user agent waits until the target element can't be the wrong
+    one, which in practice is until the response is complete.
+* <code>load</code> fires once, when everything is in. If the response fails after insertion has
+    begun, what was inserted stays, and <code>error</code> fires.
+
+Authors can't rely on either behavior. In particular, an <code>error</code> event doesn't mean
+the fallback is still showing. See [[#alt-streaming]].
+
+<h3 id=scoped-styles>Styles from another origin</h3>
+
+Each <{style}> and <{link}> element has a <dfn>scoped to its include</dfn> flag, initially unset.
+[=Insert the included content=] sets it on the style elements and links of a sanitized fragment
+that came from another origin. [=Clone a node|Cloning=] the element copies the flag.
+
+While an element's flag is set, the CSS style sheet it provides is applied as if all of its
+contents were inside an <code>@scope</code> rule whose scoping root is the element's nearest
+[=ancestor=] <{include}> element, with no scoping limit [[!CSS-CASCADE-6]]. If the element has no
+<{include}> ancestor, its style sheet applies to nothing.
+
+Note: So a fragment from another site can style what it brought, and not the rest of the page:
+its <code>body { display: none }</code> matches nothing, and its <code>p { color: red }</code>
+colors only the paragraphs inside the include. <code>style</code> attributes are kept, since they
+only style their own element. Fragments from the page's own origin, and
+<{include/unsafe}> fragments, are not scoped: their style sheets apply to the whole tree, as if
+written in the page. See [[#alt-cross-origin-styles]].
+
+<div class=example id=example-scoped-styles>
+    <xmp highlight=html>
+    <!-- https://example.com/page.html -->
+    <h1>Our store</h1>
+    <include src="https://reviews.example/widget.html"></include>
+    </xmp>
+
+    <xmp highlight=html>
+    <!-- https://reviews.example/widget.html -->
+    <style>
+      h1, h2 { font-family: fantasy; }
+      :scope { display: block; border: 1px solid; }
+    </style>
+    <h2>Reviews</h2>
+    </xmp>
+
+    "Reviews" is set in the fantasy font and "Our store" is not. <code>:scope</code> matches the
+    <{include}> element itself.
 </div>
 
 The <dfn>include sanitizer configuration</dfn> is the [=built-in safe default configuration=], with
@@ -534,8 +620,21 @@ around the include, and a fetched list of <code>&lt;li></code> elements, include
     sanitizer; in <{include/unsafe}> content, it would change the page's base URL, as it would anywhere
     else in the body.
 : Styles
-:: <{style}> and <{link}> stylesheets in the fragment apply to the whole page, as they would if they
-    were written there. Fragments shared across a site should scope their rules with class names.
+:: <{style}> and <{link}> stylesheets in a fragment from the page's own origin apply to the whole
+    page, as they would if they were written there. Fragments shared across a site should scope
+    their rules with class names. Style sheets in a sanitized fragment from another origin apply
+    only inside the include ([[#scoped-styles]]).
+: Sanitized markup
+:: The default configuration of {{Element/setHTML()}} removes <{include}> elements, so untrusted
+    markup, such as a comment a user wrote, can't make the page fetch and show other URLs. An
+    author who wants that allows the element in their own sanitizer configuration. Inside an
+    included fragment, includes are kept by the [=include sanitizer configuration=]. See
+    [[#alt-sethtml]].
+: Layout shift
+:: A fragment that arrives after the first paint pushes the rest of the page down, as a late image
+    without dimensions does. To avoid that, give the fallback about the size of what will replace
+    it, for example a header-high block, use <code>blocking="render"</code> for fragments at the
+    top of the page, and keep <code>loading="lazy"</code> for fragments further down.
 : IDs
 :: Included elements keep their IDs. If an ID is already in the page, the page has two.
     <code>getElementById()</code> and fragment navigation find the first in tree order.
@@ -637,9 +736,11 @@ them as follows:
     <code>javascript:</code> URLs. A fragment that a third party controls, or that contains content
     users submitted, can change how the page looks, but it can't run script.
 * **Styles.** Sanitized content keeps <{style}> elements, <{link}> stylesheets, and
-    <code>style</code> attributes, which can restyle the whole page, and CSS can be used to leak
-    information through selectors and URLs. Include fragments from sources you trust to style the
-    page.
+    <code>style</code> attributes. From the page's own origin they can restyle the whole page. From
+    another origin, style sheets are scoped to the include ([[#scoped-styles]]), so they can't
+    restyle the rest of the page. Scoping limits what a rule can match, not what its selector can
+    test: a scoped rule can still look at the include's ancestors, and CSS can leak what it sees
+    through URLs. Include fragments from sources you trust.
 * **The <code>unsafe</code> attribute.** It inserts the fragment as written and runs its scripts,
     with the page's origin, as if the page had included the scripts itself. Use it only for
     fragments from a source the author controls. Content Security Policy still applies to the
@@ -651,7 +752,8 @@ them as follows:
     <code>Access-Control-Allow-Origin</code>, and credentials are sent only to the page's own
     origin. The page can read nothing that <code>fetch()</code> couldn't already read.
 * **Content type.** Only responses with an [=HTML MIME type=] are inserted. A JSON file or an image
-    with an include pointed at it fails.
+    with an include pointed at it fails. Fragments are served as <code>text/html</code>, so that any
+    HTML file on any static host works with no server setup; see [[#alt-mime-type]].
 * **Content Security Policy.** The request is subject to CSP like any other fetch. See
     [[#open-issues]] for which directive governs it.
 * **Recursion.** An include that includes itself, directly or through other fragments, stops at the
@@ -861,6 +963,82 @@ includes are useful, as in the <a href="#example-nested">footer example</a>, and
 [=include depth limit=] and the check for [=is a repeated include|repeated includes=] keep them
 bounded.
 
+<h3 id=alt-parser>Parsing <code>&lt;include></code> like <code>&lt;template></code></h3>
+
+The HTML parser could treat <code>&lt;include></code> as it treats <code>&lt;template></code>,
+which may appear in <{head}>, in tables, and in <code>select</code>. Shared <code>meta</code> and
+<code>link</code> elements and shared table rows could then be included, which are among the first
+things authors ask of includes, and the content model would allow the element in those places. It
+is an ordinary element instead ([[#the-include-element]]): a parser change is the most expensive
+kind for browsers to make and can't be polyfilled, and pages written for it would break badly in
+browsers without it, with the include and its fallback moved to another place.
+
+<h3 id=alt-mime-type>A MIME type for fragments</h3>
+
+Fragments could need a new type such as <code>text/fragment</code>, so that a whole page is never
+included by accident and a server has to mean it. Every host would then need configuring, and the
+proposal is for static sites with no build step and often no access to server settings. Fragments
+are <code>text/html</code> ([[#security-privacy]]), and <code>#id</code> takes part of a page.
+
+<h3 id=alt-encoding>Honoring the response's charset</h3>
+
+The user agent could decode a fragment with the <code>charset</code> from its
+<code>Content-Type</code>, so that fragments on sites in legacy encodings work unchanged.
+Fragments are always UTF-8 ([[#updating-the-include]]), as every recent text format on the web is,
+which leaves no encoding to guess.
+
+<h3 id=alt-domcontentloaded>Delaying DOMContentLoaded</h3>
+
+Eager includes could delay <code>DOMContentLoaded</code>, so that scripts that run then see the
+included content. But includes are promised not to block the parser, and nearly every page script
+waits for that event, so one slow fragment would hold them all back. Only <code>load</code> waits
+([[#load-event]]).
+
+<h3 id=alt-streaming>Other answers on streaming</h3>
+
+A user agent may insert a fragment as it arrives ([[#streaming]]). Also considered:
+
+: Always the whole response
+:: The earlier draft. The fallback shows until the full fragment is in, then the two are swapped.
+    It is simple to reason about, a failure always leaves the fallback, and the sanitizer works on
+    a whole tree. But a long fragment on a slow connection shows nothing until its last byte.
+: Always streamed
+:: Every user agent inserts as the bytes arrive, so behavior is the same everywhere and large
+    fragments appear early. It requires a streaming sanitizer of every implementation.
+
+<h3 id=alt-sethtml>Allowing <code>&lt;include></code> in <code>setHTML()</code> by default</h3>
+
+The default configuration of {{Element/setHTML()}} could keep <{include}> elements, so that
+sanitized content anywhere can include fragments, which would be sanitized in turn. It removes them
+instead ([[#other-features]]): untrusted markup choosing what else the page loads and shows is a
+surprise, and authors who want it can opt in.
+
+<h3 id=alt-depth>Other depth limits</h3>
+
+The specification gives no number for the [=include depth limit=] ([[#include-state]]). Also
+considered:
+
+: A fixed limit of 16
+:: The earlier draft. Every user agent stops at the same depth, so a deep chain behaves the same
+    everywhere. But 16 was a guess, and any number would be.
+: No limit at all
+:: Only the repeated-URL check. A chain of ever-different URLs, such as
+    <code>/f?n=1</code> including <code>/f?n=2</code>, would then never stop.
+
+<h3 id=alt-cross-origin-styles>Other answers for styles from another origin</h3>
+
+A sanitized fragment from another origin has its style sheets scoped to the include
+([[#scoped-styles]]). Also considered:
+
+: Remove them
+:: The fragment loses its <{style}> elements, style sheet links, and <code>style</code>
+    attributes. Nothing from another site can affect how anything looks, or use CSS to leak what a
+    selector sees. But a widget from another origin then arrives unstyled, and the page has to
+    carry its styles.
+: Keep them, unscoped
+:: The earlier draft, with a warning to include only fragments the author trusts. A fragment could
+    restyle or hide the whole page.
+
 <h3 id=alt-iframe>An <code>&lt;iframe></code></h3>
 
 An <{iframe}> already loads another document without blocking. It shows a separate document, though,
@@ -887,18 +1065,9 @@ page also carries the shared parts again, instead of sharing one cached copy.
 
 <h2 id=open-issues>Open issues</h2>
 
-Issue: <strong>Where the element can go.</strong> The parser treats <code>&lt;include></code> as an
-ordinary element, so it can't be in <{head}>, and in a <{table}> it is moved out of the table. Should
-the parser treat it like <{template}>, so that it can include <code>&lt;meta></code> and
-<code>&lt;link></code> in the head and rows in a table? Should its content model allow it in lists
-and tables?
-
 Issue: <strong>Content Security Policy.</strong> An empty [=request/destination=] puts the request
 under <code>connect-src</code>, as <code>fetch()</code> is. Should it have its own destination and
 directive, as the fragment include explainer's <code>fragment</code> and <code>fragment-src</code>?
-
-Issue: <strong>MIME type.</strong> Should fragments be served as <code>text/html</code>, as here,
-or as a new <code>text/fragment</code> type, so that a page can't be included by accident?
 
 Issue: <strong>Trusted Types.</strong> With Trusted Types enforced, should <{include/unsafe}>, or
 setting <{include/src}> on an unsafe include, need a trusted value, as
@@ -907,31 +1076,17 @@ include's scripts count as parser-inserted (see [[#patch-csp]]), so injected mar
 get past a policy with <code>'strict-dynamic'</code>. Whether Trusted Types should also guard it
 is still open.
 
-Issue: <strong>Encoding.</strong> Fragments are decoded as UTF-8. Should the user agent use the
-<code>charset</code> in the response's <code>Content-Type</code>?
-
-Issue: <strong>DOMContentLoaded.</strong> Includes delay the window's <code>load</code> event. Should
-eager includes also delay <code>DOMContentLoaded</code>, so scripts that run then see the included
-content?
-
-Issue: <strong>Streaming.</strong> Should the user agent insert the fragment as it arrives, as the
-parser does, instead of waiting for the whole response?
-
-Issue: <strong>setHTML().</strong> Should the default configuration of {{Element/setHTML()}} allow
-<{include}>, so that sanitized content anywhere can include fragments?
-
 Issue: <strong>Element name.</strong> Is <code>include</code> safe to add, given pages that already
 use an unknown <code>&lt;include></code> element, or style one?
-
-Issue: <strong>Depth limit.</strong> Is 16 the right [=include depth limit=]?
-
-Issue: <strong>Styles from another origin.</strong> The sanitized default keeps
-<code>&lt;style></code> elements, style sheet links, and <code>style</code> attributes. A fragment
-from another origin can then restyle the whole page, or read parts of it with selectors and requests
-for images. Should styles in a cross-origin fragment be removed, or scoped to the include?
 
 Issue: <strong>The preload scanner.</strong> Can the preload scanner find an include's URL and fetch
 it early? If it can't, nested includes load one after another.
 
-Issue: <strong>Layout shift.</strong> Content that arrives after the first paint pushes the rest of
-the page down. Should authors be able to reserve space, and what should the spec recommend?
+Issue: <strong>What scoping doesn't stop.</strong> A scoped rule's subject has to be inside the
+include, but its selector can still test the include's ancestors, as in
+<code>html[data-plan=pro] p { background: url(…) }</code>, and at-rules that define global names,
+such as <code>@font-face</code> and <code>@keyframes</code>, have no scoped form. Should a
+cross-origin fragment's selectors be cut off at the include, and what happens to those at-rules?
+
+Issue: <strong>Reserving space.</strong> The advice on layout shift ([[#other-features]]) relies on
+the fallback's size. Should authors be able to reserve space for the fragment in some other way?

@@ -11,6 +11,7 @@
   'use strict';
   if ('HTMLIncludeElement' in window) return; // Native support.
 
+  // §3.1 The include depth limit is the user agent's own choice; this is the polyfill's.
   const INCLUDE_DEPTH_LIMIT = 16;
   const RENDER_BLOCKING_TIMEOUT = 5000;
   const isInclude = (node) => node instanceof Element && node.localName === 'include' && node.namespaceURI === document.documentElement.namespaceURI;
@@ -120,8 +121,11 @@
     }
 
     let html;
+    let crossOrigin = false;
     try {
       const response = await fetch(url, { mode: 'cors', credentials: 'same-origin', signal: controller.signal });
+      // A data: URL has no response URL; its origin is opaque, which is never the page's.
+      crossOrigin = new URL(response.url || url).origin !== location.origin;
       const type = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
       if (!response.ok || type !== 'text/html') throw new Error(`HTTP ${response.status} ${type}`);
       html = await response.text();
@@ -132,7 +136,7 @@
     }
     if (controller.signal.aborted) return;
     controllers.delete(element);
-    if (!insertTheIncludedContent(element, html, url)) return failTheInclude(element);
+    if (!insertTheIncludedContent(element, html, url, crossOrigin)) return failTheInclude(element);
     finishTheInclude(element);
     element.dispatchEvent(new Event('load'));
   }
@@ -191,7 +195,8 @@
   }
 
   // §4 Insert the included content
-  function insertTheIncludedContent(element, html, url) {
+  let nextScope = 0;
+  function insertTheIncludedContent(element, html, url, crossOrigin) {
     const unsafe = element.hasAttribute('unsafe');
     let fragment;
     if (unsafe) {
@@ -216,6 +221,15 @@
       fragment.replaceChildren(target);
     }
     if (!unsafe) sanitize(fragment);
+    // §4.2 Styles from another origin are scoped to the include.
+    // TODO: arronei: a <style> is rewritten into an @scope rule, so its text changes; a style sheet link can't be
+    // scoped from script and is removed.
+    if (!unsafe && crossOrigin) {
+      if (!element.hasAttribute('data-include-scope')) element.setAttribute('data-include-scope', String(++nextScope));
+      const root = `[data-include-scope="${element.getAttribute('data-include-scope')}"]`;
+      for (const style of fragment.querySelectorAll('style')) style.textContent = `@scope (${root}) {\n${style.textContent}\n}`;
+      for (const link of fragment.querySelectorAll('link[rel~="stylesheet" i]')) link.remove();
+    }
     includeUrls.set(element, url.href); // Before inserting, so nested includes see it.
     element.replaceChildren(fragment);
     return true;

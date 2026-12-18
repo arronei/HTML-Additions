@@ -82,6 +82,10 @@ python -m http.server
     `'strict-dynamic'` doesn't trust them. Scripts that the polyfill inserts count as inserted by script, so a
     `'strict-dynamic'` policy trusts them. Don't rely on the polyfill to keep injected unsafe includes from running
     script under such a policy.
+11. **Styles from another origin.** The polyfill rewrites each `<style>` in a sanitized cross-origin fragment into an
+   `@scope ([data-include-scope="n"]) { … }` rule and sets `data-include-scope` on the include. A style sheet
+   `<link>` can't be scoped from script, so it is removed.
+12. **Depth.** The spec leaves the depth limit to the browser. The polyfill's is 16. It never streams.
 
 ## Notes for browser engines
 

@@ -19,7 +19,11 @@ headers, footers, and navigation without a build step or script:
 - The fragment is sanitized as `setHTML()` sanitizes it: no scripts, event handlers, or `javascript:` URLs; styles stay.
   The `unsafe` attribute inserts it as written and runs its scripts. Content Security Policy treats those scripts as written in the page, so `'strict-dynamic'` doesn't vouch for them.
 - Requests use CORS, relative URLs in the fragment resolve against the page, and nested includes stop at a repeated
-  URL or 16 levels deep.
+  URL. A browser may also stop at a depth of its own choosing; the spec gives no number.
+- Style sheets in a sanitized fragment from another origin apply only inside the include, as if wrapped in `@scope`.
+- Fragments are `text/html` and always UTF-8. A browser may insert a fragment as it arrives, or all at once.
+- `include` is an ordinary element to the parser, so it can't be used in `<head>` or directly inside a `<table>`.
+- `DOMContentLoaded` doesn't wait for includes, and `setHTML()` removes `<include>` by default.
 
 | Folder | Contents |
 | --- | --- |

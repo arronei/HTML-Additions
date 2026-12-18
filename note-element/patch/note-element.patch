@@ -1,39 +1,38 @@
-From 0243388702bce4ad8159506722ebc2f5c0a91d05 Mon Sep 17 00:00:00 2001
+From c1a1a219bc75856355945f89c88a71139022de70 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 09:38:45 -0800
 Subject: [PATCH] [Project Incubator] The note element
 
-Adds the note and notes elements (HTMLElement), float: footnote | sidenote |
-popover for notes, sidenote layout in the inline-end margin, hidden popover
-notes, and the doc-footnote role with a "Footnote <mark>" name that counts
-notes per footnote scope and uses list-style-type. Gated on the NoteElement
-feature, implied by HTMLAdditions. Tests in wpt_internal/note-element.
+Adds the note and notes elements (HTMLElement), float: footnote for notes,
+and the doc-footnote role with a "Footnote <mark>" name that counts notes
+per footnote scope and uses list-style-type. Level 1 of the spec only: the
+level 2 sidenote and popover presentations aren't patched. Gated on the
+NoteElement feature, implied by HTMLAdditions. Tests in
+wpt_internal/note-element.
 
 Not upstreamed: an experiment published by Project Incubator.
 ---
  chrome/browser/about_flags.cc                 |   3 +
  chrome/browser/flag-metadata.json             |   7 +
  chrome/browser/flag_descriptions.h            |   6 +
- .../core/css/css_identifier_value_mappings.h  |  17 ++
+ .../core/css/css_identifier_value_mappings.h  |   7 +
  .../renderer/core/css/css_properties.json5    |   5 +
- .../core/css/css_value_keywords.json5         |   6 +
- .../core/css/resolver/style_adjuster.cc       |  75 +++++++++
- .../core/css/resolver/style_adjuster.h        |   3 +
+ .../core/css/css_value_keywords.json5         |   4 +
  .../renderer/core/html/html_tag_names.json5   |  12 ++
- .../renderer/core/html/resources/html.css     |  14 ++
- .../renderer/core/style/computed_style.h      |  25 ++-
+ .../renderer/core/html/resources/html.css     |  16 +++
+ .../renderer/core/style/computed_style.h      |  17 ++-
  .../core/style/list_style_type_data.h         |   2 +-
- .../modules/accessibility/ax_node_object.cc   |  92 +++++++++++
+ .../modules/accessibility/ax_node_object.cc   |  92 +++++++++++++
  .../platform/runtime_enabled_features.json5   |  14 ++
- .../note-element/accessibility.html           |  56 +++++++
- .../wpt_internal/note-element/dynamic.html    |  52 +++++++
- .../wpt_internal/note-element/edge-cases.html | 147 ++++++++++++++++++
- .../wpt_internal/note-element/keyboard.html   |  66 ++++++++
+ .../note-element/accessibility.html           |  54 ++++++++
+ .../wpt_internal/note-element/dynamic.html    |  46 +++++++
+ .../wpt_internal/note-element/edge-cases.html | 128 ++++++++++++++++++
+ .../wpt_internal/note-element/keyboard.html   |  55 ++++++++
  .../wpt_internal/note-element/parsing.html    |  26 ++++
- .../wpt_internal/note-element/rendering.html  |  81 ++++++++++
+ .../wpt_internal/note-element/rendering.html  |  51 +++++++
  .../note-element/resources/fixture.js         |  19 +++
  tools/metrics/histograms/enums.xml            |   2 +
- 22 files changed, 727 insertions(+), 3 deletions(-)
+ 20 files changed, 563 insertions(+), 3 deletions(-)
  create mode 100644 third_party/blink/web_tests/wpt_internal/note-element/accessibility.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/note-element/dynamic.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/note-element/edge-cases.html
@@ -92,10 +91,10 @@ index 9d7bff4c1477c..fe9c881d4f9b3 100644
      kSafeBrowsingHashPrefixRealTimeLookupsOnIncognitoAndGuestName[] =
          "Safe Browsing Hash Prefix Real Time Lookups on Incognito and Guest";
 diff --git a/third_party/blink/renderer/core/css/css_identifier_value_mappings.h b/third_party/blink/renderer/core/css/css_identifier_value_mappings.h
-index 360a3e59d3672..d8961bdb46988 100644
+index 360a3e59d3672..b19536217df39 100644
 --- a/third_party/blink/renderer/core/css/css_identifier_value_mappings.h
 +++ b/third_party/blink/renderer/core/css/css_identifier_value_mappings.h
-@@ -548,6 +548,17 @@ inline CSSIdentifierValue::CSSIdentifierValue(EFloat e)
+@@ -548,6 +548,11 @@ inline CSSIdentifierValue::CSSIdentifierValue(EFloat e)
      case EFloat::kInlineEnd:
        value_id_ = CSSValueID::kInlineEnd;
        break;
@@ -104,49 +103,39 @@ index 360a3e59d3672..d8961bdb46988 100644
 +    case EFloat::kFootnote:
 +      value_id_ = CSSValueID::kFootnote;
 +      break;
-+    case EFloat::kSidenote:
-+      value_id_ = CSSValueID::kSidenote;
-+      break;
-+    case EFloat::kPopover:
-+      value_id_ = CSSValueID::kPopover;
-+      break;
    }
  }
  
-@@ -562,6 +573,12 @@ inline EFloat CSSIdentifierValue::ConvertTo() const {
+@@ -562,6 +567,8 @@ inline EFloat CSSIdentifierValue::ConvertTo() const {
        return EFloat::kInlineStart;
      case CSSValueID::kInlineEnd:
        return EFloat::kInlineEnd;
 +    case CSSValueID::kFootnote:
 +      return EFloat::kFootnote;
-+    case CSSValueID::kSidenote:
-+      return EFloat::kSidenote;
-+    case CSSValueID::kPopover:
-+      return EFloat::kPopover;
      case CSSValueID::kNone:
        return EFloat::kNone;
      default:
 diff --git a/third_party/blink/renderer/core/css/css_properties.json5 b/third_party/blink/renderer/core/css/css_properties.json5
-index 42f47399a9a99..9db3eda66fdad 100644
+index 42f47399a9a99..2155a015a3c2e 100644
 --- a/third_party/blink/renderer/core/css/css_properties.json5
 +++ b/third_party/blink/renderer/core/css/css_properties.json5
 @@ -3768,6 +3768,11 @@
        field_template: "keyword",
        computed_style_protected_functions: ["getter"],
        keywords: ["none", "left", "right", "inline-start", "inline-end"],
-+      // Project Incubator: float values for the note element.
++      // Project Incubator: float: footnote for the note element (level 1).
 +      // https://arronei.github.io/HTML-Additions/note-element/
 +      runtime_enabled_keywords: {
-+        NoteElement: ["footnote", "sidenote", "popover"],
++        NoteElement: ["footnote"],
 +      },
        typedom_types: ["Keyword"],
        default_value: "none",
        name_for_methods: "Floating",
 diff --git a/third_party/blink/renderer/core/css/css_value_keywords.json5 b/third_party/blink/renderer/core/css/css_value_keywords.json5
-index 48c5f467d22d4..ab9332c63a8a3 100644
+index 48c5f467d22d4..9146ca2a6d939 100644
 --- a/third_party/blink/renderer/core/css/css_value_keywords.json5
 +++ b/third_party/blink/renderer/core/css/css_value_keywords.json5
-@@ -2171,5 +2171,11 @@
+@@ -2171,5 +2171,9 @@
      // animation-navigation-behavior
      // "continuous" already exists above
      "abrupt",
@@ -154,124 +143,8 @@ index 48c5f467d22d4..ab9332c63a8a3 100644
 +    // float (Project Incubator: the note element,
 +    // https://arronei.github.io/HTML-Additions/note-element/)
 +    "footnote",
-+    "sidenote",
-+    "popover",
    ],
  }
-diff --git a/third_party/blink/renderer/core/css/resolver/style_adjuster.cc b/third_party/blink/renderer/core/css/resolver/style_adjuster.cc
-index 2f5e232ab8214..d873e76e93051 100644
---- a/third_party/blink/renderer/core/css/resolver/style_adjuster.cc
-+++ b/third_party/blink/renderer/core/css/resolver/style_adjuster.cc
-@@ -1259,6 +1259,73 @@ void StyleAdjuster::AdjustForSVGTextElement(ComputedStyleBuilder& builder) {
-   builder.ResetColumnSpan();
- }
- 
-+// Project Incubator: the note element.
-+// https://arronei.github.io/HTML-Additions/note-element/#rendering
-+void StyleAdjuster::AdjustStyleForNote(ComputedStyleBuilder& builder,
-+                                       const Element* element) {
-+  const EFloat value = builder.Floating();
-+  if (value != EFloat::kFootnote && value != EFloat::kSidenote &&
-+      value != EFloat::kPopover) {
-+    return;
-+  }
-+  // The values only parse with the NoteElement feature on, so nothing below
-+  // runs without it.
-+  if (!element || !element->HasTagName(html_names::kNoteTag)) {
-+    // sidenote and popover apply only to note elements. On other elements
-+    // they compute to none. footnote doesn't make a float box (see
-+    // ComputedStyle::IsFloating()), so those elements stay in place.
-+    if (value != EFloat::kFootnote) {
-+      builder.SetFloating(EFloat::kNone);
-+    }
-+    return;
-+  }
-+
-+  if (value == EFloat::kPopover) {
-+    // TODO: arronei: a popover note should open from its ::footnote-call.
-+    // There is no call yet, so the note stays hidden.
-+    builder.SetDisplay(EDisplay::kNone);
-+    return;
-+  }
-+
-+  if (value == EFloat::kSidenote) {
-+    // A sidenote floats to the inline-end side (ComputedStyle::Floating()).
-+    // The UA styles give it a width of 12em and a gap of 1em, and its margin
-+    // box takes no room, so the text doesn't wrap around it and the note sits
-+    // in the inline-end margin.
-+    // TODO: arronei: vertical writing modes, and percentage widths, padding
-+    // and borders, aren't handled: the note then floats inside the text.
-+    if (!IsHorizontalWritingMode(builder.GetWritingMode())) {
-+      return;
-+    }
-+    const float em = builder.GetFontDescription().ComputedSize();
-+    if (builder.Width().IsAuto()) {
-+      builder.SetWidth(Length::Fixed(12 * em));
-+    }
-+    if (!builder.Width().IsFixed()) {
-+      return;
-+    }
-+    const bool is_ltr = IsLtr(builder.Direction());
-+    Length margin_start = is_ltr ? builder.MarginLeft() : builder.MarginRight();
-+    if (margin_start.IsAuto() || margin_start.IsZero()) {
-+      margin_start = Length::Fixed(em);
-+    }
-+    if (!margin_start.IsFixed()) {
-+      return;
-+    }
-+    const Length margin_end =
-+        Length::Fixed(-(builder.Width().Pixels() + margin_start.Pixels()));
-+    if (is_ltr) {
-+      builder.SetMarginLeft(margin_start);
-+      builder.SetMarginRight(margin_end);
-+    } else {
-+      builder.SetMarginRight(margin_start);
-+      builder.SetMarginLeft(margin_end);
-+    }
-+  }
-+  // TODO: arronei: footnote: the note should move to the notes area of its
-+  // footnote scope. It's rendered in place for now.
-+}
-+
- void StyleAdjuster::AdjustComputedStyle(StyleResolverState& state,
-                                         Element* element) {
-   DCHECK(state.LayoutParentStyle());
-@@ -1280,6 +1347,7 @@ void StyleAdjuster::AdjustComputedStyle(StyleResolverState& state,
-        element->LayoutObjectIsNeeded(builder.GetDisplayStyle()))) {
-     AdjustStyleForHTMLElement(builder, *html_element);
-   }
-+  AdjustStyleForNote(builder, element);
- 
-   bool is_document_element =
-       element && element->GetDocument().documentElement() == element;
-@@ -1831,6 +1899,13 @@ StyleAdjuster::ElementTypeForCache StyleAdjuster::GetElementTypeCacheKey(
-     return {ElementType::kIsNotElement};
-   }
- 
-+  // Project Incubator: AdjustStyleForNote() depends on the tag name, which the
-+  // element type (kHTMLElement) doesn't capture.
-+  if (RuntimeEnabledFeatures::NoteElementEnabled() &&
-+      element.HasTagName(html_names::kNoteTag)) {
-+    return {ElementType::kIsNotElement};
-+  }
-+
-   switch (element.GetElementType()) {
-     case ElementType::kHTMLCanvasElement:
-       // <canvas> has special handling for touch-action and stacking contexts
-diff --git a/third_party/blink/renderer/core/css/resolver/style_adjuster.h b/third_party/blink/renderer/core/css/resolver/style_adjuster.h
-index da753c4a7c562..2af527ec0d0fe 100644
---- a/third_party/blink/renderer/core/css/resolver/style_adjuster.h
-+++ b/third_party/blink/renderer/core/css/resolver/style_adjuster.h
-@@ -140,6 +140,9 @@ class StyleAdjuster {
-       ComputedStyleBuilder& builder,
-       const ComputedStyle& layout_parent_style);
-   static void AdjustStyleForHTMLElement(ComputedStyleBuilder&, HTMLElement&);
-+  // Project Incubator: float: footnote, sidenote and popover (the note
-+  // element, https://arronei.github.io/HTML-Additions/note-element/).
-+  static void AdjustStyleForNote(ComputedStyleBuilder&, const Element*);
-   static void AdjustSliderContainerStyle(const Element& element,
-                                          ComputedStyleBuilder& builder);
- 
 diff --git a/third_party/blink/renderer/core/html/html_tag_names.json5 b/third_party/blink/renderer/core/html/html_tag_names.json5
 index 93ddab877bd76..5be70304f91ea 100644
 --- a/third_party/blink/renderer/core/html/html_tag_names.json5
@@ -296,16 +169,18 @@ index 93ddab877bd76..5be70304f91ea 100644
        name: "object",
        constructorNeedsCreateElementFlags: true,
 diff --git a/third_party/blink/renderer/core/html/resources/html.css b/third_party/blink/renderer/core/html/resources/html.css
-index 777cfb66242b4..73303d0823000 100644
+index 777cfb66242b4..a82e03eafdde8 100644
 --- a/third_party/blink/renderer/core/html/resources/html.css
 +++ b/third_party/blink/renderer/core/html/resources/html.css
-@@ -1784,6 +1784,20 @@ nobr {
+@@ -1784,6 +1784,22 @@ nobr {
      white-space: nowrap
  }
  
 +/* The note and notes elements (Project Incubator,
 +   https://arronei.github.io/HTML-Additions/note-element/#user-agent-styles).
-+   StyleAdjuster::AdjustStyleForNote() adds the sidenote and popover styles. */
++   Level 1 only: the level 2 sidenote and popover presentations aren't patched.
++   TODO: arronei: a footnote should move to its notes area; it's rendered in
++   place for now. */
 +@supports blink-feature(NoteElement) or blink-feature(HTMLAdditions) {
 +    note {
 +        float: footnote;
@@ -321,42 +196,28 @@ index 777cfb66242b4..73303d0823000 100644
  
  :focus-visible {
 diff --git a/third_party/blink/renderer/core/style/computed_style.h b/third_party/blink/renderer/core/style/computed_style.h
-index 3adc84a9a8927..2fa413f657fd4 100644
+index 3adc84a9a8927..e7da4566dad4f 100644
 --- a/third_party/blink/renderer/core/style/computed_style.h
 +++ b/third_party/blink/renderer/core/style/computed_style.h
-@@ -1510,7 +1510,21 @@ class ComputedStyle final : public ComputedStyleBase {
+@@ -1510,7 +1510,16 @@ class ComputedStyle final : public ComputedStyleBase {
    bool CanRenderBorderImage() const;
  
    // Float utility functions.
 -  bool IsFloating() const { return Floating() != EFloat::kNone; }
-+  // Project Incubator: float: footnote and float: popover (the note element,
-+  // https://arronei.github.io/HTML-Additions/note-element/) don't make a float
-+  // box. Only float: sidenote does.
++  // Project Incubator: float: footnote (the note element,
++  // https://arronei.github.io/HTML-Additions/note-element/) doesn't make a
++  // float box.
 +  bool IsFloating() const {
 +    const EFloat value = Floating();
-+    return value != EFloat::kNone && value != EFloat::kFootnote &&
-+           value != EFloat::kPopover;
++    return value != EFloat::kNone && value != EFloat::kFootnote;
 +  }
-+  // Project Incubator: float: footnote, sidenote or popover, the moved
-+  // presentations of a note element.
-+  bool HasNoteFloat() const {
-+    const EFloat value = Floating();
-+    return value == EFloat::kFootnote || value == EFloat::kSidenote ||
-+           value == EFloat::kPopover;
-+  }
++  // Project Incubator: float: footnote, the moved presentation of a note
++  // element in level 1.
++  bool HasNoteFloat() const { return Floating() == EFloat::kFootnote; }
  
    EFloat Floating(const ComputedStyle& cb_style) const {
      return Floating(cb_style.Direction());
-@@ -1522,6 +1536,8 @@ class ComputedStyle final : public ComputedStyleBase {
-       case EFloat::kInlineStart:
-         return IsLtr(cb_direction) ? EFloat::kLeft : EFloat::kRight;
-       case EFloat::kInlineEnd:
-+      // Project Incubator: a sidenote floats to the inline-end side.
-+      case EFloat::kSidenote:
-         return IsLtr(cb_direction) ? EFloat::kRight : EFloat::kLeft;
-       default:
-         return value;
-@@ -3348,7 +3364,12 @@ class ComputedStyleBuilder final : public ComputedStyleBuilderBase {
+@@ -3348,7 +3357,11 @@ class ComputedStyleBuilder final : public ComputedStyleBuilderBase {
    }
  
    // float
@@ -364,8 +225,7 @@ index 3adc84a9a8927..2fa413f657fd4 100644
 +  // Project Incubator: see ComputedStyle::IsFloating().
 +  bool IsFloating() const {
 +    const EFloat value = Floating();
-+    return value != EFloat::kNone && value != EFloat::kFootnote &&
-+           value != EFloat::kPopover;
++    return value != EFloat::kNone && value != EFloat::kFootnote;
 +  }
  
    // font
@@ -384,7 +244,7 @@ index 13408acff62b1..f2619da8209bd 100644
   private:
    Type type_;
 diff --git a/third_party/blink/renderer/modules/accessibility/ax_node_object.cc b/third_party/blink/renderer/modules/accessibility/ax_node_object.cc
-index 970236cdaa320..c2f560bcfdd1b 100644
+index 970236cdaa320..fecb87e097d4f 100644
 --- a/third_party/blink/renderer/modules/accessibility/ax_node_object.cc
 +++ b/third_party/blink/renderer/modules/accessibility/ax_node_object.cc
 @@ -50,12 +50,14 @@
@@ -421,8 +281,8 @@ index 970236cdaa320..c2f560bcfdd1b 100644
 +         node->HasTagName(html_names::kNoteTag);
 +}
 +
-+// A note is in a moved presentation (footnote, sidenote or popover) when its
-+// computed float is one of those values.
++// A note is in a moved presentation when its computed float is footnote. The
++// level 2 sidenote and popover presentations aren't patched.
 +bool IsNoteInMovedPresentation(const Element& note) {
 +  const ComputedStyle* style = note.GetComputedStyle();
 +  return style && style->HasNoteFloat();
@@ -554,10 +414,10 @@ index 89014c92ad338..719b9fbd894e8 100644
        // Android won't be able to reliably support non-persistent notifications, the
 diff --git a/third_party/blink/web_tests/wpt_internal/note-element/accessibility.html b/third_party/blink/web_tests/wpt_internal/note-element/accessibility.html
 new file mode 100644
-index 0000000000000..3c344c7003340
+index 0000000000000..20ee4348defd7
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/note-element/accessibility.html
-@@ -0,0 +1,56 @@
+@@ -0,0 +1,54 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>note element: accessibility</title>
@@ -602,12 +462,10 @@ index 0000000000000..3c344c7003340
 +
 +  promise_test(async (t) => {
 +    const $ = await fixture(t, `
-+      <style>.side note { float: sidenote; }</style>
-+      <article class="side"><p>A<note id="n">Side.</note><note id="labeled" aria-label="Source">Cited.</note></p></article>`);
-+    assert_equals(await role($('#n')), 'doc-footnote', 'role');
++      <article><p>A<note id="n">Foot.</note><note id="labeled" aria-label="Source">Cited.</note></p></article>`);
 +    assert_equals(await label($('#n')), 'Footnote 1', 'name');
 +    assert_equals(await label($('#labeled')), 'Source', 'aria-label wins');
-+  }, 'a sidenote is a doc-footnote too, and aria-label overrides its name');
++  }, 'aria-label overrides a footnote\'s name');
 +
 +  promise_test(async (t) => {
 +    const $ = await fixture(t, '<article><p>A<note id="n" style="float: none">in place</note></p></article>');
@@ -616,10 +474,10 @@ index 0000000000000..3c344c7003340
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/note-element/dynamic.html b/third_party/blink/web_tests/wpt_internal/note-element/dynamic.html
 new file mode 100644
-index 0000000000000..4b13636c16fe4
+index 0000000000000..7690a3b11a17a
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/note-element/dynamic.html
-@@ -0,0 +1,52 @@
+@@ -0,0 +1,46 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>note element: dynamic changes</title>
@@ -632,7 +490,6 @@ index 0000000000000..4b13636c16fe4
 +<style>
 +  body { font: 16px/1.25 sans-serif; margin: 0; }
 +  p { margin: 0; width: 300px; }
-+  .side note { float: sidenote; }
 +  .alpha note { list-style-type: lower-alpha; }
 +</style>
 +<body>
@@ -653,15 +510,10 @@ index 0000000000000..4b13636c16fe4
 +
 +  promise_test(async (t) => {
 +    const $ = await fixture(t, '<article id="article"><p id="p">Text<note id="n">N</note></p></article>');
-+    $('#article').className = 'side';
-+    await rendered();
-+    assert_greater_than_equal(box($('#n')).left, box($('#p')).right, 'a sidenote');
 +    $('#article').className = 'alpha';
 +    await rendered();
-+    assert_less_than(box($('#n')).left, box($('#p')).right, 'a footnote again');
-+    assert_greater_than_equal(box($('#n')).top, box($('#p')).bottom - 1, 'below the text');
 +    assert_equals(await label($('#n')), 'Footnote a', 'the new mark');
-+  }, 'changing styles changes the presentation and the mark');
++  }, 'changing styles changes the mark');
 +
 +  promise_test(async (t) => {
 +    const $ = await fixture(t, `
@@ -674,10 +526,10 @@ index 0000000000000..4b13636c16fe4
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/note-element/edge-cases.html b/third_party/blink/web_tests/wpt_internal/note-element/edge-cases.html
 new file mode 100644
-index 0000000000000..498ff234c10ad
+index 0000000000000..d9eb8e6158629
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/note-element/edge-cases.html
-@@ -0,0 +1,147 @@
+@@ -0,0 +1,128 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>note element: edge cases</title>
@@ -700,11 +552,9 @@ index 0000000000000..498ff234c10ad
 +
 +  test(() => {
 +    assert_true(CSS.supports('float', 'footnote'), 'footnote');
-+    assert_true(CSS.supports('float', 'sidenote'), 'sidenote');
-+    assert_true(CSS.supports('float', 'popover'), 'popover');
-+    assert_false(CSS.supports('float', 'sidenotes'), 'an invalid value');
-+    assert_false(CSS.supports('float', 'sidenote popover'), 'two values');
-+  }, 'float accepts footnote, sidenote, and popover');
++    assert_false(CSS.supports('float', 'footnotes'), 'an invalid value');
++    assert_false(CSS.supports('float', 'footnote none'), 'two values');
++  }, 'float accepts footnote');
 +
 +  test(() => {
 +    const note = document.createElement('note');
@@ -721,38 +571,21 @@ index 0000000000000..498ff234c10ad
 +  }, 'the user agent style sheet');
 +
 +  promise_test(async (t) => {
-+    const $ = await fixture(t, `
-+      <span id="side" style="float: sidenote">S</span>
-+      <span id="pop" style="float: popover">P</span>
-+      <span id="foot" style="float: footnote">F</span>`);
-+    assert_equals(float($('#side')), 'none', 'sidenote');
-+    assert_equals(float($('#pop')), 'none', 'popover');
++    const $ = await fixture(t, '<span id="foot" style="float: footnote">F</span>');
 +    assert_equals(float($('#foot')), 'footnote', 'footnote');
 +    assert_true(isDrawn($('#foot')), 'a footnote span is still rendered');
-+  }, 'sidenote and popover compute to none on other elements');
++  }, 'float: footnote on other elements leaves them rendered');
 +
 +  promise_test(async (t) => {
 +    const $ = await fixture(t, '<p>A<note id="n">N</note></p>');
-+    $('#n').style.float = 'sidenote';
-+    await rendered();
-+    assert_equals(float($('#n')), 'sidenote', 'set');
-+    assert_approx_equals(box($('#n')).width, 192, 1.5, 'a default width of 12em');
-+    $('#n').style.float = 'popover';
-+    await rendered();
-+    assert_false(isDrawn($('#n')), 'a popover note is hidden');
 +    $('#n').style.float = 'none';
 +    await rendered();
-+    assert_true(isDrawn($('#n')), 'in place again');
++    assert_equals(float($('#n')), 'none', 'set');
++    assert_true(isDrawn($('#n')), 'in place');
 +    $('#n').style.removeProperty('float');
 +    await rendered();
 +    assert_equals(float($('#n')), 'footnote', 'removed');
 +  }, 'changing float changes the presentation');
-+
-+  promise_test(async (t) => {
-+    const $ = await fixture(t, '<p>A<note id="n" style="float: sidenote; font-size: 20px">N</note></p>');
-+    assert_approx_equals(box($('#n')).width, 240, 1.5, '12em of the note\'s own font size');
-+    assert_approx_equals(box($('#n')).left, box($('#n').parentElement).right + 20, 1.5, 'a 1em gap');
-+  }, 'a sidenote\'s default width and gap use its own font size');
 +
 +  promise_test(async (t) => {
 +    const $ = await fixture(t, `
@@ -803,9 +636,9 @@ index 0000000000000..498ff234c10ad
 +    $('#n').style.float = 'none';
 +    await rendered();
 +    assert_not_equals(await role($('#n')), 'doc-footnote', 'in place');
-+    $('#n').style.float = 'sidenote';
++    $('#n').style.float = 'footnote';
 +    await rendered();
-+    assert_equals(await role($('#n')), 'doc-footnote', 'a sidenote');
++    assert_equals(await role($('#n')), 'doc-footnote', 'a footnote again');
 +  }, 'the role follows the presentation');
 +
 +  promise_test(async (t) => {
@@ -827,10 +660,10 @@ index 0000000000000..498ff234c10ad
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/note-element/keyboard.html b/third_party/blink/web_tests/wpt_internal/note-element/keyboard.html
 new file mode 100644
-index 0000000000000..eff98432ca85e
+index 0000000000000..b5e2108a15316
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/note-element/keyboard.html
-@@ -0,0 +1,66 @@
+@@ -0,0 +1,55 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>note element: keyboard</title>
@@ -850,7 +683,7 @@ index 0000000000000..eff98432ca85e
 +<script>
 +  'use strict';
 +
-+  const [TAB, ENTER, ESCAPE] = ['\uE004', '\uE007', '\uE00C'];
++  const [TAB, ENTER] = ['\uE004', '\uE007'];
 +  const press = (key) => new test_driver.Actions().keyDown(key).keyUp(key).send();
 +
 +  async function tabToCall(t, html) {
@@ -880,17 +713,6 @@ index 0000000000000..eff98432ca85e
 +    await press(TAB);
 +    assert_equals(document.activeElement, $('#after'), 'after the notes area');
 +  }, 'the call is in the tab order where the note was written, and the marker where it is shown');
-+
-+  promise_test(async (t) => {
-+    const $ = await tabToCall(t, '<article><p>Text<note id="n" style="float: popover">A popover.</note></p></article>');
-+    await press(ENTER);
-+    assert_true(isDrawn($('#n')), 'Enter shows it');
-+    await press(ESCAPE);
-+    assert_false(isDrawn($('#n')), 'Escape hides it');
-+    await press(ENTER);
-+    await press(ENTER);
-+    assert_false(isDrawn($('#n')), 'Enter again hides it');
-+  }, 'the call toggles a popover note');
 +
 +  promise_test(async (t) => {
 +    const $ = await tabToCall(t, '<article><p>Text<note id="n" style="float: none">in place</note></p></article>');
@@ -931,10 +753,10 @@ index 0000000000000..73c447910829c
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/note-element/rendering.html b/third_party/blink/web_tests/wpt_internal/note-element/rendering.html
 new file mode 100644
-index 0000000000000..436bcc9441ddc
+index 0000000000000..d2f3d257b888e
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/note-element/rendering.html
-@@ -0,0 +1,81 @@
+@@ -0,0 +1,51 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>note element: rendering</title>
@@ -977,36 +799,6 @@ index 0000000000000..436bcc9441ddc
 +    assert_less_than_equal(box($('#n')).bottom, box($('#footer')).top + 1, 'before the footer');
 +    assert_equals(box($('#second')).height, 0, 'the second notes element is empty');
 +  }, 'the first notes element in a scope is its notes area');
-+
-+  promise_test(async (t) => {
-+    const $ = await fixture(t, `
-+      <style>.side note { float: sidenote; }</style>
-+      <p class="side narrow" id="p"><span id="before">Short.</span><note id="n">A sidenote.</note> More.<note id="m">Another.</note></p>`);
-+    assert_near(box($('#n')).left, box($('#p')).right + 16, 'in the margin, after a 1em gap');
-+    assert_near(box($('#n')).width, 192, 'a default width of 12em');
-+    assert_less_than(Math.abs(box($('#n')).top - box($('#before')).top), 20, 'level with the call');
-+    assert_less_than_equal(box($('#p')).height, 25, 'the text does not wrap around it');
-+    assert_greater_than_equal(box($('#m')).top, box($('#n')).bottom - 1, 'a second sidenote moves down');
-+  }, 'float: sidenote puts the note in the inline-end margin, beside its call');
-+
-+  promise_test(async (t) => {
-+    const $ = await fixture(t, `
-+      <p class="narrow" id="p" dir="rtl">Text<note id="n" style="float: sidenote">A sidenote.</note></p>`);
-+    assert_near(box($('#n')).right, box($('#p')).left - 16);
-+  }, 'a right-to-left sidenote is in the left margin');
-+
-+  promise_test(async (t) => {
-+    const $ = await fixture(t, `
-+      <style>.wide note { float: sidenote; width: 100px; }</style>
-+      <p class="wide narrow" id="p">Text<note id="n">A sidenote.</note></p>`);
-+    assert_near(box($('#n')).width, 100, 'width');
-+    assert_near(box($('#n')).left, box($('#p')).right + 16, 'left');
-+  }, 'authors can change a sidenote\'s width');
-+
-+  promise_test(async (t) => {
-+    const $ = await fixture(t, '<article><p>Text<note id="n" style="float: popover">A popover.</note></p></article>');
-+    assert_false(isDrawn($('#n')));
-+  }, 'float: popover hides the note until its call is activated');
 +
 +  promise_test(async (t) => {
 +    const $ = await fixture(t, `

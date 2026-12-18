@@ -29,17 +29,17 @@ them cover yet.
 
 ## What the patch implements
 
-Adds the `note` and `notes` elements (both `HTMLElement`, parsed as ordinary elements) and the `float` values `footnote`, `sidenote` and `popover`, which only parse with the feature on. A user agent rule gives `note` `float: footnote` and `list-style-type: decimal`, and `notes` `display: block`. On other elements `sidenote` and `popover` compute to `none`. A `float: sidenote` note floats to the inline-end side with a default width of 12em and a 1em gap, and a negative inline-end margin so it sits in the margin and takes no room from the text. A `float: popover` note isn't rendered. A note in a moved presentation (footnote, sidenote or popover) is exposed with the `doc-footnote` role and named "Footnote" followed by its note mark: its number among the notes of its footnote scope (the nearest article, aside, nav, section or body), in its `list-style-type` counter style, string or `symbols()`; `aria-label` and `aria-labelledby` override it. A note in place has no role.
+Level 1 only. Adds the `note` and `notes` elements (both `HTMLElement`, parsed as ordinary elements) and the `float` value `footnote`, which only parses with the feature on. A user agent rule gives `note` `float: footnote` and `list-style-type: decimal`, and `notes` `display: block`. `float: footnote` doesn't make a float box. A note with `float: footnote` is exposed with the `doc-footnote` role and named "Footnote" followed by its note mark: its number among the notes of its footnote scope (the nearest article, aside, nav, section or body), in its `list-style-type` counter style, string or `symbols()`; `aria-label` and `aria-labelledby` override it. A note in place has no role.
 
 ### Not implemented yet
 
+- level2_excluded: the spec's level 2 isn't patched (Arron's rule: no patches for level 2). `float: sidenote` and `float: popover` don't parse, so a declaration using them is dropped and the note stays a footnote, as the spec says for a level 1 user agent. No sidenote layout, no popover presentation, no paged-media footnote area. The level 2 subtests are removed from the wpt_internal copy (see Changes to tests).
 - Footnotes aren't moved: a `float: footnote` note is rendered in place instead of in its notes area (the first `notes` element of its footnote scope, or an anonymous box at the end of the scope), so `notes` stays empty.
 - No `::footnote-call` or `::footnote-marker` pseudo-elements: no call or marker is rendered, nothing is in the tab order, and Enter can't move between call and note (keyboard.html fails).
-- A popover note can never be shown: without a call there's nothing to activate it, and it isn't a real popover (top layer, light dismiss, Escape, anchor positioning).
-- Sidenotes: vertical writing modes, percentage widths, and padding or borders on the note aren't accounted for; overlapping sidenotes may not move down below earlier ones (zero-width floats can stack at the same position). The 12em width and 1em gap are applied in the style adjuster, so an author `margin-inline-start: 0` is treated as the default.
-- `content: normal` for the call and marker, the `footnote` counter, and paged-media footnote areas aren't implemented.
+- `content: normal` for the call and marker and the `footnote` counter aren't implemented.
 - The accessible name's "Footnote" isn't localized. The call and marker roles (`doc-noteref`, `link`) and moving a footnote's accessibility node to its notes area aren't implemented.
-- Not verified by a build: the `float` keyword additions (`EFloat` grows from 5 to 8 values) and the `IsFloating()` change rely on reading every `EFloat` use; `footnote`/`popover` are treated as not floating everywhere.
+- The wpt_internal copies of `rendering.html` and `dynamic.html` predate the proposal's current tests (which add notes-element placement and multiple-notes numbering tests); they weren't resynced in the level 2 removal.
+- Not verified by a build after the level 2 removal: `EFloat` grows from 5 to 6 values (`footnote`); `IsFloating()` treats `footnote` as not floating.
 
 ## Before you start
 
@@ -84,8 +84,6 @@ The patch changes these files:
 - `third_party/blink/renderer/core/css/css_identifier_value_mappings.h`
 - `third_party/blink/renderer/core/css/css_properties.json5`
 - `third_party/blink/renderer/core/css/css_value_keywords.json5`
-- `third_party/blink/renderer/core/css/resolver/style_adjuster.cc`
-- `third_party/blink/renderer/core/css/resolver/style_adjuster.h`
 - `third_party/blink/renderer/core/html/html_tag_names.json5`
 - `third_party/blink/renderer/core/html/resources/html.css`
 - `third_party/blink/renderer/core/style/computed_style.h`
@@ -148,7 +146,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-First patch.
+Removed level 2 (Arron's rule: no patches for level 2): the `sidenote` and `popover` float keywords, their `EFloat` mappings, the sidenote inline-end mapping in `Floating()`, the style adjuster's sidenote width and margin and popover hiding (`AdjustStyleForNote()` and its style-cache exclusion are gone, since `footnote` needed nothing there), and the level 2 subtests in the wpt_internal copy.
 
 ## Feedback
 

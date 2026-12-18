@@ -8,7 +8,7 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/autosave-attribute`.
 
-Ran 2026-12-18 00:03 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 0.3 minutes.
+Ran 2026-12-18 05:15 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 0.3 minutes.
 
 9 tests: 9 passed.
 
@@ -18,11 +18,11 @@ Ran 2026-12-18 00:03 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `autosave-attribute/tests/exclusions.html` (17/17 subtests)
 - `autosave-attribute/tests/idl.html` (3/3 subtests)
 - `autosave-attribute/tests/restore.html` (10/10 subtests)
-- `wpt_internal/autosave-attribute/idl.html`
-- `wpt_internal/autosave-attribute/restore.html`
-- `wpt_internal/autosave-attribute/edge-cases.html`
-- `wpt_internal/autosave-attribute/clearing.html`
 - `wpt_internal/autosave-attribute/exclusions.html`
+- `wpt_internal/autosave-attribute/edge-cases.html`
+- `wpt_internal/autosave-attribute/restore.html`
+- `wpt_internal/autosave-attribute/clearing.html`
+- `wpt_internal/autosave-attribute/idl.html`
 
 </details>
 

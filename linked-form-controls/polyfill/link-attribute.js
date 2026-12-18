@@ -202,6 +202,33 @@
     if (isLinkedTextControl(control)) checkForAutomaticAdvance(control);
   });
 
+  // §3.3 Deleting across controls. Backspace at the start of a control deletes in the previous one, and Delete at
+  // the end of one deletes in the next. With the platform's word modifier (Control, or Option on Apple platforms)
+  // the caret is moved and the key is left to the browser, which then deletes a word in the control that now has
+  // focus.
+  const APPLE = /Mac|iPhone|iPad/.test(navigator.platform);
+  document.addEventListener('keydown', (event) => {
+    const control = event.composedPath()[0];
+    if (event.defaultPrevented || event.isComposing || event.metaKey || event.shiftKey) return;
+    if (event.key !== 'Backspace' && event.key !== 'Delete') return;
+    if (!isLinkedTextControl(control) || control.selectionStart !== control.selectionEnd) return;
+    const word = APPLE ? event.altKey && !event.ctrlKey : event.ctrlKey && !event.altKey;
+    if (!word && (event.altKey || event.ctrlKey)) return;
+    if (event.key === 'Backspace') {
+      if (control.selectionStart !== 0 || !word) return; // The plain key is handled below.
+      const previous = previousAvailableLinkedControl(control);
+      if (isTextControl(previous)) focusWithSelection(previous, previous.value.length);
+    } else if (control.selectionEnd === control.value.length) {
+      const next = nextAvailableLinkedControl(control);
+      if (!isTextControl(next)) return;
+      focusWithSelection(next, 0);
+      if (!word && isFocused(next)) {
+        event.preventDefault();
+        document.execCommand('forwardDelete');
+      }
+    }
+  });
+
   document.addEventListener('keydown', (event) => {
     const control = event.composedPath()[0];
     if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;

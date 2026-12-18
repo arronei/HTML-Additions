@@ -30,7 +30,7 @@ Open `test.html` in a browser, or run it headless:
 chrome --headless=new --dump-dom linked-form-controls/polyfill/test.html | grep -E "PASS|FAIL"
 ```
 
-All 11 tests pass in Chrome. Without the script tag, all 11 fail.
+All 13 tests pass in Chrome. Without the script tag, all 13 fail.
 
 ## Spec-to-code map
 
@@ -76,7 +76,7 @@ Script can't see everything a browser engine can. Each difference below is marke
   depend on focus or values.
 - **Editing.** Distribution belongs where the engine applies a text insertion to a text control, after
   `beforeinput` and before `maxlength` truncation. Engines already make that same decision there when they
-  truncate pasted text. Backspace and arrow crossing belong in the default handling of those editing commands,
+  truncate pasted text. Backspace, Delete, word deletion, and arrow crossing belong in the default handling of those editing commands,
   so a canceled `keydown` stops them.
 - **`<select>`.** Automatic advance hooks the picker's commit, meaning the point where a picked option closes
   the drop-down. It must not hook every selection change.

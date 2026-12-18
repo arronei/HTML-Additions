@@ -4,13 +4,13 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 32/62 proposal tests; web_tests: 0 tests ran as expected, 8 didn't: New failures: wpt_internal/chart-element/hit-testing.html, wpt_internal/chart-element/layout.html, wpt_internal/chart-element/dynamic.html, wpt_internal/chart-element/interface.html, wpt_internal/chart-element/ua-styles.html, wpt_internal/chart-element/keyboard.html, wpt_internal/chart-element/accessibility.html, wpt_internal/chart-element/edge-cases.html
+**Not passed**: 32/62 proposal tests; web_tests: 2 tests ran as expected, 6 didn't: New failures: wpt_internal/chart-element/layout.html, wpt_internal/chart-element/hit-testing.html, wpt_internal/chart-element/edge-cases.html, wpt_internal/chart-element/accessibility.html, wpt_internal/chart-element/dynamic.html, wpt_internal/chart-element/keyboard.html
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/chart-element`.
 
-Ran 2026-12-17 23:49 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 1.3 minutes.
+Ran 2026-12-18 00:04 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 0.8 minutes.
 
-15 tests: 2 passed, 13 failed.
+15 tests: 4 passed, 11 failed.
 
 ### Didn't pass or didn't run
 
@@ -104,187 +104,113 @@ Ran 2026-12-17 23:49 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
   assert_array_equals: a1 expected property 0 to be 21.34375 but got 1005 (expected array [21.34375, 17] got [1005, 11])
   ```
   </details>
-- `wpt_internal/chart-element/hit-testing.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
+- `wpt_internal/chart-element/layout.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
   ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
-  STDOUT: #CRASHED - renderer
-  STDERR: [9852:24112:1217/154840.303:FATAL:third_party\blink\renderer\core\css\css_default_style_sheets.cc:213] DCHECK failed: default_html_style_->UniversalRules().empty(). 
-  STDERR: 	base!base::debug::CollectStackTrace [0x7fffff042435+15] (o:\base\debug\stack_trace_win.cc:413)
-  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7fffff01cf92+112] (o:\base\debug\stack_trace.cc:282)
-  STDERR: 	base!logging::LogMessage::Flush [0x7ffffee7e5be+be] (o:\base\logging.cc:689)
-  STDERR: 	base!logging::LogMessage::~LogMessage [0x7ffffee7e499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ffffee4956a+5a] (o:\base\check.cc:187)
-  STDERR: 	base!logging::CheckError::~CheckError [0x7ffffee48bcc+2c] (o:\base\check.cc:352)
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::VerifyUniversalRuleCount [0x7fff9211f73f+15f]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::InitializeDefaultStyles [0x7fff9211d811+591]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::CSSDefaultStyleSheets [0x7fff9211d00b+2eb]
-  STDERR: 	blink_core!blink::MakeGarbageCollected<blink::CSSDefaultStyleSheets> [0x7fff9211c872+32]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::Instance [0x7fff9211c7ea+7a]
-  STDERR: 	blink_core!blink::CoreInitializer::Initialize [0x7fff91e38e0d+1cd]
+  Test output:
+  This is a testharness.js-based test.
+  [FAIL] bars sit side by side in each category, with lengths proportional to their values
+    assert_approx_equals: series 2 follows series 1 expected 46 +/- 1.5 but got 21
+  [FAIL] row-gap separates categories, and column-gap separates series
+    assert_approx_equals: column-gap between series expected 10 +/- 1.5 but got 25
+  [FAIL] stacked bars start where the previous series ended
+    assert_approx_equals: the second series starts where the first ended expected 1 +/- 1.5 but got 19
+  [FAIL] stacked positive and negative values stack away from zero in opposite directions
+    assert_approx_equals: positive values stack up expected 1 +/- 1.5 but got 19
+  [FAIL] negative bars run from zero the other way
+    assert_approx_equals: baseline expected 19 +/- 1.5 but got 1
+  [FAIL] horizontal bars grow along the inline axis
+    assert_approx_equals: lengths are proportional expected 42 +/- 1.5 but got 21
+  [FAIL] categories are collected from each series in turn
+    assert_approx_equals: A is the first category in both series expected 11 +/- 1.5 but got 38
   ```
   </details>
-- `wpt_internal/chart-element/layout.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
+- `wpt_internal/chart-element/hit-testing.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
   ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
-  STDOUT: #CRASHED - renderer
-  STDERR: [31728:12472:1217/154842.390:FATAL:third_party\blink\renderer\core\css\css_default_style_sheets.cc:213] DCHECK failed: default_html_style_->UniversalRules().empty(). 
-  STDERR: 	base!base::debug::CollectStackTrace [0x7fffff042435+15] (o:\base\debug\stack_trace_win.cc:413)
-  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7fffff01cf92+112] (o:\base\debug\stack_trace.cc:282)
-  STDERR: 	base!logging::LogMessage::Flush [0x7ffffee7e5be+be] (o:\base\logging.cc:689)
-  STDERR: 	base!logging::LogMessage::~LogMessage [0x7ffffee7e499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ffffee4956a+5a] (o:\base\check.cc:187)
-  STDERR: 	base!logging::CheckError::~CheckError [0x7ffffee48bcc+2c] (o:\base\check.cc:352)
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::VerifyUniversalRuleCount [0x7fff9211f73f+15f]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::InitializeDefaultStyles [0x7fff9211d811+591]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::CSSDefaultStyleSheets [0x7fff9211d00b+2eb]
-  STDERR: 	blink_core!blink::MakeGarbageCollected<blink::CSSDefaultStyleSheets> [0x7fff9211c872+32]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::Instance [0x7fff9211c7ea+7a]
-  STDERR: 	blink_core!blink::CoreInitializer::Initialize [0x7fff91e38e0d+1cd]
+  Test output:
+  This is a testharness.js-based test.
+  [FAIL] a pointer over a bar targets its data element, and elsewhere the chart
+    assert_equals: above a bar expected Element node <chart type="bar" style="row-gap: 0; column-gap: 0">\n    ... but got Element node <figcaption id="caption">Revenue</figcaption>
+  [FAIL] pie wedges start at the top and run clockwise, and each takes only the pointer inside its shape
+    assert_equals: top left expected Element node <data id="p2" value="1">B</data> but got Element node <data id="p1" value="3">A</data>
+  [FAIL] a pointer over a series' line targets the series element
+    assert_equals: the line between markers expected Element node <series id="s"><data id="m1" value="1">A</data><data id="... but got Element node <data id="m2" value="3">B</data>
+  Harness: the test ran to completion.
   ```
   </details>
-- `wpt_internal/chart-element/dynamic.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
+- `wpt_internal/chart-element/edge-cases.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
   ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
-  STDOUT: #CRASHED - renderer
-  STDERR: [42556:8184:1217/154844.516:FATAL:third_party\blink\renderer\core\css\css_default_style_sheets.cc:213] DCHECK failed: default_html_style_->UniversalRules().empty(). 
-  STDERR: 	base!base::debug::CollectStackTrace [0x7fffff042435+15] (o:\base\debug\stack_trace_win.cc:413)
-  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7fffff01cf92+112] (o:\base\debug\stack_trace.cc:282)
-  STDERR: 	base!logging::LogMessage::Flush [0x7ffffee7e5be+be] (o:\base\logging.cc:689)
-  STDERR: 	base!logging::LogMessage::~LogMessage [0x7ffffee7e499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ffffee4956a+5a] (o:\base\check.cc:187)
-  STDERR: 	base!logging::CheckError::~CheckError [0x7ffffee48bcc+2c] (o:\base\check.cc:352)
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::VerifyUniversalRuleCount [0x7fff9211f73f+15f]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::InitializeDefaultStyles [0x7fff9211d811+591]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::CSSDefaultStyleSheets [0x7fff9211d00b+2eb]
-  STDERR: 	blink_core!blink::MakeGarbageCollected<blink::CSSDefaultStyleSheets> [0x7fff9211c872+32]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::Instance [0x7fff9211c7ea+7a]
-  STDERR: 	blink_core!blink::CoreInitializer::Initialize [0x7fff91e38e0d+1cd]
+  Test output:
+  This is a testharness.js-based test.
+  [FAIL] chart styles apply only inside a chart
+    assert_equals: data outside a chart expected "visible" but got "hidden"
+  [FAIL] horizontal changes the marks' transform origin, and removing the chart is safe
+    assert_false: not horizontal expected false got true
+  Harness: the test ran to completion.
   ```
   </details>
-- `wpt_internal/chart-element/interface.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
+- `wpt_internal/chart-element/accessibility.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
   ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
-  STDOUT: #CRASHED - renderer
-  STDERR: [20476:5868:1217/154846.613:FATAL:third_party\blink\renderer\core\css\css_default_style_sheets.cc:213] DCHECK failed: default_html_style_->UniversalRules().empty(). 
-  STDERR: 	base!base::debug::CollectStackTrace [0x7fffff042435+15] (o:\base\debug\stack_trace_win.cc:413)
-  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7fffff01cf92+112] (o:\base\debug\stack_trace.cc:282)
-  STDERR: 	base!logging::LogMessage::Flush [0x7ffffee7e5be+be] (o:\base\logging.cc:689)
-  STDERR: 	base!logging::LogMessage::~LogMessage [0x7ffffee7e499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ffffee4956a+5a] (o:\base\check.cc:187)
-  STDERR: 	base!logging::CheckError::~CheckError [0x7ffffee48bcc+2c] (o:\base\check.cc:352)
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::VerifyUniversalRuleCount [0x7fff9211f73f+15f]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::InitializeDefaultStyles [0x7fff9211d811+591]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::CSSDefaultStyleSheets [0x7fff9211d00b+2eb]
-  STDERR: 	blink_core!blink::MakeGarbageCollected<blink::CSSDefaultStyleSheets> [0x7fff9211c872+32]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::Instance [0x7fff9211c7ea+7a]
-  STDERR: 	blink_core!blink::CoreInitializer::Initialize [0x7fff91e38e0d+1cd]
+  Test output:
+  This is a testharness.js-based test.
+  [FAIL] a chart is a graphics-document named by its caption
+    assert_equals: role expected "graphics-document" but got "generic"
+  [FAIL] series are graphics-objects, and drawn points are graphics-symbols named by series, name, and value
+    assert_equals: series role expected "graphics-object" but got "none"
+  Harness: the test ran to completion.
   ```
   </details>
-- `wpt_internal/chart-element/ua-styles.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
+- `wpt_internal/chart-element/dynamic.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
   ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
-  STDOUT: #CRASHED - renderer
-  STDERR: [18012:35052:1217/154848.911:FATAL:third_party\blink\renderer\core\css\css_default_style_sheets.cc:213] DCHECK failed: default_html_style_->UniversalRules().empty(). 
-  STDERR: 	base!base::debug::CollectStackTrace [0x7fffff042435+15] (o:\base\debug\stack_trace_win.cc:413)
-  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7fffff01cf92+112] (o:\base\debug\stack_trace.cc:282)
-  STDERR: 	base!logging::LogMessage::Flush [0x7ffffee7e5be+be] (o:\base\logging.cc:689)
-  STDERR: 	base!logging::LogMessage::~LogMessage [0x7ffffee7e499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ffffee4956a+5a] (o:\base\check.cc:187)
-  STDERR: 	base!logging::CheckError::~CheckError [0x7ffffee48bcc+2c] (o:\base\check.cc:352)
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::VerifyUniversalRuleCount [0x7fff9211f73f+15f]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::InitializeDefaultStyles [0x7fff9211d811+591]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::CSSDefaultStyleSheets [0x7fff9211d00b+2eb]
-  STDERR: 	blink_core!blink::MakeGarbageCollected<blink::CSSDefaultStyleSheets> [0x7fff9211c872+32]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::Instance [0x7fff9211c7ea+7a]
-  STDERR: 	blink_core!blink::CoreInitializer::Initialize [0x7fff91e38e0d+1cd]
+  Test output:
+  This is a testharness.js-based test.
+  [FAIL] changing points redraws the chart
+    assert_approx_equals: drawn to scale expected 54 +/- 1.5 but got 18
+  [FAIL] changing the chart's attributes redraws it
+    assert_array_equals: pie expected property 1 to be 21 but got 0 (expected array [21, 21] got [21, 0])
+  [FAIL] when the focused point stops being drawn, focus moves to the point in its place
+    assert_equals: focused expected Element node <data id="p2" value="2">B</data> but got Element node <button id="before">Before</button>
+  Harness: the test ran to completion.
   ```
   </details>
-- `wpt_internal/chart-element/keyboard.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
+- `wpt_internal/chart-element/keyboard.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
   ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
-  STDOUT: #CRASHED - renderer
-  STDERR: [33812:40508:1217/154850.950:FATAL:third_party\blink\renderer\core\css\css_default_style_sheets.cc:213] DCHECK failed: default_html_style_->UniversalRules().empty(). 
-  STDERR: 	base!base::debug::CollectStackTrace [0x7fffff042435+15] (o:\base\debug\stack_trace_win.cc:413)
-  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7fffff01cf92+112] (o:\base\debug\stack_trace.cc:282)
-  STDERR: 	base!logging::LogMessage::Flush [0x7ffffee7e5be+be] (o:\base\logging.cc:689)
-  STDERR: 	base!logging::LogMessage::~LogMessage [0x7ffffee7e499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ffffee4956a+5a] (o:\base\check.cc:187)
-  STDERR: 	base!logging::CheckError::~CheckError [0x7ffffee48bcc+2c] (o:\base\check.cc:352)
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::VerifyUniversalRuleCount [0x7fff9211f73f+15f]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::InitializeDefaultStyles [0x7fff9211d811+591]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::CSSDefaultStyleSheets [0x7fff9211d00b+2eb]
-  STDERR: 	blink_core!blink::MakeGarbageCollected<blink::CSSDefaultStyleSheets> [0x7fff9211c872+32]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::Instance [0x7fff9211c7ea+7a]
-  STDERR: 	blink_core!blink::CoreInitializer::Initialize [0x7fff91e38e0d+1cd]
-  ```
-  </details>
-- `wpt_internal/chart-element/accessibility.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
-  <details><summary>Log excerpt</summary>
-
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
-  STDOUT: #CRASHED - renderer
-  STDERR: [39592:18552:1217/154853.111:FATAL:third_party\blink\renderer\core\css\css_default_style_sheets.cc:213] DCHECK failed: default_html_style_->UniversalRules().empty(). 
-  STDERR: 	base!base::debug::CollectStackTrace [0x7fffff042435+15] (o:\base\debug\stack_trace_win.cc:413)
-  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7fffff01cf92+112] (o:\base\debug\stack_trace.cc:282)
-  STDERR: 	base!logging::LogMessage::Flush [0x7ffffee7e5be+be] (o:\base\logging.cc:689)
-  STDERR: 	base!logging::LogMessage::~LogMessage [0x7ffffee7e499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ffffee4956a+5a] (o:\base\check.cc:187)
-  STDERR: 	base!logging::CheckError::~CheckError [0x7ffffee48bcc+2c] (o:\base\check.cc:352)
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::VerifyUniversalRuleCount [0x7fff9211f73f+15f]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::InitializeDefaultStyles [0x7fff9211d811+591]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::CSSDefaultStyleSheets [0x7fff9211d00b+2eb]
-  STDERR: 	blink_core!blink::MakeGarbageCollected<blink::CSSDefaultStyleSheets> [0x7fff9211c872+32]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::Instance [0x7fff9211c7ea+7a]
-  STDERR: 	blink_core!blink::CoreInitializer::Initialize [0x7fff91e38e0d+1cd]
-  ```
-  </details>
-- `wpt_internal/chart-element/edge-cases.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
-  <details><summary>Log excerpt</summary>
-
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
-  STDOUT: #CRASHED - renderer
-  STDERR: [3176:9048:1217/154855.180:FATAL:third_party\blink\renderer\core\css\css_default_style_sheets.cc:213] DCHECK failed: default_html_style_->UniversalRules().empty(). 
-  STDERR: 	base!base::debug::CollectStackTrace [0x7fffff042435+15] (o:\base\debug\stack_trace_win.cc:413)
-  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7fffff01cf92+112] (o:\base\debug\stack_trace.cc:282)
-  STDERR: 	base!logging::LogMessage::Flush [0x7ffffee7e5be+be] (o:\base\logging.cc:689)
-  STDERR: 	base!logging::LogMessage::~LogMessage [0x7ffffee7e499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ffffee4956a+5a] (o:\base\check.cc:187)
-  STDERR: 	base!logging::CheckError::~CheckError [0x7ffffee48bcc+2c] (o:\base\check.cc:352)
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::VerifyUniversalRuleCount [0x7fff9211f73f+15f]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::InitializeDefaultStyles [0x7fff9211d811+591]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::CSSDefaultStyleSheets [0x7fff9211d00b+2eb]
-  STDERR: 	blink_core!blink::MakeGarbageCollected<blink::CSSDefaultStyleSheets> [0x7fff9211c872+32]
-  STDERR: 	blink_core!blink::CSSDefaultStyleSheets::Instance [0x7fff9211c7ea+7a]
-  STDERR: 	blink_core!blink::CoreInitializer::Initialize [0x7fff91e38e0d+1cd]
+  Test output:
+  This is a testharness.js-based test.
+  [FAIL] a chart is one stop in the tab order
+    assert_equals: Tab focuses the first drawn point expected "a1" but got "after"
+  [FAIL] arrow keys, Home, and End move between points
+    assert_array_equals: ArrowRight: next category, then stop expected property 0 to be "a2" but got "after" (expected array ["a2", "a3", "a3"] got ["after", "after", "after"])
+  [FAIL] in a horizontal chart, ArrowDown and ArrowUp move between categories
+    assert_array_equals: expected property 0 to be "a2" but got "after" (expected array ["a2", "c2", "c1", "b1"] got ["after", "after", "after", "after"])
+  [FAIL] in a pie chart, the arrow keys move through the drawn points in order
+    assert_equals: first expected "p1" but got "after"
+  [FAIL] the first drawn point is the first one focused
+    assert_equals: expected "d" but got "after"
+  [FAIL] focus returns to the active point
+    assert_array_equals: leave expected property 0 to be "after" but got "before" (expected array ["after"] got ["before"])
+  [FAIL] keydown fires at the focused point, then focus moves to the next point
+    assert_array_equals: lengths differ, expected array ["keydown a1 ArrowRight", "blur a1", "focus a2"] length 3, got [] length 0
   ```
   </details>
 
-<details><summary>2 passed</summary>
+<details><summary>4 passed</summary>
 
 - `chart-element/tests/interface.html` (22/22 subtests)
 - `chart-element/tests/ua-styles.html` (7/7 subtests)
+- `wpt_internal/chart-element/ua-styles.html`
+- `wpt_internal/chart-element/interface.html`
 
 </details>
 

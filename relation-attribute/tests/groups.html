@@ -1,0 +1,221 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>relation attribute: the attribute's states, checkbox groups, and the group's parent, children, and mirrored checkboxes</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/relation-attribute/spec/#the-content-attribute">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/relation-attribute/spec/#checkbox-groups">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="p" name="t" relation="PaReNt">
+      <input type="checkbox" id="a" name="t">
+      <input type="checkbox" id="m1" name="m" relation="mirror">
+      <input type="checkbox" id="m2" name="m" relation="MIRROR">
+      <input type="checkbox" id="m3" name="m" relation="M&#x130;RROR">`);
+    $('p').click();
+    assert_state($, ['p', 'a'], 'xx',
+      'relation="PaReNt" is in the Parent state, since keywords of an enumerated attribute match ASCII case-insensitively, so clicking it checks its child (#the-content-attribute)');
+    $('m1').click();
+    assert_state($, ['m1', 'm2'], 'xx', 'relation="MIRROR" is in the Mirror state (#the-content-attribute)');
+    assert_state($, ['m3'], 'o',
+      'relation="M\u0130RROR" (with U+0130, not an ASCII letter) is not a keyword, so it is in the None state and doesn\'t follow the mirrored checkboxes (#the-content-attribute)');
+  }, 'the keywords are matched ASCII case-insensitively, in behavior too');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="a" name="t" relation="">
+      <input type="checkbox" id="b" name="t" relation="parent ">
+      <input type="checkbox" id="c" name="t" relation="parents">
+      <input type="checkbox" id="d" name="t" relation="parent mirror">
+      <input type="checkbox" id="p" name="t" relation="parent">
+      <input type="checkbox" id="k" name="t">
+      <input type="checkbox" id="m1" name="m" relation="mirror">
+      <input type="checkbox" id="m2" name="m" relation=" mirror">
+      <input type="checkbox" id="m3" name="m" relation="mirror">`);
+    const all = ['a', 'b', 'c', 'd', 'p', 'k'];
+    $('p').click();
+    assert_state($, all, 'xxxxxx',
+      'precondition: #p is the group\'s parent, the first element in the Parent state, and clicking it checks every child (#checkbox-groups, #propagating-the-checkedness)');
+    $('p').click();
+    $('b').click();
+    assert_state($, all, 'oxoo-o',
+      'relation="parent " is in the None state, so #b is a child: clicking it checks only itself and makes the parent indeterminate (#the-content-attribute)');
+    $('m1').click();
+    assert_state($, ['m1', 'm2', 'm3'], 'xox',
+      'relation=" mirror" is in the None state, so #m2 isn\'t a mirrored checkbox and doesn\'t follow (#the-content-attribute)');
+  }, 'a missing, empty, or invalid value is the None state: the checkbox is neither a parent nor mirrored');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="radio" id="r" name="t" relation="parent">
+      <input type="text" id="x" name="t" relation="parent">
+      <input type="checkbox" id="p" name="t" relation="parent">
+      <input type="checkbox" id="a" name="t">
+      <input type="radio" id="rm" name="m" relation="mirror">
+      <input type="checkbox" id="cm" name="m" relation="mirror">
+      <input type="checkbox" id="cm2" name="m" relation="mirror">`);
+    $('p').click();
+    assert_state($, ['p', 'a'], 'xx',
+      'precondition: the checkbox #p is the group\'s parent, since the radio button and text field before it aren\'t in a checkbox group (#checkbox-groups)');
+    $('r').click();
+    assert_state($, ['r', 'p', 'a'], 'xxx', 'a radio button with relation="parent" is an ordinary radio button (#the-content-attribute)');
+    $('p').click();
+    assert_state($, ['r', 'p', 'a'], 'xoo', 'and the parent doesn\'t change it (#checkbox-groups)');
+    $('cm').click();
+    assert_state($, ['rm', 'cm', 'cm2'], 'oxx', 'a radio button with relation="mirror" doesn\'t follow mirrored checkboxes (#checkbox-groups)');
+    $('rm').click();
+    assert_state($, ['rm', 'cm', 'cm2'], 'xxx', 'and mirrored checkboxes don\'t follow it (#the-content-attribute)');
+    $('cm').checked = false;
+    assert_state($, ['rm', 'cm', 'cm2'], 'xoo', 'setting checked on a mirrored checkbox leaves the radio button alone (#checkbox-groups)');
+  }, 'the attribute has no effect on an input that isn\'t a checkbox');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="p" name="t" relation="parent">
+      <input type="CheckBox" id="a" name="t">
+      <input type="checkbox" id="b" name="t ">
+      <input type="checkbox" id="c" name=" t">
+      <input type="checkbox" id="d" name="T">`);
+    $('p').click();
+    assert_state($, ['p', 'a'], 'xx',
+      'type="CheckBox" is in the Checkbox state, so #a is in the group and clicking the parent checks it (#checkbox-groups)');
+    assert_state($, ['b', 'c', 'd'], 'ooo',
+      'names are compared exactly, without trimming or case folding, so "t ", " t", and "T" are other groups (#checkbox-groups)');
+  }, 'a group\'s name is matched exactly, and the type attribute in any case');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="radio" id="rm" name="m" relation="mirror">
+      <input type="checkbox" id="cm" name="m" relation="mirror">
+      <input type="checkbox" id="cm2" name="m" relation="mirror">`);
+    $('cm').click();
+    assert_state($, ['cm', 'cm2'], 'xx', 'precondition: the mirrored checkboxes follow each other (#propagating-the-checkedness)');
+    $('cm').click();
+    assert_state($, ['cm', 'cm2'], 'oo', 'precondition: and are both unchecked again (#propagating-the-checkedness)');
+    $('rm').click();
+    assert_state($, ['rm', 'cm', 'cm2'], 'xoo',
+      'clicking a radio button with relation="mirror" checks only it: it isn\'t in a checkbox group and has no mirrored checkboxes, so the unchecked checkboxes stay unchecked (#the-content-attribute, #checkbox-groups)');
+    $('cm').click();
+    assert_state($, ['rm', 'cm', 'cm2'], 'xxx', 'precondition: the mirrored checkboxes are checked again (#propagating-the-checkedness)');
+    $('rm').checked = false;
+    assert_state($, ['rm', 'cm', 'cm2'], 'oxx',
+      'setting checked to false on the radio button doesn\'t propagate, since it isn\'t a checkbox, so the checked checkboxes stay checked (#patch-checked-idl, #the-content-attribute)');
+  }, 'a radio button with relation="mirror" changes no mirrored checkbox, by click or by setting checked');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="radio" id="r" name="t" relation="parent">
+      <input type="text" id="x" name="t" relation="parent">
+      <input type="checkbox" id="a" name="t">
+      <input type="checkbox" id="b" name="t">
+      <input type="checkbox" id="q" name="u" relation="parent">
+      <input type="checkbox" id="k" name="u">`);
+    $('q').click();
+    assert_state($, ['q', 'k'], 'xx', 'precondition: a checkbox with relation="parent" checks its child (#propagating-the-checkedness)');
+    $('r').checked = true;
+    assert_state($, ['r', 'a', 'b'], 'xoo',
+      'setting checked on a radio button with relation="parent" changes no checkbox with its name: the group of #a and #b has no parent, since the radio button isn\'t in it (#checkbox-groups, #patch-checked-idl)');
+    $('r').checked = false;
+    $('r').click();
+    assert_state($, ['r', 'a', 'b'], 'xoo', 'nor does clicking it (#checkbox-groups, #patch-activation-behavior)');
+    $('x').checked = true;
+    assert_state($, ['a', 'b'], 'oo', 'nor does setting checked on a text field with relation="parent" (#the-content-attribute, #patch-checked-idl)');
+  }, 'a radio button or text field with relation="parent" isn\'t the parent of the checkboxes with its name');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="m1" name="m" relation="mirror">
+      <input type="checkbox" id="m2" name="m" relation="mirror">
+      <input type="checkbox" id="m3" name="m" relation="m&#x131;rror">`);
+    $('m1').click();
+    assert_state($, ['m1', 'm2'], 'xx', 'precondition: relation="mirror" is in the Mirror state (#the-content-attribute)');
+    assert_state($, ['m3'], 'o',
+      'relation="m\u0131rror" (with U+0131, whose uppercase is the ASCII "I") is not an ASCII case-insensitive match for "mirror", so it is in the None state and doesn\'t follow the mirrored checkboxes (#the-content-attribute)');
+    assert_equals($('m3').relation, '', 'and relation is "" for it (#the-idl-attribute, limited to only known values)');
+    $('m3').click();
+    assert_state($, ['m1', 'm2', 'm3'], 'xxx', 'and clicking it changes only it (#propagating-the-checkedness, steps 3 and 4)');
+    $('m3').click();
+    assert_state($, ['m1', 'm2', 'm3'], 'xxo', 'whether it checks or unchecks it (#propagating-the-checkedness)');
+  }, 'a keyword with a non-ASCII letter whose uppercase is ASCII is not a keyword');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <form id="f">
+        <input type="checkbox" id="p1" name="t" relation="parent">
+        <input type="checkbox" id="a" name="t" checked>
+        <input type="checkbox" id="b" name="t" checked>
+      </form>`);
+    assert_state($, ['p1', 'a', 'b'], 'xxx', 'precondition: #p1 is the parent, so it is checked because both children are (#updating-the-parent)');
+    const p0 = document.createElement('input');
+    Object.assign(p0, { type: 'checkbox', name: 't', id: 'p0' });
+    p0.setAttribute('relation', 'parent');
+    $('f').prepend(p0);
+    assert_state($, ['p0'], 'x',
+      'the parent is the first element in tree order in the Parent state, so the inserted #p0 is now the parent, and is updated from its children #p1, #a, and #b, which are all checked (#checkbox-groups, #updating-the-parent)');
+    $('p0').click();
+    assert_state($, ['p0', 'p1', 'a', 'b'], 'oooo', 'clicking #p0 unchecks every child, #p1 included: an element in the Parent state after the first is a child (#checkbox-groups)');
+    $('a').click();
+    assert_state($, ['p0', 'p1'], '-o', '#p0 is the parent, and #p1, a child, isn\'t updated (#checkbox-groups)');
+    $('p0').remove();
+    assert_state($, ['p1', 'a', 'b'], '-xo', 'once #p0 is removed, #p1 is the parent again, and is updated at once (#updating-the-parent)');
+  }, 'the parent is the first element in tree order in the Parent state, not the first one inserted');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="p" name="t" relation="parent">
+      <input type="checkbox" id="p2" name="t" relation="parent">
+      <input type="checkbox" id="a" name="t">`);
+    $('p').click();
+    assert_state($, ['p', 'p2', 'a'], 'xxx', 'precondition: clicking the first parent checks both children, #p2 included (#checkbox-groups)');
+    $('p2').click();
+    assert_state($, ['p', 'p2', 'a'], '-ox',
+      'the second element in the Parent state is a child: clicking it changes only itself, and the parent becomes indeterminate (#checkbox-groups, #propagating-the-checkedness)');
+    $('p2').checked = true;
+    $('p2').checked = false;
+    assert_state($, ['p', 'p2', 'a'], '-ox', 'setting checked on #p2 doesn\'t change #a either (#propagating-the-checkedness)');
+  }, 'an element in the Parent state after the first is one of the children, and doesn\'t propagate');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="p" name="t" relation="parent">
+      <input type="checkbox" id="m" name="t" relation="mirror">
+      <input type="checkbox" id="a" name="t" relation="other">`);
+    const div = document.createElement('div');
+    div.innerHTML = `
+      <input type="checkbox" id="dp" name="t" relation="parent">
+      <input type="checkbox" id="da" name="t">
+      <input type="checkbox" id="db" name="t">
+      <input type="checkbox" id="dm1" name="m" relation="mirror">
+      <input type="checkbox" id="dm2" name="m" relation="mirror">`;
+    const d = (id) => div.querySelector(`#${id}`);
+    d('dp').checked = true;
+    assert_equals(state(d('dp'), d('da'), d('db')), 'xxx',
+      'in a tree that isn\'t connected, setting the parent\'s checked propagates to the children in that tree (#checkbox-groups: "in the same tree", #patch-checked-idl)');
+    d('da').checked = false;
+    assert_equals(state(d('dp'), d('da'), d('db')), '-ox', 'and a child\'s change updates the parent there (#updating-the-parent)');
+    d('dm1').checked = true;
+    assert_equals(state(d('dm1'), d('dm2')), 'xx', 'mirrored checkboxes follow each other there too (#propagating-the-checkedness)');
+    assert_state($, ['p', 'm', 'a'], 'ooo', 'the connected checkboxes with the same name are in another tree, so another group (#checkbox-groups)');
+  }, 'a tree that isn\'t connected has groups of its own');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="p" name="t" relation="parent">
+      <input type="checkbox" id="a" name="t">
+      <iframe id="frame" srcdoc="<input type=checkbox id=f name=t><input type=checkbox id=fm name=m relation=mirror>"></iframe>
+      <input type="checkbox" id="m" name="m" relation="mirror">
+      <input type="checkbox" id="m2" name="m" relation="mirror">`);
+    await new Promise((resolve) => $('frame').addEventListener('load', resolve, { once: true }));
+    const inner = (id) => $('frame').contentDocument.getElementById(id);
+    $('p').click();
+    $('m').click();
+    assert_state($, ['p', 'a', 'm', 'm2'], 'xxxx', 'precondition: the parent checks its child, and a mirrored checkbox checks the other (#propagating-the-checkedness)');
+    assert_equals(state(inner('f'), inner('fm')), 'oo',
+      'checkboxes with the same name in another document aren\'t in the group: the attribute can\'t reach controls in another document (#checkbox-groups, #security-privacy)');
+  }, 'checkboxes in another document are in another group');
+</script>

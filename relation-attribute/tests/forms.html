@@ -1,0 +1,89 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>relation attribute: form reset, submission, and constraint validation</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/relation-attribute/spec/#updating-the-parent">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/relation-attribute/spec/#other-features">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/relation-attribute/spec/#more-examples">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="p1" name="t" relation="parent" checked>
+      <input type="checkbox" id="a1" name="t">
+      <input type="checkbox" id="b1" name="t">
+      <input type="checkbox" id="a2" name="u" checked>
+      <input type="checkbox" id="b2" name="u">
+      <input type="checkbox" id="p2" name="u" relation="parent" checked>
+      <input type="checkbox" id="p3" name="v" relation="parent">
+      <input type="checkbox" id="a3" name="v" checked>
+      <input type="checkbox" id="b3" name="v" checked>`, 'form');
+    assert_state($, ['p1', 'p2', 'p3'], 'o-x', 'precondition: each parent shows its children\'s state, not its own checked attribute (#updating-the-parent)');
+    $('p1').click();
+    $('b2').click();
+    $('p3').click();
+    assert_state($, ['p1', 'p2', 'p3'], 'xxo', 'precondition: the clicks changed every group (#propagating-the-checkedness)');
+    $.root.reset();
+    // Strict: the parent's checked and indeterminate IDL attributes are both checked, so a parent left checked and
+    // indeterminate by its own reset algorithm (which restores its checked attribute) reads "+", not "-".
+    assert_state($, ['p1', 'a1', 'b1'], 'ooo',
+      'a parent before its children, whose reset algorithm checks it, ends unchecked: it is updated from its children\'s defaults (#updating-the-parent)');
+    assert_state($, ['a2', 'b2', 'p2'], 'xo-',
+      'a parent after its children ends unchecked and indeterminate, not checked: its reset algorithm restored its checked attribute, and it was updated again (#updating-the-parent)');
+    assert_state($, ['p3', 'a3', 'b3'], 'xxx', 'a parent with no checked attribute ends checked when all its children\'s defaults are (#updating-the-parent)');
+  }, 'after a form reset, each parent\'s checked and indeterminate IDL attributes show its children\'s defaults');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" name="toppings" value="all" relation="parent" id="all">
+      <input type="checkbox" name="toppings" value="cheese" id="cheese">
+      <input type="checkbox" name="toppings" value="olives" id="olives" disabled>
+      <input type="checkbox" name="toppings" value="peppers" id="peppers">`, 'form');
+    $('all').click();
+    assert_state($, ['all', 'cheese', 'olives', 'peppers'], 'xxox',
+      'clicking "All toppings" checks Cheese and Peppers, leaves the disabled Olives alone, and the parent is checked, not mixed (#example-disabled-child)');
+    assert_equals(entries($.root), 'toppings=all&toppings=cheese&toppings=peppers', 'the form submits the parent and the two checked toppings (#example-disabled-child)');
+  }, 'the disabled-child example: the parent skips Olives, and the form submits all, cheese, and peppers');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" name="newsletter" value="yes" relation="mirror" id="top">
+      <input type="checkbox" name="newsletter" value="yes" relation="mirror" id="summary">`, 'form');
+    $('top').click();
+    assert_state($, ['top', 'summary'], 'xx', 'precondition: checking the first checks the second (#example-mirror-summary)');
+    assert_equals(entries($.root), 'newsletter=yes&newsletter=yes', 'each mirrored checkbox submits its own entry (#example-mirror-summary, #other-features)');
+  }, 'the mirror example: both checkboxes are submitted');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <form id="inbox"></form>
+      <table>
+        <tr><th><input type="checkbox" form="inbox" name="message" value="all" relation="parent" id="all"><th>From<th>Subject
+        <tr><td><input type="checkbox" form="inbox" name="message" value="1041" id="m1"><td>Ana<td>Lunch?
+        <tr><td><input type="checkbox" form="inbox" name="message" value="1042" id="m2"><td>Ben<td>Build report
+      </table>`);
+    $('m1').click();
+    assert_state($, ['all'], '-', 'the form attribute puts every row in the same form, so the same group: one message checked makes "select all" indeterminate (#example-select-all-messages)');
+    $('all').click();
+    assert_state($, ['all', 'm1', 'm2'], 'xxx', 'clicking "select all" checks every message (#example-select-all-messages)');
+    assert_equals(entries($('inbox')), 'message=all&message=1041&message=1042', 'and the form submits them all (#example-select-all-messages)');
+  }, 'the select-all-messages example: checkboxes outside the form element join through the form attribute');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="p" name="t" relation="parent" required>
+      <input type="checkbox" id="a" name="t" checked>
+      <input type="checkbox" id="b" name="t" required>`, 'form');
+    assert_state($, ['p', 'a', 'b'], '-xo', 'precondition: the parent is indeterminate (#updating-the-parent)');
+    assert_true($('p').validity.valueMissing,
+      'a required parent is missing a value while indeterminate, because its checkedness is false; required checks that checkbox alone (#other-features: Constraint validation)');
+    assert_true($('b').validity.valueMissing, 'a required, unchecked child is missing a value (#other-features)');
+    assert_false($.root.checkValidity(), 'so the form is invalid (#other-features)');
+    $('p').click();
+    assert_false($('p').validity.valueMissing || $('b').validity.valueMissing, 'once the parent checks every child, neither is missing a value (#other-features)');
+  }, 'required on a checkbox checks that checkbox alone, as it does today');
+</script>

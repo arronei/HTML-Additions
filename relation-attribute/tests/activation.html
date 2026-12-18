@@ -1,0 +1,189 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>relation attribute: the activation behavior, its timing, and its events</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/relation-attribute/spec/#patch-activation-behavior">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/relation-attribute/spec/#propagating-the-checkedness">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="p" name="t" relation="parent">
+      <input type="checkbox" id="a" name="t">
+      <input type="checkbox" id="b" name="t">`);
+    const seen = [];
+    for (const id of ['a', 'b']) $(id).addEventListener('click', () => seen.push(state($('p'), $('a'), $('b'))));
+    $('a').click();
+    assert_array_equals(seen.splice(0), ['-xo'],
+      'a click listener on a child sees the parent already updated: the legacy-pre-activation behavior changed the child\'s checkedness, and the parent is updated whenever a child\'s checkedness changes, "for any reason" (#updating-the-parent, open issue "When each direction updates")');
+    $('b').addEventListener('click', (event) => event.preventDefault());
+    $('b').click();
+    assert_array_equals(seen, ['xxx'], 'so does a listener for a click that is then canceled (#updating-the-parent)');
+    assert_state($, ['p', 'a', 'b'], '-xo',
+      'once the click is canceled, the legacy-canceled-activation behavior restores the child, and the parent is updated again (#updating-the-parent)');
+  }, 'a click on a child updates the parent before click listeners run, and again when the click is canceled');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="p" name="t" relation="parent">
+      <input type="checkbox" id="a" name="t" checked>
+      <input type="checkbox" id="b" name="t">`);
+    const seen = [];
+    $('p').addEventListener('click', () => seen.push(state($('p'), $('a'), $('b'))));
+    $('p').click();
+    assert_array_equals(seen.splice(0), ['xxo'],
+      'a click listener on the parent sees only the parent toggled: the children change in the activation behavior, after the click event (#patch-activation-behavior, open issue "When each direction updates")');
+    assert_state($, ['p', 'a', 'b'], 'xxx', 'once the click goes through, every child is checked (#patch-activation-behavior)');
+    $('p').addEventListener('click', (event) => event.preventDefault());
+    $('p').click();
+    assert_array_equals(seen, ['oxx'], 'a listener for a click that is then canceled sees the same (#patch-activation-behavior)');
+    assert_state($, ['p', 'a', 'b'], 'xxx', 'and the canceled click changes no child (#patch-activation-behavior)');
+  }, 'a click on the parent changes the children after click listeners run, and only if the click isn\'t canceled');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="p" name="t" relation="parent">
+      <input type="checkbox" id="a" name="t">
+      <input type="checkbox" id="b" name="t">`);
+    const fired = record($, ['p', 'a', 'b']);
+    $('a').click();
+    assert_state($, ['p'], '-', 'precondition: the parent became indeterminate (#updating-the-parent)');
+    assert_array_equals(fired.splice(0), ['input a', 'change a'],
+      'a parent that goes from unchecked to indeterminate fires nothing: its checkedness is false both times, so it isn\'t in the list of changed checkboxes (#propagating-the-checkedness, open issue "Events for an indeterminate parent")');
+    $('a').click();
+    assert_state($, ['p'], 'o', 'precondition: the parent is no longer indeterminate (#updating-the-parent)');
+    assert_array_equals(fired, ['input a', 'change a'], 'nor does one that goes from indeterminate to unchecked (#propagating-the-checkedness)');
+  }, 'a parent that only becomes, or stops being, indeterminate fires no events');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <fieldset disabled>
+        <input type="checkbox" id="a" name="t" checked>
+        <input type="checkbox" id="b" name="t">
+      </fieldset>
+      <input type="checkbox" id="p" name="t" relation="parent">`);
+    const fired = record($, ['p', 'a', 'b']);
+    $('p').click();
+    assert_state($, ['p', 'a', 'b'], '-xo', 'precondition: a parent whose children are all disabled ends the click as it started (#propagating-the-checkedness)');
+    assert_array_equals(fired, ['input p', 'change p'],
+      'the activation behavior fires input and change at the clicked checkbox whether or not it ended up changed (#patch-activation-behavior)');
+  }, 'a click on a parent whose children are all disabled still fires input and change at it');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="p" name="t" relation="parent">
+      <input type="checkbox" id="a" name="t">`);
+    const events = [];
+    for (const type of ['input', 'change']) {
+      $('a').addEventListener(type, (event) => events.push(event));
+    }
+    $('p').click();
+    assert_equals(events.length, 2, 'precondition: input and change fire at the child the click changed (#patch-activation-behavior)');
+    for (const event of events) {
+      assert_true(event.isTrusted, `the ${event.type} event at the other checkbox is fired by the user agent, so isTrusted is true (#patch-activation-behavior: "Fire an event")`);
+      assert_equals(Object.getPrototypeOf(event), Event.prototype, `the ${event.type} event at the other checkbox is an Event (#patch-activation-behavior: "Fire an event")`);
+      assert_equals(event.target, $('a'), `the ${event.type} event's target is the other checkbox (#patch-activation-behavior)`);
+    }
+  }, 'the events at the other checkboxes are trusted events');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="x" name="t" form="f">
+      <form id="f">
+        <input type="checkbox" id="p" name="t" relation="parent">
+        <input type="checkbox" id="a" name="t">
+        <input type="checkbox" id="c" name="t" checked>
+      </form>`);
+    assert_state($, ['p'], '-', 'precondition: #p is the parent of #x, #a, and #c, and one of them is checked (#checkbox-groups)');
+    const b = document.createElement('input');
+    Object.assign(b, { type: 'checkbox', name: 't', id: 'b' });
+    $('a').before(b);
+    const fired = record($, ['x', 'p', 'b', 'a', 'c']);
+    $('p').click();
+    assert_array_equals(fired, ['input p', 'change p', 'input x', 'change x', 'input b', 'change b', 'input a', 'change a'],
+      'after the clicked checkbox, the others it changed fire in tree order: #x, outside the form but before it, then #b, inserted later before #a; #c was already checked (#propagating-the-checkedness, step 7)');
+  }, 'the other checkboxes fire in tree order, whatever order they joined the group in');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="p" name="t" relation="parent">
+      <input type="checkbox" id="a" name="t">
+      <input type="checkbox" id="m1" name="m" relation="mirror">
+      <input type="checkbox" id="m2" name="m" relation="mirror">`);
+    const fired = record($, ['p', 'a', 'm1', 'm2']);
+    for (const id of ['p', 'm1']) $(id).addEventListener('change', (event) => event.stopPropagation());
+    $('p').click();
+    assert_array_equals(fired.splice(0), ['input p', 'change p', 'input a', 'change a'],
+      'the events at the other checkboxes fire during the activation behavior, before click() returns, even when a change listener stops propagation (#patch-activation-behavior)');
+    $('m1').click();
+    assert_array_equals(fired, ['input m1', 'change m1', 'input m2', 'change m2'], 'the same for mirrored checkboxes (#patch-activation-behavior)');
+  }, 'the events at the other checkboxes fire before click() returns');
+
+  test((t) => {
+    const div = document.createElement('div');
+    div.innerHTML = `
+      <input type="checkbox" id="p" name="t" relation="parent">
+      <input type="checkbox" id="a" name="t">
+      <input type="checkbox" id="b" name="t">
+      <input type="checkbox" id="m1" name="m" relation="mirror">
+      <input type="checkbox" id="m2" name="m" relation="mirror">`;
+    const $ = (id) => div.querySelector(`#${id}`);
+    const fired = record($, ['p', 'a', 'b', 'm1', 'm2']);
+    $('p').checked = true;
+    $('p').checked = false;
+    $('m1').checked = true;
+    $('m1').checked = false;
+    assert_state($, ['p', 'a', 'b'], 'ooo', 'precondition: in this tree, which isn\'t connected, the group works (#checkbox-groups)');
+    $('a').checked = true;
+    assert_state($, ['p'], '-', 'precondition: the parent is updated in this tree (#updating-the-parent)');
+    $('p').click();
+    assert_state($, ['a', 'b'], 'xo',
+      'a click on a parent that isn\'t connected changes no child: the activation behavior returns at step 1, before propagating (#patch-activation-behavior)');
+    $('m1').click();
+    assert_state($, ['m1', 'm2'], 'xo', 'nor does a click on a mirrored checkbox that isn\'t connected (#patch-activation-behavior)');
+    $('a').click();
+    assert_state($, ['p', 'a', 'b'], 'ooo',
+      'a click on a child that isn\'t connected still changes its checkedness, so the parent is updated (#updating-the-parent: "for any reason")');
+    assert_array_equals(fired, [], 'and no input or change events fire (#patch-activation-behavior, step 1)');
+  }, 'a click on a checkbox that isn\'t connected doesn\'t propagate, but still updates the parent');
+  test((t) => {
+    let $ = fixture(t, `
+      <input type="checkbox" id="p" name="t" relation="parent">
+      <input type="checkbox" id="a" name="t" checked>
+      <input type="checkbox" id="b" name="t">`);
+    assert_state($, ['p'], '-', 'precondition: one of two children is checked, so the parent is indeterminate (#updating-the-parent)');
+    let fired = record($, ['p', 'a', 'b']);
+    $('b').click();
+    assert_state($, ['p', 'a', 'b'], 'xxx', 'precondition: once every child is checked, the parent is checked (#updating-the-parent)');
+    assert_array_equals(fired, ['input b', 'change b', 'input p', 'change p'],
+      'an indeterminate parent that becomes checked had a checkedness of false and now has true, so "update the parent" returns true, the parent is in the changed list, and input and change fire at it after the clicked child (#updating-the-parent, step 9; #propagating-the-checkedness, step 6)');
+    $.root.remove(); // the first group leaves the document, so the second, with the same name, is a group of its own
+    $ = fixture(t, `
+      <input type="checkbox" id="p" name="t" relation="parent">
+      <input type="checkbox" id="a" name="t">`);
+    fired = record($, ['p', 'a']);
+    $('a').click();
+    assert_state($, ['p', 'a'], 'xx', 'precondition: the only child is checked, so the parent is checked (#updating-the-parent)');
+    assert_array_equals(fired, ['input a', 'change a', 'input p', 'change p'],
+      'so does an unchecked parent that becomes checked (#updating-the-parent, step 9; #propagating-the-checkedness, step 6)');
+  }, 'a parent whose checkedness goes from false to true because of a child\'s click fires input and change after the child');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="p" name="t" relation="parent" disabled>
+      <input type="checkbox" id="a" name="t">
+      <input type="checkbox" id="b" name="t" checked>`);
+    assert_state($, ['p'], '-', 'precondition: a disabled parent still shows its children\'s state (#updating-the-parent)');
+    const fired = record($, ['p', 'a', 'b']);
+    $('a').click();
+    assert_state($, ['p', 'a', 'b'], 'xxx', 'precondition: the click on the child checks the disabled parent (#updating-the-parent)');
+    $('b').click();
+    assert_state($, ['p', 'a', 'b'], '-xo', 'precondition: and the next one makes it indeterminate again (#updating-the-parent)');
+    assert_array_equals(fired, ['input a', 'change a', 'input p', 'change p', 'input b', 'change b', 'input p', 'change p'],
+      'a parent is in the changed list whenever its checkedness changes, disabled or not, so input and change fire at it after the child each time (#propagating-the-checkedness, step 6; #patch-activation-behavior, step 5)');
+  }, 'a child\'s click that changes a disabled parent\'s checkedness fires input and change at the parent');
+</script>

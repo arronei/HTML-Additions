@@ -1,0 +1,83 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>relation attribute: propagating the checkedness</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/relation-attribute/spec/#propagating-the-checkedness">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/relation-attribute/spec/#patch-checked-idl">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="p" name="t" relation="parent">
+      <input type="checkbox" id="a" name="t" checked>
+      <input type="checkbox" id="b" name="t">`);
+    assert_state($, ['p', 'a', 'b'], '-xo', 'precondition: the parent is indeterminate (#updating-the-parent)');
+    $('a').indeterminate = true;
+    $('p').click();
+    assert_state($, ['p', 'a', 'b'], 'xxx',
+      'a child that was already checked is still a target: its indeterminate IDL attribute is set to false (#propagating-the-checkedness, step 5)');
+    $('a').removeAttribute('checked');
+    assert_state($, ['a'], 'x',
+      'and its dirty checkedness flag is set, so removing its checked attribute doesn\'t uncheck it (#propagating-the-checkedness, step 5)');
+  }, 'a parent sets indeterminate to false and the dirty checkedness flag on every target, also one already in the new state');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="m1" name="m" relation="mirror" checked>
+      <input type="checkbox" id="m2" name="m" relation="mirror" checked>
+      <input type="checkbox" id="m3" name="m" relation="mirror">`);
+    $('m2').indeterminate = true;
+    $('m1').checked = true;
+    assert_state($, ['m1', 'm2', 'm3'], 'xxx',
+      'setting checked to the value it has still propagates: #m3 is checked, and #m2, already checked, is no longer indeterminate (#patch-checked-idl, #propagating-the-checkedness)');
+    $('m2').removeAttribute('checked');
+    assert_state($, ['m2'], 'x', 'and #m2\'s dirty checkedness flag is set, so removing its checked attribute doesn\'t uncheck it (#propagating-the-checkedness)');
+  }, 'a mirrored checkbox sets indeterminate to false and the dirty checkedness flag on every target, also one already in the new state');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="p" name="t" relation="parent" disabled>
+      <input type="checkbox" id="a" name="t">
+      <input type="checkbox" id="b" name="t" disabled>`);
+    $('p').checked = true;
+    assert_state($, ['p', 'a', 'b'], 'xxo',
+      'setting checked on a disabled parent propagates to its children that aren\'t disabled, and the parent is checked, since the disabled child isn\'t counted (#patch-checked-idl, #propagating-the-checkedness)');
+    $('p').checked = false;
+    assert_state($, ['p', 'a', 'b'], 'ooo', 'and unchecking it unchecks them (#propagating-the-checkedness)');
+  }, 'setting checked on a disabled parent propagates');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <fieldset disabled>
+        <input type="checkbox" id="a" name="t" checked>
+        <input type="checkbox" id="b" name="t">
+      </fieldset>
+      <input type="checkbox" id="p" name="t" relation="parent">`);
+    assert_state($, ['p'], '-', 'precondition: every child is disabled, so all of them count, and the parent is indeterminate (#checkbox-groups)');
+    $('p').checked = true;
+    assert_state($, ['p', 'a', 'b'], '-xo',
+      'setting checked on the parent changes no disabled child, and the parent is then updated from all of its children: unchecked and indeterminate, not checked (#propagating-the-checkedness, steps 3 and 6)');
+  }, 'setting checked on a parent whose children are all disabled changes none of them, and the parent shows their state');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="p" name="t" relation="parent">
+      <input type="checkbox" id="a" name="t">
+      <input type="checkbox" id="b" name="t">`);
+    $('p').checked = true;
+    assert_state($, ['p', 'a', 'b'], 'xxx', 'precondition: setting checked on the parent checks its children (#patch-checked-idl)');
+    const radio = document.createElement('input');
+    Object.assign(radio, { type: 'radio', name: 't' });
+    $.root.append(radio);
+    radio.setAttribute('relation', 'parent');
+    radio.checked = true;
+    $('a').checked = false;
+    radio.checked = false;
+    assert_state($, ['p', 'a', 'b'], '-ox',
+      'setting checked on a radio button with relation="parent" and the same name doesn\'t propagate: it isn\'t a checkbox (#patch-checked-idl, #the-content-attribute)');
+  }, 'setting checked propagates only from a checkbox');
+</script>

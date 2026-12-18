@@ -25,11 +25,11 @@
       <input type="checkbox" id="plain" name="news">`);
     const boxes = ['a', 'b', 'c', 'plain'].map($);
     $('b').click();
-    assert_equals(states(...boxes), 'xxxo', 'clicked');
+    assert_equals(states(...boxes), 'xxxo', 'clicking a mirrored checkbox checks the other mirrored checkboxes in its group (relation="MIRROR" included), but not one without the attribute (#propagating-the-checkedness, step 4)');
     $('c').checked = false;
-    assert_equals(states(...boxes), 'oooo', 'set by script');
+    assert_equals(states(...boxes), 'oooo', 'setting checked on one unchecks them all (#patch-checked-idl)');
     $('plain').click();
-    assert_equals(states(...boxes), 'ooox', 'unmarked checkbox clicked');
+    assert_equals(states(...boxes), 'ooox', 'clicking a checkbox without the attribute changes only it (#propagating-the-checkedness)');
   }, 'mirrored checkboxes change together; unmarked ones with the same name don\'t');
 
   test((t) => {
@@ -42,16 +42,21 @@
       $(id).addEventListener('change', () => fired.push(`change ${id} ${states($('a'), $('b'))}`));
     }
     $('a').click();
-    assert_array_equals(fired, ['input a', 'change a xx', 'input b', 'change b xx']);
+    assert_array_equals(fired, ['input a', 'change a xx', 'input b', 'change b xx'],
+      'input and change fire at the clicked checkbox, then at the other, and every change listener sees both checked (#patch-activation-behavior)');
   }, 'the clicked mirrored checkbox fires input and change, then the others do, after all have changed');
 
   test((t) => {
     const $ = fixture(t, `
       <input type="checkbox" id="a" name="news" relation="mirror">
       <input type="checkbox" id="b" name="news" relation="mirror">`);
+    $('a').click();
+    assert_equals(states($('a'), $('b')), 'xx', 'precondition: a click that isn\'t canceled checks both (#propagating-the-checkedness)');
+    $('a').click();
     $('b').addEventListener('click', (event) => event.preventDefault());
     $('b').click();
-    assert_equals(states($('a'), $('b')), 'oo');
+    assert_equals(states($('a'), $('b')), 'oo',
+      'a canceled click changes nothing: the activation behavior, which propagates, doesn\'t run (#patch-activation-behavior)');
   }, 'a canceled click changes nothing');
 
   test((t) => {
@@ -61,7 +66,7 @@
       <input type="checkbox" id="c" name="news" relation="mirror" form="f1">
       <input type="checkbox" id="d" name="other" relation="mirror" form="f1">`);
     $('a').click();
-    assert_equals(states(...['a', 'b', 'c', 'd'].map($)), 'xoxo');
+    assert_equals(states(...['a', 'b', 'c', 'd'].map($)), 'xoxo', 'only the mirrored checkboxes with the same name and form owner change (#checkbox-groups, #propagating-the-checkedness)');
   }, 'only mirrored checkboxes in the same group change');
 
   test((t) => {
@@ -72,11 +77,11 @@
       <input type="checkbox" id="l2" name="t" relation="mirror">`);
     const boxes = ['p', 'a', 'l1', 'l2'].map($);
     $('l1').click();
-    assert_equals(states(...boxes), 'ooxx', 'mirror clicked');
+    assert_equals(states(...boxes), 'ooxx', 'clicking a mirrored checkbox doesn\'t change the parent or its child (#checkbox-groups: children)');
     $('p').click();
-    assert_equals(states(...boxes), 'xxxx', 'parent clicked');
+    assert_equals(states(...boxes), 'xxxx', 'clicking the parent checks its child but not the mirrored checkboxes, which aren\'t its children (#checkbox-groups)');
     $('p').click();
-    assert_equals(states(...boxes), 'ooxx', 'parent clicked again');
+    assert_equals(states(...boxes), 'ooxx', 'and unchecking it leaves them too (#propagating-the-checkedness, step 3)');
   }, 'mirrored checkboxes in a group with a parent are not its children');
 
   test((t) => {
@@ -85,8 +90,71 @@
       <input type="checkbox" id="b" name="news" relation="mirror">`);
     $('a').indeterminate = true;
     $('b').click();
-    assert_equals(states($('a'), $('b')), 'xx', 'indeterminate cleared');
+    assert_equals(states($('a'), $('b')), 'xx', 'a mirrored checkbox changed by another is no longer indeterminate (#propagating-the-checkedness, step 5)');
     $('a').defaultChecked = false;
-    assert_true($('a').checked, 'dirty checkedness flag set');
+    assert_true($('a').checked, 'its dirty checkedness flag is set, so removing its checked attribute doesn\'t uncheck it (#propagating-the-checkedness, step 5)');
   }, 'a mirrored checkbox changed by another is no longer indeterminate, and keeps its new state');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="a" name="news" relation="mirror">
+      <input type="checkbox" id="b" name="news" relation="mirror" disabled>
+      <fieldset disabled><input type="checkbox" id="c" name="news" relation="mirror"></fieldset>`);
+    $('a').click();
+    assert_equals(states($('a'), $('b'), $('c')), 'xxx',
+      'mirrored checkboxes follow each other whether or not they are disabled, by their own attribute or a fieldset (#propagating-the-checkedness, #other-features)');
+    $('b').checked = false;
+    assert_equals(states($('a'), $('b'), $('c')), 'ooo', 'setting checked on a disabled mirrored checkbox propagates too (#patch-checked-idl)');
+  }, 'disabled mirrored checkboxes follow the others');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <form id="f">
+        <input type="checkbox" id="a" name="news" relation="mirror" checked>
+        <input type="checkbox" id="b" name="news" relation="mirror">
+      </form>`);
+    $('b').click();
+    assert_equals(states($('a'), $('b')), 'xx', 'precondition: clicking one mirrored checkbox checks the other (#propagating-the-checkedness)');
+    $('f').reset();
+    assert_equals(states($('a'), $('b')), 'xo',
+      'a form reset restores each checkbox\'s own default and doesn\'t propagate, so they disagree (#propagating-the-checkedness: "Propagation doesn\'t run when the form is reset", open issue "Mirrored checkboxes that disagree")');
+    $('b').defaultChecked = true;
+    $('a').defaultChecked = false;
+    assert_equals(states($('a'), $('b')), 'ox', 'changing their checked attributes doesn\'t propagate either (#propagating-the-checkedness)');
+    const c = document.createElement('input');
+    Object.assign(c, { type: 'checkbox', name: 'news' });
+    c.setAttribute('relation', 'mirror');
+    $('f').append(c);
+    assert_equals(states($('a'), $('b'), c), 'oxo', 'a mirrored checkbox inserted later isn\'t brought into step (open issue "Mirrored checkboxes that disagree")');
+    $('a').click();
+    assert_equals(states($('a'), $('b'), c), 'xxx', 'until one of them changes (#propagating-the-checkedness)');
+  }, 'mirrored checkboxes are brought into step only when one is checked or unchecked by the user or by script');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="a" name="news" relation="mirror">
+      <input type="checkbox" id="b" name="news" relation="mirror">`);
+    const fired = [];
+    for (const id of ['a', 'b']) {
+      for (const type of ['input', 'change']) $(id).addEventListener(type, () => fired.push(`${type} ${id}`));
+    }
+    $('a').checked = true;
+    assert_equals(states($('a'), $('b')), 'xx', 'precondition: setting checked propagates (#patch-checked-idl)');
+    $('a').checked = false;
+    assert_array_equals(fired, [], 'setting checked fires no events, at the element or at the checkboxes it changes (#patch-checked-idl)');
+  }, 'setting checked on a mirrored checkbox fires no events');
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="m1" name="news" relation="mirror">
+      <input type="checkbox" id="m2" name="news" relation="mirror" checked>
+      <input type="checkbox" id="m3" name="news" relation="mirror">`);
+    const fired = [];
+    for (const id of ['m1', 'm2', 'm3']) {
+      for (const type of ['input', 'change']) $(id).addEventListener(type, () => fired.push(`${type} ${id}`));
+    }
+    $('m1').click();
+    assert_equals(states($('m1'), $('m2'), $('m3')), 'xxx', 'precondition: clicking a mirrored checkbox checks the others (#propagating-the-checkedness)');
+    assert_array_equals(fired, ['input m1', 'change m1', 'input m3', 'change m3'],
+      'only a mirrored checkbox whose checkedness differed is in the changed list, so #m2, already checked, fires nothing (#propagating-the-checkedness, step 5.1; #patch-activation-behavior)');
+  }, 'a click fires input and change only at the mirrored checkboxes it changed');
 </script>

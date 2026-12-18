@@ -1,0 +1,141 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>relation attribute: when and how the parent is updated</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/relation-attribute/spec/#updating-the-parent">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/helpers.js"></script>
+<style>
+  input:indeterminate { outline: 3px solid rgb(0, 0, 255); }
+  input:checked { outline: 3px solid rgb(0, 128, 0); }
+</style>
+<body>
+<script>
+  'use strict';
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="p" name="t" relation="parent">
+      <input type="checkbox" id="a" name="t">
+      <input type="checkbox" id="b" name="t">`);
+    const all = ['p', 'a', 'b'];
+    $('a').defaultChecked = true;
+    assert_state($, all, '-xo',
+      'adding the checked attribute to a child whose checkedness isn\'t dirty checks it, and the parent becomes indeterminate (#updating-the-parent: "for any reason")');
+    $('b').setAttribute('checked', '');
+    assert_state($, all, 'xxx', 'with both children checked by their checked attribute, the parent is checked (#updating-the-parent)');
+    $('a').removeAttribute('checked');
+    assert_state($, all, '-ox', 'removing a child\'s checked attribute unchecks it, and updates the parent (#updating-the-parent)');
+  }, 'a child\'s checked content attribute changing its checkedness updates the parent');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="p" name="t" relation="parent">
+      <input type="checkbox" id="a" name="t" checked>
+      <fieldset id="f"><fieldset id="inner"><input type="checkbox" id="b" name="t"></fieldset></fieldset>
+      <fieldset id="g" disabled><legend id="l1"></legend></fieldset>`);
+    assert_state($, ['p', 'a', 'b'], '-xo', 'precondition: one of two children is checked, so the parent is indeterminate (#updating-the-parent)');
+    $('f').disabled = true;
+    assert_state($, ['p'], 'x',
+      'when a fieldset ancestor (here not the nearest one) becomes disabled, the unchecked child is disabled and no longer counted, so the parent is checked (#updating-the-parent, #checkbox-groups)');
+    $('f').disabled = false;
+    assert_state($, ['p'], '-', 'when it is enabled again, the child counts again (#updating-the-parent)');
+    $('l1').append($('b'));
+    assert_state($, ['p'], '-',
+      'a child in the first legend of a disabled fieldset isn\'t disabled, so it still counts (#checkbox-groups, HTML\'s "disabled")');
+    const l0 = document.createElement('legend');
+    $('g').prepend(l0);
+    assert_state($, ['p'], 'x',
+      'once another legend comes first, the child\'s legend is no longer the first, so the child is disabled and the parent is updated (#updating-the-parent)');
+    l0.remove();
+    assert_state($, ['p'], '-', 'and removing that legend enables the child again (#updating-the-parent)');
+  }, 'the parent is updated whenever a child becomes disabled or enabled through a fieldset, including its first legend');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="p" name="t" relation="parent">
+      <input type="checkbox" id="a" name="t" checked>
+      <input type="checkbox" id="c" name="t">
+      <input type="checkbox" id="q" name="u" relation="parent">
+      <input type="checkbox" id="b" name="u" checked>`);
+    assert_state($, ['p', 'q'], '-x', 'precondition: #p is indeterminate, and #q checked (#updating-the-parent)');
+    $('c').name = 'u';
+    assert_state($, ['p', 'q'], 'x-',
+      'renaming #c moves it from #p\'s group to #q\'s, so both parents are updated: #p is checked, and #q indeterminate (#updating-the-parent: "An element joins or leaves a group")');
+    $('q').name = 't';
+    assert_state($, ['p', 'q', 'a'], '--x',
+      'renaming the parent #q into #p\'s group makes it a child there, after #p in tree order, and it is unchecked, so #p is indeterminate (#checkbox-groups, #updating-the-parent)');
+    $('b').click();
+    assert_state($, ['b', 'c'], 'oo', 'the u group has no parent now, so nothing changes there (#updating-the-parent)');
+  }, 'an element that leaves one group and joins another updates both parents');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="p" name="t" relation="parent">
+      <input type="checkbox" id="p2" name="t" relation="parent">
+      <input type="checkbox" id="a" name="t" checked>
+      <input type="checkbox" id="b" name="t" checked>`);
+    assert_state($, ['p', 'p2'], '-o', 'precondition: #p is the parent, and #p2, an unchecked child, makes it indeterminate (#checkbox-groups)');
+    $('p').type = 'text';
+    assert_state($, ['p2'], 'x', 'once #p isn\'t a checkbox, #p2 is the parent, and is updated from #a and #b (#updating-the-parent: "a group\'s parent changes")');
+    $('p').type = 'checkbox';
+    assert_state($, ['p', 'p2'], 'xx', '#p is the parent again, and #p2, now checked, is its child (#updating-the-parent)');
+    $('p').relation = 'mirror';
+    $('a').click();
+    assert_state($, ['p', 'p2', 'a'], 'x-o', 'once #p is mirrored, #p2 is the parent again (#updating-the-parent)');
+  }, 'when the parent leaves its role, the next element in the Parent state becomes the parent and is updated');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="p" name="t" relation="parent">
+      <input type="checkbox" id="a" name="t">
+      <input type="checkbox" id="b" name="t" checked>`);
+    assert_state($, ['p'], '-', 'precondition: one of two children is checked, so the parent is indeterminate (#updating-the-parent)');
+    $('a').remove();
+    $('b').remove();
+    assert_state($, ['p'], '-',
+      'a parent with no children is left as it was: "If group has … no children, then return false" (#updating-the-parent, step 1)');
+    $('p').defaultChecked = true;
+    assert_state($, ['p'], '-',
+      '"update the parent" set the parent\'s dirty checkedness flag, so adding its checked attribute later doesn\'t check it (#updating-the-parent)');
+    $('p').click();
+    assert_state($, ['p'], 'x', 'it toggles like any checkbox (#updating-the-parent, step 1)');
+  }, 'a parent whose children all leave keeps its state, and its dirty checkedness flag');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="p" name="t" relation="parent">
+      <input type="checkbox" id="a" name="t" checked>
+      <input type="checkbox" id="b" name="t">`);
+    assert_state($, ['p'], '-', 'precondition: the parent is indeterminate (#updating-the-parent)');
+    $('p').indeterminate = false;
+    assert_state($, ['p'], 'o', 'script can still set the parent\'s indeterminate IDL attribute, and setting it doesn\'t update the parent (#other-features)');
+    $('a').indeterminate = true;
+    assert_state($, ['p', 'a'], 'o+', 'nor does setting a child\'s, which changes no checkedness (#updating-the-parent)');
+    $('b').click();
+    assert_state($, ['p'], 'x', 'the next change in the group replaces it (#other-features)');
+  }, 'script can still set indeterminate, until the next change in the group');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="p" name="t" relation="parent">
+      <input type="checkbox" id="a" name="t" checked>`);
+    const b = document.createElement('input');
+    Object.assign(b, { type: 'checkbox', name: 't' });
+    // What selectors and style see, right after each change, with nothing read through the IDL attributes in between.
+    const seen = () => `${$('p').matches(':checked') ? ':checked' : ''}${$('p').matches(':indeterminate') ? ':indeterminate' : ''} ` +
+      getComputedStyle($('p')).outlineColor;
+    const CHECKED = ':checked rgb(0, 128, 0)';
+    const MIXED = ':indeterminate rgb(0, 0, 255)';
+    assert_equals(seen(), CHECKED, 'precondition: the parsed parent of a checked child matches :checked, and its style follows (#updating-the-parent)');
+    $('a').after(b);
+    assert_equals(seen(), MIXED,
+      'as soon as an unchecked child is inserted, the parent matches :indeterminate and not :checked, and the page\'s style follows (#updating-the-parent: "When any of the following occur")');
+    b.defaultChecked = true;
+    assert_equals(seen(), CHECKED, 'as soon as the child\'s checked attribute checks it, the parent matches :checked (#updating-the-parent)');
+    $('a').removeAttribute('checked');
+    assert_equals(seen(), MIXED, 'as soon as the other child\'s checked attribute is removed, the parent matches :indeterminate (#updating-the-parent)');
+    $('a').remove();
+    assert_equals(seen(), CHECKED, 'as soon as that child is removed, the parent matches :checked (#updating-the-parent)');
+  }, 'the parent is updated at once: selectors and style see it without reading checked or indeterminate first');
+</script>

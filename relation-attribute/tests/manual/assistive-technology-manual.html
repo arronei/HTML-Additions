@@ -1,0 +1,106 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>relation attribute: assistive technology and parent and mirrored checkboxes (manual)</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/relation-attribute/spec/#a11y">
+<script src="/resources/testharness.js"></script>
+<script>setup({ explicit_timeout: true });</script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="../resources/helpers.js"></script>
+<style>
+  .step { border: 1px solid; padding: 0 1em 1em; margin-block: 1em; }
+  .step button { font: inherit; margin-inline-end: 0.5em; }
+  .precondition { font-weight: bold; color: #a40e26; }
+  fieldset label { display: block; margin-block: 0.25em; }
+</style>
+<body>
+<h1>Assistive technology and parent and mirrored checkboxes</h1>
+<p>
+  "The user agent sets the parent's indeterminate state itself, so assistive technologies announce it as 'mixed' or
+  'partially checked', the same as when script sets indeterminate today" (#a11y). No web-exposed API reads the state
+  that assistive technologies are given, so a person runs this test. Turn on a screen reader, or open the browser's
+  accessibility inspector (in Chrome DevTools, the Elements panel's Accessibility pane), and press Pass or Fail for each
+  step. Each step first checks by script that its checkboxes are related as the spec says; in a browser without the
+  feature they aren't, and the step fails at once with its buttons disabled.
+</p>
+
+<div class="step" data-step="mixed" data-parent="mixed-all" data-expected="-">
+  <h2>1. A parent made indeterminate by its children is exposed as mixed</h2>
+  <fieldset>
+    <legend>Toppings</legend>
+    <label><input type="checkbox" id="mixed-all" name="mixed" relation="parent"> All toppings</label>
+    <label><input type="checkbox" name="mixed" checked> Cheese</label>
+    <label><input type="checkbox" name="mixed"> Olives</label>
+  </fieldset>
+  <p>No script on this page sets <code>indeterminate</code>. Move to "All toppings": it should be announced as a check box
+    that is "mixed", "half checked", or "partially checked" (Chrome's inspector: "Checked: mixed"), exactly as a
+    checkbox whose <code>indeterminate</code> is set by script. Check Olives, then move back to "All toppings": it should
+    now be announced as checked. Uncheck Olives again before you answer.</p>
+</div>
+
+<div class="step" data-step="checked" data-parent="checked-all" data-expected="o">
+  <h2>2. A parent ignores its own checked attribute while it has children</h2>
+  <fieldset>
+    <legend>Toppings</legend>
+    <label><input type="checkbox" id="checked-all" name="checked" relation="parent" checked> All toppings</label>
+    <label><input type="checkbox" name="checked"> Cheese</label>
+    <label><input type="checkbox" name="checked"> Olives</label>
+  </fieldset>
+  <p>"All toppings" has a <code>checked</code> attribute, but no topping is checked. It should be announced as not
+    checked, and not as mixed. Press Space on it: it and both toppings should be announced as checked as you move
+    through them. Press Space on it again before you answer.</p>
+</div>
+
+<div class="step" data-step="mirror" data-mirror="mirror-a">
+  <h2>3. Mirrored checkboxes are separate controls that change together</h2>
+  <label><input type="checkbox" id="mirror-a" name="news" relation="mirror"> Email me the newsletter</label>
+  <p>…</p>
+  <label><input type="checkbox" name="news" relation="mirror"> Newsletter</label>
+  <p>Move through the page: each checkbox should be met and announced on its own, with its own label. Check "Email me
+    the newsletter", then move to "Newsletter": it should be announced as checked. Uncheck them before you answer.</p>
+</div>
+<script>
+  'use strict';
+  // Every step gets its buttons now, so the steps can be done in any order; the subtests (which run one at a time) wait
+  // for the answers. First, when the page loads, script checks each step's precondition: the parent shows its children's
+  // state, or the mirrored checkboxes change together. In a browser without the feature they don't, and an announcement
+  // of the browser's ordinary behavior could be mistaken for a pass or a fail of the step itself, so there the step
+  // fails at once and its Pass and Fail buttons are disabled.
+  for (const step of document.querySelectorAll('[data-step]')) {
+    const title = step.querySelector('h2').textContent.replace(/^\d+\.\s*/, '');
+    let precondition = null;
+    try {
+      if (step.dataset.parent) {
+        assert_equals(state(document.getElementById(step.dataset.parent)), step.dataset.expected,
+          `precondition: #${step.dataset.parent} should show its children's state ("-" indeterminate, "o" unchecked) (#updating-the-parent)`);
+      } else {
+        const first = document.getElementById(step.dataset.mirror);
+        const all = [...document.getElementsByName(first.name)];
+        first.checked = true;
+        const together = all.every((box) => box.checked);
+        first.checked = false;
+        assert_true(together && all.every((box) => !box.checked), 'precondition: the mirrored checkboxes should change together (#propagating-the-checkedness)');
+      }
+    } catch (error) {
+      precondition = error;
+    }
+    const answer = new Promise((resolve, reject) => {
+      const pass = document.createElement('button');
+      const fail = document.createElement('button');
+      pass.textContent = 'Pass';
+      fail.textContent = 'Fail';
+      pass.onclick = () => { step.dataset.result = 'pass'; resolve(); };
+      fail.onclick = () => { step.dataset.result = 'fail'; reject(new Error('the tester heard or saw a different result than the step describes')); };
+      step.append(pass, fail);
+      if (precondition) {
+        pass.disabled = fail.disabled = true;
+        step.dataset.result = 'fail';
+        const note = document.createElement('p');
+        note.className = 'precondition';
+        note.textContent = `Failed before you could check it: ${precondition.message}`;
+        step.append(note);
+      }
+    });
+    answer.catch(() => {});
+    promise_test(() => (precondition ? Promise.reject(precondition) : answer), title);
+  }
+</script>

@@ -1,0 +1,67 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>relation attribute: the user checks and unchecks checkboxes with the mouse and keyboard</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/relation-attribute/spec/#propagating-the-checkedness">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/relation-attribute/spec/#patch-activation-behavior">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<style>
+  label { display: block; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  const TOPPINGS = `
+    <label><input type="checkbox" id="all" name="toppings" value="all" relation="parent"> All toppings</label>
+    <label><input type="checkbox" id="cheese" name="toppings" value="cheese"> Cheese</label>
+    <label id="olives-label"><input type="checkbox" id="olives" name="toppings" value="olives"> Olives</label>`;
+  const ALL = ['all', 'cheese', 'olives'];
+
+  promise_test(async (t) => {
+    const $ = fixture(t, TOPPINGS, 'form');
+    const fired = [];
+    for (const id of ALL) {
+      for (const type of ['input', 'change']) $(id).addEventListener(type, () => fired.push(`${type} ${id}`));
+    }
+    await test_driver.click($('all'));
+    assert_state($, ALL, 'xxx', 'the user clicking the parent checks every child (#propagating-the-checkedness)');
+    assert_array_equals(fired.splice(0), ['input all', 'change all', 'input cheese', 'change cheese', 'input olives', 'change olives'],
+      'input and change fire at the parent, then at each child it changed, in tree order (#patch-activation-behavior)');
+    await test_driver.click($('cheese'));
+    assert_state($, ALL, '-ox', 'the user unchecking a child makes the parent indeterminate (#updating-the-parent)');
+    assert_array_equals(fired, ['input cheese', 'change cheese', 'input all', 'change all'],
+      'the child fires, then the parent, whose checkedness went from true to false (#example-events)');
+  }, 'the user clicks the parent, then a child');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, TOPPINGS, 'form');
+    await test_driver.click($('olives-label'));
+    assert_state($, ALL, '-ox', 'clicking a child\'s label checks the child and makes the parent indeterminate (#updating-the-parent)');
+    await test_driver.click($('all').parentElement);
+    assert_state($, ALL, 'xxx', 'clicking the parent\'s label checks every child (#propagating-the-checkedness)');
+  }, 'the user clicks the labels');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, TOPPINGS, 'form');
+    await test_driver.send_keys($('cheese'), ' ');
+    assert_state($, ALL, '-xo', 'pressing Space on a focused child checks it and makes the parent indeterminate (#updating-the-parent)');
+    await test_driver.send_keys($('all'), ' ');
+    assert_state($, ALL, 'xxx', 'pressing Space on the focused parent checks every child (#propagating-the-checkedness)');
+    await test_driver.send_keys($('all'), ' ');
+    assert_state($, ALL, 'ooo', 'and again unchecks them all (#propagating-the-checkedness)');
+  }, 'the user presses Space');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <label><input type="checkbox" id="top" name="newsletter" value="yes" relation="mirror"> Email me the newsletter</label>
+      <label><input type="checkbox" id="summary" name="newsletter" value="yes" relation="mirror"> Newsletter</label>`, 'form');
+    await test_driver.click($('summary'));
+    assert_state($, ['top', 'summary'], 'xx', 'the user checking either mirrored checkbox checks the other (#example-intro-mirror)');
+    await test_driver.send_keys($('top'), ' ');
+    assert_state($, ['top', 'summary'], 'oo', 'and unchecking it with the keyboard unchecks both (#propagating-the-checkedness)');
+  }, 'the user checks and unchecks mirrored checkboxes');
+</script>

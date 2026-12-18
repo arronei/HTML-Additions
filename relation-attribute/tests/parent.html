@@ -38,31 +38,32 @@
 
   test(() => {
     const boxes = [...document.querySelectorAll('#parsed input')];
-    assert_equals(states(...boxes), '-xo');
-    assert_false(boxes[0].checked, 'an indeterminate parent is not checked');
+    assert_equals(states(...boxes), '-xo',
+      'the parsed parent is updated from its children, one of two checked, so it is indeterminate despite its checked attribute (#updating-the-parent)');
+    assert_false(boxes[0].checked, 'an indeterminate parent\'s checkedness is false (#updating-the-parent, step 7)');
   }, 'a parsed parent takes its state from its children, not its checked attribute');
 
   test((t) => {
     const [$, group] = toppings(t);
     $('a').click();
-    assert_equals(group(), '-xoo', 'one checked');
+    assert_equals(group(), '-xoo', 'one child checked: the parent is unchecked and indeterminate (#updating-the-parent, step 7)');
     $('b').click();
     $('c').click();
-    assert_equals(group(), 'xxxx', 'all checked');
+    assert_equals(group(), 'xxxx', 'every child checked: the parent is checked (#updating-the-parent, step 5)');
     $('b').click();
-    assert_equals(group(), '-xox', 'one unchecked');
+    assert_equals(group(), '-xox', 'one child unchecked again: the parent is indeterminate (#updating-the-parent, step 7)');
     $('a').click();
     $('c').click();
-    assert_equals(group(), 'oooo', 'none checked');
+    assert_equals(group(), 'oooo', 'no child checked: the parent is unchecked and not indeterminate (#updating-the-parent, step 6)');
   }, 'clicking children makes the parent indeterminate, then checked, then unchecked');
 
   test((t) => {
     const [$, group] = toppings(t);
     $('b').click();
     $('all').click();
-    assert_equals(group(), 'xxxx', 'indeterminate parent clicked');
+    assert_equals(group(), 'xxxx', 'clicking an indeterminate parent checks it and every child (#propagating-the-checkedness, step 3)');
     $('all').click();
-    assert_equals(group(), 'oooo', 'checked parent clicked');
+    assert_equals(group(), 'oooo', 'clicking a checked parent unchecks every child (#propagating-the-checkedness, step 3)');
   }, 'clicking the parent checks or unchecks every child, including from indeterminate');
 
   test((t) => {
@@ -70,31 +71,31 @@
     $('b').click();
     $('all').addEventListener('click', (event) => event.preventDefault());
     $('all').click();
-    assert_equals(group(), '-oxo', 'parent');
+    assert_equals(group(), '-oxo', 'a canceled click on the parent changes nothing: the activation behavior, which propagates, doesn\'t run (#patch-activation-behavior)');
     $('a').addEventListener('click', (event) => event.preventDefault());
     $('a').click();
-    assert_equals(group(), '-oxo', 'child');
+    assert_equals(group(), '-oxo', 'a canceled click on a child changes nothing, and the parent is updated back (#patch-activation-behavior, #updating-the-parent)');
   }, 'a canceled click changes nothing');
 
   test((t) => {
     const [$, group] = toppings(t);
     $('all').checked = true;
-    assert_equals(group(), 'xxxx', 'parent set');
+    assert_equals(group(), 'xxxx', 'setting checked on the parent propagates to every child (#patch-checked-idl)');
     $('c').checked = false;
-    assert_equals(group(), '-xxo', 'child set');
+    assert_equals(group(), '-xxo', 'setting checked on a child updates the parent (#patch-checked-idl, #propagating-the-checkedness, step 6)');
   }, 'setting checked propagates like a click');
 
   test((t) => {
     const [$, group] = toppings(t);
     $('b').checked = true;
-    assert_equals(group(), '-oxo', 'indeterminate');
+    assert_equals(group(), '-oxo', 'setting checked on a child makes the parent indeterminate (#patch-checked-idl)');
     $('all').checked = false;
-    assert_equals(group(), 'oooo', 'false on an unchecked, indeterminate parent');
+    assert_equals(group(), 'oooo', 'setting checked to false on a parent that is already unchecked (and indeterminate) still unchecks every child (#patch-checked-idl: "propagates even when the value doesn\'t change")');
     $('a').checked = $('b').checked = $('c').checked = true;
     $('all').checked = true;
     $('b').checked = false;
     $('all').checked = false;
-    assert_equals(group(), 'oooo', 'false on an unchecked parent');
+    assert_equals(group(), 'oooo', 'and so does it on an unchecked parent after its children changed (#patch-checked-idl)');
   }, 'setting checked propagates even when the value does not change');
 
   test((t) => {
@@ -106,18 +107,18 @@
     }
     $('all').click();
     assert_array_equals(fired.splice(0), ['input all', 'change all', 'input a', 'change a', 'input b', 'change b', 'input c', 'change c'],
-      'the parent, then each child it checked, in tree order');
+      'input and change fire at the clicked parent, then at each child it checked, in tree order (#patch-activation-behavior, #example-events)');
     $('a').click();
     assert_array_equals(fired.splice(0), ['input a', 'change a', 'input all', 'change all'],
-      'the child, then the parent, whose checkedness went from true to false');
+      'they fire at the clicked child, then at the parent, whose checkedness went from true to false (#propagating-the-checkedness, step 6, #example-events)');
     $('b').click();
-    assert_array_equals(fired.splice(0), ['input b', 'change b'], 'the parent stays indeterminate, so it fires nothing');
+    assert_array_equals(fired.splice(0), ['input b', 'change b'], 'the parent stays indeterminate, its checkedness false both times, so it fires nothing (#propagating-the-checkedness)');
     $('all').click();
     assert_array_equals(fired.splice(0), ['input all', 'change all', 'input a', 'change a', 'input b', 'change b'],
-      'c was already checked, so it fires nothing');
+      'c was already checked, so it isn\'t among the changed checkboxes and fires nothing (#propagating-the-checkedness, step 5, #example-events)');
     $('b').checked = false;
     $('all').checked = false;
-    assert_array_equals(fired, [], 'setting checked from script fires nothing');
+    assert_array_equals(fired, [], 'setting checked from script fires no events (#patch-checked-idl)');
   }, 'the clicked checkbox fires input and change, and then so does every other checkbox the click changed');
 
   test((t) => {
@@ -127,7 +128,8 @@
     $('b').addEventListener('change', (event) => events.push(event));
     $('all').click();
     assert_array_equals(events.map((e) => `${e.type} ${e.bubbles} ${e.composed} ${e.cancelable}`),
-      ['input true true false', 'change true false false']);
+      ['input true true false', 'change true false false'],
+      'input bubbles and is composed, change bubbles, and neither is cancelable, as at the clicked checkbox (#patch-activation-behavior)');
   }, 'the events at the other checkboxes are like the ones at the clicked checkbox');
 
   test((t) => {
@@ -137,17 +139,18 @@
     $('form').addEventListener('change', () => seen.push(group()));
     $('all').click();
     $('b').click();
-    assert_array_equals(seen, [...Array(8).fill('xxxx'), ...Array(4).fill('-xox')]);
+    assert_array_equals(seen, [...Array(8).fill('xxxx'), ...Array(4).fill('-xox')],
+      'every input and change listener sees the whole group already updated (#patch-activation-behavior)');
   }, 'input and change listeners see the whole group already updated');
 
   test((t) => {
     const [$, group] = toppings(t);
     $('a').indeterminate = true;
     $('all').click();
-    assert_equals(group(), 'xxxx', 'indeterminate cleared');
+    assert_equals(group(), 'xxxx', 'propagation sets each target\'s indeterminate IDL attribute to false (#propagating-the-checkedness, step 5)');
     $('all').indeterminate = true;
     $('b').click();
-    assert_equals(group(), '-xox', 'the parent\'s indeterminate is replaced');
+    assert_equals(group(), '-xox', 'script set the parent\'s indeterminate, and the next change in the group replaces it (#other-features, #updating-the-parent)');
   }, 'propagation clears indeterminate, and the next change in the group replaces it');
 
   test((t) => {
@@ -155,20 +158,20 @@
     $('all').click();
     $('a').defaultChecked = true;
     $('a').defaultChecked = false;
-    assert_true($('a').checked, 'a changed child keeps its checkedness');
+    assert_true($('a').checked, 'propagation sets the child\'s dirty checkedness flag, so its checked attribute no longer changes it (#propagating-the-checkedness, step 5)');
   }, 'propagation sets the children\'s dirty checkedness flag');
 
   test((t) => {
     const [$, group] = toppings(t);
     $('all').setAttribute('checked', '');
-    assert_equals(group(), 'oooo', 'checked attribute added');
+    assert_equals(group(), 'oooo', 'adding the parent\'s checked attribute doesn\'t check it while its children are unchecked (#updating-the-parent)');
     $('a').checked = $('b').checked = $('c').checked = true;
     const $2 = fixture(t, `
       <input type="checkbox" id="p" name="u" relation="parent">
       <input type="checkbox" id="k" name="u" checked>`);
-    assert_equals(states($2('p'), $2('k')), 'xx', 'inserted');
+    assert_equals(states($2('p'), $2('k')), 'xx', 'an inserted parent is updated from its checked child (#updating-the-parent)');
     $2('p').removeAttribute('checked');
-    assert_equals(states($2('p'), $2('k')), 'xx', 'checked attribute removed');
+    assert_equals(states($2('p'), $2('k')), 'xx', 'removing the parent\'s checked attribute leaves it as its children say (#updating-the-parent)');
   }, 'the parent\'s own checked attribute has no effect while it has children');
 
   test((t) => {
@@ -179,9 +182,9 @@
         <input type="checkbox" id="all" name="t" relation="parent" checked>
       </form>`);
     $('b').click();
-    assert_equals(states($('all'), $('a'), $('b')), 'xxx', 'before reset');
+    assert_equals(states($('all'), $('a'), $('b')), 'xxx', 'precondition: every child checked, so the parent is checked (#updating-the-parent)');
     $('form').reset();
-    assert_equals(states($('all'), $('a'), $('b')), '-xo', 'after reset');
+    assert_equals(states($('all'), $('a'), $('b')), '-xo', 'after a reset the parent shows the state its children\'s defaults give, not its own checked attribute (#updating-the-parent)');
   }, 'a form reset recomputes the parent from the children\'s defaults');
 
   test((t) => {
@@ -191,20 +194,20 @@
     d.type = 'checkbox';
     d.name = 'toppings';
     $('form').append(d);
-    assert_equals(states($('all'), d), '-o', 'unchecked child added');
+    assert_equals(states($('all'), d), '-o', 'inserting an unchecked child makes the parent indeterminate (#updating-the-parent: "An element joins or leaves a group")');
     d.remove();
-    assert_equals(group(), 'xxxx', 'child removed');
+    assert_equals(group(), 'xxxx', 'removing it makes the parent checked again (#updating-the-parent)');
     $('form').append(d);
     d.name = 'other';
-    assert_equals(group(), 'xxxx', 'child renamed out of the group');
+    assert_equals(group(), 'xxxx', 'renaming a child out of the group updates the parent (#updating-the-parent)');
     d.name = 'toppings';
     d.type = 'text';
-    assert_equals(group(), 'xxxx', 'child changed to another type');
+    assert_equals(group(), 'xxxx', 'changing a child\'s type out of the Checkbox state updates the parent (#updating-the-parent)');
     d.type = 'checkbox';
     d.relation = 'mirror';
-    assert_equals(group(), 'xxxx', 'child made mirror');
+    assert_equals(group(), 'xxxx', 'a mirrored checkbox isn\'t a child (#checkbox-groups, #updating-the-parent)');
     d.removeAttribute('relation');
-    assert_equals(group(), '-xxx', 'back in the group');
+    assert_equals(group(), '-xxx', 'removing its relation attribute makes it a child again, and updates the parent (#updating-the-parent)');
   }, 'checkboxes joining and leaving the group update the parent');
 
   test((t) => {
@@ -215,16 +218,16 @@
       </form>
       <form id="f2"></form>
       <input type="checkbox" id="x" name="t" form="elsewhere">`);
-    assert_equals(states($('p')), 'x', 'before');
+    assert_equals(states($('p')), 'x', 'precondition: the parent\'s only child is checked (#updating-the-parent)');
     $('x').setAttribute('form', 'f1');
-    assert_equals(states($('p')), '-', 'form attribute set');
+    assert_equals(states($('p')), '-', 'setting a checkbox\'s form attribute to the parent\'s form brings it into the group (#checkbox-groups, #updating-the-parent)');
     $('x').setAttribute('form', 'f2');
-    assert_equals(states($('p')), 'x', 'form attribute changed');
+    assert_equals(states($('p')), 'x', 'changing it to another form takes it out (#updating-the-parent)');
     $('x').removeAttribute('form');
     $('f1').id = 'gone';
     $('x').setAttribute('form', 'renamed');
     $('gone').id = 'renamed';
-    assert_equals(states($('p')), '-', 'form owner changed by a form\'s id');
+    assert_equals(states($('p')), '-', 'a form\'s id changing its form owner brings it in again (#updating-the-parent: "its form owner changes")');
   }, 'a checkbox\'s form owner changing updates the parent');
 
   test((t) => {
@@ -233,9 +236,9 @@
       <input type="checkbox" id="a" name="t">`);
     $('p').removeAttribute('relation');
     $('a').click();
-    assert_equals(states($('p')), 'o', 'not a parent');
+    assert_equals(states($('p')), 'o', 'without the attribute, #p is a child, not the parent, so isn\'t updated (#checkbox-groups)');
     $('p').relation = 'parent';
-    assert_equals(states($('p')), 'x', 'made a parent again');
+    assert_equals(states($('p')), 'x', 'setting relation to "parent" makes it the parent, and updates it at once (#updating-the-parent: "a group\'s parent changes")');
   }, 'a checkbox becoming the parent updates it');
 
   test((t) => {
@@ -252,7 +255,8 @@
       <input type="checkbox" id="outside" name="t" form="f1">
       <input type="checkbox" id="noform" name="t">`);
     $('p').click();
-    assert_equals(states(...['p', 'p2', 'a', 'other', 'radio', 'T', 'elsewhere', 'outside', 'noform'].map($)), 'xxxooooxo');
+    assert_equals(states(...['p', 'p2', 'a', 'other', 'radio', 'T', 'elsewhere', 'outside', 'noform'].map($)), 'xxxooooxo',
+      'clicking the parent checks only the checkboxes with the same name, in the same case, with the same form owner, of type checkbox; the second parent is a child (#checkbox-groups)');
   }, 'groups are split by name, case-sensitively, by type, and by form owner; only the first parent counts');
 
   test((t) => {
@@ -260,10 +264,15 @@
       <input type="checkbox" id="p" name="" relation="parent">
       <input type="checkbox" id="a" name="">
       <input type="checkbox" id="q" relation="parent">
-      <input type="checkbox" id="b">`);
+      <input type="checkbox" id="b">
+      <input type="checkbox" id="np" name="n" relation="parent">
+      <input type="checkbox" id="na" name="n">`);
+    $('np').click();
+    assert_equals(states($('np'), $('na')), 'xx', 'precondition: a parent with a name checks its child (#propagating-the-checkedness)');
     $('p').click();
     $('q').click();
-    assert_equals(states(...['p', 'a', 'q', 'b'].map($)), 'xoxo');
+    assert_equals(states(...['p', 'a', 'q', 'b'].map($)), 'xoxo',
+      'a checkbox with no name, or an empty one, is in a group on its own, so the parent changes nothing else (#checkbox-groups)');
   }, 'a checkbox with no name, or an empty one, is in a group on its own');
 
   test((t) => {
@@ -272,12 +281,12 @@
     shadow.innerHTML = '<input type="checkbox" id="inner" name="t">';
     const $ = fixture(t, '<input type="checkbox" id="p" name="t" relation="parent"><input type="checkbox" id="a" name="t">');
     $('p').click();
-    assert_equals(states($('p'), $('a'), shadow.getElementById('inner')), 'xxo', 'the shadow tree is separate');
+    assert_equals(states($('p'), $('a'), shadow.getElementById('inner')), 'xxo', 'a checkbox in a shadow tree isn\'t in the group of the same name in the document (#checkbox-groups: "in the same tree")');
     shadow.innerHTML = `
       <input type="checkbox" id="sp" name="t" relation="parent">
       <input type="checkbox" id="sa" name="t">`;
     shadow.getElementById('sa').click();
-    assert_equals(states(shadow.getElementById('sp')), 'x', 'groups inside a shadow tree work');
+    assert_equals(states(shadow.getElementById('sp')), 'x', 'groups inside a shadow tree work there (#checkbox-groups)');
   }, 'checkboxes in different trees are in different groups');
 
   test((t) => {
@@ -288,17 +297,17 @@
       <input type="checkbox" id="c" name="t">`);
     const all = () => states(...['p', 'a', 'b', 'c'].map($));
     $('p').click();
-    assert_equals(all(), 'xoxx', 'the disabled child is left alone, and the parent is checked');
+    assert_equals(all(), 'xoxx', 'clicking the parent leaves the disabled child alone, and the parent is checked because every counted child is (#propagating-the-checkedness, step 3, #checkbox-groups)');
     $('c').click();
-    assert_equals(all(), '-oxo', 'mixed while an enabled child is unchecked');
+    assert_equals(all(), '-oxo', 'the parent is indeterminate while a child that isn\'t disabled is unchecked (#updating-the-parent)');
     $('c').click();
     $('p').click();
-    assert_equals(all(), 'oooo', 'unchecking the parent');
+    assert_equals(all(), 'oooo', 'unchecking the parent unchecks the enabled children (#propagating-the-checkedness)');
     $('a').checked = true;
-    assert_equals(all(), 'oxoo', 'a checked disabled child does not make the parent mixed');
+    assert_equals(all(), 'oxoo', 'a checked disabled child isn\'t counted, so the parent isn\'t indeterminate (#checkbox-groups: counted children)');
     $('p').click();
     $('p').click();
-    assert_equals(all(), 'oxoo', 'and the parent does not uncheck it');
+    assert_equals(all(), 'oxoo', 'and the parent doesn\'t change it, checking or unchecking (#propagating-the-checkedness, step 3)');
   }, 'a parent skips its disabled children: it does not change them or count them');
 
   test((t) => {
@@ -307,16 +316,16 @@
       <input type="checkbox" id="a" name="t">
       <input type="checkbox" id="b" name="t" checked>`);
     const all = () => states(...['p', 'a', 'b'].map($));
-    assert_equals(all(), '-ox', 'mixed at first');
+    assert_equals(all(), '-ox', 'precondition: one of two children checked, so the parent is indeterminate (#updating-the-parent)');
     $('a').disabled = true;
-    assert_equals(all(), 'xox', 'disabling the unchecked child leaves only checked children to count');
+    assert_equals(all(), 'xox', 'disabling the unchecked child leaves only checked children to count, so the parent is checked at once (#updating-the-parent)');
     $('a').disabled = false;
-    assert_equals(all(), '-ox', 'enabling it again');
+    assert_equals(all(), '-ox', 'enabling it again updates the parent (#updating-the-parent)');
     $('p').checked = true;
-    assert_equals(all(), 'xxx', 'script setting the parent');
+    assert_equals(all(), 'xxx', 'setting the parent\'s checked checks every child (#patch-checked-idl)');
     $('a').disabled = true;
     $('p').checked = false;
-    assert_equals(all(), 'oxo', 'script setting the parent skips a disabled child too');
+    assert_equals(all(), 'oxo', 'setting it skips a disabled child too (#propagating-the-checkedness, step 3)');
   }, 'the parent is updated when a child becomes disabled or enabled');
 
   test((t) => {
@@ -327,12 +336,12 @@
       </fieldset>
       <input type="checkbox" id="p" name="t" relation="parent">`);
     const all = () => states(...['p', 'a', 'b'].map($));
-    assert_equals(all(), '-xo', 'when every child is disabled, the parent shows the state of all of them');
+    assert_equals(all(), '-xo', 'when every child is disabled, they are all counted, so the parent shows their state (#checkbox-groups: counted children)');
     $('p').click();
-    assert_equals(all(), '-xo', 'and clicking it changes nothing');
+    assert_equals(all(), '-xo', 'clicking it changes no disabled child, and it goes back to their state (#propagating-the-checkedness)');
     $('f').disabled = false;
     $('p').click();
-    assert_equals(all(), 'xxx', 'once enabled, the parent sets them');
+    assert_equals(all(), 'xxx', 'once the fieldset is enabled, clicking the parent checks them (#propagating-the-checkedness)');
   }, 'children disabled by a fieldset are skipped, and a group with only disabled children still shows its state');
 
   test((t) => {
@@ -342,9 +351,9 @@
       <input type="checkbox" id="b" name="t">`);
     $('p').disabled = true;
     $('p').click();
-    assert_equals(states(...['p', 'a', 'b'].map($)), '-xo', 'a disabled parent can\'t be clicked');
+    assert_equals(states(...['p', 'a', 'b'].map($)), '-xo', 'a disabled parent can\'t be clicked, so nothing changes (#other-features)');
     $('b').click();
-    assert_equals(states($('p')), 'x', 'but still shows its children\'s state');
+    assert_equals(states($('p')), 'x', 'but it is still updated from its children (#other-features, #updating-the-parent)');
   }, 'a disabled parent still shows its children\'s state');
 
   test((t) => {
@@ -355,15 +364,19 @@
         <input type="checkbox" id="b" name="t" value="b">
       </form>`);
     $('a').click();
-    assert_array_equals([...new FormData($('form')).values()], ['a'], 'indeterminate parent');
+    assert_array_equals([...new FormData($('form')).values()], ['a'], 'an indeterminate parent\'s checkedness is false, so it isn\'t submitted (#updating-the-parent, note)');
     $('b').click();
-    assert_array_equals([...new FormData($('form')).values()], ['all', 'a', 'b'], 'checked parent');
+    assert_array_equals([...new FormData($('form')).values()], ['all', 'a', 'b'], 'a checked parent is submitted like any checkbox (#other-features: Form submission)');
   }, 'an indeterminate parent is not submitted');
 
   test((t) => {
-    const $ = fixture(t, '<input type="checkbox" id="p" name="t" relation="parent" checked>');
-    assert_equals(states($('p')), 'x', 'checked attribute kept');
+    const $ = fixture(t, `
+      <input type="checkbox" id="p" name="t" relation="parent" checked>
+      <input type="checkbox" id="q" name="u" relation="parent" checked>
+      <input type="checkbox" id="k" name="u">`);
+    assert_equals(states($('q')), 'o', 'precondition: a parent with an unchecked child is updated from it, whatever its checked attribute (#updating-the-parent)');
+    assert_equals(states($('p')), 'x', 'a parent with no children isn\'t updated, so its checked attribute checks it (#updating-the-parent, step 1)');
     $('p').click();
-    assert_equals(states($('p')), 'o', 'toggles like any checkbox');
+    assert_equals(states($('p')), 'o', 'a parent with no children toggles like any checkbox (#updating-the-parent, step 1)');
   }, 'a parent with no children is an ordinary checkbox');
 </script>

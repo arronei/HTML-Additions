@@ -42,7 +42,7 @@ Open `test.html` in a browser, or run it headless. The tests wait for timers, so
 chrome --headless=new --virtual-time-budget=5000 --dump-dom enabledby-attribute/polyfill/test.html | grep -E "PASS|FAIL"
 ```
 
-All 8 tests pass in Chrome. Without the script tag, all 8 fail.
+All 9 tests pass in Chrome. Without the script tag, all 9 fail.
 
 The conformance tests in [../tests/](../tests/) pass with the polyfill too, except the 22 subtests listed in
 [expected-failures.json](expected-failures.json): `node tools/run-tests.mjs --polyfill enabledby-attribute` gives 72 of
@@ -59,7 +59,8 @@ bug** (wrong); the differences below say which. 4 are limits of script, 17 polyf
 | 3.1 Dormant elements | `isDormant`, `isOn`, `disabledWithoutDormancy` |
 | 3.2 Changes to disabled form controls | `updateDormancy`, which adds and removes `disabled`, and the patched `disabled` IDL attributes |
 | 3.3 The `:dormant` pseudo-class | `[data-dormant]`, the injected `<style>`, and `dormantSelector` |
-| 3.4 Focus | `moveFocusOutOfDormantSubtrees` |
+| 3.4 The `dormantchange` event | `queueDormancyReport`, `reported`, the `ondormantchange` property |
+| 3.5 Focus | `moveFocusOutOfDormantSubtrees` |
 
 ## Where the polyfill differs from the spec
 
@@ -110,6 +111,9 @@ bug** (wrong); the differences below say which. 4 are limits of script, 17 polyf
 9. **Frames.** *A polyfill gap.* The polyfill runs only in the document that loads it, so a frame's document has no
    `:dormant` and no focus step unless the frame loads the polyfill too; the polyfill could also install itself in
    same-origin frames as they load. Fails focus.html "focus moves out of a dormant subtree in a same-origin frame too".
+10. **The event handler attribute.** *A polyfill gap.* `dormantchange` fires and the `ondormantchange` property
+    works, but an `ondormantchange="…"` attribute in markup isn't compiled. The event is reported from an
+    animation frame callback, which runs after the browser's own scroll and resize steps for that frame.
 
 ## Notes for browser engines
 

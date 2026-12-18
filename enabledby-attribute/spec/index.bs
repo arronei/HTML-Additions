@@ -30,6 +30,8 @@ spec:html; type:element-attr; for:input; text:type
 spec:html; type:element-attr; for:input; text:name
 spec:html; type:element-attr; for:input; text:required
 spec:html; type:element; text:body
+spec:html; type:element; text:details
+spec:html; type:interface; text:ToggleEvent
 spec:html; type:element-attr; for:html-global; text:hidden
 spec:html; type:attribute; for:HTMLInputElement; text:checked
 spec:html; type:attribute; for:HTMLInputElement; text:value
@@ -155,6 +157,10 @@ partial interface HTMLElement {
   [CEReactions] attribute DOMString enabledBy;
   [CEReactions] attribute Element? enabledByElement;
 };
+
+partial interface mixin GlobalEventHandlers {
+  attribute EventHandler ondormantchange;
+};
 </xmp>
 
 The <dfn attribute for=HTMLElement>enabledBy</dfn> IDL attribute must [=reflect=] the
@@ -175,6 +181,11 @@ The <dfn attribute for=HTMLElement>enabledByElement</dfn> IDL attribute must [=r
     // Point at a control without an ID. The content attribute becomes "".
     address.enabledByElement = form.elements.gift;
 
+    // React when the section turns on or off.
+    address.addEventListener('dormantchange', (event) => {
+      if (event.newState === 'enabled') loadSavedAddresses();
+    });
+
     // Feature detection.
     const supported = 'enabledBy' in HTMLElement.prototype;
     </xmp>
@@ -186,7 +197,8 @@ The <dfn attribute for=HTMLElement>enabledByElement</dfn> IDL attribute must [=r
 <h3 id=dormant-elements>Dormant elements</h3>
 
 Whether an element is dormant is worked out on demand from the state of its controlling element, so
-it is always current, like <code>:checked</code>. There is no event when it changes.
+it is always current, like <code>:checked</code>. A change is reported afterwards with an event:
+see [[#the-dormantchange-event]].
 
 <div algorithm>
     To determine whether an element |element| <dfn export>is dormant</dfn>, given an optional
@@ -315,6 +327,54 @@ chapter:
     the rule as <code>.address:not(:dormant)</code>.
 </div>
 
+<h3 id=the-dormantchange-event>The <code>dormantchange</code> event</h3>
+
+An element with an <{html-global/enabledby}> attribute tells script when it turns on or off, so
+that a page can react without knowing which control the element depends on, or watching it.
+
+Each element has a <dfn>reported dormancy</dfn>, which is "<code>dormant</code>",
+"<code>enabled</code>", or null. It is initially null, and is set to null when the element's
+<{html-global/enabledby}> attribute is removed.
+
+In the [=update the rendering=] steps [[!HTML]], insert this step before the step added by
+[[#focus]]:
+
+<div algorithm="report dormancy changes">
+    1. [=list/For each=] |doc| of <var ignore>docs</var>, and for each element |element| in |doc|
+        that has an <{html-global/enabledby}> attribute, in [=tree order=]:
+
+        1. Let |state| be "<code>dormant</code>" if |element| [=is dormant=], and
+            "<code>enabled</code>" otherwise.
+
+        1. Let |old| be |element|'s [=reported dormancy=].
+
+        1. Set |element|'s [=reported dormancy=] to |state|.
+
+        1. If |old| is null or is |state|, then [=iteration/continue=].
+
+        1. [=Fire an event=] named <dfn event for=HTMLElement>dormantchange</dfn> at |element|,
+            using {{ToggleEvent}}, with the {{ToggleEvent/oldState}} attribute initialized to |old|
+            and the {{ToggleEvent/newState}} attribute initialized to |state|.
+</div>
+
+The event does not bubble and is not cancelable. The
+<dfn attribute for=GlobalEventHandlers>ondormantchange</dfn> [=event handler IDL attribute=], and
+the <code>ondormantchange</code> event handler content attribute on all [=HTML elements=], are its
+event handlers.
+
+<div class=note>
+    * No event fires for the state an element starts in, whether it is parsed, inserted, or given
+        the attribute by script. The first rendering update only records it.
+    * Changes are gathered up. A controlling element that is checked and unchecked again before
+        the next frame fires nothing, and one that changes three times fires one event.
+    * Only the element with the attribute gets the event. Elements inside a dormant section get
+        none, unless they have an <{html-global/enabledby}> attribute of their own and their own
+        state changed. A field inside a dormant fieldset is not itself dormant because
+        of that: it is [=in a dormant subtree=].
+    * A listener that needs every case can use capture on a common ancestor, as for
+        <code>toggle</code> on <{details}>.
+</div>
+
 <h3 id=focus>Focus</h3>
 
 When the focused element becomes dormant, or lands in a dormant subtree, focus moves to the control
@@ -365,8 +425,15 @@ any element that stops being focusable.
 : Autofill
 :: Disabled fields aren't autofilled, so dormant fields stay empty until they are shown.
 : Events
-:: None are added. Pages that need to react can listen for <code>input</code> and
-    <code>change</code> on the controlling element.
+:: The <code>dormantchange</code> event reports each change at the next frame
+    ([[#the-dormantchange-event]]). Pages that need to react in the same task can listen for
+    <code>input</code> and <code>change</code> on the controlling element.
+: Typed values
+:: Becoming dormant changes no values. A section that is turned off and on again shows what the
+    user had typed. The values are not submitted while it is dormant. See [[#alt-values]].
+: Typing
+:: A condition on a text control's value is worked out as the user types, so a dependent element
+    appears at the first character and goes when the control is emptied. See [[#alt-typing]].
 
 
 <h2 id=changes-to-html>Changes to the HTML Standard</h2>
@@ -385,7 +452,9 @@ To integrate this specification into the HTML Standard [[!HTML]], make these cha
     add <a selector>:dormant</a>.
 1. In <a href="https://html.spec.whatwg.org/multipage/rendering.html#hidden-elements">hidden
     elements</a>, add the rule in [[#the-dormant-pseudo-class]].
-1. In [=update the rendering=], add the step in [[#focus]].
+1. In [=update the rendering=], add the steps in [[#the-dormantchange-event]] and [[#focus]].
+1. Add <code>ondormantchange</code> to {{GlobalEventHandlers}} and to the event handler content
+    attributes, and <code>dormantchange</code> to the index of events.
 1. In the index of element attributes, add a row: attribute <code>enabledby</code>; element "HTML
     elements"; description "Hides and disables the element until another control is on"; value
     "ID".
@@ -488,6 +557,39 @@ reader users where they were when the fields they were in disappear.
 </div>
 
 
+<h2 id=later class=no-num>For later</h2>
+
+*This section is non-normative.* These ideas are not part of this specification. They are written
+down so that they aren't lost.
+
+<h3 id=later-opposite class=no-num>The opposite condition</h3>
+
+A section that is dormant while a control is <em>on</em>:
+
+<xmp highlight=html>
+<label><input type="checkbox" id="same" checked> Shipping address is the same as billing</label>
+<fieldset disabledby="same">
+  <legend>Shipping address</legend>
+  …
+</fieldset>
+</xmp>
+
+The name <code>disabledby</code> is a placeholder. Questions to settle then: what an element with
+both attributes does; whether a missing ID leaves the element enabled, the mirror of
+<{html-global/enabledby}>, or dormant; and whether one attribute with a prefix, such as
+<code>enabledby="!same"</code>, is clearer than two.
+
+<h3 id=later-controllers class=no-num>Other controlling elements</h3>
+
+Only form controls and <{option}> elements can be on. Later candidates:
+
+* A <{details}> element, on while it is open, so that a section elsewhere in the page follows a
+    disclosure.
+* A form-associated custom element, which would need a way to say it is on, for example a
+    custom state such as <code>:state(on)</code> or a method on <code>ElementInternals</code>.
+* A <{button}> with a pressed state, if HTML gains one.
+
+
 <h2 id=alternate-proposals>Alternate proposals</h2>
 
 *This section is non-normative.*
@@ -510,12 +612,90 @@ or a heading that belongs to the fields couldn't follow them.
     <code>enabledby="!same-address"</code>, adds a syntax to parse and escape. Pointing at an
     <{option}> or a radio button covers specific values without one.
 * A second attribute for the opposite condition, <code>disabledby</code> or <code>hidewhen</code>,
-    covers "billing address unless it's the same as shipping". It's left out for now: a checkbox
-    worded the other way, such as "Use a different billing address", gives the same form.
+    covers "billing address unless it's the same as shipping". It is described in
+    [[#later-opposite]]. Without it, a checkbox worded the other way, such as "Use a different
+    billing address", gives the same form.
 * A second attribute that lists values, such as <code>enabledby="country" enabledvalue="US CA"</code>,
     couples two attributes for one condition.
 * A list of IDs, all of which must be on, or any of which, adds "and" and "or". Nesting already
     gives "and". "Or" is left out.
+
+<h3 id=alt-missing-id>Ignoring an ID that matches nothing</h3>
+
+An element whose <{html-global/enabledby}> names no element is dormant. That suits a controlling
+element that script adds later, and it means a mistake hides fields instead of submitting them. Its
+cost is that a typo in the ID hides a section for good, for every user. Two other designs were
+considered:
+
+* <strong>Ignore the attribute and warn.</strong> The section shows and works as if it had no
+    attribute, and the user agent reports the unmatched ID in the developer console. No user is
+    locked out, and fields the author meant to keep back are shown and submitted.
+* <strong>Ignore it silently.</strong> The same, with nothing reported.
+
+User agents may report an unmatched ID in the developer console while still treating the element
+as dormant.
+
+<h3 id=alt-legend>Leaving the legend out</h3>
+
+A common pattern puts the checkbox in the fieldset's own <{legend}>:
+
+<xmp highlight=html>
+<fieldset enabledby="gift">
+  <legend><label><input type="checkbox" id="gift"> This is a gift</label></legend>
+  <label>Message <textarea name="gift-message"></textarea></label>
+</fieldset>
+</xmp>
+
+In this specification that fieldset can never turn on: its controlling element is inside it, so
+it is hidden and disabled with the rest. The alternative follows the <{fieldset/disabled}>
+attribute, which leaves the first <{legend}> usable: the first legend of a dormant fieldset would
+stay rendered and enabled, and a controlling element in it would count as outside. It makes the
+pattern work, and it gives <{fieldset}> a special case that no other element has, with hiding that
+<code>display: none</code> on the fieldset can't express. Authors put the checkbox before the
+fieldset instead.
+
+<h3 id=alt-stronger-hiding>Hiding that author styles can't undo by accident</h3>
+
+The user agent style sheet hides a dormant element with <code>display: none</code>, as it does for
+<{html-global/hidden}>, so any author rule that sets <code>display</code> on the element shows it,
+still disabled. The alternative is hiding that only a rule that targets <a selector>:dormant</a>
+can undo, for example with <code>!important</code> in the user agent style sheet and a different
+property for authors, or with <code>content-visibility</code>. It prevents a
+<code>fieldset { display: grid }</code> rule from showing dormant sections, and it is a mechanism
+CSS doesn't have a plain form of today.
+
+<h3 id=alt-values>Resetting a dormant section</h3>
+
+Becoming dormant keeps the section's values. Two other designs were considered:
+
+* <strong>Reset.</strong> The controls in a section go back to their default values when it
+    becomes dormant, so it always starts fresh. A stray click on the checkbox then discards an
+    address the user typed.
+* <strong>The author chooses</strong>, with a keyword or a second attribute that asks for the
+    reset. It adds surface for something a <code>dormantchange</code> listener can do.
+
+<h3 id=alt-typing>Waiting until the user leaves the field</h3>
+
+A condition on a text control's value could be worked out only when <code>change</code> fires,
+so nothing appears or disappears while the user types. The dependent element would then be missing
+when the user presses <kbd>Tab</kbd> to reach it, since <code>change</code> fires as focus leaves.
+A related idea waits for the value to be valid: a number control with input it can't parse has an
+empty value, which reads as off.
+
+<h3 id=alt-event>Other designs for the event</h3>
+
+* <strong>No event.</strong> Script listens for <code>input</code> and <code>change</code> on the
+    controlling element, and works out which elements depend on it. Script changes to the
+    controlling element fire neither.
+* <strong><code>toggle</code>.</strong> The name <{details}> and popovers use, with the same
+    {{ToggleEvent}}. An element can be a popover and have <{html-global/enabledby}> at once, and
+    one listener couldn't tell the two apart without checking the states.
+* <strong>A synchronous event</strong>, fired as soon as the controlling element changes. It would
+    need dormancy to be stored state that is updated at defined times, where this specification
+    works it out on demand.
+* <strong>A cancelable <code>beforedormantchange</code></strong>, as popovers have
+    <code>beforetoggle</code>. Canceling would leave an element enabled while its controlling
+    element is off, which breaks the one rule the attribute states.
 
 <h3 id=alt-hide-or-disable>Only hiding, or only disabling</h3>
 
@@ -556,35 +736,21 @@ script turned off.
 
 <h2 id=open-issues>Open issues</h2>
 
-Issue: <strong>A missing ID.</strong> Should an element whose controlling element can't be found be
-dormant, as specified, or should the attribute be ignored?
-
-Issue: <strong>A checkbox in the legend.</strong> A common pattern puts the checkbox in the
-fieldset's <{legend}>. Here the controlling element is inside the element, so the fieldset is always
-dormant. Should dormancy, like the <{fieldset/disabled}> attribute, leave out the first
-<{legend}>, and should hiding leave it visible?
-
-Issue: <strong>Author <code>display</code> rules.</strong> As with <{html-global/hidden}>, any
-author rule that sets <code>display</code> shows a dormant element. Is that acceptable, or does
-hiding need a stronger mechanism?
-
-Issue: <strong>Other controlling elements.</strong> Should form-associated custom elements, or
-elements such as <{details}>, have an "on" state? Today they are always off.
-
-Issue: <strong>Negation.</strong> Is a second attribute for the opposite condition needed, or do
-reworded checkboxes cover enough cases?
-
-Issue: <strong>Clearing values.</strong> Should a dormant section's values be reset when it becomes
-dormant, so that turning it back on starts empty?
-
 Issue: <strong>Shadow trees and slots.</strong> Dormancy follows the DOM tree, as
 <{fieldset/disabled}> does. A light-tree control slotted into a dormant element inside a shadow tree is hidden but not
 disabled. Should it follow the flat tree instead?
 
-Issue: <strong>Conditions on a value while typing.</strong> A condition on a control's value is
-evaluated on every keystroke, so a dependent control can turn on and off as the user types. A number
-control with input it can't parse has an empty value, which reads as no value. Should value
-conditions wait for <code>change</code>, or for the value to be valid?
+Issue: <strong>The event's name and timing.</strong> <code>dormantchange</code> follows
+<code>fullscreenchange</code> and <code>visibilitychange</code>. Is a name built on "dormant"
+right when the event also reports turning on? It fires at the next frame, after
+<code>input</code> and <code>change</code> on the controlling element; is that late enough to be
+surprising? Should elements inside a section that turns on or off get an event too?
 
-Issue: <strong>An event for the change.</strong> Should an element fire an event when its controller
-enables or disables it, so that script can react without watching the controller itself?
+Issue: <strong>A number control with input it can't parse.</strong> Its value is empty, so it reads
+as off while the user is partway through typing something like <kbd>-</kbd> or <kbd>1e</kbd>.
+Should a control with bad input count as on?
+
+Issue: <strong>The CSS that explains it.</strong> Hiding is a user agent style sheet rule on
+<a selector>:dormant</a>. Disabling the controls inside has no CSS form today; should it be
+described with <code>interactivity: inert</code> plus the form-specific effects, or stay an HTML
+concept?

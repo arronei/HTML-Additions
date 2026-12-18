@@ -122,7 +122,10 @@
 
   // A disabled attribute the author changed is theirs from then on.
   function takeAuthorRecords(records) {
-    for (const { attributeName, target } of records) if (attributeName === 'disabled') ours.delete(target);
+    for (const { attributeName, target } of records) {
+      if (attributeName === 'disabled') ours.delete(target);
+      if (attributeName === 'enabledby' && !target.hasAttribute('enabledby')) reported.delete(target);
+    }
   }
 
   // Applies §3.1-§3.4 to the whole document.
@@ -150,9 +153,44 @@
     }
     observer.takeRecords(); // Our own changes.
     moveFocusOutOfDormantSubtrees(focused);
+    queueDormancyReport();
   }
 
-  // §3.4 Focus. TODO: arronei: runs at once, not in "update the rendering".
+  // §3.4 The dormantchange event: changes are gathered up and reported at the next frame. The first report for an
+  // element only records its state.
+  const reported = new WeakMap(); // element to 'dormant' or 'enabled'
+  let reportQueued = false;
+  function queueDormancyReport() {
+    if (reportQueued) return;
+    reportQueued = true;
+    requestAnimationFrame(() => {
+      reportQueued = false;
+      for (const el of document.querySelectorAll('[enabledby]')) {
+        const state = el.hasAttribute('data-dormant') ? 'dormant' : 'enabled';
+        const old = reported.get(el);
+        reported.set(el, state);
+        if (old === undefined || old === state) continue;
+        el.dispatchEvent(new ToggleEvent('dormantchange', { oldState: old, newState: state }));
+      }
+    });
+  }
+
+  // TODO: arronei: the ondormantchange content attribute isn't supported, only the property.
+  const handlers = new WeakMap();
+  Object.defineProperty(HTMLElement.prototype, 'ondormantchange', {
+    configurable: true,
+    enumerable: true,
+    get() { return handlers.get(this) ?? null; },
+    set(value) {
+      if (handlers.has(this)) this.removeEventListener('dormantchange', handlers.get(this));
+      handlers.delete(this);
+      if (typeof value !== 'function') return;
+      handlers.set(this, value);
+      this.addEventListener('dormantchange', value);
+    },
+  });
+
+  // §3.5 Focus. TODO: arronei: runs at once, not in "update the rendering".
   function moveFocusOutOfDormantSubtrees(focused) {
     for (let a = focused; a; a = a.parentElement) {
       if (!a.hasAttribute('data-dormant')) continue;

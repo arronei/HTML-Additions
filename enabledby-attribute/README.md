@@ -21,6 +21,12 @@ attributes don't block the form.
 - **`:dormant`** matches a dormant element. The user agent's style sheet hides it with `display: none`, which authors
   can override to show the section greyed out instead. Its controls stay disabled either way.
 - **Focus** moves to the controlling element if the focused field becomes dormant.
+- **`dormantchange`** fires at the element when it turns on or off, with `oldState` and `newState` of `dormant` or
+  `enabled`, so script can react without watching the control.
+- **Typed values are kept** while a section is dormant, and aren't submitted. A condition on typed text follows each
+  keystroke. An id that matches nothing leaves the section dormant.
+- **For later**: the opposite condition (`disabledby`), and other things that can switch a section on, such as an open
+  `<details>`.
 - **`element.enabledBy`** reflects the attribute, and **`element.enabledByElement`** returns or sets the controlling
   element.
 

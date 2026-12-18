@@ -1,0 +1,109 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>enabledby attribute: the dormantchange event</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-dormantchange-event">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+  // "report dormancy changes" runs in update the rendering, so each test lets a frame pass before it checks.
+  const WHY = '#the-dormantchange-event';
+  const SECTION = '<input type="checkbox" id="c"><fieldset id="f" enabledby="c"><input id="i" enabledby="c"><input id="plain"></fieldset>';
+
+  function record(...elements) {
+    const events = [];
+    for (const el of elements) el.addEventListener('dormantchange', (event) => events.push(event));
+    return events;
+  }
+  const summary = (events) => events.map((event) => `${event.target.id}:${event.oldState}>${event.newState}`);
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, SECTION);
+    assert_dormant($('f'), 'the fieldset, before any change', WHY);
+    const events = record($('f'));
+    await rendered();
+    assert_array_equals(summary(events), [], `no event for the state an element starts in (${WHY})`);
+    $('c').checked = true;
+    assert_array_equals(summary(events), [], `nothing fires in the task that made the change (${WHY})`);
+    await rendered();
+    assert_array_equals(summary(events), ['f:dormant>enabled'], `one event when the element turns on (${WHY})`);
+    $('c').checked = false;
+    await rendered();
+    assert_array_equals(summary(events), ['f:dormant>enabled', 'f:enabled>dormant'], `and one when it turns off (${WHY})`);
+  }, 'dormantchange fires at the element when it turns on and off, at the next rendering update');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, SECTION);
+    await rendered();
+    const events = record($('f'));
+    $('c').checked = true;
+    await rendered();
+    assert_equals(events.length, 1, `one event (${WHY})`);
+    const [event] = events;
+    assert_true(event instanceof ToggleEvent, 'uses ToggleEvent');
+    assert_equals(event.type, 'dormantchange');
+    assert_false(event.bubbles, 'does not bubble');
+    assert_false(event.cancelable, 'is not cancelable');
+    assert_equals(event.oldState, 'dormant');
+    assert_equals(event.newState, 'enabled');
+  }, 'dormantchange is a ToggleEvent that does not bubble and is not cancelable');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, SECTION);
+    await rendered();
+    assert_dormant($('f'), 'the fieldset', WHY);
+    const events = record($('f'));
+    $('c').checked = true;
+    $('c').checked = false;
+    await rendered();
+    assert_array_equals(summary(events), [], `a change that is undone before the frame fires nothing (${WHY})`);
+    $('c').checked = true;
+    $('c').checked = false;
+    $('c').checked = true;
+    await rendered();
+    assert_array_equals(summary(events), ['f:dormant>enabled'], `three changes fire one event (${WHY})`);
+  }, 'changes before the next frame are gathered up');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, SECTION);
+    await rendered();
+    assert_dormant($('f'), 'the fieldset', WHY);
+    const events = record($('f'), $('i'), $('plain'), document.body);
+    $('c').checked = true;
+    await rendered();
+    assert_array_equals(summary(events), ['f:dormant>enabled', 'i:dormant>enabled'],
+      `each element with the attribute gets its own event, in tree order; one without it gets none (${WHY})`);
+  }, 'only elements with enabledby get the event, in tree order');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, '<input type="checkbox" id="c"><input type="checkbox" id="on" checked><p id="p">hint</p>');
+    await rendered();
+    const events = record($('p'));
+    $('p').setAttribute('enabledby', 'c');
+    await rendered();
+    assert_dormant($('p'), 'the paragraph, once it has the attribute', WHY);
+    assert_array_equals(summary(events), [], `no event for the state it has when it gets the attribute (${WHY})`);
+    $('p').setAttribute('enabledby', 'on');
+    await rendered();
+    assert_array_equals(summary(events), ['p:dormant>enabled'], `pointing it at another control reports the change (${WHY})`);
+    $('p').removeAttribute('enabledby');
+    await rendered();
+    $('p').setAttribute('enabledby', 'c');
+    await rendered();
+    assert_array_equals(summary(events), ['p:dormant>enabled'], `removing the attribute forgets the reported state (${WHY})`);
+  }, 'adding the attribute fires nothing; changing what it names does');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, SECTION);
+    await rendered();
+    assert_dormant($('f'), 'the fieldset', WHY);
+    let called = 0;
+    assert_equals($('f').ondormantchange, null, 'initially null');
+    $('f').ondormantchange = () => called++;
+    $('c').checked = true;
+    await rendered();
+    assert_equals(called, 1, `the ondormantchange handler runs (${WHY})`);
+  }, 'ondormantchange is an event handler IDL attribute');
+</script>

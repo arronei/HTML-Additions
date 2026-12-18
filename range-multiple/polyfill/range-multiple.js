@@ -42,7 +42,7 @@
   const validFloat = (s) => (s !== undefined && VALID_FLOAT.test(s) && Number.isFinite(Number(s)) ? Number(s) : null);
   const stripWhitespace = (s) => s.replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '');
 
-  // §2.3 Clamp a range number
+  // §2.2 Clamp a range number
   function clampARangeNumber(n, el) {
     const min = minimum(el);
     const max = maximum(el);
@@ -57,8 +57,12 @@
     return n;
   }
 
-  // §2.2 The mingap attribute: the minimum gap, and the limits it sets on each thumb.
+  // For later (the spec's "The mingap design"): a minimum gap between the thumbs, and the limits it sets on each.
+  // It is not part of the spec yet, so it is off unless the page sets window.rangeGapPolyfill = true first. Without
+  // it the gap is 0, and the two limits are the other thumb's value.
+  const GAP = window.rangeGapPolyfill === true;
   function minimumGap(el) {
+    if (!GAP) return 0;
     const gap = parse(el.getAttribute('mingap'));
     if (gap === null || gap < 0) return 0;
     return Math.min(gap, Math.max(maximum(el) - minimum(el), 0));
@@ -81,7 +85,7 @@
     return Math.min(limit, greatest(el));
   }
 
-  // §2.3 The value sanitization algorithm
+  // §2.2 The value sanitization algorithm
   // `previous` is the low and high value before the change, when there was one: if only the low number changed,
   // it is the one that gives way to the minimum gap.
   function sanitize(el, value, previous = null) {
@@ -104,13 +108,13 @@
   const numbers = (value) => value.split(',').map(Number);
 
   // The value and dirty value flag of each multiple range. Reading it re-sanitizes, which covers changes to min,
-  // max, and step (§2.4) without waiting for the mutation observer.
+  // max, and step (§2.3) without waiting for the mutation observer.
   const states = new WeakMap();
   function state(el) {
     const attribute = el.getAttribute('value') ?? '';
     let s = states.get(el);
     if (!s) {
-      // §2.4 A range that gains `multiple` keeps its value if it was changed. Script can't read the dirty value
+      // §2.3 A range that gains `multiple` keeps its value if it was changed. Script can't read the dirty value
       // flag, but a copy keeps it, and follows a new value attribute only if the flag is clear.
       const copy = el.cloneNode();
       const before = getValue(copy);
@@ -127,7 +131,7 @@
     return s;
   }
 
-  // §2.4 Losing `multiple` leaves the low value. The input's own value already holds it.
+  // §2.3 Losing `multiple` leaves the low value. The input's own value already holds it.
   function forget(el) {
     if (!states.has(el)) return;
     setValue(el, String(numbers(states.get(el).value)[0]));
@@ -175,7 +179,7 @@
         nativeValueAsNumber.set.call(this, value);
       },
     },
-    // §2.4 Losing `multiple` keeps the low value, so read it while the input is still a multiple range.
+    // §2.3 Losing `multiple` keeps the low value, so read it while the input is still a multiple range.
     multiple: {
       ...multipleDescriptor,
       set(value) {
@@ -218,8 +222,8 @@
     },
   });
 
-  // §3.1 minGap reflects the mingap content attribute.
-  Object.defineProperty(proto, 'minGap', {
+  // For later: minGap reflects the mingap content attribute.
+  if (GAP) Object.defineProperty(proto, 'minGap', {
     configurable: true,
     enumerable: true,
     get() { return this.getAttribute('mingap') ?? ''; },
@@ -437,7 +441,7 @@
     setTimeout(() => ranges.forEach(update));
   }, true);
 
-  // §2.4 Changes to attributes, and inputs added or removed. Mutation observers run a microtask late.
+  // §2.3 Changes to attributes, and inputs added or removed. Mutation observers run a microtask late.
   // TODO: arronei: doesn't see into shadow roots.
   function updateAll(root) {
     if (isRange(root) && !owners.has(root)) update(root);

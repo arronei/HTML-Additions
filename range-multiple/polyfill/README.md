@@ -47,9 +47,8 @@ also pass with the polyfill: run `node tools/run-tests.mjs --polyfill range-mult
 | Spec section | Code |
 | --- | --- |
 | 2.1 Multiple ranges | `isMultipleRange` |
-| 2.2 The `mingap` attribute | `minimumGap`, `highestLowValue`, `lowestHighValue`, and the `minGap` accessor |
-| 2.3 The value | `sanitize`, `clampARangeNumber`, `state` |
-| 2.4 Changes to attributes | `state` (re-sanitizes on every read), `forget`, the patched `multiple` setter, the `MutationObserver` |
+| 2.2 The value | `sanitize`, `clampARangeNumber`, `state` |
+| 2.3 Changes to attributes | `state` (re-sanitizes on every read), `forget`, the patched `multiple` setter, the `MutationObserver` |
 | 3.1 The `values` attribute | `values` getter and setter |
 | 3.2 Other IDL members | the patched `value` and `valueAsNumber` |
 | 3.3 Stepping a thumb | `stepper`, behind the patched `stepUp()` and `stepDown()` |
@@ -59,6 +58,14 @@ also pass with the polyfill: run `node tools/run-tests.mjs --polyfill range-mult
 | 5 Form submission | the `formdata` and `reset` listeners |
 | 6 Rendering and styling | the injected style sheet, `update`, `position` |
 | 8 Accessibility | `nameOf` |
+
+## For later: a minimum gap
+
+The spec's "For later" section describes a `mingap` attribute, and keeps its design under Alternate proposals. The
+polyfill still has that design (`minimumGap`, `highestLowValue`, `lowestHighValue`, the `minGap` accessor, and the
+"number that changed gives way" rule in `sanitize`), switched off. A page turns it on by setting
+`window.rangeGapPolyfill = true` before the script loads, as [demo.html](demo.html) and
+[../tests/mingap.html](../tests/mingap.html) do.
 
 ## Where the polyfill differs from the spec
 

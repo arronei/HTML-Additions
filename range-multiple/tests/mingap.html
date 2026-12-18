@@ -1,0 +1,131 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Range inputs with two thumbs, for later: a minimum gap</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple/spec/#alt-gap">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple/spec/#later-gap">
+<meta name="timeout" content="long">
+<!-- This is not part of the two-thumb range yet. The spec keeps the design under Alternate proposals, and these
+     tests are kept with it. The polyfill has it behind this switch. -->
+<script>window.rangeGapPolyfill = true;</script>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<body>
+<script>
+  'use strict';
+
+  function range(t, attributes = {}) {
+    const input = document.createElement('input');
+    input.type = 'range';
+    input.multiple = true;
+    for (const [name, value] of Object.entries(attributes)) input.setAttribute(name, value);
+    document.body.append(input);
+    t.add_cleanup(() => input.remove());
+    return input;
+  }
+
+  function fixture(t, html) {
+    const container = document.createElement('div');
+    container.innerHTML = html;
+    document.body.append(container);
+    t.add_cleanup(() => container.remove());
+    return (id) => container.querySelector(`#${id}`);
+  }
+  const press = (key, modifier) => {
+    const actions = new test_driver.Actions();
+    if (modifier) actions.keyDown(modifier);
+    actions.keyDown(key).keyUp(key);
+    if (modifier) actions.keyUp(modifier);
+    return actions.send();
+  };
+  const [TAB, SHIFT, HOME, END, LEFT, RIGHT, UP, DOWN] =
+    ['', '', '', '', '', '', '', ''];
+
+  const PRICE = `
+    <button id="before">Before</button>
+    <input type="range" id="price" min="0" max="100" step="5" value="20,80" multiple>
+    <button id="after">After</button>`;
+
+  const cases = [
+    [{ mingap: '10', value: '50,50' }, '50,60'],
+    [{ mingap: '10', value: '95,100' }, '90,100'],
+    [{ mingap: '10', value: '100,100' }, '90,100'],
+    [{ mingap: '12', step: '5', value: '20,25' }, '20,35'],
+    [{ mingap: '500', value: '40,60' }, '0,100'],
+    [{ mingap: '-5', value: '50,50' }, '50,50'],
+    [{ mingap: 'wide', value: '50,50' }, '50,50'],
+    [{ mingap: '10', value: '20,80' }, '20,80'],
+  ];
+  for (const [attributes, expected] of cases) {
+    test((t) => {
+      assert_equals(range(t, attributes).value, expected);
+    }, `${JSON.stringify(attributes)} is sanitized to ${expected}`);
+  }
+
+  test((t) => {
+    const input = range(t, { value: '50,50' });
+    assert_equals(input.minGap, '', 'no attribute');
+    input.minGap = '20';
+    assert_equals(input.getAttribute('mingap'), '20', 'reflects');
+    assert_equals(input.value, '50,70', 'setting mingap moves the thumbs apart');
+    input.values = [30, 35];
+    assert_equals(input.value, '30,50', 'values keeps the gap');
+    input.removeAttribute('mingap');
+    input.value = '40,40';
+    assert_equals(input.value, '40,40', 'without mingap the thumbs can meet');
+  }, 'minGap reflects mingap, and changing it sanitizes the value');
+
+  test((t) => {
+    const input = range(t, { value: '20,80', mingap: '10' });
+    input.value = '75,80';
+    assert_equals(input.value, '70,80', 'only the low number changed, so it stops a gap below the high one');
+    input.value = '70,72';
+    assert_equals(input.value, '70,80', 'only the high number changed, so it stops a gap above the low one');
+    input.values = [78, 80];
+    assert_equals(input.value, '70,80', 'the same through values');
+    input.value = '40,45';
+    assert_equals(input.value, '40,50', 'both changed: the high number moves up');
+    input.value = '40,100';
+    input.value = '95,100';
+    assert_equals(input.value, '90,100', 'the low number gives way at the end of the range too');
+    input.value = '0,100';
+    input.value = '0,5';
+    assert_equals(input.value, '0,10', 'and the high number at the start');
+  }, 'with mingap, the number that was changed is the one that gives way');
+
+  test((t) => {
+    const input = range(t, { value: '20,80', mingap: '10' });
+    assert_equals(input.value, '20,80', 'the starting value');
+    input.setAttribute('value', '75,80');
+    assert_equals(input.value, '70,80', 'the value attribute, while the value is not dirty');
+  }, 'a changed value attribute follows the same rule');
+
+  test((t) => {
+    const el = range(t, { value: '90,100', step: '5', mingap: '20' });
+    assert_equals(el.value, '80,100', 'mingap moved them apart');
+    el.stepUp(1, 'low');
+    assert_equals(el.value, '80,100', 'a step that would close the gap changes nothing');
+    el.stepDown(1, 'high');
+    assert_equals(el.value, '80,100', 'from the high thumb too');
+    el.stepDown(2, 'low');
+    assert_equals(el.value, '70,100', 'moving apart still works');
+  }, 'stepUp and stepDown on a thumb stop at the gap');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PRICE.replace('multiple', 'mingap="12" multiple'));
+    $('price').focus();
+    await press(END);
+    assert_equals($('price').value, '65,80', 'End on the low thumb stops a gap below the high value, on a step');
+    await press(RIGHT);
+    assert_equals($('price').value, '65,80', 'ArrowRight can\'t close the gap');
+    await press(TAB);
+    await press(LEFT);
+    assert_equals($('price').value, '65,80', 'ArrowLeft on the high thumb can\'t either');
+    await press(HOME);
+    assert_equals($('price').value, '65,80', 'Home on the high thumb stays a gap above the low value');
+    await press(RIGHT);
+    assert_equals($('price').value, '65,85', 'moving apart still works');
+  }, 'with mingap the thumbs stop that far apart');
+</script>

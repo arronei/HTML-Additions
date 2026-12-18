@@ -23,20 +23,20 @@
     chart[type=pie i] { block-size: auto; aspect-ratio: 1; }
     chart > figcaption { display: block; text-align: center; font-weight: bold; }
     chart > legend, chart > axis { display: block; }
-    chart > legend { text-align: center; }
+    chart > legend { text-align: center; caption-side: bottom; }
 
-    chart > data, series:nth-of-type(8n+1), chart[type=pie i] data:nth-of-type(8n+1) { color: #2a78d6; }
-    series:nth-of-type(8n+2), chart[type=pie i] data:nth-of-type(8n+2) { color: #eb6834; }
-    series:nth-of-type(8n+3), chart[type=pie i] data:nth-of-type(8n+3) { color: #1baf7a; }
-    series:nth-of-type(8n+4), chart[type=pie i] data:nth-of-type(8n+4) { color: #eda100; }
-    series:nth-of-type(8n+5), chart[type=pie i] data:nth-of-type(8n+5) { color: #e87ba4; }
-    series:nth-of-type(8n+6), chart[type=pie i] data:nth-of-type(8n+6) { color: #008300; }
-    series:nth-of-type(8n+7), chart[type=pie i] data:nth-of-type(8n+7) { color: #4a3aa7; }
-    series:nth-of-type(8n+8), chart[type=pie i] data:nth-of-type(8n+8) { color: #e34948; }
+    chart > data, series:nth-of-type(8n+1), chart[type=pie i] data:nth-of-type(8n+1) { color: light-dark(#2a78d6, #6aa9f0); }
+    series:nth-of-type(8n+2), chart[type=pie i] data:nth-of-type(8n+2) { color: light-dark(#eb6834, #f58a5c); }
+    series:nth-of-type(8n+3), chart[type=pie i] data:nth-of-type(8n+3) { color: light-dark(#1baf7a, #3fcf9a); }
+    series:nth-of-type(8n+4), chart[type=pie i] data:nth-of-type(8n+4) { color: light-dark(#eda100, #f5b82e); }
+    series:nth-of-type(8n+5), chart[type=pie i] data:nth-of-type(8n+5) { color: light-dark(#e87ba4, #f09abb); }
+    series:nth-of-type(8n+6), chart[type=pie i] data:nth-of-type(8n+6) { color: light-dark(#008300, #4fbf4f); }
+    series:nth-of-type(8n+7), chart[type=pie i] data:nth-of-type(8n+7) { color: light-dark(#4a3aa7, #9a8cf0); }
+    series:nth-of-type(8n+8), chart[type=pie i] data:nth-of-type(8n+8) { color: light-dark(#e34948, #f07a79); }
 
-    chart { stroke: #2a78d6; stroke-width: 2px; stroke-linejoin: round; stroke-linecap: round; fill: none; }
+    chart { stroke: light-dark(#2a78d6, #6aa9f0); stroke-width: 2px; stroke-linejoin: round; stroke-linecap: round; fill: none; }
     series { stroke: currentColor; }
-    chart[type=area i] { fill: #2a78d6; fill-opacity: 0.1; }
+    chart[type=area i] { fill: light-dark(#2a78d6, #6aa9f0); fill-opacity: 0.1; }
     chart[type=area i] series { fill: currentColor; }
 
     chart data { content-visibility: hidden; }
@@ -55,6 +55,8 @@
     chart > series::before, chart > series::after { display: none !important; }
     .chart-polyfill-tick { position: absolute; font-size: 0.75em; line-height: 1.2; white-space: nowrap; opacity: 0.7; }
     .chart-polyfill-legend-entry { display: inline-flex; align-items: center; gap: 0.4em; margin-inline: 0.5em; }
+    chart > legend[data-chart-polyfill-side] { text-align: start; inline-size: max-content; }
+    chart > legend[data-chart-polyfill-side] > .chart-polyfill-legend-entry { display: flex; margin-block: 0.25em; }
     .chart-polyfill-swatch { inline-size: 0.75em; block-size: 0.75em; border-radius: 2px; }
   }`;
   (document.head ?? document.documentElement).prepend(sheet);
@@ -291,8 +293,8 @@
     const style = getComputedStyle(chart);
     let top = px(style.paddingTop);
     let bottom = chart.clientHeight - px(style.paddingBottom);
-    const left = px(style.paddingLeft);
-    const right = chart.clientWidth - px(style.paddingRight);
+    let left = px(style.paddingLeft);
+    let right = chart.clientWidth - px(style.paddingRight);
 
     // §4.1 Caption at the block-start edge, legend at the block-end edge.
     if (model.caption) {
@@ -315,8 +317,29 @@
         entry.append(swatch, name);
         model.legend.append(entry);
       }
-      setStyles(model.legend, { position: 'absolute', left: `${left}px`, right: `${chart.clientWidth - right}px`, bottom: `${chart.clientHeight - bottom}px`, top: 'auto' });
-      bottom -= outerHeight(model.legend);
+      // §4.6.1 Where the legend goes. Browsers only parse caption-side: top | bottom, so --caption-side stands in
+      // for the inline values.
+      const legendStyle = getComputedStyle(model.legend);
+      const side = legendStyle.getPropertyValue('--caption-side').trim() || legendStyle.captionSide;
+      const inline = side === 'inline-start' || side === 'inline-end';
+      if (inline) setAttribute(model.legend, 'data-chart-polyfill-side', side);
+      else if (own(model.legend).attributes.has('data-chart-polyfill-side')) {
+        model.legend.removeAttribute('data-chart-polyfill-side');
+        own(model.legend).attributes.delete('data-chart-polyfill-side');
+      }
+      if (inline) {
+        const atLeft = (side === 'inline-start') === (style.direction !== 'rtl');
+        setStyles(model.legend, { position: 'absolute', top: `${top}px`, bottom: 'auto',
+          left: atLeft ? `${left}px` : 'auto', right: atLeft ? 'auto' : `${chart.clientWidth - right}px` });
+        if (atLeft) left += outerWidth(model.legend);
+        else right -= outerWidth(model.legend);
+      } else if (side === 'top' || side === 'block-start') {
+        setStyles(model.legend, { position: 'absolute', left: `${left}px`, right: `${chart.clientWidth - right}px`, top: `${top}px`, bottom: 'auto' });
+        top += outerHeight(model.legend);
+      } else {
+        setStyles(model.legend, { position: 'absolute', left: `${left}px`, right: `${chart.clientWidth - right}px`, bottom: `${chart.clientHeight - bottom}px`, top: 'auto' });
+        bottom -= outerHeight(model.legend);
+      }
     }
 
     const geometry = new Map();
@@ -515,8 +538,20 @@
       }
       const from = d.category === 0 ? plot.left : (centerOf(d.category - 1) + x) / 2;
       const to = d.category === categories.length - 1 ? plot.right : (centerOf(d.category + 1) + x) / 2;
-      const bandTop = stacked ? valueAt(d.end) : plot.top;
-      const bandBottom = stacked ? valueAt(d.start) : plot.bottom;
+      // §4.2.3 Not stacked: the bands in a category share the plot area by nearest value.
+      let bandTop = stacked ? valueAt(d.end) : plot.top;
+      let bandBottom = stacked ? valueAt(d.start) : plot.bottom;
+      if (!stacked) {
+        const others = drawn.filter((o) => o.category === d.category && o !== d);
+        const later = (o) => drawn.indexOf(o) > drawn.indexOf(d);
+        for (const o of others) {
+          const oy = positionOf(o).y;
+          if (oy === y) { if (later(o)) bandBottom = bandTop; continue; }
+          const middle = (oy + y) / 2;
+          if (oy < y) bandTop = Math.max(bandTop, middle);
+          else bandBottom = Math.min(bandBottom, middle);
+        }
+      }
       const height = Math.max(0, bandBottom - bandTop);
       geometry.set(d.point, {
         ...toPx({ left: from, top: bandTop, width: to - from, height }),

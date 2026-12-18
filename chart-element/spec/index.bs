@@ -130,8 +130,11 @@ The images in this specification were drawn by the
 <a href="https://github.com/arronei/HTML-Additions/tree/main/chart-element/polyfill">polyfill</a>.
 
 User agents that don't support this specification treat <{chart}>, <{series}>, and <{axis}> as
-unknown elements and show their text, so the names in the chart are still readable. See
-<a href="#example-fallback">the fallback example</a> for styles that make that fallback tidy.
+unknown elements and show their text, so the names in the chart are still readable. The numbers
+are in <code>value</code> attributes, which such user agents don't show. Authors should include
+the styles in <a href="#example-fallback">the fallback example</a>, which print each point's value
+after its text and each series' name before its points, so that nothing in the chart is lost
+without support. [[#alt-fallback]] has the other choice.
 
 
 <h2 id=elements>Elements</h2>
@@ -392,8 +395,8 @@ with <code>getBoundingClientRect()</code>.
 The chart layout divides the chart's content box into these areas:
 
 1. The [=chart caption=], if any, laid out as a block at the block-start edge.
-1. The [=chart legend=], if any, laid out as a block at the block-end edge.
-1. The <dfn>plot area</dfn>, which fills the space between them, minus the space the user agent
+1. The [=chart legend=], if any, laid out at the edge its [=legend side=] names, in what is left.
+1. The <dfn>plot area</dfn>, which fills the space that remains, minus the space the user agent
     needs for axis lines, tick labels, and the [=category axis title=] and [=value axis title=].
 
 The chart caption, the chart legend, and the axis titles are laid out with their own styles, so
@@ -474,9 +477,20 @@ between its line and its baseline: zero, or the top of the previous series if th
 
 A drawn point's mark is a band that runs along the category axis from halfway between the previous
 category's position and its own, to halfway between its own and the next category's position. The
-first and last bands reach the edges of the [=plot area=]. Along the value axis, the band fills the
-plot area. If the chart has a <{chart/stacked}> attribute, it runs from the series' baseline to the point's
-position instead.
+first and last bands reach the edges of the [=plot area=]. Along the value axis:
+
+* If the chart has a <{chart/stacked}> attribute, the band runs from the series' baseline to the
+    point's position.
+* Otherwise, the bands of the drawn points in one category share the plot area between them, so
+    that each place belongs to the point whose position is nearest. A point's band runs from
+    halfway between its position and the next lower position among that category's drawn points,
+    or from the edge of the plot area if there is none, to halfway between its position and the
+    next higher one, or to the other edge. If several points in a category have the same
+    position, the last of them in [=tree order=] takes the band and the others' bands are empty.
+
+Note: With one series, each band fills the plot area along the value axis. With several, a pointer
+anywhere in a category targets the series whose value there is closest to the pointer, so every
+series can be reached even though their filled regions overlap. See [[#alt-area-hit]].
 
 <h4 id=pie-marks>Pie charts</h4>
 
@@ -508,6 +522,10 @@ the chart caption, legend, or axis title it is over.
 
 Note: <code>:hover</code>, <code>:active</code>, and events such as <code>click</code> and
 <code>pointerenter</code> therefore work on points as they do on any other element.
+
+A mark's hit area is its box, clipped as its chart type says. It is no larger than what is drawn,
+including for the small markers of a line chart; authors who want a bigger target make the marker
+bigger, for example with <code>padding</code>. See [[#alt-marker-hit-area]].
 
 <h3 id=point-text>Point text</h3>
 
@@ -552,6 +570,42 @@ entry is a small swatch in the used <code>color</code> of the series or point, f
 The legend element's own children are not rendered. Legend entries have no element, and can't be
 styled in this version of this specification.
 
+A series with no <{series/name}> attribute has no entry. See [[#alt-series-names]].
+
+<h4 id=legend-position>Where the legend goes</h4>
+
+The <code>caption-side</code> property applies to a [=chart legend=], as it does to a table's
+caption. The legend's <dfn>legend side</dfn> comes from its computed value:
+
+: <code>bottom</code> or <code>block-end</code>
+:: The legend is a block at the block-end edge of the chart. Its entries are in a row, which wraps.
+    This is the value in the [[#user-agent-styles|user agent style sheet]].
+: <code>top</code> or <code>block-start</code>
+:: The legend is a block at the block-start edge, after the [=chart caption=].
+: <code>inline-start</code> or <code>inline-end</code>
+:: The legend is a column at that inline edge of the space the chart caption leaves. Its inline
+    size is its fit-content size unless the author sets one, each entry is on its own line, and
+    the column starts at the block-start edge of that space.
+
+The [=chart caption=] stays at the block-start edge whatever its own <code>caption-side</code> is.
+
+<div class=example id=example-legend-side>
+    A wide chart puts its legend beside the plot, and goes back to the default on a narrow screen:
+
+    <xmp highlight=css>
+    chart > legend { caption-side: inline-end; }
+
+    @media (width < 40em) {
+      chart > legend { caption-side: bottom; }
+    }
+    </xmp>
+</div>
+
+Note: <code>caption-side</code> is inherited, but the user agent style sheet sets it on the legend,
+so authors set it on the legend too. The <code>inline-start</code> and <code>inline-end</code>
+values are from [[CSS-LOGICAL-1]]; not every user agent supports them for table captions yet.
+[[#alt-legend-position]] has the other choices.
+
 <h3 id=user-agent-styles>User agent style sheet</h3>
 
 The user agent style sheet contains these rules:
@@ -563,22 +617,22 @@ chart { display: block; block-size: 20em; gap: 25% 2px; }
 chart[type=pie i] { block-size: auto; aspect-ratio: 1; }
 chart > figcaption { display: block; text-align: center; font-weight: bold; }
 chart > legend, chart > axis { display: block; }
-chart > legend { text-align: center; }
+chart > legend { text-align: center; caption-side: bottom; }
 
 /* Default palette. Authors override it with color. */
-chart > data, series:nth-of-type(8n+1), chart[type=pie i] data:nth-of-type(8n+1) { color: #2a78d6; }
-series:nth-of-type(8n+2), chart[type=pie i] data:nth-of-type(8n+2) { color: #eb6834; }
-series:nth-of-type(8n+3), chart[type=pie i] data:nth-of-type(8n+3) { color: #1baf7a; }
-series:nth-of-type(8n+4), chart[type=pie i] data:nth-of-type(8n+4) { color: #eda100; }
-series:nth-of-type(8n+5), chart[type=pie i] data:nth-of-type(8n+5) { color: #e87ba4; }
-series:nth-of-type(8n+6), chart[type=pie i] data:nth-of-type(8n+6) { color: #008300; }
-series:nth-of-type(8n+7), chart[type=pie i] data:nth-of-type(8n+7) { color: #4a3aa7; }
-series:nth-of-type(8n+8), chart[type=pie i] data:nth-of-type(8n+8) { color: #e34948; }
+chart > data, series:nth-of-type(8n+1), chart[type=pie i] data:nth-of-type(8n+1) { color: light-dark(#2a78d6, #6aa9f0); }
+series:nth-of-type(8n+2), chart[type=pie i] data:nth-of-type(8n+2) { color: light-dark(#eb6834, #f58a5c); }
+series:nth-of-type(8n+3), chart[type=pie i] data:nth-of-type(8n+3) { color: light-dark(#1baf7a, #3fcf9a); }
+series:nth-of-type(8n+4), chart[type=pie i] data:nth-of-type(8n+4) { color: light-dark(#eda100, #f5b82e); }
+series:nth-of-type(8n+5), chart[type=pie i] data:nth-of-type(8n+5) { color: light-dark(#e87ba4, #f09abb); }
+series:nth-of-type(8n+6), chart[type=pie i] data:nth-of-type(8n+6) { color: light-dark(#008300, #4fbf4f); }
+series:nth-of-type(8n+7), chart[type=pie i] data:nth-of-type(8n+7) { color: light-dark(#4a3aa7, #9a8cf0); }
+series:nth-of-type(8n+8), chart[type=pie i] data:nth-of-type(8n+8) { color: light-dark(#e34948, #f07a79); }
 
 /* Lines and areas. The chart's own values are for an implied series. */
-chart { stroke: #2a78d6; stroke-width: 2px; stroke-linejoin: round; stroke-linecap: round; fill: none; }
+chart { stroke: light-dark(#2a78d6, #6aa9f0); stroke-width: 2px; stroke-linejoin: round; stroke-linecap: round; fill: none; }
 series { stroke: currentColor; }
-chart[type=area i] { fill: #2a78d6; fill-opacity: 0.1; }
+chart[type=area i] { fill: light-dark(#2a78d6, #6aa9f0); fill-opacity: 0.1; }
 chart[type=area i] series { fill: currentColor; }
 
 /* Marks */
@@ -591,6 +645,11 @@ chart[type=area i] data { transform-origin: 50% 100%; }
 chart[type=area i] data:hover { background: color-mix(in srgb, currentColor 15%, transparent); }
 chart data:focus-visible { outline: 2px solid; outline-offset: 2px; }
 </xmp>
+
+The default palette has two sets of eight colors. <code>light-dark()</code> picks the first set
+when the element's used color scheme is light and the second when it is dark, so a chart on a page
+with <code>color-scheme: dark</code> gets lighter colors without the author doing anything. An
+author's own <code>color</code> values are not changed. See [[#alt-palette]].
 
 Note: The palette's order keeps neighboring series distinguishable for readers with the common forms
 of color vision deficiency. Three of its colors are below 3:1 contrast against a white background,
@@ -650,6 +709,29 @@ fire at it and <code>data:focus-visible</code> matches it.
         <figcaption>The user agent style sheet draws a focus ring around the focused point.</figcaption>
     </figure>
 </div>
+
+<h3 id=tooltips>Tooltips</h3>
+
+The user agent does not draw a tooltip of its own for a point. Every point and every series is an
+element, so the <code>title</code> attribute gives it one, as it does for any element: a pointer
+resting on a mark shows the <{data}> element's <code>title</code>, or failing that its
+<{series}>' or its <{chart}>'s, and a pointer resting on a series' line or filled region shows the
+series'.
+
+<div class=example id=example-tooltips>
+    <xmp highlight=html>
+    <chart type="bar">
+      <series name="2026" title="Financial year 2026, unaudited">
+        <data value="12" title="Q1 2026: $12M">Q1</data>
+        <data value="18" title="Q2 2026: $18M, a record quarter">Q2</data>
+      </series>
+    </chart>
+    </xmp>
+</div>
+
+Authors who want more than text, or a tooltip that follows keyboard focus, can attach a popover to
+a point from script; a point's box is available from <code>getBoundingClientRect()</code>.
+[[#alt-tooltips]] has the other choice.
 
 <h3 id=dynamic-changes>Dynamic changes</h3>
 
@@ -898,8 +980,9 @@ Issue: Define how <{chart}>, <{series}>, and points map to platform accessibilit
 </div>
 
 <div class=example id=example-fallback>
-    User agents that don't support charts show the elements' text inline. These styles turn that into
-    a readable list. User agents that support charts ignore <code>display</code> on points and series,
+    User agents that don't support charts show the elements' text inline, without the values. These
+    are the recommended fallback styles. They turn that text into a readable list and show each
+    value. User agents that support charts ignore <code>display</code> on points and series,
     don't draw a point's contents or a series' pseudo-elements, and place axis titles themselves, so
     the styles don't affect the chart:
 
@@ -914,6 +997,63 @@ Issue: Define how <{chart}>, <{series}>, and points map to platform accessibilit
         <figcaption>The revenue chart in a user agent without support, with these styles.</figcaption>
     </figure>
 </div>
+
+
+<h2 id=later class=no-num>For later</h2>
+
+*This section is non-normative.*
+
+These are not part of this specification. They are written down so that the ideas aren't lost.
+
+<h3 id=later-axis-range class=no-num>A range for the value axis</h3>
+
+The user agent picks the value axis's range, and a bar or area chart's always includes zero. Data
+in a narrow band, such as scores from 92 to 97, then looks flat. The <{axis}> element with
+<code>type="value"</code> could take <code>min</code> and <code>max</code> attributes, the names
+<code>meter</code>, <code>progress</code>, and number inputs use:
+
+<xmp highlight=html>
+<axis type="value" min="90" max="100">Score</axis>
+</xmp>
+
+Left out, each end would be picked as now. Open questions: what a bar that starts below
+<code>min</code> looks like, whether points outside the range are clipped or not drawn, and whether
+<code>step</code> should set the distance between ticks.
+
+<h3 id=later-formatting class=no-num>Formatting numbers</h3>
+
+Tick labels and the values in accessible names are plain numbers, so 5000000 is written out in
+full. The value axis could take the
+<a href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/"><code>formatter</code>
+attribute</a> from that proposal, and the user agent would use it for tick labels and for each
+point's value in its accessible name. This waits until both proposals have settled, so that
+neither depends on a moving target.
+
+<h3 id=later-positions class=no-num>Numbers and dates on the category axis</h3>
+
+Points are placed in evenly spaced categories. Readings taken on 1 March, 2 March, and 20 March
+are drawn the same distance apart. A later version, or a proposal of its own, could give each point
+a position:
+
+<xmp highlight=html>
+<chart type="line">
+  <axis type="category" scale="time">Date</axis>
+  <data x="2026-03-01" value="4">1 March</data>
+  <data x="2026-03-02" value="6">2 March</data>
+  <data x="2026-03-20" value="5">20 March</data>
+</chart>
+</xmp>
+
+That needs a numeric and a time scale for the axis, rules for ticks on them, and probably a
+scatter chart type. The attribute names here are placeholders.
+
+<h3 id=later-parts class=no-num>Styling the drawn parts</h3>
+
+Axis lines, gridlines, tick labels, and legend entries have no elements, so authors can't select
+them. They take <code>color</code> and <code>font</code> from the chart. Pseudo-elements such as
+<code>chart::axis</code>, <code>chart::tick</code>, <code>chart::gridline</code>, and
+<code>legend::swatch</code> could expose them, each with a short list of properties that apply. The
+names need checking against existing CSS pseudo-elements first.
 
 
 <h2 id=alternate-proposals>Alternate proposals</h2>
@@ -957,6 +1097,74 @@ long list.
 start tag outside a <{table}>, leaving its text directly in the chart. Using it would need a parser
 change, couldn't be polyfilled, and would give poor fallback.
 
+<h3 id=alt-legend-position>Other ways to place the legend</h3>
+
+The legend's place comes from <code>caption-side</code> ([[#legend-position]]). Also considered:
+
+: A <code>position</code> attribute
+:: <code>&lt;legend position="end"></code>, with the values <code>top</code>,
+    <code>bottom</code>, <code>start</code>, and <code>end</code>, as chart libraries have in
+    their options (Chart.js: <code>position: 'top' | 'left' | 'bottom' | 'right'</code>). It is
+    easy to find in the markup, but where a legend sits is presentation, and a media query
+    couldn't move it.
+: Always at the block-end edge
+:: The earlier draft. Nothing to learn, but a wide chart with many series wastes its width.
+: A new property
+:: Something like <code>legend-position</code>. It would say exactly what it does, but
+    <code>caption-side</code> already has the values and the meaning.
+
+<h3 id=alt-tooltips>A tooltip drawn by the user agent</h3>
+
+The user agent could show a point's series, name, and value, such as "2026, Q2: 15", in a small
+box when the point is hovered or focused, with a way for authors to turn it off or style it. A
+chart rarely prints every value, so this gives sighted users the exact numbers that screen reader
+users already get, with no work from authors. It was left out because every point is an element
+and <code>title</code> already does this job ([[#tooltips]]), and a new built-in box needs its own
+styling, timing, and dismissal rules.
+
+<h3 id=alt-series-names>Generated names for series without one</h3>
+
+A series with no <{series/name}> attribute has no legend entry ([[#legend-rendering]]). The user
+agent could generate one from the series' position, such as "Series 2", for the legend and for
+accessible names, as the tabs proposal generates "Tab 2" for a tab with no label. Every line would
+then have a key. But a generated name says nothing about the data, and leaving the name out is
+also how an author keeps a series out of the legend on purpose.
+
+<h3 id=alt-marker-hit-area>A larger hit area for line markers</h3>
+
+A line chart's marker is half an em wide by default, which is hard to hit with a finger. The user
+agent could give each marker a hit area of at least the platform's minimum target size, with the
+nearest marker winning where areas overlap, as the clearable proposal does for its clear button.
+The hit area is the drawn box instead ([[#hit-testing]]), so that what responds is what is seen
+and authors decide the size.
+
+<h3 id=alt-area-hit>Other ways to pick a point in overlapping areas</h3>
+
+In an area chart that isn't stacked, the bands in a category share the plot area by nearest value
+([[#area-marks]]). Also considered:
+
+: Every band fills the plot area
+:: The earlier draft. The last series' bands cover the others, so only its points can be hovered or
+    clicked, and authors would have to use a stacked or a line chart to reach the rest.
+: Bands fill the plot area, with a hit testing rule
+:: The boxes stay full height and hit testing alone picks the nearest value. The boxes then say
+    one thing and the pointer another, and <code>getBoundingClientRect()</code> can't tell an
+    author where a point responds.
+
+<h3 id=alt-palette>One fixed palette</h3>
+
+The eight default colors could be the same on every page, as in the earlier draft, leaving dark
+pages to authors. The colors were picked for a light background and lose contrast on a dark one,
+and form controls and system colors already follow <code>color-scheme</code>, so the default
+palette does too ([[#user-agent-styles]]).
+
+<h3 id=alt-fallback>Leaving the fallback to authors</h3>
+
+The fallback styles could stay an example that authors may or may not find, as in the earlier
+draft. Without them a user agent without support shows the names in a chart and none of its
+numbers, so they are recommended instead ([[#intro]]). A user agent can't show the values by
+itself, because a user agent without support does nothing at all.
+
 <h3 id=alt-exposed-geometry>Exposed geometry</h3>
 
 The chart layout could be a new <code>display: chart</code> value, or it could set custom properties
@@ -970,50 +1178,28 @@ Keeping the geometry internal keeps each mark in its correct place.
 Issue: <strong>Element names.</strong> The names <code>chart</code>, <code>series</code>, and
 <code>axis</code> need checking against existing content that uses them as unknown elements.
 
-Issue: <strong>Numbers and dates on the category axis.</strong> This version only supports
-categories, spaced evenly. Should a later version add an attribute such as <code>x</code> for
-numeric or date positions?
-
-Issue: <strong>Value axis range and number formatting.</strong> Should the <{axis}> element take
-<code>min</code> and <code>max</code> attributes? Should tick labels and accessible names be
-formatted, for example through the
-<a href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/"><code>formatter</code>
-attribute</a>?
-
-Issue: <strong>Styling axes, ticks, and legend entries.</strong> Pseudo-elements such as
-<code>chart::axis</code>, <code>chart::tick</code>, and <code>legend::swatch</code> are planned after
-this version.
-
-Issue: <strong>Legend position.</strong> The legend is always at the block-end edge. Should authors
-be able to move it, with an attribute or with CSS?
-
 Issue: <strong>Negative bars and right-to-left text.</strong> The <code>transform-origin</code> in the
 user agent style sheet is at the base of positive bars only, and horizontal bars always grow to the
 right. The user agent style sheet has no way to select negative bars or change direction.
 
-Issue: <strong>Overlapping area bands.</strong> In an area chart that isn't stacked, each series'
-bands fill the whole plot area, so only the last series' points can be reached with a pointer.
-Should hit testing pick the series whose value is closest to the pointer instead?
+Issue: <strong>The palette's colors.</strong> The dark set's colors are placeholders that haven't
+been checked for contrast or for color vision deficiency. Should the palette be defined as a CSS
+feature that other content can use?
 
-Issue: <strong>Small line markers.</strong> A marker small enough to look right is hard to hit. Should
-the hit area for a marker be larger than its box?
+Issue: <strong>Tooltips for keyboard and touch.</strong> A <code>title</code> tooltip shows for a
+resting pointer only. User agents don't show it for keyboard focus or on touch screens, so those
+users don't get what [[#tooltips]] offers. Is that enough for charts?
 
-Issue: <strong>Series without names.</strong> A series with no <{series/name}> attribute has no legend
-entry. Should the user agent generate a name, such as "Series 2", instead?
+Issue: <strong>A side legend's size and alignment.</strong> A legend at an inline edge takes its
+fit-content size and starts at the top. Should it have a largest size, and should
+<code>align-self</code> move it along the edge?
 
-Issue: <strong>Tooltips.</strong> Should the user agent show a point's name and value when it is
-hovered or focused, or leave that to authors?
-
-Issue: <strong>Palette and dark mode.</strong> Should the default palette adapt to
-<code>color-scheme</code>, and should it be defined as a CSS feature that other content can use?
+Issue: <strong>Area points with the same value.</strong> When two series have the same value in a
+category, only the later one's point can be reached with a pointer there.
 
 Issue: <strong>Forced colors.</strong> Bars and other marks are drawn with backgrounds, and forced
 colors mode replaces backgrounds, so the marks can vanish. The rendering rules need a forced colors
 section: system colors for marks, and borders or patterns to tell series apart.
-
-Issue: <strong>Values that are only in attributes.</strong> The numbers are in <code>value</code>
-attributes, where reader modes, translation, find-in-page, and copying don't see them unless the
-author adds the fallback styles. Should the fallback rendering show the values by default?
 
 Issue: <strong>Arrow keys and screen readers.</strong> How does arrow-key navigation among data
 points work with a screen reader's browse mode, which uses the same keys to read the page?

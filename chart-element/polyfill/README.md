@@ -77,6 +77,11 @@ All 15 tests pass in Chrome. Without the script tag, all 15 fail.
 10. **Canceling keys.** The polyfill handles the arrow keys, Home, and End in a `keydown` listener on the chart. Canceling
     the event at the point, or at an element between the point and the chart, stops the move. Canceling it in a
     listener on the document or window doesn't.
+11. **A legend at the side.** Browsers only parse `caption-side: top` and `bottom`. For a side legend, set
+    `--caption-side: inline-start` or `inline-end` on the `<legend>`; the polyfill reads that custom property first. It
+    also adds `data-chart-polyfill-side` to the legend. Like other style changes, a changed `caption-side` only shows at
+    the next redraw.
+12. **The dark palette** uses `light-dark()`, so it needs a browser that supports it.
 
 ## Notes for browser engines
 

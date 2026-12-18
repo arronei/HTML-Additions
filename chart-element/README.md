@@ -30,7 +30,14 @@ element is a point: its text is the name and its `value` attribute is the number
 - A point's text is hidden in the mark by default. `content-visibility: visible` shows it.
 - The chart is one tab stop, and the arrow keys move between points.
 - A missing value (`value=""`) leaves a gap. A pie chart draws only its first series.
-- Browsers without support show the text of the points.
+- `caption-side` on the legend moves it: `bottom` (the default), `top`, `inline-start`, or `inline-end`.
+- The default colors have a light and a dark set, chosen by `color-scheme`.
+- In an area chart that isn't stacked, the pointer targets the series whose value is nearest to it.
+- The browser draws no tooltip. A `title` attribute on a point or a series gives it one.
+- Browsers without support show the text of the points. Authors should add the spec's three fallback rules, which also
+  show each value.
+- Kept for later, in the spec's "For later" section: `min` and `max` on the value axis, number formatting, numeric and
+  date positions, and selectors for axes, ticks, and legend swatches.
 
 | Folder | Contents |
 | --- | --- |

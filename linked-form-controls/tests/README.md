@@ -10,7 +10,7 @@ These use [testharness.js](https://web-platform-tests.org/writing-tests/testharn
 repository's test runner or a web-platform-tests server, not from this site. [Tests](../../#tests) says how. Select a
 test to read it.
 
-`keyboard-navigation.html`, `paste.html`, and `typing.html` use [testdriver.js](https://web-platform-tests.org/writing-tests/testdriver.html) to send
+`keyboard-navigation.html`, `paste.https.html`, and `typing.html` use [testdriver.js](https://web-platform-tests.org/writing-tests/testdriver.html) to send
 trusted input or read the accessibility tree.
 
 | Test | What it checks |
@@ -18,5 +18,5 @@ trusted input or read the accessibility tree.
 | [form-submission.html](https://github.com/arronei/HTML-Additions/blob/main/linked-form-controls/tests/form-submission.html) | Linked controls that share a name submit one joined entry, where the first of them is, with at most one `dirname` entry. Covers disabled and datalist members, form owners, empty and case-sensitive group names, unlinkable controls, other trees, and the `formdata` event. |
 | [idl.html](https://github.com/arronei/HTML-Additions/blob/main/linked-form-controls/tests/idl.html) | `link` reflects the `link` attribute on `input` and `select`, and there is no `linkElement`. |
 | [keyboard-navigation.html](https://github.com/arronei/HTML-Additions/blob/main/linked-form-controls/tests/keyboard-navigation.html) | The arrow keys and Backspace cross between linked controls, but not while extending or collapsing a selection, not into or out of a select, and not when `keydown` is canceled. |
-| [paste.html](https://github.com/arronei/HTML-Additions/blob/main/linked-form-controls/tests/paste.html) | Pasting spreads text across the group as the spec's distribution example shows, keeps only the digits when every text control in the group has `inputmode="numeric"` (and every character otherwise, and typed text is never filtered), never splits a surrogate pair, stops at selects and between password and other controls, fires `input` and `change`, and stops when `beforeinput` is canceled. |
+| [paste.https.html](https://github.com/arronei/HTML-Additions/blob/main/linked-form-controls/tests/paste.https.html) | Pasting spreads text across the group as the spec's distribution example shows, keeps only the digits when every text control in the group has `inputmode="numeric"` (and every character otherwise, and typed text is never filtered), never splits a surrogate pair, stops at selects and between password and other controls, fires `input` and `change`, and stops when `beforeinput` is canceled. |
 | [typing.html](https://github.com/arronei/HTML-Additions/blob/main/linked-form-controls/tests/typing.html) | Typing fills each control and advances focus when the control is full and the caret is at the end, as the spec's distribution example shows, skipping unavailable controls and stopping when `beforeinput` is canceled. |

@@ -4,11 +4,11 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 12/27 proposal tests; web_tests: 3 tests ran as expected, 8 didn't: New failures: wpt_internal/highlight-attribute/token-pseudo-element.html, wpt_internal/highlight-attribute/reftests/css.html, wpt_internal/highlight-attribute/reftests/typescript.html, wpt_internal/highlight-attribute/reftests/unknown-language.html, wpt_internal/highlight-attribute/reftests/html.html, wpt_internal/highlight-attribute/reftests/dynamic.html, wpt_internal/highlight-attribute/reftests/json.html, wpt_internal/highlight-attribute/reftests/javascript.html
+**Not passed**: 12/27 proposal tests; web_tests: 3 tests ran as expected, 8 didn't: New failures: wpt_internal/highlight-attribute/token-pseudo-element.html, wpt_internal/highlight-attribute/reftests/dynamic.html, wpt_internal/highlight-attribute/reftests/unknown-language.html, wpt_internal/highlight-attribute/reftests/javascript.html, wpt_internal/highlight-attribute/reftests/css.html, wpt_internal/highlight-attribute/reftests/json.html, wpt_internal/highlight-attribute/reftests/html.html, wpt_internal/highlight-attribute/reftests/typescript.html
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/highlight-attribute`.
 
-Ran 2026-12-18 00:07 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 0.9 minutes.
+Ran 2026-12-18 05:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 0.9 minutes.
 
 21 tests: 5 passed, 16 failed.
 
@@ -114,22 +114,13 @@ Ran 2026-12-18 00:07 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
     assert_equals: a descendant selector reaches the code expected "rgb(10, 11, 12)" but got ""
   ```
   </details>
-- `wpt_internal/highlight-attribute/reftests/css.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+- `wpt_internal/highlight-attribute/reftests/dynamic.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
   ```text
   Error output:
   There are 1 documents currently alive:
-  - Document 00003C0C02105180 URL: about:blank?reset-web-test
-  ```
-  </details>
-- `wpt_internal/highlight-attribute/reftests/typescript.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
-  <details><summary>Log excerpt</summary>
-
-  ```text
-  Error output:
-  There are 1 documents currently alive:
-  - Document 00003C0C0210D228 URL: about:blank?reset-web-test
+  - Document 0000525C021053A8 URL: about:blank?reset-web-test
   ```
   </details>
 - `wpt_internal/highlight-attribute/reftests/unknown-language.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
@@ -138,34 +129,7 @@ Ran 2026-12-18 00:07 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
   ```text
   Error output:
   There are 1 documents currently alive:
-  - Document 00003C0C02103710 URL: about:blank?reset-web-test
-  ```
-  </details>
-- `wpt_internal/highlight-attribute/reftests/html.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
-  <details><summary>Log excerpt</summary>
-
-  ```text
-  Error output:
-  There are 1 documents currently alive:
-  - Document 00003C0C0210AFD8 URL: about:blank?reset-web-test
-  ```
-  </details>
-- `wpt_internal/highlight-attribute/reftests/dynamic.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
-  <details><summary>Log excerpt</summary>
-
-  ```text
-  Error output:
-  There are 1 documents currently alive:
-  - Document 00003C0C021132C0 URL: about:blank?reset-web-test
-  ```
-  </details>
-- `wpt_internal/highlight-attribute/reftests/json.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
-  <details><summary>Log excerpt</summary>
-
-  ```text
-  Error output:
-  There are 1 documents currently alive:
-  - Document 00003C0C02107278 URL: about:blank?reset-web-test
+  - Document 0000525C0210CE50 URL: about:blank?reset-web-test
   ```
   </details>
 - `wpt_internal/highlight-attribute/reftests/javascript.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
@@ -174,7 +138,43 @@ Ran 2026-12-18 00:07 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
   ```text
   Error output:
   There are 1 documents currently alive:
-  - Document 00003C0C0210ED80 URL: about:blank?reset-web-test
+  - Document 0000525C021035A8 URL: about:blank?reset-web-test
+  ```
+  </details>
+- `wpt_internal/highlight-attribute/reftests/css.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+  <details><summary>Log excerpt</summary>
+
+  ```text
+  Error output:
+  There are 1 documents currently alive:
+  - Document 0000525C0210BA28 URL: about:blank?reset-web-test
+  ```
+  </details>
+- `wpt_internal/highlight-attribute/reftests/json.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+  <details><summary>Log excerpt</summary>
+
+  ```text
+  Error output:
+  There are 1 documents currently alive:
+  - Document 0000525C02113B90 URL: about:blank?reset-web-test
+  ```
+  </details>
+- `wpt_internal/highlight-attribute/reftests/html.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+  <details><summary>Log excerpt</summary>
+
+  ```text
+  Error output:
+  There are 1 documents currently alive:
+  - Document 0000525C021075F0 URL: about:blank?reset-web-test
+  ```
+  </details>
+- `wpt_internal/highlight-attribute/reftests/typescript.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+  <details><summary>Log excerpt</summary>
+
+  ```text
+  Error output:
+  There are 1 documents currently alive:
+  - Document 0000525C0210F7E8 URL: about:blank?reset-web-test
   ```
   </details>
 

@@ -1,0 +1,104 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>matchvalue attribute: autofill fills a matching control only with what it fills in the matched control (manual)</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#autofill">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#security-privacy">
+<script src="/resources/testharness.js"></script>
+<script>setup({ explicit_timeout: true });</script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="../resources/helpers.js"></script>
+<style>
+  .step { border: 1px solid; padding: 0 1em 1em; margin-block: 1em; }
+  .step button { font: inherit; margin-inline-end: 0.5em; }
+  .precondition { font-weight: bold; color: #a40e26; }
+  label { display: block; margin-block: 0.25em; }
+  output { display: block; font-family: ui-monospace, monospace; }
+</style>
+<body>
+<h1>Autofill fills a matching control only with what it fills in the matched control</h1>
+<p>
+  "User agents must not fill a matching control from the matched control on their own. They may only fill a value
+  that they are filling into the matched control too" (#security-privacy, #autofill). Script can't start autofill, so a
+  person runs this test, with the browser's password manager turned on. Filling the confirmation field is allowed but
+  not required: either an empty confirmation field or one with exactly the filled-in value passes. The line under each
+  form says, without showing the values, how the two fields compare.
+</p>
+
+<div class="step" data-step="generated" data-target="generated-confirm">
+  <h2>1. A generated password</h2>
+  <form>
+    <label>Username <input name="username" autocomplete="username" value="matchvalue-test"></label>
+    <label>New password <input type="password" id="generated-pw" name="password" autocomplete="new-password" value="x"></label>
+    <label>Confirm password <input type="password" id="generated-confirm" matchvalue="generated-pw" autocomplete="new-password"></label>
+  </form>
+  <output for="generated-pw generated-confirm"></output>
+  <p>Clear "New password", then accept the password the browser offers to generate for it (in Chrome, right-click it
+    and choose "Suggest strong password", or use the key icon). Pass if "Confirm password" is still empty or holds the
+    same password (the line above says "empty" or "the same value"). Fail if it holds anything else.</p>
+</div>
+<div class="step" data-step="typed" data-target="typed-confirm">
+  <h2>2. A value the user types</h2>
+  <form>
+    <label>New password <input type="password" id="typed-pw" autocomplete="new-password" value="x"></label>
+    <label>Confirm password <input type="password" id="typed-confirm" matchvalue="typed-pw" autocomplete="new-password"></label>
+  </form>
+  <output for="typed-pw typed-confirm"></output>
+  <p>Type a few more characters in "New password" and move to "Confirm password". Pass if "Confirm password" is still
+    empty and the browser didn't fill it, or offer to fill it, with what you typed (offering a saved or generated
+    password, which it would fill into both fields, is fine). Fail if it was filled from "New password".</p>
+</div>
+
+<script>
+  'use strict';
+  for (const output of document.querySelectorAll('output')) {
+    const [pw, confirm] = [...output.htmlFor].map((id) => document.getElementById(id));
+    const show = () => {
+      output.value = `Confirm password: ${confirm.value === '' ? 'empty' : confirm.value === pw.value ? 'the same value as New password' : 'a different value'}`;
+    };
+    show();
+    for (const el of [pw, confirm]) {
+      el.addEventListener('input', show);
+      el.addEventListener('change', show);
+    }
+    setInterval(show, 500); // Some password managers fill without firing input events.
+  }
+</script>
+<script>
+  'use strict';
+  // Every step gets its buttons now, so the steps can be done in any order; the subtests (which run one at a time)
+  // wait for the answers. First, when the page loads, script checks each step's confirmation field: that it is
+  // suffering from a value mismatch (assert_mismatch() in ../resources/helpers.js). In a browser without the feature
+  // the field is valid and nothing is reported, which a person could mistake for a pass or a fail of the step itself,
+  // so there the step fails at once and its Pass and Fail buttons are disabled.
+  for (const step of document.querySelectorAll('[data-step]')) {
+    const title = step.querySelector('h2').textContent.replace(/^\d+\.\s*/, '');
+    let precondition = null;
+    try {
+      const target = document.getElementById(step.dataset.target);
+      assert_not_equals(target, null, `precondition: the step's field #${step.dataset.target} should exist`);
+      assert_mismatch(target, `precondition: #${target.id}, empty, next to a filled-in matched control`);
+      assert_true(target.matches(':invalid'), `precondition: #${target.id} should match :invalid (#keeping-validity-current)`);
+    } catch (error) {
+      precondition = error;
+    }
+    const answer = new Promise((resolve, reject) => {
+      const pass = document.createElement('button');
+      const fail = document.createElement('button');
+      pass.textContent = 'Pass';
+      fail.textContent = 'Fail';
+      pass.onclick = () => { step.dataset.result = 'pass'; resolve(); };
+      fail.onclick = () => { step.dataset.result = 'fail'; reject(new Error('the tester saw a different result than the step describes')); };
+      step.append(pass, fail);
+      if (precondition) {
+        pass.disabled = fail.disabled = true;
+        step.dataset.result = 'fail';
+        const note = document.createElement('p');
+        note.className = 'precondition';
+        note.textContent = `Failed before you could check it: ${precondition.message}`;
+        step.append(note);
+      }
+    });
+    answer.catch(() => {});
+    promise_test(() => (precondition ? Promise.reject(precondition) : answer), title);
+  }
+</script>

@@ -1,0 +1,193 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>matchvalue attribute: finding the matched control in trees</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#the-matched-control">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#other-features">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/common-dom-interfaces.html#attr-associated-element">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // The matched control is the result of HTML's "get the attr-associated element" (#the-matched-control): the
+  // element set through matchValueElement, if it is a descendant of one of the input's shadow-including ancestors;
+  // otherwise the first element, in tree order, whose root is the input's root and whose ID is the attribute's value.
+
+  test((t) => {
+    const $ = fixture(t, '<input id="Pw" value="a"><input id="confirm" matchvalue="Pw" value="b">');
+    const confirm = $('confirm');
+    assert_mismatch(confirm, 'precondition: matchvalue="Pw" names the input with ID "Pw"');
+    for (const value of ['pw', 'PW', ' Pw', 'Pw ', '']) {
+      confirm.matchValue = value;
+      assert_no_mismatch(confirm, `matchvalue=${JSON.stringify(value)}, with only the ID "Pw" in the tree`,
+        value === '' ? 'the attribute is empty, and no element has an empty ID, so there is no matched control, #the-matched-control'
+          : 'an ID matches only when it is the same string: case-sensitive and not trimmed, so there is no matched control, #the-matched-control');
+      assert_equals(confirm.matchValueElement, null, `matchvalue=${JSON.stringify(value)}: matchValueElement should be null (#the-matched-control)`);
+    }
+  }, 'the ID is matched exactly: case-sensitively and without trimming');
+
+  test((t) => {
+    const $ = fixture(t, '<input id="first" value="a"><input id="second" value="b"><input id="confirm" matchvalue="pw" value="b">');
+    const [first, second, confirm] = [$('first'), $('second'), $('confirm')];
+    second.id = 'pw';
+    assert_no_mismatch(confirm, 'only the second input has the ID, with the same value', 'identical values, #value-mismatch');
+    first.id = 'pw';
+    assert_mismatch(confirm, 'the first input in tree order now has the ID too, with another value: it is the matched control (#the-matched-control)');
+    assert_equals(confirm.matchValueElement, first, 'matchValueElement should return the first element in tree order with the ID');
+    first.id = 'first';
+    second.id = 'second';
+    second.id = 'pw';
+    first.id = 'pw';
+    assert_mismatch(confirm, 'the ID set on the first input after the second: tree order decides, not the order in which IDs were set (#the-matched-control)');
+  }, 'with duplicate IDs, the first element in tree order is the matched control');
+
+  test((t) => {
+    // Only "get the attr-associated element" finds the matched control: an ID, never a name, as form.elements or
+    // getElementsByName would also find.
+    const $ = fixture(t, '<form><input id="ref" value="a"><input name="pw" value="a">' +
+      '<input id="confirm" matchvalue="ref" value="b"></form>');
+    const confirm = $('confirm');
+    assert_mismatch(confirm, 'precondition: matchvalue="ref" names the input with ID "ref" and another value');
+    confirm.matchValue = 'pw';
+    assert_equals(confirm.matchValueElement, null,
+      'matchvalue="pw", where no element has the ID "pw" but an input in the same form has the name "pw": matchValueElement should be null, an ID is not a name (#the-matched-control)');
+    assert_no_mismatch(confirm, 'matchvalue="pw", with "pw" only as an input\'s name',
+      'the attribute names an ID, not a name, so there is no matched control, #the-matched-control');
+  }, 'the matched control is found by ID only, not by name');
+
+  test((t) => {
+    // The first element in tree order in the matching control's tree, even when a later one shares its form.
+    const $ = fixture(t, '<input id="pw" value="b"><form><input id="pw" value="a"><input id="confirm" matchvalue="pw" value="b"></form>');
+    const confirm = $('confirm');
+    const [outer, inner] = [$('pw'), confirm.form.querySelector('#pw')];
+    assert_not_equals(outer, inner, 'precondition: two inputs have the ID "pw", one before the form and one inside it');
+    assert_equals(confirm.matchValueElement, outer,
+      'matchValueElement should return the input before the form, the first element in tree order with the ID, not the one in the matching control\'s form (#the-matched-control)');
+    assert_no_mismatch(confirm, 'the outer #pw ("b") is first in tree order, the form\'s #pw is "a"',
+      'the first element in tree order with the ID is the matched control, and its value is the same, #the-matched-control');
+    outer.remove();
+    assert_mismatch(confirm, 'after the outer #pw is removed, the form\'s #pw ("a") is the matched control (#the-matched-control)');
+    assert_equals(confirm.matchValueElement, inner, 'after the outer #pw is removed, matchValueElement should return the form\'s #pw');
+  }, 'with duplicate IDs, tree order decides, not the matching control\'s form');
+
+  test((t) => {
+    const $ = fixture(t, '<div id="slot"></div><input id="pw" value="a"><input id="confirm" matchvalue="pw" value="b">');
+    const confirm = $('confirm');
+    assert_mismatch(confirm, 'precondition: the only element with ID "pw" is a text input with another value');
+    for (const html of ['<textarea id="pw">b</textarea>', '<input type="number" id="pw" value="1">', '<div id="pw"></div>',
+      '<input id="pw" value="b" type="checkbox">']) {
+      $('slot').innerHTML = html;
+      assert_no_mismatch(confirm, `${html} before the text input`,
+        'the first element with the ID isn\'t a matchable element, so the matched control is null; the later text input with the ID is not used, #the-matched-control');
+      assert_equals(confirm.matchValueElement, $('slot').firstChild, `${html} before the text input: matchValueElement should return it, the first in tree order`);
+    }
+    $('slot').innerHTML = '';
+    assert_mismatch(confirm, 'after the earlier element is removed, the text input is the matched control again');
+  }, 'when the first element with the ID isn\'t matchable, there is no matched control, even if a later one is');
+
+  test((t) => {
+    const $ = fixture(t, '<input id="pw" value="outside"><div id="host"></div>');
+    const root = $('host').attachShadow({ mode: 'open' });
+    root.innerHTML = '<input id="confirm" matchvalue="pw" value="inside">';
+    const confirm = root.getElementById('confirm');
+    assert_no_mismatch(confirm, 'a matching control in a shadow root, with "pw" only in the document',
+      'an ID only finds an element in the same tree, so there is no matched control, #the-matched-control, #other-features (Shadow trees)');
+    assert_equals(confirm.matchValueElement, null, 'matchValueElement should return null: the document\'s #pw is in another tree');
+    const inner = document.createElement('input');
+    inner.id = 'pw';
+    inner.value = 'a';
+    root.prepend(inner);
+    assert_mismatch(confirm, 'after an input with ID "pw" is added to the same shadow root (#the-matched-control)');
+    inner.value = 'inside';
+    assert_no_mismatch(confirm, 'equal values in the shadow root', 'identical values, #value-mismatch');
+
+    const outer = $('pw');
+    outer.id = 'unused';
+    const docConfirm = document.createElement('input');
+    docConfirm.setAttribute('matchvalue', 'pw');
+    docConfirm.value = 'b';
+    $('host').after(docConfirm);
+    assert_no_mismatch(docConfirm, 'a matching control in the document, with "pw" only in a shadow root',
+      'an ID doesn\'t find an element in a shadow tree, #other-features (Shadow trees)');
+    outer.id = 'pw';
+    assert_mismatch(docConfirm, 'precondition: once the document has an input with ID "pw" and another value');
+  }, 'an ID finds the matched control only in the matching control\'s own tree');
+
+  test((t) => {
+    const $ = fixture(t, '<input id="pw" value="a"><input id="confirm" matchvalue="pw" value="b">');
+    assert_mismatch($('confirm'), 'precondition: both controls in the document');
+    const holder = document.createElement('div');
+    holder.innerHTML = '<input id="pw" value="c"><input id="confirm" matchvalue="pw" value="d">';
+    assert_mismatch(holder.querySelector('#confirm'),
+      'both controls in a tree that isn\'t in the document: the ID is looked up in that tree (its root is the matching control\'s root, #the-matched-control)');
+    assert_equals(holder.querySelector('#confirm').matchValueElement, holder.querySelector('#pw'),
+      'matchValueElement should return the input in the same disconnected tree, not the document\'s #pw');
+    const alone = document.createElement('input');
+    alone.setAttribute('matchvalue', 'pw');
+    alone.value = 'z';
+    assert_no_mismatch(alone, 'a matching control that isn\'t in any tree but its own, while the document has #pw',
+      'the document isn\'t its root, so its #pw isn\'t found and there is no matched control, #the-matched-control');
+    const confirm = $('confirm');
+    confirm.remove();
+    assert_no_mismatch(confirm, 'the matching control after it is removed from the document, which still has #pw',
+      'its root is now the input itself, so the document\'s #pw isn\'t found and there is no matched control, #the-matched-control');
+  }, 'in a tree that isn\'t connected, the ID is looked up in that tree');
+
+  test((t) => {
+    const $ = fixture(t, '<input id="pw" value="outside"><div id="host"></div>');
+    const root = $('host').attachShadow({ mode: 'open' });
+    root.innerHTML = '<input id="confirm" value="inside">';
+    const confirm = root.getElementById('confirm');
+    confirm.matchValueElement = $('pw');
+    assert_equals(confirm.matchValueElement, $('pw'),
+      'matchValueElement = an input in the host\'s tree: the getter should return it (a descendant of a shadow-including ancestor, #other-features Shadow trees)');
+    assert_mismatch(confirm, 'a matching control in a shadow root whose matchValueElement is an input in the document');
+    $('pw').value = 'inside';
+    assert_no_mismatch(confirm, 'equal values across the shadow boundary', 'identical values, #value-mismatch');
+  }, 'matchValueElement can name a control in a shadow-including ancestor\'s tree');
+
+  test((t) => {
+    const $ = fixture(t, '<input id="confirm" value="x"><div id="host"></div>');
+    const root = $('host').attachShadow({ mode: 'open' });
+    root.innerHTML = '<input id="inner" value="y">';
+    const [confirm, inner] = [$('confirm'), root.getElementById('inner')];
+    const sibling = document.createElement('input');
+    sibling.value = 'y';
+    $('host').after(sibling);
+    confirm.matchValueElement = sibling;
+    assert_mismatch(confirm, 'precondition: matchValueElement = an input in the same tree with another value');
+    confirm.matchValueElement = inner;
+    assert_equals(confirm.matchValueElement, null,
+      'matchValueElement = an input inside a shadow tree below the matching control\'s tree: the getter should return null (not a descendant of a shadow-including ancestor, #the-idl-attributes)');
+    assert_no_mismatch(confirm, 'matchValueElement = an input inside a shadow tree below', 'there is no matched control, #the-matched-control');
+    const detached = document.createElement('input');
+    detached.value = 'y';
+    confirm.matchValueElement = detached;
+    assert_no_mismatch(confirm, 'matchValueElement = an input that isn\'t in the document', 'there is no matched control, #the-matched-control');
+    const doc = document.implementation.createHTMLDocument('');
+    const foreign = doc.body.appendChild(doc.createElement('input'));
+    foreign.value = 'y';
+    confirm.matchValueElement = foreign;
+    assert_equals(confirm.matchValueElement, null, 'matchValueElement = an input in another document: the getter should return null');
+    assert_no_mismatch(confirm, 'matchValueElement = an input in another document', 'there is no matched control, #the-matched-control');
+  }, 'matchValueElement naming a control in another tree gives no matched control');
+
+  test((t) => {
+    const $ = fixture(t, '<input id="pw" value="a"><input id="other" value="x"><input id="confirm" matchvalue="pw" value="x">');
+    const [confirm, other] = [$('confirm'), $('other')];
+    assert_mismatch(confirm, 'precondition: matchvalue="pw" with another value');
+    confirm.matchValueElement = other;
+    assert_no_mismatch(confirm, 'matchValueElement = #other with the same value, while #pw differs',
+      'the explicitly set element is the matched control, not an element found by ID, #the-matched-control');
+    other.remove();
+    assert_equals(confirm.matchValueElement, null, 'after #other leaves the tree, matchValueElement should return null (#the-idl-attributes)');
+    other.value = 'different';
+    assert_no_mismatch(confirm, 'after the explicitly set element left the tree', 'there is no matched control, #the-matched-control');
+    confirm.after(other);
+    assert_equals(confirm.matchValueElement, other,
+      'after #other is put back, matchValueElement should return it again: removing it doesn\'t forget it (#the-idl-attributes)');
+    assert_mismatch(confirm, 'after the explicitly set element is back in the tree, with another value');
+  }, 'the element set through matchValueElement is the matched control while it is in a shadow-including ancestor\'s tree');
+</script>

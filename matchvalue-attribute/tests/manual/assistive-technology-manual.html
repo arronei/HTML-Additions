@@ -1,0 +1,98 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>matchvalue attribute: assistive technology reports a value mismatch (manual)</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#a11y">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#the-validitystate-flag">
+<script src="/resources/testharness.js"></script>
+<script>setup({ explicit_timeout: true });</script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="../resources/helpers.js"></script>
+<style>
+  .step { border: 1px solid; padding: 0 1em 1em; margin-block: 1em; }
+  .step button { font: inherit; margin-inline-end: 0.5em; }
+  .precondition { font-weight: bold; color: #a40e26; }
+  label { display: block; margin-block: 0.25em; }
+</style>
+<body>
+<h1>Assistive technology reports a value mismatch</h1>
+<p>
+  "User agents expose the matching control as invalid to assistive technologies, and show and announce the validation
+  message, as they do for other constraints" (#a11y). No web-exposed API reads a control's accessible invalid state or
+  what a screen reader says, so a person runs this test. Turn on a screen reader, or open the browser's accessibility
+  inspector (in Chrome DevTools, the Elements panel's Accessibility pane), and press Pass or Fail for each step. In
+  every step the first field holds <code>hunter2</code> and the confirmation field starts empty.
+</p>
+
+<div class="step" data-step="exposed" data-target="exposed-confirm">
+  <h2>1. The matching control is exposed as invalid</h2>
+  <form>
+    <label>New password <input type="password" id="exposed-pw" value="hunter2"></label>
+    <label>Confirm password <input type="password" id="exposed-confirm" matchvalue="exposed-pw"></label>
+  </form>
+  <p>Move to "Confirm password". The screen reader should report it as invalid (for example "invalid entry"), or the
+    inspector should show it as invalid (Chrome: "Invalid user entry: true"), as it does for an empty
+    <code>required</code> field. Then type <code>hunter2</code> in it: it should no longer be reported as invalid.
+    "New password" should never be reported as invalid: only the matching control suffers from a value mismatch.</p>
+</div>
+<div class="step" data-step="message" data-target="message-confirm">
+  <h2>2. Submitting shows and announces the default message</h2>
+  <form id="message-form">
+    <label>New password <input type="password" id="message-pw" value="hunter2"></label>
+    <label>Confirm password <input type="password" id="message-confirm" matchvalue="message-pw"></label>
+    <button>Sign up</button>
+  </form>
+  <p>Press "Sign up". The form should not submit (no "Submitted" line appears below the button). The browser should
+    move focus to "Confirm password" and show its validation message there, the same way it shows the message of an
+    empty <code>required</code> field. The message should ask you to type the same value again; this browser's message
+    is <q id="message-text"></q>. The screen reader should announce it.</p>
+  <p id="message-status" aria-live="polite"></p>
+</div>
+
+<script>
+  'use strict';
+  const text = document.getElementById('message-confirm').validationMessage;
+  document.getElementById('message-text').textContent = text || '(none: the browser reports no message)';
+  document.getElementById('message-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    document.getElementById('message-status').textContent = 'Submitted: the form wasn\u2019t blocked.';
+  });
+</script>
+<script>
+  'use strict';
+  // Every step gets its buttons now, so the steps can be done in any order; the subtests (which run one at a time)
+  // wait for the answers. First, when the page loads, script checks each step's confirmation field: that it is
+  // suffering from a value mismatch (assert_mismatch() in ../resources/helpers.js). In a browser without the feature
+  // the field is valid and nothing is reported, which a person could mistake for a pass or a fail of the step itself,
+  // so there the step fails at once and its Pass and Fail buttons are disabled.
+  for (const step of document.querySelectorAll('[data-step]')) {
+    const title = step.querySelector('h2').textContent.replace(/^\d+\.\s*/, '');
+    let precondition = null;
+    try {
+      const target = document.getElementById(step.dataset.target);
+      assert_not_equals(target, null, `precondition: the step's field #${step.dataset.target} should exist`);
+      assert_mismatch(target, `precondition: #${target.id}, empty, next to a filled-in matched control`);
+      assert_true(target.matches(':invalid'), `precondition: #${target.id} should match :invalid (#keeping-validity-current)`);
+    } catch (error) {
+      precondition = error;
+    }
+    const answer = new Promise((resolve, reject) => {
+      const pass = document.createElement('button');
+      const fail = document.createElement('button');
+      pass.textContent = 'Pass';
+      fail.textContent = 'Fail';
+      pass.onclick = () => { step.dataset.result = 'pass'; resolve(); };
+      fail.onclick = () => { step.dataset.result = 'fail'; reject(new Error('the tester saw a different result than the step describes')); };
+      step.append(pass, fail);
+      if (precondition) {
+        pass.disabled = fail.disabled = true;
+        step.dataset.result = 'fail';
+        const note = document.createElement('p');
+        note.className = 'precondition';
+        note.textContent = `Failed before you could check it: ${precondition.message}`;
+        step.append(note);
+      }
+    });
+    answer.catch(() => {});
+    promise_test(() => (precondition ? Promise.reject(precondition) : answer), title);
+  }
+</script>

@@ -6,7 +6,8 @@ spec's behavior can be built and is useful. It isn't meant as a production libra
 | File | What it is |
 | --- | --- |
 | [matchvalue-attribute.js](matchvalue-attribute.js) | The polyfill. One script, no dependencies, no build step. It does nothing when the browser supports `matchvalue` natively. |
-| [demo.html](demo.html) | The spec's examples, running live. Each form shows the confirmation field's validity as you type. |
+| [demo.html](demo.html) | The [polyfill demo](demo.html): the spec's examples, running live on the polyfill. Each form shows the confirmation field's validity as you type. To check a browser's own implementation, use the [native demo (no polyfill)](../demo/). |
+| [expected-failures.json](expected-failures.json) | The conformance tests' subtests that fail with the polyfill, each because of a difference below. |
 | [test.html](test.html) | Self-checking tests for the normative behavior. Open the page and it prints `PASS`/`FAIL` lines. |
 
 ## Use it
@@ -50,11 +51,27 @@ All 7 tests pass in Chrome. Without the script tag, all 7 fail.
    developer tools, and code that reads `ElementInternals`, see a custom error.
 2. **Timing.** Typing, autofill, `value` from script, and reading `validity`, `validationMessage`, `willValidate`,
    `checkValidity()`, `reportValidity()`, and the form's `checkValidity()`, `reportValidity()`, and `requestSubmit()`
-   update the state at once. Changing an ID, a `type`, or the `matchvalue` attribute, or adding and removing controls,
-   updates `:invalid` after a microtask. `setRangeText()` updates it at the next read.
-3. **Shadow trees.** Matching controls inside shadow roots update only when they are read or edited.
+   update the state at once. Changing an ID, a `type`, the `matchvalue` attribute, or the `value` attribute of a
+   control whose value isn't dirty, or adding and removing controls, updates `:invalid` after a microtask: a script
+   sees those changes only through a `MutationObserver`, so this is a real limit. The spec defines the state at every
+   moment, so the tests' "at once" subtests for these changes are expected failures; their "by the next frame"
+   counterparts pass.
+   Two more are gaps in this polyfill, not limits of a script: resetting a form updates `:invalid` in a task after the
+   `reset` event, so not yet when `reset()` returns (wrapping `reset()` would fix that for script), and
+   `setRangeText()` fires no event, so it updates only at the next read (it can be wrapped like the `value` setter; see
+   the `TODO`). Their "at once" subtests are expected failures. A reset has a "by the second frame" subtest, which
+   passes; `setRangeText()` has none.
+3. **Shadow trees.** Matching controls inside shadow roots update only when they are read or edited, so their
+   `:invalid` doesn't follow a change to their matched control, and the tests' shadow-tree "at once" subtest is an
+   expected failure with no "by the next frame" counterpart. This is partly a gap: the polyfill could track matching
+   controls in shadow roots (wrapping `attachShadow()`) and update them when a value changes; a shadow root the parser
+   creates (declarative shadow DOM) is out of its reach, and ID or tree changes inside a shadow root would still be a
+   microtask late.
 4. **Setting the attribute to `""`.** In HTML, setting the attribute always forgets an element set through
-   `matchValueElement`. The polyfill can't see that synchronously, so setting the attribute to `""` keeps the element.
+   `matchValueElement`. The polyfill keeps the element while the attribute is `""`, so setting it to `""` again keeps
+   the element. This is a gap, not a limit: a `MutationObserver` does report an attribute set to the value it already
+   has, and `setAttribute()` can be wrapped, so the polyfill could forget the element (a microtask late through the
+   observer, at once through the wrapper).
 5. **Autofill.** Whether a password manager fills both fields is up to the browser. A polyfill can't change it.
 
 ## Notes for browser engines

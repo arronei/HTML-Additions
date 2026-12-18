@@ -2,54 +2,158 @@
 <meta charset="utf-8">
 <title>matchvalue attribute: form submission</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#the-validitystate-flag">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#value-mismatch">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#other-features">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#example-email">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="resources/helpers.js"></script>
 <body>
 <script>
   'use strict';
 
+  // A form for the length of one subtest. Its submissions are counted and cancelled; entries() is the form data of the
+  // last submission, read in the submit event.
   function form(t, html) {
     const element = document.createElement('form');
     element.innerHTML = html;
     document.body.append(element);
     t.add_cleanup(() => element.remove());
     let submits = 0;
-    element.addEventListener('submit', (event) => { submits++; event.preventDefault(); });
-    return { element, submits: () => submits };
+    let entries = null;
+    element.addEventListener('submit', (event) => {
+      submits++;
+      entries = [...new FormData(element, event.submitter)].flat();
+      event.preventDefault();
+    });
+    return { element, submits: () => submits, entries: () => entries };
   }
-  const PAIR = '<input type="password" id="pw" name="password"><input type="password" id="confirm" matchvalue="pw">';
+  const PAIR_NAMED = '<input type="password" id="pw" name="password"><input type="password" id="confirm" matchvalue="pw">';
 
   test((t) => {
-    const f = form(t, PAIR);
+    const f = form(t, PAIR_NAMED);
     f.element.elements.pw.value = 'hunter2';
-    assert_false(f.element.checkValidity(), 'checkValidity');
+    assert_false(f.element.checkValidity(),
+      '"hunter2" and an empty matching control: the form\'s checkValidity() should return false; an empty value is compared like any other (#value-mismatch)');
     f.element.requestSubmit();
-    assert_equals(f.submits(), 0, 'blocked');
+    assert_equals(f.submits(), 0, 'requestSubmit() should not submit the form while the values differ (#the-validitystate-flag)');
     f.element.elements.confirm.value = 'hunter2';
-    assert_true(f.element.checkValidity(), 'checkValidity after fixing');
+    assert_true(f.element.checkValidity(), 'equal values: the form\'s checkValidity() should return true');
     f.element.requestSubmit();
-    assert_equals(f.submits(), 1, 'submitted');
+    assert_equals(f.submits(), 1, 'equal values: requestSubmit() should submit the form');
   }, 'a mismatch blocks submission, even when the matching control is empty');
 
   test((t) => {
-    const f = form(t, PAIR);
-    assert_true(f.element.checkValidity(), 'checkValidity');
+    const f = form(t, PAIR_NAMED);
+    f.element.elements.pw.value = 'x';
+    assert_false(f.element.checkValidity(),
+      'precondition: "x" and an empty matching control should make the form invalid, which shows the check is active (#value-mismatch)');
+    f.element.elements.pw.value = '';
+    assert_true(f.element.checkValidity(),
+      'both controls empty: there is nothing to confirm, so the form\'s checkValidity() should return true (#value-mismatch)');
     f.element.requestSubmit();
-    assert_equals(f.submits(), 1, 'submitted');
+    assert_equals(f.submits(), 1, 'both controls empty: requestSubmit() should submit the form (#value-mismatch)');
   }, 'two empty controls submit');
 
   test((t) => {
-    const f = form(t, PAIR);
-    f.element.noValidate = true;
+    const f = form(t, PAIR_NAMED);
     f.element.elements.pw.value = 'hunter2';
+    assert_false(f.element.checkValidity(),
+      'precondition: "hunter2" and an empty matching control should make the form invalid, which shows the check is active (#value-mismatch)');
+    f.element.noValidate = true;
     f.element.requestSubmit();
-    assert_equals(f.submits(), 1, 'submitted');
+    assert_equals(f.submits(), 1, 'novalidate: requestSubmit() should submit the form, skipping the check as it skips every constraint (#other-features)');
   }, 'novalidate skips the check');
 
   test((t) => {
-    const f = form(t, PAIR);
+    const f = form(t, PAIR_NAMED);
     f.element.elements.pw.value = 'hunter2';
+    assert_false(f.element.checkValidity(), 'precondition: "hunter2" and an empty matching control should make the form invalid');
     f.element.elements.confirm.value = 'hunter2';
-    assert_array_equals([...new FormData(f.element)].flat(), ['password', 'hunter2'], 'entries');
+    assert_true(f.element.checkValidity(), 'precondition: equal values should make the form valid');
+    assert_array_equals([...new FormData(f.element)].flat(), ['password', 'hunter2'],
+      'the form data should have only the matched control\'s entry: a matching control without a name isn\'t submitted (#other-features)');
   }, 'a matching control without a name is not submitted');
+
+  // New subtests.
+
+  test((t) => {
+    const f = form(t, `${PAIR_NAMED}<button id="go">Submit</button>`);
+    const { pw, confirm, go } = f.element.elements;
+    const invalid = count_invalid(t, confirm);
+    pw.value = 'hunter2';
+    confirm.value = 'hunter3';
+    go.click();
+    assert_equals(f.submits(), 0, 'clicking the submit button should not submit while the values differ (#the-validitystate-flag)');
+    assert_equals(invalid(), 1, 'clicking the submit button should fire an invalid event at the matching control (interactive validation)');
+    f.element.requestSubmit(go);
+    assert_equals(f.submits(), 0, 'requestSubmit(submitter) should not submit while the values differ');
+    assert_equals(invalid(), 2, 'requestSubmit(submitter) should fire an invalid event at the matching control');
+    confirm.value = 'hunter2';
+    go.click();
+    assert_equals(f.submits(), 1, 'equal values: clicking the submit button should submit');
+  }, 'a mismatch blocks submission by a submit button, and fires invalid at the matching control');
+
+  test((t) => {
+    const f = form(t, `${PAIR_NAMED}<button id="go">Submit</button><button id="skip" formnovalidate>Save draft</button>`);
+    const { pw, go, skip } = f.element.elements;
+    pw.value = 'hunter2';
+    go.click();
+    assert_equals(f.submits(), 0, 'precondition: the ordinary submit button should not submit while the values differ');
+    skip.click();
+    assert_equals(f.submits(), 1, 'formnovalidate on the submitter: the form should submit, skipping the check as it skips every other constraint (#other-features)');
+  }, 'formnovalidate on the submitter skips the check');
+
+  test((t) => {
+    const f = form(t, '<input id="pw" name="password"><input id="confirm" name="confirmation" matchvalue="pw">');
+    const { pw, confirm } = f.element.elements;
+    pw.value = 'hunter2';
+    confirm.value = 'hunter3';
+    assert_false(f.element.checkValidity(), 'precondition: different values should make the form invalid, which shows the check is active');
+    f.element.noValidate = true;
+    f.element.requestSubmit();
+    assert_array_equals(f.entries(), ['password', 'hunter2', 'confirmation', 'hunter3'],
+      'a matching control with a name submits its own value, not its matched control\'s (#other-features, Form submission)');
+  }, 'a named matching control submits its own value');
+
+  test((t) => {
+    const outside = document.createElement('input');
+    outside.id = 'outside-pw';
+    outside.value = 'hunter2';
+    document.body.append(outside);
+    t.add_cleanup(() => outside.remove());
+    const f = form(t, '<input id="confirm" matchvalue="outside-pw" value="hunter3">');
+    assert_equals(outside.form, null, 'precondition: the matched control should have no form owner');
+    f.element.requestSubmit();
+    assert_equals(f.submits(), 0,
+      'a mismatch with a matched control outside the form should block the form\'s submission: the controls don\'t need to be in the same form (#other-features, Forms)');
+    outside.value = 'hunter3';
+    f.element.requestSubmit();
+    assert_equals(f.submits(), 1, 'equal values: the form should submit');
+  }, 'a matched control outside the form still blocks submission while the values differ');
+  test((t) => {
+    // #example-email: required on the first field only. An empty confirmation field never submits: while the first
+    // field is empty, its own valueMissing blocks the form; once it is filled in, the empty confirmation field
+    // suffers from a value mismatch. So both are required in effect.
+    const f = form(t, '<input type="email" id="email" name="email" required>' +
+      '<input type="email" id="confirm" matchvalue="email">');
+    const [email, confirm] = [f.element.elements.email, f.element.elements.confirm];
+    email.value = 'a@example.com';
+    assert_mismatch(confirm, 'precondition: "a@example.com" and an empty confirmation field without required');
+    assert_false(confirm.validity.valueMissing,
+      'the empty confirmation field has no required attribute, so valueMissing should be false: the mismatch alone blocks it (#value-mismatch)');
+    f.element.requestSubmit();
+    assert_equals(f.submits(), 0,
+      'the first field filled in and the confirmation field empty: the form should not submit, so the confirmation field is required in effect (#example-email, #the-validitystate-flag)');
+    email.value = '';
+    assert_true(email.validity.valueMissing, 'both empty: the required first field should suffer from a missing value');
+    assert_no_mismatch(confirm, 'both empty', 'there is nothing to confirm, #value-mismatch');
+    f.element.requestSubmit();
+    assert_equals(f.submits(), 0, 'both empty: the form should not submit, because the first field is required (#example-email)');
+    email.value = ' a@example.com';
+    confirm.value = 'a@example.com ';
+    assert_no_mismatch(confirm, '" a@example.com" and "a@example.com "', 'the Email state\'s sanitization trims both values, #example-email');
+    f.element.requestSubmit();
+    assert_equals(f.submits(), 1, 'both filled in with the same address: the form should submit (#example-email)');
+  }, 'required on the first of two email fields makes both required in effect');
 </script>

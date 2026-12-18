@@ -2,95 +2,411 @@
 <meta charset="utf-8">
 <title>matchvalue attribute: keeping validity current</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#keeping-validity-current">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#example-live">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="/resources/testdriver.js"></script>
 <script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<!-- Applied by the style helpers in resources/helpers.js, which check getComputedStyle() as well as matches(), so a
+     style that the engine didn't invalidate is caught (#keeping-validity-current). -->
+<style id="validity-style">
+  input:invalid { outline-style: dashed; }
+  input:user-invalid { outline-color: rgb(204, 0, 0); }
+  form:invalid, fieldset:invalid { outline-style: dotted; }
+</style>
 <body>
+<!-- Parsed from markup: the matching control comes before its matched control. -->
+<form id="markup"><input id="markup-confirm" matchvalue="markup-pw" value="a"><input id="markup-pw" value="b"></form>
 <script>
   'use strict';
 
-  function fixture(t, html) {
-    const element = document.createElement('form');
-    element.innerHTML = html;
-    document.body.append(element);
-    t.add_cleanup(() => element.remove());
-    return (id) => element.querySelector(`#${id}`);
-  }
-  const PAIR = '<input type="password" id="pw"><input type="password" id="confirm" matchvalue="pw">';
   // Style updates after DOM changes are checked at the next frame.
   const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
 
   test((t) => {
-    const $ = fixture(t, PAIR);
+    const $ = fixture(t, PAIR, 'form');
     $('pw').value = 'hunter2';
     $('confirm').value = 'hunter2';
-    assert_true($('confirm').matches(':valid'), 'before');
+    assert_true($('confirm').matches(':valid'), 'equal values: the matching control should match :valid');
     $('pw').value = 'hunter3';
-    assert_true($('confirm').matches(':invalid'), 'after the matched control changes');
+    assert_true($('confirm').matches(':invalid'),
+      'after the matched control\'s value changes, the matching control should match :invalid without being edited (#keeping-validity-current)');
   }, 'changing the matched control\'s value updates the matching control');
 
   promise_test(async (t) => {
-    const $ = fixture(t, PAIR);
+    const $ = fixture(t, PAIR, 'form');
     await test_driver.send_keys($('pw'), 'ab');
     await test_driver.send_keys($('confirm'), 'ab');
-    assert_true($('confirm').matches(':valid'), 'typed the same value');
+    assert_true($('confirm').matches(':valid'), 'the user typed "ab" in both: the matching control should match :valid');
     await test_driver.send_keys($('pw'), 'c');
-    assert_true($('confirm').matches(':invalid'), ':invalid');
-    assert_true($('confirm').matches(':user-invalid'), ':user-invalid');
+    assert_true($('confirm').matches(':invalid'),
+      'the user typed "c" in the matched control: the matching control should match :invalid at once (#keeping-validity-current, #example-live)');
+    assert_true($('confirm').matches(':user-invalid'),
+      'the user already interacted with the matching control, so it should match :user-invalid too (#example-live)');
     await test_driver.send_keys($('confirm'), 'c');
-    assert_true($('confirm').matches(':valid'), 'typed the same value again');
+    assert_true($('confirm').matches(':valid'), 'the user typed "c" in the matching control too: it should match :valid');
   }, 'typing in either field updates :invalid and :user-invalid');
 
   promise_test(async (t) => {
-    const $ = fixture(t, `${PAIR}<input type="password" id="other">`);
+    const $ = fixture(t, `${PAIR}<input type="password" id="other">`, 'form');
     $('pw').value = 'a';
     $('other').value = 'b';
     $('confirm').value = 'b';
-    assert_true($('confirm').validity.valueMismatch, 'before');
+    assert_true($('confirm').validity.valueMismatch, 'matchvalue="pw", values "a" and "b": valueMismatch should be true');
     $('confirm').matchValue = 'other';
-    assert_false($('confirm').validity.valueMismatch, 'after changing matchvalue');
+    assert_false($('confirm').validity.valueMismatch,
+      'after matchvalue changes to "other" (value "b"), the matched control changes, so valueMismatch should be false (#keeping-validity-current)');
     $('other').id = 'renamed';
-    assert_false($('confirm').validity.valueMismatch, 'after the matched control loses its ID');
+    assert_false($('confirm').validity.valueMismatch,
+      'after the matched control loses its ID, there is no matched control, so valueMismatch should be false');
     $('pw').id = 'other';
-    assert_true($('confirm').validity.valueMismatch, 'after another control takes the ID');
+    assert_true($('confirm').validity.valueMismatch,
+      'after another control (value "a") takes the ID "other", it is the matched control, so valueMismatch should be true (#keeping-validity-current)');
     await frame();
-    assert_true($('confirm').matches(':invalid'), ':invalid');
+    assert_true($('confirm').matches(':invalid'), 'the matching control should match :invalid');
   }, 'changing an ID or the matchvalue attribute changes the matched control');
 
   promise_test(async (t) => {
-    const $ = fixture(t, PAIR);
+    const $ = fixture(t, PAIR, 'form');
     const pw = $('pw');
     pw.value = 'a';
-    assert_true($('confirm').validity.valueMismatch, 'before');
+    assert_true($('confirm').validity.valueMismatch, 'values "a" and "": valueMismatch should be true');
     pw.remove();
-    assert_false($('confirm').validity.valueMismatch, 'after removing the matched control');
+    assert_false($('confirm').validity.valueMismatch,
+      'after the matched control is removed, there is no matched control, so valueMismatch should be false (#keeping-validity-current)');
     await frame();
-    assert_true($('confirm').matches(':valid'), ':valid after removing');
+    assert_true($('confirm').matches(':valid'), 'after the matched control is removed, the matching control should match :valid');
     $('confirm').before(pw);
-    assert_true($('confirm').validity.valueMismatch, 'after inserting it again');
+    assert_true($('confirm').validity.valueMismatch, 'after the matched control is inserted again, valueMismatch should be true');
     pw.type = 'number';
-    assert_false($('confirm').validity.valueMismatch, 'after the matched control stops being matchable');
+    assert_false($('confirm').validity.valueMismatch,
+      'after the matched control changes to type=number, it isn\'t matchable, so valueMismatch should be false (#keeping-validity-current)');
     await frame();
-    assert_true($('confirm').matches(':valid'), ':valid after changing the type');
+    assert_true($('confirm').matches(':valid'), 'after the type change, the matching control should match :valid');
   }, 'inserting, removing, and retyping the matched control');
 
   promise_test(async (t) => {
-    const $ = fixture(t, '<input type="password" id="pw" value="a"><input type="password" id="confirm" matchvalue="pw" value="a">');
+    const $ = fixture(t, '<input type="password" id="pw" value="a"><input type="password" id="confirm" matchvalue="pw" value="a">', 'form');
     $('pw').value = 'b';
-    assert_true($('confirm').validity.valueMismatch, 'before reset');
+    assert_true($('confirm').validity.valueMismatch, 'values "b" and "a": valueMismatch should be true');
     $('pw').form.reset();
     await frame();
-    assert_false($('confirm').validity.valueMismatch, 'after reset');
-    assert_true($('confirm').matches(':valid'), ':valid after reset');
+    assert_false($('confirm').validity.valueMismatch,
+      'after the form is reset, both values are "a" again, so valueMismatch should be false (#keeping-validity-current)');
+    assert_true($('confirm').matches(':valid'), 'after the form is reset, the matching control should match :valid');
   }, 'resetting the form updates the matching control');
 
   test((t) => {
-    const $ = fixture(t, '<input type="password" id="pw" value="a"><input type="password" id="confirm" matchvalue="pw" value="a">');
+    const $ = fixture(t, '<input type="password" id="pw" value="a"><input type="password" id="confirm" matchvalue="pw" value="a">', 'form');
     $('pw').type = 'text';
     $('confirm').type = 'text';
-    assert_false($('confirm').validity.valueMismatch, 'match');
+    assert_false($('confirm').validity.valueMismatch,
+      'both changed from password to text, equal values: valueMismatch should be false (#other-features, Showing the password)');
     $('pw').value = 'b';
-    assert_true($('confirm').validity.valueMismatch, 'mismatch');
+    assert_true($('confirm').validity.valueMismatch,
+      'both type=text, different values: both are still matchable, so valueMismatch should be true (#other-features, Showing the password)');
   }, 'showing the password keeps the check');
+
+  // New subtests. Each step checks :valid and :invalid first, synchronously, and only then validity: reading validity
+  // computes the state afresh, which would hide a style that wasn't updated. "The state is defined at every moment"
+  // (#keeping-validity-current), so no step waits for a frame.
+
+  test((t) => {
+    const $ = fixture(t, `<fieldset id="set">${PAIR}</fieldset>`, 'form');
+    const [pw, confirm, set] = [$('pw'), $('confirm'), $('set')];
+    assert_valid_style(confirm, 'two empty values', 'identical values');
+    pw.value = 'a';
+    assert_invalid_style(confirm, 'after pw.value = "a"');
+    assert_group_style(set, true, 'after pw.value = "a"', 'it has a control suffering from a value mismatch');
+    assert_group_style(confirm.form, true, 'after pw.value = "a"', 'it has a control suffering from a value mismatch');
+    assert_true(set.matches(':invalid'), 'after pw.value = "a": the fieldset should match :invalid at once (#keeping-validity-current)');
+    assert_true(confirm.form.matches(':invalid'), 'after pw.value = "a": the form should match :invalid at once (#keeping-validity-current)');
+    assert_mismatch(confirm, 'after pw.value = "a"');
+    confirm.value = 'a';
+    assert_valid_style(confirm, 'after confirm.value = "a"', 'identical values');
+    assert_group_style(set, false, 'after confirm.value = "a"', 'no control in it is invalid');
+    assert_group_style(confirm.form, false, 'after confirm.value = "a"', 'no control in it is invalid');
+    assert_true(set.matches(':valid') && confirm.form.matches(':valid'), 'after confirm.value = "a": the fieldset and form should match :valid at once');
+    pw.value = 'A';
+    assert_invalid_style(confirm, 'after pw.value = "A"', 'the comparison is case-sensitive');
+    pw.value = 'a';
+    assert_valid_style(confirm, 'after pw.value = "a" again', 'identical values');
+  }, 'a change to either control\'s value from script restyles the matching control, its fieldset, and its form at once');
+
+  test((t) => {
+    const $ = fixture(t, '<input id="pw" value="a"><input id="confirm" matchvalue="pw" value="a">');
+    const [pw, confirm] = [$('pw'), $('confirm')];
+    assert_no_mismatch(confirm, 'precondition: both values "a"', 'identical values, #value-mismatch');
+    assert_valid_style(confirm, 'both values "a"', 'identical values');
+    pw.setAttribute('value', 'b');
+    assert_equals(pw.value, 'b', 'precondition: the matched control\'s value isn\'t dirty, so it follows its value attribute');
+    assert_invalid_style(confirm, 'after the matched control\'s value attribute changes to "b"', 'the matched control\'s value changed');
+    pw.defaultValue = 'a';
+    assert_valid_style(confirm, 'after the matched control\'s defaultValue changes back to "a"', 'the matched control\'s value changed back');
+    assert_no_mismatch(confirm, 'after defaultValue = "a"', 'identical values, #value-mismatch');
+  }, 'a change to the matched control\'s value attribute, while its value isn\'t dirty, restyles the matching control at once');
+
+  test((t) => {
+    const $ = fixture(t, PAIR);
+    const [pw, confirm] = [$('pw'), $('confirm')];
+    pw.value = 'ab';
+    confirm.value = 'ab';
+    assert_valid_style(confirm, 'both values "ab"', 'identical values');
+    pw.setRangeText('x', 0, 1);
+    assert_equals(pw.value, 'xb', 'precondition: setRangeText() should change the matched control\'s value to "xb"');
+    assert_invalid_style(confirm, 'after setRangeText() changed the matched control\'s value', 'either control\'s value changed');
+    confirm.setRangeText('x', 0, 1);
+    assert_valid_style(confirm, 'after setRangeText() made the matching control\'s value "xb" too', 'identical values');
+  }, 'setRangeText() on either control restyles the matching control at once');
+
+  test((t) => {
+    const $ = fixture(t, '<input id="a" value="1"><input id="b" value="2"><input id="confirm" matchvalue="pw" value="2">');
+    const [a, b, confirm] = [$('a'), $('b'), $('confirm')];
+    assert_no_mismatch(confirm, 'precondition: no element has the ID "pw"', 'there is no matched control, #the-matched-control');
+    assert_valid_style(confirm, 'no element has the ID "pw"', 'there is no matched control');
+    a.id = 'pw';
+    assert_invalid_style(confirm, 'after #a ("1") takes the ID "pw"', 'it is now the matched control');
+    a.id = 'a';
+    assert_valid_style(confirm, 'after #a gives the ID up', 'there is no matched control');
+    b.id = 'pw';
+    assert_valid_style(confirm, 'after #b ("2") takes the ID', 'the values are identical');
+    a.id = 'pw';
+    assert_invalid_style(confirm, 'after #a, earlier in tree order, takes the ID too', 'the first element with the ID is the matched control');
+    a.removeAttribute('id');
+    assert_valid_style(confirm, 'after #a\'s id attribute is removed', '#b is the matched control again');
+    assert_no_mismatch(confirm, 'after #a\'s id attribute is removed', '#b has the same value, #value-mismatch');
+  }, 'a change of an ID restyles the matching control at once');
+
+  test((t) => {
+    const $ = fixture(t, '<input id="pw" value="1"><input id="other" value="2"><input id="confirm" value="2">');
+    const [pw, other, confirm] = [$('pw'), $('other'), $('confirm')];
+    assert_no_mismatch(confirm, 'precondition: no matchvalue attribute', 'there is no matched control, #the-matched-control');
+    assert_valid_style(confirm, 'no matchvalue attribute', 'there is no matched control');
+    confirm.setAttribute('matchvalue', 'pw');
+    assert_invalid_style(confirm, 'after setAttribute("matchvalue", "pw")', '#pw has another value');
+    confirm.matchValue = 'other';
+    assert_valid_style(confirm, 'after matchValue = "other"', '#other has the same value');
+    confirm.matchValueElement = pw;
+    assert_invalid_style(confirm, 'after matchValueElement = #pw', '#pw has another value');
+    confirm.matchValueElement = other;
+    assert_valid_style(confirm, 'after matchValueElement = #other', '#other has the same value');
+    confirm.matchValueElement = pw;
+    confirm.removeAttribute('matchvalue');
+    assert_valid_style(confirm, 'after the attribute is removed', 'there is no matched control');
+    assert_no_mismatch(confirm, 'after the attribute is removed', 'there is no matched control, #the-matched-control');
+  }, 'a change of matchvalue or matchValueElement restyles the matching control at once');
+
+  test((t) => {
+    // The values are valid numbers, so changing a control to type=number keeps its value.
+    const $ = fixture(t, '<input id="pw" value="1"><input id="confirm" matchvalue="pw" value="2">');
+    const [pw, confirm] = [$('pw'), $('confirm')];
+    assert_mismatch(confirm, 'precondition: values "1" and "2"');
+    assert_invalid_style(confirm, 'values "1" and "2"');
+    pw.type = 'number';
+    assert_equals(pw.value, '1', 'precondition: the matched control keeps its value "1" as type=number');
+    assert_valid_style(confirm, 'after the matched control changes to type=number', 'it isn\'t a matchable element, so there is no matched control');
+    pw.type = 'text';
+    assert_invalid_style(confirm, 'after the matched control changes back to type=text');
+    confirm.type = 'number';
+    assert_valid_style(confirm, 'after the matching control changes to type=number', 'the attribute has no effect on it');
+    confirm.type = 'password';
+    assert_invalid_style(confirm, 'after the matching control changes to type=password');
+    pw.setAttribute('type', 'checkbox');
+    assert_valid_style(confirm, 'after the matched control changes to type=checkbox', 'it isn\'t a matchable element');
+    pw.removeAttribute('type');
+    assert_invalid_style(confirm, 'after the matched control\'s type attribute is removed (the Text state)');
+    assert_mismatch(confirm, 'after the matched control\'s type attribute is removed');
+  }, 'a change of either control\'s type restyles the matching control at once');
+
+  test((t) => {
+    const $ = fixture(t, '<div id="slot"></div><input id="pw" value="1"><input id="confirm" matchvalue="pw" value="2">');
+    const [slot, pw, confirm] = [$('slot'), $('pw'), $('confirm')];
+    assert_mismatch(confirm, 'precondition: values "1" and "2"');
+    assert_invalid_style(confirm, 'values "1" and "2"');
+    pw.remove();
+    assert_valid_style(confirm, 'after the matched control is removed', 'there is no matched control');
+    slot.after(pw);
+    assert_invalid_style(confirm, 'after the matched control is inserted again');
+    slot.innerHTML = '<div id="pw"></div>';
+    assert_valid_style(confirm, 'after a div with the same ID is inserted before it', 'the first element with the ID isn\'t matchable, so there is no matched control');
+    slot.replaceChildren();
+    assert_invalid_style(confirm, 'after the div is removed');
+    slot.innerHTML = '<input id="pw" value="2">';
+    assert_valid_style(confirm, 'after an input with the same ID and value "2" is inserted before it', 'it is the matched control now');
+    slot.replaceChildren();
+    assert_invalid_style(confirm, 'after that input is removed');
+    assert_mismatch(confirm, 'after that input is removed');
+  }, 'inserting or removing the matched control, or an earlier element with its ID, restyles the matching control at once');
+
+  test((t) => {
+    const $ = fixture(t, '<input id="pw" value="1"><div id="slot"></div>');
+    const confirm = document.createElement('input');
+    confirm.setAttribute('matchvalue', 'pw');
+    confirm.value = '2';
+    assert_no_mismatch(confirm, 'a matching control that isn\'t in the document yet', 'its own tree has no #pw, #the-matched-control');
+    $('slot').append(confirm);
+    assert_invalid_style(confirm, 'after the matching control is inserted next to #pw ("1")', 'the tree changed, so it has a matched control');
+    assert_mismatch(confirm, 'after the matching control is inserted');
+    confirm.remove();
+    assert_no_mismatch(confirm, 'after the matching control is removed again', 'the document\'s #pw is no longer in its tree, #the-matched-control');
+  }, 'inserting the matching control next to its matched control restyles it at once');
+
+  test((t) => {
+    const $ = fixture(t, `<form id="f1"><input id="pw" value="a"></form>
+      <form id="f2"><input id="confirm" matchvalue="pw" value="a"></form>`);
+    const [pw, confirm] = [$('pw'), $('confirm')];
+    assert_no_mismatch(confirm, 'precondition: both values "a"', 'identical values, #value-mismatch');
+    pw.value = 'b';
+    assert_invalid_style(confirm, 'after pw.value = "b"');
+    $('f1').reset();
+    assert_equals(pw.value, 'a', 'precondition: resetting the matched control\'s form should set its value back to "a"');
+    assert_valid_style(confirm, 'when reset() returns, after the matched control\'s form (another form) was reset', 'identical values');
+    confirm.value = 'c';
+    assert_invalid_style(confirm, 'after confirm.value = "c"');
+    $('f2').reset();
+    assert_valid_style(confirm, 'when reset() returns, after the matching control\'s form was reset', 'identical values');
+    assert_no_mismatch(confirm, 'after both resets', 'identical values, #value-mismatch');
+  }, 'resetting either control\'s form restyles the matching control by the time reset() returns');
+
+  test((t) => {
+    const $ = fixture(t, `${PAIR}<button>Submit</button>`, 'form');
+    const [pw, confirm, form] = [$('pw'), $('confirm'), $('pw').form];
+    let submits = 0;
+    form.addEventListener('submit', (event) => { submits++; event.preventDefault(); });
+    pw.value = 'a';
+    confirm.value = 'a';
+    assert_false(confirm.matches(':user-valid') || confirm.matches(':user-invalid'),
+      'precondition: before any interaction, the matching control\'s user validity is false');
+    form.requestSubmit();
+    assert_equals(submits, 1, 'precondition: equal values, so the form should submit');
+    assert_true(confirm.matches(':user-valid'), 'after the submission attempt, the matching control should match :user-valid (user validity is true)');
+    assert_not_user_invalid_style(confirm, 'after the submission attempt, with equal values', 'its values are equal');
+    pw.value = 'b';
+    assert_user_invalid_style(confirm, 'after the matched control changes', 'the user tried to submit, and now it suffers from a value mismatch');
+    assert_true(confirm.matches(':user-invalid'),
+      'after the matched control changes, the matching control should match :user-invalid at once, without being edited (#example-live)');
+    assert_false(confirm.matches(':user-valid'), 'and should not match :user-valid');
+    pw.value = 'a';
+    assert_not_user_invalid_style(confirm, 'after the matched control changes back', 'identical values');
+    assert_true(confirm.matches(':user-valid'), 'after the matched control changes back, the matching control should match :user-valid again');
+    form.reset();
+    pw.value = 'b';
+    assert_true(confirm.matches(':invalid'), 'after reset, then pw.value = "b": the matching control should match :invalid');
+    assert_false(confirm.matches(':user-invalid'), 'but not :user-invalid: reset sets its user validity to false');
+  }, ':user-invalid and :user-valid follow the matched control once the user has tried to submit');
+
+  test((t) => {
+    const $ = fixture(t, '<input id="pw" value="a"><input id="c1" matchvalue="pw" value="a"><input id="c2" matchvalue="pw" value="a">');
+    const [pw, c1, c2] = [$('pw'), $('c1'), $('c2')];
+    assert_no_mismatch(c1, 'precondition: #c1, all values "a"', 'identical values, #value-mismatch');
+    assert_no_mismatch(c2, 'precondition: #c2, all values "a"', 'identical values, #value-mismatch');
+    assert_valid_style(c1, '#c1, all values "a"', 'identical values');
+    assert_valid_style(c2, '#c2, all values "a"', 'identical values');
+    pw.value = 'b';
+    assert_invalid_style(c1, '#c1 after the shared matched control changes to "b"');
+    assert_invalid_style(c2, '#c2 after the shared matched control changes to "b"');
+    pw.value = 'a';
+    assert_valid_style(c1, '#c1 after the shared matched control changes back to "a"', 'identical values');
+    assert_valid_style(c2, '#c2 after the shared matched control changes back to "a"', 'identical values');
+  }, 'every matching control of one matched control is restyled when its value changes');
+
+  test((t) => {
+    const $ = fixture(t, '<input id="pw" value="a"><input id="c1" matchvalue="pw" value="b"><input id="c2" matchvalue="pw" value="b">');
+    const [pw, c1, c2] = [$('pw'), $('c1'), $('c2')];
+    assert_mismatch(c1, 'precondition: #c1 ("b") with the shared matched control "a"');
+    assert_mismatch(c2, 'precondition: #c2 ("b") with the shared matched control "a"');
+    pw.id = 'gone';
+    assert_valid_style(c1, '#c1 after the shared matched control loses its ID', 'there is no matched control');
+    assert_valid_style(c2, '#c2 after the shared matched control loses its ID', 'there is no matched control');
+    pw.id = 'pw';
+    assert_invalid_style(c1, '#c1 after the shared matched control gets its ID back');
+    assert_invalid_style(c2, '#c2 after the shared matched control gets its ID back');
+  }, 'every matching control of one matched control is restyled when it loses or gets the ID');
+
+  test((t) => {
+    const $ = fixture(t, '<div id="host"></div>');
+    const root = $('host').attachShadow({ mode: 'open' });
+    root.innerHTML = '<input id="pw" value="a"><input id="confirm" matchvalue="pw" value="a">';
+    // The document's style sheet doesn't reach into the shadow tree, so it gets its own copy.
+    root.prepend(document.getElementById('validity-style').cloneNode(true));
+    const [pw, confirm] = [root.getElementById('pw'), root.getElementById('confirm')];
+    assert_valid_style(confirm, 'a pair in a shadow root, both values "a"', 'identical values');
+    pw.value = 'b';
+    assert_invalid_style(confirm, 'after the matched control in the same shadow root changes to "b"');
+    pw.id = 'gone';
+    assert_valid_style(confirm, 'after the matched control in the shadow root loses its ID', 'there is no matched control');
+    pw.id = 'pw';
+    assert_invalid_style(confirm, 'after it gets the ID back');
+    assert_mismatch(confirm, 'the matching control in a shadow root');
+  }, 'a matching control in a shadow tree is restyled at once when its matched control changes');
+
+  test((t) => {
+    const $ = fixture(t, '<input id="pw" value="a"><input id="other" value="b"><input id="confirm" matchvalue="pw" value="b">');
+    const [pw, other, confirm] = [$('pw'), $('other'), $('confirm')];
+    confirm.matchValueElement = pw;
+    assert_invalid_style(confirm, 'matchValueElement = #pw ("a"), its value "b"');
+    pw.remove();
+    assert_valid_style(confirm, 'after the explicitly set element is removed from the tree',
+      'it isn\'t a descendant of a shadow-including ancestor, so there is no matched control');
+    other.before(pw);
+    assert_invalid_style(confirm, 'after the explicitly set element is inserted again');
+    pw.value = 'b';
+    assert_valid_style(confirm, 'after the explicitly set element\'s value changes to "b"', 'identical values');
+    assert_no_mismatch(confirm, 'after the explicitly set element\'s value changes to "b"', 'identical values, #value-mismatch');
+  }, 'removing and inserting the element set through matchValueElement restyles the matching control at once');
+
+  // The same causes again, each in its own subtest, checked a frame later and only through :valid and :invalid. These
+  // are weaker than the "at once" subtests above, but each fails in a browser that never restyles the matching
+  // control for that cause, even one that recomputes the state whenever script reads validity.
+  const LATER = [
+    ['the matched control\'s value attribute changes while its value isn\'t dirty',
+      '<input id="pw" value="a"><input id="confirm" matchvalue="pw" value="a">', false, ($) => { $('pw').setAttribute('value', 'b'); }],
+    ['another control takes the ID',
+      '<input id="x" value="b"><input id="confirm" matchvalue="pw" value="a">', false, ($) => { $('x').id = 'pw'; }],
+    ['the matchvalue attribute is set',
+      '<input id="pw" value="b"><input id="confirm" value="a">', false, ($) => { $('confirm').setAttribute('matchvalue', 'pw'); }],
+    ['the matched control changes to type=number',
+      '<input id="pw" value="1"><input id="confirm" matchvalue="pw" value="2">', true, ($) => { $('pw').type = 'number'; }],
+    ['the matching control changes to type=number',
+      '<input id="pw" value="1"><input id="confirm" matchvalue="pw" value="2">', true, ($) => { $('confirm').type = 'number'; }],
+    ['the matched control is removed',
+      '<input id="pw" value="1"><input id="confirm" matchvalue="pw" value="2">', true, ($) => { $('pw').remove(); }],
+    ['the matched control is inserted',
+      '<div id="slot"></div><input id="confirm" matchvalue="pw" value="2">', false, ($) => { $('slot').innerHTML = '<input id="pw" value="1">'; }],
+    ['the matchvalue attribute is removed',
+      '<input id="pw" value="1"><input id="confirm" matchvalue="pw" value="2">', true, ($) => { $('confirm').removeAttribute('matchvalue'); }],
+    ['matchValueElement is set to null',
+      '<input id="pw" value="1"><input id="confirm" matchvalue="pw" value="2">', true, ($) => { $('confirm').matchValueElement = null; }],
+    // Two frames: a reset changes the values after the reset event, and a task queued then can run after the next
+    // frame. The synchronous check is "resetting either control's form restyles the matching control by the time
+    // reset() returns".
+    ['the form is reset',
+      '<input id="pw" value="a"><input id="confirm" matchvalue="pw" value="a">', true, ($) => { $('pw').form.reset(); },
+      ($) => { $('pw').value = 'b'; }, 2],
+  ];
+  for (const [cause, html, invalidBefore, act, setup, frames = 1] of LATER) {
+    promise_test(async (t) => {
+      const $ = fixture(t, html, 'form');
+      setup?.($);
+      await frame();
+      const before = invalidBefore ? assert_invalid_style : assert_valid_style;
+      const after = invalidBefore ? assert_valid_style : assert_invalid_style;
+      before($('confirm'), `precondition: before ${cause}`, invalidBefore ? 'the values differ' : 'there is no mismatch yet');
+      act($);
+      for (let i = 0; i < frames; i++) await frame();
+      const by = frames === 1 ? 'the next frame' : 'the second frame';
+      after($('confirm'), `${frames === 1 ? 'a frame' : 'two frames'} after ${cause}, with nothing reading validity`,
+        invalidBefore ? 'there is no value mismatch any more' : 'it is now suffering from a value mismatch',
+        `by ${by} at the latest`);
+    }, `the matching control is restyled by ${frames === 1 ? 'the next frame' : 'the second frame'} after ${cause}, without its validity being read`);
+  }
+
+  test(() => {
+    const [confirm, pw] = [document.getElementById('markup-confirm'), document.getElementById('markup-pw')];
+    assert_invalid_style(confirm, 'a matching control parsed before its matched control, values "a" and "b"',
+      'the matched control was found when the parser inserted it');
+    assert_equals(confirm.matchValueElement, pw, 'matchValueElement should return the later #markup-pw');
+    assert_mismatch(confirm, 'the matching control parsed before its matched control');
+  }, 'a matched control later in the markup is found when it is parsed');
 </script>

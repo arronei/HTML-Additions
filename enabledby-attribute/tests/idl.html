@@ -4,6 +4,7 @@
 <link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-idl-attributes">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="resources/helpers.js"></script>
 <body>
 <script>
   'use strict';
@@ -11,18 +12,18 @@
   test(() => {
     for (const name of ['enabledBy', 'enabledByElement']) {
       const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, name);
-      assert_equals(typeof descriptor?.get, 'function', `${name} getter`);
-      assert_equals(typeof descriptor.set, 'function', `${name} setter`);
+      assert_equals(typeof descriptor?.get, 'function', `HTMLElement.prototype.${name} should have a getter (#the-idl-attributes)`);
+      assert_equals(typeof descriptor.set, 'function', `HTMLElement.prototype.${name} should have a setter: it isn't readonly (#the-idl-attributes)`);
     }
   }, 'HTMLElement.prototype has enabledBy and enabledByElement');
 
   test(() => {
     const div = document.createElement('div');
-    assert_equals(div.enabledBy, '', 'missing');
+    assert_equals(div.enabledBy, '', 'with no attribute, enabledBy should return "" (reflect, #the-idl-attributes)');
     div.setAttribute('enabledby', 'Gift ');
-    assert_equals(div.enabledBy, 'Gift ', 'as given');
+    assert_equals(div.enabledBy, 'Gift ', 'enabledBy should return the attribute as given, not trimmed or lowercased (reflect, #the-idl-attributes)');
     div.enabledBy = 'coupon';
-    assert_equals(div.getAttribute('enabledby'), 'coupon', 'setter');
+    assert_equals(div.getAttribute('enabledby'), 'coupon', 'the setter should set the content attribute (reflect, #the-idl-attributes)');
   }, 'enabledBy reflects the enabledby content attribute');
 
   test((t) => {
@@ -31,13 +32,15 @@
     document.body.append(container);
     t.add_cleanup(() => container.remove());
     const fieldset = container.querySelector('#f');
-    assert_equals(fieldset.enabledByElement, container.querySelector('#gift'), 'by ID');
+    assert_equals(fieldset.enabledByElement, container.querySelector('#gift'),
+      'enabledByElement should return the element whose ID the attribute names (its controlling element, #the-idl-attributes)');
     fieldset.enabledBy = 'nothing';
-    assert_equals(fieldset.enabledByElement, null, 'no match');
+    assert_equals(fieldset.enabledByElement, null, 'no element has the ID: null (#the-content-attribute)');
     fieldset.removeAttribute('enabledby');
-    assert_equals(fieldset.enabledByElement, null, 'no attribute');
+    assert_equals(fieldset.enabledByElement, null, 'no attribute: null (#the-content-attribute)');
     fieldset.enabledBy = 'p';
-    assert_equals(fieldset.enabledByElement, container.querySelector('#p'), 'any element');
+    assert_equals(fieldset.enabledByElement, container.querySelector('#p'),
+      'any element with the ID, even one that is never on (#the-content-attribute)');
   }, 'enabledByElement returns the element whose ID the attribute names');
 
   test((t) => {
@@ -48,12 +51,77 @@
     const [gift, other] = container.querySelectorAll('input');
     const fieldset = container.querySelector('fieldset');
     fieldset.enabledByElement = other;
-    assert_equals(fieldset.getAttribute('enabledby'), '', 'the attribute is set to the empty string');
-    assert_equals(fieldset.enabledByElement, other, 'an element without an ID');
+    assert_equals(fieldset.getAttribute('enabledby'), '',
+      'setting an element should set the content attribute to "" (element reflection, #example-idl)');
+    assert_equals(fieldset.enabledByElement, other, 'the getter should return the element set, though it has no ID (element reflection)');
     fieldset.enabledBy = 'gift';
-    assert_equals(fieldset.enabledByElement, gift, 'setting the attribute again uses the ID');
+    assert_equals(fieldset.enabledByElement, gift, 'setting the attribute should forget the element set, so the ID is used again (element reflection)');
     fieldset.enabledByElement = null;
-    assert_false(fieldset.hasAttribute('enabledby'), 'null removes the attribute');
-    assert_throws_js(TypeError, () => { fieldset.enabledByElement = 'gift'; }, 'a string is not an element');
+    assert_false(fieldset.hasAttribute('enabledby'), 'setting null should remove the attribute (element reflection)');
+    assert_throws_js(TypeError, () => { fieldset.enabledByElement = 'gift'; }, 'a string isn\'t an Element, so the setter should throw (Element?)');
   }, 'setting enabledByElement sets the content attribute to the empty string, and null removes it');
+  // New subtests.
+
+  test(() => {
+    assert_true('enabledBy' in HTMLElement.prototype, 'feature detection from #example-idl');
+    for (const name of ['enabledBy', 'enabledByElement']) {
+      const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, name);
+      assert_true(descriptor.enumerable && descriptor.configurable, `${name} should be an enumerable, configurable accessor (Web IDL)`);
+    }
+    const p = document.createElement('p');
+    p.enabledBy = null;
+    assert_equals(p.getAttribute('enabledby'), 'null', 'enabledBy is a DOMString, so null is converted to "null" (#the-idl-attributes)');
+    p.enabledBy = 42;
+    assert_equals(p.enabledBy, '42', 'a number is converted to a string');
+  }, 'enabledBy is a DOMString attribute on HTMLElement, found by the spec\'s feature detection');
+
+  test(() => {
+    for (const [name, iface] of [['Element', Element], ['SVGElement', SVGElement], ['MathMLElement', self.MathMLElement]]) {
+      if (!iface) continue;
+      for (const member of ['enabledBy', 'enabledByElement']) {
+        assert_false(Object.prototype.hasOwnProperty.call(iface.prototype, member),
+          `${name}.prototype should not have ${member}: the partial interface is HTMLElement's (#the-idl-attributes)`);
+      }
+    }
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    assert_false('enabledBy' in svg, 'an SVG element should not have enabledBy (#the-idl-attributes)');
+  }, 'no interface other than HTMLElement gains enabledBy and enabledByElement');
+
+  test((t) => {
+    const $ = fixture(t, '<input type="checkbox" id="gift"><input type="checkbox" id="other"><p id="p"></p>');
+    const p = $('p');
+    p.enabledByElement = $('other');
+    assert_equals(p.enabledByElement, $('other'), 'precondition: enabledByElement returns the element set');
+    p.setAttribute('enabledby', '');
+    assert_equals(p.enabledByElement, null,
+      'setting the content attribute, even to "", should forget the element set: no element has the ID "" (element reflection)');
+    p.enabledByElement = $('other');
+    p.setAttribute('enabledby', 'gift');
+    assert_equals(p.enabledByElement, $('gift'), 'setting the attribute to an ID should forget the element set (element reflection)');
+  }, 'setting the content attribute to the empty string also forgets the element set through enabledByElement');
+
+  test((t) => {
+    const $ = fixture(t, '<input type="checkbox" id="dup"><input type="checkbox" id="dup" checked><p id="p" enabledby="dup"></p>');
+    assert_equals($('p').enabledByElement, $.root.querySelector('input'),
+      'with duplicate IDs, enabledByElement should return the first in tree order (attr-associated element, #the-content-attribute)');
+  }, 'enabledByElement returns the first element in tree order with the ID');
+
+  test((t) => {
+    const log = [];
+    if (!customElements.get('enabledby-observer')) {
+      customElements.define('enabledby-observer', class extends HTMLElement {
+        static observedAttributes = ['enabledby'];
+        attributeChangedCallback(name, oldValue, newValue) { this.log?.push(`${oldValue}->${newValue}`); }
+      });
+    }
+    const $ = fixture(t, '<input type="checkbox" id="c"><enabledby-observer id="e"></enabledby-observer>');
+    const el = $('e');
+    el.log = log;
+    el.enabledBy = 'c';
+    assert_array_equals(log, ['null->c'], 'the enabledBy setter should run attributeChangedCallback before it returns ([CEReactions], #the-idl-attributes)');
+    el.enabledByElement = $('c');
+    assert_array_equals(log, ['null->c', 'c->'], 'the enabledByElement setter should run attributeChangedCallback before it returns ([CEReactions])');
+    el.enabledByElement = null;
+    assert_array_equals(log, ['null->c', 'c->', '->null'], 'setting null should too ([CEReactions])');
+  }, 'both setters run custom element reactions before they return');
 </script>

@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The enabledby attribute: native implementation demo</title>
+<!-- This page tests the browser's own implementation. It must never load the polyfill. -->
+<link rel="stylesheet" href="../../resources/native-demo.css">
+<script src="../../resources/native-demo.js"
+        data-feature="the enabledby attribute"
+        data-native="'enabledBy' in HTMLElement.prototype"
+        data-flag="Enable HTML Additions"
+        data-polyfill-demo="../polyfill/demo.html"></script>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+  body { max-width: 56rem; margin: 0 auto; padding: 1rem; }
+  button, input, select, textarea { font: inherit; }
+  code, output { font-family: ui-monospace, monospace; }
+  h2 { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid light-dark(#d1d9e0, #3d444d); }
+  .spec { color: light-dark(#59636e, #9198a1); }
+  .example { padding: 0.75rem 1rem; border: 1px solid light-dark(#d1d9e0, #3d444d); border-radius: 0.375rem; }
+  .example > :first-child { margin-top: 0; }
+  .example > :last-child { margin-bottom: 0; }
+  .example fieldset { border: 1px solid #8886; border-radius: 0.5rem; margin-block: 0.5rem; }
+  label { display: block; margin: 0.25rem 0; }
+  output { display: block; margin-top: 0.5rem; white-space: pre-wrap; }
+  /* The spec's example (#example-show-disabled): show a dormant section greyed out instead of hiding it. */
+  fieldset.greyed:dormant { display: block; opacity: 0.5; }
+  /* Fixtures for the automated checks: rendered (so focus and style can be checked), but not seen. */
+  .scratch { position: fixed; top: 0; left: 0; opacity: 0; pointer-events: none; }
+  .scratch .shown { display: block; }
+</style>
+
+<div id="native-demo-banner"></div>
+<!-- The probe for the checks by eye: dormant while the feature works. -->
+<div hidden><input type="checkbox" id="probe-c" aria-hidden="true"><p id="probe" enabledby="probe-c"></p></div>
+<!-- Each check by eye's own probe: a small copy of what the row asks the reader to look at. Rendered, but not seen, and
+     out of the tab order. -->
+<div class="scratch" aria-hidden="true">
+  <input type="checkbox" id="p-c" tabindex="-1"><fieldset id="p-f" enabledby="p-c"><input id="p-i" tabindex="-1"></fieldset>
+  <select id="p-s" tabindex="-1"><option value="">Choose</option><option value="US" id="p-us">US</option></select>
+  <p id="p-state" enabledby="p-us">State</p><input id="p-t" tabindex="-1"><button type="button" id="p-b" enabledby="p-t" tabindex="-1">Apply</button>
+  <input type="checkbox" id="p-g" checked tabindex="-1"><fieldset id="p-gf" enabledby="p-g"><input type="checkbox" id="p-w" checked tabindex="-1"><label id="p-m" enabledby="p-w"><textarea id="p-mi" tabindex="-1"></textarea></label></fieldset>
+  <input type="checkbox" id="p-v" tabindex="-1"><fieldset id="p-vf" class="greyed" enabledby="p-v"><input id="p-vi" tabindex="-1"></fieldset>
+</div>
+
+<header>
+  <h1>The enabledby attribute: native implementation demo</h1>
+  <p>
+    This page checks the browser’s own implementation of the <code>enabledby</code> attribute against the
+    <a href="../spec/index.html">Enabledby Attribute spec</a>. It loads <strong>no polyfill</strong>. In a browser
+    without the feature, every check of the feature reads <strong>NOT SUPPORTED</strong>, the checks of behavior the
+    feature must not change read <strong>UNCHANGED</strong>, and the checks by eye are disabled. To see the behavior in
+    any browser, use the <a href="../polyfill/demo.html">polyfill demo</a>.
+  </p>
+  <p>
+    Rows marked <strong>PASS</strong>, <strong>FAIL</strong>, <strong>NOT SUPPORTED</strong>, or
+    <strong>UNCHANGED</strong> are checked by script when the page loads, on elements of their own, so using the
+    examples doesn’t change them; <strong>Run the checks again</strong> repeats them. A row that reads
+    <strong>PASSES WITHOUT THE FEATURE</strong> is a broken check: it passed in a browser that doesn’t have the
+    feature, so it doesn’t test it. Rows marked <strong>CHECK BY EYE</strong> are for you: follow the instruction,
+    compare with the reference, and press Pass or Fail. Each row links to the part of the spec it checks.
+  </p>
+</header>
+
+<main id="main">
+  <section aria-labelledby="intro-heading">
+    <h2 id="intro-heading">A checkbox: hidden and disabled until it is checked</h2>
+    <p class="spec">Until the checkbox is checked, the fieldset is dormant: hidden by the user agent style sheet, and its
+      fields disabled, so they aren’t submitted and their <code>required</code> attributes don’t block the form.
+      Unchecking it keeps what the user typed.</p>
+    <div class="example">
+      <form id="ship-form">
+        <label><input type="checkbox" id="ship-elsewhere" name="ship" value="elsewhere"> Ship to a different address</label>
+        <fieldset id="ship-address" enabledby="ship-elsewhere">
+          <legend>Shipping address</legend>
+          <label>Street <input name="ship-street" required></label>
+          <label>City <input name="ship-city" required></label>
+        </fieldset>
+        <button>Place order</button>
+        <output aria-live="polite"></output>
+      </form>
+    </div>
+    <div id="intro-checks"></div>
+  </section>
+
+  <section aria-labelledby="on-heading">
+    <h2 id="on-heading">What counts as on</h2>
+    <p class="spec">A checkbox or radio button is on when it is checked, an <code>option</code> when it is selected, and any
+      other input, select, or textarea when its value isn’t empty. A disabled or dormant control is off, and so is any
+      other element. A missing ID makes the element dormant.</p>
+    <div class="example">
+      <form id="country-form">
+        <label>Country
+          <select name="country">
+            <option value="">Choose…</option>
+            <option value="US" id="country-us">United States</option>
+            <option value="CA">Canada</option>
+          </select>
+        </label>
+        <label enabledby="country-us">State <input name="state" required></label>
+        <label>Coupon <input name="coupon" id="coupon"></label>
+        <button type="button" enabledby="coupon">Apply</button>
+        <output aria-live="polite"></output>
+      </form>
+    </div>
+    <div id="on-checks"></div>
+  </section>
+
+  <section aria-labelledby="nesting-heading">
+    <h2 id="nesting-heading">Nesting, and focus</h2>
+    <p class="spec">Nesting gives “and”: a checked checkbox in a dormant section is off. When the focused field becomes
+      dormant, focus moves to the nearest controlling element that can take it, in the next rendering update.</p>
+    <div class="example">
+      <form id="gift-form">
+        <label><input type="checkbox" name="gift" id="gift"> This is a gift</label>
+        <fieldset enabledby="gift">
+          <label><input type="checkbox" name="wrap" id="wrap"> Gift wrap it</label>
+          <label enabledby="wrap">Message <textarea name="message" id="message"></textarea></label>
+        </fieldset>
+        <button type="button" id="gift-later">Uncheck “This is a gift” in 3 seconds</button>
+        <output aria-live="polite"></output>
+      </form>
+    </div>
+    <div id="nesting-checks"></div>
+  </section>
+
+  <section aria-labelledby="greyed-heading">
+    <h2 id="greyed-heading">Showing a dormant section greyed out</h2>
+    <p class="spec">The hiding is one user agent rule, <code>:dormant { display: none; }</code>, so any author rule that
+      sets <code>display</code> wins. Here <code>fieldset.greyed:dormant { display: block; opacity: 0.5; }</code> shows
+      the section; its fields stay disabled.</p>
+    <div class="example">
+      <form id="invoice-form">
+        <label><input type="checkbox" name="invoice" id="invoice"> Send an invoice</label>
+        <fieldset class="greyed" enabledby="invoice">
+          <label>Company <input name="company" required></label>
+          <label>VAT number <input name="vat"></label>
+        </fieldset>
+        <output aria-live="polite"></output>
+      </form>
+    </div>
+    <div id="greyed-checks"></div>
+  </section>
+
+  <section aria-labelledby="idl-heading">
+    <h2 id="idl-heading">Script: <code>enabledBy</code>, <code>enabledByElement</code>, and <code>:dormant</code></h2>
+    <p class="spec"><code>enabledBy</code> reflects the attribute; <code>enabledByElement</code> returns or sets the
+      controlling element. <code>:dormant</code> matches dormant elements, and dormancy is always current.</p>
+    <div id="idl-checks"></div>
+  </section>
+
+  <section aria-labelledby="at-heading">
+    <h2 id="at-heading">Assistive technology and autofill</h2>
+    <p class="spec">A dormant element isn’t in the accessibility tree; shown by an author rule, its fields are exposed as
+      disabled. User agents should expose the relationship from the controlling element to its dependents. Disabled
+      fields aren’t autofilled.</p>
+    <div id="at-checks"></div>
+  </section>
+</main>
+
+<script>
+  'use strict';
+  const D = NativeDemo;
+  const spec = (anchor) => `../spec/index.html#${anchor}`;
+  const $ = (id) => document.getElementById(id);
+
+  // The examples: under each form, what it would submit and whether it is valid, as in the polyfill demo.
+  for (const form of document.forms) {
+    const output = form.querySelector('output');
+    const show = () => {
+      const list = [...new FormData(form)].map(([name, value]) => `${name}=${value}`).join('&');
+      output.value = `Would submit: ${list || '(nothing)'}\n${form.checkValidity() ? 'Valid' : 'Invalid: a required field is empty'}`;
+    };
+    form.addEventListener('input', show);
+    form.addEventListener('change', show);
+    form.addEventListener('submit', (event) => { event.preventDefault(); output.value = 'Submitted.'; });
+    show();
+  }
+  $('gift-later').addEventListener('click', () => setTimeout(() => {
+    $('gift').checked = false;
+    $('gift-form').dispatchEvent(new Event('change'));
+  }, 3000));
+
+  // Each automated check builds its own elements in a box at the end of the page, with IDs that start with "x-", waits
+  // a task (so a script implementation, which sees inserted markup a microtask late, is judged on the behavior, not on
+  // that delay; "Dormancy is current at once …" checks timing after a change), and removes them when it is done.
+  async function scratch(html, fn, tag = 'div') {
+    const box = document.createElement(tag);
+    box.className = 'scratch';
+    box.setAttribute('aria-hidden', 'true');
+    box.innerHTML = html;
+    document.body.append(box);
+    try {
+      await new Promise((resolve) => setTimeout(resolve));
+      return await fn((id) => box.querySelector(`#${id}`), box);
+    } finally {
+      box.remove();
+    }
+  }
+  const frames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  const dormancy = (el) => (el.matches(':dormant') ? 'dormant' : 'on');
+  const entries = (form) => [...new FormData(form)].map(([name, value]) => `${name}=${value}`).join('&') || '(nothing)';
+  const SECTION = '<input type="checkbox" id="x-c"><fieldset id="x-f" enabledby="x-c"><input id="x-i" name="street" required></fieldset>';
+  // Whether the feature works here: what the checks by eye need. In a browser without it nothing is ever dormant, and
+  // a section that is always shown could look like a right answer to some of them, so those rows are disabled. The
+  // probe is in the page's markup (#probe), so nothing the reader does changes it.
+  const works = () => {
+    try {
+      return $('probe').matches(':dormant') || 'An element whose checkbox is unchecked isn’t dormant here.';
+    } catch {
+      return 'This browser doesn’t know the :dormant pseudo-class.';
+    }
+  };
+  // Each check by eye also has a probe of its own (the .scratch elements after #probe), which the reader can't change.
+  // It returns true, or why the row can't pass here, and puts the probe back as it was.
+  const probe = (test, reset) => () => {
+    const ok = works();
+    if (ok !== true) return ok;
+    try {
+      return test() || 'The row’s probe doesn’t behave as the spec says here.';
+    } finally {
+      reset();
+    }
+  };
+  const shown = (el) => el.getClientRects().length > 0;
+  // A checkbox's section: hidden and its field disabled while unchecked, shown and enabled once checked.
+  const sectionProbe = probe(() => {
+    const before = $('p-f').matches(':dormant') && !shown($('p-f')) && $('p-i').matches(':disabled');
+    $('p-c').checked = true;
+    return before && !$('p-f').matches(':dormant') && shown($('p-f')) && !$('p-i').matches(':disabled');
+  }, () => { $('p-c').checked = false; });
+  // A dormant section shown greyed out by the author rule, with its field still disabled.
+  const greyedProbe = probe(() => $('p-vf').matches(':dormant') && shown($('p-vf')) && $('p-vi').matches(':disabled'), () => {});
+
+  // A checkbox.
+  D.checkAsync('An unchecked checkbox’s section is dormant, hidden, and disabled; checking it turns it on',
+    spec('dormant-elements'), () => scratch(SECTION, (x) => {
+      const state = () => `${dormancy(x('x-f'))}, display ${getComputedStyle(x('x-f')).display}, ` +
+        `field ${x('x-i').matches(':disabled') ? 'disabled' : 'enabled'}`;
+      const before = state();
+      x('x-c').checked = true;
+      return D.same('unchecked: dormant, display none, field disabled; checked: on, display block, field enabled',
+        `unchecked: ${before}; checked: ${state()}`);
+    }), { in: '#intro-checks' });
+  D.checkAsync('Dormant fields aren’t submitted, and a dormant required field doesn’t block the form', spec('patch-disabled'),
+    () => scratch(`${SECTION}<input name="name" value="Ada">`, (x, form) => {
+      const before = `submits ${entries(form)}, ${form.checkValidity() ? 'valid' : 'invalid'}`;
+      x('x-c').checked = true;
+      x('x-i').value = '1 Main St';
+      return D.same('dormant: submits name=Ada, valid; on: submits street=1 Main St&name=Ada',
+        `dormant: ${before}; on: submits ${entries(form)}`);
+    }, 'form'), { in: '#intro-checks' });
+  D.checkAsync('Dormant fields are disabled without the disabled attribute, and keep their values', spec('patch-disabled'),
+    () => scratch(SECTION, (x) => {
+      x('x-c').checked = true;
+      x('x-i').value = 'typed';
+      x('x-c').checked = false;
+      const dormantState = `:disabled ${x('x-i').matches(':disabled')}, disabled attribute ${x('x-i').hasAttribute('disabled')}, ` +
+        `disabled IDL ${x('x-i').disabled}`;
+      x('x-c').checked = true;
+      return D.same('dormant: :disabled true, disabled attribute false, disabled IDL false; on again: "typed"',
+        `dormant: ${dormantState}; on again: ${JSON.stringify(x('x-i').value)}`);
+    }), { in: '#intro-checks' });
+  D.checkAsync('The hidden and disabled attributes still apply when the condition is met', spec('other-features'),
+    () => scratch('<input type="checkbox" id="x-c"><p id="x-p" hidden enabledby="x-c"></p><input id="x-i" disabled enabledby="x-c">', (x) => {
+      const before = `${dormancy(x('x-p'))}, ${dormancy(x('x-i'))}`;
+      x('x-c').checked = true;
+      return D.same('before: dormant, dormant; on: p display none, input disabled',
+        `before: ${before}; on: p display ${getComputedStyle(x('x-p')).display}, input ${x('x-i').matches(':disabled') ? 'disabled' : 'enabled'}`);
+    }), { in: '#intro-checks' });
+  D.checkAsync('Controls outside any dependent section are submitted and validated as before', spec('other-features'),
+    () => scratch('<input name="a" value="1"><input name="b" required>', (x, form) =>
+      D.same('submits a=1&b=, invalid', `submits ${entries(form)}, ${form.checkValidity() ? 'valid' : 'invalid'}`), 'form'),
+    { in: '#intro-checks', unchanged: true });
+  D.look('Checking the box shows the shipping address, and unchecking it hides it again', spec('example-intro'), {
+    in: '#intro-checks',
+    precondition: sectionProbe,
+    instruction: '<p>In the example above, the “Shipping address” fieldset should not be shown at first, and the line under ' +
+      'the form should say “Would submit: (nothing)” and “Valid”. Press Place order: it should say “Submitted.” Check ' +
+      '“Ship to a different address”: the fieldset should appear, and the form should be invalid until both fields are ' +
+      'filled. Type a street, then uncheck and check the box again: the street should still be there.</p>',
+    reference: '<label style="display:block"><input type="checkbox" checked> Ship to a different address</label>' +
+      '<fieldset style="border:1px solid #8886;border-radius:0.5rem"><legend>Shipping address</legend>' +
+      '<label style="display:block">Street <input value="1 Main St"></label><label style="display:block">City <input></label></fieldset>',
+    referenceCaption: 'Reference: once checked',
+  });
+
+  // What counts as on.
+  D.checkAsync('A radio button is on while it is checked; checking another in its group turns it off', spec('dormant-elements'),
+    () => scratch('<input type="radio" name="x-pay" id="x-card"><input type="radio" name="x-pay" id="x-inv"><p id="x-p" enabledby="x-card"></p>', (x) => {
+      const got = [dormancy(x('x-p'))];
+      x('x-card').checked = true;
+      got.push(dormancy(x('x-p')));
+      x('x-inv').checked = true;
+      got.push(dormancy(x('x-p')));
+      return D.same('none: dormant; card: on; invoice: dormant', `none: ${got[0]}; card: ${got[1]}; invoice: ${got[2]}`);
+    }), { in: '#on-checks' });
+  D.checkAsync('An option is on while it is selected', spec('dormant-elements'),
+    () => scratch('<select id="x-s"><option value="">Choose</option><option value="US" id="x-us">US</option></select><p id="x-p" enabledby="x-us"></p>', (x) => {
+      const before = dormancy(x('x-p'));
+      x('x-s').value = 'US';
+      return D.same('placeholder: dormant; US: on', `placeholder: ${before}; US: ${dormancy(x('x-p'))}`);
+    }), { in: '#on-checks' });
+  D.checkAsync('Inputs, selects, and textareas are on while their value isn’t empty', spec('dormant-elements'),
+    () => scratch('<input id="x-t"><textarea id="x-a"></textarea><input type="range" id="x-r"><p id="x-pt" enabledby="x-t"></p><p id="x-pa" enabledby="x-a"></p><p id="x-pr" enabledby="x-r"></p>', (x) => {
+      const before = `${dormancy(x('x-pt'))}, ${dormancy(x('x-pa'))}`;
+      x('x-t').value = 'SAVE';
+      x('x-a').value = ' ';
+      return D.same('empty: dormant, dormant; filled: on, on; range: on',
+        `empty: ${before}; filled: ${dormancy(x('x-pt'))}, ${dormancy(x('x-pa'))}; range: ${dormancy(x('x-pr'))}`);
+    }), { in: '#on-checks' });
+  D.checkAsync('Other elements are off, and a missing ID makes the element dormant', spec('dormant-elements'),
+    () => scratch('<button id="x-b" value="x">B</button><div id="x-d">x</div><p id="x-pb" enabledby="x-b"></p><p id="x-pd" enabledby="x-d"></p><p id="x-pm" enabledby="x-missing"></p>', (x) =>
+      D.same('button: dormant; div: dormant; missing: dormant',
+        `button: ${dormancy(x('x-pb'))}; div: ${dormancy(x('x-pd'))}; missing: ${dormancy(x('x-pm'))}`)), { in: '#on-checks' });
+  D.checkAsync('A disabled controlling element is off, even when checked', spec('dormant-elements'),
+    () => scratch('<input type="checkbox" id="x-c" checked disabled><p id="x-p" enabledby="x-c"></p>', (x) => {
+      const before = dormancy(x('x-p'));
+      x('x-c').disabled = false;
+      return D.same('disabled: dormant; enabled: on', `disabled: ${before}; enabled: ${dormancy(x('x-p'))}`);
+    }), { in: '#on-checks' });
+  D.look('Choosing “United States” shows the State field, and typing a coupon shows Apply', spec('example-select-option'), {
+    in: '#on-checks',
+    precondition: probe(() => {
+      const before = !shown($('p-state')) && !shown($('p-b'));
+      $('p-s').value = 'US';
+      $('p-t').value = 'S';
+      return before && shown($('p-state')) && shown($('p-b'));
+    }, () => { $('p-s').value = ''; $('p-t').value = ''; }),
+    instruction: '<p>In the example above, neither “State” nor “Apply” should be shown at first. Choose “United States”: ' +
+      '“State” should appear. Choose “Canada”: it should go away. Type one letter in “Coupon”: “Apply” should appear at once, ' +
+      'and go away when you delete the letter.</p>',
+  });
+
+  // Nesting and focus.
+  D.checkAsync('Nesting: a checked checkbox in a dormant section is off', spec('example-nested'),
+    () => scratch('<input type="checkbox" id="x-g"><fieldset enabledby="x-g"><input type="checkbox" id="x-w" checked><label id="x-m" enabledby="x-w"></label></fieldset>', (x) => {
+      const before = dormancy(x('x-m'));
+      x('x-g').checked = true;
+      return D.same('gift unchecked: dormant; gift checked: on', `gift unchecked: ${before}; gift checked: ${dormancy(x('x-m'))}`);
+    }), { in: '#nesting-checks' });
+  D.checkAsync('Elements that name each other, or contain their controlling element, are dormant', spec('dormant-elements'),
+    () => scratch('<input type="checkbox" id="x-a" checked enabledby="x-b"><input type="checkbox" id="x-b" checked enabledby="x-a"><fieldset id="x-f" enabledby="x-in"><input type="checkbox" id="x-in" checked></fieldset>', (x) =>
+      D.same('pair: dormant, dormant; self: dormant', `pair: ${dormancy(x('x-a'))}, ${dormancy(x('x-b'))}; self: ${dormancy(x('x-f'))}`)),
+    { in: '#nesting-checks' });
+  D.checkAsync('Focus moves to the controlling element when the focused field becomes dormant', spec('focus'),
+    () => scratch('<input type="checkbox" id="x-c" checked><fieldset id="x-f" enabledby="x-c"><input id="x-i"></fieldset>', async (x) => {
+      x('x-i').focus();
+      const before = document.activeElement === x('x-i') ? 'the field' : 'elsewhere';
+      x('x-c').checked = false;
+      const dormant = dormancy(x('x-f'));
+      await frames();
+      return D.same('before: the field; section dormant; after a rendering update: the checkbox',
+        `before: ${before}; section ${dormant}; after a rendering update: ${document.activeElement === x('x-c') ? 'the checkbox' : document.activeElement === x('x-i') ? 'the field' : 'elsewhere'}`);
+    }), { in: '#nesting-checks' });
+  D.look('Focus lands on “This is a gift” when the message field disappears', spec('focus'), {
+    in: '#nesting-checks',
+    // The focus step itself runs in a rendering update, so a synchronous probe can't see it: the automated row above
+    // checks it. This probe checks what the row needs besides: nesting, and that a dormant field can't keep focus.
+    precondition: probe(() => {
+      const on = !$('p-m').matches(':dormant');
+      $('p-g').checked = false;
+      $('p-mi').focus();
+      return on && $('p-m').matches(':dormant') && $('p-mi').matches(':disabled') && document.activeElement !== $('p-mi');
+    }, () => { $('p-g').checked = true; }),
+    instruction: '<p>In the example above, check both boxes, then press “Uncheck “This is a gift” in 3 seconds” and click in ' +
+      '“Message” at once. After 3 seconds the fieldset should disappear and the focus ring should be on “This is a gift”, ' +
+      'not lost: pressing Space should check it again.</p>',
+  });
+
+  // Greyed out.
+  D.checkAsync('An author display rule shows a dormant section; its fields stay disabled', spec('example-show-disabled'),
+    () => scratch('<input type="checkbox" id="x-c"><fieldset id="x-f" class="greyed" enabledby="x-c"><input id="x-i"></fieldset>', (x) =>
+      D.same('dormant, display block, opacity 0.5, field disabled',
+        `${dormancy(x('x-f'))}, display ${getComputedStyle(x('x-f')).display}, opacity ${getComputedStyle(x('x-f')).opacity}, ` +
+        `field ${x('x-i').matches(':disabled') ? 'disabled' : 'enabled'}`)), { in: '#greyed-checks' });
+  D.checkAsync('A shown but dormant field can’t be focused or clicked', spec('patch-disabled'),
+    () => scratch('<input type="checkbox" id="x-c"><fieldset class="shown" enabledby="x-c"><input type="checkbox" id="x-b" class="shown"><input id="x-i" class="shown"></fieldset>', (x) => {
+      x('x-i').focus();
+      x('x-b').click();
+      const dormant = `focus ${document.activeElement === x('x-i') ? 'taken' : 'refused'}, box ${x('x-b').checked ? 'checked' : 'unchecked'}`;
+      x('x-c').checked = true;
+      x('x-i').focus();
+      x('x-b').click();
+      return D.same('dormant: focus refused, box unchecked; on: focus taken, box checked',
+        `dormant: ${dormant}; on: focus ${document.activeElement === x('x-i') ? 'taken' : 'refused'}, box ${x('x-b').checked ? 'checked' : 'unchecked'}`);
+    }), { in: '#greyed-checks' });
+  D.look('The invoice fields are shown greyed out, and can’t be used until the box is checked', spec('example-show-disabled'), {
+    in: '#greyed-checks',
+    precondition: greyedProbe,
+    instruction: '<p>In the example above, the “Company” and “VAT number” fields should be shown at half opacity, and ' +
+      'clicking or tabbing into them should do nothing. The line under the form should say “Would submit: (nothing)” and ' +
+      '“Valid”, though Company is required. Check “Send an invoice”: they should become fully opaque and usable.</p>',
+    reference: '<label style="display:block"><input type="checkbox"> Send an invoice</label>' +
+      '<fieldset disabled style="opacity:0.5;border:1px solid #8886;border-radius:0.5rem"><label style="display:block">Company <input></label>' +
+      '<label style="display:block">VAT number <input></label></fieldset>',
+    referenceCaption: 'Reference: before the box is checked',
+  });
+
+  // Script.
+  D.checkAsync('enabledBy reflects the attribute, and enabledByElement returns the controlling element', spec('the-idl-attributes'),
+    () => scratch('<input type="checkbox" id="x-c"><p id="x-p" enabledby="x-c"></p>', (x) =>
+      D.same('enabledBy "x-c", enabledByElement is the checkbox',
+        `enabledBy ${JSON.stringify(x('x-p').enabledBy)}, enabledByElement is ${x('x-p').enabledByElement === x('x-c') ? 'the checkbox' : String(x('x-p').enabledByElement)}`)),
+    { in: '#idl-checks' });
+  D.checkAsync('Setting enabledByElement to an element without an ID sets the attribute to "", and returns that element', spec('example-idl'),
+    () => scratch('<input type="checkbox" checked><p id="x-p" enabledby="x-missing"></p>', (x, box) => {
+      const other = box.querySelector('input');
+      x('x-p').enabledByElement = other;
+      return D.same('attribute "", enabledBy "", enabledByElement is the checkbox',
+        `attribute ${JSON.stringify(x('x-p').getAttribute('enabledby'))}, enabledBy ${JSON.stringify(x('x-p').enabledBy)}, ` +
+        `enabledByElement is ${x('x-p').enabledByElement === other ? 'the checkbox' : String(x('x-p').enabledByElement)}`);
+    }), { in: '#idl-checks' });
+  // Dormancy after the change, a task later: the timing is the next row's.
+  D.checkAsync('An element set through enabledByElement is the controlling element', spec('the-idl-attributes'),
+    () => scratch('<input type="checkbox" checked><p id="x-p" enabledby="x-missing"></p>', async (x, box) => {
+      const other = box.querySelector('input');
+      const before = dormancy(x('x-p'));
+      x('x-p').enabledByElement = other;
+      await new Promise((resolve) => setTimeout(resolve));
+      const checked = dormancy(x('x-p'));
+      other.checked = false;
+      return D.same('missing ID: dormant; set, checked: on; unchecked: dormant',
+        `missing ID: ${before}; set, checked: ${checked}; unchecked: ${dormancy(x('x-p'))}`);
+    }), { in: '#idl-checks' });
+  D.checkAsync(':dormant matches the element with the attribute, not its descendants', spec('the-dormant-pseudo-class'),
+    () => scratch('<input type="checkbox" id="x-c"><fieldset id="x-f" enabledby="x-c"><p id="x-p"><input id="x-i"></p></fieldset>', (x, box) =>
+      D.same('fieldset: dormant; p: on; input: on; querySelectorAll: x-f',
+        `fieldset: ${dormancy(x('x-f'))}; p: ${dormancy(x('x-p'))}; input: ${dormancy(x('x-i'))}; ` +
+        `querySelectorAll: ${[...box.querySelectorAll(':dormant')].map((el) => el.id).join(', ') || '(none)'}`)),
+    { in: '#idl-checks' });
+  D.checkAsync('The hiding rule is in the user agent style sheet: display: revert gives display: none', spec('the-dormant-pseudo-class'),
+    () => scratch('<input type="checkbox" id="x-c"><p id="x-p" enabledby="x-c" style="display: revert">x</p>', (x) => {
+      const before = `${dormancy(x('x-p'))}, display ${getComputedStyle(x('x-p')).display}`;
+      x('x-c').checked = true;
+      return D.same('dormant: dormant, display none; on: on, display block',
+        `dormant: ${before}; on: ${dormancy(x('x-p'))}, display ${getComputedStyle(x('x-p')).display}`);
+    }), { in: '#greyed-checks' });
+  D.checkAsync('Dormancy is current at once after the attribute, an ID, or the tree changes', spec('dormant-elements'),
+    () => scratch('<input type="checkbox" id="x-c" checked><input type="checkbox" id="x-u"><p id="x-p" enabledby="x-c"></p>', (x) => {
+      const got = [dormancy(x('x-p'))];
+      x('x-p').setAttribute('enabledby', 'x-u');
+      got.push(dormancy(x('x-p')));
+      x('x-u').id = 'x-gone';
+      x('x-c').id = 'x-u';
+      got.push(dormancy(x('x-p')));
+      x('x-u').remove();
+      got.push(dormancy(x('x-p')));
+      return D.same('on, dormant, on, dormant', got.join(', '));
+    }), { in: '#idl-checks' });
+  D.checkAsync('Resetting the form updates dormancy by the time reset() returns', spec('other-features'),
+    () => scratch('<input type="checkbox" id="x-c"><p id="x-p" enabledby="x-c"></p>', (x, form) => {
+      x('x-c').checked = true;
+      const before = dormancy(x('x-p'));
+      form.reset();
+      return D.same('checked: on; reset: dormant', `checked: ${before}; reset: ${dormancy(x('x-p'))}`);
+    }, 'form'), { in: '#idl-checks' });
+  D.checkAsync('No interface other than HTMLElement has enabledBy', spec('the-idl-attributes'),
+    () => D.same('Element: false, SVGElement: false',
+      `Element: ${Object.hasOwn(Element.prototype, 'enabledBy')}, SVGElement: ${Object.hasOwn(SVGElement.prototype, 'enabledBy')}`),
+    { in: '#idl-checks', unchanged: true });
+
+  // Assistive technology and autofill.
+  D.look('A screen reader skips the dormant shipping address, and announces it once shown', spec('a11y'), {
+    in: '#at-checks',
+    precondition: sectionProbe,
+    instruction: '<p>Turn on a screen reader, or open the accessibility inspector (Chrome DevTools, Elements panel, ' +
+      'Accessibility pane). In the first example, with the box unchecked, the “Shipping address” group and its fields should ' +
+      'not be in the accessibility tree at all. Check the box: they should be there, right after the checkbox.</p>',
+  });
+  D.look('Dormant invoice fields, shown greyed out, are exposed as disabled', spec('a11y'), {
+    in: '#at-checks',
+    precondition: greyedProbe,
+    instruction: '<p>With the screen reader or inspector, move to “Company” in the greyed-out example: it should be reported ' +
+      'as disabled or unavailable (Chrome’s inspector: “Disabled: true”), as a field in a disabled fieldset is.</p>',
+  });
+  D.look('The checkbox exposes the section it controls', spec('a11y'), {
+    in: '#at-checks',
+    precondition: probe(() => $('p-f').enabledByElement === $('p-c') && $('p-f').matches(':dormant'), () => {}),
+    instruction: '<p>Inspect “Ship to a different address”. It should expose a “controls” relation to the “Shipping ' +
+      'address” group, like <code>aria-controls</code>, though the page sets none. This is a “should”.</p>',
+  });
+  D.look('Autofill leaves the dormant shipping address empty', spec('other-features'), {
+    in: '#at-checks',
+    precondition: sectionProbe,
+    instruction: '<p>With an address saved in the browser, open <a href="../tests/manual/autofill-manual.html">the autofill ' +
+      'manual test</a> and fill the billing address from it. Then check “Ship to a different address”: its fields should be ' +
+      'empty, because they were disabled when the browser filled the form.</p>',
+  });
+</script>

@@ -1,0 +1,137 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>enabledby attribute: dormancy is always current</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#dormant-elements">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#other-features">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+  // "Whether an element is dormant is worked out on demand from the state of its controlling element, so it is always
+  // current, like :checked" (#dormant-elements). The fixture is inserted first and given a task to settle; then every
+  // change is checked at once, with nothing awaited. Each check reads
+  // :dormant, the :disabled state of a control in the element, and the display the user agent style sheet gives it.
+  const NOW = 'at once: dormancy is worked out on demand, so it is always current, #dormant-elements';
+
+  function assert_state(section, control, expected, what) {
+    if (expected === 'dormant') {
+      assert_dormant(section, what, NOW);
+      assert_disabled(control, `${what}, its control`, NOW);
+      assert_equals(getComputedStyle(section).display, 'none', `${what}: display should be none (${NOW})`);
+    } else {
+      assert_not_dormant(section, what, NOW);
+      assert_enabled(control, `${what}, its control`, NOW);
+      assert_not_equals(getComputedStyle(section).display, 'none', `${what}: should be displayed (${NOW})`);
+    }
+  }
+
+  const SECTION = '<fieldset id="f" enabledby="c"><input id="i"></fieldset>';
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, `<input type="checkbox" id="c" checked><input type="checkbox" id="u">${SECTION}`);
+    assert_state($('f'), $('i'), 'on', 'controlled by a checked checkbox');
+    $('f').setAttribute('enabledby', 'u');
+    assert_state($('f'), $('i'), 'dormant', 'after setAttribute() names an unchecked checkbox');
+    $('f').enabledBy = 'c';
+    assert_state($('f'), $('i'), 'on', 'after enabledBy names the checked one');
+    $('f').enabledByElement = $('u');
+    assert_state($('f'), $('i'), 'dormant', 'after enabledByElement is set to the unchecked one');
+    $('f').removeAttribute('enabledby');
+    assert_state($('f'), $('i'), 'on', 'after the attribute is removed');
+  }, 'dormancy changes at once when the enabledby attribute is set, changed, or removed');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, `<input type="checkbox" id="c" checked><input type="checkbox" id="x">${SECTION}`);
+    const [c, x] = [$('c'), $('x')];
+    assert_state($('f'), $('i'), 'on', 'controlled by a checked checkbox');
+    c.id = 'gone';
+    assert_state($('f'), $('i'), 'dormant', 'after the checkbox\'s ID changes');
+    x.id = 'c';
+    assert_state($('f'), $('i'), 'dormant', 'after an unchecked checkbox gets the ID');
+    x.checked = true;
+    assert_state($('f'), $('i'), 'on', 'after that checkbox is checked');
+    c.id = 'c';
+    assert_state($('f'), $('i'), 'on', 'after the first checkbox, also checked, gets the ID back');
+    c.checked = false;
+    assert_state($('f'), $('i'), 'dormant', 'after the first, now first in tree order with the ID, is unchecked');
+  }, 'dormancy changes at once when an ID changes');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, `<input type="checkbox" id="c" checked>${SECTION}<div id="dormant" enabledby="nothing"></div>`);
+    const c = $('c');
+    assert_state($('f'), $('i'), 'on', 'controlled by a checked checkbox');
+    c.remove();
+    assert_state($('f'), $('i'), 'dormant', 'after the checkbox is removed');
+    $.root.prepend(c);
+    assert_state($('f'), $('i'), 'on', 'after it is inserted again');
+    const earlier = document.createElement('input');
+    earlier.type = 'checkbox';
+    earlier.id = 'c';
+    $.root.prepend(earlier);
+    assert_state($('f'), $('i'), 'dormant', 'after an unchecked checkbox with the ID is inserted before it');
+    earlier.remove();
+    $('dormant').append(c);
+    assert_state($('f'), $('i'), 'dormant', 'after the checkbox is moved into a dormant element');
+    $.root.append(c);
+    assert_state($('f'), $('i'), 'on', 'after it is moved out again');
+    const loose = document.createElement('input');
+    $('dormant').append(loose);
+    assert_disabled(loose, 'a control inserted into a dormant element', NOW);
+  }, 'dormancy changes at once when the controlling element, or an earlier element with its ID, is inserted, moved, or removed');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, `<input id="c" value="x">${SECTION}`);
+    assert_state($('f'), $('i'), 'on', 'controlled by a text input with a value');
+    $('c').type = 'checkbox';
+    assert_state($('f'), $('i'), 'dormant', 'after the input becomes an unchecked checkbox');
+    $('c').setAttribute('type', 'text');
+    assert_state($('f'), $('i'), 'on', 'after it becomes a text input again');
+  }, 'dormancy changes at once when the controlling element\'s type changes');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, `
+      <input type="checkbox" id="c"><select><option id="a">A</option><option id="b">B</option></select>${SECTION}
+      <p id="p" enabledby="b"></p>`);
+    assert_state($('f'), $('i'), 'dormant', 'controlled by an unchecked checkbox');
+    $('c').setAttribute('checked', '');
+    assert_state($('f'), $('i'), 'on', 'after the checked attribute is added to the checkbox, which the user hasn\'t changed');
+    assert_dormant($('p'), 'an element controlled by an option that isn\'t selected', NOW);
+    $('b').setAttribute('selected', '');
+    assert_not_dormant($('p'), 'after the selected attribute is added to that option', NOW);
+  }, 'dormancy changes at once when the checked or selected attribute changes the controlling element\'s state');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, `<fieldset id="outer"><legend id="legend"></legend><input type="checkbox" id="c" checked></fieldset>${SECTION}`);
+    assert_state($('f'), $('i'), 'on', 'controlled by a checked checkbox');
+    $('c').setAttribute('disabled', '');
+    assert_state($('f'), $('i'), 'dormant', 'after the disabled attribute is added to the checkbox');
+    $('c').removeAttribute('disabled');
+    $('outer').setAttribute('disabled', '');
+    assert_state($('f'), $('i'), 'dormant', 'after the disabled attribute is added to its fieldset');
+    $('legend').append($('c'));
+    assert_state($('f'), $('i'), 'on', 'after the checkbox is moved into the fieldset\'s first legend');
+  }, 'dormancy changes at once when the controlling element\'s disabled state changes');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, `<input type="checkbox" id="c">${SECTION}`, 'form');
+    $('c').checked = true;
+    $('i').value = 'typed';
+    assert_state($('f'), $('i'), 'on', 'controlled by a checked checkbox');
+    $.root.reset();
+    assert_state($('f'), $('i'), 'dormant', 'by the time reset() returns, which unchecks the checkbox (#other-features, Form reset)');
+  }, 'resetting the form updates dormancy by the time reset() returns');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, `<input type="checkbox" id="c"><input id="v"><select id="s"><option></option><option>x</option></select>${SECTION}
+      <p id="pv" enabledby="v"></p><p id="ps" enabledby="s"></p>`);
+    assert_state($('f'), $('i'), 'dormant', 'controlled by an unchecked checkbox');
+    $('c').checked = true;
+    assert_state($('f'), $('i'), 'on', 'after checked is set');
+    $('v').value = 'x';
+    assert_not_dormant($('pv'), 'after an input\'s value is set', NOW);
+    $('s').selectedIndex = 1;
+    assert_not_dormant($('ps'), 'after a select\'s selectedIndex is set', NOW);
+  }, 'dormancy and style change at once when script changes checked, value, or selectedIndex');
+</script>

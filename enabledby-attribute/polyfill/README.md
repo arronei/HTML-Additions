@@ -44,8 +44,11 @@ chrome --headless=new --virtual-time-budget=5000 --dump-dom enabledby-attribute/
 
 All 8 tests pass in Chrome. Without the script tag, all 8 fail.
 
-The conformance tests in [../tests/](../tests/) pass with the polyfill too, except `:dormant is a valid selector`
-(see 1 below): `node tools/run-tests.mjs --polyfill enabledby-attribute` gives 28 of 29.
+The conformance tests in [../tests/](../tests/) pass with the polyfill too, except the 22 subtests listed in
+[expected-failures.json](expected-failures.json): `node tools/run-tests.mjs --polyfill enabledby-attribute` gives 72 of
+94. Each is a **limit of script** (impossible in JavaScript), a **polyfill gap** (possible, not done), or a **polyfill
+bug** (wrong); the differences below say which. 4 are limits of script, 17 polyfill gaps, and 1 a polyfill bug
+(difference 6).
 
 ## Spec-to-code map
 
@@ -60,24 +63,53 @@ The conformance tests in [../tests/](../tests/) pass with the polyfill too, exce
 
 ## Where the polyfill differs from the spec
 
-1. **`:dormant` in style sheets.** Script can't add a pseudo-class, so the polyfill sets `data-dormant` on dormant
-   elements. Style sheets have to use `[data-dormant]`, and `CSS.supports('selector(:dormant)')` is false. Selectors
-   passed to `matches`, `closest`, `querySelector`, and `querySelectorAll` are rewritten.
-2. **The `disabled` attribute.** The spec disables dormant controls without an attribute. The polyfill adds
-   `disabled` to each control, and to the dormant element if it is one, and removes it later. The `disabled` IDL
-   attribute hides this, but `hasAttribute('disabled')` and `[disabled]` selectors see it. A `disabled` attribute the
-   author sets on a control while it's dormant is kept.
-3. **The user agent style sheet.** The hiding rule is an author style sheet at the start of `<head>`, with zero
-   specificity, so any author rule that sets `display` wins, as it would over the real rule. A `!important` author
-   rule behaves differently.
+1. **`:dormant` in style sheets.** *Limit of script.* Script can't add a pseudo-class, so the polyfill sets
+   `data-dormant` on dormant elements. Style sheets have to use `[data-dormant]`, and `CSS.supports('selector(:dormant)')`
+   is false. Selectors passed to `matches`, `closest`, `querySelector`, and `querySelectorAll` are rewritten. Fails
+   forms.html ":dormant is a valid selector" and rendering.html ":dormant works in style sheets, as in the spec's
+   examples".
+2. **The `disabled` attribute.** *Limit of script.* The spec disables dormant controls without an attribute. The
+   polyfill adds `disabled` to each control, and to the dormant element if it is one, and removes it later. The
+   `disabled` IDL attribute hides this, but `hasAttribute('disabled')` and `[disabled]` selectors see it. A `disabled`
+   attribute the author sets on a control while it's dormant is kept. Fails forms.html "dormancy doesn't add the
+   disabled content attribute".
+3. **The user agent style sheet.** *Limit of script.* The hiding rule is an author style sheet at the start of
+   `<head>`, with zero specificity, so any author rule that sets `display` wins, as it would over the real rule. A
+   `!important` author rule behaves differently, and `display: revert` rolls back past the polyfill's rule instead of
+   to it. Fails rendering.html "the rule is in the user agent style sheet: display: revert gives display: none".
 4. **Timing.** Clicks, typing, and setting `checked`, `value`, `selectedIndex`, `selected`, or `disabled` from
-   script update at once. Inserting or removing elements, and changing attributes, update a microtask late. A form
-   reset updates a task late.
-5. **Focus** moves as soon as dormancy changes, not in the next rendering update.
-6. **Element reflection.** After `enabledByElement` is set, setting the attribute to `""` with `setAttribute` keeps
-   the element instead of forgetting it.
+   script update at once. Inserting or removing elements, and changing attributes (`enabledby`, `id`, `type`,
+   `checked`, `selected`, `disabled`), update a microtask late, when the `MutationObserver` runs. *A polyfill gap*:
+   script can't hear of these changes sooner, but it doesn't need to, because dormancy is only seen through
+   `matches()`, `closest()`, `querySelector()`, `querySelectorAll()`, `getComputedStyle()`, and the like. The patched
+   selector functions, and a patched `getComputedStyle()`, could take the observer's pending records and update first;
+   a copy of the polyfill that does that passes all six. Fails six live-updates.html subtests, "dormancy changes at
+   once when …". A form reset updates a task late: *a polyfill gap* too, as it could wrap
+   `HTMLFormElement.prototype.reset()`. Fails live-updates.html "resetting the form updates dormancy by the time
+   reset() returns".
+5. **Focus** moves as soon as dormancy changes, not in the next rendering update. *A polyfill gap*: a
+   `ResizeObserver` callback runs after animation frame callbacks and before the focus fixup step, so a script could
+   move focus there. Fails focus.html "focus moves in the rendering update, not at once, and fires a focus event".
+6. **Element reflection.** *A polyfill bug*, marked `TODO` in the source. After `enabledByElement` is set, setting
+   the attribute to `""` with `setAttribute` keeps the element instead of forgetting it, against element reflection; a
+   `MutationObserver` sees that change, and the setters can be wrapped. Fails idl.html "setting the content attribute to the empty string also forgets the element set
+   through enabledByElement".
 7. **Shadow roots and form-associated custom elements.** The polyfill doesn't look inside shadow roots, and doesn't
-   disable form-associated custom elements.
+   disable form-associated custom elements. *Polyfill gaps*: it could observe open shadow roots (closed ones would
+   still be a limit) and set `disabled` on form-associated custom elements as on other controls. Fails trees.html "an
+   ID is looked up in the element's own tree: …", "enabledByElement can name a controlling element in a
+   shadow-including ancestor's tree", "disabling follows the DOM tree, not the flat tree: …", and "a controlling element
+   in a dormant host's shadow tree stays on", focus.html "focus moves to the controlling element when both it and the
+   dormant section are in a shadow tree", and forms.html "a form-associated custom element in a dormant subtree is
+   disabled" and "formDisabledCallback is called when a form-associated custom element enters and leaves a dormant
+   subtree".
+8. **Trees that aren't connected.** *A polyfill gap.* The polyfill only updates the document; an element in a
+   detached tree never gets `data-dormant`. No script is told when such a tree changes, but the patched `matches()`
+   could work out dormancy on demand for the element it is called on, in any tree. Fails trees.html "in a tree that
+   isn't connected, the ID is looked up in that tree, and dormancy applies there too".
+9. **Frames.** *A polyfill gap.* The polyfill runs only in the document that loads it, so a frame's document has no
+   `:dormant` and no focus step unless the frame loads the polyfill too; the polyfill could also install itself in
+   same-origin frames as they load. Fails focus.html "focus moves out of a dormant subtree in a same-origin frame too".
 
 ## Notes for browser engines
 

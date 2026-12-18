@@ -4,88 +4,281 @@
 <link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#focus">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="resources/helpers.js"></script>
 <body>
 <script>
   'use strict';
-
-  // Inserted markup may take effect a task late in the polyfill; native support is immediate.
-  async function fixture(t, html) {
-    const container = document.createElement('div');
-    container.innerHTML = html;
-    document.body.append(container);
-    t.add_cleanup(() => container.remove());
-    await new Promise((resolve) => t.step_timeout(resolve, 0));
-    return (id) => container.querySelector(`#${id}`);
-  }
-
-  // Focus moves in "update the rendering", after animation frame callbacks, so wait for two frames.
-  const rendered = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  const F = '#focus';
 
   const GIFT = `
     <form id="form">
       <input type="checkbox" id="gift">
-      <fieldset enabledby="gift">
+      <fieldset id="outer" enabledby="gift">
         <input type="checkbox" id="wrap">
-        <label enabledby="wrap"><textarea id="message"></textarea></label>
+        <label id="label" enabledby="wrap"><textarea id="message"></textarea></label>
         <input id="from">
       </fieldset>
     </form>`;
 
   promise_test(async (t) => {
-    const $ = await fixture(t, GIFT);
+    const $ = await inserted(t, GIFT);
     $('gift').checked = true;
     $('from').focus();
-    assert_equals(document.activeElement, $('from'), 'focused');
+    assert_focused($('from'), 'precondition: the field takes focus');
     $('gift').checked = false;
     await rendered();
-    assert_equals(document.activeElement, $('gift'));
+    assert_focused($('gift'), `when the focused field becomes dormant, focus should move to its controlling element (${F})`);
   }, 'focus moves to the controlling element when the focused control becomes dormant');
 
   promise_test(async (t) => {
-    const $ = await fixture(t, GIFT);
+    const $ = await inserted(t, GIFT);
     $('gift').checked = true;
     $('wrap').checked = true;
     $('message').focus();
     $('gift').checked = false;
     await rendered();
-    assert_equals(document.activeElement, $('gift'));
+    assert_focused($('gift'),
+      `the nearest dormant ancestor's controlling element, wrap, is disabled, so focus should go on to the next, gift (${F})`);
   }, 'with nesting, focus skips a controlling element that is itself disabled');
 
   promise_test(async (t) => {
-    const $ = await fixture(t, GIFT);
+    const $ = await inserted(t, GIFT);
     $('gift').checked = true;
     $('wrap').checked = true;
     $('message').focus();
     $('wrap').checked = false;
     await rendered();
-    assert_equals(document.activeElement, $('wrap'));
+    assert_focused($('wrap'), `focus should move to the nearest dormant ancestor's controlling element (${F})`);
   }, 'focus moves to the nearest controlling element that can take it');
 
   promise_test(async (t) => {
-    const $ = await fixture(t, GIFT);
+    const $ = await inserted(t, GIFT);
+    assert_dormant($('outer'), 'precondition: the fieldset, before gift is checked', '#dormant-elements');
     $('gift').checked = true;
     $('from').focus();
+    assert_dormant($('label'), 'precondition: the message label, before wrap is checked', '#dormant-elements');
     $('wrap').checked = true;
+    assert_not_dormant($('label'), 'precondition: the message label, once wrap is checked', '#dormant-elements');
     await rendered();
-    assert_equals(document.activeElement, $('from'));
+    assert_focused($('from'), `focus should stay where it is: no ancestor of the focused field is dormant (${F})`);
   }, 'focus stays when the focused control is not in a dormant subtree');
 
   promise_test(async (t) => {
-    const $ = await fixture(t, '<input type="hidden" id="token" value="x"><input id="field" enabledby="token">');
+    const $ = await inserted(t, '<input type="hidden" id="token" value="x"><input id="field" enabledby="token">');
     $('field').focus();
-    assert_equals(document.activeElement, $('field'), 'focused');
+    assert_focused($('field'), 'precondition: the field takes focus');
     $('token').value = '';
     await rendered();
-    assert_not_equals(document.activeElement, $('field'), 'not the dormant field');
-    assert_not_equals(document.activeElement, $('token'), 'not the hidden input');
+    assert_not_equals(document.activeElement, $('field'), `the dormant field should lose focus (focus fixup rule, ${F})`);
+    assert_not_equals(document.activeElement, $('token'), `a hidden input isn't a focusable area, so it should not get focus (${F})`);
   }, 'when the controlling element cannot take focus, the focus fixup rule applies');
 
   promise_test(async (t) => {
-    const $ = await fixture(t, GIFT);
+    const $ = await inserted(t, GIFT);
     $('gift').click();
     $('from').focus();
     $('form').reset();
     await rendered();
-    assert_equals(document.activeElement, $('gift'));
+    assert_focused($('gift'), `a form reset that makes the focused field dormant should move focus to its controlling element (${F})`);
   }, 'focus moves when a form reset makes the focused control dormant');
+
+  // New subtests.
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, '<input type="checkbox" id="c" checked><input id="field" enabledby="c">');
+    $('field').focus();
+    assert_focused($('field'), 'precondition: the field takes focus');
+    $('c').checked = false;
+    await rendered();
+    assert_focused($('c'),
+      `the focused element is one of its own shadow-including inclusive ancestors, so when it becomes dormant, focus should move to its controlling element (${F})`);
+  }, 'focus moves to the controlling element when the focused element itself becomes dormant');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, GIFT);
+    $('gift').checked = true;
+    $('from').focus();
+    let focused = 0;
+    $('gift').addEventListener('focus', () => { focused++; });
+    $('gift').checked = false;
+    assert_dormant($('outer'), 'precondition: the fieldset, once gift is unchecked', '#dormant-elements');
+    assert_not_equals(document.activeElement, $('gift'),
+      `focus should not move to the controlling element at once: the step runs in "update the rendering" (${F})`);
+    await Promise.resolve();
+    assert_not_equals(document.activeElement, $('gift'), `nor in a microtask (${F})`);
+    await new Promise((resolve) => requestAnimationFrame(() => {
+      t.step(() => assert_not_equals(document.activeElement, $('gift'),
+        `nor before animation frame callbacks run, which come before the focus fixup step in "update the rendering" (${F})`));
+      resolve();
+    }));
+    await rendered();
+    assert_focused($('gift'), `after the rendering update, focus should be on the controlling element (${F})`);
+    assert_equals(focused, 1, `the focusing steps should fire one focus event at the controlling element (${F})`);
+  }, 'focus moves in the rendering update, not at once, and fires a focus event');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, `
+      <input type="checkbox" id="outer-c" checked><input type="checkbox" id="inner-c" checked>
+      <fieldset id="outer" enabledby="outer-c"><div id="inner" enabledby="inner-c"><input id="field"></div></fieldset>`);
+    $('field').focus();
+    assert_focused($('field'), 'precondition: the field takes focus');
+    $('inner').setAttribute('enabledby', 'missing');
+    $('outer-c').checked = false;
+    assert_dormant($('inner'), 'precondition: the inner div, which names no element', '#dormant-elements');
+    assert_dormant($('outer'), 'precondition: the outer fieldset', '#dormant-elements');
+    await rendered();
+    assert_focused($('outer-c'),
+      `the nearest dormant ancestor has no controlling element, so focus should go on to the next one's (${F})`);
+  }, 'focus skips a dormant ancestor that has no controlling element');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, `
+      <select id="s"><option id="us" selected>US</option><option>CA</option></select>
+      <label id="l" enabledby="us"><input id="state"></label>`);
+    $('state').focus();
+    assert_focused($('state'), 'precondition: the field takes focus');
+    $('s').selectedIndex = 1;
+    assert_dormant($('l'), 'precondition: the label, once US isn\'t selected', '#dormant-elements');
+    await rendered();
+    assert_not_equals(document.activeElement, $('state'), `the dormant field should lose focus (${F})`);
+    assert_not_equals(document.activeElement, $('s'),
+      `the controlling element is the option, which isn't a focusable area, so focus should not go to its select either (${F})`);
+  }, 'when the controlling element is an option, focus doesn\'t move to its select');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, '<input type="checkbox" id="c" checked><div id="host" enabledby="c"></div>');
+    const root = $('host').attachShadow({ mode: 'open' });
+    root.innerHTML = '<input id="inner">';
+    const inner = root.getElementById('inner');
+    inner.focus();
+    assert_equals(root.activeElement, inner, 'precondition: the input in the shadow tree takes focus');
+    $('c').checked = false;
+    assert_dormant($('host'), 'precondition: the shadow host', '#dormant-elements');
+    await rendered();
+    assert_focused($('c'),
+      `the host is a shadow-including ancestor of the focused input, so focus should move to the host's controlling element (${F})`);
+  }, 'focus leaves a shadow tree whose host becomes dormant for the host\'s controlling element');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, GIFT);
+    $('gift').focus();
+    $('gift').click();
+    $('gift').click();
+    assert_dormant($('outer'), 'precondition: the fieldset, once gift is unchecked', '#dormant-elements');
+    await rendered();
+    assert_focused($('gift'), `focus should stay on the controlling element the user just turned off (${F}, note)`);
+  }, 'focus stays on the controlling element when it turns its section off');
+
+  // Two nested sections, each with a focusable controlling element outside both, become dormant in the same task, so
+  // the step sees both dormant at once and has to pick the nearest.
+  const TWO_SECTIONS = `
+    <input type="checkbox" id="on" checked><input type="checkbox" id="outer-c"><input type="checkbox" id="inner-c">
+    <fieldset id="outer" enabledby="on"><div id="inner" enabledby="on"><input id="field"></div></fieldset>`;
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, TWO_SECTIONS);
+    $('field').focus();
+    assert_focused($('field'), 'precondition: the field takes focus');
+    $('outer').setAttribute('enabledby', 'outer-c');
+    $('inner').setAttribute('enabledby', 'inner-c');
+    await settled(t);
+    assert_dormant($('outer'), 'precondition: the outer fieldset, once it names an unchecked checkbox', '#dormant-elements');
+    assert_dormant($('inner'), 'precondition: the inner div, once it names an unchecked checkbox', '#dormant-elements');
+    await rendered();
+    assert_focused($('inner-c'),
+      `both ancestors are dormant and both controlling elements can take focus, so the nearest dormant ancestor's, inner-c, should win: "nearest first" (${F})`);
+  }, 'when nested sections become dormant together, focus goes to the nearest one\'s controlling element');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, `
+      <input type="checkbox" id="outer-c"><input type="checkbox" id="inner-c">
+      <fieldset id="outer" enabledby="outer-c"><div id="inner" enabledby="inner-c"><input id="field"></div></fieldset>`, 'form');
+    $('outer-c').click();
+    $('inner-c').click();
+    assert_not_dormant($('inner'), 'precondition: the inner div, once both boxes are checked', '#dormant-elements');
+    $('field').focus();
+    assert_focused($('field'), 'precondition: the field takes focus');
+    $.root.reset();
+    await rendered();
+    assert_dormant($('outer'), 'precondition: the outer fieldset, after the reset', '#other-features');
+    assert_dormant($('inner'), 'precondition: the inner div, after the reset', '#other-features');
+    assert_focused($('inner-c'),
+      `a reset unchecks both boxes at once, so focus should go to the nearest dormant ancestor's controlling element: "nearest first" (${F})`);
+  }, 'when a form reset makes nested sections dormant together, focus goes to the nearest one\'s controlling element');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, `
+      <input type="checkbox" id="c" checked>
+      <div id="d" enabledby="c"><a href="#" id="link">Link</a><div tabindex="0" id="box">Box</div></div>`);
+    for (const id of ['link', 'box']) {
+      $('c').checked = true;
+      await settled(t);
+      $(id).focus();
+      assert_focused($(id), `precondition: #${id} takes focus`);
+      $('c').checked = false;
+      assert_dormant($('d'), 'precondition: the div, once the box is unchecked', '#dormant-elements');
+      await rendered();
+      assert_focused($('c'),
+        `#${id} isn't a form control, but the step starts from the DOM anchor of any focused area, so focus should move to the controlling element (${F})`);
+    }
+  }, 'focus moves out of a dormant subtree from any focused element, not only form controls');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, `
+      <input type="checkbox" id="on" checked><input type="checkbox" id="outer-c">
+      <input type="checkbox" id="none-c" style="display: none"><div inert><input type="checkbox" id="inert-c"></div>
+      <fieldset id="outer" enabledby="on"><div id="inner" enabledby="on"><input id="field"></div></fieldset>`);
+    for (const id of ['none-c', 'inert-c']) {
+      $('outer').setAttribute('enabledby', 'on');
+      $('inner').setAttribute('enabledby', 'on');
+      await settled(t);
+      $('field').focus();
+      assert_focused($('field'), 'precondition: the field takes focus');
+      $(id).focus();
+      assert_not_equals(document.activeElement, $(id), `precondition: #${id} can't take focus`);
+      $('field').focus();
+      $('outer').setAttribute('enabledby', 'outer-c');
+      $('inner').setAttribute('enabledby', id);
+      await settled(t);
+      assert_dormant($('inner'), `precondition: the inner div, once it names the unchecked #${id}`, '#dormant-elements');
+      assert_dormant($('outer'), 'precondition: the outer fieldset', '#dormant-elements');
+      await rendered();
+      assert_focused($('outer-c'),
+        `#${id} isn't a focusable area, so the step should go on to the next dormant ancestor's controlling element (${F})`);
+    }
+  }, 'focus skips a controlling element that isn\'t a focusable area: display: none or inert');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, '<div id="host"></div>');
+    const root = $('host').attachShadow({ mode: 'open' });
+    root.innerHTML = '<input type="checkbox" id="c" checked><div id="d" enabledby="c"><input id="field"></div>';
+    const [c, d, field] = ['c', 'd', 'field'].map((id) => root.getElementById(id));
+    await settled(t);
+    field.focus();
+    assert_equals(root.activeElement, field, 'precondition: the field in the shadow tree takes focus');
+    c.checked = false;
+    assert_dormant(d, 'precondition: the div in the shadow tree', '#dormant-elements');
+    await rendered();
+    assert_equals(root.activeElement, c,
+      `focus should move to the controlling element in the same shadow tree (${F})`);
+    assert_equals(document.activeElement, $('host'), `the document's focus should be on the shadow host (${F})`);
+  }, 'focus moves to the controlling element when both it and the dormant section are in a shadow tree');
+
+  promise_test(async (t) => {
+    const frame = document.createElement('iframe');
+    frame.srcdoc = '<!doctype html><input type="checkbox" id="c" checked><div id="d" enabledby="c"><input id="field"></div>';
+    const loaded = new Promise((resolve) => { frame.onload = resolve; });
+    document.body.append(frame);
+    t.add_cleanup(() => { frame.remove(); });
+    await loaded;
+    const doc = frame.contentDocument;
+    const [c, d, field] = ['c', 'd', 'field'].map((id) => doc.getElementById(id));
+    field.focus();
+    assert_equals(doc.activeElement, field, 'precondition: the field in the frame takes focus');
+    c.checked = false;
+    assert_true(d.matches(':dormant'), 'precondition: the div in the frame should be dormant, and match :dormant (#dormant-elements)');
+    await new Promise((resolve) => frame.contentWindow.requestAnimationFrame(() => frame.contentWindow.requestAnimationFrame(resolve)));
+    assert_equals(doc.activeElement, c,
+      `the step runs "for each doc of docs", every document in the rendering update, so focus in the frame should move to the controlling element (${F})`);
+  }, 'focus moves out of a dormant subtree in a same-origin frame too');
 </script>

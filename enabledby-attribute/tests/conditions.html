@@ -2,97 +2,267 @@
 <meta charset="utf-8">
 <title>enabledby attribute: when an element is dormant</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#dormant-elements">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-content-attribute">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="resources/helpers.js"></script>
 <body>
 <input type="checkbox" id="parsed-on" checked>
 <div id="parsed" enabledby="parsed-on"></div>
 <div id="parsed-off" enabledby="parsed-missing"></div>
+<!-- An element parsed before its controlling element: dormant until the controlling element is parsed. -->
+<div id="early" enabledby="late"></div>
+<script>
+  'use strict';
+  const earlyBefore = (() => {
+    try { return document.getElementById('early').matches(':dormant'); } catch (error) { return error; }
+  })();
+</script>
+<input type="checkbox" id="late" checked>
 <script>
   'use strict';
 
-  // Inserted markup may take effect a task late in the polyfill; native support is immediate.
-  async function fixture(t, html) {
-    const container = document.createElement('div');
-    container.innerHTML = html;
-    document.body.append(container);
-    t.add_cleanup(() => container.remove());
-    await new Promise((resolve) => t.step_timeout(resolve, 0));
-    return (id) => container.querySelector(`#${id}`);
-  }
-
   const dormant = (el) => el.matches(':dormant');
-  const settled = (t) => new Promise((resolve) => t.step_timeout(resolve, 0));
+  const S = '#dormant-elements';
 
   test(() => {
-    assert_false(dormant(document.getElementById('parsed')), 'checked');
-    assert_true(dormant(document.getElementById('parsed-off')), 'missing');
+    assert_not_dormant(document.getElementById('parsed'), 'an element whose controlling checkbox was parsed checked',
+      `a checked checkbox is on, ${S} "is on" step 4`);
+    assert_dormant(document.getElementById('parsed-off'), 'an element whose enabledby names no element',
+      `no controlling element, ${S} "is dormant" step 4`);
   }, 'parsed elements are dormant or not from the start');
 
+  test(() => {
+    assert_equals(earlyBefore, true,
+      'before its controlling element was parsed, the element should have been dormant, as no element had the ID ' +
+      `(${S} "is dormant" step 4)`);
+    assert_not_dormant(document.getElementById('early'), 'once the checked checkbox is parsed',
+      `dormancy is worked out on demand, so it is always current, ${S}`);
+  }, 'an element parsed before its controlling element is dormant until the controlling element is parsed');
+
   promise_test(async (t) => {
-    const $ = await fixture(t, '<input type="checkbox" id="c"><div id="d" enabledby="c"><span id="s"></span></div><p id="p"></p>');
-    assert_true(dormant($('d')), 'unchecked');
-    assert_false(dormant($('s')), 'descendants are not dormant themselves');
-    assert_false(dormant($('p')), 'elements without the attribute');
+    const $ = await inserted(t, '<input type="checkbox" id="c"><div id="d" enabledby="c"><span id="s"></span></div><p id="p"></p>');
+    assert_true(dormant($('d')), `unchecked: the element should be dormant (a checkbox is on only when checked, ${S})`);
+    assert_false(dormant($('s')), 'descendants of a dormant element are not dormant themselves (#the-dormant-pseudo-class)');
+    assert_false(dormant($('p')), `an element without the attribute is never dormant (${S} "is dormant" step 1)`);
     $('c').click();
-    assert_false(dormant($('d')), 'clicked');
+    assert_false(dormant($('d')), `clicked: a checked checkbox is on, so the element is not dormant (${S} "is on" step 4)`);
     $('c').checked = false;
-    assert_true(dormant($('d')), 'unchecked by script');
+    assert_true(dormant($('d')), `unchecked by script: the element should be dormant again (${S})`);
   }, 'a checkbox is on when it is checked');
 
   promise_test(async (t) => {
-    const $ = await fixture(t, `
+    const $ = await inserted(t, `
+      <input type="checkbox" id="c" value="" style="display: none"><p id="p" enabledby="c"></p>
+      <input type="CheckBox" id="upper" checked><p id="pu" enabledby="upper"></p>
+      <input type="checkbox" id="attr" checked><p id="pa" enabledby="attr"></p>`);
+    assert_dormant($('p'), 'an unchecked checkbox with an empty value', `${S} "is on" step 4`);
+    $('c').checked = true;
+    assert_not_dormant($('p'), 'checked, with an empty value',
+      `a checkbox is on by its checkedness, whatever its value, ${S} "is on" step 4`);
+    $('c').indeterminate = true;
+    assert_not_dormant($('p'), 'checked and indeterminate', `indeterminate doesn't change checkedness, ${S} "is on" step 4`);
+    $('c').checked = false;
+    assert_dormant($('p'), 'unchecked and indeterminate', `${S} "is on" step 4`);
+    assert_not_dormant($('pu'), 'type="CheckBox", checked',
+      `the type keyword is ASCII case-insensitive, so it is in the Checkbox state, ${S} "is on" step 4`);
+    $('upper').checked = false;
+    assert_dormant($('pu'), 'type="CheckBox", unchecked',
+      `in the Checkbox state its value ("on") doesn't count, only its checkedness, ${S} "is on" step 4`);
+    $('attr').checked = false;
+    assert_true($('attr').hasAttribute('checked'), 'precondition: the checked content attribute is still there');
+    assert_dormant($('pa'), 'a checkbox with the checked attribute, unchecked by script',
+      `checkedness, not the checked attribute, ${S} "is on" step 4`);
+  }, 'a checkbox is on by its checkedness: not its value, its checked attribute, or its indeterminate state');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, `
       <input type="radio" name="pay" id="card"><input type="radio" name="pay" id="invoice">
       <fieldset id="f" enabledby="card"></fieldset>`);
-    assert_true(dormant($('f')), 'none checked');
+    assert_true(dormant($('f')), `none checked: dormant (${S} "is on" step 4)`);
     $('card').click();
-    assert_false(dormant($('f')), 'card checked');
+    assert_false(dormant($('f')), `card checked: a checked radio button is on (${S} "is on" step 4)`);
     $('invoice').click();
-    assert_true(dormant($('f')), 'another radio in the group checked');
+    assert_true(dormant($('f')), `another radio button in the group checked, so card is unchecked: dormant (${S})`);
   }, 'a radio button is on when it is checked');
 
   promise_test(async (t) => {
-    const $ = await fixture(t, `
+    const $ = await inserted(t, `
       <select id="s"><option value="">Choose</option><option value="US" id="us">US</option><option value="CA">CA</option></select>
       <input id="state" enabledby="us"><input id="any" enabledby="s">`);
-    assert_true(dormant($('state')), 'placeholder selected: option');
-    assert_true(dormant($('any')), 'placeholder selected: select');
+    assert_true(dormant($('state')), `placeholder selected: the US option isn't selected, so it is off (${S} "is on" step 5)`);
+    assert_true(dormant($('any')), `placeholder selected: the select's value is "", so it is off (${S} "is on" step 6)`);
     $('s').value = 'US';
-    assert_false(dormant($('state')), 'US selected: option');
-    assert_false(dormant($('any')), 'US selected: select');
+    assert_false(dormant($('state')), `US selected: the option is on (${S} "is on" step 5)`);
+    assert_false(dormant($('any')), `US selected: the select's value isn't empty, so it is on (${S} "is on" step 6)`);
     $('s').selectedIndex = 2;
-    assert_true(dormant($('state')), 'CA selected: option');
-    assert_false(dormant($('any')), 'CA selected: select');
+    assert_true(dormant($('state')), `CA selected: the US option is off (${S} "is on" step 5)`);
+    assert_false(dormant($('any')), `CA selected: the select is on (${S} "is on" step 6)`);
   }, 'an option is on when it is selected, and a select when its value is not empty');
 
   promise_test(async (t) => {
-    const $ = await fixture(t, `
+    const $ = await inserted(t, `
+      <select id="s"><option id="a">A</option><option id="b" selected>B</option></select>
+      <p id="pa" enabledby="a"></p><p id="pb" enabledby="b"></p>
+      <select><option id="first">First</option><option id="second">Second</option></select>
+      <p id="pf" enabledby="first"></p><p id="ps" enabledby="second"></p>
+      <select multiple><option id="m1" selected>1</option><option id="m2" selected>2</option><option id="m3">3</option></select>
+      <p id="p1" enabledby="m1"></p><p id="p2" enabledby="m2"></p><p id="p3" enabledby="m3"></p>`);
+    assert_not_dormant($('pf'), 'the first option of a select with none marked selected',
+      `the selectedness setting algorithm selects it, ${S} "is on" step 5`);
+    assert_dormant($('ps'), 'the second option of that select', `it isn't selected, ${S} "is on" step 5`);
+    assert_not_dormant($('pb'), 'an option with the selected attribute', `${S} "is on" step 5`);
+    $('a').selected = true;
+    assert_true($('b').hasAttribute('selected'), 'precondition: the other option keeps its selected attribute');
+    assert_dormant($('pb'), 'that option after another was selected',
+      `selectedness, not the selected attribute, ${S} "is on" step 5`);
+    assert_not_dormant($('pa'), 'the option selected by script', `${S} "is on" step 5`);
+    assert_not_dormant($('p1'), 'the first selected option of a select multiple', `${S} "is on" step 5`);
+    assert_not_dormant($('p2'), 'the second selected option of a select multiple', `${S} "is on" step 5`);
+    assert_dormant($('p3'), 'an option of a select multiple that isn\'t selected', `${S} "is on" step 5`);
+    $('m1').selected = false;
+    assert_dormant($('p1'), 'an option of a select multiple, deselected by script', `${S} "is on" step 5`);
+  }, 'an option is on by its selectedness, also when selected by default or in a select multiple');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, `
+      <input id="i" list="l"><datalist id="l"><option id="on" value="a" selected></option><option id="off" value="b"></option></datalist>
+      <p id="pon" enabledby="on"></p><p id="poff" enabledby="off"></p>`);
+    assert_not_dormant($('pon'), 'a datalist option with the selected attribute',
+      `an option with no select ancestor is its own control, and is on by its selectedness, ${S} "is on" steps 2 and 5`);
+    assert_dormant($('poff'), 'a datalist option that isn\'t selected', `${S} "is on" step 5`);
+    $('on').selected = false;
+    assert_dormant($('pon'), 'the first, deselected by script', `${S} "is on" step 5`);
+  }, 'an option outside a select is on by its own selectedness');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, `
+      <select><option id="d" disabled selected>Disabled</option><option id="e">Other</option></select>
+      <select><optgroup disabled><option id="g" selected>In a disabled group</option></optgroup></select>
+      <p id="pd" enabledby="d"></p><p id="pe" enabledby="e"></p><p id="pg" enabledby="g"></p>`);
+    assert_true($('d').matches(':disabled') && $('g').matches(':disabled'), 'precondition: both options are disabled');
+    assert_dormant($('pe'), 'an option that isn\'t selected', `${S} "is on" step 5`);
+    assert_not_dormant($('pd'), 'a selected option with the disabled attribute',
+      `for an option in a select, only the select's disabled state counts, ${S} "is on" steps 2 and 3`);
+    assert_not_dormant($('pg'), 'a selected option in a disabled optgroup', `${S} "is on" steps 2 and 3`);
+  }, 'for an option in a select, only the select\'s disabled state counts: a selected disabled option is on');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, `
+      <select id="multi" multiple><option value="" selected>None</option><option value="a" selected>A</option></select>
+      <select id="empty"></select>
+      <select id="valued"><option value="">Choose</option><option value=" ">Space</option></select>
+      <p id="pm" enabledby="multi"></p><p id="pe" enabledby="empty"></p><p id="pv" enabledby="valued"></p>`);
+    assert_dormant($('pm'), 'a select multiple whose first selected option has an empty value',
+      `its value is the first selected option's value, "", even though a later selected option has a value, ${S} "is on" step 6`);
+    assert_dormant($('pe'), 'a select with no options', `its value is "", ${S} "is on" step 6`);
+    assert_dormant($('pv'), 'a select with its empty placeholder selected', `${S} "is on" step 6`);
+    $('valued').selectedIndex = 1;
+    assert_not_dormant($('pv'), 'that select with " " selected', `" " isn't empty, ${S} "is on" step 6`);
+    $('multi').options[0].selected = false;
+    assert_not_dormant($('pm'), 'the select multiple, once only "a" is selected', `${S} "is on" step 6`);
+  }, 'a select is on when its value, the first selected option\'s value, is not empty');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, `
       <input id="coupon"><button id="apply" enabledby="coupon">Apply</button>
       <textarea id="notes"></textarea><p id="hint" enabledby="notes"></p>
       <input type="hidden" id="token" value="x"><p id="secret" enabledby="token"></p>`);
-    assert_true(dormant($('apply')), 'empty input');
+    assert_true(dormant($('apply')), `empty input: off (${S} "is on" step 6)`);
     $('coupon').value = 'SAVE';
-    assert_false(dormant($('apply')), 'input with a value');
-    assert_true(dormant($('hint')), 'empty textarea');
+    assert_false(dormant($('apply')), `input with a value: on (${S} "is on" step 6)`);
+    assert_true(dormant($('hint')), `empty textarea: off (${S} "is on" step 6)`);
     $('notes').value = 'Leave it at the door';
-    assert_false(dormant($('hint')), 'textarea with a value');
-    assert_false(dormant($('secret')), 'hidden input with a value');
+    assert_false(dormant($('hint')), `textarea with a value: on (${S} "is on" step 6)`);
+    assert_false(dormant($('secret')), `hidden input with a value: on (${S} "is on" step 6)`);
     $('token').value = '';
-    assert_true(dormant($('secret')), 'hidden input emptied');
+    assert_true(dormant($('secret')), `hidden input emptied: off (${S} "is on" step 6)`);
   }, 'other inputs, and textareas, are on when their value is not empty');
 
   promise_test(async (t) => {
-    const $ = await fixture(t, `
+    const $ = await inserted(t, `
+      <input id="text" value=" "><input type="email" id="email" value=" "><input type="number" id="number" value="abc">
+      <input type="number" id="five" value="5"><textarea id="newline"></textarea><input id="attr" value="x">
+      <input id="ro" value="y" readonly>
+      <p id="pt" enabledby="text"></p><p id="pe" enabledby="email"></p><p id="pn" enabledby="number"></p>
+      <p id="p5" enabledby="five"></p><p id="pl" enabledby="newline"></p><p id="pa" enabledby="attr"></p><p id="pr" enabledby="ro"></p>`);
+    $('newline').value = '\n';
+    assert_not_dormant($('pt'), 'a text input whose value is " "', `whitespace isn't empty, ${S} "is on" step 6`);
+    assert_not_dormant($('pl'), 'a textarea whose value is a line feed', `${S} "is on" step 6`);
+    assert_dormant($('pe'), 'an email input with value=" "',
+      `the value IDL attribute returns the sanitized value, "", ${S} "is on" step 6`);
+    assert_dormant($('pn'), 'a number input with value="abc"', `its sanitized value is "", ${S} "is on" step 6`);
+    assert_not_dormant($('p5'), 'a number input with value="5"', `${S} "is on" step 6`);
+    assert_not_dormant($('pa'), 'an input with only a value content attribute',
+      `the value IDL attribute returns the default value, ${S} "is on" step 6`);
+    assert_not_dormant($('pr'), 'a read-only input with a value', `only disabled controls are off, ${S} "is on" steps 3 and 6`);
+    $('attr').value = '';
+    assert_dormant($('pa'), 'that input, emptied by script though its value attribute is "x"', `${S} "is on" step 6`);
+  }, 'a value is read through the value IDL attribute: after sanitization, and whitespace counts');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, `
+      <input type="range" id="range"><input type="color" id="color"><input type="date" id="date"><input type="file" id="file">
+      <input type="submit" id="submit"><input type="submit" id="go" value="Go"><input type="button" id="b" value="x">
+      <input type="reset" id="reset" value=""><button id="button" value="x">Button</button>
+      <p id="prange" enabledby="range"></p><p id="pcolor" enabledby="color"></p><p id="pdate" enabledby="date"></p>
+      <p id="pfile" enabledby="file"></p><p id="psubmit" enabledby="submit"></p><p id="pgo" enabledby="go"></p>
+      <p id="pb" enabledby="b"></p><p id="preset" enabledby="reset"></p><p id="pbutton" enabledby="button"></p>`);
+    assert_not_dormant($('prange'), 'a range input', `it always has a value, so it is always on (${S}, note)`);
+    assert_not_dormant($('pcolor'), 'a color input', `it always has a value, so it is always on (${S}, note)`);
+    assert_dormant($('pdate'), 'a date input with no value', `${S} "is on" step 6`);
+    assert_dormant($('pfile'), 'a file input with no file', `${S} "is on" step 6`);
+    assert_dormant($('psubmit'), 'a submit input with no value attribute',
+      `its value is "" (its label isn't its value), so it is off (${S}, note)`);
+    assert_not_dormant($('pgo'), 'a submit input with value="Go"', `button inputs are on when their value isn't empty (${S}, note)`);
+    assert_not_dormant($('pb'), 'a button input with value="x"', `${S}, note`);
+    assert_dormant($('preset'), 'a reset input with value=""', `${S}, note`);
+    assert_dormant($('pbutton'), 'a button element with value="x"', `button elements are always off (${S}, note; "is on" step 7)`);
+  }, 'range and color inputs are always on, button inputs are on by their value, and button elements are always off');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, `
       <div id="div">text</div><button id="button" value="x">B</button><details id="details" open></details>
       <p id="a" enabledby="div"></p><p id="b" enabledby="button"></p><p id="c" enabledby="details"></p>
       <p id="missing" enabledby="nothing"></p><p id="empty" enabledby=""></p>`);
-    for (const id of ['a', 'b', 'c']) assert_true(dormant($(id)), `controlled by ${id}`);
-    assert_true(dormant($('missing')), 'no element has the ID');
-    assert_true(dormant($('empty')), 'empty attribute');
+    for (const id of ['a', 'b', 'c']) {
+      assert_true(dormant($(id)), `#${id}: its controlling element isn't an input, select, textarea, or option, so it is off (${S} "is on" step 7)`);
+    }
+    assert_true(dormant($('missing')), `no element has the ID, so there is no controlling element: dormant (${S} "is dormant" step 4)`);
+    assert_true(dormant($('empty')), `an empty attribute names no element: dormant (${S} "is dormant" step 4)`);
   }, 'other controlling elements are off, and a missing controlling element makes the element dormant');
 
   promise_test(async (t) => {
-    const $ = await fixture(t, `
+    if (!customElements.get('enabledby-face')) {
+      customElements.define('enabledby-face', class extends HTMLElement {
+        static formAssociated = true;
+        get value() { return 'x'; }
+      });
+    }
+    const $ = await inserted(t, `
+      <input id="on" value="x"><p id="pon" enabledby="on"></p>
+      <output id="output">x</output><enabledby-face id="face"></enabledby-face><data id="data" value="x">x</data>
+      <progress id="progress" value="0.5"></progress><meter id="meter" value="1"></meter><ol><li id="li" value="3">x</li></ol>
+      <svg><text id="svg">x</text></svg>
+      <p id="poutput" enabledby="output"></p><p id="pface" enabledby="face"></p><p id="pdata" enabledby="data"></p>
+      <p id="pprogress" enabledby="progress"></p><p id="pmeter" enabledby="meter"></p><p id="pli" enabledby="li"></p>
+      <p id="psvg" enabledby="svg"></p>`);
+    assert_not_dormant($('pon'), 'precondition: an element controlled by an input with a value', `${S} "is on" step 6`);
+    // What a script could mistake for each one's value; none is empty.
+    const values = { output: 'x', face: 'x', data: 'x', progress: 0.5, meter: 1, li: 3 };
+    for (const [id, value] of Object.entries(values)) {
+      assert_equals($(id).value, value, `precondition: #${id} has a value property that isn't empty`);
+    }
+    assert_true($('svg') instanceof SVGTextElement, 'precondition: #svg is an SVG text element');
+    assert_equals($('svg').textContent, 'x', 'precondition: #svg has text content');
+    for (const id of ['output', 'face', 'data', 'progress', 'meter', 'li', 'svg']) {
+      assert_dormant($(`p${id}`), `an element controlled by #${id}`,
+        `only input, select, textarea, and option elements can be on, whatever value another element has, ${S} "is on" step 7`);
+    }
+  }, 'elements other than inputs, selects, textareas, and options are off, even with a value');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, `
       <input type="checkbox" id="a" checked disabled><p id="pa" enabledby="a"></p>
       <fieldset disabled>
         <legend><input type="checkbox" id="in-legend" checked></legend>
@@ -100,72 +270,184 @@
       </fieldset>
       <p id="pb" enabledby="b"></p><p id="pl" enabledby="in-legend"></p>
       <select id="s" disabled><option id="o" selected>x</option></select><p id="po" enabledby="o"></p>`);
-    assert_true(dormant($('pa')), 'disabled checkbox');
-    assert_true(dormant($('pb')), 'checkbox in a disabled fieldset');
-    assert_false(dormant($('pl')), 'checkbox in the first legend of a disabled fieldset');
-    assert_true(dormant($('po')), 'option in a disabled select');
+    assert_true(dormant($('pa')), `a disabled checkbox is off (${S} "is on" step 3)`);
+    assert_true(dormant($('pb')), `a checkbox in a disabled fieldset is disabled, so off (${S} "is on" step 3)`);
+    assert_false(dormant($('pl')), `a checkbox in the first legend of a disabled fieldset isn't disabled, so it is on (${S} "is on" step 3)`);
+    assert_true(dormant($('po')), `an option in a disabled select is off: the select is its control (${S} "is on" steps 2 and 3)`);
     $('a').disabled = false;
-    assert_false(dormant($('pa')), 'enabled again');
+    assert_false(dormant($('pa')), `enabled again: on (${S} "is on" step 3)`);
   }, 'a disabled controlling element is off');
 
   promise_test(async (t) => {
-    const $ = await fixture(t, `
+    const $ = await inserted(t, `
+      <fieldset disabled><legend>First</legend><legend><input type="checkbox" id="second" checked></legend></fieldset>
+      <fieldset><select id="s"><option id="o" selected>x</option></select></fieldset>
+      <input type="text" id="t" value="x" disabled>
+      <p id="p2" enabledby="second"></p><p id="po" enabledby="o"></p><p id="pt" enabledby="t"></p>`);
+    assert_dormant($('p2'), 'a checkbox in the second legend of a disabled fieldset',
+      `only the first legend is exempt, so it is disabled and off, ${S} "is on" step 3`);
+    assert_dormant($('pt'), 'a disabled text input with a value', `${S} "is on" step 3`);
+    assert_not_dormant($('po'), 'a selected option in an enabled select', `${S} "is on" step 5`);
+    $('s').parentElement.disabled = true;
+    assert_dormant($('po'), 'that option, once its select is in a disabled fieldset', `${S} "is on" steps 2 and 3`);
+  }, 'a control in a disabled fieldset is off, except in its first legend, and an option follows its select');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, `
       <input type="checkbox" id="gift">
       <fieldset id="outer" enabledby="gift">
         <input type="checkbox" id="wrap" checked>
         <label id="message" enabledby="wrap"><textarea></textarea></label>
       </fieldset>`);
-    assert_true(dormant($('outer')), 'outer');
-    assert_true(dormant($('message')), 'a checked controller in a dormant subtree is off');
+    assert_true(dormant($('outer')), `outer: its checkbox is unchecked (${S})`);
+    assert_true(dormant($('message')), `a checked controlling element in a dormant subtree is off (${S} "is on" step 1)`);
     $('gift').click();
-    assert_false(dormant($('message')), 'gift checked');
+    assert_false(dormant($('message')), `gift checked: wrap is no longer in a dormant subtree, and is checked (${S})`);
     $('wrap').click();
-    assert_true(dormant($('message')), 'wrap unchecked');
+    assert_true(dormant($('message')), `wrap unchecked (${S} "is on" step 4)`);
   }, 'nesting: a controlling element in a dormant subtree is off');
 
   promise_test(async (t) => {
-    const $ = await fixture(t, `
+    const $ = await inserted(t, `
+      <input type="checkbox" id="c1">
+      <input type="checkbox" id="c2" checked enabledby="c1"><p id="p" enabledby="c2"></p>
+      <select id="s" enabledby="c1"><option id="o" selected>x</option></select><p id="po" enabledby="o"></p>
+      <div enabledby="c1"><datalist><option id="d" selected></option></datalist></div><p id="pd" enabledby="d"></p>`);
+    assert_dormant($('c2'), 'precondition: a checkbox whose own controlling element is unchecked', S);
+    assert_dormant($('p'), 'an element controlled by that checked but dormant checkbox',
+      `"any inclusive ancestor" includes the controlling element itself, ${S} "is on" step 1`);
+    assert_dormant($('po'), 'an element controlled by a selected option of a dormant select', `${S} "is on" step 1`);
+    assert_dormant($('pd'), 'an element controlled by a selected datalist option in a dormant div',
+      `an option outside a select isn't a form control, so only the dormant ancestor makes it off, ${S} "is on" step 1`);
+    $('c1').checked = true;
+    assert_not_dormant($('p'), 'the first, once c1 is checked', S);
+    assert_not_dormant($('po'), 'the second, once c1 is checked', S);
+    assert_not_dormant($('pd'), 'the third, once c1 is checked', S);
+  }, 'a controlling element that is itself dormant, or in any dormant element, is off');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, `
       <input type="checkbox" id="c" checked>
       <div id="a" enabledby="b"><input type="checkbox" id="x" checked></div>
       <div id="b" enabledby="x"></div>
       <fieldset id="self" enabledby="inside"><input type="checkbox" id="inside" checked></fieldset>
       <div id="me" enabledby="me"></div>`);
-    assert_true(dormant($('a')), 'a names b, which names a checkbox inside a');
-    assert_true(dormant($('b')), 'b');
-    assert_true(dormant($('self')), 'controlling element inside the element');
-    assert_true(dormant($('me')), 'names itself');
+    assert_true(dormant($('a')), `a names b, which names a checkbox inside a: dormant (${S}, note)`);
+    assert_true(dormant($('b')), `b, whose controlling checkbox is inside a: dormant (${S}, note)`);
+    assert_true(dormant($('self')), `its controlling element is inside it: dormant (${S} "is dormant" step 2)`);
+    assert_true(dormant($('me')), `names itself: dormant (${S} "is dormant" step 2)`);
   }, 'elements that depend on themselves are dormant');
 
   promise_test(async (t) => {
-    const $ = await fixture(t, '<input type="checkbox" id="c" checked><input type="checkbox" id="d"><p id="p" enabledby="c"></p>');
+    const $ = await inserted(t, `
+      <input type="checkbox" id="on" checked>
+      <input type="checkbox" id="me" checked enabledby="me">
+      <input type="checkbox" id="x" checked enabledby="y"><input type="checkbox" id="y" checked enabledby="x">
+      <fieldset id="A" enabledby="cb-b"><input type="checkbox" id="cb-a" checked></fieldset>
+      <fieldset id="B" enabledby="cb-a"><input type="checkbox" id="cb-b" checked></fieldset>`);
+    assert_dormant($('me'), 'a checked checkbox that names itself',
+      `it is dormant given a path that holds it, so it is off, ${S} "is dormant" step 2, "is on" step 1`);
+    assert_dormant($('x'), 'a checked checkbox that names another checked checkbox that names it',
+      `elements that name each other are all dormant (${S}, note)`);
+    assert_dormant($('y'), 'the other checkbox of that pair', `${S}, note`);
+    assert_dormant($('A'), 'a fieldset whose checked controlling checkbox is in a fieldset controlled by a checkbox in the first',
+      `a cycle through a chain (${S}, note)`);
+    assert_dormant($('B'), 'the other fieldset', `${S}, note`);
+    $('me').enabledBy = 'on';
+    await settled(t);
+    assert_not_dormant($('me'), 'that checkbox, once it names another checked checkbox', `${S} "is on" step 4`);
+    $('x').enabledBy = 'on';
+    await settled(t);
+    assert_not_dormant($('x'), 'the first of the pair, once it names another checked checkbox', S);
+    assert_not_dormant($('y'), 'the second, whose controlling checkbox is now on', S);
+  }, 'checked checkboxes that name each other, or themselves, are all dormant');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, `
+      <input type="checkbox" id="k" checked>
+      <input type="checkbox" id="c" checked enabledby="k">
+      <div id="d1" enabledby="c"><div id="d2" enabledby="c"><input type="checkbox" id="x" checked></div></div>
+      <p id="p" enabledby="x"></p>`);
+    assert_not_dormant($('p'), 'an element whose controlling checkbox is inside two elements that both depend on c',
+      `c is reached twice, by different routes, which isn't a cycle: each step clones the path, ${S} "is dormant" step 5`);
+    $('k').checked = false;
+    assert_dormant($('p'), 'the same element, once k is unchecked', `${S} "is on" step 1`);
+  }, 'an element reached twice by different routes is not a cycle');
+  promise_test(async (t) => {
+    const $ = await inserted(t, '<input type="checkbox" id="c" checked><input type="checkbox" id="d"><p id="p" enabledby="c"></p>');
     const [c, d] = [$('c'), $('d')];
-    assert_false(dormant($('p')), 'before');
+    assert_false(dormant($('p')), `before: its controlling checkbox is checked (${S})`);
     $('p').setAttribute('enabledby', 'd');
     await settled(t);
-    assert_true(dormant($('p')), 'attribute changed');
+    assert_true(dormant($('p')), `attribute changed to name an unchecked checkbox (${S})`);
     d.id = 'other';
     c.id = 'd';
     await settled(t);
-    assert_false(dormant($('p')), 'IDs changed');
+    assert_false(dormant($('p')), `IDs changed: the checked checkbox now has the ID (#the-content-attribute, ${S})`);
     c.remove();
     await settled(t);
-    assert_true(dormant($('p')), 'controlling element removed');
+    assert_true(dormant($('p')), `controlling element removed: no element has the ID (${S} "is dormant" step 4)`);
     $('p').enabledByElement = d;
     await settled(t);
-    assert_true(dormant($('p')), 'set by element, unchecked');
+    assert_true(dormant($('p')), `set by element, unchecked (#the-idl-attributes, ${S})`);
     $('p').enabledByElement.checked = true;
-    assert_false(dormant($('p')), 'set by element, checked');
+    assert_false(dormant($('p')), `set by element, checked (#the-idl-attributes, ${S})`);
     $('p').removeAttribute('enabledby');
     await settled(t);
-    assert_false(dormant($('p')), 'attribute removed');
+    assert_false(dormant($('p')), `attribute removed: never dormant (${S} "is dormant" step 1)`);
   }, 'dormancy follows changes to the attribute, IDs, and the tree');
 
   promise_test(async (t) => {
-    const $ = await fixture(t, '<form id="f"><input type="checkbox" id="c"><p id="p" enabledby="c"></p></form>');
+    const $ = await inserted(t, '<form id="f"><input type="checkbox" id="c"><p id="p" enabledby="c"></p></form>');
     $('c').click();
-    assert_false(dormant($('p')), 'checked');
+    assert_false(dormant($('p')), `checked (${S})`);
     $('f').reset();
     await settled(t);
-    assert_true(dormant($('p')), 'reset');
+    assert_true(dormant($('p')), `reset unchecks the checkbox, and dormancy follows (#other-features, Form reset)`);
   }, 'resetting the form resets dormancy with the controlling element');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, `
+      <select id="later"><option value="x">X</option><option value="" selected>None</option></select>
+      <select id="text"><option>A</option></select>
+      <select id="blank"><option></option><option>B</option></select>
+      <p id="pl" enabledby="later"></p><p id="pt" enabledby="text"></p><p id="pb" enabledby="blank"></p>`);
+    assert_equals($('later').selectedIndex, 1, 'precondition: the second option, with an empty value, is selected');
+    assert_dormant($('pl'), 'an element controlled by a select whose selected option, not the first, has value=""',
+      `the select's value is "", wherever the option is, ${S} "is on" step 6`);
+    assert_not_dormant($('pt'), 'an element controlled by a select whose only option has no value attribute',
+      `the option's value is its text, "A", so the select's value isn't empty, ${S} "is on" step 6`);
+    assert_dormant($('pb'), 'an element controlled by a select whose selected option has no value attribute and no text',
+      `its value is "", ${S} "is on" step 6`);
+    $('later').selectedIndex = 0;
+    assert_not_dormant($('pl'), 'the first, once the option with value "x" is selected', `${S} "is on" step 6`);
+    $('blank').selectedIndex = 1;
+    assert_not_dormant($('pb'), 'the third, once the option with text "B" is selected', `${S} "is on" step 6`);
+  }, 'a select is on by its value wherever the selected option is, and an option\'s value defaults to its text');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, `
+      <select id="s" disabled><optgroup label="G"><option id="o" selected>x</option></optgroup></select>
+      <select><optgroup label="G"><option id="e" selected>x</option></optgroup></select>
+      <p id="po" enabledby="o"></p><p id="pe" enabledby="e"></p>`);
+    assert_not_dormant($('pe'), 'precondition: an element controlled by a selected option in an optgroup of an enabled select',
+      `${S} "is on" step 5`);
+    assert_dormant($('po'), 'an element controlled by a selected option in an optgroup of a disabled select',
+      `the option's control is its nearest select ancestor, not only a parent select, and that is disabled, ${S} "is on" steps 2 and 3`);
+    $('s').disabled = false;
+    assert_not_dormant($('po'), 'that element, once the select is enabled', `${S} "is on" steps 2 and 3`);
+  }, 'an option in an optgroup follows its select\'s disabled state');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, `
+      <input type="checkbox" id="off"><input type="checkbox" id="on" checked>
+      <div id="outer" enabledby="off"><div id="inner" enabledby="on"><input type="checkbox" id="x" checked></div></div>
+      <p id="p" enabledby="x"></p>`);
+    assert_dormant($('outer'), 'precondition: the outer div, whose box is unchecked', S);
+    assert_not_dormant($('inner'), 'precondition: the inner div, whose box is checked and outside the outer div', S);
+    assert_dormant($('p'), 'an element whose checked controlling checkbox is in a div that is on, inside a dormant div',
+      `any inclusive ancestor counts, not only the nearest one with the attribute, ${S} "is on" step 1`);
+    $('off').checked = true;
+    assert_not_dormant($('p'), 'the same element, once the outer div is on', `${S} "is on" step 1`);
+  }, 'a controlling element in an element that is on, inside a dormant element, is off');
 </script>

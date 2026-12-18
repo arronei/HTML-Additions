@@ -1,0 +1,81 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>enabledby attribute: the user turns sections on and off, and can't change dormant controls</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#dormant-elements">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#patch-disabled">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#example-intro">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="resources/helpers.js"></script>
+<style>
+  .shown { display: block; }
+</style>
+<body>
+<script>
+  'use strict';
+  // Real clicks and key presses, from testdriver.js.
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, `
+      <label><input type="checkbox" id="ship"> Ship to a different address</label>
+      <fieldset id="address" enabledby="ship"><input id="street" name="street" required></fieldset>`, 'form');
+    assert_dormant($('address'), 'before the click', '#example-intro');
+    assert_not_rendered($('address'), 'the address fieldset, before the click');
+    await test_driver.click($('ship'));
+    assert_true($('ship').checked, 'precondition: the click checked the checkbox');
+    assert_not_dormant($('address'), 'after the user checks the box', '#example-intro');
+    assert_enabled($('street'), 'the street field, after the user checks the box', '#example-intro');
+    assert_greater_than($('street').getClientRects().length, 0, 'the street field is shown after the user checks the box (#example-intro)');
+    await test_driver.click($('ship'));
+    assert_dormant($('address'), 'after the user unchecks the box', '#example-intro');
+  }, 'checking and unchecking the controlling checkbox shows and hides the section');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, '<input id="coupon"><button id="apply" enabledby="coupon">Apply</button>');
+    assert_dormant($('apply'), 'the Apply button while the coupon field is empty', '#example-value');
+    await test_driver.send_keys($('coupon'), 'S');
+    assert_not_dormant($('apply'), 'after the user types one character',
+      'a value condition is evaluated on every change of the value, #dormant-elements "is on" step 6, #open-issues');
+    await test_driver.send_keys($('coupon'), '\uE003');
+    assert_equals($('coupon').value, '', 'precondition: Backspace emptied the field');
+    assert_dormant($('apply'), 'after the user deletes it', '#dormant-elements "is on" step 6');
+  }, 'typing in the controlling field turns the dependent element on at the first character, and off when it is emptied');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, `
+      <input type="checkbox" id="c"><fieldset id="f" class="shown" enabledby="c">
+      <input type="checkbox" id="box" class="shown"><input id="text" class="shown"></fieldset>`);
+    assert_dormant($('f'), 'precondition: the fieldset', '#dormant-elements');
+    assert_greater_than($('box').getClientRects().length, 0, 'precondition: an author rule shows its controls');
+    await test_driver.click($('box'));
+    assert_false($('box').checked, 'a click on a shown but dormant checkbox should not check it: it is disabled (#patch-disabled)');
+    // Not send_keys(): WebDriver's Element Send Keys rejects an element that isn't interactable, as a disabled one isn't.
+    await test_driver.click($('text'));
+    assert_not_equals(document.activeElement, $('text'),
+      'a click on a shown but dormant field should not focus it: it is disabled (#patch-disabled)');
+    const typing = new test_driver.Actions();
+    for (const key of 'abc') typing.keyDown(key).keyUp(key);
+    await typing.send();
+    assert_equals($('text').value, '', 'typing after a click on a shown but dormant field should not change it: it is disabled (#patch-disabled)');
+    await test_driver.click($('c'));
+    await test_driver.click($('box'));
+    assert_true($('box').checked, 'once on, a click checks the checkbox');
+    await test_driver.send_keys($('text'), 'abc');
+    assert_equals($('text').value, 'abc', 'once on, typing changes the field');
+  }, 'the user can\'t change a dormant control, even when an author rule shows it');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, '<input type="checkbox" id="c"><fieldset id="f" enabledby="c"><input id="text"></fieldset>');
+    await test_driver.click($('c'));
+    await test_driver.send_keys($('text'), 'Side door');
+    await test_driver.click($('c'));
+    assert_dormant($('f'), 'precondition: the fieldset, once the box is unchecked', '#dormant-elements');
+    assert_equals($('text').value, 'Side door', 'the value is kept while the field is dormant (#patch-disabled)');
+    await test_driver.click($('c'));
+    assert_enabled($('text'), 'the field, once the box is checked again', '#patch-disabled');
+    assert_equals($('text').value, 'Side door', '"its controls come back with whatever the user entered" (#patch-disabled)');
+  }, 'what the user typed is kept while the section is dormant, and comes back');
+</script>

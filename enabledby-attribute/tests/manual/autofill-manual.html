@@ -1,0 +1,96 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>enabledby attribute: autofill leaves dormant fields alone (manual)</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#other-features">
+<script src="/resources/testharness.js"></script>
+<script>setup({ explicit_timeout: true });</script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="../resources/helpers.js"></script>
+<style>
+  .step { border: 1px solid; padding: 0 1em 1em; margin-block: 1em; }
+  .step button { font: inherit; margin-inline-end: 0.5em; }
+  .precondition { font-weight: bold; color: #a40e26; }
+  label { display: block; margin-block: 0.25em; }
+  fieldset.shown:dormant { display: block; opacity: 0.5; }
+</style>
+<body>
+<h1>Autofill leaves dormant fields alone</h1>
+<p>
+  "Disabled fields aren't autofilled, so dormant fields stay empty until they are shown" (#other-features, Autofill).
+  No web-exposed API starts the browser's autofill, so a person runs this test. Save an address in the browser's
+  autofill settings first. The step checks first, by script, that the shipping section is dormant and its street field
+  disabled.
+</p>
+
+<div class="step" data-step="autofill" data-dormant="autofill-section" data-disabled="autofill-ship-street">
+  <h2>1. Filling the billing address doesn't fill the dormant shipping address</h2>
+  <form id="autofill-form">
+    <fieldset>
+      <legend>Billing address</legend>
+      <label>Name <input name="name" autocomplete="billing name"></label>
+      <label>Street <input name="street" autocomplete="billing street-address"></label>
+      <label>City <input name="city" autocomplete="billing address-level2"></label>
+    </fieldset>
+    <label><input type="checkbox" id="autofill-ship"> Ship to a different address</label>
+    <fieldset id="autofill-section" enabledby="autofill-ship">
+      <legend>Shipping address</legend>
+      <label>Street <input id="autofill-ship-street" name="ship-street" autocomplete="shipping street-address"></label>
+      <label>City <input id="autofill-ship-city" name="ship-city" autocomplete="shipping address-level2"></label>
+    </fieldset>
+  </form>
+  <p>Click "Name" in the billing address and choose your saved address. The billing fields fill. Then check "Ship to a
+    different address": its Street and City should be empty. (The shipping fields were disabled when you filled the
+    form, so the browser had to leave them alone.) The line below shows their values.</p>
+  <p><output id="autofill-values"></output></p>
+</div>
+<script>
+  'use strict';
+  const show = () => {
+    document.getElementById('autofill-values').value = `Shipping street: ${JSON.stringify(document.getElementById('autofill-ship-street').value)}, ` +
+      `city: ${JSON.stringify(document.getElementById('autofill-ship-city').value)}`;
+  };
+  show();
+  document.getElementById('autofill-form').addEventListener('input', show);
+  document.getElementById('autofill-form').addEventListener('change', show);
+</script>
+<script>
+  'use strict';
+  // Every step gets its buttons now, so the steps can be done in any order; the subtests (which run one at a time)
+  // wait for the answers. First, when the page loads, script checks each step's precondition: that its element is
+  // dormant (and, where the step says so, that its field is disabled). In a browser without the feature nothing is
+  // dormant, and an absent or unannounced section could be mistaken for a pass or a fail of the step itself, so there
+  // the step fails at once and its Pass and Fail buttons are disabled.
+  for (const step of document.querySelectorAll('[data-step]')) {
+    const title = step.querySelector('h2').textContent.replace(/^\d+\.\s*/, '');
+    let precondition = null;
+    try {
+      const target = document.getElementById(step.dataset.dormant);
+      assert_not_equals(target, null, `precondition: the step's element #${step.dataset.dormant} should exist`);
+      assert_dormant(target, `precondition: #${target.id}`, 'its controlling element is off, #dormant-elements');
+      if (step.dataset.disabled) {
+        assert_disabled(document.getElementById(step.dataset.disabled), `precondition: #${step.dataset.disabled}`);
+      }
+    } catch (error) {
+      precondition = error;
+    }
+    const answer = new Promise((resolve, reject) => {
+      const pass = document.createElement('button');
+      const fail = document.createElement('button');
+      pass.textContent = 'Pass';
+      fail.textContent = 'Fail';
+      pass.onclick = () => { step.dataset.result = 'pass'; resolve(); };
+      fail.onclick = () => { step.dataset.result = 'fail'; reject(new Error('the tester saw a different result than the step describes')); };
+      step.append(pass, fail);
+      if (precondition) {
+        pass.disabled = fail.disabled = true;
+        step.dataset.result = 'fail';
+        const note = document.createElement('p');
+        note.className = 'precondition';
+        note.textContent = `Failed before you could check it: ${precondition.message}`;
+        step.append(note);
+      }
+    });
+    answer.catch(() => {});
+    promise_test(() => (precondition ? Promise.reject(precondition) : answer), title);
+  }
+</script>

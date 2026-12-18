@@ -1,0 +1,154 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>enabledby attribute: finding the controlling element, and dormancy in shadow and disconnected trees</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-content-attribute">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#dormant-elements">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#security-privacy">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+  const C = '#the-content-attribute';
+
+  // A host in the fixture with an open shadow root holding the HTML.
+  function shadow(host, html) {
+    const root = host.attachShadow({ mode: 'open' });
+    root.innerHTML = html;
+    return (id) => root.getElementById(id);
+  }
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, `
+      <input type="checkbox" id="dup"><input type="checkbox" id="dup" checked><p id="p" enabledby="dup"></p>`);
+    const [first, second] = $.root.querySelectorAll('input');
+    assert_true(second.checked, 'precondition: the second element with the ID is checked');
+    assert_dormant($('p'), 'an element whose ID matches an unchecked checkbox first and a checked one second',
+      `the controlling element is the first element in tree order with the ID, the attr-associated element, ${C}`);
+    assert_equals($('p').enabledByElement, first, `enabledByElement should be the first element with the ID (${C})`);
+    first.checked = true;
+    assert_not_dormant($('p'), 'once the first is checked', C);
+    const earlier = document.createElement('input');
+    earlier.type = 'checkbox';
+    earlier.id = 'dup';
+    $.root.prepend(earlier);
+    await settled(t);
+    assert_dormant($('p'), 'once an unchecked checkbox with the ID is inserted before both', `tree order decides, ${C}`);
+  }, 'the controlling element is the first element in tree order with the ID');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, `
+      <input type="checkbox" id="gift" checked>
+      <p id="exact" enabledby="gift"></p><p id="upper" enabledby="Gift"></p>
+      <p id="before" enabledby=" gift"></p><p id="after" enabledby="gift "></p>`);
+    assert_not_dormant($('exact'), 'enabledby="gift"', `a checked checkbox is on, #dormant-elements`);
+    for (const id of ['upper', 'before', 'after']) {
+      assert_dormant($(id), `enabledby="${$(id).enabledBy}"`,
+        `IDs match exactly, case-sensitively and without trimming, so no element matches, ${C}, #dormant-elements "is dormant" step 4`);
+      assert_equals($(id).enabledByElement, null, `enabledby="${$(id).enabledBy}": enabledByElement should be null (${C})`);
+    }
+  }, 'the ID is matched exactly: case-sensitively and without trimming');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, `
+      <input type="checkbox" id="outer" checked><div id="host"></div>
+      <p id="light-ok" enabledby="outer"></p><p id="light-in" enabledby="inner"></p>`);
+    const s = shadow($('host'), `
+      <input type="checkbox" id="inner" checked><p id="shadow-ok" enabledby="inner"></p><p id="shadow-out" enabledby="outer"></p>`);
+    await settled(t);
+    assert_not_dormant($('light-ok'), 'precondition: a light-tree element controlled by a checked light-tree checkbox', C);
+    assert_not_dormant(s('shadow-ok'), 'an element in a shadow tree controlled by a checked checkbox in that shadow tree',
+      `the ID is looked up in the element's own tree, ${C}`);
+    assert_equals(s('shadow-ok').enabledByElement, s('inner'), `enabledByElement in the shadow tree (${C})`);
+    assert_dormant($('light-in'), 'a light-tree element naming the ID of a checkbox in a shadow tree',
+      `an ID never reaches into a shadow tree (${C}; #security-privacy)`);
+    assert_dormant(s('shadow-out'), 'a shadow-tree element naming the ID of a checkbox in the light tree',
+      `an ID never reaches out of a shadow tree (${C}; #security-privacy)`);
+  }, 'an ID is looked up in the element\'s own tree: in a shadow root, and never across a shadow boundary');
+
+  test(() => {
+    const div = document.createElement('div');
+    div.innerHTML = '<input type="checkbox" id="c" checked><fieldset id="p" enabledby="c"><input id="i"></fieldset>';
+    const [c, p, i] = ['c', 'p', 'i'].map((id) => div.querySelector(`#${id}`));
+    assert_false(div.isConnected, 'precondition: the tree isn\'t connected');
+    assert_not_dormant(p, 'in a disconnected tree, an element controlled by a checked checkbox in that tree',
+      `the ID is looked up in the element's root, ${C}`);
+    assert_equals(p.enabledByElement, c, `enabledByElement in a disconnected tree (${C})`);
+    c.checked = false;
+    assert_dormant(p, 'once the checkbox is unchecked', '#dormant-elements');
+    assert_disabled(i, 'a control in it');
+  }, 'in a tree that isn\'t connected, the ID is looked up in that tree, and dormancy applies there too');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, '<input type="checkbox" id="light" checked><div id="host"></div>');
+    const s = shadow($('host'), '<fieldset id="f"><input id="i"></fieldset>');
+    s('f').enabledByElement = $('light');
+    await settled(t);
+    assert_equals(s('f').enabledByElement, $('light'),
+      'enabledByElement should return an element in a shadow-including ancestor\'s tree (#the-idl-attributes, element reflection)');
+    assert_not_dormant(s('f'), 'a shadow-tree element whose enabledByElement is a checked light-tree checkbox', C);
+    $('light').checked = false;
+    assert_dormant(s('f'), 'once the light-tree checkbox is unchecked', '#dormant-elements');
+    assert_disabled(s('i'), 'its control');
+  }, 'enabledByElement can name a controlling element in a shadow-including ancestor\'s tree');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, '<input type="checkbox" id="on" checked><div id="host"></div><p id="p"></p>');
+    const s = shadow($('host'), '<input type="checkbox" id="inner" checked>');
+    const p = $('p');
+    p.enabledByElement = $('on');
+    await settled(t);
+    assert_not_dormant(p, 'precondition: controlled through enabledByElement by a checked checkbox', C);
+    p.enabledByElement = s('inner');
+    await settled(t);
+    assert_equals(p.enabledByElement, null, 'a checkbox in a shadow tree below: enabledByElement should be null (element reflection)');
+    assert_dormant(p, 'controlled through enabledByElement by a checked checkbox in a shadow tree below',
+      `there is no controlling element, ${C}; #security-privacy`);
+    const other = document.implementation.createHTMLDocument('');
+    other.body.innerHTML = '<input type="checkbox" checked>';
+    p.enabledByElement = other.body.firstChild;
+    await settled(t);
+    assert_equals(p.enabledByElement, null, 'a checkbox in another document: enabledByElement should be null');
+    assert_dormant(p, 'controlled through enabledByElement by a checkbox in another document', `${C}; #security-privacy`);
+    const detached = document.createElement('input');
+    detached.type = 'checkbox';
+    detached.checked = true;
+    p.enabledByElement = detached;
+    await settled(t);
+    assert_equals(p.enabledByElement, null, 'a checkbox that isn\'t in the tree: enabledByElement should be null');
+    assert_dormant(p, 'controlled through enabledByElement by a checkbox that isn\'t in the tree', C);
+    $.root.append(detached);
+    await settled(t);
+    assert_equals(p.enabledByElement, detached, 'once that checkbox is inserted, enabledByElement should return it');
+    assert_not_dormant(p, 'once that checked checkbox is inserted', C);
+  }, 'enabledByElement naming an element outside the shadow-including ancestors\' trees gives no controlling element');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, `
+      <input type="checkbox" id="c"><div id="host" enabledby="c"></div>
+      <div id="host2"><input type="checkbox" id="slotted"></div>`);
+    const s = shadow($('host'), '<input id="i" value="x">');
+    const s2 = shadow($('host2'), '<input type="checkbox" id="sc"><div id="d" enabledby="sc"><slot></slot></div>');
+    await settled(t);
+    assert_dormant($('host'), 'precondition: a shadow host whose controlling checkbox is unchecked', '#dormant-elements');
+    assert_enabled(s('i'), 'an input in the shadow tree of a dormant host',
+      'dormancy follows the DOM tree, like fieldset disabled: the host isn\'t its ancestor, #dormant-elements "in a dormant subtree"');
+    assert_not_rendered(s('i'), 'that input', 'its host has display: none, #the-dormant-pseudo-class');
+    assert_dormant(s2('d'), 'precondition: a dormant element in a shadow tree, with a slot', '#dormant-elements');
+    assert_enabled($('slotted'), 'a light-tree checkbox slotted into that dormant element',
+      'it isn\'t a DOM descendant of the dormant element, #dormant-elements "in a dormant subtree", #open-issues');
+    assert_not_rendered($('slotted'), 'that slotted checkbox', 'the slot\'s parent has display: none in the flat tree');
+  }, 'disabling follows the DOM tree, not the flat tree: shadow-tree and slotted controls of a dormant element stay enabled, but aren\'t rendered');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, '<input type="checkbox" id="c"><div id="host" enabledby="c"></div>');
+    const s = shadow($('host'), '<input type="checkbox" id="inner" checked><p id="p" enabledby="inner"></p>');
+    await settled(t);
+    assert_dormant($('host'), 'precondition: a shadow host whose controlling checkbox is unchecked', '#dormant-elements');
+    assert_not_dormant(s('p'), 'an element in the dormant host\'s shadow tree, controlled by a checked checkbox there',
+      'the host isn\'t an inclusive ancestor of the checkbox, which isn\'t disabled either, so it is on, #dormant-elements "is on" steps 1 and 3');
+    s('inner').checked = false;
+    assert_dormant(s('p'), 'that element, once the checkbox in the shadow tree is unchecked', '#dormant-elements "is on" step 4');
+  }, 'a controlling element in a dormant host\'s shadow tree stays on');
+</script>

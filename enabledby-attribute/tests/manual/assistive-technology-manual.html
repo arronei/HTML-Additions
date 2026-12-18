@@ -1,0 +1,111 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>enabledby attribute: assistive technology and dormant sections (manual)</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#a11y">
+<script src="/resources/testharness.js"></script>
+<script>setup({ explicit_timeout: true });</script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="../resources/helpers.js"></script>
+<style>
+  .step { border: 1px solid; padding: 0 1em 1em; margin-block: 1em; }
+  .step button { font: inherit; margin-inline-end: 0.5em; }
+  .precondition { font-weight: bold; color: #a40e26; }
+  label { display: block; margin-block: 0.25em; }
+  fieldset.shown:dormant { display: block; opacity: 0.5; }
+</style>
+<body>
+<h1>Assistive technology and dormant sections</h1>
+<p>
+  "A dormant element isn't rendered, so it isn't in the accessibility tree. If authors show it with CSS, its form
+  controls are exposed as disabled, as they are in a disabled fieldset. … User agents should expose the relationship
+  from each controlling element to the elements that depend on it, as <code>aria-controls</code> does" (#a11y). No
+  web-exposed API reads these, so a person runs this test. Turn on a screen reader, or open the browser's accessibility
+  inspector (in Chrome DevTools, the Elements panel's Accessibility pane), and press Pass or Fail for each step. Each
+  step checks first, by script, that its section is dormant.
+</p>
+
+<div class="step" data-step="tree" data-dormant="tree-section">
+  <h2>1. A dormant section isn't in the accessibility tree</h2>
+  <form>
+    <label><input type="checkbox" id="tree-ship"> Ship to a different address</label>
+    <fieldset id="tree-section" enabledby="tree-ship">
+      <legend>Shipping address</legend>
+      <label>Street <input name="street"></label>
+    </fieldset>
+    <p>End of form.</p>
+  </form>
+  <p>Read the form with the screen reader, or inspect it. After "Ship to a different address, check box, not checked"
+    comes "End of form": the "Shipping address" group and its "Street" field should not be there at all. Check the box:
+    they should appear, between the check box and "End of form". Uncheck it again before you answer.</p>
+</div>
+
+<div class="step" data-step="disabled" data-dormant="disabled-section" data-disabled="disabled-street">
+  <h2>2. A dormant section shown by an author rule exposes its fields as disabled</h2>
+  <form>
+    <label><input type="checkbox" id="disabled-ship"> Ship to a different address</label>
+    <fieldset id="disabled-section" class="shown" enabledby="disabled-ship">
+      <legend>Shipping address</legend>
+      <label>Street <input id="disabled-street" name="street"></label>
+    </fieldset>
+  </form>
+  <p>The page shows this dormant section greyed out, with <code>fieldset:dormant { display: block; opacity: 0.5 }</code>.
+    Move to "Street": it should be reported as disabled or unavailable (Chrome's inspector: "Disabled: true"), exactly
+    as a field in a <code>&lt;fieldset disabled&gt;</code> is. Check the box: it should be reported as editable.
+    Uncheck it again before you answer.</p>
+</div>
+
+<div class="step" data-step="relation" data-dormant="relation-section">
+  <h2>3. The checkbox exposes the section it controls</h2>
+  <form>
+    <label><input type="checkbox" id="relation-ship"> Ship to a different address</label>
+    <fieldset id="relation-section" enabledby="relation-ship">
+      <legend>Shipping address</legend>
+      <label>Street <input name="street"></label>
+    </fieldset>
+  </form>
+  <p>Inspect "Ship to a different address". It should expose a "controls" relation to the "Shipping address" group
+    (Chrome's inspector: "Controls"; a screen reader may offer to move to the controlled element), though the page has
+    no <code>aria-controls</code>. This is a "should": a browser that doesn't do it fails this step without failing the
+    spec's requirements.</p>
+</div>
+<script>
+  'use strict';
+  // Every step gets its buttons now, so the steps can be done in any order; the subtests (which run one at a time)
+  // wait for the answers. First, when the page loads, script checks each step's precondition: that its element is
+  // dormant (and, where the step says so, that its field is disabled). In a browser without the feature nothing is
+  // dormant, and an absent or unannounced section could be mistaken for a pass or a fail of the step itself, so there
+  // the step fails at once and its Pass and Fail buttons are disabled.
+  for (const step of document.querySelectorAll('[data-step]')) {
+    const title = step.querySelector('h2').textContent.replace(/^\d+\.\s*/, '');
+    let precondition = null;
+    try {
+      const target = document.getElementById(step.dataset.dormant);
+      assert_not_equals(target, null, `precondition: the step's element #${step.dataset.dormant} should exist`);
+      assert_dormant(target, `precondition: #${target.id}`, 'its controlling element is off, #dormant-elements');
+      if (step.dataset.disabled) {
+        assert_disabled(document.getElementById(step.dataset.disabled), `precondition: #${step.dataset.disabled}`);
+      }
+    } catch (error) {
+      precondition = error;
+    }
+    const answer = new Promise((resolve, reject) => {
+      const pass = document.createElement('button');
+      const fail = document.createElement('button');
+      pass.textContent = 'Pass';
+      fail.textContent = 'Fail';
+      pass.onclick = () => { step.dataset.result = 'pass'; resolve(); };
+      fail.onclick = () => { step.dataset.result = 'fail'; reject(new Error('the tester saw a different result than the step describes')); };
+      step.append(pass, fail);
+      if (precondition) {
+        pass.disabled = fail.disabled = true;
+        step.dataset.result = 'fail';
+        const note = document.createElement('p');
+        note.className = 'precondition';
+        note.textContent = `Failed before you could check it: ${precondition.message}`;
+        step.append(note);
+      }
+    });
+    answer.catch(() => {});
+    promise_test(() => (precondition ? Promise.reject(precondition) : answer), title);
+  }
+</script>

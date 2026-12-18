@@ -1,0 +1,93 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>enabledby attribute: the :dormant pseudo-class and the user agent style sheet</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-dormant-pseudo-class">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#example-show-disabled">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/helpers.js"></script>
+<style>
+  /* Author rules, for the subtests below. */
+  article { display: flex; }
+  :where(section.zero) { display: grid; }
+  .revert { display: revert; }
+  fieldset.greyed:dormant { display: block; opacity: 0.5; }
+  .address:not(:dormant) { display: grid; }
+  .marked:dormant { outline: 3px dotted; }
+</style>
+<body>
+<script>
+  'use strict';
+  const D = '#the-dormant-pseudo-class';
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, `
+      <input type="checkbox" id="c">
+      <span id="span" enabledby="c">x</span><p id="p" enabledby="c">x</p><input id="input" enabledby="c">
+      <button id="button" enabledby="c">x</button><select id="select" enabledby="c"></select>
+      <textarea id="textarea" enabledby="c"></textarea><label id="label" enabledby="c">x</label>
+      <ul><li id="li" enabledby="c">x</li></ul><table id="table" enabledby="c"><tr><td>x</td></tr></table>
+      <img id="img" enabledby="c" alt="x"><a id="a" href="#" enabledby="c">x</a><section id="section" enabledby="c">x</section>
+      <details id="details" open enabledby="c"><summary>x</summary>x</details>`);
+    const ids = ['span', 'p', 'input', 'button', 'select', 'textarea', 'label', 'li', 'table', 'img', 'a', 'section', 'details'];
+    for (const id of ids) {
+      assert_dormant($(id), `precondition: <${id}>`, '#dormant-elements');
+      assert_equals(getComputedStyle($(id)).display, 'none', `a dormant <${id}>: display should be none (user agent rule, ${D})`);
+      assert_not_rendered($(id), `a dormant <${id}>`);
+    }
+    $('c').checked = true;
+    for (const id of ids) {
+      assert_not_equals(getComputedStyle($(id)).display, 'none', `<${id}>, once on: should be displayed (${D})`);
+      assert_greater_than($(id).getClientRects().length, 0, `<${id}>, once on: should have a box`);
+    }
+  }, 'the user agent rule hides a dormant element of any kind, and it has no box');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, `
+      <input type="checkbox" id="c">
+      <article id="type" enabledby="c"></article><section id="zero" class="zero" enabledby="c"></section>
+      <p id="inline" style="display: inline-block" enabledby="c"></p>`);
+    for (const id of ['type', 'zero', 'inline']) assert_dormant($(id), `precondition: #${id}`, '#dormant-elements');
+    assert_equals(getComputedStyle($('type')).display, 'flex',
+      `an author rule with a type selector should win over the user agent rule, whatever its specificity (${D}, note)`);
+    assert_equals(getComputedStyle($('zero')).display, 'grid', `an author rule with zero specificity should win too (${D}, note)`);
+    assert_equals(getComputedStyle($('inline')).display, 'inline-block', `so should a style attribute (${D}, note)`);
+  }, 'any author rule that sets display wins over the user agent rule');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, '<input type="checkbox" id="c"><div id="d" class="revert" enabledby="c"></div>');
+    assert_dormant($('d'), 'precondition: the div', '#dormant-elements');
+    assert_equals(getComputedStyle($('d')).display, 'none',
+      `display: revert rolls back to the user agent origin, where :dormant { display: none; } is (${D})`);
+    $('c').checked = true;
+    assert_equals(getComputedStyle($('d')).display, 'block', 'once on, display: revert gives the div\'s usual display');
+  }, 'the rule is in the user agent style sheet: display: revert gives display: none');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, `
+      <input type="checkbox" id="c">
+      <fieldset id="f" class="greyed" enabledby="c"><input id="i"></fieldset>
+      <section id="s" class="address" enabledby="c"></section><p id="m" class="marked" enabledby="c"></p>`);
+    assert_equals(getComputedStyle($('f')).display, 'block',
+      `fieldset:dormant { display: block } in a style sheet should show the dormant fieldset (#example-show-disabled)`);
+    assert_equals(getComputedStyle($('f')).opacity, '0.5', `and give it opacity: 0.5 (#example-show-disabled)`);
+    assert_disabled($('i'), 'its field', `"The fields stay disabled", #example-show-disabled`);
+    assert_equals(getComputedStyle($('s')).display, 'none',
+      `.address:not(:dormant) { display: grid } should not apply while it is dormant, so the user agent rule hides it (${D}, note)`);
+    assert_equals(getComputedStyle($('m')).outlineStyle, 'dotted', `.marked:dormant should apply while it is dormant (${D})`);
+    $('c').checked = true;
+    assert_equals(getComputedStyle($('f')).opacity, '1', 'once on, fieldset:dormant no longer applies');
+    assert_equals(getComputedStyle($('s')).display, 'grid', 'once on, .address:not(:dormant) applies');
+    assert_equals(getComputedStyle($('m')).outlineStyle, 'none', 'once on, .marked:dormant no longer applies');
+  }, ':dormant works in style sheets, as in the spec\'s examples');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, `
+      <input type="checkbox" id="c"><div id="d" enabledby="c"><p id="child" enabledby="c"></p><span id="plain"></span></div>`);
+    assert_equals(document.querySelectorAll(':dormant').length, 2, `querySelectorAll(':dormant') should find both dormant elements (${D})`);
+    assert_equals($('plain').closest(':dormant'), $('d'), `closest(':dormant') from a descendant should find the dormant ancestor (${D})`);
+    assert_false($('plain').matches(':dormant'), `an element without the attribute in a dormant element doesn't match (${D})`);
+    $('c').checked = true;
+    assert_equals(document.querySelectorAll(':dormant').length, 0, `once on, nothing matches :dormant (${D})`);
+  }, ':dormant matches every dormant element, and only those');
+</script>

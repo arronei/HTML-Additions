@@ -4,11 +4,11 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 32/62 proposal tests; web_tests: 2 tests ran as expected, 6 didn't: New failures: wpt_internal/chart-element/layout.html, wpt_internal/chart-element/hit-testing.html, wpt_internal/chart-element/edge-cases.html, wpt_internal/chart-element/accessibility.html, wpt_internal/chart-element/dynamic.html, wpt_internal/chart-element/keyboard.html
+**Not passed**: 32/62 proposal tests; web_tests: 2 tests ran as expected, 6 didn't: New failures: wpt_internal/chart-element/dynamic.html, wpt_internal/chart-element/layout.html, wpt_internal/chart-element/hit-testing.html, wpt_internal/chart-element/keyboard.html, wpt_internal/chart-element/edge-cases.html, wpt_internal/chart-element/accessibility.html
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/chart-element`.
 
-Ran 2026-12-18 00:04 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 0.8 minutes.
+Ran 2026-12-18 05:16 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 0.8 minutes.
 
 15 tests: 4 passed, 11 failed.
 
@@ -104,6 +104,21 @@ Ran 2026-12-18 00:04 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
   assert_array_equals: a1 expected property 0 to be 21.34375 but got 1005 (expected array [21.34375, 17] got [1005, 11])
   ```
   </details>
+- `wpt_internal/chart-element/dynamic.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+  <details><summary>Log excerpt</summary>
+
+  ```text
+  Test output:
+  This is a testharness.js-based test.
+  [FAIL] changing points redraws the chart
+    assert_approx_equals: drawn to scale expected 54 +/- 1.5 but got 18
+  [FAIL] changing the chart's attributes redraws it
+    assert_array_equals: pie expected property 1 to be 21 but got 0 (expected array [21, 21] got [21, 0])
+  [FAIL] when the focused point stops being drawn, focus moves to the point in its place
+    assert_equals: focused expected Element node <data id="p2" value="2">B</data> but got Element node <button id="before">Before</button>
+  Harness: the test ran to completion.
+  ```
+  </details>
 - `wpt_internal/chart-element/layout.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
@@ -141,47 +156,6 @@ Ran 2026-12-18 00:04 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
   Harness: the test ran to completion.
   ```
   </details>
-- `wpt_internal/chart-element/edge-cases.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
-  <details><summary>Log excerpt</summary>
-
-  ```text
-  Test output:
-  This is a testharness.js-based test.
-  [FAIL] chart styles apply only inside a chart
-    assert_equals: data outside a chart expected "visible" but got "hidden"
-  [FAIL] horizontal changes the marks' transform origin, and removing the chart is safe
-    assert_false: not horizontal expected false got true
-  Harness: the test ran to completion.
-  ```
-  </details>
-- `wpt_internal/chart-element/accessibility.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
-  <details><summary>Log excerpt</summary>
-
-  ```text
-  Test output:
-  This is a testharness.js-based test.
-  [FAIL] a chart is a graphics-document named by its caption
-    assert_equals: role expected "graphics-document" but got "generic"
-  [FAIL] series are graphics-objects, and drawn points are graphics-symbols named by series, name, and value
-    assert_equals: series role expected "graphics-object" but got "none"
-  Harness: the test ran to completion.
-  ```
-  </details>
-- `wpt_internal/chart-element/dynamic.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
-  <details><summary>Log excerpt</summary>
-
-  ```text
-  Test output:
-  This is a testharness.js-based test.
-  [FAIL] changing points redraws the chart
-    assert_approx_equals: drawn to scale expected 54 +/- 1.5 but got 18
-  [FAIL] changing the chart's attributes redraws it
-    assert_array_equals: pie expected property 1 to be 21 but got 0 (expected array [21, 21] got [21, 0])
-  [FAIL] when the focused point stops being drawn, focus moves to the point in its place
-    assert_equals: focused expected Element node <data id="p2" value="2">B</data> but got Element node <button id="before">Before</button>
-  Harness: the test ran to completion.
-  ```
-  </details>
 - `wpt_internal/chart-element/keyboard.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
@@ -202,6 +176,30 @@ Ran 2026-12-18 00:04 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
     assert_array_equals: leave expected property 0 to be "after" but got "before" (expected array ["after"] got ["before"])
   [FAIL] keydown fires at the focused point, then focus moves to the next point
     assert_array_equals: lengths differ, expected array ["keydown a1 ArrowRight", "blur a1", "focus a2"] length 3, got [] length 0
+  ```
+  </details>
+- `wpt_internal/chart-element/edge-cases.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+  <details><summary>Log excerpt</summary>
+
+  ```text
+  Test output:
+  This is a testharness.js-based test.
+  [FAIL] chart styles apply only inside a chart
+    assert_not_equals: series outside a chart only gets currentColor got disallowed value "rgb(42, 120, 214)"
+  Harness: the test ran to completion.
+  ```
+  </details>
+- `wpt_internal/chart-element/accessibility.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+  <details><summary>Log excerpt</summary>
+
+  ```text
+  Test output:
+  This is a testharness.js-based test.
+  [FAIL] a chart is a graphics-document named by its caption
+    assert_equals: role expected "graphics-document" but got "generic"
+  [FAIL] series are graphics-objects, and drawn points are graphics-symbols named by series, name, and value
+    assert_equals: series role expected "graphics-object" but got "none"
+  Harness: the test ran to completion.
   ```
   </details>
 

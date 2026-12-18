@@ -1,0 +1,100 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>formatter attribute: autofill fills the plain value (manual)</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#other-features">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#patch-construct-the-entry-list">
+<script src="/resources/testharness.js"></script>
+<script>setup({ explicit_timeout: true });</script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="../resources/helpers.js"></script>
+<style>
+  .step { border: 1px solid; padding: 0 1em 1em; margin-block: 1em; }
+  .step button { font: inherit; margin-inline-end: 0.5em; }
+  .precondition { font-weight: bold; color: #a40e26; }
+  label { display: block; margin-block: 0.25em; }
+  output { display: block; font-family: ui-monospace, monospace; }
+</style>
+<body>
+<h1>Autofill fills the plain value</h1>
+<p>
+  "Autofill fills the plain value, as it does today. The formatter applies when the form is submitted"
+  (#other-features). Script can't start autofill, so a person runs this test, with an address saved in the browser's
+  autofill settings that has a telephone number and a postal code (in Chrome, Settings, Autofill and passwords,
+  Addresses). The line under each form shows what the form submits.
+</p>
+
+<div class="step" data-step="phone" data-target="af-tel" data-check="5550100" data-expected='["tel:5550100"]'>
+  <h2>1. An autofilled field holds the saved value, and is formatted once when submitted</h2>
+  <form>
+    <label>Name <input name="name" autocomplete="name"></label>
+    <label>Telephone <input type="tel" id="af-tel" name="tel" autocomplete="tel" formatter="tel:{value}"></label>
+    <label>Postal code <input id="af-zip" name="zip" autocomplete="postal-code" formatter="[{value}]"></label>
+  </form>
+  <output></output>
+  <p>Click "Name" and choose your saved address from the browser's suggestions. Pass if "Telephone" and "Postal code"
+    show the saved values exactly as they are saved, with no <code>tel:</code> or brackets, and the line above shows
+    each formatted once: <code>tel=tel:</code> followed by the number, and <code>zip=[</code> followed by the code and
+    <code>]</code>. Fail if a field shows <code>tel:</code> or brackets, or the line shows them twice.</p>
+</div>
+
+<script>
+  'use strict';
+  // Under each step's form, what the form submits, updated as the fields change (some autofill fires no events).
+  for (const step of document.querySelectorAll('[data-step]')) {
+    const f = step.querySelector('form');
+    const output = step.querySelector('output');
+    const show = () => {
+      output.value = `Submits: ${[...new FormData(f)].map(([name, value]) => `${name}=${value}`).join('&')}`;
+    };
+    show();
+    f.addEventListener('input', show);
+    f.addEventListener('change', show);
+    setInterval(show, 500);
+  }
+</script>
+<script>
+  'use strict';
+  // Every step gets its buttons now, so the steps can be done in any order; the subtests (which run one at a time)
+  // wait for the answers. First, when the page loads, script checks that the step's form submits the formatted value
+  // of its field (assert_formatted() in ../resources/helpers.js): the field is filled in with data-check and its form
+  // data read, then the field is emptied again. In a browser without the feature the plain value is submitted, and a
+  // field that shows the plain value would look like a pass, so there the step fails at once and its Pass and Fail
+  // buttons are disabled.
+  for (const step of document.querySelectorAll('[data-step]')) {
+    const title = step.querySelector('h2').textContent.replace(/^\d+\.\s*/, '');
+    let precondition = null;
+    try {
+      const target = document.getElementById(step.dataset.target);
+      assert_not_equals(target, null, `precondition: the step's field #${step.dataset.target} should exist`);
+      const before = target.value;
+      target.value = step.dataset.check;
+      try {
+        assert_formatted(target.form, target.name, JSON.parse(step.dataset.expected),
+          `precondition: #${target.id} with the value ${JSON.stringify(step.dataset.check)}`);
+      } finally {
+        target.value = before;
+      }
+    } catch (error) {
+      precondition = error;
+    }
+    const answer = new Promise((resolve, reject) => {
+      const pass = document.createElement('button');
+      const fail = document.createElement('button');
+      pass.textContent = 'Pass';
+      fail.textContent = 'Fail';
+      pass.onclick = () => { step.dataset.result = 'pass'; resolve(); };
+      fail.onclick = () => { step.dataset.result = 'fail'; reject(new Error('the tester saw a different result than the step describes')); };
+      step.append(pass, fail);
+      if (precondition) {
+        pass.disabled = fail.disabled = true;
+        step.dataset.result = 'fail';
+        const note = document.createElement('p');
+        note.className = 'precondition';
+        note.textContent = `Failed before you could check it: ${precondition.message}`;
+        step.append(note);
+      }
+    });
+    answer.catch(() => {});
+    promise_test(() => (precondition ? Promise.reject(precondition) : answer), title);
+  }
+</script>

@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The formatter attribute: native implementation demo</title>
+<!-- This page tests the browser's own implementation. It must never load the polyfill. -->
+<link rel="stylesheet" href="../../resources/native-demo.css">
+<script src="../../resources/native-demo.js"
+        data-feature="the formatter attribute"
+        data-native="'formatter' in HTMLInputElement.prototype &amp;&amp; 'formatter' in HTMLSelectElement.prototype"
+        data-flag="Enable HTML Additions"
+        data-polyfill-demo="../polyfill/demo.html"></script>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+  body { max-width: 56rem; margin: 0 auto; padding: 1rem; }
+  button, input, select { font: inherit; }
+  code, output { font-family: ui-monospace, monospace; }
+  h2 { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid light-dark(#d1d9e0, #3d444d); }
+  .spec { color: light-dark(#59636e, #9198a1); }
+  .example { padding: 0.75rem 1rem; border: 1px solid light-dark(#d1d9e0, #3d444d); border-radius: 0.375rem; }
+  .example > :first-child { margin-top: 0; }
+  .example > :last-child { margin-bottom: 0; }
+  label { display: block; margin: 0.25rem 0; }
+  output { display: block; margin-top: 0.5rem; white-space: pre-wrap; }
+  iframe { display: block; width: 100%; height: 2.5rem; margin-top: 0.5rem; border: 1px dashed GrayText; border-radius: 0.25rem; }
+  /* Fixtures for the automated checks: rendered, but not seen. */
+  .scratch { position: fixed; top: 0; left: 0; opacity: 0; pointer-events: none; }
+</style>
+
+<div id="native-demo-banner"></div>
+
+<header>
+  <h1>The formatter attribute: native implementation demo</h1>
+  <p>
+    This page checks the browser’s own implementation of the <code>formatter</code> attribute against the
+    <a href="../spec/index.html">Formatter Attribute spec</a>. It loads <strong>no polyfill</strong>. In a browser
+    without the feature, every check of the feature reads <strong>NOT SUPPORTED</strong>, the checks of behavior the
+    feature must not change read <strong>UNCHANGED</strong>, and the checks by eye are disabled. To see the behavior in
+    any browser, use the <a href="../polyfill/demo.html">polyfill demo</a>.
+  </p>
+  <p>
+    Rows marked <strong>PASS</strong>, <strong>FAIL</strong>, <strong>NOT SUPPORTED</strong>, or
+    <strong>UNCHANGED</strong> are checked by script when the page loads, on controls of their own, so typing in the
+    examples doesn’t change them; <strong>Run the checks again</strong> repeats them. A row that reads
+    <strong>PASSES WITHOUT THE FEATURE</strong> is a broken check: it passed in a browser that doesn’t have the
+    feature, so it doesn’t test it. Rows marked <strong>CHECK BY EYE</strong> are for you: follow the instruction,
+    compare with the reference, and press Pass or Fail. Each row links to the part of the spec it checks.
+  </p>
+</header>
+
+<main id="main">
+  <section aria-labelledby="area-heading">
+    <h2 id="area-heading">Area code: the user types 206, the server gets (206)</h2>
+    <p class="spec">The user sees and edits the plain value, <code>value</code> returns it, and validation checks it.
+      Only form submission sees the formatted value. An empty value isn’t formatted.</p>
+    <div class="example">
+      <form id="area-form" action="submitted.html" target="area-received">
+        <label>Area code
+          <input type="tel" id="area" name="areaCode" maxlength="3" size="3" pattern="[0-9]{3}" formatter="({value})">
+        </label>
+        <button>Register</button>
+        <output id="area-status" aria-live="polite"></output>
+      </form>
+      <iframe name="area-received" title="What the server received" src="submitted.html"></iframe>
+    </div>
+    <div id="area-checks"></div>
+  </section>
+
+  <section aria-labelledby="template-heading">
+    <h2 id="template-heading">The template</h2>
+    <p class="spec"><code>{value}</code> stands for the value, any number of times. <code>{{</code> and <code>}}</code>
+      are literal braces. A brace that is neither doubled nor part of a placeholder is literal text, and a placeholder
+      other than <code>{value}</code> is replaced with nothing. An empty <code>formatter</code> attribute leaves the
+      value unchanged. The template is plain text: no markup, script, or expressions.</p>
+    <div id="template-checks"></div>
+  </section>
+
+  <section aria-labelledby="controls-heading">
+    <h2 id="controls-heading">Which controls are formatted</h2>
+    <p class="spec">An <code>input</code> whose type has the value mode “value” (text, search, tel, url, email,
+      password, the date and time types, number, range, and color), and a <code>select</code>. Not checkboxes, radio
+      buttons, file uploads, hidden inputs, buttons, or <code>textarea</code>. The type that counts is the type when
+      the form is submitted.</p>
+    <div id="controls-checks"></div>
+  </section>
+
+  <section aria-labelledby="select-heading">
+    <h2 id="select-heading">Select: a country calling code, and tags</h2>
+    <p class="spec">Each selected option’s value is formatted on its own, and each becomes its own entry.</p>
+    <div class="example">
+      <form id="select-form" action="submitted.html" target="select-received">
+        <label>Country
+          <select name="country" formatter="+{value}">
+            <option value="1">United States (+1)</option>
+            <option value="44">United Kingdom (+44)</option>
+          </select>
+        </label>
+        <label>Tags
+          <select name="tags" multiple size="3" formatter="tag:{value}">
+            <option>news</option>
+            <option>sports</option>
+            <option>weather</option>
+          </select>
+        </label>
+        <button>Save</button>
+        <output id="select-status" aria-live="polite"></output>
+      </form>
+      <iframe name="select-received" title="What the server received" src="submitted.html"></iframe>
+    </div>
+    <div id="select-checks"></div>
+  </section>
+
+  <section aria-labelledby="amount-heading">
+    <h2 id="amount-heading">Amount: the server gets the currency too</h2>
+    <p class="spec"><code>min</code> and <code>step</code> check the number the user typed.</p>
+    <div class="example">
+      <form id="amount-form" action="submitted.html" target="amount-received">
+        <label>Amount (US dollars)
+          <input type="number" id="amount" name="amount" min="1" step="0.01" formatter="{value} USD">
+        </label>
+        <button>Pay</button>
+        <output id="amount-status" aria-live="polite"></output>
+      </form>
+      <iframe name="amount-received" title="What the server received" src="submitted.html"></iframe>
+    </div>
+    <div id="amount-checks"></div>
+  </section>
+
+  <section aria-labelledby="script-heading">
+    <h2 id="script-heading">Script: the IDL attribute, FormData, and the formdata event</h2>
+    <p class="spec"><code>formatter</code> reflects the content attribute. <code>new FormData(form)</code> and the
+      <code>formdata</code> event see the formatted value, exactly as the server does, and constructing it changes
+      nothing about the control.</p>
+    <div id="script-checks"></div>
+  </section>
+
+  <section aria-labelledby="other-heading">
+    <h2 id="other-heading">Validation, dirname, and other features</h2>
+    <p class="spec">Every constraint checks the plain value. The <code>dirname</code> entry is unchanged.</p>
+    <div id="other-checks"></div>
+  </section>
+
+  <section aria-labelledby="at-heading">
+    <h2 id="at-heading">What the user sees and hears, and autofill</h2>
+    <p class="spec">The formatted value is never shown to the user. Autofill fills the plain value, and the formatter
+      applies when the form is submitted.</p>
+    <div id="at-checks"></div>
+  </section>
+</main>
+
+<script>
+  'use strict';
+  const D = NativeDemo;
+  const spec = (anchor) => `../spec/index.html#${anchor}`;
+  const $ = (id) => document.getElementById(id);
+  const pairs = (formData) => [...formData].map(([name, value]) => `${name}=${value}`).join('&');
+
+  // The examples: under each form, what new FormData(form) holds, as in the polyfill demo. Submitting loads
+  // submitted.html into the frame under the form, which shows what it received.
+  for (const [form, output] of [[$('area-form'), $('area-status')], [$('select-form'), $('select-status')],
+    [$('amount-form'), $('amount-status')]]) {
+    const show = () => { output.value = `new FormData(form): ${pairs(new FormData(form)) || '(no entries)'}`; };
+    show();
+    form.addEventListener('input', show);
+    form.addEventListener('change', show);
+  }
+
+  // Each automated check builds its own form in a box at the end of the page, and removes it before it returns.
+  function scratch(html, fn) {
+    const form = document.createElement('form');
+    form.className = 'scratch';
+    form.setAttribute('aria-hidden', 'true');
+    form.innerHTML = html;
+    document.body.append(form);
+    try {
+      const result = fn(form, form.elements);
+      if (result instanceof Promise) return result.finally(() => form.remove());
+      form.remove();
+      return result;
+    } catch (error) {
+      form.remove();
+      throw error;
+    }
+  }
+  // The entries one input with this formatter and value submits.
+  const submit = (formatter, value = '206') => scratch('<input name="x">', (form, { x }) => {
+    x.value = value;
+    x.setAttribute('formatter', formatter);
+    return new FormData(form).get('x');
+  });
+  // Submits a form for real, into a hidden frame, and resolves to what submitted.html received.
+  let frames = 0;
+  function received(form, how = () => form.requestSubmit()) {
+    const frame = document.createElement('iframe');
+    frame.name = `check-frame-${++frames}`;
+    frame.className = 'scratch';
+    frame.setAttribute('aria-hidden', 'true');
+    document.body.append(frame);
+    // The initial about:blank's load event, whenever it fires, isn't the submission's, so it is ignored.
+    let timer;
+    const loaded = new Promise((resolve, reject) => {
+      frame.addEventListener('load', function listener() {
+        if (frame.contentWindow.location.href === 'about:blank') return;
+        frame.removeEventListener('load', listener);
+        resolve();
+      });
+      timer = setTimeout(() => reject(new Error('the form submission didn’t load in 5 seconds')), 5000);
+    });
+    form.action = 'submitted.html';
+    form.target = frame.name;
+    how();
+    return loaded.then(() => pairs(new URLSearchParams(frame.contentWindow.location.search)))
+      .finally(() => { clearTimeout(timer); frame.remove(); });
+  }
+  // Whether the feature works here: what the checks by eye need. Without it, the plain value is shown and submitted,
+  // which looks like a right answer to them, so those rows are disabled.
+  const works = () => {
+    const got = submit('({value})');
+    return got === '(206)' ||
+      `An input with formatter="({value})" and the value 206 submits ${JSON.stringify(got)} here, not "(206)", so the ` +
+      'browser doesn’t implement the feature.';
+  };
+
+  // Area code.
+  D.check('Submitting 206 gives the entry areaCode=(206)', spec('example-intro-area-code'),
+    () => scratch('<input type="tel" name="areaCode" maxlength="3" pattern="[0-9]{3}" formatter="({value})" value="206">',
+      (form) => D.same('areaCode=(206)', pairs(new FormData(form)))), { in: '#area-checks' });
+  D.checkAsync('A real submission sends areaCode=(206) to the server', spec('patch-construct-the-entry-list'),
+    () => scratch('<input type="tel" name="areaCode" formatter="({value})" value="206">',
+      async (form) => D.same('areaCode=(206)', await received(form))), { in: '#area-checks' });
+  D.check('A blank field sends areaCode=, not areaCode=()', spec('format-a-value'),
+    () => scratch('<input type="tel" name="areaCode" formatter="({value})">', (form, { areaCode }) => {
+      const blank = pairs(new FormData(form));
+      areaCode.value = '206';
+      return D.same('blank: areaCode=; with 206: areaCode=(206)', `blank: ${blank}; with 206: ${pairs(new FormData(form))}`);
+    }), { in: '#area-checks' });
+  D.check('value returns the plain value, and pattern and maxlength check it', spec('other-features'),
+    () => scratch('<input type="tel" name="areaCode" maxlength="3" pattern="[0-9]{3}" formatter="({value})" value="206">',
+      (form, { areaCode }) => D.same('value "206", valid true', `value ${JSON.stringify(areaCode.value)}, valid ${areaCode.validity.valid}`)),
+    { in: '#area-checks', unchanged: true });
+  D.look('The field shows what you type, before and after Register', spec('other-features'), {
+    in: '#area-checks',
+    precondition: works,
+    instruction: '<p>In the area code example, type <code>206</code>. The field should show <code>206</code>, and the line ' +
+      'under it <code>areaCode=(206)</code>. Press Register: the frame under the form should say “The server received: ' +
+      'areaCode=(206)”, and the field should still show <code>206</code>, not <code>(206)</code>. Clear the field and ' +
+      'press Register again: the frame should say <code>areaCode=</code>, with no parentheses.</p>',
+    reference: '<label>Area code <input value="206" size="3"></label>' +
+      '<p style="margin:0.25rem 0 0;font-family:ui-monospace,monospace">The server received: areaCode=(206)</p>',
+    referenceCaption: 'Reference: after typing 206 and pressing Register',
+  });
+
+  // The template.
+  const table = [['({value})', '(206)'], ['{{{value}}}', '{206}'], ['{{value}}', '{value}'], ['{value}-{value}', '206-206']];
+  D.check('The spec’s escaping table', spec('example-escaping'), () => {
+    const expected = table.map(([f, r]) => `${f} → ${r}`).join('; ');
+    return D.same(expected, table.map(([f]) => `${f} → ${submit(f)}`).join('; '));
+  }, { in: '#template-checks' });
+  const lenient = [['{value', '{value'], ['}{value}{', '}206{'], ['{}', '{}'], ['{{}', '{}'], ['{va{value}}', '{va206}'],
+    ['[{Value}]', '[]'], ['[{ value }]', '[]'], ['[{value:upper}]', '[]'], ['[{x}]{value}', '[]206']];
+  D.check('Unmatched braces are literal text, and other placeholders are replaced with nothing', spec('parse-a-formatter-template'), () => {
+    const expected = lenient.map(([f, r]) => `${f} → ${r}`).join('; ');
+    return D.same(expected, lenient.map(([f]) => `${f} → ${submit(f)}`).join('; '));
+  }, { in: '#template-checks' });
+  D.check('The value is inserted as is: braces and $ in it aren’t special', spec('format-a-value'), () => {
+    const got = ['{value}', '{{x}}', '$&'].map((value) => submit('({value})', value));
+    return D.same('({value}) ({{x}}) ($&)', got.join(' '));
+  }, { in: '#template-checks' });
+  D.check('An empty formatter leaves the value unchanged; a formatter of a space doesn’t', spec('format-a-value'), () => {
+    const got = `"" → ${JSON.stringify(submit(''))}; " " → ${JSON.stringify(submit(' '))}; "({value})" → ${JSON.stringify(submit('({value})'))}`;
+    return D.same('"" → "206"; " " → " "; "({value})" → "(206)"', got);
+  }, { in: '#template-checks' });
+  D.checkAsync('Markup in the template is text: it runs no script', spec('security-privacy'), async () => {
+    window.formatterRan = false;
+    // data:, is empty text, not an image, so an img made from this markup would fire error, and run its handler,
+    // well before the wait below ends.
+    const markup = '<img src="data:," onerror="window.formatterRan = true">';
+    const got = submit(`${markup}{value}`);
+    await new Promise((resolve) => { setTimeout(resolve, 250); });
+    return D.same(`${markup}206, script ran: false`, `${got}, script ran: ${window.formatterRan}`);
+  }, { in: '#template-checks' });
+
+  // Which controls.
+  const TYPES = { text: 'a', search: 'a', tel: '206', url: 'https://example.com/', email: 'a@example.com', password: 'p',
+    date: '2026-12-10', month: '2026-12', week: '2026-W50', time: '13:45', 'datetime-local': '2026-12-10T13:45',
+    number: '42', range: '7', color: '#00ff00' };
+  D.check('The 14 types whose value mode is “value” are formatted', spec('formattable-elements'),
+    () => scratch(Object.entries(TYPES).map(([type, value]) =>
+      `<input type="${type}" name="${type}" value="${value}" min="0" max="10" formatter="<{value}>">`).join(''),
+    (form) => D.same(Object.entries(TYPES).map(([type, value]) => `${type}=<${value}>`).join('&'), pairs(new FormData(form)))),
+    { in: '#controls-checks' });
+  D.check('No type, an invalid type, and TEXT are the Text state, so they are formatted', spec('formattable-elements'),
+    () => scratch('<input name="none" value="a" formatter="({value})"><input type="bogus" name="bogus" value="a" formatter="({value})">' +
+      '<input type="TEXT" name="upper" value="a" formatter="({value})">',
+    (form) => D.same('none=(a)&bogus=(a)&upper=(a)', pairs(new FormData(form)))), { in: '#controls-checks' });
+  D.check('Hidden, checkbox, radio, submit, and file inputs, buttons, and textarea submit their plain values',
+    spec('formattable-elements'),
+    () => scratch('<input type="hidden" name="h" value="h" formatter="({value})">' +
+      '<input type="checkbox" name="c" checked formatter="({value})"><input type="radio" name="r" value="r" checked formatter="({value})">' +
+      '<input type="file" name="f" formatter="({value})"><textarea name="t" formatter="({value})">t</textarea>' +
+      '<button name="b" value="b" formatter="({value})">Go</button>',
+    (form) => D.same('h=h&c=on&r=r&f=[file]&t=t&b=b', [...new FormData(form, form.querySelector('button'))]
+      .map(([name, value]) => `${name}=${typeof value === 'string' ? value : '[file]'}`).join('&'))),
+    { in: '#controls-checks', unchanged: true });
+  D.check('The type when the form is submitted is what counts', spec('formattable-elements'),
+    () => scratch('<input name="x" value="v" formatter="({value})">', (form, { x }) => {
+      const got = [];
+      for (const type of ['text', 'hidden', 'search']) {
+        x.type = type;
+        got.push(`${type}: ${new FormData(form).get('x')}`);
+      }
+      return D.same('text: (v); hidden: v; search: (v)', got.join('; '));
+    }), { in: '#controls-checks' });
+
+  // Select.
+  D.check('Choosing United Kingdom submits country=+44', spec('example-country-code'),
+    () => scratch('<select name="country" formatter="+{value}"><option value="1">US</option><option value="44" selected>UK</option></select>',
+      (form) => D.same('country=+44', pairs(new FormData(form)))), { in: '#select-checks' });
+  D.check('Selecting news and weather submits tags=tag:news&tags=tag:weather', spec('example-tags'),
+    () => scratch('<select name="tags" multiple formatter="tag:{value}"><option selected>news</option><option>sports</option>' +
+      '<option selected>weather</option></select>', (form) => D.same('tags=tag:news&tags=tag:weather', pairs(new FormData(form)))),
+    { in: '#select-checks' });
+  D.check('A selected option whose value is empty isn’t formatted, and the others still are', spec('format-a-value'),
+    () => scratch('<select name="s" multiple formatter="({value})"><option value="" selected>None</option>' +
+      '<option value="b" selected>B</option></select>', (form) => D.same('s=&s=(b)', pairs(new FormData(form)))),
+    { in: '#select-checks' });
+  D.look('The select shows its options as they are', spec('other-features'), {
+    in: '#select-checks',
+    precondition: works,
+    instruction: '<p>In the select example, choose United Kingdom and select news and weather (Ctrl- or ⌘-click). The ' +
+      'selects should show the option labels, unchanged. Press Save: the frame should say “The server received: ' +
+      'country=+44&tags=tag:news&tags=tag:weather”.</p>',
+    reference: '<label style="display:block">Country <select><option>United States (+1)</option>' +
+      '<option selected>United Kingdom (+44)</option></select></label>' +
+      '<label style="display:block">Tags <select multiple size="3"><option selected>news</option><option>sports</option>' +
+      '<option selected>weather</option></select></label>' +
+      '<p style="margin:0.25rem 0 0;font-family:ui-monospace,monospace">The server received: ' +
+      'country=+44&amp;tags=tag:news&amp;tags=tag:weather</p>',
+    referenceCaption: 'Reference: after choosing, and pressing Save',
+  });
+
+  // Amount.
+  D.check('25.50 submits amount=25.50 USD, and min and step check 25.50', spec('example-amount'),
+    () => scratch('<input type="number" name="amount" min="1" step="0.01" formatter="{value} USD">', (form, { amount }) => {
+      amount.value = '25.50';
+      return D.same('amount=25.50 USD, valid true', `${pairs(new FormData(form))}, valid ${amount.validity.valid}`);
+    }), { in: '#amount-checks' });
+
+  // Script.
+  D.check('formatter reflects the content attribute, on input and select', spec('the-idl-attribute'), () => {
+    const got = ['input', 'select'].map((name) => {
+      const element = document.createElement(name);
+      const before = JSON.stringify(element.formatter);
+      element.formatter = '+{value}';
+      return `${name}: ${before} then ${JSON.stringify(element.getAttribute('formatter'))}`;
+    });
+    return D.same('input: "" then "+{value}"; select: "" then "+{value}"', got.join('; '));
+  }, { in: '#script-checks' });
+  D.check('The formdata event sees the formatted value', spec('patch-construct-the-entry-list'),
+    () => scratch('<input name="x" value="1" formatter="({value})">', (form) => {
+      let seen = '(no event)';
+      form.addEventListener('formdata', (event) => { seen = event.formData.get('x'); });
+      new FormData(form);
+      return D.same('(1)', seen);
+    }), { in: '#script-checks' });
+  D.check('Making a FormData changes nothing about the control, and formatting doesn’t pile up', spec('other-features'),
+    () => scratch('<input name="x" value="206" formatter="({value})">', (form, { x }) => {
+      const first = new FormData(form).get('x');
+      const second = new FormData(form).get('x');
+      return D.same('first (206), second (206), value 206', `first ${first}, second ${second}, value ${x.value}`);
+    }), { in: '#script-checks' });
+  D.checkAsync('After a real submission, the control still holds the plain value', spec('other-features'),
+    () => scratch('<input name="x" value="206" formatter="({value})">', async (form, { x }) => {
+      const sent = await received(form);
+      const again = await received(form);
+      return D.same('sent x=(206), then x=(206); value 206', `sent ${sent}, then ${again}; value ${x.value}`);
+    }), { in: '#script-checks' });
+
+  // Other features.
+  D.check('Constraints check the plain value, whichever way the formatted value would change the result', spec('other-features'),
+    () => scratch('<input name="d" value="206" pattern="\\(\\d{3}\\)" formatter="({value})">' +
+      '<input type="number" name="n" value="5" min="10" formatter="{value}0">', (form, { d, n }) => {
+      return D.same('d=(206)&n=50; patternMismatch true, rangeUnderflow true',
+        `${pairs(new FormData(form))}; patternMismatch ${d.validity.patternMismatch}, rangeUnderflow ${n.validity.rangeUnderflow}`);
+    }), { in: '#other-checks' });
+  D.check('The dirname entry is unchanged: its direction comes from the plain value', spec('other-features'),
+    () => scratch('<input name="t" dir="auto" dirname="t.dir" value="abc" formatter="\u05D0 {value}">', (form) =>
+      D.same('t=\u05D0 abc&t.dir=ltr', pairs(new FormData(form)))), { in: '#other-checks' });
+  D.check('A textarea and a hidden input with a formatter attribute submit their values as before', spec('formattable-elements'),
+    () => scratch('<textarea name="t" formatter="({value})">t</textarea><input type="hidden" name="h" value="h" formatter="({value})">',
+      (form) => D.same('t=t&h=h', pairs(new FormData(form)))), { in: '#other-checks', unchanged: true });
+
+  // What the user sees and hears.
+  D.look('A screen reader reads the plain value', spec('a11y'), {
+    in: '#at-checks',
+    precondition: works,
+    instruction: '<p>Turn on a screen reader, or open the accessibility inspector (Chrome DevTools, Elements panel, ' +
+      'Accessibility pane). In the area code example, type <code>206</code> and move away and back. The field’s value ' +
+      'should be read, or shown in the inspector, as <code>206</code>, never <code>(206)</code>.</p>',
+    reference: '<p style="margin:0">Screen reader: “Area code, edit text, 206”</p>',
+    referenceCaption: 'Reference: what you should hear',
+  });
+  D.look('Autofill fills the plain value, and submission formats it once', spec('other-features'), {
+    in: '#at-checks',
+    precondition: works,
+    instruction: '<p>Save an address with a telephone number in the browser’s autofill settings. In the form below, ' +
+      'choose it from the suggestions in Name. Telephone should show the saved number as it is saved, with no ' +
+      '<code>tel:</code>, and the line under the form should show <code>tel=tel:</code> followed by the number, once.</p>' +
+      '<form id="autofill-form"><label>Name <input name="name" autocomplete="name"></label>' +
+      '<label>Telephone <input type="tel" name="tel" autocomplete="tel" formatter="tel:{value}"></label>' +
+      '<output id="autofill-status"></output></form>',
+    reference: '<label style="display:block">Name <input value="Ada Lovelace"></label>' +
+      '<label style="display:block">Telephone <input type="tel" value="2065550100"></label>' +
+      '<p style="margin:0.25rem 0 0;font-family:ui-monospace,monospace">new FormData(form): ' +
+      'name=Ada Lovelace&amp;tel=tel:2065550100</p>',
+    referenceCaption: 'Reference: after autofill, with a saved number 2065550100',
+  });
+  // The autofill row's form is made by the row; show what it submits, also after autofill fires no event.
+  setInterval(() => {
+    const form = $('autofill-form');
+    if (form) $('autofill-status').value = `new FormData(form): ${pairs(new FormData(form))}`;
+  }, 500);
+</script>

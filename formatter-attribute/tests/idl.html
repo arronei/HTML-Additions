@@ -2,35 +2,145 @@
 <meta charset="utf-8">
 <title>formatter attribute: the formatter IDL attribute</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#the-idl-attribute">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/common-dom-interfaces.html#reflecting-content-attributes-in-idl-attributes">
+<link rel="help" href="https://webidl.spec.whatwg.org/#dfn-attribute-getter">
+<link rel="help" href="https://webidl.spec.whatwg.org/#dfn-attribute-setter">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
 <script>
   'use strict';
 
   for (const [name, Interface] of [['input', HTMLInputElement], ['select', HTMLSelectElement]]) {
     test(() => {
       const descriptor = Object.getOwnPropertyDescriptor(Interface.prototype, 'formatter');
-      assert_equals(typeof descriptor?.get, 'function', 'getter');
-      assert_equals(typeof descriptor.set, 'function', 'setter');
-      assert_true(descriptor.enumerable && descriptor.configurable, 'enumerable and configurable');
+      assert_equals(typeof descriptor?.get, 'function',
+        `${Interface.name}.prototype should have a formatter attribute with a getter (${Interface.name} includes ` +
+        'FormatterAttribute, #the-idl-attribute)');
+      assert_equals(typeof descriptor.set, 'function',
+        'formatter should have a setter: it isn\'t readonly (#the-idl-attribute)');
+      assert_true(descriptor.enumerable && descriptor.configurable,
+        'formatter should be enumerable and configurable, like every Web IDL attribute (#the-idl-attribute)');
     }, `${Interface.name}.prototype has a formatter attribute`);
 
     test(() => {
       const element = document.createElement(name);
-      assert_equals(element.formatter, '', 'missing attribute');
+      assert_equals(element.formatter, '',
+        `${name} with no formatter attribute: formatter should return "" (it reflects the content attribute, #the-idl-attribute)`);
       element.setAttribute('formatter', '({value})');
-      assert_equals(element.formatter, '({value})', 'getter');
+      assert_equals(element.formatter, '({value})',
+        `${name} formatter="({value})": formatter should return "({value})" (#the-idl-attribute)`);
       element.formatter = '+{value}';
-      assert_equals(element.getAttribute('formatter'), '+{value}', 'setter');
+      assert_equals(element.getAttribute('formatter'), '+{value}',
+        `${name}.formatter = "+{value}": the setter should set the content attribute to "+{value}" (#the-idl-attribute)`);
       element.formatter = '{';
-      assert_equals(element.formatter, '{', 'an invalid template is returned as is');
+      assert_equals(element.formatter, '{',
+        `${name}.formatter = "{": an invalid template should be returned as is; reflection doesn't parse it (#the-idl-attribute)`);
     }, `${name}.formatter reflects the formatter content attribute`);
+
+    test(() => {
+      const element = document.createElement(name);
+      for (const [value, expected] of [[null, 'null'], [undefined, 'undefined'], [42, '42'], ['  {value} ', '  {value} '], ['', '']]) {
+        element.formatter = value;
+        assert_equals(element.getAttribute('formatter'), expected,
+          `${name}.formatter = ${typeof value === 'string' ? JSON.stringify(value) : String(value)}: formatter is a ` +
+          `DOMString, so the content attribute should be ${JSON.stringify(expected)} (#the-idl-attribute)`);
+        assert_equals(element.formatter, expected,
+          `${name}.formatter should then return ${JSON.stringify(expected)}, untrimmed (#the-idl-attribute)`);
+      }
+      element.removeAttribute('formatter');
+      assert_equals(element.formatter, '',
+        `${name} after removeAttribute("formatter"): formatter should return "" (#the-idl-attribute)`);
+    }, `${name}.formatter converts any value to a string, and doesn't trim it`);
+
+    test((t) => {
+      const log = [];
+      const Base = name === 'input' ? HTMLInputElement : HTMLSelectElement;
+      class Reactions extends Base {
+        static observedAttributes = ['formatter'];
+        attributeChangedCallback(attribute, oldValue, newValue) { log.push(newValue); }
+      }
+      customElements.define(`formatter-reactions-${name}`, Reactions, { extends: name });
+      const element = document.createElement(name, { is: `formatter-reactions-${name}` });
+      assert_true(element instanceof Reactions, 'precondition: the browser should support customized built-in elements');
+      element.formatter = '({value})';
+      assert_array_equals(log, ['({value})'],
+        `${name}.formatter = "({value})": the setter has [CEReactions], so attributeChangedCallback should have run ` +
+        'when it returns (#the-idl-attribute)');
+    }, `the ${name}.formatter setter runs custom element reactions before it returns`);
   }
 
   test(() => {
     const input = document.createElement('input');
     input.type = 'checkbox';
     input.formatter = '({value})';
-    assert_equals(input.getAttribute('formatter'), '({value})');
+    assert_equals(input.getAttribute('formatter'), '({value})',
+      'type=checkbox: the setter should still set the content attribute; reflection doesn\'t depend on the type ' +
+      '(#the-idl-attribute)');
+    assert_equals(input.formatter, '({value})',
+      'type=checkbox: the getter should still return the content attribute (#the-idl-attribute)');
   }, 'formatter reflects on input types it does not apply to');
+
+  test(() => {
+    assert_true('formatter' in HTMLInputElement.prototype,
+      'the spec\'s feature detection, "formatter" in HTMLInputElement.prototype, should be true (#example-idl)');
+    const input = document.createElement('input');
+    input.setAttribute('formatter', '({value})');
+    input.value = '206';
+    assert_equals(input.formatter, '({value})', 'formatter should return the template (#example-idl)');
+    assert_equals(input.value, '206', 'value should return the plain value, not the formatted one (#example-idl, #other-features)');
+  }, 'the IDL example: feature detection, and formatter beside value');
+
+  test(() => {
+    const interfaces = [Element, HTMLElement, HTMLTextAreaElement, HTMLButtonElement, HTMLOutputElement,
+      HTMLFieldSetElement, HTMLObjectElement, HTMLFormElement, HTMLOptionElement, HTMLOptGroupElement,
+      HTMLDataListElement, ElementInternals];
+    for (const Interface of interfaces) {
+      assert_false('formatter' in Interface.prototype,
+        `${Interface.name}.prototype should not have a formatter attribute: only HTMLInputElement and ` +
+        'HTMLSelectElement include FormatterAttribute (#the-idl-attribute)');
+    }
+    const textarea = document.createElement('textarea');
+    textarea.setAttribute('formatter', '({value})');
+    assert_equals(textarea.formatter, undefined,
+      'a textarea with a formatter attribute should not have a formatter property (#the-idl-attribute)');
+  }, 'no interface other than HTMLInputElement and HTMLSelectElement gains a formatter attribute');
+
+  // New subtests.
+
+  // Web IDL's attribute getter and setter steps first check the this value: if it doesn't implement the interface
+  // the attribute is on, they throw a TypeError. So the formatter accessors on HTMLInputElement.prototype work only on
+  // input elements, and those on HTMLSelectElement.prototype only on select elements.
+  for (const [name, Interface, otherName] of [['input', HTMLInputElement, 'select'], ['select', HTMLSelectElement, 'input']]) {
+    test(() => {
+      const descriptor = Object.getOwnPropertyDescriptor(Interface.prototype, 'formatter');
+      assert_equals(typeof descriptor?.get, 'function',
+        `precondition: ${Interface.name}.prototype should have a formatter getter (#the-idl-attribute)`);
+      assert_equals(typeof descriptor.set, 'function',
+        `precondition: ${Interface.name}.prototype should have a formatter setter (#the-idl-attribute)`);
+      const { get, set } = descriptor;
+      const own = document.createElement(name);
+      set.call(own, '({value})');
+      assert_equals(get.call(own), '({value})',
+        `precondition: the getter and setter called on a ${name} element should round-trip "({value})" (#the-idl-attribute)`);
+
+      const elements = [[`${otherName === 'input' ? 'an' : 'a'} ${otherName} element`, document.createElement(otherName)],
+        ['a textarea element', document.createElement('textarea')], ['a div element', document.createElement('div')]];
+      const receivers = [...elements, [`${Interface.name}.prototype`, Interface.prototype], ['a plain object', {}]];
+      for (const [what, receiver] of receivers) {
+        assert_throws_js(TypeError, () => get.call(receiver),
+          `the ${Interface.name} formatter getter called on ${what} should throw a TypeError: it isn't an ` +
+          `${Interface.name} (Web IDL attribute getter steps, #the-idl-attribute)`);
+        assert_throws_js(TypeError, () => set.call(receiver, '({value})'),
+          `the ${Interface.name} formatter setter called on ${what} should throw a TypeError: it isn't an ` +
+          `${Interface.name} (Web IDL attribute setter steps, #the-idl-attribute)`);
+      }
+      for (const [what, element] of elements) {
+        assert_false(element.hasAttribute('formatter'),
+          `the ${Interface.name} formatter setter called on ${what} should throw before it sets anything, so ${what} ` +
+          'should have no formatter attribute (Web IDL attribute setter steps, #the-idl-attribute)');
+      }
+    }, `the ${Interface.name} formatter getter and setter throw a TypeError on an object that isn't an ${Interface.name}`);
+  }
 </script>

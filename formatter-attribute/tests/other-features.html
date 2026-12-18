@@ -1,0 +1,113 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>formatter attribute: the value, constraint validation, and other features see the plain value</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#other-features">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#patch-construct-the-entry-list">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#example-amount">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // What script can see of a control's value, as text, to compare before and after the entry list is constructed.
+  function snapshot(f) {
+    const input = f.elements.areaCode;
+    const select = f.elements.tags;
+    return JSON.stringify({
+      value: input.value, defaultValue: input.defaultValue, valueAttribute: input.getAttribute('value'),
+      selection: [input.selectionStart, input.selectionEnd],
+      select: select.value, options: [...select.options].map((option) => [option.value, option.selected]),
+      formatter: input.getAttribute('formatter'),
+    });
+  }
+  const FIXTURE = `
+    <input name="areaCode" value="206" formatter="({value})">
+    <select name="tags" multiple formatter="tag:{value}"><option selected>news</option><option>sports</option></select>`;
+
+  test((t) => {
+    const f = form(t, FIXTURE);
+    f.elements.areaCode.setSelectionRange(1, 2);
+    const before = snapshot(f);
+    assert_formatted(f, 'areaCode', ['(206)'], 'precondition: the first entry list');
+    assert_equals(snapshot(f), before,
+      'constructing the entry list should not change the value, the value attribute, the selection, or the options: ' +
+      '"The IDL attribute keeps returning the plain value. Only form submission sees the formatted value" (#other-features)');
+    assert_formatted(f, 'areaCode', ['(206)'], 'the second entry list: formatting the plain value again, not "((206))",');
+    assert_formatted(f, 'tags', ['tag:news'], 'the select\'s second entry list');
+  }, 'new FormData() doesn\'t change the control, and formatting never accumulates');
+
+  promise_test(async (t) => {
+    const f = form(t, FIXTURE);
+    const before = snapshot(f);
+    const query = await navigation_entries(t, f);
+    assert_array_equals(query.getAll('areaCode'), ['(206)'], 'precondition: the query should hold the formatted value (#patch-construct-the-entry-list)');
+    assert_equals(snapshot(f), before,
+      'submitting the form should not change the value, the value attribute, the selection, or the options (#other-features)');
+    const again = await navigation_entries(t, f);
+    assert_array_equals(again.getAll('areaCode'), ['(206)'],
+      'submitting again should format the plain value again, not "((206))" (#other-features)');
+  }, 'submitting the form doesn\'t change the control\'s value, and a second submission sends the same value');
+
+  test((t) => {
+    const f = form(t, `
+      <input name="digits" value="206" pattern="\\(\\d{3}\\)" formatter="({value})">
+      <input type="number" name="low" value="5" min="10" formatter="{value}0">
+      <input type="number" name="high" value="5" max="10" formatter="{value}0">
+      <input type="email" name="email" value="a@example.com" formatter="mailto:{value}">
+      <input type="url" name="path" value="https://example.com/" formatter="{value}?x">
+      <input name="required" required formatter="x{value}">`);
+    assert_array_equals(entries(f).map(([, value]) => value),
+      ['(206)', '50', '50', 'mailto:a@example.com', 'https://example.com/?x', ''],
+      'precondition: the entries should be formatted (#patch-construct-the-entry-list)');
+    const { digits, low, high, email, path, required } = f.elements;
+    assert_true(digits.validity.patternMismatch,
+      'pattern="\\(\\d{3}\\)" with the value "206": the pattern checks the plain value, which doesn\'t match, even ' +
+      'though "(206)" would (#other-features)');
+    assert_true(low.validity.rangeUnderflow,
+      'min="10" with the value "5": min checks the plain value, 5, not the formatted "50" (#other-features)');
+    assert_false(high.validity.rangeOverflow,
+      'max="10" with the value "5": max checks the plain value, 5, not the formatted "50" (#other-features)');
+    assert_false(email.validity.typeMismatch,
+      'type=email with "a@example.com": the plain value is a valid email address, though "mailto:a@example.com" isn\'t (#other-features)');
+    assert_false(path.validity.typeMismatch, 'type=url: the plain value is checked (#other-features)');
+    assert_true(required.validity.valueMissing,
+      'required with an empty value: the value is missing; an empty value isn\'t formatted, and validation checks the ' +
+      'plain value anyway (#other-features, #format-a-value)');
+    assert_false(f.checkValidity(), 'the form should be invalid: constraints check the plain values (#other-features)');
+  }, 'every constraint checks the plain value, whichever way the formatted value would change the result');
+
+  test((t) => {
+    const f = form(t, `
+      <label>Amount (US dollars)
+        <input type="number" name="amount" min="1" step="0.01" formatter="{value} USD">
+      </label>`);
+    const amount = f.elements.amount;
+    amount.value = '25.50';
+    assert_formatted(f, 'amount', ['25.50 USD'], 'the amount example, 25.50');
+    assert_true(amount.validity.valid,
+      'min="1" and step="0.01" should check the number typed, 25.50, so the input is valid (#example-amount)');
+    assert_equals(amount.valueAsNumber, 25.5, 'valueAsNumber should be the plain number (#example-amount, #other-features)');
+  }, 'the amount example submits "25.50 USD", and min and step check 25.50');
+
+  promise_test(async (t) => {
+    const f = form(t, '<input name="code" minlength="4" maxlength="4" formatter="({value})">');
+    const input = f.elements.code;
+    await test_driver.send_keys(input, '206');
+    assert_formatted(f, 'code', ['(206)'], 'precondition: after typing 206');
+    assert_true(input.validity.tooShort,
+      'minlength="4" with the typed value "206": too short, because minlength counts the plain value (3), not "(206)" (5) ' +
+      '(#other-features)');
+    await test_driver.send_keys(input, '57');
+    assert_equals(input.value, '2065',
+      'maxlength="4": the user can type only 4 characters, counted in the plain value (#other-features)');
+    assert_formatted(f, 'code', ['(2065)'], 'after typing 2065');
+    assert_false(input.validity.tooShort, 'the plain value "2065" is long enough (#other-features)');
+    assert_false(input.validity.tooLong,
+      'maxlength="4": the plain value "2065" isn\'t too long, though "(2065)" would be (#other-features)');
+    assert_true(input.validity.valid, 'the input should be valid (#other-features)');
+  }, 'minlength and maxlength count what the user typed, not the formatted value');
+</script>

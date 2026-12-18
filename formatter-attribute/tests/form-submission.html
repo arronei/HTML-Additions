@@ -2,57 +2,70 @@
 <meta charset="utf-8">
 <title>formatter attribute: form submission</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#form-submission">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#patch-construct-the-entry-list">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#formattable-elements">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#format-a-value">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#constructing-the-form-data-set">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="resources/helpers.js"></script>
 <body>
 <script>
   'use strict';
 
-  function form(t, html) {
-    const element = document.createElement('form');
-    element.innerHTML = html;
-    document.body.append(element);
-    t.add_cleanup(() => element.remove());
-    return element;
-  }
-  const entries = (formElement, submitter) => [...new FormData(formElement, submitter)];
+  const SECTION = '#patch-construct-the-entry-list';
 
   test((t) => {
     const f = form(t, '<input name="areaCode" pattern="[0-9]{3}" maxlength="3" formatter="({value})" value="206">');
     const input = f.elements.areaCode;
-    assert_array_equals(entries(f)[0], ['areaCode', '(206)'], 'entry');
-    assert_equals(input.value, '206', 'value');
-    assert_true(input.validity.valid, 'pattern and maxlength check the plain value');
-    assert_true(f.checkValidity(), 'form validity');
+    assert_array_equals(entries(f)[0], ['areaCode', '(206)'],
+      `formatter="({value})" with the value "206": the entry should be areaCode=(206) (${SECTION}, #example-intro-area-code)`);
+    assert_equals(input.value, '206',
+      'value should still return the plain value "206" (#other-features, #example-intro-area-code)');
+    assert_true(input.validity.valid,
+      'pattern="[0-9]{3}" and maxlength="3" should check the plain value "206", so the input is valid (#other-features)');
+    assert_true(f.checkValidity(), 'the form should be valid: constraints check the plain value (#other-features)');
   }, 'the submitted value is formatted; the value and its validity are not');
 
-  const VALUE_MODE_VALUE = {
-    text: 'a', search: 'a', tel: '206', url: 'https://example.com/', email: 'a@example.com', password: 'p',
-    date: '2026-12-10', month: '2026-12', week: '2026-W50', time: '13:45', 'datetime-local': '2026-12-10T13:45',
-    number: '42', range: '7', color: '#00ff00',
-  };
   for (const [type, value] of Object.entries(VALUE_MODE_VALUE)) {
     test((t) => {
       const f = form(t, `<input type="${type}" name="x" value="${value}" min="0" max="10" formatter="<{value}>">`);
-      assert_equals(new FormData(f).get('x'), `<${value}>`);
+      assert_equals(new FormData(f).get('x'), `<${value}>`,
+        `type=${type} is in a state whose value mode is "value", so it is a formattable element and its value should ` +
+        `be formatted (#formattable-elements, ${SECTION})`);
     }, `input type=${type} is formatted`);
   }
 
   test((t) => {
     const f = form(t, `
+      <input name="t" value="t" formatter="({value})">
       <input type="hidden" name="x" value="h" formatter="({value})">
       <input type="checkbox" name="x" checked formatter="({value})">
       <input type="radio" name="x" value="r" checked formatter="({value})">
       <input type="submit" name="x" value="s" formatter="({value})">`);
-    assert_array_equals(entries(f, f.querySelector('[type=submit]')).map(([, value]) => value), ['h', 'on', 'r', 's']);
+    assert_formatted(f, 't', ['(t)'], 'precondition: a text input in the same form');
+    assert_array_equals(entries(f, f.querySelector('[type=submit]')).filter(([name]) => name === 'x').map(([, value]) => value),
+      ['h', 'on', 'r', 's'],
+      'hidden, checkbox, radio, and submit inputs aren\'t formattable elements (their value mode isn\'t "value"), so ' +
+      `their entries should be the plain values (#formattable-elements, #the-content-attribute, ${SECTION})`);
   }, 'input types whose value mode is not "value" are not formatted');
 
   test((t) => {
     const f = form(t, `
       <input name="text" formatter="({value})">
       <input type="number" name="number" value="abc" formatter="({value})">
-      <select name="select" formatter="({value})"><option value="" selected>None</option></select>`);
-    assert_array_equals(entries(f).map(([, value]) => value), ['', '', '']);
+      <select name="select" formatter="({value})"><option value="" selected>None</option><option value="b">B</option></select>`);
+    f.elements.text.value = 'a';
+    f.elements.number.value = '1';
+    f.elements.select.value = 'b';
+    assert_array_equals(entries(f).map(([, value]) => value), ['(a)', '(1)', '(b)'],
+      `precondition: with non-empty values, the three controls should submit formatted values (${SECTION})`);
+    f.elements.text.value = '';
+    f.elements.number.value = 'abc';
+    f.elements.select.value = '';
+    assert_array_equals(entries(f).map(([, value]) => value), ['', '', ''],
+      'with empty values (an empty text input, a number input whose value "abc" is sanitized to "", and a selected ' +
+      'option whose value is ""), the values should be returned unchanged, not "()" (#format-a-value step 1)');
   }, 'empty values are not formatted');
 
   test((t) => {
@@ -62,23 +75,28 @@
         <option selected>news</option><option>sports</option><option selected disabled>hidden</option><option selected>weather</option>
       </select>
       <select name="none" multiple formatter="({value})"><option>a</option></select>`);
-    assert_array_equals(entries(f).map((entry) => entry.join('=')), ['country=+44', 'tags=tag:news', 'tags=tag:weather']);
+    assert_array_equals(entries(f).map((entry) => entry.join('=')), ['country=+44', 'tags=tag:news', 'tags=tag:weather'],
+      'each selected option that isn\'t disabled should be its own entry, formatted with the select\'s formatter; a ' +
+      `select with nothing selected has no entry (${SECTION}, #example-country-code, #example-tags)`);
   }, 'each selected, enabled option of a select is formatted on its own');
 
   test((t) => {
     const f = form(t, '<input name="t" dirname="t.dir" value="abc" formatter="({value})">');
-    assert_array_equals(entries(f).map((entry) => entry.join('=')), ['t=(abc)', 't.dir=ltr']);
+    assert_array_equals(entries(f).map((entry) => entry.join('=')), ['t=(abc)', 't.dir=ltr'],
+      `the value entry should be formatted, and the dirname entry should follow it, unformatted (${SECTION}, #other-features)`);
   }, 'the dirname entry is not formatted');
 
   test((t) => {
     const f = form(t, '<input name="x" value="1">');
     const input = f.elements.x;
     input.formatter = '[{value}]';
-    assert_equals(new FormData(f).get('x'), '[1]', 'attribute added');
+    assert_equals(new FormData(f).get('x'), '[1]',
+      'formatter added after the input was made: it should be used the next time the entry list is constructed (#format-a-value)');
     input.setAttribute('formatter', '<{value}>');
-    assert_equals(new FormData(f).get('x'), '<1>', 'attribute changed');
+    assert_equals(new FormData(f).get('x'), '<1>', 'formatter changed: the new template should be used (#format-a-value)');
     input.removeAttribute('formatter');
-    assert_equals(new FormData(f).get('x'), '1', 'attribute removed');
+    assert_equals(new FormData(f).get('x'), '1',
+      'formatter removed: the plain value should be submitted (#format-a-value step 1)');
   }, 'the formatter is read when the entry list is constructed');
 
   test((t) => {
@@ -86,7 +104,9 @@
     let seen;
     f.addEventListener('formdata', (event) => { seen = event.formData.get('x'); });
     new FormData(f);
-    assert_equals(seen, '(1)');
+    assert_equals(seen, '(1)',
+      'the formdata event is fired with the entry list that was constructed, so it should hold "(1)" (note in ' +
+      `${SECTION})`);
   }, 'the formdata event sees the formatted value');
 
   test((t) => {
@@ -98,7 +118,9 @@
       <input name="x" value="d" formatter="({value})" disabled>
       <select name="x"><option value="s" selected>s</option></select>
       <input name="x" value="last" formatter="&lt;{value}>">`);
-    assert_array_equals(entries(f).map(([, value]) => value), ['on', 'h', '(t)', 's', '<last>']);
+    assert_array_equals(entries(f).map(([, value]) => value), ['on', 'h', '(t)', 's', '<last>'],
+      'each control\'s entry should be formatted with its own formatter, only if it is a formattable element, and ' +
+      `controls without a formatter, unchecked, or disabled keep their usual entries (${SECTION})`);
   }, 'controls that share a name are each formatted with their own formatter');
 
   test((t) => {
@@ -110,6 +132,299 @@
     outside.formatter = '({value})';
     document.body.append(outside);
     t.add_cleanup(() => outside.remove());
-    assert_equals(new FormData(f).get('x'), '(1)');
+    assert_equals(new FormData(f).get('x'), '(1)',
+      `an input associated with the form by its form attribute is one of the form's controls, so it should be formatted (${SECTION})`);
   }, 'a control associated with the form by the form attribute is formatted');
+
+  // New subtests.
+
+  test((t) => {
+    const f = form(t, `
+      <input name="none" value="a" formatter="({value})">
+      <input type="bogus" name="invalid" value="a" formatter="({value})">
+      <input type="TEXT" name="upper" value="a" formatter="({value})">
+      <input type="Number" name="mixed" value="1" formatter="({value})">
+      <input type=" text" name="space" value="a" formatter="({value})">`);
+    assert_array_equals(entries(f).map((entry) => entry.join('=')),
+      ['none=(a)', 'invalid=(a)', 'upper=(a)', 'mixed=(1)', 'space=(a)'],
+      'an input with no type, an invalid type, or " text" is in the Text state, and type keywords match in any ASCII ' +
+      'case, so each is in a state whose value mode is "value" and should be formatted (#formattable-elements)');
+  }, 'an input with no type, an invalid type, or a type keyword in any case is formattable');
+
+  test((t) => {
+    const f = form(t, `
+      <input name="_charset_" type="hidden" formatter="({value})">
+      <input type="file" name="file" formatter="({value})">
+      <input type="reset" name="reset" value="r" formatter="({value})">
+      <input type="button" name="button" value="b" formatter="({value})">
+      <input type="radio" name="radio" checked formatter="({value})">
+      <input name="t" value="t" formatter="({value})">`);
+    assert_formatted(f, 't', ['(t)'], 'precondition: a text input in the same form');
+    const list = entries(f);
+    assert_array_equals(list.map(([name]) => name), ['_charset_', 'file', 'radio', 't'],
+      `the entries' names, in tree order; reset and button inputs have none (${SECTION})`);
+    assert_equals(list[0][1], 'UTF-8',
+      'a hidden input named _charset_ isn\'t formattable, so its entry should be the plain encoding name (#formattable-elements)');
+    assert_true(list[1][1] instanceof File && list[1][1].name === '',
+      'a file input with no file isn\'t formattable, so its entry should be an empty File (#formattable-elements)');
+    assert_equals(list[2][1], 'on', 'a radio button without a value isn\'t formattable: its entry should be "on" (#formattable-elements)');
+  }, 'every other input type is not formatted, including _charset_ and file inputs');
+
+  test((t) => {
+    const f = form(t, '<input name="x" value="v" formatter="({value})">');
+    const input = f.elements.x;
+    assert_formatted(f, 'x', ['(v)'], 'precondition: type=text');
+    input.type = 'hidden';
+    assert_formatted(f, 'x', ['v'],
+      'after type = "hidden": the input is no longer a formattable element, so the plain value attribute');
+    input.type = 'checkbox';
+    input.checked = true;
+    assert_formatted(f, 'x', ['v'], 'after type = "checkbox": a checked checkbox\'s plain value');
+    input.type = 'search';
+    assert_formatted(f, 'x', ['(v)'], 'after type = "search": formattable again');
+  }, 'whether an input is formattable depends on its type when the entry list is constructed');
+
+  test((t) => {
+    const f = form(t, `
+      <textarea name="area" formatter="({value})">t</textarea>
+      <button name="button" value="b" formatter="({value})">Go</button>
+      <output name="output" formatter="({value})">o</output>
+      <fieldset name="fieldset" formatter="({value})"></fieldset>
+      <input name="t" value="t" formatter="({value})">`);
+    assert_formatted(f, 't', ['(t)'], 'precondition: a text input in the same form');
+    assert_array_equals(entries(f, f.querySelector('button')).map((entry) => entry.join('=')),
+      ['area=t', 'button=b', 't=(t)'],
+      'a textarea and a button (here, the submitter) aren\'t formattable elements (only input and select are), so ' +
+      'their entries should be plain; output and fieldset have no entries (#formattable-elements)');
+  }, 'textarea and button elements are not formattable');
+
+  test((t) => {
+    class FormatterFace extends HTMLElement {
+      static formAssociated = true;
+      constructor() { super(); this.attachInternals().setFormValue('face'); }
+    }
+    customElements.define('formatter-face', FormatterFace);
+    const plain = form(t, '<input name="t" value="t" formatter="({value})">');
+    assert_formatted(plain, 't', ['(t)'], 'precondition: a text input in another form');
+    const f = form(t, '<formatter-face name="c" formatter="({value})"></formatter-face>');
+    assert_array_equals(entries(f).map((entry) => entry.join('=')), ['c=face'],
+      'a form-associated custom element isn\'t a formattable element, so its entry should be its plain form value (#formattable-elements)');
+  }, 'a form-associated custom element is not formattable');
+
+  test((t) => {
+    class FormatterFace2 extends HTMLElement {
+      static formAssociated = true;
+      constructor() { super(); this.attachInternals().setFormValue('face'); }
+    }
+    customElements.define('formatter-face-2', FormatterFace2);
+    const f = form(t, '<formatter-face-2 name="c"></formatter-face-2><input name="t" value="t" formatter="({value})">');
+    assert_array_equals(entries(f).map((entry) => entry.join('=')), ['c=face', 't=(t)'],
+      'the text input should be formatted whatever other controls the form has (#patch-construct-the-entry-list)');
+  }, 'controls in a form with a form-associated custom element are still formatted');
+
+  test((t) => {
+    const f = form(t, `
+      <button name="x" value="b" formatter="({value})">Go</button>
+      <input type="submit" name="x" value="s">
+      <input name="x" value="a" formatter="({value})">`);
+    assert_array_equals(entry_values(f, 'x', f.querySelector('button')), ['b', '(a)'],
+      'submitter button first: its entry should be plain, and only the text input\'s entry formatted (#patch-construct-the-entry-list)');
+    assert_array_equals(entry_values(f, 'x', f.querySelector('[type=submit]')), ['s', '(a)'],
+      'submit input first: its entry should be plain, and only the text input\'s entry formatted (#patch-construct-the-entry-list)');
+  }, 'a submitter that shares its name with a formatted control is not formatted');
+
+  test((t) => {
+    const f = form(t, `
+      <input name="dirty" value="attribute" formatter="({value})">
+      <input type="color" name="color" value="#ABCDEF" formatter="({value})">
+      <input type="email" name="email" value="  a@example.com " formatter="({value})">
+      <input type="url" name="url" value=" https://example.com/ " formatter="({value})">
+      <input name="newline" formatter="({value})">
+      <input type="range" name="range" formatter="({value})">
+      <input type="color" name="black" formatter="({value})">
+      <input type="number" name="exponent" value="1e3" formatter="({value})">`);
+    f.elements.dirty.value = 'typed';
+    f.elements.newline.value = 'a\nb';
+    assert_array_equals(entries(f).map((entry) => entry.join('=')), [
+      'dirty=(typed)', 'color=(#abcdef)', 'email=(a@example.com)', 'url=(https://example.com/)', 'newline=(ab)',
+      'range=(50)', 'black=(#000000)', 'exponent=(1e3)',
+    ], 'the value that is formatted should be the control\'s current value, after value sanitization: not the value ' +
+      'attribute, and not the raw string (#patch-construct-the-entry-list: "formatting field\'s value")');
+  }, 'the current value is formatted, after value sanitization');
+
+  test((t) => {
+    const f = form(t, `
+      <input name="space" value=" " formatter="({value})">
+      <select name="option" formatter="({value})"><option value=" " selected>Space</option></select>`);
+    assert_array_equals(entries(f).map((entry) => entry.join('=')), ['space=( )', 'option=( )'],
+      'a value of one space isn\'t the empty string, so it should be formatted (#format-a-value step 1)');
+  }, 'a value of white space is not empty, so it is formatted');
+
+  test((t) => {
+    const f = form(t, `
+      <select name="a" multiple formatter="({value})"><option value="" selected>Empty</option><option value="b" selected>B</option></select>
+      <select name="c" multiple formatter="({value})"><option value="c" selected>C</option><option value="" selected>Empty</option></select>`);
+    assert_array_equals(entries(f).map((entry) => entry.join('=')), ['a=', 'a=(b)', 'c=(c)', 'c='],
+      'each selected option\'s value is formatted on its own, so only the empty ones are left unformatted, whichever ' +
+      'comes first (#patch-construct-the-entry-list, #format-a-value step 1)');
+  }, 'each selected option\'s value is checked for emptiness on its own');
+
+  test((t) => {
+    const f = form(t, `
+      <select name="x" multiple formatter="[{value}]">
+        <option selected>  news \t today </option>
+        <option selected label="Label">text</option>
+        <optgroup label="g"><option selected value="v">ignored</option></optgroup>
+        <optgroup label="off" disabled><option selected value="off">off</option></optgroup>
+      </select>`);
+    assert_array_equals(entry_values(f, 'x'), ['[news today]', '[text]', '[v]'],
+      'the option\'s value (its value attribute, or else its text with white space stripped and collapsed; not its ' +
+      'label) should be formatted, including options in an optgroup, and an option in a disabled optgroup is ' +
+      'disabled, so it has no entry (#patch-construct-the-entry-list)');
+  }, 'a select formats each option\'s value, as HTML defines it');
+
+  test((t) => {
+    const f = form(t, `
+      <select name="on" formatter="({value})"><option selected>a</option></select>
+      <select name="off"><optgroup label="g" formatter="({value})"><option selected formatter="({value})">a</option></optgroup></select>`);
+    assert_formatted(f, 'on', ['(a)'], 'precondition: a select with a formatter attribute');
+    assert_formatted(f, 'off', ['a'],
+      'a select without a formatter attribute, whose option and optgroup have one: only the select\'s formatter is used, ' +
+      'so the plain value');
+  }, 'only the select\'s formatter is used, not an option\'s');
+
+  test((t) => {
+    const f = form(t, `
+      <input name="ltr" dir="auto" dirname="ltr.dir" value="abc" formatter="\u05D0\u05D1 {value}">
+      <input name="rtl" dir="auto" dirname="rtl.dir" value="\u05D0\u05D1" formatter="abc {value}">`);
+    assert_array_equals(entries(f).map((entry) => entry.join('=')),
+      ['ltr=\u05D0\u05D1 abc', 'ltr.dir=ltr', 'rtl=abc \u05D0\u05D1', 'rtl.dir=rtl'],
+      'the value entries should be formatted, and each dirname entry should give the directionality of the element, ' +
+      'which dir=auto takes from the plain value, not from the formatted one ("The directionality entry is unchanged", ' +
+      '#other-features, #patch-construct-the-entry-list)');
+  }, 'the directionality in the dirname entry comes from the plain value');
+
+  test((t) => {
+    const f = form(t, '<input name="x" value="1" formatter="({value})">');
+    f.addEventListener('formdata', (event) => {
+      event.formData.append('x', 'added');
+      event.formData.append('y', 'other');
+    });
+    assert_array_equals(entries(f).map((entry) => entry.join('=')), ['x=(1)', 'x=added', 'y=other'],
+      'entries that a formdata listener adds aren\'t made by "construct the entry list" from a control, so they ' +
+      'should not be formatted, even under a formatted control\'s name (#patch-construct-the-entry-list)');
+  }, 'entries added by a formdata listener are not formatted');
+
+  test((t) => {
+    const f = form(t, '<select name="s" formatter="({value})"><option selected>a</option></select>');
+    const select = f.elements.s;
+    assert_formatted(f, 's', ['(a)'], 'precondition: a select with formatter="({value})"');
+    select.setAttribute('formatter', '');
+    assert_array_equals(entry_values(f, 's'), ['a'],
+      'after setAttribute("formatter", ""): an empty formatter attribute should leave the select\'s value unchanged ' +
+      '(#format-a-value step 1)');
+    select.formatter = '+{value}';
+    assert_array_equals(entry_values(f, 's'), ['+a'],
+      'after select.formatter = "+{value}": the new template should be used the next time the entry list is ' +
+      'constructed (#format-a-value, #the-idl-attribute)');
+    select.removeAttribute('formatter');
+    assert_array_equals(entry_values(f, 's'), ['a'],
+      'after removeAttribute("formatter"): with no formatter attribute, the plain value should be submitted ' +
+      '(#format-a-value step 1)');
+  }, 'a select\'s formatter is read when the entry list is constructed, and an empty one leaves the value unchanged');
+
+  // Range and color inputs can't have an empty value: value sanitization gives them a default.
+  for (const [type, value] of Object.entries(VALUE_MODE_VALUE).filter(([type]) => type !== 'range' && type !== 'color')) {
+    test((t) => {
+      const f = form(t, `<input type="${type}" name="x" value="${value}" formatter="({value})">`);
+      assert_formatted(f, 'x', [`(${value})`], `precondition: type=${type} with the valid value ${JSON.stringify(value)}`);
+      f.elements.x.value = '';
+      assert_array_equals(entry_values(f, 'x'), [''],
+        `type=${type} after value = "": an empty value should be submitted unchanged, not "()" (#format-a-value step 1)`);
+    }, `input type=${type} with an empty value is not formatted`);
+  }
+
+  test((t) => {
+    const f = form(t, `
+      <input name="text" readonly value="a" formatter="({value})">
+      <input type="date" name="date" readonly value="2026-12-10" formatter="on {value}">`);
+    assert_array_equals(entries(f).map((entry) => entry.join('=')), ['text=(a)', 'date=on 2026-12-10'],
+      'a readonly input is still submitted, and whether it is formattable depends only on its type\'s state, so its ' +
+      `value should be formatted (#formattable-elements, ${SECTION})`);
+  }, 'a readonly input is formatted');
+
+  // Real submissions: the "server" is resources/blank.html, loaded into an iframe with method=get.
+  const REAL = `
+    <input type="tel" name="areaCode" maxlength="3" pattern="[0-9]{3}" formatter="({value})" value="206">
+    <input name="blank" formatter="({value})">
+    <select name="tags" multiple formatter="tag:{value}"><option selected>news</option><option>sports</option><option selected>weather</option></select>
+    <input name="lines" value="206" formatter="line 1&#10;{value}">
+    <input type="hidden" name="plain" value="h" formatter="({value})">`;
+  const EXPECTED = ['areaCode=(206)', 'blank=', 'tags=tag:news', 'tags=tag:weather', 'lines=line 1\r\n206', 'plain=h'];
+
+  promise_test(async (t) => {
+    const f = form(t, REAL);
+    assert_array_equals(entries(f).map((entry) => entry.join('=')),
+      ['areaCode=(206)', 'blank=', 'tags=tag:news', 'tags=tag:weather', 'lines=line 1\n206', 'plain=h'],
+      `new FormData(form) should hold the formatted values (${SECTION})`);
+    const query = await navigation_entries(t, f);
+    assert_array_equals([...query].map((entry) => entry.join('=')), EXPECTED,
+      'the submitted query should hold the same formatted values, with the newline from the template normalized to ' +
+      `CRLF like any other ("exactly as the server does", ${SECTION}; #example-intro-area-code)`);
+  }, 'requestSubmit() sends the formatted values, as new FormData() has them');
+
+  promise_test(async (t) => {
+    const f = form(t, REAL);
+    const query = await navigation_entries(t, f, () => f.submit());
+    assert_array_equals([...query].map((entry) => entry.join('=')), EXPECTED,
+      `form.submit() constructs the entry list too, so the query should hold the formatted values (${SECTION})`);
+  }, 'form.submit() sends the formatted values');
+
+  promise_test(async (t) => {
+    const f = form(t, '<input name="x" value="1" formatter="({value})">');
+    let seen;
+    f.addEventListener('formdata', (event) => {
+      seen = event.formData.getAll('x');
+      event.formData.append('x', 'added');
+    });
+    const query = await navigation_entries(t, f);
+    assert_array_equals(seen, ['(1)'], `the formdata event of a real submission should see the formatted value (${SECTION})`);
+    assert_array_equals(query.getAll('x'), ['(1)', 'added'],
+      `the query should hold the formatted value, and the entry the listener added, unformatted (${SECTION})`);
+  }, 'a real submission\'s formdata event sees the formatted value, and what it adds is sent unformatted');
+  promise_test(async (t) => {
+    const f = form(t, '<input name="t" value="t" formatter="({value})"><input type="image" name="go" alt="Go" formatter="({value})">');
+    const query = await navigation_entries(t, f, () => f.requestSubmit(f.querySelector('[type=image]')));
+    assert_array_equals(query.getAll('t'), ['(t)'], 'precondition: the text input\'s entry should be formatted (#patch-construct-the-entry-list)');
+    assert_array_equals([query.get('go.x'), query.get('go.y')], ['0', '0'],
+      'an image button isn\'t a formattable element, so its coordinate entries should be plain numbers (#formattable-elements)');
+  }, 'an image button\'s coordinates are not formatted');
+
+  promise_test(async (t) => {
+    const f = form(t, `
+      <input type="submit" name="x" value="s" formatter="({value})">
+      <button name="x" value="b" formatter="({value})">Go</button>
+      <input name="x" value="a" formatter="({value})">`);
+    const byInput = await navigation_entries(t, f, () => f.requestSubmit(f.querySelector('[type=submit]')));
+    assert_array_equals(byInput.getAll('x'), ['s', '(a)'],
+      'requestSubmit(submit input): the submit input isn\'t a formattable element, so its entry should be its plain ' +
+      'value "s", and only the text input\'s entry formatted (#formattable-elements, #patch-construct-the-entry-list)');
+    const byButton = await navigation_entries(t, f, () => f.requestSubmit(f.querySelector('button')));
+    assert_array_equals(byButton.getAll('x'), ['b', '(a)'],
+      'requestSubmit(button): the button isn\'t a formattable element, so its entry should be its plain value "b", ' +
+      'and only the text input\'s entry formatted (#formattable-elements, #patch-construct-the-entry-list)');
+  }, 'a real submission sends the submitter\'s plain value, also when it shares its name with a formatted control');
+
+  promise_test(async (t) => {
+    const f = form(t, `
+      <input type="tel" name="areaCode" formatter="({value})" value="206">
+      <select name="tags" multiple formatter="tag:{value}"><option selected>news</option><option>sports</option><option selected>weather</option></select>
+      <input type="hidden" name="plain" value="h" formatter="({value})">`);
+    const { body, entries: sent } = await multipart_submission(t, f);
+    assert_array_equals(sent.map((entry) => entry.join('=')), ['areaCode=(206)', 'tags=tag:news', 'tags=tag:weather', 'plain=h'],
+      'a POST with enctype=multipart/form-data should send the formatted values: the entry list is constructed ' +
+      `before it is encoded, whatever the encoding (${SECTION})`);
+    assert_true(body.includes('name="areaCode"\r\n\r\n(206)\r\n'),
+      `the multipart body itself should hold the part areaCode with the content "(206)" (${SECTION})`);
+  }, 'a POST multipart/form-data submission sends the formatted values');
 </script>

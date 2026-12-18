@@ -2,23 +2,28 @@
 <meta charset="utf-8">
 <title>formatter attribute: parsing the template</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#the-content-attribute">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#parse-a-formatter-template">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#format-a-value">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#security-privacy">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="resources/helpers.js"></script>
 <body>
 <script>
   'use strict';
 
-  // The value an input with this formatter and value submits.
-  function submitted(t, formatter, value = '206') {
-    const form = document.createElement('form');
-    const input = document.createElement('input');
-    input.name = 'x';
-    input.value = value;
-    input.setAttribute('formatter', formatter);
-    form.append(input);
-    document.body.append(form);
-    t.add_cleanup(() => form.remove());
-    return new FormData(form).get('x');
+  // Every case first shows that the feature is active: formatter="[{value}]" submits "[206]". Without it, a case
+  // whose expected result happens to be the plain value would pass in a browser that ignores the attribute.
+  function assert_feature_active(t) {
+    assert_equals(submitted(t, '[{value}]'), '[206]',
+      'precondition: formatter="[{value}]" with the value "206" should submit "[206]" (#format-a-value, ' +
+      '#patch-construct-the-entry-list)');
+  }
+  function check(t, formatter, expected, value = '206') {
+    assert_feature_active(t);
+    assert_equals(submitted(t, formatter, value), expected,
+      `formatter=${JSON.stringify(formatter)} with the value ${JSON.stringify(value)} should submit ` +
+      `${JSON.stringify(expected)} (#parse-a-formatter-template, #format-a-value)`);
   }
 
   const cases = [
@@ -48,15 +53,110 @@
     ['\u{1F600}{value}\u{1F600}', '\u{1F600}206\u{1F600}'],
   ];
   for (const [formatter, expected] of cases) {
-    test((t) => assert_equals(submitted(t, formatter), expected), `formatter="${formatter}" submits "${expected}"`);
+    test((t) => check(t, formatter, expected), `formatter="${formatter}" submits "${expected}"`);
+  }
+
+  // More cases, each a separate subtest named the same way.
+  const more_cases = [
+    // A doubled brace is checked first, at every position, so it wins over a placeholder that starts there.
+    ['{{{{value}}}}', '{{value}}'],
+    ['{{{value}', '{206'],
+    ['}}}', '}}'],
+    ['{{}}', '{}'],
+    // "{}" has an empty identifier, so its "{" is an unmatched brace; scanning goes on at the next code point.
+    ['{}}', '{}'],
+    ['{{}', '{}'],
+    ['{', '{'],
+    ['}', '}'],
+    ['{value}{', '206{'],
+    ['{value}}}', '206}'],
+    ['{value}{value}{value}', '206206206'],
+    // The identifier must be exactly "value": not another case, not a prefix or an extension, not with white space.
+    ['[{VALUE}]', '[]'],
+    ['[{values}]', '[]'],
+    ['[{valu}]', '[]'],
+    ['[{ value}]', '[]'],
+    ['[{value }]', '[]'],
+    ['a{x}b{value}', 'ab206'],
+    // An identifier outside the BMP is an unknown placeholder too.
+    ['[{\u{1F600}}]{value}', '[]206'],
+    // No transformations or expressions: they are unknown placeholders, replaced with nothing.
+    ['[{value:upper}]', '[]'],
+    ['[{1+1}]{value}', '[]206'],
+    ['${value}', '$206'],
+    ['$[{1+1}]', '$[]'],
+    // Only doubled braces are special: a backslash is literal text, not an escape.
+    ['\\{value}', '\\206'],
+  ];
+  for (const [formatter, expected] of more_cases) {
+    test((t) => check(t, formatter, expected), `formatter="${formatter}" submits "${expected}"`);
   }
 
   test((t) => {
-    assert_equals(submitted(t, '<{value}>', '{value}'), '<{value}>', 'braces in the value');
-    assert_equals(submitted(t, '{value}', '{{x}}'), '{{x}}', 'doubled braces in the value');
+    assert_feature_active(t);
+    assert_equals(submitted(t, '<{value}>', '{value}'), '<{value}>',
+      'the value "{value}" should be inserted as is, not parsed as a template (#format-a-value)');
+    assert_equals(submitted(t, '{value}', '{{x}}'), '{{x}}',
+      'the value "{{x}}" should be inserted as is, not unescaped (#format-a-value)');
   }, 'the value is inserted as is, and is never parsed as a template');
 
   test((t) => {
-    assert_equals(submitted(t, ''), '206');
+    assert_feature_active(t);
+    for (const value of ['$&', '$\'', '$`', '$$', '$1', '$<value>']) {
+      assert_equals(submitted(t, '({value})', value), `(${value})`,
+        `the value ${JSON.stringify(value)} should be inserted as is: "append value to result" (#format-a-value), ` +
+        'with no replacement patterns');
+    }
+  }, 'a value with dollar signs is inserted as is');
+
+  test((t) => {
+    const element = form(t, '<input name="x" value="206" formatter="({value})">');
+    assert_formatted(element, 'x', ['(206)'], 'precondition: formatter="({value})"');
+    element.elements.x.setAttribute('formatter', '');
+    assert_equals(new FormData(element).get('x'), '206',
+      'formatter="": the attribute\'s value is the empty string, so the value should be returned unchanged ' +
+      '(#format-a-value step 1)');
   }, 'an empty formatter attribute leaves the value unchanged');
+
+  test((t) => {
+    assert_feature_active(t);
+    assert_equals(submitted(t, ' '), ' ',
+      'formatter=" ": the attribute isn\'t the empty string, so it is a template with one literal space and no ' +
+      'placeholder, and the result is " " (#format-a-value)');
+    assert_equals(submitted(t, ' {value} '), ' 206 ',
+      'formatter=" {value} ": the literal spaces should be kept, not trimmed (#parse-a-formatter-template)');
+    assert_equals(submitted(t, '\t\n'), '\t\n',
+      'formatter="\\t\\n": tabs and newlines are literal text too (#parse-a-formatter-template)');
+  }, 'a formatter of white space is not empty, and white space in a template is kept');
+
+  test((t) => {
+    assert_feature_active(t);
+    assert_equals(submitted(t, '[{nothing}]'), '[]',
+      'formatter="[{nothing}]": the template has no {value} placeholder, so the value isn\'t in the result ' +
+      '(#format-a-value)');
+    assert_equals(submitted(t, '{x}'), '',
+      'formatter="{x}": the only placeholder is replaced with nothing, so a non-empty value submits "" (#format-a-value)');
+  }, 'a template without a {value} placeholder replaces the value');
+
+  test((t) => {
+    assert_feature_active(t);
+    assert_equals(submitted(t, '\uD800{value}'), '\uFFFD206',
+      'formatter="\\uD800{value}": the entry is created with the formatted string, which "create an entry" converts ' +
+      'to a scalar value string, so the lone surrogate becomes U+FFFD (#patch-construct-the-entry-list)');
+  }, 'the formatted value is converted to a scalar value string, like any entry value');
+
+  promise_test(async (t) => {
+    const url = new URL(`resources/blank.html?formatter-fetch-${Date.now()}`, location.href).href;
+    const markup = `<img src="${url}" onerror="window.formatterRan = true"><script>window.formatterRan = true<\/script>`;
+    const element = form(t, '<input name="x" value="206">');
+    element.elements.x.setAttribute('formatter', `${markup}{value}`);
+    assert_equals(new FormData(element).get('x'), `${markup}206`,
+      'markup in the template should be literal text: "plain text substitution" (#security-privacy, ' +
+      '#parse-a-formatter-template)');
+    await new Promise((resolve) => { t.step_timeout(resolve, 100); });
+    assert_equals(window.formatterRan, undefined,
+      'no script in the template should run: it "can\'t run script" (#security-privacy)');
+    assert_equals(performance.getEntriesByName(url).length, 0,
+      'the URL in the template should not be fetched: it "can\'t … fetch resources" (#security-privacy)');
+  }, 'the template is plain text: markup in it is submitted as text, and runs no script and fetches nothing');
 </script>

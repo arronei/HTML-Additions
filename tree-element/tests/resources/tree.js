@@ -16,11 +16,11 @@ const rendered = () => new Promise((resolve) => requestAnimationFrame(() => requ
 // Waits for queued tasks, such as toggle events.
 const nextTask = (t) => new Promise((resolve) => t.step_timeout(resolve, 0));
 
-// An entry's row: its first label child.
-const rowOf = (entry) => entry.querySelector(':scope > label');
+// An item's row: its first label child.
+const rowOf = (item) => item.querySelector(':scope > label');
 
-// The ids of a collection or list of entries.
-const ids = (entries) => [...entries].map((entry) => entry.id);
+// The ids of a collection or list of items.
+const ids = (items) => [...items].map((item) => item.id);
 
 // Without support, setting open or selected would only add expandos, and tests that expect nothing to happen
 // would pass.

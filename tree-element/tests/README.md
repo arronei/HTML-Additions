@@ -12,18 +12,18 @@ repository's test runner or a web-platform-tests server, not from this site. [Te
 
 | Test | What it checks |
 | --- | --- |
-| [idl.html](https://github.com/arronei/HTML-Additions/blob/main/tree-element/tests/idl.html) | `HTMLTreeElement`, `HTMLBranchElement`, and `HTMLLeafElement`: `selectable`, `open`, `selected`, `current`, and `disabled` reflect, `entries` is a live collection, `level`, `parentEntry`, and `branch` come from the nesting, and `expandAll()` and `collapseAll()`. |
-| [selection.html](https://github.com/arronei/HTML-Additions/blob/main/tree-element/tests/selection.html) | `selected` only counts in a selectable tree, a single tree keeps the latest selected entry, a tree has one current entry, and the two are independent. |
-| [events.html](https://github.com/arronei/HTML-Additions/blob/main/tree-element/tests/events.html) | A cancelable `beforetoggle` fires before the user opens or closes a branch. `toggle` fires a task later, coalesced, and bubbles. `change` fires for the user's selection, not for script. `activate` fires on a click, toggles a branch unless canceled, follows a row's link, and skips disabled entries. |
-| [keyboard.html](https://github.com/arronei/HTML-Additions/blob/main/tree-element/tests/keyboard.html) | The tree is one tab stop, entered at the current, selected, or last focused entry. Arrow keys, Home, End, Enter, Space, `*`, and type-ahead. Selecting with Space, Shift+arrows, and Control+A. A row's control is reached with Tab from that row only. |
+| [idl.html](https://github.com/arronei/HTML-Additions/blob/main/tree-element/tests/idl.html) | `HTMLTreeElement`, `HTMLBranchElement`, and `HTMLLeafElement`: `selectable`, `open`, `selected`, `current`, and `disabled` reflect, `items` is a live collection, `level`, `parentItem`, and `branch` come from the nesting, and `expandAll()` and `collapseAll()`. |
+| [selection.html](https://github.com/arronei/HTML-Additions/blob/main/tree-element/tests/selection.html) | `selected` only counts in a selectable tree, a single tree keeps the latest selected item, a tree has one current item, and the two are independent. |
+| [events.html](https://github.com/arronei/HTML-Additions/blob/main/tree-element/tests/events.html) | A cancelable `beforetoggle` fires before the user opens or closes a branch. `toggle` fires a task later, coalesced, and bubbles. `change` fires for the user's selection, not for script. `activate` fires on a click, toggles a branch unless canceled, follows a row's link, and skips disabled items. |
+| [keyboard.html](https://github.com/arronei/HTML-Additions/blob/main/tree-element/tests/keyboard.html) | The tree is one tab stop, entered at the current, selected, or last focused item. Arrow keys, Home, End, Enter, Space, `*`, and type-ahead. Selecting with Space, Shift+arrows, and Control+A. A row's control is reached with Tab from that row only. |
 | [pointer.html](https://github.com/arronei/HTML-Additions/blob/main/tree-element/tests/pointer.html) | Clicking selects without opening, Control and Shift clicks extend the selection, double-click activates, the toggle opens without selecting, and a control in a row keeps its click. |
-| [rendering.html](https://github.com/arronei/HTML-Additions/blob/main/tree-element/tests/rendering.html) | Only entries in open branches show, rows stack in order and indent by level, and `tree-level()` gives the level. `:open`, `:selected`, `:current-entry`, `::tree-toggle`, and `::tree-group`. |
-| [accessibility.html](https://github.com/arronei/HTML-Additions/blob/main/tree-element/tests/accessibility.html) | The tree and treeitem roles, an entry named by its row, and the row the browser provides when there is no label. |
-| [revealing.html](https://github.com/arronei/HTML-Additions/blob/main/tree-element/tests/revealing.html) | A fragment link to an entry, or to an element in a closed branch, opens every branch around it. |
-| [lazy.html](https://github.com/arronei/HTML-Additions/blob/main/tree-element/tests/lazy.html) | Level 1.1: a branch with `src` loads its entries when it first opens, keeps only entries, runs no scripts, and fires `load` or `error`. `load()` and `loadState`. |
+| [rendering.html](https://github.com/arronei/HTML-Additions/blob/main/tree-element/tests/rendering.html) | Only items in open branches show, rows stack in order and indent by level, and `tree-level()` gives the level. `:open`, `:selected`, `:current-item`, `::tree-toggle`, and `::tree-group`. |
+| [accessibility.html](https://github.com/arronei/HTML-Additions/blob/main/tree-element/tests/accessibility.html) | The tree and treeitem roles, an item named by its row, and the row the browser provides when there is no label. |
+| [revealing.html](https://github.com/arronei/HTML-Additions/blob/main/tree-element/tests/revealing.html) | A fragment link to an item, or to an element in a closed branch, opens every branch around it. |
+| [lazy.html](https://github.com/arronei/HTML-Additions/blob/main/tree-element/tests/lazy.html) | Level 1.1: a branch with `src` loads its items when it first opens, keeps only items, runs no scripts, and fires `load` or `error`. `load()` and `loadState`. |
 
 [resources/tree.js](resources/tree.js) has the helpers they share, and
-[resources/entries.html](https://github.com/arronei/HTML-Additions/blob/main/tree-element/tests/resources/entries.html)
+[resources/items.html](https://github.com/arronei/HTML-Additions/blob/main/tree-element/tests/resources/items.html)
 is the fragment that `lazy.html` loads.
 
 ## Not covered

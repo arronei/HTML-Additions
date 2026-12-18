@@ -13,7 +13,7 @@ phone number, a one-time code, or a card number, work as a unit without script:
 
 - Controls with the same `link` value are one group, in tree order, like a radio button group: the same tree and
   the same form. They need no IDs.
-- Focus moves to the next control when one fills.
+- Focus moves to the next control when one fills. Browsers must give users a setting that turns this off.
 - Backspace, Delete, word deletion, the arrow keys, pasting, and autofill all work across the controls. Home and
   End stay inside the field.
 - When every text control in a group has `inputmode="numeric"`, pasted text keeps only its digits, so

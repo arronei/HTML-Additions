@@ -67,6 +67,8 @@ Script can't see everything a browser engine can. Each difference below is marke
    can mismatch if the submitter's name is also used by a joined group.
 8. **Performance.** Group lookups scan every `[link]` element on each event. That's fine for forms. Cache per
    event if a page has thousands of linked controls.
+9. **No user setting.** The spec requires browsers to let users turn automatic advance off. A script has no
+   settings page, so the polyfill always advances.
 
 ## Notes for browser engines
 

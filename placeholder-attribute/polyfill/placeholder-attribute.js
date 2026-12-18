@@ -69,7 +69,7 @@
 
   function isWaitingForImage(el) {
     // complete is also false while a new src loads behind an image that is still shown; naturalWidth tells them apart.
-    // TODO: arronei: a progressive image whose size is known counts as shown; the spec says it is still waiting.
+    // A progressive image whose size is known counts as having its first pass (§3.1.1).
     if (el instanceof HTMLImageElement) return !el.complete && el.naturalWidth === 0;
     if (!(el instanceof HTMLVideoElement)) return false;
     if (el.poster) return posterState(el) === 'loading';
@@ -131,7 +131,10 @@
 
   function updatePlaceholder(el) {
     const placeholder = placeholderOf(el);
-    const shown = placeholder.keyword !== 'none' && isWaitingForImage(el);
+    // §3.1.1 Showing the placeholder: a loading indicator waits until a video with no poster is fetching.
+    const idleVideo = (placeholder.keyword === 'spinner' || placeholder.keyword === 'shimmer')
+      && el instanceof HTMLVideoElement && !el.poster && el.networkState !== el.NETWORK_LOADING;
+    const shown = placeholder.keyword !== 'none' && isWaitingForImage(el) && !idleVideo;
     if (!shown) {
       if (el.classList.contains(SHOWN)) {
         el.classList.remove(SHOWN);
@@ -199,7 +202,7 @@
   sheet.textContent = `.${SHOWN} { background: var(--placeholder-polyfill) !important; }`;
   document.head ? document.head.append(sheet) : document.documentElement.append(sheet);
 
-  for (const type of ['load', 'error', 'loadstart', 'loadeddata', 'emptied']) {
+  for (const type of ['load', 'error', 'loadstart', 'loadeddata', 'emptied', 'suspend', 'progress', 'stalled', 'abort']) {
     document.addEventListener(type, (event) => {
       const el = event.target instanceof HTMLSourceElement ? event.target.parentElement : event.target;
       if (isMedia(el)) updatePlaceholder(el);

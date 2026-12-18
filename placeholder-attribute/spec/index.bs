@@ -242,6 +242,12 @@ agent is expected to use a presentational hint setting the element's
 Note: Like every presentational hint, the attribute loses to any author style sheet that sets
 <a href=#propdef-image-placeholder>image-placeholder</a> on the element.
 
+Note: Because the attribute is a presentational hint, any author rule for
+<a href=#propdef-image-placeholder>image-placeholder</a> wins over it, as author rules win over
+<{img/width}>. On a site with <code>img { image-placeholder: shimmer; }</code>, an image with
+<code>placeholder="none"</code> still shimmers; the author exempts it with a rule such as
+<code>img[placeholder=none] { image-placeholder: none; }</code>. See [[#alt-attribute-wins]].
+
 <h3 id=the-idl-attribute>The IDL attribute</h3>
 
 <xmp class=idl>
@@ -304,7 +310,7 @@ An element is <dfn export>waiting for its image</dfn> when:
     its [=media element/readyState=] is less than <code>HAVE_CURRENT_DATA</code>.
 
 : other replaced elements
-:: Never, for now. See [[#open-issues]].
+:: Never, for now. See [[#later-elements]].
 
 : any element, for its backgrounds
 :: Any of the element's <code>background-image</code> layers is a [=loading image=].
@@ -318,13 +324,47 @@ Note: When an <{img}> that has loaded gets a new <{img/src}>, HTML keeps showing
 the new one is available, in the element's pending request. The current request is still
 [=image request/completely available=], so the placeholder doesn't come back.
 
-Note: An <{img}> with <code>loading="lazy"</code> is waiting for its image from the start, so its
-placeholder shows until it scrolls near the viewport and finishes loading. This is where
-placeholders help most.
+Note: An <{img}> with <code>loading="lazy"</code> is waiting for its image from the start, although
+nothing has been requested yet, so its placeholder shows until it scrolls near the viewport and
+finishes loading, and it matches <a selector>:loading</a> all that time. This is where placeholders
+help most. See [[#alt-lazy-loading]].
+
+<h4 id=showing>Showing the placeholder</h4>
+
+An element is <dfn export>showing its placeholder</dfn> when it is [=waiting for its image=] and
+neither of these is true:
+
+: The image has a first pass to show
+:: The element is an <{img}> whose [=current request=] is [=image request/partially available=],
+    and the user agent can already paint a version of the whole image from the data it has, as it
+    can after the first pass of a progressive JPEG or an interlaced PNG. A rough version of the
+    real image is a better preview than any placeholder, so the placeholder leaves and the image
+    sharpens in view. An image that only has its top rows so far has no first pass.
+
+: Nothing is being fetched for a loading indicator to report
+:: The used value of <a href=#propdef-image-placeholder>image-placeholder</a> is
+    <code>spinner</code> or <code>shimmer</code>, the element is a <{video}> with no
+    [=poster frame=] URL, and its [=media element/networkState=] is not
+    <code>NETWORK_LOADING</code>. A video with <code>preload="none"</code> fetches nothing until
+    it is played, and an indicator that turns while nothing loads tells the user something false.
+    A color or an image placeholder is not a claim about loading, so it shows throughout.
+
+<div class=example id=example-video-preload>
+    <xmp highlight=html>
+    <video src="talk.mp4" preload="none" controls placeholder="spinner"></video>
+    <video src="talk.mp4" preload="none" controls placeholder="#223"></video>
+    </xmp>
+
+    Neither video loads anything until the user presses play. The first shows no spinner until
+    then; the spinner turns from the press until the first frame arrives. The second is filled with
+    its color from the start, until the first frame arrives.
+</div>
+
+See [[#alt-progressive]] and [[#alt-video-idle]] for the other choices.
 
 <h3 id=painting>Painting the placeholder</h3>
 
-While an element is [=waiting for its image=] and its
+While an element is [=showing its placeholder=] and its
 <a href=#propdef-image-placeholder>image-placeholder</a> isn't <code>none</code>, the user agent
 paints its <a selector>::image-placeholder</a> pseudo-element. The value is painted into the pseudo-element's
 box as follows:
@@ -353,7 +393,8 @@ instead: for example, a spinner as a ring with a gap, and a shimmer as a flat bo
 
 The placeholder never changes the element's size or its natural dimensions. A placeholder in a box
 with no size isn't seen, so authors should give images <{img/width}> and <{img/height}> attributes,
-or an <code>aspect-ratio</code>, as they already should to avoid layout shifts.
+or an <code>aspect-ratio</code>, as they already should to avoid layout shifts. An image
+placeholder's own aspect ratio is not used to size the element. See [[#alt-sizing]].
 
 <div class=example id=example-object-fit>
     A preview with the image's own aspect ratio lines up with the image, whatever
@@ -385,7 +426,7 @@ placeholder is shown scaled up.
 
 The <dfn selector>::image-placeholder</dfn> pseudo-element represents the placeholder of an element
 whose <a href=#propdef-image-placeholder>image-placeholder</a> is not <code>none</code>. It is
-generated whether or not the element is [=waiting for its image=], so that it can fade out.
+generated whether or not the element is [=showing its placeholder=], so that it can fade out.
 
 Its box covers the element's content box for a replaced element, and its padding box otherwise. It
 is painted above the element's content and below its outline, or, for a placeholder of background
@@ -456,6 +497,11 @@ amount of time. It stops matching when data arrives, or when the element stops m
     </xmp>
 </div>
 
+Note: <a selector>:failed</a> is about the load and not about what is shown in its place. It
+matches an image that failed whether the box shows <{img/alt}> text, a broken-image icon, or
+nothing. Authors who want only the images with nothing to fall back on can add
+<code>:not([alt])</code> or <code>[alt=""]</code>. See [[#alt-failed-alt]].
+
 Note: <a selector>:loading</a> matches whether or not the element has a placeholder, because a
 selector can't depend on a property's value. For backgrounds, which depend on style, none of the
 three ever matches. An element never matches both <a selector>:loading</a> and
@@ -470,7 +516,8 @@ The user agent style sheet includes these rules:
   color: GrayText;
   transition: opacity 0.2s;
 }
-:not(:loading)::image-placeholder {
+/* For every element that is not showing its placeholder: */
+::image-placeholder {
   opacity: 0;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -478,8 +525,13 @@ The user agent style sheet includes these rules:
 }
 </xmp>
 
-When the image arrives, the element stops matching <a selector>:loading</a>, and the
-placeholder fades out over 0.2 seconds above the image. An image that is already available, for
+The second rule has no selector an author could write: it applies to the placeholder of every
+element that is not [=showing its placeholder=]. For most images that is the same as
+<code>:not(:loading)::image-placeholder</code>; it differs for an image with a first pass and for
+a video that isn't fetching ([[#showing]]).
+
+When the image arrives, or its first pass does, the element stops [=showing its placeholder=], and
+the placeholder fades out over 0.2 seconds above the image. An image that is already available, for
 example from the cache, never shows its placeholder. Authors change the fade with
 <code>transition</code>, or remove it with <code>transition: none</code>.
 
@@ -516,7 +568,9 @@ style sheet gets the rules in [[#ua-styles]].
 * The placeholder is decoration. It has no text alternative of its own, and it changes nothing in
     the accessibility tree: an <{img}> is still named by its <{img/alt}> attribute while it waits.
 * A <code>spinner</code> or <code>shimmer</code> tells sighted users that something is loading.
-    It isn't announced. See [[#open-issues]] for whether a busy state should be exposed.
+    It isn't announced, and the element is not exposed as busy: user agents don't announce
+    loading images today, and the <{img/alt}> text already says what the image is. See
+    [[#alt-busy]].
 * Animated placeholders stop under <a descriptor>prefers-reduced-motion</a>, and so does the fade.
 * The default color, <code>GrayText</code>, follows the user's colors in forced colors mode.
     Authors who set <code>color</code> on <a selector>::image-placeholder</a> should keep enough contrast with
@@ -607,6 +661,49 @@ style sheet gets the rules in [[#ua-styles]].
     .hero::image-placeholder { filter: blur(20px); }
     </xmp>
 </div>
+
+
+<h2 id=later class=no-num>For later</h2>
+
+*This section is non-normative.*
+
+These are not part of this specification. They are written down so that the ideas aren't lost.
+
+<h3 id=later-source class=no-num>A placeholder for each <code>source</code></h3>
+
+With art direction, the <{source}> elements of a <{picture}> can have different aspect ratios: a
+wide crop for desktop and a tall one for phones. One preview image on the <{img}> has the wrong
+shape for one of them. Each <{source}> could take its own <{img/placeholder}>, used when that
+source is chosen, with the <{img}>'s as the fallback:
+
+<xmp highlight=html>
+<picture>
+  <source media="(width >= 60em)" srcset="wide.jpg" placeholder="data:image/webp;base64,…">
+  <source srcset="tall.jpg" placeholder="data:image/webp;base64,…">
+  <img src="tall.jpg" alt="…" placeholder="#7a8b9c">
+</picture>
+</xmp>
+
+Colors and the built-in indicators already work for every source, so only preview images need
+this.
+
+<h3 id=later-elements class=no-num>More elements</h3>
+
+<{iframe}>, <code>object</code>, <code>embed</code>, <code>input type=image</code>, and SVG
+<code>image</code> also show something that loads. Image buttons and SVG images load an image as
+<{img}> does and could take the attribute with the same rules. The others each need their own
+definition of "waiting". For frames, the
+<a href="https://arronei.github.io/HTML-Additions/iframe-poster/spec/">iframe poster proposal</a>
+in this repository already gives a poster. The
+<a href=#propdef-image-placeholder>image-placeholder</a> property already reaches any element's
+background images.
+
+<h3 id=later-keywords class=no-num>More keywords</h3>
+
+Other built-in placeholders have been suggested: <code>pulse</code>, a box that fades in and out,
+and a broken-image icon for an image that failed, which would be the first placeholder for the
+failed state rather than the waiting one. Authors can already restyle the two indicators through
+<a selector>::image-placeholder</a>.
 
 
 <h2 id=alternate-proposals>Alternate proposals</h2>
@@ -707,6 +804,59 @@ img {
 No pseudo-element: the spinner uses the element's own color, and a second property sets the fade.
 It can't blur a preview, and it can't style the placeholder apart from the element.
 
+<h3 id=alt-sizing>Sizing the image from its preview</h3>
+
+A URL placeholder's aspect ratio could size an image that has no <{img/width}>,
+<{img/height}>, or <code>aspect-ratio</code>, so that the page doesn't jump when the real image
+arrives. The placeholder never changes the element's size instead ([[#painting]]):
+<{img/width}> and <{img/height}> already solve this, a preview that isn't inline arrives late and
+causes a jump of its own, and a preview whose shape is slightly off would cause a second one.
+
+<h3 id=alt-progressive>Covering a progressive image until it has loaded</h3>
+
+The earlier draft kept the placeholder over an image until every byte had arrived, the same for
+every format. That is simpler to describe, but it hides the rough early version that progressive
+and interlaced formats exist to show. The placeholder leaves at the first pass instead
+([[#showing]]).
+
+<h3 id=alt-busy>Exposing a busy state</h3>
+
+An element showing a <code>spinner</code> or <code>shimmer</code> could be exposed to assistive
+technology as busy, as <code>aria-busy="true"</code> does, until it loads or fails. A screen
+reader user would then know the image isn't there yet. But user agents don't announce loading
+images today, a page of thirty busy images would be noise, and the text alternative is available
+from the start. Nothing is exposed ([[#a11y]]).
+
+<h3 id=alt-video-idle>An indicator on a video that hasn't started</h3>
+
+The earlier draft showed <code>spinner</code> and <code>shimmer</code> from the moment a video was
+shown, so a video with <code>preload="none"</code> and no poster had a spinner turning until the
+user pressed play. They now wait until something is being fetched ([[#showing]]). A third choice
+was to make such a video not match <a selector>:loading</a> at all, which would also take away its
+color or image placeholder.
+
+<h3 id=alt-attribute-wins>The attribute winning over style sheets</h3>
+
+The attribute could act like the <code>style</code> attribute and override author rules, so that
+<code>placeholder="none"</code> always turns off a site-wide default. It is a presentational hint
+instead ([[#the-content-attribute]]), like every other HTML attribute that maps to a CSS property,
+so there is one rule of precedence to learn.
+
+<h3 id=alt-lazy-loading>Lazy images that haven't been requested</h3>
+
+An <{img}> with <code>loading="lazy"</code> far from the viewport matches <a selector>:loading</a>
+and shows its placeholder although no request has been made ([[#waiting]]). <a selector>:loading</a>
+and the animated indicators could wait for the request to start, with such an image matching
+nothing, or a separate state such as <code>:pending</code> could cover it. To the user the image
+is simply not there yet either way, and one rule then styles every image that hasn't arrived.
+
+<h3 id=alt-failed-alt>Failure only when nothing is shown</h3>
+
+<a selector>:failed</a> could match only a failed <{img}> that has no <{img/alt}> text to show, so
+that authors can target truly empty boxes. It matches every failed load instead
+([[#loading-state]]): a state that depends on another attribute is harder to explain, and
+<code>img:failed:not([alt])</code> already says it.
+
 <h3 id=alt-lowsrc>A low-resolution source</h3>
 
 <code>lowsrc</code>, or a progressive JPEG in <code>src</code>, loads a rough image first. Both
@@ -722,49 +872,17 @@ rendering.
 
 <h2 id=open-issues>Open issues</h2>
 
-Issue: <strong>Placeholder sizing.</strong> Should a URL placeholder's aspect ratio size an image
-that has no <{img/width}> and <{img/height}>, to avoid a layout shift?
-
-Issue: <strong>Progressive images.</strong> The placeholder covers a partially loaded image. Should
-it fade out at the first progressive pass instead?
-
-Issue: <strong>Busy state.</strong> Should an element showing a <code>spinner</code> or
-<code>shimmer</code> be exposed as busy to assistive technology, like <code>aria-busy</code>?
-
-Issue: <strong>Per-source placeholders.</strong> With art direction, the <{source}> elements of a
-<{picture}> can have different aspect ratios. Should <{source}> accept its own
-<{img/placeholder}>?
-
-Issue: <strong>More elements.</strong> Should <{iframe}>, <code>object</code>, <code>embed</code>,
-<code>input type=image</code>, and SVG <code>image</code> accept placeholders?
-
-Issue: <strong>Video without preload.</strong> A <{video}> with <code>preload="none"</code> and no
-poster waits until it is played, so a spinner would spin until then. Should
-<code>spinner</code> and <code>shimmer</code> wait for the first frame only once loading has
-started?
-
-Issue: <strong>Attribute versus style sheets.</strong> As a presentational hint, the attribute
-loses to any author rule, so <code>placeholder="none"</code> can't turn off a site-wide
-<code>img { image-placeholder: shimmer; }</code>. Should the attribute win instead, as the
-<code>style</code> attribute does?
-
-Issue: <strong>More keywords.</strong> Should there be others, such as a pulsing box or a
-broken-image icon for the error state?
-
 Issue: <strong>Following the CSS Working Group.</strong> <code>:loading</code>,
 <code>:failed</code>, and <code>:stalled</code> come from csswg-drafts#7467, which is not resolved.
 If the names or meanings change there, this specification should follow.
-
-Issue: <strong>Lazy images that haven't started.</strong> An <{img}> with
-<code>loading="lazy"</code> that is far from the viewport matches <a selector>:loading</a>, although
-no request has been made. Should that be a separate state?
 
 Issue: <strong>How long before an image is stalled.</strong> <code>:stalled</code> reuses the
 [=media element stall timeout=], which HTML leaves to the user agent and suggests is about three
 seconds. Is the media value right for images?
 
-Issue: <strong>Failure and <code>alt</code>.</strong> Should <a selector>:failed</a> also match an
-<{img}> that failed but shows its <code>alt</code> text, or only one that shows nothing useful?
+Issue: <strong>What counts as a first pass.</strong> [[#showing]] leaves it to the user agent to say
+when a partly loaded image has a version of the whole image to paint. Formats differ, and some
+decoders don't paint partial data at all. Does this need a firmer definition?
 
 Issue: <strong>Existing <code>[placeholder]</code> selectors.</strong> Pages have selectors such as
 <code>[placeholder]</code> that are written for form controls and would now match images and video.

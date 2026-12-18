@@ -15,6 +15,9 @@ arrives: a color, a tiny preview image, or a built-in loading indicator.
   hundred bytes makes a good preview.
 - The placeholder goes away when the image has loaded, with a short fade, or when loading fails, so the alt text shows
   as it does today. It never changes the element's size.
+- A progressive image's placeholder leaves at its first rough pass. On a video that isn't fetching yet, such as one with
+  `preload="none"`, `spinner` and `shimmer` wait until loading starts; a color or preview shows throughout.
+- Kept for later, in the spec's "For later" section: `placeholder` on `<source>`, more elements, more keywords.
 - The attribute maps to a CSS property, `image-placeholder`, which also works for background images and site-wide
   defaults. The `::image-placeholder` pseudo-element styles it, and `:loading` matches while the image is
   waiting. `:failed` matches an image that could not load, including `src=""`, and `:stalled` one that has stopped

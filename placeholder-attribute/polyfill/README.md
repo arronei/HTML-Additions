@@ -67,8 +67,9 @@ which need the CSS property and pseudo-element (item 1 below).
    the placeholder shows, and comes back after.
 3. **Background images** get no placeholder.
 4. **Spinner size** is worked out when the placeholder appears, so it doesn't follow later changes to the box.
-5. **Progressive images**: once the browser knows a loading image's size, the polyfill treats it as shown, while the
-   spec still counts it as waiting.
+5. **Progressive images**: script can't see when an image has its first pass. The polyfill removes the placeholder
+   once the browser knows a loading image's size, for every format, which is earlier than the spec's first pass for
+   images that aren't progressive. `:loading` stops matching then too, though the spec keeps it until the load ends.
 6. **URLs** in the attribute are parsed as UTF-8, whatever the document's encoding.
 
 ## Notes for browser engines

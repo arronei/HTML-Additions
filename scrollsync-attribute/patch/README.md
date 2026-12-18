@@ -9,7 +9,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Patch | [`scrollsync-attribute.patch`](scrollsync-attribute.patch) · <a href="scrollsync-attribute.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=scrollsync-attribute), with the changed files listed on the left |
 | Chromium revision | [`1e0e8cc03e61c0029281d3878fa1d25c2400d044`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044) |
-| Status | **Builds; not tested yet.** It applied and built with every other patch on the revision above. Test results show here as they come in. |
+| Status | Verified 2026-12-18: it applied, built, and passed 42 of 42 tests |
 | Runtime flag | `ScrollsyncAttribute` |
 
 ## Checks
@@ -21,11 +21,11 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Pending: not run yet | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 42/42 proposal tests; web_tests: All 6 tests ran as expected. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Pending: not run yet | [Details](RESULTS.md#security-review) |
+| Security review | Passed: No new parsing of untrusted input beyond ASCII case-insensitive keyword compares on attribute values. No IPC, nothing cross-origin: a group is limited to one tree in one document. Targets are collected into a HeapVector<Member<Element>> before any scroll, so DOM changes can't invalidate the walk, and each target's PaintLayerScrollableArea is re-fetched and null-checked just before use. Scrolling a target enqueues scroll events but runs no script synchronously. A static guard flag (base::AutoReset) prevents recursion. Float math only (clamped), no integer overflow. The hook skips disposed scrollable areas and scrolls during layout. | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 

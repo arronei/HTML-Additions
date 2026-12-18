@@ -37,7 +37,8 @@ control, as in the tabs proposal, and nothing changes for a `<label>` anywhere e
   nesting.
 - `selectable="none|single|multiple"` on the tree says whether the user can select items. `selected` is what the
   user picked, and `current` is the one item the page is showing, such as the open file. `disabled` items can be
-  focused but not selected or activated.
+  focused but not selected or activated. `expand="click"` makes a plain click on a branch's row open or close it as
+  well as select it.
 - A cancelable `beforetoggle` fires at a branch before the user opens or closes it, `toggle` fires at a branch that
   opens or closes, `change` at the tree when the user changes the selection, and
   `activate` at an item on Enter, double-click, or a click in a tree that isn't selectable. Unless canceled,

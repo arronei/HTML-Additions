@@ -48,7 +48,7 @@ pseudo-elements (items 1 and 2 below).
 | Spec section | Code |
 | --- | --- |
 | 2 The `tree` element | `childItems`, `allItems`, `selectable` |
-| 2.1 The `HTMLTreeElement` interface | the `selectable`, `items`, `selectedItems`, `currentItem`, `activeItem`, `expandAll`, and `collapseAll` accessors, `collection` |
+| 2.1 The `HTMLTreeElement` interface | the `selectable`, `expand`, `items`, `selectedItems`, `currentItem`, `activeItem`, `expandAll`, and `collapseAll` accessors, `collection` |
 | 3 The `branch` and `leaf` elements | `treeOf`, `parentItem`, `levelOf` |
 | 3.1 Rows | `rowOf`, `rowText`, and the generated label in `renderItems` |
 | 3.2 Branches and leaves | `isFolder`, `isOpen`, `isVisible`, `visibleItems`, `setOpen` |

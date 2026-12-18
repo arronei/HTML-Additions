@@ -75,6 +75,7 @@
     const value = tree.getAttribute('selectable')?.toLowerCase();
     return value === 'single' || value === 'multiple' ? value : 'none';
   };
+  const expandsOnClick = (tree) => tree.getAttribute('expand')?.toLowerCase() === 'click';
   const isSelected = (item, tree = treeOf(item)) =>
     Boolean(tree) && selectable(tree) !== 'none' && item.hasAttribute('selected');
   const selectedItems = (tree) => allItems(tree).filter((item) => isSelected(item, tree));
@@ -423,11 +424,16 @@
       anchors.set(tree, item);
       selectForUser(tree, [item]);
     }
+    // 2 The expand attribute: in the Click state a plain click on a branch's row also opens or closes it.
+    const plain = !event.shiftKey && !event.ctrlKey && !event.metaKey;
+    if (mode !== 'none' && plain && isBranch(item) && expandsOnClick(tree)) setOpen(item, !isOpen(item));
   });
 
   document.addEventListener('dblclick', (event) => {
     const found = hit(event);
     if (!found || found.toggle || found.control || selectable(found.tree) === 'none') return;
+    // In the Click state the two clicks have already opened and closed a branch.
+    if (isBranch(found.item) && expandsOnClick(found.tree)) return;
     activate(found.item);
   });
 
@@ -591,6 +597,9 @@
   define('selectable', isTree, function () { return selectable(this); }, function (value) {
     this.setAttribute('selectable', value);
     flush();
+  });
+  define('expand', isTree, function () { return expandsOnClick(this) ? 'click' : 'dblclick'; }, function (value) {
+    this.setAttribute('expand', value);
   });
   define('items', (node) => isTree(node) || isBranch(node), function () {
     return collection(this, 'items', () => childItems(this));

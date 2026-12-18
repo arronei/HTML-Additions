@@ -21,7 +21,7 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 58/64 proposal tests; web_tests: All 6 tests ran as expected. | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 66/69 proposal tests; web_tests: All 7 tests ran as expected. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |

@@ -4,48 +4,43 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 58/64 proposal tests; web_tests: All 6 tests ran as expected.
+**Not passed**: 66/69 proposal tests; web_tests: All 7 tests ran as expected.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/rating-input`.
 
-Ran 2026-12-18 01:10 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 0.3 minutes.
+Ran 2026-12-18 05:33 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 0.4 minutes.
 
-12 tests: 11 passed, 1 failed.
+13 tests: 12 passed, 1 failed.
 
 ### Didn't pass or didn't run
 
-- `rating-input/tests/clearable.html`: **failed** (2/8 subtests). Subtests failed in Chrome with only this feature on.
+- `rating-input/tests/clearable.html`: **failed** (8/11 subtests). Subtests failed in Chrome with only this feature on.
   <details><summary>Log excerpt</summary>
 
   ```text
-  FAIL  clearable reflects the clearable content attribute
-  assert_false: missing expected false got undefined
-  FAIL  the clear button has a slot the size of one symbol, whether or not it is shown
-  assert_approx_equals: one more slot than five symbols expected 1.2 +/- 0.02 but got 1
-  FAIL  with clearable, the symbols share the box with the slot
-  assert_equals: the fifth symbol expected "5" but got "4"
-  FAIL  clicking the clear button clears the rating and fires input, then change
-  assert_equals: cleared expected "" but got "5"
-  FAIL  the clear button is not shown on a required, read-only, or disabled rating
-  assert_equals: #required expected "4" but got "5"
-  FAIL  in a right-to-left rating the clear button is on the left
-  assert_equals: the leftmost slot is the clear button expected "" but got "5"
+  FAIL  the clear button fires a cancelable beforeinput first
+  assert_array_equals: the order lengths differ, expected array ["beforeinput", "input", "change"] length 3, got ["input", "change"] length 2
+  FAIL  canceling beforeinput stops the clear button, and nothing else
+  assert_equals: the rating is kept expected "4" but got ""
+  FAIL  a required rating keeps its clear button
+  assert_equals: cleared expected "" but got "4"
   ```
   </details>
 
-<details><summary>11 passed</summary>
+<details><summary>12 passed</summary>
 
-- `rating-input/tests/accessibility.html` (2/2 subtests)
+- `rating-input/tests/accessibility.html` (3/3 subtests)
 - `rating-input/tests/keyboard.html` (10/10 subtests)
-- `rating-input/tests/pointer.html` (9/9 subtests)
+- `rating-input/tests/pointer.html` (10/10 subtests)
 - `rating-input/tests/submission.html` (7/7 subtests)
 - `rating-input/tests/value.html` (28/28 subtests)
-- `wpt_internal/rating-input/value.html`
-- `wpt_internal/rating-input/submission.html`
-- `wpt_internal/rating-input/edge-cases.html`
+- `wpt_internal/rating-input/clearable.html`
 - `wpt_internal/rating-input/accessibility.html`
-- `wpt_internal/rating-input/keyboard.html`
+- `wpt_internal/rating-input/value.html`
+- `wpt_internal/rating-input/edge-cases.html`
+- `wpt_internal/rating-input/submission.html`
 - `wpt_internal/rating-input/pointer.html`
+- `wpt_internal/rating-input/keyboard.html`
 
 </details>
 

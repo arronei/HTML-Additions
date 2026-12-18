@@ -79,6 +79,14 @@
 
   const isMutable = (el) => !el.disabled && !el.readOnly;
 
+  // §2.2 The clear button fires a cancelable beforeinput first; false when a listener cancels it. Some browsers'
+  // InputEvent constructor drops an input type they don't produce themselves, so the type is set on the event.
+  function beforeClear(el) {
+    const event = new InputEvent('beforeinput', { bubbles: true, cancelable: true, composed: true, inputType: 'deleteContent' });
+    if (event.inputType !== 'deleteContent') Object.defineProperty(event, 'inputType', { value: 'deleteContent' });
+    return el.dispatchEvent(event) && clearButtonShown(el);
+  }
+
   // §2.3 The clearable attribute: the clear button has a slot after the last symbol, and is shown only while the
   // rating can be cleared.
   const hasClearButton = (el) => el.hasAttribute('clearable');
@@ -153,7 +161,7 @@
     previews.delete(el);
     clicked.set(el, picked);
     if (picked === 'clear') {
-      if (clearButtonShown(el)) setTheRating(el, null);
+      if (clearButtonShown(el) && beforeClear(el)) setTheRating(el, null);
       else drawTheSymbols(el);
       return;
     }
@@ -300,6 +308,7 @@
     const el = boxes.get(event.target.parentNode);
     if (!el || !isMutable(el)) return;
     el.focus();
+    if ('clear' in event.target.dataset && !beforeClear(el)) return;
     setTheRating(el, 'clear' in event.target.dataset ? null : Number(event.target.dataset.value));
   });
 

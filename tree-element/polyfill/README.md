@@ -47,7 +47,7 @@ node tools/run-tests.mjs --polyfill tree-element
 All 8 tests in `test.html` pass in Chrome. Without the script tag, all 8 fail. The demo's lazy branch and the
 `lazy.html` conformance test fetch files, so they need a web server and don't work from `file:` addresses.
 
-With the polyfill, the conformance tests fail 3 of 45 subtests, all in `rendering.html`: `tree-level()`, `:open`,
+With the polyfill, the conformance tests fail 3 of 46 subtests, all in `rendering.html`: `tree-level()`, `:open`,
 and the pseudo-elements (the first three items below).
 
 ## Spec-to-code map

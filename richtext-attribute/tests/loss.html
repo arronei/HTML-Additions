@@ -1,0 +1,106 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>richtext attribute: lost content, the lossy attribute and the contentloss event</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#lost-content">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // Resolves with the next contentloss event's source, or with null if none fires within a few tasks.
+  const nextLoss = (ta) => new Promise((resolve) => {
+    const listener = (e) => resolve(e);
+    ta.addEventListener('contentloss', listener, { once: true });
+    step_timeout(() => { ta.removeEventListener('contentloss', listener); resolve(null); }, 100);
+  });
+
+  test(() => {
+    assert_true('lossy' in HTMLTextAreaElement.prototype, 'lossy');
+    assert_equals(Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'lossy').set, undefined, 'read-only');
+    assert_false(document.createElement('textarea').lossy, 'false on a plain textarea');
+    assert_equals(typeof ContentLossEvent, 'function', 'ContentLossEvent');
+    const e = new ContentLossEvent('contentloss', { source: 'paste' });
+    assert_equals(e.source, 'paste', 'source');
+    assert_equals(new ContentLossEvent('contentloss').source, '', 'source defaults to the empty string');
+  }, 'the lossy attribute and the ContentLossEvent interface exist');
+
+  for (const [what, source] of [
+    ['an svg element', '<p>a</p><svg><circle r="5"/></svg>'],
+    ['a math element', '<p>a <math><mi>x</mi></math></p>'],
+    ['an iframe', '<p>a</p><iframe src="/x"></iframe>'],
+    ['a form control', '<p>a <button>b</button></p>'],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await field(t);
+      const loss = nextLoss(ta);
+      ta.value = source;
+      assert_true(ta.lossy, 'lossy is true at once');
+      const event = await loss;
+      assert_true(event instanceof ContentLossEvent, 'a ContentLossEvent fired');
+      assert_equals(event.source, 'value', 'source');
+      assert_true(event.bubbles, 'bubbles');
+      assert_false(event.cancelable, 'not cancelable');
+    }, `a value that loses ${what} is lossy`);
+  }
+
+  for (const [what, source] of [
+    ['only what the field can hold', '<p>a <strong>b</strong> <del>c</del></p><figure><p>d</p></figure><hr>'],
+    ['a script and a style', '<p>a</p><script>x()<\/script><style>p{}</style>'],
+    ['wrappers, attributes, and spaces', '<div class="x"><span style="color:red">a</span>   b</div>'],
+    ['a link with an address that is not allowed', '<p><a href="javascript:x">a</a></p>'],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await field(t);
+      ta.value = '<svg></svg>';
+      await nextLoss(ta);
+      const loss = nextLoss(ta);
+      ta.value = source;
+      assert_false(ta.lossy, 'lossy is false');
+      assert_equals(await loss, null, 'no event');
+    }, `a value with ${what} is not lossy`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html" richtext-allow="bold"');
+    for (const source of ['<h2>a</h2>', '<p><em>a</em></p>', '<ul><li>a</li></ul>', '<p><del>a</del></p>', '<p>a</p><hr>',
+      '<p><a href="/x">a</a></p>', '<blockquote><p>a</p></blockquote>', '<pre>a</pre>', '<p><code>a</code></p>',
+      '<table><tr><td>a</td></tr></table>', '<figure><p>a</p></figure>', '<p><img src="/a.png" alt=""></p>']) {
+      ta.value = source;
+      assert_true(ta.lossy, source);
+    }
+    ta.value = '<p><b>a</b></p>';
+    assert_false(ta.lossy, 'bold is allowed');
+  }, 'a format that is not allowed counts as lost content');
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html"', text('<p>a</p><svg></svg>'));
+    assert_true(ta.lossy, 'the default value lost content');
+    ta.value = '<p>b</p>';
+    assert_false(ta.lossy, 'a later value did not');
+    ta.form.reset();
+    await settle();
+    assert_true(ta.lossy, 'a reset parses the default value again');
+  }, 'lossy follows the default value and form reset');
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = '<h2>a</h2><p><em>b</em></p>';
+    assert_false(ta.lossy, 'nothing lost yet');
+    const loss = nextLoss(ta);
+    ta.setAttribute('richtext-allow', 'italic');
+    const event = await loss;
+    assert_equals(event?.source, 'allow', 'the event says the allowed formats changed');
+    assert_equals(ta.value, '<p>a</p><p><em>b</em></p>', 'the heading became a paragraph');
+    assert_false(ta.lossy, 'lossy is about the last whole value, so it does not change');
+  }, 'narrowing richtext-allow fires contentloss with source "allow"');
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="markdown"');
+    ta.value = 'a\n\n<svg><circle r="5"/></svg>';
+    assert_true(ta.lossy, 'raw HTML that is removed');
+    ta.value = '# a\n\n**b** ~~c~~';
+    assert_false(ta.lossy, 'Markdown the field holds');
+  }, 'lossy works in a Markdown field');
+</script>

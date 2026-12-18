@@ -30,6 +30,14 @@ what they type, and the element's `value` is the whole content, serialized as HT
   of elements and attributes, so it carries no script, style, `id`, or `class`. `richtext-allow` has a ninth token,
   `locked`, and a field that leaves it out drops this content instead. A paste keeps text pieces and rules but drops
   images, video, and audio, so pasting never makes a field fetch anything.
+- **Locked blocks** keep a figure with its caption, a `<details>` disclosure, and a description list whole, the same
+  way: shown, movable, and deletable as one unit, but not editable.
+- **`textarea.lossy`** is true when the last value the field was given lost content it can't keep, such as an SVG
+  drawing, and a **`contentloss`** event fires whenever a value, a paste, or a drop loses something, so a page can
+  warn before a save removes it from the stored document.
+- **Typing Markdown** formats the text in both states: `**word**` becomes bold, `# ` at the start of a line makes a
+  heading, `- ` a list, and so on, for the allowed formats. Each is its own undo step, so one undo brings the typed
+  characters back.
 - A browser without support shows a plain `<textarea>` holding the same source. `"richText" in
   document.createElement("textarea")` detects support.
 - Version 1 keeps an image that is already in the value, as a locked piece, but can't insert or change one.
@@ -45,8 +53,8 @@ is a read-only `"textarea"`), a separate `richValue`, and a new element.
 | Folder | Contents |
 | --- | --- |
 | [spec/](spec/) | The specification. [index.bs](spec/index.bs) is the Bikeshed source, and [index.html](spec/index.html) is the rendered spec. |
-
-A polyfill, demo, and tests are still to come.
+| [polyfill/](polyfill/) | A working JavaScript implementation, a live demo, tests, and notes for browser engines. |
+| [tests/](tests/) | Conformance tests for implementations, in [web-platform-tests](https://web-platform-tests.org/) format. See [Tests](../#tests). |
 
 To rebuild the spec after editing `index.bs`, run this from this folder:
 

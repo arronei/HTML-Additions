@@ -98,6 +98,14 @@ from the repository root. 337 of 339 pass in Chrome.
     moves the caret over it and deletes it as one unit. How it looks while selected, and how assistive technology
     reports it, are the browser's own behavior for such an element. The polyfill outlines a piece on hover only. To
     tell a paste from the same field, it compares the pasted HTML with what the field last put on the clipboard.
+14. **Typing Markdown.** The opening and closing markers have to be in the same text node, so a marker pair around
+    text that is already formatted isn't seen. The browser would put the next typed character inside the new span, so
+    the polyfill inserts that one character itself. Text from an input method is checked like typed text, on each
+    `insertText`, not when the composition ends.
+15. **Lost content.** The `contentloss` event fires from a timer, so it comes a task after the loss, as the spec says,
+    but not from the spec's task source. A dropped image file isn't seen, since the polyfill only reads HTML and text.
+16. **Locked blocks.** A disclosure is shown as the browser draws a `<details>`, closed unless it has `open`, and its
+    summary can still be toggled with the pointer.
 
 The conformance tests' two failures with `--polyfill` are item 9.
 

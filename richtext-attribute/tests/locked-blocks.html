@@ -1,0 +1,83 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>richtext attribute: locked blocks (figures, disclosures, description lists)</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#locked-blocks">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  for (const [what, source, value] of [
+    ['a figure with a caption after', '<figure><p>a</p><figcaption>c <b>d</b></figcaption></figure>',
+      '<figure><p>a</p><figcaption>c <strong>d</strong></figcaption></figure>'],
+    ['a figure with a caption first', '<figure><figcaption>c</figcaption><blockquote><p>q</p></blockquote></figure>',
+      '<figure><figcaption>c</figcaption><blockquote><p>q</p></blockquote></figure>'],
+    ['a figure with an image and loose text', '<figure class="x" onclick="y()"><img src="/a.png" alt="A"> text<figcaption><p>c</p></figcaption></figure>',
+      '<figure><p><img alt="A" src="/a.png"> text</p><figcaption>c</figcaption></figure>'],
+    ['a figure with no caption', '<figure><pre>code</pre></figure>', '<figure><pre><code>code</code></pre></figure>'],
+    ['a disclosure', '<details><summary>More <i>info</i></summary><p>a</p><ul><li>b</li></ul></details>',
+      '<details><summary>More <em>info</em></summary><p>a</p><ul><li>b</li></ul></details>'],
+    ['an open disclosure', '<details open name="g" id="x"><summary>s</summary>text</details>',
+      '<details open=""><summary>s</summary><p>text</p></details>'],
+    ['a description list', '<dl><dt>Term</dt><dd>One</dd><dd><p>Two</p><p>Three</p></dd><dt>Other</dt><dd>x</dd></dl>',
+      '<dl><dt>Term</dt><dd><p>One</p></dd><dd><p>Two</p><p>Three</p></dd><dt>Other</dt><dd><p>x</p></dd></dl>'],
+    ['a description list with div groups', '<dl><div><dt>a</dt><dd>b</dd></div></dl>', '<dl><dt>a</dt><dd><p>b</p></dd></dl>'],
+    ['a locked block in a quote', '<blockquote><figure><p>a</p></figure></blockquote>', '<blockquote><figure><p>a</p></figure></blockquote>'],
+    ['a locked block in a locked block', '<details><summary>s</summary><dl><dt>a</dt><dd>b</dd></dl></details>',
+      '<details><summary>s</summary><dl><dt>a</dt><dd><p>b</p></dd></dl></details>'],
+    ['an empty figure', '<p>a</p><figure><figcaption> </figcaption></figure>', '<p>a</p>'],
+    ['a script in a figure', '<figure><script>x()<\/script><p>a</p></figure>', '<figure><p>a</p></figure>'],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await field(t);
+      assert_equals(roundTrip(ta, source), value, 'value');
+      assert_equals(roundTrip(ta, value), value, 'the canonical value reads back unchanged');
+    }, `${what} is kept as a locked block`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html" richtext-allow="bold list"');
+    assert_equals(roundTrip(ta, '<figure><p>a</p><figcaption>c</figcaption></figure><details><summary>s</summary><p>d</p></details><dl><dt>t</dt><dd>e</dd></dl>'),
+      '<p>a</p><p>c</p><p>s</p><p>d</p><p>t</p><p>e</p>');
+  }, 'without locked in richtext-allow, locked blocks become paragraphs');
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = '<table><thead><tr><th><figure><p>a</p><figcaption>c</figcaption></figure></th></tr></thead></table>';
+    assert_equals(ta.value, '<table><thead><tr><th>a<br>c</th></tr></thead></table>');
+  }, 'a locked block in a table cell becomes the cell\'s inline content');
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = '<p>x</p><figure><p>ab</p><figcaption>c</figcaption></figure><dl><dt>t</dt><dd>d</dd></dl>';
+    assert_equals(ta.valueText, 'x\nab\nc\nt\nd', 'valueText');
+    assert_equals(ta.textLength, 10, 'textLength');
+  }, 'the visible text of a locked block is the visible text of its parts, one per line');
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="markdown"');
+    const html = '<details><summary>More</summary><p>a <strong>b</strong></p><pre><code>x\n\ny</code></pre></details>';
+    ta.richText = 'html';
+    await settle();
+    ta.value = `<p>before</p>${html}<p>after</p>`;
+    ta.richText = 'markdown';
+    await settle();
+    const markdown = 'before\n\n<details><summary>More</summary><p>a <strong>b</strong></p><pre><code>x&#10;&#10;y</code></pre></details>\n\nafter';
+    assert_equals(ta.value, markdown, 'an HTML block on one line, with newlines written as references');
+    assert_equals(roundTrip(ta, markdown), markdown, 'it reads back unchanged');
+    ta.richText = 'html';
+    await settle();
+    assert_equals(ta.value, `<p>before</p>${html}<p>after</p>`, 'and back to HTML');
+  }, 'a locked block in Markdown is an HTML block');
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = '<p>a</p><figure><p>b</p></figure>';
+    assert_false(ta.format('figure'), 'figure is not a format');
+    ta.focus();
+    ta.setSelectionRange(2, 2);
+    assert_array_equals([...ta.formats], [], 'no formats inside a locked block');
+  }, 'no command makes or edits a locked block');
+</script>

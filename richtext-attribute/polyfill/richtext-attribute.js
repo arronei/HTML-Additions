@@ -47,6 +47,13 @@
   const LOCKED = new Set(['del', 'ins', 's', 'strike', 'u', 'sub', 'sup', 'mark', 'small', 'kbd', 'samp', 'var', 'abbr',
     'cite', 'q', 'dfn', 'time', 'bdi', 'bdo', 'img', 'video', 'audio', 'hr']);
   const VOID_LOCKED = new Set(['img', 'video', 'audio', 'hr']);
+  // §3.1.1 Locked blocks: a figure, a disclosure, or a description list, each kept whole. Their parts hold content.
+  const LOCKED_BLOCK = new Set(['figure', 'details', 'dl']);
+  const LOCKED_PARTS = 'figcaption, summary, dt';
+  // §3.5 Lost content: set when sanitizing removes content or a format, and read by whoever called clean().
+  let lost = false;
+  const INVISIBLE = new Set(['script', 'style', 'template', 'head', 'title', 'noscript']);
+  const dropped = (t) => { if (!INVISIBLE.has(t)) lost = true; };
   const VOID_SELECTOR = 'img, video, audio, hr';
   const KEPT = ['alt', 'cite', 'controls', 'datetime', 'dir', 'height', 'lang', 'src', 'title', 'width']; // In serialization order.
   const safeSrc = (url) => { const v = safeHref(url); return v != null && !/^(mailto|tel):/i.test(v.replace(/[\u0000-\u001f\u007f\s]/g, '')) ? v : null; };
@@ -76,12 +83,12 @@
     if (n.nodeType === 3) { out.append(n.data.replace(/[ \t\n\f\r\u00a0]+/g, ' ')); return; }
     if (n.nodeType !== 1) return;
     const t = n.localName;
-    if (DROP.has(t)) return;
+    if (DROP.has(t)) { dropped(t); return; }
     if (t === 'br') { out.append(el('br')); return; }
     if (t === 'hr') return; // A rule is a block; cleanBlocks() places it.
     if (LOCKED.has(t)) {
       const isVoid = VOID_LOCKED.has(t);
-      if (!allowed.has('locked')) { if (!isVoid) cleanInline(n, allowed, out); return; }
+      if (!allowed.has('locked')) { lost = true; if (!isVoid) cleanInline(n, allowed, out); return; }
       const e = lockedPiece(n);
       if (!isVoid) cleanInline(n, allowed, e); // Its content is ordinary inline content.
       out.append(e);
@@ -102,9 +109,10 @@
         out.append(a);
         return;
       }
+      if (href != null) lost = true; // A link the field could have kept, but link isn't allowed.
     } else if (name === 'code') { // Inline code holds text only (§3.1).
       const text = n.textContent.replace(/[ \t\n\f\r\u00a0]+/g, ' ');
-      if (allowed.has('code')) out.appendChild(el('code')).textContent = text; else out.append(text);
+      if (allowed.has('code')) out.appendChild(el('code')).textContent = text; else { lost = true; out.append(text); }
       return;
     } else if (name && allowed.has(token)) {
       const e = el(name);
@@ -112,6 +120,7 @@
       out.append(e);
       return;
     }
+    if (name) lost = true; // Bold or italic that isn't allowed.
     cleanInline(n, allowed, out); // Unwrap: keep the visible text.
   }
   const cleanInline = (src, allowed, out) => { for (const n of src.childNodes) inlineNode(n, allowed, out); };
@@ -133,28 +142,34 @@
     const lines = (text, into) => text.split('\n').forEach((l, i) => into.append(...(i ? [el('br'), l] : [l])));
     for (const n of src.childNodes) {
       const t = n.nodeType === 1 ? n.localName : '';
-      if (!(n.nodeType === 1 && SRC_BLOCK.has(t) && !DROP.has(t))) { // Inline content joins the current run.
-        if (n.nodeType === 3 ? run || mode !== 'blocks' || /\S/.test(n.data) : n.nodeType === 1 && !DROP.has(t)) inlineNode(n, allowed, target());
+      if (n.nodeType === 1 && DROP.has(t)) { dropped(t); continue; }
+      if (!(n.nodeType === 1 && SRC_BLOCK.has(t))) { // Inline content joins the current run.
+        if (n.nodeType === 3 ? run || mode !== 'blocks' || /\S/.test(n.data) : n.nodeType === 1) inlineNode(n, allowed, target());
         continue;
       }
       run = null;
       const blockKids = [...n.children].some((c) => SRC_BLOCK.has(c.localName));
       const pre = t === 'pre' ? n.textContent.replace(/\n$/, '') : '';
       if (t === 'hr') { // A rule: a locked block. Not in a cell, which is one line of Markdown.
-        if (allowed.has('locked') && mode !== 'cell') out.append(el('hr'));
-      } else if (mode === 'cell') { // Every block in a cell becomes inline content.
+        if (allowed.has('locked') && mode !== 'cell') out.append(el('hr')); else lost = true;
+      } else if (LOCKED_BLOCK.has(t) && allowed.has('locked') && mode !== 'cell') {
+        const piece = lockedBlock(n, allowed);
+        if (piece) out.append(piece);
+      } else if (mode === 'cell') {
+        if (LOCKED_BLOCK.has(t) || /^(ul|ol|blockquote|pre|table|h[1-6])$/.test(t)) lost = true; // Every block in a cell becomes inline content.
         if (t === 'pre') { separate(); lines(pre, out); }
         else if (blockKids) cleanBlocks(n, allowed, out, mode);
         else { separate(); cleanInline(n, allowed, out); }
       } else if (t === 'ul' || t === 'ol') {
-        if (!allowed.has('list')) { cleanBlocks(n, allowed, out, mode); continue; }
+        if (!allowed.has('list')) { lost = true; cleanBlocks(n, allowed, out, mode); continue; }
         const list = out.appendChild(el(t));
         if (t === 'ol') setStart(list, startOf(n));
         for (const li of n.children) if (li.localName === 'li') cleanBlocks(li, allowed, list.appendChild(el('li')), 'item');
       } else if (t === 'blockquote') {
         if (allowed.has('quote')) cleanBlocks(n, allowed, out.appendChild(el('blockquote')));
-        else cleanBlocks(n, allowed, out, mode);
+        else { lost = true; cleanBlocks(n, allowed, out, mode); }
       } else if (t === 'pre') {
+        if (!allowed.has('code')) lost = true;
         if (allowed.has('code')) out.appendChild(el('pre')).appendChild(el('code')).textContent = pre;
         else if (mode === 'item') { separate(); lines(pre, out); }
         else lines(pre, out.appendChild(el('p')));
@@ -173,15 +188,45 @@
           }
         });
       } else if (blockKids || /^(div|section|article|header|footer|main|nav|aside|address|figure|details|dl|form|fieldset|center|table|thead|tbody|tfoot|tr)$/.test(t)) {
+        if (t === 'table' || LOCKED_BLOCK.has(t)) lost = true; // A table or a locked block that isn't allowed.
         cleanBlocks(n, allowed, out, mode);
       } else if (mode === 'item') { // A paragraph or heading in a list item becomes its inline content.
         separate();
         cleanInline(n, allowed, out);
       } else {
+        if (/^h[1-6]$/.test(t) && !allowed.has('heading')) lost = true;
         const leaf = out.appendChild(el(/^h[1-6]$/.test(t) && allowed.has('heading') ? t : 'p'));
         cleanInline(n, allowed, leaf);
       }
     }
+  }
+
+  // §3.1.1 A locked block. A figure is its blocks and at most one caption, first or last. A disclosure is its summary
+  // and then its blocks, and keeps `open`. A description list is its terms and descriptions in order. A term, a
+  // caption, and a summary hold inline content; everything else holds blocks.
+  function lockedBlock(n, allowed) {
+    const t = n.localName, e = el(t);
+    const inline = (src, name) => { const part = e.appendChild(el(name)); cleanBlocks(src, allowed, part, 'cell'); return part; };
+    const blocks = (nodes, into = e) => { const holder = el('div'); holder.append(...nodes.map((c) => c.cloneNode(true))); cleanBlocks(holder, allowed, into); };
+    const kids = [...n.childNodes], elements = [...n.children];
+    if (t === 'figure') {
+      const caption = [elements[0], elements.at(-1)].find((c) => c?.localName === 'figcaption');
+      const rest = kids.filter((c) => c !== caption);
+      if (caption && caption === elements[0]) inline(caption, 'figcaption');
+      blocks(rest);
+      if (caption && caption !== elements[0]) inline(caption, 'figcaption');
+    } else if (t === 'details') {
+      const summary = elements.find((c) => c.localName === 'summary');
+      if (n.hasAttribute('open')) e.setAttribute('open', '');
+      if (summary) inline(summary, 'summary');
+      blocks(kids.filter((c) => c !== summary));
+    } else {
+      for (const part of n.querySelectorAll('dt, dd')) {
+        if (part.closest('dl') !== n) continue;
+        if (part.localName === 'dt') inline(part, 'dt'); else blocks([...part.childNodes], e.appendChild(el('dd')));
+      }
+    }
+    return e;
   }
 
   // Trim the edges, drop empty paragraphs and headings, and drop empty inline elements.
@@ -213,7 +258,7 @@
     for (const e of [...root.querySelectorAll(spans)].reverse()) { // Innermost first, so a span left empty goes too.
       if (!e.closest('pre') && !e.textContent && !e.querySelector('br, ' + VOID_SELECTOR)) e.remove();
     }
-    for (const e of [...root.querySelectorAll('p, h1, h2, h3, h4, h5, h6, li, th, td')]) {
+    for (const e of [...root.querySelectorAll('p, h1, h2, h3, h4, h5, h6, li, th, td, ' + LOCKED_PARTS)]) {
       while (e.lastChild?.localName === 'br') e.lastChild.remove();
       // The first and last text, unless a void locked piece is before or after it: a space next to an image stays.
       const walker = document.createTreeWalker(e, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
@@ -226,6 +271,10 @@
       if (last) last.data = last.data.replace(/ +$/, '');
       if (/^(p|h[1-6])$/.test(e.localName) && !e.textContent && !e.children.length) e.remove();
     }
+    // A locked block, or one of its parts, that is left with nothing in it is removed, innermost first.
+    for (const e of [...root.querySelectorAll('figcaption, summary, dt, dd, figure, details, dl')].reverse()) {
+      if (!e.textContent && !e.querySelector('br, ' + VOID_SELECTOR)) e.remove();
+    }
   }
 
   function clean(root, allowed) {
@@ -236,7 +285,8 @@
   }
 
   // §3.3 Visible text: no tags, no markers. Runs of inline content, blocks, rows, and cells are joined by one newline.
-  const BLOCKS = new Set(['hr', 'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'blockquote', 'pre', 'table', 'thead', 'tbody', 'tr', 'th', 'td']);
+  const BLOCKS = new Set(['hr', 'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'blockquote', 'pre', 'table', 'thead', 'tbody', 'tr', 'th', 'td',
+    'figure', 'figcaption', 'details', 'summary', 'dl', 'dt', 'dd']);
   function visibleText(n) {
     if (n.nodeType === 3) return n.data;
     if (n.localName === 'br') return '\n';
@@ -312,6 +362,7 @@
       const t = n.localName;
       if (t === 'p') out.push(lineStart(mdInline(n.childNodes)));
       else if (t === 'hr') out.push('***'); // Not ---, which after a line of text is a heading underline.
+      else if (LOCKED_BLOCK.has(t)) out.push(n.outerHTML.replace(/\n/g, '&#10;')); // §3.2: an HTML block on one line.
       else if (/^h[1-6]$/.test(t)) out.push('#'.repeat(+t[1]) + ' ' + mdInline(n.childNodes));
       else if (t === 'ul' || t === 'ol') out.push(mdList(n));
       else if (t === 'blockquote') out.push(mdBlocks(n.children).join('\n\n').replace(/^(.*)$/gm, (l) => l ? '> ' + l : '>'));
@@ -393,6 +444,10 @@
       const l = lines[i];
       if (!l.trim()) { i++; continue; }
       if (RULE_RE.test(l)) { html += '<hr>'; i++; continue; }
+      if (/^ {0,3}<(figure|details|dl)[\s>]/i.test(l)) { // An HTML block: raw HTML up to the next empty line.
+        for (; i < lines.length && lines[i].trim(); i++) html += lines[i] + '\n';
+        continue;
+      }
       if ((m = /^ {0,3}(`{3,}|~{3,})[^`]*$/.exec(l))) {
         const close = new RegExp(`^ {0,3}${m[1][0]}{${m[1].length},}\\s*$`), body = [];
         for (i++; i < lines.length && !close.test(lines[i]); i++) body.push(lines[i]);
@@ -463,6 +518,7 @@
     .richtext-editor code { font-family: ui-monospace, monospace; }
     .richtext-editor table { border-collapse: collapse; }
     .richtext-editor :is(img, video) { max-inline-size: 100%; }
+    .richtext-editor figure { margin-inline: 1em; }
     .richtext-editor [contenteditable=false] { cursor: default; border-radius: .15em; }
     .richtext-editor[contenteditable=true] [contenteditable=false]:hover { outline: 1px dashed color-mix(in srgb, currentColor 50%, transparent); outline-offset: 1px; }
     .richtext-editor th, .richtext-editor td { border: 1px solid color-mix(in srgb, currentColor 40%, transparent); padding: .25em .5em; min-inline-size: 3em; }`;
@@ -478,7 +534,7 @@
     f.empty = !text.replace(/\n/g, '');
     f.editor.toggleAttribute('data-empty', f.empty);
     // §4.2: a locked piece is one unit that the user can move or delete, but not edit. clean() drops this attribute.
-    for (const e of f.editor.querySelectorAll([...LOCKED].join(', '))) if (e.contentEditable !== 'false') e.contentEditable = 'false';
+    for (const e of f.editor.querySelectorAll([...LOCKED, ...LOCKED_BLOCK].join(', '))) if (e.contentEditable !== 'false') e.contentEditable = 'false';
     for (const c of f.editor.querySelectorAll('code, pre')) { // §4.7: code is never checked, corrected, or capitalized.
       c.spellcheck = false;
       c.setAttribute('autocorrect', 'off');
@@ -494,10 +550,22 @@
     f.editor.replaceChildren(...m.childNodes);
     if (!f.editor.firstChild) f.editor.innerHTML = '<p><br></p>';
   };
+  // §3.5 Lost content: the contentloss event, fired on a later task, says where the content came from.
+  class ContentLossEvent extends Event {
+    #source;
+    constructor(type, init = {}) { super(type, init); this.#source = String(init.source ?? ''); }
+    get source() { return this.#source; }
+  }
+  window.ContentLossEvent ??= ContentLossEvent;
+  const reportLoss = (f, source) => setTimeout(() => f.ta.dispatchEvent(new ContentLossEvent('contentloss', { bubbles: true, source })));
+
   function setValue(f, value) {
     clearHistory(f); // As for a textarea, a script's value replaces the history.
     value = String(value);
+    lost = false;
     render(f, clean(parse(f.mode === 'markdown' ? mdToHtml(value) : value), allowedOf(f.ta)));
+    f.lossy = lost; // §3.5: the lossy attribute is about the last whole value.
+    if (lost) reportLoss(f, 'value');
     sync(f);
     const end = visibleText(f.editor).length;
     setOffsets(f, end, end); // As for a textarea, the caret moves to the end.
@@ -810,6 +878,72 @@
     }
   }
 
+  // §4.3 Typing Markdown. After the typed character's own input event, text that the user has just finished typing
+  // as Markdown becomes the format, as an editing action of its own: beforeinput, one undo step, input.
+  // TODO: arronei: the opening marker has to be in the same text node as the caret, so `**a _b_ c**` isn't seen.
+  function typedMarkdown(f, inputType) {
+    const sel = getSelection(), allowed = allowedOf(f.ta);
+    if (!sel.isCollapsed || !f.editor.contains(sel.anchorNode)) return;
+    const node = sel.anchorNode;
+    if (ancestor(f, node, 'code, pre, [contenteditable=false]')) return;
+    const block = ancestor(f, node, 'p');
+    const top = block && (block.parentNode === f.editor || block.parentNode.localName === 'blockquote');
+    if (inputType === 'insertParagraph') { // Three backticks and Enter: a code block.
+      const prev = block?.previousElementSibling;
+      if (!top || !allowed.has('code') || prev?.localName !== 'p' || prev.textContent !== '```' || block.textContent) return;
+      apply(f, 'formatCode', null, () => {
+        block.remove();
+        prev.replaceChildren(el('br'));
+        sel.collapse(prev, 0);
+        run(f, 'formatCode', { block: true }, sel.getRangeAt(0));
+        const code = f.editor.querySelector('pre:not(:has(code:not(:empty)))') ?? prev;
+        sel.collapse(code.firstChild ?? code, 0);
+      });
+      return;
+    }
+    if (node.nodeType !== 3) return;
+    const at = sel.anchorOffset, before = node.data.slice(0, at).replace(/\u00a0/g, ' ');
+    let m;
+    // Block markers: the marker and a space are all the text of a paragraph so far.
+    if (top && / $/.test(before) && !node.previousSibling && node.parentNode === block) {
+      const [type, o, token] = (m = /^(#{1,6}) $/.exec(before)) ? ['formatHeading', { level: m[1].length }, 'heading']
+        : /^[-*+] $/.test(before) ? ['insertUnorderedList', {}, 'list']
+        : (m = /^(\d{1,9})[.)] $/.exec(before)) ? ['insertOrderedList', { start: +m[1] }, 'list']
+        : /^> $/.test(before) ? ['formatQuote', {}, 'quote'] : [];
+      if (!type || !allowed.has(token)) return;
+      apply(f, type, null, () => {
+        node.deleteData(0, at);
+        if (!block.textContent && !block.querySelector('br')) block.append(el('br'));
+        sel.collapse(block, 0);
+        run(f, type, o, sel.getRangeAt(0));
+      });
+      return;
+    }
+    // Inline markers: the closing marker was just typed.
+    const found = (m = /(?:^|[^*])(\*\*([^\s*](?:[^*]*[^\s*])?)\*\*)$/.exec(before)) ? ['formatBold', 'bold', 'strong']
+      : (m = /(?:^|[^*])(\*([^\s*](?:[^*]*[^\s*])?)\*)$/.exec(before)) ? ['formatItalic', 'italic', 'em']
+      : (m = /(?:^|[^\p{L}\p{N}_])(_([^\s_](?:[^_]*[^\s_])?)_)$/u.exec(before)) ? ['formatItalic', 'italic', 'em']
+      : (m = /(?:^|[^`])(`([^`]+)`)$/.exec(before)) ? ['formatCode', 'code', 'code']
+      : (m = /(\[([^\[\]]+)\]\(([^()\s]+)\))$/.exec(before)) ? ['insertLink', 'link', 'a'] : null;
+    if (!found || !allowed.has(found[1])) return;
+    const [type, , name] = found, href = name === 'a' ? safeHref(m[3]) : null;
+    if (name === 'a' && href == null) return;
+    apply(f, type, href, () => {
+      const range = new Range();
+      range.setStart(node, at - m[1].length);
+      range.setEnd(node, at);
+      range.deleteContents();
+      const span = el(name);
+      span.textContent = m[2];
+      if (href != null) span.setAttribute('href', href);
+      range.insertNode(span);
+      // The caret goes after the span. The browser would put the next typed character inside the span, so the
+      // beforeinput listener inserts it after the span itself.
+      sel.collapse(span.parentNode, [...span.parentNode.childNodes].indexOf(span) + 1);
+      f.outside = span;
+    });
+  }
+
   function insertData(f, dt, type) {
     const html = dt.getData('text/html'), text = dt.getData('text/plain');
     let h;
@@ -817,8 +951,10 @@
       const source = parse(html);
       // §4.3: pasted and dropped content loses its images and media, so it can't make the field fetch anything,
       // unless it was cut, copied, or dragged from this same field.
-      if (html !== f.lastPut) for (const media of source.querySelectorAll('img, video, audio')) media.remove();
+      lost = false;
+      if (html !== f.lastPut) for (const media of source.querySelectorAll('img, video, audio')) { media.remove(); lost = true; }
       const m = clean(source, allowedOf(f.ta));
+      if (lost) reportLoss(f, type === 'insertFromDrop' ? 'drop' : 'paste');
       h = m.children.length === 1 && m.firstChild.localName === 'p' ? m.firstChild.innerHTML : m.innerHTML;
     } else h = esc(text).replace(/\r?\n/g, '<br>');
     if (h) apply(f, type, text || null, () => document.execCommand('insertHTML', false, h));
@@ -895,14 +1031,30 @@
       // §3.3: like a textarea, stop typing at maxlength, counted in visible text.
       if (/^insert(Text|Paragraph|LineBreak)$/.test(e.inputType) && ta.maxLength >= 0 && getSelection().isCollapsed
         && visibleText(model(f)).length + (e.data?.length ?? 1) > ta.maxLength) return e.preventDefault();
-      if (!ta.dispatchEvent(new InputEvent('beforeinput', { inputType: e.inputType, data: e.data, cancelable: true, bubbles: true }))) e.preventDefault();
-      else record(f, e.inputType);
+      const outside = f.outside;
+      f.outside = null;
+      if (!ta.dispatchEvent(new InputEvent('beforeinput', { inputType: e.inputType, data: e.data, cancelable: true, bubbles: true }))) return e.preventDefault();
+      record(f, e.inputType);
+      // Text typed right after a span that typed Markdown just made goes after the span, not in it.
+      const sel = getSelection();
+      if (outside?.isConnected && e.inputType === 'insertText' && e.data && sel.isCollapsed
+        && sel.anchorNode === outside.parentNode && sel.anchorNode.childNodes[sel.anchorOffset - 1] === outside) {
+        e.preventDefault();
+        const next = outside.nextSibling, data = e.data === ' ' && !(next?.nodeType === 3 && next.data) ? '\u00a0' : e.data;
+        if (next?.nodeType === 3) { next.insertData(0, data); sel.collapse(next, data.length); }
+        else { const t = document.createTextNode(data); outside.after(t); sel.collapse(t, data.length); }
+        f.dirty = true;
+        sync(f);
+        ta.dispatchEvent(new InputEvent('input', { inputType: e.inputType, data: e.data, bubbles: true }));
+        typedMarkdown(f, e.inputType);
+      }
     });
     editor.addEventListener('input', (e) => {
       if (f.applying) return;
       f.dirty = true;
       sync(f);
       ta.dispatchEvent(new InputEvent('input', { inputType: e.inputType, data: e.data, bubbles: true }));
+      if (e.inputType === 'insertText' || e.inputType === 'insertParagraph') typedMarkdown(f, e.inputType);
     });
     // §4.3: copy, cut, and drag out put sanitized HTML on the clipboard, and as plain text the visible text, or the
     // Markdown in a Markdown field.
@@ -972,7 +1124,11 @@
     else if (f) {
       f.mode = mode; // html to markdown converts, because the editor's DOM is the model.
       refresh(f);
-      if (attribute === 'richtext-allow') render(f, model(f)); // Sanitize again against the new list.
+      if (attribute === 'richtext-allow') { // Sanitize again against the new list.
+        lost = false;
+        render(f, model(f));
+        if (lost) reportLoss(f, 'allow');
+      }
       clearHistory(f);
       sync(f);
     }
@@ -1058,6 +1214,10 @@
         return Object.freeze(formatNames.filter(([selector, name]) => allowed.has(name) && ancestor(f, n, selector))
           .map(([, name]) => name));
       },
+    },
+    lossy: { // §3.5: whether the last whole value lost content when it was sanitized.
+      configurable: true, enumerable: true,
+      get() { return fields.get(this)?.lossy ?? false; },
     },
     valueText: { // §4.5: the visible text, which the offsets count; a plain textarea's value.
       configurable: true, enumerable: true,

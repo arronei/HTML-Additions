@@ -82,15 +82,22 @@
   }
 
   // §2.3 The value sanitization algorithm
-  function sanitize(el, value) {
+  // `previous` is the low and high value before the change, when there was one: if only the low number changed,
+  // it is the one that gives way to the minimum gap.
+  function sanitize(el, value, previous = null) {
     const tokens = value.split(',').map(stripWhitespace);
     let low = clampARangeNumber(validFloat(tokens[0]) ?? minimum(el), el);
     let high = clampARangeNumber(validFloat(tokens[1]) ?? maximum(el), el);
     if (low > high) [low, high] = [high, low];
     const gap = minimumGap(el);
     if (tidy(high - low) < gap) {
-      high = lowestHighValue(el, low);
-      if (tidy(high - low) < gap) low = highestLowValue(el, high);
+      if (previous && high === previous[1] && low !== previous[0]) {
+        low = highestLowValue(el, high);
+        if (tidy(high - low) < gap) high = lowestHighValue(el, low);
+      } else {
+        high = lowestHighValue(el, low);
+        if (tidy(high - low) < gap) low = highestLowValue(el, high);
+      }
     }
     return `${low},${high}`;
   }
@@ -112,7 +119,9 @@
       s = { dirty, attribute, value: dirty ? getValue(el) : attribute };
       states.set(el, s);
     } else if (!s.dirty && s.attribute !== attribute) {
-      s.attribute = s.value = attribute;
+      const previous = numbers(s.value);
+      s.attribute = attribute;
+      s.value = sanitize(el, attribute, previous);
     }
     s.value = sanitize(el, s.value);
     return s;
@@ -128,7 +137,7 @@
   function setMultipleValue(el, value) {
     const s = state(el);
     s.dirty = true;
-    s.value = sanitize(el, value);
+    s.value = sanitize(el, value, numbers(s.value));
     update(el);
   }
 

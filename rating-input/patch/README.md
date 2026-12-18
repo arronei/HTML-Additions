@@ -21,11 +21,11 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Pending: not run yet | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 58/64 proposal tests; web_tests: All 6 tests ran as expected. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Pending: not run yet | [Details](RESULTS.md#security-review) |
+| Security review | Passed: No new IPC beyond a new value in the existing FormControlType mojom enum (handled in every switch found; autofill treats it as non-fillable). Values are parsed with the existing ParseToDecimalForNumberType and Decimal arithmetic. The shadow tree size is capped at 100 symbols so a huge max can't build a huge DOM; the double-to-size conversion is clamped before the cast. Shadow DOM is only mutated from value/attribute change paths (UpdateView), not during style or layout; no script runs during style or layout. Events (input, change) fire from user input only, inside an EventQueueScope, as for type=range. GC members (row and fill elements) are Member<> / HeapVector and traced. Nothing cross-origin. | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 

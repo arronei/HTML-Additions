@@ -23,6 +23,17 @@ test to read it. All but the first use `testdriver.js` to click and press keys.
 `clear.html`, `file.html`, `textarea.html`, and `select.html` also check that a clear first fires a cancelable `beforeinput` with the input type
 `deleteContent`, and that canceling it keeps the content and fires nothing more.
 
+## Manual tests
+
+A script can't choose files in a file picker. This page is in WPT's manual test format: open it in the browser and
+follow its steps.
+
+| Test | What it checks |
+| --- | --- |
+| [manual/add-files-manual.html](https://github.com/arronei/HTML-Additions/blob/main/clearable-attribute/tests/manual/add-files-manual.html) | Picking files again on a `multiple clearable` file control adds them after the files already listed, fires `input` and `change` but no `beforeinput`, and skips a file that is already in the list. |
+
+## Notes
+
 The tests find the clear button by position: 8 pixels inside the control's inline-end edge, which is inside the
 1em slot the spec gives the button at the tests' 16px font. The button's accessible name is in the user agent's
 shadow tree, which `testdriver.js` can't reach, so no test covers it. A drop-down select's button sits beside its arrow, at a

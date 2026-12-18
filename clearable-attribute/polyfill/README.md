@@ -41,6 +41,7 @@ pass with the polyfill, except the one listed in [expected-failures.json](expect
 | 2.1 Clearing | `clearTheControl`; the `mousedown`, `click`, and `keydown` listeners; `buttonUnder` |
 | 2.2 A list of options | `isListBox` and `emptyOption` |
 | 2.3 Several files | `hasFileList`, `drawTheFileList`, `removeAFile`, `active`, and the arrow keys in the `keydown` listener |
+| 2.3.1 Adding files | `remembered`, `sameFile`, and `addThePickedFiles` |
 | 2.4 The `clearable` IDL attribute | the `clearable` accessors |
 | 3 Rendering and styling | the `@layer` style sheet, `cross`, `refresh`, and `overSlot` |
 
@@ -83,7 +84,10 @@ A form control can't have a button as a child, so the polyfill can't put a real 
 9. **The file list.** It is an element after the control, not part of its box, so it takes part in the page's
    layout and selectors (`input + *`, `:last-child`), and the control still shows "3 files" beside it. It isn't
    tied to the control in the accessibility tree.
-10. **Types.** A control whose `type` attribute is not a known keyword, such as `type="foo"`, is a text control, but
+10. **Adding files.** The browser replaces the list before the polyfill hears of a pick, so the polyfill puts the
+    earlier files back in a capturing `input` listener. A listener registered on `window` in the capture phase runs
+    first and sees only the new files. Files are the same when their name, size, and last modified time match.
+11. **Types.** A control whose `type` attribute is not a known keyword, such as `type="foo"`, is a text control, but
    the polyfill skips it, so that it leaves `type="rating"` to the rating polyfill. Controls in shadow roots aren't
    watched.
 

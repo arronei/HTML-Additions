@@ -26,7 +26,8 @@ end of the control that empties it.
   its first option with an empty value, and has no button without one. A list box is cleared by deselecting
   everything.
 - A file control with `multiple` lists its files, each with its own cross, so the user can take one wrong file out.
-  From the keyboard, the arrow keys reach a file and Delete removes it. `beforeinput` carries the files about to go
+  Picking files again adds to the list, without duplicates. From the keyboard, the arrow keys reach a file and
+  Delete removes it. `beforeinput` carries the files about to go
   in its `dataTransfer`.
 - The button shows only while there is something to clear, and never on a read-only or disabled control. A required
   control keeps it.

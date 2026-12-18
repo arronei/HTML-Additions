@@ -99,6 +99,7 @@
     el.toggleAttribute('data-clear-shown', shown(el));
     if (!shown(el)) el.removeAttribute('data-clear-hover');
     if (isFile(el) || lists.has(el)) drawTheFileList(el);
+    remember(el);
   };
   const refreshAll = (root) => {
     if (isControl(root)) refresh(root);
@@ -171,6 +172,32 @@
   const active = new WeakMap();
   const nativeFiles = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'files');
   const hasFileList = (el) => isFile(el) && el.multiple && applies(el);
+
+  // §2.3.1 Adding files. The browser has already replaced the list by the time the polyfill hears of a pick, so the
+  // polyfill remembers the list it last saw, and puts those files back in front of the new ones.
+  const remembered = new WeakMap();
+  const nothingAdded = new WeakSet();
+  const sameFile = (a, b) => a === b || (a.name === b.name && a.size === b.size && a.lastModified === b.lastModified);
+  const remember = (el) => (isFile(el) ? remembered.set(el, [...el.files]) : remembered.delete(el));
+  const addThePickedFiles = (event) => {
+    const el = event.target;
+    if (event.type === 'change' && nothingAdded.delete(el)) {
+      event.stopImmediatePropagation();
+      return;
+    }
+    const before = remembered.get(el) ?? [];
+    if (!hasFileList(el) || before.length === 0) return;
+    const picked = [...el.files];
+    if (picked.length === before.length && picked.every((file, index) => file === before[index])) return; // not a pick
+    const added = picked.filter((file) => !before.some((old) => sameFile(old, file)));
+    nativeFiles.set.call(el, transfer([...before, ...added]).files);
+    // A pick that added nothing fires nothing.
+    if (added.length === 0) {
+      event.stopImmediatePropagation();
+      if (event.type === 'input') nothingAdded.add(el);
+    }
+  };
+  for (const type of ['input', 'change']) document.addEventListener(type, addThePickedFiles, true);
   const drawTheFileList = (el) => {
     let list = lists.get(el);
     if (!el.isConnected || !hasFileList(el) || el.files.length === 0) {

@@ -4,129 +4,31 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 29/52 proposal tests; web_tests: 6 tests ran as expected, 2 didn't: New failures: wpt_internal/collector-element/edge-cases.html, wpt_internal/collector-element/pseudo-classes.html
+**Passed**: 52/52 proposal tests; web_tests: All 8 tests ran as expected.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/collector-element`.
 
-Ran 2026-12-18 00:05 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 0.3 minutes.
+Ran 2026-12-18 05:17 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 0.2 minutes.
 
-15 tests: 8 passed, 7 failed.
+15 tests: 15 passed.
 
-### Didn't pass or didn't run
-
-- `collector-element/tests/form-submission.html`: **failed** (3/5 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  ```text
-  FAIL  the collector submits its value in tree order, and its collected controls submit nothing
-  assert_array_equals: lengths differ, expected array ["before=b", "phone=(206) 5550123", "save=yes", "after=a"] length 4, got ["before=b", "phone=206yes5550123", "after=a"] length 3
-  FAIL  empty, partial, disabled, unnamed, and datalist collectors
-  assert_array_equals: expected property 1 to be "partial=(206) " but got "partial=206" (expected array ["blank=", "partial=(206) "] got ["blank=", "partial=206"])
-  ```
-  </details>
-- `collector-element/tests/interface.html`: **failed** (6/7 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  ```text
-  FAIL  name, formatter, disabled, and required reflect their content attributes
-  assert_equals: formatter missing expected (string) "" but got (undefined) undefined
-  ```
-  </details>
-- `collector-element/tests/pseudo-classes.html`: **failed** (1/3 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  ```text
-  FAIL  :user-invalid matches once the user has changed a piece and left the collector
-  assert_true: after leaving the collector expected true got false
-  FAIL  :user-invalid matches once a submission has been attempted
-  assert_true: after expected true got false
-  ```
-  </details>
-- `collector-element/tests/validation.html`: **failed** (8/12 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  ```text
-  FAIL  a required collector is missing when empty, and has bad input when partly filled in
-  assert_array_equals: 206|| expected property 0 to be "badInput" but got "patternMismatch" (expected array ["badInput"] got ["patternMismatch"])
-  FAIL  a collector with no enabled collected controls has nothing to fill in, so it is barred from constraint validation
-  assert_false: unmatched: barred expected false got true
-  FAIL  only enabled collected controls roll up
-  assert_true: uncollected controls don't count expected true got false
-  FAIL  a control in a collector that isn't collected is validated on its own
-  assert_array_equals: lengths differ, expected array ["other"] length 1, got [] length 0
-  ```
-  </details>
-- `collector-element/tests/value.html`: **failed** (6/20 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  ```text
-  FAIL  formatter="({areaCode})" gives "(206)"
-  assert_equals: expected "(206)" but got "206"
-  FAIL  formatter="{{{areaCode}}}" gives "{206}"
-  assert_equals: expected "{206}" but got "206"
-  FAIL  formatter="{{areaCode}}-{areaCode}" gives "{areaCode}-206"
-  assert_equals: expected "{areaCode}-206" but got "206"
-  FAIL  formatter="{areaCode}{areaCode}" gives "206206"
-  assert_equals: expected "206206" but got "206"
-  FAIL  formatter="{ {areaCode} }{missing}" gives "{ 206 }"
-  assert_equals: expected "{ 206 }" but got "206"
-  FAIL  formatter="{}-{areaCode}-{areaCode" gives "{}-206-{areaCode"
-  assert_equals: expected "{}-206-{areaCode" but got "206"
-  FAIL  formatter="}{areaCode}{" gives "}206{"
-  assert_equals: expected "}206{" but got "206"
-  FAIL  formatter="{{areaCode}{areaCode}" gives "{areaCode}206"
-  assert_equals: expected "{areaCode}206" but got "206"
-  FAIL  a formatter that names no control collects nothing, so the collector is empty
-  assert_equals: expected "" but got "1"
-  FAIL  the value follows the controls, and is the empty string when every control is empty
-  assert_equals: 206|| expected "(206) -" but got "206"
-  FAIL  with a formatter, only the first collectable control with each placeholder's name is collected
-  assert_equals: expected "1||" but got "1duplicateunnamednot in the formatter"
-  FAIL  a select contributes the value of its first selected option that is not disabled
-  assert_equals: expected "07/" but got "07"
-  FAIL  a disabled control contributes the empty string
-  assert_equals: a disabled control expected "+ 555" but got "555"
-  FAIL  the value is computed from the current controls and formatter
-  assert_equals: control added expected "1-2" but got "12"
-  ```
-  </details>
-- `wpt_internal/collector-element/edge-cases.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
-  <details><summary>Log excerpt</summary>
-
-  ```text
-  Test output:
-  This is a testharness.js-based test.
-  [FAIL] removing and inserting controls updates value and validity
-    assert_true: put back expected true got false
-  [FAIL] changing the form attribute changes the collected controls
-    assert_array_equals: a is no longer collected lengths differ, expected array ["a=1"] length 1, got [] length 0
-  Harness: the test ran to completion.
-  ```
-  </details>
-- `wpt_internal/collector-element/pseudo-classes.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
-  <details><summary>Log excerpt</summary>
-
-  ```text
-  Test output:
-  This is a testharness.js-based test.
-  [FAIL] :user-invalid matches once the user has changed a piece and left the collector
-    assert_true: after leaving the collector expected true got false
-  [FAIL] :user-invalid matches once a submission has been attempted
-    assert_true: after expected true got false
-  Harness: the test ran to completion.
-  ```
-  </details>
-
-<details><summary>8 passed</summary>
+<details><summary>15 passed</summary>
 
 - `collector-element/tests/disabled.html` (2/2 subtests)
+- `collector-element/tests/form-submission.html` (5/5 subtests)
+- `collector-element/tests/interface.html` (7/7 subtests)
 - `collector-element/tests/labels.html` (3/3 subtests)
+- `collector-element/tests/pseudo-classes.html` (3/3 subtests)
+- `collector-element/tests/validation.html` (12/12 subtests)
+- `collector-element/tests/value.html` (20/20 subtests)
 - `wpt_internal/collector-element/interface.html`
-- `wpt_internal/collector-element/validation.html`
-- `wpt_internal/collector-element/disabled.html`
 - `wpt_internal/collector-element/value.html`
-- `wpt_internal/collector-element/form-submission.html`
 - `wpt_internal/collector-element/labels.html`
+- `wpt_internal/collector-element/pseudo-classes.html`
+- `wpt_internal/collector-element/validation.html`
+- `wpt_internal/collector-element/form-submission.html`
+- `wpt_internal/collector-element/edge-cases.html`
+- `wpt_internal/collector-element/disabled.html`
 
 </details>
 

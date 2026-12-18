@@ -16,7 +16,10 @@ test to read it. All but the first use `testdriver.js` to click and press keys.
 | [clear.html](https://github.com/arronei/HTML-Additions/blob/main/clearable-attribute/tests/clear.html) | Clicking the clear button of a text control empties it, fires `input` then `change`, which bubble, and focuses it. No button without the attribute, on an empty, read-only, or disabled control, or for `click()`; a required control keeps it; it is on the left in a right-to-left control; it follows script-set values, form reset, and the attribute being added and removed. |
 | [types.html](https://github.com/arronei/HTML-Additions/blob/main/clearable-attribute/tests/types.html) | The button clears each state the attribute applies to, from search to datetime-local, and does nothing on a range or a checkbox. The box is the same size with and without the button, and no wider than a plain control. |
 | [file.html](https://github.com/arronei/HTML-Additions/blob/main/clearable-attribute/tests/file.html) | The button removes a file control's files, all of them when it is `multiple`; Delete and Backspace do the same; a control without the attribute, or disabled, keeps its files. |
+| [textarea.html](https://github.com/arronei/HTML-Additions/blob/main/clearable-attribute/tests/textarea.html) | `clearable` reflects on a textarea; the button, at the top of the slot, empties it and fires `input` then `change`; none without the attribute, read-only, or disabled; required, form reset, and script-set values. |
+| [select.html](https://github.com/arronei/HTML-Additions/blob/main/clearable-attribute/tests/select.html) | `clearable` reflects on a select; Delete and Backspace take a drop-down back to its empty option, which may be disabled, and fire `input` and `change` once; no button without an empty option; a list box is deselected. |
 
 The tests find the clear button by position: 8 pixels inside the control's inline-end edge, which is inside the
 1em slot the spec gives the button at the tests' 16px font. The button's accessible name is in the user agent's
-shadow tree, which `testdriver.js` can't reach, so no test covers it.
+shadow tree, which `testdriver.js` can't reach, so no test covers it. A drop-down select's button sits beside its arrow, at a
+place that differs between browsers, so the select tests use the keyboard.

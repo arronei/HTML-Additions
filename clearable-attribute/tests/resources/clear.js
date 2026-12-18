@@ -22,12 +22,21 @@ function recordEvents(element) {
 // Clicks a control `fromEnd` pixels inside one edge of its box, in the middle of its height. The clear button's slot
 // is against the inline-end edge of the content box and 1em wide, so with the tests' 16px font and no border, 8px
 // from the end is inside the slot.
-async function clickNearEdge(input, edge = 'right', fromEnd = 8) {
-  const { width } = input.getBoundingClientRect();
+// With `fromTop`, it clicks that many pixels below the top of the box instead: a textarea's button is at the top of
+// its slot.
+async function clickNearEdge(input, edge = 'right', fromEnd = 8, fromTop = null) {
+  const { width, height } = input.getBoundingClientRect();
   const x = Math.round(width / 2 - fromEnd) * (edge === 'right' ? 1 : -1);
-  await new test_driver.Actions().pointerMove(x, 0, { origin: input }).pointerDown().pointerUp().send();
+  const y = fromTop === null ? 0 : -Math.round(height / 2 - fromTop);
+  await new test_driver.Actions().pointerMove(x, y, { origin: input }).pointerDown().pointerUp().send();
 }
-const clickClearButton = (input) => clickNearEdge(input, getComputedStyle(input).direction === 'rtl' ? 'left' : 'right');
+const clickClearButton = (input) => clickNearEdge(input, getComputedStyle(input).direction === 'rtl' ? 'left' : 'right',
+  8, input.localName === 'textarea' ? 10 : null);
+
+// Presses and releases one key, given as a WebDriver key code.
+const press = (key) => new test_driver.Actions().keyDown(key).keyUp(key).send();
+const DELETE = '\uE017';
+const BACKSPACE = '\uE003';
 
 // Clicks the start of the control, where the text is.
 const clickText = (input) => clickNearEdge(input, getComputedStyle(input).direction === 'rtl' ? 'right' : 'left', 4);

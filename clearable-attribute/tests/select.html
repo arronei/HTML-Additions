@@ -1,0 +1,93 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Clearable attribute: a select</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#select">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#clearing">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/clear.js"></script>
+<style>
+  /* A fixed font and no border, so that 8px inside the inline-end edge is in the clear button's slot. */
+  input, textarea, select { font: 16px sans-serif; border: 0; margin: 0; width: 200px; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  const countries = '<option value="">Any country</option><option>Portugal</option><option selected>Spain</option>';
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<select id="a"></select><select id="b" clearable></select>');
+    assert_true('clearable' in HTMLSelectElement.prototype, 'a member');
+    assert_false($('#a').clearable, 'missing');
+    assert_true($('#b').clearable, 'present');
+    $('#a').clearable = true;
+    assert_equals($('#a').getAttribute('clearable'), '', 'the setter adds the attribute');
+  }, 'clearable reflects on a select');
+
+  for (const [name, key] of [['Delete', DELETE], ['Backspace', BACKSPACE]]) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, `<select id="a" clearable>${countries}</select>`);
+      assert_equals($('#a').value, 'Spain', 'the starting value');
+      const events = recordEvents($('#a'));
+      $('#a').focus();
+      await press(key);
+      assert_equals($('#a').value, '', 'the value');
+      assert_equals($('#a').selectedIndex, 0, 'the empty option is selected');
+      assert_array_equals(events, ['input', 'change'], 'the events, once each');
+    }, `${name} takes a drop-down select back to its empty option`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<select id="a" clearable>${countries}</select>`);
+    $('#a').selectedIndex = 0;
+    const events = recordEvents($('#a'));
+    $('#a').focus();
+    await press(DELETE);
+    assert_array_equals(events, [], 'no events');
+  }, 'a select showing its empty option has nothing to clear');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<select id="a" clearable><option>Small</option><option selected>Large</option></select>');
+    const events = recordEvents($('#a'));
+    $('#a').focus();
+    await press(DELETE);
+    assert_equals($('#a').value, 'Large', 'the value');
+    assert_array_equals(events, [], 'no events');
+  }, 'a drop-down select with no empty option has no clear button');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<select id="a" clearable><option>Small</option><option value="" disabled>Choose</option><option selected>Large</option></select>');
+    $('#a').focus();
+    await press(DELETE);
+    assert_equals($('#a').selectedIndex, 1, 'the first option with an empty value, though it is disabled and not first');
+  }, 'the empty option may be disabled, and need not be the first option');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<select id="a" clearable multiple><option selected>Cheese</option><option selected>Olives</option><option>Ham</option></select>');
+    const events = recordEvents($('#a'));
+    $('#a').focus();
+    await press(DELETE);
+    assert_equals($('#a').selectedOptions.length, 0, 'nothing selected');
+    assert_array_equals(events, ['input', 'change'], 'the events');
+  }, 'a list box is cleared by deselecting every option');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<select id="a" clearable size="3"><option value="">None</option><option selected>One</option></select>');
+    $('#a').focus();
+    await press(DELETE);
+    assert_equals($('#a').selectedIndex, -1, 'a list box has no empty option to go back to');
+  }, 'a select with a display size above 1 is a list box');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<select id="a">${countries}</select><select id="b" clearable disabled>${countries}</select>`);
+    $('#a').focus();
+    await press(DELETE);
+    assert_equals($('#a').value, 'Spain', 'without the attribute');
+    assert_equals($('#b').value, 'Spain', 'disabled');
+  }, 'a select without the attribute, or disabled, is not cleared');
+</script>

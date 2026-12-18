@@ -6,9 +6,10 @@ Status: LD
 ED: https://arronei.github.io/HTML-Additions/clearable-attribute/spec/
 Repository: arronei/HTML-Additions
 Editor: Arron Eicholz
-Abstract: This specification adds a <code>clearable</code> attribute to the <{input}> element. It
-    asks the user agent for a clear button inside a text, search, number, date, time, or file
-    control: a small button at the end of the control that empties it. User agents show such a
+Abstract: This specification adds a <code>clearable</code> attribute to the <{input}>,
+    <{textarea}>, and <{select}> elements. It asks the user agent for a clear button inside a
+    text, search, number, date, time, or file control, a multi-line text control, or a list of
+    options: a small button at the end of the control that empties it. User agents show such a
     button on some controls today, each in its own way, and authors can neither ask for one nor
     count on one. The button is styled with the <code>::clear-icon</code> pseudo-element.
 Markup Shorthands: markdown yes, css no
@@ -26,7 +27,11 @@ spec:html; type:element-attr; for:input; text:type
 spec:html; type:element-attr; for:input; text:readonly
 spec:html; type:element-attr; for:input; text:required
 spec:html; type:element-attr; for:input; text:multiple
+spec:html; type:element-attr; for:select; text:multiple
+spec:html; type:element; text:option
 spec:html; type:interface; text:HTMLInputElement
+spec:html; type:interface; text:HTMLTextAreaElement
+spec:html; type:interface; text:HTMLSelectElement
 spec:html; type:dfn; text:reflect
 spec:dom; type:dfn; text:fire an event
 </pre>
@@ -51,6 +56,16 @@ spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
             text: selected files; url: #concept-input-type-file-selected
             text: dirty value flag; url: #concept-input-value-dirty-flag
             text: common input element attributes; url: #common-input-element-attributes
+    urlPrefix: form-elements.html
+        type: dfn
+            text: raw value; url: #concept-textarea-raw-value
+            text: dirty value flag; for: textarea; url: #concept-textarea-dirty
+            text: list of options; url: #concept-select-option-list
+            text: value; for: option; url: #concept-option-value
+            text: selectedness; url: #concept-option-selectedness
+            text: dirtiness; url: #concept-option-dirtiness
+            text: display size; url: #concept-select-size
+            text: send select update notifications; url: #send-select-update-notifications
     urlPrefix: form-control-infrastructure.html
         type: dfn
             text: value; for: form control; url: #concept-fe-value
@@ -89,6 +104,14 @@ The <code>clearable</code> attribute asks the user agent for the button.
     <label>City <input type="text" name="city" clearable></label>
     <label>Arrive <input type="date" name="arrive" clearable></label>
     <label>Photo <input type="file" name="photo" accept="image/*" clearable></label>
+    <label>Comment <textarea name="comment" clearable></textarea></label>
+    <label>Country
+      <select name="country" clearable>
+        <option value="">Any country</option>
+        <option>Portugal</option>
+        <option>Spain</option>
+      </select>
+    </label>
     </xmp>
 
     Each control shows a small cross at its end while it holds something. Clicking the cross
@@ -122,13 +145,25 @@ state the attribute does nothing.
     button, a range, a color, a button, and a hidden control.
 </div>
 
-An <{input}> element with a <{input/clearable}> attribute that [=clearable/applies=] has a
-<dfn export>clear button</dfn>.
+The <{textarea}> and <{select}> elements have a
+<dfn element-attr for="textarea,select">clearable</dfn> content attribute too, also a boolean
+attribute. On a <{textarea}> it always [=clearable/applies=]. On a <{select}> it applies when the
+element has a <{select/multiple}> attribute or a [=display size=] greater than 1, so that it is a
+list box, or when it has an [=empty option=]; see [[#select]].
 
-The element is <dfn export>empty</dfn> if its <{input/type}> attribute is in the [=File Upload=]
-state and its list of [=selected files=] is empty, or if it is in another state, its
-[=form control/value=] is the empty string, and the user agent's control shows no text or partial
-entry that the user has typed.
+An <{input}>, <{textarea}>, or <{select}> element with a <code>clearable</code> attribute that
+[=clearable/applies=] has a <dfn export>clear button</dfn>.
+
+The element is <dfn export>empty</dfn> if:
+
+* it is an <{input}> element whose <{input/type}> attribute is in the [=File Upload=] state, and
+    its list of [=selected files=] is empty;
+* it is an <{input}> element in another state, its [=form control/value=] is the empty string, and
+    the user agent's control shows no text or partial entry that the user has typed;
+* it is a <{textarea}> element, and its [=raw value=] is the empty string; or
+* it is a <{select}> element, and either none of the <{option}> elements in its [=list of options=]
+    has its [=selectedness=] set to true, or it has an [=empty option=] and that is the only one
+    that has.
 
 <div class=note>
     A date control in which the user has filled in the day and month but not yet the year has an
@@ -138,7 +173,8 @@ entry that the user has typed.
 The clear button is <dfn for="clear button" export>shown</dfn> while both of these are true, and is
 not shown otherwise:
 
-* the element is [=mutable=], so it is neither disabled nor read-only;
+* the element is [=mutable=], so it is neither disabled nor read-only (a <{select}> is never
+    read-only);
 * the element is not [=empty=].
 
 The <{input/required}> attribute does not hide the button. The user clears a required text field to
@@ -170,10 +206,24 @@ clear button on a control, not even the user agent's own, hides it with
 
     1. If |element|'s [=clear button=] is not [=clear button/shown=], then return.
 
-    1. If |element|'s <{input/type}> attribute is in the [=File Upload=] state, then empty its list
-        of [=selected files=]. Otherwise, discard any partial entry the user agent's control shows,
-        set |element|'s [=form control/value=] to the empty string, and set its
-        [=dirty value flag=] to true.
+    1. Switch on |element|:
+
+        <dl class=switch>
+            <dt>An <{input}> element in the [=File Upload=] state
+            <dd>Empty its list of [=selected files=].
+            <dt>Another <{input}> element
+            <dd>Discard any partial entry the user agent's control shows, set |element|'s
+                [=form control/value=] to the empty string, and set its [=dirty value flag=] to
+                true.
+            <dt>A <{textarea}> element
+            <dd>Set |element|'s [=raw value=] to the empty string, and set its
+                [=textarea/dirty value flag=] to true.
+            <dt>A <{select}> element
+            <dd>Set the [=selectedness=] of every <{option}> element in |element|'s
+                [=list of options=] to false. Then, if |element| has an [=empty option=], set that
+                option's selectedness to true. Set the [=dirtiness=] of every option whose
+                selectedness changed to true.
+        </dl>
 
     1. Run the [=focusing steps=] for |element|.
 
@@ -193,10 +243,11 @@ Where the control keeps a history of edits for undo, clearing should be one step
 user can undo a clear made by accident.
 
 The clear button is not part of the tab order, and the arrow keys do not reach it. A keyboard user
-clears a control with the keys they already use to edit it. The [=File Upload=] state has no such
-keys, so there this specification adds them: when an element in the [=File Upload=] state has
-focus and its clear button is [=clear button/shown=], and the user presses <kbd>Delete</kbd> or
-<kbd>Backspace</kbd>, the user agent must [=clear the control=].
+clears a control with the keys they already use to edit it. The [=File Upload=] state and the
+<{select}> element have no such keys, so there this specification adds them: when an <{input}>
+element in the [=File Upload=] state or a <{select}> element has focus and its clear button is
+[=clear button/shown=], and the user presses <kbd>Delete</kbd> or <kbd>Backspace</kbd>, the user
+agent must [=clear the control=].
 
 <div class=example id=example-file>
     <xmp highlight=html>
@@ -213,16 +264,63 @@ Script that sets the element's value, a form reset, and autofill do not go throu
 fire nothing new. They change whether the button is [=clear button/shown=] as a matter of course.
 
 
+<h3 id=select>A list of options</h3>
+
+A <{select}> element that is a drop-down box always shows one option, so it can only be cleared if
+one of its options stands for "nothing chosen". Its <dfn export>empty option</dfn> is the first
+<{option}> element in its [=list of options=] whose [=option/value=] is the empty string, if there
+is one and the element is a drop-down box: it has no <{select/multiple}> attribute and its
+[=display size=] is 1. A list box has no empty option, and is cleared by deselecting everything.
+
+The empty option may be disabled. A disabled first option is a common way to write a prompt the user
+can't pick again, and the clear button is then the way back to it.
+
+<div class=example id=example-select>
+    <xmp highlight=html>
+    <select name="country" clearable>
+      <option value="">Any country</option>
+      <option>Portugal</option>
+      <option>Spain</option>
+    </select>
+
+    <select name="size" clearable>
+      <option>Small</option>
+      <option>Large</option>
+    </select>
+
+    <select name="toppings" clearable multiple>
+      <option>Cheese</option>
+      <option>Olives</option>
+    </select>
+    </xmp>
+
+    The first control shows a cross once the user picks a country, and the cross goes back to
+    "Any country". The second never shows one: it has no option with an empty value, so there is
+    nothing to go back to. The third is a list box: the cross deselects every topping.
+</div>
+
+After a <{select}> is cleared, the <code>input</code> and <code>change</code> events of
+[=clear the control=] stand in for those of [=send select update notifications=]; they are fired
+once.
+
 <h3 id=idl>The <code>clearable</code> IDL attribute</h3>
 
 <xmp class=idl>
 partial interface HTMLInputElement {
   [CEReactions] attribute boolean clearable;
 };
+
+partial interface HTMLTextAreaElement {
+  [CEReactions] attribute boolean clearable;
+};
+
+partial interface HTMLSelectElement {
+  [CEReactions] attribute boolean clearable;
+};
 </xmp>
 
-The <dfn attribute for=HTMLInputElement>clearable</dfn> IDL attribute must [=reflect=] the
-<{input/clearable}> content attribute. This is the member the rating input proposal defines; an
+The <dfn attribute for="HTMLInputElement,HTMLTextAreaElement,HTMLSelectElement">clearable</dfn> IDL
+attribute must [=reflect=] the element's <code>clearable</code> content attribute. This is the member the rating input proposal defines; an
 implementation of both has one.
 
 <div class=example id=example-idl>
@@ -252,6 +350,11 @@ before the slot along the inline axis and never under it.
     In a right-to-left control the slot is on the left.
 </div>
 
+In a <{textarea}>, and in a <{select}> that is a list box, the slot is the same strip along the
+inline-end edge of the content box, for the whole of its height, before any scrollbar, and the
+button is drawn at the block-start end of the strip, in a square 1em on each side. In a <{select}>
+that is a drop-down box, the slot is before the drop-down arrow along the inline axis.
+
 The button is drawn in the slot, centered, by the <a selector>::clear-icon</a> pseudo-element.
 
 <h3 id=the-clear-icon-pseudo-element>The <code>::clear-icon</code> pseudo-element</h3>
@@ -264,7 +367,7 @@ inherits from the element.
 The user agent style sheet has rules to this effect:
 
 <xmp highlight=css>
-input[clearable]::clear-icon {
+:is(input, textarea, select)[clearable]::clear-icon {
   content: "✕";
   color: GrayText;
   cursor: default;
@@ -302,12 +405,12 @@ In [=forced colors mode=] the button is drawn in <code>ButtonText</code>.
 
 *This section is non-normative.*
 
-1. Add the <{input/clearable}> content attribute and the {{HTMLInputElement/clearable}} IDL
-    attribute to the <{input}> element, as described in [[#the-clearable-attribute]].
+1. Add the <code>clearable</code> content attribute and IDL attribute to the <{input}>,
+    <{textarea}>, and <{select}> elements, as described in [[#the-clearable-attribute]].
 1. In the table of which attributes apply to which <{input/type}> state, add a
     <code>clearable</code> row that matches [[#the-clearable-attribute]].
-1. In the [=File Upload=] state, add the <kbd>Delete</kbd> and <kbd>Backspace</kbd> keys of
-    [[#clearing]].
+1. In the [=File Upload=] state and the <{select}> element, add the <kbd>Delete</kbd> and
+    <kbd>Backspace</kbd> keys of [[#clearing]].
 1. In the [=rendering=] section, add the slot and the style sheet rules of
     [[#rendering-and-styling]].
 1. In the HTML Accessibility API Mappings, add the mapping in [[#accessibility-mapping]].
@@ -415,6 +518,13 @@ The button could be a tab stop, or reachable with an arrow key from the end of t
 clearable control in a form would then take two presses of <kbd>Tab</kbd> to pass, and the keys
 that edit a control already clear it. The rating control made the same choice.
 
+<h3 id=alt-inputs-only>Inputs only, or inputs and <code>textarea</code></h3>
+
+The first draft gave the attribute to <{input}> alone, and left <{textarea}> and <{select}> as an
+open issue. A <{textarea}> is a text control with more lines and takes the same rules. A
+<{select}> is harder, since a drop-down box has no empty value of its own, and could have waited;
+the [=empty option=] rule is the answer chosen for it.
+
 <h3 id=alt-names>Other names</h3>
 
 <code>clear</code> is shorter, but reads like a command. <code>clearbutton</code> says what appears,
@@ -424,8 +534,17 @@ the rating control already has.
 
 <h2 id=open-issues>Open issues</h2>
 
-Issue: <strong>Other controls.</strong> Should <code>clearable</code> apply to <{textarea}>, and to
-a <{select}> that has an empty option to go back to?
+Issue: <strong>Which option is the empty one.</strong> A drop-down <{select}> goes back to its first
+option whose value is the empty string. Should it be the option with the <code>selected</code>
+attribute instead, as a form reset uses, or should a select with no such option get a clear button
+that leaves no option shown?
+
+Issue: <strong>Customizable selects.</strong> In a <{select}> with
+<code>appearance: base-select</code>, where is the clear button: inside the author's button, or
+next to it, and can it be a real element the author places?
+
+Issue: <strong>Delete in a select.</strong> <kbd>Delete</kbd> and <kbd>Backspace</kbd> clear a
+focused <{select}> that has the attribute. Do they clash with type-ahead on any platform?
 
 Issue: <strong><code>beforeinput</code>.</strong> Should clearing fire a cancelable
 <code>beforeinput</code> event first, with an <code>inputType</code> such as

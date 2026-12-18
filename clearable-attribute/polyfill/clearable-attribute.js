@@ -1,5 +1,5 @@
-// A polyfill for The Clearable Attribute (../spec/index.bs): <input clearable> shows a clear button at the end of a
-// text, search, number, date, time, or file control. One script, no dependencies.
+// A polyfill for The Clearable Attribute (../spec/index.bs): the clearable attribute shows a clear button at the end
+// of a text, search, number, date, time, or file input, a textarea, or a select. One script, no dependencies.
 //
 // An input can't have children, so the button is drawn as the control's background, in extra padding at its
 // inline-end edge, and a click there is taken as a click on the button. The README lists what that costs.
@@ -17,18 +17,40 @@
   // the attribute is read, not the IDL attribute, which would call it "text".
   const STATES = new Set(['text', 'search', 'tel', 'url', 'email', 'password', 'date', 'month', 'week', 'time',
     'datetime-local', 'number', 'file']);
+  const isInput = (el) => el instanceof HTMLInputElement;
+  const isTextArea = (el) => el instanceof HTMLTextAreaElement;
+  const isSelect = (el) => el instanceof HTMLSelectElement;
+  const isControl = (el) => isInput(el) || isTextArea(el) || isSelect(el);
   const state = (el) => (el.getAttribute('type') || 'text').toLowerCase();
-  const applies = (el) => el.hasAttribute('clearable') && STATES.has(state(el));
-  const isFile = (el) => state(el) === 'file';
+  const isFile = (el) => isInput(el) && state(el) === 'file';
+
+  // §2.2 A list of options. A drop-down box goes back to its empty option; a list box has none.
+  const isListBox = (el) => el.multiple || el.size > 1;
+  const emptyOption = (el) => (isListBox(el) ? null : [...el.options].find((option) => option.value === '') ?? null);
+
+  const applies = (el) => {
+    if (!isControl(el) || !el.hasAttribute('clearable')) return false;
+    if (isInput(el)) return STATES.has(state(el));
+    if (isSelect(el)) return isListBox(el) || emptyOption(el) !== null;
+    return true;
+  };
 
   // §2 Empty, mutable, shown. The polyfill can't see a partial entry in a date or number control: see the README.
-  const isEmpty = (el) => (isFile(el) ? el.files.length === 0 : el.value === '');
+  const isEmpty = (el) => {
+    if (isFile(el)) return el.files.length === 0;
+    if (isSelect(el)) {
+      const selected = [...el.selectedOptions];
+      return selected.length === 0 || (selected.length === 1 && selected[0] === emptyOption(el));
+    }
+    return el.value === '';
+  };
   const isMutable = (el) => !el.matches(':disabled') && !el.readOnly;
   const shown = (el) => applies(el) && isMutable(el) && !isEmpty(el);
 
-  // §2.2 The IDL attribute.
-  if (!existing) {
-    Object.defineProperty(HTMLInputElement.prototype, 'clearable', {
+  // §2.3 The IDL attribute.
+  for (const { prototype } of [HTMLInputElement, HTMLTextAreaElement, HTMLSelectElement]) {
+    if (Object.getOwnPropertyDescriptor(prototype, 'clearable')) continue;
+    Object.defineProperty(prototype, 'clearable', {
       configurable: true,
       enumerable: true,
       get() { return this.hasAttribute('clearable'); },
@@ -37,59 +59,81 @@
   }
 
   // §3 Rendering. The slot is padding that is always there; the cross is a background that is there while the button
-  // is shown.
-  const SLOT = 'input[clearable]:is([type=text i], [type=search i], [type=tel i], [type=url i], [type=email i], ' +
+  // is shown. A drop-down select draws its arrow in its own end padding, so its slot is before that.
+  const INPUT = 'input[clearable]:is([type=text i], [type=search i], [type=tel i], [type=url i], [type=email i], ' +
     '[type=password i], [type=date i], [type=month i], [type=week i], [type=time i], [type=datetime-local i], ' +
     '[type=number i], [type=file i], :not([type]))';
-  const cross = (color) => `url("data:image/svg+xml,${encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="${color}" stroke-width="1.75" stroke-linecap="round"/></svg>`)}")`;
+  const TEXTAREA = 'textarea[clearable]';
+  const DROPDOWN = 'select[clearable][data-clear-slot]';
+  const cross = `url("data:image/svg+xml,${encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="#767676" stroke-width="1.75" stroke-linecap="round"/></svg>')}")`;
   const style = document.createElement('style');
   style.textContent = `
     @layer clearable-attribute-polyfill {
-      :where(${SLOT}) { padding-inline-end: 1.25em; }
-      :where(${SLOT})[data-clear-shown] {
-        background-image: ${cross('#767676')};
-        background-repeat: no-repeat; background-size: 0.75em 0.75em;
-        background-position: right 0.25em center;
+      :where(${INPUT}, ${TEXTAREA}) { padding-inline-end: 1.25em; }
+      :where(${DROPDOWN}) { padding-inline-end: 2.5em; }
+      :where(${INPUT}, ${TEXTAREA}, ${DROPDOWN})[data-clear-shown] {
+        background-image: ${cross}; background-repeat: no-repeat; background-size: 0.75em 0.75em;
       }
-      :where(${SLOT})[data-clear-shown]:dir(rtl) { background-position: left 0.25em center; }
-      :where(${SLOT})[data-clear-hover] { cursor: default; }
-      :where(${SLOT})::-webkit-search-cancel-button { display: none; }
+      :where(${INPUT})[data-clear-shown] { background-position: right 0.25em center; }
+      :where(${INPUT})[data-clear-shown]:dir(rtl) { background-position: left 0.25em center; }
+      :where(${TEXTAREA})[data-clear-shown] { background-position: right 0.25em top 0.25em; }
+      :where(${TEXTAREA})[data-clear-shown]:dir(rtl) { background-position: left 0.25em top 0.25em; }
+      :where(${DROPDOWN})[data-clear-shown] { background-position: right 1.5em center; }
+      :where(${DROPDOWN})[data-clear-shown]:dir(rtl) { background-position: left 1.5em center; }
+      :where(${INPUT}, ${TEXTAREA}, ${DROPDOWN})[data-clear-hover] { cursor: default; }
+      :where(${INPUT})::-webkit-search-cancel-button { display: none; }
     }`;
   (document.head || document.documentElement).append(style);
 
   const refresh = (el) => {
-    if (!(el instanceof HTMLInputElement)) return;
+    if (!isControl(el)) return;
+    // A drop-down select has a slot only when it has a clear button; a list box has none the polyfill can draw.
+    if (isSelect(el)) el.toggleAttribute('data-clear-slot', applies(el) && !isListBox(el));
     el.toggleAttribute('data-clear-shown', shown(el));
     if (!shown(el)) el.removeAttribute('data-clear-hover');
   };
   const refreshAll = (root) => {
-    if (root instanceof HTMLInputElement) refresh(root);
-    for (const el of root.querySelectorAll?.('input[clearable], input[data-clear-shown]') ?? []) refresh(el);
+    if (isControl(root)) refresh(root);
+    else if (root instanceof HTMLOptionElement || root instanceof HTMLOptGroupElement) refresh(root.closest('select'));
+    for (const el of root.querySelectorAll?.('[clearable], [data-clear-shown], [data-clear-slot]') ?? []) refresh(el);
   };
 
-  // §3 Whether a pointer event is over the slot: the padding at the inline-end edge of the box.
+  // §3 Whether a pointer event is over the slot. For an input it is the padding at the inline-end edge of the box.
+  // For a textarea it is the top of that padding, and for a drop-down select the half of it away from the arrow.
   const overSlot = (el, event) => {
+    if (isSelect(el) && isListBox(el)) return false;
     const box = el.getBoundingClientRect();
     const cs = getComputedStyle(el);
     const rtl = cs.direction === 'rtl';
     const border = parseFloat(rtl ? cs.borderLeftWidth : cs.borderRightWidth) || 0;
     const padding = parseFloat(rtl ? cs.paddingLeft : cs.paddingRight) || 0;
-    if (event.clientY < box.top || event.clientY > box.bottom) return false;
-    return rtl
-      ? event.clientX >= box.left + border && event.clientX <= box.left + border + padding
-      : event.clientX <= box.right - border && event.clientX >= box.right - border - padding;
+    const em = parseFloat(cs.fontSize) || 16;
+    let bottom = box.bottom;
+    if (isTextArea(el)) bottom = box.top + (parseFloat(cs.borderTopWidth) || 0) + 1.5 * em;
+    if (event.clientY < box.top || event.clientY > bottom) return false;
+    const near = isSelect(el) ? padding / 2 : 0;    // the arrow's half
+    const far = padding;
+    const fromEnd = rtl ? event.clientX - (box.left + border) : (box.right - border) - event.clientX;
+    return fromEnd >= near && fromEnd <= far;
   };
   const buttonUnder = (event) => {
     const el = event.target;
-    return el instanceof HTMLInputElement && shown(el) && overSlot(el, event) ? el : null;
+    return isControl(el) && shown(el) && overSlot(el, event) ? el : null;
   };
 
   // §2.1 Clear the control.
-  const nativeValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  const nativeValue = new Map([HTMLInputElement, HTMLTextAreaElement].map((type) =>
+    [type, Object.getOwnPropertyDescriptor(type.prototype, 'value')]));
   const clearTheControl = (el) => {
     if (!shown(el)) return;
-    nativeValue.set.call(el, '');
+    if (isSelect(el)) {
+      const empty = emptyOption(el);
+      for (const option of el.options) option.selected = false;
+      if (empty) empty.selected = true;
+    } else {
+      nativeValue.get(isInput(el) ? HTMLInputElement : HTMLTextAreaElement).set.call(el, '');
+    }
     refresh(el);
     el.focus();
     el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
@@ -110,15 +154,15 @@
   }, true);
   document.addEventListener('pointermove', (event) => {
     const el = event.target;
-    if (el instanceof HTMLInputElement && el.hasAttribute('data-clear-shown')) {
+    if (isControl(el) && el.hasAttribute('data-clear-shown')) {
       el.toggleAttribute('data-clear-hover', overSlot(el, event));
     }
   }, true);
 
-  // §2.1 Delete and Backspace clear a file control, which has no editing keys of its own.
+  // §2.1 Delete and Backspace clear a file control or a select, which have no editing keys of their own.
   document.addEventListener('keydown', (event) => {
     const el = event.target;
-    if (!(el instanceof HTMLInputElement) || !isFile(el) || !shown(el)) return;
+    if (!(isFile(el) || isSelect(el)) || !shown(el)) return;
     if (event.key !== 'Delete' && event.key !== 'Backspace') return;
     if (event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return;
     event.preventDefault();
@@ -133,25 +177,35 @@
   document.addEventListener('reset', (event) => {
     setTimeout(() => refreshAll(event.target));
   }, true);
-  for (const name of ['value', 'valueAsNumber', 'valueAsDate', 'files']) {
-    const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, name);
-    if (!descriptor?.set) continue;
-    Object.defineProperty(HTMLInputElement.prototype, name, {
-      ...descriptor,
-      set(value) {
-        descriptor.set.call(this, value);
-        if (this.hasAttribute('clearable')) refresh(this);
-      },
-    });
+  const watched = [
+    [HTMLInputElement, ['value', 'valueAsNumber', 'valueAsDate', 'files']],
+    [HTMLTextAreaElement, ['value']],
+    [HTMLSelectElement, ['value', 'selectedIndex']],
+  ];
+  for (const [{ prototype }, names] of watched) {
+    for (const name of names) {
+      const descriptor = Object.getOwnPropertyDescriptor(prototype, name);
+      if (!descriptor?.set) continue;
+      Object.defineProperty(prototype, name, {
+        ...descriptor,
+        set(value) {
+          descriptor.set.call(this, value);
+          if (this.hasAttribute('clearable')) refresh(this);
+        },
+      });
+    }
   }
   new MutationObserver((records) => {
     for (const record of records) {
       if (record.type === 'attributes') refreshAll(record.target);
-      else for (const node of record.addedNodes) refreshAll(node);
+      else {
+        for (const node of record.addedNodes) refreshAll(node);
+        if (record.target.closest?.('select')) refresh(record.target.closest('select'));
+      }
     }
   }).observe(document, {
     subtree: true, childList: true, attributes: true,
-    attributeFilter: ['clearable', 'type', 'readonly', 'disabled', 'value'],
+    attributeFilter: ['clearable', 'type', 'readonly', 'disabled', 'value', 'multiple', 'size', 'selected'],
   });
   const start = () => refreshAll(document);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);

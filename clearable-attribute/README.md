@@ -2,24 +2,34 @@
 
 **Stage 0: Proposal.** [What the stages mean](../process/)
 
-`clearable` on an `<input>` asks the browser for a clear button: a small cross at the end of the control that empties
-it.
+`clearable` on an `<input>`, `<textarea>`, or `<select>` asks the browser for a clear button: a small cross at the
+end of the control that empties it.
 
 ```html
 <label>City <input type="text" name="city" clearable></label>
 <label>Arrive <input type="date" name="arrive" clearable></label>
 <label>Photo <input type="file" name="photo" accept="image/*" clearable></label>
+<label>Comment <textarea name="comment" clearable></textarea></label>
+<label>Country
+  <select name="country" clearable>
+    <option value="">Any country</option>
+    <option>Portugal</option>
+  </select>
+</label>
 ```
 
 - Browsers show such a button on some controls today, each in its own way: on a search field in some browsers, on a
   date field in some, never on a text, number, or file control. Authors can't ask for one or count on one.
 - It applies to text, search, tel, url, email, password, number, date, month, week, time, datetime-local, and file
   inputs. On `type="rating"` the [rating input](../rating-input/) proposal says what it does.
+- It applies to every `<textarea>`, where the cross is in the top end corner. A drop-down `<select>` goes back to
+  its first option with an empty value, and has no button without one. A list box is cleared by deselecting
+  everything.
 - The button shows only while there is something to clear, and never on a read-only or disabled control. A required
   control keeps it.
 - Clicking it empties the control, fires `input` and then `change`, and leaves the focus in the control.
-- It is not a tab stop. The keys that edit a control already clear it. A file control has no such keys, so Delete and
-  Backspace clear a focused file control that has the attribute.
+- It is not a tab stop. The keys that edit a control already clear it. A file control and a select have no such keys, so
+  Delete and Backspace clear a focused one that has the attribute.
 - The button has a slot inside the control's box that is always there, so text doesn't move when the cross comes and
   goes. `::clear-icon`, from CSS Form Control Styling, styles it, and `::clear-icon { display: none }` hides it.
 - It is a boolean attribute, the same one the rating control has. Without it, nothing changes.

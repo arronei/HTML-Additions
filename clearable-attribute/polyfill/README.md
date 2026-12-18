@@ -29,7 +29,7 @@ Open `test.html` in a browser, or run it headless:
 chrome --headless=new --virtual-time-budget=5000 --dump-dom clearable-attribute/polyfill/test.html | grep -E "PASS|FAIL"
 ```
 
-All 8 tests pass in Chrome. Without the script tag, all 8 fail. The conformance tests in [tests/](../tests/) also
+All 11 tests pass in Chrome. Without the script tag, all 11 fail. The conformance tests in [tests/](../tests/) also
 pass with the polyfill, except the one listed in [expected-failures.json](expected-failures.json): run
 `node tools/run-tests.mjs --polyfill clearable-attribute` from the repository root.
 
@@ -39,18 +39,21 @@ pass with the polyfill, except the one listed in [expected-failures.json](expect
 | --- | --- |
 | 2 The `clearable` attribute | `STATES`, `state`, `applies`, `isEmpty`, `isMutable`, and `shown` |
 | 2.1 Clearing | `clearTheControl`; the `mousedown`, `click`, and `keydown` listeners; `buttonUnder` |
-| 2.2 The `clearable` IDL attribute | the `clearable` accessor |
+| 2.2 A list of options | `isListBox` and `emptyOption` |
+| 2.3 The `clearable` IDL attribute | the `clearable` accessors |
 | 3 Rendering and styling | the `@layer` style sheet, `cross`, `refresh`, and `overSlot` |
 
 ## How it works
 
-An `<input>` can't have children, so the polyfill can't put a real button inside it. It draws one:
+A form control can't have a button as a child, so the polyfill can't put a real one inside it. It draws one:
 
-- **The slot** is extra `padding-inline-end` on every clearable control, there whether or not the cross is.
+- **The slot** is extra `padding-inline-end` on every clearable control, there whether or not the cross is. A
+  textarea's cross is at the top of it. A drop-down select draws its arrow in the same padding, so its slot is twice
+  as wide and the cross is in the half away from the arrow.
 - **The cross** is an SVG `background-image` at the inline-end edge, on controls marked `data-clear-shown`. The
   polyfill sets and removes that attribute as the value changes: on `input` and `change`, when script sets `value`,
-  `valueAsNumber`, `valueAsDate`, or `files`, on a form reset, and when `clearable`, `type`, `readonly`, or `disabled`
-  change.
+  `valueAsNumber`, `valueAsDate`, `files`, or `selectedIndex`, on a form reset, when a select's options change, and
+  when `clearable`, `type`, `readonly`, `disabled`, `multiple`, or `size` change.
 - **A click** whose position is over the slot is taken as a click on the button. The press before it is canceled, so
   the text cursor doesn't move and a file picker doesn't open.
 - A search field's own cancel button is hidden while the control has the attribute, so there is one cross.
@@ -72,7 +75,9 @@ An `<input>` can't have children, so the polyfill can't put a real button inside
    the control has its default action prevented.
 7. **Timing.** Controls added to the page and attribute changes are seen a microtask late, a form reset a task late.
    A control disabled or enabled through a `<fieldset>` is seen when the fieldset's `disabled` attribute changes.
-8. **Types.** A control whose `type` attribute is not a known keyword, such as `type="foo"`, is a text control, but
+8. **Selects.** A list box gets no cross: its options cover its box. Delete and Backspace clear it. Setting an
+   option's `selected` from script isn't seen until the next event on the select.
+9. **Types.** A control whose `type` attribute is not a known keyword, such as `type="foo"`, is a text control, but
    the polyfill skips it, so that it leaves `type="rating"` to the rating polyfill. Controls in shadow roots aren't
    watched.
 

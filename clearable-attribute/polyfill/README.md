@@ -84,10 +84,12 @@ A form control can't have a button as a child, so the polyfill can't put a real 
 9. **The file list.** It is an element after the control, not part of its box, so it takes part in the page's
    layout and selectors (`input + *`, `:last-child`), and the control still shows "3 files" beside it. It isn't
    tied to the control in the accessibility tree.
-10. **Adding files.** The browser replaces the list before the polyfill hears of a pick, so the polyfill puts the
+10. **Target size.** The tap area is the slot, 1.25em wide, on every device; it isn't enlarged for touch, and
+    there is no `::clear-icon` to widen it with. An author's `padding-inline-end` does that instead.
+11. **Adding files.** The browser replaces the list before the polyfill hears of a pick, so the polyfill puts the
     earlier files back in a capturing `input` listener. A listener registered on `window` in the capture phase runs
     first and sees only the new files. Files are the same when their name, size, and last modified time match.
-11. **Types.** A control whose `type` attribute is not a known keyword, such as `type="foo"`, is a text control, but
+12. **Types.** A control whose `type` attribute is not a known keyword, such as `type="foo"`, is a text control, but
    the polyfill skips it, so that it leaves `type="rating"` to the rating polyfill. Controls in shadow roots aren't
    watched.
 

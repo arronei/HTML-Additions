@@ -36,7 +36,8 @@ end of the control that empties it.
 - It is not a tab stop. The keys that edit a control already clear it. A file control and a select have no such keys, so
   Delete and Backspace clear a focused one that has the attribute.
 - The button has a slot inside the control's box that is always there, so text doesn't move when the cross comes and
-  goes. `::clear-icon`, from CSS Form Control Styling, styles it, and `::clear-icon { display: none }` hides it.
+  goes. `::clear-icon`, from CSS Form Control Styling, styles it and its width sets the slot's. For touch, the browser
+  makes the tap area at least its platform's minimum target size. `::clear-icon { display: none }` hides the button.
 - It is a boolean attribute, the same one the rating control has. Without it, nothing changes.
 
 Prior art: the CSS Working Group is standardizing `::clear-icon` for the search field's button

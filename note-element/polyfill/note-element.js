@@ -7,13 +7,20 @@
  * or move boxes, so the polyfill inserts a <note-call> element where each note was written, a <note-marker>
  * element at the start of each note, and moves footnotes into their notes area. Those differences are listed in
  * README.md and marked `TODO: arronei:` here.
+ *
+ * Sidenotes and popover notes are a second document (../../note-presentations/). Their half of the polyfill is in
+ * this file, switched off: load ../../note-presentations/polyfill/note-presentations.js in place of this script
+ * to turn it on. Without it `float: sidenote` and `float: popover` are dropped, as in a browser that has only the
+ * note element, and the note stays a footnote.
  */
 (() => {
   'use strict';
-  if (CSS.supports('float', 'sidenote')) return; // Native support.
+  const LEVEL2 = window.notePresentationsPolyfill === true;
+  if (CSS.supports('float', LEVEL2 ? 'sidenote' : 'footnote')) return; // Native support.
 
   const SCOPE = 'article, aside, nav, section, body';
-  const MOVED = new Set(['footnote', 'sidenote', 'popover']);
+  const MOVED = new Set(LEVEL2 ? ['footnote', 'sidenote', 'popover'] : ['footnote']);
+  const LATER = new Set(LEVEL2 ? [] : ['sidenote', 'popover']); // Unknown values: their declarations are dropped.
 
   // §3.6 User agent style sheet, with the polyfill's elements standing in for the pseudo-elements. :where() keeps
   // every rule at zero specificity, so the page's own styles win, as they win over a user agent style sheet.
@@ -38,11 +45,11 @@
   // before the browser sees them: `float: sidenote` becomes `--note-float: sidenote`, and any other float value
   // also sets `--note-float: none`. The /**/ in `float/**/:` keeps a rewritten declaration from matching again.
   // TODO: arronei: linked style sheets and CSSOM changes aren't rewritten; set --note-float in them instead.
-  const SUPPORTS = /\(\s*float\s*:\s*(footnote|sidenote|popover)\s*\)/gi;
+  const SUPPORTS = new RegExp(`\\(\\s*float\\s*:\\s*(${[...MOVED].join('|')})\\s*\\)`, 'gi');
   const FLOAT = /(^|[;{\s])float\s*:\s*([a-z-]+)(\s*!important)?/gi;
   const rewrite = (css) => css.replace(SUPPORTS, '(--note-float: $1)').replace(FLOAT, (match, before, value, important = '') =>
-    MOVED.has(value.toLowerCase())
-      ? `${before}--note-float: ${value}${important}`
+    MOVED.has(value.toLowerCase()) ? `${before}--note-float: ${value}${important}`
+      : LATER.has(value.toLowerCase()) ? `${before}float/**/: ${value}${important}`
       : `${before}float/**/: ${value}${important}; --note-float: none${important}`);
 
   const ownStyle = document.createElement('style');

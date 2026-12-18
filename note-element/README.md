@@ -2,7 +2,7 @@
 
 **Stage 0: Proposal.** [What the stages mean](../process/)
 
-The `<note>` element is a footnote or sidenote, written where it applies. The browser numbers it, puts a
+The `<note>` element is a footnote, written where it applies. The browser numbers it, puts a
 reference mark where it was written, and links the mark and the note both ways:
 
 ```html
@@ -12,9 +12,8 @@ reference mark where it was written, and links the mark and the note both ways:
 <!-- shows "2015.¹" in the text, and "¹ Version 1.0. ..." at the end of the article -->
 ```
 
-- CSS chooses how notes are shown, with `float` from CSS GCPM plus two new values: `float: footnote` (the
-  default) collects them at the end of their section, `float: sidenote` puts them in the margin, `float: popover`
-  opens them from the mark, and `float: none` leaves them in place.
+- CSS chooses how notes are shown, with `float` from CSS GCPM: `float: footnote` (the default) collects them at
+  the end of their section, and `float: none` leaves them in place.
 - An optional `<notes>` element says where a section's footnotes go, for example after a heading and before a
   footer. With several in one section, each shows the notes written since the one before it, so a long section
   can have endnotes after each part.
@@ -23,9 +22,11 @@ reference mark where it was written, and links the mark and the note both ways:
 - The mark and the note's own number are in the tab order. Enter on the mark goes to the note, and Enter on the
   note's number comes back.
 - A note holds phrasing content, like a `<span>`. The parser doesn't change.
-- The spec has two levels. Level 1 is the elements, numbering, and footnotes at the end of a section. Level 2 adds
-  sidenotes, popovers, and the page footnote area in print, which need layout no browser has yet. A browser with
-  only level 1 drops `float: sidenote` and shows a footnote.
+
+Sidenotes, notes that open as popovers, and footnotes at the foot of a printed page need layout no browser has yet.
+They are a second document, [Note presentations](../note-presentations/), which adds `float: sidenote` and
+`float: popover` on top of this one; the spec's [For later](spec/#later) section says what it holds. A browser
+with only this document drops `float: sidenote` and shows a footnote.
 
 | Folder | Contents |
 | --- | --- |

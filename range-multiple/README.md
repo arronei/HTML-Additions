@@ -21,6 +21,7 @@ as a price filter:
   a single range uses.
 - `::slider-thumb(low)` and `::slider-thumb(high)` style one thumb, and `::slider-fill` is the track between them.
 - Browsers without support show one thumb in the middle.
+- Three or more thumbs are left for later; the spec's [For later](spec/#later) section says what that would take.
 
 | Folder | Contents |
 | --- | --- |

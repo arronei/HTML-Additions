@@ -15,6 +15,8 @@ as a price filter:
 - `values` reads and sets them as numbers: `input.values` is `[20, 80]`, and `input.values = [40, 120]` moves both
   thumbs.
 - `stepUp(1, "high")` and `stepDown(1, "low")` move one thumb by steps from script.
+- For later: words for each thumb's value, such as "Tuesday", from the labels of a `<datalist>`, as the rating
+  input names its ratings.
 - The thumbs never cross, but can meet, so `50,50` is a valid value. A minimum and a maximum gap (`mingap`,
   `maxgap`) are a for-later idea: the spec keeps the `mingap` design under Alternate proposals. A value such as `80,20` is sorted, a missing number means the end of the
   range, and each number is clamped to `min`, `max`, and `step`.

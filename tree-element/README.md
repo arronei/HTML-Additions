@@ -38,7 +38,8 @@ control, as in the tabs proposal, and nothing changes for a `<label>` anywhere e
 - A cancelable `beforetoggle` fires at a branch before the user opens or closes it, `toggle` fires at a branch that
   opens or closes, and `activate` at an item on Enter, Space, or a click on its row. Unless canceled,
   activating follows the row's link or toggles the branch.
-- A row holds text, icons, badges, and at most one link or button for now, reached with Tab from the row.
+- A row holds text, icons, badges, and any number of links and buttons, such as rename and delete. They are
+  reached with Tab from the row, and the buttons in other rows are skipped.
 - `branch::tree-toggle` styles the disclosure toggle and `branch::tree-group` the nested items. `:open`
   matches an open branch, and the `tree-level()` CSS function gives each item's depth for
   indenting.
@@ -52,8 +53,7 @@ tree marks its current page with `aria-current="page"` on the link until then.
 
 Loading a branch's items from a URL the first time it opens, with a `src` attribute on the branch, is left for
 later too. The same section describes it, the full design is kept under the spec's
-[alternate proposals](spec/#alt-lazy), and the polyfill has it behind a switch. Checkable trees and more than one
-control in a row are other ideas for later.
+[alternate proposals](spec/#alt-lazy), and the polyfill has it behind a switch. Checkable trees are another idea for later.
 
 The spec's [alternate proposals](spec/#alternate-proposals) say why there are two item elements and not one `<entry>`
 that works out whether it is a folder, why they are `<branch>` and `<leaf>` and not `<folder>`, `<group>`, `<ti>`,

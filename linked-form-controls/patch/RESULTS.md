@@ -4,61 +4,24 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 44/48 proposal tests; web_tests: 3 tests ran as expected, 3 didn't: New failures: wpt_internal/linked-form-controls/edge-cases.html, wpt_internal/linked-form-controls/paste.html, wpt_internal/linked-form-controls/typing.html
+**Not passed**: 49/51 proposal tests; web_tests: 4 tests ran as expected, 2 didn't: New failures: wpt_internal/linked-form-controls/typing.html, wpt_internal/linked-form-controls/paste.https.html
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/linked-form-controls`.
 
-Ran 2026-12-18 01:08 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 0.6 minutes.
+Ran 2026-12-18 05:31 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 0.6 minutes.
 
-11 tests: 7 passed, 4 failed.
+11 tests: 8 passed, 3 failed.
 
 ### Didn't pass or didn't run
 
-- `linked-form-controls/tests/paste.html`: **failed** (11/15 subtests). Subtests failed in Chrome with only this feature on.
+- `linked-form-controls/tests/keyboard-navigation.html`: **failed** (7/9 subtests). Subtests failed in Chrome with only this feature on.
   <details><summary>Log excerpt</summary>
 
   ```text
-  FAIL  a paste into a numeric group keeps only the digits
-  assert_array_equals: values expected property 0 to be "555" but got "(55" (expected array ["555", "123", "4567"] got ["(55", "5) ", "123-"])
-  FAIL  a paste into a numeric group is filtered even when it fits, and can leave nothing
-  assert_array_equals: digits that fit stay in the control expected property 0 to be "55" but got "5-5" (expected array ["55", "", "area", 2, 2] got ["5-5", "", "office", 0, 0])
-  FAIL  digits of other scripts are kept
-  assert_array_equals: expected property 1 to be "123" but got "-12" (expected array ["┘Ñ┘Ñ┘Ñ", "123"] got ["┘Ñ┘Ñ┘Ñ", "-12"])
-  FAIL  input fires at each changed control in link order; change fires at controls focus skipped over
-  assert_array_equals: lengths differ, expected array ["input a", "input b", "change b", "input c"] length 4, got ["input a", "input a", "input b", "change b", "input c"] length 5
-  ```
-  </details>
-- `wpt_internal/linked-form-controls/edge-cases.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
-  <details><summary>Log excerpt</summary>
-
-  ```text
-  Test output:
-  This is a testharness.js-based test.
-  [FAIL] a control that leaves the group stops moving to its old neighbors
-    assert_array_equals: expected property 1 to be "54" but got "34" (expected array ["12", "54", "b"] got ["12", "34", "b"])
-  Harness: the test ran to completion.
-  ```
-  </details>
-- `wpt_internal/linked-form-controls/paste.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
-  <details><summary>Log excerpt</summary>
-
-  ```text
-  Test output:
-  This is a testharness.js-based test.
-  [FAIL] the pasting rows of the spec's distribution example
-    promise_test: Unhandled rejection with value: object "TypeError: Cannot read properties of undefined (reading 'writeText')"
-  [FAIL] text that fits is pasted normally
-    promise_test: Unhandled rejection with value: object "TypeError: Cannot read properties of undefined (reading 'writeText')"
-  [FAIL] spilled text replaces only as many characters as it has to
-    promise_test: Unhandled rejection with value: object "TypeError: Cannot read properties of undefined (reading 'writeText')"
-  [FAIL] surrogate pairs are never split
-    promise_test: Unhandled rejection with value: object "TypeError: Cannot read properties of undefined (reading 'writeText')"
-  [FAIL] distribution stops between a password control and a control of another type
-    promise_test: Unhandled rejection with value: object "TypeError: Cannot read properties of undefined (reading 'writeText')"
-  [FAIL] distribution stops at a select
-    promise_test: Unhandled rejection with value: object "TypeError: Cannot read properties of undefined (reading 'writeText')"
-  [FAIL] input fires at each changed control in link order; change fires at controls focus skipped over
-    promise_test: Unhandled rejection with value: object "TypeError: Cannot read properties of undefined (reading 'writeText')"
+  FAIL  Delete at the end of a control deletes from the next one
+  assert_array_equals: Delete at the end expected property 1 to be "23" but got "123" (expected array ["555", "23", "office", 0, 0] got ["555", "123", "area", 3, 3])
+  FAIL  word deletion crosses from one control to the next
+  assert_array_equals: word Backspace at the start expected property 0 to be "" but got "555" (expected array ["", "123", "area", 0, 0] got ["555", "123", "office", 0, 0])
   ```
   </details>
 - `wpt_internal/linked-form-controls/typing.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
@@ -78,16 +41,39 @@ Ran 2026-12-18 01:08 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
   Harness: the test ran to completion.
   ```
   </details>
+- `wpt_internal/linked-form-controls/paste.https.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+  <details><summary>Log excerpt</summary>
 
-<details><summary>7 passed</summary>
+  ```text
+  Test output:
+  This is a testharness.js-based test.
+  [FAIL] the pasting rows of the spec's distribution example
+    promise_test: Unhandled rejection with value: object "NotAllowedError: Failed to execute 'writeText' on 'Clipboard': Write permission denied."
+  [FAIL] a paste into a numeric group keeps only the digits
+    promise_test: Unhandled rejection with value: object "NotAllowedError: Failed to execute 'writeText' on 'Clipboard': Write permission denied."
+  [FAIL] a paste into a numeric group is filtered even when it fits, and can leave nothing
+    promise_test: Unhandled rejection with value: object "NotAllowedError: Failed to execute 'writeText' on 'Clipboard': Write permission denied."
+  [FAIL] beforeinput carries the text as it was pasted
+    promise_test: Unhandled rejection with value: object "NotAllowedError: Failed to execute 'writeText' on 'Clipboard': Write permission denied."
+  [FAIL] digits of other scripts are kept
+    promise_test: Unhandled rejection with value: object "NotAllowedError: Failed to execute 'writeText' on 'Clipboard': Write permission denied."
+  [FAIL] a group is numeric only when every text control in it has inputmode="numeric"
+    promise_test: Unhandled rejection with value: object "NotAllowedError: Failed to execute 'writeText' on 'Clipboard': Write permission denied."
+  [FAIL] a paste into a group that is not numeric keeps every character
+    promise_test: Unhandled rejection with value: object "NotAllowedError: Failed to execute 'writeText' on 'Clipboard': Write permission denied."
+  ```
+  </details>
+
+<details><summary>8 passed</summary>
 
 - `linked-form-controls/tests/form-submission.html` (12/12 subtests)
 - `linked-form-controls/tests/idl.html` (5/5 subtests)
-- `linked-form-controls/tests/keyboard-navigation.html` (6/6 subtests)
+- `linked-form-controls/tests/paste.https.html` (15/15 subtests)
 - `linked-form-controls/tests/typing.html` (10/10 subtests)
-- `wpt_internal/linked-form-controls/keyboard-navigation.html`
 - `wpt_internal/linked-form-controls/form-submission.html`
 - `wpt_internal/linked-form-controls/idl.html`
+- `wpt_internal/linked-form-controls/edge-cases.html`
+- `wpt_internal/linked-form-controls/keyboard-navigation.html`
 
 </details>
 

@@ -48,6 +48,8 @@ applies here too. In addition:
    lag a resize by a frame.
 4. **Printing.** The page's screen styles still choose the presentation, except that popovers become footnotes.
    The polyfill doesn't place footnotes at the foot of each page.
+5. **Find-in-page doesn't open a hidden popover note.** Script can't see or change what find-in-page searches, so
+   a note that is a hidden popover is found only while it is open.
 
 ## Notes for browser engines
 

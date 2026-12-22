@@ -256,6 +256,7 @@
     return tokens;
   }
 
+  const nativeGetComputedStyle = window.getComputedStyle;
   const LANGUAGES = new Map([
     ['css', tokenizeCSS], ['html', tokenizeHTML], ['javascript', tokenizeJavaScript], ['js', tokenizeJavaScript],
     ['json', tokenizeJSON], ['typescript', tokenizeTypeScript], ['ts', tokenizeTypeScript],
@@ -324,6 +325,95 @@
     }
     tokenRanges.set(code, ranges);
   }
+
+  // ---- Copying: the rich-text copy carries the token colors; the plain-text copy is unchanged. ----
+
+  // The colors a token is painted with, as inline styles, or '' when it looks like the code around it.
+  // TODO: arronei: only color and background-color are copied, not text-decoration or text-shadow.
+  function tokenStyle(code, names) {
+    const base = nativeGetComputedStyle.call(window, code);
+    const styles = [...names].reverse().map((name) => nativeGetComputedStyle.call(window, code, `::highlight(${name})`));
+    const declarations = [];
+    for (const [property, plain] of [['color', base.color], ['background-color', 'rgba(0, 0, 0, 0)']]) {
+      const value = styles.map((style) => style.getPropertyValue(property)).find((v) => v && v !== plain);
+      if (value) declarations.push(`${property}: ${value}`);
+    }
+    return declarations.join('; ');
+  }
+
+  // TODO: arronei: only the first range of the selection is copied, and the copied markup has none of the context
+  // (fonts, the page's own colors) that a browser writes for copied text. Dragging isn't handled.
+  function copyWithColors(event) {
+    if (event.defaultPrevented || !event.clipboardData) return;
+    const selection = document.getSelection();
+    if (!selection || selection.isCollapsed) return;
+    const range = selection.getRangeAt(0);
+    const codes = [...tokenRanges.keys()].filter((code) => range.intersectsNode(code));
+    if (!codes.length) return;
+
+    // The text nodes in the selection and in a copy of it line up one to one, in order.
+    const textNodes = (root, test = () => true) => {
+      if (root.nodeType === Node.TEXT_NODE) return test(root) ? [root] : [];
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      const nodes = [];
+      for (let node; (node = walker.nextNode());) if (test(node)) nodes.push(node);
+      return nodes;
+    };
+    const selected = (node) => {
+      if (!range.intersectsNode(node)) return false;
+      const start = node === range.startContainer ? range.startOffset : 0;
+      const end = node === range.endContainer ? range.endOffset : node.length;
+      return end > start;
+    };
+    const originals = textNodes(range.commonAncestorContainer, selected);
+    const holder = document.createElement('div');
+    holder.append(range.cloneContents());
+    const copies = textNodes(holder, (node) => node.length > 0);
+    if (originals.length !== copies.length) return;
+    const index = new Map(originals.map((node, i) => [node, i]));
+    const shift = (node) => (node === range.startContainer ? range.startOffset : 0);
+
+    // For each copied text node, the pieces of it that are in a token: [start, end, style].
+    const pieces = copies.map(() => []);
+    for (const code of codes) {
+      for (const [names, token] of tokenRanges.get(code)) {
+        if (token.compareBoundaryPoints(Range.END_TO_START, range) >= 0 ||
+            token.compareBoundaryPoints(Range.START_TO_END, range) <= 0) continue;
+        const style = tokenStyle(code, names);
+        if (!style) continue;
+        for (const node of textNodes(token.commonAncestorContainer, (n) => token.intersectsNode(n) && index.has(n))) {
+          const copy = copies[index.get(node)];
+          const from = Math.max((node === token.startContainer ? token.startOffset : 0) - shift(node), 0);
+          const to = Math.min((node === token.endContainer ? token.endOffset : node.length) - shift(node), copy.length);
+          if (to > from) pieces[index.get(node)].push([from, to, style]);
+        }
+      }
+    }
+    copies.forEach((copy, i) => {
+      for (const [from, to, style] of pieces[i].sort((a, b) => b[0] - a[0])) {
+        const piece = copy.splitText(from);
+        piece.splitText(to - from);
+        const span = document.createElement('span');
+        span.setAttribute('style', style);
+        piece.replaceWith(span);
+        span.append(piece);
+      }
+    });
+
+    const inside = (name) => {
+      const start = range.commonAncestorContainer;
+      return (start.nodeType === Node.ELEMENT_NODE ? start : start.parentElement)?.closest(name);
+    };
+    let html = holder.innerHTML;
+    if (inside('code')) html = `<code>${html}</code>`;
+    if (inside('pre')) html = `<pre>${html}</pre>`;
+    event.clipboardData.setData('text/plain', selection.toString());
+    event.clipboardData.setData('text/html', html);
+    event.preventDefault();
+    if (event.type === 'cut') document.execCommand('delete');
+  }
+  // On window, in the bubbling phase, so that the page's own listeners run first.
+  for (const type of ['copy', 'cut']) window.addEventListener(type, copyWithColors);
 
   // ---- ::token() in style sheets, CSS.supports(), and getComputedStyle(). ----
 

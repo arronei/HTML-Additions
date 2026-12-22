@@ -20,8 +20,12 @@ code::token(comment) { color: gray; }
 - `::token(name)` restyles one kind of token, and `::token(name, js)` only that kind in one language, including
   JavaScript inside a `<script>` in highlighted HTML. The 13 names are `comment`, `keyword`, `string`, `number`,
   `literal`, `function`, `type`, `property`, `operator`, `punctuation`, `tag`, `attribute`, and `selector`.
-- Tokens are painted like the CSS Custom Highlight API's highlights. The DOM, the text, copy and paste, and the
-  accessibility tree don't change, and editable code is highlighted again as the user types.
+- Tokens are painted like the CSS Custom Highlight API's highlights. The DOM, the text, and the accessibility tree
+  don't change, and editable code is highlighted again as the user types.
+- Copying highlighted code keeps the colors in the rich-text copy, as inline styles, so code pasted into an email or a
+  document looks the same. The plain-text copy is unchanged.
+- Languages added from script and highlighting in `<textarea>` are in the spec's For later section. Line numbers and
+  marked lines are becoming a proposal of their own.
 - `code.highlight` reflects the attribute, and `CSS.highlightLanguages` lists the languages the browser supports.
 
 | Folder | Contents |

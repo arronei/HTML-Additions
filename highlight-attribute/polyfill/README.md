@@ -39,7 +39,8 @@ runs the conformance tests against the polyfill, and they all pass too.
 | 2.1 The content attribute | `highlightLanguage`, `LANGUAGES`, and `MAIN_NAME` and `mainName`, which map every name of a language to one |
 | 2.2 Code text and tokens | `updateTokens`, which gets the code text and maps token offsets to `Range`s, and the `MutationObserver` that calls it |
 | 2.3 Tokenizing | `tokenizeJavaScript`, `tokenizeTypeScript`, `tokenizeCSS`, `tokenizeHTML`, `tokenizeJSON`, and `scriptLanguage` for `<script>` contents. `tokenizeHTML` sets the token language of embedded code. |
-| 2.4 The IDL attributes | the `highlight` getter and setter, and `CSS.highlightLanguages` |
+| 2.4 Copying highlighted code | `copyWithColors` and `tokenStyle`, on the `copy` and `cut` events |
+| 2.5 The IDL attributes | the `highlight` getter and setter, and `CSS.highlightLanguages` |
 | 3.1 Syntax and matching | `toHighlight` and `rewriteStyle`, and the `CSS.supports()` wrapper |
 | 3.2 Painting | one `Highlight` per category, and one per category and language, all with `priority` -1 |
 | 3.3 The default theme | `THEME` |
@@ -64,6 +65,10 @@ runs the conformance tests against the polyfill, and they all pass too.
 6. **Shadow trees aren't watched**, so code in a shadow root isn't highlighted.
 7. **Tokens update from a mutation observer**, right after the script or edit that changed the code, rather than at the
    next rendering update. Both happen before the user sees the change.
+8. **Copying.** The polyfill writes the clipboard itself from a `copy` or `cut` listener on `window`: the selected
+   markup with a `<span style>` around each token piece. It copies only `color` and `background-color`, only the
+   first range of the selection, and none of the surrounding styles (fonts, the page's colors) that a browser adds to
+   copied text. Dragging isn't handled. A page listener that cancels the event is left alone.
 
 ## Notes for browser engines
 

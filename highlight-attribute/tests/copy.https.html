@@ -1,0 +1,144 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>highlight attribute: copying highlighted code keeps the token colors</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/highlight-attribute/spec/#copying">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<style>
+  #themed::token(keyword) { color: rgb(10, 20, 30); }
+</style>
+<body>
+<pre><code id="highlighted" highlight="js">const answer = add(40, 2); // the sum</code></pre>
+<pre><code id="themed" highlight="js">const answer = add(40, 2); // the sum</code></pre>
+<pre><code id="plain">const answer = add(40, 2); // the sum</code></pre>
+<script>
+  'use strict';
+
+  // The asynchronous clipboard API, which reads what was copied, is only available in a secure context.
+  // A task, so that a polyfill's mutation observer has run. A browser that implements the spec is unaffected.
+  const settle = () => new Promise((resolve) => setTimeout(resolve));
+
+  // Copies the element's contents, or the given range of its text, and returns the clipboard's plain text and its
+  // HTML, parsed.
+  async function copy(element, start, end) {
+    await test_driver.set_permission({ name: 'clipboard-read' }, 'granted');
+    await test_driver.set_permission({ name: 'clipboard-write' }, 'granted');
+    await settle();
+    await test_driver.bless('copy the code', () => {
+      const range = new Range();
+      range.selectNodeContents(element);
+      if (start !== undefined) {
+        range.setStart(element.firstChild, start);
+        range.setEnd(element.firstChild, end);
+      }
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+      document.execCommand('copy');
+      getSelection().removeAllRanges();
+    });
+    const [item] = await navigator.clipboard.read();
+    const text = await (await item.getType('text/plain')).text();
+    const html = await (await item.getType('text/html')).text();
+    return [text, new DOMParser().parseFromString(html, 'text/html')];
+  }
+
+  // The color, as a computed value, that an element in the copied HTML gives its text through inline styles.
+  function inlineColor(element) {
+    for (let e = element; e; e = e.parentElement) if (e.style?.color) return normalize(e.style.color);
+    return '';
+  }
+  function normalize(color) {
+    const probe = document.createElement('span');
+    probe.style.color = color;
+    document.body.append(probe);
+    const computed = getComputedStyle(probe).color;
+    probe.remove();
+    return computed;
+  }
+  // The smallest element of the copied HTML whose text is exactly the given text.
+  const elementWithText = (doc, text) =>
+    [...doc.body.querySelectorAll('*')].reverse().find((e) => e.textContent === text);
+
+  promise_test(async () => {
+    assert_true(CSS.supports('selector(::token(keyword))'), 'precondition: ::token() should be supported (#token-syntax)');
+    const code = document.getElementById('highlighted');
+    const [text] = await copy(code);
+    const [plainText] = await copy(document.getElementById('plain'));
+    assert_equals(text, plainText, 'the text/plain data should be the same as without highlighting (#copying)');
+    assert_equals(text, code.textContent, 'and it is the code text');
+  }, 'copying highlighted code writes the same plain text as copying plain code');
+
+  promise_test(async () => {
+    assert_true(CSS.supports('selector(::token(keyword))'), 'precondition: ::token() should be supported (#token-syntax)');
+    const code = document.getElementById('highlighted');
+    const [, doc] = await copy(code);
+    assert_equals(doc.body.textContent.trim(), code.textContent, 'the text of the copied HTML should be the code text (#copying)');
+    for (const [category, piece] of [['keyword', 'const'], ['function', 'add'], ['number', '40'], ['comment', '// the sum']]) {
+      const element = elementWithText(doc, piece);
+      assert_true(Boolean(element), `the text of the ${category} token "${piece}" should be wrapped in an element of its own (#copying)`);
+      assert_equals(inlineColor(element), getComputedStyle(code, `::token(${category})`).color,
+        `the element around "${piece}" should carry the color of ::token(${category}) as an inline style (#copying)`);
+    }
+  }, 'the HTML copy wraps each token in an element with the token\'s color');
+
+  promise_test(async () => {
+    assert_true(CSS.supports('selector(::token(keyword))'), 'precondition: ::token() should be supported (#token-syntax)');
+    const [, doc] = await copy(document.getElementById('themed'));
+    const element = elementWithText(doc, 'const');
+    assert_true(Boolean(element), 'the keyword should be wrapped in an element of its own (#copying)');
+    assert_equals(inlineColor(element), 'rgb(10, 20, 30)', 'the copy should carry the color the author\'s ::token() rule sets, the one being painted (#copying)');
+  }, 'the HTML copy carries the colors of the author\'s theme');
+
+  promise_test(async () => {
+    assert_true(CSS.supports('selector(::token(keyword))'), 'precondition: ::token() should be supported (#token-syntax)');
+    const code = document.getElementById('highlighted');
+    // "nst ans": the end of a keyword token and some plain text.
+    const [text, doc] = await copy(code, 2, 9);
+    assert_equals(text, 'nst ans', 'the plain text is the selected text (#copying)');
+    assert_equals(doc.body.textContent.trim(), 'nst ans', 'the copied HTML has the selected text only (#copying)');
+    const element = elementWithText(doc, 'nst');
+    assert_true(Boolean(element), 'the selected part of the keyword should be wrapped in an element (#copying)');
+    assert_equals(inlineColor(element), getComputedStyle(code, '::token(keyword)').color, 'and carry the keyword color (#copying)');
+  }, 'a selection that covers part of a token copies that part with the token\'s color');
+
+  promise_test(async () => {
+    assert_true(CSS.supports('selector(::token(keyword))'), 'precondition: ::token() should be supported (#token-syntax)');
+    const [, doc] = await copy(document.getElementById('highlighted'));
+    const markup = doc.body.innerHTML;
+    for (const word of ['keyword', 'comment', 'function', 'token', 'javascript']) {
+      assert_false(new RegExp(`(class|data-[\\w-]+|id)="[^"]*${word}`, 'i').test(markup),
+        `the copied markup should not name a token category or language, such as "${word}", in a class or attribute (#copying)`);
+    }
+  }, 'the HTML copy says nothing about token categories or languages');
+
+  promise_test(async () => {
+    assert_true(CSS.supports('selector(::token(keyword))'), 'precondition: ::token() should be supported (#token-syntax)');
+    const code = document.getElementById('highlighted');
+    const before = code.innerHTML;
+    let seen = null;
+    const listener = (event) => { seen = [event.clipboardData.getData('text/plain'), event.clipboardData.getData('text/html')]; };
+    document.addEventListener('copy', listener);
+    await copy(code);
+    document.removeEventListener('copy', listener);
+    assert_array_equals(seen, ['', ''], 'a copy listener should see empty clipboardData, as for any copy (#copying)');
+    assert_equals(code.innerHTML, before, 'copying should not change the document (#copying)');
+    assert_equals(code.childNodes.length, 1, 'the code element still has one text node (#copying)');
+  }, 'copying does not change the document or what a copy listener sees');
+
+  promise_test(async () => {
+    assert_true(CSS.supports('selector(::token(keyword))'), 'precondition: ::token() should be supported (#token-syntax)');
+    const code = document.getElementById('highlighted');
+    const listener = (event) => {
+      event.clipboardData.setData('text/plain', 'mine');
+      event.clipboardData.setData('text/html', '<b>mine</b>');
+      event.preventDefault();
+    };
+    document.addEventListener('copy', listener);
+    const [text, doc] = await copy(code);
+    document.removeEventListener('copy', listener);
+    assert_equals(text, 'mine', 'a listener that cancels the event decides the plain text (#copying)');
+    assert_equals(doc.body.textContent, 'mine', 'and the HTML, to which the user agent adds nothing (#copying)');
+  }, 'a copy listener that writes its own data is left alone');
+</script>

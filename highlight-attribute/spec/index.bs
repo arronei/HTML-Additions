@@ -194,8 +194,8 @@ A <{code}> element's <dfn export>tokens</dfn> are the result of [=tokenize|token
 Tokens belong to [=rendering=], like computed style: whenever an element's [=code text=] or
 [=highlight language=] changes, for example because the user edits it or a script changes the
 attribute, its tokens change too, and the next time the user agent [=updates the rendering=], it
-paints the new ones. Nothing about the tokens is exposed to script, and when the user copies
-highlighted code, user agents must not add the tokens' styles to the copied data.
+paints the new ones. Nothing about the tokens is exposed to script. When the user copies
+highlighted code, the colors go with it; see [[#copying]].
 
 Note: User agents can tokenize lazily and incrementally, for example only the lines that are
 visible or that changed. Only the painted result is defined.
@@ -329,6 +329,46 @@ Finer distinctions, such as telling a regular expression from a division in ever
 highlighting the code inside a template literal's <code>${}</code>, or coloring other names in a
 TypeScript type annotation, such as <code>Point</code> in <code>let p: Point</code>, are left to
 the user agent.
+
+<h3 id=copying>Copying highlighted code</h3>
+
+When the user copies or cuts a selection, or drags it, and the selection includes text in one or
+more [=tokens=], the user agent must write the data as follows:
+
+* The <code>text/plain</code> data is the same as it would be without highlighting.
+* In the <code>text/html</code> data, the text of each token, or the part of it that is selected,
+    is wrapped in an element that carries the token's colors as inline styles: the used values of
+    the properties that its <a selector>::token()</a> styles set, such as <code>color</code>,
+    <code>background-color</code>, and <code>text-decoration</code>. The text and the other markup
+    are the same as they would be without highlighting.
+
+The used values are the ones being painted when the user copies, so <a function>light-dark()</a> is
+resolved to the color scheme in use. In forced colors mode, where token colors are not painted, no
+token styles are written.
+
+Only styles are written. The copied markup must not say which [=token category=] or [=token
+language=] a piece of text has, for example in a class name or an attribute.
+
+Copying doesn't change the document, and it doesn't change what a <code>copy</code> or
+<code>cut</code> event listener sees: the event's {{ClipboardEvent/clipboardData}} is empty until
+the listener fills it, as today. If a listener cancels the event and writes its own data, the user
+agent adds nothing to it.
+
+<div class=example id=example-copying>
+    The user selects <code>const answer</code> in the code from <a href="#example-intro">the first
+    example</a> and copies it. The plain text on the clipboard is <code>const answer</code>. The
+    HTML on the clipboard is, apart from the styles the user agent writes for any copied text:
+
+    <xmp highlight=html>
+    <span style="color: rgb(166, 38, 164)">const</span> answer
+    </xmp>
+
+    Pasted into an email or a document, the code keeps its colors. Pasted into a code editor or a
+    terminal, which take the plain text, it is just text.
+</div>
+
+Note: A dark theme's colors can be hard to read when pasted onto a white page. See
+[[#alt-copy-plain]] and [[#open-issues]].
 
 <h3 id=the-idl-attributes>The IDL attributes</h3>
 
@@ -495,8 +535,8 @@ that match them.
 *This section is non-normative.*
 
 : Copy and paste
-:: Tokens aren't part of the DOM, so copying highlighted code copies the same text and markup as
-    copying it without highlighting.
+:: Copying highlighted code copies the same plain text as copying it without highlighting. The
+    rich-text copy also carries the tokens' colors. See [[#copying]].
 : Selection, find in page, and <a selector>::highlight()</a>
 :: They work on the text as before, and paint above the tokens.
 : Editing
@@ -505,7 +545,7 @@ that match them.
     as the user types. Tokens never move the caret or change the undo history.
 : <{textarea}>
 :: The attribute has no effect on a <{textarea}>. See the
-    <a href="#issue-text-controls">text controls</a> issue.
+    [[#later-text-controls]].
 : Script turned off
 :: Highlighting needs no script, so it works when script is turned off.
 : Forced colors
@@ -565,6 +605,10 @@ To integrate this specification into the HTML Standard [[!HTML]], make these cha
 * Highlighting fetches nothing.
 * Script can't read tokens. {{Window/getComputedStyle()}} with <a selector>::token()</a> returns
     style, not which text is in a token.
+* Copied HTML carries token colors, so anything that reads the clipboard, including the page
+    itself through the asynchronous clipboard API with the user's permission, can see which pieces
+    of the copied text were colored alike. That says no more than the text and the grammar already
+    do. The copied markup never names a category or a language.
 * {{CSS/highlightLanguages}} reveals which languages the user agent supports. That list is the
     same for every user of a given user agent version, so it reveals little more than the version
     does. User agents must not vary it by user, for example by extensions the user installed.
@@ -627,9 +671,75 @@ To integrate this specification into the HTML Standard [[!HTML]], make these cha
 </div>
 
 
+<h2 id=later class=no-num>For later</h2>
+
+*This section is non-normative.* These ideas are not part of this specification yet. They are kept
+here so that they are not lost.
+
+<h3 id=later-script-languages class=no-num>Languages from script</h3>
+
+Script could add a language, for example with
+<code>CSS.registerHighlightLanguage("rust", tokenizer)</code>, where the tokenizer returns tokens
+for a string. The user agent would then highlight and update those code blocks itself, and
+<a selector>::token()</a> themes and {{CSS/highlightLanguages}} would cover them.
+
+<xmp highlight=js>
+CSS.registerHighlightLanguage("rust", (text) => [
+  { start: 0, end: 2, category: "keyword" },   // fn
+  // …
+]);
+</xmp>
+
+What it needs: the tokenizer would run whenever the code changes, possibly during rendering, so it
+wants to be a worklet or to run off the main thread; a rule for a name that is already supported;
+a way to tokenize only the part that changed; and a limit on how long it may take. Until then,
+pages can tokenize in script and paint with the CSS Custom Highlight API; see [[#alt-script]].
+
+<h3 id=later-text-controls class=no-num>Text controls and other editable elements</h3>
+
+This specification applies only to <{code}>. Highlighting the value of a <{textarea}>, as in
+<code>&lt;textarea highlight="css"&gt;</code>, or of other editable elements, would let in-page code
+editors drop their script tokenizers and span-building. A <{textarea}>'s value isn't text in the
+DOM, so <a selector>::token()</a> would have to reach the control's inner editing area, and the
+copying rules in [[#copying]] would have to apply to a control's selection.
+
+<h3 id=later-line-numbers class=no-num>Line numbers and marked lines</h3>
+
+Code blocks often show line numbers and mark some lines, for example the lines a tutorial step
+changed, or the added and removed lines of a diff. None of this depends on highlighting: plain
+text, logs, and diffs need it too. It is being written as a proposal of its own, which will work
+on any preformatted text, with or without <{code/highlight}>.
+
+
 <h2 id=alternate-proposals>Alternate proposals</h2>
 
 *This section is non-normative.*
+
+<h3 id=alt-names>Other names for the attribute</h3>
+
+The CSS Custom Highlight API already uses the word highlight for ranges that script registers, and
+<code>::highlight()</code> styles them. An attribute named <code>highlight</code> that does syntax
+coloring may be confused with it. Other names:
+
+* <code>syntax="js"</code>: says what is being named, but CSS uses <code>syntax</code> for the
+    grammar of a registered custom property, and it reads less like an instruction.
+* <code>codelang="js"</code>: names the value, not the effect, and sits oddly beside
+    <code>lang</code>.
+
+This proposal keeps <code>highlight</code>: authors call the feature syntax highlighting, and tokens
+are painted the way CSS highlights are, so the shared word describes a real likeness. See also
+[[#alt-language-name]].
+
+<h3 id=alt-copy-plain>Copying without the colors</h3>
+
+An earlier draft said user agents must not add the tokens' styles to copied data: tokens are paint,
+not content, so a copy would be the same with or without highlighting. That is simpler, and a
+paste never carries a theme that is unreadable where it lands. But people copy code into email,
+documents, and slides expecting it to look the way it did, which is what happens today with
+library highlighters, whose spans are copied with their computed colors. A middle road would write
+the colors only when the page asks, or leave the choice to the user agent's "copy" and "copy as
+plain text" commands. This proposal writes the colors in the rich-text copy and leaves the
+plain-text copy alone.
 
 <h3 id=alt-language-name>Other ways to name the language</h3>
 
@@ -739,36 +849,21 @@ This specification's polyfill does exactly that.
 
 <h2 id=open-issues>Open issues</h2>
 
-<p class=issue id=issue-languages-from-script><strong>Languages from script
-(deferred).</strong> Script could add a language, for example with
-<code>CSS.registerHighlightLanguage("rust", tokenizer)</code>, where the tokenizer returns tokens
-for a string. The user agent would then highlight and update those code blocks itself, and
-<a selector>::token()</a> themes would apply to them. It is left for a later version, to be
-considered once the built-in languages have been implemented and tested: the tokenizer would run
-whenever the code changes, possibly during rendering, and the API is a large addition. Until then,
-pages can tokenize in script and paint with the CSS Custom Highlight API; see [[#alt-script]].</p>
-
-<p class=issue id=issue-line-numbers><strong>Line numbers and line highlighting
-(deferred).</strong> Code blocks often show line numbers and mark some lines, for example the lines
-a tutorial step changed, or the added and removed lines of a diff. Possible designs include a
-<code>::line-number</code> pseudo-element, and an attribute such as <code>lines="3-5"</code> with a
-<code>::line()</code> pseudo-element. None of this depends on highlighting: plain text, logs, and
-diffs need it too. It is therefore left out of this specification, for a separate proposal, whose
-CSS parts would belong in CSS Additions.</p>
-
-<p class=issue id=issue-text-controls><strong>Text controls and other editable elements
-(deferred).</strong> This version applies only to <{code}>. Highlighting the value of a
-<{textarea}>, as in <code>&lt;textarea highlight="css"&gt;</code>, or of other editable elements,
-would let in-page code editors drop their script tokenizers and span-building. It is left for a
-later version, to be considered once highlighting in <{code}> has been implemented and tested.
-A <{textarea}>'s value isn't text in the DOM, so <a selector>::token()</a> would have to reach the
-control's inner editing area.</p>
-
 <p class=issue id=issue-custom-highlight-name><strong>The name and the CSS Custom Highlight
-API.</strong> The CSS Custom Highlight API already uses the word highlight for ranges that script
-registers, and <code>::highlight()</code> styles them. An attribute named <code>highlight</code>
-that does syntax coloring may be confused with it. Alternatives include <code>syntax</code> and
-<code>codelang</code>.</p>
+API.</strong> The attribute stays <code>highlight</code>, which shares a word with
+<code>::highlight()</code> and <code>CSS.highlights</code>. Is that close enough to confuse
+authors? See [[#alt-names]].</p>
+
+<p class=issue id=issue-copy-readability><strong>Copied colors on another background.</strong> A
+copy carries the token colors but not always the code's background, so a dark theme's pale colors
+can land on a white page. Should the copied markup also carry the code's background color, should
+the user agent adjust colors that would not have enough contrast, or is that the pasting
+application's job?</p>
+
+<p class=issue id=issue-copy-markup><strong>The copied markup.</strong> [[#copying]] says each
+token's text is wrapped in an element with inline styles, and leaves the element to the user
+agent. Should it be fixed as a <code>&lt;span&gt;</code>, should adjacent tokens with the same
+styles share one element, and which properties count?</p>
 
 <p class=issue id=issue-implementation-defined><strong>Implementation-defined details.</strong>
 Where the grammar details are implementation-defined, the same code will be colored differently from

@@ -1,6 +1,8 @@
 <!doctype html>
 <title>reveal attribute: the reveal and revealed IDL attributes</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#the-idl-attributes">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#the-revealed-state">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#the-content-attribute">
 <meta charset="utf-8">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
@@ -14,39 +16,39 @@
   test(() => {
     for (const name of ['reveal', 'revealed']) {
       const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, name);
-      assert_equals(typeof descriptor?.get, 'function', `${name} getter`);
-      assert_equals(typeof descriptor.set, 'function', `${name} setter`);
+      assert_equals(typeof descriptor?.get, 'function', `HTMLInputElement.prototype.${name} should have a getter (#the-idl-attributes)`);
+      assert_equals(typeof descriptor.set, 'function', `HTMLInputElement.prototype.${name} should have a setter (#the-idl-attributes)`);
     }
   }, 'HTMLInputElement.prototype has reveal and revealed attributes');
 
   test(() => {
     const input = document.createElement('input');
-    assert_false(input.reveal, 'missing');
+    assert_false(input.reveal, 'reveal should be false without the attribute (#the-idl-attributes: reflect)');
     input.setAttribute('reveal', 'false');
-    assert_true(input.reveal, 'any value');
+    assert_true(input.reveal, 'reveal should be true for any value of the boolean attribute (#the-content-attribute)');
     input.reveal = false;
-    assert_false(input.hasAttribute('reveal'), 'removed');
+    assert_false(input.hasAttribute('reveal'), 'setting reveal to false should remove the attribute (#the-idl-attributes: reflect)');
     input.reveal = true;
-    assert_equals(input.getAttribute('reveal'), '', 'added');
+    assert_equals(input.getAttribute('reveal'), '', 'setting reveal to true should add the attribute with an empty value (#the-idl-attributes: reflect)');
   }, 'reveal reflects the reveal content attribute');
 
   test((t) => {
-    assert_false(passwordField(t).revealed);
+    assert_false(passwordField(t).revealed, 'the revealed state should be initially false (#the-revealed-state)');
   }, 'revealed is false at first');
 
   test((t) => {
     const input = passwordField(t);
     input.revealed = true;
-    assert_false(input.revealed);
+    assert_false(input.revealed, 'without transient activation the revealed setter should return without revealing (#the-idl-attributes)');
   }, 'setting revealed to true does nothing without transient activation');
 
   promise_test(async (t) => {
     const input = passwordField(t);
     await revealFromClick(input);
-    assert_true(input.revealed, 'revealed');
-    assert_equals(input.value, 'hunter2', 'value');
+    assert_true(input.revealed, 'with transient activation the revealed setter should reveal the password (#the-idl-attributes)');
+    assert_equals(input.value, 'hunter2', 'revealing should keep the value (#not-a-text-field)');
     input.revealed = false;
-    assert_false(input.revealed, 'hidden');
+    assert_false(input.revealed, 'setting revealed to false should hide the password (#the-idl-attributes)');
   }, 'setting revealed to true with transient activation reveals the password, and setting it to false hides it');
 
   const cannot = [
@@ -59,7 +61,7 @@
       const input = passwordField(t, attributes);
       if (attributes.includes('type=')) input.type = 'text';
       await revealFromClick(input);
-      assert_false(input.revealed);
+      assert_false(input.revealed, `a field that cannot be revealed (${when}) should stay hidden (#can-be-revealed)`);
     }, `revealed stays false ${when}`);
   }
 
@@ -68,20 +70,233 @@
     input.type = 'password';
     input.reveal = true;
     await revealFromClick(input);
-    assert_false(input.revealed);
+    assert_false(input.revealed, 'a field that is not connected cannot be revealed (#can-be-revealed)');
   }, 'revealed stays false when the field is not connected');
 
   test(() => {
     for (const name of ['onbeforereveal', 'onreveal']) {
       for (const target of [HTMLElement.prototype, Document.prototype, window]) {
-        assert_true(name in target, `${name} in ${target}`);
+        assert_true(name in target, `${name} should be in ${target}: GlobalEventHandlers (#the-idl-attributes)`);
       }
       const input = document.createElement('input');
-      assert_equals(input[name], null, `${name} initial value`);
+      assert_equals(input[name], null, `${name} should be null at first, as for any event handler IDL attribute (#the-idl-attributes)`);
       let calls = 0;
       input[name] = () => calls++;
       input.dispatchEvent(new Event(name.slice(2)));
-      assert_equals(calls, 1, `${name} calls`);
+      assert_equals(calls, 1, `${name} should be the event handler for ${name.slice(2)} events (#the-idl-attributes)`);
     }
   }, 'onbeforereveal and onreveal are event handler IDL attributes on GlobalEventHandlers');
+
+  // New subtests.
+
+  test(() => {
+    for (const name of ['reveal', 'revealed']) {
+      const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, name);
+      assert_equals(typeof descriptor?.get, 'function', `precondition: HTMLInputElement.prototype.${name} should be an attribute (#the-idl-attributes)`);
+      assert_true(descriptor.enumerable, `${name} should be enumerable, as every Web IDL attribute is (#the-idl-attributes)`);
+      assert_true(descriptor.configurable, `${name} should be configurable, as every Web IDL attribute is (#the-idl-attributes)`);
+      for (const other of [HTMLElement, HTMLTextAreaElement, HTMLSelectElement, HTMLButtonElement, HTMLOutputElement]) {
+        assert_false(name in other.prototype, `${name} is defined on HTMLInputElement only, so not on ${other.name} (#the-idl-attributes)`);
+      }
+      const div = document.createElement('div');
+      assert_throws_js(TypeError, () => descriptor.get.call(div), `the ${name} getter should throw a TypeError on a div: Web IDL brand check (#the-idl-attributes)`);
+      assert_throws_js(TypeError, () => descriptor.set.call(div, false), `the ${name} setter should throw a TypeError on a div: Web IDL brand check (#the-idl-attributes)`);
+    }
+  }, 'reveal and revealed are Web IDL attributes of HTMLInputElement only');
+
+  // Each case puts one field next to a control field, a plain password field with reveal, and sets revealed to true
+  // on both in one click's activation. The control must be revealed; the field is revealed only if it can be.
+  const fields = [
+    ['without the reveal attribute', false, '<input type="password" value="x" id="f">'],
+    ['when the field is disabled', false, '<input type="password" value="x" reveal disabled id="f">'],
+    ['inside a disabled fieldset', false, '<fieldset disabled><input type="password" value="x" reveal id="f"></fieldset>'],
+    ['inside a disabled fieldset that is inside an enabled one', false,
+      '<fieldset><fieldset disabled><input type="password" value="x" reveal id="f"></fieldset></fieldset>'],
+    ['inside the first legend of a disabled fieldset, which is not actually disabled', true,
+      '<fieldset disabled><legend><input type="password" value="x" reveal id="f"></legend></fieldset>'],
+    ['when the field is read-only', true, '<input type="password" value="x" reveal readonly id="f">'],
+    ['when the value is empty', true, '<input type="password" reveal id="f">'],
+    ['when the reveal attribute is "false"', true, '<input type="password" value="x" reveal="false" id="f">'],
+    ['when the type attribute is "PassWord"', true, '<input type="PassWord" value="x" reveal id="f">'],
+    ['when the field has no form', true, '<input type="password" value="x" reveal id="f">'],
+  ];
+  fields.forEach(([when, expected, html], i) => {
+    promise_test(async (t) => {
+      const $ = fixture(t, html.replace('id="f"', `id="rv-idl-field-${i}"`) + `<input type="password" value="y" reveal id="rv-idl-control-${i}">`);
+      const field = $(`rv-idl-field-${i}`);
+      const control = $(`rv-idl-control-${i}`);
+      const log = recordReveal(field);
+      await revealAllFromClick(control, field);
+      assert_revealed(control, 'precondition: a password field with reveal, given the same activation,');
+      if (expected) {
+        assert_true(field.revealed, `a field that can be revealed (${when}) should be revealed (#can-be-revealed)`);
+        assert_array_equals(log, ['beforereveal hidden>revealed cancelable'], 'revealing should fire beforereveal (#reveal-the-password)');
+      } else {
+        assert_false(field.revealed, `a field that cannot be revealed (${when}) should stay hidden (#can-be-revealed)`);
+        assert_array_equals(log, [], 'reveal the password should return before firing beforereveal when the field cannot be revealed (#reveal-the-password, step 1)');
+      }
+    }, `revealed is ${expected} ${when}, while a field with reveal is revealed by the same activation`);
+  });
+
+  promise_test(async (t) => {
+    const types = ['text', 'search', 'email', 'url', 'tel', 'number', 'hidden', 'checkbox', 'radio', 'submit', 'button',
+      'reset', 'image', 'file', 'date', 'time', 'datetime-local', 'month', 'week', 'range', 'color'];
+    const $ = fixture(t, types.map((type) => `<input type="${type}" reveal id="rv-idl-type-${type}">`).join('') +
+      '<input type="password" value="y" reveal id="rv-idl-type-control">');
+    const control = $('rv-idl-type-control');
+    const inputs = types.map((type) => $(`rv-idl-type-${type}`));
+    const logs = inputs.map(recordReveal);
+    await revealAllFromClick(control, ...inputs);
+    assert_revealed(control, 'precondition: a password field with reveal, given the same activation,');
+    types.forEach((type, i) => {
+      assert_false(inputs[i].revealed, `an input of type ${type} is not in the Password state, so cannot be revealed (#the-content-attribute, #can-be-revealed)`);
+      assert_array_equals(logs[i], [], `no beforereveal should fire at an input of type ${type} (#reveal-the-password, step 1)`);
+    });
+  }, 'revealed stays false on inputs in every other state, while a password field is revealed by the same activation');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="rv-idl-host"></div><input type="password" value="y" reveal id="rv-idl-shadow-control">');
+    const root = $('rv-idl-host').attachShadow({ mode: 'open' });
+    root.innerHTML = '<input type="password" value="x" reveal>';
+    const field = root.querySelector('input');
+    await revealAllFromClick($('rv-idl-shadow-control'), field);
+    assert_revealed($('rv-idl-shadow-control'), 'precondition: a password field with reveal, given the same activation,');
+    assert_true(field.revealed, 'a field in a shadow tree of a connected host is connected, so it can be revealed (#can-be-revealed)');
+  }, 'a field in a shadow tree can be revealed');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<input type="password" value="x" reveal id="rv-idl-two-a"><input type="password" value="y" reveal id="rv-idl-two-b">');
+    await revealAllFromClick($('rv-idl-two-a'), $('rv-idl-two-b'));
+    assert_true($('rv-idl-two-a').revealed, 'the first field should be revealed (#the-idl-attributes)');
+    assert_true($('rv-idl-two-b').revealed, 'the setter checks transient activation and doesn\'t consume it, so the second field should be revealed too (#the-idl-attributes)');
+  }, 'one activation can reveal two fields');
+
+  promise_test(async (t) => {
+    const input = passwordField(t);
+    await revealFromClick(input);
+    assert_revealed(input);
+    await nextTask(t);
+    const log = recordReveal(input);
+    await revealFromClick(input);
+    assert_true(input.revealed, 'the password should still show (#the-revealed-state)');
+    await nextTask(t);
+    assert_array_equals(log, [], 'reveal the password should return at once when the revealed state is already true (#reveal-the-password, step 1)');
+  }, 'setting revealed to true on a revealed field fires no events');
+
+  promise_test(async (t) => {
+    const input = passwordField(t);
+    const log = recordReveal(input);
+    input.revealed = false;
+    await nextTask(t);
+    assert_array_equals(log, [], 'hide the password should return at once when the revealed state is false (#hide-the-password, step 1)');
+    await revealFromClick(input);
+    assert_revealed(input);
+    input.revealed = false;
+    await nextTask(t);
+    assert_array_equals(log, ['beforereveal hidden>revealed cancelable', 'beforereveal revealed>hidden', 'reveal hidden>hidden'],
+      'precondition: revealing and hiding the same field should fire events (#events)');
+  }, 'setting revealed to false on a hidden field fires no events');
+
+  promise_test(async (t) => {
+    const input = passwordField(t);
+    const unrevealable = passwordField(t, '');
+    input.revealed = true;
+    unrevealable.revealed = true;
+    unrevealable.revealed = false;
+    input.revealed = false;
+    await revealAllFromClick(input, unrevealable);
+    assert_revealed(input, 'precondition: the same field, given transient activation,');
+    assert_false(unrevealable.revealed, 'a field without reveal should stay hidden (#can-be-revealed)');
+  }, 'setting revealed doesn\'t throw, even when it does nothing');
+
+  promise_test(async (t) => {
+    const input = passwordField(t);
+    const log = recordReveal(input);
+    await test_driver.bless('activate the page');
+    assert_true(navigator.userActivation.isActive, 'precondition: the click gave the page transient activation');
+    window.open('about:blank').close();
+    assert_false(navigator.userActivation.isActive, 'precondition: window.open() consumed the transient activation');
+    assert_true(navigator.userActivation.hasBeenActive, 'precondition: the page still has sticky activation');
+    input.revealed = true;
+    assert_false(input.revealed, 'sticky activation isn\'t transient activation, so the setter should return without revealing (#the-idl-attributes, setter step 2; #security-privacy)');
+    await nextTask(t);
+    assert_array_equals(log, [], 'the setter returns before reveal the password, so no beforereveal or reveal should fire (#the-idl-attributes, setter step 2)');
+    await revealFromClick(input);
+    assert_revealed(input, 'precondition: the same field, given a fresh click,');
+  }, 'setting revealed to true does nothing once the click\'s transient activation was consumed');
+
+  promise_test(async (t) => {
+    const input = passwordField(t);
+    await revealFromClick(input);
+    assert_revealed(input);
+    const clone = input.cloneNode(true);
+    assert_false(clone.revealed, 'a clone gets its own revealed state, initially false; cloning copies the value, not the revealed state (#the-revealed-state)');
+    input.after(clone);
+    t.add_cleanup(() => clone.remove());
+    assert_false(clone.revealed, 'the clone, once connected, should still be hidden (#the-revealed-state)');
+    assert_true(input.revealed, 'the original should stay revealed (#the-revealed-state)');
+  }, 'a clone of a revealed field starts hidden');
+
+  promise_test(async (t) => {
+    const input = passwordField(t);
+    await test_driver.bless('reveal with a truthy value', () => { input.revealed = 'yes'; });
+    assert_true(input.revealed, 'a truthy value converts to true, so it should reveal the password (#the-idl-attributes)');
+    input.revealed = 0;
+    assert_false(input.revealed, '0 converts to false, so it should hide the password (#the-idl-attributes, step 1)');
+    await test_driver.bless('reveal with 1', () => { input.revealed = 1; });
+    assert_true(input.revealed, '1 converts to true (#the-idl-attributes)');
+    input.revealed = '';
+    assert_false(input.revealed, 'the empty string converts to false (#the-idl-attributes, step 1)');
+    await test_driver.bless('reveal with an object', () => { input.revealed = {}; });
+    assert_true(input.revealed, 'an object converts to true (#the-idl-attributes)');
+    input.revealed = null;
+    assert_false(input.revealed, 'null converts to false (#the-idl-attributes, step 1)');
+  }, 'revealed converts the value it is set to to a boolean');
+
+  promise_test(async (t) => {
+    const input = passwordField(t);
+    let fired = 0;
+    input.onbeforereveal = (event) => {
+      fired++;
+      return event.newState !== 'revealed' ? undefined : false;
+    };
+    await revealFromClick(input);
+    assert_equals(fired, 1, 'precondition: the onbeforereveal handler should run (#the-idl-attributes)');
+    assert_false(input.revealed, 'a handler that returns false cancels the event, as for any event handler, and a canceled beforereveal stops the reveal (#reveal-the-password, step 3)');
+  }, 'an onbeforereveal handler that returns false cancels revealing');
+
+  promise_test(async (t) => {
+    window.rvIdlHandlerLog = [];
+    t.add_cleanup(() => { delete window.rvIdlHandlerLog; });
+    const input = passwordField(t, 'reveal onbeforereveal="rvIdlHandlerLog.push(event.type + \' \' + event.newState)" ' +
+      'onreveal="rvIdlHandlerLog.push(event.type + \' \' + event.newState)"');
+    assert_equals(typeof input.onbeforereveal, 'function', 'the onbeforereveal content attribute should give the IDL attribute a function (#the-idl-attributes: event handler)');
+    assert_equals(typeof input.onreveal, 'function', 'the onreveal content attribute should give the IDL attribute a function (#the-idl-attributes: event handler)');
+    await revealFromClick(input);
+    await nextTask(t);
+    assert_array_equals(window.rvIdlHandlerLog, ['beforereveal revealed', 'reveal revealed'],
+      'the content attributes\' handlers should run for the events (#the-idl-attributes, #changes-to-html)');
+  }, 'the onbeforereveal and onreveal content attributes are event handlers');
+
+  test(() => {
+    assert_true('onreveal' in HTMLElement.prototype, 'precondition: onreveal should be in GlobalEventHandlers (#the-idl-attributes)');
+    for (const name of ['onbeforereveal', 'onreveal']) {
+      for (const target of [SVGElement.prototype, MathMLElement.prototype]) {
+        assert_true(name in target, `${name} should be in ${target.constructor.name}.prototype, which includes GlobalEventHandlers (#the-idl-attributes)`);
+      }
+    }
+  }, 'onbeforereveal and onreveal are on SVG and MathML elements too, through GlobalEventHandlers');
+
+  test((t) => {
+    const reactions = [];
+    customElements.define('rv-idl-input', class extends HTMLInputElement {
+      static observedAttributes = ['reveal'];
+      attributeChangedCallback(name, oldValue, newValue) { reactions.push(`${name}: ${oldValue}>${newValue}`); }
+    }, { extends: 'input' });
+    const input = document.createElement('input', { is: 'rv-idl-input' });
+    input.reveal = true;
+    assert_array_equals(reactions, ['reveal: null>'], 'setting reveal should run attributeChangedCallback before it returns ([CEReactions], #the-idl-attributes)');
+    input.reveal = false;
+    assert_array_equals(reactions, ['reveal: null>', 'reveal: >null'], 'removing it too ([CEReactions])');
+  }, 'setting reveal runs custom element reactions before it returns');
 </script>

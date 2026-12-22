@@ -1,0 +1,61 @@
+<!doctype html>
+<title>reveal attribute: an exception in a beforereveal listener</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#hide-the-password">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#reveal-the-password">
+<meta charset="utf-8">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/reveal.js"></script>
+<body>
+<script>
+  'use strict';
+  // The listeners below throw on purpose. Firing an event reports a listener's exception and goes on.
+  setup({ allow_uncaught_exception: true });
+
+  // Counts the errors reported to window for the length of one subtest.
+  function reported(t) {
+    const errors = [];
+    const listener = (event) => { if (String(event.message).includes('rv-listener')) { errors.push(event.message); event.preventDefault(); } };
+    addEventListener('error', listener);
+    t.add_cleanup(() => removeEventListener('error', listener));
+    return errors;
+  }
+
+  promise_test(async (t) => {
+    const errors = reported(t);
+    const input = passwordField(t);
+    await revealFromClick(input);
+    assert_revealed(input);
+    await nextTask(t);
+    const log = recordReveal(input);
+    input.addEventListener('beforereveal', () => { throw new Error('rv-listener: hiding'); });
+    input.revealed = false;
+    assert_equals(errors.length, 1, 'precondition: the listener ran and threw');
+    assert_false(input.revealed, 'hiding happens even if a beforereveal listener throws (#hide-the-password)');
+    await nextTask(t);
+    assert_array_equals(log, ['beforereveal revealed>hidden', 'reveal revealed>hidden'], 'and reveal still fires (#hide-the-password)');
+  }, 'the password hides even when a beforereveal listener throws');
+
+  promise_test(async (t) => {
+    const errors = reported(t);
+    const input = passwordField(t);
+    await revealFromClick(input);
+    assert_revealed(input);
+    input.focus();
+    input.addEventListener('beforereveal', () => { throw new Error('rv-listener: blur'); });
+    input.form.elements.other.focus();
+    assert_equals(errors.length, 1, 'precondition: the listener ran and threw');
+    assert_false(input.revealed, 'the user agent hides the password on blur even if a beforereveal listener throws (#hide-the-password, #hiding-again)');
+  }, 'the password hides on blur even when a beforereveal listener throws');
+
+  promise_test(async (t) => {
+    const errors = reported(t);
+    const input = passwordField(t);
+    input.addEventListener('beforereveal', () => { throw new Error('rv-listener: revealing'); });
+    await revealFromClick(input);
+    assert_equals(errors.length, 1, 'precondition: the listener ran and threw');
+    assert_true(input.revealed, 'an exception is reported and doesn\'t cancel the event, so the password should show (#reveal-the-password, step 3)');
+  }, 'a beforereveal listener that throws doesn\'t stop the password from showing');
+</script>

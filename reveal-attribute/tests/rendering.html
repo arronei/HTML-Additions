@@ -1,0 +1,62 @@
+<!doctype html>
+<title>reveal attribute: a revealed value is rendered as plain text</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#the-revealed-state">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#not-a-text-field">
+<meta charset="utf-8">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/reveal.js"></script>
+<style>
+  /* Wide enough that neither value fits, so scrollWidth is the width of the laid-out text. */
+  .rv-render { width: 8em; font: 16px sans-serif; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  // An obscured value is drawn as one masking character per character, so a value of narrow letters and one of wide
+  // letters, of the same length, are equally wide. Rendered as plain text, they aren't. A text field's scrollWidth is
+  // the width of its laid-out value.
+  const narrow = 'i'.repeat(40);
+  const wide = 'W'.repeat(40);
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<input type="password" class="rv-render" reveal value="${narrow}" id="rv-render-narrow">` +
+      `<input type="password" class="rv-render" reveal value="${wide}" id="rv-render-wide">`);
+    const widths = () => [$('rv-render-narrow').scrollWidth, $('rv-render-wide').scrollWidth];
+    const [hiddenNarrow, hiddenWide] = widths();
+    assert_equals(hiddenNarrow, hiddenWide, 'precondition: while the values are obscured, both are equally wide');
+    await revealAllFromClick($('rv-render-narrow'), $('rv-render-wide'));
+    assert_revealed($('rv-render-narrow'));
+    assert_revealed($('rv-render-wide'));
+    const [shownNarrow, shownWide] = widths();
+    assert_greater_than(shownWide, shownNarrow * 2, 'while revealed, the user agent renders the value as plain text instead of obscuring it, so 40 W are much wider than 40 i (#the-revealed-state)');
+    $('rv-render-narrow').revealed = false;
+    $('rv-render-wide').revealed = false;
+    assert_array_equals(widths(), [hiddenNarrow, hiddenWide], 'hidden again, the values are obscured again (#the-revealed-state)');
+  }, 'while revealed, the value is rendered as plain text, and obscured again once hidden');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<input type="password" class="rv-render" reveal value="${wide}" id="rv-render-only">` +
+      `<input type="password" class="rv-render" reveal value="${narrow}" id="rv-render-other">` +
+      `<input type="password" class="rv-render" reveal value="${wide}" id="rv-render-control">`);
+    const width = $('rv-render-only').scrollWidth;
+    await revealAllFromClick($('rv-render-other'));
+    assert_revealed($('rv-render-other'), 'precondition: another field');
+    assert_not_equals($('rv-render-other').scrollWidth, width, 'precondition: the other field\'s value is rendered as plain text (#the-revealed-state)');
+    assert_equals($('rv-render-only').scrollWidth, width, 'a field that isn\'t revealed should stay obscured (#the-revealed-state)');
+    assert_equals($('rv-render-control').scrollWidth, width, 'a field that isn\'t revealed should stay obscured (#the-revealed-state)');
+  }, 'revealing one field leaves the others obscured');
+
+  test((t) => {
+    // A no-regression guard: it passes with or without the feature.
+    const $ = fixture(t, `<form id="rv-render-plain-form"><input type="password" class="rv-render" name="pw" value="${narrow}" id="rv-render-plain-narrow">` +
+      `<input type="password" class="rv-render" value="${wide}" id="rv-render-plain-wide"></form>`);
+    assert_equals($('rv-render-plain-narrow').scrollWidth, $('rv-render-plain-wide').scrollWidth,
+      'a password field without reveal gets nothing from this spec, so its value stays obscured (#the-content-attribute)');
+    assert_equals($('rv-render-plain-narrow').type, 'password', 'its type is unchanged');
+    assert_array_equals([...new FormData($('rv-render-plain-form'))][0], ['pw', narrow], 'it submits as before');
+  }, 'a password field without reveal is obscured and submits as before');
+</script>

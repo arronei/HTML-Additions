@@ -16,8 +16,8 @@
     const log = [];
     for (const type of ['beforereveal', 'reveal']) {
       input.addEventListener(type, (event) => {
-        assert_true(event instanceof ToggleEvent, `${type} is a ToggleEvent`);
-        assert_false(event.bubbles, `${type} doesn't bubble`);
+        assert_true(event instanceof ToggleEvent, `${type} should be a ToggleEvent (#events)`);
+        assert_false(event.bubbles, `${type} should not bubble (#events)`);
         log.push(`${type} ${event.oldState}>${event.newState}${event.cancelable ? ' cancelable' : ''}`);
       });
     }
@@ -28,9 +28,9 @@
     const input = passwordField(t);
     const log = record(input);
     await revealFromClick(input);
-    assert_array_equals(log, ['beforereveal hidden>revealed cancelable'], 'synchronous');
+    assert_array_equals(log, ['beforereveal hidden>revealed cancelable'], 'beforereveal should fire synchronously, cancelable, hidden>revealed; reveal not yet (#reveal-the-password, #events)');
     await nextTask(t);
-    assert_array_equals(log, ['beforereveal hidden>revealed cancelable', 'reveal hidden>revealed'], 'later');
+    assert_array_equals(log, ['beforereveal hidden>revealed cancelable', 'reveal hidden>revealed'], 'reveal should fire in a later task, hidden>revealed (#queue-a-reveal-event-task)');
   }, 'revealing fires a cancelable beforereveal, then reveal in a later task');
 
   promise_test(async (t) => {
@@ -41,7 +41,7 @@
     await nextTask(t);
     input.revealed = false;
     await nextTask(t);
-    assert_array_equals(heard, []);
+    assert_array_equals(heard, [], 'revealing and hiding should fire beforereveal and reveal, not beforetoggle or toggle (#events, #alt-toggle)');
   }, 'revealing and hiding fire no beforetoggle or toggle, which belong to popovers');
 
   promise_test(async (t) => {
@@ -51,9 +51,9 @@
     const log = record(input);
     input.addEventListener('beforereveal', (event) => event.preventDefault());
     input.revealed = false;
-    assert_false(input.revealed, 'hidden anyway');
+    assert_false(input.revealed, 'hiding cannot be canceled (#hide-the-password)');
     await nextTask(t);
-    assert_array_equals(log, ['beforereveal revealed>hidden', 'reveal revealed>hidden']);
+    assert_array_equals(log, ['beforereveal revealed>hidden', 'reveal revealed>hidden'], 'hiding should fire a beforereveal that isn\'t cancelable, then reveal (#hide-the-password)');
   }, 'hiding fires a beforereveal that cannot be canceled, then reveal');
 
   promise_test(async (t) => {
@@ -61,9 +61,9 @@
     const log = record(input);
     input.addEventListener('beforereveal', (event) => event.preventDefault());
     await revealFromClick(input);
-    assert_false(input.revealed, 'still hidden');
+    assert_false(input.revealed, 'a canceled beforereveal should keep the password hidden (#reveal-the-password, step 3)');
     await nextTask(t);
-    assert_array_equals(log, ['beforereveal hidden>revealed cancelable']);
+    assert_array_equals(log, ['beforereveal hidden>revealed cancelable'], 'no reveal event should fire after a canceled beforereveal (#reveal-the-password, step 3)');
   }, 'canceling beforereveal keeps the password hidden and fires no reveal');
 
   promise_test(async (t) => {
@@ -74,7 +74,8 @@
       input.revealed = false;
     });
     await nextTask(t);
-    assert_array_equals(log, ['beforereveal hidden>revealed cancelable', 'beforereveal revealed>hidden', 'reveal hidden>hidden']);
+    assert_array_equals(log, ['beforereveal hidden>revealed cancelable', 'beforereveal revealed>hidden', 'reveal hidden>hidden'],
+      'changes in one task should fire one reveal event, with the first change\'s oldState (#queue-a-reveal-event-task)');
   }, 'changes in one task fire one reveal event');
 
   promise_test(async (t) => {
@@ -85,6 +86,167 @@
     const log = record(input);
     input.form.elements.other.focus();
     await nextTask(t);
-    assert_array_equals(log, ['beforereveal revealed>hidden', 'reveal revealed>hidden']);
+    assert_array_equals(log, ['beforereveal revealed>hidden', 'reveal revealed>hidden'], 'hiding on blur should fire beforereveal and reveal (#events, #hiding-again)');
   }, 'hiding the password again fires the events too');
+  // New subtests.
+
+  promise_test(async (t) => {
+    const input = passwordField(t);
+    const seen = [];
+    for (const type of ['beforereveal', 'reveal']) input.addEventListener(type, (event) => seen.push(event));
+    await revealFromClick(input);
+    await nextTask(t);
+    input.revealed = false;
+    await nextTask(t);
+    assert_equals(seen.length, 4, 'precondition: revealing and hiding should fire four events (#events)');
+    for (const event of seen) {
+      const what = `${event.type} ${event.oldState}>${event.newState}`;
+      assert_equals(Object.getPrototypeOf(event), ToggleEvent.prototype, `${what} should use ToggleEvent (#events)`);
+      assert_false(event.bubbles, `${what} should not bubble (#events)`);
+      assert_false(event.composed, `${what} should not be composed (fire an event)`);
+      assert_equals(event.target, input, `${what} should fire at the input (#events)`);
+    }
+    assert_false(seen[1].cancelable, 'reveal should not be cancelable (#queue-a-reveal-event-task)');
+    assert_false(seen[3].cancelable, 'reveal should not be cancelable (#queue-a-reveal-event-task)');
+  }, 'beforereveal and reveal are ToggleEvents fired at the input, neither bubbling nor composed');
+
+  promise_test(async (t) => {
+    const input = passwordField(t);
+    const seen = [];
+    for (const type of ['beforereveal', 'reveal']) input.addEventListener(type, (event) => seen.push(event));
+    await revealFromClick(input);
+    await nextTask(t);
+    input.revealed = false;
+    await nextTask(t);
+    assert_equals(seen.length, 4, 'precondition: revealing and hiding should fire four events (#events)');
+    for (const event of seen) {
+      assert_true(event.isTrusted, `${event.type} ${event.oldState}>${event.newState} is fired by the user agent, so it should be trusted (#reveal-the-password, fire an event)`);
+    }
+  }, 'beforereveal and reveal fired by the user agent are trusted');
+
+  promise_test(async (t) => {
+    const input = passwordField(t);
+    const during = [];
+    input.addEventListener('beforereveal', () => during.push(input.revealed));
+    await revealFromClick(input);
+    assert_revealed(input);
+    input.revealed = false;
+    assert_array_equals(during, [false, true],
+      'beforereveal fires before the state changes: false while revealing, true while hiding (#reveal-the-password, #hide-the-password)');
+  }, 'beforereveal fires before the revealed state changes, in both directions');
+
+  promise_test(async (t) => {
+    const input = passwordField(t);
+    const log = recordReveal(input);
+    await revealFromClick(input);
+    assert_revealed(input);
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    assert_array_equals(log, ['beforereveal hidden>revealed cancelable'], 'reveal should not fire in a microtask (#queue-a-reveal-event-task: queue an element task)');
+    await nextTask(t);
+    assert_array_equals(log, ['beforereveal hidden>revealed cancelable', 'reveal hidden>revealed'], 'reveal should fire in a later task (#queue-a-reveal-event-task)');
+  }, 'reveal fires in a task, not a microtask');
+
+  promise_test(async (t) => {
+    const input = passwordField(t);
+    const log = recordReveal(input);
+    await test_driver.bless('reveal, hide, and reveal again', () => {
+      input.revealed = true;
+      input.revealed = false;
+      input.revealed = true;
+    });
+    await nextTask(t);
+    assert_true(input.revealed, 'the password should show (#reveal-the-password)');
+    assert_array_equals(log, ['beforereveal hidden>revealed cancelable', 'beforereveal revealed>hidden',
+      'beforereveal hidden>revealed cancelable', 'reveal hidden>revealed'],
+    'three changes in one task should fire one reveal event, from the first oldState to the last newState (#queue-a-reveal-event-task)');
+  }, 'revealing, hiding, and revealing again in one task fire one reveal event');
+
+  promise_test(async (t) => {
+    const input = passwordField(t);
+    await revealFromClick(input);
+    assert_revealed(input);
+    await nextTask(t);
+    const log = recordReveal(input);
+    await test_driver.bless('hide and reveal again', () => {
+      input.revealed = false;
+      input.revealed = true;
+    });
+    await nextTask(t);
+    assert_array_equals(log, ['beforereveal revealed>hidden', 'beforereveal hidden>revealed cancelable', 'reveal revealed>revealed'],
+      'hiding and revealing in one task should fire one reveal event whose oldState and newState are the same (#queue-a-reveal-event-task)');
+  }, 'hiding and revealing again in one task fire one reveal event, revealed>revealed');
+
+  promise_test(async (t) => {
+    const input = passwordField(t);
+    const log = recordReveal(input);
+    await revealFromClick(input);
+    await nextTask(t);
+    input.revealed = false;
+    await nextTask(t);
+    assert_array_equals(log, ['beforereveal hidden>revealed cancelable', 'reveal hidden>revealed', 'beforereveal revealed>hidden', 'reveal revealed>hidden'],
+      'a reveal event that has fired is no longer pending, so a change in a later task fires its own (#queue-a-reveal-event-task)');
+  }, 'changes in separate tasks fire one reveal event each');
+
+  promise_test(async (t) => {
+    const input = passwordField(t);
+    const other = passwordField(t);
+    const log = recordReveal(input);
+    const otherLog = recordReveal(other);
+    await test_driver.bless('reveal one, then the other, then hide the first', () => {
+      input.revealed = true;
+      other.revealed = true;
+      input.revealed = false;
+    });
+    await nextTask(t);
+    assert_array_equals(otherLog, ['beforereveal hidden>revealed cancelable', 'reveal hidden>revealed'], 'each element has its own pending reveal event task (#the-revealed-state)');
+    assert_array_equals(log, ['beforereveal hidden>revealed cancelable', 'beforereveal revealed>hidden', 'reveal hidden>hidden'], 'and its own coalescing (#queue-a-reveal-event-task)');
+  }, 'reveal events are coalesced per element');
+
+  const unrevealing = {
+    'removes the reveal attribute': (input) => input.removeAttribute('reveal'),
+    'disables the field': (input) => { input.disabled = true; },
+    'changes the type': (input) => { input.type = 'text'; },
+    'removes the field from the document': (input) => input.remove(),
+  };
+  for (const [what, change] of Object.entries(unrevealing)) {
+    promise_test(async (t) => {
+      const input = passwordField(t);
+      const control = passwordField(t);
+      const log = recordReveal(input);
+      input.addEventListener('beforereveal', () => change(input), { once: true });
+      await revealAllFromClick(control, input);
+      assert_revealed(control, 'precondition: a password field with reveal, given the same activation,');
+      assert_false(input.revealed, 'reveal the password checks again after beforereveal, and should return when the field can no longer be revealed (#reveal-the-password, step 4)');
+      await nextTask(t);
+      assert_array_equals(log, ['beforereveal hidden>revealed cancelable'], 'no reveal event should fire (#reveal-the-password, step 4)');
+    }, `a beforereveal listener that ${what} stops the password from showing`);
+  }
+
+  promise_test(async (t) => {
+    const input = passwordField(t);
+    const log = recordReveal(input);
+    const heard = [];
+    for (const type of ['beforetoggle', 'toggle']) input.addEventListener(type, () => heard.push(type));
+    await revealFromClick(input);
+    await nextTask(t);
+    input.revealed = false;
+    await nextTask(t);
+    assert_array_equals(log, ['beforereveal hidden>revealed cancelable', 'reveal hidden>revealed', 'beforereveal revealed>hidden', 'reveal revealed>hidden'],
+      'precondition: revealing and hiding should fire beforereveal and reveal (#events)');
+    assert_array_equals(heard, [], 'no beforetoggle or toggle should fire (#events, #alt-toggle)');
+  }, 'revealing and hiding fire beforereveal and reveal, and no beforetoggle or toggle');
+
+  promise_test(async (t) => {
+    const input = passwordField(t, 'reveal popover="manual"');
+    const log = recordReveal(input);
+    const toggles = [];
+    input.addEventListener('toggle', (event) => toggles.push(`${event.oldState}>${event.newState}`));
+    input.showPopover();
+    t.add_cleanup(() => { if (input.isConnected && input.matches(':popover-open')) input.hidePopover(); });
+    await revealFromClick(input);
+    await nextTask(t);
+    assert_true(input.revealed, 'a popover password field can be revealed (#can-be-revealed)');
+    assert_array_equals(toggles, ['closed>open'], 'toggle should fire for the popover only (#events, #alt-toggle)');
+    assert_array_equals(log, ['beforereveal hidden>revealed cancelable', 'reveal hidden>revealed'], 'reveal should fire for the password (#events)');
+  }, 'a password field that is also a popover fires toggle for the popover and reveal for the password');
 </script>

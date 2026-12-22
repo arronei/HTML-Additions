@@ -1,6 +1,8 @@
 <!doctype html>
 <title>reveal attribute: the ::reveal pseudo-element and :revealed pseudo-class</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#css">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#selectordef-reveal">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#selectordef-revealed">
 <meta charset="utf-8">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
@@ -12,16 +14,88 @@
   'use strict';
 
   test(() => {
-    assert_true(CSS.supports('selector(::reveal)'), '::reveal');
-    assert_true(CSS.supports('selector(:revealed)'), ':revealed');
+    assert_true(CSS.supports('selector(::reveal)'), '::reveal should be a supported pseudo-element (#the-reveal-pseudo-element)');
+    assert_true(CSS.supports('selector(:revealed)'), ':revealed should be a supported pseudo-class (#the-revealed-pseudo-class)');
   }, '::reveal and :revealed are supported selectors');
 
   promise_test(async (t) => {
     const input = passwordField(t);
-    assert_false(input.matches(':revealed'), 'hidden');
+    assert_false(input.matches(':revealed'), ':revealed should not match while the revealed state is false (#the-revealed-pseudo-class)');
     await revealFromClick(input);
-    assert_true(input.matches(':revealed'), 'revealed');
+    assert_true(input.matches(':revealed'), ':revealed should match while the revealed state is true (#the-revealed-pseudo-class)');
     input.revealed = false;
-    assert_false(input.matches(':revealed'), 'hidden again');
+    assert_false(input.matches(':revealed'), ':revealed should stop matching once the password hides (#the-revealed-pseudo-class)');
   }, ':revealed matches while the password shows');
+  // New subtests.
+
+  // Adds a style sheet for the length of one subtest.
+  function style(t, css) {
+    const sheet = document.createElement('style');
+    sheet.textContent = css;
+    document.head.append(sheet);
+    t.add_cleanup(() => sheet.remove());
+    return sheet;
+  }
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<input type="password" value="a" reveal id="rv-css-only-pw">' +
+      '<input type="password" value="b" reveal id="rv-css-only-hidden">' +
+      '<input type="text" value="c" reveal id="rv-css-only-text">' +
+      '<textarea reveal id="rv-css-only-textarea">d</textarea>' +
+      '<div reveal id="rv-css-only-div">e</div>' +
+      '<div hidden="visually-until-focus" tabindex="-1" id="rv-css-only-hv">f</div>');
+    await revealAllFromClick($('rv-css-only-pw'), $('rv-css-only-text'));
+    assert_revealed($('rv-css-only-pw'));
+    assert_true($('rv-css-only-pw').matches(':revealed'), 'precondition: :revealed should match the revealed field (#the-revealed-pseudo-class)');
+    for (const id of ['rv-css-only-hidden', 'rv-css-only-text', 'rv-css-only-textarea', 'rv-css-only-div', 'rv-css-only-hv']) {
+      assert_false($(id).matches(':revealed'), `:revealed should not match #${id}, whose revealed state isn't true (#the-revealed-pseudo-class)`);
+    }
+    assert_array_equals([...document.querySelectorAll('input:revealed')], [$('rv-css-only-pw')], 'input:revealed should find the revealed field only (#the-revealed-pseudo-class)');
+  }, ':revealed matches only input elements whose revealed state is true');
+
+  promise_test(async (t) => {
+    const input = passwordField(t);
+    await revealFromClick(input);
+    input.focus();
+    assert_true(input.matches(':revealed'), 'precondition: :revealed should match the revealed, focused field (#the-revealed-pseudo-class)');
+    input.blur();
+    assert_false(input.matches(':revealed'), ':revealed should stop matching when the user agent hides the password on blur (#the-revealed-pseudo-class, #hiding-again)');
+  }, ':revealed stops matching when the user agent hides the password again');
+
+  promise_test(async (t) => {
+    style(t, 'input.rv-css-styled:revealed { letter-spacing: 3px; }');
+    const input = passwordField(t, 'reveal class="rv-css-styled"');
+    const before = getComputedStyle(input).letterSpacing;
+    await revealFromClick(input);
+    assert_equals(getComputedStyle(input).letterSpacing, '3px', 'an author rule with :revealed should apply while the password shows (#the-revealed-pseudo-class)');
+    input.revealed = false;
+    assert_equals(getComputedStyle(input).letterSpacing, before, 'and stop applying once it hides (#the-revealed-pseudo-class)');
+  }, 'author rules with :revealed apply while the password shows');
+
+  test((t) => {
+    const sheet = style(t, 'input::reveal { color: rebeccapurple; border-radius: 50%; }\n' +
+      'input:revealed { font-family: ui-monospace, monospace; letter-spacing: 0.1em; }');
+    assert_equals(sheet.sheet.cssRules.length, 2, 'both example rules should be kept by the parser (#example-reveal-pseudo-element, #example-revealed-pseudo-class)');
+    assert_equals(sheet.sheet.cssRules[0].selectorText, 'input::reveal', '::reveal rule (#the-reveal-pseudo-element)');
+    assert_equals(sheet.sheet.cssRules[1].selectorText, 'input:revealed', ':revealed rule (#the-revealed-pseudo-class)');
+  }, 'the spec\'s CSS examples are valid style rules');
+
+  test(() => {
+    assert_true(CSS.supports('selector(input::reveal)'), 'precondition: ::reveal is supported (#the-reveal-pseudo-element)');
+    for (const pseudo of [':hover', ':active', ':focus-visible']) {
+      assert_true(CSS.supports(`selector(input::reveal${pseudo})`),
+        `::reveal is a part-like pseudo-element, as ::file-selector-button is, so ${pseudo} can follow it (#the-reveal-pseudo-element)`);
+    }
+  }, 'user action pseudo-classes can follow ::reveal');
+
+  test((t) => {
+    style(t, '#rv-css-button::reveal { color: rgb(102, 51, 153); border-radius: 7px; background-color: rgb(1, 2, 3); }');
+    const $ = fixture(t, '<input type="password" value="hunter2" reveal id="rv-css-button">');
+    const button = getComputedStyle($('rv-css-button'), '::reveal');
+    const field = getComputedStyle($('rv-css-button'));
+    assert_equals(button.color, 'rgb(102, 51, 153)', '::reveal represents the reveal button, so the author\'s color should apply to it (#the-reveal-pseudo-element)');
+    assert_equals(button.borderTopLeftRadius, '7px', 'properties that apply to a button, such as border-radius, should apply to ::reveal (#the-reveal-pseudo-element)');
+    assert_equals(button.backgroundColor, 'rgb(1, 2, 3)', 'background-color should apply to ::reveal (#the-reveal-pseudo-element)');
+    assert_not_equals(field.backgroundColor, 'rgb(1, 2, 3)', 'the rule styles the button, not the field (#the-reveal-pseudo-element)');
+  }, 'author rules with ::reveal style the reveal button, as seen by getComputedStyle()');
 </script>

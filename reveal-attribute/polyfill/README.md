@@ -35,8 +35,8 @@ node tools/run-tests.mjs --polyfill reveal-attribute
 All 8 tests in `test.html` pass in Chrome. Without the script tag, 7 fail. The test that hiding a hidden password
 fires no events passes either way.
 
-With the polyfill, the conformance tests fail 3 of 33 subtests, all from items 1 and 2 below: `type.html`'s check of
-the `type` attribute, and both tests in `css.html`.
+With the polyfill, the conformance tests fail 32 of 131 subtests. Each is listed, with why, in
+[Expected failures in the conformance tests](#expected-failures-in-the-conformance-tests).
 
 ## Spec-to-code map
 
@@ -60,7 +60,8 @@ the `type` attribute, and both tests in `css.html`.
    right after the field, so it shows up in the DOM, takes its own tab stop, and is styled with `input[reveal] +
    button`. Its `aria-pressed` attribute says whether the value shows.
 3. **Timing.** Adding or removing `reveal`, changing `type` with `setAttribute()`, disabling the field, or removing
-   it hides the password a microtask late. `reveal` events fire from `setTimeout`.
+   it hides the password a microtask late. `reveal` events fire from `setTimeout`. Setting the `reveal` IDL attribute
+   to false is late too, although the polyfill defines that setter and could hide the password in it at once.
 4. **Missed changes.** `form.submit()` fires no `submit` event, so it doesn't hide the password. Neither does
    `setRangeText()`, nor `setAttribute('type', 'text')`, which looks like the polyfill's own change.
 5. **Autofill.** The polyfill checks `:autofill` when the button is pressed and on `input` events. Autofill that
@@ -71,6 +72,65 @@ the `type` attribute, and both tests in `css.html`.
 7. **Shadow roots.** The polyfill doesn't watch inside shadow roots.
 8. **`onbeforereveal="…"` and `onreveal="…"`.** Only the IDL attributes work; the content attributes aren't
    compiled.
+9. **Untrusted events.** `beforereveal` and `reveal` are dispatched by script, so their `isTrusted` is `false`.
+10. **Moving a field.** A revealed field that is moved to another place in the document (removed and inserted again
+    in one task) stays revealed: by the time the mutation observer runs, the field is connected again.
+11. **The `value` attribute.** Changing the `value` attribute of a field the user hasn't edited changes its value,
+    but the polyfill doesn't watch that attribute, so the password stays revealed.
+12. **Web IDL.** `reveal` and `revealed` have no brand checks (their getters and setters don't throw on other
+    objects), and `onbeforereveal` and `onreveal` are defined on `HTMLElement`, `Document`, and `window`, not on
+    `SVGElement` and `MathMLElement`.
+13. **A type in another case.** `setAttribute('type', 'PASSWORD')` on a revealed field hides it, though the field
+    stays in the Password state.
+
+## Expected failures in the conformance tests
+
+`node tools/run-tests.mjs --polyfill reveal-attribute` runs [the conformance tests](../tests/) against the polyfill.
+The 32 subtests in [expected-failures.json](expected-failures.json) fail for these reasons:
+
+- **Limit of script** (19; script can't do it at all):
+  - css.html, all 8 subtests ("::reveal and :revealed are supported selectors", ":revealed matches while the password
+    shows", ":revealed matches only input elements whose revealed state is true", ":revealed stops matching when the
+    user agent hides the password again", "author rules with :revealed apply while the password shows", "the spec's
+    CSS examples are valid style rules", "user action pseudo-classes can follow ::reveal", "author rules with ::reveal
+    style the reveal button, as seen by getComputedStyle()"): script can't add a pseudo-class or a pseudo-element to
+    the selector parser (difference 2).
+  - events.html "beforereveal and reveal fired by the user agent are trusted": events made by script aren't trusted
+    (difference 9).
+  - type.html "the type content attribute stays \"password\"" and "revealing changes no attribute and nothing else in
+    the DOM", and type-clipboard.https.html "copying a revealed password puts on the clipboard what copying it hidden
+    does": script can't unmask a password field, so the field is really a text field while the password shows, with `spellcheck`,
+    `autocapitalize`, and `autocorrect` set, and the browser copies from it (difference 1).
+  - hiding.html "the password hides at once when …, and reveal fires" for the `reveal` attribute removed, the `type`
+    content attribute set or removed, the field disabled, a fieldset around it disabled, the field removed, and its form
+    removed (7): script has no synchronous hook for DOM mutations, so the
+    mutation observer hides the password a microtask late (difference 3). A polyfill could patch some setters, but
+    not every way the DOM can change.
+- **Polyfill gaps** (12; script could, the polyfill doesn't):
+  - hiding.html "the password hides at once when the reveal IDL attribute is set to false, and reveal fires": the
+    polyfill's own `reveal` setter could hide the password at once, but leaves it to the mutation observer
+    (difference 3).
+  - hiding.html "the password hides at once when the type content attribute is set to text, and reveal fires":
+    `setAttribute('type', 'text')` looks like the polyfill's own change (difference 4).
+  - hiding.html "the password hides at once when the form is submitted with submit(), which fires no submit event, and
+    reveal fires", "hiding when the form is submitted with submit() fires beforereveal while the password still shows,
+    then reveal", and "when submit() skips the submit event, the password hides before formdata listeners run":
+    `form.submit()` isn't patched (difference 4).
+  - hiding.html "the password hides at once when setRangeText() changes the value, and reveal fires": `setRangeText()`
+    isn't patched (difference 4).
+  - hiding.html "the password hides at once when the field is moved to another place in the document, and reveal
+    fires" (difference 10).
+  - hiding.html "the password hides at once when the value attribute changes the value of a field the user hasn't
+    edited, and reveal fires" (difference 11).
+  - hiding.html "the password hides when focus leaves a field in a shadow tree": the `focusout` listener on the
+    document sees the shadow host, not the field (difference 7).
+  - idl.html "reveal and revealed are Web IDL attributes of HTMLInputElement only" and "onbeforereveal and onreveal are
+    on SVG and MathML elements too, through GlobalEventHandlers" (difference 12).
+  - idl.html "the onbeforereveal and onreveal content attributes are event handlers" (difference 8).
+- **Polyfill bugs** (1; wrong):
+  - hiding.html "setting the type attribute to \"PASSWORD\", the Password state in another case, leaves the password
+    revealed": `setAttribute('type', 'PASSWORD')` on a revealed field hides it (difference 13).
+    The polyfill could compare the new type with `password` case-insensitively.
 
 ## Notes for browser engines
 

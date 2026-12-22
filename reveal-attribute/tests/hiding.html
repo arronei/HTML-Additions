@@ -1,7 +1,9 @@
 <!doctype html>
 <title>reveal attribute: hiding the password again</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#hiding-again">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#hide-the-password">
 <meta charset="utf-8">
+<meta name="timeout" content="long">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="/resources/testdriver.js"></script>
@@ -38,10 +40,10 @@
     promise_test(async (t) => {
       const input = passwordField(t);
       await revealFromClick(input);
-      assert_true(input.revealed, 'revealed first');
+      assert_revealed(input, 'precondition: the password field');
       change(input);
       await nextTask(t);
-      assert_false(input.revealed);
+      assert_false(input.revealed, `the user agent must hide the password when ${when} (#hiding-again)`);
     }, `the password hides when ${when}`);
   }
 
@@ -54,16 +56,298 @@
       revealedInListener = input.revealed;
     });
     input.form.requestSubmit();
-    assert_false(revealedInListener);
+    assert_false(revealedInListener, 'the password should be hidden at the point where the submit event fires (#hiding-again)');
   }, 'the password hides before submit listeners run');
 
   promise_test(async (t) => {
     const input = passwordField(t);
     await revealFromClick(input);
     input.type = 'text';
-    assert_equals(input.type, 'text', 'type');
+    assert_equals(input.type, 'text', 'precondition: the type IDL attribute should be text');
     input.type = 'password';
     await nextTask(t);
-    assert_false(input.revealed, 'still hidden after switching back');
+    assert_false(input.revealed, 'the password hid when the type changed, and switching back doesn\'t reveal it again (#hiding-again)');
   }, 'switching the type away and back leaves the password hidden');
+  // New subtests.
+
+  // An iframe that form.submit() can target, so the test page doesn't navigate away.
+  function submitTarget(t, name) {
+    const frame = document.createElement('iframe');
+    frame.name = name;
+    document.body.append(frame);
+    t.add_cleanup(() => frame.remove());
+    return frame;
+  }
+
+  // Each case reveals the password, makes one change, and expects it hidden before the change returns, and a reveal
+  // event, revealed>hidden, in a later task.
+  const atOnce = {
+    'script sets the value': (input) => { input.value = 'hunter3'; },
+    'the form is reset': (input) => { input.form.reset(); },
+    'the form is submitted with requestSubmit()': (input) => {
+      input.form.addEventListener('submit', (event) => event.preventDefault());
+      input.form.requestSubmit();
+    },
+    'the form is submitted with submit(), which fires no submit event': (input, t) => {
+      submitTarget(t, 'rv-hiding-atonce-frame');
+      input.form.target = 'rv-hiding-atonce-frame';
+      input.form.action = 'resources/blank.html';
+      input.form.submit();
+    },
+    'the reveal attribute is removed': (input) => { input.removeAttribute('reveal'); },
+    'the reveal IDL attribute is set to false': (input) => { input.reveal = false; },
+    'the type IDL attribute is set': (input) => { input.type = 'text'; },
+    'the type content attribute is set': (input) => { input.setAttribute('type', 'email'); },
+    'the type content attribute is set to text': (input) => { input.setAttribute('type', 'text'); },
+    'the type content attribute is removed': (input) => { input.removeAttribute('type'); },
+    'the field is disabled': (input) => { input.disabled = true; },
+    'a fieldset around the field is disabled': (input) => {
+      const fieldset = document.createElement('fieldset');
+      input.before(fieldset);
+      fieldset.append(input);
+      fieldset.disabled = true;
+    },
+    'the field is removed from the document': (input) => { input.remove(); },
+    'the field\'s form is removed from the document': (input) => { input.form.remove(); },
+    'the field is moved to another place in the document': (input) => { document.body.append(input); },
+    'the value attribute changes the value of a field the user hasn\'t edited': (input) => { input.setAttribute('value', 'hunter3'); },
+    'setRangeText() changes the value': (input) => { input.setRangeText('X', 0, 1); },
+  };
+  for (const [when, change] of Object.entries(atOnce)) {
+    promise_test(async (t) => {
+      const input = passwordField(t);
+      t.add_cleanup(() => input.remove());
+      await revealFromClick(input);
+      assert_revealed(input);
+      await nextTask(t);
+      const log = recordReveal(input);
+      change(input, t);
+      assert_false(input.revealed, `the user agent must hide the password when ${when}, before that change returns (#hiding-again)`);
+      await nextTask(t);
+      assert_equals(log[log.length - 1], 'reveal revealed>hidden', 'a reveal event, revealed>hidden, should follow in a task (#hide-the-password, #events)');
+    }, `the password hides at once when ${when}, and reveal fires`);
+  }
+
+  // Hiding fires beforereveal first, while the password still shows.
+  const withBeforereveal = {
+    'focus moves to another field': (input) => { input.form.elements.other.focus(); },
+    'the field is blurred': (input) => { input.blur(); },
+    'script sets the value': (input) => { input.value = 'hunter3'; },
+    'the form is reset': (input) => { input.form.reset(); },
+    'the form is submitted with requestSubmit()': (input) => {
+      input.form.addEventListener('submit', (event) => event.preventDefault());
+      input.form.requestSubmit();
+    },
+    'the form is submitted with submit()': (input, t) => {
+      submitTarget(t, 'rv-hiding-before-frame');
+      input.form.target = 'rv-hiding-before-frame';
+      input.form.action = 'resources/blank.html';
+      input.form.submit();
+    },
+  };
+  for (const [when, change] of Object.entries(withBeforereveal)) {
+    promise_test(async (t) => {
+      const input = passwordField(t);
+      await revealFromClick(input);
+      assert_revealed(input);
+      input.focus();
+      await nextTask(t);
+      const log = recordReveal(input);
+      let revealedDuring;
+      input.addEventListener('beforereveal', () => { revealedDuring = input.revealed; });
+      change(input, t);
+      assert_array_equals(log, ['beforereveal revealed>hidden'], `hide the password fires beforereveal, not cancelable, when ${when} (#hide-the-password, step 2)`);
+      assert_true(revealedDuring, 'the password should still show while beforereveal is dispatched (#hide-the-password, steps 2 and 3)');
+      await nextTask(t);
+      assert_array_equals(log, ['beforereveal revealed>hidden', 'reveal revealed>hidden'], 'then reveal in a task (#hide-the-password, step 4)');
+    }, `hiding when ${when} fires beforereveal while the password still shows, then reveal`);
+  }
+
+  // Hide the password always fires beforereveal (#hide-the-password, step 2), also when the field hides because it can
+  // no longer be revealed. The spec doesn't say exactly when, for these (see the Ambiguities in REQUIREMENTS.md), so
+  // these check the events after two tasks: one for the change to be seen, one for the reveal event task.
+  const unrevealable = {
+    'the reveal attribute is removed': (input) => { input.removeAttribute('reveal'); },
+    'the type IDL attribute is set': (input) => { input.type = 'text'; },
+    'the field is disabled': (input) => { input.disabled = true; },
+    'a fieldset around the field is disabled': (input) => {
+      const fieldset = document.createElement('fieldset');
+      input.before(fieldset);
+      fieldset.append(input);
+      fieldset.disabled = true;
+    },
+    'the field is removed from the document': (input) => { input.remove(); },
+  };
+  for (const [when, change] of Object.entries(unrevealable)) {
+    promise_test(async (t) => {
+      const input = passwordField(t);
+      t.add_cleanup(() => input.remove());
+      await revealFromClick(input);
+      assert_revealed(input);
+      await nextTask(t);
+      const log = recordReveal(input);
+      change(input);
+      await nextTask(t);
+      await nextTask(t);
+      assert_false(input.revealed, `the user agent must hide the password when ${when} (#hiding-again)`);
+      assert_array_equals(log, ['beforereveal revealed>hidden', 'reveal revealed>hidden'],
+        `hide the password fires beforereveal, not cancelable, then reveal in a task, also when ${when} (#hide-the-password, steps 2 and 4; #hiding-again)`);
+    }, `hiding when ${when} fires beforereveal, then reveal`);
+  }
+
+  promise_test(async (t) => {
+    const input = passwordField(t);
+    await revealFromClick(input);
+    assert_revealed(input);
+    const order = [];
+    input.addEventListener('beforereveal', (event) => order.push(`beforereveal ${event.newState}`));
+    input.form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      order.push('submit');
+    });
+    input.form.requestSubmit();
+    assert_array_equals(order, ['beforereveal hidden', 'submit'], 'the password hides at the point where the submit event fires, so beforereveal comes first (#hiding-again)');
+  }, 'when the form is submitted, beforereveal fires before submit');
+
+  promise_test(async (t) => {
+    const input = passwordField(t);
+    submitTarget(t, 'rv-hiding-formdata-frame');
+    input.form.target = 'rv-hiding-formdata-frame';
+    input.form.action = 'resources/blank.html';
+    await revealFromClick(input);
+    assert_revealed(input);
+    let revealedInFormdata;
+    input.form.addEventListener('formdata', () => { revealedInFormdata = input.revealed; });
+    input.form.submit();
+    assert_false(revealedInFormdata, 'submit() skips the submit event, but the password should hide where it would fire, before the entry list is built (#hiding-again)');
+  }, 'when submit() skips the submit event, the password hides before formdata listeners run');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<form id="rv-hiding-form-a"><input type="password" value="a" reveal id="rv-hiding-in-a"></form>' +
+      '<form id="rv-hiding-form-b"><input type="password" value="b" reveal id="rv-hiding-in-b"></form>' +
+      '<input type="password" value="c" reveal id="rv-hiding-owned" form="rv-hiding-form-a">');
+    await revealAllFromClick($('rv-hiding-in-a'), $('rv-hiding-in-b'), $('rv-hiding-owned'));
+    for (const id of ['rv-hiding-in-a', 'rv-hiding-in-b', 'rv-hiding-owned']) assert_revealed($(id), `precondition: #${id}`);
+    $('rv-hiding-form-a').addEventListener('submit', (event) => event.preventDefault());
+    $('rv-hiding-form-a').requestSubmit();
+    assert_false($('rv-hiding-in-a').revealed, 'a field in the submitted form should hide (#hiding-again)');
+    assert_false($('rv-hiding-owned').revealed, 'a field whose form owner is the submitted form, through the form attribute, should hide (#hiding-again: form owner)');
+    assert_true($('rv-hiding-in-b').revealed, 'a field of another form should stay revealed: only the submitted form\'s fields hide (#hiding-again)');
+  }, 'submitting a form hides its fields, also those associated by the form attribute, and no others');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<form id="rv-hiding-invalid-form"><input type="password" value="a" reveal id="rv-hiding-invalid-pw">' +
+      '<input required id="rv-hiding-invalid-req"></form>');
+    await revealFromClick($('rv-hiding-invalid-pw'));
+    assert_revealed($('rv-hiding-invalid-pw'));
+    let submitted = false;
+    $('rv-hiding-invalid-form').addEventListener('submit', (event) => { submitted = true; event.preventDefault(); });
+    $('rv-hiding-invalid-form').requestSubmit();
+    assert_false(submitted, 'precondition: interactive validation should stop the submission before the submit event');
+    assert_true($('rv-hiding-invalid-pw').revealed, 'the submit algorithm returned before the point where the submit event fires, so the password should stay revealed (#hiding-again)');
+  }, 'a form that fails validation before the submit event leaves the password revealed');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<form><input type="password" value="a" reveal id="rv-hiding-unfocused"><input id="rv-hiding-one"><input id="rv-hiding-two"></form>');
+    await revealFromClick($('rv-hiding-unfocused'));
+    assert_revealed($('rv-hiding-unfocused'));
+    $('rv-hiding-one').focus();
+    $('rv-hiding-two').focus();
+    $('rv-hiding-two').blur();
+    assert_equals(document.activeElement, document.body, 'precondition: focus moved between the other fields and left them');
+    assert_true($('rv-hiding-unfocused').revealed, 'the field was never in the focus chain, so focus didn\'t leave it, and it should stay revealed, also when focus moves between fields of its own form (#hiding-again)');
+  }, 'a revealed field that doesn\'t have focus stays revealed while focus moves between other elements');
+
+  promise_test(async (t) => {
+    const input = passwordField(t);
+    await revealFromClick(input);
+    assert_revealed(input);
+    input.focus();
+    input.focus();
+    input.setSelectionRange(1, 3);
+    input.select();
+    await nextTask(t);
+    assert_equals(document.activeElement, input, 'precondition: the field has focus');
+    assert_true(input.revealed, 'focus didn\'t leave the field, so the password should stay revealed (#hiding-again)');
+  }, 'focusing the revealed field and selecting its text leaves it revealed');
+
+  promise_test(async (t) => {
+    const input = passwordField(t);
+    await revealFromClick(input);
+    assert_revealed(input);
+    await test_driver.send_keys(input, 'x');
+    assert_equals(input.value, 'hunter2x', 'precondition: the typed character is in the value');
+    assert_true(input.revealed, 'the user typing changes the value by the user editing it, so the password should stay revealed (#hiding-again)');
+    await test_driver.send_keys(input, '\uE003');
+    assert_equals(input.value, 'hunter2', 'precondition: Backspace deleted the character');
+    assert_true(input.revealed, 'the user deleting is editing too (#hiding-again, #autofill)');
+  }, 'the password stays revealed while the user types and deletes');
+
+  promise_test(async (t) => {
+    const input = passwordField(t);
+    await revealFromClick(input);
+    assert_revealed(input);
+    input.placeholder = 'Password';
+    input.name = 'renamed';
+    input.readOnly = true;
+    input.readOnly = false;
+    input.required = true;
+    input.setAttribute('autocomplete', 'new-password');
+    input.setAttribute('spellcheck', 'true');
+    input.className = 'rv-hiding-class';
+    input.setAttribute('reveal', 'again');
+    input.disabled = false;
+    await nextTask(t);
+    assert_true(input.revealed, 'the field can still be revealed and its value didn\'t change, so the password should stay revealed (#hiding-again)');
+  }, 'changes that keep the field revealable, such as other attributes or a new reveal value, leave it revealed');
+
+  promise_test(async (t) => {
+    const input = passwordField(t);
+    await revealFromClick(input);
+    assert_revealed(input);
+    input.setAttribute('type', 'PASSWORD');
+    assert_equals(input.type, 'password', 'precondition: "PASSWORD" is the Password state, in another case');
+    await nextTask(t);
+    assert_true(input.revealed, 'the type attribute stays in the Password state, so the field can still be revealed and the password should stay revealed (#hiding-again, #can-be-revealed)');
+  }, 'setting the type attribute to "PASSWORD", the Password state in another case, leaves the password revealed');
+
+  promise_test(async (t) => {
+    const input = passwordField(t);
+    await revealFromClick(input);
+    assert_revealed(input);
+    input.value = 'edited';
+    await revealFromClick(input);
+    assert_revealed(input, 'precondition: the field, revealed again after script set its value,');
+    input.setAttribute('value', 'hunter3');
+    assert_equals(input.value, 'edited', 'precondition: the dirty value flag is set, so the value attribute doesn\'t change the value');
+    await nextTask(t);
+    assert_true(input.revealed, 'the value didn\'t change, so the password should stay revealed (#hiding-again)');
+  }, 'the value attribute of a field whose value was set by script leaves the password revealed');
+
+  promise_test(async (t) => {
+    const input = passwordField(t);
+    await revealFromClick(input);
+    assert_revealed(input);
+    assert_equals(document.visibilityState, 'visible', 'precondition: the page is visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await nextTask(t);
+    assert_true(input.revealed, 'the password hides when the visibility state is updated to hidden, not on an event from script (#hiding-again)');
+  }, 'a visibilitychange event dispatched by script doesn\'t hide the password');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="rv-hiding-host"></div><input id="rv-hiding-outside">');
+    const root = $('rv-hiding-host').attachShadow({ mode: 'open' });
+    root.innerHTML = '<input type="password" value="x" reveal><input>';
+    const [field, next] = root.querySelectorAll('input');
+    await revealFromClick(field);
+    assert_revealed(field, 'precondition: a password field in a shadow tree');
+    field.focus();
+    next.focus();
+    assert_false(field.revealed, 'focus left the field for another field in its shadow tree, so the password should hide (#hiding-again)');
+    await revealFromClick(field);
+    assert_revealed(field, 'precondition: the field, revealed again,');
+    field.focus();
+    $('rv-hiding-outside').focus();
+    assert_false(field.revealed, 'focus left the field for one outside the shadow tree, so the password should hide (#hiding-again)');
+  }, 'the password hides when focus leaves a field in a shadow tree');
 </script>

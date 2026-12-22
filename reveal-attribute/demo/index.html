@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The reveal attribute: native implementation demo</title>
+<!-- This page tests the browser's own implementation. It must never load the polyfill. -->
+<link rel="stylesheet" href="../../resources/native-demo.css">
+<script src="../../resources/native-demo.js"
+        data-feature="the reveal attribute"
+        data-native="'revealed' in HTMLInputElement.prototype"
+        data-flag="Enable HTML Additions"
+        data-polyfill-demo="../polyfill/demo.html"></script>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+  body { max-width: 56rem; margin: 0 auto; padding: 1rem; }
+  button, input { font: inherit; }
+  code, output { font-family: ui-monospace, monospace; }
+  h2 { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid light-dark(#d1d9e0, #3d444d); }
+  .spec { color: light-dark(#59636e, #9198a1); }
+  .example { padding: 0.75rem 1rem; border: 1px solid light-dark(#d1d9e0, #3d444d); border-radius: 0.375rem; }
+  .example > :first-child { margin-top: 0; }
+  .example > :last-child { margin-bottom: 0; }
+  .example label { display: block; margin-block: 0.5rem; }
+  .example input:not([type=checkbox]) { inline-size: 16rem; }
+  output { display: block; margin-top: 0.5rem; padding: 0.25rem 0.5rem; border-radius: 0.25rem; background: #8881;
+           white-space: pre-wrap; min-block-size: 1.5em; }
+  .click-checks { font-weight: bold; }
+  /* The spec's CSS examples, on fields of their own. */
+  #styled::reveal { color: rebeccapurple; border-radius: 50%; }
+  #styled:revealed { font-family: ui-monospace, monospace; letter-spacing: 0.1em; }
+  #password::reveal { display: none; }
+  /* Fixtures for the automated checks: rendered, but not seen and out of the way. */
+  .scratch { position: fixed; top: 0; left: 0; opacity: 0; pointer-events: none; }
+  .scratch input { inline-size: 8em; font: 16px sans-serif; }
+</style>
+
+<div id="native-demo-banner"></div>
+
+<header>
+  <h1>The reveal attribute: native implementation demo</h1>
+  <p>
+    This page checks the browser’s own implementation of <code>&lt;input type=password reveal&gt;</code> against the
+    <a href="../spec/index.html">Reveal Attribute spec</a>. It loads <strong>no polyfill</strong>. In a browser without
+    the feature, every check of the feature reads <strong>NOT SUPPORTED</strong>, the check of behavior the feature must
+    not change reads <strong>UNCHANGED</strong>, and the checks by eye are disabled. To see the behavior in any browser,
+    use the <a href="../polyfill/demo.html">polyfill demo</a>.
+  </p>
+  <p>
+    Rows marked <strong>PASS</strong>, <strong>FAIL</strong>, <strong>NOT SUPPORTED</strong>, or
+    <strong>UNCHANGED</strong> are checked by script, on fields of their own. Only the user can reveal a password, so
+    the checks that reveal one need your click: press <strong>Run the checks that need a click</strong>. Until then
+    they read <strong>CAN’T RUN HERE</strong> in a browser with the feature. A row that reads <strong>PASSES WITHOUT THE
+    FEATURE</strong> is a broken check. Rows marked <strong>CHECK BY EYE</strong> are for you: the button, the keyboard,
+    autofill, switching tabs, spelling, the clipboard, and assistive technology can’t be checked by script. Follow the
+    instruction and press Pass or Fail. Each row links to the part of the spec it checks.
+  </p>
+  <p><button type="button" id="run-click-checks" class="click-checks">Run the checks that need a click</button></p>
+</header>
+
+<main id="main">
+  <section aria-labelledby="signin-heading">
+    <h2 id="signin-heading">Sign in</h2>
+    <p class="spec">A password field with <code>reveal</code> gets a button inside it that shows and hides the password.
+      The field stays a password field, and the password hides again when the field loses focus, when the form is
+      submitted, and when the page is hidden.</p>
+    <div class="example">
+      <form id="signin" action="#">
+        <label>Email <input type="email" name="email" autocomplete="username"></label>
+        <label>Password <input type="password" id="signin-password" name="password" autocomplete="current-password" reveal></label>
+        <button>Sign in</button>
+      </form>
+      <output id="signin-state" aria-live="polite"></output>
+    </div>
+    <div id="button-checks"></div>
+  </section>
+
+  <section aria-labelledby="checkbox-heading">
+    <h2 id="checkbox-heading">A “Show password” checkbox</h2>
+    <p class="spec">A page can hide the button with <code>::reveal { display: none }</code> and set
+      <code>revealed</code> from a checkbox. The checkbox’s click gives the page user activation, so the password shows;
+      the <code>reveal</code> event keeps the checkbox in step when the password hides again.</p>
+    <div class="example">
+      <label>Password <input type="password" id="password" name="password" autocomplete="current-password" value="hunter2" reveal></label>
+      <label><input type="checkbox" id="show"> Show password</label>
+      <label>Next field <input id="after-password"></label>
+      <output id="checkbox-state"></output>
+    </div>
+    <div id="checkbox-checks"></div>
+  </section>
+
+  <section aria-labelledby="idl-heading">
+    <h2 id="idl-heading">reveal, revealed, and the events</h2>
+    <p class="spec"><code>reveal</code> reflects the attribute. <code>revealed</code> reads the state; script can set it
+      to true only with user activation, and always to false. <code>beforereveal</code> fires before each change and can
+      cancel revealing; <code>reveal</code> fires a task later, once per task.</p>
+    <div id="idl-checks"></div>
+  </section>
+
+  <section aria-labelledby="hiding-heading">
+    <h2 id="hiding-heading">Hiding the password again</h2>
+    <p class="spec">The password hides when focus leaves the field, when its form is submitted, when the page is hidden,
+      when its value changes other than by the user, and when the field can no longer be revealed.</p>
+    <div id="hiding-checks"></div>
+  </section>
+
+  <section aria-labelledby="type-heading">
+    <h2 id="type-heading">Still a password field</h2>
+    <p class="spec">Only the rendering changes: the type stays <code>password</code>, and spelling, input methods, the
+      clipboard, and password managers treat the field as before.</p>
+    <div class="example">
+      <label>Password, with <code>spellcheck="true"</code> <input type="password" id="spelling" spellcheck="true" value="teh wrnog speling" reveal></label>
+    </div>
+    <div id="type-checks"></div>
+  </section>
+
+  <section aria-labelledby="css-heading">
+    <h2 id="css-heading">::reveal and :revealed</h2>
+    <p class="spec"><code>::reveal</code> styles the button, and <code>:revealed</code> matches the field while the
+      password shows. This field uses the spec’s examples: a purple, round button, and a monospace font with letter
+      spacing while the password shows.</p>
+    <div class="example">
+      <label>Password <input type="password" id="styled" value="Il1O0o" reveal></label>
+    </div>
+    <div id="css-checks"></div>
+  </section>
+
+  <section aria-labelledby="a11y-heading">
+    <h2 id="a11y-heading">Assistive technology</h2>
+    <p class="spec">The button is a toggle button inside the field, with a name such as “Show password” and a pressed
+      state; a change of the state is announced.</p>
+    <div id="a11y-checks"></div>
+  </section>
+</main>
+
+<script>
+  'use strict';
+  const D = NativeDemo;
+  const spec = (anchor) => `../spec/index.html#${anchor}`;
+  const $ = (id) => document.getElementById(id);
+  const task = () => new Promise((done) => setTimeout(done));
+
+  // The sign-in form: what the password field says now, and its events.
+  const signin = $('signin-password');
+  const signinEvents = [];
+  const showSignin = () => {
+    $('signin-state').textContent = `revealed: ${signin.revealed}\nevents: ${signinEvents.slice(-6).join(', ') || 'none yet'}`;
+  };
+  for (const type of ['beforereveal', 'reveal']) {
+    signin.addEventListener(type, (event) => { signinEvents.push(`${type} ${event.oldState}→${event.newState}`); setTimeout(showSignin); });
+  }
+  $('signin').addEventListener('submit', (event) => { event.preventDefault(); setTimeout(showSignin); });
+  showSignin();
+
+  // The checkbox example, as in the spec.
+  const password = $('password');
+  const show = $('show');
+  show.addEventListener('change', () => { password.revealed = show.checked; });
+  password.addEventListener('reveal', () => { show.checked = password.revealed; });
+  const showCheckbox = () => { $('checkbox-state').textContent = `revealed: ${password.revealed}; checkbox: ${show.checked ? 'checked' : 'unchecked'}`; };
+  password.addEventListener('reveal', () => setTimeout(showCheckbox));
+  show.addEventListener('change', () => setTimeout(showCheckbox));
+  showCheckbox();
+
+  // Each automated check puts its fields in a box at the end of the page and removes it before it returns (or, for an
+  // async check, once its promise settles).
+  function scratch(html, fn) {
+    const box = document.createElement('div');
+    box.className = 'scratch';
+    box.setAttribute('aria-hidden', 'true');
+    box.innerHTML = html;
+    for (const el of box.querySelectorAll('input, button')) el.tabIndex = -1;
+    document.body.append(box);
+    let result;
+    try {
+      result = fn((id) => box.querySelector(`#${id}`), box);
+    } catch (error) {
+      box.remove();
+      throw error;
+    }
+    if (result instanceof Promise) return result.finally(() => box.remove());
+    box.remove();
+    return result;
+  }
+  // A check that reveals a password needs the user's activation. In a browser with the feature it waits for the click
+  // on "Run the checks that need a click"; without the feature it runs, and fails, at once. A run without activation
+  // after a run with it (the last check uses the click's activation up, and one click can start two runs) keeps the
+  // result of that click.
+  const CLICK = { rerunOn: [['#run-click-checks', 'click']] };
+  const withClick = (fn) => {
+    let last = null; // { value } or { error }, from the last run with activation.
+    return () => {
+      if (D.supported && !navigator.userActivation?.isActive) {
+        if (!last) return { skip: 'Needs your click: press “Run the checks that need a click” at the top of the page.' };
+        if ('error' in last) throw last.error;
+        return last.value;
+      }
+      let result;
+      try { result = fn(); } catch (error) { last = { error }; throw error; }
+      if (!(result instanceof Promise)) return (last = { value: result }).value;
+      return result.then((value) => (last = { value }).value, (error) => { last = { error }; throw error; });
+    };
+  };
+  const log = (input) => {
+    const list = [];
+    for (const type of ['beforereveal', 'reveal']) {
+      input.addEventListener(type, (event) => list.push(`${type} ${event.oldState}>${event.newState}${event.cancelable ? ' (cancelable)' : ''}`));
+    }
+    return list;
+  };
+  // What the checks by eye need: the feature, and a field of this page that starts hidden.
+  const works = (id) => () => (typeof $(id).revealed === 'boolean' && $(id).reveal && $(id).type === 'password') ||
+    'revealed isn’t a boolean here, so this browser has no revealed state.';
+  // The rows about ::reveal and :revealed also need the selectors.
+  const cssWorks = (id) => () => (works(id)() === true && CSS.supports('selector(::reveal)') && CSS.supports('selector(:revealed)')) ||
+    '::reveal or :revealed isn’t a valid selector here.';
+
+  // The button.
+  D.look('The field has a button that shows and hides the password', spec('the-reveal-button'), {
+    in: '#button-checks',
+    precondition: works('signin-password'),
+    instruction: '<p>Type a password in the sign-in form. A button should be inside the field, usually at its end, showing ' +
+      'whether the password shows (for example an eye, open or crossed out). Press it: the password should show as text, ' +
+      'focus should stay in the field, and the line under the form should read <code>revealed: true</code> with ' +
+      '<code>beforereveal hidden→revealed</code> then <code>reveal hidden→revealed</code>. Press it again: hidden, with ' +
+      '<code>revealed→hidden</code> events.</p>',
+    reference: '<label style="font:16px system-ui,sans-serif">Password <span style="display:inline-flex;align-items:center;' +
+      'gap:.5rem;border:1px solid #888;border-radius:3px;padding:2px 6px;width:14rem;justify-content:space-between">' +
+      '<span>hunter2</span><span aria-hidden="true">👁</span></span></label>',
+    referenceCaption: 'Reference: revealed, with a button at the end',
+  });
+  D.look('The button works from the keyboard, and reaching it doesn’t hide the password', spec('the-reveal-button'), {
+    in: '#button-checks',
+    precondition: works('signin-password'),
+    instruction: '<p>With focus in the sign-in password field, reach the button with the keyboard (Tab, if it is its own ' +
+      'focus stop, or the browser’s shortcut, such as Alt+F8 in Microsoft Edge) and press it: the password should show. ' +
+      'Reaching the button should not hide it.</p>',
+  });
+  D.look('The password hides when focus leaves the field, when you press Sign in, and when you switch tabs', spec('hiding-again'), {
+    in: '#button-checks',
+    precondition: works('signin-password'),
+    instruction: '<p>Show the sign-in password, then click the Email field: it should be hidden again. Show it, then press ' +
+      'Sign in: hidden. Show it, switch to another tab and come back: hidden, with a <code>reveal revealed→hidden</code> event.</p>',
+  });
+  D.look('A password the browser filled in can’t be revealed until you edit it', spec('autofill'), {
+    in: '#button-checks',
+    precondition: works('signin-password'),
+    instruction: '<p>Let the browser’s password manager fill the sign-in form (save a password for this page first if ' +
+      'needed, then reload). The button should do nothing, or not be drawn. Type or delete a character: now it should ' +
+      'show the password.</p>',
+  });
+
+  // The checkbox example.
+  D.look('The “Show password” checkbox shows the password, and unchecks when it hides', spec('example-checkbox'), {
+    in: '#checkbox-checks',
+    precondition: cssWorks('password'),
+    instruction: '<p>The field has no button (<code>::reveal { display: none }</code>). Check “Show password”: the ' +
+      'password should show. Click into the field, then into “Next field”: the password should hide and the box should ' +
+      'uncheck by itself.</p>',
+  });
+  D.check('Checking the box from a click reveals the password, and blur unchecks it', spec('example-checkbox'), withClick(async () => {
+    const before = [password.revealed, show.checked];
+    show.checked = true;
+    show.dispatchEvent(new Event('change'));
+    const shown = password.revealed;
+    password.focus();
+    $('after-password').focus();
+    const hidden = password.revealed;
+    await task();
+    const result = `revealed after checking: ${shown}; after blur: ${hidden}; checkbox after the reveal event: ${show.checked ? 'checked' : 'unchecked'}`;
+    if (!D.supported) {
+      // Without the feature, setting revealed only added an expando: take it away, and uncheck the box again.
+      delete password.revealed;
+      show.checked = before[1];
+    }
+    showCheckbox();
+    if (D.supported && before[0] === true) return { skip: 'The password was already showing. Hide it and run the checks again.' };
+    return D.same('revealed after checking: true; after blur: false; checkbox after the reveal event: unchecked', result);
+  }), { in: '#checkbox-checks', ...CLICK, expected: 'revealed after checking: true; after blur: false; checkbox after the reveal event: unchecked' });
+
+  // The IDL attributes and the events.
+  D.check('reveal reflects the reveal attribute', spec('the-idl-attributes'), () => {
+    const input = document.createElement('input');
+    const got = [input.reveal];
+    input.setAttribute('reveal', 'false');
+    got.push(input.reveal);
+    input.reveal = false;
+    got.push(input.getAttribute('reveal'));
+    input.reveal = true;
+    got.push(input.getAttribute('reveal'));
+    return D.same('false, true, null, ""', got.map((v) => JSON.stringify(v) ?? 'undefined').join(', '));
+  }, { in: '#idl-checks', expected: 'false, true, null, ""' });
+  // This check needs the page not to have user activation. A click to run the checks again gives it activation, so
+  // while it lasts the check keeps the result of its first run, from before any click.
+  let withoutActivation = null;
+  D.check('revealed is false at first, and setting it to true without user activation does nothing', spec('the-idl-attributes'),
+    () => scratch('<input type="password" id="x" value="hunter2" reveal>', (x) => {
+      if (D.supported && navigator.userActivation?.isActive) {
+        return withoutActivation ?? { skip: 'Your click just now gave the page user activation. Wait a few seconds and run the checks again.' };
+      }
+      const first = x('x').revealed;
+      x('x').revealed = true;
+      withoutActivation = D.same('at first: false; after setting true: false', `at first: ${first}; after setting true: ${x('x').revealed}`);
+      return withoutActivation;
+    }), { in: '#idl-checks', expected: 'at first: false; after setting true: false' });
+  D.check('onbeforereveal and onreveal are event handlers of every element, the document, and the window', spec('the-idl-attributes'), () => {
+    const where = [HTMLElement.prototype, SVGElement.prototype, Document.prototype, window];
+    const all = ['onbeforereveal', 'onreveal'].every((name) => where.every((target) => name in target));
+    const input = document.createElement('input');
+    let calls = 0;
+    input.onreveal = () => calls++;
+    input.dispatchEvent(new Event('reveal'));
+    return D.same('in GlobalEventHandlers: true; handler calls: 1', `in GlobalEventHandlers: ${all}; handler calls: ${calls}`);
+  }, { in: '#idl-checks', expected: 'in GlobalEventHandlers: true; handler calls: 1' });
+  D.check('With user activation, revealed = true reveals: beforereveal first, then reveal a task later', spec('reveal-the-password'), withClick(() =>
+    scratch('<input type="password" id="x" value="hunter2" reveal>', async (x) => {
+      const events = log(x('x'));
+      x('x').revealed = true;
+      const sync = `revealed: ${x('x').revealed}; at once: ${events.join(', ') || 'none'}`;
+      await task();
+      return D.same('revealed: true; at once: beforereveal hidden>revealed (cancelable); a task later: + reveal hidden>revealed',
+        `${sync}; a task later: + ${events.slice(1).join(', ') || 'none'}`);
+    })), { in: '#idl-checks', ...CLICK, expected: 'revealed: true; at once: beforereveal hidden>revealed (cancelable); a task later: + reveal hidden>revealed' });
+  D.check('Canceling beforereveal stops the reveal; hiding can’t be canceled', spec('events'), withClick(() =>
+    scratch('<input type="password" id="x" value="hunter2" reveal><input type="password" id="y" value="hunter2" reveal>', (x) => {
+      x('x').addEventListener('beforereveal', (event) => event.preventDefault());
+      x('x').revealed = true;
+      x('y').revealed = true;
+      const yFirst = x('y').revealed;
+      x('y').addEventListener('beforereveal', (event) => event.preventDefault());
+      x('y').revealed = false;
+      return D.same('canceled reveal: false; y revealed first: true; canceled hide: false',
+        `canceled reveal: ${x('x').revealed}; y revealed first: ${yFirst}; canceled hide: ${x('y').revealed}`);
+    })), { in: '#idl-checks', ...CLICK, expected: 'canceled reveal: false; y revealed first: true; canceled hide: false' });
+  D.check('Revealing and hiding in one task fire one reveal event', spec('queue-a-reveal-event-task'), withClick(() =>
+    scratch('<input type="password" id="x" value="hunter2" reveal>', async (x) => {
+      const events = log(x('x'));
+      x('x').revealed = true;
+      x('x').revealed = false;
+      await task();
+      return D.same('reveal hidden>hidden', events.filter((e) => e.startsWith('reveal ')).join(', ') || 'none');
+    })), { in: '#idl-checks', ...CLICK, expected: 'reveal hidden>hidden' });
+  D.check('Only a connected, enabled password field with reveal can be revealed', spec('can-be-revealed'), withClick(() =>
+    scratch('<input type="password" id="ok" value="a" reveal><input type="password" id="no-attr" value="a">' +
+      '<input type="text" id="text" value="a" reveal><input type="password" id="disabled" value="a" reveal disabled>' +
+      '<fieldset disabled><input type="password" id="fieldset" value="a" reveal><legend><input type="password" id="legend" value="a" reveal></legend></fieldset>' +
+      '<input type="password" id="readonly" value="a" reveal readonly>', (x) => {
+      const loose = document.createElement('input');
+      loose.type = 'password';
+      loose.reveal = true;
+      const fields = { ok: x('ok'), 'no attribute': x('no-attr'), text: x('text'), disabled: x('disabled'),
+        'disabled fieldset': x('fieldset'), 'its legend': x('legend'), 'read-only': x('readonly'), 'not connected': loose };
+      for (const field of Object.values(fields)) field.revealed = true;
+      return D.same('ok: true, no attribute: false, text: false, disabled: false, disabled fieldset: false, its legend: true, read-only: true, not connected: false',
+        Object.entries(fields).map(([name, field]) => `${name}: ${field.revealed}`).join(', '));
+    })), { in: '#idl-checks', ...CLICK, expected: 'ok: true, no attribute: false, text: false, disabled: false, disabled fieldset: false, its legend: true, read-only: true, not connected: false' });
+
+  // Hiding again.
+  const HIDE_CASES = {
+    blur: (x) => { x('x').focus(); x('next').focus(); },
+    'value set': (x) => { x('x').value = 'other'; },
+    reset: (x) => { x('form').reset(); },
+    submit: (x) => { x('form').addEventListener('submit', (event) => event.preventDefault()); x('form').requestSubmit(); },
+    'reveal removed': (x) => { x('x').removeAttribute('reveal'); },
+    'type changed': (x) => { x('x').type = 'text'; },
+    disabled: (x) => { x('x').disabled = true; },
+    removed: (x) => { x('x').remove(); },
+  };
+  D.check('The password hides at once on blur, a value from script, reset, submit, and when the field can’t be revealed', spec('hiding-again'), withClick(() => {
+    const results = Object.entries(HIDE_CASES).map(([name, change]) =>
+      scratch('<form id="form"><input type="password" id="x" value="hunter2" reveal><input id="next"></form>', (x) => {
+        const field = x('x');
+        field.revealed = true;
+        if (!field.revealed) return `${name}: never revealed`;
+        change(x);
+        return `${name}: ${field.revealed ? 'still shows' : 'hidden'}`;
+      }));
+    const expected = Object.keys(HIDE_CASES).map((name) => `${name}: hidden`).join(', ');
+    return D.same(expected, results.join(', '));
+  }), { in: '#hiding-checks', ...CLICK, expected: Object.keys(HIDE_CASES).map((name) => `${name}: hidden`).join(', ') });
+  D.check('Hiding fires beforereveal while the password still shows, then reveal', spec('hide-the-password'), withClick(() =>
+    scratch('<form id="form"><input type="password" id="x" value="hunter2" reveal><input id="next"></form>', async (x) => {
+      x('x').revealed = true;
+      x('x').focus();
+      await task();
+      const events = log(x('x'));
+      let during;
+      x('x').addEventListener('beforereveal', () => { during = x('x').revealed; });
+      x('next').focus();
+      await task();
+      return D.same('beforereveal revealed>hidden, reveal revealed>hidden; revealed during beforereveal: true',
+        `${events.join(', ') || 'none'}; revealed during beforereveal: ${during}`);
+    })), { in: '#hiding-checks', ...CLICK, expected: 'beforereveal revealed>hidden, reveal revealed>hidden; revealed during beforereveal: true' });
+  D.check('A revealed field that doesn’t have focus stays revealed while focus moves between other fields', spec('hiding-again'), withClick(() =>
+    scratch('<input type="password" id="x" value="hunter2" reveal><input id="a"><input id="b">', (x) => {
+      const first = x('x').revealed;
+      x('x').revealed = true;
+      const shown = x('x').revealed;
+      x('a').focus();
+      x('b').focus();
+      return D.same('at first: false; revealed: true; after focus moved between the others: true',
+        `at first: ${first}; revealed: ${shown}; after focus moved between the others: ${x('x').revealed}`);
+    })), { in: '#hiding-checks', ...CLICK, expected: 'at first: false; revealed: true; after focus moved between the others: true' });
+
+  // Still a password field.
+  D.check('Revealing changes only the rendering: the type and attributes stay, and the value is drawn as text', spec('not-a-text-field'), withClick(() =>
+    scratch(`<input type="password" id="n" value="${'i'.repeat(40)}" reveal spellcheck="true"><input type="password" id="w" value="${'W'.repeat(40)}" reveal>`, (x) => {
+      const attributes = () => [...x('n').attributes].map((a) => `${a.name}=${a.value}`).join(' ');
+      const before = attributes();
+      const hidden = x('n').scrollWidth === x('w').scrollWidth;
+      x('n').revealed = true;
+      x('w').revealed = true;
+      const shown = x('w').scrollWidth > 2 * x('n').scrollWidth;
+      return D.same('type: password; attributes unchanged: true; obscured, equal widths: true; revealed, drawn as text: true',
+        `type: ${x('n').type}; attributes unchanged: ${attributes() === before}; obscured, equal widths: ${hidden}; revealed, drawn as text: ${shown}`);
+    })), { in: '#type-checks', ...CLICK, expected: 'type: password; attributes unchanged: true; obscured, equal widths: true; revealed, drawn as text: true' });
+  D.check('A password field without reveal is unchanged: obscured, type password, submitted as before', spec('the-content-attribute'),
+    () => scratch(`<form id="f"><input type="password" name="pw" id="n" value="${'i'.repeat(40)}"><input type="password" id="w" value="${'W'.repeat(40)}"></form>`, (x) =>
+      D.same('obscured: true; type: password; entry: pw=iiii…', `obscured: ${x('n').scrollWidth === x('w').scrollWidth}; type: ${x('n').type}; ` +
+        `entry: ${[...new FormData(x('f'))].map(([k, v]) => `${k}=${v.slice(0, 4)}…`).join()}`)),
+    { in: '#type-checks', unchanged: true, expected: 'obscured: true; type: password; entry: pw=iiii…' });
+  D.look('Spelling stays off while the password shows', spec('not-a-text-field'), {
+    in: '#type-checks',
+    precondition: works('spelling'),
+    instruction: '<p>Show the password in the field above (its button), click at its end, and type “ recieve”. No word should ' +
+      'be underlined as misspelled, although the field has <code>spellcheck="true"</code>.</p>',
+  });
+  D.look('Copying a revealed password does what copying a hidden one does', spec('not-a-text-field'), {
+    in: '#type-checks',
+    precondition: works('spelling'),
+    instruction: '<p>In the field above, select the hidden password and copy it (Ctrl+C or ⌘C), then paste it somewhere: ' +
+      'note what you get (in most browsers, nothing). Show the password, select it, copy, and paste again: the result ' +
+      'should be the same.</p>',
+  });
+  D.look('Submitting a revealed password still offers to save it', spec('not-a-text-field'), {
+    in: '#type-checks',
+    precondition: works('signin-password'),
+    instruction: '<p>Fill the sign-in form, show the password, and press Sign in. The password should hide at once, and ' +
+      'the browser should offer to save the password, as for any password field (if the browser offers that for a page ' +
+      'like this one).</p>',
+  });
+
+  // CSS.
+  D.check('::reveal and :revealed are valid selectors', spec('css'), () =>
+    D.same('::reveal: true, :revealed: true', `::reveal: ${CSS.supports('selector(::reveal)')}, :revealed: ${CSS.supports('selector(:revealed)')}`),
+  { in: '#css-checks', expected: '::reveal: true, :revealed: true' });
+  D.check('::reveal styles the button, as getComputedStyle() sees it', spec('the-reveal-pseudo-element'), () => {
+    const style = getComputedStyle($('styled'), '::reveal');
+    return D.same('color: rgb(102, 51, 153); border-radius: 50%', `color: ${style.color}; border-radius: ${style.borderTopLeftRadius}`);
+  }, { in: '#css-checks', expected: 'color: rgb(102, 51, 153); border-radius: 50%' });
+  D.check(':revealed matches while the password shows, and the example’s rule applies', spec('the-revealed-pseudo-class'), withClick(() =>
+    scratch('<style>.scratch #x:revealed { letter-spacing: 3px; }</style><input type="password" id="x" value="hunter2" reveal>', (x) => {
+      const before = x('x').matches(':revealed');
+      x('x').revealed = true;
+      const during = `${x('x').matches(':revealed')}, letter-spacing ${getComputedStyle(x('x')).letterSpacing}`;
+      x('x').revealed = false;
+      return D.same('hidden: false; revealed: true, letter-spacing 3px; hidden again: false', `hidden: ${before}; revealed: ${during}; hidden again: ${x('x').matches(':revealed')}`);
+    })), { in: '#css-checks', ...CLICK, expected: 'hidden: false; revealed: true, letter-spacing 3px; hidden again: false' });
+  D.look('The button looks like the spec’s example, and the revealed password uses a monospace font', spec('example-reveal-pseudo-element'), {
+    in: '#css-checks',
+    precondition: cssWorks('styled'),
+    instruction: '<p>The field above should have a purple, round button (<code>::reveal { color: rebeccapurple; ' +
+      'border-radius: 50% }</code>). Press it: <code>Il1O0o</code> should show in a monospace font with extra letter ' +
+      'spacing (<code>:revealed</code>), like the reference.</p>',
+    reference: '<span style="display:inline-block;border:1px solid #888;border-radius:3px;padding:2px 6px;width:14rem;' +
+      'font-family:ui-monospace,monospace;letter-spacing:.1em">Il1O0o</span>',
+    referenceCaption: 'Reference: the revealed text',
+  });
+
+  // Assistive technology.
+  D.look('A screen reader finds a “Show password” toggle button in the field, and its pressed state follows the password', spec('a11y'), {
+    in: '#a11y-checks',
+    precondition: works('signin-password'),
+    instruction: '<p>With a screen reader, or the browser’s accessibility inspector (in Chrome DevTools, the Elements panel’s ' +
+      'Accessibility pane, full tree), find the sign-in password field: it should have a child toggle button with a ' +
+      'name such as “Show password”, not pressed. Press it: pressed, and the screen reader should announce that the ' +
+      'password shows. Click into Email: the password hides, and that should be announced too.</p>',
+  });
+
+  // Registered last, so it runs after the other checks that need the click: it uses up the click's user activation.
+  // window.open() is an activation-consuming API: it opens a blank window, which this closes at once.
+  D.check('Once the click’s user activation is used up, revealed = true does nothing, though the page was clicked before', spec('the-idl-attributes'), withClick(() =>
+    scratch('<input type="password" id="x" value="hunter2" reveal>', async (x) => {
+      const events = log(x('x'));
+      if (D.supported) window.open('about:blank')?.close();
+      const usedUp = !navigator.userActivation?.isActive;
+      x('x').revealed = true;
+      const revealed = x('x').revealed;
+      await task();
+      return D.same('activation used up: true; clicked before: true; revealed: false; events: none',
+        `activation used up: ${usedUp}; clicked before: ${navigator.userActivation?.hasBeenActive}; revealed: ${revealed}; events: ${events.join(', ') || 'none'}`);
+    })), { in: '#idl-checks', ...CLICK, expected: 'activation used up: true; clicked before: true; revealed: false; events: none' });
+</script>

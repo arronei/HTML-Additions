@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>The autosave attribute: native implementation demo</title>
+<!-- This page tests the browser's own implementation. It must never load the polyfill. -->
+<link rel="stylesheet" href="../../resources/native-demo.css">
+<script src="../../resources/native-demo.js"
+        data-feature="the autosave attribute"
+        data-native="'autosave' in HTMLFormElement.prototype &amp;&amp; typeof HTMLFormElement.prototype.clearDraft === 'function'"
+        data-flag="Enable HTML Additions"
+        data-polyfill-demo="../polyfill/demo.html"></script>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+  body { max-width: 56rem; margin: 0 auto; padding: 1rem; }
+  input, select, textarea, button { font: inherit; }
+  code { font-family: ui-monospace, monospace; }
+  h2 { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid light-dark(#d1d9e0, #3d444d); }
+  .spec { color: light-dark(#59636e, #9198a1); }
+  .example { padding: 0.75rem 1rem; border: 1px solid light-dark(#d1d9e0, #3d444d); border-radius: 0.375rem; }
+  .example label { display: block; margin: 0.5rem 0; }
+  .example label > input:not([type=checkbox]), .example textarea, .example select { display: block; width: 100%; box-sizing: border-box; }
+  .note { color: light-dark(#59636e, #9198a1); font-size: 0.9em; }
+  [role=status] { min-height: 1.5em; padding: 0.5rem 0.75rem; border-radius: 0.5rem; background: #8881; }
+  [role=status]:empty { display: none; }
+  /* The automated checks open their pages in frames that are rendered, but not seen. */
+  .scratch { position: fixed; top: 0; left: 0; width: 300px; height: 150px; opacity: 0; pointer-events: none; border: 0; }
+</style>
+
+<div id="native-demo-banner"></div>
+
+<header>
+  <h1>The autosave attribute: native implementation demo</h1>
+  <p>
+    This page checks the browser’s own implementation of <code>&lt;form autosave&gt;</code> against the
+    <a href="../spec/index.html">Autosave Attribute spec</a>. It loads <strong>no polyfill</strong>. In a browser
+    without the feature, every check of the feature reads <strong>NOT SUPPORTED</strong>, the checks of behavior the
+    feature must not change read <strong>UNCHANGED</strong>, and the checks by eye are disabled. To see the behavior in
+    any browser, use the <a href="../polyfill/demo.html">polyfill demo</a>.
+  </p>
+  <p>
+    Rows marked <strong>PASS</strong>, <strong>FAIL</strong>, <strong>NOT SUPPORTED</strong>, or
+    <strong>UNCHANGED</strong> are checked by script when the page loads. Each opens its form in a hidden frame, changes
+    it from script (the value setters count as changes, as typing does), closes the frame, as closing a tab does, and
+    opens the form again as a new page. They use drafts of their own, so they don’t touch the checkout form below.
+    <strong>Run the checks again</strong> repeats them. A row that reads <strong>PASSES WITHOUT THE FEATURE</strong>
+    is a broken check. Rows marked <strong>CHECK BY EYE</strong> are for you: reloading this page, quitting the
+    browser, clearing site data, and private windows can’t be done by script. Each row links to the part of the spec
+    it checks.
+  </p>
+</header>
+
+<main id="main">
+  <section aria-labelledby="checkout-heading">
+    <h2 id="checkout-heading">The checkout example</h2>
+    <p class="spec">The spec’s checkout form, with <code>autosave="native-demo-checkout"</code>. What you type is kept
+      as a draft and comes back the next time the page is shown, after a reload or closing the tab. The coupon
+      (<code>autocomplete="off"</code>) and the card number (<code>autocomplete="cc-number"</code>) are never saved.
+      The page listens for <code>restore</code> to say that a draft came back.</p>
+    <div class="example">
+      <form id="checkout" action="#" autosave="native-demo-checkout">
+        <p role="status" id="notice"></p>
+        <label>Name <input name="name" autocomplete="name"></label>
+        <label>Email <input type="email" name="email" autocomplete="email"></label>
+        <label>Address <textarea name="address" rows="2" autocomplete="street-address"></textarea></label>
+        <label>Shipping
+          <select name="shipping">
+            <option value="ground">Ground (5 to 7 days)</option>
+            <option value="express">Express (2 days)</option>
+          </select>
+        </label>
+        <label><input type="checkbox" name="gift"> This is a gift</label>
+        <label>Coupon code <span class="note">(never saved: <code>autocomplete="off"</code>)</span>
+          <input name="coupon" autocomplete="off">
+        </label>
+        <label>Card number <span class="note">(never saved: <code>autocomplete="cc-number"</code>)</span>
+          <input name="card" inputmode="numeric" autocomplete="cc-number">
+        </label>
+        <button type="reset">Start over</button>
+      </form>
+    </div>
+    <div id="checkout-checks"></div>
+  </section>
+
+  <section aria-labelledby="restore-heading">
+    <h2 id="restore-heading">Saving and restoring</h2>
+    <p class="spec">A form’s draft is saved when the page is closed (and should be soon after each change), and
+      restored when the parser reaches the end, just before <code>DOMContentLoaded</code>, or when a form is inserted
+      later. A cancelable <code>restore</code> event fires at the form first; then each restored control gets
+      <code>input</code> and <code>change</code>, and user validity.</p>
+    <div id="restore-checks"></div>
+  </section>
+
+  <section aria-labelledby="keys-heading">
+    <h2 id="keys-heading">Which forms share a draft</h2>
+    <p class="spec">A non-empty <code>autosave</code> names a draft that forms with the same name share, on any page of
+      the site. An empty one gives each form its own draft for the page, told apart by position. Documents with an
+      opaque origin never save or restore.</p>
+    <div id="keys-checks"></div>
+  </section>
+
+  <section aria-labelledby="exclusions-heading">
+    <h2 id="exclusions-heading">Controls that are never saved</h2>
+    <p class="spec">Passwords, hidden and file inputs, buttons, payment card fields, one-time codes, and controls whose
+      autofill field name is <code>off</code> are never saved, and neither are controls the user didn’t change.</p>
+    <div id="exclusions-checks"></div>
+  </section>
+
+  <section aria-labelledby="clearing-heading">
+    <h2 id="clearing-heading">Clearing a draft</h2>
+    <p class="spec">Resetting the form (unless <code>reset</code> is canceled), <code>clearDraft()</code>, and a
+      submission whose response isn’t an error clear the draft; so does clearing the site’s data.</p>
+    <p class="note">The submission check sends a form to a page that doesn’t exist, so with the feature the browser’s
+      console shows a 404 for it. That error response is what the check needs, and a static server can answer with no
+      other. Without the feature, the check doesn’t send it.</p>
+    <div id="clearing-checks"></div>
+  </section>
+
+  <section aria-labelledby="idl-heading">
+    <h2 id="idl-heading">The IDL</h2>
+    <p class="spec"><code>form.autosave</code> reflects the attribute, and <code>form.clearDraft()</code> clears the
+      form’s draft.</p>
+    <div id="idl-checks"></div>
+  </section>
+</main>
+
+<script>
+  'use strict';
+  const D = NativeDemo;
+  const spec = (anchor) => `../spec/index.html#${anchor}`;
+
+  // The checkout example, as in the spec's #example-veto: the page says when a draft came back.
+  const checkout = document.getElementById('checkout');
+  const notice = document.getElementById('notice');
+  checkout.addEventListener('restore', () => {
+    notice.textContent = 'We filled in what you typed last time. Choose “Start over” to clear it.';
+  });
+  checkout.addEventListener('reset', () => { notice.textContent = ''; });
+
+  // A name for a draft that no other check, and no earlier visit, uses.
+  const newKey = () => `native-demo-${Math.random().toString(36).slice(2)}`;
+
+  // Opens frame.html in a hidden frame, as a new page whose parser writes `html`, and waits for it to load.
+  async function open(html, attributes = {}) {
+    const frame = document.createElement('iframe');
+    frame.className = 'scratch';
+    frame.tabIndex = -1;
+    frame.setAttribute('aria-hidden', 'true');
+    for (const [name, value] of Object.entries(attributes)) frame.setAttribute(name, value);
+    frame.name = html;
+    frame.src = 'frame.html';
+    const loaded = new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }));
+    document.body.append(frame);
+    await loaded;
+    return frame;
+  }
+
+  // Runs fn(doc, win, frame) on a page and closes it, as closing a tab does: the page is unloaded, so its draft is saved.
+  async function visit(html, fn = () => {}, attributes) {
+    const frame = await open(html, attributes);
+    try {
+      return await fn(frame.contentDocument, frame.contentWindow, frame);
+    } finally {
+      frame.remove();
+    }
+  }
+
+  // Changes a control as a page's script can: the setters set the dirty flags, so the control counts as changed
+  // (#saveable-controls), and any change sets the form's pending flag (#saving). input fires, as after an edit.
+  function edit(control, value) {
+    if (typeof value === 'boolean') control.checked = value;
+    else control.value = value;
+    control.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  const valuesOf = (doc) => [...doc.querySelectorAll('input, textarea, select')]
+    .map((control) => (control.type === 'checkbox' || control.type === 'radio' ? control.checked : control.value));
+  const show = (value) => JSON.stringify(value);
+  const eventList = (win) => win.events.map((event) => `${event.type} ${event.target}`).join(', ') || '(none)';
+
+  const FORM = (key) => `<form autosave="${key}"><input name="name"><textarea name="note"></textarea>
+    <input type="checkbox" name="gift"><select name="ship"><option>ground</option><option>air</option></select></form>`;
+  const fill = (doc) => {
+    const form = doc.forms[0];
+    edit(form.elements.name, 'Ada');
+    edit(form.elements.note, 'Ring twice');
+    edit(form.elements.gift, true);
+    edit(form.elements.ship, 'air');
+  };
+  const FILLED = ['Ada', 'Ring twice', true, 'air'];
+
+  // Saves a draft of FORM(key) with FILLED in it.
+  const saveFilled = (key) => visit(FORM(key), fill);
+
+  // Checks by eye need the feature; there is no more to it than the banner's detection.
+  const detected = () => D.supported === true || 'This browser has no HTMLFormElement.prototype.autosave and clearDraft(), so it doesn’t implement the autosave attribute.';
+
+  // The checkout example.
+  D.look('Reload this page: what you typed comes back, except the coupon and the card number', spec('example-intro-checkout'), {
+    in: '#checkout-checks',
+    precondition: detected,
+    instruction: '<p>Type in every field of the checkout form above, check “This is a gift”, and choose Express. Then ' +
+      'reload the page, or close the tab and open this page again. The name, email, address, shipping, and gift ' +
+      'should come back, the coupon and the card number should be empty, and the notice at the top of the form should ' +
+      'say a draft was restored. The browser may show a notice of its own as well.</p>',
+    reference: '<div style="font: 14px system-ui; display: grid; gap: 4px; max-width: 22rem">' +
+      '<div style="padding: 6px 10px; border-radius: 8px; background: #8881">We filled in what you typed last time.</div>' +
+      '<div>Name <span style="border: 1px solid #888; padding: 0 4px">what you typed</span></div>' +
+      '<div>Email, Address <span style="border: 1px solid #888; padding: 0 4px">what you typed</span></div>' +
+      '<div>Shipping <span style="border: 1px solid #888; padding: 0 4px">Express</span> ☑ This is a gift</div>' +
+      '<div>Coupon code <span style="border: 1px solid #888; padding: 0 4px; color: #888">(empty)</span></div>' +
+      '<div>Card number <span style="border: 1px solid #888; padding: 0 4px; color: #888">(empty)</span></div></div>',
+    referenceCaption: 'Reference: after the reload',
+  });
+  D.look('Restoring the draft doesn’t move focus', spec('a11y'), {
+    in: '#checkout-checks',
+    precondition: detected,
+    instruction: '<p>With a draft in the checkout form, reload the page without touching anything. Focus should stay ' +
+      'where the browser puts it on a new page (no field of the form is focused, and the page doesn’t scroll to it): ' +
+      'user agents “should not move focus when they restore a draft”. A screen reader should read the notice, which is ' +
+      'in a <code>role="status"</code> element, when it appears.</p>',
+  });
+  D.look('“Start over” clears the draft', spec('patch-form-reset'), {
+    in: '#checkout-checks',
+    precondition: detected,
+    instruction: '<p>With a draft in the checkout form, press Start over, which resets the form, and reload. Nothing ' +
+      'should come back: resetting a form clears its draft.</p>',
+  });
+  D.look('The draft survives quitting the browser', spec('saving'), {
+    in: '#checkout-checks',
+    precondition: detected,
+    instruction: '<p>Type in the checkout form, quit the browser completely (or end its process, as a crash would), ' +
+      'start it again, and open this page. What you typed should come back: user agents “should keep drafts so that ' +
+      'they survive the user agent exiting or crashing”. This is a recommendation.</p>',
+  });
+  D.look('Clearing the site’s data clears the draft', spec('clearing'), {
+    in: '#checkout-checks',
+    precondition: detected,
+    instruction: '<p>Type in the checkout form and reload to see it come back. Then clear this site’s data in the ' +
+      'browser’s settings (site settings, Delete data) and reload. Nothing should come back: drafts are site data.</p>',
+  });
+  D.look('In a private window, the draft is kept only in memory', spec('security-privacy'), {
+    in: '#checkout-checks',
+    precondition: detected,
+    instruction: '<p>Open this page in a private window, type in the checkout form, and reload: it comes back. Close ' +
+      'every private window and open the page in a new one: the form should be empty. In a normal window, nothing ' +
+      'typed in the private window should come back either.</p>',
+  });
+
+  // Saving and restoring.
+  D.check('A draft comes back in a new page, already in place at DOMContentLoaded', spec('restoring'), async () => {
+    const key = newKey();
+    await saveFilled(key);
+    const got = await visit(FORM(key), (doc, win) => `now ${show(valuesOf(doc))}, at DOMContentLoaded ${show(win.valuesAtLoad)}`);
+    return D.same(`now ${show(FILLED)}, at DOMContentLoaded ${show(FILLED)}`, got);
+  }, { in: '#restore-checks' });
+  D.check('restore fires at the form first, bubbles, can be canceled, and comes before any value changes', spec('restoring'), async () => {
+    const key = newKey();
+    await saveFilled(key);
+    const got = await visit(FORM(key), (doc, win) => {
+      const event = win.events[0];
+      return event ? `${event.type} at ${event.target}, bubbles ${event.bubbles}, cancelable ${event.cancelable}, composed ${event.composed}, name was ${show(event.valueThen)}` : 'no event';
+    });
+    return D.same('restore at form, bubbles true, cancelable true, composed false, name was ""', got);
+  }, { in: '#restore-checks' });
+  D.check('Then input and change fire at each restored control, in turn', spec('restoring'), async () => {
+    const key = newKey();
+    await saveFilled(key);
+    const got = await visit(FORM(key), (doc, win) => eventList(win));
+    return D.same('restore form, input name, change name, input note, change note, input gift, change gift, input ship, change ship', got);
+  }, { in: '#restore-checks' });
+  D.check('The restore, input, and change events are trusted', spec('restoring'), async () => {
+    const key = newKey();
+    await saveFilled(key);
+    const got = await visit(FORM(key), (doc, win) => (win.events.length ? win.events.map((event) => `${event.type} ${event.isTrusted}`).join(', ') : 'no events'));
+    return D.same('restore true, input true, change true, input true, change true, input true, change true, input true, change true', got);
+  }, { in: '#restore-checks' });
+  D.check('Canceling restore leaves the form as it is, and keeps the draft', spec('restoring'), async () => {
+    const key = newKey();
+    await saveFilled(key);
+    const veto = '<script>document.addEventListener("restore", (event) => event.preventDefault());<\/script>';
+    const canceled = await visit(veto + FORM(key), (doc, win) => `${show(valuesOf(doc))}, events: ${eventList(win)}`);
+    const after = await visit(FORM(key), (doc) => show(valuesOf(doc)));
+    return D.same(`${show(['', '', false, 'ground'])}, events: restore form; next page ${show(FILLED)}`, `${canceled}; next page ${after}`);
+  }, { in: '#restore-checks' });
+  D.check('Changes made by script, with no events, are saved', spec('saving'), async () => {
+    const key = newKey();
+    await visit(FORM(key), (doc) => {
+      const form = doc.forms[0];
+      form.elements.name.value = 'Ada';
+      form.elements.gift.checked = true;
+      form.elements.ship.value = 'air';
+    });
+    return D.same(show(['Ada', '', true, 'air']), await visit(FORM(key), (doc) => show(valuesOf(doc))));
+  }, { in: '#restore-checks' });
+  D.check('A restored value is sanitized, as the value setter does', spec('restoring'), async () => {
+    const key = newKey();
+    await visit(`<form autosave="${key}"><textarea name="x"></textarea></form>`, (doc) => edit(doc.forms[0].elements.x, 'one\ntwo'));
+    return D.same('"onetwo"', await visit(`<form autosave="${key}"><input name="x"></form>`, (doc) => show(doc.forms[0].elements.x.value)));
+  }, { in: '#restore-checks' });
+  D.check('A restored control gets user validity, so an invalid value matches :user-invalid at once', spec('restoring'), async () => {
+    const key = newKey();
+    const html = `<form autosave="${key}"><input type="email" name="e"></form>`;
+    await visit(html, (doc) => edit(doc.forms[0].elements.e, 'not an email'));
+    return D.same('value "not an email", :user-invalid true', await visit(html, (doc) => {
+      const control = doc.forms[0].elements.e;
+      return `value ${show(control.value)}, :user-invalid ${control.matches(':user-invalid')}`;
+    }));
+  }, { in: '#restore-checks' });
+  D.check('A form inserted after the page loads is restored as it is inserted, and only once', spec('patch-post-connection'), async () => {
+    const key = newKey();
+    await saveFilled(key);
+    return D.same(`at insertion ${show(FILLED)}, restore events after inserting it twice: 1`, await visit('<p>Loaded</p>', (doc, win) => {
+      const form = new DOMParser().parseFromString(FORM(key), 'text/html').forms[0];
+      doc.body.append(doc.adoptNode(form));
+      const atInsertion = show(valuesOf(doc));
+      form.remove();
+      doc.body.append(form);
+      return `at insertion ${atInsertion}, restore events after inserting it twice: ${win.events.filter((event) => event.type === 'restore').length}`;
+    }));
+  }, { in: '#restore-checks' });
+  D.check('A radio button group and a select with multiple are restored', spec('restoring'), async () => {
+    const key = newKey();
+    const html = `<form autosave="${key}">
+      <input type="radio" name="size" value="s" checked><input type="radio" name="size" value="m"><input type="radio" name="size" value="l">
+      <select name="tags" multiple><option>red</option><option selected>green</option><option>blue</option></select></form>`;
+    await visit(html, (doc) => {
+      const form = doc.forms[0];
+      edit(form.querySelector('[value=l]'), true);
+      const tags = form.elements.tags;
+      tags.options[0].selected = true;
+      tags.options[1].selected = false;
+      tags.options[2].selected = true;
+      tags.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    return D.same('size checked: false, false, true; tags selected: red, blue', await visit(html, (doc) => {
+      const form = doc.forms[0];
+      return `size checked: ${[...form.querySelectorAll('[type=radio]')].map((radio) => radio.checked).join(', ')}; ` +
+        `tags selected: ${[...form.elements.tags.selectedOptions].map((option) => option.value).join(', ')}`;
+    }));
+  }, { in: '#restore-checks' });
+  D.check('Controls joined to the form by its id, before or after it, are saved and restored with it', spec('saveable-controls'), async () => {
+    const key = newKey();
+    const html = `<input name="before" form="f"><form id="f" autosave="${key}"><input name="inside"></form>
+      <input name="after" form="f"><input name="no-form">`;
+    await visit(html, (doc) => {
+      for (const name of ['before', 'inside', 'after', 'no-form']) edit(doc.querySelector(`[name=${name}]`), name);
+    });
+    return D.same(show(['before', 'inside', 'after', '']), await visit(html, (doc) => show(valuesOf(doc))));
+  }, { in: '#restore-checks' });
+  D.check('Only changed controls are saved: a value from the value attribute isn’t', spec('saveable-controls'), async () => {
+    const key = newKey();
+    await visit(`<form autosave="${key}"><input name="a" value="old"><input name="b"></form>`, (doc) => edit(doc.forms[0].elements.b, 'typed'));
+    return D.same(show(['new', 'typed']), await visit(`<form autosave="${key}"><input name="a" value="new"><input name="b"></form>`, (doc) => show(valuesOf(doc))));
+  }, { in: '#restore-checks' });
+
+  // Keys.
+  D.check('Forms with the same name share a draft; another name, another case, or no autosave restores nothing', spec('autosave-keys'), async () => {
+    const key = newKey();
+    await saveFilled(key);
+    const others = [];
+    for (const html of [FORM(newKey()), FORM(key.toUpperCase()), FORM(key).replace(/autosave="[^"]*"/, '')]) {
+      others.push(await visit(html, (doc, win) => (win.events.length ? 'restored' : 'nothing')));
+    }
+    const same = await visit(`<h1>Another page</h1>${FORM(key)}`, (doc) => show(valuesOf(doc)));
+    return D.same(`same name ${show(FILLED)}; others: nothing, nothing, nothing`, `same name ${same}; others: ${others.join(', ')}`);
+  }, { in: '#keys-checks' });
+  D.check('A named draft follows the form to a page at another URL; an empty autosave’s draft stays with its page', spec('the-content-attribute'), async () => {
+    const key = newKey();
+    const html = `<form autosave="${key}"><input name="a"></form><form autosave><input name="a"></form>`;
+    await visit(html, (doc) => {
+      edit(doc.forms[0].elements.a, 'named');
+      edit(doc.forms[1].elements.a, 'empty');
+    });
+    // frame.html takes the URL in data-url before its form is parsed.
+    const elsewhere = await visit(html, (doc) => show(valuesOf(doc)), { 'data-url': `another-page-${key}.html` });
+    const back = await visit(html, (doc) => {
+      const got = show(valuesOf(doc));
+      for (const form of doc.forms) form.clearDraft?.(); // frame.html’s draft for an empty autosave is shared by every check.
+      return got;
+    });
+    return D.same(`at another URL ${show(['named', ''])}; back on frame.html ${show(['named', 'empty'])}`, `at another URL ${elsewhere}; back on frame.html ${back}`);
+  }, { in: '#keys-checks' });
+  D.check('An empty autosave keeps a draft for each form on the page, by position', spec('autosave-keys'), async () => {
+    const two = '<form autosave><input name="a"></form><form autosave=""><input name="a"></form>';
+    await visit(two, (doc) => edit(doc.forms[1].elements.a, 'second form'));
+    return D.same(show(['', 'second form']), await visit(two, (doc) => {
+      const got = show(valuesOf(doc));
+      for (const form of doc.forms) form.clearDraft?.(); // These drafts belong to frame.html, which every check shares.
+      return got;
+    }));
+  }, { in: '#keys-checks' });
+  D.check('A sandboxed frame, whose origin is opaque, neither restores nor saves a draft', spec('security-privacy'), async () => {
+    const key = newKey();
+    const html = `<form autosave="${key}"><input name="a"></form>`;
+    await visit(html, (doc) => edit(doc.forms[0].elements.a, 'this origin'));
+    // The sandboxed page can't be reached from here, so it reports its value, then changes it.
+    const report = `<script>addEventListener("DOMContentLoaded", () => {
+      const input = document.forms[0].elements.a;
+      parent.postMessage(["autosave-sandbox", input.value], "*");
+      input.value = "sandboxed";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });<\/script>`;
+    const message = new Promise((resolve) => addEventListener('message', function listen(event) {
+      if (event.data?.[0] !== 'autosave-sandbox') return;
+      removeEventListener('message', listen);
+      resolve(event.data[1]);
+    }));
+    await visit(html + report, () => message, { sandbox: 'allow-scripts' });
+    const sandboxed = await message;
+    const after = await visit(html, (doc) => doc.forms[0].elements.a.value);
+    return D.same('this origin’s draft: "this origin"; the sandboxed page got ""', `this origin’s draft: ${show(after)}; the sandboxed page got ${show(sandboxed)}`);
+  }, { in: '#keys-checks' });
+
+  // Exclusions.
+  D.check('Passwords, hidden inputs, one-time codes, card fields, and autocomplete=off are never saved', spec('saveable-controls'), async () => {
+    const key = newKey();
+    const html = `<form autosave="${key}"><input type="password" name="p"><input type="hidden" name="h" value="page">
+      <input name="o" autocomplete="one-time-code"><input name="c" autocomplete="cc-number"><input name="n" autocomplete="new-password">
+      <input name="f" autocomplete="off"><input name="s" autocomplete="section-pay billing cc-csc"><input name="saved"></form>`;
+    await visit(html, (doc) => {
+      const form = doc.forms[0];
+      for (const name of ['p', 'h', 'o', 'c', 'n', 'f', 's']) edit(form.elements[name], 'x');
+      edit(form.elements.saved, 'saved');
+    });
+    return D.same(show(['', 'page', '', '', '', '', '', 'saved']), await visit(html, (doc) => show(valuesOf(doc))));
+  }, { in: '#exclusions-checks' });
+  D.check('In a form with autocomplete=off, only controls with their own autocomplete value are saved', spec('saveable-controls'), async () => {
+    const key = newKey();
+    const html = `<form autosave="${key}" autocomplete="off"><input name="a"><input name="b" autocomplete="on"><input name="c" autocomplete="email"></form>`;
+    await visit(html, (doc) => { for (const control of doc.forms[0].elements) edit(control, 'x'); });
+    return D.same(show(['', 'x', 'x']), await visit(html, (doc) => show(valuesOf(doc))));
+  }, { in: '#exclusions-checks' });
+
+  // Clearing.
+  D.check('Resetting the form clears the draft; a canceled reset keeps it', spec('patch-form-reset'), async () => {
+    const results = [];
+    for (const cancel of [false, true]) {
+      const key = newKey();
+      await saveFilled(key);
+      await visit(FORM(key), (doc) => {
+        const form = doc.forms[0];
+        if (cancel) form.addEventListener('reset', (event) => event.preventDefault());
+        form.reset();
+      });
+      results.push(await visit(FORM(key), (doc) => show(valuesOf(doc)[0])));
+    }
+    return D.same('after reset "", after a canceled reset "Ada"', `after reset ${results[0]}, after a canceled reset ${results[1]}`);
+  }, { in: '#clearing-checks' });
+  D.check('clearDraft() clears the draft, and closing the page doesn’t save it again', spec('clearing'), async () => {
+    const key = newKey();
+    await saveFilled(key);
+    const before = await visit(FORM(key), (doc) => {
+      const got = show(valuesOf(doc)[0]);
+      doc.forms[0].clearDraft?.();
+      return got;
+    });
+    const after = await visit(FORM(key), (doc) => show(valuesOf(doc)[0]));
+    return D.same('restored "Ada", then after clearDraft() ""', `restored ${before}, then after clearDraft() ${after}`);
+  }, { in: '#clearing-checks' });
+  D.check('A successful submission clears the draft; one whose response is an error (404) keeps it', spec('patch-form-submission'), async () => {
+    const results = [];
+    for (const action of ['../tests/resources/submitted.html', '../tests/resources/does-not-exist.html']) {
+      // The 404 shows in the console, so it is requested only where there is a draft for it to keep.
+      if (!D.supported && action.includes('does-not-exist')) {
+        results.push('(not sent: no autosave attribute here)');
+        continue;
+      }
+      const key = newKey();
+      const html = `<form autosave="${key}" action="${action}"><input name="a"></form>`;
+      await visit(html, (doc) => edit(doc.forms[0].elements.a, 'draft'));
+      await visit(html, async (doc, win, frame) => {
+        const navigated = new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }));
+        doc.forms[0].requestSubmit();
+        await navigated;
+      });
+      results.push(await visit(html, (doc) => show(doc.forms[0].elements.a.value)));
+    }
+    return D.same('after a 200 response "", after a 404 response "draft"', `after a 200 response ${results[0]}, after a 404 response ${results[1]}`);
+  }, { in: '#clearing-checks' });
+
+  // IDL.
+  D.check('autosave reflects the autosave attribute, and clearDraft() returns undefined', spec('the-idl-attribute'), () => {
+    const form = document.createElement('form');
+    const got = [show(form.autosave)];
+    form.setAttribute('autosave', 'Checkout ');
+    got.push(show(form.autosave));
+    form.autosave = 'other';
+    got.push(show(form.getAttribute('autosave')));
+    got.push(typeof form.clearDraft === 'function' ? String(form.clearDraft()) : 'no clearDraft()');
+    return D.same('"", "Checkout ", "other", undefined', got.join(', '));
+  }, { in: '#idl-checks' });
+  D.check('A form without an autosave attribute keeps nothing', spec('autosave-keys'), async () => {
+    const html = '<form><input name="a"></form>';
+    await visit(html, (doc) => edit(doc.forms[0].elements.a, 'typed'));
+    return D.same('"" and no restore event', await visit(html, (doc, win) => `${show(doc.forms[0].elements.a.value)} and ${win.events.length ? 'a restore event' : 'no restore event'}`));
+  }, { in: '#idl-checks', unchanged: true });
+  D.check('Only form elements have autosave', spec('the-idl-attribute'), () =>
+    D.same('none of select, textarea, fieldset, div', `none of ${['select', 'textarea', 'fieldset', 'div'].filter((name) => !('autosave' in document.createElement(name))).join(', ')}`),
+  { in: '#idl-checks', unchanged: true });
+</script>

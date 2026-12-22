@@ -1,0 +1,247 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>autosave attribute: when a draft is restored</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#restoring">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#patch-the-end">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#patch-post-connection">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#other-restoration">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/frame.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const FORM = (key) => `<form autosave="${key}"><input name="a"></form>`;
+
+  // Saves a draft { a: text } under key, by typing into a form in a frame and closing it.
+  async function saveDraft(t, key, text = 'draft') {
+    const frame = await openFrame(t, FORM(key));
+    await typeInto(frame.contentDocument.forms[0].elements.a, text);
+    frame.remove();
+  }
+
+  // Makes <form autosave=key><input name=a></form> in doc, without inserting it.
+  function makeForm(doc, key) {
+    const form = doc.createElement('form');
+    form.setAttribute('autosave', key);
+    form.innerHTML = '<input name="a">';
+    return form;
+  }
+
+  const restores = (frame) => frame.contentWindow.events.filter((event) => event === 'restore form').length;
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await saveDraft(t, key);
+    const frame = await openFrame(t, `${FORM(key)}
+      <script>
+        window.duringParsing = [document.forms[0].elements.a.value, events.length];
+        document.forms[0].addEventListener('restore', () => { window.lateListener = true; });
+      <\/script>
+      <p>More content after the script.</p>`);
+    const win = frame.contentWindow;
+    assert_equals(frame.contentDocument.forms[0].elements.a.value, 'draft', 'precondition: the draft was restored (#restoring)');
+    assert_array_equals(win.duringParsing, ['', 0],
+      'a script after the form, while the parser runs, should see it unrestored: forms the parser inserts are restored at the end (#patch-the-end, #patch-post-connection)');
+    assert_true(win.lateListener, 'a restore listener added by a script after the form should hear the event (#example-veto: "a script anywhere in the markup can listen")');
+    assert_equals(win.valuesAtLoad[0], 'draft', 'the form should be restored before DOMContentLoaded fires (#patch-the-end)');
+  }, 'a form the parser inserts is restored when parsing ends, just before DOMContentLoaded, not when it is inserted');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await saveDraft(t, key);
+    const frame = await openFrame(t, `<div id="slot"></div>
+      <script>
+        const form = document.createElement('form');
+        form.setAttribute('autosave', ${JSON.stringify(key)});
+        form.innerHTML = '<input name="a">';
+        document.getElementById('slot').append(form);
+        window.afterInsertion = [document.readyState, form.elements.a.value, events.length];
+      <\/script>
+      <script>
+        window.inLaterScript = [document.readyState, document.forms[0].elements.a.value, events.length];
+      <\/script>`);
+    assert_equals(frame.contentDocument.forms[0].elements.a.value, 'draft', 'precondition: the draft was restored');
+    assert_array_equals(frame.contentWindow.afterInsertion, ['loading', '', 0],
+      'a form a script inserts while readyState is "loading" should not be restored at insertion (#patch-post-connection)');
+    assert_array_equals(frame.contentWindow.inLaterScript, ['loading', '', 0],
+      'a later script, while the parser still runs, should see the form unrestored too: it waits for the end of parsing (#patch-post-connection, #patch-the-end)');
+    assert_equals(frame.contentWindow.valuesAtLoad[0], 'draft', 'it should be restored with the other forms at the end of parsing, before DOMContentLoaded (#patch-the-end)');
+  }, 'a form a script inserts while the document is loading is restored when parsing ends');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await saveDraft(t, key);
+    const frame = await openFrame(t, '<p>Loaded</p>');
+    const doc = frame.contentDocument;
+    const form = makeForm(doc, key);
+    doc.body.append(form);
+    const atInsertion = [form.elements.a.value, [...frame.contentWindow.events]];
+    await settle(frame);
+    assert_equals(form.elements.a.value, 'draft', 'precondition: the inserted form was restored (#patch-post-connection)');
+    assert_equals(atInsertion[0], 'draft',
+      'the form should be restored in its post-connection steps, before append() returns (#patch-post-connection; "a script that builds the form before inserting it sees the restored values right away")');
+    assert_array_equals(atInsertion[1], ['restore form', 'input a', 'change a'], 'the events should have fired before append() returns (#restoring)');
+  }, 'a form inserted after the document has loaded is restored before the insertion returns');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await saveDraft(t, key);
+    const frame = await openFrame(t, FORM(key));
+    const doc = frame.contentDocument;
+    const form = doc.forms[0];
+    assert_equals(form.elements.a.value, 'draft', 'precondition: the form was restored when parsing ended');
+    form.elements.a.value = 'edited';
+    form.remove();
+    doc.body.append(form);
+    await settle(frame);
+    assert_equals(restores(frame), 1, 'the restored flag should stop a second restore (#restoring, step 1)');
+    assert_equals(form.elements.a.value, 'edited', 'inserting the form again should leave its values alone (#restoring, step 1)');
+  }, 'a form the parser restored isn\'t restored again when it is removed and inserted again');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await saveDraft(t, key);
+    const frame = await openFrame(t, '<script>document.addEventListener("restore", (event) => event.preventDefault());<\/script><p>Loaded</p>');
+    const doc = frame.contentDocument;
+    const form = makeForm(doc, key);
+    doc.body.append(form);
+    await settle(frame);
+    assert_equals(restores(frame), 1, 'precondition: restore fired when the form was inserted (#patch-post-connection)');
+    assert_equals(form.elements.a.value, '', 'precondition: canceling restore left the form alone (#restoring, step 10)');
+    form.remove();
+    doc.body.append(form);
+    await settle(frame);
+    assert_equals(restores(frame), 1, 'the restored flag is set before restore fires, so a canceled restore doesn\'t happen again (#restoring, steps 3 and 10)');
+  }, 'a form whose restore was canceled isn\'t restored when it is inserted again');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await saveDraft(t, key);
+    const frame = await openFrame(t, '<p>Loaded</p>');
+    const doc = frame.contentDocument;
+    const inert = doc.implementation.createHTMLDocument('not fully active');
+    const form = makeForm(inert, key);
+    let heard = 0;
+    form.addEventListener('restore', () => heard++);
+    inert.body.append(form);
+    const inInert = [heard, form.elements.a.value];
+    doc.body.append(doc.adoptNode(form));
+    await settle(frame);
+    assert_equals(form.elements.a.value, 'draft', 'precondition: the form was restored once it was inserted into the frame\'s document (#patch-post-connection)');
+    assert_array_equals(inInert, [0, ''],
+      'a form inserted into a document that isn\'t fully active should not be restored (#restoring, step 2)');
+    assert_equals(heard, 1, 'the restored flag stays false in a document that isn\'t fully active, so the form is restored once it is in one (#restoring, steps 2 and 3)');
+  }, 'a form inserted into a document that isn\'t fully active is restored when it is inserted into one that is');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await saveDraft(t, key);
+    const frame = await openFrame(t, '<form><input name="a"></form>');
+    const doc = frame.contentDocument;
+    const form = doc.forms[0];
+    form.setAttribute('autosave', key);
+    await settle(frame);
+    const afterAttribute = [form.elements.a.value, restores(frame)];
+    form.remove();
+    doc.body.append(form);
+    await settle(frame);
+    assert_equals(form.elements.a.value, 'draft', 'precondition: inserting the form with its autosave attribute restored it (#patch-post-connection)');
+    assert_array_equals(afterAttribute, ['', 0],
+      'adding an autosave attribute to a form in the document should not restore it: drafts are restored at the end of parsing or on insertion (#restoring)');
+  }, 'adding an autosave attribute to a form already in the document doesn\'t restore it');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    // A page whose form the parser inserts, so a browser that keeps persisted user state restores it on reload,
+    // where it would say "from history"; the draft says "from the draft".
+    const frame = await openFrameAt(t, resource(`form-page.html?key=${key}`));
+    await nextMessage(frame);
+    const form = frame.contentDocument.forms[0];
+    await typeInto(form.elements.a, 'from history');
+    form.clearDraft?.(); // No draft and nothing pending, so the page's unload saves nothing over the one below.
+    await saveDraft(t, key, 'from the draft');
+    const away = nextLoad(frame);
+    frame.contentWindow.location.href = 'submitted.html';
+    await away;
+    frame.contentWindow.history.back();
+    const { restored } = await nextMessage(frame);
+    assert_equals(restored, 'from the draft',
+      'going back to the page, the draft should win over any persisted user state: a user agent that restores it "must do so before it restores a draft" (#other-restoration)');
+  }, 'going back to a page, the draft is restored after, and so wins over, state the browser restores from session history');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    // As in the subtest above, but the value is read again once the page has loaded, and a moment later, after any
+    // state the browser restores from session history has had time to arrive.
+    const frame = await openFrameAt(t, resource(`form-page.html?key=${key}`));
+    await nextMessage(frame);
+    const form = frame.contentDocument.forms[0];
+    await typeInto(form.elements.a, 'from history');
+    form.clearDraft?.(); // No draft and nothing pending, so the page's unload saves nothing over the one below.
+    await saveDraft(t, key, 'from the draft');
+    const away = nextLoad(frame);
+    frame.contentWindow.location.href = 'submitted.html';
+    await away;
+    const back = nextLoad(frame);
+    frame.contentWindow.history.back();
+    const { restored } = await nextMessage(frame);
+    await back;
+    // Nothing is expected to happen here, so there is no event to wait for: give the browser a moment.
+    await new Promise((resolve) => t.step_timeout(resolve, 500));
+    assert_equals(restored, 'from the draft', 'precondition: the draft was restored when parsing ended (#restoring)');
+    assert_equals(frame.contentDocument.forms[0].elements.a.value, 'from the draft',
+      'after the page has loaded, the draft should still be the value: a user agent that restores persisted user state from session history "must do so before it restores a draft, so the draft ... wins" (#other-restoration)');
+  }, 'going back to a page, the draft is still the value after the page has loaded');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const frame = await openFrame(t, '<p>Loaded</p>');
+    const doc = frame.contentDocument;
+    const early = makeForm(doc, key);
+    doc.body.append(early); // There is no draft yet.
+    await settle(frame);
+    await saveDraft(t, key);
+    const fresh = makeForm(doc, key);
+    doc.body.append(fresh);
+    await settle(frame);
+    assert_equals(fresh.elements.a.value, 'draft', 'precondition: a new form with the key, inserted now, is restored (#patch-post-connection)');
+    early.remove();
+    doc.body.append(early);
+    await settle(frame);
+    assert_equals(early.elements.a.value, '',
+      'the restored flag is set before the draft is looked up, so a form that had no draft when it was first inserted is not restored when it is inserted again (#restoring, step 3 comes before step 6)');
+    assert_equals(restores(frame), 1, 'only the new form got a restore event (#restoring, step 1)');
+  }, 'a form that had no draft when it was inserted isn\'t restored when it is inserted again after a draft is saved');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await saveDraft(t, key);
+    const frame = await openFrame(t, '<p>Loaded</p>');
+    const doc = frame.contentDocument;
+    const wrapper = doc.createElement('div');
+    wrapper.append(doc.createElement('section'));
+    wrapper.firstChild.append(makeForm(doc, key));
+    doc.body.append(wrapper);
+    await settle(frame);
+    assert_equals(doc.forms[0].elements.a.value, 'draft',
+      'a form inside an inserted element should be restored: the post-connection steps run for each inserted node, the inserted element\'s descendants included (#patch-post-connection)');
+    assert_equals(restores(frame), 1, 'one restore event (#restoring)');
+  }, 'a form inside an element that is inserted after the document has loaded is restored');
+
+  promise_test(async (t) => {
+    const html = `<form name="one" autosave="${uniqueKey()}"><input name="a"></form><form name="two" autosave="${uniqueKey()}"><input name="a"></form>`;
+    let frame = await openFrame(t, html);
+    await typeInto(frame.contentDocument.forms[0].elements.a, 'first');
+    await typeInto(frame.contentDocument.forms[1].elements.a, 'second');
+    frame.remove();
+    frame = await openFrame(t, html);
+    assert_array_equals(values(frame.contentDocument), ['first', 'second'], 'precondition: both forms were restored (#restoring)');
+    assert_array_equals(frame.contentWindow.events, ['restore one', 'input a', 'change a', 'restore two', 'input a', 'change a'],
+      'at the end of parsing, each form is restored in turn, in tree order: "For each form element form in the Document, in tree order ... restore a draft given form" (#patch-the-end)');
+  }, 'forms are restored one after another, in tree order, when parsing ends');
+</script>

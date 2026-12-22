@@ -1,0 +1,289 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>autosave attribute: how each saved value is restored</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#restoring">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saveable-controls">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#a11y">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/frame.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const SPACE = '\uE00D';
+
+  // Opens `html` in a frame, runs `edit` on its first form (typing into it), closes the frame, opens `next` (or the
+  // same markup) in a new one, and returns that frame.
+  async function saveThenOpen(t, html, edit, next = html) {
+    let frame = await openFrame(t, html);
+    await edit(frame.contentDocument.forms[0], frame);
+    frame.remove();
+    frame = await openFrame(t, next);
+    return frame;
+  }
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const html = `<form autosave="${key}">
+      <input type="radio" name="size" value="s" checked><input type="radio" name="size" value="m"><input type="radio" name="size" value="l">
+    </form>`;
+    const frame = await saveThenOpen(t, html, async (form) => {
+      await typeInto(form.querySelector('[value=l]'), SPACE);
+      assert_true(form.querySelector('[value=l]').checked, 'precondition: the space key checked the last radio button');
+    });
+    const radios = [...frame.contentDocument.querySelectorAll('input')];
+    assert_array_equals(radios.map((radio) => radio.checked), [false, false, true],
+      'the saved radio button should be checked, which unchecks the others in its radio button group (#restoring, step 12.2)');
+    // Whether the radio button that the group unchecked was saved too depends on whether that set its dirty
+    // checkedness flag (see REQUIREMENTS.md, Ambiguities), so only the events at the checked one are checked here.
+    const events = frame.contentWindow.events;
+    assert_equals(events[0], 'restore form', 'restore fires first (#restoring, step 9)');
+    assert_true(events.includes('input size') && events.includes('change size'), 'input and change fire at the restored radio button (#restoring, step 13)');
+  }, 'a radio button group is restored: the saved radio button is checked and the others are unchecked');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const html = `<form autosave="${key}">
+      <select name="tags" multiple><option>red</option><option selected>green</option><option>blue</option></select><input name="other">
+    </form>`;
+    const frame = await saveThenOpen(t, html, async (form) => {
+      // Selecting from script sets each option's dirtiness, as the user selecting does.
+      const select = form.elements.tags;
+      select.options[0].selected = true;
+      select.options[1].selected = false;
+      select.options[2].selected = true;
+      await typeInto(form.elements.other, 'typed');
+    });
+    const form = frame.contentDocument.forms[0];
+    assert_equals(form.elements.other.value, 'typed', 'precondition: the draft was saved and restored (#restoring)');
+    assert_array_equals([...form.elements.tags.selectedOptions].map((option) => option.value), ['red', 'blue'],
+      'a select with multiple should have exactly the saved options selected, and the others not (#restoring, step 12.3.2)');
+  }, 'a select with multiple gets exactly the saved options selected');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const saved = `<form autosave="${key}"><select name="pick" multiple><option>a</option><option>b</option><option>c</option></select><input name="other"></form>`;
+    const frame = await saveThenOpen(t, saved, async (form) => {
+      // Selecting from script sets each option's dirtiness, as the user selecting does.
+      form.elements.pick.options[0].selected = true;
+      form.elements.pick.options[2].selected = true;
+      await typeInto(form.elements.other, 'typed');
+    }, `<form autosave="${key}"><select name="pick"><option>b</option><option>c</option><option>a</option></select><input name="other"></form>`);
+    const form = frame.contentDocument.forms[0];
+    assert_equals(form.elements.other.value, 'typed', 'precondition: the draft was saved and restored (#restoring)');
+    assert_equals(form.elements.pick.value, 'c',
+      'a select without multiple should select the first option, in its own list of options, whose value is in the saved list (#restoring, step 12.3.3)');
+  }, 'a select without multiple selects the first of its own options whose value was saved');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const saved = `<form autosave="${key}"><select name="pick"><option>a</option><option>b</option></select><input name="other"></form>`;
+    const frame = await saveThenOpen(t, saved, async (form) => {
+      await typeInto(form.elements.pick, 'b');
+      await typeInto(form.elements.other, 'typed');
+    }, `<form autosave="${key}"><select name="pick"><option>a</option><option>c</option></select><input name="other"></form>`);
+    const form = frame.contentDocument.forms[0];
+    assert_equals(form.elements.other.value, 'typed', 'precondition: the draft was saved and restored (#restoring)');
+    assert_equals(form.elements.pick.value, 'a', 'a select with none of the saved values should be left alone (#restoring, step 12.3.1)');
+    assert_array_equals(frame.contentWindow.events, ['restore form', 'input other', 'change other'],
+      'a select that wasn\'t restored gets no input or change event (#restoring, step 12.3.1)');
+  }, 'a select with none of the saved values is left alone');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const before = `<form autosave="${key}"><input name="a"><input type="checkbox" name="b"><select name="c"><option>x</option><option>y</option></select>
+      <select name="m" multiple><option>p</option><option>q</option></select><input name="d"></form>`;
+    const frame = await saveThenOpen(t, before, async (form) => {
+      form.elements.m.options[1].selected = true; // Selecting from script sets the option's dirtiness.
+      await typeInto(form.elements.a, 'kept');
+      await typeInto(form.elements.b, SPACE);
+      await typeInto(form.elements.c, 'y');
+      await typeInto(form.elements.d, 'restored');
+    }, `<form autosave="${key}"><input name="a" value="kept"><input type="checkbox" name="b" checked><select name="c"><option>x</option><option selected>y</option></select>
+      <select name="m" multiple><option>p</option><option selected>q</option></select><input name="d"></form>`);
+    assert_array_equals(values(frame.contentDocument), ['kept', true, 'y', 'q', 'restored'], 'the values');
+    assert_array_equals(frame.contentWindow.events, ['restore form', 'input d', 'change d'],
+      'only the control whose value changed should get input and change: a control that already has the saved value is skipped (#restoring, steps 12.2.1, 12.3.2, 12.3.3, and 12.4.1)');
+  }, 'controls that already have the saved value aren\'t restored, and get no input or change events');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const before = `<form autosave="${key}">
+      <input type="checkbox" name="x"><select name="y" multiple><option>on</option></select><input name="z"><input name="w">
+    </form>`;
+    const after = `<form autosave="${key}">
+      <input name="x"><input type="checkbox" name="y"><select name="z" multiple><option>hello</option><option>true</option></select><input name="w">
+    </form>`;
+    const frame = await saveThenOpen(t, before, async (form) => {
+      await typeInto(form.elements.x, SPACE);
+      form.elements.y.options[0].selected = true;
+      await typeInto(form.elements.z, 'hello');
+      await typeInto(form.elements.w, 'restored');
+    }, after);
+    const form = frame.contentDocument.forms[0];
+    assert_equals(form.elements.w.value, 'restored', 'precondition: the draft was saved and restored (#restoring)');
+    assert_equals(form.elements.x.value, '', 'a boolean saved from a checkbox should not be restored into a text field (#restoring, step 12.4.1: "If value is not a string")');
+    assert_false(form.elements.y.checked, 'a list saved from a select should not be restored into a checkbox (#restoring, step 12.2.1: "If value is not a boolean")');
+    assert_array_equals([...form.elements.z.selectedOptions].map((option) => option.value), [],
+      'a string saved from a text field should not be restored into a select, even one with an option of that value (#restoring, step 12.3.1: "If value is not a list")');
+    assert_array_equals(frame.contentWindow.events, ['restore form', 'input w', 'change w'], 'only the control that was restored gets events (#restoring, step 13)');
+  }, 'a saved value of another kind than the control\'s is skipped');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const frame = await saveThenOpen(t, `<form autosave="${key}"><textarea name="x"></textarea><input name="y"></form>`, async (form) => {
+      await typeInto(form.elements.x, 'one\uE007two');
+      await typeInto(form.elements.y, ' ada@example.com ');
+      assert_equals(form.elements.x.value, 'one\ntwo', 'precondition: the textarea has a line break');
+    }, `<form autosave="${key}"><input name="x"><input type="email" name="y"></form>`);
+    const form = frame.contentDocument.forms[0];
+    assert_equals(form.elements.x.value, 'onetwo',
+      'a text input should strip the line break, as the value setter sanitizes: "Set control\'s value as the value setter does, which sanitizes it" (#restoring, step 12.4.2)');
+    assert_equals(form.elements.y.value, 'ada@example.com', 'an email input should strip the spaces, as the value setter sanitizes (#restoring, step 12.4.2)');
+  }, 'restored values are sanitized as the value setter does');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const html = `<form autosave="${key}"><input name="a"><input type="checkbox" name="b"><select name="c"><option>x</option><option>y</option></select></form>`;
+    const frame = await saveThenOpen(t, html, async (form) => {
+      await typeInto(form.elements.a, 'restored');
+      await typeInto(form.elements.b, SPACE);
+      await typeInto(form.elements.c, 'y');
+    });
+    const form = frame.contentDocument.forms[0];
+    assert_array_equals(values(frame.contentDocument), ['restored', true, 'y'], 'precondition: every control was restored (#restoring)');
+    form.elements.a.setAttribute('value', 'from the server');
+    // Adding the checked attribute and removing it again would uncheck a checkbox whose dirty checkedness flag is false.
+    form.elements.b.setAttribute('checked', '');
+    form.elements.b.removeAttribute('checked');
+    form.elements.c.options[0].setAttribute('selected', '');
+    assert_equals(form.elements.a.value, 'restored',
+      'a restored input\'s dirty value flag should be set, so its value attribute no longer changes its value (#restoring, step 12.4.2)');
+    assert_true(form.elements.b.checked, 'a restored checkbox\'s dirty checkedness flag should be set, so its checked attribute no longer changes it (#restoring, step 12.2.2)');
+    assert_equals(form.elements.c.value, 'y', 'a restored select\'s options should be dirty, so their selected attributes no longer change the selection (#restoring, step 12.3.4)');
+  }, 'restored controls are dirty, so later changes to their content attributes don\'t change their values');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const frame = await saveThenOpen(t, `<form autosave="${key}"><input name="a"><input name="b"></form>`, async (form) => {
+      await typeInto(form.elements.b, 'second');
+      await typeInto(form.elements.a, 'first');
+    }, `<form autosave="${key}"><input name="b"><input name="a"></form>`);
+    assert_array_equals(values(frame.contentDocument), ['second', 'first'], 'precondition: both were restored');
+    assert_array_equals(frame.contentWindow.events, ['restore form', 'input a', 'change a', 'input b', 'change b'],
+      'input and change should fire in the order of the draft\'s entries, the tree order of the form that saved it, not of this form (#saving, step 6; #restoring, steps 12 and 13)');
+  }, 'input and change events follow the draft\'s order, not the order of the restored form\'s controls');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const record = `<script>
+      window.details = [];
+      for (const type of ['restore', 'input', 'change']) {
+        document.addEventListener(type, (event) => details.push([type, event.constructor.name, event.bubbles, event.cancelable, event.composed, event.target.localName]));
+      }
+    <\/script>`;
+    const frame = await saveThenOpen(t, `<form autosave="${key}"><input name="a"></form>`, (form) => typeInto(form.elements.a, 'x'),
+      record + `<form autosave="${key}"><input name="a"></form>`);
+    assert_equals(frame.contentDocument.forms[0].elements.a.value, 'x', 'precondition: the draft was restored');
+    assert_array_equals(frame.contentWindow.details.map(String), [
+      ['restore', 'Event', true, true, false, 'form'],
+      ['input', 'Event', true, false, true, 'input'],
+      ['change', 'Event', true, false, false, 'input'],
+    ].map(String), 'restore: an Event at the form that bubbles and is cancelable, not composed; input: bubbles and composed; change: bubbles (#restoring, steps 9 and 13)');
+  }, 'the restore, input, and change events have the interface and flags the spec gives them');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const record = '<script>window.trusted = []; for (const type of ["input", "change"]) document.addEventListener(type, (event) => trusted.push(type + " " + event.isTrusted));<\/script>';
+    const frame = await saveThenOpen(t, `<form autosave="${key}"><input name="a"></form>`, (form) => typeInto(form.elements.a, 'x'),
+      record + `<form autosave="${key}"><input name="a"></form>`);
+    assert_equals(frame.contentDocument.forms[0].elements.a.value, 'x', 'precondition: the draft was restored');
+    assert_array_equals(frame.contentWindow.trusted, ['input true', 'change true'],
+      'the user agent fires input and change, so they are trusted (#restoring, step 13: "Fire an event")');
+  }, 'the input and change events after a restore are trusted');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const html = `<form autosave="${key}"><input type="email" name="bad"><input type="email" name="good"><input type="email" name="untouched" required></form>`;
+    const frame = await saveThenOpen(t, html, async (form) => {
+      await typeInto(form.elements.bad, 'not an email');
+      await typeInto(form.elements.good, 'ada@example.com');
+    });
+    const form = frame.contentDocument.forms[0];
+    assert_equals(form.elements.bad.value, 'not an email', 'precondition: the draft was restored');
+    assert_true(form.elements.bad.matches(':user-invalid'),
+      'a restored invalid value should match :user-invalid at once: "Set control\'s user validity to true" (#restoring, step 13.1; #a11y)');
+    assert_true(form.elements.good.matches(':user-valid'), 'a restored valid value should match :user-valid (#restoring, step 13.1)');
+    assert_false(form.elements.untouched.matches(':user-invalid'), 'a control that wasn\'t restored doesn\'t get user validity (#restoring, step 13)');
+  }, 'restored controls get user validity, so :user-invalid and :user-valid match at once');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    let frame = await openFrame(t, `<form autosave="${key}"><input name="a"></form>`);
+    await typeInto(frame.contentDocument.forms[0].elements.a, 'kept');
+    frame.remove();
+    frame = await openFrame(t, `<form autosave="${key}"><input name="other"></form>`);
+    assert_array_equals(frame.contentWindow.events, ['restore form'],
+      'restore should fire when the form has a draft, even if no control matches an entry, and no control gets input or change (#restoring, steps 9 and 12.1)');
+    frame.remove();
+    frame = await openFrame(t, `<form autosave="${key}"><input name="a"></form>`);
+    assert_equals(frame.contentDocument.forms[0].elements.a.value, 'kept', 'the draft should be kept by a page that changed nothing (#saving)');
+  }, 'restore fires for a draft that no control on the page matches, and the draft is kept');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const html = `<form autosave="${key}"><input name="a"><input type="checkbox" name="b"></form>`;
+    const frame = await saveThenOpen(t, html, async (form) => {
+      await typeInto(form.elements.a, 'restored');
+      await typeInto(form.elements.b, SPACE);
+    });
+    const form = frame.contentDocument.forms[0];
+    assert_array_equals(values(frame.contentDocument), ['restored', true], 'precondition: both controls were restored (#restoring)');
+    form.elements.a.setAttribute('value', 'from the server');
+    form.elements.b.setAttribute('checked', '');
+    form.elements.b.removeAttribute('checked');
+    assert_equals(form.elements.a.value, 'restored',
+      'a restored input\'s dirty value flag should be set, so its value attribute no longer changes its value (#restoring, step 12.4.2)');
+    assert_true(form.elements.b.checked,
+      'a restored checkbox\'s dirty checkedness flag should be set, so removing its checked attribute no longer unchecks it (#restoring, step 12.2.2)');
+  }, 'a restored text input and checkbox are dirty, so their value and checked attributes no longer change them');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const html = `<form autosave="${key}"><input type="checkbox" name="b" checked><input name="other"></form>`;
+    const frame = await saveThenOpen(t, html, async (form) => {
+      await typeInto(form.elements.b, SPACE);
+      assert_false(form.elements.b.checked, 'precondition: the space key unchecked the checkbox');
+      await typeInto(form.elements.other, 'typed');
+    });
+    const form = frame.contentDocument.forms[0];
+    assert_equals(form.elements.other.value, 'typed', 'precondition: the draft was saved and restored (#restoring)');
+    assert_false(form.elements.b.checked,
+      'a checkbox the user unchecked is saved as false, and restoring false unchecks a checkbox that the page checks: "Set control\'s checkedness to value" (#saveable-controls, the saved value; #restoring, step 12.2.2)');
+    assert_array_equals(frame.contentWindow.events, ['restore form', 'input b', 'change b', 'input other', 'change other'],
+      'the unchecked checkbox was restored, so it gets input and change (#restoring, step 13)');
+  }, 'a checkbox the user unchecked is restored unchecked over its checked attribute');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const html = `<form autosave="${key}"><input name="a"><input type="checkbox" name="b"><select name="c"><option>x</option><option>y</option></select><input name="d"></form>`;
+    const record = `<script>
+      document.addEventListener('input', () => {
+        window.atFirstInput ??= [...document.querySelectorAll('input, select')].map((control) => (control.type === 'checkbox' ? control.checked : control.value));
+      });
+    <\/script>`;
+    const frame = await saveThenOpen(t, html, async (form) => {
+      await typeInto(form.elements.a, 'one');
+      await typeInto(form.elements.b, SPACE);
+      await typeInto(form.elements.c, 'y');
+      await typeInto(form.elements.d, 'four');
+    }, record + html);
+    assert_array_equals(values(frame.contentDocument), ['one', true, 'y', 'four'], 'precondition: every control was restored (#restoring)');
+    assert_array_equals(frame.contentWindow.atFirstInput, ['one', true, 'y', 'four'],
+      'when the first input event fires, every restored value should already be in place: the events fire "after every value is in place" (#restoring, steps 12 and 13, and the note after the algorithm)');
+  }, 'every restored value is in place when the first input event fires');
+</script>

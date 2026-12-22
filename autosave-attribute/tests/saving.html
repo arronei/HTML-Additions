@@ -1,0 +1,156 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>autosave attribute: what is saved, and when</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saveable-controls">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#patch-unloading">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/frame.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const SPACE = '\uE00D';
+  const BACKSPACE = '\uE003';
+
+  // One value for each saveable input type, valid for the type, so the value setter keeps it.
+  const TYPES = {
+    text: 'text', search: 'search', tel: '+1 555 0100', url: 'https://example.com/', email: 'ada@example.com',
+    date: '2026-12-22', month: '2026-12', week: '2026-W52', time: '13:45', 'datetime-local': '2026-12-22T13:45',
+    number: '42', range: '7', color: '#336699',
+  };
+  for (const [type, value] of Object.entries(TYPES)) {
+    promise_test(async (t) => {
+      const key = uniqueKey();
+      const html = `<form autosave="${key}"><input type="${type}" name="c" min="0" max="10"></form>`;
+      let frame = await openFrame(t, html);
+      const control = frame.contentDocument.forms[0].elements.c;
+      control.value = value;
+      assert_equals(control.value, value, 'precondition: the value is valid for the type, so the setter kept it');
+      // An edit as the user makes one: the value changes and input fires.
+      control.dispatchEvent(new Event('input', { bubbles: true }));
+      frame.remove();
+      frame = await openFrame(t, html);
+      assert_equals(frame.contentDocument.forms[0].elements.c.value, value,
+        `an input whose type attribute is in the ${type} state should be a saveable control (#saveable-controls)`);
+    }, `type=${type} is saved`);
+  }
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const html = `<form autosave="${key}"><input name="a"><input type="checkbox" name="b"><select name="c"><option>x</option><option>y</option></select>
+      <select name="d" multiple><option>p</option><option>q</option></select><textarea name="e"></textarea></form>`;
+    let frame = await openFrame(t, html);
+    const form = frame.contentDocument.forms[0];
+    // Only setters, and no events: the setters change the values and set the dirty flags, as the user does.
+    form.elements.a.value = 'set';
+    form.elements.b.checked = true;
+    form.elements.c.value = 'y';
+    form.elements.d.options[1].selected = true;
+    form.elements.e.value = 'set too';
+    frame.remove();
+    frame = await openFrame(t, html);
+    const restored = frame.contentDocument.forms[0];
+    assert_array_equals([restored.elements.a.value, restored.elements.b.checked, restored.elements.c.value,
+      [...restored.elements.d.selectedOptions].map((option) => option.value).join(), restored.elements.e.value],
+    ['set', true, 'y', 'q', 'set too'],
+    'a value, checkedness, or selectedness changed by script should set the pending flag (#saving), and the setters set the dirty flags, so the controls are changed (#saveable-controls)');
+  }, 'changes made by script, with no events, are saved');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const html = `<form autosave="${key}"><input name="a"><input name="b"></form>`;
+    let frame = await openFrame(t, html);
+    const form = frame.contentDocument.forms[0];
+    form.elements.a.setAttribute('value', 'from the attribute');
+    assert_equals(form.elements.a.value, 'from the attribute', 'precondition: the value attribute changed the value of a control that isn\'t dirty');
+    await typeInto(form.elements.b, 'typed');
+    frame.remove();
+    frame = await openFrame(t, html);
+    assert_equals(frame.contentDocument.forms[0].elements.b.value, 'typed', 'precondition: the draft was saved and restored');
+    assert_equals(frame.contentDocument.forms[0].elements.a.value, '',
+      'a control whose value came from its value attribute is not changed (its dirty value flag is false), so it should not be saved (#saveable-controls, #saving step 6.3)');
+  }, 'a value that comes from the value attribute isn\'t saved, because the control isn\'t changed');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    let frame = await openFrame(t, `<form autosave="${key}"><input name="a" value="old"><input type="checkbox" name="b"><input name="c"></form>`);
+    const form = frame.contentDocument.forms[0];
+    await typeInto(form.elements.a, `${BACKSPACE}d`);
+    await typeInto(form.elements.b, SPACE + SPACE);
+    await typeInto(form.elements.c, 'typed');
+    assert_array_equals([form.elements.a.value, form.elements.b.checked], ['old', false], 'precondition: the user changed a and b back to their default values');
+    frame.remove();
+    frame = await openFrame(t, `<form autosave="${key}"><input name="a" value="new"><input type="checkbox" name="b" checked><input name="c"></form>`);
+    assert_equals(frame.contentDocument.forms[0].elements.c.value, 'typed', 'precondition: the draft was saved and restored');
+    assert_array_equals(values(frame.contentDocument).slice(0, 2), ['old', false],
+      'a control the user changed is changed even when its value is back to its default, so its value should be saved (#saveable-controls: "changed" is the dirty value or checkedness flag)');
+  }, 'a control the user changed back to its default value is still saved');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const html = `<form autosave="${key}"><input name="a"></form>`;
+    let frame = await openFrame(t, html);
+    await typeInto(frame.contentDocument.forms[0].elements.a, 'before leaving');
+    const left = nextLoad(frame);
+    frame.contentWindow.location.href = 'resources/submitted.html';
+    await left;
+    frame.remove();
+    frame = await openFrame(t, html);
+    assert_equals(frame.contentDocument.forms[0].elements.a.value, 'before leaving',
+      'a document that is unloaded by a navigation should save its pending drafts (#saving, #patch-unloading)');
+  }, 'navigating away from the page saves the draft');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    let frame = await openFrame(t, `<form autosave="${key}"><input name="a"></form>`);
+    await typeInto(frame.contentDocument.forms[0].elements.a, 'first page');
+    frame.remove();
+    frame = await openFrame(t, `<form autosave="${key}"><input name="b"></form>`);
+    assert_array_equals(frame.contentWindow.events, ['restore form'], 'precondition: the second page had the draft');
+    await typeInto(frame.contentDocument.forms[0].elements.b, 'second page');
+    frame.remove();
+    frame = await openFrame(t, `<form autosave="${key}"><input name="a"><input name="b"></form>`);
+    assert_array_equals(values(frame.contentDocument), ['', 'second page'],
+      'saving should set the draft to the form\'s changed controls only, replacing the entries of the draft it had (#saving, step 8)');
+  }, 'saving replaces the draft, so a control the saving page doesn\'t have is dropped');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    let frame = await openFrame(t, `<form autosave="${key}"><input name="a"></form>`);
+    await typeInto(frame.contentDocument.forms[0].elements.a, 'draft');
+    frame.remove();
+    frame = await openFrame(t, `<form autosave="${key}"><input name="a"><input name="b"></form>`);
+    const form = frame.contentDocument.forms[0];
+    assert_equals(form.elements.a.value, 'draft', 'precondition: the draft was restored');
+    form.elements.a.remove();
+    // A change to a saveable control that leaves it unchanged (not dirty): it sets the pending flag, and the form
+    // has no changed control left.
+    form.elements.b.setAttribute('value', 'from the attribute');
+    frame.remove();
+    frame = await openFrame(t, `<form autosave="${key}"><input name="a"></form>`);
+    assert_equals(frame.contentDocument.forms[0].elements.a.value, '',
+      'saving a form with no changed saveable control should remove its draft: "If entries is empty, then remove store[key]" (#saving, step 7)');
+    assert_array_equals(frame.contentWindow.events, [], 'no restore event without a draft (#restoring, step 6)');
+  }, 'saving a form with no changed control removes its draft');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    let frame = await openFrame(t, `<form autosave="${key}"><input name="a"></form>`);
+    await typeInto(frame.contentDocument.forms[0].elements.a, 'kept');
+    frame.remove();
+    frame = await openFrame(t, `<form autosave="${key}"><input type="password" name="p"><input name="n" autocomplete="off"></form>`);
+    assert_array_equals(frame.contentWindow.events, ['restore form'], 'precondition: the page had the draft');
+    const form = frame.contentDocument.forms[0];
+    await typeInto(form.elements.p, 'secret');
+    await typeInto(form.elements.n, 'not saveable');
+    frame.remove();
+    frame = await openFrame(t, `<form autosave="${key}"><input name="a"></form>`);
+    assert_equals(frame.contentDocument.forms[0].elements.a.value, 'kept',
+      'a change to a control that isn\'t saveable should not set the form\'s pending flag, so the draft is not saved over (#saving)');
+  }, 'a change to a control that isn\'t saveable doesn\'t save the form');
+</script>

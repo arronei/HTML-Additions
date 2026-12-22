@@ -2,6 +2,7 @@
 <meta charset="utf-8">
 <title>autosave attribute: controls that are never saved</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saveable-controls">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#restoring">
 <meta name="timeout" content="long">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
@@ -41,6 +42,13 @@
     'autocomplete="section-pay billing cc-number"': '<input name="c" autocomplete="section-pay billing cc-number">',
     'no name attribute': '<input>',
     'an empty name': '<input name="">',
+    'autocomplete=cc-given-name': '<input name="c" autocomplete="cc-given-name">',
+    'autocomplete=cc-additional-name': '<input name="c" autocomplete="cc-additional-name">',
+    'autocomplete=cc-family-name': '<input name="c" autocomplete="cc-family-name">',
+    'autocomplete=cc-exp-month': '<input name="c" autocomplete="cc-exp-month">',
+    'autocomplete=cc-exp-year': '<input name="c" autocomplete="cc-exp-year">',
+    'autocomplete=cc-type': '<input name="c" autocomplete="cc-type">',
+    'an id but no name attribute': '<input id="c">',
   };
   for (const [label, control] of Object.entries(NEVER_SAVED)) {
     promise_test(async (t) => {
@@ -80,4 +88,72 @@
     frame = await openFrame(t, html);
     assert_array_equals(values(frame.contentDocument), ['outside', 'inside', 'other']);
   }, 'controls are saved with their form owner, including through the form attribute');
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const html = `<form autosave="${key}">
+      <input type="file" name="f"><input type="submit" name="s" value="S"><input type="reset" name="r" value="R">
+      <input type="button" name="b" value="B"><input type="image" name="i" alt="I"><button name="bt" value="BT">Go</button>
+      <output name="o">O</output><input name="saved"></form>`;
+    let frame = await openFrame(t, html);
+    const form = frame.contentDocument.forms[0];
+    const files = new DataTransfer();
+    files.items.add(new File(['x'], 'x.txt', { type: 'text/plain' }));
+    form.elements.f.files = files.files;
+    form.elements.f.dispatchEvent(new Event('change', { bubbles: true }));
+    for (const name of ['s', 'r', 'b', 'bt', 'o']) form.elements[name].value = 'changed';
+    // An image input isn't in form.elements; its value setter sets its value attribute.
+    form.querySelector('[name=i]').value = 'changed';
+    await typeInto(form.elements.saved, 'saved');
+    frame.remove();
+    frame = await openFrame(t, html);
+    const restored = frame.contentDocument.forms[0];
+    assert_equals(restored.elements.saved.value, 'saved', 'precondition: the draft was saved and restored');
+    assert_equals(restored.elements.f.files.length, 0, 'a file input is not a saveable control (#saveable-controls)');
+    assert_array_equals(['s', 'r', 'b', 'bt', 'o'].map((name) => restored.elements[name].value), ['S', 'R', 'B', 'BT', 'O'],
+      'submit, reset, and button inputs, button elements, and output elements are not saveable controls (#saveable-controls)');
+    assert_equals(restored.querySelector('[name=i]').getAttribute('value'), null, 'an image input is not a saveable control (#saveable-controls)');
+    assert_array_equals(frame.contentWindow.events, ['restore form', 'input saved', 'change saved'], 'only the saveable control is restored');
+  }, 'file, submit, reset, button, and image inputs, and button and output elements, aren\'t saved');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    let frame = await openFrame(t, `<form autosave="${key}"><input name="n"><input name="m"></form>`);
+    await typeInto(frame.contentDocument.forms[0].elements.n, 'typed');
+    await typeInto(frame.contentDocument.forms[0].elements.m, 'typed m');
+    frame.remove();
+    // Every control named n or m comes before the saveable one, so a draft entry (n, 0) or (m, 0) that went to the
+    // first control with its name would land in one that isn't saveable.
+    frame = await openFrame(t, `<form autosave="${key}">
+      <input type="hidden" name="n" value="page"><input type="submit" name="n" value="Go"><input type="password" name="n">
+      <input name="n" autocomplete="off"><input name="n" autocomplete="cc-number"><input name="n">
+      <input type="image" name="m" alt="M"><input type="reset" name="m" value="R"><input name="m"></form>`);
+    const doc = frame.contentDocument;
+    assert_equals(frame.contentWindow.events[0], 'restore form', 'precondition: the form had a draft, and restore fired (#restoring)');
+    assert_array_equals(values(doc), ['page', 'Go', '', '', '', 'typed', '', 'R', 'typed m'],
+      'the entries (n, 0) and (m, 0) should go to the first saveable control with that name, and not to a hidden, submit, password, image, or reset input, or a control whose autofill field name is off or cc-number: "Let control be the saveable control of form whose name attribute\'s value is name, and that has exactly index saveable controls of form with the same name before it" (#restoring, step 12.1; #saveable-controls)');
+    assert_equals(doc.querySelector('[type=image]').getAttribute('value'), null, 'an image input is not a saveable control, so it gets no entry (#saveable-controls)');
+    assert_array_equals(frame.contentWindow.events, ['restore form', 'input n', 'change n', 'input m', 'change m'],
+      'only the two saveable controls are restored, so only they get input and change (#restoring, step 13)');
+  }, 'a draft entry is restored only into a saveable control with its name, not into a hidden, button, or password input or an excluded field');
+
+  promise_test(async (t) => {
+    const controls = '<input name="c" autocomplete="current-password webauthn"><input name="d" autocomplete="username webauthn">';
+    assert_array_equals(await typeAndReopen(t, controls), ['', 'x', 'saved'],
+      'with a trailing webauthn token, the autofill field name is the token before it: current-password is never saved, and username is (#saveable-controls)');
+  }, 'a webauthn token doesn\'t hide the autofill field name before it');
+
+  for (const value of ['cc-foo', 'shipping off', 'off on', 'nonsense']) {
+    promise_test(async (t) => {
+      const probe = document.createElement('input');
+      probe.setAttribute('autocomplete', value);
+      assert_equals(probe.autocomplete, '', `precondition: ${JSON.stringify(value)} isn't a valid autofill value, so HTML's autofill processing model takes its default`);
+      assert_array_equals(await typeAndReopen(t, `<input name="c" autocomplete="${value}">`), ['x', 'saved'],
+        `the autofill field name of a control with the invalid value ${JSON.stringify(value)} is "on" in a form without autocomplete=off, so it should be saved (#saveable-controls)`);
+    }, `a control with the invalid autocomplete value ${JSON.stringify(value)} is saved`);
+  }
+
+  promise_test(async (t) => {
+    assert_array_equals(await typeAndReopen(t, '<input name="c" autocomplete="cc-foo"><input name="d" autocomplete="email">', 'autocomplete="off"'), ['', 'x', ''],
+      'in a form with autocomplete=off, an invalid autocomplete value gives the autofill field name "off", so the control is not saved, while one with a valid token is (#saveable-controls)');
+  }, 'in a form with autocomplete=off, a control with an invalid autocomplete value isn\'t saved');
 </script>

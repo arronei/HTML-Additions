@@ -1,0 +1,263 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>autosave attribute: autosave keys and draft stores</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#the-content-attribute">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#autosave-keys">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#drafts">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#security-privacy">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/frame.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // Opens resources/form-page.html (one parser-inserted <form autosave=KEY><input name=a></form>) and returns what it
+  // posted: the input's value once restored, and the events it saw.
+  async function formPage(t, params, { origin = '', attributes = {} } = {}) {
+    const query = new URLSearchParams(params).toString();
+    const frame = await openFrameAt(t, resource(`form-page.html?${query}`, origin), attributes);
+    const report = await nextMessage(frame);
+    return { frame, ...report };
+  }
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    let frame = await openFrame(t, `<form autosave="${key}"><input name="a"></form>`);
+    await typeInto(frame.contentDocument.forms[0].elements.a, 'from srcdoc');
+    frame.remove();
+    const page = await formPage(t, { key });
+    assert_equals(page.restored, 'from srcdoc',
+      'a page at another URL with the same non-empty autosave value should get the draft: "forms with the same name on any page of the same site share it" (#the-content-attribute), and the key is (value, null, null) (#autosave-keys)');
+    assert_array_equals(page.events, ['restore', 'input', 'change'], 'the draft should be restored with its events (#restoring)');
+  }, 'a non-empty autosave value shares one draft between pages at different URLs');
+
+  promise_test(async (t) => {
+    const page = await formPage(t, { x: '1', value: 'typed on ?x=1' });
+    page.frame.remove();
+    // Another path first, while the draft is there; its result is checked once the draft is shown to exist.
+    const other = await openFrameAt(t, resource('page.html'));
+    const otherForm = other.contentDocument.createElement('form');
+    otherForm.setAttribute('autosave', '');
+    otherForm.innerHTML = '<input name="a">';
+    other.contentDocument.body.append(otherForm);
+    await settle(other);
+    const atOtherPath = [otherForm.elements.a.value, [...other.contentWindow.events]];
+    other.remove();
+    const restoredPage = await formPage(t, { y: '2' });
+    try {
+      assert_equals(restoredPage.restored, 'typed on ?x=1',
+        'a page that differs only in its query should get the draft: an empty autosave value keys the draft on the URL with its query and fragment set to null (#autosave-keys)');
+      assert_equals(atOtherPath[0], '',
+        'a page at another path should not get the draft: "An empty value gives the form a draft of its own, tied to the page\'s URL" (#the-content-attribute)');
+      assert_array_equals(atOtherPath[1], [], 'no restore event at another path (#restoring)');
+    } finally {
+      // The page's draft is shared by every test that opens form-page.html without a key.
+      restoredPage.frame.contentDocument.forms[0].clearDraft?.();
+    }
+  }, 'an empty autosave value keys the draft on the page\'s URL, whatever its query');
+
+  promise_test(async (t) => {
+    const frame = await openFrameAt(t, resource('page.html'));
+    const doc = frame.contentDocument;
+    const make = () => {
+      const form = doc.createElement('form');
+      form.setAttribute('autosave', '');
+      form.innerHTML = '<input name="a">';
+      return form;
+    };
+    let form = make();
+    doc.body.append(form);
+    try {
+      await typeInto(form.elements.a, 'with a fragment');
+      frame.remove();
+      const again = await openFrameAt(t, resource('page.html') + '#somewhere');
+      form = again.contentDocument.createElement('form');
+      form.setAttribute('autosave', '');
+      form.innerHTML = '<input name="a">';
+      again.contentDocument.body.append(form);
+      await settle(again);
+      assert_equals(form.elements.a.value, 'with a fragment',
+        'the URL\'s fragment should not change the key of a form with an empty autosave value (#autosave-keys)');
+    } finally {
+      form.clearDraft?.();
+      // A browser that kept the fragment in the key saved the draft under the URL without one: clear that one too,
+      // because every test that inserts a form with an empty autosave value into page.html shares it.
+      const plain = await openFrameAt(t, resource('page.html'));
+      const cleanup = plain.contentDocument.createElement('form');
+      cleanup.setAttribute('autosave', '');
+      plain.contentDocument.body.append(cleanup);
+      cleanup.clearDraft?.();
+    }
+  }, 'an empty autosave value keys the draft on the page\'s URL, whatever its fragment');
+
+  promise_test(async (t) => {
+    // Forms before the one typed into: one with a non-empty value and one without the attribute, which don't count,
+    // and one with an empty value, which does. So the typed-into form has index 1.
+    const before = `<form autosave="${uniqueKey()}"><input name="a"></form><form><input name="a"></form>`;
+    let frame = await openFrame(t, `${before}<form autosave><input name="a"></form><form autosave><input name="a"></form>`);
+    await typeInto(frame.contentDocument.forms[3].elements.a, 'index 1');
+    frame.remove();
+    frame = await openFrame(t, '<form autosave><input name="a"></form><form autosave><input name="a"></form>');
+    const forms = frame.contentDocument.forms;
+    try {
+      assert_array_equals([forms[0].elements.a.value, forms[1].elements.a.value], ['', 'index 1'],
+        'the index should count only the forms before it whose autosave attribute is the empty string (#autosave-keys, step 7)');
+    } finally {
+      for (const form of forms) form.clearDraft?.();
+      // A browser that counts other forms saved the draft under a higher index: clear every index it could have used.
+      const all = await openFrame(t, '<form autosave></form>'.repeat(4));
+      for (const form of all.contentDocument.forms) form.clearDraft?.();
+    }
+  }, 'the index of a form with an empty autosave value counts only earlier forms whose autosave value is empty');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    let frame = await openFrame(t, `<form autosave="${key} "><input name="a"></form>`);
+    await typeInto(frame.contentDocument.forms[0].elements.a, 'with a space');
+    frame.remove();
+    for (const other of [key, ` ${key}`, `${key}\t`]) {
+      frame = await openFrame(t, `<form autosave="${other}"><input name="a"></form>`);
+      assert_equals(frame.contentDocument.forms[0].elements.a.value, '',
+        `autosave=${JSON.stringify(other)} should not get the draft of autosave=${JSON.stringify(key + ' ')}: the key's name is the attribute's value as it is (#autosave-keys, step 5)`);
+      frame.remove();
+    }
+    frame = await openFrame(t, `<form autosave="${key} "><input name="a"></form>`);
+    assert_equals(frame.contentDocument.forms[0].elements.a.value, 'with a space', 'the same value, space included, should get the draft (#restoring)');
+  }, 'autosave values are compared as they are, without trimming');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    let frame = await openFrame(t, `<form autosave="${key}"><input name="a"></form>`);
+    await typeInto(frame.contentDocument.forms[0].elements.a, 'shared');
+    frame.remove();
+    frame = await openFrame(t, `<form autosave="${key}"><input name="a"></form><form autosave="${key}"><input name="a"></form>`);
+    const forms = frame.contentDocument.forms;
+    assert_array_equals([forms[0].elements.a.value, forms[1].elements.a.value], ['shared', 'shared'],
+      'two forms with the same autosave value in one document should both read the same draft (#the-content-attribute)');
+    assert_equals(frame.contentWindow.events.filter((event) => event === 'restore form').length, 2, 'each form gets its own restore event (#restoring)');
+  }, 'two forms with the same autosave value in one document both get the draft');
+
+  promise_test(async (t) => {
+    const oldKey = uniqueKey();
+    const newKey = uniqueKey();
+    let frame = await openFrame(t, `<form autosave="${oldKey}"><input name="a"></form>`);
+    const form = frame.contentDocument.forms[0];
+    form.setAttribute('autosave', newKey);
+    await typeInto(form.elements.a, 'after the change');
+    frame.remove();
+    frame = await openFrame(t, `<form autosave="${oldKey}"><input name="a"></form>`);
+    assert_equals(frame.contentDocument.forms[0].elements.a.value, '', 'the old key should have no draft: the key is computed when the draft is saved (#saving, step 2)');
+    frame.remove();
+    frame = await openFrame(t, `<form autosave="${newKey}"><input name="a"></form>`);
+    assert_equals(frame.contentDocument.forms[0].elements.a.value, 'after the change', 'the draft should be saved under the autosave value the form had when it was saved (#saving, step 2)');
+  }, 'a draft is saved under the autosave value the form has when it is saved');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const control = uniqueKey();
+    let frame = await openFrame(t, `<form autosave="${key}"><input name="a"></form><form autosave="${control}"><input name="a"></form>`);
+    const [form, other] = frame.contentDocument.forms;
+    form.removeAttribute('autosave');
+    await typeInto(form.elements.a, 'no attribute');
+    await typeInto(other.elements.a, 'saved');
+    frame.remove();
+    frame = await openFrame(t, `<form autosave="${control}"><input name="a"></form><form autosave="${key}"><input name="a"></form>`);
+    const forms = frame.contentDocument.forms;
+    assert_equals(forms[0].elements.a.value, 'saved', 'precondition: a form that kept its autosave attribute should be saved (#saving)');
+    assert_equals(forms[1].elements.a.value, '',
+      'a form whose autosave attribute was removed should save nothing: its autosave key is null (#autosave-keys, step 1), and changes don\'t set its pending flag (#saving)');
+  }, 'a form whose autosave attribute is removed saves nothing');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    let frame = await openFrame(t, `<form><input name="a"></form>`);
+    let form = frame.contentDocument.forms[0];
+    await typeInto(form.elements.a, 'before');
+    form.setAttribute('autosave', key);
+    frame.remove();
+    frame = await openFrame(t, `<form autosave="${key}"><input name="a"></form>`);
+    form = frame.contentDocument.forms[0];
+    assert_equals(form.elements.a.value, '',
+      'a change made while the form had no autosave attribute should not set its pending flag, so nothing is saved when the page closes (#saving)');
+    await typeInto(form.elements.a, 'after');
+    frame.remove();
+    frame = await openFrame(t, `<form autosave="${key}"><input name="a"></form>`);
+    assert_equals(frame.contentDocument.forms[0].elements.a.value, 'after', 'a change made while the form has the attribute should be saved (#saving)');
+  }, 'typing before a form has an autosave attribute saves nothing, even if the attribute is added before the page closes');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const page = await formPage(t, { key, value: 'same origin' });
+    page.frame.remove();
+    const again = await formPage(t, { key });
+    assert_equals(again.restored, 'same origin', 'precondition: the page saves and restores its draft when it isn\'t sandboxed (#saving, #restoring)');
+
+    const sandboxed = await formPage(t, { key, value: 'sandboxed' }, { attributes: { sandbox: 'allow-scripts' } });
+    assert_equals(sandboxed.restored, '',
+      'a document with an opaque origin should not restore a draft: its autosave key is null (#autosave-keys, step 3)');
+    assert_array_equals(sandboxed.events, [], 'no restore event in a document with an opaque origin (#restoring, step 6)');
+    sandboxed.frame.remove();
+    again.frame.remove();
+    const after = await formPage(t, { key });
+    assert_equals(after.restored, 'same origin',
+      'the sandboxed document should not have saved its draft over this origin\'s: "Documents with an opaque origin ... never save or restore drafts" (#security-privacy)');
+  }, 'documents with an opaque origin, such as sandboxed frames, never save or restore drafts');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const page = await formPage(t, { key, value: 'this origin' });
+    page.frame.remove();
+    const remote = await formPage(t, { key, value: 'other origin' }, { origin: OTHER_ORIGIN });
+    assert_equals(remote.restored, '',
+      'a page of another origin should not get this origin\'s draft: drafts are kept per storage key (#drafts, #security-privacy)');
+    remote.frame.remove();
+    const again = await formPage(t, { key });
+    assert_equals(again.restored, 'this origin',
+      'this origin\'s draft should be its own, not the one saved by the other origin (#drafts)');
+    const remoteAgain = await formPage(t, { key }, { origin: OTHER_ORIGIN });
+    assert_equals(remoteAgain.restored, 'other origin', 'precondition: the other origin keeps a draft of its own (#saving, #restoring)');
+  }, 'pages of another origin have a draft store of their own');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    // form-page.html of this origin, embedded in a top-level page of another site: a third-party frame.
+    const embedded = (params) => resource(`embed.html?${new URLSearchParams({ src: resource(`form-page.html?${new URLSearchParams(params)}`) })}`, OTHER_ORIGIN);
+    async function popup(params) {
+      let win;
+      const message = new Promise((resolve) => addEventListener('message', function listen(event) {
+        if (event.source !== win) return;
+        removeEventListener('message', listen);
+        resolve(event.data);
+      }));
+      await test_driver.bless('open a top-level page of another site', () => { win = open(embedded(params)); });
+      t.add_cleanup(() => win.close());
+      return { win, ...(await message) };
+    }
+    const closed = (win) => new Promise((resolve) => {
+      win.close();
+      const poll = () => (win.closed ? resolve() : t.step_timeout(poll, 20));
+      poll();
+    });
+
+    const thirdParty = await popup({ key, value: 'third party' });
+    await closed(thirdParty.win);
+    // The frame saves its draft as it is unloaded, which can finish after the popup reads as closed: open the page
+    // again until the draft is there, a few times at most.
+    let again;
+    for (let attempt = 0; attempt < 10; attempt++) {
+      again = await popup({ key });
+      if (again.restored === 'third party') break;
+      await closed(again.win);
+    }
+    assert_equals(again.restored, 'third party', 'precondition: the third-party frame saved its draft and gets it back under the same top-level site (#saving, #restoring)');
+    await closed(again.win);
+    const firstParty = await formPage(t, { key });
+    assert_equals(firstParty.restored, '',
+      'the same origin as a top-level page should not get the draft its third-party frame saved: "a third-party iframe gets separate drafts on each top-level site" (#security-privacy)');
+  }, 'a frame embedded by another site has drafts of its own');
+</script>

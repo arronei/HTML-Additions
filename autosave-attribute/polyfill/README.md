@@ -6,7 +6,7 @@ behavior can be built and is useful. It isn't meant as a production library.
 | File | What it is |
 | --- | --- |
 | [autosave-attribute.js](autosave-attribute.js) | The polyfill. One script, no dependencies, no build step. It does nothing when the browser supports `autosave` natively. |
-| [demo.html](demo.html) | The spec's checkout example, running live. Fill it in, reload, and it comes back. |
+| [demo.html](demo.html) | The [polyfill demo](demo.html): the spec's checkout example, running live on the polyfill. Fill it in, reload, and it comes back. To check a browser's own implementation, use the [native demo (no polyfill)](../demo/). |
 | [test.html](test.html) | Self-checking tests for the normative behavior. Open the page and it prints `PASS`/`FAIL` lines. |
 
 ## Use it
@@ -52,21 +52,59 @@ browser without support also leaves the form alone.
 ## Where the polyfill differs from the spec
 
 1. **Submission** clears the draft as soon as the form is submitted. The spec waits for the response and keeps the
-   draft if the server answers with an error, but script can't see the response to a navigation. The conformance
-   test for a 404 response fails for this reason.
-2. **The `restore` event** isn't trusted: `event.isTrusted` is `false`, because script can't fire trusted events. The
-   conformance test for that fails.
+   draft if the server answers with an error (a 4xx or 5xx status) or the request fails with a network error, but
+   script can't see the response to a navigation. The conformance tests for a 404 response and for a network error
+   fail for this reason.
+2. **The `restore`, `input`, and `change` events** aren't trusted: `event.isTrusted` is `false`, because script can't
+   fire trusted events. The conformance tests for that fail.
 3. **Changed controls** are those whose value differs from their default, because script can't read the dirty
-   flags. A control the user changed and changed back isn't saved, which restores the same thing.
+   flags. A control the user changed and changed back isn't saved, which restores the same thing in most cases, but
+   not when the next page's default differs. The polyfill could track the user's edits instead.
 4. **Changes made by script** are saved only when an `input` or `change` event follows them. The spec saves any
-   change to a saveable control.
+   change to a saveable control, and a change that leaves no changed control removes the draft. The polyfill could
+   wrap the `value`, `checked`, and `selected` setters to see them.
 5. **Inserted forms** are restored a microtask after they're inserted, by a `MutationObserver`, instead of during
-   insertion.
+   insertion, because script has no hook that runs while a node is inserted.
 6. **User validity** isn't set on restored controls, so `:user-invalid` doesn't match a restored value until the user
-   edits it.
+   edits it. Script can't set user validity.
 7. **Drafts** live in `localStorage`, so the page's own script can read and change them, and they're cleared with the
    rest of the site's storage. The draft lifetime is a week, checked when a form is restored.
 8. **Private browsing and sync** follow the browser's rules for `localStorage`, not the spec's rules for drafts.
+9. **The autofill field name** is taken from the last token of `autocomplete`, not from HTML's autofill processing
+   model. An invalid value, such as `cc-foo` or `shipping off`, gives the default field name `on` in the spec, so the
+   control is saved; the polyfill leaves it out.
+10. **Option dirtiness**: restoring a `select` sets the chosen option's selectedness only, so the other options stay
+    clean, and adding a `selected` attribute to one of them still changes the selection. The spec sets the
+    dirtiness of every option. The polyfill could set each option's `selected` to its own value.
+11. **The IDL**: `clearDraft()` isn't enumerable, and `autosave` and `clearDraft()` don't check that `this` is a
+    form, as Web IDL members do.
+12. **Session history**: going back to a page, Chromium restores the form state it kept in session history after
+    `DOMContentLoaded`, so after the polyfill has restored the draft, and that state overwrites the draft. The spec
+    says the browser's own state is restored first, so the draft wins. The polyfill could restore the draft again
+    once the page has loaded.
+
+## Expected failures in the conformance tests
+
+[expected-failures.json](expected-failures.json) lists 14 subtests that fail with the polyfill. Each is one of the
+differences above. "Limit of script" means script can't do it; "polyfill gap" means it could, and doesn't;
+"polyfill bug" means it does something the spec says not to.
+
+| Test | Subtest | Kind | Difference |
+| --- | --- | --- | --- |
+| clearing.html | a submission whose response is an error (404) keeps the draft | limit of script | 1 |
+| clearing.html | a submission whose response is a network error keeps the draft | limit of script | 1 |
+| restore.html | restore is trusted | limit of script | 2 |
+| restore-values.html | the input and change events after a restore are trusted | limit of script | 2 |
+| restore-timing.html | a form inserted after the document has loaded is restored before the insertion returns | limit of script | 5 |
+| restore-values.html | restored controls get user validity, so :user-invalid and :user-valid match at once | limit of script | 6 |
+| saving.html | a control the user changed back to its default value is still saved | polyfill gap | 3 |
+| saving.html | changes made by script, with no events, are saved | polyfill gap | 4 |
+| saving.html | saving a form with no changed control removes its draft | polyfill gap | 4 |
+| restore-values.html | restored controls are dirty, so later changes to their content attributes don't change their values | polyfill gap | 10 |
+| idl.html | autosave and clearDraft() are Web IDL members of HTMLFormElement | polyfill gap | 11 |
+| restore-timing.html | going back to a page, the draft is still the value after the page has loaded | polyfill gap | 12 |
+| exclusions.html | a control with the invalid autocomplete value "cc-foo" is saved | polyfill bug | 9 |
+| exclusions.html | a control with the invalid autocomplete value "shipping off" is saved | polyfill bug | 9 |
 
 ## Notes for browser engines
 

@@ -37,6 +37,14 @@
 
   const navigated = (frame) => new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }));
 
+  // Resolves once the frame shows a document other than doc: at its load event, or, since a browser need not fire one
+  // for an error page, as soon as the frame's document has changed.
+  const left = (t, frame, doc) => new Promise((resolve) => {
+    frame.addEventListener('load', resolve, { once: true });
+    const poll = () => (frame.contentDocument !== doc ? resolve() : t.step_timeout(poll, 20));
+    poll();
+  });
+
   promise_test(async (t) => {
     const key = uniqueKey();
     (await typeThen(t, key, (form) => form.reset())).remove();
@@ -113,4 +121,78 @@
     }, FORM(key, 'resources/does-not-exist.html'));
     assert_equals(await reopen(t, key), 'draft');
   }, 'a submission whose response is an error (404) keeps the draft');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    // Port 1 refuses connections, so the navigation's response is a network error.
+    await typeThen(t, key, async (form, frame) => {
+      const doc = form.ownerDocument;
+      form.requestSubmit();
+      await left(t, frame, doc);
+    }, FORM(key, `${location.protocol}//${location.hostname}:1/`));
+    assert_equals(await reopen(t, key), 'draft',
+      'a submission whose response is a network error should keep the draft (#patch-form-submission: "if the response is not a network error ... clear a draft")');
+  }, 'a submission whose response is a network error keeps the draft');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const target = `target-${key}`;
+    const html = `<form autosave="${key}" action="resources/submitted.html" target="${target}"><input name="a"></form><iframe name="${target}"></iframe>`;
+    (await typeThen(t, key, async (form) => {
+      const frame = form.ownerDocument.querySelector('iframe');
+      const done = navigated(frame);
+      form.requestSubmit();
+      await done;
+      assert_equals(frame.contentWindow.location.pathname.split('/').pop(), 'submitted.html', 'precondition: the response loaded in the target frame');
+    }, html)).remove();
+    assert_equals(await reopen(t, key), '',
+      'a successful response should clear the draft, also when the form\'s own page stays open (#patch-form-submission)');
+  }, 'a successful submission into another frame clears the draft');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const html = `<dialog open><form autosave="${key}" method="dialog"><input name="a"></form></dialog>`;
+    (await typeThen(t, key, (form) => {
+      form.requestSubmit();
+      assert_false(form.parentElement.open, 'precondition: the dialog submission closed the dialog');
+    }, html)).remove();
+    assert_equals(await reopen(t, key), '',
+      'a submission that doesn\'t navigate, such as with the dialog method, should clear the draft when it is done (#patch-form-submission)');
+  }, 'a submission with the dialog method clears the draft');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const html = `<form autosave="${key}" action="resources/submitted.html"><input name="a"><input name="required" required></form>`;
+    (await typeThen(t, key, (form) => {
+      let submitted = false;
+      form.addEventListener('submit', () => { submitted = true; });
+      form.requestSubmit();
+      assert_false(submitted, 'precondition: constraint validation stopped the submission before the submit event');
+    }, html)).remove();
+    assert_equals(await reopen(t, key), 'draft',
+      'a submission that constraint validation stops never fires submit or navigates, so the draft should be kept (#patch-form-submission)');
+  }, 'a submission that constraint validation stops keeps the draft');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    (await typeThen(t, key, async (form) => {
+      await typeInto(form.elements.a, ' and more');
+      assert_equals(form.elements.a.value, 'draft and more', 'precondition: the typing changed the restored value');
+      form.clearDraft();
+    })).remove();
+    assert_equals(await reopen(t, key), '',
+      'clearDraft() should set the form\'s pending flag to false, so what was typed before it isn\'t saved when the page is closed (#clearing, "clear a draft", step 1)');
+  }, 'clearDraft() after typing clears the draft, and closing the page doesn\'t save the typing');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await typeThen(t, key, async (form, frame) => {
+      const doc = form.ownerDocument;
+      form.requestSubmit();
+      await left(t, frame, doc);
+      assert_not_equals(frame.contentDocument, doc, 'precondition: the submission navigated the frame to the data: URL');
+    }, FORM(key, 'data:text/html,<title>Submitted</title>'));
+    assert_equals(await reopen(t, key), '',
+      'a submission that navigates to a URL whose scheme isn\'t HTTP(S) has no response to wait for, so the draft should be cleared when the submission is done (#patch-form-submission, step 3)');
+  }, 'a submission that navigates to a data: URL clears the draft');
 </script>

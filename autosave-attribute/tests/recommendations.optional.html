@@ -1,0 +1,48 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>autosave attribute: what user agents should do (optional)</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#a11y">
+<!-- These check "should" requirements, so a browser that fails them still conforms: the file is .optional. -->
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/frame.js"></script>
+<body>
+<script>
+  'use strict';
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const html = `<form autosave="${key}"><input name="a"></form>`;
+    const first = await openFrame(t, html);
+    await typeInto(first.contentDocument.forms[0].elements.a, 'saved soon');
+    // Within a second, the spec's example, plus time for the frame below to load.
+    await new Promise((resolve) => t.step_timeout(resolve, 1500));
+    const second = await openFrame(t, html);
+    assert_equals(second.contentDocument.forms[0].elements.a.value, 'saved soon',
+      'while the first page is still open, its draft should already be saved: "the user agent should save a draft of it soon, such as within a second" (#saving)');
+    assert_true(first.isConnected, 'the first page is still open');
+  }, 'a draft is saved within a second of a change, while the page stays open');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const html = `<form autosave="${key}"><input name="a"></form>`;
+    let frame = await openFrame(t, html);
+    await typeInto(frame.contentDocument.forms[0].elements.a, 'draft');
+    frame.remove();
+    frame = await openFrame(t, '<input id="elsewhere">');
+    const doc = frame.contentDocument;
+    const elsewhere = doc.getElementById('elsewhere');
+    elsewhere.focus();
+    const form = doc.createElement('form');
+    form.setAttribute('autosave', key);
+    form.innerHTML = '<input name="a">';
+    doc.body.append(form);
+    await settle(frame);
+    assert_equals(form.elements.a.value, 'draft', 'precondition: the inserted form was restored');
+    assert_equals(doc.activeElement, elsewhere, 'restoring a draft should not move focus: user agents "should not move focus when they restore a draft" (#a11y)');
+  }, 'restoring a draft doesn\'t move focus');
+</script>

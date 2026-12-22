@@ -60,13 +60,14 @@ sees: `revealed`, `:revealed`, focus, and the events at the field.
 
 ## With the polyfill
 
-`node tools/run-tests.mjs --polyfill reveal-attribute` runs these tests against the polyfill. The 32 subtests in
+`node tools/run-tests.mjs --polyfill reveal-attribute` runs these tests against the polyfill. The 37 subtests in
 [expected-failures.json](../polyfill/expected-failures.json) fail for three reasons, each explained in the polyfill's
 [expected failures](../polyfill/README.md#expected-failures-in-the-conformance-tests):
 
-- **Limit of script** (19): script can't add `::reveal` or `:revealed` (all 8 css.html subtests), can't fire trusted
-  events, can't unmask a password field (so the `type` attribute changes, attributes change, and copying works), and
-  sees DOM mutations only a microtask late (7 "hides at once" subtests).
+- **Limit of script** (24): script can't add `::reveal` or `:revealed` (all 8 css.html subtests and 2 in masked.html),
+  can't add the `masked-character` property (4 in masked.html), can't fire trusted events, can't unmask a password
+  field (so the `type` attribute and other attributes change), and sees DOM mutations only a microtask late (7 "hides
+  at once" subtests).
 - **Polyfill gaps** (12): the polyfill's own `reveal` setter doesn't hide at once when set to false; `form.submit()`, `setRangeText()`, `setAttribute('type', 'text')`, the `value` attribute, a
   field moved in the document, and focus in shadow trees aren't handled; no Web IDL brand checks; the handlers aren't
   on SVG and MathML elements; the `onbeforereveal` and `onreveal` content attributes aren't compiled.

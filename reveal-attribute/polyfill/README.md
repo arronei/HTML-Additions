@@ -32,21 +32,22 @@ chrome --headless=new --virtual-time-budget=5000 --dump-dom reveal-attribute/pol
 node tools/run-tests.mjs --polyfill reveal-attribute
 ```
 
-All 8 tests in `test.html` pass in Chrome. Without the script tag, 7 fail. The test that hiding a hidden password
+All 10 tests in `test.html` pass in Chrome. Without the script tag, 9 fail. The test that hiding a hidden password
 fires no events passes either way.
 
-With the polyfill, the conformance tests fail 32 of 131 subtests. Each is listed, with why, in
+With the polyfill, the conformance tests fail 37 of 160 subtests. Each is listed, with why, in
 [Expected failures in the conformance tests](#expected-failures-in-the-conformance-tests).
 
 ## Spec-to-code map
 
 | Spec section | Code |
 | --- | --- |
-| 2.2 The revealed state | `revealedFields`, `canBeRevealed`, `revealThePassword`, `hideThePassword`, `queueARevealEventTask` |
-| 2.3 The reveal button | `updateButton` |
-| 2.4 Hiding the password again | the patched `value` setter, `checkEveryField`, the `MutationObserver`, and the `focusout`, `submit`, `reset`, and `visibilitychange` listeners |
-| 2.5 Autofilled values | `isAutofilled`, and the `input` listener |
-| 2.6 The IDL attributes | `reveal` and `revealed` getters and setters |
+| 2.2 Masked text fields | `isMaskedTextField`, `isObscuredField`, the `data-reveal-masked` marker and its style rule, and the `copy` and `cut` listeners |
+| 2.3 The revealed state | `revealedFields`, `canBeRevealed`, `revealThePassword`, `hideThePassword`, `queueARevealEventTask` |
+| 2.4 The reveal button | `updateButton` |
+| 2.5 Hiding the password again | the patched `value` and `type` setters, `checkEveryField`, the `MutationObserver`, and the `focusout`, `submit`, `reset`, and `visibilitychange` listeners |
+| 2.6 Autofilled values | `isAutofilled`, and the `input` listener |
+| 2.7 The IDL attributes | `reveal` and `revealed` getters and setters, and `warn` |
 | 4 How revealing differs from changing the type | `unmask`, `mask` |
 
 ## Where the polyfill differs from the spec
@@ -54,8 +55,9 @@ With the polyfill, the conformance tests fail 32 of 131 subtests. Each is listed
 1. **The type changes.** Script can't unmask a password field: Chrome ignores `-webkit-text-security: none` on one.
    So while a value shows, the field's `type` attribute is really `text`. The polyfill makes the `type` IDL
    attribute return `password` and turns off `spellcheck`, `autocapitalize`, and `autocorrect`, then restores them.
-   But `[type=password]` stops matching, and password managers, input methods, and copy and paste treat the field
-   as a text field until it hides again. This is what the spec is written to avoid.
+   But `[type=password]` stops matching, and password managers and input methods treat the field as a text field
+   until it hides again. This is what the spec is written to avoid. The polyfill does cancel `copy` and `cut` on the
+   field while the value shows.
 2. **No CSS.** `::reveal` and `:revealed` can't be added from script. The button is a real `<button>` inserted
    right after the field, so it shows up in the DOM, takes its own tab stop, and is styled with `input[reveal] +
    button`. Its `aria-pressed` attribute says whether the value shows.
@@ -83,12 +85,25 @@ With the polyfill, the conformance tests fail 32 of 131 subtests. Each is listed
 13. **A type in another case.** `setAttribute('type', 'PASSWORD')` on a revealed field hides it, though the field
     stays in the Password state.
 
+14. **Masked text fields.** A text field with `reveal` is masked with `-webkit-text-security: disc`, through a
+    `data-reveal-masked` attribute that the polyfill sets a microtask after the field appears, so the value can show
+    for a moment first. The rule is `!important`, but a page's own `!important` rule could still unmask it, which the
+    spec forbids. Spell checking and form history aren't changed. The button is named "Show value".
+15. **`masked-character`.** Not polyfilled; the masking character is always the browser's disc.
+16. **A user agent's own button.** The polyfill never adds a button to a field without `reveal`.
+
 ## Expected failures in the conformance tests
 
 `node tools/run-tests.mjs --polyfill reveal-attribute` runs [the conformance tests](../tests/) against the polyfill.
-The 32 subtests in [expected-failures.json](expected-failures.json) fail for these reasons:
+The 37 subtests in [expected-failures.json](expected-failures.json) fail for these reasons:
 
-- **Limit of script** (19; script can't do it at all):
+- **Limit of script** (24; script can't do it at all):
+  - masked.html ":revealed matches a revealed masked text field" and "a reveal button hidden with ::reveal { display:
+    none } is not a tab stop": script can't add a pseudo-class or a pseudo-element (difference 2).
+  - masked.html, the 4 `masked-character` subtests ("masked-character takes auto, the shape keywords, or a string, and
+    has no value that unmasks", "masked-character is auto at first and is inherited", "a masked-character string that
+    is not one visible character behaves as auto", "masked-character chooses the character that is drawn"): script
+    can't add a CSS property (difference 15).
   - css.html, all 8 subtests ("::reveal and :revealed are supported selectors", ":revealed matches while the password
     shows", ":revealed matches only input elements whose revealed state is true", ":revealed stops matching when the
     user agent hides the password again", "author rules with :revealed apply while the password shows", "the spec's
@@ -98,9 +113,8 @@ The 32 subtests in [expected-failures.json](expected-failures.json) fail for the
   - events.html "beforereveal and reveal fired by the user agent are trusted": events made by script aren't trusted
     (difference 9).
   - type.html "the type content attribute stays \"password\"" and "revealing changes no attribute and nothing else in
-    the DOM", and type-clipboard.https.html "copying a revealed password puts on the clipboard what copying it hidden
-    does": script can't unmask a password field, so the field is really a text field while the password shows, with `spellcheck`,
-    `autocapitalize`, and `autocorrect` set, and the browser copies from it (difference 1).
+    the DOM": script can't unmask a password field, so the field is really a text field while the password shows, with `spellcheck`,
+    `autocapitalize`, and `autocorrect` set (difference 1).
   - hiding.html "the password hides at once when …, and reveal fires" for the `reveal` attribute removed, the `type`
     content attribute set or removed, the field disabled, a fieldset around it disabled, the field removed, and its form
     removed (7): script has no synchronous hook for DOM mutations, so the
@@ -137,8 +151,12 @@ The 32 subtests in [expected-failures.json](expected-failures.json) fail for the
 - **Rendering.** Revealing is a rendering change only. Keep the field in the Password state, with its own
   autofill, spelling, input method, and clipboard behavior. Don't implement it by switching the type internally.
 - **The button.** Engines that already draw one, such as Edge's `::-ms-reveal`, can reuse it. It needs a toggle
-  role, a pressed state, a localized name, and a keyboard way to press it. Focusing it must not count as the field
-  losing focus.
+  role, a pressed state, and a localized name. On a field with `reveal` it is a tab stop straight after the field.
+  Focusing it must not count as the field losing focus.
+- **Masked text fields.** `reveal` on a text-like field masks it with the same painting path as a password field,
+  keyed on the element, not on a CSS property, so no style can unmask it. `masked-character` only replaces the
+  character that path draws.
+- **The warning.** A refused `revealed = true` reports a console warning and doesn't throw.
 - **Hiding.** Hook the focus update steps, the submit algorithm before the `submit` event, the visibility state
   change, and every place the value changes other than by user editing.
 - **Autofill.** The engine already knows which values its autofill filled in and whether the user edited them,

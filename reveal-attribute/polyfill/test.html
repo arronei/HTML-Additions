@@ -57,15 +57,41 @@
   });
 
   test('fields added or changed later get a button, and lose it again', async () => {
-    const $ = fixture('<input type="text" id="p" reveal>');
+    const $ = fixture('<input type="number" id="p" reveal>');
     await settle();
-    assertEqual(button($('p')), null, 'text field');
+    assertEqual(button($('p')), null, 'number field');
     $('p').type = 'password';
     await settle();
     assertEqual(Boolean(button($('p'))), true, 'type changed to password');
     $('p').removeAttribute('reveal');
     await settle();
     assertEqual(button($('p')), null, 'reveal removed');
+  });
+
+  test('a text field with reveal is masked, gets a button named "Show value", and stops being masked without reveal', async () => {
+    const $ = fixture('<input type="text" id="p" value="1234" reveal><input type="text" id="q" value="1234">');
+    await settle();
+    assertEqual([$('p').hasAttribute('data-reveal-masked'), getComputedStyle($('p')).webkitTextSecurity, $('p').type],
+      [true, 'disc', 'text'], 'masked');
+    assertEqual([button($('p'))?.getAttribute('aria-label'), button($('q'))], ['Show value', null], 'buttons');
+    assertEqual(getComputedStyle($('q')).webkitTextSecurity, 'none', 'no reveal, no mask');
+    $('p').removeAttribute('reveal');
+    await settle();
+    assertEqual([$('p').hasAttribute('data-reveal-masked'), button($('p'))], [false, null], 'reveal removed');
+  });
+
+  test('a refused revealed = true warns in the console and does not throw', async () => {
+    const $ = fixture('<input type="password" id="p" value="hunter2" reveal><input type="password" id="q">');
+    const warnings = [];
+    const original = console.warn;
+    console.warn = (message) => { if (String(message).startsWith('reveal:')) warnings.push(message); };
+    try {
+      $('p').revealed = true;
+      $('q').revealed = true;
+      $('p').revealed = false;
+    } finally { console.warn = original; }
+    assertEqual(warnings.length, 2, 'one warning for each refusal, none for hiding');
+    assertEqual([/user activation/.test(warnings[0]), /no reveal attribute/.test(warnings[1])], [true, true], 'reasons');
   });
 
   test('the button is disabled while the field is', async () => {

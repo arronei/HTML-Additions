@@ -3,9 +3,11 @@
 **Stage 0: Proposal.** [What the stages mean](../process/)
 
 The `reveal` attribute on `<input type="password">` asks the browser for a button that shows and hides the password.
+On an ordinary text field it also masks the value, for one-time codes and security answers.
 
 ```html
 <label>Password <input type="password" name="password" autocomplete="current-password" reveal></label>
+<label>Recovery code <input name="code" inputmode="numeric" autocomplete="one-time-code" reveal></label>
 ```
 
 - The field stays a password field while the value shows. Password managers still recognize it, and spell checkers
@@ -17,6 +19,18 @@ The `reveal` attribute on `<input type="password">` asks the browser for a butto
   "Show password" checkbox, and can always set it to `false`. The `beforereveal` and `reveal` events say when it
   changes.
 - `input::reveal` styles the button, and `input:revealed` matches while the value shows.
+- `reveal` on a text, search, tel, url, or email field makes it a masked text field: the value shows as dots until the
+  user reveals it, the field keeps its type, and copying is blocked as for a password. Masking belongs to the field,
+  and no CSS can switch it off.
+- The new CSS property `masked-character: auto | disc | circle | square | star | heart | <string>` picks the character
+  drawn for each hidden character. It has no value that shows the text.
+- The button is a tab stop of its own, straight after the field. A refused `revealed = true` does nothing and warns in
+  the console.
+- A browser may still draw its own button on a password field without the attribute, as Edge does;
+  `input::reveal { display: none }` hides it everywhere.
+
+The Chromium patch in [patch/](patch/) predates masked text fields, `masked-character`, the tab stop, and the console
+warning.
 
 | Folder | Contents |
 | --- | --- |

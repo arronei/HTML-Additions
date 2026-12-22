@@ -6,6 +6,7 @@
  * Function names follow the spec's algorithm names, so the two can be read side by side.
  * Script can't unmask a password field, so while a value shows, the field's type is really "text". The spec says the
  * opposite; README.md lists what that changes.
+ * A text field with reveal (a masked text field) is masked with -webkit-text-security, through a marker attribute.
  */
 (() => {
   'use strict';
@@ -20,7 +21,23 @@
   const buttons = new Map();                 // Element -> its reveal button.
   const pendingToggle = new WeakMap();       // Element -> { timer, oldState }.
 
-  const isPassword = (el) => revealedFields.has(el) || typeProp.get.call(el) === 'password';
+  // §2.2 Masked text fields
+  const TEXT_LIKE = new Set(['text', 'search', 'tel', 'url', 'email']);
+  const MASKED = 'data-reveal-masked';       // Set on a masked text field while its value is hidden.
+
+  // A password field keeps counting as one while the polyfill shows it as type=text.
+  const isPassword = (el) => saved.has(el) || typeProp.get.call(el) === 'password';
+  const isMaskedTextField = (el) => !saved.has(el) && el.hasAttribute('reveal') && TEXT_LIKE.has(typeProp.get.call(el));
+  const isObscuredField = (el) => isPassword(el) || isMaskedTextField(el);
+
+  // Script can't mask a text field either. This is the nearest thing, and the page's CSS could override it.
+  // TODO: arronei: masked-character isn't polyfilled; the masking character is always a disc.
+  const style = document.createElement('style');
+  style.textContent = `input[${MASKED}] { -webkit-text-security: disc !important; }`;
+  (document.head ?? document.documentElement).append(style);
+
+  // §2.7 The warning for a refused revealed = true.
+  const warn = (el, why) => console.warn(`reveal: the value was not revealed, because ${why}.`, el);
 
   function isAutofilled(el) {
     for (const selector of [':autofill', ':-webkit-autofill']) {
@@ -29,8 +46,8 @@
     return false;
   }
 
-  // §2.2 Can be revealed
-  const canBeRevealed = (el) => el.hasAttribute('reveal') && isPassword(el) && el.isConnected &&
+  // §2.3 Can be revealed
+  const canBeRevealed = (el) => el.hasAttribute('reveal') && isObscuredField(el) && el.isConnected &&
     !el.matches(':disabled') && !isAutofilled(el);
 
   const toggleEvent = (type, oldState, newState, cancelable = false) =>
@@ -68,7 +85,7 @@
     try { el.setSelectionRange(selectionStart, selectionEnd); } catch { /* No longer a text field. */ }
   }
 
-  // §2.2 Queue a reveal event task, coalesced like popovers' toggle events.
+  // §2.3 Queue a reveal event task, coalesced like popovers' toggle events.
   function queueARevealEventTask(el, oldState, newState) {
     const pending = pendingToggle.get(el);
     if (pending) {
@@ -82,18 +99,19 @@
     pendingToggle.set(el, { timer, oldState });
   }
 
-  // §2.2 Reveal the password
+  // §2.3 Reveal the password
   function revealThePassword(el) {
     if (!canBeRevealed(el) || revealedFields.has(el)) return;
+    const type = typeProp.get.call(el);
     if (!el.dispatchEvent(toggleEvent('beforereveal', 'hidden', 'revealed', true))) return;
-    if (!canBeRevealed(el) || revealedFields.has(el)) return;
+    if (!canBeRevealed(el) || revealedFields.has(el) || typeProp.get.call(el) !== type) return;
     revealedFields.add(el);
-    unmask(el);
+    if (isPassword(el)) unmask(el);
     updateButton(el);
     queueARevealEventTask(el, 'hidden', 'revealed');
   }
 
-  // §2.2 Hide the password. Hiding happens even if a beforereveal listener throws.
+  // §2.3 Hide the password. Hiding happens even if a beforereveal listener throws.
   function hideThePassword(el) {
     if (!revealedFields.has(el)) return;
     try {
@@ -106,10 +124,12 @@
     }
   }
 
-  // §2.3 The reveal button. The polyfill inserts a real <button> right after the field.
+  // §2.4 The reveal button. The polyfill inserts a real <button> right after the field, which makes it a tab stop.
   function updateButton(el) {
     let button = buttons.get(el);
-    const wanted = el.isConnected && el.hasAttribute('reveal') && isPassword(el);
+    const wanted = el.isConnected && el.hasAttribute('reveal') && isObscuredField(el);
+    const masked = isMaskedTextField(el) && !revealedFields.has(el);
+    if (el.hasAttribute(MASKED) !== masked) el.toggleAttribute(MASKED, masked);
     if (!wanted) {
       button?.remove();
       buttons.delete(el);
@@ -119,7 +139,6 @@
       button = document.createElement('button');
       button.type = 'button';
       button.textContent = 'Show';
-      button.setAttribute('aria-label', 'Show password');
       buttons.set(el, button);
       button.addEventListener('mousedown', (event) => event.preventDefault()); // Keep focus in the field.
       button.addEventListener('click', (event) => {
@@ -134,12 +153,14 @@
       });
     }
     if (button.previousSibling !== el) el.after(button);
+    const label = isPassword(el) ? 'Show password' : 'Show value';
+    if (button.getAttribute('aria-label') !== label) button.setAttribute('aria-label', label);
     button.setAttribute('aria-pressed', String(revealedFields.has(el)));
     const disabled = !canBeRevealed(el);
     if (button.disabled !== disabled) button.disabled = disabled; // Setting it again would wake the observer again.
   }
 
-  // §2.6 The IDL attributes
+  // §2.7 The IDL attributes
   // TODO: arronei: only the onbeforereveal and onreveal IDL attributes; the content attributes aren't compiled.
   for (const target of [HTMLElement.prototype, Document.prototype, window]) {
     for (const type of ['beforereveal', 'reveal']) {
@@ -175,11 +196,25 @@
     get() { return revealedFields.has(this); },
     set(value) {
       if (!value) hideThePassword(this);
-      else if (navigator.userActivation?.isActive) revealThePassword(this);
+      else if (revealedFields.has(this)) return;
+      else if (!this.hasAttribute('reveal')) warn(this, 'the field has no reveal attribute');
+      else if (!canBeRevealed(this)) warn(this, 'the field cannot be revealed');
+      else if (!navigator.userActivation?.isActive) warn(this, 'the page has no user activation');
+      else revealThePassword(this);
     },
   });
 
-  // §2.4 Hiding the password again: the value changes other than by the user editing it.
+  // §2.5 Hiding the password again: the type changes state. A revealed password field has a type property of its own,
+  // set in unmask(); this one is for a revealed masked text field.
+  Object.defineProperty(proto, 'type', {
+    ...typeProp,
+    set(value) {
+      if (revealedFields.has(this)) hideThePassword(this);
+      typeProp.set.call(this, value);
+    },
+  });
+
+  // §2.5 Hiding the password again: the value changes other than by the user editing it.
   Object.defineProperty(proto, 'value', {
     ...valueProp,
     set(value) {
@@ -188,7 +223,7 @@
     },
   });
 
-  // §2.4 Hiding the password again: the field can no longer be revealed.
+  // §2.5 Hiding the password again: the field can no longer be revealed.
   function checkEveryField() {
     for (const el of revealedFields) if (!canBeRevealed(el)) hideThePassword(el);
     for (const el of new Set([...buttons.keys(), ...document.querySelectorAll('input[reveal]')])) updateButton(el);
@@ -199,7 +234,10 @@
   // TODO: arronei: doesn't see into shadow roots; observe those if a page needs it.
   new MutationObserver((records) => {
     for (const { target, attributeName } of records) {
-      if (attributeName === 'type' && revealedFields.has(target) && target.getAttribute('type') !== 'text') {
+      if (attributeName !== 'type' || !revealedFields.has(target)) continue;
+      if (!saved.has(target)) {
+        hideThePassword(target);              // A masked text field whose type changed.
+      } else if (target.getAttribute('type') !== 'text') {
         saved.get(target).type = target.getAttribute('type');
         hideThePassword(target);
       }
@@ -230,6 +268,14 @@
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') for (const el of revealedFields) hideThePassword(el);
   });
+
+  // §2.2 and §4: copying and cutting stay blocked, as for a password field, whether or not the value shows.
+  for (const type of ['copy', 'cut']) {
+    document.addEventListener(type, (event) => {
+      const el = event.target;
+      if (el instanceof HTMLInputElement && (revealedFields.has(el) || isMaskedTextField(el))) event.preventDefault();
+    }, true);
+  }
 
   // Autofill and user edits: autofill can't be revealed, and an edit can make a field revealable again.
   // TODO: arronei: autofill that fires no input event leaves the button enabled until the next change, but pressing it

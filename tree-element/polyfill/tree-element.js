@@ -230,7 +230,7 @@
     });
   }
 
-  // 3.2 Opening and closing. The user's actions go through here; script sets the open attribute.
+  // 3.2 Opening and closing. The user's actions and the open IDL attribute go through here; setAttribute() doesn't.
   function setOpen(item, open) {
     if (!isFolder(item) || isOpen(item) === open) return;
     // A cancelable beforetoggle first; a listener can also empty, open or close the folder itself.
@@ -630,7 +630,10 @@
     prepare(tree);
   });
 
-  reflectBoolean('open', isBranch);
+  define('open', isBranch, function () { return this.hasAttribute('open'); }, function (value) {
+    setOpen(this, Boolean(value));
+    flush();
+  });
   reflectBoolean('disabled');
   if (LEVEL2) for (const name of ['selected', 'current']) reflectBoolean(name);
   if (LAZY) define('src', isBranch, function () {

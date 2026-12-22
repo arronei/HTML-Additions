@@ -35,7 +35,7 @@ control, as in the tabs proposal, and nothing changes for a `<label>` anywhere e
 - The browser works out the `tree` and `treeitem` roles, expanded state, level, set size, and position from the
   nesting.
 - `disabled` items can be focused, and a disabled branch can be opened, but they can't be activated.
-- A cancelable `beforetoggle` fires at a branch before the user opens or closes it, `toggle` fires at a branch that
+- A cancelable `beforetoggle` fires at a branch before the user, or script through `branch.open`, opens or closes it, `toggle` fires at a branch that
   opens or closes, and `activate` at an item on Enter, Space, or a click on its row. Unless canceled,
   activating follows the row's link or toggles the branch.
 - A row holds text, icons, badges, and any number of links and buttons, such as rename and delete. They are

@@ -129,14 +129,45 @@
     await nextTask(t);
     let fired = 0;
     $('#tree').addEventListener('beforetoggle', (event) => { fired++; event.preventDefault(); }, { capture: true });
-    $('#lib').open = true;
-    assert_true($('#lib').open, 'script opens it');
-    $('#lib').open = false;
+    $('#lib').setAttribute('open', '');
+    assert_true($('#lib').open, 'setAttribute() opens it, and cannot be refused (#branches)');
+    $('#lib').removeAttribute('open');
+    $('#tree').expandAll();
+    assert_true($('#lib').open, 'expandAll() opens it, and cannot be refused (#branches)');
+    $('#tree').collapseAll();
     $('#readme').focus();
     await test_driver.send_keys(document.activeElement, KEY.Right);
     await test_driver.click(rowOf($('#readme')));
-    assert_equals(fired, 0);
-  }, 'script changes and leaves fire no beforetoggle');
+    assert_equals(fired, 0, 'beforetoggle fires for none of these (#branches)');
+  }, 'changes to the open content attribute, expandAll(), collapseAll(), and leaves fire no beforetoggle');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES);
+    await nextTask(t);
+    await nextTask(t);
+    const log = [];
+    let cancel = false;
+    $('#lib').addEventListener('beforetoggle', (event) => {
+      log.push(`${event.oldState}>${event.newState}${event.cancelable ? ' cancelable' : ''} open=${$('#lib').hasAttribute('open')}`);
+      if (cancel) event.preventDefault();
+    });
+    $('#lib').open = true;
+    assert_array_equals(log, ['closed>open cancelable open=false'], 'setting open to true fires a cancelable beforetoggle before the branch changes (#the-item-idl, #branches)');
+    assert_true($('#lib').hasAttribute('open'), 'and then the branch opens (#branches)');
+    $('#lib').open = true;
+    assert_equals(log.length, 1, 'setting open to the value it has fires nothing (#branches)');
+    $('#lib').open = false;
+    assert_equals(log[1], 'open>closed cancelable open=true', 'setting open to false fires beforetoggle too (#the-item-idl)');
+    assert_false($('#lib').hasAttribute('open'), 'and then the branch closes (#branches)');
+    cancel = true;
+    $('#lib').open = true;
+    assert_equals(log.length, 3, 'beforetoggle fires again');
+    assert_false($('#lib').open, 'a canceled beforetoggle keeps the branch closed, also when script asked (#beforetoggle-event)');
+    $('#lib').setAttribute('open', '');
+    $('#lib').open = false;
+    assert_true($('#lib').open, 'and keeps it open when closing is canceled (#beforetoggle-event)');
+  }, 'the open IDL attribute fires a cancelable beforetoggle, like the user\'s actions');
 
   promise_test(async (t) => {
     assert_supported();

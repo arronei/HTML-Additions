@@ -376,6 +376,36 @@ Note: This is how file explorers treat an empty folder, and it means an item doe
 when the last item in it is removed, or when the first one is added. See [[#alt-one-element]] for
 the designs that work the kind out instead.
 
+A <{leaf}> can't become a <{branch}>: an element's name doesn't change. In a tree where any item
+can gain items, such as an outline or a list of tasks with subtasks, authors should write every
+item as a <{branch}>, since a branch with no items is allowed. Where a leaf does have to become a
+branch, script replaces the element.
+
+<div class=example id=example-leaf-to-branch>
+    The user drags "Buy milk" onto "Errands", which was written as a leaf. The page replaces the
+    leaf with a branch, and has to carry over by hand what the old element held: its attributes,
+    its listeners, and focus.
+
+    <xmp highlight=js>
+    function toBranch(leaf) {
+      const branch = document.createElement('branch');
+      for (const { name, value } of leaf.attributes) branch.setAttribute(name, value);
+      const hadFocus = leaf.contains(document.activeElement);
+      branch.append(...leaf.childNodes);     // the label moves across
+      leaf.replaceWith(branch);
+      if (hadFocus) branch.focus();
+      return branch;                          // listeners on the old leaf are not carried over
+    }
+
+    const errands = toBranch(document.getElementById('errands'));
+    errands.append(document.getElementById('milk'));
+    errands.open = true;
+    </xmp>
+
+    Had "Errands" been written as <code>&lt;branch&gt;</code> from the start, the page would only
+    append the item. See [[#open-issues]].
+</div>
+
 The <dfn element-attr for=branch>open</dfn> attribute is a [=boolean attribute=]. An item's
 <dfn export for=item>open state</dfn> is true if it is a <{branch}> and has an
 <{branch/open}> attribute, and false otherwise. A <{leaf}> has no such attribute.
@@ -385,10 +415,11 @@ An item is <dfn export for=item>visible</dfn> if the [=item/open state=] of each
 [=tree/items=] that are [=item/visible=], in [=tree order=].
 
 <div algorithm>
-    To <dfn>toggle a branch for the user</dfn> given an [=item=] |item|:
+    To <dfn>toggle a branch</dfn> given an [=item=] |item| and an optional boolean |wanted|:
 
     1. If |item| is not a <{branch}>, then return.
     1. Let |wasOpen| be true if |item| has an <{branch/open}> attribute, and false otherwise.
+    1. If |wanted| is given and equals |wasOpen|, then return.
     1. Let |continue| be the result of [=fire an event|firing an event=] named
         <code>beforetoggle</code>, using {{ToggleEvent}}, at |item|, with the
         {{Event/cancelable}} attribute initialized to true, the {{ToggleEvent/oldState}} attribute
@@ -405,10 +436,14 @@ An item is <dfn export for=item>visible</dfn> if the [=item/open state=] of each
 </div>
 
 Note: <code>beforetoggle</code> is the event popovers and <{dialog}> elements fire before they open
-or close. Here it fires only when the user opens or closes a branch, with the toggle, the arrow
-keys, a double-click, or by activating it, and canceling it leaves the branch as it was. It does not
-fire when script changes the <{branch/open}> attribute, or when find-in-page or a fragment link opens
-a branch, because those can't be refused.
+or close, whether the user or script asked. Here it fires when the user opens or closes a branch,
+with the toggle, the arrow keys, a double-click, or by activating it, and when script sets the
+{{HTMLBranchElement/open}} IDL attribute. Canceling it leaves the branch as it was. It does not
+fire when the <{branch/open}> content attribute is changed directly, with
+<code>setAttribute()</code> or by the parser, by {{HTMLTreeElement/expandAll()}} or
+{{HTMLTreeElement/collapseAll()}}, or when find-in-page or a fragment link opens a branch, because
+those can't be refused. <{dialog}> is the same: <code>show()</code> fires the event, and setting
+its <code>open</code> attribute doesn't. See [[#alt-beforetoggle-user-only]].
 
 Note: A disabled branch can still be opened and closed, so that the user can see what is in it.
 
@@ -436,9 +471,9 @@ still hear every branch of a tree by listening in the capture phase:
 
 <h4 id=beforetoggle-event>The <code>beforetoggle</code> event</h4>
 
-Before the user opens or closes a branch, [=toggle a branch for the user=] fires a cancelable
-<code>beforetoggle</code> event at it, which doesn't bubble either. A page can
-cancel it to keep the branch as it is.
+Before the user opens or closes a branch, and before the {{HTMLBranchElement/open}} IDL attribute
+changes it, [=toggle a branch=] fires a cancelable <code>beforetoggle</code> event at it, which
+doesn't bubble either. A page can cancel it to keep the branch as it is, whoever asked.
 
 <div class=example id=example-beforetoggle>
     A branch that needs a sign-in stays closed until the user has signed in:
@@ -472,7 +507,7 @@ Activating an item is the user saying "do this": open this file, go to this page
         then run the activation behavior of the first such element, as if the user had clicked it,
         and return.
 
-    1. [=Toggle a branch for the user=] given |item|.
+    1. [=Toggle a branch=] given |item|.
 </div>
 
 Note: A row with a link in it behaves as one large link: the whole row follows it. Activating a
@@ -484,7 +519,7 @@ Activating a leaf without a link does nothing more than fire the event.
 <table class=data>
     <thead><tr><th>Event<th>Fires at<th>When<th>Bubbles<th>Cancelable
     <tbody>
-        <tr><td><code>beforetoggle</code> ({{ToggleEvent}})<td>A <{branch}> the user is about to open or close<td>Synchronously, before it changes<td>No<td>Yes
+        <tr><td><code>beforetoggle</code> ({{ToggleEvent}})<td>A <{branch}> that the user, or script through {{HTMLBranchElement/open}}, is about to open or close<td>Synchronously, before it changes<td>No<td>Yes
         <tr><td><code>toggle</code> ({{ToggleEvent}})<td>An [=item=] whose [=item/open state=] changed<td>A task after any change, by the user or by script<td>No<td>No
         <tr><td><code>activate</code> ({{Event}})<td>An [=item=]<td>Synchronously, when the user activates it<td>Yes<td>Yes
 </table>
@@ -526,9 +561,25 @@ interface HTMLLeafElement : HTMLTreeItemElement {
 };
 </xmp>
 
-The <dfn attribute for=HTMLBranchElement>open</dfn> and
-<dfn attribute for=HTMLTreeItemElement>disabled</dfn> IDL attributes must [=reflect=] the content
-attributes of the same names.
+The <dfn attribute for=HTMLTreeItemElement>disabled</dfn> IDL attribute must [=reflect=] the
+content attribute of the same name.
+
+The <dfn attribute for=HTMLBranchElement>open</dfn> getter steps are to return true if [=this=]
+has an <{branch/open}> attribute, and false otherwise. The setter steps are to [=toggle a branch=]
+given [=this=] and the given value.
+
+<div class=example id=example-open-setter>
+    <xmp highlight=js>
+    branch.addEventListener('beforetoggle', (event) => {
+      if (event.newState === 'open' && !signedIn) event.preventDefault();
+    });
+
+    branch.open = true;   // fires beforetoggle; the listener cancels it
+    branch.open;          // false: the branch stayed closed
+
+    branch.setAttribute('open', '');  // no beforetoggle; the branch opens
+    </xmp>
+</div>
 
 The <dfn attribute for=HTMLTreeItemElement>parentItem</dfn> getter steps are to return [=this=]'s
 [=item/parent item=].
@@ -584,8 +635,8 @@ a control inside a row are left to that control.
     <tbody>
         <tr><td>Down arrow<td>Move to the next of the [=tree/visible items=].
         <tr><td>Up arrow<td>Move to the previous of the [=tree/visible items=].
-        <tr><td>Right arrow<td>On a closed <{branch}>, [=toggle a branch for the user|open it=]. On an open branch, move to its first child item. On a <{leaf}>, nothing.
-        <tr><td>Left arrow<td>On an open <{branch}>, [=toggle a branch for the user|close it=]. Otherwise, move to |item|'s [=item/parent item=], if it has one.
+        <tr><td>Right arrow<td>On a closed <{branch}>, [=toggle a branch|open it=]. On an open branch, move to its first child item. On a <{leaf}>, nothing.
+        <tr><td>Left arrow<td>On an open <{branch}>, [=toggle a branch|close it=]. Otherwise, move to |item|'s [=item/parent item=], if it has one.
         <tr><td>Home<td>Move to the first of the [=tree/visible items=].
         <tr><td>End<td>Move to the last of the [=tree/visible items=].
         <tr><td>Enter<td>[=Activate an item|Activate=] |item|.
@@ -632,8 +683,7 @@ When the user clicks in an item's [=item/row=], the user agent must run these st
 1. If the click is on a focusable element in the row, such as a link or a button, then make the
     item the tree's [=tree/last focused item=] and return. The element handles the click.
 1. Run the [=focusing steps=] for the item.
-1. If the click is on the item's <a selector>::tree-toggle</a>, then [=toggle a branch for the
-    user=] given the item and return.
+1. If the click is on the item's <a selector>::tree-toggle</a>, then [=toggle a branch=] given the item and return.
 1. If the item has a <{branch/disabled}> attribute, then return.
 1. Otherwise, [=activate an item|activate=] the item.
 
@@ -907,6 +957,14 @@ With <{branch}> and <{leaf}> the kind is in the markup, nothing is worked out, a
 only the attributes and members that apply to it. The cost is that changing an item's kind means
 replacing the element.
 
+<h3 id=alt-large-aria>Leaving large trees to ARIA</h3>
+
+For a tree whose items aren't all in the document, the specification could add nothing and tell
+authors to write <code>aria-setsize</code> and <code>aria-posinset</code> on each item. That
+works today and needs no new attributes, but it fixes only what assistive technologies announce.
+Keyboard movement, type-ahead, and find-in-page still stop at the rows that happen to be loaded.
+[[#later]] sketches what a fuller answer needs.
+
 <h3 id=alt-item-names>Other names for the two items</h3>
 
 * <strong><code>folder</code> and <code>entry</code>.</strong> <code>folder</code> is what a file
@@ -1027,6 +1085,17 @@ closes a branch, leaving that to the arrow keys and the toggle. That is what the
 ARIA tree view pattern do, and a file explorer that shows a branch's contents in another pane on
 <code>activate</code> would not need to cancel the event to keep the branch from also opening. Its
 cost is that Enter does nothing on a branch in a tree without script.
+
+<h3 id=alt-beforetoggle-user-only><code>beforetoggle</code> for the user's actions only</h3>
+
+An earlier draft fired <code>beforetoggle</code> only when the user opened or closed a branch, and
+never for script. A page's own script then never has to handle its own refusal, and
+<code>branch.open = true</code> always does what it says. But popovers and dialogs fire the event
+for script too, a listener that guards a branch would have to be repeated wherever script opens
+it, and one rule for every way of asking is easier to learn. Two wider designs are also possible:
+firing it for every change of the content attribute, which can't be done before the change and so
+couldn't be canceled, or adding <code>expand()</code> and <code>collapse()</code> methods and
+leaving the IDL attribute as a plain reflection.
 
 <h3 id=alt-no-beforetoggle>No cancelable event for branches</h3>
 
@@ -1260,6 +1329,20 @@ A third thing is left for later without a document of its own yet:
     detail.
 
 
+A fourth is also left for later:
+
+* **Very large trees.** A tree with tens of thousands of items keeps most of them out of the
+    document and adds rows as the user scrolls. The user agent then can't count an item's siblings
+    or know how far down the tree it is, so "item 312 of 5,000" has to come from the author.
+    That needs a way to state an item's position and its branch's size, for example
+    <code>&lt;branch size="5000"&gt;</code> and <code>&lt;leaf position="312"&gt;</code> (placeholder
+    names), which would map to <code>aria-setsize</code> and <code>aria-posinset</code>. It also
+    needs answers for keyboard movement to an item that isn't loaded (End, type-ahead), for
+    find-in-page, for {{HTMLTreeItemElement/level}} when ancestors are missing, and an event that
+    asks the page for more rows. Until then, authors can set the two ARIA attributes by hand; see
+    [[#alt-large-aria]].
+
+
 <h2 id=future>Ideas for later</h2>
 
 *This section is non-normative.*
@@ -1280,9 +1363,14 @@ A third thing is left for later without a document of its own yet:
 Issue: <strong>The names <code>branch</code> and <code>leaf</code>.</strong> Are they used as
 unknown elements on enough existing pages to cause trouble? See [[#alt-item-names]] and [[#alt-ti]].
 
-Issue: <strong>Changing an item's kind.</strong> A leaf can't become a branch without replacing the
-element, which loses its listeners and state. Is that a problem for editors that let users drop an
-item onto a leaf?
+Issue: <strong>Changing an item's kind.</strong> A leaf can't become a branch without replacing
+the element, which loses its listeners and state, as <a href="#example-leaf-to-branch">the
+example</a> shows. Lists don't have this problem: an <code>li</code> becomes a parent by holding
+a list, and nothing is replaced. The one-element design in [[#alt-one-element]] works that way,
+and gave up on it because an item with no items can't then say that it is an empty branch. Is
+there a design with both: no replacement, and an empty branch that is still a branch? For example
+one item element with an attribute that says it can hold items, or a way to upgrade a leaf in
+place.
 
 Issue: <strong>Reaching a row's controls.</strong> A row's controls are reached with Tab from the
 row, so a row with three buttons puts three stops between the tree and what follows it. Is that
@@ -1294,12 +1382,14 @@ that is not in an item. Should it be invalid at computed-value time there instea
 general function, such as one that counts ancestors matching a selector, replace it, so that nested
 lists and comment threads can use it too?
 
-Issue: <strong>What <code>beforetoggle</code> covers.</strong> It fires only for the user's actions,
-and both opening and closing can be canceled. For popovers only opening can be canceled, and the
-event fires for script too. Should script changes fire it, without being
-cancelable? Activating a branch fires <code>activate</code> and then <code>beforetoggle</code>, both
-cancelable; is that one event too many?
+Issue: <strong>What <code>beforetoggle</code> covers.</strong> It fires for the user's actions and
+for the {{HTMLBranchElement/open}} IDL attribute, and both opening and closing can be canceled.
+For popovers only opening can be canceled. Should closing from script be impossible to refuse, as
+<code>hidePopover()</code> is? Should {{HTMLTreeElement/expandAll()}} and
+{{HTMLTreeElement/collapseAll()}} fire it for each branch? Activating a branch fires
+<code>activate</code> and then <code>beforetoggle</code>, both cancelable; is that one event too
+many?
 
 Issue: <strong>Large trees.</strong> A tree with many thousands of items needs virtual scrolling,
-where most items aren't in the document. That needs a way to state a branch's size and an
-item's position that the nesting can't give.
+where most items aren't in the document. [[#later]] lists what that needs. Is stating a size and a
+position enough, or does the tree need to ask the page for rows itself?

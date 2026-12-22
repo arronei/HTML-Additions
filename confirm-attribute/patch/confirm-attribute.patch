@@ -1,4 +1,4 @@
-From 6c08ca530ab4a05f35751c66fc25c6ab36b94549 Mon Sep 17 00:00:00 2001
+From 0e64c13e64bfb08f7df68fa826e4368cebb30178 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Wed, 16 Dec 2026 17:07:17 -0800
 Subject: [PATCH] [Project Incubator] The confirm attribute on buttons and
@@ -16,12 +16,13 @@ Not upstreamed: an experiment published by Project Incubator.
  chrome/browser/about_flags.cc                 |   3 +
  chrome/browser/flag-metadata.json             |   7 +
  chrome/browser/flag_descriptions.h            |   6 +
+ .../blink/renderer/core/dom/container_node.cc |  13 +
  .../renderer/core/dom/events/event_target.h   |   4 +
  .../core/dom/global_event_handlers.idl        |   2 +
  .../core/events/event_type_names.json5        |   2 +
  .../blink/renderer/core/html/build.gni        |   2 +
- .../renderer/core/html/confirm_prompt.cc      | 391 ++++++++++++++++++
- .../blink/renderer/core/html/confirm_prompt.h |  82 ++++
+ .../renderer/core/html/confirm_prompt.cc      | 540 ++++++++++++++++++
+ .../blink/renderer/core/html/confirm_prompt.h |  99 ++++
  .../core/html/forms/html_button_element.cc    |  21 +
  .../core/html/forms/html_button_element.h     |   2 +
  .../core/html/forms/html_button_element.idl   |   1 +
@@ -39,21 +40,43 @@ Not upstreamed: an experiment published by Project Incubator.
  .../blink/renderer/core/html/html_element.cc  |  37 ++
  .../blink/renderer/core/html/html_element.h   |  18 +
  .../platform/runtime_enabled_features.json5   |  14 +
- .../confirm-attribute/actions.html            | 142 +++++++
- .../confirm-attribute/edge-cases.html         | 354 ++++++++++++++++
- .../wpt_internal/confirm-attribute/idl.html   |  57 +++
- .../confirm-attribute/prompt.html             |  92 +++++
- .../confirm-attribute/resources/helpers.js    |  53 +++
- .../confirm-attribute/submit.html             | 136 ++++++
+ .../confirm-attribute/actions.html            | 293 ++++++++++
+ .../confirm-attribute/activation.html         |  79 +++
+ .../confirm-attribute/applies.html            | 156 +++++
+ .../confirm-attribute/changes.html            | 282 +++++++++
+ .../confirm-attribute/edge-cases.html         | 430 ++++++++++++++
+ .../confirm-attribute/events.html             | 132 +++++
+ .../wpt_internal/confirm-attribute/idl.html   | 140 +++++
+ .../manual/assistive-technology-manual.html   |  91 +++
+ .../manual/prompt-manual.html                 | 124 ++++
+ .../confirm-attribute/new-tab.html            |  91 +++
+ .../confirm-attribute/prompt.html             | 230 ++++++++
+ .../reftests/backdrop-ref.html                |   6 +
+ .../confirm-attribute/reftests/backdrop.html  |  20 +
+ .../confirm-attribute/resources/helpers.js    |  88 +++
+ .../confirm-attribute/resources/opened.html   |   9 +
+ .../confirm-attribute/styling.html            |  90 +++
+ .../confirm-attribute/submit.html             | 280 +++++++++
  tools/metrics/histograms/enums.xml            |   2 +
- 33 files changed, 1521 insertions(+), 3 deletions(-)
+ 45 files changed, 3407 insertions(+), 3 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/confirm_prompt.cc
  create mode 100644 third_party/blink/renderer/core/html/confirm_prompt.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/confirm-attribute/actions.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/confirm-attribute/activation.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/confirm-attribute/applies.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/confirm-attribute/changes.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/confirm-attribute/edge-cases.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/confirm-attribute/events.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/confirm-attribute/idl.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/confirm-attribute/manual/assistive-technology-manual.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/confirm-attribute/manual/prompt-manual.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/confirm-attribute/new-tab.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/confirm-attribute/prompt.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/confirm-attribute/reftests/backdrop-ref.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/confirm-attribute/reftests/backdrop.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/confirm-attribute/resources/helpers.js
+ create mode 100644 third_party/blink/web_tests/wpt_internal/confirm-attribute/resources/opened.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/confirm-attribute/styling.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/confirm-attribute/submit.html
 
 diff --git a/chrome/browser/about_flags.cc b/chrome/browser/about_flags.cc
@@ -105,6 +128,44 @@ index 9d7bff4c1477c..fe9c881d4f9b3 100644
  inline constexpr char
      kSafeBrowsingHashPrefixRealTimeLookupsOnIncognitoAndGuestName[] =
          "Safe Browsing Hash Prefix Real Time Lookups on Incognito and Guest";
+diff --git a/third_party/blink/renderer/core/dom/container_node.cc b/third_party/blink/renderer/core/dom/container_node.cc
+index 74d1341d5f26b..209efde2103c1 100644
+--- a/third_party/blink/renderer/core/dom/container_node.cc
++++ b/third_party/blink/renderer/core/dom/container_node.cc
+@@ -65,6 +65,7 @@
+ #include "third_party/blink/renderer/core/frame/local_dom_window.h"
+ #include "third_party/blink/renderer/core/frame/local_frame_view.h"
+ #include "third_party/blink/renderer/core/frame/web_feature.h"
++#include "third_party/blink/renderer/core/html/confirm_prompt.h"
+ #include "third_party/blink/renderer/core/html/forms/html_field_set_element.h"
+ #include "third_party/blink/renderer/core/html/forms/html_form_element.h"
+ #include "third_party/blink/renderer/core/html/forms/radio_node_list.h"
+@@ -1043,6 +1044,12 @@ bool ContainerNode::RemoveChildInternal(Node& old_child,
+       Document::SuspendAtomicMoveSubtreeScope::SuspendUnlessMovingNode(
+           GetDocument(), old_child);
+ 
++  // Project Incubator: the confirm attribute. Removing an element closes its
++  // confirm prompt at once, which moves focus back, so this comes first.
++  // https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#close-the-confirm-prompt
++  ConfirmPromptController::SubtreeWillBeRemoved(old_child,
++                                                /*children_only=*/false);
++
+   GetDocument().RemoveFocusedElementOfSubtree(old_child);
+ 
+   // Events fired when blurring currently focused node might have moved this
+@@ -1314,6 +1321,12 @@ void ContainerNode::RemoveChildren() {
+     // blur) or widget updates (e.g., for <embed>).
+     SubframeLoadingDisabler disabler(*this);
+ 
++    // Project Incubator: the confirm attribute. Removing an element closes
++    // its confirm prompt at once, which moves focus back, so this comes first.
++    // https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#close-the-confirm-prompt
++    ConfirmPromptController::SubtreeWillBeRemoved(*this,
++                                                  /*children_only=*/true);
++
+     // Exclude this node when looking for removed focusedElement since only
+     // children will be removed.
+     // This must be later than willRemoveChildren, which might change focus
 diff --git a/third_party/blink/renderer/core/dom/events/event_target.h b/third_party/blink/renderer/core/dom/events/event_target.h
 index bb6ece39d911e..6dc0a386c1508 100644
 --- a/third_party/blink/renderer/core/dom/events/event_target.h
@@ -182,15 +243,17 @@ index e99427226ca02..4dcf8f5c62081 100644
    "custom/ce_reactions_scope.cc",
 diff --git a/third_party/blink/renderer/core/html/confirm_prompt.cc b/third_party/blink/renderer/core/html/confirm_prompt.cc
 new file mode 100644
-index 0000000000000..8e407bf156e2d
+index 0000000000000..36397c1f40350
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/confirm_prompt.cc
-@@ -0,0 +1,391 @@
+@@ -0,0 +1,540 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
 +#include "third_party/blink/renderer/core/html/confirm_prompt.h"
++
++#include <algorithm>
 +
 +#include "base/location.h"
 +#include "base/task/single_thread_task_runner.h"
@@ -198,13 +261,17 @@ index 0000000000000..8e407bf156e2d
 +#include "third_party/blink/public/platform/task_type.h"
 +#include "third_party/blink/renderer/core/dom/container_node.h"
 +#include "third_party/blink/renderer/core/dom/events/event.h"
++#include "third_party/blink/renderer/core/dom/events/event_dispatch_forbidden_scope.h"
 +#include "third_party/blink/renderer/core/dom/events/native_event_listener.h"
++#include "third_party/blink/renderer/core/dom/frame_request_callback_collection.h"
++#include "third_party/blink/renderer/core/dom/node.h"
 +#include "third_party/blink/renderer/core/dom/shadow_root.h"
 +#include "third_party/blink/renderer/core/event_type_names.h"
 +#include "third_party/blink/renderer/core/frame/local_dom_window.h"
 +#include "third_party/blink/renderer/core/html/forms/html_button_element.h"
 +#include "third_party/blink/renderer/core/html/forms/html_form_element.h"
 +#include "third_party/blink/renderer/core/html/forms/html_input_element.h"
++#include "third_party/blink/renderer/core/html/html_anchor_element.h"
 +#include "third_party/blink/renderer/core/html/html_dialog_element.h"
 +#include "third_party/blink/renderer/core/html/html_div_element.h"
 +#include "third_party/blink/renderer/core/html/html_element.h"
@@ -214,6 +281,8 @@ index 0000000000000..8e407bf156e2d
 +#include "third_party/blink/renderer/core/html_names.h"
 +#include "third_party/blink/renderer/core/keywords.h"
 +#include "third_party/blink/renderer/platform/bindings/exception_state.h"
++#include "third_party/blink/renderer/platform/bindings/script_forbidden_scope.h"
++#include "third_party/blink/renderer/platform/heap/collection_support/heap_vector.h"
 +#include "third_party/blink/renderer/platform/heap/persistent.h"
 +#include "third_party/blink/renderer/platform/runtime_enabled_features.h"
 +#include "third_party/blink/renderer/platform/wtf/functional.h"
@@ -257,6 +326,40 @@ index 0000000000000..8e407bf156e2d
 +  }
 +  label = label.SimplifyWhiteSpace();
 +  return label.empty() ? String("OK") : label;
++}
++
++// https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#needs-confirmation
++bool NeedsConfirmation(HTMLElement& element) {
++  if (element.FastGetAttribute(html_names::kConfirmAttr).empty()) {
++    return false;
++  }
++  if (IsA<HTMLButtonElement>(element)) {
++    return true;
++  }
++  if (auto* input = DynamicTo<HTMLInputElement>(element)) {
++    switch (input->FormControlType()) {
++      case mojom::blink::FormControlType::kInputSubmit:
++      case mojom::blink::FormControlType::kInputImage:
++      case mojom::blink::FormControlType::kInputReset:
++      case mojom::blink::FormControlType::kInputButton:
++        return true;
++      default:
++        return false;
++    }
++  }
++  if (IsA<HTMLAnchorElementBase>(element)) {
++    return element.FastHasAttribute(html_names::kHrefAttr);
++  }
++  return false;
++}
++
++// https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#can-no-longer-ask
++bool CanNoLongerAsk(HTMLElement& element) {
++  if (!NeedsConfirmation(element)) {
++    return true;
++  }
++  return (IsA<HTMLButtonElement>(element) || IsA<HTMLInputElement>(element)) &&
++         element.IsDisabledFormControl();
 +}
 +
 +}  // namespace
@@ -360,7 +463,9 @@ index 0000000000000..8e407bf156e2d
 +      event->stopPropagation();
 +      Node* target = event->target() ? event->target()->ToNode() : nullptr;
 +      if (target && target == confirm_button_) {
-+        controller_->Answer(*this, true);
++        // https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#changes-while-open
++        // An element that can no longer ask declines.
++        controller_->Answer(*this, !CanNoLongerAsk(*element_));
 +      } else if (target && target == cancel_button_) {
 +        controller_->Answer(*this, false);
 +      }
@@ -396,6 +501,26 @@ index 0000000000000..8e407bf156e2d
 +  Member<HTMLDialogElement> dialog_;
 +  Member<HTMLButtonElement> cancel_button_;
 +  Member<HTMLButtonElement> confirm_button_;
++};
++
++// Runs the steps that close prompts that can no longer ask, at a rendering
++// update. An internal animation frame callback runs after the page's own
++// callbacks, and before style, layout and the focus fixup.
++// https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#changes-while-open
++class ConfirmPromptCheck final : public FrameCallback {
++ public:
++  explicit ConfirmPromptCheck(ConfirmPromptController& controller)
++      : controller_(&controller) {}
++
++  void Invoke(double) override { controller_->CloseThoseThatCanNoLongerAsk(); }
++
++  void Trace(Visitor* visitor) const override {
++    visitor->Trace(controller_);
++    FrameCallback::Trace(visitor);
++  }
++
++ private:
++  Member<ConfirmPromptController> controller_;
 +};
 +
 +// static
@@ -478,8 +603,93 @@ index 0000000000000..8e407bf156e2d
 +    }
 +    prompt->element_ = nullptr;
 +    prompt->CloseDialog();
++    return false;
 +  }
++  controller->ScheduleCheck();
 +  return false;
++}
++
++// static
++void ConfirmPromptController::SubtreeWillBeRemoved(Node& root,
++                                                   bool children_only) {
++  if (!RuntimeEnabledFeatures::ConfirmAttributeEnabled() ||
++      !root.isConnected() || ScriptForbiddenScope::IsScriptForbidden() ||
++      EventDispatchForbiddenScope::IsEventDispatchForbidden()) {
++    return;
++  }
++  ConfirmPromptController* controller = FromIfExists(root.GetDocument());
++  if (!controller || controller->prompts_.empty()) {
++    return;
++  }
++  HeapVector<Member<ConfirmPrompt>> removed;
++  for (const auto& entry : controller->prompts_) {
++    HTMLElement* element = entry.key.Get();
++    if ((children_only && element == &root) ||
++        !root.IsShadowIncludingInclusiveAncestorOf(*element)) {
++      continue;
++    }
++    removed.push_back(entry.value);
++  }
++  // Closing a prompt moves focus, which runs script, so the map is read again
++  // for each one.
++  for (ConfirmPrompt* prompt : removed) {
++    HTMLElement* element = prompt->element_.Get();
++    if (!element) {
++      continue;
++    }
++    auto it = controller->prompts_.find(element);
++    if (it != controller->prompts_.end() && it->value == prompt) {
++      controller->prompts_.erase(it);
++    }
++    prompt->element_ = nullptr;
++    prompt->CloseDialog();
++  }
++}
++
++void ConfirmPromptController::ScheduleCheck() {
++  Document& document = *GetSupplementable();
++  if (check_scheduled_ || prompts_.empty() || !document.domWindow()) {
++    return;
++  }
++  check_scheduled_ = true;
++  // TODO: arronei: this asks for an animation frame at every rendering update
++  // while a prompt is open, so that a change is noticed without anything else
++  // scheduling a frame. A real implementation would schedule one only when an
++  // element with an open prompt changes.
++  document.RequestAnimationFrame(
++      MakeGarbageCollected<ConfirmPromptCheck>(*this),
++      FrameCallbackType::kInternal);
++}
++
++// https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#changes-while-open
++void ConfirmPromptController::CloseThoseThatCanNoLongerAsk() {
++  check_scheduled_ = false;
++  if (prompts_.empty()) {
++    return;
++  }
++  HeapVector<Member<HTMLElement>> elements;
++  for (const auto& entry : prompts_) {
++    elements.push_back(entry.key);
++  }
++  // In tree order.
++  std::sort(elements.begin(), elements.end(),
++            [](const Member<HTMLElement>& a, const Member<HTMLElement>& b) {
++              return a->compareDocumentPosition(
++                         b.Get(), Node::kTreatShadowTreesAsComposed) &
++                     Node::kDocumentPositionFollowing;
++            });
++  for (HTMLElement* element : elements) {
++    // Script run by an earlier decline event may have answered or removed it.
++    auto it = prompts_.find(element);
++    if (it == prompts_.end()) {
++      continue;
++    }
++    ConfirmPrompt* prompt = it->value.Get();
++    if (CanNoLongerAsk(*element)) {
++      Answer(*prompt, false);
++    }
++  }
++  ScheduleCheck();
 +}
 +
 +// static
@@ -579,10 +789,10 @@ index 0000000000000..8e407bf156e2d
 +}  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/confirm_prompt.h b/third_party/blink/renderer/core/html/confirm_prompt.h
 new file mode 100644
-index 0000000000000..2c25357245e61
+index 0000000000000..2c6c6209a517e
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/confirm_prompt.h
-@@ -0,0 +1,82 @@
+@@ -0,0 +1,99 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -599,10 +809,12 @@ index 0000000000000..2c25357245e61
 +namespace blink {
 +
 +class ConfirmPrompt;
++class ConfirmPromptCheck;
 +class ContainerNode;
 +class Event;
 +class HTMLElement;
 +class HTMLFormElement;
++class Node;
 +class ShadowRoot;
 +
 +// Project Incubator: the confirm attribute's prompts.
@@ -643,10 +855,18 @@ index 0000000000000..2c25357245e61
 +  static void ElementRemoved(HTMLElement& element,
 +                             ContainerNode& insertion_point);
 +
++  // Closes, at once and without an answer, the prompts of the elements in
++  // `root`'s subtree (its descendants only if `children_only`), before they are
++  // removed. Call while script may still run, before the removal; where it
++  // can't, ElementRemoved() closes them in a task instead.
++  // https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#close-the-confirm-prompt
++  static void SubtreeWillBeRemoved(Node& root, bool children_only);
++
 +  void Trace(Visitor*) const override;
 +
 + private:
 +  friend class ConfirmPrompt;
++  friend class ConfirmPromptCheck;
 +
 +  // https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#close-the-confirm-prompt
 +  void Answer(ConfirmPrompt&, bool confirmed);
@@ -656,10 +876,17 @@ index 0000000000000..2c25357245e61
 +  // element isn't an <html> element.
 +  ShadowRoot* EnsurePromptRoot();
 +
++  // https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#changes-while-open
++  // Runs CloseThoseThatCanNoLongerAsk() at the next rendering update, after
++  // the page's animation frame callbacks, while any prompt is open.
++  void ScheduleCheck();
++  void CloseThoseThatCanNoLongerAsk();
++
 +  HeapHashMap<Member<HTMLElement>, Member<ConfirmPrompt>> prompts_;
 +  // The submitter whose confirmed form submission is running, so that the ask
 +  // in that submission lets it through once. Cleared when that ask uses it.
 +  Member<HTMLElement> confirmed_element_;
++  bool check_scheduled_ = false;
 +};
 +
 +}  // namespace blink
@@ -1147,10 +1374,10 @@ index 89014c92ad338..e9ed540badf4d 100644
      // iterations. This shipped in M148 and the flag can be removed in M150.
 diff --git a/third_party/blink/web_tests/wpt_internal/confirm-attribute/actions.html b/third_party/blink/web_tests/wpt_internal/confirm-attribute/actions.html
 new file mode 100644
-index 0000000000000..d100003dcdbbc
+index 0000000000000..a274e2551e8d0
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/confirm-attribute/actions.html
-@@ -0,0 +1,142 @@
+@@ -0,0 +1,293 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>confirm attribute: reset, command, popover, and link actions</title>
@@ -1183,14 +1410,14 @@ index 0000000000000..d100003dcdbbc
 +      </form>`);
 +    const events = record(t);
 +    $('i').value = 'typed';
-+    assert_equals(await clickAndAnswer($('b'), decline), 'decline');
-+    assert_equals($('i').value, 'typed', 'declined');
-+    assert_equals(await clickAndAnswer($('b'), accept), 'confirm');
-+    assert_equals($('i').value, 'default', 'confirmed');
++    assert_equals(await clickAndAnswer($('b'), decline), 'decline', 'a reset button asks, and Enter declines (#patch-button)');
++    assert_equals($('i').value, 'typed', 'declined: the form isn\'t reset (#close-the-confirm-prompt)');
++    assert_equals(await clickAndAnswer($('b'), accept), 'confirm', 'Tab, then Enter, confirms (#asking-steps)');
++    assert_equals($('i').value, 'default', 'confirmed: the form is reset (#close-the-confirm-prompt)');
 +    $('i').value = 'typed';
 +    await clickAndAnswer($('r'), accept);
-+    assert_equals($('i').value, 'default', 'input type=reset');
-+    assert_array_equals(events, ['click:b', 'decline:b', 'click:b', 'confirm:b', 'reset:f', 'click:r', 'confirm:r', 'reset:f']);
++    assert_equals($('i').value, 'default', 'input type=reset resets after the user confirms (#patch-input)');
++    assert_array_equals(events, ['click:b', 'decline:b', 'click:b', 'confirm:b', 'reset:f', 'click:r', 'confirm:r', 'reset:f'], 'confirm fires before reset, and only for a confirmed prompt (#close-the-confirm-prompt)');
 +  }, 'a reset button resets only after the user confirms');
 +
 +  promise_test(async (t) => {
@@ -1201,7 +1428,7 @@ index 0000000000000..d100003dcdbbc
 +    await clickAndAnswer($('b'), decline);
 +    await clickAndAnswer($('b'), accept);
 +    await settle();
-+    assert_array_equals(events, ['click:b', 'decline:b', 'click:b', 'confirm:b', 'command:list']);
++    assert_array_equals(events, ['click:b', 'decline:b', 'click:b', 'confirm:b', 'command:list'], 'the command event fires at the target only after the user confirms (#patch-button, #other-features)');
 +  }, 'a custom command fires only after the user confirms');
 +
 +  promise_test(async (t) => {
@@ -1209,9 +1436,9 @@ index 0000000000000..d100003dcdbbc
 +      <button id="b" commandfor="d" command="show-modal" confirm="Open the editor?">Edit</button>
 +      <dialog id="d">Editor</dialog>`);
 +    await clickAndAnswer($('b'), decline);
-+    assert_false($('d').open, 'declined');
++    assert_false($('d').open, 'declined: show-modal doesn\'t run (#patch-button)');
 +    await clickAndAnswer($('b'), accept);
-+    assert_true($('d').open, 'confirmed');
++    assert_true($('d').open, 'confirmed: show-modal runs (#patch-button)');
 +    $('d').close();
 +  }, 'a built-in command runs only after the user confirms');
 +
@@ -1222,7 +1449,7 @@ index 0000000000000..d100003dcdbbc
 +    const events = record(t);
 +    await clickAndAnswer($('b'), accept);
 +    await settle();
-+    assert_array_equals(events, ['click:b', 'confirm:b', 'command:list']);
++    assert_array_equals(events, ['click:b', 'confirm:b', 'command:list'], 'a type=button command button in a form asks, runs its command, and doesn\'t submit (#patch-button)');
 +  }, 'a command button in a form asks before its command, and doesn\'t submit');
 +
 +  promise_test(async (t) => {
@@ -1231,11 +1458,11 @@ index 0000000000000..d100003dcdbbc
 +      <input type="button" id="i" value="Menu" popovertarget="p" confirm="Show the menu?">
 +      <div id="p" popover="manual">Menu</div>`);
 +    await clickAndAnswer($('b'), decline);
-+    assert_false($('p').matches(':popover-open'), 'declined');
++    assert_false($('p').matches(':popover-open'), 'declined: the popover isn\'t shown (#patch-button)');
 +    await clickAndAnswer($('b'), accept);
-+    assert_true($('p').matches(':popover-open'), 'confirmed');
++    assert_true($('p').matches(':popover-open'), 'confirmed: the popover is shown (#patch-button)');
 +    await clickAndAnswer($('i'), accept);
-+    assert_false($('p').matches(':popover-open'), 'input type=button toggled it again');
++    assert_false($('p').matches(':popover-open'), 'input type=button toggled it again after the user confirmed (#patch-input step 4)');
 +  }, 'a popover target button shows or hides the popover only after the user confirms');
 +
 +  promise_test(async (t) => {
@@ -1244,11 +1471,11 @@ index 0000000000000..d100003dcdbbc
 +    t.add_cleanup(() => history.replaceState(null, '', location.pathname + location.search));
 +    await clickAndAnswer($('a'), decline);
 +    await settle();
-+    assert_equals(location.hash, '', 'declined');
++    assert_equals(location.hash, '', 'declined: the link isn\'t followed (#patch-hyperlinks)');
 +    await clickAndAnswer($('a'), accept);
 +    await settle();
-+    assert_equals(location.hash, '#signed-out', 'confirmed');
-+    assert_array_equals(events, ['click:a', 'decline:a', 'click:a', 'confirm:a'], 'one click per activation');
++    assert_equals(location.hash, '#signed-out', 'confirmed: the link is followed (#patch-hyperlinks)');
++    assert_array_equals(events, ['click:a', 'decline:a', 'click:a', 'confirm:a'], 'one click event per activation: the attribute holds back the action, not click (#the-content-attribute, note)');
 +  }, 'a link is followed only after the user confirms');
 +
 +  promise_test(async (t) => {
@@ -1256,9 +1483,9 @@ index 0000000000000..d100003dcdbbc
 +      <button type="button" id="b" confirm="Empty the trash?">Empty trash</button>
 +      <input type="button" id="i" value="Empty trash" confirm="Empty the trash?">`);
 +    const events = record(t);
-+    assert_equals(await clickAndAnswer($('b'), accept), 'confirm');
-+    assert_equals(await clickAndAnswer($('i'), decline), 'decline');
-+    assert_array_equals(events, ['click:b', 'confirm:b', 'click:i', 'decline:i']);
++    assert_equals(await clickAndAnswer($('b'), accept), 'confirm', 'a type=button button with no action still asks, and fires confirm (#the-content-attribute)');
++    assert_equals(await clickAndAnswer($('i'), decline), 'decline', 'so does input type=button, and fires decline (#the-content-attribute)');
++    assert_array_equals(events, ['click:b', 'confirm:b', 'click:i', 'decline:i'], 'one answer event per activation (#events)');
 +  }, 'a button with no action of its own asks, and fires confirm or decline');
 +
 +  promise_test(async (t) => {
@@ -1266,8 +1493,8 @@ index 0000000000000..d100003dcdbbc
 +      <div id="outer"><button type="button" id="b" confirm="Go?">Go</button></div>`);
 +    const heard = [];
 +    for (const type of ['cancel', 'decline']) $('outer').addEventListener(type, () => heard.push(type));
-+    assert_equals(await clickAndAnswer($('b'), decline), 'decline');
-+    assert_array_equals(heard, ['decline']);
++    assert_equals(await clickAndAnswer($('b'), decline), 'decline', 'Enter declines (#asking-steps)');
++    assert_array_equals(heard, ['decline'], 'decline bubbles to the parent, and no cancel event fires (#events)');
 +  }, 'declining fires decline, which bubbles, and never cancel');
 +
 +  promise_test(async (t) => {
@@ -1275,30 +1502,716 @@ index 0000000000000..d100003dcdbbc
 +    let confirmEvent;
 +    $('outer').addEventListener('confirm', (e) => { confirmEvent = e; });
 +    await clickAndAnswer($('b'), accept);
-+    assert_true(confirmEvent instanceof Event, 'bubbled to the parent');
-+    assert_equals(confirmEvent.target, $('b'), 'target');
-+    assert_false(confirmEvent.cancelable, 'cancelable');
++    assert_true(confirmEvent instanceof Event, 'confirm bubbles to the parent (#events)');
++    assert_equals(confirmEvent.target, $('b'), 'confirm is fired at the element (#close-the-confirm-prompt)');
++    assert_false(confirmEvent.cancelable, 'confirm can\'t be canceled (#events)');
 +  }, 'confirm bubbles and can\'t be canceled');
 +
 +  promise_test(async (t) => {
 +    const $ = fixture(t, `
 +      <input type="checkbox" id="c" confirm="Check?">
-+      <button type="button" id="d" disabled confirm="Go?">Go</button>`);
++      <button type="button" id="d" disabled confirm="Go?">Go</button>
++      <button type="button" id="control" confirm="Go?">Go</button>`);
++    // Positive control: an enabled button with the attribute asks, so this browser has the feature.
++    assert_equals(await clickAndAnswer($('control'), decline), 'decline', 'precondition: an enabled button with the attribute asks (#asking-steps)');
 +    const events = record(t);
 +    await test_driver.click($('c'));
 +    await test_driver.click($('d'));
 +    await press(ESC);
 +    await settle();
-+    assert_true($('c').checked, 'checkbox checked at once');
-+    assert_array_equals(events, ['click:c'], 'no prompt');
++    assert_true($('c').checked, 'a checkbox is checked at once: the attribute doesn\'t apply to it (#the-content-attribute)');
++    assert_array_equals(events, ['click:c'], 'no prompt for a checkbox or a disabled button, so no confirm or decline (#the-content-attribute, #patch-button step 1)');
 +  }, 'checkboxes and disabled buttons don\'t ask');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <form id="ac-dis-f">
++        <input type="button" id="ac-dis-control" value="Go" confirm="Go?">
++        <input type="submit" id="ac-dis-submit" disabled confirm="Send?">
++        <input type="reset" id="ac-dis-reset" disabled confirm="Clear?">
++        <input type="button" id="ac-dis-button" value="Go" disabled confirm="Go?">
++        <fieldset disabled><button type="button" id="ac-dis-fs" confirm="Go?">Go</button></fieldset>
++      </form>`);
++    assert_equals(await clickAndAnswer($('ac-dis-control'), decline), 'decline', 'precondition: an enabled input type=button with the attribute asks (#patch-input)');
++    const events = record(t);
++    for (const id of ['ac-dis-submit', 'ac-dis-reset', 'ac-dis-button', 'ac-dis-fs']) $(id).click();
++    await settle();
++    await press(ESC);
++    await settle();
++    assert_array_equals(events, [],
++      'click() does nothing on a disabled form control (HTML: the click() method), which this specification doesn\'t change, so nothing asks and nothing fires (#patch-input, #patch-button)');
++  }, 'disabled inputs, and a button in a disabled fieldset, don\'t ask');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <form id="ac-syn-f">
++        <input id="ac-syn-field" value="default">
++        <input type="button" id="ac-syn-control" value="Go" confirm="Go?">
++        <button id="ac-syn-submit" disabled confirm="Send?">Send</button>
++        <input type="reset" id="ac-syn-reset" disabled confirm="Clear?">
++        <input type="button" id="ac-syn-button" value="Go" disabled confirm="Go?">
++        <fieldset disabled><button type="reset" id="ac-syn-fs" confirm="Clear?">Clear</button></fieldset>
++      </form>`);
++    assert_equals(await clickAndAnswer($('ac-syn-control'), decline), 'decline', 'precondition: an enabled input type=button with the attribute asks (#patch-input)');
++    const events = record(t, ['confirm', 'decline', 'submit', 'reset']);
++    $('ac-syn-field').value = 'typed';
++    // Unlike click(), a click event dispatched from script reaches the activation behavior of a disabled control.
++    for (const id of ['ac-syn-submit', 'ac-syn-reset', 'ac-syn-button', 'ac-syn-fs']) {
++      $(id).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
++      assert_false(pageIsInert(), `the activation behavior of #${id}, which is disabled, returns in its first step, before it asks, so no prompt opens (#patch-button step 1, #patch-input step 1)`);
++    }
++    await settle();
++    await press(ESC);
++    await settle();
++    assert_array_equals(events, [], 'so no confirm or decline event fires, and no action runs (#patch-button step 1, #patch-input step 1)');
++    assert_equals($('ac-syn-field').value, 'typed', 'and the form isn\'t reset (#patch-button step 1, #patch-input step 1)');
++  }, 'a click event dispatched at a disabled button or input doesn\'t ask');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <form id="ac-cc-f"><input id="ac-cc-field" value="default">
++        <button type="reset" id="ac-cc-reset" confirm="Clear?">Clear</button></form>
++      <button id="ac-cc-cmd" commandfor="ac-cc-list" command="--clear" confirm="Clear?">Clear list</button>
++      <ul id="ac-cc-list"></ul>
++      <a id="ac-cc-link" href="#ac-cc-followed" confirm="Go?">Go</a>`);
++    t.add_cleanup(() => history.replaceState(null, '', location.pathname + location.search));
++    assert_equals(await clickAndAnswer($('ac-cc-reset'), decline), 'decline', 'precondition: a click that isn\'t canceled asks (#asking-steps)');
++    const events = record(t);
++    for (const id of ['ac-cc-reset', 'ac-cc-cmd', 'ac-cc-link']) $(id).addEventListener('click', (e) => e.preventDefault());
++    $('ac-cc-field').value = 'typed';
++    for (const id of ['ac-cc-reset', 'ac-cc-cmd', 'ac-cc-link']) await test_driver.click($(id));
++    await settle();
++    await press(ESC);
++    await settle();
++    assert_array_equals(events, ['click:ac-cc-reset', 'click:ac-cc-cmd', 'click:ac-cc-link'],
++      'a listener that cancels click stops the prompt from showing at all (#the-content-attribute, note)');
++    assert_equals($('ac-cc-field').value, 'typed', 'and the reset doesn\'t run (#the-content-attribute, note)');
++    assert_equals(location.hash, '', 'and the link isn\'t followed (#the-content-attribute, note)');
++  }, 'a canceled click on a reset button, a command button, or a link doesn\'t ask, and nothing runs');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<button type="button" id="ac-before" confirm="Go?">Go</button>`);
++    let inertDuringClick = null;
++    $('ac-before').addEventListener('click', () => { inertDuringClick = pageIsInert(); });
++    $('ac-before').click();
++    assert_prompt_open('button.click()');
++    assert_false(inertDuringClick, 'click listeners run before the prompt shows, so the page isn\'t inert yet (#the-content-attribute, note)');
++    const answer = answered($('ac-before'));
++    await decline();
++    assert_equals(await answer, 'decline', 'Enter or Esc declines (#asking-steps)');
++  }, 'click listeners run before the prompt shows');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<a id="ac-ismap" href="#ac-ismap-followed" confirm="Go?"><img ismap width="60" height="30" alt="Map" id="ac-ismap-img"
++      src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='30'/%3E"></a>`);
++    t.add_cleanup(() => history.replaceState(null, '', location.pathname + location.search));
++    await new Promise((resolve) => ($('ac-ismap-img').complete ? resolve() : $('ac-ismap-img').addEventListener('load', resolve, { once: true })));
++    await new test_driver.Actions().pointerMove(10, 5, { origin: $('ac-ismap-img') }).pointerDown().pointerUp().send();
++    assert_prompt_open('a click on a link with an ismap image');
++    assert_equals(location.hash, '', 'the link isn\'t followed before the answer (#patch-hyperlinks)');
++    const answer = answered($('ac-ismap'));
++    await accept();
++    assert_equals(await answer, 'confirm', 'Tab, then Enter, confirms (#asking-steps)');
++    await settle();
++    assert_equals(location.hash, '#ac-ismap-followed?40,20',
++      'the hyperlink suffix from the click on the ismap image is kept and used when the link is followed after the answer (#patch-hyperlinks)');
++  }, 'a confirmed link with an ismap image keeps the coordinates of the click');
++
++  promise_test(async (t) => {
++    assert_implements('navigation' in window, 'the Navigation API reports user involvement as navigate events\' userInitiated');
++    const $ = fixture(t, `<a id="ac-user" href="#ac-user-followed" confirm="Go?">Go</a>`);
++    t.add_cleanup(() => history.replaceState(null, '', location.pathname + location.search));
++    const seen = [];
++    const listener = (e) => seen.push(e.userInitiated);
++    navigation.addEventListener('navigate', listener);
++    t.add_cleanup(() => navigation.removeEventListener('navigate', listener));
++    await test_driver.click($('ac-user'));
++    assert_prompt_open('a click on the link');
++    const answer = answered($('ac-user'));
++    await accept();
++    assert_equals(await answer, 'confirm', 'Tab, then Enter, confirms (#asking-steps)');
++    await settle();
++    assert_array_equals(seen, [true], 'the link is followed with the user involvement of the user\'s click (#patch-hyperlinks: userInvolvement)');
++  }, 'a link the user clicked is followed as a user-initiated navigation after the user confirms');
++
++  promise_test(async (t) => {
++    assert_implements('navigation' in window, 'the Navigation API reports user involvement as navigate events\' userInitiated');
++    const $ = fixture(t, `<a id="ac-script" href="#ac-script-followed" confirm="Go?">Go</a>`);
++    t.add_cleanup(() => history.replaceState(null, '', location.pathname + location.search));
++    const seen = [];
++    const listener = (e) => seen.push(e.userInitiated);
++    navigation.addEventListener('navigate', listener);
++    t.add_cleanup(() => navigation.removeEventListener('navigate', listener));
++    $('ac-script').click();
++    assert_prompt_open('a.click()');
++    const answer = answered($('ac-script'));
++    await accept();
++    assert_equals(await answer, 'confirm', 'Tab, then Enter, confirms (#asking-steps)');
++    await settle();
++    assert_array_equals(seen, [false],
++      'the link is followed with the user involvement of the activation that asked, a click from script ("none"), not of the key press that confirmed (#patch-hyperlinks: userInvolvement)');
++  }, 'a link clicked from script is followed as a navigation the user didn\'t start, even after the user confirms');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <a id="ac-dl-control" href="#ac-dl-control-followed" confirm="Go?">Go</a>
++      <a id="ac-dl" href="resources/helpers.js" download="helpers.txt" confirm="Download it?">Download</a>`);
++    t.add_cleanup(() => history.replaceState(null, '', location.pathname + location.search));
++    // The control comes first, so a browser without the feature stops here and downloads nothing.
++    assert_equals(await clickAndAnswer($('ac-dl-control'), decline), 'decline', 'precondition: a link with the attribute asks (#patch-hyperlinks)');
++    const events = record(t);
++    const here = location.href;
++    await test_driver.click($('ac-dl'));
++    assert_prompt_open('a click on a link with a download attribute');
++    const answer = answered($('ac-dl'));
++    await decline();
++    assert_equals(await answer, 'decline', 'a link with a download attribute asks before it downloads, and Enter declines (#patch-hyperlinks step 4)');
++    await settle();
++    assert_array_equals(events, ['click:ac-dl', 'decline:ac-dl'], 'one click, and decline at the link (#close-the-confirm-prompt step 4)');
++    assert_equals(location.href, here, 'a declined download link isn\'t followed either (#patch-hyperlinks)');
++  }, 'a link with a download attribute asks, and declining fires decline');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/confirm-attribute/activation.html b/third_party/blink/web_tests/wpt_internal/confirm-attribute/activation.html
+new file mode 100644
+index 0000000000000..eac6d82c47f21
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/confirm-attribute/activation.html
+@@ -0,0 +1,79 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>confirm attribute: the action runs with the activation of the confirm button</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#close-the-confirm-prompt">
++<meta name="timeout" content="long">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-actions.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<script src="resources/helpers.js"></script>
++<body>
++<script>
++  'use strict';
++
++  // The spec's note: "The action runs after the user activates the confirm button, so it has transient activation. A
++  // link with target="_blank" opens its window without being blocked as a popup." The first subtest must run before
++  // anything in this page has user activation, so these subtests stay in a file of their own, in this order.
++
++  // resources/opened.html reports on the channel named in its URL's fragment, so a page that new-tab.html opened late
++  // isn't counted here.
++  const CHANNEL = 'confirm-activation';
++  function opened(t) {
++    const names = [];
++    const channel = new BroadcastChannel(CHANNEL);
++    channel.onmessage = (e) => names.push(e.data.opened);
++    t.add_cleanup(() => channel.close());
++    return names;
++  }
++  const until = (condition, ms = 3000) => new Promise((resolve) => {
++    const started = performance.now();
++    (function check() {
++      if (condition() || performance.now() - started > ms) return resolve();
++      step_timeout(check, 50);
++    })();
++  });
++
++  promise_test(async (t) => {
++    // Not a failure of the browser: without this, the subtest can't tell the confirm button's activation from an
++    // earlier one, so it reports that it couldn't run (PRECONDITION_FAILED). Load the page again and don't touch it.
++    assert_implements_optional(!navigator.userActivation.hasBeenActive,
++      'this subtest needs a page that has had no user activation yet (#security-privacy: script can open a prompt without it); it must be the first thing that runs after the page loads');
++    const $ = fixture(t, `<a id="ua-first" href="resources/opened.html?ua-first#${CHANNEL}" target="_blank" confirm="Open it?">Open</a>`);
++    const names = opened(t);
++    let activeInListener = null;
++    $('ua-first').addEventListener('confirm', () => { activeInListener = navigator.userActivation.isActive; });
++    $('ua-first').click();
++    assert_prompt_open('a.click() from script, with no user activation');
++    await settle();
++    assert_array_equals(names, [], 'nothing opens before the answer (#patch-hyperlinks)');
++    const answer = answered($('ua-first'));
++    await accept();
++    assert_equals(await answer, 'confirm', 'Tab, then Enter, confirms (#asking-steps)');
++    assert_true(activeInListener, 'the confirm event and the action run with the transient activation of the confirm button (#close-the-confirm-prompt, note)');
++    await until(() => names.length);
++    // A little longer, so a link that opens twice is caught.
++    await settle();
++    assert_array_equals(names, ['ua-first'], 'the target="_blank" link opened its window, once, without being blocked as a popup (#close-the-confirm-prompt, note)');
++  }, 'a target=_blank link clicked from script with no user activation opens after the user confirms');
++
++  promise_test(async (t) => {
++    await new Promise((resolve) => step_timeout(resolve, 6000));
++    assert_true(navigator.userActivation.hasBeenActive, 'precondition: the page has sticky activation from the earlier key presses (HTML user activation)');
++    assert_false(navigator.userActivation.isActive, 'precondition: their transient activation has expired (HTML user activation)');
++    const $ = fixture(t, `<a id="ua-later" href="resources/opened.html?ua-later#${CHANNEL}" target="_blank" confirm="Open it?">Open</a>`);
++    const names = opened(t);
++    let activeInListener = null;
++    $('ua-later').addEventListener('confirm', () => { activeInListener = navigator.userActivation.isActive; });
++    $('ua-later').click();
++    assert_prompt_open('a.click() from script, with only sticky activation');
++    const answer = answered($('ua-later'));
++    await accept();
++    assert_equals(await answer, 'confirm', 'Tab, then Enter, confirms (#asking-steps)');
++    assert_true(activeInListener, 'the action runs with new transient activation from the confirm button, not the expired one (#close-the-confirm-prompt, note)');
++    await until(() => names.length);
++    await settle();
++    assert_array_equals(names, ['ua-later'], 'the target="_blank" link opened its window, once (#close-the-confirm-prompt, note)');
++  }, 'after an earlier activation expired, a target=_blank link clicked from script opens after the user confirms');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/confirm-attribute/applies.html b/third_party/blink/web_tests/wpt_internal/confirm-attribute/applies.html
+new file mode 100644
+index 0000000000000..11995e323f162
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/confirm-attribute/applies.html
+@@ -0,0 +1,156 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>confirm attribute: where it applies, and when an element needs confirmation</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#the-content-attribute">
++<meta name="timeout" content="long">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-actions.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<script src="resources/helpers.js"></script>
++<style>
++  a, area, button, input, summary, div { display: inline-block; min-inline-size: 4rem; min-block-size: 1.5rem; }
++</style>
++<body>
++<script>
++  'use strict';
++
++  // Each subtest first shows, with an element the attribute applies to, that this browser asks (a positive control),
++  // so the "doesn't ask" checks after it fail in a browser without the feature instead of passing because nothing asks.
++  async function assert_asks(el, how = 'activating it') {
++    const answer = answered(el);
++    el.click();
++    await decline();
++    assert_equals(await answer, 'decline',
++      `precondition: ${how} should ask, and the cancel button, which starts with focus, should decline (#asking-steps)`);
++  }
++  // Activates el, gives a prompt the chance to show, and declines it with Esc if it did.
++  async function activateAndDismiss(el) {
++    el.click();
++    await settle();
++    await press(ESC);
++    await settle();
++  }
++  const clearHash = (t) => t.add_cleanup(() => history.replaceState(null, '', location.pathname + location.search));
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <img id="ap-img" usemap="#ap-map" width="60" height="30" alt="Map"
++           src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='30'/%3E">
++      <map name="ap-map"><area id="ap-area" shape="rect" coords="0,0,60,30" href="#ap-area-followed" confirm="Go there?" alt="Go"></map>`);
++    clearHash(t);
++    const events = record(t);
++    const answer = answered($('ap-area'));
++    $('ap-area').click();
++    await settle();
++    assert_equals(location.hash, '', 'an area that needs confirmation isn\'t followed before the answer (#patch-hyperlinks)');
++    await decline();
++    assert_equals(await answer, 'decline', 'an area with href asks, and the cancel button declines (#the-content-attribute)');
++    await settle();
++    assert_equals(location.hash, '', 'a declined area isn\'t followed (#close-the-confirm-prompt)');
++    const second = answered($('ap-area'));
++    $('ap-area').click();
++    await accept();
++    assert_equals(await second, 'confirm', 'Tab, then Enter, confirms (#asking-steps)');
++    await settle();
++    assert_equals(location.hash, '#ap-area-followed', 'a confirmed area is followed (#patch-hyperlinks)');
++    assert_array_equals(events, ['click:ap-area', 'decline:ap-area', 'click:ap-area', 'confirm:ap-area'], 'one answer event per activation (#events)');
++  }, 'an area element with an href asks before it is followed');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <a id="ap-link" href="#ap-link-followed" confirm="Go?">With href</a>
++      <a id="ap-nohref" confirm="Go?" tabindex="0">Without href</a>
++      <map name="ap-map2"><area id="ap-noharea" shape="rect" coords="0,0,10,10" confirm="Go?" alt="x"></map>`);
++    clearHash(t);
++    await assert_asks($('ap-link'), 'an a element with an href');
++    const events = record(t);
++    await activateAndDismiss($('ap-nohref'));
++    await activateAndDismiss($('ap-noharea'));
++    assert_array_equals(events, ['click:ap-nohref', 'click:ap-noharea'],
++      'an a or area element without an href doesn\'t ask: the attribute applies only to links with an href (#the-content-attribute)');
++  }, 'a and area elements without an href don\'t ask');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <input type="button" id="ap-control" value="Go" confirm="Go?">
++      <input type="checkbox" id="ap-checkbox" confirm="Check?">
++      <input type="radio" id="ap-radio" name="ap-radio" confirm="Pick?">
++      <input type="text" id="ap-text" confirm="Type?">`);
++    await assert_asks($('ap-control'), 'an input type=button');
++    const events = record(t);
++    for (const id of ['ap-checkbox', 'ap-radio', 'ap-text']) await activateAndDismiss($(id));
++    assert_true($('ap-checkbox').checked, 'a checkbox is checked at once: the attribute doesn\'t apply to it (#the-content-attribute)');
++    assert_true($('ap-radio').checked, 'a radio button is checked at once: the attribute doesn\'t apply to it (#the-content-attribute)');
++    assert_array_equals(events, ['click:ap-checkbox', 'click:ap-radio', 'click:ap-text'],
++      'no confirm or decline event: inputs in other states don\'t ask (#the-content-attribute)');
++  }, 'inputs in the Checkbox, Radio Button, and Text states don\'t ask');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <form id="ap-form">
++        <input type="text" id="ap-field" name="q" confirm="Search now?">
++        <button id="ap-default" confirm="Search now?">Search</button>
++      </form>`);
++    const events = record(t); // Cancels the submissions, so a browser without the feature stays on this page.
++    // The positive control comes first: with the attribute on the default button, implicit submission asks.
++    const answer = answered($('ap-default'));
++    await test_driver.send_keys($('ap-field'), ENTER);
++    await decline();
++    assert_equals(await answer, 'decline', 'precondition: with the attribute on the default button, implicit submission asks, and the cancel button declines (#other-features)');
++    $('ap-default').removeAttribute('confirm');
++    events.length = 0;
++    await test_driver.send_keys($('ap-field'), ENTER);
++    await settle();
++    await press(ESC);
++    await settle();
++    assert_array_equals(events, ['click:ap-default', 'submit:ap-form'],
++      'the attribute on a text field has no effect: implicit submission through a default button without one submits at once (#the-content-attribute)');
++  }, 'the attribute on a text field doesn\'t make implicit submission ask');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <button type="button" id="ap-button" confirm="Go?">Go</button>
++      <details id="ap-details"><summary id="ap-summary" confirm="Open?">More</summary>Text</details>
++      <div id="ap-div" tabindex="0" confirm="Go?">Div</div>`);
++    await assert_asks($('ap-button'), 'a button');
++    const events = record(t);
++    await activateAndDismiss($('ap-summary'));
++    await activateAndDismiss($('ap-div'));
++    assert_true($('ap-details').open, 'a summary opens its details element at once: the attribute has no effect on it (#the-content-attribute)');
++    assert_array_equals(events, ['click:ap-summary', 'click:ap-div'], 'no confirm or decline event on other elements (#the-content-attribute)');
++  }, 'the attribute has no effect on other elements, such as summary and div');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<button type="button" id="ap-space" confirm=" ">Go</button>`);
++    const answer = answered($('ap-space'));
++    $('ap-space').click();
++    await decline();
++    assert_equals(await answer, 'decline',
++      'a value of one space isn\'t the empty string, so the element needs confirmation and asks (#the-content-attribute)');
++  }, 'a value that is only white space asks');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <form id="ap-rf"><input id="ap-ri" value="default">
++        <button type="reset" id="ap-reset-control" confirm="Clear?">Clear</button>
++        <button type="reset" id="ap-reset" confirm="">Clear</button></form>
++      <button id="ap-cmd" commandfor="ap-list" command="--clear" confirm="">Clear list</button>
++      <ul id="ap-list"></ul>
++      <a id="ap-a" href="#ap-a-followed" confirm="">Go</a>
++      <button popovertarget="ap-pop" id="ap-pt" confirm="">Menu</button>
++      <div id="ap-pop" popover="manual">Menu</div>`);
++    clearHash(t);
++    await assert_asks($('ap-reset-control'), 'a reset button with a non-empty attribute');
++    const events = record(t, ['click', 'confirm', 'decline', 'reset', 'command']);
++    $('ap-ri').value = 'typed';
++    for (const id of ['ap-reset', 'ap-cmd', 'ap-a', 'ap-pt']) await activateAndDismiss($(id));
++    assert_equals($('ap-ri').value, 'default', 'an empty attribute: the reset ran at once (#asking-steps step 1)');
++    assert_equals(location.hash, '#ap-a-followed', 'an empty attribute: the link was followed at once (#asking-steps step 1)');
++    assert_true($('ap-pop').matches(':popover-open'), 'an empty attribute: the popover was shown at once (#asking-steps step 1)');
++    $('ap-pop').hidePopover();
++    assert_array_equals(events, ['click:ap-reset', 'reset:ap-rf', 'click:ap-cmd', 'command:ap-list', 'click:ap-a', 'click:ap-pt'],
++      'an empty attribute doesn\'t ask, so no confirm or decline event fires (#the-content-attribute)');
++  }, 'an empty attribute doesn\'t ask on reset, command, link, and popover target elements');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/confirm-attribute/changes.html b/third_party/blink/web_tests/wpt_internal/confirm-attribute/changes.html
+new file mode 100644
+index 0000000000000..a4ad2657dbaf9
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/confirm-attribute/changes.html
+@@ -0,0 +1,282 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>confirm attribute: changes while the prompt is open</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#changes-while-open">
++<meta name="timeout" content="long">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-actions.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<script src="resources/helpers.js"></script>
++<style>
++  button, a { display: inline-block; inline-size: 8rem; block-size: 2rem; }
++</style>
++<body>
++<script>
++  'use strict';
++
++  const FORM = `
++    <form id="f"><fieldset id="set">
++      <input id="i" value="default">
++      <button type="reset" id="b" confirm="Clear the form?">Clear</button>
++    </fieldset></form>`;
++
++  // Opens the prompt of #b, makes a change, and returns what the element hears and what happened to the field.
++  async function changeWhileOpen(t, change) {
++    const $ = fixture(t, FORM);
++    const events = record(t);
++    $('i').value = 'typed';
++    await test_driver.click($('b'));
++    const answer = answered($('b'));
++    change($);
++    return { answer: await answer, events, value: $('i').value, $ };
++  }
++
++  promise_test(async (t) => {
++    const { answer, events, value } = await changeWhileOpen(t, ($) => $('b').removeAttribute('confirm'));
++    assert_equals(answer, 'decline', 'an element without the attribute can no longer ask, so its prompt closes as declined (#changes-while-open)');
++    assert_equals(value, 'typed', 'the action did not run (#changes-while-open)');
++    assert_array_equals(events, ['click:b', 'decline:b'], 'decline fires as when the user declines (#changes-while-open)');
++  }, 'removing the attribute closes the prompt as declined');
++
++  promise_test(async (t) => {
++    const { answer, value } = await changeWhileOpen(t, ($) => $('b').setAttribute('confirm', ''));
++    assert_equals(answer, 'decline', 'an empty attribute doesn\'t need confirmation, so the prompt closes as declined (#changes-while-open)');
++    assert_equals(value, 'typed', 'the action did not run (#changes-while-open)');
++  }, 'setting the attribute to the empty string closes the prompt as declined');
++
++  promise_test(async (t) => {
++    const { answer, value } = await changeWhileOpen(t, ($) => { $('b').disabled = true; });
++    assert_equals(answer, 'decline', 'a disabled button can no longer ask, so the prompt closes as declined (#changes-while-open)');
++    assert_equals(value, 'typed', 'the action did not run (#changes-while-open)');
++  }, 'disabling the button closes the prompt as declined');
++
++  promise_test(async (t) => {
++    const { answer, value } = await changeWhileOpen(t, ($) => { $('set').disabled = true; });
++    assert_equals(answer, 'decline', 'a button disabled by a fieldset ancestor can no longer ask, so the prompt closes as declined (#changes-while-open)');
++    assert_equals(value, 'typed', 'the action did not run (#changes-while-open)');
++  }, 'disabling a fieldset around the button closes the prompt as declined');
++
++  promise_test(async (t) => {
++    const { answer, $ } = await changeWhileOpen(t, ($) => $('b').removeAttribute('confirm'));
++    await answer;
++    await press(TAB, ENTER);
++    await settle();
++    assert_equals($('i').value, 'typed', 'the prompt is closed, so the keys that would have confirmed it don\'t run the action (#changes-while-open)');
++  }, 'after the prompt closes this way, the keys that would have confirmed do nothing');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, FORM);
++    $('i').value = 'typed';
++    await test_driver.click($('b'));
++    $('b').setAttribute('confirm', 'Another question?');
++    await settle();
++    const answer = answered($('b'));
++    await accept();
++    assert_equals(await answer, 'confirm', 'another non-empty value doesn\'t close the prompt, so Tab, then Enter, confirms (#changes-while-open)');
++    assert_equals($('i').value, 'default', 'the action ran (#close-the-confirm-prompt)');
++  }, 'changing the attribute to another question keeps the prompt open');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<a id="a" href="#followed" confirm="Go there?">Go</a>`);
++    t.add_cleanup(() => history.replaceState(null, '', location.pathname + location.search));
++    await test_driver.click($('a'));
++    const answer = answered($('a'));
++    $('a').removeAttribute('href');
++    assert_equals(await answer, 'decline', 'a link without href doesn\'t need confirmation, so the prompt closes as declined (#changes-while-open)');
++    assert_equals(location.hash, '', 'the link was not followed (#changes-while-open)');
++  }, 'a link that loses its href closes the prompt as declined');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<form id="ch-type-f"><input id="ch-type-field" value="default"><input type="reset" id="ch-type" confirm="Clear?"></form>`);
++    $('ch-type-field').value = 'typed';
++    $('ch-type').click();
++    assert_prompt_open('input type=reset');
++    const answer = answered($('ch-type'));
++    $('ch-type').type = 'text';
++    assert_equals(await answer, 'decline', 'an input changed to a type the attribute doesn\'t apply to can no longer ask, so the prompt closes as declined (#changes-while-open)');
++    assert_equals($('ch-type-field').value, 'typed', 'the action did not run (#changes-while-open)');
++  }, 'changing an input to a type the attribute doesn\'t apply to closes the prompt as declined');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<input type="button" id="ch-input-dis" value="Go" confirm="Go?">`);
++    $('ch-input-dis').click();
++    assert_prompt_open('input type=button');
++    const answer = answered($('ch-input-dis'));
++    $('ch-input-dis').disabled = true;
++    assert_equals(await answer, 'decline', 'a disabled input can no longer ask, so the prompt closes as declined (#changes-while-open)');
++  }, 'disabling an input closes the prompt as declined');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <img usemap="#ch-map" width="60" height="30" alt="Map" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='30'/%3E">
++      <map name="ch-map"><area id="ch-area" shape="rect" coords="0,0,60,30" href="#ch-area-followed" confirm="Go?" alt="Go"></map>`);
++    t.add_cleanup(() => history.replaceState(null, '', location.pathname + location.search));
++    $('ch-area').click();
++    assert_prompt_open('area.click()');
++    const answer = answered($('ch-area'));
++    $('ch-area').removeAttribute('href');
++    assert_equals(await answer, 'decline', 'an area that loses its href no longer needs confirmation, so the prompt closes as declined (#changes-while-open)');
++    assert_equals(location.hash, '', 'the area was not followed (#changes-while-open)');
++  }, 'an area that loses its href closes the prompt as declined');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <form id="ch-legend-f"><input id="ch-legend-field" value="default">
++        <fieldset id="ch-legend-set"><legend><button type="reset" id="ch-legend" confirm="Clear?">Clear</button></legend>
++          <button type="button" id="ch-legend-other" confirm="Go?">Other</button></fieldset></form>`);
++    $('ch-legend-field').value = 'typed';
++    $('ch-legend').click();
++    assert_prompt_open('a reset button in a fieldset\'s first legend');
++    const events = record(t);
++    $('ch-legend-set').disabled = true;
++    await settle();
++    assert_true(pageIsInert(), 'a button in the first legend of a disabled fieldset isn\'t disabled, so it can still ask and its prompt stays open (#changes-while-open, HTML\'s definition of disabled)');
++    const answer = answered($('ch-legend'));
++    await accept();
++    assert_equals(await answer, 'confirm', 'Tab, then Enter, confirms (#asking-steps)');
++    assert_equals($('ch-legend-field').value, 'default', 'the action ran (#close-the-confirm-prompt)');
++    assert_array_equals(events, ['confirm:ch-legend', 'reset:ch-legend-f'], 'confirm, then the reset (#close-the-confirm-prompt)');
++  }, 'disabling a fieldset doesn\'t close the prompt of a button in its first legend');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<form id="ch-same-f"><input id="ch-same-field" value="default"><button type="reset" id="ch-same" confirm="Clear?">Clear</button></form>`);
++    $('ch-same-field').value = 'typed';
++    $('ch-same').click();
++    assert_prompt_open('a reset button');
++    const events = record(t);
++    $('ch-same').removeAttribute('confirm');
++    $('ch-same').setAttribute('confirm', 'Clear the form?');
++    $('ch-same').disabled = true;
++    $('ch-same').disabled = false;
++    await settle();
++    assert_true(pageIsInert(), 'the prompt closes only if the element can no longer ask when the rendering is updated, so changes undone in the same task keep it open (#changes-while-open)');
++    const answer = answered($('ch-same'));
++    await accept();
++    assert_equals(await answer, 'confirm', 'Tab, then Enter, confirms (#asking-steps)');
++    assert_equals($('ch-same-field').value, 'default', 'the action ran (#close-the-confirm-prompt)');
++    assert_array_equals(events, ['confirm:ch-same', 'reset:ch-same-f'], 'no decline: the prompt stayed open; then confirm and the reset (#changes-while-open)');
++  }, 'changes undone before the rendering is updated keep the prompt open');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <button type="button" id="ch-first" confirm="First?">First</button>
++      <button type="button" id="ch-second" confirm="Second?">Second</button>`);
++    const declined = [];
++    for (const id of ['ch-first', 'ch-second']) $(id).addEventListener('decline', () => declined.push(id));
++    // Opened in the opposite order to the tree, so only tree order puts the first button first.
++    $('ch-second').click();
++    $('ch-first').click();
++    assert_prompt_open('two buttons clicked from script');
++    $('ch-second').removeAttribute('confirm');
++    $('ch-first').removeAttribute('confirm');
++    await settle();
++    await settle();
++    assert_array_equals(declined, ['ch-first', 'ch-second'],
++      'both prompts close as declined, in tree order (#changes-while-open)');
++    assert_false(pageIsInert(), 'both prompts are gone, so the page isn\'t inert (#close-the-confirm-prompt)');
++  }, 'prompts that can no longer ask close in tree order');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <button type="button" id="ch-both-a" confirm="First?">First</button>
++      <button type="button" id="ch-both-b" confirm="Second?">Second</button>`);
++    const declined = [];
++    for (const id of ['ch-both-a', 'ch-both-b']) $(id).addEventListener('decline', () => declined.push(id));
++    $('ch-both-b').click();
++    $('ch-both-a').click();
++    assert_prompt_open('two buttons clicked from script');
++    $('ch-both-b').removeAttribute('confirm');
++    $('ch-both-a').removeAttribute('confirm');
++    await settle();
++    await settle();
++    assert_array_equals(declined.slice().sort(), ['ch-both-a', 'ch-both-b'],
++      'each open prompt whose element can no longer ask closes as declined, once (#changes-while-open)');
++    assert_false(pageIsInert(), 'both prompts are gone, so the page isn\'t inert (#close-the-confirm-prompt)');
++  }, 'two open prompts that can no longer ask both close as declined');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<input id="ch-focus-field" aria-label="Field"><button type="button" id="ch-focus" confirm="Go?">Go</button>`);
++    $('ch-focus-field').focus();
++    $('ch-focus').click();
++    assert_prompt_open('button.click()');
++    const answer = answered($('ch-focus'));
++    $('ch-focus').removeAttribute('confirm');
++    assert_equals(await answer, 'decline', 'removing the attribute closes the prompt as declined (#changes-while-open)');
++    assert_equals(document.activeElement, $('ch-focus-field'), 'closing the prompt puts focus back where it was (#close-the-confirm-prompt step 3)');
++    assert_false(pageIsInert(), 'and the page isn\'t inert any more (#close-the-confirm-prompt step 3)');
++  }, 'a prompt closed by a change gives focus back and stops making the page inert');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<form id="ch-micro-f"><input id="ch-micro-field" value="default"><button type="reset" id="ch-micro" confirm="Clear?">Clear</button></form>`);
++    $('ch-micro-field').value = 'typed';
++    const events = record(t);
++    // Opened, changed, and undone in one task: the undo waits for a microtask, so anything that checks the element
++    // at a microtask checkpoint, such as a mutation observer, sees the change; the rendering update doesn't.
++    await new Promise((resolve) => step_timeout(() => {
++      $('ch-micro').click();
++      $('ch-micro').removeAttribute('confirm');
++      Promise.resolve().then(() => Promise.resolve()).then(() => {
++        $('ch-micro').setAttribute('confirm', 'Clear the form?');
++        resolve();
++      });
++    }, 0));
++    await settle();
++    assert_true(pageIsInert(), 'the prompt closes only if the element can no longer ask when the rendering is updated, not at a microtask checkpoint before it (#changes-while-open)');
++    const answer = answered($('ch-micro'));
++    await accept();
++    assert_equals(await answer, 'confirm', 'Tab, then Enter, confirms (#asking-steps)');
++    assert_equals($('ch-micro-field').value, 'default', 'the action ran (#close-the-confirm-prompt)');
++    assert_array_equals(events, ['click:ch-micro', 'confirm:ch-micro', 'reset:ch-micro-f'], 'no decline: the prompt stayed open; then confirm and the reset (#changes-while-open)');
++  }, 'a change undone in a later microtask of the same task keeps the prompt open');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<form id="ch-late-f"><input id="ch-late-field" value="default"><button type="reset" id="ch-late" confirm="Clear?">Clear</button></form>`);
++    const button = $('ch-late');
++    const events = record(t);
++    // The element has its attribute whenever the rendering is updated, so the steps of #changes-while-open keep the
++    // prompt, and lacks it in between, which is when the user answers. An animation frame callback puts the attribute
++    // back just before the rendering update's check, and a timer takes it away again just after. The callbacks start
++    // before the prompt opens, so they come first in each frame.
++    let armed = false;
++    let stopped = false;
++    t.add_cleanup(() => { stopped = true; });
++    (function eachFrame() {
++      if (stopped) return;
++      if (armed) {
++        button.setAttribute('confirm', 'Clear?');
++        step_timeout(() => { if (armed) button.removeAttribute('confirm'); }, 0);
++      }
++      requestAnimationFrame(eachFrame);
++    })();
++    // A key can land in the moment between the callback and its timer, while the attribute is there. Then the user
++    // confirmed an element that can ask, confirm is right, and the subtest tries again.
++    let answer;
++    let attributeAtConfirm;
++    button.addEventListener('confirm', () => { attributeAtConfirm = button.hasAttribute('confirm'); });
++    for (let attempt = 0; attempt < 5; attempt++) {
++      $('ch-late-field').value = 'typed';
++      events.length = 0;
++      attributeAtConfirm = null;
++      button.click();
++      assert_prompt_open('button.click()');
++      armed = true;
++      button.removeAttribute('confirm');
++      for (let i = 0; i < 6; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
++      await settle();
++      assert_true(pageIsInert(), 'the element could ask at each rendering update, so the prompt is still open after several of them (#changes-while-open)');
++      const event = answered(button);
++      await accept();
++      answer = await event;
++      armed = false;
++      button.setAttribute('confirm', 'Clear?');
++      if (answer !== 'confirm' || attributeAtConfirm !== true) break;
++    }
++    assert_equals(answer, 'decline',
++      'the user activated the confirm button while the element had no confirm attribute, so it can no longer ask and its prompt closes with false (#asking-steps)');
++    await settle();
++    assert_equals($('ch-late-field').value, 'typed', 'the action did not run (#close-the-confirm-prompt step 4)');
++    assert_array_equals(events, ['click:ch-late', 'decline:ch-late'], 'decline fires, and no confirm or reset (#close-the-confirm-prompt step 4)');
++  }, 'activating the confirm button of an element that can no longer ask declines');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/confirm-attribute/edge-cases.html b/third_party/blink/web_tests/wpt_internal/confirm-attribute/edge-cases.html
 new file mode 100644
-index 0000000000000..437bfb2bb8fcd
+index 0000000000000..a02e30636639e
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/confirm-attribute/edge-cases.html
-@@ -0,0 +1,354 @@
+@@ -0,0 +1,430 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>confirm attribute: edge cases</title>
@@ -1652,13 +2565,227 @@ index 0000000000000..437bfb2bb8fcd
 +    assert_equals(cancels, 0, 'a dialog around the button hears no cancel');
 +    assert_true($('d').open, 'and stays open');
 +  }, 'declining a prompt inside a dialog doesn\'t cancel the dialog');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <input id="field" aria-label="Field">
++      <div id="holder"><p><button type="button" id="b" confirm="Go?">Go</button></p></div>`);
++    const events = record(t, ['confirm', 'decline']);
++    $('field').focus();
++    $('b').click();
++    assert_prompt_open('button.click()');
++    $('holder').textContent = '';
++    assert_equals(document.activeElement, $('field'), 'replacing the children of an ancestor closes the prompt at once, and focus goes back');
++    assert_false(pageIsInert(), 'and the page isn\'t inert any more');
++    await press(TAB, ENTER);
++    await settle();
++    assert_array_equals(events, [], 'without an answer');
++  }, 'removing an ancestor\'s children closes the prompt at once');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<input id="field" aria-label="Field"><div id="host"></div>`);
++    const shadow = $('host').attachShadow({ mode: 'open' });
++    shadow.innerHTML = '<button type="button" id="inner" confirm="Go?">Go</button>';
++    const inner = shadow.getElementById('inner');
++    const events = [];
++    for (const type of ['confirm', 'decline']) inner.addEventListener(type, () => events.push(type));
++    $('field').focus();
++    inner.click();
++    assert_prompt_open('a button in a shadow tree');
++    $('host').remove();
++    assert_equals(document.activeElement, $('field'), 'removing the shadow host closes the prompt at once, and focus goes back');
++    assert_false(pageIsInert(), 'and the page isn\'t inert any more');
++    await settle();
++    assert_array_equals(events, [], 'without an answer');
++  }, 'removing the shadow host of an element closes its prompt at once');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <form id="f"><input id="i" value="default"><input type="reset" id="b" confirm="Clear?"></form>
++      <a id="a" href="#one" confirm="Go?">Go</a>`);
++    t.add_cleanup(() => history.replaceState(null, '', location.pathname + location.search));
++    const events = record(t, ['confirm', 'decline', 'reset']);
++    $('i').value = 'typed';
++    $('b').click();
++    assert_prompt_open('input type=reset');
++    $('b').type = 'submit';
++    $('b').setAttribute('confirm', 'Submit?');
++    for (let i = 0; i < 3; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
++    assert_true(pageIsInert(), 'an input that changes to another type the attribute applies to can still ask, so its prompt stays open');
++    await press(ESC);
++    await settle();
++    $('a').click();
++    assert_prompt_open('a link');
++    $('a').href = '#two';
++    for (let i = 0; i < 3; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
++    assert_true(pageIsInert(), 'a link whose href changes still has one, so its prompt stays open');
++    await press(ESC);
++    await settle();
++    assert_array_equals(events, ['decline:b', 'decline:a'], 'each prompt closed only when the user declined');
++    assert_equals($('i').value, 'typed', 'and nothing ran');
++  }, 'changes that leave the element able to ask keep its prompt open');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <button type="button" id="b1" confirm="First?">First</button>
++      <button type="button" id="b2" confirm="Second?">Second</button>`);
++    const events = record(t, ['confirm', 'decline']);
++    $('b1').addEventListener('decline', () => $('b2').removeAttribute('confirm'), { once: true });
++    $('b1').click();
++    $('b2').click();
++    assert_prompt_open('two buttons');
++    $('b1').disabled = true;
++    for (let i = 0; i < 4; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
++    await settle();
++    assert_array_equals(events, ['decline:b1', 'decline:b2'],
++      'a change made by a decline listener is noticed in the same or the next rendering update');
++    assert_false(pageIsInert(), 'no prompt is left open');
++  }, 'a decline listener that makes another element unable to ask');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/confirm-attribute/events.html b/third_party/blink/web_tests/wpt_internal/confirm-attribute/events.html
+new file mode 100644
+index 0000000000000..f01349261a446
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/confirm-attribute/events.html
+@@ -0,0 +1,132 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>confirm attribute: the confirm and decline events</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#events">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#close-the-confirm-prompt">
++<meta name="timeout" content="long">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-actions.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<script src="resources/helpers.js"></script>
++<body>
++<script>
++  'use strict';
++
++  // Opens el's prompt from script, answers it, and returns the confirm or decline event that fired at el.
++  async function answer(t, el, how) {
++    const seen = eventsAt(t, el);
++    const answered_ = answered(el);
++    el.click();
++    assert_prompt_open('activating the element from script');
++    await how();
++    assert_not_equals(await answered_, 'no answer', 'precondition: the element should ask, and the answer should fire an event (#close-the-confirm-prompt)');
++    assert_equals(seen.length, 1, 'one event per answer (#events)');
++    return seen[0];
++  }
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<button type="button" id="ev-d" confirm="Go?">Go</button>`);
++    const event = await answer(t, $('ev-d'), decline);
++    assert_equals(event.type, 'decline', 'Enter declines (#asking-steps)');
++    assert_true(event.bubbles, 'decline bubbles (#events)');
++    assert_false(event.cancelable, 'decline can\'t be canceled (#events)');
++  }, 'decline bubbles and can\'t be canceled');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<button type="button" id="ev-iface" confirm="Go?">Go</button>`);
++    for (const [how, type] of [[accept, 'confirm'], [decline, 'decline']]) {
++      const event = await answer(t, $('ev-iface'), how);
++      assert_equals(event.type, type, 'the answer fires its event (#close-the-confirm-prompt)');
++      assert_equals(Object.getPrototypeOf(event), Event.prototype, `${type} is a plain Event, as "fire an event" creates (#close-the-confirm-prompt)`);
++      assert_false(event.composed, `${type} isn't composed, as "fire an event" leaves it (#close-the-confirm-prompt)`);
++      assert_equals(event.target, $('ev-iface'), `${type} is fired at the element (#close-the-confirm-prompt)`);
++    }
++  }, 'confirm and decline are plain Event objects that aren\'t composed, fired at the element');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<button type="button" id="ev-trusted" confirm="Go?">Go</button>`);
++    for (const [how, type] of [[accept, 'confirm'], [decline, 'decline']]) {
++      const event = await answer(t, $('ev-trusted'), how);
++      assert_true(event.isTrusted, `${type} is fired by the user agent, so it is trusted (#close-the-confirm-prompt)`);
++    }
++  }, 'confirm and decline are trusted events');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <form id="ev-form"><input id="ev-field" value="default">
++        <button type="reset" id="ev-reset" confirm="Clear?">Clear</button></form>
++      <button type="button" id="ev-pt" popovertarget="ev-pop" confirm="Show?">Show</button>
++      <div id="ev-pop" popover="manual">Menu</div>
++      <a id="ev-link" href="#ev-followed" confirm="Go?">Go</a>`);
++    t.add_cleanup(() => history.replaceState(null, '', location.pathname + location.search));
++    const seen = {};
++    $('ev-reset').addEventListener('confirm', () => { seen.reset = $('ev-field').value; });
++    $('ev-pt').addEventListener('confirm', () => { seen.popover = $('ev-pop').matches(':popover-open'); });
++    $('ev-link').addEventListener('confirm', () => { seen.hash = location.hash; });
++    $('ev-field').value = 'typed';
++    for (const id of ['ev-reset', 'ev-pt', 'ev-link']) {
++      const event = answered($(id));
++      $(id).click();
++      assert_prompt_open(`activating #${id}`);
++      await accept();
++      assert_equals(await event, 'confirm', `precondition: #${id} should ask, and Tab, then Enter, should confirm`);
++      await settle();
++    }
++    assert_equals(seen.reset, 'typed', 'a confirm listener sees the form before it is reset (#events: "just before the action runs")');
++    assert_equals($('ev-field').value, 'default', 'then the reset runs (#close-the-confirm-prompt step 6)');
++    assert_false(seen.popover, 'a confirm listener sees the popover before it is shown (#events)');
++    assert_true($('ev-pop').matches(':popover-open'), 'then the popover is shown (#close-the-confirm-prompt step 6)');
++    $('ev-pop').hidePopover();
++    assert_equals(seen.hash, '', 'a confirm listener sees the page before the link is followed (#events)');
++    assert_equals(location.hash, '#ev-followed', 'then the link is followed (#close-the-confirm-prompt step 6)');
++  }, 'confirm fires just before the action runs, so its listeners see the page as it was');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<div id="ev-outer"><button type="button" id="ev-win" confirm="Go?">Go</button></div>`);
++    const heard = [];
++    const onWindow = (e) => heard.push(`window:${e.type}`);
++    const onDocument = (e) => heard.push(`document:${e.type}`);
++    for (const type of ['confirm', 'decline']) {
++      window.addEventListener(type, onWindow);
++      document.addEventListener(type, onDocument);
++      t.add_cleanup(() => { window.removeEventListener(type, onWindow); document.removeEventListener(type, onDocument); });
++    }
++    await answer(t, $('ev-win'), accept);
++    await answer(t, $('ev-win'), decline);
++    assert_array_equals(heard, ['document:confirm', 'window:confirm', 'document:decline', 'window:decline'],
++      'both events bubble through the document to the window (#events)');
++  }, 'confirm and decline bubble to the document and the window');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <button type="button" id="ev-h" confirm="Go?" onconfirm="window.evHeard.push('confirm:' + event.type)" ondecline="window.evHeard.push('decline:' + event.type)">Go</button>`);
++    window.evHeard = [];
++    t.add_cleanup(() => { delete window.evHeard; });
++    await answer(t, $('ev-h'), accept);
++    await answer(t, $('ev-h'), decline);
++    assert_array_equals(window.evHeard, ['confirm:confirm', 'decline:decline'],
++      'onconfirm and ondecline content attributes run when the user answers (#the-idl-attributes, GlobalEventHandlers)');
++  }, 'onconfirm and ondecline content attributes run when the user answers');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <button type="button" id="ev-open-dialog">Open</button>
++      <dialog id="ev-dialog"><button type="button" id="ev-in-dialog" confirm="Discard?">Discard</button></dialog>`);
++    const heard = [];
++    $('ev-dialog').addEventListener('cancel', (e) => heard.push(`cancel:${e.target.id}`));
++    $('ev-dialog').addEventListener('close', () => heard.push('close'));
++    $('ev-dialog').addEventListener('decline', (e) => heard.push(`decline:${e.target.id}`));
++    $('ev-dialog').showModal();
++    t.add_cleanup(() => $('ev-dialog').close());
++    const declined = answered($('ev-in-dialog'));
++    $('ev-in-dialog').click();
++    await press(ESC);
++    assert_equals(await declined, 'decline', 'Esc declines the prompt of the button inside the dialog (#events)');
++    await settle();
++    assert_true($('ev-dialog').open, 'the dialog stays open: the prompt\'s Esc is its own close request, not the dialog\'s (#other-features)');
++    assert_array_equals(heard, ['decline:ev-in-dialog'],
++      'a dialog\'s cancel listener doesn\'t hear a declined prompt from a button inside it (#events, #other-features)');
++  }, 'declining the prompt of a button in a modal dialog doesn\'t cancel or close the dialog');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/confirm-attribute/idl.html b/third_party/blink/web_tests/wpt_internal/confirm-attribute/idl.html
 new file mode 100644
-index 0000000000000..af504bf316bb9
+index 0000000000000..5982465381024
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/confirm-attribute/idl.html
-@@ -0,0 +1,57 @@
+@@ -0,0 +1,140 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>confirm attribute: IDL</title>
@@ -1672,56 +2799,463 @@ index 0000000000000..af504bf316bb9
 +
 +  for (const [tag, iface] of [['button', 'HTMLButtonElement'], ['input', 'HTMLInputElement'], ['a', 'HTMLAnchorElement'], ['area', 'HTMLAreaElement']]) {
 +    test(() => {
-+      assert_true('confirmMessage' in window[iface].prototype, 'on the prototype');
++      assert_true('confirmMessage' in window[iface].prototype, `confirmMessage is an attribute of ${iface} (#the-idl-attributes)`);
 +      const el = document.createElement(tag);
-+      assert_equals(el.confirmMessage, '', 'missing attribute');
++      assert_equals(el.confirmMessage, '', 'with no confirm attribute, confirmMessage returns the empty string, as reflection does (#the-idl-attributes)');
 +      el.setAttribute('confirm', 'Delete this file?\nYou can\'t undo this.');
-+      assert_equals(el.confirmMessage, 'Delete this file?\nYou can\'t undo this.', 'getter');
++      assert_equals(el.confirmMessage, 'Delete this file?\nYou can\'t undo this.', 'the getter returns the content attribute, line breaks and all (#the-idl-attributes, #the-content-attribute)');
 +      el.confirmMessage = 'Sure?';
-+      assert_equals(el.getAttribute('confirm'), 'Sure?', 'setter');
++      assert_equals(el.getAttribute('confirm'), 'Sure?', 'the setter sets the content attribute (#the-idl-attributes)');
 +    }, `${iface}.confirmMessage reflects the confirm content attribute`);
 +  }
 +
 +  test(() => {
-+    assert_false('confirmMessage' in HTMLElement.prototype, 'HTMLElement');
-+    assert_false('confirm' in HTMLButtonElement.prototype, 'no confirm property');
++    assert_false('confirmMessage' in HTMLElement.prototype, 'HTMLElement has no confirmMessage: it is only on the four interfaces (#the-idl-attributes)');
++    assert_false('confirm' in HTMLButtonElement.prototype, 'buttons have no confirm property, so inline handlers still reach window.confirm() (#the-idl-attributes, note)');
 +  }, 'other elements have no confirmMessage, and buttons have no confirm property');
 +
 +  test(() => {
 +    document.getElementById('inline').click();
-+    assert_equals(window.seen, 'function');
++    assert_equals(window.seen, 'function', 'confirm in an inline handler on a button is window.confirm() (#the-idl-attributes, note; #other-features)');
 +  }, 'inline event handlers on a button still reach window.confirm()');
 +
 +  test(() => {
 +    for (const target of [HTMLElement.prototype, Document.prototype, window]) {
-+      assert_true('onconfirm' in target, String(target));
++      assert_true('onconfirm' in target, `${target} has onconfirm: GlobalEventHandlers (#the-idl-attributes)`);
 +    }
 +    const button = document.createElement('button');
-+    assert_equals(button.onconfirm, null, 'initial value');
++    assert_equals(button.onconfirm, null, 'an event handler IDL attribute starts as null (#the-idl-attributes)');
 +    let calls = 0;
 +    button.onconfirm = () => calls++;
 +    button.dispatchEvent(new Event('confirm'));
-+    assert_equals(calls, 1, 'calls');
++    assert_equals(calls, 1, 'the handler runs once for an event of its type (#the-idl-attributes)');
 +  }, 'onconfirm is an event handler IDL attribute on GlobalEventHandlers');
 +
 +  test(() => {
 +    for (const target of [HTMLElement.prototype, Document.prototype, window]) {
-+      assert_true('ondecline' in target, String(target));
++      assert_true('ondecline' in target, `${target} has ondecline: GlobalEventHandlers (#the-idl-attributes)`);
 +    }
 +    const button = document.createElement('button');
-+    assert_equals(button.ondecline, null, 'initial value');
++    assert_equals(button.ondecline, null, 'an event handler IDL attribute starts as null (#the-idl-attributes)');
 +    let calls = 0;
 +    button.ondecline = () => calls++;
 +    button.dispatchEvent(new Event('decline'));
-+    assert_equals(calls, 1, 'calls');
++    assert_equals(calls, 1, 'the handler runs once for an event of its type (#the-idl-attributes)');
 +  }, 'ondecline is an event handler IDL attribute on GlobalEventHandlers');
++  for (const [tag, iface] of [['button', 'HTMLButtonElement'], ['input', 'HTMLInputElement'], ['a', 'HTMLAnchorElement'], ['area', 'HTMLAreaElement']]) {
++    test(() => {
++      const descriptor = Object.getOwnPropertyDescriptor(window[iface].prototype, 'confirmMessage');
++      assert_not_equals(descriptor, undefined, `confirmMessage is an attribute of ${iface} (#the-idl-attributes)`);
++      assert_equals(typeof descriptor.get, 'function', 'an accessor with a getter (#the-idl-attributes)');
++      assert_equals(typeof descriptor.set, 'function', 'and a setter: it isn\'t readonly (#the-idl-attributes)');
++      const el = document.createElement(tag);
++      el.confirmMessage = null;
++      assert_equals(el.getAttribute('confirm'), 'null', 'a DOMString attribute converts null to "null" (#the-idl-attributes)');
++      el.confirmMessage = 42;
++      assert_equals(el.getAttribute('confirm'), '42', 'and numbers to strings (#the-idl-attributes)');
++      el.confirmMessage = '';
++      assert_true(el.hasAttribute('confirm'), 'setting the empty string sets the attribute, as reflection does (#the-idl-attributes)');
++      assert_equals(el.getAttribute('confirm'), '', 'to the empty string (#the-idl-attributes)');
++      el.setAttribute('confirm', '  Sure?  ');
++      assert_equals(el.confirmMessage, '  Sure?  ', 'the getter returns the value as it is, not trimmed (#the-idl-attributes)');
++    }, `${iface}.confirmMessage is a DOMString accessor that converts values and returns them as they are`);
++  }
++
++  test(() => {
++    for (const type of ['text', 'checkbox', 'submit']) {
++      const input = document.createElement('input');
++      input.type = type;
++      input.setAttribute('confirm', 'Sure?');
++      assert_equals(input.confirmMessage, 'Sure?', `confirmMessage reflects on an input of type ${type}, whether or not the attribute applies (#the-idl-attributes)`);
++    }
++    const link = document.createElement('a');
++    link.confirmMessage = 'Go?';
++    assert_equals(link.getAttribute('confirm'), 'Go?', 'and on a link without an href (#the-idl-attributes)');
++  }, 'confirmMessage reflects whether or not the attribute applies to the element');
++
++  test(() => {
++    assert_true('confirmMessage' in HTMLButtonElement.prototype, 'precondition: buttons have confirmMessage (#the-idl-attributes)');
++    for (const iface of ['HTMLElement', 'HTMLSelectElement', 'HTMLTextAreaElement', 'HTMLFormElement', 'HTMLDivElement', 'HTMLLinkElement', 'SVGAElement', 'Element']) {
++      assert_false('confirmMessage' in window[iface].prototype, `${iface} has no confirmMessage: the IDL adds it only to HTMLButtonElement, HTMLInputElement, HTMLAnchorElement, and HTMLAreaElement (#the-idl-attributes)`);
++    }
++  }, 'confirmMessage is only on button, input, a, and area elements');
++
++  test(() => {
++    const name = 'confirm-message-reactions';
++    const calls = [];
++    customElements.define(name, class extends HTMLButtonElement {
++      static observedAttributes = ['confirm'];
++      attributeChangedCallback(attribute, oldValue, newValue) { calls.push(`${oldValue}->${newValue}`); }
++    }, { extends: 'button' });
++    const button = document.createElement('button', { is: name });
++    button.confirmMessage = 'Sure?';
++    assert_array_equals(calls, ['null->Sure?'], 'the setter is [CEReactions]: attributeChangedCallback has run when it returns (#the-idl-attributes)');
++  }, 'the confirmMessage setter runs custom element reactions');
++
++  test(() => {
++    for (const iface of ['SVGElement', 'MathMLElement']) {
++      assert_true('onconfirm' in window[iface].prototype, `${iface} has onconfirm: GlobalEventHandlers (#the-idl-attributes)`);
++      assert_true('ondecline' in window[iface].prototype, `${iface} has ondecline: GlobalEventHandlers (#the-idl-attributes)`);
++    }
++  }, 'onconfirm and ondecline are on SVG and MathML elements too, through GlobalEventHandlers');
++
++  for (const type of ['confirm', 'decline']) {
++    test(() => {
++      const button = document.createElement('button');
++      button.setAttribute(`on${type}`, 'window.handled = event.type');
++      assert_equals(typeof button[`on${type}`], 'function', `the on${type} content attribute is compiled into the on${type} IDL attribute (#the-idl-attributes, GlobalEventHandlers)`);
++      window.handled = null;
++      button.dispatchEvent(new Event(type));
++      assert_equals(window.handled, type, `the on${type} content attribute's handler runs for a ${type} event (#the-idl-attributes)`);
++      delete window.handled;
++    }, `on${type} is an event handler content attribute on HTML elements`);
++  }
++
++  test(() => {
++    for (const target of [document.body, document]) {
++      let calls = 0;
++      target.ondecline = () => calls++;
++      document.body.dispatchEvent(new Event('decline', { bubbles: true }));
++      target.ondecline = null;
++      assert_equals(calls, 1, `${target.nodeName}.ondecline hears a bubbling decline event (#the-idl-attributes)`);
++    }
++    let calls = 0;
++    window.onconfirm = () => calls++;
++    document.body.dispatchEvent(new Event('confirm', { bubbles: true }));
++    window.onconfirm = null;
++    assert_equals(calls, 1, 'window.onconfirm hears a bubbling confirm event (#the-idl-attributes)');
++  }, 'the handlers on the body, the document, and the window hear bubbling events');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/confirm-attribute/manual/assistive-technology-manual.html b/third_party/blink/web_tests/wpt_internal/confirm-attribute/manual/assistive-technology-manual.html
+new file mode 100644
+index 0000000000000..f436ce14b2b11
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/confirm-attribute/manual/assistive-technology-manual.html
+@@ -0,0 +1,91 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>confirm attribute: the prompt with assistive technology (manual)</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#a11y">
++<script src="/resources/testharness.js"></script>
++<script>setup({ explicit_timeout: true });</script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="../resources/helpers.js"></script>
++<style>
++  .step { border: 1px solid; padding: 0 1em 1em; margin-block: 1em; }
++  .step button { font: inherit; margin-inline-end: 0.5em; }
++  .precondition { font-weight: bold; color: #a40e26; }
++</style>
++<body>
++<h1>The prompt with assistive technology</h1>
++<p>
++  No web-exposed API reads the prompt's role, name, or modality, so a person runs these steps with a screen reader or the
++  browser's accessibility inspector (in Chrome DevTools, the Elements panel's Accessibility pane, with "Enable full-page
++  accessibility tree"). Press Pass or Fail for each step.
++</p>
++
++<div class="step" data-step="role">
++  <h2>1. The prompt is a modal alertdialog named by its message</h2>
++  <button type="button" confirm="Delete report.pdf? You can't undo this.">Delete</button>
++  <p>Press Delete. The screen reader announces an alert dialog named "Delete report.pdf? You can't undo this.", then the
++    focused "Cancel" button. In the accessibility inspector the prompt's role is <code>alertdialog</code>, its name is
++    the message, and it is modal (#a11y). Press Esc.</p>
++</div>
++<div class="step" data-step="modal">
++  <h2>2. The user stays inside the prompt</h2>
++  <button type="button" confirm="Sign out of every device?">Sign out</button>
++  <p>Press Sign out. With the screen reader's virtual cursor or browse mode, try to move to the text of this page: you
++    can't, only the prompt's message and buttons are reachable (#a11y, #the-confirm-prompt). Tab and Shift+Tab move only
++    between Cancel and the confirm button. Press Esc.</p>
++</div>
++<div class="step" data-step="name">
++  <h2>3. The confirm button says what will happen</h2>
++  <button type="button" aria-label="Remove" confirm="Remove Ana from this project?"><span aria-hidden="true">✕</span></button>
++  <p>Press ✕ and Tab once: the screen reader announces a button named "Remove", the element's accessible name (#a11y).
++    Press Esc.</p>
++</div>
++<div class="step" data-step="focus-back">
++  <h2>4. Focus goes back when the prompt closes</h2>
++  <button type="button" confirm="Archive this thread?">Archive</button>
++  <p>Press Archive, then Esc. The screen reader announces the Archive button again: focus is back where it was (#a11y).</p>
++</div>
++
++<script>
++  'use strict';
++  // First, script checks that a click on a button with the attribute opens a prompt (the page becomes inert) and that
++  // the button's action waits. In a browser without the feature these buttons act at once and nothing shows, which a
++  // person could mistake for a result, so there every step fails at once and its Pass and Fail buttons are disabled.
++  async function precondition() {
++    const form = document.createElement('form');
++    form.innerHTML = '<input value="default"><button type="reset" confirm="Probe?">Probe</button>';
++    form.style.cssText = 'position: fixed; opacity: 0; pointer-events: none';
++    document.body.append(form);
++    form.elements[0].value = 'typed';
++    form.elements[1].click();
++    const asked = pageIsInert() && form.elements[0].value === 'typed';
++    form.remove();
++    for (let i = 0; i < 30 && pageIsInert(); i++) await new Promise((resolve) => step_timeout(resolve, 20));
++    if (!asked) throw new Error('precondition: a click on a reset button with a confirm attribute should open a prompt (the page becomes inert) and hold back the reset (#asking-steps)');
++  }
++  const checked = precondition();
++  checked.catch(() => {});
++
++  for (const step of document.querySelectorAll('[data-step]')) {
++    const title = step.querySelector('h2').textContent.replace(/^\d+\.\s*/, '');
++    const pass = document.createElement('button');
++    const fail = document.createElement('button');
++    pass.textContent = 'Pass';
++    fail.textContent = 'Fail';
++    pass.disabled = fail.disabled = true;
++    step.append(pass, fail);
++    const answer = new Promise((resolve, reject) => {
++      pass.onclick = () => { step.dataset.result = 'pass'; resolve(); };
++      fail.onclick = () => { step.dataset.result = 'fail'; reject(new Error('the tester saw a different result than the step describes')); };
++    });
++    answer.catch(() => {});
++    const ready = checked.then(() => { pass.disabled = fail.disabled = false; }, (error) => {
++      step.dataset.result = 'fail';
++      const note = document.createElement('p');
++      note.className = 'precondition';
++      note.textContent = `Failed before you could check it: ${error.message}`;
++      step.append(note);
++      throw error;
++    });
++    promise_test(() => ready.then(() => answer), title);
++  }
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/confirm-attribute/manual/prompt-manual.html b/third_party/blink/web_tests/wpt_internal/confirm-attribute/manual/prompt-manual.html
+new file mode 100644
+index 0000000000000..9b9ee5918891b
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/confirm-attribute/manual/prompt-manual.html
+@@ -0,0 +1,124 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>confirm attribute: what the prompt shows, close requests, and the context menu (manual)</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#the-confirm-prompt">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#opening-elsewhere">
++<script src="/resources/testharness.js"></script>
++<script>setup({ explicit_timeout: true });</script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="../resources/helpers.js"></script>
++<style>
++  .step { border: 1px solid; padding: 0 1em 1em; margin-block: 1em; }
++  .step button { font: inherit; margin-inline-end: 0.5em; }
++  .precondition { font-weight: bold; color: #a40e26; }
++</style>
++<body>
++<h1>What the prompt shows, close requests, and the context menu</h1>
++<p>
++  The prompt isn't in the DOM and has no web-exposed API for its text, its buttons' labels, or how it looks, and the
++  context menu and the Android back gesture can't be driven by script, so a person runs these steps. Follow each one and
++  press Pass or Fail.
++</p>
++
++<div class="step" data-step="message">
++  <h2>1. The message, with its line breaks, and the confirm button named like the element</h2>
++  <button type="button" aria-label="Remove" confirm="Remove Ana from this project?
++She'll lose access to its files."><span aria-hidden="true">✕</span></button>
++  <p>Press ✕. The prompt is a box over the page holding the message on two lines, "Remove Ana from this project?" and
++    "She'll lose access to its files." (#the-confirm-prompt: line breaks are kept), a cancel button labeled "Cancel" in
++    the browser's language, and a confirm button labeled "Remove", the button's accessible name from
++    <code>aria-label</code>. The order is up to the browser. Focus is on Cancel. Press Esc.</p>
++</div>
++<div class="step" data-step="labels">
++  <h2>2. Other accessible names, and "OK" when there is none</h2>
++  <input type="button" value="Send now" confirm="Send this message to all 2,400 members?">
++  <input type="image" alt="Search" width="60" height="24" confirm="Search the whole archive?"
++         src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='24'%3E%3Crect width='60' height='24' fill='%23ccc'/%3E%3C/svg%3E">
++  <button type="button" aria-labelledby="named-by" confirm="Archive it?"></button><span id="named-by">Archive</span>
++  <button type="button" confirm="Continue?"></button>
++  <p>Press each control and look at the confirm button, then press Esc: "Send now" (the input's value), "Search" (the
++    image's <code>alt</code>), "Archive" (from <code>aria-labelledby</code>), and, for the last, empty button, a
++    localized "OK" (#the-confirm-prompt).</p>
++</div>
++<div class="step" data-step="message-at-open">
++  <h2>3. The message is the value when the prompt opened</h2>
++  <button type="button" id="changing" confirm="The first question?">Ask</button>
++  <p>Press Ask. One second later the page sets the attribute to "The second question?". The prompt stays open and still
++    shows "The first question?" (#changes-while-open). Press Esc.</p>
++</div>
++<div class="step" data-step="look">
++  <h2>4. It looks like a modal dialog, over a backdrop</h2>
++  <button type="button" confirm="Delete report.pdf?">Delete</button>
++  <p>Press Delete. The prompt is a box with a solid border and padding, in the page's colors (Canvas and
++    CanvasText), over a faintly darkened backdrop that covers the whole page, like a modal <code>dialog</code>
++    (#styling). It uses the button's font. Where the box sits and how large it is aren't part of this step: the
++    spec's user agent rules, read as written, don't center it (REQUIREMENTS.md, ambiguity 11). Press Esc.</p>
++</div>
++<div class="step" data-step="close-request">
++  <h2>5. Other close requests decline</h2>
++  <button type="button" id="close-request" confirm="Discard your draft?">Discard</button>
++  <output id="close-request-log"></output>
++  <p>On a device with another close request, such as the Android back gesture or button, press Discard and use it. The
++    prompt closes and "decline" appears beside the button (#asking-steps). Where there is none, use Esc.</p>
++</div>
++<div class="step" data-step="context-menu">
++  <h2>6. "Open link in new tab" asks first</h2>
++  <a href="../../spec/index.html" confirm="Open the spec?">The spec</a>
++  <p>Open the link's context menu and choose "Open link in new tab". The prompt shows in this page first; decline, and
++    no tab opens. Do it again and confirm: the spec opens in a new tab (#opening-elsewhere). Then choose "Copy link
++    address" and drag the link to the address bar: neither asks.</p>
++</div>
++
++<script>
++  'use strict';
++  document.getElementById('changing').addEventListener('click', () => {
++    const button = document.getElementById('changing');
++    button.setAttribute('confirm', 'The first question?');
++    step_timeout(() => button.setAttribute('confirm', 'The second question?'), 1000);
++  });
++  for (const type of ['confirm', 'decline']) {
++    document.getElementById('close-request').addEventListener(type, () => { document.getElementById('close-request-log').value = type; });
++  }
++
++  // First, script checks that a click on a button with the attribute opens a prompt (the page becomes inert) and that
++  // the button's action waits. In a browser without the feature these buttons act at once and nothing shows, which a
++  // person could mistake for a result, so there every step fails at once and its Pass and Fail buttons are disabled.
++  async function precondition() {
++    const form = document.createElement('form');
++    form.innerHTML = '<input value="default"><button type="reset" confirm="Probe?">Probe</button>';
++    form.style.cssText = 'position: fixed; opacity: 0; pointer-events: none';
++    document.body.append(form);
++    form.elements[0].value = 'typed';
++    form.elements[1].click();
++    const asked = pageIsInert() && form.elements[0].value === 'typed';
++    form.remove();
++    for (let i = 0; i < 30 && pageIsInert(); i++) await new Promise((resolve) => step_timeout(resolve, 20));
++    if (!asked) throw new Error('precondition: a click on a reset button with a confirm attribute should open a prompt (the page becomes inert) and hold back the reset (#asking-steps)');
++  }
++  const checked = precondition();
++  checked.catch(() => {});
++
++  for (const step of document.querySelectorAll('[data-step]')) {
++    const title = step.querySelector('h2').textContent.replace(/^\d+\.\s*/, '');
++    const pass = document.createElement('button');
++    const fail = document.createElement('button');
++    pass.textContent = 'Pass';
++    fail.textContent = 'Fail';
++    pass.disabled = fail.disabled = true;
++    step.append(pass, fail);
++    const answer = new Promise((resolve, reject) => {
++      pass.onclick = () => { step.dataset.result = 'pass'; resolve(); };
++      fail.onclick = () => { step.dataset.result = 'fail'; reject(new Error('the tester saw a different result than the step describes')); };
++    });
++    answer.catch(() => {});
++    const ready = checked.then(() => { pass.disabled = fail.disabled = false; }, (error) => {
++      step.dataset.result = 'fail';
++      const note = document.createElement('p');
++      note.className = 'precondition';
++      note.textContent = `Failed before you could check it: ${error.message}`;
++      step.append(note);
++      throw error;
++    });
++    promise_test(() => ready.then(() => answer), title);
++  }
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/confirm-attribute/new-tab.html b/third_party/blink/web_tests/wpt_internal/confirm-attribute/new-tab.html
+new file mode 100644
+index 0000000000000..8ad0f1aac6b93
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/confirm-attribute/new-tab.html
+@@ -0,0 +1,91 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>confirm attribute: links opened in a new tab or window</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#opening-elsewhere">
++<meta name="timeout" content="long">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-actions.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<script src="resources/helpers.js"></script>
++<style>
++  a { display: inline-block; inline-size: 8rem; block-size: 2rem; }
++</style>
++<body>
++<script>
++  'use strict';
++
++  const CONTROL = '\uE009';
++  const link = (name) => `<a id="a" href="resources/opened.html?${name}" confirm="Open it?">Open</a>`;
++
++  // The names of the pages that opened, as resources/opened.html reports them.
++  function opened(t) {
++    const names = [];
++    const channel = new BroadcastChannel('confirm-new-tab');
++    channel.onmessage = (e) => names.push(e.data.opened);
++    t.add_cleanup(() => channel.close());
++    return names;
++  }
++  const until = (condition) => new Promise((resolve) => {
++    const started = performance.now();
++    (function check() {
++      if (condition() || performance.now() - started > 3000) return resolve();
++      step_timeout(check, 50);
++    })();
++  });
++
++  // Each step gets a tick of its own, so the key is still down when the pointer is pressed and released.
++  const controlClick = (el) => new test_driver.Actions()
++    .keyDown(CONTROL).addTick().pointerMove(0, 0, { origin: el }).addTick().pointerDown().addTick().pointerUp().addTick()
++    .keyUp(CONTROL).send();
++  const middleClick = (el) => {
++    const actions = new test_driver.Actions();
++    return actions.pointerMove(0, 0, { origin: el })
++      .pointerDown({ button: actions.ButtonType.MIDDLE }).pointerUp({ button: actions.ButtonType.MIDDLE }).send();
++  };
++
++  const SHIFT = '\uE008';
++  const shiftClick = (el) => new test_driver.Actions()
++    .keyDown(SHIFT).addTick().pointerMove(0, 0, { origin: el }).addTick().pointerDown().addTick().pointerUp().addTick()
++    .keyUp(SHIFT).send();
++
++  // In a browser without the feature, the key that declines would follow the focused link in this page and end the
++  // test run, so each subtest first checks that the browser has the feature.
++  const assert_feature = () => assert_true('confirmMessage' in HTMLAnchorElement.prototype,
++    'precondition: the browser implements the confirm attribute (HTMLAnchorElement.prototype.confirmMessage, #the-idl-attributes)');
++
++  for (const [how, activate] of [['Control and a click', controlClick], ['a middle click', middleClick], ['Shift and a click', shiftClick]]) {
++    const name = how.replace(/\W+/g, '-');
++
++    promise_test(async (t) => {
++      assert_feature();
++      const $ = fixture(t, link(`${name}-declined`));
++      const names = opened(t);
++      const answer = answered($('a'));
++      await activate($('a'));
++      await decline();
++      assert_equals(await answer, 'decline', 'the prompt shows in this page, and Enter declines (#opening-elsewhere)');
++      await settle();
++      assert_array_equals(names, [], 'nothing opens when the user declines (#opening-elsewhere)');
++    }, `a link opened with ${how} asks first, and opens nothing if the user declines`);
++
++    promise_test(async (t) => {
++      assert_feature();
++      const $ = fixture(t, link(`${name}-confirmed`));
++      const names = opened(t);
++      const here = location.href;
++      const answer = answered($('a'));
++      await activate($('a'));
++      await settle();
++      assert_array_equals(names, [], 'nothing opens before the answer (#opening-elsewhere)');
++      await accept();
++      assert_equals(await answer, 'confirm', 'Tab, then Enter, confirms (#asking-steps)');
++      await until(() => names.length);
++      // A little longer, so a link that opens twice is caught.
++      await settle();
++      assert_array_equals(names, [`${name}-confirmed`], 'the link opened once, where the user chose, after the user confirmed (#opening-elsewhere)');
++      assert_equals(location.href, here, 'and not in this page (#opening-elsewhere)');
++    }, `a link opened with ${how} opens elsewhere after the user confirms`);
++  }
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/confirm-attribute/prompt.html b/third_party/blink/web_tests/wpt_internal/confirm-attribute/prompt.html
 new file mode 100644
-index 0000000000000..16c8d31afe060
+index 0000000000000..af3689769bae6
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/confirm-attribute/prompt.html
-@@ -0,0 +1,92 @@
+@@ -0,0 +1,230 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>confirm attribute: the prompt</title>
@@ -1747,7 +3281,7 @@ index 0000000000000..16c8d31afe060
 +    await test_driver.click($('b'));
 +    const answer = answered($('b'));
 +    await press(ENTER);
-+    assert_equals(await answer, 'decline');
++    assert_equals(await answer, 'decline', 'focus starts on the cancel button, so Enter declines (#asking-steps step 5)');
 +  }, 'focus starts on the cancel button, so Enter declines');
 +
 +  promise_test(async (t) => {
@@ -1755,7 +3289,7 @@ index 0000000000000..16c8d31afe060
 +    await test_driver.click($('b'));
 +    const answer = answered($('b'));
 +    await press(TAB, ENTER);
-+    assert_equals(await answer, 'confirm');
++    assert_equals(await answer, 'confirm', 'Tab moves to the confirm button, and Enter activates it, which confirms (#asking-steps)');
 +  }, 'Tab, then Enter, confirms');
 +
 +  promise_test(async (t) => {
@@ -1763,17 +3297,17 @@ index 0000000000000..16c8d31afe060
 +    await test_driver.click($('b'));
 +    const answer = answered($('b'));
 +    await press(ESC);
-+    assert_equals(await answer, 'decline');
++    assert_equals(await answer, 'decline', 'Esc is a close request, which declines (#asking-steps)');
 +  }, 'Esc declines');
 +
 +  promise_test(async (t) => {
 +    const $ = fixture(t, BUTTON);
 +    await test_driver.click($('b'));
-+    assert_not_equals(document.activeElement, $('b'), 'focus is in the prompt');
++    assert_not_equals(document.activeElement, $('b'), 'focus moves into the prompt (#asking-steps step 5)');
 +    const answer = answered($('b'));
 +    await press(ESC);
 +    await answer;
-+    assert_equals(document.activeElement, $('b'), 'focus is back');
++    assert_equals(document.activeElement, $('b'), 'focus goes back to the element that was focused before the prompt opened (#close-the-confirm-prompt step 3)');
 +  }, 'focus moves into the prompt, and back to the element when it closes');
 +
 +  promise_test(async (t) => {
@@ -1785,7 +3319,7 @@ index 0000000000000..16c8d31afe060
 +    const answer = answered($('b'));
 +    await press(ESC);
 +    await answer;
-+    assert_array_equals(events, ['click:b', 'decline:b']);
++    assert_array_equals(events, ['click:b', 'decline:b'], 'the click on the other button did nothing: the rest of the page is inert while the prompt is open (#the-confirm-prompt)');
 +  }, 'the rest of the page is inert while the prompt is open');
 +
 +  promise_test(async (t) => {
@@ -1799,7 +3333,7 @@ index 0000000000000..16c8d31afe060
 +    await answer;
 +    await press(ESC);
 +    await settle();
-+    assert_equals(confirms, 1);
++    assert_equals(confirms, 1, 'activating the element again while its prompt is open returns, so one prompt and one confirm (#asking-steps step 2)');
 +  }, 'activating the element again while its prompt is open doesn\'t open another');
 +
 +  promise_test(async (t) => {
@@ -1808,18 +3342,194 @@ index 0000000000000..16c8d31afe060
 +    $('b').addEventListener('confirm', () => { ran = true; });
 +    $('b').addEventListener('decline', () => { ran = true; });
 +    await test_driver.click($('b'));
++    assert_prompt_open('a click on the button');
 +    $('b').remove();
 +    await press(TAB, ENTER);
 +    await settle();
-+    assert_false(ran);
++    assert_false(ran, 'removing the element closes its prompt with no event and without running the action (#close-the-confirm-prompt)');
 +  }, 'removing the element closes its prompt without an answer');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<input id="pr-field" aria-label="Field"><button type="button" id="pr-restore" confirm="Delete?">Delete</button>`);
++    $('pr-field').focus();
++    $('pr-restore').click();
++    assert_prompt_open('button.click()');
++    assert_not_equals(document.activeElement, $('pr-field'), 'focus moves into the prompt (#asking-steps step 5)');
++    const answer = answered($('pr-restore'));
++    await press(ESC);
++    assert_equals(await answer, 'decline', 'Enter or Esc declines (#asking-steps)');
++    assert_equals(document.activeElement, $('pr-field'),
++      'focus goes back to the element that was focused before the prompt opened, as for a modal dialog, even when that isn\'t the element (#asking-steps step 4, #close-the-confirm-prompt step 3)');
++  }, 'focus goes back to the element that had it before the prompt opened');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<button type="button" id="pr-inert" confirm="Delete?">Delete</button><button type="button" id="pr-other">Other</button>`);
++    $('pr-inert').click();
++    $('pr-other').focus();
++    assert_not_equals(document.activeElement, $('pr-other'), 'an element of the page can\'t take focus while the prompt is open: the page is inert (#the-confirm-prompt)');
++    const answer = answered($('pr-inert'));
++    await press(ESC);
++    assert_equals(await answer, 'decline', 'Esc declines (#asking-steps)');
++    $('pr-other').focus();
++    assert_equals(document.activeElement, $('pr-other'), 'once the prompt closes, the page isn\'t inert any more (#close-the-confirm-prompt step 3)');
++    const events = record(t);
++    await test_driver.click($('pr-other'));
++    assert_array_equals(events, ['click:pr-other'], 'and the page takes clicks again (#close-the-confirm-prompt step 3)');
++  }, 'the page is inert to focus while the prompt is open, and not after it closes');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<button type="button" id="pr-space" confirm="Delete?">Delete</button>`);
++    $('pr-space').click();
++    assert_prompt_open('button.click()');
++    const answer = answered($('pr-space'));
++    await press(SPACE);
++    assert_equals(await answer, 'decline', 'focus starts on the cancel button, so Space declines (#asking-steps step 5, #a11y)');
++  }, 'Space declines, because focus starts on the cancel button');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<button type="button" id="pr-block" confirm="Delete?">Delete</button>`);
++    let timerRan = false;
++    step_timeout(() => { timerRan = true; }, 0);
++    let returned = false;
++    $('pr-block').click();
++    returned = true;
++    assert_true(returned, 'click() returns while the prompt is open (#the-confirm-prompt)');
++    assert_prompt_open('button.click()');
++    await settle();
++    assert_true(timerRan, 'a timer runs while the prompt is open: showing the prompt doesn\'t block script (#the-confirm-prompt)');
++    assert_true(pageIsInert(), 'and the prompt is still open, waiting for the user (#the-confirm-prompt)');
++    const answer = answered($('pr-block'));
++    await press(ESC);
++    assert_equals(await answer, 'decline', 'Enter or Esc declines (#asking-steps)');
++  }, 'script keeps running while the prompt is open');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<div id="pr-holder"><button type="button" id="pr-reinsert" confirm="Delete?">Delete</button></div>`);
++    const button = $('pr-reinsert');
++    const events = record(t);
++    button.click();
++    assert_prompt_open('button.click()');
++    button.remove();
++    await settle();
++    assert_false(pageIsInert(), 'removing the element removes its prompt, so the page isn\'t inert any more (#close-the-confirm-prompt)');
++    $('pr-holder').append(button);
++    const answer = answered(button);
++    button.click();
++    assert_prompt_open('activating the element again once it is back in the document');
++    await accept();
++    assert_equals(await answer, 'confirm', 'the element\'s confirm prompt was set to null, so it asks again (#close-the-confirm-prompt)');
++    assert_array_equals(events, ['click:pr-reinsert', 'click:pr-reinsert', 'confirm:pr-reinsert'], 'no event for the prompt that was removed (#close-the-confirm-prompt)');
++  }, 'removing the element removes its prompt, and it asks again when it is put back');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<input id="pr-order-field" aria-label="Field"><button type="button" id="pr-order" confirm="Delete?">Delete</button>`);
++    const [field, button] = [$('pr-order-field'), $('pr-order')];
++    // What a listener for each answer finds: the prompt is closed and focus is back before the event fires.
++    const found = [];
++    for (const type of ['decline', 'confirm']) {
++      button.addEventListener(type, () => {
++        const focused = document.activeElement;
++        found.push({ type, focused, inert: pageIsInert() });
++      });
++    }
++    for (const [type, answer] of [['decline', decline], ['confirm', accept]]) {
++      field.focus();
++      button.click();
++      assert_prompt_open('button.click()');
++      const event = answered(button);
++      await answer();
++      assert_equals(await event, type, `the answer fires ${type} (#asking-steps)`);
++    }
++    assert_array_equals(found.map(({ type }) => type), ['decline', 'confirm'], 'one event for each answer (#close-the-confirm-prompt steps 4 and 5)');
++    for (const { type, focused, inert } of found) {
++      assert_equals(focused, field,
++        `when ${type} fires, focus is already back on the element that had it before the prompt opened (#close-the-confirm-prompt: step 3 comes before steps 4 and 5)`);
++      assert_false(inert,
++        `when ${type} fires, the prompt is already removed and the document isn't inert any more (#close-the-confirm-prompt: steps 2 and 3 come before steps 4 and 5)`);
++    }
++  }, 'the prompt is closed, and focus is back, before decline or confirm fires');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <input id="pr-sync-field" aria-label="Field"><span id="pr-sync-stop" tabindex="0">Stop</span>
++      <div id="pr-sync-holder"><button type="button" id="pr-sync" confirm="Delete?">Delete</button></div>`);
++    const button = $('pr-sync');
++    const events = record(t, ['confirm', 'decline']);
++    $('pr-sync-field').focus();
++    button.click();
++    assert_prompt_open('button.click()');
++    button.remove();
++    assert_equals(document.activeElement, $('pr-sync-field'),
++      'when the element is removed, its prompt is removed as in step 3, which moves focus back to the element that had it, at once (#close-the-confirm-prompt)');
++    assert_false(pageIsInert(), 'and stops making the document inert, at once, not at the next rendering update (#close-the-confirm-prompt)');
++    $('pr-sync-holder').append(button);
++    assert_false(pageIsInert(), 'the element\'s confirm prompt was set to null when it was removed, so putting it back in the same task doesn\'t bring the prompt back (#close-the-confirm-prompt)');
++    // Tab moves from the field to the span, where Enter does nothing. If a prompt were still open, they would confirm it.
++    await press(TAB, ENTER);
++    await settle();
++    assert_array_equals(events, [], 'no prompt is left to answer, so the keys that would confirm fire no event (#close-the-confirm-prompt)');
++    assert_false(pageIsInert(), 'and no prompt is open (#close-the-confirm-prompt)');
++  }, 'removing the element removes its prompt at once, and putting it back in the same task doesn\'t bring the prompt back');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<input id="pr-gone-field" aria-label="Field"><button type="button" id="pr-gone" confirm="Delete?">Delete</button>`);
++    const events = record(t, ['confirm', 'decline']);
++    $('pr-gone-field').focus();
++    $('pr-gone').click();
++    assert_prompt_open('button.click()');
++    assert_not_equals(document.activeElement, $('pr-gone-field'), 'focus moves into the prompt (#asking-steps step 5)');
++    $('pr-gone').remove();
++    await settle();
++    assert_equals(document.activeElement, $('pr-gone-field'),
++      'removing the element removes its prompt as in step 3, which moves focus back to the element that was focused before the prompt opened (#close-the-confirm-prompt)');
++    assert_false(pageIsInert(), 'and the document isn\'t inert any more (#close-the-confirm-prompt)');
++    assert_array_equals(events, [], 'without firing any event (#close-the-confirm-prompt)');
++  }, 'removing the element gives focus back to the element that had it before the prompt opened');
 +</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/confirm-attribute/reftests/backdrop-ref.html b/third_party/blink/web_tests/wpt_internal/confirm-attribute/reftests/backdrop-ref.html
+new file mode 100644
+index 0000000000000..6e55176dfa0d3
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/confirm-attribute/reftests/backdrop-ref.html
+@@ -0,0 +1,6 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Reference: a page that is green all over</title>
++<style>
++  html { background: green; }
++</style>
+diff --git a/third_party/blink/web_tests/wpt_internal/confirm-attribute/reftests/backdrop.html b/third_party/blink/web_tests/wpt_internal/confirm-attribute/reftests/backdrop.html
+new file mode 100644
+index 0000000000000..b55b053f778e6
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/confirm-attribute/reftests/backdrop.html
+@@ -0,0 +1,20 @@
++<!doctype html>
++<html class="reftest-wait">
++<meta charset="utf-8">
++<title>confirm attribute: ::confirm::backdrop covers the page under an open prompt</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#styling">
++<link rel="match" href="backdrop-ref.html">
++<meta name="assert" content="An open confirm prompt is the element's ::confirm pseudo-element, rendered in the top layer with a ::backdrop, like a modal dialog. Hiding the box with an author rule on ::confirm and coloring ::confirm::backdrop green leaves a page that is green all over.">
++<style>
++  html, body { margin: 0; background: white; }
++  button { font: 20px sans-serif; margin: 2rem; }
++  button::confirm { opacity: 0; }
++  button::confirm::backdrop { background: green; }
++</style>
++<button type="button" id="b" confirm="Delete this file?">Delete</button>
++<script>
++  // click() from script asks too (#other-features), so the prompt opens without user input.
++  document.getElementById('b').click();
++  requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.remove('reftest-wait')));
++</script>
++</html>
 diff --git a/third_party/blink/web_tests/wpt_internal/confirm-attribute/resources/helpers.js b/third_party/blink/web_tests/wpt_internal/confirm-attribute/resources/helpers.js
 new file mode 100644
-index 0000000000000..f1a7e8a156d5c
+index 0000000000000..d968f2f5daf79
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/confirm-attribute/resources/helpers.js
-@@ -0,0 +1,53 @@
+@@ -0,0 +1,88 @@
 +// Shared by the confirm attribute tests. The prompt isn't in the DOM, so the tests answer it with keys: focus starts
 +// on Cancel, so Enter declines, Tab then Enter confirms, and Esc declines.
 +'use strict';
@@ -1873,12 +3583,158 @@ index 0000000000000..f1a7e8a156d5c
 +
 +// Waits long enough for an answer that shouldn't come.
 +const settle = () => new Promise((resolve) => step_timeout(resolve, 100));
++
++// Space, for the cancel button (#asking-steps runs the focusing steps for it).
++const SPACE = '\uE00D';
++
++// True when the page is inert, as the spec makes it while a confirm prompt is open (#the-confirm-prompt): a probe
++// button added to the page can't take focus. It is how a subtest proves that a prompt is open before it checks that
++// something didn't happen. Without a prompt the probe takes focus, and gives it back to the element that had it.
++function pageIsInert() {
++  const probe = document.createElement('button');
++  probe.type = 'button';
++  probe.textContent = 'probe';
++  document.body.append(probe);
++  const before = document.activeElement;
++  probe.focus();
++  const inert = document.activeElement !== probe;
++  probe.remove();
++  if (!inert && before && before !== document.body) before.focus();
++  return inert;
++}
++
++// Asserts that a prompt is open, as the positive precondition of a subtest that then checks for no effect.
++function assert_prompt_open(description) {
++  assert_true(pageIsInert(), `precondition: ${description} should open a confirm prompt, which makes the rest of the page inert (#the-confirm-prompt)`);
++}
++
++// Records the events fired at an element, with their properties, for the subtests of the events themselves.
++function eventsAt(t, el, types = ['confirm', 'decline']) {
++  const seen = [];
++  for (const type of types) {
++    const listener = (e) => seen.push(e);
++    el.addEventListener(type, listener);
++    t.add_cleanup(() => el.removeEventListener(type, listener));
++  }
++  return seen;
++}
+diff --git a/third_party/blink/web_tests/wpt_internal/confirm-attribute/resources/opened.html b/third_party/blink/web_tests/wpt_internal/confirm-attribute/resources/opened.html
+new file mode 100644
+index 0000000000000..497e64d628925
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/confirm-attribute/resources/opened.html
+@@ -0,0 +1,9 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>A page that says it was opened</title>
++<script>
++  // Tells the test which page opened and whether it is the test's own tab, then closes itself. A test file that
++  // wants a channel of its own names it in the fragment: opened.html?name#channel.
++  new BroadcastChannel(location.hash.slice(1) || 'confirm-new-tab').postMessage({ opened: location.search.slice(1), top: window === window.top });
++  window.close();
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/confirm-attribute/styling.html b/third_party/blink/web_tests/wpt_internal/confirm-attribute/styling.html
+new file mode 100644
+index 0000000000000..660719871d0b1
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/confirm-attribute/styling.html
+@@ -0,0 +1,90 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>confirm attribute: the ::confirm pseudo-element</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#styling">
++<meta name="timeout" content="long">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-actions.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<script src="resources/helpers.js"></script>
++<style>
++  #st-inherit { font-size: 20px; letter-spacing: 3px; font-family: monospace; --st-custom: green; }
++  #st-author.danger::confirm { border-radius: 16px; padding: 24px; background-color: rgb(1, 2, 3); }
++</style>
++<body>
++<script>
++  'use strict';
++
++  // Opens el's prompt from script and declines it when the subtest ends.
++  async function withPromptOpen(t, el, fn) {
++    const answer = answered(el);
++    el.click();
++    assert_prompt_open('button.click()');
++    try {
++      fn();
++    } finally {
++      await press(ESC);
++      assert_equals(await answer, 'decline', 'Esc declines (#asking-steps)');
++    }
++  }
++
++  test(() => {
++    assert_true(CSS.supports('selector(::confirm)'), '::confirm is a pseudo-element selector (#styling)');
++    assert_true(CSS.supports('selector(button::confirm)'), 'with a compound selector before it (#styling)');
++    assert_true(CSS.supports('selector(::confirm::backdrop)'), '::confirm has a ::backdrop, like a modal dialog (#styling)');
++  }, '::confirm and ::confirm::backdrop parse');
++
++  test(() => {
++    assert_true(CSS.supports('selector(::confirm)'), 'precondition: ::confirm parses (#styling)');
++    for (const selector of ['::confirm::confirm-message', '::confirm::confirm-cancel', '::confirm::confirm-accept', '::confirm-message']) {
++      assert_false(CSS.supports(`selector(${selector})`), `${selector} doesn't parse: the prompt's contents aren't exposed to selectors, and the names in "For later" are placeholders (#styling, #later-parts)`);
++    }
++  }, 'the prompt\'s contents aren\'t exposed to selectors');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<button type="button" id="st-ua" style="font-size: 16px" confirm="Delete?">Delete</button>`);
++    await withPromptOpen(t, $('st-ua'), () => {
++      const style = getComputedStyle($('st-ua'), '::confirm');
++      assert_equals(style.position, 'fixed', 'position: fixed (#styling, user agent style sheet)');
++      assert_equals(style.overflow, 'auto', 'overflow: auto (#styling)');
++      assert_equals(style.borderTopStyle, 'solid', 'border: solid (#styling)');
++      assert_equals(style.paddingTop, '16px', 'padding: 1em (#styling)');
++      assert_equals(style.paddingInlineStart, '16px', 'padding: 1em (#styling)');
++      assert_equals(style.top, '0px', 'inset-block: 0 (#styling)');
++      assert_equals(style.bottom, '0px', 'inset-block: 0 (#styling)');
++      assert_equals(style.maxInlineSize, 'calc(100% - 38px)', 'max-inline-size: calc(100% - 6px - 2em) (#styling)');
++      assert_equals(style.maxBlockSize, 'calc(100% - 38px)', 'max-block-size: calc(100% - 6px - 2em) (#styling)');
++      const canvas = document.createElement('div');
++      canvas.style.cssText = 'background-color: Canvas; color: CanvasText';
++      document.body.append(canvas);
++      const expected = getComputedStyle(canvas);
++      assert_equals(style.backgroundColor, expected.backgroundColor, 'background-color: Canvas (#styling)');
++      assert_equals(style.color, expected.color, 'color: CanvasText (#styling)');
++      canvas.remove();
++    });
++  }, 'the user agent style sheet styles ::confirm like a modal dialog');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<button type="button" id="st-inherit" confirm="Delete?">Delete</button>`);
++    await withPromptOpen(t, $('st-inherit'), () => {
++      const style = getComputedStyle($('st-inherit'), '::confirm');
++      assert_equals(style.letterSpacing, '3px', '::confirm inherits letter-spacing from its originating element (#styling)');
++      assert_equals(style.fontFamily, getComputedStyle($('st-inherit')).fontFamily, 'and font-family (#styling)');
++      assert_equals(style.fontSize, '20px', 'and font-size (#styling)');
++      assert_equals(style.getPropertyValue('--st-custom').trim(), 'green', 'and custom properties (#styling)');
++      assert_equals(style.paddingTop, '20px', 'so the user agent style sheet\'s 1em of padding uses the button\'s font size (#styling)');
++    });
++  }, '::confirm inherits from the element that asked');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<button type="button" id="st-author" class="danger" confirm="Delete?">Delete</button>`);
++    await withPromptOpen(t, $('st-author'), () => {
++      const style = getComputedStyle($('st-author'), '::confirm');
++      assert_equals(style.borderTopLeftRadius, '16px', 'an author rule for button.danger::confirm applies to the prompt (#styling)');
++      assert_equals(style.paddingTop, '24px', 'and wins over the user agent style sheet (#styling)');
++      assert_equals(style.backgroundColor, 'rgb(1, 2, 3)', 'background-color from the author rule (#styling)');
++    });
++  }, 'author rules for ::confirm style the prompt');
++</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/confirm-attribute/submit.html b/third_party/blink/web_tests/wpt_internal/confirm-attribute/submit.html
 new file mode 100644
-index 0000000000000..31df53cb369a4
+index 0000000000000..2eb2bdcc71b8f
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/confirm-attribute/submit.html
-@@ -0,0 +1,136 @@
+@@ -0,0 +1,280 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>confirm attribute: submit buttons</title>
@@ -1904,12 +3760,12 @@ index 0000000000000..31df53cb369a4
 +    const $ = fixture(t, FORM);
 +    const events = record(t);
 +    await test_driver.click($('b'));
-+    assert_array_equals(events, ['click:b'], 'nothing but the click before the answer');
++    assert_array_equals(events, ['click:b'], 'nothing but the click before the answer: the submission waits for it (#patch-submit)');
 +    const answer = answered($('b'));
 +    await decline();
-+    assert_equals(await answer, 'decline');
++    assert_equals(await answer, 'decline', 'focus starts on the cancel button, so Enter declines (#asking-steps)');
 +    await settle();
-+    assert_array_equals(events, ['click:b', 'decline:b']);
++    assert_array_equals(events, ['click:b', 'decline:b'], 'declining fires decline at the button, and the form isn\'t submitted (#close-the-confirm-prompt)');
 +  }, 'declining fires decline at the button and doesn\'t submit');
 +
 +  promise_test(async (t) => {
@@ -1920,10 +3776,10 @@ index 0000000000000..31df53cb369a4
 +    await test_driver.click($('b'));
 +    const answer = answered($('b'));
 +    await accept();
-+    assert_equals(await answer, 'confirm');
++    assert_equals(await answer, 'confirm', 'Tab, then Enter, confirms (#asking-steps)');
 +    await settle();
-+    assert_array_equals(events, ['click:b', 'confirm:b', 'submit:f']);
-+    assert_equals(submitter, $('b'), 'submitter');
++    assert_array_equals(events, ['click:b', 'confirm:b', 'submit:f'], 'confirm fires, then the form is submitted (#close-the-confirm-prompt, #patch-submit)');
++    assert_equals(submitter, $('b'), 'the submit event\'s submitter is the button that asked (#patch-submit)');
 +  }, 'confirming fires confirm, then submit with the button as submitter');
 +
 +  promise_test(async (t) => {
@@ -1936,14 +3792,14 @@ index 0000000000000..31df53cb369a4
 +    await test_driver.click($('b'));
 +    await press(ESC);
 +    await settle();
-+    assert_array_equals(events, ['click:b', 'invalid:required'], 'invalid: no prompt');
++    assert_array_equals(events, ['click:b', 'invalid:required'], 'an invalid form fires invalid and shows no prompt: validation comes first (#patch-submit)');
 +    $('required').value = 'x';
 +    await test_driver.click($('b'));
 +    const answer = answered($('b'));
 +    await accept();
 +    await answer;
 +    await settle();
-+    assert_array_equals(events.slice(2), ['click:b', 'confirm:b', 'submit:f'], 'valid');
++    assert_array_equals(events.slice(2), ['click:b', 'confirm:b', 'submit:f'], 'a valid form asks, and is submitted after the user confirms (#patch-submit)');
 +  }, 'the prompt shows only after constraint validation passes');
 +
 +  promise_test(async (t) => {
@@ -1954,7 +3810,7 @@ index 0000000000000..31df53cb369a4
 +    await accept();
 +    await answer;
 +    await settle();
-+    assert_array_equals(events, ['click:b', 'confirm:b', 'submit:f']);
++    assert_array_equals(events, ['click:b', 'confirm:b', 'submit:f'], 'formnovalidate skips validation, but the button still asks (#patch-submit)');
 +  }, 'formnovalidate skips validation but still asks');
 +
 +  promise_test(async (t) => {
@@ -1963,9 +3819,9 @@ index 0000000000000..31df53cb369a4
 +    await test_driver.send_keys($('text'), ENTER);
 +    const answer = answered($('b'));
 +    await decline();
-+    assert_equals(await answer, 'decline');
++    assert_equals(await answer, 'decline', 'implicit submission through the default button asks (#other-features)');
 +    await settle();
-+    assert_array_equals(events, ['click:b', 'decline:b']);
++    assert_array_equals(events, ['click:b', 'decline:b'], 'and isn\'t submitted when the user declines (#patch-submit)');
 +  }, 'implicit submission asks when the default button has the attribute');
 +
 +  promise_test(async (t) => {
@@ -1977,7 +3833,7 @@ index 0000000000000..31df53cb369a4
 +    await answer;
 +    await settle();
 +    $('f').requestSubmit();
-+    assert_array_equals(events, ['confirm:b', 'submit:f', 'submit:f']);
++    assert_array_equals(events, ['confirm:b', 'submit:f', 'submit:f'], 'requestSubmit(button) asks and submits after the user confirms; requestSubmit() has no submitter, so it doesn\'t ask (#patch-submit)');
 +  }, 'requestSubmit(button) asks, and requestSubmit() doesn\'t');
 +
 +  promise_test(async (t) => {
@@ -1994,26 +3850,170 @@ index 0000000000000..31df53cb369a4
 +      await answer;
 +    }
 +    await settle();
-+    assert_array_equals(events, ['click:submit', 'confirm:submit', 'submit:f', 'click:image', 'confirm:image', 'submit:f']);
++    assert_array_equals(events, ['click:submit', 'confirm:submit', 'submit:f', 'click:image', 'confirm:image', 'submit:f'], 'input type=submit and type=image ask in submit, like a submit button (#patch-input, note)');
 +  }, 'input type=submit and type=image ask too');
 +
 +  promise_test(async (t) => {
-+    const $ = fixture(t, `<form id="f"><button id="b" confirm="">Send</button></form>`);
++    const $ = fixture(t, `<form id="f"><button id="b" confirm="">Send</button><button id="control" confirm="Send?">Send</button></form>`);
++    // Positive control: a button in the same form with a non-empty attribute asks, so this browser has the feature.
++    // Its submission is canceled, so a browser without the feature stays on this page.
++    $('f').addEventListener('submit', (e) => e.preventDefault());
++    const control = answered($('control'));
++    $('f').requestSubmit($('control'));
++    await decline();
++    assert_equals(await control, 'decline', 'precondition: a submit button with a non-empty confirm attribute asks (#patch-submit)');
 +    const events = record(t);
 +    await test_driver.click($('b'));
 +    await settle();
-+    assert_array_equals(events, ['click:b', 'submit:f']);
++    assert_array_equals(events, ['click:b', 'submit:f'], 'an empty attribute doesn\'t need confirmation, so the form is submitted at once (#the-content-attribute)');
 +  }, 'an empty attribute doesn\'t ask');
 +
 +  promise_test(async (t) => {
 +    const $ = fixture(t, FORM);
++    // Positive control: the same click, not canceled, asks, so this browser has the feature. Its submission is
++    // canceled, so a browser without the feature stays on this page.
++    $('f').addEventListener('submit', (e) => e.preventDefault());
++    const control = answered($('b'));
++    await test_driver.click($('b'));
++    await decline();
++    assert_equals(await control, 'decline', 'precondition: a click that isn\'t canceled asks (#patch-submit)');
 +    const events = record(t);
 +    $('b').addEventListener('click', (e) => e.preventDefault());
 +    await test_driver.click($('b'));
 +    await press(ESC);
 +    await settle();
-+    assert_array_equals(events, ['click:b']);
++    assert_array_equals(events, ['click:b'], 'a canceled click runs no activation behavior, so nothing asks and nothing is submitted (#the-content-attribute, note)');
 +  }, 'a canceled click doesn\'t ask');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<form id="sb-click-f"><button id="sb-click" confirm="Send?">Send</button></form>`);
++    const events = record(t);
++    $('sb-click').click();
++    assert_prompt_open('button.click() on a submit button');
++    const answer = answered($('sb-click'));
++    await accept();
++    assert_equals(await answer, 'confirm', 'Tab, then Enter, confirms (#asking-steps)');
++    await settle();
++    assert_array_equals(events, ['click:sb-click', 'confirm:sb-click', 'submit:sb-click-f'],
++      'click() runs the activation behavior, so the form asks in submit, and is submitted after the user confirms (#patch-submit, #other-features)');
++  }, 'button.click() on a submit button asks, as a real click does');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<form id="sb-twice-f"><button id="sb-twice" confirm="Send?">Send</button></form>`);
++    const events = record(t);
++    $('sb-twice-f').requestSubmit($('sb-twice'));
++    assert_prompt_open('requestSubmit(button)');
++    $('sb-twice-f').requestSubmit($('sb-twice'));
++    $('sb-twice').click();
++    const answer = answered($('sb-twice'));
++    await accept();
++    assert_equals(await answer, 'confirm', 'Tab, then Enter, confirms (#asking-steps)');
++    await settle();
++    await press(ESC);
++    await settle();
++    assert_array_equals(events, ['click:sb-twice', 'confirm:sb-twice', 'submit:sb-twice-f'],
++      'asking again while the prompt is open returns, so one answer submits the form once and no second prompt opens (#asking-steps step 2)');
++  }, 'submitting again while the prompt is open doesn\'t open a second prompt or submit twice');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <form id="sb-again-f">
++        <input id="sb-again-field" name="q">
++        <button id="sb-again" confirm="Send?">Send</button>
++      </form>`);
++    const events = record(t, ['click', 'confirm', 'decline', 'submit', 'invalid']);
++    await test_driver.click($('sb-again'));
++    assert_prompt_open('a click on a submit button of a valid form');
++    $('sb-again-field').required = true;
++    const answer = answered($('sb-again'));
++    await accept();
++    assert_equals(await answer, 'confirm', 'Tab, then Enter, confirms (#asking-steps)');
++    await settle();
++    await press(ESC);
++    assert_array_equals(events, ['click:sb-again', 'confirm:sb-again', 'invalid:sb-again-field'],
++      'after the user confirms, submit runs again with constraint validation, which fails now that script made the form invalid, so no submit event fires (#patch-submit)');
++  }, 'constraint validation runs again after the user confirms');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <iframe name="sb-frame" id="sb-frame"></iframe>
++      <form id="sb-plain-f" action="about:blank" target="sb-frame"><input name="q" value="1"><button id="sb-plain" confirm="Send?">Send</button></form>`);
++    await new Promise((resolve) => (($('sb-frame').contentDocument?.readyState === 'complete') ? resolve() : $('sb-frame').addEventListener('load', resolve, { once: true })));
++    const control = answered($('sb-plain'));
++    $('sb-plain-f').requestSubmit($('sb-plain'));
++    await decline();
++    assert_equals(await control, 'decline', 'precondition: requestSubmit(button) asks (#other-features)');
++    const events = record(t);
++    const loaded = new Promise((resolve) => $('sb-frame').addEventListener('load', () => resolve(true), { once: true }));
++    $('sb-plain-f').submit();
++    assert_true(await Promise.race([loaded, new Promise((resolve) => step_timeout(() => resolve(false), 2000))]),
++      'form.submit() submits the form at once, without asking (#other-features)');
++    await press(ESC);
++    await settle();
++    assert_array_equals(events, [], 'form.submit() doesn\'t ask, so no confirm or decline event fires, and it fires no submit event, as before (#other-features)');
++  }, 'form.submit() doesn\'t ask');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <button id="sb-noform" confirm="Send?">Send</button>
++      <input type="submit" id="sb-noform-submit" value="Send" confirm="Send?">
++      <input type="image" id="sb-noform-image" alt="Send" width="40" height="20" confirm="Send?">`);
++    const events = record(t);
++    for (const id of ['sb-noform', 'sb-noform-submit', 'sb-noform-image']) {
++      await test_driver.click($(id));
++      const answer = answered($(id));
++      await accept();
++      assert_equals(await answer, 'confirm', `#${id} with no form owner asks in its activation behavior, and Tab, then Enter, confirms (#patch-button, #patch-input)`);
++    }
++    assert_array_equals(events, ['click:sb-noform', 'confirm:sb-noform', 'click:sb-noform-submit', 'confirm:sb-noform-submit', 'click:sb-noform-image', 'confirm:sb-noform-image'], 'each asks, and fires confirm when the user confirms (#patch-button, #patch-input)');
++  }, 'submit buttons with no form owner ask too');
++
++  // The userInitiated of each navigate event, which is how the Navigation API reports a navigation's user
++  // involvement. The navigations are canceled, so the page stays put; the submit events aren't.
++  function navigations(t) {
++    assert_implements('navigation' in window, 'the Navigation API reports user involvement as navigate events\' userInitiated');
++    const seen = [];
++    const listener = (e) => {
++      seen.push(e.userInitiated);
++      e.preventDefault();
++    };
++    navigation.addEventListener('navigate', listener);
++    // A submission navigates in a later task, so the listener stays a little longer than the subtest: a browser
++    // without the feature, which submits at once and fails the subtest, stays on this page too.
++    t.add_cleanup(async () => {
++      await settle();
++      navigation.removeEventListener('navigate', listener);
++    });
++    return seen;
++  }
++
++  promise_test(async (t) => {
++    const seen = navigations(t);
++    const $ = fixture(t, `<form id="sb-user-f" action="about:blank"><input name="q" value="sb-user"><button id="sb-user" confirm="Send?">Send</button></form>`);
++    await test_driver.click($('sb-user'));
++    assert_prompt_open('a click on a submit button');
++    assert_array_equals(seen, [], 'the form isn\'t submitted before the answer (#patch-submit)');
++    const answer = answered($('sb-user'));
++    await accept();
++    assert_equals(await answer, 'confirm', 'Tab, then Enter, confirms (#asking-steps)');
++    await settle();
++    assert_array_equals(seen, [true],
++      'after the user confirms, the form is submitted once, with "the same userInvolvement" as the submission that asked, here the user\'s click (#patch-submit)');
++  }, 'a form the user submitted with a click is submitted as a user-initiated navigation after the user confirms');
++
++  promise_test(async (t) => {
++    const seen = navigations(t);
++    const $ = fixture(t, `<form id="sb-script-f" action="about:blank"><input name="q" value="sb-script"><button id="sb-script" confirm="Send?">Send</button></form>`);
++    $('sb-script-f').requestSubmit($('sb-script'));
++    assert_prompt_open('requestSubmit(button)');
++    assert_array_equals(seen, [], 'the form isn\'t submitted before the answer (#patch-submit)');
++    const answer = answered($('sb-script'));
++    await accept();
++    assert_equals(await answer, 'confirm', 'Tab, then Enter, confirms (#asking-steps)');
++    await settle();
++    assert_array_equals(seen, [false],
++      'after the user confirms, the form is submitted once, with "the same userInvolvement" as the submission that asked, here requestSubmit() from script ("none"), not that of the key press that confirmed (#patch-submit)');
++  }, 'a form submitted from script is submitted as a navigation the user didn\'t start, even after the user confirms');
 +</script>
 diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
 index 97a01b03286e6..339c4337a7270 100644

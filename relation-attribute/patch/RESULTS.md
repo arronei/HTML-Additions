@@ -1,4 +1,4 @@
-# The `relation` attribute patch: test results
+# Related checkboxes: the `relationfor` and `mirror` attributes patch: test results
 
 Every test and check behind the [patch page](README.md)'s Checks table. For anything that didn't pass or didn't run, it says why when that's known, with an excerpt of the test's log.
 

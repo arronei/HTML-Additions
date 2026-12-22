@@ -1,6 +1,6 @@
-# Try The `relation` attribute in Chromium
+# Try Related checkboxes: the `relationfor` and `mirror` attributes in Chromium
 
-This folder holds a Chromium patch that implements [The `relation` attribute](../) natively, behind a runtime flag. Build Chromium
+This folder holds a Chromium patch that implements [Related checkboxes: the `relationfor` and `mirror` attributes](../) natively, behind a runtime flag. Build Chromium
 with it to try the proposal without its polyfill and to run its conformance tests against a real implementation.
 Project Incubator updates the patch every day so that it still applies to the latest Chromium.
 
@@ -30,16 +30,18 @@ them cover yet.
 
 ## What the patch implements
 
-Adds the `relation` attribute to `<input type=checkbox>` behind the RelationAttribute runtime feature (implied by the Enable HTML Additions switch). A checkbox group is every checkbox with the same non-empty name, the same form owner (or none) and the same tree root, found by walking that tree. With `relation=parent`, the first such checkbox in tree order is the group's parent: it shows unchecked, indeterminate or checked from its children (the other members that aren't linked), and clicking it or setting `checked` checks or unchecks all of them before `input` and `change` fire; a canceled click changes nothing. With `relation=linked`, linked checkboxes in a group take each other's checkedness when one is clicked or set by script. The parent is recomputed when a child's checkedness changes, when the parent's checked attribute changes or the form resets, and when checkboxes join or leave a group (insertion, removal, name, type, relation and form owner changes). The `relation` IDL attribute reflects the content attribute, limited to the known values `parent` and `linked`.
+Adds the `relationfor` and `mirror` attributes to `<input type=checkbox>` behind the RelationAttribute runtime feature (implied by the Enable HTML Additions switch), with reflecting `relationFor` and `mirror` IDL attributes. A checkbox group is every checkbox with the same non-empty name, form owner and tree. The parent of a group is the first checkbox in tree order, with the group's form owner and tree, whose `relationfor` is exactly the group's name; it may be outside the group. Its children are the other members without `mirror`. The parent shows checked, unchecked or indeterminate from its counted children (those that aren't disabled, or all of them if every one is), where a child that is itself an indeterminate parent counts as mixed, so parents nest to any depth. Clicking a parent or setting its `checked` checks or unchecks every enabled descendant and updates the parents above it; mirrored checkboxes take the clicked one's checkedness. A click fires `input` and `change` at the clicked checkbox and then, as trusted events in tree order, at every other checkbox whose checkedness or indeterminate state the click changed, including parents above a clicked child (their state is saved when the click starts, since they already change in the legacy-pre-activation behavior). Parents are updated at once whenever a child's checkedness changes for any reason, a child becomes disabled or enabled (own attribute or fieldset), or checkboxes join or leave a group (insertion, removal, name, type, relationfor, mirror, form owner); a parent's reset or checked-attribute change recomputes it. Mirrored checkboxes that differ are brought into step with the first in tree order when one joins or leaves, gains or loses `mirror`, or is reset or changed by its checked attribute. Accessibility exposes a parent as controlling its children (kControlsIds) unless the author wrote aria-controls.
 
 ### Not implemented yet
 
-- Group lookup walks the whole tree (or shadow tree) on every checkbox change while the feature is on, so pages with many named checkboxes do quadratic work during parsing, reset and bulk changes. A real implementation would keep a group registry like `RadioButtonGroupScope`.
-- Changed checkboxes fire no events, and accessibility gets only the existing checked-state notifications: nothing announces the group relationship (the spec leaves both open).
-- Linked checkboxes that start out of step, or are added later, stay out of step until one changes (as the spec says; an open issue there).
-- Nesting, skipping disabled children and leaving the parent out of submission are open issues in the spec and not implemented.
+- Group lookup walks the whole tree (or shadow tree) on every checkbox change while the feature is on, and nested parents repeat it per level, so pages with many named checkboxes do quadratic work during parsing, reset and bulk changes. A real implementation would keep a group registry like `RadioButtonGroupScope`.
+- The accessibility "controls" relation is computed when the parent is serialized; it is refreshed only when the parent's own state changes, not when children join or leave without changing it.
+- Propagating through nested parents is recursive (one frame per level); extremely deep trees could exhaust the stack.
+- The spec's open issues (cycles, a checkbox with both attributes, a mirrored checkbox that joins first, a parent with only disabled children under another parent, when each direction updates, warnings for an ID in relationfor) are implemented as the current text says, with no console warnings.
+- Events at the parents above a clicked child follow the tests and the spec's events example (REQUIREMENTS.md ambiguity 6): the parents' state is saved when the click starts and compared after propagation; the algorithm as written would fire none.
+- `webexposed` interface listings aren't updated for the new IDL attributes.
 - No use counter.
-- Not compiled or run while writing: the code was checked by reading only, including the generated `keywords::kParent`/`kLinked` names the `ReflectOnly` binding needs (added to `html/keywords.json5`).
+- Not compiled or run while writing: checked by reading only.
 
 ## Before you start
 
@@ -85,13 +87,29 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/forms/html_input_element.cc`
 - `third_party/blink/renderer/core/html/forms/html_input_element.h`
 - `third_party/blink/renderer/core/html/forms/html_input_element.idl`
+- `third_party/blink/renderer/core/html/forms/input_type_view.cc`
+- `third_party/blink/renderer/core/html/forms/input_type_view.h`
 - `third_party/blink/renderer/core/html/html_attribute_names.json5`
-- `third_party/blink/renderer/core/html/keywords.json5`
+- `third_party/blink/renderer/modules/accessibility/ax_object.cc`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
+- `third_party/blink/web_tests/wpt_internal/relation-attribute/activation.html`
 - `third_party/blink/web_tests/wpt_internal/relation-attribute/edge-cases.html`
+- `third_party/blink/web_tests/wpt_internal/relation-attribute/forms.html`
+- `third_party/blink/web_tests/wpt_internal/relation-attribute/groups.html`
 - `third_party/blink/web_tests/wpt_internal/relation-attribute/idl.html`
-- `third_party/blink/web_tests/wpt_internal/relation-attribute/linked.html`
+- `third_party/blink/web_tests/wpt_internal/relation-attribute/in-step.html`
+- `third_party/blink/web_tests/wpt_internal/relation-attribute/manual/assistive-technology-manual.html`
+- `third_party/blink/web_tests/wpt_internal/relation-attribute/mirror.html`
+- `third_party/blink/web_tests/wpt_internal/relation-attribute/nesting.html`
 - `third_party/blink/web_tests/wpt_internal/relation-attribute/parent.html`
+- `third_party/blink/web_tests/wpt_internal/relation-attribute/propagation.html`
+- `third_party/blink/web_tests/wpt_internal/relation-attribute/reftests/nested-and-mirrored-ref.html`
+- `third_party/blink/web_tests/wpt_internal/relation-attribute/reftests/nested-and-mirrored.html`
+- `third_party/blink/web_tests/wpt_internal/relation-attribute/reftests/parent-states-ref.html`
+- `third_party/blink/web_tests/wpt_internal/relation-attribute/reftests/parent-states.html`
+- `third_party/blink/web_tests/wpt_internal/relation-attribute/resources/helpers.js`
+- `third_party/blink/web_tests/wpt_internal/relation-attribute/updates.html`
+- `third_party/blink/web_tests/wpt_internal/relation-attribute/user-input.html`
 - `tools/metrics/histograms/enums.xml`
 
 ## Build
@@ -141,7 +159,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-First patch.
+Rewritten for the reviewed spec (HTML-Additions e163da7): `relation=parent|linked` is replaced by `relationfor` (names the group a checkbox is the parent of, so parents can sit outside their group and nest) and a boolean `mirror`; the `relation` IDL attribute and its keywords are gone. New: nested parents and the mixed state; disabled children skipped and not counted (updated when a child or fieldset changes disabledness); input and change fire, as trusted events in tree order, at every other checkbox a click changed, including parents that only became or stopped being indeterminate; the parent is updated at once on a child's change for any reason, including before click listeners; mirrored checkboxes are brought into step with the first in tree order when they join, leave, are reset or change by their checked attribute; a parent is exposed to accessibility as controlling its children. wpt_internal tests resynced from the proposal (11 test files, 2 reftests, a manual test and resources/helpers.js) and edge-cases.html rewritten.
 
 ## Feedback
 

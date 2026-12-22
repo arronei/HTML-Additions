@@ -30,7 +30,7 @@ budget:
 chrome --headless=new --virtual-time-budget=5000 --dump-dom confirm-attribute/polyfill/test.html | grep -E "PASS|FAIL"
 ```
 
-All 16 tests pass in Chrome. The conformance tests in [../tests/](../tests/) also pass with the polyfill:
+All 19 tests pass in Chrome. The conformance tests in [../tests/](../tests/) also pass with the polyfill:
 `node tools/run-tests.mjs --polyfill confirm-attribute`.
 
 ## Spec-to-code map
@@ -42,8 +42,10 @@ All 16 tests pass in Chrome. The conformance tests in [../tests/](../tests/) als
 | 2.3 Events | `closeTheConfirmPrompt` |
 | 3.1 The confirm prompt | `showThePrompt`, `confirmLabel` |
 | 3.2 Asking | `askForConfirmation`, `closeTheConfirmPrompt` |
-| 3.3–3.5 Activation behavior | the `click` listeners on `window`, and the replayed click |
-| 3.6 Form submission | `asksInSubmit`, the capturing `submit` listener on `window` |
+| 3.3 Changes while the prompt is open | `canNoLongerAsk`, `closePromptsThatCanNoLongerAsk` |
+| 3.4–3.6 Activation behavior | the `click` listeners on `window`, and the replayed click |
+| 3.6.1 Links opened in a new tab or window | `opensElsewhere`, `openElsewhere`, the `auxclick` listener on `window` |
+| 3.7 Form submission | `asksInSubmit`, the capturing `submit` listener on `window` |
 | 4 The `::confirm` pseudo-element | not polyfilled; see below |
 
 ## How it works
@@ -51,8 +53,13 @@ All 16 tests pass in Chrome. The conformance tests in [../tests/](../tests/) als
 - **Buttons, links, commands, and popovers.** A `click` listener on `window` runs after the page's own listeners. If
   none of them canceled the click, it cancels it, shows the prompt, and, if the user confirms, dispatches a copy of
   the click at the element. The copy runs the browser's own activation behavior, so reset, `commandfor`,
-  `popovertarget`, and links (with `target`, `download`, and modifier keys) work as they do natively. A capturing
+  `popovertarget`, and links (with `target` and `download`) work as they do natively. A capturing
   listener hides the copy from the page's `click` listeners, so each activation fires `click` once.
+- **Links opened in a new tab.** A click with Control, Meta, or Shift held, and a middle click (`auxclick`), are
+  canceled, the prompt shows in the current page, and on confirm the link is opened with `window.open()`.
+- **Changes while the prompt is open.** Once per frame while a prompt is open, the polyfill checks its element. If
+  the attribute is gone or empty, or the element is disabled, the prompt closes and `decline` fires. If the element
+  was removed, the prompt closes with no event.
 - **Submit buttons.** The browser fires `submit` only after constraint validation passes, so a capturing `submit`
   listener on `window` stops that first `submit` event before the page sees it, shows the prompt, and, if the user
   confirms, calls `form.requestSubmit(submitter)`. That covers clicks, implicit submission, and `requestSubmit()`.
@@ -71,8 +78,8 @@ All 16 tests pass in Chrome. The conformance tests in [../tests/](../tests/) als
    the action runs with no prompt. A `click` listener on `window` added after the polyfill sees the click after it, so
    canceling there comes too late.
 5. **Capturing `submit` listeners on `window`** added before the polyfill see the `submit` event that it stops.
-6. **Removed elements.** The spec closes the prompt when the element is removed. The polyfill leaves it open, and
-   when the user answers, fires nothing and doesn't run the action.
+6. **New tabs.** Script can't see the context menu, so "Open link in new tab" opens the link with no prompt. Every
+   other place the user might choose (a new window, a background tab) becomes a new tab.
 7. **`onconfirm="…"` and `ondecline="…"`.** Only the IDL attributes work; the content attributes aren't compiled.
 8. **The prompt is in the DOM.** Page code that walks `<body>`, or listens for clicks, sees the dialog and its
    buttons.
@@ -85,5 +92,9 @@ All 16 tests pass in Chrome. The conformance tests in [../tests/](../tests/) als
   (inertness, focus restore, close requests, `::backdrop`) fits. Its contents can live in a user agent shadow tree.
 - **Transient activation.** The action runs from the activation of the confirm button, so popups from
   `target="_blank"` aren't blocked.
+- **Changes while open.** Check each open prompt's element in "update the rendering", before the focus fixup step,
+  and close the prompt as declined when the element no longer needs confirmation or is disabled.
+- **New tabs and windows.** Keep the user's choice of where to open the link (the window disposition) with the pending
+  action, and route middle clicks and the context menu's "open in" commands through the same prompt.
 - **Inline handlers.** Don't expose a `confirm` IDL attribute; `onclick="return confirm('…')"` must keep reaching
   `window.confirm()`.

@@ -20,6 +20,12 @@ runs:
 - `button.confirmMessage` reflects the attribute. It isn't `button.confirm`, so `onclick="return confirm('…')"` still
   works.
 - Authors style the prompt with `::confirm` and `::confirm::backdrop`.
+- If the attribute is removed or the element is disabled while its prompt is open, the prompt closes as declined.
+- A link opened in a new tab or window (modifier key, middle click, context menu) asks first in the page the link is
+  in, and opens only after the user confirms.
+- `click()` and `requestSubmit(button)` ask too; `form.submit()` doesn't.
+- Left for later, each with a sketch in the spec: styling the message and the buttons, author labels for the buttons
+  (such as "Keep editing"), and choosing which button starts with focus.
 
 | Folder | Contents |
 | --- | --- |

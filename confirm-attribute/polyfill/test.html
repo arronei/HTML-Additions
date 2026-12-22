@@ -241,6 +241,59 @@
     assertEqual(events, ['click:b'], 'events');
   });
 
+  const frames = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise((resolve) => requestAnimationFrame(resolve)); };
+
+  test('removing the attribute or disabling the button closes the prompt as declined', async () => {
+    const $ = fixture(`<form id="f"><input id="i" value="a"><fieldset id="set">
+      <button type="reset" id="b" confirm="Clear?">Clear</button></fieldset></form>`);
+    const events = record();
+    $('i').value = 'typed';
+    for (const change of [() => $('b').removeAttribute('confirm'), () => { $('b').disabled = true; }, () => { $('set').disabled = true; }]) {
+      $('b').setAttribute('confirm', 'Clear?');
+      $('b').disabled = $('set').disabled = false;
+      $('b').click();
+      change();
+      await frames();
+      assertEqual(prompt(), null, 'the prompt closed');
+    }
+    assertEqual($('i').value, 'typed', 'the action never ran');
+    assertEqual(events, ['click:b', 'decline:b', 'click:b', 'decline:b', 'click:b', 'decline:b'], 'events');
+  });
+
+  test('changing the question keeps the prompt open and its message', async () => {
+    const $ = fixture('<button type="button" id="b" confirm="First?">Go</button>');
+    const events = record();
+    $('b').click();
+    $('b').setAttribute('confirm', 'Second?');
+    await frames();
+    assertEqual(prompt()?.querySelector('p').textContent, 'First?', 'message');
+    await answer('confirm');
+    assertEqual(events, ['click:b', 'confirm:b'], 'events');
+  });
+
+  test('a link opened in a new tab asks in this page first, then opens', async () => {
+    const $ = fixture('<a id="a" href="#elsewhere" confirm="Open?">Open</a>');
+    const events = record();
+    const realOpen = window.open;
+    const opened = [];
+    window.open = (url, target) => { opened.push([new URL(url).hash, target]); return null; };
+    try {
+      for (const event of [new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }),
+        new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 })]) {
+        $('a').dispatchEvent(event);
+        assertEqual(opened.length, 0, 'nothing opens before the answer');
+        await answer('cancel');
+        $('a').dispatchEvent(new MouseEvent(event.type, event));
+        await answer('confirm');
+        assertEqual(opened.splice(0), [['#elsewhere', '_blank']], `${event.type}: opened once, in a new tab`);
+      }
+      assertEqual(location.hash, '', 'this page did not follow the link');
+      assertEqual(events.filter((e) => !e.startsWith('click')), ['decline:a', 'confirm:a', 'decline:a', 'confirm:a'], 'events');
+    } finally {
+      window.open = realOpen;
+    }
+  });
+
   (async () => {
     for (const [name, body] of tests) {
       document.getElementById('fixture')?.remove();

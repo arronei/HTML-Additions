@@ -18,7 +18,7 @@
     ((el instanceof HTMLAnchorElement || el instanceof HTMLAreaElement) && el.hasAttribute('href'));
   const needsConfirmation = (el) => applies(el) && !!el.getAttribute('confirm');
 
-  // A submit button with a form owner asks in form submission (§3.6), after constraint validation.
+  // A submit button with a form owner asks in form submission (§3.7), after constraint validation.
   const asksInSubmit = (el) => !!el.form && (el.type === 'submit' || el.type === 'image');
 
   // §2.2 The IDL attributes.
@@ -91,6 +91,9 @@
     return dialog; // Esc closes it with an empty returnValue, which declines.
   }
 
+  // §3.3 Changes while the prompt is open.
+  const canNoLongerAsk = (el) => !needsConfirmation(el) || el.matches(':disabled');
+
   // §3.2 Asking
   function askForConfirmation(el, action) {
     if (!needsConfirmation(el)) return action();
@@ -101,13 +104,20 @@
       dialog.remove();
       closeTheConfirmPrompt(el, dialog.returnValue === 'confirm', action);
     });
+    // Once per frame, as the spec does in "update the rendering": a removed element closes its prompt with no
+    // event, and one that can no longer ask closes it as declined.
+    const closePromptsThatCanNoLongerAsk = () => {
+      if (!dialog.open) return;
+      if (!el.isConnected || canNoLongerAsk(el)) return dialog.close('cancel');
+      requestAnimationFrame(closePromptsThatCanNoLongerAsk);
+    };
+    requestAnimationFrame(closePromptsThatCanNoLongerAsk);
   }
 
   function closeTheConfirmPrompt(el, confirmed, action) {
     open.delete(el);
-    // TODO: arronei: the spec closes the prompt when the element is removed; this notices only when the user answers.
     if (!el.isConnected) return;
-    if (!confirmed) {
+    if (!confirmed || canNoLongerAsk(el)) {
       el.dispatchEvent(new Event('decline', { bubbles: true }));
       return;
     }
@@ -115,7 +125,7 @@
     action();
   }
 
-  // §3.3–3.5 Activation behavior. The click goes through first; if nothing canceled it, cancel it here,
+  // §3.4–3.6 Activation behavior. The click goes through first; if nothing canceled it, cancel it here,
   // ask, and on confirm replay it. The replay runs the native activation behavior (reset, command,
   // popover, link), and the capturing listener hides it from the page's click listeners.
   // TODO: arronei: a click listener that stops propagation hides the click from this listener too.
@@ -128,13 +138,29 @@
     const el = event.target.closest?.('button, input, a[href], area[href]');
     if (!el || !needsConfirmation(el) || asksInSubmit(el)) return;
     event.preventDefault();
+    if (isLink(el) && opensElsewhere(event)) return askForConfirmation(el, () => openElsewhere(el));
     askForConfirmation(el, () => {
       replaying = el;
       try { el.dispatchEvent(new MouseEvent('click', event)); } finally { replaying = null; }
     });
   });
 
-  // §3.6 Form submission. The submit event fires only after constraint validation passes, so stop it,
+  // §3.6.1 Links opened in a new tab or window: ask in this page first, then open. A copy of a click with a
+  // modifier key isn't trusted, so the browser wouldn't open a tab for it; open one directly instead.
+  // TODO: arronei: script can't see "Open link in new tab" in the context menu, so that opens with no prompt, and
+  // every new place (tab, window, background tab) becomes a new tab.
+  const isLink = (el) => el instanceof HTMLAnchorElement || el instanceof HTMLAreaElement;
+  const opensElsewhere = (event) => event.ctrlKey || event.metaKey || event.shiftKey;
+  const openElsewhere = (el) => window.open(el.href, '_blank', el.relList.contains('opener') ? '' : 'noopener');
+  addEventListener('auxclick', (event) => {
+    if (event.defaultPrevented || event.button !== 1) return;
+    const el = event.target.closest?.('a[href], area[href]');
+    if (!el || !needsConfirmation(el)) return;
+    event.preventDefault();
+    askForConfirmation(el, () => openElsewhere(el));
+  });
+
+  // §3.7 Form submission. The submit event fires only after constraint validation passes, so stop it,
   // ask, and on confirm submit again from the same button.
   addEventListener('submit', (event) => {
     const submitter = event.submitter;

@@ -1,0 +1,90 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>confirm attribute: changes while the prompt is open</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#changes-while-open">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<style>
+  button, a { display: inline-block; inline-size: 8rem; block-size: 2rem; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  const FORM = `
+    <form id="f"><fieldset id="set">
+      <input id="i" value="default">
+      <button type="reset" id="b" confirm="Clear the form?">Clear</button>
+    </fieldset></form>`;
+
+  // Opens the prompt of #b, makes a change, and returns what the element hears and what happened to the field.
+  async function changeWhileOpen(t, change) {
+    const $ = fixture(t, FORM);
+    const events = record(t);
+    $('i').value = 'typed';
+    await test_driver.click($('b'));
+    const answer = answered($('b'));
+    change($);
+    return { answer: await answer, events, value: $('i').value, $ };
+  }
+
+  promise_test(async (t) => {
+    const { answer, events, value } = await changeWhileOpen(t, ($) => $('b').removeAttribute('confirm'));
+    assert_equals(answer, 'decline');
+    assert_equals(value, 'typed', 'the action did not run');
+    assert_array_equals(events, ['click:b', 'decline:b']);
+  }, 'removing the attribute closes the prompt as declined');
+
+  promise_test(async (t) => {
+    const { answer, value } = await changeWhileOpen(t, ($) => $('b').setAttribute('confirm', ''));
+    assert_equals(answer, 'decline');
+    assert_equals(value, 'typed', 'the action did not run');
+  }, 'setting the attribute to the empty string closes the prompt as declined');
+
+  promise_test(async (t) => {
+    const { answer, value } = await changeWhileOpen(t, ($) => { $('b').disabled = true; });
+    assert_equals(answer, 'decline');
+    assert_equals(value, 'typed', 'the action did not run');
+  }, 'disabling the button closes the prompt as declined');
+
+  promise_test(async (t) => {
+    const { answer, value } = await changeWhileOpen(t, ($) => { $('set').disabled = true; });
+    assert_equals(answer, 'decline');
+    assert_equals(value, 'typed', 'the action did not run');
+  }, 'disabling a fieldset around the button closes the prompt as declined');
+
+  promise_test(async (t) => {
+    const { answer, $ } = await changeWhileOpen(t, ($) => $('b').removeAttribute('confirm'));
+    await answer;
+    await press(TAB, ENTER);
+    await settle();
+    assert_equals($('i').value, 'typed');
+  }, 'after the prompt closes this way, the keys that would have confirmed do nothing');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, FORM);
+    $('i').value = 'typed';
+    await test_driver.click($('b'));
+    $('b').setAttribute('confirm', 'Another question?');
+    await settle();
+    const answer = answered($('b'));
+    await accept();
+    assert_equals(await answer, 'confirm');
+    assert_equals($('i').value, 'default', 'the action ran');
+  }, 'changing the attribute to another question keeps the prompt open');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<a id="a" href="#followed" confirm="Go there?">Go</a>`);
+    t.add_cleanup(() => history.replaceState(null, '', location.pathname + location.search));
+    await test_driver.click($('a'));
+    const answer = answered($('a'));
+    $('a').removeAttribute('href');
+    assert_equals(await answer, 'decline');
+    assert_equals(location.hash, '');
+  }, 'a link that loses its href closes the prompt as declined');
+</script>

@@ -138,9 +138,11 @@ const commands = {
           await mouse('mouseMoved', { button: pointer.buttons ? 'left' : 'none' });
           clickCount = 0;
         } else if (action.type === 'pointerDown' || action.type === 'pointerUp') {
-          pointer.buttons = action.type === 'pointerDown' ? 1 : 0;
+          // WebDriver numbers the buttons 0 left, 1 middle, 2 right; CDP names them, and uses other bits for "buttons".
+          const [button, bit] = [['left', 1], ['middle', 4], ['right', 2]][action.button ?? 0] ?? ['left', 1];
+          pointer.buttons = action.type === 'pointerDown' ? bit : 0;
           if (action.type === 'pointerDown') clickCount++;
-          await mouse(action.type === 'pointerDown' ? 'mousePressed' : 'mouseReleased', { clickCount });
+          await mouse(action.type === 'pointerDown' ? 'mousePressed' : 'mouseReleased', { clickCount, button });
         }
       }
     }

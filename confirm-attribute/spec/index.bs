@@ -81,6 +81,7 @@ spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
     urlPrefix: webappapis.html
         type: dfn
             text: GlobalEventHandlers; url: #globaleventhandlers
+            text: update the rendering; url: #update-the-rendering
             text: event handler IDL attribute; url: #event-handler-idl-attributes
     urlPrefix: common-dom-interfaces.html
         type: dfn
@@ -280,7 +281,8 @@ a [=modal dialog=]. Script keeps running; showing the prompt doesn't block it.
 </div>
 
 When the user activates the [=confirm prompt/confirm button=], the user agent must
-[=close the confirm prompt=] of |element| with true. When the user activates the
+[=close the confirm prompt=] of |element| with true, or with false if |element|
+[=can no longer ask=]. When the user activates the
 [=confirm prompt/cancel button=], or the prompt receives a [=close request=], the user agent must
 [=close the confirm prompt=] of |element| with false.
 
@@ -310,6 +312,49 @@ as in step 3 above, without firing any event and without running the action.
 
 Note: The action runs after the user activates the confirm button, so it has transient activation.
 A link with <code>target="_blank"</code> opens its window without being blocked as a popup.
+
+<h3 id=changes-while-open>Changes while the prompt is open</h3>
+
+A page can change an element while the user is still reading its question. If the element could no
+longer ask the question, the prompt closes, and it closes as declined, so the action never runs for
+an element that the page has just switched off.
+
+An element whose [=confirm prompt=] is [=confirm prompt/open=] <dfn>can no longer ask</dfn> if any
+of these is true:
+
+* it doesn't [=need confirmation=], for example because its <{button/confirm}> attribute was
+    removed or set to the empty string, a link lost its <{a/href}> attribute, or an <{input}>
+    changed to a <{input/type}> the attribute doesn't apply to;
+* it is a <{button}> or <{input}> element that is <a href="https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#concept-fe-disabled">disabled</a>, by its own
+    <code>disabled</code> attribute or by a <code>fieldset</code> ancestor.
+
+<div algorithm="close prompts that can no longer ask">
+    When the user agent is to [=update the rendering=] of a {{Document}} |doc|, before it runs the
+    focus fixup step, it must run these steps:
+
+    1. For each element |element| in |doc| whose [=confirm prompt=] is [=confirm prompt/open=], in
+        [=tree order=]: if |element| [=can no longer ask=], then [=close the confirm prompt=] of
+        |element| with false.
+</div>
+
+The <code>decline</code> event fires as it does when the user declines. Script can't tell the two
+apart, and doesn't need to: in both cases the action didn't run.
+
+Changing the attribute to another non-empty value doesn't close the prompt and doesn't change the
+[=confirm prompt/message=], which is the value from when the prompt opened.
+
+<div class=example id=example-changes-while-open>
+    A page disables its Delete button when another user removes the file. If the prompt is open at
+    that moment, it closes, <code>decline</code> fires, and nothing is deleted.
+
+    <xmp highlight=html>
+    <button id="del" confirm="Delete report.pdf?">Delete</button>
+    <script>
+      events.addEventListener("file-removed", () => { del.disabled = true; });
+      del.addEventListener("decline", () => { status.textContent = "Nothing was deleted."; });
+    </script>
+    </xmp>
+</div>
 
 <h3 id=patch-button>Changes to the <code>button</code> element's activation behavior</h3>
 
@@ -380,6 +425,34 @@ The [=hyperlink activation behavior=] of <{a}> and <{area}> elements [[!HTML]] i
             |userInvolvement|.
 </div>
 
+<h4 id=opening-elsewhere>Links opened in a new tab or window</h4>
+
+The user can ask for a link to open somewhere else: in a new tab or window, with a modifier key, a
+middle click, or a command such as "Open link in new tab" in a context menu. A link that
+[=needs confirmation=] asks first, in the document the link is in, and opens in the place the
+user chose only after the user confirms.
+
+* When the activation behavior runs, the user's choice of where to open the link is kept with the
+    step passed to [=ask for confirmation=], and [=follow the hyperlink=] uses it when that step
+    runs.
+* When the user agent opens the link created by an element in a way that doesn't run the
+    element's activation behavior, such as a middle click or a context menu command, and the
+    element [=needs confirmation=], the user agent must instead [=ask for confirmation=] given the
+    element and the steps that open the link.
+
+If the user declines, nothing opens. Commands that don't navigate, such as copying the link's
+address, bookmarking it, or dragging it, don't ask.
+
+<div class=example id=example-new-tab>
+    <xmp highlight=html>
+    <a href="/billing/cancel" confirm="Cancel your subscription?">Cancel subscription</a>
+    </xmp>
+
+    The user holds <kbd>Ctrl</kbd> and clicks the link. The question shows in the page they are on.
+    If they choose "Cancel subscription", <code>/billing/cancel</code> opens in a new tab; if they
+    choose Cancel, no tab opens.
+</div>
+
 <h3 id=patch-submit>Changes to form submission</h3>
 
 The [=submit=] algorithm [[!HTML]] takes a new boolean <ins><var ignore>confirmed</var></ins>, which is false
@@ -434,9 +507,13 @@ passes unless script changed the form in the meantime.
     does pressing <kbd>Enter</kbd> in a text field when the form's default button has a
     <{button/confirm}> attribute (see [=implicit submission=]). <code>form.submit()</code> doesn't
     ask, because it skips validation and the <code>submit</code> event too.
-: Context menus
-:: Opening a link from its context menu, dragging it, or copying its address doesn't run its
-    activation behavior, so it doesn't ask.
+: New tabs, new windows, and context menus
+:: A link opened in a new tab or window asks first, in the page the link is in, however the user
+    asked for it; see [[#opening-elsewhere]]. Copying a link's address, bookmarking it, or dragging
+    it doesn't ask.
+: Changes while the prompt is open
+:: Removing the attribute or disabling the element closes the prompt as declined; see
+    [[#changes-while-open]]. Removing the element closes it with no event.
 : The <code>cancel</code> event on dialogs
 :: Declining a prompt fires <code>decline</code>, not <code>cancel</code>, so a
     <code>cancel</code> listener on a <{dialog}> doesn't hear a declined prompt from a button
@@ -457,8 +534,8 @@ that asked.
 * It inherits from its originating element, so a prompt for a button uses the button's font and
     color unless styled otherwise.
 * The properties that apply to it are those that apply to a <{dialog}> element.
-* Its contents, the [=confirm prompt/message=] and the two buttons, are not exposed to selectors.
-    The user agent renders the message with <code>white-space: pre-line</code>, so line breaks in
+* Its contents, the [=confirm prompt/message=] and the two buttons, are not exposed to selectors;
+    [[#later-parts]] sketches how they could be. The user agent renders the message with <code>white-space: pre-line</code>, so line breaks in
     the attribute value are kept.
 
 The user agent style sheet includes these rules, which match those for a modal <{dialog}>:
@@ -524,6 +601,12 @@ To integrate this specification into the HTML Standard [[!HTML]], make these cha
     <code>a</code>, <code>area</code>, <code>button</code>, <code>input</code>; description
     "Question to ask before the element's action runs"; value "Text".
 1. In the rendering section, add the user agent style sheet rules in [[#styling]].
+1. In the list of
+    <a href="https://html.spec.whatwg.org/multipage/dom.html#translatable-attributes">translatable
+    attributes</a>, add <code>confirm</code> on <code>a</code>, <code>area</code>,
+    <code>button</code>, and <code>input</code> elements. Its value is text the user reads, so
+    translation tools must translate it when a page is localized, and the <code>translate</code>
+    attribute turns that off as it does for the others.
 
 The <a selector>::confirm</a> pseudo-element also needs a definition in CSS Pseudo-Elements
 [[CSS-PSEUDO-4]], next to <a selector>::backdrop</a>.
@@ -650,9 +733,81 @@ The <a selector>::confirm</a> pseudo-element also needs a definition in CSS Pseu
 </div>
 
 
+<h2 id=later class=no-num>For later</h2>
+
+*This section is non-normative.*
+
+These ideas are left for a later version. None of them changes what this version defines, and the
+names used here are placeholders.
+
+<h3 id=later-parts class=no-num>Styling the message and the buttons</h3>
+
+<a selector>::confirm</a> styles the prompt's box, but not what is inside it. Authors who want the
+prompt's buttons to look like the page's own buttons have no way to say so. Two designs would give
+it to them:
+
+* **Parts of the prompt**, as pseudo-elements nested in <a selector>::confirm</a>:
+
+    <xmp highlight=css>
+    button::confirm::confirm-message { font-weight: 600; }
+    button::confirm::confirm-cancel  { background: none; border: 1px solid; }
+    button::confirm::confirm-accept  { background: crimson; color: white; }
+    </xmp>
+
+* **<code>appearance: base</code>** on <a selector>::confirm</a>, as a customizable
+    <code>&lt;select></code> does: the prompt opts in to a standard, fully styleable structure, and
+    the same parts are then guaranteed to exist and to have defined default styles.
+
+Either way, each piece of the prompt is a box that CSS has to be able to describe, which is the
+question in [[#open-issues]] too.
+
+<h3 id=later-labels class=no-num>Labels for the buttons</h3>
+
+The confirm button repeats the element's own label, and the cancel button says "Cancel". Some
+questions read better with other words, for example a cancel button that says "Keep editing":
+
+<xmp highlight=html>
+<button type="reset" confirm="Discard your draft?"
+        confirmlabel="Discard" cancellabel="Keep editing">Start over</button>
+</xmp>
+
+<pre>
+┌─────────────────────────────────────┐
+│ Discard your draft?                 │
+│          [Keep editing] [Discard]   │
+└─────────────────────────────────────┘
+</pre>
+
+Both labels would be text the user reads, so both would be translatable attributes. A cancel label
+alone, without <code>confirmlabel</code>, is a smaller version of the same idea.
+
+<h3 id=later-focus class=no-num>Choosing which button has focus</h3>
+
+Focus starts on the cancel button, which suits actions that are hard to undo. For a question such
+as "Send now?", where confirming is the expected answer, starting on the confirm button would let
+<kbd>Enter</kbd> confirm. A keyword could choose:
+
+<xmp highlight=html>
+<button confirm="Send this message now?" confirmfocus="confirm">Send</button>
+</xmp>
+
+The default would stay as it is. See also [[#alt-focus]].
+
+
 <h2 id=alternate-proposals>Alternate proposals</h2>
 
 *This section is non-normative.*
+
+<h3 id=alt-names>Other names for the attribute</h3>
+
+* **<code>confirmation</code>**: a noun for what the attribute asks for, and no overlap with
+    <code>window.confirm()</code>, but longer.
+* **<code>ask</code>**: the shortest, and it reads well, as in
+    <code>&lt;button ask="Delete this file?"></code>, but it doesn't say that the answer decides
+    whether the action runs.
+
+<code>confirm</code> was kept because authors already know <code>window.confirm()</code>, and the
+attribute does the same job.
 
 <h3 id=alt-own-dialog>Pointing at the author's own dialog</h3>
 
@@ -690,8 +845,8 @@ inside it:
     guidelines ask for a button that says what it does, and the element already has that label.
 * **<code>confirmlabel</code> and <code>cancellabel</code> attributes**, as in
     <code>&lt;button confirm="Delete this file?" confirmlabel="Delete" cancellabel="Keep it"></code>.
-    Rejected for now as two more attributes for a small gain; the confirm label repeats the element's
-    name, and "Cancel" is clear. See [[#open-issues]].
+    Left for later as two more attributes for a small gain; the confirm label repeats the element's
+    name, and "Cancel" is clear. See [[#later-labels]].
 
 <h3 id=alt-order>When the prompt shows for a submit button</h3>
 
@@ -720,7 +875,8 @@ inside it:
 <h3 id=alt-focus>Focus on the confirm button</h3>
 
 <code>window.confirm()</code> starts on its OK button, so <kbd>Enter</kbd> confirms. Rejected
-because the attribute is mostly for actions that are hard to undo.
+as the default because the attribute is mostly for actions that are hard to undo. Letting the
+author choose is in [[#later-focus]].
 
 <h3 id=alt-idl>Naming the IDL attribute <code>confirm</code></h3>
 
@@ -728,6 +884,20 @@ because the attribute is mostly for actions that are hard to undo.
 <code>[Unscopable]</code>, which the DOM uses for <code>append()</code> and <code>remove()</code>,
 would fix that, but <code>confirmMessage</code> avoids the problem without it. Leaving out the IDL
 attribute was also considered; reflecting it matches the other attributes.
+
+<h3 id=alt-same-name>One name for the content and IDL attributes</h3>
+
+The content attribute could be renamed <code>confirmmessage</code>, so that it matches
+<code>confirmMessage</code> the way <code>maxlength</code> matches <code>maxLength</code>:
+
+<xmp highlight=html>
+<button confirmmessage="Delete this file?">Delete</button>
+</xmp>
+
+Authors expect the two to match, and a few will type <code>button.confirm</code> and get
+<code>undefined</code>. The short name was kept because the markup is written far more often than
+the property, and HTML already has pairs that differ, such as <code>class</code> and
+<code>className</code>, and <code>for</code> and <code>htmlFor</code>.
 
 <h3 id=alt-ua-look>A prompt the page can't style</h3>
 
@@ -740,6 +910,34 @@ The attribute could apply only to submit buttons, or only to submit buttons and 
 command, and popover buttons have the same need, and holding back the activation behavior covers
 them all with one rule.
 
+<h3 id=alt-user-only>Only the user's own actions ask</h3>
+
+<code>button.click()</code> and <code>form.requestSubmit(button)</code> could run the action at
+once, with the prompt kept for real clicks and key presses, on the grounds that script which
+activates a button has already decided. Rejected: script would then behave differently from the
+click it stands in for, test tools and assistive technologies that activate elements through script
+would skip the question, and a page could not rely on the question having been asked.
+<code>form.submit()</code> remains for script that must not ask.
+
+<h3 id=alt-while-open>A prompt that stays open through changes</h3>
+
+The prompt could ignore changes to its element: once open, it stays until the user answers, and a
+confirmed answer runs the action even if the attribute is gone or the button is now disabled.
+This is simpler, and the user never sees a question vanish. Rejected because a disabled button
+would then act, which nothing else in HTML allows. A middle path, where the prompt stays open but
+a confirmed answer on an element that [=can no longer ask=] counts as declined, keeps the question
+on screen but then ignores the answer the user gave.
+
+<h3 id=alt-new-tab>Other answers for links opened in a new tab</h3>
+
+* **Skip the prompt.** A link opened with a modifier key, a middle click, or a context menu command
+    opens at once. This matches script-built prompts today, which see only plain clicks, but it
+    makes the question easy to walk around by accident.
+* **Block the new tab.** A link that [=needs confirmation=] always opens in its own
+    <code>target</code>, and the commands that would open it elsewhere are ignored or removed from
+    the context menu. The question is always asked, but the user loses a choice that browsers have
+    always left to them.
+
 <h3 id=alt-script>Script</h3>
 
 Authors can already cancel the <code>click</code> and show a dialog, as the polyfill does. Doing it
@@ -749,33 +947,22 @@ commands, popovers, links with modifier keys, focus, and the dialog's accessibil
 
 <h2 id=open-issues>Open issues</h2>
 
-Issue: <strong>Attribute name.</strong> <code>confirm</code> matches <code>window.confirm()</code>.
-Alternatives include <code>confirmation</code> and <code>ask</code>.
+Issue: <strong>The CSS that explains the prompt.</strong> The prompt is a box with a message and
+two buttons inside it. <a selector>::confirm</a> names the outer box, but no CSS yet describes how
+the inner boxes are made, laid out, and labeled, or how the prompt gets into the [=top layer=] and
+makes the page [=inert=]. Once the HTML is settled, the whole prompt should be expressible as a
+default style sheet, with existing CSS where it fits and new CSS where it doesn't. See also
+[[#later-parts]].
 
-Issue: <strong>Styling the contents.</strong> <a selector>::confirm</a> styles the box, but not the
-message or the buttons. Should there be parts, such as <code>::confirm-button</code>, or should the
-prompt use <code>appearance: base</code> like a customizable <code>&lt;select></code>?
+Issue: <strong>When a change closes the prompt.</strong> [[#changes-while-open]] checks at the
+next rendering update, so a page that removes the attribute and puts it back in one task keeps its
+prompt. Should the check be immediate instead? And should other changes count, such as the element
+becoming hidden or [=inert=], or its form owner changing?
 
-Issue: <strong>Custom labels.</strong> Should authors be able to set the buttons' labels, for
-example for a cancel button that says "Keep editing"? See [[#alt-labels]].
+Issue: <strong>Which commands open a link.</strong> [[#opening-elsewhere]] names middle clicks and
+"Open link in new tab". Browsers have more: opening in a private window, in a split view, in
+another profile, or as a preview. Each needs the same answer, and the list isn't standard.
 
-Issue: <strong>Actions that aren't destructive.</strong> For "Send now?", starting on the confirm
-button may be better. Should a keyword choose which button has focus?
-
-Issue: <strong>Script-initiated prompts.</strong> Should <code>click()</code> and
-<code>requestSubmit()</code> ask, or only user activation? Asking keeps them equal to a click, and
-<code>form.submit()</code> remains for script that must not ask.
-
-Issue: <strong>Changes while open.</strong> If the attribute is removed, or the element becomes
-disabled, while its prompt is open, should the prompt close?
-
-Issue: <strong>Modified clicks on links.</strong> What happens when the user opens a confirming link
-in a new tab or window, with a modifier key, a middle click, or the context menu? The prompt could
-show in the current document before the new one opens, or such activations could skip it.
-
-Issue: <strong>Translating the text.</strong> The attribute's value is text the user reads, so it
-belongs in HTML's list of translatable attributes, and translation tools need to know about it.
-
-Issue: <strong>Content and IDL names differ.</strong> The content attribute is <code>confirm</code>
-and the IDL attribute is <code>confirmMessage</code>. The difference avoids a clash with
-<code>window.confirm()</code> in event handler attributes, but authors expect the two to match.
+Issue: <strong>A prompt and a background tab.</strong> When the user opens several links into
+background tabs in a row, each confirming link interrupts with a question in the current page.
+Is that acceptable, or should the question wait in the new tab?

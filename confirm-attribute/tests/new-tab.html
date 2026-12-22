@@ -1,0 +1,77 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>confirm attribute: links opened in a new tab or window</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#opening-elsewhere">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<style>
+  a { display: inline-block; inline-size: 8rem; block-size: 2rem; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  const CONTROL = '\uE009';
+  const link = (name) => `<a id="a" href="resources/opened.html?${name}" confirm="Open it?">Open</a>`;
+
+  // The names of the pages that opened, as resources/opened.html reports them.
+  function opened(t) {
+    const names = [];
+    const channel = new BroadcastChannel('confirm-new-tab');
+    channel.onmessage = (e) => names.push(e.data.opened);
+    t.add_cleanup(() => channel.close());
+    return names;
+  }
+  const until = (condition) => new Promise((resolve) => {
+    const started = performance.now();
+    (function check() {
+      if (condition() || performance.now() - started > 3000) return resolve();
+      step_timeout(check, 50);
+    })();
+  });
+
+  // Each step gets a tick of its own, so the key is still down when the pointer is pressed and released.
+  const controlClick = (el) => new test_driver.Actions()
+    .keyDown(CONTROL).addTick().pointerMove(0, 0, { origin: el }).addTick().pointerDown().addTick().pointerUp().addTick()
+    .keyUp(CONTROL).send();
+  const middleClick = (el) => {
+    const actions = new test_driver.Actions();
+    return actions.pointerMove(0, 0, { origin: el })
+      .pointerDown({ button: actions.ButtonType.MIDDLE }).pointerUp({ button: actions.ButtonType.MIDDLE }).send();
+  };
+
+  for (const [how, activate] of [['Control and a click', controlClick], ['a middle click', middleClick]]) {
+    const name = how.replace(/\W+/g, '-');
+
+    promise_test(async (t) => {
+      const $ = fixture(t, link(`${name}-declined`));
+      const names = opened(t);
+      const answer = answered($('a'));
+      await activate($('a'));
+      await decline();
+      assert_equals(await answer, 'decline', 'the prompt shows in this page');
+      await settle();
+      assert_array_equals(names, [], 'nothing opened');
+    }, `a link opened with ${how} asks first, and opens nothing if the user declines`);
+
+    promise_test(async (t) => {
+      const $ = fixture(t, link(`${name}-confirmed`));
+      const names = opened(t);
+      const here = location.href;
+      const answer = answered($('a'));
+      await activate($('a'));
+      await settle();
+      assert_array_equals(names, [], 'nothing opens before the answer');
+      await accept();
+      assert_equals(await answer, 'confirm');
+      await until(() => names.length);
+      assert_array_equals(names, [`${name}-confirmed`], 'the link opened');
+      assert_equals(location.href, here, 'and not in this page');
+    }, `a link opened with ${how} opens elsewhere after the user confirms`);
+  }
+</script>

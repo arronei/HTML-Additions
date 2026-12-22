@@ -5,6 +5,7 @@
 <link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#value-mismatch">
 <link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#other-features">
 <link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#example-email">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#example-type-to-confirm">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="resources/helpers.js"></script>
@@ -156,4 +157,38 @@
     f.element.requestSubmit();
     assert_equals(f.submits(), 1, 'both filled in with the same address: the form should submit (#example-email)');
   }, 'required on the first of two email fields makes both required in effect');
+
+  // #example-type-to-confirm: "The name sits in a read-only field, which is still compared, so the button does nothing
+  // until the user has typed it exactly", and "The same works with a disabled first field." The markup is the
+  // example's, with the attribute under test on the first field.
+  for (const attribute of ['readonly', 'disabled']) {
+    test((t) => {
+      const f = form(t, `<label>Project <input id="project" value="apollo" ${attribute}></label>` +
+        '<label>Type the project name to confirm <input id="confirm" matchvalue="project" autocomplete="off"></label>' +
+        '<button id="delete">Delete project</button>');
+      const [project, confirm, button] = ['project', 'confirm', 'delete'].map((id) => f.element.querySelector(`#${id}`));
+      const invalid = count_invalid(t, confirm);
+      const invalidAtProject = count_invalid(t, project);
+      assert_mismatch(confirm, `precondition: the ${attribute} first field holds "apollo" and the confirmation field is empty`);
+      assert_false(project.willValidate,
+        `the ${attribute} first field is barred from constraint validation itself; it is only read for the comparison (#other-features)`);
+      button.click();
+      assert_equals(f.submits(), 0,
+        `with nothing typed, the button should do nothing: the ${attribute} first field is still compared (#example-type-to-confirm, #other-features)`);
+      assert_equals(invalid(), 1, 'the blocked submission should fire an invalid event at the confirmation field (#the-validitystate-flag)');
+      for (const typed of ['Apollo', 'apollo ', 'apoll']) {
+        confirm.value = typed;
+        assert_mismatch(confirm, `${JSON.stringify(typed)} typed for "apollo": the name must be typed exactly (#example-type-to-confirm, #value-mismatch)`);
+        button.click();
+        assert_equals(f.submits(), 0,
+          `${JSON.stringify(typed)} typed for "apollo": the button should do nothing until the name is typed exactly (#example-type-to-confirm)`);
+      }
+      assert_equals(invalidAtProject(), 0,
+        'no invalid event should fire at the first field: only the matching control suffers from a value mismatch (#value-mismatch)');
+      confirm.value = 'apollo';
+      assert_no_mismatch(confirm, '"apollo" typed for "apollo"', 'identical values, #value-mismatch');
+      button.click();
+      assert_equals(f.submits(), 1, 'once "apollo" is typed exactly, the button should submit the form (#example-type-to-confirm)');
+    }, `the type-to-confirm example: with a ${attribute} first field, the button submits only once its value is typed exactly`);
+  }
 </script>

@@ -6,7 +6,7 @@ spec's behavior can be built and is useful. It isn't meant as a production libra
 | File | What it is |
 | --- | --- |
 | [matchvalue-attribute.js](matchvalue-attribute.js) | The polyfill. One script, no dependencies, no build step. It does nothing when the browser supports `matchvalue` natively. |
-| [demo.html](demo.html) | The [polyfill demo](demo.html): the spec's examples, running live on the polyfill. Each form shows the confirmation field's validity as you type. To check a browser's own implementation, use the [native demo (no polyfill)](../demo/). |
+| [demo.html](demo.html) | The [polyfill demo](demo.html): the spec's examples (confirm password, confirm email, type the name to confirm), running live on the polyfill. Each form shows the confirmation field's validity as you type. To check a browser's own implementation, use the [native demo (no polyfill)](../demo/). |
 | [expected-failures.json](expected-failures.json) | The conformance tests' subtests that fail with the polyfill, each because of a difference below. |
 | [test.html](test.html) | Self-checking tests for the normative behavior. Open the page and it prints `PASS`/`FAIL` lines. |
 
@@ -73,11 +73,18 @@ All 7 tests pass in Chrome. Without the script tag, all 7 fail.
    has, and `setAttribute()` can be wrapped, so the polyfill could forget the element (a microtask late through the
    observer, at once through the wrapper).
 5. **Autofill.** Whether a password manager fills both fields is up to the browser. A polyfill can't change it.
+6. **The message never names the other field.** The spec lets a browser name the matched control in the message,
+   from its accessible name ("This doesn't match New password."), and doesn't require it. The polyfill always says
+   "Please enter the same value again.", which conforms, so the three subtests of the tests'
+   `validation-message.optional.html` are expected failures. This is a gap in optional behavior, not a limit: a script
+   can read the matched control's `labels`.
 
 ## Notes for browser engines
 
 - **Validity.** Add a validity state next to "suffering from a pattern mismatch". It reads two values, so the
   matching control's `:valid`/`:invalid` style has to be invalidated when the matched control's value changes, and
   when the ID lookup changes. Engines that already track `list` or `form` ID references can reuse that.
-- **Messages.** The default message is the only new string.
+- **Messages.** The default message is the only new string. A second one that names the matched control ("This
+  doesn't match New password.") is optional; an engine that adds it must use the plain message when the matched
+  control has no accessible name, and read the name when the message is asked for, not cache it.
 - **Autofill.** Password managers can use `matchvalue` instead of label heuristics to find the confirmation field.

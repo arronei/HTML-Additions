@@ -5,6 +5,7 @@
 <link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#the-content-attribute">
 <link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#the-matched-control">
 <link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#other-features">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#example-type-to-confirm">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="resources/helpers.js"></script>
@@ -169,6 +170,8 @@
   test((t) => {
     const $ = fixture(t, PAIR, 'form');
     $('pw').value = 'a';
+    // The matched control gets an accessible name here, so that "with a name" is true before the name is removed.
+    $('pw').setAttribute('aria-label', 'New password');
     assert_true($('confirm').validity.valueMismatch, 'precondition: the values differ, so valueMismatch should be true (#value-mismatch)');
     assert_not_equals($('confirm').validationMessage, '', 'a mismatch has a message, whether or not it names the matched control (#the-validitystate-flag)');
     $('pw').removeAttribute('aria-label');
@@ -548,4 +551,93 @@
     $('confirm').value = 'a';
     assert_false(validity.valueMismatch, 'the same ValidityState object after the values became equal: valueMismatch should be false');
   }, 'a ValidityState object is live');
+
+  // The message and the matched control's name (#the-validitystate-flag): "The message may name the matched control,
+  // using its accessible name … User agents are not required to, and must fall back to a message without a name when
+  // the matched control has no accessible name." Naming is optional, so it is checked in
+  // validation-message.optional.html; these check the "must", which holds whether or not the user agent names.
+  // A matched control here has no accessible name when it has no label, aria-label, aria-labelledby, title, or
+  // placeholder.
+
+  test((t) => {
+    for (const type of ['text', 'password']) {
+      const $ = fixture(t, `<input type="${type}" id="quokka-id" name="wombat-name" value="a">` +
+        `<input type="${type}" id="confirm" matchvalue="quokka-id" value="b">`, 'form');
+      assert_mismatch($('confirm'), `precondition: two type=${type} fields, "a" and "b"`);
+      const message = $('confirm').validationMessage;
+      assert_not_equals(message, '',
+        `type=${type}, a matched control with no accessible name: validationMessage should still be a message that asks for the ` +
+        'same value again, not "" (#the-validitystate-flag)');
+      assert_false(message.includes('quokka-id'),
+        `type=${type}: the matched control has no accessible name, so the message must fall back to one without a name; it ` +
+        `should not use the control's ID instead, but is ${JSON.stringify(message)} (#the-validitystate-flag)`);
+      assert_false(message.includes('wombat-name'),
+        `type=${type}: the matched control has no accessible name, so the message must fall back to one without a name; it ` +
+        `should not use the control's name attribute instead, but is ${JSON.stringify(message)} (#the-validitystate-flag)`);
+      $.remove();
+    }
+  }, 'with no accessible name for the matched control, the mismatch message has no name: not its ID or its name attribute');
+
+  test((t) => {
+    const $ = fixture(t, '<input id="pw" value="a"><input id="confirm" matchvalue="pw" value="b">', 'form');
+    assert_mismatch($('confirm'), 'precondition: "a" and "b"');
+    const unnamed = $('confirm').validationMessage;
+    assert_not_equals(unnamed, '', 'precondition: a mismatch with an unnamed matched control should have a message (#the-validitystate-flag)');
+    const label = document.createElement('label');
+    label.htmlFor = 'pw';
+    label.textContent = 'Kookaburra';
+    $('pw').before(label);
+    assert_not_equals($('confirm').validationMessage, '',
+      'with a label on the matched control, the message may name it or not, but should not be "" (#the-validitystate-flag)');
+    label.remove();
+    const after = $('confirm').validationMessage;
+    assert_false(after.includes('Kookaburra'),
+      'once the label is removed the matched control has no accessible name, so the message must fall back to one without ' +
+      `a name; it should no longer contain the old label, but is ${JSON.stringify(after)} (#the-validitystate-flag)`);
+    assert_equals(after, unnamed,
+      'once the label is removed, the message should be the one this control had before it was labelled: the same state ' +
+      'gives the same message without a name (#the-validitystate-flag)');
+    $.remove();
+
+    // The same for a control that is labelled when its message is first read.
+    const $2 = fixture(t, '<label id="label">Kookaburra <input id="pw" value="a"></label><input id="confirm" matchvalue="pw" value="b">', 'form');
+    assert_mismatch($2('confirm'), 'precondition: a labelled matched control, "a" and "b"');
+    assert_not_equals($2('confirm').validationMessage, '',
+      'with a label on the matched control from the start, the message may name it or not, but should not be "" (#the-validitystate-flag)');
+    $2('label').replaceWith($2('pw'));
+    const fallback = $2('confirm').validationMessage;
+    assert_false(fallback.includes('Kookaburra'),
+      'once the label that was there from the start is removed, the matched control has no accessible name, so the message ' +
+      `must fall back to one without a name, but is ${JSON.stringify(fallback)} (#the-validitystate-flag)`);
+    assert_equals(fallback, unnamed,
+      'once the label is removed, the message should be the one an unlabelled matched control gives (#the-validitystate-flag)');
+  }, 'the mismatch message falls back to the message without a name when the matched control loses its label');
+
+  // #other-features: "A disabled or read-only matched control is still compared", which #example-type-to-confirm
+  // relies on. "Still compared" at every moment (#keeping-validity-current), not once when the control became
+  // read-only or disabled: script can still change such a control's value.
+  test((t) => {
+    for (const attribute of ['readonly', 'disabled']) {
+      const $ = fixture(t, `<input id="pw" value="apollo" ${attribute}><input id="confirm" matchvalue="pw" value="apollo">` +
+        '<style>#confirm:invalid { outline-style: dashed; }</style>', 'form');
+      const what = `a ${attribute} matched control`;
+      $('pw').value = 'zeus';
+      assert_invalid_style($('confirm'), `${what}, after script changes its value from "apollo" to "zeus"`,
+        `a read-only or disabled matched control is still compared, #other-features`);
+      assert_mismatch($('confirm'), `${what}, "zeus" and "apollo"`);
+      $('confirm').value = 'Zeus';
+      assert_mismatch($('confirm'), `${what}, "zeus" and "Zeus": the comparison stays exact (case-sensitive, #value-mismatch)`);
+      $('confirm').value = 'zeus';
+      assert_valid_style($('confirm'), `${what}, both "zeus"`, 'identical values, #value-mismatch');
+      assert_no_mismatch($('confirm'), `${what}, both "zeus"`, 'identical values, #value-mismatch');
+      $('pw').toggleAttribute(attribute, false);
+      $('confirm').value = 'x';
+      assert_mismatch($('confirm'), `the matched control with ${attribute} removed, "zeus" and "x"`);
+      $('pw').toggleAttribute(attribute, true);
+      assert_invalid_style($('confirm'), `after the matched control gets ${attribute} again, "zeus" and "x"`,
+        `making the matched control read-only or disabled doesn't stop the comparison, #other-features`);
+      assert_mismatch($('confirm'), `after the matched control gets ${attribute} again, "zeus" and "x"`);
+      $.remove();
+    }
+  }, 'a read-only or disabled matched control is compared with its current value, exactly, at every moment');
 </script>

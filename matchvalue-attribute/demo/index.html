@@ -78,8 +78,9 @@
   <section aria-labelledby="message-heading">
     <h2 id="message-heading">The validation message</h2>
     <p class="spec">With no other constraint failing, <code>validationMessage</code> is a message of the browser’s own
-      that asks the user to type the same value again. A custom message takes its place, and
-      <code>setCustomValidity("")</code> doesn’t clear the mismatch.</p>
+      that asks the user to type the same value again. It may name the first field, from its accessible name, but doesn’t
+      have to; when the first field has no accessible name, the message has no name in it. A custom message takes its
+      place, and <code>setCustomValidity("")</code> doesn’t clear the mismatch.</p>
     <div id="message-checks"></div>
   </section>
 
@@ -97,6 +98,21 @@
       </form>
     </div>
     <div id="email-checks"></div>
+  </section>
+
+  <section aria-labelledby="confirm-heading">
+    <h2 id="confirm-heading">Type the name to confirm: a read-only first field is still compared</h2>
+    <p class="spec">A read-only or disabled matched control is still compared, with its current value and exactly. So a
+      name can sit in a read-only field, and the button does nothing until the user has typed it.</p>
+    <div class="example">
+      <form id="delete-form">
+        <label>Project <input id="project" value="apollo" readonly></label>
+        <label>Type the project name to confirm <input id="project2" matchvalue="project" autocomplete="off"></label>
+        <button>Delete project</button>
+        <output id="delete-status" aria-live="polite"></output>
+      </form>
+    </div>
+    <div id="confirm-checks"></div>
   </section>
 
   <section aria-labelledby="idl-heading">
@@ -136,7 +152,7 @@
     form.querySelector('output').value = `valueMismatch: ${confirm.validity.valueMismatch}\n` +
       `validationMessage: ${JSON.stringify(confirm.validationMessage)}`;
   }
-  for (const form of [$('signup'), $('email-form')]) {
+  for (const form of [$('signup'), $('email-form'), $('delete-form')]) {
     status(form);
     form.addEventListener('input', () => status(form));
     form.addEventListener('submit', (event) => {
@@ -339,6 +355,50 @@
         `custom: ${custom}; cleared: ${cleared}`);
     }), { in: '#message-checks' });
 
+  D.check('With no accessible name for the first field, the message has no name in it: not its ID or name attribute',
+    spec('the-validitystate-flag'), () => scratch(
+      '<input id="x-quokka" name="x-wombat" value="hunter2"><input id="x-confirm" matchvalue="x-quokka">', (x) => {
+        const message = x('x-confirm').validationMessage;
+        return {
+          pass: x('x-confirm').validity.valueMismatch === true && message !== '' && !message.includes('x-quokka') && !message.includes('x-wombat'),
+          expected: 'a non-empty message that contains neither the first field’s ID (x-quokka) nor its name attribute (x-wombat)',
+          actual: `${JSON.stringify(message)} (valueMismatch: ${x('x-confirm').validity.valueMismatch})`,
+        };
+      }), { in: '#message-checks' });
+  D.check('When the first field loses its label, the message goes back to the one without a name', spec('the-validitystate-flag'),
+    () => scratch('<input id="x-pw" value="hunter2"><input id="x-confirm" matchvalue="x-pw">', (x) => {
+      const confirm = x('x-confirm');
+      const unnamed = confirm.validationMessage;
+      const label = document.createElement('label');
+      label.htmlFor = 'x-pw';
+      label.textContent = 'Kookaburra';
+      x('x-pw').before(label);
+      const labelled = confirm.validationMessage;
+      label.remove();
+      const after = confirm.validationMessage;
+      return {
+        pass: confirm.validity.valueMismatch === true && unnamed !== '' && labelled !== '' && after === unnamed && !after.includes('Kookaburra'),
+        expected: 'never empty; after the label “Kookaburra” is removed, the same message as before it was added',
+        actual: `no label: ${JSON.stringify(unnamed)}; labelled: ${JSON.stringify(labelled)}; label removed: ${JSON.stringify(after)} ` +
+          `(valueMismatch: ${confirm.validity.valueMismatch})`,
+      };
+    }), { in: '#message-checks' });
+  D.look('Optional: the message may name “New password”, and never names anything else', spec('the-validitystate-flag'), {
+    in: '#message-checks',
+    precondition: works,
+    instruction: '<p>In the “Confirm password” example, type <code>hunter2</code> in “New password” only, then read the ' +
+      'message: the line under the form shows it after <code>validationMessage:</code>, and pressing Sign up shows it at ' +
+      '“Confirm password”. The browser may name the first field in it, from its label, or not: <strong>both messages in ' +
+      'the reference are right</strong>, so press Pass for either. Press Fail only if the message names something other ' +
+      'than the first field’s label, such as another field, or the ID <code>pw</code>.</p>',
+    reference: '<div style="display:inline-block;padding:0.25rem 0.5rem;border:1px solid GrayText;border-radius:0.25rem;' +
+      'box-shadow:0 1px 4px #0004;background:Canvas">⚠ Please enter the same value again.</div>' +
+      '<p style="margin:0.25rem 0">or</p>' +
+      '<div style="display:inline-block;padding:0.25rem 0.5rem;border:1px solid GrayText;border-radius:0.25rem;' +
+      'box-shadow:0 1px 4px #0004;background:Canvas">⚠ This doesn’t match New password.</div>',
+    referenceCaption: 'Reference: a message without a name, or one that names the first field (the wording is the browser’s own)',
+  });
+
   // Types.
   D.check('Applies to text, search, tel, url, email, and password', spec('the-content-attribute'), () => {
     const got = ['text', 'search', 'tel', 'url', 'email', 'password'].map((type) => scratch(
@@ -364,6 +424,52 @@
       return D.same('" a@example.com " vs "a@example.com": false; vs "b@example.com": true',
         `" a@example.com " vs "a@example.com": ${trimmed}; vs "b@example.com": ${x('x-confirm').validity.valueMismatch}`);
     }), { in: '#email-checks' });
+
+  // Type the name to confirm.
+  const TYPE_TO_CONFIRM = (attribute) => `<input id="x-pw" value="apollo" ${attribute}>` +
+    '<input id="x-confirm" matchvalue="x-pw" autocomplete="off"><button id="x-go">Delete project</button>';
+  const typeToConfirm = (attribute) => scratch(TYPE_TO_CONFIRM(attribute), (x, form) => {
+    let submits = 0;
+    form.addEventListener('submit', (event) => { submits++; event.preventDefault(); });
+    // Cancelling invalid stops the browser from showing its message for these hidden controls; it still blocks.
+    x('x-confirm').addEventListener('invalid', (event) => event.preventDefault());
+    const got = [];
+    for (const typed of ['', 'Apollo', 'apollo ', 'apollo']) {
+      x('x-confirm').value = typed;
+      x('x-go').click();
+      got.push(`${JSON.stringify(typed)}: valueMismatch ${x('x-confirm').validity.valueMismatch}, submitted ${submits} times`);
+    }
+    return D.same('"": valueMismatch true, submitted 0 times; "Apollo": valueMismatch true, submitted 0 times; ' +
+      '"apollo ": valueMismatch true, submitted 0 times; "apollo": valueMismatch false, submitted 1 times', got.join('; '));
+  }, 'form');
+  D.check('With a read-only first field, the button does nothing until its value is typed exactly', spec('example-type-to-confirm'),
+    () => typeToConfirm('readonly'), { in: '#confirm-checks' });
+  D.check('The same works with a disabled first field', spec('example-type-to-confirm'),
+    () => typeToConfirm('disabled'), { in: '#confirm-checks' });
+  D.check('A read-only or disabled first field is compared with its current value, at once', spec('other-features'), () => {
+    const got = ['readonly', 'disabled'].map((attribute) => scratch(
+      `<input id="x-pw" value="apollo" ${attribute}><input id="x-confirm" matchvalue="x-pw" value="apollo">`, (x) => {
+        const style = () => (x('x-confirm').matches(':invalid') ? ':invalid' : ':valid');
+        const before = style();
+        x('x-pw').value = 'zeus'; // Script can still change a read-only or disabled control's value.
+        return `${attribute}: both "apollo" ${before}; first field set to "zeus" ${style()}, valueMismatch ${x('x-confirm').validity.valueMismatch}`;
+      }));
+    return D.same(['readonly', 'disabled'].map((attribute) =>
+      `${attribute}: both "apollo" :valid; first field set to "zeus" :invalid, valueMismatch true`).join('; '), got.join('; '));
+  }, { in: '#confirm-checks' });
+  D.look('“Delete project” does nothing until you type the project name', spec('example-type-to-confirm'), {
+    in: '#confirm-checks',
+    precondition: works,
+    instruction: '<p>In the form above, “Project” can’t be edited. Press “Delete project” with the second field empty: the ' +
+      'form should not submit (the line under it doesn’t say “Submitted.”), and the browser should show its message at the ' +
+      'second field. Type <code>Apollo</code>, with a capital, and press it again: still nothing. Change it to ' +
+      '<code>apollo</code> and press it: the line should say “Submitted.”</p>',
+    reference: '<label style="display:block">Project <input value="apollo" readonly></label>' +
+      '<label style="display:block">Type the project name to confirm <input value="Apollo" style="outline:2px solid rgb(204,0,0);outline-offset:1px"></label>' +
+      '<div style="display:inline-block;margin-top:0.25rem;padding:0.25rem 0.5rem;border:1px solid GrayText;border-radius:0.25rem;' +
+      'box-shadow:0 1px 4px #0004;background:Canvas">⚠ Please enter the same value again.</div>',
+    referenceCaption: 'Reference: after pressing “Delete project” with “Apollo” typed (the message’s wording and look are the browser’s own)',
+  });
 
   // The matched control, and script.
   D.check('matchValue and matchValueElement reflect the attribute', spec('the-idl-attributes'),

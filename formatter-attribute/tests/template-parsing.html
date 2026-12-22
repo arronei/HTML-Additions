@@ -3,7 +3,10 @@
 <title>formatter attribute: parsing the template</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#the-content-attribute">
 <link rel="help" href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#parse-a-formatter-template">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#transformations">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#parse-a-placeholder">
 <link rel="help" href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#format-a-value">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#apply-a-transformation">
 <link rel="help" href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#security-privacy">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
@@ -236,4 +239,114 @@
     assert_equals(performance.getEntriesByName(url).length, 0,
       'the URL in the template should not be fetched: it "can\'t … fetch resources" (#security-privacy)');
   }, 'the template is plain text: markup in it is submitted as text, and runs no script and fetches nothing');
+
+  // New subtests for transformations (#transformations, #parse-a-placeholder, #apply-a-transformation). Each case is
+  // [formatter, value, expected], and is named like the transformation cases above.
+  const more_transformation_cases = [
+    // The coupon example (#example-coupon).
+    ['{value:trim:upper}', ' save10', 'SAVE10'],
+    // The mistyped placeholder of #example-unknown-placeholder: "the form sends areaCode=()".
+    ['({vlaue})', '206', '()'],
+    // Each placeholder has its own transformations: one placeholder's don't carry over to the next.
+    ['{value:upper}-{value}', 'ab', 'AB-ab'],
+    ['{value:trim}|{value}|', ' ab ', 'ab| ab |'],
+    ['{value:pad(4)}/{value}/{value:pad(3,x)}', '7', '0007/7/xx7'],
+    // A transformation can be written more than once; each one runs, in order.
+    ['{value:pad(3):pad(5,x)}', '7', 'xx007'],
+    ['{value:upper:lower:upper}', 'aB', 'AB'],
+    // pad counts the value's code points, and only adds: it never shortens.
+    ['{value:pad(2,x)}', '\u{1F600}\u{1F600}\u{1F600}', '\u{1F600}\u{1F600}\u{1F600}'],
+    ['{value:pad(4,-)}', 'a\u{1F600}', '--a\u{1F600}'],
+    // The fill can be any one code point that the syntax doesn't use, including a digit or a parenthesis that opens.
+    ['{value:pad(3,1)}', '7', '117'],
+    ['{value:pad(3,()}', '7', '((7'],
+    ['{value:pad(12)}', '7', '000000000007'],
+    // An unknown placeholder beside a known one: only the unknown one is replaced with nothing.
+    ['{value:shout}{value}', 'ab', 'ab'],
+    ['{value:upper}{value:Upper}', 'ab', 'AB'],
+    // "Everything is compared exactly": the parts are split on every colon, and none is trimmed or case-folded.
+    ['[{value::upper}]', 'ab', '[]'],
+    ['[{value :upper}]', 'ab', '[]'],
+    ['[{value:upper }]', 'ab', '[]'],
+    ['[{value:UPPER}]', 'ab', '[]'],
+    ['[{value:Trim}]', ' ab ', '[]'],
+    ['[{:upper}]', 'ab', '[]'],
+    ['[{upper}]', 'ab', '[]'],
+    ['[{value.upper}]', 'ab', '[]'],
+    ['[{value:uppercase}]', 'ab', '[]'],
+    // pad's name and parentheses are exact; only its arguments are stripped of white space.
+    ['[{value:PAD(3)}]', 'ab', '[]'],
+    ['[{value:pad (3)}]', 'ab', '[]'],
+    ['[{value:pad(3) }]', 'ab', '[]'],
+    ['[{value:pad(3}]', 'ab', '[]'],
+    ['[{value:pad3)}]', 'ab', '[]'],
+    // The length is ASCII digits only.
+    ['[{value:pad(+3)}]', 'ab', '[]'],
+    ['[{value:pad(3e1)}]', 'ab', '[]'],
+    ['[{value:pad(0x10)}]', 'ab', '[]'],
+    ['[{value:pad(\u0663)}]', 'ab', '[]'],
+    ['[{value:pad(3 0)}]', 'ab', '[]'],
+    ['[{value:pad(,x)}]', 'ab', '[]'],
+    ['[{value:pad( ,x)}]', 'ab', '[]'],
+    // The placeholder is split on colons first, so a colon can't be the fill.
+    ['[{value:pad(3,:)}]', 'ab', '[]'],
+    // A known transformation after an unknown one doesn't rescue the placeholder.
+    ['[{value:shout:upper}]', 'ab', '[]'],
+    ['[{value:pad(x):upper}]', 'ab', '[]'],
+  ];
+  for (const [formatter, value, expected] of more_transformation_cases) {
+    test((t) => check(t, formatter, expected, value),
+      `formatter=${JSON.stringify(formatter)} with the value ${JSON.stringify(value)} submits ${JSON.stringify(expected)}`);
+  }
+
+  test((t) => {
+    assert_feature_active(t);
+    const element = form(t, `
+      <input name="tr" lang="tr" formatter="{value:upper}/{value:lower}">
+      <div lang="az"><input name="az" formatter="{value:upper}/{value:lower}"></div>
+      <input name="lt" lang="lt" formatter="{value:lower}">
+      <input name="el" lang="el" formatter="{value:upper}">`);
+    element.lang = 'tr';
+    element.elements.tr.value = 'iI';
+    element.elements.az.value = 'iI';
+    element.elements.lt.value = 'I\u0307\u00CC';
+    element.elements.el.value = '\u03AC';
+    assert_array_equals(entries(element).map((entry) => entry.join('=')),
+      ['tr=II/ii', 'az=II/ii', 'lt=i\u0307\u00EC', 'el=\u0386'],
+      'upper and lower use the Unicode default case conversion "with no tailoring for a language", as ' +
+      'String.prototype.toUpperCase() and toLowerCase() do, so the lang of the control or its ancestors should not ' +
+      'matter: in Turkish and Azerbaijani "i" still becomes "I" (not U+0130) and "I" becomes "i" (not U+0131), ' +
+      'Lithuanian adds no dot above, and Greek keeps the tonos (#apply-a-transformation)');
+  }, 'upper and lower ignore the language of the control');
+
+  test((t) => {
+    assert_feature_active(t);
+    const element = form(t, '<textarea name="x" formatter="[{value:trim}]"></textarea>');
+    const textarea = element.elements.x;
+    textarea.value = '\n\t \f a \n b \r\n \n';
+    assert_equals(new FormData(element).get('x'), '[a \n b]',
+      'trim strips leading and trailing ASCII whitespace, which is tab, line feed, form feed, carriage return, and ' +
+      'space, and nothing inside the value (#apply-a-transformation)');
+    for (const [name, kept] of [['U+000B', '\u000B'], ['U+00A0', '\u00A0'], ['U+2003', '\u2003'], ['U+3000', '\u3000'],
+      ['U+FEFF', '\uFEFF'], ['U+2028', '\u2028']]) {
+      textarea.value = `${kept}a${kept}`;
+      assert_equals(new FormData(element).get('x'), `[${kept}a${kept}]`,
+        `${name} isn't ASCII whitespace, so trim should keep it (#apply-a-transformation)`);
+    }
+  }, 'trim strips ASCII whitespace only: tab, line feed, form feed, carriage return, and space');
+
+  test((t) => {
+    assert_feature_active(t);
+    const element = form(t, `
+      <input name="a" value="x y" formatter="{value:upper}{value:shout}">
+      <select name="s" formatter="[{value:trim}]"><option value=" " selected>space</option><option value="" >empty</option></select>
+      <input type="hidden" name="h" value=" " formatter="[{value:trim:pad(2)}]">`);
+    assert_array_equals(entries(element).map((entry) => entry.join('=')), ['a=X Y', 's=[]', 'h=[00]'],
+      'a value is checked for emptiness before its transformations run, on every kind of control: an option or a ' +
+      'hidden input whose value is one space is formatted, and trim then leaves the empty string for the next ' +
+      'transformation (note in #formatting, #format-a-value)');
+    element.elements.s.value = '';
+    assert_array_equals(entry_values(element, 's'), [''],
+      'an option whose value is the empty string is returned unchanged, before any transformation (#format-a-value step 1)');
+  }, 'a value that a transformation empties is still formatted, and the next transformation gets the empty string');
 </script>

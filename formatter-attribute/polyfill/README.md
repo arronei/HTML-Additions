@@ -45,29 +45,44 @@ browser without support also submits an empty value.
 
 ## Where the polyfill differs from the spec
 
-1. **Joined submission** has to work out which control each `FormData` entry came from. For a form-associated custom
+Each difference is marked as a **limit of script** (script can't do it), a **polyfill gap** (script could, and the
+polyfill doesn't yet), a **polyfill bug** (the polyfill does the wrong thing), or **allowed** (the spec leaves it to
+the implementation). Differences 2, 4, and 9 each fail one conformance subtest, listed in
+[expected-failures.json](expected-failures.json).
+
+1. **Joined submission** (limit of script) has to work out which control each `FormData` entry came from. For a form-associated custom
    element the polyfill wraps `attachInternals()` and `setFormValue()` to keep a copy of the element's submission
    value, since script can't read it otherwise. A custom element that attached its internals before the polyfill
    loaded can't be followed, and a form that contains one is left unformatted, with a console warning. Load the
    polyfill before the page's custom elements are defined.
-2. **`new FormData(form, submitter)`** can mismatch if the submitter's name is also used by a formatted control. The
+2. **`new FormData(form, submitter)`** (polyfill gap) can mismatch if the submitter's name is also used by a formatted control. The
    polyfill learns the submitter only from the `submit` event, which the `FormData` constructor doesn't fire. This is
    a limitation of this polyfill, not of script: it could wrap the `FormData` constructor to see its `submitter`
    argument. Real submissions, such as `requestSubmit(submitter)` or a click, aren't affected. The conformance tests'
    expected failure "a submitter that shares its name with a formatted control is not formatted" is this case.
-3. **`static formattable`** is read when `customElements.define()` is called, as the spec says, but only for
+3. **`static formattable`** (limit of script) is read when `customElements.define()` is called, as the spec says, but only for
    elements defined after the polyfill loaded.
-4. **`textarea.formattedValue` with `wrap="hard"`** formats the value without the line breaks the browser adds when it
-   submits, because script can't see them. The submitted value itself is right.
-5. **The console warning** for an unknown placeholder is reported when a value is formatted, once for each value the
-   attribute is given on an element.
-6. **`pad` lengths** above 16,777,216 are treated as an unknown placeholder. This is the polyfill's own limit: the
+4. **`textarea.formattedValue` with `wrap="hard"`** (limit of script) formats the value without the line breaks the
+   browser adds when it submits. Script can see them only by constructing the form's entry list, which fires a
+   `formdata` event and needs a named, enabled control in a form. The submitted value itself is right. The conformance
+   tests' expected failure "textarea.formattedValue has the line breaks that wrap=hard adds, as the submitted value
+   does" is this case.
+5. **The console warning** (allowed) for an unknown placeholder is reported when a value is formatted, also by
+   `formattedValue`, once for each value the attribute is given on an element. Setting the attribute to the value it
+   already has reports nothing new. The warning gives the placeholder's text, and passes the element to
+   `console.warn()` instead of naming it in the text.
+6. **`pad` lengths** (allowed) above 16,777,216 are treated as an unknown placeholder. This is the polyfill's own limit: the
    spec lets a user agent refuse a length it can't support and gives no number.
 7. **Form history and autofill** need nothing from the polyfill: the control's value is never changed, so the browser
    remembers what the user typed.
-8. **Other polyfills that rewrite `FormData`**, such as the collector polyfill, match entries to controls the same
-   way. Combining them works when names aren't shared, but a control whose entry another polyfill removed can shift
-   the matching for later controls with the same name.
+8. **Other polyfills that rewrite `FormData`** (limit of script), such as the collector polyfill, match entries to
+   controls the same way. Combining them works when names aren't shared, but a control whose entry another polyfill
+   removed can shift the matching for later controls with the same name.
+9. **A hidden input named `_charset_` that has a `value` attribute** (polyfill bug) is treated as an ordinary hidden
+   input, but the browser still submits the encoding's name for it, and the polyfill formats that:
+   `<input type="hidden" name="_charset_" value="x" formatter="({value})">` sends `_charset_=(UTF-8)`. One with no
+   `value` attribute is left alone, as the spec says. The conformance tests' expected failure "a hidden input named
+   _charset_ with a value attribute never submits a formatted encoding name" is this case.
 
 ## Notes for browser engines
 

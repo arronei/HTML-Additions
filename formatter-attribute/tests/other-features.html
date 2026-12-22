@@ -4,6 +4,9 @@
 <link rel="help" href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#other-features">
 <link rel="help" href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#patch-construct-the-entry-list">
 <link rel="help" href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#example-amount">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#form-history">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#example-preview">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#example-coupon">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="/resources/testdriver.js"></script>
@@ -110,4 +113,107 @@
       'maxlength="4": the plain value "2065" isn\'t too long, though "(2065)" would be (#other-features)');
     assert_true(input.validity.valid, 'the input should be valid (#other-features)');
   }, 'minlength and maxlength count what the user typed, not the formatted value');
+
+  // New subtests for the text the spec gained later: the preview and coupon examples, form restoration, and rendering.
+
+  promise_test(async (t) => {
+    // The markup and the listener of #example-preview.
+    const f = form(t, `
+      <label>Member number <input name="member" formatter="M-{value:trim:pad(6)}"></label>
+      <p>We will send: <output></output></p>`);
+    const member = f.elements.member;
+    const preview = f.querySelector('output');
+    member.addEventListener('input', () => { preview.value = member.formattedValue; });
+    await test_driver.send_keys(member, ' 42');
+    assert_equals(preview.value, 'M-000042',
+      'after typing " 42", the page\'s input listener reads formattedValue, which should be "M-000042": what will be ' +
+      'sent (#example-preview, #dom-formatterattribute-formattedvalue)');
+    assert_formatted(f, 'member', ['M-000042'], 'the form should submit the same string as the preview shows:');
+    assert_equals(member.value, ' 42', 'the field should still hold what was typed, with its space (note in #transformations)');
+    await test_driver.send_keys(member, '7');
+    assert_equals(preview.value, 'M-000427', 'the preview should follow each key: after typing 7, "M-000427" (#example-preview)');
+  }, 'the preview example: formattedValue in an input listener shows what will be sent, as the user types');
+
+  promise_test(async (t) => {
+    const f = form(t, '<label>Coupon <input name="coupon" formatter="{value:trim:upper}" pattern=" ?[a-z0-9]+"></label>');
+    const coupon = f.elements.coupon;
+    await test_driver.send_keys(coupon, ' save10');
+    assert_formatted(f, 'coupon', ['SAVE10'], 'typing " save10" submits coupon=SAVE10 (#example-coupon):');
+    assert_equals(coupon.value, ' save10',
+      '"The control keeps showing what the user typed": value should be " save10", not "SAVE10" (note in #transformations, #a11y)');
+    assert_array_equals([coupon.selectionStart, coupon.selectionEnd], [7, 7],
+      'the caret should be where typing left it, after the seventh character typed (#other-features)');
+    assert_true(coupon.validity.valid,
+      '"validation checks what the user typed": pattern=" ?[a-z0-9]+" matches " save10" and not "SAVE10" (note in #transformations)');
+  }, 'the coupon example: typing " save10" submits SAVE10, and the field keeps what was typed');
+
+  promise_test(async (t) => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    t.add_cleanup(() => { iframe.remove(); });
+    // Resolves when the iframe has loaded, or shown again from the back/forward cache, a page whose address ends so.
+    const shown = (ending) => new Promise((resolve, reject) => {
+      const timer = t.step_timeout(() => reject(new Error(
+        `precondition: the iframe should have shown a page ending "${ending}" within 5 seconds, but it is at ` +
+        `${iframe.contentWindow.location.href}`)), 5000);
+      const check = () => {
+        let ready = false;
+        try {
+          ready = iframe.contentWindow.location.pathname.endsWith(ending) && iframe.contentDocument.readyState === 'complete';
+        } catch (error) { /* Between documents. */ }
+        if (!ready) return t.step_timeout(check, 20);
+        clearTimeout(timer);
+        return resolve();
+      };
+      check();
+    });
+    iframe.src = 'resources/restore-form.html';
+    await shown('restore-form.html');
+    const before = iframe.contentDocument;
+    before.querySelector('input').value = '206';
+    before.querySelector('textarea').value = 'hello';
+    before.querySelector('form').requestSubmit();
+    await shown('blank.html');
+    assert_equals(iframe.contentWindow.location.search, '?areaCode=%28206%29&comment=%5Bweb+form%5D+hello',
+      'precondition: the form in the iframe should have sent the formatted values (#patch-construct-the-entry-list)');
+    iframe.contentWindow.history.back();
+    await shown('restore-form.html');
+    // Restoring form control state takes a moment after the load event.
+    await new Promise((resolve) => { t.step_timeout(resolve, 200); });
+    const after = iframe.contentDocument;
+    const restored = [after.querySelector('input').value, after.querySelector('textarea').value];
+    assert_not_equals(restored[0], '(206)',
+      'when the user returns to the page, the user agent "must remember the element\'s value, and not the formatted ' +
+      'value": the input should not hold "(206)" (#form-history)');
+    assert_not_equals(restored[1], '[web form] hello',
+      'the textarea should not hold the formatted value "[web form] hello" after going back (#form-history)');
+    // A user agent may restore nothing at all; then the fields are blank, which also isn't the formatted value.
+    assert_in_array(restored[0], ['206', ''], 'the input should hold what was typed, "206", if the user agent restored it (#form-history)');
+    assert_in_array(restored[1], ['hello', ''], 'the textarea should hold what was typed, "hello", if the user agent restored it (#form-history)');
+    assert_equals(new FormData(after.querySelector('form')).get('areaCode'), restored[0] && '(206)',
+      'submitting the restored form should format the value once, "(206)", not "((206))" (#example-history)');
+  }, 'going back to a submitted form puts back the plain values, not the formatted ones');
+
+  test((t) => {
+    const f = form(t, `
+      <input name="i1" value="ab" formatter="({value:upper})"><input name="i2" value="ab">
+      <input type="number" name="n1" value="5" formatter="{value:pad(4)}"><input type="number" name="n2" value="5">
+      <select name="s1" formatter="+{value}"><option>ab</option></select><select name="s2"><option>ab</option></select>
+      <textarea name="t1" formatter="[{value}]">ab</textarea><textarea name="t2">ab</textarea>`);
+    assert_array_equals(entries(f).map((entry) => entry.join('=')),
+      ['i1=(AB)', 'i2=ab', 'n1=0005', 'n2=5', 's1=+ab', 's2=ab', 't1=[ab]', 't2=ab'],
+      'precondition: the controls with a formatter attribute should submit formatted values (#patch-construct-the-entry-list)');
+    for (const kind of ['i', 'n', 's', 't']) {
+      const [formatted, plain] = [f.elements[`${kind}1`], f.elements[`${kind}2`]];
+      const [a, b] = [getComputedStyle(formatted), getComputedStyle(plain)];
+      const different = [...a].filter((property) => a.getPropertyValue(property) !== b.getPropertyValue(property));
+      assert_array_equals(different, [],
+        `a ${formatted.localName} with a formatter attribute should have the same computed style as one without: the ` +
+        'attribute "has no rendering, so it adds nothing to the user agent\'s default style sheet" (#other-features)');
+      const [boxA, boxB] = [formatted.getBoundingClientRect(), plain.getBoundingClientRect()];
+      assert_array_equals([boxA.width, boxA.height], [boxB.width, boxB.height],
+        `a ${formatted.localName} with a formatter attribute should be the same size as one without: the attribute ` +
+        '"doesn\'t change what the control displays" (#other-features)');
+    }
+  }, 'the formatter attribute has no rendering: computed style and size are the same with and without it');
 </script>

@@ -5,6 +5,8 @@
 <link rel="help" href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#patch-construct-the-entry-list">
 <link rel="help" href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#formattable-elements">
 <link rel="help" href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#format-a-value">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#custom-elements">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#transformations">
 <link rel="help" href="https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#constructing-the-form-data-set">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
@@ -500,4 +502,202 @@
     assert_true(body.includes('name="areaCode"\r\n\r\n(206)\r\n'),
       `the multipart body itself should hold the part areaCode with the content "(206)" (${SECTION})`);
   }, 'a POST multipart/form-data submission sends the formatted values');
+
+  // New subtests for the controls, transformations, and custom element opt-in that the spec gained later.
+
+  // An opted-in form-associated custom element, as in #example-custom-element. Each subtest defines its own name.
+  function define_face(name, statics = { formattable: true }) {
+    const Face = class extends HTMLElement {
+      static formAssociated = true;
+      internals = this.attachInternals();
+      set value(v) { this.internals.setFormValue(v); }
+    };
+    for (const [key, value] of Object.entries(statics)) Face[key] = value;
+    customElements.define(name, Face);
+    return Face;
+  }
+
+  test((t) => {
+    define_face('formatter-face-kinds');
+    const f = form(t, `
+      <input type="hidden" name="order" value="7" formatter="ORD-{value:pad(5)}">
+      <textarea name="comment" formatter="{value:trim:upper}!"> a\nb </textarea>
+      <select name="tags" multiple formatter="{value:upper}:{value:pad(6,.)}"><option selected>news</option><option>sports</option><option selected>weather</option></select>
+      <formatter-face-kinds name="face" formatter="{value:pad(5):upper}"></formatter-face-kinds>
+      <input type="number" name="n" value="5" formatter="{value:pad(3)}">`);
+    f.querySelector('formatter-face-kinds').value = 'ab';
+    assert_array_equals(entries(f).map((entry) => entry.join('=')),
+      ['order=ORD-00007', 'comment=A\nB!', 'tags=NEWS:..news', 'tags=WEATHER:weather', 'face=000AB', 'n=005'],
+      'every kind of formattable element is formatted by the same "format a value", so transformations should apply ' +
+      'to a hidden input, a textarea (the whole value, once), each selected option of a select, a custom element ' +
+      'that opted in, and an input of another type (#formattable-elements, #formatting, #patch-construct-the-entry-list)');
+  }, 'transformations apply on every kind of formattable element');
+
+  test((t) => {
+    const f = form(t, '<textarea name="x" cols="5" wrap="hard" formatter="[{value:upper}]"></textarea>');
+    const textarea = f.elements.x;
+    textarea.value = 'aaaa bbbb cccc';
+    const sent = new FormData(f).get('x');
+    assert_true(sent.startsWith('[') && sent.endsWith(']'),
+      `the textarea's entry should be its value formatted with "[{value:upper}]", but it is ${JSON.stringify(sent)} ` +
+      '(#formattable-elements, #patch-construct-the-entry-list)');
+    const inner = sent.slice(1, -1);
+    assert_true(/[\r\n]/.test(inner),
+      'precondition: wrap=hard with cols=5 should have added line breaks to the submitted value "aaaa bbbb cccc" ' +
+      `(HTML's textarea wrapping transformation), but the entry is ${JSON.stringify(sent)}`);
+    assert_equals(inner.replace(/[\r\n]/g, ''), 'AAAA BBBB CCCC',
+      'the whole value, with the line breaks that wrapping added, should be formatted once: one "[" at the start and ' +
+      'one "]" at the end, not a pair around each line (#other-features, #patch-construct-the-entry-list)');
+    assert_equals(textarea.value, 'aaaa bbbb cccc', 'value should still return the plain, unwrapped value (#other-features)');
+  }, 'a textarea with wrap=hard is formatted once, with the line breaks that wrapping adds');
+
+  test((t) => {
+    define_face('formatter-face-truthy-number', { formattable: 1 });
+    define_face('formatter-face-truthy-string', { formattable: 'yes' });
+    define_face('formatter-face-falsy-number', { formattable: 0 });
+    define_face('formatter-face-falsy-string', { formattable: '' });
+    define_face('formatter-face-falsy-null', { formattable: null });
+    const names = ['truthy-number', 'truthy-string', 'falsy-number', 'falsy-string', 'falsy-null'];
+    const f = form(t, names.map((name) =>
+      `<formatter-face-${name} name="${name}" formatter="({value})"></formatter-face-${name}>`).join(''));
+    for (const element of f.children) element.value = '206';
+    assert_array_equals(entries(f).map((entry) => entry.join('=')),
+      ['truthy-number=(206)', 'truthy-string=(206)', 'falsy-number=206', 'falsy-string=206', 'falsy-null=206'],
+      'the definition\'s formattable boolean is "the result of converting the value of the constructor\'s ' +
+      '"formattable" property to a boolean", so 1 and "yes" opt in, and 0, "", and null don\'t ' +
+      '(#changes-to-html, #custom-elements)');
+  }, 'static formattable is converted to a boolean');
+
+  test((t) => {
+    let reads = 0;
+    class FormatterFaceGetter extends HTMLElement {
+      static formAssociated = true;
+      static get formattable() { reads++; return true; }
+      constructor() { super(); this.attachInternals().setFormValue('206'); }
+    }
+    customElements.define('formatter-face-getter', FormatterFaceGetter);
+    assert_equals(reads, 1,
+      'customElements.define() should read the constructor\'s "formattable" property once, where formAssociated is ' +
+      'read (#custom-elements, #changes-to-html)');
+    const f = form(t, '<formatter-face-getter name="c" formatter="({value})"></formatter-face-getter>' +
+      '<formatter-face-getter name="d" formatter="[{value}]"></formatter-face-getter>');
+    assert_array_equals(entries(f).map((entry) => entry.join('=')), ['c=(206)', 'd=[206]'],
+      'elements of a class whose static formattable getter returned true are formattable elements (#custom-elements)');
+    new FormData(f);
+    assert_equals(reads, 1,
+      'the property "is read once, when the element is defined": creating elements and constructing entry lists ' +
+      'should not read it again (#custom-elements)');
+
+    let plainReads = 0;
+    class FormatterPlainGetter extends HTMLElement {
+      static get formattable() { plainReads++; return true; }
+    }
+    customElements.define('formatter-plain-getter', FormatterPlainGetter);
+    assert_equals(plainReads, 0,
+      'the "formattable" property is read only "if formAssociated is true", so defining a custom element that isn\'t ' +
+      'form-associated should not read it (#changes-to-html)');
+  }, 'static formattable is read once, by customElements.define(), and only for a form-associated class');
+
+  test((t) => {
+    const Face = define_face('formatter-face-opt-out-late');
+    const f = form(t, '<formatter-face-opt-out-late name="c" formatter="({value})"></formatter-face-opt-out-late>');
+    f.firstElementChild.value = '206';
+    assert_array_equals(entries(f).map((entry) => entry.join('=')), ['c=(206)'],
+      'precondition: a custom element whose class had static formattable = true when it was defined is formatted (#custom-elements)');
+    Face.formattable = false;
+    assert_array_equals(entries(f).map((entry) => entry.join('=')), ['c=(206)'],
+      'static formattable is read once, when the element is defined, so setting it to false afterwards should not ' +
+      'opt the element out (#custom-elements)');
+    delete Face.formattable;
+    const g = form(t, '<formatter-face-opt-out-late name="c" formatter="({value})"></formatter-face-opt-out-late>');
+    g.firstElementChild.value = '7';
+    assert_array_equals(entries(g).map((entry) => entry.join('=')), ['c=(7)'],
+      'an element created after the property was deleted should still be formattable: the definition keeps what was ' +
+      'read (#custom-elements, #changes-to-html)');
+  }, 'changing static formattable after the custom element is defined does not opt it out');
+
+  test((t) => {
+    define_face('formatter-face-live');
+    const f = form(t, `
+      <formatter-face-live name="c"></formatter-face-live>
+      <formatter-face-live formatter="({value})"></formatter-face-live>
+      <formatter-face-live name="off" formatter="({value})" disabled></formatter-face-live>`);
+    const [face, unnamed, disabled] = f.children;
+    for (const element of f.children) element.value = 'ab';
+    face.setAttribute('formatter', '({value})');
+    assert_array_equals(entries(f).map((entry) => entry.join('=')), ['c=(ab)'],
+      'a formatter attribute added to an opted-in custom element should be used the next time the entry list is ' +
+      'constructed; an element with no name, or a disabled one, still has no entry (#format-a-value, ' +
+      '#patch-construct-the-entry-list)');
+    assert_true(unnamed.matches(':enabled') && disabled.matches(':disabled'),
+      'precondition: the second element is enabled, and the third is disabled');
+    face.setAttribute('formatter', '{value:upper}-{value}');
+    assert_array_equals(entry_values(f, 'c'), ['AB-ab'], 'formatter changed: the new template should be used (#format-a-value)');
+    face.setAttribute('formatter', '');
+    assert_array_equals(entry_values(f, 'c'), ['ab'],
+      'an empty formatter attribute should leave the submission value unchanged (#format-a-value step 1)');
+    face.setAttribute('formatter', '[{vlaue}]');
+    assert_array_equals(entry_values(f, 'c'), ['[]'],
+      'an unknown placeholder should be replaced with nothing on a custom element too (#parse-a-formatter-template)');
+    face.removeAttribute('formatter');
+    assert_array_equals(entry_values(f, 'c'), ['ab'], 'formatter removed: the plain submission value (#format-a-value step 1)');
+  }, 'an opted-in custom element\'s formatter is read when the entry list is constructed');
+
+  test((t) => {
+    const f = form(t, `
+      <input type="hidden" name="_charset_" value="x" formatter="({value})">
+      <input name="t" value="t" formatter="({value})">`);
+    const charset = f.elements._charset_;
+    assert_formatted(f, 't', ['(t)'], 'precondition: a text input in the same form');
+    const formatted = entry_values(f, '_charset_');
+    charset.removeAttribute('formatter');
+    const [plain] = entry_values(f, '_charset_');
+    // HTML's _charset_ step, which this spec leaves unchanged, makes the entry from the encoding's name. A user agent
+    // that runs it only for an input with no value attribute submits "x" here, as for any hidden input, and then the
+    // formatter applies to "x". Either way the formatter is never applied to the encoding's name.
+    assert_array_equals(formatted, [plain === 'x' ? '(x)' : plain],
+      `without the formatter attribute this input submits ${JSON.stringify(plain)}. With it, the entry should be ` +
+      (plain === 'x' ? '"(x)", its value attribute\'s value, formatted' : 'the same: "The steps for … _charset_ are unchanged"') +
+      `, and never the encoding's name with the template around it (${SECTION})`);
+  }, 'a hidden input named _charset_ with a value attribute never submits a formatted encoding name');
+
+  promise_test(async (t) => {
+    // The class and the markup of #example-custom-element.
+    class AreaCode extends HTMLElement {
+      static formAssociated = true;
+      static formattable = true;
+      #internals = this.attachInternals();
+
+      set value(v) { this.#internals.setFormValue(v); }
+    }
+    customElements.define('area-code', AreaCode);
+    const f = form(t, '<area-code name="areaCode" formatter="({value})"></area-code>');
+    f.firstElementChild.value = '206';
+    const query = await navigation_entries(t, f);
+    assert_array_equals([...query].map((entry) => entry.join('=')), ['areaCode=(206)'],
+      '"When the element\'s submission value is the string 206, the form sends areaCode=(206)" (#example-custom-element, ' +
+      '#patch-construct-the-entry-list)');
+  }, 'the custom element example: a real submission sends areaCode=(206)');
+
+  promise_test(async (t) => {
+    const f = form(t, `
+      <label>Coupon <input name="coupon" formatter="{value:trim:upper}"></label>
+      <input type="hidden" name="order" value="7" formatter="ORD-{value:pad(5)}">
+      <textarea name="comment" formatter="[web form] {value}"></textarea>
+      <textarea name="note" formatter="Note:&#10;{value}"></textarea>`);
+    f.elements.coupon.value = ' save10';
+    f.elements.note.value = 'line 1\nline 2';
+    const blank = await navigation_entries(t, f);
+    assert_array_equals([...blank].map((entry) => entry.join('=')),
+      ['coupon=SAVE10', 'order=ORD-00007', 'comment=', 'note=Note:\r\nline 1\r\nline 2'],
+      'typing " save10" submits coupon=SAVE10 (#example-coupon); the form sends order=ORD-00007, and a comment left ' +
+      'blank "is sent blank" (#example-hidden-textarea); newlines in a textarea\'s value and in its template are both ' +
+      'normalized to CRLF when the entry is encoded (#other-features)');
+    f.elements.comment.value = 'Hello';
+    const written = await navigation_entries(t, f);
+    assert_equals(written.get('comment'), '[web form] Hello',
+      '"If the user writes a comment, it is sent with [web form]  in front" (#example-hidden-textarea)');
+    assert_equals(f.elements.coupon.value, ' save10',
+      'the control keeps what the user typed after the submission (note in #transformations)');
+  }, 'the coupon, hidden input, and textarea examples: real submissions send the transformed and formatted values');
 </script>

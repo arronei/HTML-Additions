@@ -1,7 +1,9 @@
 <!doctype html>
 <meta charset="utf-8">
-<title>formatter attribute: the formatter IDL attribute</title>
+<title>formatter attribute: the formatter and formattedValue IDL attributes</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#the-idl-attribute">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#dom-formatterattribute-formatter">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#dom-formatterattribute-formattedvalue">
 <link rel="help" href="https://html.spec.whatwg.org/multipage/common-dom-interfaces.html#reflecting-content-attributes-in-idl-attributes">
 <link rel="help" href="https://webidl.spec.whatwg.org/#dfn-attribute-getter">
 <link rel="help" href="https://webidl.spec.whatwg.org/#dfn-attribute-setter">
@@ -224,4 +226,155 @@
       }
     }, `the ${Interface.name} formatter getter and setter throw a TypeError on an object that isn't an ${Interface.name}`);
   }
+
+  // New subtests for formattedValue and for the third interface, HTMLTextAreaElement.
+
+  const INTERFACES = [['input', HTMLInputElement], ['select', HTMLSelectElement], ['textarea', HTMLTextAreaElement]];
+
+  test(() => {
+    for (const [name, Interface] of INTERFACES) {
+      const formatter = Object.getOwnPropertyDescriptor(Interface.prototype, 'formatter');
+      const formattedValue = Object.getOwnPropertyDescriptor(Interface.prototype, 'formattedValue');
+      assert_equals(typeof formatter?.get, 'function',
+        `precondition: ${Interface.name}.prototype should have a formatter getter (#the-idl-attribute)`);
+      assert_equals(typeof formattedValue?.get, 'function',
+        `precondition: ${Interface.name}.prototype should have a formattedValue getter (#the-idl-attribute)`);
+      const own = document.createElement(name);
+      own.setAttribute('formatter', '({value})');
+      assert_equals(formatter.get.call(own), '({value})',
+        `precondition: the ${Interface.name} formatter getter should work on ${name} elements (#the-idl-attribute)`);
+      assert_equals(formattedValue.get.call(own), '',
+        `precondition: the ${Interface.name} formattedValue getter should work on ${name} elements, and return "" for ` +
+        'an empty value (#dom-formatterattribute-formattedvalue)');
+      for (const [otherName] of INTERFACES.filter(([other]) => other !== name)) {
+        const other = document.createElement(otherName);
+        assert_throws_js(TypeError, () => formatter.get.call(other),
+          `the ${Interface.name} formatter getter called on a ${otherName} element should throw a TypeError: each ` +
+          'interface has its own copy of the mixin\'s attributes (Web IDL attribute getter steps, #the-idl-attribute)');
+        assert_throws_js(TypeError, () => formatter.set.call(other, '({value})'),
+          `the ${Interface.name} formatter setter called on a ${otherName} element should throw a TypeError (Web IDL ` +
+          'attribute setter steps, #the-idl-attribute)');
+        assert_false(other.hasAttribute('formatter'),
+          `the ${Interface.name} formatter setter should throw before it sets anything on a ${otherName} element (#the-idl-attribute)`);
+        assert_throws_js(TypeError, () => formattedValue.get.call(other),
+          `the ${Interface.name} formattedValue getter called on a ${otherName} element should throw a TypeError (Web ` +
+          'IDL attribute getter steps, #the-idl-attribute)');
+      }
+      for (const [what, receiver] of [[`${Interface.name}.prototype`, Interface.prototype], ['a plain object', {}]]) {
+        assert_throws_js(TypeError, () => formattedValue.get.call(receiver),
+          `the ${Interface.name} formattedValue getter called on ${what} should throw a TypeError (Web IDL attribute ` +
+          'getter steps, #the-idl-attribute)');
+      }
+    }
+  }, 'the formatter and formattedValue accessors of each interface throw a TypeError on the other two kinds of element');
+
+  test((t) => {
+    const types = Object.entries(VALUE_MODE_VALUE).map(([type, value]) =>
+      `<input type="${type}" name="${type}" value="${value}" min="0" max="10" formatter="<{value}>">`).join('');
+    const f = form(t, `${types}
+      <input type="hidden" name="hidden" value="7" formatter="ORD-{value:pad(5)}">
+      <textarea name="textarea" formatter="[web form] {value}">line 1\nline 2</textarea>
+      <select name="select" formatter="+{value:pad(3)}"><option value="1">US</option><option value="44" selected>UK</option></select>
+      <input name="unknown" value="206" formatter="({vlaue}){value:shout}">
+      <input name="brace" value="206" formatter="{ {value} }">
+      <input name="blank" formatter="({value})">
+      <input name="space" value=" " formatter="({value:trim})">
+      <input name="none" value="206">
+      <input name="empty" value="206" formatter="">`);
+    const expected = {
+      ...Object.fromEntries(Object.entries(VALUE_MODE_VALUE).map(([type, value]) => [type, `<${value}>`])),
+      hidden: 'ORD-00007', textarea: '[web form] line 1\nline 2', select: '+044', unknown: '()', brace: '{ 206 }',
+      blank: '', space: '()', none: '206', empty: '206',
+    };
+    const sent = new FormData(f);
+    for (const [name, value] of Object.entries(expected)) {
+      const control = f.elements[name];
+      assert_equals(control.formattedValue, value,
+        `the ${control.localName} named "${name}": formattedValue should be the result of formatting its value ` +
+        '(#dom-formatterattribute-formattedvalue, #format-a-value)');
+      assert_equals(control.formattedValue, sent.get(name),
+        `the ${control.localName} named "${name}": formattedValue "is the same string that form submission makes" ` +
+        '(#the-idl-attribute, #patch-construct-the-entry-list)');
+    }
+  }, 'formattedValue is the same string that form submission makes, for every kind of formattable control');
+
+  test((t) => {
+    const f = form(t, '<textarea name="x" cols="5" wrap="hard" formatter="[{value}]"></textarea>');
+    const textarea = f.elements.x;
+    textarea.value = 'aaaa bbbb cccc';
+    const sent = new FormData(f).get('x');
+    assert_true(sent.startsWith('[') && /[\r\n]/.test(sent),
+      'precondition: the textarea should submit its formatted value, with the line breaks that wrap=hard and cols=5 ' +
+      `add to "aaaa bbbb cccc", but its entry is ${JSON.stringify(sent)} (#patch-construct-the-entry-list)`);
+    assert_equals(textarea.formattedValue, sent,
+      'formattedValue formats the textarea\'s value, which HTML defines as the API value with the textarea wrapping ' +
+      'transformation applied, so it should have the same line breaks as what is sent: it "is the same string that ' +
+      'form submission makes" (#dom-formatterattribute-formattedvalue step 2, #the-idl-attribute)');
+  }, 'textarea.formattedValue has the line breaks that wrap=hard adds, as the submitted value does');
+
+  test((t) => {
+    const f = form(t, `
+      <select name="off" formatter="({value})"><option value="x" selected disabled>X</option><option value="y">Y</option></select>
+      <select name="many" multiple formatter="({value})"><option value="a">A</option><option value="b">B</option></select>
+      <select name="plain"><option value="p" selected>P</option></select>
+      <select formatter="({value})"><option value="n" selected>N</option></select>
+      <input name="t" value="t" formatter="({value})">`);
+    assert_formatted(f, 't', ['(t)'], 'precondition: a text input in the same form');
+    const [off, many, plain, unnamed] = f.querySelectorAll('select');
+    assert_equals(off.value, 'x', 'precondition: select.value returns the selected option\'s value, though the option is disabled');
+    assert_equals(off.formattedValue, '(x)',
+      'formattedValue formats "the string that this\'s value getter returns", so a selected option that is disabled ' +
+      'still gives "(x)": it "doesn\'t say whether the control would be submitted at all" ' +
+      '(#dom-formatterattribute-formattedvalue step 2)');
+    assert_array_equals(entry_values(f, 'off'), [], 'the disabled option itself has no entry (#patch-construct-the-entry-list)');
+    assert_equals(many.formattedValue, '',
+      'a select with multiple and nothing selected: value is "", so formattedValue should be "" (#format-a-value step 1)');
+    many.options[1].selected = true;
+    assert_equals(many.formattedValue, '(b)', 'after selecting the second option: its formatted value (#dom-formatterattribute-formattedvalue)');
+    assert_equals(plain.formattedValue, 'p',
+      'a select with no formatter attribute: formattedValue should be its value (#format-a-value step 1)');
+    assert_equals(unnamed.formattedValue, '(n)',
+      'a select with no name: it "still returns its formatted value" (#the-idl-attribute)');
+    unnamed.disabled = true;
+    assert_equals(unnamed.formattedValue, '(n)', 'a disabled select "still returns its formatted value" (#the-idl-attribute)');
+  }, 'select.formattedValue formats what select.value returns, whether or not it would be submitted');
+
+  test((t) => {
+    const f = form(t, '<input name="x" value="206" formatter="({value})"><textarea name="y" formatter="[{value}]">a</textarea>');
+    let events = 0;
+    f.addEventListener('formdata', () => { events++; });
+    const { x, y } = f.elements;
+    x.setSelectionRange(1, 2);
+    assert_equals(x.formattedValue, '(206)', 'precondition: input.formattedValue (#dom-formatterattribute-formattedvalue)');
+    assert_equals(y.formattedValue, '[a]', 'precondition: textarea.formattedValue (#dom-formatterattribute-formattedvalue)');
+    assert_equals(events, 0,
+      'the formattedValue getter formats the control\'s value; it doesn\'t construct the form\'s entry list, so no ' +
+      'formdata event should fire (#dom-formatterattribute-formattedvalue, #alt-formatted-value)');
+    assert_array_equals([x.value, x.getAttribute('value'), x.selectionStart, x.selectionEnd, x.getAttribute('formatter')],
+      ['206', '206', 1, 2, '({value})'],
+      'reading formattedValue should change nothing about the control (#other-features)');
+    assert_equals(x.formattedValue, '(206)', 'reading it again should give the same string, not "((206))" (#other-features)');
+    x.value = '';
+    assert_equals(x.formattedValue, '', 'after value = "": the empty string (#example-idl)');
+    x.value = '425';
+    x.formatter = '+1 {value}';
+    assert_equals(x.formattedValue, '+1 425', 'formattedValue should follow the value and the formatter at the moment it is read (#the-idl-attribute)');
+  }, 'reading formattedValue fires no formdata event, changes nothing, and follows the value and the template');
+
+  test((t) => {
+    class FormatterFaceIdl extends HTMLElement {
+      static formAssociated = true;
+      static formattable = true;
+      constructor() { super(); this.attachInternals().setFormValue('206'); }
+    }
+    customElements.define('formatter-face-idl', FormatterFaceIdl);
+    const f = form(t, '<formatter-face-idl name="c" formatter="({value})"></formatter-face-idl>');
+    assert_formatted(f, 'c', ['(206)'], 'precondition: a custom element that opted in is formatted (#custom-elements);');
+    const face = f.firstElementChild;
+    assert_false('formatter' in face,
+      'FormatterAttribute is included only by HTMLInputElement, HTMLSelectElement, and HTMLTextAreaElement, so a custom ' +
+      'element that opted in should have no formatter property (#the-idl-attribute)');
+    assert_false('formattedValue' in face,
+      '"A form-associated custom element that opts in has no such property" (#later-custom-element-value, #the-idl-attribute)');
+  }, 'a custom element that opted in is formatted, but has no formatter or formattedValue property');
 </script>

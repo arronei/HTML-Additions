@@ -1,0 +1,107 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>formatter attribute: an unknown placeholder is reported in the console (manual)</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#parsing">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#example-unknown-placeholder">
+<script src="/resources/testharness.js"></script>
+<script>setup({ explicit_timeout: true });</script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="../resources/helpers.js"></script>
+<style>
+  .step { border: 1px solid; padding: 0 1em 1em; margin-block: 1em; }
+  .step button { font: inherit; margin-inline-end: 0.5em; }
+  .precondition { font-weight: bold; color: #a40e26; }
+  label { display: block; margin-block: 0.25em; }
+  output { display: block; font-family: ui-monospace, monospace; }
+  iframe { display: block; width: 100%; height: 2.5em; border: 1px dashed; }
+</style>
+<body>
+<h1>An unknown placeholder is reported in the console</h1>
+<p>
+  "When a user agent finds an unknown placeholder while it formats a value, it should report a warning to the console
+  that names the element and gives the text of the placeholder. It should report each one once for each value the
+  attribute is given, not every time the form is submitted" (#parsing). Script can't read the console, so a person runs
+  this test. Open the developer tools' console before you start, and clear it. The line under the form shows what the
+  form submits; it is read again each time you type or press Send, so the value is formatted many times.
+</p>
+
+<form id="cw-form" action="../resources/blank.html" target="cw-frame">
+  <label>Area code <input type="tel" id="cw-code" name="areaCode" formatter="({vlaue})"></label>
+  <button>Send</button>
+  <button type="button" id="cw-change">Change the template</button>
+</form>
+<output id="cw-output"></output>
+<iframe name="cw-frame" title="Where the form is sent"></iframe>
+
+<div class="step" data-step="once">
+  <h2>1. One warning for the mistyped placeholder, however often the value is formatted</h2>
+  <p>The field has <code>formatter="({vlaue})"</code>. Type <code>206</code>. The line above should say
+    <code>areaCode=()</code>. Press Send twice. Pass if the console shows exactly one warning, which names the element
+    (the <code>input</code> named <code>areaCode</code>) and gives the text <code>{vlaue}</code>, such as: formatter:
+    unknown placeholder "{vlaue}" on &lt;input name="areaCode"&gt;. It was replaced with nothing. Fail if there is no
+    warning, if it doesn't say which element or which placeholder, or if a new one appears for each key or each
+    Send.</p>
+</div>
+<div class="step" data-step="again">
+  <h2>2. A new value of the attribute is reported again, once for each unknown placeholder</h2>
+  <p>After step 1, clear the console and press "Change the template", which sets
+    <code>formatter="[{Value}]{value:shout}"</code>. The line above should say <code>areaCode=[]</code>. Press Send
+    twice. Pass if the console shows exactly two new warnings: one that gives <code>{Value}</code> and one that gives
+    <code>{value:shout}</code>. Fail if there is none, only one, or more than two.</p>
+</div>
+
+<script>
+  'use strict';
+  const f = document.getElementById('cw-form');
+  const output = document.getElementById('cw-output');
+  const show = () => {
+    output.value = `Submits: ${[...new FormData(f)].map(([name, value]) => `${name}=${value}`).join('&')}`;
+  };
+  f.addEventListener('input', show);
+  f.addEventListener('submit', show);
+  document.getElementById('cw-change').addEventListener('click', () => {
+    f.elements.areaCode.setAttribute('formatter', '[{Value}]{value:shout}');
+    show();
+  });
+
+  // Every step gets its buttons now, so the steps can be done in any order; the subtests (which run one at a time)
+  // wait for the answers. First, when the page loads, script checks on a form of its own that a formatter is applied
+  // (assert_formatted() in ../resources/helpers.js). In a browser without the feature nothing is formatted and nothing
+  // is reported, so a console with no warnings says nothing; there each step fails at once and its Pass and Fail
+  // buttons are disabled. The check uses its own input and a valid template, so it reports nothing itself and doesn't
+  // use up the one warning that the page's field should get.
+  let precondition = null;
+  const probe = document.createElement('form');
+  probe.hidden = true;
+  probe.innerHTML = '<input name="known" value="206" formatter="({value})">';
+  document.body.append(probe);
+  try {
+    assert_formatted(probe, 'known', ['(206)'], 'precondition: an input with formatter="({value})" and the value "206"');
+  } catch (error) {
+    precondition = error;
+  } finally {
+    probe.remove();
+  }
+  for (const step of document.querySelectorAll('[data-step]')) {
+    const title = step.querySelector('h2').textContent.replace(/^\d+\.\s*/, '');
+    const answer = new Promise((resolve, reject) => {
+      const pass = document.createElement('button');
+      const fail = document.createElement('button');
+      pass.textContent = 'Pass';
+      fail.textContent = 'Fail';
+      pass.onclick = () => { step.dataset.result = 'pass'; resolve(); };
+      fail.onclick = () => { step.dataset.result = 'fail'; reject(new Error('the tester saw a different result than the step describes')); };
+      step.append(pass, fail);
+      if (precondition) {
+        pass.disabled = fail.disabled = true;
+        step.dataset.result = 'fail';
+        const note = document.createElement('p');
+        note.className = 'precondition';
+        note.textContent = `Failed before you could check it: ${precondition.message}`;
+        step.append(note);
+      }
+    });
+    answer.catch(() => {});
+    promise_test(() => (precondition ? Promise.reject(precondition) : answer), title);
+  }
+</script>

@@ -1,0 +1,128 @@
+<!doctype html>
+<title>tabs element, version 2: pairing tabs with panels</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#pairing">
+<meta charset="utf-8">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/tabs.js"></script>
+<body>
+<script>
+  'use strict';
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    assert_equals($('#t2').panel, $('#p2'), 'tab.panel');
+    assert_equals($('#p2').tab, $('#t2'), 'panel.tab');
+  }, 'a tab\'s for names its panel by ID');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `
+      <tabpanel id="same">Outside</tabpanel>
+      <tabs id="tabs">
+        <tabstrip><tab id="t" for="same">One</tab><tab id="u" for="other">Two</tab></tabstrip>
+        <tabpanels><tabpanel id="same">Inside</tabpanel><tabpanel id="deep"><tabpanel id="other">Nested</tabpanel></tabpanel></tabpanels>
+      </tabs>
+      <tabpanel id="other">Outside too</tabpanel>`);
+    assert_equals($('#t').panel, $('#tabs tabpanel'), 'the panel in the same tabs element, not an earlier element with that ID');
+    assert_equals($('#u').panel, null, 'a tabpanel that isn\'t a child of the panel group isn\'t a panel');
+  }, 'for is looked up among the panels of the tab\'s own tabs element only');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `
+      <tabs id="tabs">
+        <tabstrip><tab id="a" for="p">A</tab><tab id="b" for="p">B</tab><tab id="c" for="q">C</tab></tabstrip>
+        <tabpanels><tabpanel id="p" class="first">P</tabpanel><tabpanel id="p" class="second">P again</tabpanel><tabpanel id="q">Q</tabpanel></tabpanels>
+      </tabs>`);
+    assert_equals($('#a').panel, $('.first'), 'the first panel with the ID');
+    assert_equals($('#b').panel, $('.first'), 'a second tab can name the same panel');
+    assert_equals($('.first').tab, $('#a'), 'the panel\'s tab is the first tab that names it');
+    assert_equals($('.second').tab, null, 'the second panel with the ID has no tab');
+    $('#b').selected = true;
+    assert_equals($('#tabs').activePanel, $('.first'), 'selecting the second tab shows the shared panel');
+    assert_true($('.first').hasAttribute('active'));
+    assert_false($('.second').hasAttribute('active'));
+  }, 'with duplicates, the first panel with the ID and the first tab that names a panel are the pair');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `
+      <tabs id="tabs">
+        <tabstrip><tab id="a" for="p">A</tab><tab id="b" for="missing">B</tab><tab id="c">C</tab></tabstrip>
+        <tabpanels><tabpanel id="p">P</tabpanel><tabpanel id="orphan">Orphan</tabpanel></tabpanels>
+      </tabs>`);
+    assert_equals($('#b').panel, null, 'no panel has that ID');
+    assert_equals($('#c').panel, null, 'no for attribute');
+    assert_equals($('#orphan').tab, null);
+    $('#tabs').selectedIndex = 1;
+    assert_equals($('#tabs').selectedTab, $('#b'), 'a tab without a panel can be selected');
+    assert_equals($('#tabs').activePanel, null, 'then no panel is active');
+    assert_state($('#tabs'), 'b', '', 'no panel');
+    assert_false($('#orphan').active, 'a panel no tab names is never active');
+  }, 'a tab without a panel can be selected and shows none; a panel without a tab never shows');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `
+      <tabs id="tabs">
+        <tabstrip><tab id="a" for="p">A</tab><tab id="b" for="q" selected>B</tab></tabstrip>
+        <tabpanels><tabpanel id="p">P</tabpanel></tabpanels>
+      </tabs>`);
+    assert_state($('#tabs'), 'b', '', 'before the panel exists');
+    const panel = document.createElement('tabpanel');
+    panel.id = 'q';
+    $('tabpanels').append(panel);
+    assert_equals($('#tabs').activePanel, panel, 'a panel that arrives later is paired');
+    assert_state($('#tabs'), 'b', 'q', 'after the panel is added');
+    $('#b').htmlFor = 'p';
+    assert_state($('#tabs'), 'b', 'p', 'after for changes');
+    $('#p').id = 'r';
+    assert_state($('#tabs'), 'b', '', 'after the panel\'s ID changes');
+  }, 'pairing follows changes to for, to IDs, and to the panels');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `
+      <tabs id="outer">
+        <tabstrip><tab id="o1" for="x">Outer 1</tab><tab id="o2" for="y">Outer 2</tab></tabstrip>
+        <tabpanels>
+          <tabpanel id="x">
+            <tabs id="inner">
+              <tabstrip><tab id="i1" for="x">Inner 1</tab><tab id="i2" for="y" selected>Inner 2</tab></tabstrip>
+              <tabpanels><tabpanel id="x" class="inner">Inner X</tabpanel><tabpanel id="y" class="inner">Inner Y</tabpanel></tabpanels>
+            </tabs>
+          </tabpanel>
+          <tabpanel id="y">Outer Y</tabpanel>
+        </tabpanels>
+      </tabs>`);
+    assert_equals($('#i1').panel, $('#inner .inner'), 'the inner tab finds the inner panel');
+    assert_equals($('#o2').panel, $('#outer > tabpanels > #y'), 'the outer tab finds the outer panel');
+    assert_equals($('#outer').selectedTab, $('#o1'), 'outer selection');
+    assert_equals($('#inner').selectedTab, $('#i2'), 'inner selection');
+    assert_equals($('#outer').tabs.length, 2, 'the outer tabs collection doesn\'t hold inner tabs');
+  }, 'nested tabs elements keep their own tabs, panels, and IDs');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `
+      <tabstrip><tab id="loose" for="lp" selected>Loose</tab></tabstrip>
+      <tabpanels><tabpanel id="lp"><span id="lc">Loose panel</span></tabpanel></tabpanels>
+      <tabs id="tabs">
+        <tabstrip><tab id="a">A</tab></tabstrip>
+        <tabpanels></tabpanels>
+      </tabs>`);
+    // Built with the DOM: the HTML parser would merge a second tabstrip into the first.
+    const extra = document.createElement('tabstrip');
+    extra.innerHTML = '<tab id="second" selected>Second strip</tab>';
+    $('#tabs').append(extra);
+    assert_false($('#loose').selected, 'a tab outside a tabs element is not selected');
+    assert_equals($('#loose').panel, null);
+    assert_true($('#loose').hasAttribute('selected'), 'its attribute is left alone');
+    assert_false($('#lp').active);
+    assert_true($('#lc').checkVisibility(), 'a panel outside a tabs element shows as ordinary content');
+    assert_equals($('#tabs').tabs.length, 1, 'only the first tabstrip child is the tab strip');
+    assert_false($('#second').selected);
+  }, 'elements outside the structure take no part');
+</script>

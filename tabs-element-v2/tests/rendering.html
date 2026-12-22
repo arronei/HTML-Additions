@@ -1,0 +1,93 @@
+<!doctype html>
+<title>tabs element, version 2: rendering</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#rendering">
+<meta charset="utf-8">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/tabs.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const box = (element) => element.getBoundingClientRect();
+  const visible = (element) => element.checkVisibility({ contentVisibilityAuto: true });
+  // Layout rounds to fractions of a pixel, so positions are compared to within one and a half pixels.
+  const assert_near = (actual, expected, description) => assert_approx_equals(actual, expected, 1.5, description);
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    assert_array_equals(['#c1', '#c2', '#c3'].map((id) => visible($(id))), [true, false, false], 'first tab');
+    $('#tabs').selectedIndex = 2;
+    await rendered();
+    assert_array_equals(['#c1', '#c2', '#c3'].map((id) => visible($(id))), [false, false, true], 'third tab');
+    for (const tab of $('#tabs').tabs) assert_true(visible(tab), `${tab.id} shows`);
+  }, 'only the active panel\'s content shows, and every tab shows');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    $('#tabs').selectedIndex = 1;
+    await rendered();
+    const [one, two, three] = [...$('#tabs').tabs].map(box);
+    assert_near(two.top, one.top, 'second tab on the same line');
+    assert_near(three.top, one.top, 'third tab on the same line');
+    assert_true(one.right <= two.left + 1.5 && two.right <= three.left + 1.5, 'in order, left to right');
+    assert_true(box($('#c2')).top >= Math.max(one.bottom, two.bottom, three.bottom) - 1.5, 'content below the tabs');
+  }, 'a horizontal strip shows the tabs in a row above the active panel');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS.replace('<tabstrip id="strip"', '<tabstrip id="strip" orientation="vertical"'));
+    const [one, two, three] = [...$('#tabs').tabs].map(box);
+    assert_near(two.left, one.left, 'second tab in the same column');
+    assert_true(one.bottom <= two.top + 1.5 && two.bottom <= three.top + 1.5, 'in order, top to bottom');
+    const content = box($('#c1'));
+    assert_true(content.left >= one.right - 1.5, 'content beside the tabs');
+    assert_true(content.top < three.bottom, 'content starts beside the strip, not below it');
+  }, 'a vertical strip shows the tabs in a column at the inline start of the active panel');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    const before = box($('#group')).height;
+    $('#p2').innerHTML = '<p>Line</p>'.repeat(20);
+    $('#p3').innerHTML = '<p>Line</p>'.repeat(40);
+    await rendered();
+    assert_near(box($('#group')).height, before, 'the group\'s height');
+    assert_near(box($('#p2')).height, 0, 'an inactive panel\'s height');
+  }, 'inactive panels take up no room, whatever they hold');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `<style>
+        #tabs tab[selected] { color: rgb(0, 128, 0); }
+        #tabs tabpanel[active] { color: rgb(0, 0, 255); }
+      </style>${THREE_TABS}`);
+    $('#tabs').selectedIndex = 1;
+    await rendered();
+    assert_array_equals([...$('#tabs').tabs].map((tab) => getComputedStyle(tab).color === 'rgb(0, 128, 0)'), [false, true, false], 'tab[selected]');
+    assert_array_equals([...$('#tabs').panels].map((panel) => getComputedStyle(panel).color === 'rgb(0, 0, 255)'), [false, true, false], 'tabpanel[active]');
+  }, 'tab[selected] and tabpanel[active] match the selected tab and the active panel');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `
+      <tabs id="tabs">
+        <tabpanels><tabpanel id="p"><span id="c">Panel</span></tabpanel></tabpanels>
+        <tabstrip><tab id="t" for="p">Tab</tab></tabstrip>
+      </tabs>`);
+    assert_true($('#p').active, 'the pair works in this order');
+    assert_true(box($('#t')).top >= box($('#c')).bottom - 1.5, 'the strip is below the panel');
+  }, 'the tab strip can follow the panels, for tabs along the bottom');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `
+      <tabstrip id="s"><tab id="t" selected>Loose tab</tab></tabstrip>
+      <tabpanels><tabpanel id="p"><span id="c">Loose panel</span></tabpanel></tabpanels>`);
+    assert_true(visible($('#c')), 'a loose panel\'s content shows');
+    assert_equals(getComputedStyle($('#s')).display, 'inline', 'a loose strip is an ordinary inline element');
+    assert_equals(getComputedStyle($('#t')).display, 'inline', 'and so is a loose tab');
+  }, 'the elements have no special rendering outside a tabs element');
+</script>

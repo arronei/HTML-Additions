@@ -1,0 +1,215 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>tabs element, version 2, polyfill: tests</title>
+<script src="tabs-element-v2.js"></script>
+<pre id="log"></pre>
+
+<!-- Parsed with the page, so the polyfill's stand-in for the parser's sorting sees it. -->
+<tabs id="loose">
+  <tab id="la" for="lpa">A</tab>
+  <tabpanel id="lpa">Alpha</tabpanel>
+  <tab id="lb" for="lpb" selected>B</tab>
+  <tabpanel id="lpb">Beta</tabpanel>
+</tabs>
+
+<script>
+  'use strict';
+  // Self-checking tests for the polyfill. Clicks and keys here are synthetic, which the polyfill answers like real
+  // ones. The conformance tests in ../tests/ use real input: run them with
+  // `node tools/run-tests.mjs --polyfill tabs-element-v2`.
+  const log = document.getElementById('log');
+  let failed = 0;
+  const tests = [];
+  const test = (name, body) => tests.push([name, body]);
+
+  function assertEqual(actual, expected, label) {
+    const a = JSON.stringify(actual);
+    const e = JSON.stringify(expected);
+    if (a !== e) throw new Error(`${label}: expected ${e}, got ${a}`);
+  }
+
+  function fixture(html) {
+    const container = document.createElement('div');
+    container.id = 'fixture';
+    container.innerHTML = html;
+    document.body.append(container);
+    return (id) => document.getElementById(id);
+  }
+
+  // The polyfill sees markup changes a microtask late, and fires toggle from a timer.
+  const settle = () => new Promise((resolve) => setTimeout(() => setTimeout(resolve)));
+  const shown = (element) => element.checkVisibility({ contentVisibilityAuto: true });
+  const key = (target, name) => target.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }));
+  const marked = (tabs) => [
+    [...tabs.querySelectorAll('tab[selected]')].map((tab) => tab.id).join(),
+    [...tabs.querySelectorAll('tabpanel[active]')].map((panel) => panel.id).join(),
+  ];
+
+  const THREE = `
+    <tabs id="tabs">
+      <tabstrip id="strip">
+        <tab id="a" for="pa">A</tab><tab id="b" for="pb">B</tab><tab id="c" for="pc">C</tab>
+      </tabstrip>
+      <tabpanels>
+        <tabpanel id="pa"><span id="sa">Alpha</span></tabpanel>
+        <tabpanel id="pb"><span id="sb">Beta</span> <a href="#x" id="link">link</a></tabpanel>
+        <tabpanel id="pc"><span id="sc">Gamma</span></tabpanel>
+      </tabpanels>
+    </tabs>`;
+
+  test('the first tab is selected by default, it and its panel get the attributes, and only that panel shows', async () => {
+    const $ = fixture(THREE);
+    await settle();
+    assertEqual([$('tabs').selectedIndex, $('a').selected, $('pa').active], [0, true, true], 'state');
+    assertEqual(marked($('tabs')), ['a', 'pa'], 'attributes');
+    assertEqual(['sa', 'sb', 'sc'].map((id) => shown($(id))), [true, false, false], 'shown');
+  });
+
+  test('selectedIndex, select(), selected, and the selected attribute all move both attributes together', async () => {
+    const $ = fixture(THREE);
+    $('tabs').selectedIndex = 2;
+    assertEqual(marked($('tabs')), ['c', 'pc'], 'selectedIndex');
+    $('tabs').select($('a'));
+    assertEqual(marked($('tabs')), ['a', 'pa'], 'select()');
+    $('b').selected = true;
+    assertEqual(marked($('tabs')), ['b', 'pb'], 'selected');
+    $('c').setAttribute('selected', '');
+    assertEqual([$('tabs').selectedIndex, ...marked($('tabs'))], [2, 'c', 'pc'], 'the attribute');
+    await settle();
+    assertEqual(['sa', 'sb', 'sc'].map((id) => shown($(id))), [false, false, true], 'shown');
+  });
+
+  test('the active attribute can\'t be used to select', async () => {
+    const $ = fixture(THREE);
+    await settle();
+    $('pc').setAttribute('active', '');
+    await settle();
+    assertEqual(marked($('tabs')), ['a', 'pa'], 'put back');
+  });
+
+  test('the strip, tabs, and panels get their roles, states, and a roving tabindex', async () => {
+    const $ = fixture(THREE);
+    $('b').selected = true;
+    $('c').disabled = true;
+    await settle();
+    assertEqual([$('strip').getAttribute('role'), $('strip').getAttribute('aria-orientation')], ['tablist', 'horizontal'], 'strip');
+    assertEqual(['a', 'b', 'c'].map((id) => [$(id).getAttribute('role'), $(id).getAttribute('aria-selected'), $(id).tabIndex]),
+      [['tab', 'false', -1], ['tab', 'true', 0], ['tab', 'false', -1]], 'tabs');
+    assertEqual([$('b').getAttribute('aria-controls'), $('c').getAttribute('aria-disabled')], ['pb', 'true'], 'controls, disabled');
+    assertEqual([$('pb').getAttribute('role'), $('pb').getAttribute('aria-labelledby')], ['tabpanel', 'b'], 'panel');
+  });
+
+  test('a click selects a tab and fires beforetoggle, change, and toggle; a disabled tab ignores it', async () => {
+    const $ = fixture(THREE);
+    await settle();
+    const events = [];
+    $('tabs').addEventListener('change', () => events.push('change'));
+    for (const id of ['pa', 'pb']) {
+      for (const name of ['beforetoggle', 'toggle']) {
+        $(id).addEventListener(name, (event) => events.push(`${id} ${name} ${event.oldState}>${event.newState}`));
+      }
+    }
+    $('b').click();
+    assertEqual(events, ['pa beforetoggle open>closed', 'pb beforetoggle closed>open', 'change'], 'synchronous');
+    await settle();
+    assertEqual(events.slice(3).sort(), ['pa toggle open>closed', 'pb toggle closed>open'], 'toggle');
+    $('c').disabled = true;
+    $('c').click();
+    assertEqual($('tabs').selectedIndex, 1, 'disabled');
+  });
+
+  test('canceling beforetoggle keeps the selection', async () => {
+    const $ = fixture(THREE);
+    await settle();
+    $('pa').addEventListener('beforetoggle', (event) => event.preventDefault());
+    $('b').click();
+    assertEqual(marked($('tabs')), ['a', 'pa'], 'kept');
+  });
+
+  test('arrow keys move and select, stop on disabled tabs, and wrap; Home and End', async () => {
+    const $ = fixture(THREE);
+    $('b').disabled = true;
+    await settle();
+    $('a').focus();
+    key($('a'), 'ArrowRight');
+    assertEqual([document.activeElement.id, $('tabs').selectedIndex], ['b', 0], 'stops on the disabled tab');
+    key($('b'), 'ArrowRight');
+    assertEqual([document.activeElement.id, $('tabs').selectedIndex], ['c', 2], 'next');
+    key($('c'), 'ArrowRight');
+    assertEqual($('tabs').selectedIndex, 0, 'wraps');
+    key($('a'), 'End');
+    assertEqual($('tabs').selectedIndex, 2, 'End');
+    key($('c'), 'Home');
+    assertEqual($('tabs').selectedIndex, 0, 'Home');
+  });
+
+  test('a vertical strip uses the up and down keys, and manual activation waits for Enter', async () => {
+    const $ = fixture(THREE.replace('<tabs id="tabs"', '<tabs id="tabs" activation="manual"')
+      .replace('<tabstrip id="strip"', '<tabstrip id="strip" orientation="vertical"'));
+    await settle();
+    $('a').focus();
+    key($('a'), 'ArrowRight');
+    assertEqual(document.activeElement.id, 'a', 'right does nothing');
+    key($('a'), 'ArrowDown');
+    assertEqual([document.activeElement.id, $('tabs').selectedIndex], ['b', 0], 'focus only');
+    key($('b'), 'Enter');
+    assertEqual($('tabs').selectedIndex, 1, 'Enter selects');
+    assertEqual($('strip').getAttribute('aria-orientation'), 'vertical', 'aria-orientation');
+  });
+
+  test('an active panel with nothing to focus is a tab stop, and one with a link is not', async () => {
+    const $ = fixture(THREE);
+    await settle();
+    assertEqual($('pa').getAttribute('tabindex'), '0', 'text-only panel');
+    $('b').selected = true;
+    await settle();
+    assertEqual([$('pa').hasAttribute('tabindex'), $('pb').hasAttribute('tabindex')], [false, false], 'panel with a link');
+    $('link').remove();
+    await settle();
+    assertEqual($('pb').getAttribute('tabindex'), '0', 'after the link is removed');
+  });
+
+  test('inactive panels stay findable, and a fragment link selects the panel\'s tab', async () => {
+    const $ = fixture(THREE);
+    await settle();
+    assertEqual($('pc').getAttribute('hidden'), 'until-found', 'hidden until found');
+    location.hash = 'sc';
+    await new Promise((resolve) => addEventListener('hashchange', resolve, { once: true }));
+    history.replaceState(null, '', location.pathname);
+    assertEqual([$('tabs').selectedIndex, $('pc').hasAttribute('hidden')], [2, false], 'selected');
+  });
+
+  test('a panel that arrives after its tab is paired, and a tab without a panel can be selected', async () => {
+    const $ = fixture('<tabs id="tabs"><tabstrip><tab id="a" for="p">A</tab><tab id="b">B</tab></tabstrip><tabpanels id="g"></tabpanels></tabs>');
+    await settle();
+    assertEqual([$('tabs').selectedIndex, $('tabs').activePanel], [0, null], 'no panel yet');
+    $('g').innerHTML = '<tabpanel id="p">P</tabpanel>';
+    await settle();
+    assertEqual(marked($('tabs')), ['a', 'p'], 'paired');
+    $('b').click();
+    assertEqual(marked($('tabs')), ['b', ''], 'a tab without a panel');
+  });
+
+  test('tabs and panels written without wrappers are sorted into a strip and a group when the page loads', async () => {
+    const loose = document.getElementById('loose');
+    assertEqual([...loose.children].map((child) => child.localName), ['tabstrip', 'tabpanels'], 'wrappers');
+    assertEqual([...loose.tabs].map((tab) => tab.id), ['la', 'lb'], 'tabs');
+    assertEqual([...loose.panels].map((panel) => panel.id), ['lpa', 'lpb'], 'panels');
+    assertEqual(marked(loose), ['lb', 'lpb'], 'the marked tab is selected');
+  });
+
+  addEventListener('load', async () => {
+    for (const [name, body] of tests) {
+      document.getElementById('fixture')?.remove();
+      try {
+        await body();
+        log.textContent += `PASS  ${name}\n`;
+      } catch (error) {
+        failed++;
+        log.textContent += `FAIL  ${name}\n      ${error.message}\n`;
+      }
+    }
+    log.textContent += failed ? `\n${failed} FAILED\n` : '\nALL PASSED\n';
+    document.title = failed ? 'FAIL' : 'PASS';
+  });
+</script>

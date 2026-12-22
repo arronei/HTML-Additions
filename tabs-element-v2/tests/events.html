@@ -1,0 +1,159 @@
+<!doctype html>
+<title>tabs element, version 2: events</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#events">
+<meta charset="utf-8">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/tabs.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // Records toggle and beforetoggle events at each panel as "id name old>new", and change events at the tabs
+  // element as "change n", with n the selectedIndex when it fired.
+  function record(tabs) {
+    const log = [];
+    for (const panel of tabs.panels) {
+      for (const name of ['beforetoggle', 'toggle']) {
+        panel.addEventListener(name, (event) => {
+          assert_true(event instanceof ToggleEvent, `${name} is a ToggleEvent`);
+          assert_false(event.bubbles, `${name} doesn't bubble`);
+          assert_equals(event.cancelable, name === 'beforetoggle', `${name} cancelable`);
+          log.push(`${panel.id} ${name} ${event.oldState}>${event.newState}`);
+        });
+      }
+    }
+    tabs.addEventListener('change', (event) => {
+      assert_true(event.bubbles, 'change bubbles');
+      assert_false(event.cancelable, 'change isn\'t cancelable');
+      log.push(`change ${tabs.selectedIndex}`);
+    });
+    return log;
+  }
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    await nextTask(t);
+    const log = record($('#tabs'));
+    $('#tabs').selectedIndex = 1;
+    assert_array_equals(log, [], 'nothing synchronously');
+    await nextTask(t);
+    assert_array_equals(log.sort(), ['p1 toggle open>closed', 'p2 toggle closed>open']);
+  }, 'selecting from script fires toggle at both panels a task later, and no beforetoggle or change');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    await nextTask(t);
+    const log = record($('#tabs'));
+    await test_driver.click($('#t3'));
+    assert_array_equals(log.slice(0, 3), ['p1 beforetoggle open>closed', 'p3 beforetoggle closed>open', 'change 2'],
+      'beforetoggle at the panel that closes, then the one that opens, then change');
+    await nextTask(t);
+    assert_array_equals(log.slice(3).sort(), ['p1 toggle open>closed', 'p3 toggle closed>open'], 'then toggle');
+    assert_state($('#tabs'), 't3', 'p3', 'after the click');
+  }, 'a click on a tab fires beforetoggle, selects it, fires change, and then toggle');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    await nextTask(t);
+    const log = record($('#tabs'));
+    await test_driver.click($('#t1'));
+    await nextTask(t);
+    assert_array_equals(log, [], 'no events');
+  }, 'a click on the selected tab does nothing');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    $('#t2').disabled = true;
+    await nextTask(t);
+    const log = record($('#tabs'));
+    await test_driver.click($('#t2'));
+    await nextTask(t);
+    assert_array_equals(log, [], 'no events');
+    assert_equals($('#tabs').selectedIndex, 0);
+  }, 'a click on a disabled tab does nothing');
+
+  for (const [which, id] of [['closes', 'p1'], ['opens', 'p2']]) {
+    promise_test(async (t) => {
+      assert_supported();
+      const $ = await fixture(t, THREE_TABS);
+      await nextTask(t);
+      $(`#${id}`).addEventListener('beforetoggle', (event) => event.preventDefault());
+      const log = record($('#tabs'));
+      await test_driver.click($('#t2'));
+      await nextTask(t);
+      assert_state($('#tabs'), 't1', 'p1', 'the selection stays');
+      assert_false(log.some((entry) => entry.includes(' toggle ') || entry.startsWith('change')), 'no toggle or change');
+    }, `canceling beforetoggle at the panel that ${which} keeps the selection`);
+  }
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `
+      <tabs id="tabs">
+        <tabstrip><tab id="a">A</tab><tab id="b">B</tab><tab id="c" for="p">C</tab></tabstrip>
+        <tabpanels><tabpanel id="p">P</tabpanel></tabpanels>
+      </tabs>`);
+    await nextTask(t);
+    const log = record($('#tabs'));
+    await test_driver.click($('#b'));
+    assert_array_equals(log, ['change 1'], 'between two tabs without panels, only change');
+    await test_driver.click($('#c'));
+    assert_array_equals(log.slice(1), ['p beforetoggle closed>open', 'change 2'], 'to a tab with a panel');
+  }, 'beforetoggle and toggle fire only at panels that exist');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    await nextTask(t);
+    const log = record($('#tabs'));
+    $('#tabs').selectedIndex = 1;
+    $('#tabs').selectedIndex = 2;
+    $('#tabs').selectedIndex = 0;
+    await nextTask(t);
+    assert_array_equals(log.sort(), ['p1 toggle open>open', 'p2 toggle closed>closed', 'p3 toggle closed>closed'],
+      'one event per panel, from its first old state to its last new state');
+  }, 'toggle events in one task are coalesced');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    await nextTask(t);
+    const log = record($('#tabs'));
+    const panel = $('#p1');
+    panel.remove();
+    assert_equals($('#tabs').activePanel, null);
+    await nextTask(t);
+    assert_array_equals(log, ['p1 toggle open>closed']);
+  }, 'removing the active panel fires toggle at it');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const container = document.createElement('div');
+    container.innerHTML = THREE_TABS;
+    const seen = [];
+    for (const panel of container.querySelectorAll('tabpanel')) {
+      panel.addEventListener('toggle', (event) => seen.push(`${panel.id} ${event.oldState}>${event.newState}`));
+    }
+    document.body.append(container);
+    t.add_cleanup(() => container.remove());
+    await nextTask(t);
+    await nextTask(t);
+    assert_array_equals(seen, ['p1 closed>open']);
+  }, 'the panel that is active at first gets a toggle event');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `<div id="outer">${THREE_TABS}</div>`);
+    let bubbled = 0;
+    $('#outer').addEventListener('change', (event) => { if (event.target === $('#tabs')) bubbled++; });
+    await test_driver.click($('#t2'));
+    assert_equals(bubbled, 1);
+  }, 'change fires at the tabs element and bubbles');
+</script>

@@ -1,0 +1,141 @@
+<!doctype html>
+<title>tabs element, version 2: omitted and misplaced wrappers</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#parsing">
+<meta charset="utf-8">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/tabs.js"></script>
+<body>
+<!-- This markup is parsed with the page, as a browser's HTML parser would see it. -->
+<tabs id="omitted">
+  <tab id="o1" for="op1">One</tab>
+  <tab id="o2" for="op2" selected>Two</tab>
+  <tabpanel id="op1">First</tabpanel>
+  <tabpanel id="op2">Second</tabpanel>
+</tabs>
+
+<tabs id="interleaved">
+  <tab id="i1" for="ip1">One</tab>
+  <tabpanel id="ip1">First</tabpanel>
+  <tab id="i2" for="ip2">Two</tab>
+  <tabpanel id="ip2">Second</tabpanel>
+</tabs>
+
+<tabs id="misplaced">
+  <tabstrip id="ms">
+    <tab id="m1" for="mp1">One</tab>
+    <tabpanel id="mp1">First</tabpanel>
+  </tabstrip>
+  <tabpanels id="mg">
+    <tab id="m2" for="mp2">Two</tab>
+    <tabpanel id="mp2">Second</tabpanel>
+  </tabpanels>
+</tabs>
+
+<tabs id="doubled">
+  <tabstrip id="ds" class="first"><tab id="d1" for="dp1">One</tab></tabstrip>
+  <tabpanels id="dg"><tabpanel id="dp1">First</tabpanel></tabpanels>
+  <tabstrip id="ds2" class="second" orientation="vertical"><tab id="d2" for="dp2">Two</tab></tabstrip>
+  <tabpanels id="dg2" title="More"><tabpanel id="dp2">Second</tabpanel></tabpanels>
+</tabs>
+
+<tabs id="outer">
+  <tab id="n1" for="np1">Outer</tab>
+  <tabpanel id="np1">
+    <tabs id="inner">
+      <tab id="n2" for="np2">Inner</tab>
+      <tabpanel id="np2">Inner panel</tabpanel>
+    </tabs>
+  </tabpanel>
+</tabs>
+
+<tabs id="complete"><tabstrip><tab for="cp">One</tab></tabstrip><tabpanels><tabpanel id="cp">First</tabpanel></tabpanels></tabs>
+
+<script>
+  'use strict';
+  const $ = (selector) => document.querySelector(selector);
+  const names = (element) => [...element.children].map((child) => child.localName + (child.id ? `#${child.id}` : ''));
+  const loaded = new Promise((resolve) => {
+    if (document.readyState === 'complete') resolve(); else addEventListener('load', resolve);
+  });
+
+  promise_test(async () => {
+    assert_supported();
+    await loaded;
+    const tabs = $('#omitted');
+    assert_array_equals(names(tabs), ['tabstrip', 'tabpanels'], 'the wrappers were made');
+    assert_array_equals(names(tabs.children[0]), ['tab#o1', 'tab#o2'], 'tab strip');
+    assert_array_equals(names(tabs.children[1]), ['tabpanel#op1', 'tabpanel#op2'], 'panel group');
+    assert_equals(tabs.selectedTab, $('#o2'));
+    assert_equals(tabs.activePanel, $('#op2'));
+  }, 'the parser makes a tabstrip and a tabpanels for tabs and panels written directly in a tabs element');
+
+  promise_test(async () => {
+    assert_supported();
+    await loaded;
+    const tabs = $('#interleaved');
+    assert_array_equals(names(tabs), ['tabstrip', 'tabpanels']);
+    assert_array_equals(names(tabs.children[0]), ['tab#i1', 'tab#i2'], 'tab strip');
+    assert_array_equals(names(tabs.children[1]), ['tabpanel#ip1', 'tabpanel#ip2'], 'panel group');
+    assert_equals($('#i2').panel, $('#ip2'));
+  }, 'each tab written next to its panel is sorted into the strip and the group');
+
+  promise_test(async () => {
+    assert_supported();
+    await loaded;
+    const tabs = $('#misplaced');
+    assert_array_equals(names(tabs), ['tabstrip#ms', 'tabpanels#mg']);
+    assert_array_equals(names($('#ms')), ['tab#m1', 'tab#m2'], 'tab strip');
+    assert_array_equals(names($('#mg')), ['tabpanel#mp1', 'tabpanel#mp2'], 'panel group');
+  }, 'a panel written in the tab strip and a tab written in the panel group go to the right wrapper');
+
+  promise_test(async () => {
+    assert_supported();
+    await loaded;
+    const tabs = $('#doubled');
+    assert_array_equals(names(tabs), ['tabstrip#ds', 'tabpanels#dg'], 'one of each is left');
+    assert_array_equals(names($('#ds')), ['tab#d1', 'tab#d2'], 'tab strip');
+    assert_array_equals(names($('#dg')), ['tabpanel#dp1', 'tabpanel#dp2'], 'panel group');
+    assert_equals($('#ds').className, 'first', 'the first wrapper keeps its own attributes');
+    assert_equals($('#ds').getAttribute('orientation'), 'vertical', 'and gains the ones it lacked');
+    assert_equals($('#dg').title, 'More');
+  }, 'a second tabstrip or tabpanels is merged into the first');
+
+  promise_test(async () => {
+    assert_supported();
+    await loaded;
+    assert_array_equals(names($('#outer')), ['tabstrip', 'tabpanels'], 'outer');
+    assert_array_equals(names($('#inner')), ['tabstrip', 'tabpanels'], 'inner');
+    assert_equals($('#n2').parentNode.parentNode, $('#inner'), 'the inner tab stays in the inner tabs element');
+    assert_equals($('#outer').tabs.length, 1);
+    assert_equals($('#n2').panel, $('#np2'));
+  }, 'a nested tabs element is sorted on its own');
+
+  promise_test(async () => {
+    assert_supported();
+    await loaded;
+    assert_array_equals(names($('#complete')), ['tabstrip', 'tabpanels']);
+    assert_equals($('#complete').tabs.length, 1);
+    assert_equals($('#complete').panels.length, 1);
+  }, 'complete markup is left as written');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const find = await fixture(t, '<tabs id="made"><tab id="a" for="b">One</tab><tabpanel id="b">First</tabpanel></tabs>');
+    assert_array_equals(names(find('#made')), ['tabstrip', 'tabpanels']);
+    assert_equals(find('#made').activePanel, find('#b'));
+  }, 'markup set with innerHTML is sorted too, because it goes through the parser');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const find = await fixture(t, '<tabs id="scripted"></tabs>');
+    const tabs = find('#scripted');
+    const tab = document.createElement('tab');
+    const panel = document.createElement('tabpanel');
+    tabs.append(tab, panel);
+    await rendered();
+    assert_array_equals(names(tabs), ['tab', 'tabpanel'], 'nothing is moved');
+    assert_equals(tabs.tabs.length, 0, 'a tab outside a tabstrip isn\'t one of the tabs');
+    assert_equals(tabs.selectedTab, null);
+  }, 'DOM methods don\'t move anything: a tab appended to a tabs element stays where it was put');
+</script>

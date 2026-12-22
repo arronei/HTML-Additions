@@ -1,0 +1,194 @@
+<!doctype html>
+<title>tabs element, version 2: focus and keyboard</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#keyboard">
+<meta charset="utf-8">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/tabs.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const KEY = {
+    Tab: '\uE004', Left: '\uE012', Up: '\uE013', Right: '\uE014', Down: '\uE015', Home: '\uE011', End: '\uE010', Enter: '\uE007', Space: ' ',
+    Shift: '\uE008',
+  };
+  const press = (key) => test_driver.send_keys(document.activeElement, key);
+  const shiftTab = () => press(KEY.Shift + KEY.Tab);
+
+  // Focuses the selected tab by tabbing from a button before the tabs.
+  async function focusTabs($) {
+    $('#before').focus();
+    await test_driver.send_keys($('#before'), KEY.Tab);
+  }
+
+  const markup = (tabsAttributes = '', stripAttributes = '', tabs = THREE_TABS) =>
+    `<button id="before">Before</button>${tabs.replace('<tabs id="tabs"', `<tabs id="tabs" ${tabsAttributes}`)
+      .replace('<tabstrip id="strip"', `<tabstrip id="strip" ${stripAttributes}`)}<button id="after">After</button>`;
+  const WITH_LINK = THREE_TABS.replace('<p><span id="c2">', '<p><a href="#x" id="link">Link</a><span id="c2">');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, markup('', '', WITH_LINK));
+    $('#tabs').selectedIndex = 1;
+    await rendered();
+    await focusTabs($);
+    assert_equals(document.activeElement, $('#t2'), 'the selected tab');
+    await press(KEY.Tab);
+    assert_equals(document.activeElement, $('#link'), 'then the link in the active panel');
+    await press(KEY.Tab);
+    assert_equals(document.activeElement, $('#after'), 'then past the tabs');
+  }, 'the tab strip is one stop in the tab order, at the selected tab, and Tab goes on into the active panel');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, markup());
+    await focusTabs($);
+    await press(KEY.Tab);
+    assert_equals(document.activeElement, $('#p1'), 'the active panel, which has nothing to focus');
+    await press(KEY.Tab);
+    assert_equals(document.activeElement, $('#after'), 'then past the tabs');
+  }, 'an active panel with nothing in the tab order is itself a stop');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, markup('', '', WITH_LINK));
+    $('#tabs').selectedIndex = 1;
+    await rendered();
+    $('#after').focus();
+    await shiftTab();
+    assert_equals(document.activeElement, $('#link'), 'the link, not the panel');
+    await shiftTab();
+    assert_equals(document.activeElement, $('#t2'), 'then the selected tab');
+  }, 'a panel with something to focus is not a stop');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, markup());
+    let changes = 0;
+    $('#tabs').addEventListener('change', () => changes++);
+    await focusTabs($);
+    await press(KEY.Right);
+    assert_equals(document.activeElement, $('#t2'), 'focus');
+    assert_equals($('#tabs').selectedIndex, 1, 'selected');
+    assert_equals(changes, 1, 'change fired');
+    await press(KEY.Right);
+    await press(KEY.Right);
+    assert_equals($('#tabs').selectedIndex, 0, 'wraps from the last to the first');
+    await press(KEY.Left);
+    assert_equals($('#tabs').selectedIndex, 2, 'and from the first to the last');
+    assert_equals(document.activeElement, $('#t3'), 'focus follows');
+    await press(KEY.Down);
+    await press(KEY.Up);
+    assert_equals($('#tabs').selectedIndex, 2, 'up and down do nothing in a horizontal strip');
+  }, 'the left and right arrow keys move to the previous and next tab, and select it');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, markup());
+    await focusTabs($);
+    await press(KEY.End);
+    assert_equals($('#tabs').selectedIndex, 2, 'End');
+    assert_equals(document.activeElement, $('#t3'));
+    await press(KEY.Home);
+    assert_equals($('#tabs').selectedIndex, 0, 'Home');
+    assert_equals(document.activeElement, $('#t1'));
+  }, 'Home and End move to the first and last tab');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, markup('', 'orientation="vertical"'));
+    await focusTabs($);
+    await press(KEY.Down);
+    assert_equals($('#tabs').selectedIndex, 1, 'down');
+    await press(KEY.Up);
+    assert_equals($('#tabs').selectedIndex, 0, 'up');
+    await press(KEY.Right);
+    await press(KEY.Left);
+    assert_equals($('#tabs').selectedIndex, 0, 'left and right do nothing');
+  }, 'in a vertical strip the up and down arrow keys move between tabs');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, markup('dir="rtl"'));
+    await focusTabs($);
+    await press(KEY.Left);
+    assert_equals($('#tabs').selectedIndex, 1, 'left is next');
+    await press(KEY.Right);
+    assert_equals($('#tabs').selectedIndex, 0, 'right is previous');
+  }, 'in right-to-left text the left and right arrow keys swap');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, markup());
+    $('#t2').disabled = true;
+    await focusTabs($);
+    let changes = 0;
+    $('#tabs').addEventListener('change', () => changes++);
+    await press(KEY.Right);
+    assert_equals(document.activeElement, $('#t2'), 'focus stops on the disabled tab');
+    assert_equals($('#tabs').selectedIndex, 0, 'the first tab stays selected');
+    assert_equals(changes, 0, 'no change event');
+    await press(KEY.Enter);
+    await press(KEY.Space);
+    assert_equals($('#tabs').selectedIndex, 0, 'Enter and Space do not select it');
+    await press(KEY.Right);
+    assert_equals($('#tabs').selectedIndex, 2, 'the next key goes on to the third tab');
+  }, 'the arrow keys stop on a disabled tab without selecting it');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, markup('activation="manual"'));
+    await focusTabs($);
+    let changes = 0;
+    $('#tabs').addEventListener('change', () => changes++);
+    await press(KEY.Right);
+    await press(KEY.Right);
+    assert_equals(document.activeElement, $('#t3'), 'focus moves');
+    assert_equals($('#tabs').selectedIndex, 0, 'the selection does not');
+    await press(KEY.Enter);
+    assert_equals($('#tabs').selectedIndex, 2, 'Enter selects');
+    await press(KEY.Left);
+    await press(KEY.Space);
+    assert_equals($('#tabs').selectedIndex, 1, 'Space selects');
+    assert_equals(changes, 2, 'change fired for each');
+  }, 'with activation="manual" the arrow keys only move focus, and Enter or Space selects');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, markup('activation="manual"', '', WITH_LINK));
+    $('#tabs').selectedIndex = 1;
+    await rendered();
+    await focusTabs($);
+    await press(KEY.Left);
+    assert_equals(document.activeElement, $('#t1'), 'focus is on a tab before the selected one');
+    await press(KEY.Tab);
+    assert_equals(document.activeElement, $('#link'), 'Tab goes into the active panel, not to the selected tab');
+    $('#t3').focus();
+    await shiftTab();
+    assert_equals(document.activeElement, $('#before'), 'Shift+Tab leaves the strip from a tab after the selected one');
+  }, 'Tab and Shift+Tab from any tab leave the strip as if the selected tab had focus');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, markup());
+    $('#p1').addEventListener('beforetoggle', (event) => event.preventDefault());
+    await focusTabs($);
+    await press(KEY.Right);
+    assert_equals(document.activeElement, $('#t2'), 'focus moved');
+    assert_equals($('#tabs').selectedIndex, 0, 'the selection did not');
+    await press(KEY.Right);
+    assert_equals(document.activeElement, $('#t3'), 'the keys carry on');
+  }, 'after a canceled switch, focus stays on the tab the user moved to');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, markup());
+    await test_driver.click($('#t3'));
+    assert_equals(document.activeElement, $('#t3'), 'a click focuses the tab');
+    await press(KEY.Left);
+    assert_equals($('#tabs').selectedIndex, 1);
+  }, 'a clicked tab takes focus, so the arrow keys work from it');
+</script>

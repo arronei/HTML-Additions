@@ -1,5 +1,7 @@
 # The formatter attribute: requirements and tests
 
+<!-- {% raw %} The site is built with Jekyll, which would read the doubled braces below as Liquid. -->
+
 Every testable requirement in the [Formatter Attribute spec](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/),
 section by section, with the subtests that check it. It covers explicit "must" statements and the requirements the spec
 states as plain declaratives: definitions, the parsing and formatting algorithms, the IDL, the patched "construct the
@@ -174,3 +176,5 @@ Listed for the editor; the spec is unchanged.
    field would show it and submit it formatted twice. The manual page tests only autofill from a saved address.
 5. **`[Reflect]` in the IDL.** `[Reflect]` isn't a Web IDL extended attribute that the HTML Standard defines today (it
    uses prose, which the spec also gives). It is harmless, but the HTML integration would drop it.
+
+<!-- {% endraw %} -->

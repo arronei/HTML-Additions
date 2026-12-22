@@ -138,3 +138,26 @@ function assert_command_runs(target, keyword) {
   }
   assert_command_fired(events, keyword, `precondition: a ${keyword} button aimed at ${target.id ? `#${target.id}` : `a <${target.localName}>`}`);
 }
+
+// The same for a print or share button with no commandfor attribute, whose target is the document element
+// (#no-target). The event is canceled, so nothing is printed or shared. Throws when no event fires there.
+function assert_no_target_command_runs(doc, keyword) {
+  const button = doc.createElement('button');
+  button.setAttribute('command', keyword);
+  button.hidden = true;
+  doc.body.append(button);
+  const events = [];
+  const listener = (event) => {
+    if (event.target !== doc.documentElement) return;
+    events.push(event);
+    event.preventDefault();
+  };
+  doc.documentElement.addEventListener('command', listener, { capture: true });
+  try {
+    button.click();
+  } finally {
+    doc.documentElement.removeEventListener('command', listener, { capture: true });
+    button.remove();
+  }
+  assert_command_fired(events, keyword, `precondition: a ${keyword} button with no commandfor attribute, aimed at the <html> element`);
+}

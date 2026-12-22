@@ -22,7 +22,7 @@ media, and open and close `<details>` elements without script:
 | --- | --- | --- |
 | `copy` | Any element | Copies a control's value, an element's rendered text, or the button's own `value` when it targets itself. Never a password. |
 | `share` | Any element, or none | Shares a link to the target: a link's own URL, or the page's URL with the target's `id` as the fragment. Copies the link where there's no share sheet. |
-| `fullscreen`, `request-fullscreen`, `exit-fullscreen` | Any element | Shows the target fullscreen, or leaves fullscreen. `exit-fullscreen` also works when an element inside the target is the one that is fullscreen. |
+| `fullscreen`, `request-fullscreen`, `exit-fullscreen` | Any element | Shows the target fullscreen, or leaves fullscreen. `exit-fullscreen` and `fullscreen` also leave fullscreen when an element inside the target is the one that is fullscreen. |
 | `print` | Any element, or none | Prints the page, or an `<iframe>`'s document. |
 | `play-pause`, `play`, `pause`, `mute` | `<video>`, `<audio>` | Plays, pauses, mutes, and unmutes. |
 | `toggle`, `open`, `close` | `<details>` | Opens and closes it. `close` still closes dialogs too. |
@@ -47,7 +47,7 @@ media, and open and close `<details>` elements without script:
 
 | Demo | Use it to |
 | --- | --- |
-| [Native demo (no polyfill)](demo/) | Check whether a browser build implements the spec. It loads no polyfill. In stock Chromium a red banner says the feature isn't supported; 11 automated checks read NOT SUPPORTED, the 2 checks of behavior the feature mustn't change read UNCHANGED, and the 11 checks by eye are disabled. |
+| [Native demo (no polyfill)](demo/) | Check whether a browser build implements the spec. It loads no polyfill. In stock Chromium a red banner says the feature isn't supported; 13 automated checks read NOT SUPPORTED, the 2 checks of behavior the feature mustn't change read UNCHANGED, and the 16 checks by eye are disabled. |
 | [Polyfill demo](polyfill/demo.html) | See the examples working in any browser, on the polyfill. |
 
 To rebuild the spec after editing `index.bs`, run this from this folder:

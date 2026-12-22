@@ -4,6 +4,7 @@
 <link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#valid-commands">
 <link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#keywords">
 <link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#patch-activation">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#no-target">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="resources/commands.js"></script>
@@ -249,4 +250,81 @@
       }
     }
   }, 'Canceling the command event stops every command whose effect is synchronous');
+
+  // New subtests for buttons with no target (#no-target).
+
+  // Clicks a button from script and returns every command event fired anywhere in this document, each canceled so
+  // that nothing prints or shares. The command event doesn't bubble, so the listener captures at the document.
+  function commandsAnywhere(button) {
+    const seen = [];
+    const listener = (event) => { seen.push(event); event.preventDefault(); };
+    document.addEventListener('command', listener, { capture: true });
+    try {
+      button.click();
+    } finally {
+      document.removeEventListener('command', listener, { capture: true });
+    }
+    return seen;
+  }
+  const described = (events) => events.map((event) => `${event.command} at <${event.target.localName}>`);
+
+  for (const [keyword, attribute] of [['print', 'print'], ['share', 'share'], ['print', 'PRINT'], ['share', 'Share']]) {
+    test((t) => {
+      const $ = fixture(t, `<button id="b" command="${attribute}">Act on the page</button>`);
+      const events = commandsAnywhere($('b'));
+      assert_array_equals(described(events), [`${keyword} at <html>`],
+        `a button with command="${attribute}" and no commandfor attribute has the document element as its target, so one ` +
+        `${keyword} command event fires there (#no-target)`);
+      assert_equals(events[0].target, document.documentElement,
+        'the event\'s target is the document element of the button\'s node document (#no-target)');
+      assert_equals(events[0].source, $('b'), 'the event\'s source is the button (#no-target)');
+      assert_true(events[0] instanceof CommandEvent && events[0].cancelable,
+        '"Everything after that is unchanged": it is the usual cancelable CommandEvent (#no-target, #patch-activation)');
+      assert_equals($('b').commandForElement, null,
+        'only the activation behavior gets the document element as the target; commandForElement still returns null ' +
+        '(#no-target; #open-issues, "Here it still returns null")');
+    }, `command="${attribute}" with no commandfor attribute fires the command event at the document element`);
+  }
+
+  test((t) => {
+    const $ = fixture(t, '<button id="b" command="print">Print</button>');
+    assert_array_equals(described(commandsAnywhere($('b'))), ['print at <html>'],
+      'positive control: a print button with no commandfor attribute fires its command event at the document element (#no-target)');
+    for (const keyword of ['copy', 'fullscreen', 'request-fullscreen', 'exit-fullscreen', ...MEDIA, ...DETAILS]) {
+      $('b').setAttribute('command', keyword);
+      assert_array_equals(described(commandsAnywhere($('b'))), [],
+        `${keyword} with no commandfor attribute: "Every other command needs a commandfor attribute", so the button has no ` +
+        'target and no command event fires anywhere (#no-target)');
+    }
+  }, 'Only print and share work with no commandfor attribute');
+
+  test((t) => {
+    const $ = fixture(t, '<button id="b">Act</button>');
+    for (const keyword of ['print', 'share']) {
+      $('b').setAttribute('command', keyword);
+      $('b').removeAttribute('commandfor');
+      assert_array_equals(described(commandsAnywhere($('b'))), [`${keyword} at <html>`],
+        `positive control: ${keyword} with no commandfor attribute fires its command event at the document element (#no-target)`);
+      for (const value of ['no-such-id', '']) {
+        $('b').setAttribute('commandfor', value);
+        assert_array_equals(described(commandsAnywhere($('b'))), [],
+          `${keyword} with commandfor="${value}": "Only a missing attribute means the page. A commandfor attribute that ` +
+          'names no element still gives no target", so no command event fires (#no-target, note)');
+      }
+    }
+  }, 'A commandfor attribute that names no element, or is empty, gives a print or share button no target');
+
+  test((t) => {
+    const $ = fixture(t, '<button id="light" command="print">Print</button><div id="host"></div>');
+    assert_array_equals(described(commandsAnywhere($('light'))), ['print at <html>'],
+      'positive control: a print button in the document tree, with no commandfor attribute, fires its command event at the ' +
+      'document element (#no-target)');
+    const root = $('host').attachShadow({ mode: 'open' });
+    root.innerHTML = '<button command="print">Print</button>';
+    const events = commandsAnywhere(root.querySelector('button'));
+    assert_array_equals(described(events), ['print at <html>'],
+      'a print button in a shadow tree, with no commandfor attribute: the target is the document element of the button\'s ' +
+      'node document, not anything in its own tree (#no-target; #security-privacy, "is the button\'s own document")');
+    assert_equals(events[0].target, document.documentElement, 'the event fires at this document\'s html element (#no-target)');
+  }, 'A print button in a shadow tree, with no commandfor attribute, targets the document element');
 </script>

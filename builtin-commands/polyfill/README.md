@@ -72,11 +72,22 @@ real features: `node tools/run-tests.mjs --polyfill builtin-commands`. The subte
    it creates the event would close it. The
    conformance test events.html: "The command event for a new keyword is composed, like the event for an existing one"
    fails until it is closed.
-4. **The `copied` event** is fired from script, so it is untrusted, and it fires when the clipboard write's promise
-   resolves instead of from a queued task.
-5. **A target shown fullscreen.** For an element in a closed shadow tree inside the target, script sees only its
-   host as the fullscreen element. The host is still inside the target, so the result is the same.
-6. **`commandForElement`** is left as the browser has it: `null` for a print or share button with no `commandfor`.
+9. **The `copied` event** is fired from script, so it is untrusted, and it fires when the clipboard write's promise
+   resolves instead of from a queued task. The conformance test copy.html: "The copied event is trusted" fails for
+   this reason; script can't fire a trusted event, so this is a limit of script.
+10. **A target shown fullscreen.** For an element in a closed shadow tree inside the target, script sees only its
+    host as the fullscreen element. The host is still inside the target, so the result is the same.
+11. **`commandForElement`** is left as the browser has it: `null` for a print or share button with no `commandfor`,
+    which is also what the spec says for now.
+12. **Buttons in shadow trees.** The polyfill finds the button from the click event's target, which at `window` is
+    the shadow host, so a command button inside a shadow tree does nothing, with or without `commandfor`. The
+    conformance test events.html: "A print button in a shadow tree, with no commandfor attribute, targets the
+    document element" fails for this reason. For open shadow trees this is a gap in the polyfill, not a limit of
+    script: reading `event.composedPath()` would find the button. For closed shadow trees script can't see the
+    button at all.
+
+Of the conformance tests that fail with the polyfill, differences 1, 5, and 9 are limits of script, and 8 and 12
+are gaps in the polyfill. None is a bug in what the polyfill does implement.
 
 ## Notes for browser engines
 

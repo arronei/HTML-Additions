@@ -4,6 +4,8 @@
 <meta name="timeout" content="long">
 <link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#share">
 <link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#patch-activation">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#no-target">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#copied-event">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="/resources/testdriver.js"></script>
@@ -199,4 +201,54 @@
       'share a link to an element needs transient activation, not sticky activation, so a click from script after it ' +
       'expired neither shares nor copies (#share step 1)');
   }, 'A click from script after the user activation expired doesn\'t share or copy');
+
+  // New subtests for the copied event after share copies the link (#share, last step; #copied-event).
+
+  function recordCopied(t, doc) {
+    const seen = [];
+    doc.addEventListener('copied', (event) => seen.push(event));
+    return seen;
+  }
+  const settle = () => new Promise((resolve) => step_timeout(resolve, 300));
+  const SECTION = '<section id="t">Section</section><button id="b" commandfor="t" command="share">Share</button>';
+
+  promise_test(async (t) => {
+    const frame = await shareFrame(t, SECTION);
+    const seen = recordCopied(t, frame.doc);
+    let atTarget = 0;
+    frame.$('t').addEventListener('copied', () => atTarget++);
+    const { text, events } = await share(frame, frame.$('t'));
+    assert_command_fired(events, 'share', 'share in a frame that can\'t share');
+    assert_equals(text, withFragment(frame.doc.URL, 't'), 'precondition: the link was copied because the page can\'t share (#share)');
+    await t.step_wait(() => seen.length === 1,
+      'when share copies the link instead, a copied event fires at the button and bubbles to the document (#share, #copied-event)', 3000, 50);
+    assert_equals(seen[0].target, frame.$('b'), 'the event\'s target is the button, not the element the link is to (#copied-event)');
+    assert_equals(atTarget, 0, 'no copied event reaches the share target, which isn\'t around the button (#copied-event)');
+    assert_equals(Object.getPrototypeOf(seen[0]), frame.win.Event.prototype, 'the event is a plain Event (#copied-event)');
+    assert_true(seen[0].bubbles, 'the event bubbles (#copied-event)');
+    assert_false(seen[0].cancelable, 'the event is not cancelable (#copied-event)');
+  }, 'The copied event after share copies the link fires at the button, bubbles, and is not cancelable');
+
+  promise_test(async (t) => {
+    // Where the fallback may not write to the clipboard, nothing is copied.
+    const denied = await shareFrame(t, SECTION, { allow: `${NO_SHARE}; clipboard-write 'none'` });
+    const deniedSeen = recordCopied(t, denied.doc);
+    let r = await share(denied, denied.$('t'));
+    await settle();
+    assert_command_fired(r.events, 'share', 'share in a frame that may neither share nor write to the clipboard');
+    assert_equals(deniedSeen.length, 0,
+      'the link wasn\'t written to the clipboard, so no copied event fires: "The event fires only after text was written to ' +
+      'the clipboard" (#copied-event)');
+
+    const frame = await shareFrame(t, SECTION);
+    const seen = recordCopied(t, frame.doc);
+    assert_false(frame.win.navigator.userActivation?.isActive ?? false, 'precondition: the new frame has no transient activation');
+    r = await share(frame, frame.$('t'), 'script');
+    await settle();
+    assert_command_fired(r.events, 'share', 'share from a click in script');
+    assert_equals(seen.length, 0, 'without transient activation share returns first, so no copied event fires (#share step 1, #copied-event)');
+    // A positive control after: a real click on the same button copies the link and fires the event.
+    r = await share(frame, frame.$('t'));
+    await t.step_wait(() => seen.length === 1, 'positive control: a real click copies the link and fires copied (#share, #copied-event)', 3000, 50);
+  }, 'No copied event fires when share neither shares nor copies');
 </script>

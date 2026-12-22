@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" id="page">
+<html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>More built-in commands: native implementation demo</title>
@@ -24,6 +24,10 @@
   .row { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin: 0.5rem 0; }
   #stage { display: grid; place-items: center; min-height: 6rem; border-radius: 0.5rem; background: #2a78d6; color: white; }
   #stage:fullscreen { font-size: 3rem; }
+  #player { padding: 0.75rem; border-radius: 0.5rem; background: #1e3a5f; color: white; margin-top: 0.75rem; }
+  #clip { padding: 0.75rem; border-radius: 0.5rem; background: #2a78d6; margin-top: 0.5rem; }
+  #clip:fullscreen { display: grid; place-content: center; gap: 1rem; font-size: 2rem; }
+  #copied-log { display: block; margin-top: 0.5rem; font-family: ui-monospace, monospace; }
   #invoice { width: 100%; height: 4.5rem; border: 1px solid light-dark(#d1d9e0, #3d444d); }
   textarea { width: 100%; box-sizing: border-box; }
   /* Fixtures for the automated checks: in the page, so the commands can reach them, but not seen. */
@@ -58,7 +62,8 @@
     <p class="spec">Thirteen keywords, matched ASCII case-insensitively, which <code>button.command</code> returns in
       lowercase. Each is valid only for its targets: any HTML element, media elements, or <code>details</code>
       (<code>close</code> also for <code>dialog</code>). A valid command fires a cancelable <code>command</code> event
-      at the target first; an invalid one does nothing.</p>
+      at the target first; an invalid one does nothing. A <code>print</code> or <code>share</code> button with no
+      <code>commandfor</code> attribute targets the <code>html</code> element; every other command needs the attribute.</p>
     <div id="keyword-checks"></div>
   </section>
 
@@ -66,7 +71,8 @@
     <h2 id="copy-heading">Copy</h2>
     <p class="spec">After a click, <code>copy</code> copies the target’s rendered text, a control’s current value,
       a select’s selected labels, or the button’s own <code>value</code> when it targets itself; never a password, and
-      nothing without user activation. The browser should tell the user it copied.</p>
+      nothing without user activation. The browser should tell the user it copied, and after each successful copy a
+      <code>copied</code> event fires at the button and bubbles.</p>
     <div class="example">
       <pre id="install">npm install html-additions</pre>
       <div class="row">
@@ -79,6 +85,7 @@
       </div>
       <label for="paste">Paste here to see what was copied:</label>
       <textarea id="paste" rows="2"></textarea>
+      <output id="copied-log" aria-live="off">copied events seen by this page: 0</output>
     </div>
     <div id="copy-checks"></div>
   </section>
@@ -86,14 +93,16 @@
   <section aria-labelledby="share-heading">
     <h2 id="share-heading">Share</h2>
     <p class="spec">After a click, <code>share</code> shares a link’s own URL and text, or the page’s URL with the
-      target’s <code>id</code> as the fragment and the page’s title. Where the page can’t share, the browser should
-      copy the link and say so.</p>
+      target’s <code>id</code> as the fragment and the page’s title. With no <code>commandfor</code> attribute it shares
+      the page. Where the page can’t share, the browser should copy the link, say so, and fire <code>copied</code> at the
+      button.</p>
     <div class="example">
       <section id="share-section">
         <div class="row">
           <button commandfor="share-section" command="share">Share this section</button>
           <a id="spec-link" href="../spec/index.html">The   spec</a>
           <button commandfor="spec-link" command="share">Share the spec link</button>
+          <button id="share-page" command="share">Share this page</button>
         </div>
       </section>
     </div>
@@ -104,13 +113,22 @@
     <h2 id="fullscreen-heading">Fullscreen</h2>
     <p class="spec"><code>fullscreen</code>, <code>request-fullscreen</code>, and <code>exit-fullscreen</code>
       request fullscreen for the target as <code>requestFullscreen()</code> does, after a click, or leave fullscreen
-      when the target is the fullscreen element.</p>
+      when the target is shown fullscreen: when it, or an element inside it, is the fullscreen element.</p>
     <div class="example">
       <div id="stage">Fullscreen me
         <button id="stage-toggle" commandfor="stage" command="fullscreen">Toggle fullscreen</button></div>
       <div class="row">
         <button commandfor="stage" command="request-fullscreen">Request fullscreen</button>
-        <button commandfor="page" command="fullscreen">Whole page fullscreen</button>
+        <button id="page-fullscreen" command="fullscreen">Whole page fullscreen</button>
+      </div>
+      <div id="player">A player
+        <div id="clip">A clip inside the player
+          <div class="row">
+            <button commandfor="clip" command="fullscreen">Clip fullscreen</button>
+            <button id="player-exit" commandfor="player" command="exit-fullscreen">Exit (aimed at the player)</button>
+            <button id="player-toggle" commandfor="player" command="fullscreen">Toggle (aimed at the player)</button>
+          </div>
+        </div>
       </div>
     </div>
     <div id="fullscreen-checks"></div>
@@ -118,11 +136,12 @@
 
   <section aria-labelledby="print-heading">
     <h2 id="print-heading">Print</h2>
-    <p class="spec"><code>print</code> prints the whole page, or an <code>iframe</code>’s document when it targets one.</p>
+    <p class="spec"><code>print</code> prints the whole page, or an <code>iframe</code>’s document when it targets one.
+      “Print this page” has no <code>commandfor</code> attribute.</p>
     <div class="example">
       <iframe id="invoice" title="Invoice" srcdoc="<p style='font: 1.25em serif; margin: 0.5em'>Invoice 123: only this frame prints.</p>"></iframe>
       <div class="row">
-        <button commandfor="page" command="print">Print this page</button>
+        <button id="print-page" command="print">Print this page</button>
         <button commandfor="invoice" command="print">Print the invoice</button>
       </div>
     </div>
@@ -167,7 +186,8 @@
   <section aria-labelledby="a11y-heading">
     <h2 id="a11y-heading">Accessibility</h2>
     <p class="spec">Toggling buttons expose the state they control (expanded, or pressed), and every command button
-      exposes its target as the element it controls, with no ARIA attributes from the author. Author ARIA wins.</p>
+      exposes its target as the element it controls, with no ARIA attributes from the author. A print or share button
+      with no <code>commandfor</code> exposes no such relation. Author ARIA wins.</p>
     <div id="a11y-checks"></div>
   </section>
 </main>
@@ -239,6 +259,55 @@
     return fired.join() === keyword ||
       `A ${keyword} button fires no command event at its target here (it fired ${JSON.stringify(fired)}), so the browser doesn’t run the command.`;
   };
+  // “Whole page fullscreen” targets the html element, which has no id here (so that “Share this page” shares the
+  // page’s URL with no fragment); commandForElement names it instead.
+  $('page-fullscreen').commandForElement = document.documentElement;
+
+  // Clicks a scratch button with the keyword and, when commandfor isn’t null, that commandfor attribute; returns the
+  // command events fired anywhere in the page, each canceled, as "keyword at <element>".
+  function firedAnywhere(keyword, commandfor = null) {
+    const button = document.createElement('button');
+    button.setAttribute('command', keyword);
+    if (commandfor !== null) button.setAttribute('commandfor', commandfor);
+    button.hidden = true;
+    document.body.append(button);
+    const seen = [];
+    const listener = (event) => {
+      seen.push(`${event.command} at ${event.target.localName}${event.source === button ? '' : ' (source is not the button)'}`);
+      event.preventDefault();
+    };
+    document.addEventListener('command', listener, { capture: true });
+    try {
+      button.click();
+    } finally {
+      document.removeEventListener('command', listener, { capture: true });
+      button.remove();
+    }
+    return seen.join(', ') || 'none';
+  }
+  // For the checks by eye of a button with no commandfor attribute.
+  const worksWithNoTarget = (keyword) => () => {
+    const fired = firedAnywhere(keyword);
+    return fired === `${keyword} at html` ||
+      `A ${keyword} button with no commandfor attribute fires no command event at the html element here (it fired: ${fired}), so the browser doesn’t run the command.`;
+  };
+  const all = (...preconditions) => () => {
+    for (const precondition of preconditions) {
+      const result = precondition();
+      if (result !== true) return result;
+    }
+    return true;
+  };
+
+  // Shows each copied event that reaches the document, for the checks by eye. The buttons’ labels are left alone.
+  let copiedCount = 0;
+  document.addEventListener('copied', (event) => {
+    copiedCount++;
+    const name = event.target instanceof HTMLButtonElement ? `the button “${event.target.textContent.trim()}”` : `a <${event.target.localName}> element`;
+    $('copied-log').value = `copied events seen by this page: ${copiedCount}; the last one at ${name}, ` +
+      `bubbles: ${event.bubbles}, cancelable: ${event.cancelable}, trusted: ${event.isTrusted}`;
+  });
+
   const waitFor = (target, type, ms = 1000) => new Promise((resolve) => {
     const timer = setTimeout(() => resolve(false), ms);
     target.addEventListener(type, () => { clearTimeout(timer); resolve(true); }, { once: true });
@@ -303,6 +372,18 @@
       got.push(`disabled (${disabled.length} events): ${details.open ? 'open' : 'closed'}`);
       return D.same('not canceled: open; canceled (1 event): closed; disabled (0 events): closed', got.join('; '));
     }), { in: '#keyword-checks' });
+  D.check('print and share with no commandfor attribute fire the command event at the html element', spec('no-target'), () => {
+    const got = ['print', 'share', 'PRINT'].map((keyword) => `${keyword}: ${firedAnywhere(keyword)}`);
+    return D.same('print: print at html; share: share at html; PRINT: print at html', got.join('; '));
+  }, { in: '#keyword-checks' });
+  D.check('Only a missing commandfor means the page, and only for print and share', spec('no-target'), () => {
+    const got = [`print: ${firedAnywhere('print')}`,
+      ...['print', 'share'].flatMap((keyword) => ['no-such-id', ''].map((value) => `${keyword} commandfor="${value}": ${firedAnywhere(keyword, value)}`)),
+      ...KEYWORDS.filter((keyword) => keyword !== 'print' && keyword !== 'share').map((keyword) => `${keyword}: ${firedAnywhere(keyword)}`)];
+    return D.same('print: print at html; print commandfor="no-such-id": none; print commandfor="": none; ' +
+      'share commandfor="no-such-id": none; share commandfor="": none; copy: none; fullscreen: none; request-fullscreen: none; ' +
+      'exit-fullscreen: none; play-pause: none; play: none; pause: none; mute: none; toggle: none; open: none; close: none', got.join('; '));
+  }, { in: '#keyword-checks' });
 
   // Copy.
   D.look('The copy buttons copy the text you see, the field’s current value, and the coupon’s own value', spec('copy'), {
@@ -320,6 +401,16 @@
     precondition: works('secret', 'copy'),
     instruction: '<p>Press “Copy command” first, then “Copy password”, and paste: the box should get ' +
       '<code>npm install html-additions</code> again, never <code>hunter2</code>.</p>',
+  });
+  D.look('A copied event fires at the button after each copy, and not when nothing is copied', spec('copied-event'), {
+    in: '#copy-checks',
+    precondition: works('install', 'copy'),
+    instruction: '<p>Press “Copy command”. The line under the paste box should count one more <code>copied</code> event, ' +
+      '“at the button “Copy command”, bubbles: true, cancelable: false, trusted: true”: the event fires at the button, not ' +
+      'at the <code>pre</code>, and this page hears it on the document. Press “Copy coupon code”: one more, at that button. ' +
+      'Press “Copy password”: the line must not change, because nothing was copied.</p>',
+    reference: '<pre style="margin:0;font-family:ui-monospace,monospace;white-space:pre-wrap">copied events seen by this page: 2; the last one at the button “Copy coupon code”, bubbles: true, cancelable: false, trusted: true</pre>',
+    referenceCaption: 'Reference: the line after the first two presses on a fresh page',
   });
   D.look('The browser tells you that it copied', spec('a11y'), {
     in: '#copy-checks',
@@ -343,6 +434,16 @@
     instruction: '<p>Press “Share the spec link”. The share sheet should offer the spec’s full URL (ending in ' +
       '<code>spec/index.html</code>), not this page’s, with the text “The spec” (spaces collapsed). Where there is no share ' +
       'sheet, that URL should be copied.</p>',
+  });
+
+  D.look('“Share this page”, which has no commandfor attribute, shares this page’s URL with no fragment', spec('no-target'), {
+    in: '#share-checks',
+    precondition: all(worksWithNoTarget('share'), works('share-section', 'share')),
+    instruction: '<p>Add <code>#anything</code> to this page’s address, then press “Share this page”. The share sheet should ' +
+      'offer this page’s URL with no fragment (the button’s target is the <code>html</code> element, which has no ' +
+      '<code>id</code> here), with the page’s title. Where there is no share sheet, the link should be copied instead, and ' +
+      'the line under the paste box in the Copy example should count one more <code>copied</code> event, at the button ' +
+      '“Share this page”.</p>',
   });
 
   // Fullscreen.
@@ -372,10 +473,20 @@
     referenceCaption: 'Reference: the box, filling the screen',
   });
 
+  D.look('“Exit” and “Toggle”, aimed at the player, leave fullscreen when the clip inside it is fullscreen', spec('shown-fullscreen'), {
+    in: '#fullscreen-checks',
+    precondition: all(works('player', 'exit-fullscreen'), works('clip', 'fullscreen')),
+    instruction: '<p>Press “Clip fullscreen”: the lighter box, the clip, should fill the screen. Press “Exit (aimed at the ' +
+      'player)”: the page should come back, though the player itself was never the fullscreen element; the clip inside it ' +
+      'was, so the player counts as shown fullscreen. Do the same with “Toggle (aimed at the player)”: it should also leave ' +
+      'fullscreen, not put the player fullscreen. Then, with nothing fullscreen, press “Exit (aimed at the player)”: nothing ' +
+      'should happen.</p>',
+  });
+
   // Print.
-  D.look('“Print this page” prints the whole page; “Print the invoice” only the frame', spec('print'), {
+  D.look('“Print this page”, which has no commandfor attribute, prints the whole page; “Print the invoice” only the frame', spec('print'), {
     in: '#print-checks',
-    precondition: works('invoice', 'print'),
+    precondition: all(worksWithNoTarget('print'), works('invoice', 'print')),
     instruction: '<p>Press “Print this page”: the print dialog should open for this whole page, as the browser’s own Print ' +
       'does. Cancel it. Press “Print the invoice”: the preview should show only “Invoice 123: only this frame prints.” ' +
       'Cancel it.</p>',
@@ -462,11 +573,25 @@
     instruction: '<p>Inspect “Play / pause”: pressed while the tone plays, not pressed while it is paused. “Mute / unmute”: ' +
       'pressed while muted. “Toggle fullscreen”: pressed while the blue box is fullscreen. None has <code>aria-pressed</code>.</p>',
   });
+  D.look('A fullscreen button is exposed as pressed while an element inside its target is fullscreen', spec('a11y'), {
+    in: '#a11y-checks',
+    precondition: all(works('player', 'fullscreen'), works('clip', 'fullscreen')),
+    instruction: '<p>Inspect “Toggle (aimed at the player)”: not pressed. Press “Clip fullscreen” and inspect it again (it is ' +
+      'inside the clip, so it stays on screen): it should be exposed as pressed, because the player is shown fullscreen ' +
+      'while the clip inside it is the fullscreen element. Press it to leave fullscreen: not pressed.</p>',
+  });
   D.look('Every command button exposes the element it controls', spec('a11y'), {
     in: '#a11y-checks',
     precondition: works('install', 'copy'),
     instruction: '<p>Inspect “Copy command”, “Play / pause”, and “Toggle answer 1”: each should list its target (the ' +
       '<code>pre</code>, the <code>audio</code>, the first <code>details</code>) as the element it controls, like ' +
       '<code>aria-controls</code>.</p>',
+  });
+  D.look('A print or share button with no commandfor attribute exposes no element that it controls', spec('a11y'), {
+    in: '#a11y-checks',
+    precondition: all(worksWithNoTarget('print'), worksWithNoTarget('share')),
+    instruction: '<p>Inspect “Print this page” and “Share this page”, which have no <code>commandfor</code> attribute. They ' +
+      'control the page, and should list no controlled element (Chrome: no “Controls”), unlike “Print the invoice”, which ' +
+      'lists the frame.</p>',
   });
 </script>

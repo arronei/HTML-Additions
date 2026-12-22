@@ -4,6 +4,7 @@
 <title>Built-in commands: copy</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#copy">
 <link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#patch-activation">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#copied-event">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="/resources/testdriver.js"></script>
@@ -323,4 +324,141 @@
       'copy the text of an element needs transient activation, not sticky activation, so a click from script after it ' +
       'expired copies nothing (#copy step 1)');
   }, 'A click from script after the user activation expired doesn\'t copy');
+
+  // New subtests for the copied event (#copied-event).
+
+  // Records the copied events that reach a document, where they bubble to from any button.
+  function recordCopied(t, doc = document) {
+    const seen = [];
+    const listener = (event) => seen.push(event);
+    doc.addEventListener('copied', listener);
+    t.add_cleanup(() => doc.removeEventListener('copied', listener));
+    return seen;
+  }
+  // Long enough for a copied event to have fired, where one is coming: each subtest that expects none also shows one
+  // firing, in a positive control.
+  const settle = () => new Promise((resolve) => step_timeout(resolve, 300));
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<p id="t">one</p>${button('t')}
+      <button id="self" commandfor="self" command="copy" value="CODE">Copy coupon</button>`);
+    const seen = recordCopied(t);
+    let atTarget = 0;
+    $('t').addEventListener('copied', () => atTarget++);
+    await clipboardWrite(SENTINEL);
+    await test_driver.click($('b'));
+    await t.step_wait(() => seen.length === 1,
+      'a copied event from the first button should bubble to a listener on the document (#copied-event, #example-copied)', 3000, 50);
+    assert_equals(seen[0].target, $('b'),
+      '"It fires at the button, not at the element whose text was copied": the event\'s target is the button (#copied-event)');
+    assert_equals(atTarget, 0, 'no copied event reaches the element whose text was copied, which isn\'t around the button (#copied-event)');
+    await test_driver.click($('self'));
+    await t.step_wait(() => seen.length === 2,
+      'a copied event from the second button should reach the same listener: "one listener on the document serves every ' +
+      'copy button on the page" (#example-copied)', 3000, 50);
+    assert_equals(seen[1].target, $('self'), 'a button that copies its own value is the target of its copied event (#copied-event)');
+    assert_equals(await clipboardRead(), 'CODE', 'precondition: the second button copied its value (#copy)');
+  }, 'One listener on the document gets a copied event for each copy, with the button as its target');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<p id="t">text</p>${button('t')}`);
+    const seen = recordCopied(t);
+    await test_driver.click($('b'));
+    await t.step_wait(() => seen.length === 1, 'a copied event should fire after a successful copy (#copied-event)', 3000, 50);
+    assert_false(seen[0].composed, 'the event is fired with only bubbles set, so composed is false (#copied-event, DOM "fire an event")');
+    assert_equals(Object.getPrototypeOf(seen[0]), Event.prototype,
+      'the event is a plain Event, not a ClipboardEvent or a CustomEvent (#copied-event)');
+    for (const name of ['clipboardData', 'detail', 'data']) {
+      assert_equals(seen[0][name], undefined, `"it carries no clipboard contents": the event has no ${name} (#security-privacy)`);
+    }
+  }, 'The copied event is not composed, and carries no clipboard contents');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<p id="t">text</p>${button('t')}`);
+    const seen = recordCopied(t);
+    await test_driver.click($('b'));
+    await t.step_wait(() => seen.length === 1, 'a copied event should fire after a successful copy (#copied-event)', 3000, 50);
+    assert_true(seen[0].isTrusted, 'the user agent fires the copied event, so it is trusted (#copied-event, DOM "fire an event")');
+  }, 'The copied event is trusted');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<p id="t">from a nested click</p>${button('t')}<button id="outer">Click the copy button</button>`);
+    const seen = recordCopied(t);
+    let during = null;
+    $('outer').onclick = () => {
+      $('b').click(); // The page has transient activation here, from the real click on #outer.
+      during = seen.length;
+    };
+    await clipboardWrite(SENTINEL);
+    await test_driver.click($('outer'));
+    await t.step_wait(() => seen.length === 1,
+      'a click from script while the page has transient activation copies, and a copied event fires (#copy step 1, #copied-event)', 3000, 50);
+    assert_equals(await clipboardRead(), 'from a nested click', 'precondition: the text was copied (#copy)');
+    assert_equals(during, 0,
+      'fire a copied event queues an element task, so the event has not fired yet when button.click() returns (#copied-event)');
+  }, 'The copied event fires in a later task, not while the button is being activated');
+
+  promise_test(async (t) => {
+    // In a new frame, which has had no transient activation.
+    const { frame, win, doc, $ } = await frameFixture(t, `<p id="t">text</p>${button('t')}`);
+    assert_false(win.navigator.userActivation?.isActive ?? false, 'precondition: the new frame has no transient activation');
+    const seen = recordCopied(t, doc);
+    const events = recordCommands($('t'));
+    win.focus();
+    $('b').click();
+    await settle();
+    assert_command_fired(events, 'copy', 'a click from script');
+    assert_equals(seen.length, 0, 'the copied event "does not fire … when the page had no transient activation" (#copied-event)');
+    // A positive control after: a real click on the same button copies, and fires the event.
+    await clickInFrame(frame, $('b'));
+    await t.step_wait(() => seen.length === 1, 'positive control: a real click on the same button fires copied (#copied-event)', 3000, 50);
+  }, 'No copied event fires without user activation');
+
+  promise_test(async (t) => {
+    const html = `<p id="t">from the frame</p>${button('t')}`;
+    const denied = await frameFixture(t, html, { allow: "clipboard-write 'none'" });
+    const seen = recordCopied(t, denied.doc);
+    const events = recordCommands(denied.$('t'));
+    await clipboardWrite(SENTINEL);
+    await clickInFrame(denied.frame, denied.$('b'));
+    await settle();
+    assert_command_fired(events, 'copy', 'copy in a frame whose clipboard-write permissions policy is \'none\'');
+    assert_equals(await clipboardRead(), SENTINEL, 'precondition: nothing was written to the clipboard (#copy step 4)');
+    assert_equals(seen.length, 0, 'the copied event "does not fire … when the write was not allowed" (#copied-event)');
+    // A positive control after: in a frame that may write to the clipboard, the same markup fires the event.
+    const allowed = await frameFixture(t, html);
+    const allowedSeen = recordCopied(t, allowed.doc);
+    await clickInFrame(allowed.frame, allowed.$('b'));
+    await t.step_wait(() => allowedSeen.length === 1,
+      'positive control: in a frame that may write to the clipboard, the button fires copied (#copied-event)', 3000, 50);
+  }, 'No copied event fires where the clipboard-write permissions policy doesn\'t allow the write');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<p id="t">text</p>${button('t')}
+      <input id="pw" type="password" value="secret"><button id="copy-pw" commandfor="pw" command="copy">Copy password</button>
+      <input id="box" type="checkbox"><button id="copy-box" commandfor="box" command="copy">Copy checkbox</button>`);
+    const seen = recordCopied(t);
+    for (const [id, target, what] of [['copy-pw', 'pw', 'a password field'], ['copy-box', 'box', 'a checkbox']]) {
+      const events = recordCommands($(target));
+      await test_driver.click($(id));
+      await settle();
+      assert_command_fired(events, 'copy', `copy on ${what}`);
+      assert_equals(seen.length, 0, `copy on ${what} writes nothing, so no copied event fires: "The event fires only after text was written to the clipboard" (#copied-event, #copy step 2)`);
+    }
+    let cancel = true;
+    const events = [];
+    $('t').addEventListener('command', (event) => {
+      events.push(event);
+      if (cancel) event.preventDefault();
+    });
+    await test_driver.click($('b'));
+    await settle();
+    assert_command_fired(events, 'copy', 'a canceled copy');
+    assert_equals(seen.length, 0, 'a canceled command copies nothing, so no copied event fires (#patch-activation, #copied-event)');
+    // A positive control after: the same button, not canceled, fires the event.
+    cancel = false;
+    await test_driver.click($('b'));
+    await t.step_wait(() => seen.length === 1, 'positive control: not canceled, the button copies and fires copied (#copied-event)', 3000, 50);
+    assert_equals(seen[0].target, $('b'), 'positive control: at the button (#copied-event)');
+  }, 'No copied event fires for a password field, an input without text, or a canceled command');
 </script>

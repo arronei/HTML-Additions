@@ -4,6 +4,7 @@
 <link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#share">
 <link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#print">
 <link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#copy">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#no-target">
 <script src="/resources/testharness.js"></script>
 <script>setup({ explicit_timeout: true });</script>
 <script src="/resources/testharnessreport.js"></script>
@@ -48,9 +49,9 @@
     and should tell you that it copied, for example with an announcement from a screen reader (#copy, #a11y).
     Paste to check the text. Pass if both happen.</p>
 </div>
-<div class="step" data-step="print-page" data-target="html" data-command="print">
+<div class="step" data-step="print-page" data-target=":root" data-command="print">
   <h2>4. Printing the page prints the whole page</h2>
-  <button commandfor="html" command="print">Print this page</button>
+  <button id="print-root" command="print">Print this page</button>
   <p>Press "Print this page". The print dialog should open for this whole page, the same as the browser's own Print
     menu item and <code>window.print()</code> (#print). Cancel it.</p>
 </div>
@@ -61,10 +62,32 @@
   <p>Press "Print the invoice". The print dialog's preview should show only "Invoice 123: only this frame prints.",
     not this page (#print). Cancel it.</p>
 </div>
+<div class="step" data-step="print-no-target" data-no-target="print">
+  <h2>6. A print button with no commandfor prints the whole page</h2>
+  <button command="print">Print this page</button>
+  <p>This button has no <code>commandfor</code> attribute. Press it. The print dialog should open for this whole page,
+    as in step 4 (#no-target). Cancel it.</p>
+</div>
+<div class="step" data-step="share-no-target" data-no-target="share">
+  <h2>7. A share button with no commandfor shares the page</h2>
+  <button command="share">Share this page</button>
+  <p>This button has no <code>commandfor</code> attribute. Add <code>#anything</code> to this page's address, then
+    press it. The share sheet should open with a link to this page with no fragment (the target is the
+    <code>html</code> element, which has no <code>id</code> here) and the page's title (#no-target, #share). With no
+    share sheet, the browser should copy that link and tell you it did; the line below then counts the
+    <code>copied</code> event that fires at the button (#share).</p>
+  <p><output id="copied-log">copied events at "Share this page": 0</output></p>
+</div>
 
 <script>
   'use strict';
-  document.documentElement.id = 'html';
+  // Step 4's button targets the html element. It is named through commandForElement, not an id, so that the html
+  // element has no id and step 7's link has no fragment.
+  document.getElementById('print-root').commandForElement = document.documentElement;
+  let copiedEvents = 0;
+  document.querySelector('[data-step="share-no-target"] button').addEventListener('copied', () => {
+    document.getElementById('copied-log').value = `copied events at "Share this page": ${++copiedEvents}`;
+  });
   document.getElementById('page-title').textContent = document.title;
   // Every step gets its buttons now, so the steps can be done in any order; the subtests wait for the answers. First,
   // script checks that the step's command is valid for its target and fires a command event there (the event is
@@ -75,9 +98,14 @@
     const title = step.querySelector('h2').textContent.replace(/^\d+\.\s*/, '');
     let precondition = null;
     try {
-      const target = document.getElementById(step.dataset.target);
-      assert_not_equals(target, null, `precondition: the step's target #${step.dataset.target} should exist`);
-      assert_command_runs(target, step.dataset.command);
+      if (step.dataset.noTarget) {
+        // A step about a button with no commandfor attribute: its command must reach the html element.
+        assert_no_target_command_runs(document, step.dataset.noTarget);
+      } else {
+        const target = step.dataset.target === ':root' ? document.documentElement : document.getElementById(step.dataset.target);
+        assert_not_equals(target, null, `precondition: the step's target #${step.dataset.target} should exist`);
+        assert_command_runs(target, step.dataset.command);
+      }
     } catch (error) {
       precondition = error;
     }

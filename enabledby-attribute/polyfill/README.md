@@ -44,11 +44,11 @@ chrome --headless=new --virtual-time-budget=5000 --dump-dom enabledby-attribute/
 
 All 9 tests pass in Chrome. Without the script tag, all 9 fail.
 
-The conformance tests in [../tests/](../tests/) pass with the polyfill too, except the 22 subtests listed in
-[expected-failures.json](expected-failures.json): `node tools/run-tests.mjs --polyfill enabledby-attribute` gives 72 of
-94. Each is a **limit of script** (impossible in JavaScript), a **polyfill gap** (possible, not done), or a **polyfill
-bug** (wrong); the differences below say which. 4 are limits of script, 17 polyfill gaps, and 1 a polyfill bug
-(difference 6).
+The conformance tests in [../tests/](../tests/) pass with the polyfill too, except the 29 subtests listed in
+[expected-failures.json](expected-failures.json): `node tools/run-tests.mjs --polyfill enabledby-attribute` gives 93 of
+122. Each is a **limit of script** (impossible in JavaScript), a **polyfill gap** (possible, not done), or a **polyfill
+bug** (wrong); the differences below say which. 5 are limits of script, 22 polyfill gaps, and 2 polyfill bugs
+(differences 6 and 11).
 
 ## Spec-to-code map
 
@@ -90,7 +90,9 @@ bug** (wrong); the differences below say which. 4 are limits of script, 17 polyf
    reset() returns".
 5. **Focus** moves as soon as dormancy changes, not in the next rendering update. *A polyfill gap*: a
    `ResizeObserver` callback runs after animation frame callbacks and before the focus fixup step, so a script could
-   move focus there. Fails focus.html "focus moves in the rendering update, not at once, and fires a focus event".
+   move focus there. Because focus moves at once, it also moves before `dormantchange` fires, where the spec reports
+   first. Fails focus.html "focus moves in the rendering update, not at once, and fires a focus event" and events.html
+   "dormantchange fires before focus moves to the controlling element".
 6. **Element reflection.** *A polyfill bug*, marked `TODO` in the source. After `enabledByElement` is set, setting
    the attribute to `""` with `setAttribute` keeps the element instead of forgetting it, against element reflection; a
    `MutationObserver` sees that change, and the setters can be wrapped. Fails idl.html "setting the content attribute to the empty string also forgets the element set
@@ -110,10 +112,25 @@ bug** (wrong); the differences below say which. 4 are limits of script, 17 polyf
    isn't connected, the ID is looked up in that tree, and dormancy applies there too".
 9. **Frames.** *A polyfill gap.* The polyfill runs only in the document that loads it, so a frame's document has no
    `:dormant` and no focus step unless the frame loads the polyfill too; the polyfill could also install itself in
-   same-origin frames as they load. Fails focus.html "focus moves out of a dormant subtree in a same-origin frame too".
-10. **The event handler attribute.** *A polyfill gap.* `dormantchange` fires and the `ondormantchange` property
-    works, but an `ondormantchange="…"` attribute in markup isn't compiled. The event is reported from an
-    animation frame callback, which runs after the browser's own scroll and resize steps for that frame.
+   same-origin frames as they load. Fails focus.html "focus moves out of a dormant subtree in a same-origin frame too"
+   and events.html "dormantchange fires in a same-origin frame too".
+10. **The event handler, and when the event fires.** *Polyfill gaps.* `dormantchange` fires and the
+    `ondormantchange` property works on HTML elements, but an `ondormantchange="…"` attribute in markup isn't
+    compiled (script could compile it), and the property isn't on `Document`, `Window`, `SVGElement`, or
+    `MathMLElement`, which also include `GlobalEventHandlers`. The event is reported from an animation frame callback
+    of the polyfill's own, so it can fire before the page's later animation frame callbacks, where the spec's step
+    runs after all of them; a `ResizeObserver` callback runs at the right point. Fails events.html "the ondormantchange
+    content attribute is an event handler content attribute", "ondormantchange is on every interface that includes
+    GlobalEventHandlers", and "dormantchange fires in the rendering update: not at once, not in a microtask, and after
+    animation frame callbacks".
+11. **Forgetting the reported state.** *A polyfill bug.* The spec sets an element's reported dormancy to null when
+    its `enabledby` attribute is removed. The polyfill does that when its `MutationObserver` runs, and only if the
+    attribute is still missing then, so an attribute that is removed and added again in one task keeps the old state
+    and a `dormantchange` event fires for the difference. Wrapping `removeAttribute()` and the other ways to remove an
+    attribute would fix it. Fails events.html "removing the attribute and adding it again before the next frame fires
+    nothing".
+12. **A trusted event.** *Limit of script.* The polyfill dispatches `dormantchange` itself, so its `isTrusted` is
+    false. Fails events.html "dormantchange is fired by the user agent, so it is trusted".
 
 ## Notes for browser engines
 

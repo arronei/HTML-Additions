@@ -38,10 +38,10 @@
     assert_dormant($('apply'), 'the Apply button while the coupon field is empty', '#example-value');
     await test_driver.send_keys($('coupon'), 'S');
     assert_not_dormant($('apply'), 'after the user types one character',
-      'a value condition is evaluated on every change of the value, #dormant-elements "is on" step 6, #open-issues');
+      'a condition on a text control\'s value is worked out as the user types, so the element appears at the first character, #dormant-elements "is on" step 6; #other-features, Typing');
     await test_driver.send_keys($('coupon'), '\uE003');
     assert_equals($('coupon').value, '', 'precondition: Backspace emptied the field');
-    assert_dormant($('apply'), 'after the user deletes it', '#dormant-elements "is on" step 6');
+    assert_dormant($('apply'), 'after the user deletes it', 'it goes when the control is emptied, #dormant-elements "is on" step 6; #other-features, Typing');
   }, 'typing in the controlling field turns the dependent element on at the first character, and off when it is emptied');
 
   promise_test(async (t) => {
@@ -78,4 +78,36 @@
     assert_enabled($('text'), 'the field, once the box is checked again', '#patch-disabled');
     assert_equals($('text').value, 'Side door', '"its controls come back with whatever the user entered" (#patch-disabled)');
   }, 'what the user typed is kept while the section is dormant, and comes back');
+
+  // New subtests.
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, '<input type="checkbox" id="c"><fieldset id="f" enabledby="c"><input id="i"></fieldset>');
+    await rendered();
+    assert_dormant($('f'), 'precondition: the fieldset, before the click', '#dormant-elements');
+    const seen = [];
+    for (const type of ['input', 'change']) {
+      $('c').addEventListener(type, () => {
+        seen.push(`${type}: section ${$('f').matches(':dormant') ? 'dormant' : 'on'}, field ${$('i').matches(':disabled') ? 'disabled' : 'enabled'}`);
+      });
+    }
+    $('f').addEventListener('dormantchange', (event) => { seen.push(`dormantchange: ${event.oldState}>${event.newState}`); });
+    await test_driver.click($('c'));
+    await rendered();
+    assert_array_equals(seen, ['input: section on, field enabled', 'change: section on, field enabled', 'dormantchange: dormant>enabled'],
+      'input and change listeners on the controlling element already see the section on ("Pages that need to react in the same task can listen for input and change", #other-features, Events; dormancy is always current, #dormant-elements), and dormantchange follows at the next frame (#the-dormantchange-event)');
+  }, 'input and change at the controlling element see the new state, and dormantchange follows them');
+
+  promise_test(async (t) => {
+    const $ = await inserted(t, '<input type="number" id="n"><p id="p" enabledby="n">hint</p>');
+    assert_dormant($('p'), 'precondition: the paragraph, while the number field is empty', '#dormant-elements "is on" step 6');
+    await test_driver.send_keys($('n'), '-');
+    assert_true($('n').validity.badInput, 'precondition: "-" alone is input the number field can\'t parse');
+    assert_equals($('n').value, '', 'precondition: so its value is empty');
+    assert_dormant($('p'), 'the paragraph, while the number field holds "-"',
+      'a number control with input it can\'t parse has an empty value, so it reads as off, #dormant-elements "is on" step 6; #open-issues');
+    await test_driver.send_keys($('n'), '5');
+    assert_equals($('n').value, '-5', 'precondition: the field now holds a number');
+    assert_not_dormant($('p'), 'the paragraph, once the field holds "-5"', '#dormant-elements "is on" step 6; #other-features, Typing');
+  }, 'a number field with input it can\'t parse is off until it holds a number');
 </script>

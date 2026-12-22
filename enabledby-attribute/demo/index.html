@@ -21,7 +21,10 @@
   .example > :first-child { margin-top: 0; }
   .example > :last-child { margin-bottom: 0; }
   .example fieldset { border: 1px solid #8886; border-radius: 0.5rem; margin-block: 0.5rem; }
-  label { display: block; margin: 0.25rem 0; }
+  /* Not plain "label { display: block }": any author rule that sets display shows a dormant element, so a label that
+     has the attribute gets its display only while it is on, as the spec's note says (#the-dormant-pseudo-class). */
+  label:not([enabledby]) { display: block; margin: 0.25rem 0; }
+  label[enabledby]:not(:dormant) { display: block; margin: 0.25rem 0; }
   output { display: block; margin-top: 0.5rem; white-space: pre-wrap; }
   /* The spec's example (#example-show-disabled): show a dormant section greyed out instead of hiding it. */
   fieldset.greyed:dormant { display: block; opacity: 0.5; }
@@ -142,6 +145,30 @@
     <div id="greyed-checks"></div>
   </section>
 
+  <section aria-labelledby="event-heading">
+    <h2 id="event-heading">The <code>dormantchange</code> event</h2>
+    <p class="spec">An element with the attribute gets a <code>dormantchange</code> event when it turns on or off: a
+      <code>ToggleEvent</code> whose <code>oldState</code> and <code>newState</code> are <code>"dormant"</code> or
+      <code>"enabled"</code>, fired in the next rendering update, before focus moves. Nothing fires for the state an
+      element starts in, changes before the next frame are gathered up, and the event doesn’t bubble.</p>
+    <div class="example">
+      <form id="news-form">
+        <label><input type="checkbox" id="news" name="news"> Send me the newsletter</label>
+        <fieldset id="news-fields" enabledby="news">
+          <legend>Newsletter</legend>
+          <label>Email <input type="email" name="email"></label>
+          <label><input type="checkbox" id="digest" name="digest"> Weekly digest only</label>
+          <p id="digest-hint" enabledby="digest">One message each Monday.</p>
+        </fieldset>
+        <button type="button" id="news-twice">Check and uncheck “Send me the newsletter” in one go</button>
+        <output aria-live="polite"></output>
+      </form>
+      <p><code>dormantchange</code> events in this form, oldest first:</p>
+      <output id="event-log" aria-live="polite">(none yet)</output>
+    </div>
+    <div id="event-checks"></div>
+  </section>
+
   <section aria-labelledby="idl-heading">
     <h2 id="idl-heading">Script: <code>enabledBy</code>, <code>enabledByElement</code>, and <code>:dormant</code></h2>
     <p class="spec"><code>enabledBy</code> reflects the attribute; <code>enabledByElement</code> returns or sets the
@@ -176,6 +203,17 @@
     form.addEventListener('submit', (event) => { event.preventDefault(); output.value = 'Submitted.'; });
     show();
   }
+  // The event example's log: one capturing listener on the form, as the spec's note suggests, since the event doesn't
+  // bubble.
+  const logged = [];
+  $('news-form').addEventListener('dormantchange', (event) => {
+    logged.push(`${event.target.localName}: ${event.oldState} → ${event.newState}`);
+    $('event-log').value = logged.join('\n');
+  }, true);
+  $('news-twice').addEventListener('click', () => {
+    $('news').checked = !$('news').checked;
+    $('news').checked = !$('news').checked;
+  });
   $('gift-later').addEventListener('click', () => setTimeout(() => {
     $('gift').checked = false;
     $('gift-form').dispatchEvent(new Event('change'));
@@ -343,6 +381,13 @@
     () => scratch('<input type="checkbox" id="x-a" checked enabledby="x-b"><input type="checkbox" id="x-b" checked enabledby="x-a"><fieldset id="x-f" enabledby="x-in"><input type="checkbox" id="x-in" checked></fieldset>', (x) =>
       D.same('pair: dormant, dormant; self: dormant', `pair: ${dormancy(x('x-a'))}, ${dormancy(x('x-b'))}; self: ${dormancy(x('x-f'))}`)),
     { in: '#nesting-checks' });
+  D.checkAsync('A checkbox in the fieldset’s own legend can’t turn it on', spec('alt-legend'),
+    () => scratch('<fieldset id="x-f" enabledby="x-c"><legend><input type="checkbox" id="x-c"></legend><input id="x-i"></fieldset>', (x) => {
+      const before = `${dormancy(x('x-f'))}, checkbox ${x('x-c').matches(':disabled') ? 'disabled' : 'enabled'}`;
+      x('x-c').checked = true;
+      return D.same('unchecked: dormant, checkbox disabled; checked by script: dormant',
+        `unchecked: ${before}; checked by script: ${dormancy(x('x-f'))}`);
+    }), { in: '#nesting-checks' });
   D.checkAsync('Focus moves to the controlling element when the focused field becomes dormant', spec('focus'),
     () => scratch('<input type="checkbox" id="x-c" checked><fieldset id="x-f" enabledby="x-c"><input id="x-i"></fieldset>', async (x) => {
       x('x-i').focus();
@@ -395,6 +440,135 @@
       '<fieldset disabled style="opacity:0.5;border:1px solid #8886;border-radius:0.5rem"><label style="display:block">Company <input></label>' +
       '<label style="display:block">VAT number <input></label></fieldset>',
     referenceCaption: 'Reference: before the box is checked',
+  });
+
+  // The dormantchange event.
+  const listen = (...elements) => {
+    const events = [];
+    for (const el of elements) el.addEventListener('dormantchange', (event) => { events.push(event); });
+    return events;
+  };
+  const changes = (events) => events.map((event) => `${event.target.id}: ${event.oldState}>${event.newState}`).join(', ') || 'none';
+  // Whether any automated check saw the event: what the check by eye needs. A synchronous probe can't see it, because
+  // the event fires in a rendering update.
+  let eventSeen = false;
+  D.checkAsync('dormantchange fires at the element when it turns on and off, as a ToggleEvent that doesn’t bubble', spec('the-dormantchange-event'),
+    () => scratch(SECTION, async (x, box) => {
+      await frames();
+      const events = listen(x('x-f'));
+      const bubbled = [];
+      box.addEventListener('dormantchange', (event) => { bubbled.push(event); });
+      x('x-c').checked = true;
+      await frames();
+      x('x-c').checked = false;
+      await frames();
+      eventSeen = events.length > 0;
+      const [first] = events;
+      return D.same('x-f: dormant>enabled, x-f: enabled>dormant; ToggleEvent, bubbles false, cancelable false, 0 at an ancestor',
+        `${changes(events)}; ${first instanceof ToggleEvent ? 'ToggleEvent' : first ? first.constructor.name : 'no event'}, ` +
+        `bubbles ${first?.bubbles}, cancelable ${first?.cancelable}, ${bubbled.length} at an ancestor`);
+    }), { in: '#event-checks' });
+  D.checkAsync('Nothing fires for the state an element starts in, or in the task that makes a change', spec('the-dormantchange-event'),
+    () => scratch(SECTION, async (x) => {
+      const events = listen(x('x-f'));
+      await frames();
+      const start = changes(events);
+      await new Promise((resolve) => setTimeout(resolve));
+      x('x-c').checked = true;
+      const atOnce = changes(events);
+      await frames();
+      return D.same('start: none; at once after the change: none; after a rendering update: x-f: dormant>enabled',
+        `start: ${start}; at once after the change: ${atOnce}; after a rendering update: ${changes(events)}`);
+    }), { in: '#event-checks' });
+  D.checkAsync('Changes before the next frame are gathered up', spec('the-dormantchange-event'),
+    () => scratch(SECTION, async (x) => {
+      await frames();
+      const events = listen(x('x-f'));
+      x('x-c').checked = true;
+      x('x-c').checked = false;
+      await frames();
+      const undone = changes(events);
+      x('x-c').checked = true;
+      x('x-c').checked = false;
+      x('x-c').checked = true;
+      await frames();
+      return D.same('checked and unchecked: none; changed three times: x-f: dormant>enabled',
+        `checked and unchecked: ${undone}; changed three times: ${changes(events)}`);
+    }), { in: '#event-checks' });
+  D.checkAsync('In a section that turns off, only elements whose own state changed get the event, in tree order', spec('the-dormantchange-event'),
+    () => scratch('<input type="checkbox" id="x-c" checked><input type="checkbox" id="x-d" checked><fieldset id="x-f" enabledby="x-c">' +
+      '<p id="x-own" enabledby="x-d">x</p><input type="checkbox" id="x-w" checked><label id="x-m" enabledby="x-w">x</label><input id="x-i"></fieldset>', async (x, box) => {
+      await frames();
+      const events = listen(x('x-f'), x('x-own'), x('x-w'), x('x-m'), x('x-i'));
+      const captured = [];
+      box.addEventListener('dormantchange', (event) => { captured.push(event); }, true);
+      x('x-c').checked = false;
+      await frames();
+      return D.same('x-f: enabled>dormant, x-m: enabled>dormant; a capturing ancestor: x-f: enabled>dormant, x-m: enabled>dormant',
+        `${changes(events)}; a capturing ancestor: ${changes(captured)}`);
+    }), { in: '#event-checks' });
+  D.checkAsync('Removing the attribute forgets the reported state; changing what it names reports the change', spec('the-dormantchange-event'),
+    () => scratch('<input type="checkbox" id="x-c"><input type="checkbox" id="x-on" checked><p id="x-p" enabledby="x-c">x</p>', async (x) => {
+      await frames();
+      const events = listen(x('x-p'));
+      x('x-p').setAttribute('enabledby', 'x-on');
+      await frames();
+      const renamed = changes(events);
+      x('x-p').removeAttribute('enabledby');
+      await frames();
+      x('x-p').setAttribute('enabledby', 'x-c');
+      await frames();
+      return D.same('named a checked box: x-p: dormant>enabled; removed, then added again: nothing more',
+        `named a checked box: ${renamed}; removed, then added again: ${events.length === 1 ? 'nothing more' : changes(events.slice(1))}`);
+    }), { in: '#event-checks' });
+  D.checkAsync('The event fires before focus moves to the controlling element', spec('the-dormantchange-event'),
+    () => scratch('<input type="checkbox" id="x-c" checked><fieldset id="x-f" enabledby="x-c"><input id="x-i"></fieldset>', async (x) => {
+      await frames();
+      x('x-i').focus();
+      const order = [];
+      x('x-f').addEventListener('dormantchange', () => { order.push('dormantchange'); });
+      x('x-c').addEventListener('focus', () => { order.push('focus on the checkbox'); });
+      x('x-c').checked = false;
+      await frames();
+      return D.same('dormantchange, focus on the checkbox', order.join(', ') || 'neither');
+    }), { in: '#event-checks' });
+  D.checkAsync('ondormantchange works as a property and as an attribute', spec('the-dormantchange-event'),
+    () => scratch('<input type="checkbox" id="x-c"><p id="x-p" enabledby="x-c">x</p><p id="x-a" enabledby="x-c" ondormantchange="this.dataset.calls = Number(this.dataset.calls || 0) + 1">x</p>', async (x) => {
+      await frames();
+      let calls = 0;
+      const initial = x('x-p').ondormantchange;
+      x('x-p').ondormantchange = () => { calls++; };
+      x('x-c').checked = true;
+      await frames();
+      return D.same('property: null at first, called 1 time; attribute: a function, called 1 time',
+        `property: ${initial} at first, called ${calls} time; attribute: ${typeof x('x-a').ondormantchange === 'function' ? 'a function' : String(x('x-a').ondormantchange)}, ` +
+        `called ${x('x-a').dataset.calls || 0} time`);
+    }), { in: '#event-checks' });
+  D.checkAsync('input and change listeners on the checkbox already see the section on; dormantchange follows', spec('other-features'),
+    () => scratch(SECTION, async (x) => {
+      await frames();
+      const seen = [];
+      // In a listener a throw would be an uncaught error, and without the feature matches(':dormant') throws.
+      const state = () => { try { return dormancy(x('x-f')); } catch { return 'unknown'; } };
+      for (const type of ['input', 'change']) x('x-c').addEventListener(type, () => { seen.push(`${type}: ${state()}`); });
+      x('x-f').addEventListener('dormantchange', () => { seen.push('dormantchange'); });
+      await new Promise((resolve) => setTimeout(resolve));
+      x('x-c').click();
+      await frames();
+      return D.same('input: on, change: on, dormantchange', seen.join(', ') || 'no events');
+    }), { in: '#event-checks' });
+  D.look('The log gains a line each time a section of the newsletter form turns on or off', spec('the-dormantchange-event'), {
+    in: '#event-checks',
+    precondition: () => {
+      const ok = works();
+      if (ok !== true) return ok;
+      return eventSeen || 'No dormantchange event fired in the first automated check of this section.';
+    },
+    instruction: '<p>In the example above, the log should say “(none yet)” at first: nothing fires for the state a section ' +
+      'starts in. Check “Send me the newsletter”: one line should appear, “fieldset: dormant → enabled”. Check “Weekly ' +
+      'digest only”: “p: dormant → enabled”. Uncheck “Send me the newsletter”: two more lines, the fieldset’s and then ' +
+      'the paragraph’s, both “enabled → dormant”. Press the button under the fieldset, which checks and unchecks the ' +
+      'box in one go: no line should appear.</p>',
   });
 
   // Script.

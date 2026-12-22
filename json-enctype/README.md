@@ -9,25 +9,30 @@
   <input name="name" value="Bender">
   <input type="number" name="age" value="7">
   <input name="address[city]" value="Paris">
-  <input type="checkbox" name="vaccinated" checked submitunchecked>
+  <input type="checkbox" name="vaccinated" checked>
+  <input type="checkbox" name="chipped">
   <input type="checkbox" name="toys[]" value="ball" checked>
 </form>
-<!-- {"name":"Bender","age":7,"address":{"city":"Paris"},"vaccinated":true,"toys":["ball"]} -->
+<!-- {"name":"Bender","age":7,"address":{"city":"Paris"},"vaccinated":true,"chipped":false,"toys":["ball"]} -->
 ```
 
 - Names are paths: `a[b]` is a key, `a[0]` an index, and `a[]` always makes an array. A repeated name becomes an
   array. A name that isn't a valid path is one key.
-- Gaps in an array are never filled in. `beat[0]` and `beat[1]` make an array, and `beat[0]` and `beat[2]` make
-  `{"0": …, "2": …}`.
-- Number and range inputs submit numbers, and an empty one submits `null`. A checked checkbox without a `value`
-  submits `true`, and `submitunchecked` makes an unchecked one submit `false`. Everything else is a string.
+- Gaps in an array are filled with `null`: `beat[0]` and `beat[2]` make `["a", null, "b"]`. The spec sets no limit
+  on indexes; a browser may refuse a body that is too large for it.
+- Number and range inputs submit numbers, and an empty one submits `null`. A checkbox without a `value` attribute
+  submits `true` when checked and `false` when not. A checkbox with a `value` submits that string when checked and
+  nothing when not. Everything else is a string.
 - A file is `{"type", "name", "body"}`, with the body in base64.
-- JSON is only sent with `POST` to the form's own origin. A form that posts to another origin, and a browser without
-  support, submit `application/x-www-form-urlencoded` as today, so JSON forms open no new cross-site requests.
+- JSON is only sent with `POST` to the form's own origin. A JSON form that posts to another origin is not submitted,
+  so JSON forms open no new cross-site requests. A browser without support submits
+  `application/x-www-form-urlencoded` as today.
 - `GET` forms, `new FormData(form)`, and the `formdata` event are unchanged.
 
-It builds on the [HTML JSON form submission](https://www.w3.org/TR/html-json-forms/) draft that the W3C abandoned
-in 2015. [The spec](spec/index.bs#alt-2014) says how it differs.
+It stays close to the W3C's [HTML JSON form submission](https://www.w3.org/TR/html-json-forms/) note of 2015: the
+same form gives the same JSON, except that an unchecked checkbox with no `value` submits `false`.
+[The spec](spec/index.bs#alt-2014) lists where it says more than the note. An earlier `submitunchecked` attribute,
+arrays with gaps as objects, and a fallback for other origins are kept under the spec's Alternate proposals.
 
 | Folder | Contents |
 | --- | --- |

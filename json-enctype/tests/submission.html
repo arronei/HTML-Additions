@@ -42,19 +42,41 @@
     assert_equals(report.query, '?a=1&b%5B%5D=2', 'query');
   }, 'a GET form ignores application/json');
 
-  promise_test(async (t) => {
+  // Submits a form from this page to the echo on another origin, in the frame named "other".
+  async function toAnotherOrigin(t, attributes) {
     const other = await registerCrossOriginEcho(t);
     const form = document.createElement('form');
-    form.innerHTML = `<input name="a" value="1"><input type="number" name="n" value="2">
-      <input type="checkbox" name="c" submitunchecked>`;
-    Object.assign(form, { method: 'post', action: crossOrigin('resources/echo'), enctype: 'application/json', target: 'other' });
+    form.innerHTML = '<input name="a" value="1"><input type="number" name="n" value="2"><input type="checkbox" name="c">';
+    Object.assign(form, { method: 'post', action: crossOrigin('resources/echo'), target: 'other', ...attributes });
     document.body.append(form);
     t.add_cleanup(() => form.remove());
-    const report = echoed(other);
+    let formdata = 0;
+    form.addEventListener('formdata', () => formdata++);
+    const report = echoed(other, 1500);
     form.requestSubmit();
-    assert_equals((await report).type, 'application/x-www-form-urlencoded', 'content type');
-    assert_equals((await report).body, 'a=1&n=2', 'body, without unchecked checkboxes');
-  }, 'a form whose action is on another origin falls back to application/x-www-form-urlencoded');
+    return { report: await report, formdata };
+  }
+
+  promise_test(async (t) => {
+    const { report, formdata } = await toAnotherOrigin(t, { enctype: 'application/json' });
+    assert_equals(report, 'nothing', 'no request');
+    assert_equals(formdata, 0, 'no formdata event');
+  }, 'a JSON form whose action is on another origin is not submitted');
+
+  promise_test(async (t) => {
+    const { report } = await toAnotherOrigin(t, {});
+    assert_equals(report.type, 'application/x-www-form-urlencoded', 'content type');
+    assert_equals(report.body, 'a=1&n=2', 'body');
+  }, 'the same form without the JSON enctype is submitted to the other origin as usual');
+
+  promise_test(async (t) => {
+    const win = await frame(t, '<form method="post" action="data:text/html,x" enctype="application/json"><input name="a" value="1"></form>');
+    let formdata = 0;
+    win.document.addEventListener('formdata', () => formdata++);
+    win.document.querySelector('form').requestSubmit();
+    await new Promise((resolve) => t.step_timeout(resolve, 300));
+    assert_equals(formdata, 0);
+  }, 'a JSON form whose action is not an HTTP(S) URL is not submitted');
 
   promise_test(async (t) => {
     const win = await frame(t, '<form method="post" action="echo" enctype="application/json"><input name="a" value="1"></form>');
@@ -67,7 +89,7 @@
   promise_test(async (t) => {
     const win = await frame(t, `
       <form method="post" action="echo" enctype="application/json">
-        <input type="number" name="n" value="1"><input type="checkbox" name="c" submitunchecked><input type="checkbox" name="d">
+        <input type="number" name="n" value="1"><input type="checkbox" name="c"><input type="checkbox" name="d" value="x">
       </form>`);
     assert_array_equals([...new win.FormData(win.document.querySelector('form'))].map((entry) => entry.join('=')), ['n=1']);
   }, 'new FormData(form) is unchanged: strings, and no entries for unchecked checkboxes');

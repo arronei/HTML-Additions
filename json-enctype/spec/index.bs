@@ -9,9 +9,9 @@ Editor: Arron Eicholz
 Abstract: This specification adds an <code>application/json</code> value to the
     <code>enctype</code> attribute of the <{form}> element, so a form can submit its controls as a
     JSON object without script. Names such as <code>address[city]</code> and <code>tags[]</code>
-    build nested objects and arrays, number inputs submit numbers, and checkboxes can submit
-    <code>true</code> and <code>false</code>. JSON is only sent to the form's own origin; anywhere
-    else, the form submits as it does today.
+    build nested objects and arrays, number inputs submit numbers, and checkboxes submit
+    <code>true</code> and <code>false</code>. JSON is only sent to the form's own origin. It stays
+    close to the W3C's HTML JSON form submission note of 2015.
 Markup Shorthands: markdown yes, css no
 Complain About: accidental-2119 no, missing-example-ids yes
 Assume Explicit For: yes
@@ -70,6 +70,9 @@ spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
     urlPrefix: browsing-the-web.html
         type: dfn
             text: plan to navigate; url: #plan-to-navigate
+    urlPrefix: webappapis.html
+        type: dfn
+            text: report a warning to the console; url: #report-a-warning-to-the-console
 spec: fileapi; urlPrefix: https://w3c.github.io/FileAPI/
     type: dfn
         text: name; for: File; url: #dfn-name
@@ -96,7 +99,8 @@ This specification lets the form send JSON itself.
       <input name="name" value="Bender">
       <input type="number" name="age" value="7">
       <input name="address[city]" value="Paris">
-      <label><input type="checkbox" name="vaccinated" checked submitunchecked> Vaccinated</label>
+      <label><input type="checkbox" name="vaccinated" checked> Vaccinated</label>
+      <label><input type="checkbox" name="chipped"> Microchipped</label>
       <label><input type="checkbox" name="toys[]" value="ball" checked> Ball</label>
       <label><input type="checkbox" name="toys[]" value="rope"> Rope</label>
       <button>Save</button>
@@ -107,7 +111,7 @@ This specification lets the form send JSON itself.
     <code>Content-Type: application/json</code> and this body:
 
     <pre highlight=json>
-    {"name":"Bender","age":7,"address":{"city":"Paris"},"vaccinated":true,"toys":["ball"]}
+    {"name":"Bender","age":7,"address":{"city":"Paris"},"vaccinated":true,"chipped":false,"toys":["ball"]}
     </pre>
 </div>
 
@@ -117,8 +121,12 @@ as they do today:
 
 <pre>name=Bender&amp;age=7&amp;address%5Bcity%5D=Paris&amp;vaccinated=on&amp;toys%5B%5D=ball</pre>
 
-The same thing happens when the form submits to another origin, so a server that accepts a form
-from another site already accepts both formats.
+A server that looks at the <code>Content-Type</code> header and accepts both formats works with
+every user agent.
+
+This specification starts from the W3C's <a href="https://www.w3.org/TR/html-json-forms/">HTML JSON
+form submission</a> note [[HTML-JSON-FORMS]] and gives the same JSON for the same form. [[#alt-2014]]
+lists the few places where it says more than the note does.
 
 
 <h2 id=json-submission>JSON submission</h2>
@@ -137,18 +145,18 @@ The <{form/enctype}> and <{button/formenctype}> attributes gain one keyword:
                 [[#encoding]].
 </table>
 
-The [=JSON=] state is used only when the form is submitted with the <code>POST</code> method to a
-URL with the same origin as the form's document. In every other case, the form is submitted as if
-the attribute were in the <code>application/x-www-form-urlencoded</code> state. See
-[[#form-submission]].
+The [=JSON=] state is used when the form is submitted with the <code>POST</code> method. With any
+other method the attribute is ignored, as it is today. JSON is only sent to a URL with the same
+origin as the form's document: a form in the [=JSON=] state that posts anywhere else is not
+submitted. See [[#form-submission]].
 
 <h3 id=json-values>JSON values of entries</h3>
 
 An [=entry=] in an [=entry list=] has an optional <dfn export for=entry>JSON value</dfn>: null,
-a boolean, a number, or the special value <dfn>unchecked</dfn>. Entries that [=constructing the
-entry list=] creates for some controls have one, as described in [[#patch-construct-the-entry-list]].
-Entries that scripts create, such as with {{FormData/append(name, value)|append()}} and
-{{FormData/set(name, value)|set()}} on {{FormData}}, don't.
+a boolean, or a number. Entries that [=constructing the entry list=] creates for some controls have
+one, as described in [[#patch-construct-the-entry-list]]. Entries that scripts create, such as with
+{{FormData/append(name, value)|append()}} and {{FormData/set(name, value)|set()}} on {{FormData}},
+don't.
 
 The JSON value never changes what {{FormData}} shows. {{FormData/get(name)|get()}} still returns
 the [=entry/value=], which is always a string or a {{File}}. Entries can't be changed in place, so a
@@ -163,41 +171,49 @@ script that replaces an entry also replaces its JSON value.
             <tr><td><code>&lt;input type=number name=age></code><td><code>""</code><td>null<td><code>null</code>
             <tr><td><code>&lt;input type=range name=volume value=3></code><td><code>"3"</code><td>3<td><code>3</code>
             <tr><td><code>&lt;input type=checkbox name=shiny checked></code><td><code>"on"</code><td>true<td><code>true</code>
-            <tr><td><code>&lt;input type=checkbox name=shiny submitunchecked></code><td><code>""</code><td>[=unchecked=]<td><code>false</code>
+            <tr><td><code>&lt;input type=checkbox name=shiny></code><td><code>""</code><td>false<td><code>false</code>
             <tr><td><code>&lt;input type=checkbox name=fruit value=apple checked></code><td><code>"apple"</code><td>none<td><code>"apple"</code>
+            <tr><td><code>&lt;input type=checkbox name=fruit value=apple></code><td colspan=3>no entry
             <tr><td><code>&lt;input name=zip value=02134></code><td><code>"02134"</code><td>none<td><code>"02134"</code>
+            <tr><td><code>&lt;input type=date name=due value=2026-12-14></code><td><code>"2026-12-14"</code><td>none<td><code>"2026-12-14"</code>
     </table>
 </div>
 
-<h3 id=the-submitunchecked-attribute>The <code>submitunchecked</code> attribute</h3>
+Note: JSON has no type for dates or times, so Date, Time, Month, Week, and Local Date and Time
+inputs submit the same strings they submit today.
 
-The <dfn element-attr for=input>submitunchecked</dfn> content attribute is a [=boolean attribute=]
-that can be specified on <{input}> elements whose <{input/type}> attribute is in the Checkbox state.
-When a form is submitted as JSON, an unchecked checkbox with this attribute still makes an entry:
-<code>false</code>, or an empty array for a name that ends in <code>[]</code>. In every other case,
-including {{FormData}} and other encodings, the attribute has no effect.
+<h3 id=unchecked-checkboxes>Unchecked checkboxes</h3>
 
-<div class=example id=example-submitunchecked>
+A checkbox with no <{input/value}> attribute is a yes or no question. Checked, it submits
+<code>true</code>; unchecked, it submits <code>false</code>. Authors don't ask for this and can't
+turn it off: it is what such a checkbox means in JSON.
+
+A checkbox that has a <{input/value}> attribute names a choice. Checked, it submits its value as a
+string; unchecked, it submits nothing, as in every other encoding.
+
+<div class=example id=example-unchecked>
     <xmp highlight=html>
     <form method="post" enctype="application/json">
-      <input type="checkbox" name="newsletter" submitunchecked>
-      <input type="checkbox" name="terms" submitunchecked checked>
-      <input type="checkbox" name="days[]" value="sat" submitunchecked>
-      <input type="checkbox" name="days[]" value="sun" submitunchecked>
+      <input type="checkbox" name="newsletter">
+      <input type="checkbox" name="terms" checked>
+      <input type="checkbox" name="days[]" value="sat">
+      <input type="checkbox" name="days[]" value="sun" checked>
     </form>
     </xmp>
 
-    The form submits <code>{"newsletter":false,"terms":true,"days":[]}</code>. Without the
-    attribute, the form would submit only <code>{"terms":true}</code>, and the server couldn't tell
-    an unchecked box from a field that wasn't on the page.
+    The form submits <code>{"newsletter":false,"terms":true,"days":["sun"]}</code>. With neither
+    day checked it submits <code>{"newsletter":false,"terms":true}</code>.
 </div>
+
+The <code>false</code> is only in JSON. An unchecked checkbox still makes no entry in
+{{FormData}} or in the other encodings.
 
 <h3 id=paths>Names as paths</h3>
 
 An entry's name is read as a path into the JSON object. <code>a[b]</code> is the key
 <code>b</code> of the object <code>a</code>, <code>a[0]</code> is the first item of the array
 <code>a</code>, and <code>a[]</code> adds an item to the array <code>a</code>. A name that isn't a
-valid path is used as one key, unchanged.
+valid path is used as one key, unchanged. The syntax is that of [[HTML-JSON-FORMS]].
 
 A <dfn>path step</dfn> is a [=struct=] with these [=struct/items=]:
 
@@ -234,8 +250,8 @@ A <dfn>path step</dfn> is a [=struct=] with these [=struct/items=]:
 
             1. Return |steps|.
 
-        1. Let |key| be the result of [=collecting a sequence of code points=] that are neither
-            U+005B ([) nor U+005D (]) from |name|, given |position|.
+        1. Let |key| be the result of [=collecting a sequence of code points=] that are not
+            U+005D (]) from |name|, given |position|.
 
         1. If |position| is past the end of |name|, then return failure.
 
@@ -252,9 +268,8 @@ A <dfn>path step</dfn> is a [=struct=] with these [=struct/items=]:
     1. Return |steps|.
 </div>
 
-An index can be any non-negative integer. The encoding algorithm never fills the indexes in between
-with values of its own, so a name such as <code>a[99999999]</code> costs no more than any other name;
-see [[#encoding]].
+An index can be any non-negative integer. An array is submitted with every index up to its largest
+one, so a name such as <code>a[99999999]</code> asks for a very large body; see [[#body-size]].
 
 <div class=example id=example-paths>
     <table class=data>
@@ -266,6 +281,8 @@ see [[#encoding]].
             <tr><td><code>pets[0][name]</code><td>key "pets", index 0, key "name"
             <tr><td><code>tags[]</code><td>key "tags", appending
             <tr><td><code>a[b][]</code><td>key "a", key "b", appending
+            <tr><td><code>a[b[c]</code><td>key "a", key "b[c": a key runs up to the first <code>]</code>
+            <tr><td><code>a[007]</code><td>key "a", index 7
             <tr><td><code>[a]</code><td>failure: the name starts with a bracket
             <tr><td><code>a[b</code><td>failure: the bracket isn't closed
             <tr><td><code>a[]b</code>, <code>a[][b]</code><td>failure: <code>[]</code> must come last
@@ -279,9 +296,7 @@ While the encoding algorithm builds the result, a [=list=] can hold the special 
 <dfn>empty</dfn>, for an index that no entry has set yet. An item of a list, or a key of a [=map=],
 is <dfn>missing</dfn> if it doesn't [=map/exist=], or if it is [=empty=].
 
-A JSON array can't have a gap, and this algorithm doesn't make up values to fill one. A list that
-still has a gap once every entry is in is submitted as an object, with its indexes as keys. A list
-without gaps is submitted as an array.
+A JSON array can't have a gap. An index that no entry set is submitted as <code>null</code>.
 
 <div algorithm>
     The <dfn export>application/json encoding algorithm</dfn>, given an [=entry list=] |entries|,
@@ -291,6 +306,9 @@ without gaps is submitted as an array.
 
     1. [=list/For each=] |entry| of |entries|:
 
+        1. Let |isFile| be true if |entry|'s [=entry/value=] is a {{File}} object, and false
+            otherwise.
+
         1. Let |value| be the result of [=getting the JSON value=] of |entry|.
 
         1. Let |path| be the result of [=parse a JSON path|parsing a JSON path=] given |entry|'s
@@ -299,18 +317,12 @@ without gaps is submitted as an array.
         1. If |path| is failure, then set |path| to « a [=path step=] whose [=path step/key=] is
             |entry|'s [=entry/name=] ».
 
-        1. [=Set a JSON value=] given |result|, |path|, and |value|.
+        1. [=Set a JSON value=] given |result|, |path|, |value|, and |isFile|.
 
-    1. Replace every [=list=] in |result|, at any depth, that has an [=empty=] item with an
-        [=ordered map=] of its other items, keyed by their indexes as base-ten strings, in the order
-        of their indexes.
+    1. Replace every [=empty=] item of every [=list=] in |result|, at any depth, with null.
 
     1. Return the result of [=serializing an Infra value to JSON bytes=] given |result|.
 </div>
-
-Note: [=Empty=] items are never serialized, so a user agent doesn't need to allocate them. It can
-keep a list as its set items and their indexes, and the work and the size of the result stay in
-proportion to the entry list, whatever the indexes are.
 
 <div algorithm>
     To <dfn>get the JSON value</dfn> of an [=entry=] |entry|:
@@ -325,9 +337,13 @@ proportion to the entry list, whatever the indexes are.
     1. Return |entry|'s [=entry/value=].
 </div>
 
+Note: A file input with no file chosen makes an entry whose value is an empty file, so it submits
+<code>{"type":"application/octet-stream","name":"","body":""}</code>. The server can tell an empty
+file field from a field that isn't in the form.
+
 <div algorithm>
     To <dfn>set a JSON value</dfn> given an [=ordered map=] |result|, a [=list=] of [=path steps=]
-    |path|, and a value |value|:
+    |path|, a value |value|, and a boolean |isFile|:
 
     1. Let |container| be |result|.
 
@@ -350,25 +366,21 @@ proportion to the entry list, whatever the indexes are.
 
         1. Set |container| to |child|.
 
-    1. Let |last| be the last [=list/item=] of |path|, and let |existing| be the item of |container|
-        at |last|'s [=path step/key=].
+    1. Let |last| be the last [=list/item=] of |path|. Let |key| be |last|'s [=path step/key=],
+        and let |append| be |last|'s [=path step/append=] flag.
 
-    1. If |value| is [=unchecked=], then:
+    1. Let |existing| be the item of |container| at |key|.
 
-        1. If |last|'s [=path step/append=] flag is set and |existing| is [=missing=], then
-            [=store=] a new empty [=list=] in |container| at |last|'s [=path step/key=].
+    1. If |existing| is a [=map=] and |isFile| is false, then set |container| to |existing|, |key|
+        to the empty string, |append| to false, and |existing| to the item of |container| at
+        |key|.
 
-        1. If |last|'s [=path step/append=] flag is set, then return.
-
-        1. Set |value| to false.
-
-    1. If |existing| is [=missing=], then [=store=] « |value| » if |last|'s [=path step/append=]
-        flag is set, or |value| otherwise, in |container| at |last|'s [=path step/key=].
+    1. If |existing| is [=missing=], then [=store=] « |value| » if |append| is true, or |value|
+        otherwise, in |container| at |key|.
 
     1. Otherwise, if |existing| is a [=list=], then [=list/append=] |value| to |existing|.
 
-    1. Otherwise, [=store=] « |existing|, |value| » in |container| at |last|'s
-        [=path step/key=].
+    1. Otherwise, [=store=] « |existing|, |value| » in |container| at |key|.
 </div>
 
 The item of a container at a key is found like this. In a [=map=], an index is first turned into a
@@ -387,6 +399,10 @@ Note: Because a repeated key becomes an array, a group of checkboxes that share 
 string when one is checked and an array when two are. A name that ends in <code>[]</code> always
 submits an array, so the server always sees the same type.
 
+Note: No entry is ever dropped. When two entries want different things of one key, a plain value
+and an object for example, the plain value goes under the empty key of the object, and the items
+of an array go into the object under their indexes.
+
 <div class=example id=example-repeats>
     <table class=data>
         <thead>
@@ -396,27 +412,39 @@ submits an array, so the server always sees the same type.
             <tr><td><code>color=red</code>, <code>color=blue</code><td><code>{"color":["red","blue"]}</code>
             <tr><td><code>size[]=S</code><td><code>{"size":["S"]}</code>
             <tr><td><code>kids[1]=Thelma</code>, <code>kids[0]=Ashley</code><td><code>{"kids":["Ashley","Thelma"]}</code>
-            <tr><td><code>beat[0]=a</code>, <code>beat[2]=b</code><td><code>{"beat":{"0":"a","2":"b"}}</code>, because nothing set index 1
-            <tr><td><code>beat[2]=b</code>, <code>tempo=fast</code><td><code>{"beat":{"2":"b"},"tempo":"fast"}</code>
+            <tr><td><code>beat[0]=a</code>, <code>beat[2]=b</code><td><code>{"beat":["a",null,"b"]}</code>, because nothing set index 1
+            <tr><td><code>beat[2]=b</code><td><code>{"beat":[null,null,"b"]}</code>
             <tr><td><code>beat[2]=c</code>, <code>beat[0]=a</code>, <code>beat[1]=b</code><td><code>{"beat":["a","b","c"]}</code>
-            <tr><td><code>a[4294967295]=x</code><td><code>{"a":{"4294967295":"x"}}</code>
             <tr><td><code>pets[0][species]=cat</code>, <code>pets[0][name]=Felix</code>, <code>pets[1][species]=dog</code><td><code>{"pets":[{"species":"cat","name":"Felix"},{"species":"dog"}]}</code>
+            <tr><td><code>wow[such][deep][3][much]=Amaze</code><td><code>{"wow":{"such":{"deep":[null,null,null,{"much":"Amaze"}]}}}</code>
             <tr><td><code>error[bad=x</code><td><code>{"error[bad":"x"}</code>
             <tr><td><code>mix=1</code>, <code>mix[a]=2</code><td><code>{"mix":{"":"1","a":"2"}}</code>
+            <tr><td><code>mix[a]=2</code>, <code>mix=1</code><td><code>{"mix":{"a":"2","":"1"}}</code>
+            <tr><td><code>mix=scalar</code>, <code>mix[0]=one</code>, <code>mix[2]=two</code>, <code>mix[key]=k</code><td><code>{"mix":{"":"scalar","0":"one","2":"two","key":"k"}}</code>
     </table>
 </div>
 
+<h3 id=body-size>The size of the body</h3>
 
-<h2 id=the-idl-attribute>The IDL attribute</h2>
+Because gaps are filled with <code>null</code>, one short name can ask for a very large body:
+<code>a[4294967295]</code> asks for more than four billion items. This specification sets no limit,
+since any number would be arbitrary. Instead:
 
-<xmp class=idl>
-partial interface HTMLInputElement {
-  [CEReactions, Reflect] attribute boolean submitUnchecked;
-};
-</xmp>
+* A user agent may refuse to build a body that is larger than it is able or willing to send. It
+    then [=fail the JSON submission|fails the submission=], and sends nothing. The limit is
+    [=implementation-defined=], and should be no lower than the limit the user agent has for other
+    form submissions.
+* A user agent must not send a body that differs from the one this specification defines, for
+    example by leaving items out.
 
-The <dfn attribute for=HTMLInputElement>submitUnchecked</dfn> IDL attribute must [=reflect=] the
-<{input/submitunchecked}> content attribute.
+Note: The body only ever goes to the form's own origin, so a page that writes such a name can only
+trouble its own server. Authors who want sparse data should use string keys, such as
+<code>a[k4294967295]</code>, which make an object.
+
+
+<h2 id=the-idl-attribute>The IDL attributes</h2>
+
+This specification adds no interface members.
 
 The {{HTMLFormElement/enctype}}, {{HTMLFormElement/encoding}}, {{HTMLButtonElement/formEnctype}},
 and {{HTMLInputElement/formEnctype}} IDL attributes are already limited to only known values. Adding
@@ -449,7 +477,7 @@ The algorithm for [=constructing the entry list=] [[!HTML]] takes a new optional
             * [The other existing conditions are unchanged.]
             * The |field| element is an <{input}> element whose <{input/type}> attribute is in the
                 Checkbox state and whose [=checkedness=] is false<ins>, unless <var ignore>json</var> is true and
-                |field| has a <{input/submitunchecked}> attribute</ins>.
+                |field| has no <{input/value}> attribute</ins>.
             * The |field| element is an <{input}> element whose <{input/type}> attribute is in the
                 Radio Button state and whose [=checkedness=] is false.
 
@@ -463,7 +491,7 @@ The algorithm for [=constructing the entry list=] [[!HTML]] takes a new optional
 
             1. <ins>If |field|'s [=checkedness=] is false, then [=entry list/create an entry=]
                 with <var ignore>name</var> and the empty string, whose [=entry/JSON value=] is
-                [=unchecked=], append it to <var ignore>entry list</var>, and continue.</ins>
+                false, append it to <var ignore>entry list</var>, and continue.</ins>
 
             1. If the |field| element has a <{input/value}> attribute specified, then let
                 <var ignore>value</var> be the value of that attribute; otherwise, let
@@ -502,17 +530,21 @@ The [=form submission algorithm=] [[!HTML]] is changed as follows.
     1. [The steps before "Let |entry list| be the result of constructing the entry list" are
         unchanged.]
 
-    1. <ins>Let |json| be true if all of these are true, and false otherwise:</ins>
+    1. <ins>Let |json| be true if |submitter|'s [=submitter enctype|enctype=] is the [=JSON=]
+        state and |submitter|'s [=submitter method|method=] is the POST state, and false
+        otherwise.</ins>
 
-        * <ins>|submitter|'s [=submitter enctype|enctype=] is the [=JSON=] state;</ins>
-        * <ins>|submitter|'s [=submitter method|method=] is the POST state; and</ins>
-        * <ins>the result of [=encoding-parsing a URL=] given |submitter|'s
+    1. <ins>If |json| is true, then:</ins>
+
+        1. <ins>Let |url| be the result of [=encoding-parsing a URL=] given |submitter|'s
             [=submitter action|action=], or the URL of the |form|'s [=Node/node document=] if that is
-            the empty string, relative to |submitter|'s [=Node/node document=], is not failure, its
-            [=url/scheme=] is an [=HTTP(S) scheme=], and its [=url/origin=] is [=same origin=]
-            with |form|'s [=Node/node document=]'s [=Document/origin=].</ins>
+            the empty string, relative to |submitter|'s [=Node/node document=].</ins>
 
-    1. <ins>If |json| is true, then set |encoding| to [=UTF-8=].</ins>
+        1. <ins>If |url| is failure, its [=url/scheme=] is not an [=HTTP(S) scheme=], or its
+            [=url/origin=] is not [=same origin=] with |form|'s [=Node/node document=]'s
+            [=Document/origin=], then [=fail the JSON submission=] of |form| and return.</ins>
+
+        1. <ins>Set |encoding| to [=UTF-8=].</ins>
 
     1. Let |entry list| be the result of [=constructing the entry list=] with |form|,
         |submitter|, and |encoding|<ins>, and |json|</ins>.
@@ -531,13 +563,41 @@ In [=submit as entity body=], add a case to the switch on <var ignore>enctype</v
 <div algorithm="submit as entity body (patched)">
     : <ins>[=JSON=]</ins>
     :: <ins>Let <var ignore>body</var> be the result of running the <a>application/json encoding algorithm</a> given
-        <var ignore>entry list</var>.</ins>
+        <var ignore>entry list</var>. If the user agent refuses to build it, as [[#body-size]]
+        allows, then [=fail the JSON submission=] of <var ignore>form</var> and return.</ins>
 
         <ins>Let <var ignore>mimeType</var> be \``application/json`\`.</ins>
 </div>
 
 The body is always UTF-8, and a <code>_charset_</code> field submits <code>"UTF-8"</code>. The
 <{form/accept-charset}> attribute doesn't affect it.
+
+<h3 id=other-origins>Other origins</h3>
+
+JSON is only sent to the origin of the form's document. As in [[HTML-JSON-FORMS]], a form in the
+[=JSON=] state whose action is on another origin is not submitted at all.
+
+<div algorithm>
+    To <dfn>fail the JSON submission</dfn> of a <{form}> element <var ignore>form</var>:
+    [=report a warning to the console=] that says the form was not submitted and why. The user agent
+    sends no request and doesn't navigate.
+</div>
+
+Note: The check comes before the entry list is built, so no {{HTMLElement/formdata}} event fires.
+The <code>submit</code> event has already fired by then.
+
+<div class=example id=example-other-origin>
+    <xmp highlight=html>
+    <!-- On https://shop.example/ -->
+    <form method="post" action="https://api.other.example/orders" enctype="application/json">
+      …
+    </form>
+    </xmp>
+
+    Submitting this form sends nothing. To post to the other site, the author leaves out the
+    <code>enctype</code>, or sends the JSON to <code>shop.example</code> and has that server pass
+    it on.
+</div>
 
 <h3 id=redirects>Redirects</h3>
 
@@ -548,7 +608,8 @@ redirect to a URL whose [=url/origin=] is not [=same origin=] with the form's [=
 drop the body and change the method to <code>GET</code>, as they do today.
 
 Note: Without this rule, a same-origin redirect could forward the JSON body to another origin,
-which [[#security-privacy]] rules out.
+which [[#security-privacy]] rules out. [[HTML-JSON-FORMS]] got the same result from Fetch's "force
+same-origin flag", which no longer exists.
 
 <h3 id=other-features>Interaction with other features</h3>
 
@@ -560,8 +621,8 @@ which [[#security-privacy]] rules out.
 : {{FormData}} and the {{HTMLElement/formdata}} event
 :: Unchanged. They see strings and files. The {{HTMLElement/formdata}} event fires before the body
     is encoded, so entries that a listener adds or changes are in the JSON, as strings. During a
-    JSON submission, the event also sees an empty entry for each unchecked checkbox with a
-    <{input/submitunchecked}> attribute.
+    JSON submission, the event also sees an entry with an empty value for each unchecked checkbox
+    that has no <{input/value}> attribute. <code>new FormData(form)</code> never has those.
 : Constraint validation
 :: Unchanged. A form is validated before its entry list is built.
 : <{select}> with <{select/multiple}>
@@ -575,9 +636,17 @@ which [[#security-privacy]] rules out.
 : The <code>collector</code> element [[COLLECTOR-ELEMENT]]
 :: A collector submits one entry with its combined value, as a string. Its collected controls
     submit nothing.
-: Unsupported user agents and other origins
+: Unsupported user agents
 :: The form submits <code>application/x-www-form-urlencoded</code>. A server that accepts both,
     by looking at the <code>Content-Type</code> header, works everywhere.
+: Other origins
+:: A form that posts JSON to another origin isn't submitted in a user agent that supports this
+    specification, and submits <code>application/x-www-form-urlencoded</code> in one that doesn't.
+    Authors should not set the JSON <code>enctype</code> on such a form.
+: The server's answer
+:: The response is handled like the response to any form submission. A server that answers a
+    successful post with JSON leaves the user looking at that JSON; it should answer with a page,
+    or with a <code>303</code> redirect to one. See also [[#later-response]].
 
 
 <h2 id=changes-to-html>Changes to the HTML Standard</h2>
@@ -588,18 +657,9 @@ To integrate this specification into the HTML Standard [[!HTML]], make these cha
     row in [[#the-enctype-keyword]].
 1. Add the definitions in [[#json-values]] to the definition of an [=entry=].
 1. Add [[#paths]] and [[#encoding]] next to the <a>text/plain encoding algorithm</a>.
-1. In <a href="https://html.spec.whatwg.org/multipage/input.html#the-input-element">the
-    <code>input</code> element</a>:
-    * Add <{input/submitunchecked}> to the element's content attributes, and the
-        {{HTMLInputElement/submitUnchecked}} attribute to its DOM interface.
-    * Add a <{input/submitunchecked}> row to the table that summarizes which content attributes
-        apply to each <{input/type}> state, marked "Yes" for Checkbox only. Add the definition in
-        [[#the-submitunchecked-attribute]] to the Checkbox state's section.
-1. Apply the changes in [[#patch-construct-the-entry-list]], [[#patch-form-submission]], and
-    [[#redirects]].
-1. In the index of element attributes, add a row: attribute <code>submitunchecked</code>; element
-    <code>input</code>; description "Whether an unchecked checkbox submits <code>false</code> in
-    JSON"; value "[=Boolean attribute=]".
+1. Apply the changes in [[#patch-construct-the-entry-list]], [[#patch-form-submission]],
+    [[#other-origins]], and [[#redirects]].
+1. In the Checkbox state's section, add the text of [[#unchecked-checkboxes]].
 
 
 <h2 id=a11y>Accessibility considerations</h2>
@@ -619,17 +679,27 @@ specification, those forms can use plain form submission, which works with every
     with <code>fetch()</code>, after a CORS preflight that the server has to allow. Many servers rely on this:
     they treat a JSON request as one that a page on another site can't have made. A form that could
     send JSON to any origin would break that assumption. So the user agent only sends JSON to the
-    form's own origin, and [[#redirects]] stops a redirect from forwarding it. A page on the same
-    origin can already send the same request with <code>fetch()</code>.
-* **Fallback.** To another origin, the form submits <code>application/x-www-form-urlencoded</code>,
-    which any page can already send. Nothing new reaches another origin.
-* **Size.** A gap in an array is never filled in, so a name such as <code>a[4294967295]</code>
-    can't make the user agent build a huge array: the body is in proportion to the entries. Nesting
-    is limited by
-    the length of the name. Files grow by a third when they are base64 encoded, and the user agent
-    has to read them whole; authors should use <code>multipart/form-data</code> for large uploads.
+    form's own origin, a form that asks for anything else is not submitted, and [[#redirects]]
+    stops a redirect from forwarding the body. A page on the same origin can already send the same
+    request with <code>fetch()</code>.
+* **Injected markup.** Markup injection that adds a form to a page can now make a same-origin
+    request with a JSON body and a JSON content type, with no script. Servers that treat JSON as
+    proof that their own script sent the request are exposed to this. The <code>form-action</code>
+    directive of Content Security Policy [[CSP3]] limits where forms on a page may submit, and
+    servers should check a token as they do for other forms.
+* **Keys such as <code>__proto__</code>.** A name can use any key, including
+    <code>__proto__</code>, <code>constructor</code>, and <code>prototype</code>, and the user agent
+    sends it as written, as [[HTML-JSON-FORMS]] does. Servers that merge a parsed body into their
+    own objects must guard against prototype pollution. They have to already, because any client
+    can send those keys.
+* **Size.** A gap in an array is filled with <code>null</code>, so a short name can ask for a very
+    large body. It only goes to the form's own origin, and [[#body-size]] lets the user agent
+    refuse. Nesting is limited by the length of the name. Files grow by a third when they are
+    base64 encoded, and the user agent has to read them whole; authors should use
+    <code>multipart/form-data</code> for large uploads.
 * **No new information.** The JSON holds the same names and values that the other encodings send,
-    plus <code>false</code> for checkboxes that the author asked to send.
+    plus <code>false</code> for unchecked checkboxes that have no value, which the page could
+    read anyway.
 * Servers must not rely on the types in the JSON. User agents without support, and clients that
     aren't browsers, send whatever they like.
 
@@ -715,35 +785,77 @@ specification, those forms can use plain form submission, which works with every
 </div>
 
 
+<h2 id=later class=no-num>For later</h2>
+
+*This section is non-normative.*
+
+This idea is left for a later version. It changes nothing that this version defines, and the names
+used here are placeholders.
+
+<h3 id=later-response class=no-num>Showing a page after a JSON answer</h3>
+
+Most endpoints that take JSON answer with JSON. A form that posts to one leaves the user looking at
+raw text such as <code>{"id":42,"status":"created"}</code>. Today the fix is on the server: answer
+with a page, or with a <code>303</code> redirect to one. Often the endpoint is an API that the page's
+author can't change, so the form could say where to go instead.
+
+* **A page to show on success**, named by the form:
+
+    <xmp highlight=html>
+    <form method="post" action="/api/orders" enctype="application/json" successaction="/orders/thanks">
+      …
+    </form>
+    </xmp>
+
+    When the response has a successful status and a JSON type, the user agent would navigate to
+    <code>/orders/thanks</code> with <code>GET</code>, as if the server had sent a <code>303</code>.
+    Any other response would be shown as it is today, so errors stay visible.
+
+* **Following <code>Location</code> on <code>201 Created</code>.** Many APIs answer a successful
+    post with <code>201</code> and a <code>Location</code> header for the new resource. The user
+    agent could follow it for a JSON form submission, with no new attribute.
+
+* **Handing the answer to the page.** The response could fill a JSON template, or fire an event
+    with the parsed value, so the page shows the result without navigating at all. That is a
+    larger feature, closer to <code>fetch()</code> than to form submission.
+
+Each of these needs an answer for failures, for the same-origin rule on the page that is shown, and
+for the back button.
+
+
 <h2 id=alternate-proposals>Alternate proposals</h2>
 
 *This section is non-normative.*
 
-<h3 id=alt-2014>HTML JSON form submission (2014)</h3>
+<h3 id=alt-2014>HTML JSON form submission (W3C, 2014 to 2015)</h3>
 
 The W3C HTML Working Group published <a href="https://www.w3.org/TR/html-json-forms/">HTML JSON
 form submission</a> [[HTML-JSON-FORMS]], edited by Robin Berjon, as a Working Draft in May 2014. In
 September 2015 it became a Working Group Note, which says the group doesn't intend to maintain it
-further. It gives no reason, and no browser shipped it. This proposal starts from it and keeps
-its <code>enctype</code> value, its bracket paths, its rule that a repeated key becomes an array,
-and its file objects. It differs in these ways:
+further. It gives no reason, and no browser shipped it.
 
-* **Arrays.** In the 2014 draft, <code>a[]</code> appends to an array, but a single
-    <code>a[]</code> entry gives <code>"a":["x"]</code> only because nothing else used the key. This
-    proposal states the rule: a name that ends in <code>[]</code> is always an array, and
-    <{input/submitunchecked}> can make an empty one.
-* **Types.** The 2014 draft's examples show numbers and <code>true</code>, but its algorithm never
-    says where they come from. This proposal defines them on the entry: numbers from Number and Range
-    inputs, null for an empty number, <code>true</code> from a checkbox without a value, and
-    <code>false</code> from <{input/submitunchecked}>.
-* **Sparse arrays.** The 2014 draft fills any index with nulls, so <code>a[4294967295]</code> asks
-    for a huge array. This proposal fills nothing in: an array with a gap is submitted as an object
-    with its indexes as keys. See [[#alt-gaps]].
-* **Other origins.** The 2014 draft fetched with a "force same-origin flag", so a form posting to
-    another origin failed. This proposal falls back to <code>application/x-www-form-urlencoded</code>,
-    which a server has to accept anyway from browsers without support, and adds the redirect rule.
-* **Integration.** The 2014 draft didn't say what happens with <code>GET</code>, {{FormData}}, or
-    the {{HTMLElement/formdata}} event, which didn't exist yet. This proposal works from the entry
+This proposal follows the note. It keeps its <code>enctype</code> value, its bracket paths, its
+rule that a repeated key becomes an array, <code>[]</code> for an array of any length,
+<code>null</code> for gaps in arrays, its rules for names that clash, its file objects, UTF-8 whatever
+<code>accept-charset</code> says, and its rule that JSON never goes to another origin. The same
+form gives the same JSON, with one exception, and this proposal says more where the note is
+silent:
+
+* **Unchecked checkboxes** are the exception. In the note an unchecked checkbox submits nothing.
+    Here one that has no <code>value</code> attribute submits <code>false</code>, the opposite of the
+    <code>true</code> it submits when checked. See [[#alt-unchecked]].
+* **Types.** The note's examples show numbers and <code>true</code>, but its algorithm never says
+    where they come from. This proposal defines them on the entry: numbers from Number and Range
+    inputs, null for an empty number, and <code>true</code> from a checkbox without a value.
+* **Very large indexes.** The note fills any gap with nulls and says nothing about
+    <code>a[4294967295]</code>. This proposal lets the user agent refuse; see [[#body-size]].
+* **Other origins.** The note fetched with Fetch's "force same-origin flag", which has since been
+    removed. This proposal gets the same outcome with a check before submission and a rule for
+    redirects.
+* **Method.** The note's examples have no <code>method</code>, which would make them
+    <code>GET</code> forms. This proposal sends JSON for <code>POST</code> only.
+* **Integration.** The note didn't say what happens with {{FormData}} or the
+    {{HTMLElement/formdata}} event, which didn't exist yet. This proposal works from the entry
     list, so the {{HTMLElement/formdata}} event, the <code>formatter</code> attribute, and the
     <code>collector</code> element all work with it.
 
@@ -755,17 +867,26 @@ and its file objects. It differs in these ways:
 : A flat object
 :: Each name would be one key, and the server would build any nesting itself. This is the simplest
     rule, but it leaves out what most JSON APIs expect.
+: Keys that stop at a bracket
+:: An earlier draft of this proposal ended a key at <code>[</code> as well as at <code>]</code>,
+    so <code>a[b[c]</code> was not a path and became one key. The note reads it as the key
+    <code>b[c</code> of <code>a</code>, and this proposal now does the same.
 
 <h3 id=alt-gaps>Other ways to handle gaps in arrays</h3>
 
-A name can set index 2 of an array when nothing sets index 1. This proposal submits such an array as
-an object keyed by index, as PHP reads the same names. A server then sees an array or an object
-depending on whether there is a gap, which is the cost of this choice. These are the alternatives.
+A name can set index 2 of an array when nothing sets index 1. This proposal fills the gap with
+<code>null</code>, as [[HTML-JSON-FORMS]] does, and lets the user agent refuse a body that is too
+large for it. These are the alternatives.
 
+* **An object keyed by index.** An array with a gap is submitted as an object, so
+    <code>beat[0]=a</code>, <code>beat[2]=b</code> gives <code>{"beat":{"0":"a","2":"b"}}</code>,
+    as PHP reads the same names, and an array without gaps is still an array. Nothing is made up
+    to fill the gap, so <code>a[4294967295]</code> costs no more than any other name and no limit is
+    needed. An earlier draft of this proposal did this. Its cost is that a server sees an array or
+    an object depending on whether there is a gap, and that it differs from the note.
 * **Fill gaps with null, and limit indexes to the number of entries.** <code>beat[0]=a</code>,
     <code>beat[2]=b</code>, <code>tempo=fast</code> gives <code>{"beat":["a",null,"b"],"tempo":"fast"}</code>.
-    An earlier draft of this proposal did this. The limit is needed so that one name can't ask for a
-    huge array, and it makes a field depend on the rest of the form: without <code>tempo</code>
+    The limit makes a field depend on the rest of the form: without <code>tempo</code>
     there are two entries, 2 isn't less than 2, and <code>beat[2]</code> becomes a key of its own.
     Unchecked checkboxes and disabled controls change the count from one submission to the next.
 * **Fill gaps with null, up to a fixed index.** For example, any index below 1000 is an index.
@@ -779,13 +900,20 @@ depending on whether there is a gap, which is the cost of this choice. These are
     which suits rows such as <code>rows[0][name]</code>, <code>rows[1][name]</code>, but a form
     that means the third slot can no longer say so.
 
+<h3 id=alt-clashes>Other ways to handle names that clash</h3>
+
+When a key already holds an object and an entry sets a plain value on it, as in
+<code>mix[a]=2</code> then <code>mix=1</code>, an earlier draft of this proposal made an array of
+the two, <code>{"mix":[{"a":"2"},"1"]}</code>, so the result depended on the order of the fields.
+The note puts the value under the empty key in either order, and this proposal now does the same.
+
 <h3 id=alt-repeats>Other ways to handle repeated names</h3>
 
 : Only <code>[]</code> makes an array
 :: A repeated plain name would keep its last value, like
     <code>Object.fromEntries(new FormData(form))</code>. This loses data without warning.
-: The 2014 rule alone
-:: A repeated name becomes an array, and <code>[]</code> has no special meaning. One checked box
+: No special meaning for <code>[]</code>
+:: A repeated name becomes an array, and nothing else does. One checked box
     then gives a string and two give an array, with no way to ask for an array.
 
 <h3 id=alt-types>Other ways to type values</h3>
@@ -793,17 +921,65 @@ depending on whether there is a gap, which is the cost of this choice. These are
 : Strings only
 :: Every value would be a string, as in {{FormData}}. Servers would have to convert numbers and
     booleans themselves, which is most of what JSON adds.
+: Dates and times as something other than strings
+:: JSON has no date type. A number of milliseconds or an object with parts would need the server
+    to know which fields are dates, which the string already lets it decide.
+
+<h3 id=alt-unchecked>Other ways to handle unchecked checkboxes</h3>
+
+: Nothing for any unchecked checkbox
+:: This is what [[HTML-JSON-FORMS]] and every other encoding do. The server then can't tell
+    "no" from a field that wasn't on the page, and has to know the form to fill in
+    <code>false</code>.
 : <code>false</code> for every unchecked checkbox
-:: This would add entries that no other encoding sends, for every checkbox, including ones in
-    groups such as <code>toys[]</code>. <{input/submitunchecked}> makes it a choice for each
-    checkbox instead.
-: A <code>submitunchecked</code> attribute on the form
-:: One attribute on the <{form}> would turn it on for all of its checkboxes. A checkbox attribute
-    lets authors choose which booleans the server needs.
+:: A checkbox with <code>value="apple"</code> would submit <code>"apple"</code> when checked and
+    <code>false</code> when not, two types for one key, and a group such as <code>toys[]</code>
+    would fill with <code>false</code> items.
+: An empty array for a <code>[]</code> group with nothing checked
+:: With <code>days[]</code> checkboxes for Saturday and Sunday and neither checked, the form would
+    submit <code>"days":[]</code>, so the server always sees an array. It is useful, but it makes
+    an entry out of controls that submit nothing anywhere else. It could be added later.
 : An <code>uncheckedvalue</code> attribute
 :: A string that an unchecked checkbox would submit in every encoding, as authors have long asked
     for. It would change the other encodings too, and still needs a rule for
     <code>false</code> in JSON. It could be added later, apart from this proposal.
+
+<h3 id=alt-submitunchecked>A <code>submitunchecked</code> attribute</h3>
+
+An earlier draft of this proposal made <code>false</code> a choice for each checkbox, with a
+boolean <code>submitunchecked</code> content attribute on <code>&lt;input type=checkbox></code>,
+reflected as <code>submitUnchecked</code>. Without the attribute an unchecked checkbox submitted
+nothing, as in the note.
+
+<xmp highlight=html>
+<form method="post" enctype="application/json">
+  <input type="checkbox" name="newsletter" submitunchecked>
+  <input type="checkbox" name="terms" submitunchecked checked>
+  <input type="checkbox" name="days[]" value="sat" submitunchecked>
+  <input type="checkbox" name="days[]" value="sun" submitunchecked>
+  <input type="checkbox" name="plain">
+</form>
+</xmp>
+
+That form submitted <code>{"newsletter":false,"terms":true,"days":[]}</code>. The rules were:
+
+* When a form was submitted as JSON, an unchecked checkbox with the attribute made an entry with an
+    empty value and the special JSON value "unchecked". In every other case, including
+    {{FormData}} and the other encodings, the attribute had no effect.
+* The encoding algorithm turned "unchecked" into <code>false</code>, whether or not the checkbox
+    had a <code>value</code> attribute. For a name that ended in <code>[]</code>, it added nothing
+    to the array but made sure the array existed, so a group with nothing checked submitted
+    <code>[]</code>.
+* The attribute did nothing on other controls, including radio buttons.
+
+Variations that were considered: one <code>submitunchecked</code> attribute on the <{form}> for all
+of its checkboxes; the names <code>sendunchecked</code> and <code>uncheckedfalse</code>; and
+letting the attribute also make an empty entry, such as <code>newsletter=</code>, in the other
+encodings.
+
+It was dropped because the common case, a yes or no checkbox, needed an attribute to do the
+obvious thing, and the attribute was one more thing to learn. The simpler rule in
+[[#unchecked-checkboxes]] covers that case with no markup.
 
 <h3 id=alt-files>Other ways to handle files</h3>
 
@@ -813,16 +989,36 @@ depending on whether there is a gap, which is the cost of this choice. These are
 : The file name only
 :: Like <code>application/x-www-form-urlencoded</code> today. This also loses the file without
     warning.
+: <code>null</code> for a file input with no file
+:: <code>"avatar":null</code> is easier for a server to test than an object with an empty name and
+    body. It differs from what the note's steps give, and from the empty file that the other
+    encodings send.
+: Nothing for a file input with no file
+:: The key would be left out, so the server couldn't tell an empty file field from a field that
+    isn't in the form.
 
 <h3 id=alt-other-origins>Other ways to handle other origins</h3>
 
-: Don't submit at all
-:: A form posting JSON to another origin would do nothing and log an error. This fails safely, but
-    breaks forms that work in user agents without support.
+: Fall back to <code>application/x-www-form-urlencoded</code>
+:: A form posting JSON to another origin would submit the ordinary encoding instead, which any
+    page can already send there. An earlier draft of this proposal did this. The form keeps working,
+    and behaves the same in user agents with and without support, since a server has to accept the
+    ordinary encoding from older browsers anyway. Its cost is that the author asked for JSON and
+    silently gets something else, and that it differs from the note.
 : Send a CORS preflight
 :: The user agent would ask the server first, and send JSON if the server allows it. This is the
-    most capable choice, but needs a new kind of navigation in every engine. It could be added later,
-    since a server that doesn't answer the preflight gets the fallback.
+    most capable choice, but needs a new kind of navigation in every engine. It could be added
+    later.
+: An error page
+:: Failing could navigate to the user agent's network error page, which is what the note's fetch
+    flag would have done, instead of staying on the page with a console message.
+
+<h3 id=alt-keys>Refusing keys such as <code>__proto__</code></h3>
+
+The path parser could treat a name that uses <code>__proto__</code>, <code>constructor</code>, or
+<code>prototype</code> as a key as invalid, and submit the whole name as one plain key, for example
+<code>{"__proto__[admin]":"1"}</code>. That protects careless servers from forms, but not from any
+other client, changes the data the author wrote, and differs from the note.
 
 <h3 id=alt-script-access>A method that returns the JSON</h3>
 
@@ -839,25 +1035,23 @@ collector.
 
 <h2 id=open-issues>Open issues</h2>
 
-Issue: <strong>Attribute name.</strong> Alternatives to <code>submitunchecked</code> include
-<code>sendunchecked</code> and <code>uncheckedfalse</code>.
+Issue: <strong>What a failed submission looks like.</strong> [[#other-origins]] has the user agent
+stay on the page and write to the console. The user sees nothing happen. Should the user agent
+show an error page, as a failed fetch would, or fire an event at the form?
 
-Issue: <strong>Other encodings.</strong> Should <{input/submitunchecked}> also make an entry in
-<code>application/x-www-form-urlencoded</code> and <code>multipart/form-data</code>, for example
-<code>newsletter=</code>?
+Issue: <strong>The limit on the body.</strong> [[#body-size]] leaves the limit to the user agent,
+so a form with a large index may submit in one browser and fail in another. Is that acceptable,
+or do user agents need to agree?
 
-Issue: <strong>Empty file inputs.</strong> A file input with no file submits an empty file object.
-Should it submit null instead?
+Issue: <strong>Entries for unchecked checkboxes.</strong> During a JSON submission the
+{{HTMLElement/formdata}} event sees an entry with an empty value for each unchecked checkbox that
+has no <code>value</code> attribute. A listener that copies entries elsewhere may not expect them.
 
-Issue: <strong>More types.</strong> Should Date, Time, and Month inputs submit something other than
-strings? JSON has no date type, so strings are the likely answer.
-
-Issue: <strong>Redirects.</strong> [[#redirects]] needs a hook in Fetch. The 2014 draft's "force
+Issue: <strong>Redirects.</strong> [[#redirects]] needs a hook in Fetch. The note's "force
 same-origin flag" no longer exists.
 
-Issue: <strong>Response handling.</strong> Most JSON APIs answer with JSON, which the user agent
-shows as text. Should there be a way to show a page after a successful JSON submission, or is that
-the server's job, with a <code>303</code> redirect?
+Issue: <strong>An empty number.</strong> An empty Number input submits <code>null</code>. The note
+is silent. Should it submit an empty string, as it does in other encodings, or nothing?
 
 <pre class=biblio>
 {
@@ -875,13 +1069,3 @@ the server's job, with a <code>303</code> redirect?
   }
 }
 </pre>
-
-Issue: <strong>Forged JSON posts through injected markup.</strong> Markup injection that adds a form
-to a page can now send a same-origin request with a JSON body and a JSON content type, which some
-servers treat as proof that script they trust sent it. The security section should say so and point
-to the <code>form-action</code> directive of Content Security Policy.
-
-Issue: <strong>Keys such as <code>__proto__</code>.</strong> A path can name keys such as
-<code>__proto__</code>, <code>constructor</code>, and <code>prototype</code>. Servers that merge the
-parsed body into objects are open to prototype pollution. Should the algorithm refuse those keys, or
-is a warning to server authors enough?

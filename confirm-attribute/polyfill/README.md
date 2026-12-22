@@ -6,7 +6,8 @@ behavior can be built and is useful. It isn't meant as a production library.
 | File | What it is |
 | --- | --- |
 | [confirm-attribute.js](confirm-attribute.js) | The polyfill. One script, no dependencies, no build step. It does nothing when the browser supports `confirm` natively. |
-| [demo.html](demo.html) | The spec's examples, running live. |
+| [demo.html](demo.html) | The [polyfill demo](demo.html): the spec's examples, running live on the polyfill. The [native demo](../demo/) checks a browser's own implementation instead. |
+| [expected-failures.json](expected-failures.json) | The conformance tests the polyfill is expected to fail, and why below. |
 | [test.html](test.html) | Self-checking tests for the normative behavior. Open the page and it prints `PASS`/`FAIL` lines. |
 
 ## Use it
@@ -30,8 +31,10 @@ budget:
 chrome --headless=new --virtual-time-budget=5000 --dump-dom confirm-attribute/polyfill/test.html | grep -E "PASS|FAIL"
 ```
 
-All 19 tests pass in Chrome. The conformance tests in [../tests/](../tests/) also pass with the polyfill:
-`node tools/run-tests.mjs --polyfill confirm-attribute`.
+All 19 tests pass in Chrome. The conformance tests in [../tests/](../tests/) run with the polyfill too:
+`node tools/run-tests.mjs --polyfill confirm-attribute` passes 96 of 113, and the 17 that fail are the expected
+failures in [expected-failures.json](expected-failures.json), each explained under
+[Where the polyfill differs from the spec](#where-the-polyfill-differs-from-the-spec).
 
 ## Spec-to-code map
 
@@ -83,6 +86,38 @@ All 19 tests pass in Chrome. The conformance tests in [../tests/](../tests/) als
 7. **`onconfirm="…"` and `ondecline="…"`.** Only the IDL attributes work; the content attributes aren't compiled.
 8. **The prompt is in the DOM.** Page code that walks `<body>`, or listens for clicks, sees the dialog and its
    buttons.
+9. **Untrusted events.** `confirm` and `decline` are dispatched by script, so their `isTrusted` is false. A limit of
+   script.
+10. **Confirmed links and forms aren't user-initiated.** The polyfill follows a confirmed link with a copy of the
+    user's click, and submits a confirmed form with `requestSubmit()`. Neither is a trusted event, so the browser
+    treats the navigation as one the user didn't start (a `navigate` event's `userInitiated` is false), also when the
+    user clicked the link or the submit button. A limit of script.
+11. **No `onconfirm` or `ondecline` on SVG and MathML elements.** The IDL attributes are added to `HTMLElement`,
+    `Document`, and `window` only, though GlobalEventHandlers is on `SVGElement` and `MathMLElement` too. A polyfill
+    gap: script could add them.
+12. **Changes close prompts in the order they opened.** Each open prompt checks its own element once per frame, so
+    when two prompts can no longer ask in the same frame, the one that opened first closes first, not the first in tree
+    order. A polyfill gap.
+13. **`ismap` coordinates are lost.** The copy of a click on a link is dispatched at the link, not at the `ismap` image
+    the user clicked, so the browser doesn't add the `?x,y` suffix to the URL. A polyfill bug: dispatching the copy at
+    the original target would keep it.
+14. **A click event dispatched at a disabled control asks.** The `click` listener doesn't check whether the button or
+    input is disabled. A real click never reaches a disabled control and `click()` does nothing on one, but a `click`
+    event that script dispatches at a disabled reset button or plain button opens a prompt, which closes at the next
+    frame and fires `decline`. In the spec the activation behavior of a disabled control returns before it asks. A
+    polyfill bug: the listener could return for an element that matches `:disabled`.
+15. **A removed element's prompt closes at the next frame, not at once.** Script has no hook that runs when an element
+    is removed, so the polyfill sees the removal in its once-per-frame check: until then the prompt is still open, the
+    page is still inert, and focus hasn't gone back. If the element is put back before that frame, the polyfill never
+    sees the removal and the prompt stays open, where the spec has dropped it. A limit of script (a mutation observer
+    would see the removal sooner, but still not when it happens).
+
+Differences 1, 9, 10, and 15 are limits of script, 7, 11, and 12 are polyfill gaps (possible, not done), and 13 and 14
+are polyfill bugs. The conformance tests that they fail are listed in
+[expected-failures.json](expected-failures.json), and in [../tests/REQUIREMENTS.md](../tests/REQUIREMENTS.md#polyfill-results)
+with these labels: 1 (all of styling.html and reftests/backdrop.html), 7 (two in idl.html, one in events.html), 10
+(one in actions.html, one in submit.html), and 9, 11, 12, 13, 14, and 15 (one each). Differences 2 to 6 and 8 fail no
+test.
 
 ## Notes for browser engines
 

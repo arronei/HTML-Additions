@@ -35,27 +35,27 @@
 
   promise_test(async (t) => {
     const { answer, events, value } = await changeWhileOpen(t, ($) => $('b').removeAttribute('confirm'));
-    assert_equals(answer, 'decline');
-    assert_equals(value, 'typed', 'the action did not run');
-    assert_array_equals(events, ['click:b', 'decline:b']);
+    assert_equals(answer, 'decline', 'an element without the attribute can no longer ask, so its prompt closes as declined (#changes-while-open)');
+    assert_equals(value, 'typed', 'the action did not run (#changes-while-open)');
+    assert_array_equals(events, ['click:b', 'decline:b'], 'decline fires as when the user declines (#changes-while-open)');
   }, 'removing the attribute closes the prompt as declined');
 
   promise_test(async (t) => {
     const { answer, value } = await changeWhileOpen(t, ($) => $('b').setAttribute('confirm', ''));
-    assert_equals(answer, 'decline');
-    assert_equals(value, 'typed', 'the action did not run');
+    assert_equals(answer, 'decline', 'an empty attribute doesn\'t need confirmation, so the prompt closes as declined (#changes-while-open)');
+    assert_equals(value, 'typed', 'the action did not run (#changes-while-open)');
   }, 'setting the attribute to the empty string closes the prompt as declined');
 
   promise_test(async (t) => {
     const { answer, value } = await changeWhileOpen(t, ($) => { $('b').disabled = true; });
-    assert_equals(answer, 'decline');
-    assert_equals(value, 'typed', 'the action did not run');
+    assert_equals(answer, 'decline', 'a disabled button can no longer ask, so the prompt closes as declined (#changes-while-open)');
+    assert_equals(value, 'typed', 'the action did not run (#changes-while-open)');
   }, 'disabling the button closes the prompt as declined');
 
   promise_test(async (t) => {
     const { answer, value } = await changeWhileOpen(t, ($) => { $('set').disabled = true; });
-    assert_equals(answer, 'decline');
-    assert_equals(value, 'typed', 'the action did not run');
+    assert_equals(answer, 'decline', 'a button disabled by a fieldset ancestor can no longer ask, so the prompt closes as declined (#changes-while-open)');
+    assert_equals(value, 'typed', 'the action did not run (#changes-while-open)');
   }, 'disabling a fieldset around the button closes the prompt as declined');
 
   promise_test(async (t) => {
@@ -63,7 +63,7 @@
     await answer;
     await press(TAB, ENTER);
     await settle();
-    assert_equals($('i').value, 'typed');
+    assert_equals($('i').value, 'typed', 'the prompt is closed, so the keys that would have confirmed it don\'t run the action (#changes-while-open)');
   }, 'after the prompt closes this way, the keys that would have confirmed do nothing');
 
   promise_test(async (t) => {
@@ -74,8 +74,8 @@
     await settle();
     const answer = answered($('b'));
     await accept();
-    assert_equals(await answer, 'confirm');
-    assert_equals($('i').value, 'default', 'the action ran');
+    assert_equals(await answer, 'confirm', 'another non-empty value doesn\'t close the prompt, so Tab, then Enter, confirms (#changes-while-open)');
+    assert_equals($('i').value, 'default', 'the action ran (#close-the-confirm-prompt)');
   }, 'changing the attribute to another question keeps the prompt open');
 
   promise_test(async (t) => {
@@ -84,7 +84,199 @@
     await test_driver.click($('a'));
     const answer = answered($('a'));
     $('a').removeAttribute('href');
-    assert_equals(await answer, 'decline');
-    assert_equals(location.hash, '');
+    assert_equals(await answer, 'decline', 'a link without href doesn\'t need confirmation, so the prompt closes as declined (#changes-while-open)');
+    assert_equals(location.hash, '', 'the link was not followed (#changes-while-open)');
   }, 'a link that loses its href closes the prompt as declined');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<form id="ch-type-f"><input id="ch-type-field" value="default"><input type="reset" id="ch-type" confirm="Clear?"></form>`);
+    $('ch-type-field').value = 'typed';
+    $('ch-type').click();
+    assert_prompt_open('input type=reset');
+    const answer = answered($('ch-type'));
+    $('ch-type').type = 'text';
+    assert_equals(await answer, 'decline', 'an input changed to a type the attribute doesn\'t apply to can no longer ask, so the prompt closes as declined (#changes-while-open)');
+    assert_equals($('ch-type-field').value, 'typed', 'the action did not run (#changes-while-open)');
+  }, 'changing an input to a type the attribute doesn\'t apply to closes the prompt as declined');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<input type="button" id="ch-input-dis" value="Go" confirm="Go?">`);
+    $('ch-input-dis').click();
+    assert_prompt_open('input type=button');
+    const answer = answered($('ch-input-dis'));
+    $('ch-input-dis').disabled = true;
+    assert_equals(await answer, 'decline', 'a disabled input can no longer ask, so the prompt closes as declined (#changes-while-open)');
+  }, 'disabling an input closes the prompt as declined');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <img usemap="#ch-map" width="60" height="30" alt="Map" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='30'/%3E">
+      <map name="ch-map"><area id="ch-area" shape="rect" coords="0,0,60,30" href="#ch-area-followed" confirm="Go?" alt="Go"></map>`);
+    t.add_cleanup(() => history.replaceState(null, '', location.pathname + location.search));
+    $('ch-area').click();
+    assert_prompt_open('area.click()');
+    const answer = answered($('ch-area'));
+    $('ch-area').removeAttribute('href');
+    assert_equals(await answer, 'decline', 'an area that loses its href no longer needs confirmation, so the prompt closes as declined (#changes-while-open)');
+    assert_equals(location.hash, '', 'the area was not followed (#changes-while-open)');
+  }, 'an area that loses its href closes the prompt as declined');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <form id="ch-legend-f"><input id="ch-legend-field" value="default">
+        <fieldset id="ch-legend-set"><legend><button type="reset" id="ch-legend" confirm="Clear?">Clear</button></legend>
+          <button type="button" id="ch-legend-other" confirm="Go?">Other</button></fieldset></form>`);
+    $('ch-legend-field').value = 'typed';
+    $('ch-legend').click();
+    assert_prompt_open('a reset button in a fieldset\'s first legend');
+    const events = record(t);
+    $('ch-legend-set').disabled = true;
+    await settle();
+    assert_true(pageIsInert(), 'a button in the first legend of a disabled fieldset isn\'t disabled, so it can still ask and its prompt stays open (#changes-while-open, HTML\'s definition of disabled)');
+    const answer = answered($('ch-legend'));
+    await accept();
+    assert_equals(await answer, 'confirm', 'Tab, then Enter, confirms (#asking-steps)');
+    assert_equals($('ch-legend-field').value, 'default', 'the action ran (#close-the-confirm-prompt)');
+    assert_array_equals(events, ['confirm:ch-legend', 'reset:ch-legend-f'], 'confirm, then the reset (#close-the-confirm-prompt)');
+  }, 'disabling a fieldset doesn\'t close the prompt of a button in its first legend');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<form id="ch-same-f"><input id="ch-same-field" value="default"><button type="reset" id="ch-same" confirm="Clear?">Clear</button></form>`);
+    $('ch-same-field').value = 'typed';
+    $('ch-same').click();
+    assert_prompt_open('a reset button');
+    const events = record(t);
+    $('ch-same').removeAttribute('confirm');
+    $('ch-same').setAttribute('confirm', 'Clear the form?');
+    $('ch-same').disabled = true;
+    $('ch-same').disabled = false;
+    await settle();
+    assert_true(pageIsInert(), 'the prompt closes only if the element can no longer ask when the rendering is updated, so changes undone in the same task keep it open (#changes-while-open)');
+    const answer = answered($('ch-same'));
+    await accept();
+    assert_equals(await answer, 'confirm', 'Tab, then Enter, confirms (#asking-steps)');
+    assert_equals($('ch-same-field').value, 'default', 'the action ran (#close-the-confirm-prompt)');
+    assert_array_equals(events, ['confirm:ch-same', 'reset:ch-same-f'], 'no decline: the prompt stayed open; then confirm and the reset (#changes-while-open)');
+  }, 'changes undone before the rendering is updated keep the prompt open');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <button type="button" id="ch-first" confirm="First?">First</button>
+      <button type="button" id="ch-second" confirm="Second?">Second</button>`);
+    const declined = [];
+    for (const id of ['ch-first', 'ch-second']) $(id).addEventListener('decline', () => declined.push(id));
+    // Opened in the opposite order to the tree, so only tree order puts the first button first.
+    $('ch-second').click();
+    $('ch-first').click();
+    assert_prompt_open('two buttons clicked from script');
+    $('ch-second').removeAttribute('confirm');
+    $('ch-first').removeAttribute('confirm');
+    await settle();
+    await settle();
+    assert_array_equals(declined, ['ch-first', 'ch-second'],
+      'both prompts close as declined, in tree order (#changes-while-open)');
+    assert_false(pageIsInert(), 'both prompts are gone, so the page isn\'t inert (#close-the-confirm-prompt)');
+  }, 'prompts that can no longer ask close in tree order');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <button type="button" id="ch-both-a" confirm="First?">First</button>
+      <button type="button" id="ch-both-b" confirm="Second?">Second</button>`);
+    const declined = [];
+    for (const id of ['ch-both-a', 'ch-both-b']) $(id).addEventListener('decline', () => declined.push(id));
+    $('ch-both-b').click();
+    $('ch-both-a').click();
+    assert_prompt_open('two buttons clicked from script');
+    $('ch-both-b').removeAttribute('confirm');
+    $('ch-both-a').removeAttribute('confirm');
+    await settle();
+    await settle();
+    assert_array_equals(declined.slice().sort(), ['ch-both-a', 'ch-both-b'],
+      'each open prompt whose element can no longer ask closes as declined, once (#changes-while-open)');
+    assert_false(pageIsInert(), 'both prompts are gone, so the page isn\'t inert (#close-the-confirm-prompt)');
+  }, 'two open prompts that can no longer ask both close as declined');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<input id="ch-focus-field" aria-label="Field"><button type="button" id="ch-focus" confirm="Go?">Go</button>`);
+    $('ch-focus-field').focus();
+    $('ch-focus').click();
+    assert_prompt_open('button.click()');
+    const answer = answered($('ch-focus'));
+    $('ch-focus').removeAttribute('confirm');
+    assert_equals(await answer, 'decline', 'removing the attribute closes the prompt as declined (#changes-while-open)');
+    assert_equals(document.activeElement, $('ch-focus-field'), 'closing the prompt puts focus back where it was (#close-the-confirm-prompt step 3)');
+    assert_false(pageIsInert(), 'and the page isn\'t inert any more (#close-the-confirm-prompt step 3)');
+  }, 'a prompt closed by a change gives focus back and stops making the page inert');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<form id="ch-micro-f"><input id="ch-micro-field" value="default"><button type="reset" id="ch-micro" confirm="Clear?">Clear</button></form>`);
+    $('ch-micro-field').value = 'typed';
+    const events = record(t);
+    // Opened, changed, and undone in one task: the undo waits for a microtask, so anything that checks the element
+    // at a microtask checkpoint, such as a mutation observer, sees the change; the rendering update doesn't.
+    await new Promise((resolve) => step_timeout(() => {
+      $('ch-micro').click();
+      $('ch-micro').removeAttribute('confirm');
+      Promise.resolve().then(() => Promise.resolve()).then(() => {
+        $('ch-micro').setAttribute('confirm', 'Clear the form?');
+        resolve();
+      });
+    }, 0));
+    await settle();
+    assert_true(pageIsInert(), 'the prompt closes only if the element can no longer ask when the rendering is updated, not at a microtask checkpoint before it (#changes-while-open)');
+    const answer = answered($('ch-micro'));
+    await accept();
+    assert_equals(await answer, 'confirm', 'Tab, then Enter, confirms (#asking-steps)');
+    assert_equals($('ch-micro-field').value, 'default', 'the action ran (#close-the-confirm-prompt)');
+    assert_array_equals(events, ['click:ch-micro', 'confirm:ch-micro', 'reset:ch-micro-f'], 'no decline: the prompt stayed open; then confirm and the reset (#changes-while-open)');
+  }, 'a change undone in a later microtask of the same task keeps the prompt open');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<form id="ch-late-f"><input id="ch-late-field" value="default"><button type="reset" id="ch-late" confirm="Clear?">Clear</button></form>`);
+    const button = $('ch-late');
+    const events = record(t);
+    // The element has its attribute whenever the rendering is updated, so the steps of #changes-while-open keep the
+    // prompt, and lacks it in between, which is when the user answers. An animation frame callback puts the attribute
+    // back just before the rendering update's check, and a timer takes it away again just after. The callbacks start
+    // before the prompt opens, so they come first in each frame.
+    let armed = false;
+    let stopped = false;
+    t.add_cleanup(() => { stopped = true; });
+    (function eachFrame() {
+      if (stopped) return;
+      if (armed) {
+        button.setAttribute('confirm', 'Clear?');
+        step_timeout(() => { if (armed) button.removeAttribute('confirm'); }, 0);
+      }
+      requestAnimationFrame(eachFrame);
+    })();
+    // A key can land in the moment between the callback and its timer, while the attribute is there. Then the user
+    // confirmed an element that can ask, confirm is right, and the subtest tries again.
+    let answer;
+    let attributeAtConfirm;
+    button.addEventListener('confirm', () => { attributeAtConfirm = button.hasAttribute('confirm'); });
+    for (let attempt = 0; attempt < 5; attempt++) {
+      $('ch-late-field').value = 'typed';
+      events.length = 0;
+      attributeAtConfirm = null;
+      button.click();
+      assert_prompt_open('button.click()');
+      armed = true;
+      button.removeAttribute('confirm');
+      for (let i = 0; i < 6; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+      await settle();
+      assert_true(pageIsInert(), 'the element could ask at each rendering update, so the prompt is still open after several of them (#changes-while-open)');
+      const event = answered(button);
+      await accept();
+      answer = await event;
+      armed = false;
+      button.setAttribute('confirm', 'Clear?');
+      if (answer !== 'confirm' || attributeAtConfirm !== true) break;
+    }
+    assert_equals(answer, 'decline',
+      'the user activated the confirm button while the element had no confirm attribute, so it can no longer ask and its prompt closes with false (#asking-steps)');
+    await settle();
+    assert_equals($('ch-late-field').value, 'typed', 'the action did not run (#close-the-confirm-prompt step 4)');
+    assert_array_equals(events, ['click:ch-late', 'decline:ch-late'], 'decline fires, and no confirm or reset (#close-the-confirm-prompt step 4)');
+  }, 'activating the confirm button of an element that can no longer ask declines');
 </script>

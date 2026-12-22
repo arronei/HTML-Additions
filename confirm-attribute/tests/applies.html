@@ -1,0 +1,156 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>confirm attribute: where it applies, and when an element needs confirmation</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#the-content-attribute">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<style>
+  a, area, button, input, summary, div { display: inline-block; min-inline-size: 4rem; min-block-size: 1.5rem; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  // Each subtest first shows, with an element the attribute applies to, that this browser asks (a positive control),
+  // so the "doesn't ask" checks after it fail in a browser without the feature instead of passing because nothing asks.
+  async function assert_asks(el, how = 'activating it') {
+    const answer = answered(el);
+    el.click();
+    await decline();
+    assert_equals(await answer, 'decline',
+      `precondition: ${how} should ask, and the cancel button, which starts with focus, should decline (#asking-steps)`);
+  }
+  // Activates el, gives a prompt the chance to show, and declines it with Esc if it did.
+  async function activateAndDismiss(el) {
+    el.click();
+    await settle();
+    await press(ESC);
+    await settle();
+  }
+  const clearHash = (t) => t.add_cleanup(() => history.replaceState(null, '', location.pathname + location.search));
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <img id="ap-img" usemap="#ap-map" width="60" height="30" alt="Map"
+           src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='30'/%3E">
+      <map name="ap-map"><area id="ap-area" shape="rect" coords="0,0,60,30" href="#ap-area-followed" confirm="Go there?" alt="Go"></map>`);
+    clearHash(t);
+    const events = record(t);
+    const answer = answered($('ap-area'));
+    $('ap-area').click();
+    await settle();
+    assert_equals(location.hash, '', 'an area that needs confirmation isn\'t followed before the answer (#patch-hyperlinks)');
+    await decline();
+    assert_equals(await answer, 'decline', 'an area with href asks, and the cancel button declines (#the-content-attribute)');
+    await settle();
+    assert_equals(location.hash, '', 'a declined area isn\'t followed (#close-the-confirm-prompt)');
+    const second = answered($('ap-area'));
+    $('ap-area').click();
+    await accept();
+    assert_equals(await second, 'confirm', 'Tab, then Enter, confirms (#asking-steps)');
+    await settle();
+    assert_equals(location.hash, '#ap-area-followed', 'a confirmed area is followed (#patch-hyperlinks)');
+    assert_array_equals(events, ['click:ap-area', 'decline:ap-area', 'click:ap-area', 'confirm:ap-area'], 'one answer event per activation (#events)');
+  }, 'an area element with an href asks before it is followed');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <a id="ap-link" href="#ap-link-followed" confirm="Go?">With href</a>
+      <a id="ap-nohref" confirm="Go?" tabindex="0">Without href</a>
+      <map name="ap-map2"><area id="ap-noharea" shape="rect" coords="0,0,10,10" confirm="Go?" alt="x"></map>`);
+    clearHash(t);
+    await assert_asks($('ap-link'), 'an a element with an href');
+    const events = record(t);
+    await activateAndDismiss($('ap-nohref'));
+    await activateAndDismiss($('ap-noharea'));
+    assert_array_equals(events, ['click:ap-nohref', 'click:ap-noharea'],
+      'an a or area element without an href doesn\'t ask: the attribute applies only to links with an href (#the-content-attribute)');
+  }, 'a and area elements without an href don\'t ask');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <input type="button" id="ap-control" value="Go" confirm="Go?">
+      <input type="checkbox" id="ap-checkbox" confirm="Check?">
+      <input type="radio" id="ap-radio" name="ap-radio" confirm="Pick?">
+      <input type="text" id="ap-text" confirm="Type?">`);
+    await assert_asks($('ap-control'), 'an input type=button');
+    const events = record(t);
+    for (const id of ['ap-checkbox', 'ap-radio', 'ap-text']) await activateAndDismiss($(id));
+    assert_true($('ap-checkbox').checked, 'a checkbox is checked at once: the attribute doesn\'t apply to it (#the-content-attribute)');
+    assert_true($('ap-radio').checked, 'a radio button is checked at once: the attribute doesn\'t apply to it (#the-content-attribute)');
+    assert_array_equals(events, ['click:ap-checkbox', 'click:ap-radio', 'click:ap-text'],
+      'no confirm or decline event: inputs in other states don\'t ask (#the-content-attribute)');
+  }, 'inputs in the Checkbox, Radio Button, and Text states don\'t ask');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <form id="ap-form">
+        <input type="text" id="ap-field" name="q" confirm="Search now?">
+        <button id="ap-default" confirm="Search now?">Search</button>
+      </form>`);
+    const events = record(t); // Cancels the submissions, so a browser without the feature stays on this page.
+    // The positive control comes first: with the attribute on the default button, implicit submission asks.
+    const answer = answered($('ap-default'));
+    await test_driver.send_keys($('ap-field'), ENTER);
+    await decline();
+    assert_equals(await answer, 'decline', 'precondition: with the attribute on the default button, implicit submission asks, and the cancel button declines (#other-features)');
+    $('ap-default').removeAttribute('confirm');
+    events.length = 0;
+    await test_driver.send_keys($('ap-field'), ENTER);
+    await settle();
+    await press(ESC);
+    await settle();
+    assert_array_equals(events, ['click:ap-default', 'submit:ap-form'],
+      'the attribute on a text field has no effect: implicit submission through a default button without one submits at once (#the-content-attribute)');
+  }, 'the attribute on a text field doesn\'t make implicit submission ask');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <button type="button" id="ap-button" confirm="Go?">Go</button>
+      <details id="ap-details"><summary id="ap-summary" confirm="Open?">More</summary>Text</details>
+      <div id="ap-div" tabindex="0" confirm="Go?">Div</div>`);
+    await assert_asks($('ap-button'), 'a button');
+    const events = record(t);
+    await activateAndDismiss($('ap-summary'));
+    await activateAndDismiss($('ap-div'));
+    assert_true($('ap-details').open, 'a summary opens its details element at once: the attribute has no effect on it (#the-content-attribute)');
+    assert_array_equals(events, ['click:ap-summary', 'click:ap-div'], 'no confirm or decline event on other elements (#the-content-attribute)');
+  }, 'the attribute has no effect on other elements, such as summary and div');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<button type="button" id="ap-space" confirm=" ">Go</button>`);
+    const answer = answered($('ap-space'));
+    $('ap-space').click();
+    await decline();
+    assert_equals(await answer, 'decline',
+      'a value of one space isn\'t the empty string, so the element needs confirmation and asks (#the-content-attribute)');
+  }, 'a value that is only white space asks');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <form id="ap-rf"><input id="ap-ri" value="default">
+        <button type="reset" id="ap-reset-control" confirm="Clear?">Clear</button>
+        <button type="reset" id="ap-reset" confirm="">Clear</button></form>
+      <button id="ap-cmd" commandfor="ap-list" command="--clear" confirm="">Clear list</button>
+      <ul id="ap-list"></ul>
+      <a id="ap-a" href="#ap-a-followed" confirm="">Go</a>
+      <button popovertarget="ap-pop" id="ap-pt" confirm="">Menu</button>
+      <div id="ap-pop" popover="manual">Menu</div>`);
+    clearHash(t);
+    await assert_asks($('ap-reset-control'), 'a reset button with a non-empty attribute');
+    const events = record(t, ['click', 'confirm', 'decline', 'reset', 'command']);
+    $('ap-ri').value = 'typed';
+    for (const id of ['ap-reset', 'ap-cmd', 'ap-a', 'ap-pt']) await activateAndDismiss($(id));
+    assert_equals($('ap-ri').value, 'default', 'an empty attribute: the reset ran at once (#asking-steps step 1)');
+    assert_equals(location.hash, '#ap-a-followed', 'an empty attribute: the link was followed at once (#asking-steps step 1)');
+    assert_true($('ap-pop').matches(':popover-open'), 'an empty attribute: the popover was shown at once (#asking-steps step 1)');
+    $('ap-pop').hidePopover();
+    assert_array_equals(events, ['click:ap-reset', 'reset:ap-rf', 'click:ap-cmd', 'command:ap-list', 'click:ap-a', 'click:ap-pt'],
+      'an empty attribute doesn\'t ask, so no confirm or decline event fires (#the-content-attribute)');
+  }, 'an empty attribute doesn\'t ask on reset, command, link, and popover target elements');
+</script>

@@ -1,0 +1,90 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>confirm attribute: the ::confirm pseudo-element</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#styling">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<style>
+  #st-inherit { font-size: 20px; letter-spacing: 3px; font-family: monospace; --st-custom: green; }
+  #st-author.danger::confirm { border-radius: 16px; padding: 24px; background-color: rgb(1, 2, 3); }
+</style>
+<body>
+<script>
+  'use strict';
+
+  // Opens el's prompt from script and declines it when the subtest ends.
+  async function withPromptOpen(t, el, fn) {
+    const answer = answered(el);
+    el.click();
+    assert_prompt_open('button.click()');
+    try {
+      fn();
+    } finally {
+      await press(ESC);
+      assert_equals(await answer, 'decline', 'Esc declines (#asking-steps)');
+    }
+  }
+
+  test(() => {
+    assert_true(CSS.supports('selector(::confirm)'), '::confirm is a pseudo-element selector (#styling)');
+    assert_true(CSS.supports('selector(button::confirm)'), 'with a compound selector before it (#styling)');
+    assert_true(CSS.supports('selector(::confirm::backdrop)'), '::confirm has a ::backdrop, like a modal dialog (#styling)');
+  }, '::confirm and ::confirm::backdrop parse');
+
+  test(() => {
+    assert_true(CSS.supports('selector(::confirm)'), 'precondition: ::confirm parses (#styling)');
+    for (const selector of ['::confirm::confirm-message', '::confirm::confirm-cancel', '::confirm::confirm-accept', '::confirm-message']) {
+      assert_false(CSS.supports(`selector(${selector})`), `${selector} doesn't parse: the prompt's contents aren't exposed to selectors, and the names in "For later" are placeholders (#styling, #later-parts)`);
+    }
+  }, 'the prompt\'s contents aren\'t exposed to selectors');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<button type="button" id="st-ua" style="font-size: 16px" confirm="Delete?">Delete</button>`);
+    await withPromptOpen(t, $('st-ua'), () => {
+      const style = getComputedStyle($('st-ua'), '::confirm');
+      assert_equals(style.position, 'fixed', 'position: fixed (#styling, user agent style sheet)');
+      assert_equals(style.overflow, 'auto', 'overflow: auto (#styling)');
+      assert_equals(style.borderTopStyle, 'solid', 'border: solid (#styling)');
+      assert_equals(style.paddingTop, '16px', 'padding: 1em (#styling)');
+      assert_equals(style.paddingInlineStart, '16px', 'padding: 1em (#styling)');
+      assert_equals(style.top, '0px', 'inset-block: 0 (#styling)');
+      assert_equals(style.bottom, '0px', 'inset-block: 0 (#styling)');
+      assert_equals(style.maxInlineSize, 'calc(100% - 38px)', 'max-inline-size: calc(100% - 6px - 2em) (#styling)');
+      assert_equals(style.maxBlockSize, 'calc(100% - 38px)', 'max-block-size: calc(100% - 6px - 2em) (#styling)');
+      const canvas = document.createElement('div');
+      canvas.style.cssText = 'background-color: Canvas; color: CanvasText';
+      document.body.append(canvas);
+      const expected = getComputedStyle(canvas);
+      assert_equals(style.backgroundColor, expected.backgroundColor, 'background-color: Canvas (#styling)');
+      assert_equals(style.color, expected.color, 'color: CanvasText (#styling)');
+      canvas.remove();
+    });
+  }, 'the user agent style sheet styles ::confirm like a modal dialog');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<button type="button" id="st-inherit" confirm="Delete?">Delete</button>`);
+    await withPromptOpen(t, $('st-inherit'), () => {
+      const style = getComputedStyle($('st-inherit'), '::confirm');
+      assert_equals(style.letterSpacing, '3px', '::confirm inherits letter-spacing from its originating element (#styling)');
+      assert_equals(style.fontFamily, getComputedStyle($('st-inherit')).fontFamily, 'and font-family (#styling)');
+      assert_equals(style.fontSize, '20px', 'and font-size (#styling)');
+      assert_equals(style.getPropertyValue('--st-custom').trim(), 'green', 'and custom properties (#styling)');
+      assert_equals(style.paddingTop, '20px', 'so the user agent style sheet\'s 1em of padding uses the button\'s font size (#styling)');
+    });
+  }, '::confirm inherits from the element that asked');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<button type="button" id="st-author" class="danger" confirm="Delete?">Delete</button>`);
+    await withPromptOpen(t, $('st-author'), () => {
+      const style = getComputedStyle($('st-author'), '::confirm');
+      assert_equals(style.borderTopLeftRadius, '16px', 'an author rule for button.danger::confirm applies to the prompt (#styling)');
+      assert_equals(style.paddingTop, '24px', 'and wins over the user agent style sheet (#styling)');
+      assert_equals(style.backgroundColor, 'rgb(1, 2, 3)', 'background-color from the author rule (#styling)');
+    });
+  }, 'author rules for ::confirm style the prompt');
+</script>

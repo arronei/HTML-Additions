@@ -45,33 +45,47 @@
       .pointerDown({ button: actions.ButtonType.MIDDLE }).pointerUp({ button: actions.ButtonType.MIDDLE }).send();
   };
 
-  for (const [how, activate] of [['Control and a click', controlClick], ['a middle click', middleClick]]) {
+  const SHIFT = '\uE008';
+  const shiftClick = (el) => new test_driver.Actions()
+    .keyDown(SHIFT).addTick().pointerMove(0, 0, { origin: el }).addTick().pointerDown().addTick().pointerUp().addTick()
+    .keyUp(SHIFT).send();
+
+  // In a browser without the feature, the key that declines would follow the focused link in this page and end the
+  // test run, so each subtest first checks that the browser has the feature.
+  const assert_feature = () => assert_true('confirmMessage' in HTMLAnchorElement.prototype,
+    'precondition: the browser implements the confirm attribute (HTMLAnchorElement.prototype.confirmMessage, #the-idl-attributes)');
+
+  for (const [how, activate] of [['Control and a click', controlClick], ['a middle click', middleClick], ['Shift and a click', shiftClick]]) {
     const name = how.replace(/\W+/g, '-');
 
     promise_test(async (t) => {
+      assert_feature();
       const $ = fixture(t, link(`${name}-declined`));
       const names = opened(t);
       const answer = answered($('a'));
       await activate($('a'));
       await decline();
-      assert_equals(await answer, 'decline', 'the prompt shows in this page');
+      assert_equals(await answer, 'decline', 'the prompt shows in this page, and Enter declines (#opening-elsewhere)');
       await settle();
-      assert_array_equals(names, [], 'nothing opened');
+      assert_array_equals(names, [], 'nothing opens when the user declines (#opening-elsewhere)');
     }, `a link opened with ${how} asks first, and opens nothing if the user declines`);
 
     promise_test(async (t) => {
+      assert_feature();
       const $ = fixture(t, link(`${name}-confirmed`));
       const names = opened(t);
       const here = location.href;
       const answer = answered($('a'));
       await activate($('a'));
       await settle();
-      assert_array_equals(names, [], 'nothing opens before the answer');
+      assert_array_equals(names, [], 'nothing opens before the answer (#opening-elsewhere)');
       await accept();
-      assert_equals(await answer, 'confirm');
+      assert_equals(await answer, 'confirm', 'Tab, then Enter, confirms (#asking-steps)');
       await until(() => names.length);
-      assert_array_equals(names, [`${name}-confirmed`], 'the link opened');
-      assert_equals(location.href, here, 'and not in this page');
+      // A little longer, so a link that opens twice is caught.
+      await settle();
+      assert_array_equals(names, [`${name}-confirmed`], 'the link opened once, where the user chose, after the user confirmed (#opening-elsewhere)');
+      assert_equals(location.href, here, 'and not in this page (#opening-elsewhere)');
     }, `a link opened with ${how} opens elsewhere after the user confirms`);
   }
 </script>

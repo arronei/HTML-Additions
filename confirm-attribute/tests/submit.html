@@ -23,12 +23,12 @@
     const $ = fixture(t, FORM);
     const events = record(t);
     await test_driver.click($('b'));
-    assert_array_equals(events, ['click:b'], 'nothing but the click before the answer');
+    assert_array_equals(events, ['click:b'], 'nothing but the click before the answer: the submission waits for it (#patch-submit)');
     const answer = answered($('b'));
     await decline();
-    assert_equals(await answer, 'decline');
+    assert_equals(await answer, 'decline', 'focus starts on the cancel button, so Enter declines (#asking-steps)');
     await settle();
-    assert_array_equals(events, ['click:b', 'decline:b']);
+    assert_array_equals(events, ['click:b', 'decline:b'], 'declining fires decline at the button, and the form isn\'t submitted (#close-the-confirm-prompt)');
   }, 'declining fires decline at the button and doesn\'t submit');
 
   promise_test(async (t) => {
@@ -39,10 +39,10 @@
     await test_driver.click($('b'));
     const answer = answered($('b'));
     await accept();
-    assert_equals(await answer, 'confirm');
+    assert_equals(await answer, 'confirm', 'Tab, then Enter, confirms (#asking-steps)');
     await settle();
-    assert_array_equals(events, ['click:b', 'confirm:b', 'submit:f']);
-    assert_equals(submitter, $('b'), 'submitter');
+    assert_array_equals(events, ['click:b', 'confirm:b', 'submit:f'], 'confirm fires, then the form is submitted (#close-the-confirm-prompt, #patch-submit)');
+    assert_equals(submitter, $('b'), 'the submit event\'s submitter is the button that asked (#patch-submit)');
   }, 'confirming fires confirm, then submit with the button as submitter');
 
   promise_test(async (t) => {
@@ -55,14 +55,14 @@
     await test_driver.click($('b'));
     await press(ESC);
     await settle();
-    assert_array_equals(events, ['click:b', 'invalid:required'], 'invalid: no prompt');
+    assert_array_equals(events, ['click:b', 'invalid:required'], 'an invalid form fires invalid and shows no prompt: validation comes first (#patch-submit)');
     $('required').value = 'x';
     await test_driver.click($('b'));
     const answer = answered($('b'));
     await accept();
     await answer;
     await settle();
-    assert_array_equals(events.slice(2), ['click:b', 'confirm:b', 'submit:f'], 'valid');
+    assert_array_equals(events.slice(2), ['click:b', 'confirm:b', 'submit:f'], 'a valid form asks, and is submitted after the user confirms (#patch-submit)');
   }, 'the prompt shows only after constraint validation passes');
 
   promise_test(async (t) => {
@@ -73,7 +73,7 @@
     await accept();
     await answer;
     await settle();
-    assert_array_equals(events, ['click:b', 'confirm:b', 'submit:f']);
+    assert_array_equals(events, ['click:b', 'confirm:b', 'submit:f'], 'formnovalidate skips validation, but the button still asks (#patch-submit)');
   }, 'formnovalidate skips validation but still asks');
 
   promise_test(async (t) => {
@@ -82,9 +82,9 @@
     await test_driver.send_keys($('text'), ENTER);
     const answer = answered($('b'));
     await decline();
-    assert_equals(await answer, 'decline');
+    assert_equals(await answer, 'decline', 'implicit submission through the default button asks (#other-features)');
     await settle();
-    assert_array_equals(events, ['click:b', 'decline:b']);
+    assert_array_equals(events, ['click:b', 'decline:b'], 'and isn\'t submitted when the user declines (#patch-submit)');
   }, 'implicit submission asks when the default button has the attribute');
 
   promise_test(async (t) => {
@@ -96,7 +96,7 @@
     await answer;
     await settle();
     $('f').requestSubmit();
-    assert_array_equals(events, ['confirm:b', 'submit:f', 'submit:f']);
+    assert_array_equals(events, ['confirm:b', 'submit:f', 'submit:f'], 'requestSubmit(button) asks and submits after the user confirms; requestSubmit() has no submitter, so it doesn\'t ask (#patch-submit)');
   }, 'requestSubmit(button) asks, and requestSubmit() doesn\'t');
 
   promise_test(async (t) => {
@@ -113,24 +113,168 @@
       await answer;
     }
     await settle();
-    assert_array_equals(events, ['click:submit', 'confirm:submit', 'submit:f', 'click:image', 'confirm:image', 'submit:f']);
+    assert_array_equals(events, ['click:submit', 'confirm:submit', 'submit:f', 'click:image', 'confirm:image', 'submit:f'], 'input type=submit and type=image ask in submit, like a submit button (#patch-input, note)');
   }, 'input type=submit and type=image ask too');
 
   promise_test(async (t) => {
-    const $ = fixture(t, `<form id="f"><button id="b" confirm="">Send</button></form>`);
+    const $ = fixture(t, `<form id="f"><button id="b" confirm="">Send</button><button id="control" confirm="Send?">Send</button></form>`);
+    // Positive control: a button in the same form with a non-empty attribute asks, so this browser has the feature.
+    // Its submission is canceled, so a browser without the feature stays on this page.
+    $('f').addEventListener('submit', (e) => e.preventDefault());
+    const control = answered($('control'));
+    $('f').requestSubmit($('control'));
+    await decline();
+    assert_equals(await control, 'decline', 'precondition: a submit button with a non-empty confirm attribute asks (#patch-submit)');
     const events = record(t);
     await test_driver.click($('b'));
     await settle();
-    assert_array_equals(events, ['click:b', 'submit:f']);
+    assert_array_equals(events, ['click:b', 'submit:f'], 'an empty attribute doesn\'t need confirmation, so the form is submitted at once (#the-content-attribute)');
   }, 'an empty attribute doesn\'t ask');
 
   promise_test(async (t) => {
     const $ = fixture(t, FORM);
+    // Positive control: the same click, not canceled, asks, so this browser has the feature. Its submission is
+    // canceled, so a browser without the feature stays on this page.
+    $('f').addEventListener('submit', (e) => e.preventDefault());
+    const control = answered($('b'));
+    await test_driver.click($('b'));
+    await decline();
+    assert_equals(await control, 'decline', 'precondition: a click that isn\'t canceled asks (#patch-submit)');
     const events = record(t);
     $('b').addEventListener('click', (e) => e.preventDefault());
     await test_driver.click($('b'));
     await press(ESC);
     await settle();
-    assert_array_equals(events, ['click:b']);
+    assert_array_equals(events, ['click:b'], 'a canceled click runs no activation behavior, so nothing asks and nothing is submitted (#the-content-attribute, note)');
   }, 'a canceled click doesn\'t ask');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<form id="sb-click-f"><button id="sb-click" confirm="Send?">Send</button></form>`);
+    const events = record(t);
+    $('sb-click').click();
+    assert_prompt_open('button.click() on a submit button');
+    const answer = answered($('sb-click'));
+    await accept();
+    assert_equals(await answer, 'confirm', 'Tab, then Enter, confirms (#asking-steps)');
+    await settle();
+    assert_array_equals(events, ['click:sb-click', 'confirm:sb-click', 'submit:sb-click-f'],
+      'click() runs the activation behavior, so the form asks in submit, and is submitted after the user confirms (#patch-submit, #other-features)');
+  }, 'button.click() on a submit button asks, as a real click does');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<form id="sb-twice-f"><button id="sb-twice" confirm="Send?">Send</button></form>`);
+    const events = record(t);
+    $('sb-twice-f').requestSubmit($('sb-twice'));
+    assert_prompt_open('requestSubmit(button)');
+    $('sb-twice-f').requestSubmit($('sb-twice'));
+    $('sb-twice').click();
+    const answer = answered($('sb-twice'));
+    await accept();
+    assert_equals(await answer, 'confirm', 'Tab, then Enter, confirms (#asking-steps)');
+    await settle();
+    await press(ESC);
+    await settle();
+    assert_array_equals(events, ['click:sb-twice', 'confirm:sb-twice', 'submit:sb-twice-f'],
+      'asking again while the prompt is open returns, so one answer submits the form once and no second prompt opens (#asking-steps step 2)');
+  }, 'submitting again while the prompt is open doesn\'t open a second prompt or submit twice');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <form id="sb-again-f">
+        <input id="sb-again-field" name="q">
+        <button id="sb-again" confirm="Send?">Send</button>
+      </form>`);
+    const events = record(t, ['click', 'confirm', 'decline', 'submit', 'invalid']);
+    await test_driver.click($('sb-again'));
+    assert_prompt_open('a click on a submit button of a valid form');
+    $('sb-again-field').required = true;
+    const answer = answered($('sb-again'));
+    await accept();
+    assert_equals(await answer, 'confirm', 'Tab, then Enter, confirms (#asking-steps)');
+    await settle();
+    await press(ESC);
+    assert_array_equals(events, ['click:sb-again', 'confirm:sb-again', 'invalid:sb-again-field'],
+      'after the user confirms, submit runs again with constraint validation, which fails now that script made the form invalid, so no submit event fires (#patch-submit)');
+  }, 'constraint validation runs again after the user confirms');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <iframe name="sb-frame" id="sb-frame"></iframe>
+      <form id="sb-plain-f" action="about:blank" target="sb-frame"><input name="q" value="1"><button id="sb-plain" confirm="Send?">Send</button></form>`);
+    await new Promise((resolve) => (($('sb-frame').contentDocument?.readyState === 'complete') ? resolve() : $('sb-frame').addEventListener('load', resolve, { once: true })));
+    const control = answered($('sb-plain'));
+    $('sb-plain-f').requestSubmit($('sb-plain'));
+    await decline();
+    assert_equals(await control, 'decline', 'precondition: requestSubmit(button) asks (#other-features)');
+    const events = record(t);
+    const loaded = new Promise((resolve) => $('sb-frame').addEventListener('load', () => resolve(true), { once: true }));
+    $('sb-plain-f').submit();
+    assert_true(await Promise.race([loaded, new Promise((resolve) => step_timeout(() => resolve(false), 2000))]),
+      'form.submit() submits the form at once, without asking (#other-features)');
+    await press(ESC);
+    await settle();
+    assert_array_equals(events, [], 'form.submit() doesn\'t ask, so no confirm or decline event fires, and it fires no submit event, as before (#other-features)');
+  }, 'form.submit() doesn\'t ask');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <button id="sb-noform" confirm="Send?">Send</button>
+      <input type="submit" id="sb-noform-submit" value="Send" confirm="Send?">
+      <input type="image" id="sb-noform-image" alt="Send" width="40" height="20" confirm="Send?">`);
+    const events = record(t);
+    for (const id of ['sb-noform', 'sb-noform-submit', 'sb-noform-image']) {
+      await test_driver.click($(id));
+      const answer = answered($(id));
+      await accept();
+      assert_equals(await answer, 'confirm', `#${id} with no form owner asks in its activation behavior, and Tab, then Enter, confirms (#patch-button, #patch-input)`);
+    }
+    assert_array_equals(events, ['click:sb-noform', 'confirm:sb-noform', 'click:sb-noform-submit', 'confirm:sb-noform-submit', 'click:sb-noform-image', 'confirm:sb-noform-image'], 'each asks, and fires confirm when the user confirms (#patch-button, #patch-input)');
+  }, 'submit buttons with no form owner ask too');
+
+  // The userInitiated of each navigate event, which is how the Navigation API reports a navigation's user
+  // involvement. The navigations are canceled, so the page stays put; the submit events aren't.
+  function navigations(t) {
+    assert_implements('navigation' in window, 'the Navigation API reports user involvement as navigate events\' userInitiated');
+    const seen = [];
+    const listener = (e) => {
+      seen.push(e.userInitiated);
+      e.preventDefault();
+    };
+    navigation.addEventListener('navigate', listener);
+    // A submission navigates in a later task, so the listener stays a little longer than the subtest: a browser
+    // without the feature, which submits at once and fails the subtest, stays on this page too.
+    t.add_cleanup(async () => {
+      await settle();
+      navigation.removeEventListener('navigate', listener);
+    });
+    return seen;
+  }
+
+  promise_test(async (t) => {
+    const seen = navigations(t);
+    const $ = fixture(t, `<form id="sb-user-f" action="about:blank"><input name="q" value="sb-user"><button id="sb-user" confirm="Send?">Send</button></form>`);
+    await test_driver.click($('sb-user'));
+    assert_prompt_open('a click on a submit button');
+    assert_array_equals(seen, [], 'the form isn\'t submitted before the answer (#patch-submit)');
+    const answer = answered($('sb-user'));
+    await accept();
+    assert_equals(await answer, 'confirm', 'Tab, then Enter, confirms (#asking-steps)');
+    await settle();
+    assert_array_equals(seen, [true],
+      'after the user confirms, the form is submitted once, with "the same userInvolvement" as the submission that asked, here the user\'s click (#patch-submit)');
+  }, 'a form the user submitted with a click is submitted as a user-initiated navigation after the user confirms');
+
+  promise_test(async (t) => {
+    const seen = navigations(t);
+    const $ = fixture(t, `<form id="sb-script-f" action="about:blank"><input name="q" value="sb-script"><button id="sb-script" confirm="Send?">Send</button></form>`);
+    $('sb-script-f').requestSubmit($('sb-script'));
+    assert_prompt_open('requestSubmit(button)');
+    assert_array_equals(seen, [], 'the form isn\'t submitted before the answer (#patch-submit)');
+    const answer = answered($('sb-script'));
+    await accept();
+    assert_equals(await answer, 'confirm', 'Tab, then Enter, confirms (#asking-steps)');
+    await settle();
+    assert_array_equals(seen, [false],
+      'after the user confirms, the form is submitted once, with "the same userInvolvement" as the submission that asked, here requestSubmit() from script ("none"), not that of the key press that confirmed (#patch-submit)');
+  }, 'a form submitted from script is submitted as a navigation the user didn\'t start, even after the user confirms');
 </script>

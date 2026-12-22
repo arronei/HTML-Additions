@@ -1,0 +1,132 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>confirm attribute: the confirm and decline events</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#events">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#close-the-confirm-prompt">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // Opens el's prompt from script, answers it, and returns the confirm or decline event that fired at el.
+  async function answer(t, el, how) {
+    const seen = eventsAt(t, el);
+    const answered_ = answered(el);
+    el.click();
+    assert_prompt_open('activating the element from script');
+    await how();
+    assert_not_equals(await answered_, 'no answer', 'precondition: the element should ask, and the answer should fire an event (#close-the-confirm-prompt)');
+    assert_equals(seen.length, 1, 'one event per answer (#events)');
+    return seen[0];
+  }
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<button type="button" id="ev-d" confirm="Go?">Go</button>`);
+    const event = await answer(t, $('ev-d'), decline);
+    assert_equals(event.type, 'decline', 'Enter declines (#asking-steps)');
+    assert_true(event.bubbles, 'decline bubbles (#events)');
+    assert_false(event.cancelable, 'decline can\'t be canceled (#events)');
+  }, 'decline bubbles and can\'t be canceled');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<button type="button" id="ev-iface" confirm="Go?">Go</button>`);
+    for (const [how, type] of [[accept, 'confirm'], [decline, 'decline']]) {
+      const event = await answer(t, $('ev-iface'), how);
+      assert_equals(event.type, type, 'the answer fires its event (#close-the-confirm-prompt)');
+      assert_equals(Object.getPrototypeOf(event), Event.prototype, `${type} is a plain Event, as "fire an event" creates (#close-the-confirm-prompt)`);
+      assert_false(event.composed, `${type} isn't composed, as "fire an event" leaves it (#close-the-confirm-prompt)`);
+      assert_equals(event.target, $('ev-iface'), `${type} is fired at the element (#close-the-confirm-prompt)`);
+    }
+  }, 'confirm and decline are plain Event objects that aren\'t composed, fired at the element');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<button type="button" id="ev-trusted" confirm="Go?">Go</button>`);
+    for (const [how, type] of [[accept, 'confirm'], [decline, 'decline']]) {
+      const event = await answer(t, $('ev-trusted'), how);
+      assert_true(event.isTrusted, `${type} is fired by the user agent, so it is trusted (#close-the-confirm-prompt)`);
+    }
+  }, 'confirm and decline are trusted events');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <form id="ev-form"><input id="ev-field" value="default">
+        <button type="reset" id="ev-reset" confirm="Clear?">Clear</button></form>
+      <button type="button" id="ev-pt" popovertarget="ev-pop" confirm="Show?">Show</button>
+      <div id="ev-pop" popover="manual">Menu</div>
+      <a id="ev-link" href="#ev-followed" confirm="Go?">Go</a>`);
+    t.add_cleanup(() => history.replaceState(null, '', location.pathname + location.search));
+    const seen = {};
+    $('ev-reset').addEventListener('confirm', () => { seen.reset = $('ev-field').value; });
+    $('ev-pt').addEventListener('confirm', () => { seen.popover = $('ev-pop').matches(':popover-open'); });
+    $('ev-link').addEventListener('confirm', () => { seen.hash = location.hash; });
+    $('ev-field').value = 'typed';
+    for (const id of ['ev-reset', 'ev-pt', 'ev-link']) {
+      const event = answered($(id));
+      $(id).click();
+      assert_prompt_open(`activating #${id}`);
+      await accept();
+      assert_equals(await event, 'confirm', `precondition: #${id} should ask, and Tab, then Enter, should confirm`);
+      await settle();
+    }
+    assert_equals(seen.reset, 'typed', 'a confirm listener sees the form before it is reset (#events: "just before the action runs")');
+    assert_equals($('ev-field').value, 'default', 'then the reset runs (#close-the-confirm-prompt step 6)');
+    assert_false(seen.popover, 'a confirm listener sees the popover before it is shown (#events)');
+    assert_true($('ev-pop').matches(':popover-open'), 'then the popover is shown (#close-the-confirm-prompt step 6)');
+    $('ev-pop').hidePopover();
+    assert_equals(seen.hash, '', 'a confirm listener sees the page before the link is followed (#events)');
+    assert_equals(location.hash, '#ev-followed', 'then the link is followed (#close-the-confirm-prompt step 6)');
+  }, 'confirm fires just before the action runs, so its listeners see the page as it was');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="ev-outer"><button type="button" id="ev-win" confirm="Go?">Go</button></div>`);
+    const heard = [];
+    const onWindow = (e) => heard.push(`window:${e.type}`);
+    const onDocument = (e) => heard.push(`document:${e.type}`);
+    for (const type of ['confirm', 'decline']) {
+      window.addEventListener(type, onWindow);
+      document.addEventListener(type, onDocument);
+      t.add_cleanup(() => { window.removeEventListener(type, onWindow); document.removeEventListener(type, onDocument); });
+    }
+    await answer(t, $('ev-win'), accept);
+    await answer(t, $('ev-win'), decline);
+    assert_array_equals(heard, ['document:confirm', 'window:confirm', 'document:decline', 'window:decline'],
+      'both events bubble through the document to the window (#events)');
+  }, 'confirm and decline bubble to the document and the window');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <button type="button" id="ev-h" confirm="Go?" onconfirm="window.evHeard.push('confirm:' + event.type)" ondecline="window.evHeard.push('decline:' + event.type)">Go</button>`);
+    window.evHeard = [];
+    t.add_cleanup(() => { delete window.evHeard; });
+    await answer(t, $('ev-h'), accept);
+    await answer(t, $('ev-h'), decline);
+    assert_array_equals(window.evHeard, ['confirm:confirm', 'decline:decline'],
+      'onconfirm and ondecline content attributes run when the user answers (#the-idl-attributes, GlobalEventHandlers)');
+  }, 'onconfirm and ondecline content attributes run when the user answers');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <button type="button" id="ev-open-dialog">Open</button>
+      <dialog id="ev-dialog"><button type="button" id="ev-in-dialog" confirm="Discard?">Discard</button></dialog>`);
+    const heard = [];
+    $('ev-dialog').addEventListener('cancel', (e) => heard.push(`cancel:${e.target.id}`));
+    $('ev-dialog').addEventListener('close', () => heard.push('close'));
+    $('ev-dialog').addEventListener('decline', (e) => heard.push(`decline:${e.target.id}`));
+    $('ev-dialog').showModal();
+    t.add_cleanup(() => $('ev-dialog').close());
+    const declined = answered($('ev-in-dialog'));
+    $('ev-in-dialog').click();
+    await press(ESC);
+    assert_equals(await declined, 'decline', 'Esc declines the prompt of the button inside the dialog (#events)');
+    await settle();
+    assert_true($('ev-dialog').open, 'the dialog stays open: the prompt\'s Esc is its own close request, not the dialog\'s (#other-features)');
+    assert_array_equals(heard, ['decline:ev-in-dialog'],
+      'a dialog\'s cancel listener doesn\'t hear a declined prompt from a button inside it (#events, #other-features)');
+  }, 'declining the prompt of a button in a modal dialog doesn\'t cancel or close the dialog');
+</script>

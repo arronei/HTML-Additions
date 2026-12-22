@@ -1,0 +1,79 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>confirm attribute: the action runs with the activation of the confirm button</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#close-the-confirm-prompt">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // The spec's note: "The action runs after the user activates the confirm button, so it has transient activation. A
+  // link with target="_blank" opens its window without being blocked as a popup." The first subtest must run before
+  // anything in this page has user activation, so these subtests stay in a file of their own, in this order.
+
+  // resources/opened.html reports on the channel named in its URL's fragment, so a page that new-tab.html opened late
+  // isn't counted here.
+  const CHANNEL = 'confirm-activation';
+  function opened(t) {
+    const names = [];
+    const channel = new BroadcastChannel(CHANNEL);
+    channel.onmessage = (e) => names.push(e.data.opened);
+    t.add_cleanup(() => channel.close());
+    return names;
+  }
+  const until = (condition, ms = 3000) => new Promise((resolve) => {
+    const started = performance.now();
+    (function check() {
+      if (condition() || performance.now() - started > ms) return resolve();
+      step_timeout(check, 50);
+    })();
+  });
+
+  promise_test(async (t) => {
+    // Not a failure of the browser: without this, the subtest can't tell the confirm button's activation from an
+    // earlier one, so it reports that it couldn't run (PRECONDITION_FAILED). Load the page again and don't touch it.
+    assert_implements_optional(!navigator.userActivation.hasBeenActive,
+      'this subtest needs a page that has had no user activation yet (#security-privacy: script can open a prompt without it); it must be the first thing that runs after the page loads');
+    const $ = fixture(t, `<a id="ua-first" href="resources/opened.html?ua-first#${CHANNEL}" target="_blank" confirm="Open it?">Open</a>`);
+    const names = opened(t);
+    let activeInListener = null;
+    $('ua-first').addEventListener('confirm', () => { activeInListener = navigator.userActivation.isActive; });
+    $('ua-first').click();
+    assert_prompt_open('a.click() from script, with no user activation');
+    await settle();
+    assert_array_equals(names, [], 'nothing opens before the answer (#patch-hyperlinks)');
+    const answer = answered($('ua-first'));
+    await accept();
+    assert_equals(await answer, 'confirm', 'Tab, then Enter, confirms (#asking-steps)');
+    assert_true(activeInListener, 'the confirm event and the action run with the transient activation of the confirm button (#close-the-confirm-prompt, note)');
+    await until(() => names.length);
+    // A little longer, so a link that opens twice is caught.
+    await settle();
+    assert_array_equals(names, ['ua-first'], 'the target="_blank" link opened its window, once, without being blocked as a popup (#close-the-confirm-prompt, note)');
+  }, 'a target=_blank link clicked from script with no user activation opens after the user confirms');
+
+  promise_test(async (t) => {
+    await new Promise((resolve) => step_timeout(resolve, 6000));
+    assert_true(navigator.userActivation.hasBeenActive, 'precondition: the page has sticky activation from the earlier key presses (HTML user activation)');
+    assert_false(navigator.userActivation.isActive, 'precondition: their transient activation has expired (HTML user activation)');
+    const $ = fixture(t, `<a id="ua-later" href="resources/opened.html?ua-later#${CHANNEL}" target="_blank" confirm="Open it?">Open</a>`);
+    const names = opened(t);
+    let activeInListener = null;
+    $('ua-later').addEventListener('confirm', () => { activeInListener = navigator.userActivation.isActive; });
+    $('ua-later').click();
+    assert_prompt_open('a.click() from script, with only sticky activation');
+    const answer = answered($('ua-later'));
+    await accept();
+    assert_equals(await answer, 'confirm', 'Tab, then Enter, confirms (#asking-steps)');
+    assert_true(activeInListener, 'the action runs with new transient activation from the confirm button, not the expired one (#close-the-confirm-prompt, note)');
+    await until(() => names.length);
+    await settle();
+    assert_array_equals(names, ['ua-later'], 'the target="_blank" link opened its window, once (#close-the-confirm-prompt, note)');
+  }, 'after an earlier activation expired, a target=_blank link clicked from script opens after the user confirms');
+</script>

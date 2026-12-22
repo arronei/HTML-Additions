@@ -11,47 +11,130 @@
 
   for (const [tag, iface] of [['button', 'HTMLButtonElement'], ['input', 'HTMLInputElement'], ['a', 'HTMLAnchorElement'], ['area', 'HTMLAreaElement']]) {
     test(() => {
-      assert_true('confirmMessage' in window[iface].prototype, 'on the prototype');
+      assert_true('confirmMessage' in window[iface].prototype, `confirmMessage is an attribute of ${iface} (#the-idl-attributes)`);
       const el = document.createElement(tag);
-      assert_equals(el.confirmMessage, '', 'missing attribute');
+      assert_equals(el.confirmMessage, '', 'with no confirm attribute, confirmMessage returns the empty string, as reflection does (#the-idl-attributes)');
       el.setAttribute('confirm', 'Delete this file?\nYou can\'t undo this.');
-      assert_equals(el.confirmMessage, 'Delete this file?\nYou can\'t undo this.', 'getter');
+      assert_equals(el.confirmMessage, 'Delete this file?\nYou can\'t undo this.', 'the getter returns the content attribute, line breaks and all (#the-idl-attributes, #the-content-attribute)');
       el.confirmMessage = 'Sure?';
-      assert_equals(el.getAttribute('confirm'), 'Sure?', 'setter');
+      assert_equals(el.getAttribute('confirm'), 'Sure?', 'the setter sets the content attribute (#the-idl-attributes)');
     }, `${iface}.confirmMessage reflects the confirm content attribute`);
   }
 
   test(() => {
-    assert_false('confirmMessage' in HTMLElement.prototype, 'HTMLElement');
-    assert_false('confirm' in HTMLButtonElement.prototype, 'no confirm property');
+    assert_false('confirmMessage' in HTMLElement.prototype, 'HTMLElement has no confirmMessage: it is only on the four interfaces (#the-idl-attributes)');
+    assert_false('confirm' in HTMLButtonElement.prototype, 'buttons have no confirm property, so inline handlers still reach window.confirm() (#the-idl-attributes, note)');
   }, 'other elements have no confirmMessage, and buttons have no confirm property');
 
   test(() => {
     document.getElementById('inline').click();
-    assert_equals(window.seen, 'function');
+    assert_equals(window.seen, 'function', 'confirm in an inline handler on a button is window.confirm() (#the-idl-attributes, note; #other-features)');
   }, 'inline event handlers on a button still reach window.confirm()');
 
   test(() => {
     for (const target of [HTMLElement.prototype, Document.prototype, window]) {
-      assert_true('onconfirm' in target, String(target));
+      assert_true('onconfirm' in target, `${target} has onconfirm: GlobalEventHandlers (#the-idl-attributes)`);
     }
     const button = document.createElement('button');
-    assert_equals(button.onconfirm, null, 'initial value');
+    assert_equals(button.onconfirm, null, 'an event handler IDL attribute starts as null (#the-idl-attributes)');
     let calls = 0;
     button.onconfirm = () => calls++;
     button.dispatchEvent(new Event('confirm'));
-    assert_equals(calls, 1, 'calls');
+    assert_equals(calls, 1, 'the handler runs once for an event of its type (#the-idl-attributes)');
   }, 'onconfirm is an event handler IDL attribute on GlobalEventHandlers');
 
   test(() => {
     for (const target of [HTMLElement.prototype, Document.prototype, window]) {
-      assert_true('ondecline' in target, String(target));
+      assert_true('ondecline' in target, `${target} has ondecline: GlobalEventHandlers (#the-idl-attributes)`);
     }
     const button = document.createElement('button');
-    assert_equals(button.ondecline, null, 'initial value');
+    assert_equals(button.ondecline, null, 'an event handler IDL attribute starts as null (#the-idl-attributes)');
     let calls = 0;
     button.ondecline = () => calls++;
     button.dispatchEvent(new Event('decline'));
-    assert_equals(calls, 1, 'calls');
+    assert_equals(calls, 1, 'the handler runs once for an event of its type (#the-idl-attributes)');
   }, 'ondecline is an event handler IDL attribute on GlobalEventHandlers');
+  for (const [tag, iface] of [['button', 'HTMLButtonElement'], ['input', 'HTMLInputElement'], ['a', 'HTMLAnchorElement'], ['area', 'HTMLAreaElement']]) {
+    test(() => {
+      const descriptor = Object.getOwnPropertyDescriptor(window[iface].prototype, 'confirmMessage');
+      assert_not_equals(descriptor, undefined, `confirmMessage is an attribute of ${iface} (#the-idl-attributes)`);
+      assert_equals(typeof descriptor.get, 'function', 'an accessor with a getter (#the-idl-attributes)');
+      assert_equals(typeof descriptor.set, 'function', 'and a setter: it isn\'t readonly (#the-idl-attributes)');
+      const el = document.createElement(tag);
+      el.confirmMessage = null;
+      assert_equals(el.getAttribute('confirm'), 'null', 'a DOMString attribute converts null to "null" (#the-idl-attributes)');
+      el.confirmMessage = 42;
+      assert_equals(el.getAttribute('confirm'), '42', 'and numbers to strings (#the-idl-attributes)');
+      el.confirmMessage = '';
+      assert_true(el.hasAttribute('confirm'), 'setting the empty string sets the attribute, as reflection does (#the-idl-attributes)');
+      assert_equals(el.getAttribute('confirm'), '', 'to the empty string (#the-idl-attributes)');
+      el.setAttribute('confirm', '  Sure?  ');
+      assert_equals(el.confirmMessage, '  Sure?  ', 'the getter returns the value as it is, not trimmed (#the-idl-attributes)');
+    }, `${iface}.confirmMessage is a DOMString accessor that converts values and returns them as they are`);
+  }
+
+  test(() => {
+    for (const type of ['text', 'checkbox', 'submit']) {
+      const input = document.createElement('input');
+      input.type = type;
+      input.setAttribute('confirm', 'Sure?');
+      assert_equals(input.confirmMessage, 'Sure?', `confirmMessage reflects on an input of type ${type}, whether or not the attribute applies (#the-idl-attributes)`);
+    }
+    const link = document.createElement('a');
+    link.confirmMessage = 'Go?';
+    assert_equals(link.getAttribute('confirm'), 'Go?', 'and on a link without an href (#the-idl-attributes)');
+  }, 'confirmMessage reflects whether or not the attribute applies to the element');
+
+  test(() => {
+    assert_true('confirmMessage' in HTMLButtonElement.prototype, 'precondition: buttons have confirmMessage (#the-idl-attributes)');
+    for (const iface of ['HTMLElement', 'HTMLSelectElement', 'HTMLTextAreaElement', 'HTMLFormElement', 'HTMLDivElement', 'HTMLLinkElement', 'SVGAElement', 'Element']) {
+      assert_false('confirmMessage' in window[iface].prototype, `${iface} has no confirmMessage: the IDL adds it only to HTMLButtonElement, HTMLInputElement, HTMLAnchorElement, and HTMLAreaElement (#the-idl-attributes)`);
+    }
+  }, 'confirmMessage is only on button, input, a, and area elements');
+
+  test(() => {
+    const name = 'confirm-message-reactions';
+    const calls = [];
+    customElements.define(name, class extends HTMLButtonElement {
+      static observedAttributes = ['confirm'];
+      attributeChangedCallback(attribute, oldValue, newValue) { calls.push(`${oldValue}->${newValue}`); }
+    }, { extends: 'button' });
+    const button = document.createElement('button', { is: name });
+    button.confirmMessage = 'Sure?';
+    assert_array_equals(calls, ['null->Sure?'], 'the setter is [CEReactions]: attributeChangedCallback has run when it returns (#the-idl-attributes)');
+  }, 'the confirmMessage setter runs custom element reactions');
+
+  test(() => {
+    for (const iface of ['SVGElement', 'MathMLElement']) {
+      assert_true('onconfirm' in window[iface].prototype, `${iface} has onconfirm: GlobalEventHandlers (#the-idl-attributes)`);
+      assert_true('ondecline' in window[iface].prototype, `${iface} has ondecline: GlobalEventHandlers (#the-idl-attributes)`);
+    }
+  }, 'onconfirm and ondecline are on SVG and MathML elements too, through GlobalEventHandlers');
+
+  for (const type of ['confirm', 'decline']) {
+    test(() => {
+      const button = document.createElement('button');
+      button.setAttribute(`on${type}`, 'window.handled = event.type');
+      assert_equals(typeof button[`on${type}`], 'function', `the on${type} content attribute is compiled into the on${type} IDL attribute (#the-idl-attributes, GlobalEventHandlers)`);
+      window.handled = null;
+      button.dispatchEvent(new Event(type));
+      assert_equals(window.handled, type, `the on${type} content attribute's handler runs for a ${type} event (#the-idl-attributes)`);
+      delete window.handled;
+    }, `on${type} is an event handler content attribute on HTML elements`);
+  }
+
+  test(() => {
+    for (const target of [document.body, document]) {
+      let calls = 0;
+      target.ondecline = () => calls++;
+      document.body.dispatchEvent(new Event('decline', { bubbles: true }));
+      target.ondecline = null;
+      assert_equals(calls, 1, `${target.nodeName}.ondecline hears a bubbling decline event (#the-idl-attributes)`);
+    }
+    let calls = 0;
+    window.onconfirm = () => calls++;
+    document.body.dispatchEvent(new Event('confirm', { bubbles: true }));
+    window.onconfirm = null;
+    assert_equals(calls, 1, 'window.onconfirm hears a bubbling confirm event (#the-idl-attributes)');
+  }, 'the handlers on the body, the document, and the window hear bubbling events');
 </script>

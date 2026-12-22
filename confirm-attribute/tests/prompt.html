@@ -23,7 +23,7 @@
     await test_driver.click($('b'));
     const answer = answered($('b'));
     await press(ENTER);
-    assert_equals(await answer, 'decline');
+    assert_equals(await answer, 'decline', 'focus starts on the cancel button, so Enter declines (#asking-steps step 5)');
   }, 'focus starts on the cancel button, so Enter declines');
 
   promise_test(async (t) => {
@@ -31,7 +31,7 @@
     await test_driver.click($('b'));
     const answer = answered($('b'));
     await press(TAB, ENTER);
-    assert_equals(await answer, 'confirm');
+    assert_equals(await answer, 'confirm', 'Tab moves to the confirm button, and Enter activates it, which confirms (#asking-steps)');
   }, 'Tab, then Enter, confirms');
 
   promise_test(async (t) => {
@@ -39,17 +39,17 @@
     await test_driver.click($('b'));
     const answer = answered($('b'));
     await press(ESC);
-    assert_equals(await answer, 'decline');
+    assert_equals(await answer, 'decline', 'Esc is a close request, which declines (#asking-steps)');
   }, 'Esc declines');
 
   promise_test(async (t) => {
     const $ = fixture(t, BUTTON);
     await test_driver.click($('b'));
-    assert_not_equals(document.activeElement, $('b'), 'focus is in the prompt');
+    assert_not_equals(document.activeElement, $('b'), 'focus moves into the prompt (#asking-steps step 5)');
     const answer = answered($('b'));
     await press(ESC);
     await answer;
-    assert_equals(document.activeElement, $('b'), 'focus is back');
+    assert_equals(document.activeElement, $('b'), 'focus goes back to the element that was focused before the prompt opened (#close-the-confirm-prompt step 3)');
   }, 'focus moves into the prompt, and back to the element when it closes');
 
   promise_test(async (t) => {
@@ -61,7 +61,7 @@
     const answer = answered($('b'));
     await press(ESC);
     await answer;
-    assert_array_equals(events, ['click:b', 'decline:b']);
+    assert_array_equals(events, ['click:b', 'decline:b'], 'the click on the other button did nothing: the rest of the page is inert while the prompt is open (#the-confirm-prompt)');
   }, 'the rest of the page is inert while the prompt is open');
 
   promise_test(async (t) => {
@@ -75,7 +75,7 @@
     await answer;
     await press(ESC);
     await settle();
-    assert_equals(confirms, 1);
+    assert_equals(confirms, 1, 'activating the element again while its prompt is open returns, so one prompt and one confirm (#asking-steps step 2)');
   }, 'activating the element again while its prompt is open doesn\'t open another');
 
   promise_test(async (t) => {
@@ -84,9 +84,147 @@
     $('b').addEventListener('confirm', () => { ran = true; });
     $('b').addEventListener('decline', () => { ran = true; });
     await test_driver.click($('b'));
+    assert_prompt_open('a click on the button');
     $('b').remove();
     await press(TAB, ENTER);
     await settle();
-    assert_false(ran);
+    assert_false(ran, 'removing the element closes its prompt with no event and without running the action (#close-the-confirm-prompt)');
   }, 'removing the element closes its prompt without an answer');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<input id="pr-field" aria-label="Field"><button type="button" id="pr-restore" confirm="Delete?">Delete</button>`);
+    $('pr-field').focus();
+    $('pr-restore').click();
+    assert_prompt_open('button.click()');
+    assert_not_equals(document.activeElement, $('pr-field'), 'focus moves into the prompt (#asking-steps step 5)');
+    const answer = answered($('pr-restore'));
+    await press(ESC);
+    assert_equals(await answer, 'decline', 'Enter or Esc declines (#asking-steps)');
+    assert_equals(document.activeElement, $('pr-field'),
+      'focus goes back to the element that was focused before the prompt opened, as for a modal dialog, even when that isn\'t the element (#asking-steps step 4, #close-the-confirm-prompt step 3)');
+  }, 'focus goes back to the element that had it before the prompt opened');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<button type="button" id="pr-inert" confirm="Delete?">Delete</button><button type="button" id="pr-other">Other</button>`);
+    $('pr-inert').click();
+    $('pr-other').focus();
+    assert_not_equals(document.activeElement, $('pr-other'), 'an element of the page can\'t take focus while the prompt is open: the page is inert (#the-confirm-prompt)');
+    const answer = answered($('pr-inert'));
+    await press(ESC);
+    assert_equals(await answer, 'decline', 'Esc declines (#asking-steps)');
+    $('pr-other').focus();
+    assert_equals(document.activeElement, $('pr-other'), 'once the prompt closes, the page isn\'t inert any more (#close-the-confirm-prompt step 3)');
+    const events = record(t);
+    await test_driver.click($('pr-other'));
+    assert_array_equals(events, ['click:pr-other'], 'and the page takes clicks again (#close-the-confirm-prompt step 3)');
+  }, 'the page is inert to focus while the prompt is open, and not after it closes');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<button type="button" id="pr-space" confirm="Delete?">Delete</button>`);
+    $('pr-space').click();
+    assert_prompt_open('button.click()');
+    const answer = answered($('pr-space'));
+    await press(SPACE);
+    assert_equals(await answer, 'decline', 'focus starts on the cancel button, so Space declines (#asking-steps step 5, #a11y)');
+  }, 'Space declines, because focus starts on the cancel button');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<button type="button" id="pr-block" confirm="Delete?">Delete</button>`);
+    let timerRan = false;
+    step_timeout(() => { timerRan = true; }, 0);
+    let returned = false;
+    $('pr-block').click();
+    returned = true;
+    assert_true(returned, 'click() returns while the prompt is open (#the-confirm-prompt)');
+    assert_prompt_open('button.click()');
+    await settle();
+    assert_true(timerRan, 'a timer runs while the prompt is open: showing the prompt doesn\'t block script (#the-confirm-prompt)');
+    assert_true(pageIsInert(), 'and the prompt is still open, waiting for the user (#the-confirm-prompt)');
+    const answer = answered($('pr-block'));
+    await press(ESC);
+    assert_equals(await answer, 'decline', 'Enter or Esc declines (#asking-steps)');
+  }, 'script keeps running while the prompt is open');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="pr-holder"><button type="button" id="pr-reinsert" confirm="Delete?">Delete</button></div>`);
+    const button = $('pr-reinsert');
+    const events = record(t);
+    button.click();
+    assert_prompt_open('button.click()');
+    button.remove();
+    await settle();
+    assert_false(pageIsInert(), 'removing the element removes its prompt, so the page isn\'t inert any more (#close-the-confirm-prompt)');
+    $('pr-holder').append(button);
+    const answer = answered(button);
+    button.click();
+    assert_prompt_open('activating the element again once it is back in the document');
+    await accept();
+    assert_equals(await answer, 'confirm', 'the element\'s confirm prompt was set to null, so it asks again (#close-the-confirm-prompt)');
+    assert_array_equals(events, ['click:pr-reinsert', 'click:pr-reinsert', 'confirm:pr-reinsert'], 'no event for the prompt that was removed (#close-the-confirm-prompt)');
+  }, 'removing the element removes its prompt, and it asks again when it is put back');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<input id="pr-order-field" aria-label="Field"><button type="button" id="pr-order" confirm="Delete?">Delete</button>`);
+    const [field, button] = [$('pr-order-field'), $('pr-order')];
+    // What a listener for each answer finds: the prompt is closed and focus is back before the event fires.
+    const found = [];
+    for (const type of ['decline', 'confirm']) {
+      button.addEventListener(type, () => {
+        const focused = document.activeElement;
+        found.push({ type, focused, inert: pageIsInert() });
+      });
+    }
+    for (const [type, answer] of [['decline', decline], ['confirm', accept]]) {
+      field.focus();
+      button.click();
+      assert_prompt_open('button.click()');
+      const event = answered(button);
+      await answer();
+      assert_equals(await event, type, `the answer fires ${type} (#asking-steps)`);
+    }
+    assert_array_equals(found.map(({ type }) => type), ['decline', 'confirm'], 'one event for each answer (#close-the-confirm-prompt steps 4 and 5)');
+    for (const { type, focused, inert } of found) {
+      assert_equals(focused, field,
+        `when ${type} fires, focus is already back on the element that had it before the prompt opened (#close-the-confirm-prompt: step 3 comes before steps 4 and 5)`);
+      assert_false(inert,
+        `when ${type} fires, the prompt is already removed and the document isn't inert any more (#close-the-confirm-prompt: steps 2 and 3 come before steps 4 and 5)`);
+    }
+  }, 'the prompt is closed, and focus is back, before decline or confirm fires');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <input id="pr-sync-field" aria-label="Field"><span id="pr-sync-stop" tabindex="0">Stop</span>
+      <div id="pr-sync-holder"><button type="button" id="pr-sync" confirm="Delete?">Delete</button></div>`);
+    const button = $('pr-sync');
+    const events = record(t, ['confirm', 'decline']);
+    $('pr-sync-field').focus();
+    button.click();
+    assert_prompt_open('button.click()');
+    button.remove();
+    assert_equals(document.activeElement, $('pr-sync-field'),
+      'when the element is removed, its prompt is removed as in step 3, which moves focus back to the element that had it, at once (#close-the-confirm-prompt)');
+    assert_false(pageIsInert(), 'and stops making the document inert, at once, not at the next rendering update (#close-the-confirm-prompt)');
+    $('pr-sync-holder').append(button);
+    assert_false(pageIsInert(), 'the element\'s confirm prompt was set to null when it was removed, so putting it back in the same task doesn\'t bring the prompt back (#close-the-confirm-prompt)');
+    // Tab moves from the field to the span, where Enter does nothing. If a prompt were still open, they would confirm it.
+    await press(TAB, ENTER);
+    await settle();
+    assert_array_equals(events, [], 'no prompt is left to answer, so the keys that would confirm fire no event (#close-the-confirm-prompt)');
+    assert_false(pageIsInert(), 'and no prompt is open (#close-the-confirm-prompt)');
+  }, 'removing the element removes its prompt at once, and putting it back in the same task doesn\'t bring the prompt back');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<input id="pr-gone-field" aria-label="Field"><button type="button" id="pr-gone" confirm="Delete?">Delete</button>`);
+    const events = record(t, ['confirm', 'decline']);
+    $('pr-gone-field').focus();
+    $('pr-gone').click();
+    assert_prompt_open('button.click()');
+    assert_not_equals(document.activeElement, $('pr-gone-field'), 'focus moves into the prompt (#asking-steps step 5)');
+    $('pr-gone').remove();
+    await settle();
+    assert_equals(document.activeElement, $('pr-gone-field'),
+      'removing the element removes its prompt as in step 3, which moves focus back to the element that was focused before the prompt opened (#close-the-confirm-prompt)');
+    assert_false(pageIsInert(), 'and the document isn\'t inert any more (#close-the-confirm-prompt)');
+    assert_array_equals(events, [], 'without firing any event (#close-the-confirm-prompt)');
+  }, 'removing the element gives focus back to the element that had it before the prompt opened');
 </script>

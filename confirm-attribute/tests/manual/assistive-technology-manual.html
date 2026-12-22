@@ -1,0 +1,91 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>confirm attribute: the prompt with assistive technology (manual)</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#a11y">
+<script src="/resources/testharness.js"></script>
+<script>setup({ explicit_timeout: true });</script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="../resources/helpers.js"></script>
+<style>
+  .step { border: 1px solid; padding: 0 1em 1em; margin-block: 1em; }
+  .step button { font: inherit; margin-inline-end: 0.5em; }
+  .precondition { font-weight: bold; color: #a40e26; }
+</style>
+<body>
+<h1>The prompt with assistive technology</h1>
+<p>
+  No web-exposed API reads the prompt's role, name, or modality, so a person runs these steps with a screen reader or the
+  browser's accessibility inspector (in Chrome DevTools, the Elements panel's Accessibility pane, with "Enable full-page
+  accessibility tree"). Press Pass or Fail for each step.
+</p>
+
+<div class="step" data-step="role">
+  <h2>1. The prompt is a modal alertdialog named by its message</h2>
+  <button type="button" confirm="Delete report.pdf? You can't undo this.">Delete</button>
+  <p>Press Delete. The screen reader announces an alert dialog named "Delete report.pdf? You can't undo this.", then the
+    focused "Cancel" button. In the accessibility inspector the prompt's role is <code>alertdialog</code>, its name is
+    the message, and it is modal (#a11y). Press Esc.</p>
+</div>
+<div class="step" data-step="modal">
+  <h2>2. The user stays inside the prompt</h2>
+  <button type="button" confirm="Sign out of every device?">Sign out</button>
+  <p>Press Sign out. With the screen reader's virtual cursor or browse mode, try to move to the text of this page: you
+    can't, only the prompt's message and buttons are reachable (#a11y, #the-confirm-prompt). Tab and Shift+Tab move only
+    between Cancel and the confirm button. Press Esc.</p>
+</div>
+<div class="step" data-step="name">
+  <h2>3. The confirm button says what will happen</h2>
+  <button type="button" aria-label="Remove" confirm="Remove Ana from this project?"><span aria-hidden="true">✕</span></button>
+  <p>Press ✕ and Tab once: the screen reader announces a button named "Remove", the element's accessible name (#a11y).
+    Press Esc.</p>
+</div>
+<div class="step" data-step="focus-back">
+  <h2>4. Focus goes back when the prompt closes</h2>
+  <button type="button" confirm="Archive this thread?">Archive</button>
+  <p>Press Archive, then Esc. The screen reader announces the Archive button again: focus is back where it was (#a11y).</p>
+</div>
+
+<script>
+  'use strict';
+  // First, script checks that a click on a button with the attribute opens a prompt (the page becomes inert) and that
+  // the button's action waits. In a browser without the feature these buttons act at once and nothing shows, which a
+  // person could mistake for a result, so there every step fails at once and its Pass and Fail buttons are disabled.
+  async function precondition() {
+    const form = document.createElement('form');
+    form.innerHTML = '<input value="default"><button type="reset" confirm="Probe?">Probe</button>';
+    form.style.cssText = 'position: fixed; opacity: 0; pointer-events: none';
+    document.body.append(form);
+    form.elements[0].value = 'typed';
+    form.elements[1].click();
+    const asked = pageIsInert() && form.elements[0].value === 'typed';
+    form.remove();
+    for (let i = 0; i < 30 && pageIsInert(); i++) await new Promise((resolve) => step_timeout(resolve, 20));
+    if (!asked) throw new Error('precondition: a click on a reset button with a confirm attribute should open a prompt (the page becomes inert) and hold back the reset (#asking-steps)');
+  }
+  const checked = precondition();
+  checked.catch(() => {});
+
+  for (const step of document.querySelectorAll('[data-step]')) {
+    const title = step.querySelector('h2').textContent.replace(/^\d+\.\s*/, '');
+    const pass = document.createElement('button');
+    const fail = document.createElement('button');
+    pass.textContent = 'Pass';
+    fail.textContent = 'Fail';
+    pass.disabled = fail.disabled = true;
+    step.append(pass, fail);
+    const answer = new Promise((resolve, reject) => {
+      pass.onclick = () => { step.dataset.result = 'pass'; resolve(); };
+      fail.onclick = () => { step.dataset.result = 'fail'; reject(new Error('the tester saw a different result than the step describes')); };
+    });
+    answer.catch(() => {});
+    const ready = checked.then(() => { pass.disabled = fail.disabled = false; }, (error) => {
+      step.dataset.result = 'fail';
+      const note = document.createElement('p');
+      note.className = 'precondition';
+      note.textContent = `Failed before you could check it: ${error.message}`;
+      step.append(note);
+      throw error;
+    });
+    promise_test(() => ready.then(() => answer), title);
+  }
+</script>

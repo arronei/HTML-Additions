@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The confirm attribute: native implementation demo</title>
+<!-- This page tests the browser's own implementation. It must never load the polyfill. -->
+<link rel="stylesheet" href="../../resources/native-demo.css">
+<script src="../../resources/native-demo.js"
+        data-feature="the confirm attribute"
+        data-native="'confirmMessage' in HTMLButtonElement.prototype"
+        data-flag="Enable HTML Additions"
+        data-polyfill-demo="../polyfill/demo.html"></script>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+  body { max-width: 56rem; margin: 0 auto; padding: 1rem; }
+  button, input { font: inherit; }
+  code, output, kbd { font-family: ui-monospace, monospace; }
+  h2 { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid light-dark(#d1d9e0, #3d444d); }
+  .spec { color: light-dark(#59636e, #9198a1); }
+  .example { padding: 0.75rem 1rem; border: 1px solid light-dark(#d1d9e0, #3d444d); border-radius: 0.375rem; }
+  .example > :first-child { margin-top: 0; }
+  .example > :last-child { margin-bottom: 0; }
+  .row { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin: 0.5rem 0; }
+  output.log { display: block; margin-top: 0.5rem; padding: 0.25rem 0.5rem; border-radius: 0.25rem; background: #8881;
+               white-space: pre-wrap; min-block-size: 1.5em; }
+  ul.list:empty::before { content: "(empty)"; color: GrayText; }
+  button.empty { inline-size: 3rem; block-size: 2rem; vertical-align: middle; }
+  .icon { inline-size: 1em; block-size: 1em; vertical-align: -0.125em; }
+  /* The styling example: in a browser without ::confirm these rules are dropped. */
+  button.danger::confirm { border: none; border-radius: 16px; padding: 24px; box-shadow: 0 8px 32px #0004; }
+  button.danger::confirm::backdrop { background: #0006; }
+  /* Fixtures for the automated checks: in the page, so they can ask, but not seen. */
+  .scratch { position: fixed; top: 0; left: 0; opacity: 0; pointer-events: none; }
+</style>
+
+<div id="native-demo-banner"></div>
+
+<header>
+  <h1>The confirm attribute: native implementation demo</h1>
+  <p>
+    This page checks the browser’s own implementation of the <code>confirm</code> attribute against the
+    <a href="../spec/index.html">Confirm Attribute spec</a>. It loads <strong>no polyfill</strong>. In a browser without
+    the feature, every check of the feature reads <strong>NOT SUPPORTED</strong>, the checks of behavior the feature
+    must not change read <strong>UNCHANGED</strong>, and the checks by eye are disabled. To see the behavior in any
+    browser, use the <a href="../polyfill/demo.html">polyfill demo</a>.
+  </p>
+  <p>
+    Rows marked <strong>PASS</strong>, <strong>FAIL</strong>, <strong>NOT SUPPORTED</strong>, or
+    <strong>UNCHANGED</strong> are checked by script when the page loads, on elements of their own. Script can open a
+    prompt (a click from script asks too) but can’t answer it, so each check closes its prompt by removing its element,
+    which the spec says closes it with no answer. <strong>Run the checks again</strong> repeats them. A row that reads
+    <strong>PASSES WITHOUT THE FEATURE</strong> is a broken check: it passed in a browser that doesn’t have the feature,
+    so it doesn’t test it. Rows marked <strong>CHECK BY EYE</strong> are for you: follow the instruction, compare with the
+    reference where there is one, and press Pass or Fail. They are disabled until the check “Activating an element opens
+    a prompt and holds back its action” passes. Each row links to the part of the spec it checks.
+  </p>
+</header>
+
+<main id="main">
+  <section aria-labelledby="attribute-heading">
+    <h2 id="attribute-heading">The attribute, its IDL, and its events</h2>
+    <p class="spec"><code>confirmMessage</code> reflects <code>confirm</code> on buttons, inputs, and links. There’s no
+      <code>confirm</code> property, so <code>onclick="return confirm('…')"</code> still reaches
+      <code>window.confirm()</code>. <code>onconfirm</code> and <code>ondecline</code> are event handlers on every
+      element.</p>
+    <div id="attribute-checks"></div>
+  </section>
+
+  <section aria-labelledby="asking-heading">
+    <h2 id="asking-heading">Asking</h2>
+    <p class="spec">Activating a button or link with a non-empty <code>confirm</code> attribute shows a modal prompt with
+      the question, Cancel, and a button named like the element. The action (reset, command, popover, link) waits for
+      the answer; the page is inert meanwhile, but script keeps running. Focus starts on Cancel: <kbd>Enter</kbd>
+      declines, <kbd>Tab</kbd> then <kbd>Enter</kbd> confirms, and <kbd>Esc</kbd> declines. The element hears
+      <code>confirm</code> or <code>decline</code>.</p>
+    <div class="example">
+      <form id="ex-form">
+        <div class="row">
+          <label>Name <input id="ex-name" value="Ana"></label>
+          <button type="reset" id="ex-reset" confirm="Clear everything you’ve typed?">Clear</button>
+        </div>
+      </form>
+      <div class="row">
+        <button id="ex-cmd" commandfor="ex-cart" command="--empty" confirm="Remove every item from your cart?">Empty cart</button>
+        <button id="ex-pop" popovertarget="ex-menu" confirm="Show the menu?">Menu</button>
+        <button type="button" id="ex-trash" confirm="Permanently delete the 14 items in the trash?">Empty trash</button>
+        <a id="ex-link" href="#asking-heading" confirm="Jump to the top of this section?">Jump to this section</a>
+      </div>
+      <ul id="ex-cart" class="list"><li>Socks</li><li>Hat</li></ul>
+      <div id="ex-menu" popover>A menu. Press <kbd>Esc</kbd> to close it.</div>
+      <output class="log" id="ex-log" aria-live="polite"></output>
+    </div>
+    <div id="asking-checks"></div>
+  </section>
+
+  <section aria-labelledby="submit-heading">
+    <h2 id="submit-heading">Submit buttons</h2>
+    <p class="spec">A submit button asks after constraint validation and before the <code>submit</code> event, so an
+      invalid form shows what to fix and no prompt. Clicks, <kbd>Enter</kbd> in a field, and
+      <code>requestSubmit(button)</code> ask; <code>form.submit()</code> doesn’t.</p>
+    <div class="example">
+      <form id="ex-close">
+        <div class="row">
+          <label>Type your username to confirm <input id="ex-user" name="username" required></label>
+          <button id="ex-close-button" confirm="Close your account? Your data will be deleted after 30 days.">Close account</button>
+        </div>
+      </form>
+      <output class="log" id="ex-close-log" aria-live="polite"></output>
+    </div>
+    <div id="submit-checks"></div>
+  </section>
+
+  <section aria-labelledby="prompt-heading">
+    <h2 id="prompt-heading">The prompt</h2>
+    <p class="spec">The message is the attribute’s value when the prompt opened, with its line breaks. The confirm button
+      repeats the element’s accessible name, or says “OK” if it has none; the other button says “Cancel”, in the
+      browser’s language.</p>
+    <div class="example">
+      <div class="row">
+        <button type="button" id="ex-icon" aria-label="Remove" confirm="Remove Ana from this project?
+She’ll lose access to its files."><svg class="icon" aria-hidden="true" viewBox="0 0 16 16"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2"/></svg></button>
+        <input type="button" id="ex-input" value="Send now" confirm="Send this message to all 2,400 members?">
+        <button type="button" id="ex-noname" class="empty" confirm="Continue?"></button><span aria-hidden="true">← an empty button</span>
+        <button type="button" id="ex-change" confirm="The first question?">Change the question</button>
+      </div>
+    </div>
+    <div id="prompt-checks"></div>
+  </section>
+
+  <section aria-labelledby="links-heading">
+    <h2 id="links-heading">Links opened in a new tab or window</h2>
+    <p class="spec">A link opened with a modifier key, a middle click, or “Open link in new tab” asks in this page first,
+      and opens only after the user confirms. Copying, bookmarking, or dragging the link doesn’t ask.</p>
+    <div class="example">
+      <p><a id="ex-newtab" href="../spec/index.html" confirm="Open the spec?">The Confirm Attribute spec</a></p>
+    </div>
+    <div id="links-checks"></div>
+  </section>
+
+  <section aria-labelledby="styling-heading">
+    <h2 id="styling-heading">Styling with ::confirm</h2>
+    <p class="spec">The prompt is the element’s <code>::confirm</code> pseudo-element, in the top layer with a
+      <code>::backdrop</code>, styled like a modal dialog by default and inheriting from the element.</p>
+    <div class="example">
+      <pre><code>button.danger::confirm { border: none; border-radius: 16px; padding: 24px; box-shadow: 0 8px 32px #0004; }
+button.danger::confirm::backdrop { background: #0006; }</code></pre>
+      <div class="row">
+        <button type="button" id="ex-plain" confirm="Delete report.pdf?">Delete (default style)</button>
+        <button type="button" id="ex-danger" class="danger" confirm="Delete report.pdf?">Delete (styled)</button>
+      </div>
+    </div>
+    <div id="styling-checks"></div>
+  </section>
+
+  <section aria-labelledby="a11y-heading">
+    <h2 id="a11y-heading">Accessibility and security</h2>
+    <p class="spec">The prompt is a modal <code>alertdialog</code> named by its message. It belongs to the page: it must
+      not look like browser UI or show the page’s origin as if vouching for it.</p>
+    <div id="a11y-checks"></div>
+  </section>
+</main>
+
+<script>
+  'use strict';
+  const D = NativeDemo;
+  const spec = (anchor) => `../spec/index.html#${anchor}`;
+  const $ = (id) => document.getElementById(id);
+
+  // The examples' log: every confirm, decline, reset, submit, and command event in the examples.
+  function logEvents(scope, output) {
+    for (const type of ['confirm', 'decline', 'reset', 'submit', 'command', 'invalid']) {
+      scope.addEventListener(type, (event) => {
+        if (event.target.closest('.scratch')) return;
+        if (type === 'submit') event.preventDefault(); // The examples stay on this page.
+        const name = event.target.id || event.target.localName;
+        output.textContent = `${output.textContent}${output.textContent ? '\n' : ''}${type} at #${name}`.split('\n').slice(-6).join('\n');
+      }, true);
+    }
+  }
+  logEvents(document, $('ex-log'));
+  logEvents($('ex-close'), $('ex-close-log'));
+  $('ex-cart').addEventListener('command', (event) => { if (event.command === '--empty') $('ex-cart').replaceChildren(); });
+
+  // True when the page is inert, as it is while a prompt is open (#the-confirm-prompt): a probe can't take focus.
+  function pageIsInert() {
+    const probe = document.createElement('button');
+    probe.className = 'scratch';
+    probe.tabIndex = -1;
+    probe.setAttribute('aria-hidden', 'true');
+    document.body.append(probe);
+    const before = document.activeElement;
+    probe.focus({ preventScroll: true });
+    const inert = document.activeElement !== probe;
+    probe.remove();
+    // Without a prompt the probe took focus: give it back.
+    if (!inert && before && before !== document.body) before.focus({ preventScroll: true });
+    return inert;
+  }
+  const frame = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+  // Waits until no prompt is open (removing an element closes its prompt, but not always at once), up to a second.
+  async function settled() {
+    for (let i = 0; i < 30 && pageIsInert(); i++) await frame();
+    return !pageIsInert();
+  }
+
+  // Each automated check builds its own elements in a box at the end of the page, and removes them when it's done,
+  // which closes any prompt they opened, with no answer. Submissions are canceled so the page stays put.
+  async function scratch(html, fn) {
+    if (!await settled()) return { skip: 'A prompt is open. Answer it and run the checks again.' };
+    const box = document.createElement('div');
+    box.className = 'scratch';
+    box.setAttribute('aria-hidden', 'true');
+    box.innerHTML = html;
+    box.addEventListener('submit', (event) => event.preventDefault());
+    document.body.append(box);
+    try {
+      return await fn((id) => box.querySelector(`#${id}`), box);
+    } finally {
+      box.remove();
+      await settled();
+    }
+  }
+  // Records confirm, decline, and the actions' events in the box.
+  function recorder(box, types = ['confirm', 'decline', 'reset', 'submit', 'command', 'invalid']) {
+    const seen = [];
+    for (const type of types) box.addEventListener(type, (event) => seen.push(`${type}:${event.target.id}`), true);
+    return seen;
+  }
+
+  // The positive control for the checks by eye: set by the first check in "Asking".
+  let asks = null;
+  const asksPrecondition = () => asks === true ||
+    'Activating a button with a confirm attribute didn’t open a prompt here (see “Activating an element opens a prompt and holds back its action”), so there is nothing to check.';
+
+  // The attribute, its IDL, and its events.
+  D.check('confirmMessage reflects confirm on button, input, a, and area', spec('the-idl-attributes'), () => {
+    const got = ['button', 'input', 'a', 'area'].map((tag) => {
+      const el = document.createElement(tag);
+      el.setAttribute('confirm', 'Sure?\nReally?');
+      const read = el.confirmMessage;
+      el.confirmMessage = 'Delete?';
+      return `${tag}: ${JSON.stringify(read)} / ${JSON.stringify(el.getAttribute('confirm'))}`;
+    });
+    return D.same(['button', 'input', 'a', 'area'].map((tag) => `${tag}: "Sure?\\nReally?" / "Delete?"`).join('; '), got.join('; '));
+  }, { in: '#attribute-checks' });
+  D.check('There’s no confirm property, so inline handlers still reach window.confirm()', spec('the-idl-attributes'), () => {
+    const button = document.createElement('button');
+    button.setAttribute('onclick', 'return typeof confirm');
+    return D.same('confirm in a button: false; confirm in an inline handler: function',
+      `confirm in a button: ${'confirm' in button}; confirm in an inline handler: ${button.onclick()}`);
+  }, { in: '#attribute-checks', unchanged: true });
+  D.check('onconfirm and ondecline are event handlers, as IDL and content attributes', spec('the-idl-attributes'), () => {
+    const button = document.createElement('button');
+    const heard = [];
+    button.onconfirm = () => heard.push('onconfirm');
+    button.setAttribute('ondecline', 'this.dataset.heard = "ondecline"');
+    button.dispatchEvent(new Event('confirm'));
+    button.dispatchEvent(new Event('decline'));
+    const where = ['HTMLElement', 'SVGElement', 'Document'].map((name) => `${name}: ${'onconfirm' in window[name].prototype && 'ondecline' in window[name].prototype}`);
+    return D.same('onconfirm, ondecline; HTMLElement: true, SVGElement: true, Document: true; window: true',
+      `${[...heard, button.dataset.heard ?? '(no ondecline)'].join(', ')}; ${where.join(', ')}; window: ${'onconfirm' in window && 'ondecline' in window}`);
+  }, { in: '#attribute-checks' });
+
+  // Asking.
+  D.check('Activating an element opens a prompt and holds back its action', spec('asking-steps'),
+    () => scratch('<form id="x-f"><input id="x-i" value="default"><button type="reset" id="x-r" confirm="Clear?">Clear</button></form>', async (x, box) => {
+      const seen = recorder(box);
+      x('x-i').value = 'typed';
+      x('x-r').click();
+      const open = pageIsInert();
+      const got = `prompt open: ${open}; field: ${x('x-i').value}; events: ${seen.join(' ') || 'none'}`;
+      x('x-r').remove();
+      await settled();
+      asks = open && x('x-i').value === 'typed';
+      return D.same('prompt open: true; field: typed; events: none', got);
+    }), { in: '#asking-checks' });
+  D.check('Commands, popovers, links, and plain buttons wait too', spec('the-content-attribute'),
+    () => scratch('<button id="x-c" commandfor="x-l" command="--clear" confirm="Clear?">c</button><ul id="x-l"></ul>' +
+      '<button id="x-p" popovertarget="x-pop" confirm="Show?">p</button><div id="x-pop" popover="manual">menu</div>' +
+      '<a id="x-a" href="#x-not-followed" confirm="Go?">a</a><button type="button" id="x-b" confirm="Go?">b</button>', async (x, box) => {
+      const seen = recorder(box);
+      const got = [];
+      for (const id of ['x-c', 'x-p', 'x-a', 'x-b']) {
+        x(id).click();
+        got.push(`${id.slice(2)}: ${pageIsInert() ? 'asks' : 'no prompt'}`);
+        x(id).remove(); // Closes its prompt.
+        await settled();
+      }
+      got.push(`popover open: ${x('x-pop').matches(':popover-open')}`, `fragment: ${location.hash || 'none'}`, `events: ${seen.join(' ') || 'none'}`);
+      return D.same('c: asks; p: asks; a: asks; b: asks; popover open: false; fragment: none; events: none', got.join('; '));
+    }), { in: '#asking-checks' });
+  D.check('An empty attribute, a checkbox, a link without href, and a canceled click don’t ask', spec('the-content-attribute'),
+    () => scratch('<form id="x-f"><input id="x-i" value="default"><button type="reset" id="x-ctl" confirm="Clear?">c</button>' +
+      '<button type="reset" id="x-empty" confirm="">e</button></form><input type="checkbox" id="x-cb" confirm="Check?">' +
+      '<a id="x-nohref" confirm="Go?">n</a><button type="button" id="x-cancel" confirm="Go?">x</button>', async (x, box) => {
+      // The positive control: the same reset button with a non-empty attribute asks.
+      x('x-ctl').click();
+      const control = pageIsInert();
+      x('x-ctl').remove();
+      await settled();
+      const seen = recorder(box);
+      x('x-i').value = 'typed';
+      x('x-empty').click();
+      const empty = `empty: ${pageIsInert() ? 'asks' : 'no prompt'}, field ${x('x-i').value}`;
+      x('x-cb').click();
+      const checkbox = `checkbox: ${pageIsInert() ? 'asks' : 'no prompt'}, checked ${x('x-cb').checked}`;
+      x('x-nohref').click();
+      const noHref = `a without href: ${pageIsInert() ? 'asks' : 'no prompt'}`;
+      x('x-cancel').addEventListener('click', (event) => event.preventDefault());
+      x('x-cancel').click();
+      const canceled = `canceled click: ${pageIsInert() ? 'asks' : 'no prompt'}`;
+      return D.same('control asks: true; empty: no prompt, field default; checkbox: no prompt, checked true; a without href: no prompt; canceled click: no prompt; events: reset:x-f',
+        `control asks: ${control}; ${empty}; ${checkbox}; ${noHref}; ${canceled}; events: ${seen.join(' ') || 'none'}`);
+    }), { in: '#asking-checks' });
+  D.check('Focus moves into the prompt, and the page is inert to focus', spec('the-confirm-prompt'),
+    () => scratch('<input id="x-i" aria-label="x"><button type="button" id="x-b" confirm="Go?">b</button><button type="button" id="x-o">o</button>', async (x) => {
+      x('x-i').focus();
+      x('x-b').click();
+      const moved = document.activeElement !== x('x-i') && document.activeElement !== x('x-b');
+      x('x-o').focus();
+      const blocked = document.activeElement !== x('x-o');
+      x('x-b').remove();
+      await settled();
+      return D.same('focus left the page: true; another element can’t take focus: true; focus back on the field after the prompt closes: true',
+        `focus left the page: ${moved}; another element can’t take focus: ${blocked}; focus back on the field after the prompt closes: ${document.activeElement === x('x-i')}`);
+    }), { in: '#asking-checks' });
+  D.check('Removing the element closes its prompt with no event, and it asks again once it is back', spec('close-the-confirm-prompt'),
+    () => scratch('<div id="x-h"><button type="button" id="x-b" confirm="Go?">b</button></div>', async (x, box) => {
+      const seen = recorder(box);
+      const button = x('x-b');
+      button.click();
+      const open = pageIsInert();
+      button.remove();
+      const closed = await settled();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      x('x-h').append(button);
+      button.click();
+      const again = pageIsInert();
+      return D.same('open: true; closed after removal: true; events: none; asks again once back: true',
+        `open: ${open}; closed after removal: ${closed}; events: ${seen.join(' ') || 'none'}; asks again once back: ${again}`);
+    }), { in: '#asking-checks' });
+  D.check('Removing the attribute or disabling the button closes the prompt as declined', spec('changes-while-open'),
+    () => scratch('<button type="button" id="x-a" confirm="Go?">a</button><button type="button" id="x-d" confirm="Go?">d</button>', async (x, box) => {
+      const seen = recorder(box);
+      x('x-a').click();
+      const open = pageIsInert();
+      x('x-a').removeAttribute('confirm');
+      await frame(); await frame();
+      x('x-d').click();
+      x('x-d').disabled = true;
+      await frame(); await frame();
+      return D.same('open: true; events: decline:x-a decline:x-d', `open: ${open}; events: ${seen.join(' ') || 'none'}`);
+    }), { in: '#asking-checks' });
+  D.look('Answering: Enter declines, Tab then Enter confirms, Esc declines, and only a confirmed action runs', spec('asking-steps'), {
+    in: '#asking-checks',
+    precondition: asksPrecondition,
+    instruction: '<p>Type something in Name, press Clear, and press <kbd>Enter</kbd>: the prompt closes, the log says ' +
+      '<code>decline at #ex-reset</code>, and the name stays. Press Clear again, then <kbd>Tab</kbd> and <kbd>Enter</kbd>: ' +
+      '<code>confirm at #ex-reset</code>, <code>reset at #ex-form</code>, and the name is back to “Ana”. “Empty cart” empties ' +
+      'the list only if you confirm; “Menu” shows the popover only if you confirm; “Empty trash” only logs; the link moves ' +
+      'only if you confirm. <kbd>Esc</kbd> always declines. While a prompt is open, clicks on the page do nothing, and focus ' +
+      'goes back to the button when it closes.</p>',
+  });
+
+  // Submit buttons.
+  D.check('An invalid form shows no prompt; a valid one asks before the submit event', spec('patch-submit'),
+    () => scratch('<form id="x-f"><input id="x-i" required><button id="x-b" confirm="Send?">s</button></form>', async (x, box) => {
+      const seen = recorder(box);
+      x('x-f').requestSubmit(x('x-b'));
+      const invalid = `invalid: ${pageIsInert() ? 'asks' : 'no prompt'}`;
+      x('x-i').value = 'filled';
+      x('x-f').requestSubmit(x('x-b'));
+      const valid = `valid: ${pageIsInert() ? 'asks' : 'no prompt'}`;
+      return D.same('invalid: no prompt; valid: asks; events: invalid:x-i', `${invalid}; ${valid}; events: ${seen.join(' ') || 'none'}`);
+    }), { in: '#submit-checks' });
+  D.check('requestSubmit() with no submitter doesn’t ask', spec('patch-submit'),
+    () => scratch('<form id="x-f"><button id="x-ctl" confirm="Send?">c</button></form><form id="x-g"><button id="x-b" confirm="Send?">s</button></form>', async (x, box) => {
+      x('x-f').requestSubmit(x('x-ctl'));
+      const control = pageIsInert();
+      x('x-ctl').remove();
+      await settled();
+      const seen = recorder(box);
+      x('x-g').requestSubmit();
+      return D.same('control asks: true; requestSubmit(): no prompt; events: submit:x-g',
+        `control asks: ${control}; requestSubmit(): ${pageIsInert() ? 'asks' : 'no prompt'}; events: ${seen.join(' ') || 'none'}`);
+    }), { in: '#submit-checks' });
+  D.look('Close account: validation first, then the prompt, then submit', spec('patch-submit'), {
+    in: '#submit-checks',
+    precondition: asksPrecondition,
+    instruction: '<p>With the field empty, press “Close account”: the browser asks you to fill in the field, and no prompt ' +
+      'shows. Type a name and press it again: the prompt asks “Close your account? …”. Decline: the log says ' +
+      '<code>decline</code> only. Press it again and confirm: <code>confirm</code>, then <code>submit at #ex-close</code>. ' +
+      'Pressing <kbd>Enter</kbd> in the field asks the same way.</p>',
+  });
+
+  // The prompt.
+  D.look('The message keeps its line breaks, and the confirm button repeats the element’s name', spec('the-confirm-prompt'), {
+    in: '#prompt-checks',
+    precondition: asksPrecondition,
+    instruction: '<p>Press the ✕ button: the prompt shows two lines, “Remove Ana from this project?” and “She’ll lose access ' +
+      'to its files.”, and its buttons are “Cancel” and “Remove” (the button’s <code>aria-label</code>). “Send now” gives a ' +
+      'confirm button “Send now” (the input’s value). The empty button gives “OK”. Cancel and OK are in the browser’s ' +
+      'language. Focus starts on Cancel. The order of the two buttons is up to the browser.</p>',
+    reference: '<div style="display:inline-block;border:2px solid;padding:1em;font:16px system-ui,sans-serif;background:Canvas;color:CanvasText">' +
+      '<p style="margin:0 0 1em;white-space:pre-line">Remove Ana from this project?\nShe’ll lose access to its files.</p>' +
+      '<div style="text-align:end"><button style="font:inherit;outline:2px solid Highlight">Cancel</button> <button style="font:inherit">Remove</button></div></div>',
+    referenceCaption: 'Reference: the prompt for the ✕ button, Cancel focused',
+  });
+  D.look('Changing the question while the prompt is open keeps the prompt and its first question', spec('changes-while-open'), {
+    in: '#prompt-checks',
+    precondition: asksPrecondition,
+    instruction: '<p>Press “Change the question”. A second later the page changes the attribute to “The second question?”. ' +
+      'The prompt stays open and still says “The first question?”. Decline it.</p>',
+  });
+  $('ex-change').addEventListener('click', () => {
+    $('ex-change').setAttribute('confirm', 'The first question?');
+    setTimeout(() => $('ex-change').setAttribute('confirm', 'The second question?'), 1000);
+  });
+
+  // Links.
+  D.look('A link opened in a new tab asks here first', spec('opening-elsewhere'), {
+    in: '#links-checks',
+    precondition: asksPrecondition,
+    instruction: '<p>Hold <kbd>Ctrl</kbd> (<kbd>⌘</kbd> on a Mac) and click the link: the prompt shows in this page, and the ' +
+      'spec opens in a new tab only if you confirm. Do the same with a middle click, with <kbd>Shift</kbd> and a click (a new ' +
+      'window), and with the context menu’s “Open link in new tab”. Decline once: nothing opens. Copying the link’s ' +
+      'address, bookmarking it, or dragging it doesn’t ask.</p>',
+  });
+
+  // Styling.
+  D.check('::confirm and ::confirm::backdrop parse', spec('styling'), () =>
+    D.same('::confirm: true; ::confirm::backdrop: true',
+      `::confirm: ${CSS.supports('selector(::confirm)')}; ::confirm::backdrop: ${CSS.supports('selector(::confirm::backdrop)')}`),
+    { in: '#styling-checks' });
+  D.check('An open prompt has the user agent style and inherits from its element', spec('styling'),
+    () => scratch('<button type="button" id="x-b" style="font-size:20px;letter-spacing:3px" confirm="Go?">b</button>', (x) => {
+      x('x-b').click();
+      const style = getComputedStyle(x('x-b'), '::confirm');
+      return D.same('position fixed, overflow auto, border solid, padding 20px, letter-spacing 3px',
+        `position ${style.position || '?'}, overflow ${style.overflow || '?'}, border ${style.borderTopStyle || '?'}, padding ${style.paddingTop || '?'}, letter-spacing ${style.letterSpacing || '?'}`);
+    }), { in: '#styling-checks' });
+  D.look('The styled prompt and its backdrop', spec('styling'), {
+    in: '#styling-checks',
+    precondition: () => asksPrecondition() === true && CSS.supports('selector(::confirm)') || 'This browser doesn’t parse ::confirm, so the styled prompt can’t look different.',
+    instruction: '<p>Press “Delete (default style)”: the prompt is a box with a solid border and padding, like a modal dialog, over a ' +
+      'faintly darkened page. Where it sits and how large it is aren’t part of this check: the spec’s default rules, as ' +
+      'written, don’t center it. Decline. Press “Delete (styled)”: the prompt has rounded corners, no border, more padding, and ' +
+      'a shadow, and the page behind it is darker. Both use this page’s font.</p>',
+    reference: '<div style="display:flex;gap:1rem;font:16px system-ui,sans-serif;background:#0006;padding:1rem">' +
+      '<div style="border:2px solid;padding:1em;background:Canvas;color:CanvasText">Delete report.pdf?</div>' +
+      '<div style="border-radius:16px;padding:24px;box-shadow:0 8px 32px #0004;background:Canvas;color:CanvasText">Delete report.pdf?</div></div>',
+    referenceCaption: 'Reference: the default and the styled box',
+  });
+
+  // Accessibility and security.
+  D.look('A screen reader reads the question as an alert dialog and keeps you in it', spec('a11y'), {
+    in: '#a11y-checks',
+    precondition: asksPrecondition,
+    instruction: '<p>With a screen reader on, press Clear in “Asking”. It should announce an alert dialog named “Clear ' +
+      'everything you’ve typed?”, then the focused “Cancel” button. You can’t move to the page behind it. In the ' +
+      'accessibility inspector the prompt has the role <code>alertdialog</code> and is modal.</p>',
+  });
+  D.look('The prompt looks like part of the page, not the browser', spec('security-privacy'), {
+    in: '#a11y-checks',
+    precondition: asksPrecondition,
+    instruction: '<p>Open any prompt. It is drawn inside the page’s area, like a dialog of the page, never over the address ' +
+      'bar or like a permission prompt, and it doesn’t show this site’s address as if the browser vouched for it.</p>',
+  });
+</script>

@@ -51,3 +51,38 @@ const answered = (el) => new Promise((resolve) => {
 
 // Waits long enough for an answer that shouldn't come.
 const settle = () => new Promise((resolve) => step_timeout(resolve, 100));
+
+// Space, for the cancel button (#asking-steps runs the focusing steps for it).
+const SPACE = '\uE00D';
+
+// True when the page is inert, as the spec makes it while a confirm prompt is open (#the-confirm-prompt): a probe
+// button added to the page can't take focus. It is how a subtest proves that a prompt is open before it checks that
+// something didn't happen. Without a prompt the probe takes focus, and gives it back to the element that had it.
+function pageIsInert() {
+  const probe = document.createElement('button');
+  probe.type = 'button';
+  probe.textContent = 'probe';
+  document.body.append(probe);
+  const before = document.activeElement;
+  probe.focus();
+  const inert = document.activeElement !== probe;
+  probe.remove();
+  if (!inert && before && before !== document.body) before.focus();
+  return inert;
+}
+
+// Asserts that a prompt is open, as the positive precondition of a subtest that then checks for no effect.
+function assert_prompt_open(description) {
+  assert_true(pageIsInert(), `precondition: ${description} should open a confirm prompt, which makes the rest of the page inert (#the-confirm-prompt)`);
+}
+
+// Records the events fired at an element, with their properties, for the subtests of the events themselves.
+function eventsAt(t, el, types = ['confirm', 'decline']) {
+  const seen = [];
+  for (const type of types) {
+    const listener = (e) => seen.push(e);
+    el.addEventListener(type, listener);
+    t.add_cleanup(() => el.removeEventListener(type, listener));
+  }
+  return seen;
+}

@@ -30,14 +30,14 @@
       </form>`);
     const events = record(t);
     $('i').value = 'typed';
-    assert_equals(await clickAndAnswer($('b'), decline), 'decline');
-    assert_equals($('i').value, 'typed', 'declined');
-    assert_equals(await clickAndAnswer($('b'), accept), 'confirm');
-    assert_equals($('i').value, 'default', 'confirmed');
+    assert_equals(await clickAndAnswer($('b'), decline), 'decline', 'a reset button asks, and Enter declines (#patch-button)');
+    assert_equals($('i').value, 'typed', 'declined: the form isn\'t reset (#close-the-confirm-prompt)');
+    assert_equals(await clickAndAnswer($('b'), accept), 'confirm', 'Tab, then Enter, confirms (#asking-steps)');
+    assert_equals($('i').value, 'default', 'confirmed: the form is reset (#close-the-confirm-prompt)');
     $('i').value = 'typed';
     await clickAndAnswer($('r'), accept);
-    assert_equals($('i').value, 'default', 'input type=reset');
-    assert_array_equals(events, ['click:b', 'decline:b', 'click:b', 'confirm:b', 'reset:f', 'click:r', 'confirm:r', 'reset:f']);
+    assert_equals($('i').value, 'default', 'input type=reset resets after the user confirms (#patch-input)');
+    assert_array_equals(events, ['click:b', 'decline:b', 'click:b', 'confirm:b', 'reset:f', 'click:r', 'confirm:r', 'reset:f'], 'confirm fires before reset, and only for a confirmed prompt (#close-the-confirm-prompt)');
   }, 'a reset button resets only after the user confirms');
 
   promise_test(async (t) => {
@@ -48,7 +48,7 @@
     await clickAndAnswer($('b'), decline);
     await clickAndAnswer($('b'), accept);
     await settle();
-    assert_array_equals(events, ['click:b', 'decline:b', 'click:b', 'confirm:b', 'command:list']);
+    assert_array_equals(events, ['click:b', 'decline:b', 'click:b', 'confirm:b', 'command:list'], 'the command event fires at the target only after the user confirms (#patch-button, #other-features)');
   }, 'a custom command fires only after the user confirms');
 
   promise_test(async (t) => {
@@ -56,9 +56,9 @@
       <button id="b" commandfor="d" command="show-modal" confirm="Open the editor?">Edit</button>
       <dialog id="d">Editor</dialog>`);
     await clickAndAnswer($('b'), decline);
-    assert_false($('d').open, 'declined');
+    assert_false($('d').open, 'declined: show-modal doesn\'t run (#patch-button)');
     await clickAndAnswer($('b'), accept);
-    assert_true($('d').open, 'confirmed');
+    assert_true($('d').open, 'confirmed: show-modal runs (#patch-button)');
     $('d').close();
   }, 'a built-in command runs only after the user confirms');
 
@@ -69,7 +69,7 @@
     const events = record(t);
     await clickAndAnswer($('b'), accept);
     await settle();
-    assert_array_equals(events, ['click:b', 'confirm:b', 'command:list']);
+    assert_array_equals(events, ['click:b', 'confirm:b', 'command:list'], 'a type=button command button in a form asks, runs its command, and doesn\'t submit (#patch-button)');
   }, 'a command button in a form asks before its command, and doesn\'t submit');
 
   promise_test(async (t) => {
@@ -78,11 +78,11 @@
       <input type="button" id="i" value="Menu" popovertarget="p" confirm="Show the menu?">
       <div id="p" popover="manual">Menu</div>`);
     await clickAndAnswer($('b'), decline);
-    assert_false($('p').matches(':popover-open'), 'declined');
+    assert_false($('p').matches(':popover-open'), 'declined: the popover isn\'t shown (#patch-button)');
     await clickAndAnswer($('b'), accept);
-    assert_true($('p').matches(':popover-open'), 'confirmed');
+    assert_true($('p').matches(':popover-open'), 'confirmed: the popover is shown (#patch-button)');
     await clickAndAnswer($('i'), accept);
-    assert_false($('p').matches(':popover-open'), 'input type=button toggled it again');
+    assert_false($('p').matches(':popover-open'), 'input type=button toggled it again after the user confirmed (#patch-input step 4)');
   }, 'a popover target button shows or hides the popover only after the user confirms');
 
   promise_test(async (t) => {
@@ -91,11 +91,11 @@
     t.add_cleanup(() => history.replaceState(null, '', location.pathname + location.search));
     await clickAndAnswer($('a'), decline);
     await settle();
-    assert_equals(location.hash, '', 'declined');
+    assert_equals(location.hash, '', 'declined: the link isn\'t followed (#patch-hyperlinks)');
     await clickAndAnswer($('a'), accept);
     await settle();
-    assert_equals(location.hash, '#signed-out', 'confirmed');
-    assert_array_equals(events, ['click:a', 'decline:a', 'click:a', 'confirm:a'], 'one click per activation');
+    assert_equals(location.hash, '#signed-out', 'confirmed: the link is followed (#patch-hyperlinks)');
+    assert_array_equals(events, ['click:a', 'decline:a', 'click:a', 'confirm:a'], 'one click event per activation: the attribute holds back the action, not click (#the-content-attribute, note)');
   }, 'a link is followed only after the user confirms');
 
   promise_test(async (t) => {
@@ -103,9 +103,9 @@
       <button type="button" id="b" confirm="Empty the trash?">Empty trash</button>
       <input type="button" id="i" value="Empty trash" confirm="Empty the trash?">`);
     const events = record(t);
-    assert_equals(await clickAndAnswer($('b'), accept), 'confirm');
-    assert_equals(await clickAndAnswer($('i'), decline), 'decline');
-    assert_array_equals(events, ['click:b', 'confirm:b', 'click:i', 'decline:i']);
+    assert_equals(await clickAndAnswer($('b'), accept), 'confirm', 'a type=button button with no action still asks, and fires confirm (#the-content-attribute)');
+    assert_equals(await clickAndAnswer($('i'), decline), 'decline', 'so does input type=button, and fires decline (#the-content-attribute)');
+    assert_array_equals(events, ['click:b', 'confirm:b', 'click:i', 'decline:i'], 'one answer event per activation (#events)');
   }, 'a button with no action of its own asks, and fires confirm or decline');
 
   promise_test(async (t) => {
@@ -113,8 +113,8 @@
       <div id="outer"><button type="button" id="b" confirm="Go?">Go</button></div>`);
     const heard = [];
     for (const type of ['cancel', 'decline']) $('outer').addEventListener(type, () => heard.push(type));
-    assert_equals(await clickAndAnswer($('b'), decline), 'decline');
-    assert_array_equals(heard, ['decline']);
+    assert_equals(await clickAndAnswer($('b'), decline), 'decline', 'Enter declines (#asking-steps)');
+    assert_array_equals(heard, ['decline'], 'decline bubbles to the parent, and no cancel event fires (#events)');
   }, 'declining fires decline, which bubbles, and never cancel');
 
   promise_test(async (t) => {
@@ -122,21 +122,172 @@
     let confirmEvent;
     $('outer').addEventListener('confirm', (e) => { confirmEvent = e; });
     await clickAndAnswer($('b'), accept);
-    assert_true(confirmEvent instanceof Event, 'bubbled to the parent');
-    assert_equals(confirmEvent.target, $('b'), 'target');
-    assert_false(confirmEvent.cancelable, 'cancelable');
+    assert_true(confirmEvent instanceof Event, 'confirm bubbles to the parent (#events)');
+    assert_equals(confirmEvent.target, $('b'), 'confirm is fired at the element (#close-the-confirm-prompt)');
+    assert_false(confirmEvent.cancelable, 'confirm can\'t be canceled (#events)');
   }, 'confirm bubbles and can\'t be canceled');
 
   promise_test(async (t) => {
     const $ = fixture(t, `
       <input type="checkbox" id="c" confirm="Check?">
-      <button type="button" id="d" disabled confirm="Go?">Go</button>`);
+      <button type="button" id="d" disabled confirm="Go?">Go</button>
+      <button type="button" id="control" confirm="Go?">Go</button>`);
+    // Positive control: an enabled button with the attribute asks, so this browser has the feature.
+    assert_equals(await clickAndAnswer($('control'), decline), 'decline', 'precondition: an enabled button with the attribute asks (#asking-steps)');
     const events = record(t);
     await test_driver.click($('c'));
     await test_driver.click($('d'));
     await press(ESC);
     await settle();
-    assert_true($('c').checked, 'checkbox checked at once');
-    assert_array_equals(events, ['click:c'], 'no prompt');
+    assert_true($('c').checked, 'a checkbox is checked at once: the attribute doesn\'t apply to it (#the-content-attribute)');
+    assert_array_equals(events, ['click:c'], 'no prompt for a checkbox or a disabled button, so no confirm or decline (#the-content-attribute, #patch-button step 1)');
   }, 'checkboxes and disabled buttons don\'t ask');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <form id="ac-dis-f">
+        <input type="button" id="ac-dis-control" value="Go" confirm="Go?">
+        <input type="submit" id="ac-dis-submit" disabled confirm="Send?">
+        <input type="reset" id="ac-dis-reset" disabled confirm="Clear?">
+        <input type="button" id="ac-dis-button" value="Go" disabled confirm="Go?">
+        <fieldset disabled><button type="button" id="ac-dis-fs" confirm="Go?">Go</button></fieldset>
+      </form>`);
+    assert_equals(await clickAndAnswer($('ac-dis-control'), decline), 'decline', 'precondition: an enabled input type=button with the attribute asks (#patch-input)');
+    const events = record(t);
+    for (const id of ['ac-dis-submit', 'ac-dis-reset', 'ac-dis-button', 'ac-dis-fs']) $(id).click();
+    await settle();
+    await press(ESC);
+    await settle();
+    assert_array_equals(events, [],
+      'click() does nothing on a disabled form control (HTML: the click() method), which this specification doesn\'t change, so nothing asks and nothing fires (#patch-input, #patch-button)');
+  }, 'disabled inputs, and a button in a disabled fieldset, don\'t ask');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <form id="ac-syn-f">
+        <input id="ac-syn-field" value="default">
+        <input type="button" id="ac-syn-control" value="Go" confirm="Go?">
+        <button id="ac-syn-submit" disabled confirm="Send?">Send</button>
+        <input type="reset" id="ac-syn-reset" disabled confirm="Clear?">
+        <input type="button" id="ac-syn-button" value="Go" disabled confirm="Go?">
+        <fieldset disabled><button type="reset" id="ac-syn-fs" confirm="Clear?">Clear</button></fieldset>
+      </form>`);
+    assert_equals(await clickAndAnswer($('ac-syn-control'), decline), 'decline', 'precondition: an enabled input type=button with the attribute asks (#patch-input)');
+    const events = record(t, ['confirm', 'decline', 'submit', 'reset']);
+    $('ac-syn-field').value = 'typed';
+    // Unlike click(), a click event dispatched from script reaches the activation behavior of a disabled control.
+    for (const id of ['ac-syn-submit', 'ac-syn-reset', 'ac-syn-button', 'ac-syn-fs']) {
+      $(id).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      assert_false(pageIsInert(), `the activation behavior of #${id}, which is disabled, returns in its first step, before it asks, so no prompt opens (#patch-button step 1, #patch-input step 1)`);
+    }
+    await settle();
+    await press(ESC);
+    await settle();
+    assert_array_equals(events, [], 'so no confirm or decline event fires, and no action runs (#patch-button step 1, #patch-input step 1)');
+    assert_equals($('ac-syn-field').value, 'typed', 'and the form isn\'t reset (#patch-button step 1, #patch-input step 1)');
+  }, 'a click event dispatched at a disabled button or input doesn\'t ask');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <form id="ac-cc-f"><input id="ac-cc-field" value="default">
+        <button type="reset" id="ac-cc-reset" confirm="Clear?">Clear</button></form>
+      <button id="ac-cc-cmd" commandfor="ac-cc-list" command="--clear" confirm="Clear?">Clear list</button>
+      <ul id="ac-cc-list"></ul>
+      <a id="ac-cc-link" href="#ac-cc-followed" confirm="Go?">Go</a>`);
+    t.add_cleanup(() => history.replaceState(null, '', location.pathname + location.search));
+    assert_equals(await clickAndAnswer($('ac-cc-reset'), decline), 'decline', 'precondition: a click that isn\'t canceled asks (#asking-steps)');
+    const events = record(t);
+    for (const id of ['ac-cc-reset', 'ac-cc-cmd', 'ac-cc-link']) $(id).addEventListener('click', (e) => e.preventDefault());
+    $('ac-cc-field').value = 'typed';
+    for (const id of ['ac-cc-reset', 'ac-cc-cmd', 'ac-cc-link']) await test_driver.click($(id));
+    await settle();
+    await press(ESC);
+    await settle();
+    assert_array_equals(events, ['click:ac-cc-reset', 'click:ac-cc-cmd', 'click:ac-cc-link'],
+      'a listener that cancels click stops the prompt from showing at all (#the-content-attribute, note)');
+    assert_equals($('ac-cc-field').value, 'typed', 'and the reset doesn\'t run (#the-content-attribute, note)');
+    assert_equals(location.hash, '', 'and the link isn\'t followed (#the-content-attribute, note)');
+  }, 'a canceled click on a reset button, a command button, or a link doesn\'t ask, and nothing runs');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<button type="button" id="ac-before" confirm="Go?">Go</button>`);
+    let inertDuringClick = null;
+    $('ac-before').addEventListener('click', () => { inertDuringClick = pageIsInert(); });
+    $('ac-before').click();
+    assert_prompt_open('button.click()');
+    assert_false(inertDuringClick, 'click listeners run before the prompt shows, so the page isn\'t inert yet (#the-content-attribute, note)');
+    const answer = answered($('ac-before'));
+    await decline();
+    assert_equals(await answer, 'decline', 'Enter or Esc declines (#asking-steps)');
+  }, 'click listeners run before the prompt shows');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<a id="ac-ismap" href="#ac-ismap-followed" confirm="Go?"><img ismap width="60" height="30" alt="Map" id="ac-ismap-img"
+      src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='30'/%3E"></a>`);
+    t.add_cleanup(() => history.replaceState(null, '', location.pathname + location.search));
+    await new Promise((resolve) => ($('ac-ismap-img').complete ? resolve() : $('ac-ismap-img').addEventListener('load', resolve, { once: true })));
+    await new test_driver.Actions().pointerMove(10, 5, { origin: $('ac-ismap-img') }).pointerDown().pointerUp().send();
+    assert_prompt_open('a click on a link with an ismap image');
+    assert_equals(location.hash, '', 'the link isn\'t followed before the answer (#patch-hyperlinks)');
+    const answer = answered($('ac-ismap'));
+    await accept();
+    assert_equals(await answer, 'confirm', 'Tab, then Enter, confirms (#asking-steps)');
+    await settle();
+    assert_equals(location.hash, '#ac-ismap-followed?40,20',
+      'the hyperlink suffix from the click on the ismap image is kept and used when the link is followed after the answer (#patch-hyperlinks)');
+  }, 'a confirmed link with an ismap image keeps the coordinates of the click');
+
+  promise_test(async (t) => {
+    assert_implements('navigation' in window, 'the Navigation API reports user involvement as navigate events\' userInitiated');
+    const $ = fixture(t, `<a id="ac-user" href="#ac-user-followed" confirm="Go?">Go</a>`);
+    t.add_cleanup(() => history.replaceState(null, '', location.pathname + location.search));
+    const seen = [];
+    const listener = (e) => seen.push(e.userInitiated);
+    navigation.addEventListener('navigate', listener);
+    t.add_cleanup(() => navigation.removeEventListener('navigate', listener));
+    await test_driver.click($('ac-user'));
+    assert_prompt_open('a click on the link');
+    const answer = answered($('ac-user'));
+    await accept();
+    assert_equals(await answer, 'confirm', 'Tab, then Enter, confirms (#asking-steps)');
+    await settle();
+    assert_array_equals(seen, [true], 'the link is followed with the user involvement of the user\'s click (#patch-hyperlinks: userInvolvement)');
+  }, 'a link the user clicked is followed as a user-initiated navigation after the user confirms');
+
+  promise_test(async (t) => {
+    assert_implements('navigation' in window, 'the Navigation API reports user involvement as navigate events\' userInitiated');
+    const $ = fixture(t, `<a id="ac-script" href="#ac-script-followed" confirm="Go?">Go</a>`);
+    t.add_cleanup(() => history.replaceState(null, '', location.pathname + location.search));
+    const seen = [];
+    const listener = (e) => seen.push(e.userInitiated);
+    navigation.addEventListener('navigate', listener);
+    t.add_cleanup(() => navigation.removeEventListener('navigate', listener));
+    $('ac-script').click();
+    assert_prompt_open('a.click()');
+    const answer = answered($('ac-script'));
+    await accept();
+    assert_equals(await answer, 'confirm', 'Tab, then Enter, confirms (#asking-steps)');
+    await settle();
+    assert_array_equals(seen, [false],
+      'the link is followed with the user involvement of the activation that asked, a click from script ("none"), not of the key press that confirmed (#patch-hyperlinks: userInvolvement)');
+  }, 'a link clicked from script is followed as a navigation the user didn\'t start, even after the user confirms');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <a id="ac-dl-control" href="#ac-dl-control-followed" confirm="Go?">Go</a>
+      <a id="ac-dl" href="resources/helpers.js" download="helpers.txt" confirm="Download it?">Download</a>`);
+    t.add_cleanup(() => history.replaceState(null, '', location.pathname + location.search));
+    // The control comes first, so a browser without the feature stops here and downloads nothing.
+    assert_equals(await clickAndAnswer($('ac-dl-control'), decline), 'decline', 'precondition: a link with the attribute asks (#patch-hyperlinks)');
+    const events = record(t);
+    const here = location.href;
+    await test_driver.click($('ac-dl'));
+    assert_prompt_open('a click on a link with a download attribute');
+    const answer = answered($('ac-dl'));
+    await decline();
+    assert_equals(await answer, 'decline', 'a link with a download attribute asks before it downloads, and Enter declines (#patch-hyperlinks step 4)');
+    await settle();
+    assert_array_equals(events, ['click:ac-dl', 'decline:ac-dl'], 'one click, and decline at the link (#close-the-confirm-prompt step 4)');
+    assert_equals(location.href, here, 'a declined download link isn\'t followed either (#patch-hyperlinks)');
+  }, 'a link with a download attribute asks, and declining fires decline');
 </script>

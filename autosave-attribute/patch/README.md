@@ -8,6 +8,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | --- | --- |
 | Patch | [`autosave-attribute.patch`](autosave-attribute.patch) · <a href="autosave-attribute.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=autosave-attribute), with the changed files listed on the left |
+| Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`1e0e8cc03e61c0029281d3878fa1d25c2400d044`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044) |
 | Status | Verified 2026-12-18: it applied, built, and passed 39 of 39 tests |
 | Runtime flag | `AutosaveAttribute` |

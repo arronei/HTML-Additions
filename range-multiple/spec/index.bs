@@ -461,6 +461,53 @@ happened, so the page and the server each have a part.
     as, say, the highest price.
 </div>
 
+A page that must never send one number for two can ship two number inputs, which work everywhere,
+and swap them for the range only where it is supported.
+
+<div class=example id=example-fallback-pattern>
+    <xmp highlight=html>
+    <form action="/search">
+      <fieldset id="price">
+        <legend>Price</legend>
+        <label>From <input type="number" name="price-min" min="0" max="200" value="20"></label>
+        <label>To <input type="number" name="price-max" min="0" max="200" value="80"></label>
+      </fieldset>
+      <button>Search</button>
+    </form>
+    <script>
+      if ("values" in HTMLInputElement.prototype) {
+        const fieldset = document.getElementById("price");
+        const [from, to] = fieldset.querySelectorAll("input");
+
+        const range = document.createElement("input");
+        range.type = "range";
+        range.multiple = true;
+        range.min = from.min;
+        range.max = from.max;
+        range.values = [from.valueAsNumber, to.valueAsNumber];
+        range.setAttribute("aria-label", "Price");
+
+        // The two number inputs stay in the form, hidden, and go on submitting under
+        // their own names, so the server sees the same fields either way.
+        from.type = to.type = "hidden";
+        range.addEventListener("input", () => {
+          [from.value, to.value] = range.values;
+        });
+        for (const label of fieldset.querySelectorAll("label")) label.hidden = true;
+        fieldset.append(range);
+      }
+    </script>
+    </xmp>
+
+    Every user agent sends <code>price-min=20&amp;price-max=80</code>. One with support shows a
+    slider with two thumbs, which has no <code>name</code> and so submits nothing itself. One
+    without, or with script turned off, shows two number fields. The server has one format to
+    read.
+</div>
+
+The cost of this pattern is script, and a server that reads two fields where this specification
+would give it one. A page that can accept a single number on the server doesn't need it.
+
 
 <h2 id=rendering>Rendering and styling</h2>
 
@@ -650,6 +697,47 @@ agents without support would fall back to a text field that shows <code>20,80</c
 can edit but that looks nothing like a slider. Reusing <{input/multiple}> keeps the Range state's
 attributes, rendering, and styling, and falls back to a working one-thumb slider.
 
+<h3 id=alt-rangegroup>Open UI's <code>&lt;rangegroup></code></h3>
+
+Open UI's <a href="https://open-ui.org/components/enhanced-range-input.explainer">enhanced range
+input explainer</a> takes the other road: a new <code>&lt;rangegroup></code> element wraps any
+number of ordinary <code>&lt;input type=range></code> elements and draws them as thumbs on one
+track.
+
+<xmp highlight=html>
+<!-- Open UI's shape -->
+<rangegroup min="0" max="200">
+  <legend>Price</legend>
+  <label>From <input type="range" name="price-min" value="20"></label>
+  <label>To <input type="range" name="price-max" value="80"></label>
+</rangegroup>
+
+<!-- This proposal -->
+<label>Price <input type="range" name="price" multiple min="0" max="200" value="20,80"></label>
+</xmp>
+
+<table class=data>
+    <thead>
+        <tr><th><th>This proposal<th><code>&lt;rangegroup></code>
+    <tbody>
+        <tr><th>Markup<td>One element and one attribute.<td>A wrapper, a legend, and an input and a label for each thumb.
+        <tr><th>Submission<td>One entry, <code>price=20,80</code>.<td>One entry for each thumb, under its own name. The group submits nothing.
+        <tr><th>Without support<td>One thumb and one number, where the server expects two; see [[#without-support]].<td>Two separate working sliders, each with its label. Nothing is lost.
+        <tr><th>Names of the thumbs<td>The user agent names them; see [[#alt-thumb-names]].<td>Each thumb has its author's label.
+        <tr><th>Number of thumbs<td>Two; more are in [[#later]].<td>Any number.
+        <tr><th>Crossing<td>The thumbs can't cross.<td>Thumbs can overlap unless the author sets a gap with <code>stepbetween</code> or limits on each input.
+        <tr><th>Script<td>{{HTMLInputElement/values}} on the input, and the input's own events.<td><code>values</code>, <code>inputs</code>, and methods on the group; events on each input.
+        <tr><th>Styling<td><a selector>::slider-thumb</a> with <code>low</code> and <code>high</code>.<td><code>::slider-thumb(n)</code> and <code>::slider-segment(n)</code> by number.
+        <tr><th>New surface<td>None: <code>multiple</code> already exists and already means a list on other types.<td>A new element, and new attributes on it.
+</table>
+
+This proposal keeps one control and one value because a range of two numbers is, to the form and
+to the user, one answer, and because the common case then costs one attribute. The explainer's
+shape is better where each end must be labeled and submitted on its own, where there are many
+thumbs, and above all in user agents without support. The two are not exclusive: a
+<code>&lt;rangegroup></code> could wrap inputs, and <{input/multiple}> could remain the short form
+for two thumbs.
+
 <h3 id=alt-low-high>Low and high attributes</h3>
 
 Two new content attributes for the thumbs, such as <code>&lt;input type=range low=20
@@ -696,12 +784,13 @@ in it are never localized, so the comma can't be mistaken for a decimal comma.
 
 <h3 id=alt-without-support>More, or less, for user agents without support</h3>
 
-[[#without-support]] gives advice to servers and a feature test to pages. Two other amounts were
-considered:
+[[#without-support]] gives advice to servers, a feature test to pages, and a worked fallback
+pattern. Other amounts were considered:
 
-* <strong>Advice and a fallback in markup</strong>: a worked example in which two number inputs
-    are what the page ships, and script swaps them for the range where it is supported, so that a
-    user agent without support never sends one number for two. It is kept as an open issue.
+* <strong>Advice only</strong>, without the worked example in which two number inputs are what
+    the page ships and script swaps them for the range. This was the earlier draft.
+* <strong>A fallback with no script</strong>, which needs a different shape for the control:
+    see [[#alt-rangegroup]], where a user agent without support shows two working sliders.
 * <strong>Nothing</strong> beyond the note that such a user agent shows one thumb and submits one
     number.
 
@@ -1021,13 +1110,11 @@ Issue: <strong>Where the thumb's states are defined.</strong> This document defi
 <a selector>::slider-thumb</a> for every range. Should CSS Form Control Styling define them, with
 this document only adding the two-thumb case?
 
-Issue: <strong>Relation to Open UI's <code>&lt;rangegroup></code>.</strong> Open UI has an <a
-href="https://open-ui.org/components/enhanced-range-input.explainer">enhanced range input
-explainer</a> that wraps several <code>&lt;input type=range></code> elements in a
-<code>&lt;rangegroup></code>, and each thumb submits under its own name. This proposal keeps one
-control and one value. The spec should compare the two, and say what each does better.
+Issue: <strong>Converging with Open UI's <code>&lt;rangegroup></code>.</strong> [[#alt-rangegroup]]
+compares the two shapes. Should the two share names where they overlap, such as the
+<code>values</code> IDL attribute and the arguments of <a selector>::slider-thumb</a>, so that
+authors learn one vocabulary, and could both exist?
 
-Issue: <strong>A fallback in markup.</strong> [[#without-support]] gives advice. Should the
-specification also show a pattern in which two number inputs are the fallback, and script swaps
-them for the range where it is supported, so that a user agent without support never sends one
-number for two?
+Issue: <strong>The fallback pattern.</strong> The worked example in [[#without-support]] submits two
+fields in every user agent, which is not what the control itself submits. Is there a pattern that
+keeps the single <code>price=20,80</code> entry and still needs no server change?

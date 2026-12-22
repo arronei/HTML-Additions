@@ -1,7 +1,8 @@
 /**
  * Polyfill for more built-in invoker commands, as defined in ../spec/index.bs ("More Built-in Commands"):
- * copy-text, share, toggle-fullscreen, request-fullscreen, exit-fullscreen, print, play-pause, play, pause,
- * toggle-muted, and toggle, open, and close on <details>.
+ * copy, share, fullscreen, request-fullscreen, exit-fullscreen, print, play-pause, play, pause,
+ * mute, and toggle, open, and close on <details>. A successful copy fires a `copied` event at the button, and
+ * print and share work with no commandfor attribute.
  *
  * Load it once, anywhere in the page:  <script src="builtin-commands.js"></script>
  *
@@ -12,14 +13,14 @@
 (() => {
   'use strict';
   const probe = document.createElement('button');
-  probe.setAttribute('command', 'copy-text');
-  if (probe.command === 'copy-text') return; // Native support.
+  probe.setAttribute('command', 'copy');
+  if (probe.command === 'copy') return; // Native support.
 
   const asciiLowercase = (s) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
 
   // §2.1 New keywords, grouped by their valid targets (§2.2).
-  const ANY_ELEMENT = new Set(['copy-text', 'share', 'toggle-fullscreen', 'request-fullscreen', 'exit-fullscreen', 'print']);
-  const MEDIA = new Set(['play-pause', 'play', 'pause', 'toggle-muted']);
+  const ANY_ELEMENT = new Set(['copy', 'share', 'fullscreen', 'request-fullscreen', 'exit-fullscreen', 'print']);
+  const MEDIA = new Set(['play-pause', 'play', 'pause', 'mute']);
   const DETAILS = new Set(['toggle', 'open', 'close']);
   const NEW_KEYWORDS = new Set([...ANY_ELEMENT, ...MEDIA, 'toggle', 'open']); // close is already built in, for dialogs.
 
@@ -33,7 +34,7 @@
     return false;
   }
 
-  // §2.9 The command IDL attribute returns the new keywords.
+  // §2.11 The command IDL attribute returns the new keywords.
   const nativeCommand = Object.getOwnPropertyDescriptor(HTMLButtonElement.prototype, 'command');
   Object.defineProperty(HTMLButtonElement.prototype, 'command', {
     configurable: true,
@@ -45,7 +46,13 @@
     set(value) { this.setAttribute('command', value); },
   });
 
+  // §2.3 Print and share act on the page when the button has no commandfor attribute.
+  const NO_TARGET_NEEDED = new Set(['print', 'share']);
+
   function commandTarget(button) {
+    if (!button.hasAttribute('commandfor') && NO_TARGET_NEEDED.has(keywordOf(button))) {
+      return button.ownerDocument.documentElement;
+    }
     if ('commandForElement' in button) return button.commandForElement;
     const id = button.getAttribute('commandfor'); // TODO: arronei: browsers without commandfor support.
     return id ? button.getRootNode().getElementById?.(id) ?? null : null;
@@ -55,8 +62,10 @@
   const announce = (message) => document.ariaNotify?.(message);
   const hasActivation = () => navigator.userActivation?.isActive ?? true;
   const writeText = (text) => navigator.clipboard?.writeText(text) ?? Promise.reject(new Error('No clipboard'));
+  // §2.5.1 After a successful copy, a copied event fires at the button.
+  const fireCopied = (button) => button.dispatchEvent(new Event('copied', { bubbles: true }));
 
-  // §2.4 Copying text
+  // §2.5 Copying text
   const VALUE_MODE_TYPES = new Set(['text', 'search', 'tel', 'url', 'email', 'password', 'date', 'month', 'week',
     'time', 'datetime-local', 'number', 'range', 'color']);
 
@@ -72,10 +81,10 @@
     else if (target instanceof HTMLOutputElement) text = target.value;
     else text = target.innerText;
     if (!text) return;
-    writeText(text).then(() => announce('Copied'), () => {});
+    writeText(text).then(() => { announce('Copied'); fireCopied(button); }, () => {});
   }
 
-  // §2.5 Sharing a link
+  // §2.6 Sharing a link
   function shareALinkToAnElement(target, button) {
     if (!hasActivation()) return;
     const document = button.ownerDocument;
@@ -94,22 +103,29 @@
     if (navigator.share && (!navigator.canShare || navigator.canShare(data))) {
       navigator.share(data).catch(() => {});
     } else {
-      writeText(data.url).then(() => announce('Link copied'), () => {});
+      writeText(data.url).then(() => { announce('Link copied'); fireCopied(button); }, () => {});
     }
   }
 
-  // §2.6 Fullscreen
+  // §2.7 Fullscreen. A target is shown fullscreen when it, or an element inside it, is the fullscreen element.
+  // TODO: arronei: an element in a closed shadow tree inside the target is seen as its host, which is still inside.
+  function isShownFullscreen(target) {
+    const element = target.ownerDocument.fullscreenElement;
+    return element !== null && (element === target || target.contains(element));
+  }
+
   function runTheFullscreenCommand(keyword, target) {
     const document = target.ownerDocument;
     const isFullscreen = document.fullscreenElement === target;
-    if (keyword === 'exit-fullscreen' || (keyword === 'toggle-fullscreen' && isFullscreen)) {
-      if (isFullscreen) document.exitFullscreen().catch(() => {});
+    const shown = isShownFullscreen(target);
+    if (keyword === 'exit-fullscreen' || (keyword === 'fullscreen' && shown)) {
+      if (shown) document.exitFullscreen().catch(() => {});
       return;
     }
     if (!isFullscreen) target.requestFullscreen().catch(() => {});
   }
 
-  // §2.7 Printing
+  // §2.8 Printing
   function runThePrintCommand(target, button) {
     if (target instanceof HTMLIFrameElement && target.contentWindow) {
       try {
@@ -122,13 +138,13 @@
     button.ownerDocument.defaultView.print();
   }
 
-  // §2.8 Media and details
+  // §2.9 Media and §2.10 Details
   function runTheMediaCommand(keyword, target) {
     const play = () => target.play().catch(() => {});
     if (keyword === 'play-pause') target.paused ? play() : target.pause();
     if (keyword === 'play') play();
     if (keyword === 'pause') target.pause();
-    if (keyword === 'toggle-muted') target.muted = !target.muted;
+    if (keyword === 'mute') target.muted = !target.muted;
   }
 
   function runTheDetailsCommand(keyword, target) {
@@ -137,7 +153,7 @@
     if (keyword === 'close') target.open = false;
   }
 
-  // §2.3 Changes to the button's activation behavior. TODO: arronei: a click listener runs after the page's own
+  // §2.4 Changes to the button's activation behavior. TODO: arronei: a click listener runs after the page's own
   // listeners on the way up, so a listener that stops propagation also stops the command.
   addEventListener('click', (event) => {
     if (event.defaultPrevented) return;
@@ -157,9 +173,9 @@
       : Object.assign(new Event('command', { cancelable: true }), { command: keyword, source: button });
     if (!target.dispatchEvent(commandEvent) || !target.isConnected) return;
 
-    if (keyword === 'copy-text') copyTheTextOfAnElement(target, button);
+    if (keyword === 'copy') copyTheTextOfAnElement(target, button);
     else if (keyword === 'share') shareALinkToAnElement(target, button);
-    else if (keyword.endsWith('-fullscreen')) runTheFullscreenCommand(keyword, target);
+    else if (keyword === 'fullscreen' || keyword.endsWith('-fullscreen')) runTheFullscreenCommand(keyword, target);
     else if (keyword === 'print') runThePrintCommand(target, button);
     else if (MEDIA.has(keyword)) runTheMediaCommand(keyword, target);
     else runTheDetailsCommand(keyword, target);
@@ -175,8 +191,8 @@
     if (!target || !isValidCommand(keyword, target)) return null;
     if (DETAILS.has(keyword)) return ['aria-expanded', String(target.open)];
     if (keyword === 'play-pause') return ['aria-pressed', String(!target.paused)];
-    if (keyword === 'toggle-muted') return ['aria-pressed', String(target.muted)];
-    if (keyword === 'toggle-fullscreen') return ['aria-pressed', String(target.ownerDocument.fullscreenElement === target)];
+    if (keyword === 'mute') return ['aria-pressed', String(target.muted)];
+    if (keyword === 'fullscreen') return ['aria-pressed', String(isShownFullscreen(target))];
     return null;
   }
 
@@ -195,7 +211,7 @@
     managed.set(button, { name, value });
   }
 
-  const updateAll = () => document.querySelectorAll('button[commandfor][command]').forEach(updateExposedState);
+  const updateAll = () => document.querySelectorAll('button[command]').forEach(updateExposedState);
   for (const type of ['toggle', 'play', 'pause', 'ended', 'volumechange', 'emptied', 'fullscreenchange']) {
     document.addEventListener(type, updateAll, true); // These don't all bubble, so listen while capturing.
   }

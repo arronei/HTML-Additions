@@ -7,12 +7,12 @@ media, and open and close `<details>` elements without script:
 
 ```html
 <pre id="install">npm install html-additions</pre>
-<button commandfor="install" command="copy-text">Copy</button>
+<button commandfor="install" command="copy">Copy</button>
 
 <video id="talk" src="talk.mp4"></video>
 <button commandfor="talk" command="play-pause">Play</button>
-<button commandfor="talk" command="toggle-muted">Mute</button>
-<button commandfor="talk" command="toggle-fullscreen">Fullscreen</button>
+<button commandfor="talk" command="mute">Mute</button>
+<button commandfor="talk" command="fullscreen">Fullscreen</button>
 
 <details id="faq-1"><summary>Is it free?</summary>Yes.</details>
 <button commandfor="faq-1" command="toggle">Show the answer</button>
@@ -20,14 +20,19 @@ media, and open and close `<details>` elements without script:
 
 | Keywords | Target | What they do |
 | --- | --- | --- |
-| `copy-text` | Any element | Copies a control's value, an element's rendered text, or the button's own `value` when it targets itself. Never a password. |
-| `share` | Any element | Shares a link to the target: a link's own URL, or the page's URL with the target's `id` as the fragment. Copies the link where there's no share sheet. |
-| `toggle-fullscreen`, `request-fullscreen`, `exit-fullscreen` | Any element | Shows the target fullscreen, or leaves fullscreen. |
-| `print` | Any element | Prints the page, or an `<iframe>`'s document. |
-| `play-pause`, `play`, `pause`, `toggle-muted` | `<video>`, `<audio>` | Plays, pauses, mutes, and unmutes. |
+| `copy` | Any element | Copies a control's value, an element's rendered text, or the button's own `value` when it targets itself. Never a password. |
+| `share` | Any element, or none | Shares a link to the target: a link's own URL, or the page's URL with the target's `id` as the fragment. Copies the link where there's no share sheet. |
+| `fullscreen`, `request-fullscreen`, `exit-fullscreen` | Any element | Shows the target fullscreen, or leaves fullscreen. `exit-fullscreen` also works when an element inside the target is the one that is fullscreen. |
+| `print` | Any element, or none | Prints the page, or an `<iframe>`'s document. |
+| `play-pause`, `play`, `pause`, `mute` | `<video>`, `<audio>` | Plays, pauses, mutes, and unmutes. |
 | `toggle`, `open`, `close` | `<details>` | Opens and closes it. `close` still closes dialogs too. |
 
-- The names are the ones the Open UI community group lists for future commands. Shorter names are an open issue.
+- The commands are the ones the Open UI community group lists for future commands. Three have shorter names here:
+  `copy`, `fullscreen`, and `mute` for Open UI's `copy-text`, `toggle-fullscreen`, and `toggle-muted`.
+- `<button command="print">` and `<button command="share">` need no `commandfor`: they act on the page.
+- After a successful copy, a `copied` event fires at the button and bubbles, so a page can show "Copied".
+- Whether the `<details>` commands should name the element (`toggle-details`) is an open issue.
+- Sharing a file, copying rich text, and pickers and steppers are sketched in the spec's "For later" section.
 - Each command fires the `command` event first, which the page can cancel.
 - Each command needs the same user activation as the script it replaces, so `button.click()` from script can't copy
   or go fullscreen.

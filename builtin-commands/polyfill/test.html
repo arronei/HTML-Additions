@@ -49,19 +49,19 @@
   await test('command returns the new keywords, lowercased, and keeps the built-in ones', () => {
     const button = document.createElement('button');
     const read = (value) => { button.setAttribute('command', value); return button.command; };
-    assertEqual(['copy-text', 'SHARE', 'Toggle-Muted', 'open', 'close', 'show-modal', '--custom', 'bogus'].map(read),
-      ['copy-text', 'share', 'toggle-muted', 'open', 'close', 'show-modal', '--custom', ''], 'command');
+    assertEqual(['copy', 'SHARE', 'MUTE', 'open', 'close', 'show-modal', '--custom', 'bogus'].map(read),
+      ['copy', 'share', 'mute', 'open', 'close', 'show-modal', '--custom', ''], 'command');
   });
 
-  await test('copy-text copies a control\'s value, an element\'s text, or the button\'s own value', async () => {
+  await test('copy copies a control\'s value, an element\'s text, or the button\'s own value', async () => {
     const $ = fixture(`
-      <pre id="code">npm  install</pre><button id="b1" commandfor="code" command="copy-text"></button>
-      <input id="name" value="Ada"><button id="b2" commandfor="name" command="copy-text"></button>
+      <pre id="code">npm  install</pre><button id="b1" commandfor="code" command="copy"></button>
+      <input id="name" value="Ada"><button id="b2" commandfor="name" command="copy"></button>
       <select id="pick" multiple><option selected>A</option><option>B</option><option selected label="C!">C</option></select>
-      <button id="b3" commandfor="pick" command="copy-text"></button>
-      <button id="b4" commandfor="b4" command="copy-text" value="SAVE20"></button>
-      <input id="pw" type="password" value="secret"><button id="b5" commandfor="pw" command="copy-text"></button>
-      <input id="box" type="checkbox"><button id="b6" commandfor="box" command="copy-text"></button>`);
+      <button id="b3" commandfor="pick" command="copy"></button>
+      <button id="b4" commandfor="b4" command="copy" value="SAVE20"></button>
+      <input id="pw" type="password" value="secret"><button id="b5" commandfor="pw" command="copy"></button>
+      <input id="box" type="checkbox"><button id="b6" commandfor="box" command="copy"></button>`);
     for (const id of ['b1', 'b2', 'b3', 'b4', 'b5', 'b6']) $(id).click();
     await settle();
     assertEqual(calls, [['writeText', 'npm  install'], ['writeText', 'Ada'], ['writeText', 'A\nC!'], ['writeText', 'SAVE20']], 'copied');
@@ -101,9 +101,32 @@
     assertEqual(calls, [['writeText', url.href]], 'copied instead');
   });
 
+  await test('a copy fires copied at the button; print and share with no commandfor act on the page', async () => {
+    const $ = fixture(`<p id="t">text</p>
+      <button id="b1" commandfor="t" command="copy"></button>
+      <button id="b2" command="print"></button>
+      <button id="b3" command="share"></button>
+      <button id="b4" commandfor="nothing-here" command="print"></button>
+      <button id="b5" command="copy"></button>`);
+    const seen = [];
+    const listener = (event) => seen.push([event.target.id, event.bubbles, event.cancelable]);
+    document.addEventListener('copied', listener);
+    try {
+      for (const id of ['b1', 'b2', 'b3', 'b4', 'b5']) $(id).click();
+      await settle();
+      await settle();
+    } finally {
+      document.removeEventListener('copied', listener);
+    }
+    const bare = new URL(location.href);
+    bare.hash = '';
+    assertEqual(calls, [['writeText', 'text'], ['print'], ['share', { url: bare.href, title: document.title }]], 'calls');
+    assertEqual(seen, [['b1', true, false]], 'copied events');
+  });
+
   await test('fullscreen and print', async () => {
     const $ = fixture(`<div id="d"></div>
-      <button id="b1" commandfor="d" command="toggle-fullscreen"></button>
+      <button id="b1" commandfor="d" command="fullscreen"></button>
       <button id="b2" commandfor="d" command="request-fullscreen"></button>
       <button id="b3" commandfor="d" command="exit-fullscreen"></button>
       <button id="b4" commandfor="d" command="print"></button>`);
@@ -130,10 +153,10 @@
     assertEqual(seen, [true, false, true, 'true', false, 'false'], 'states');
   });
 
-  await test('media: play-pause, pause, and toggle-muted, with aria-pressed', async () => {
+  await test('media: play-pause, pause, and mute, with aria-pressed', async () => {
     const $ = fixture(`<video id="v" muted loop></video>
       <button id="pp" commandfor="v" command="play-pause"></button>
-      <button id="m" commandfor="v" command="toggle-muted"></button>`);
+      <button id="m" commandfor="v" command="mute"></button>`);
     $('v').src = URL.createObjectURL(silentWav());
     await new Promise((resolve) => $('v').addEventListener('loadeddata', resolve, { once: true }));
     $('pp').click();
@@ -151,7 +174,7 @@
       <button id="b1" commandfor="d" command="play"></button>
       <button id="b2" commandfor="d" command="toggle"></button>
       <button id="b3" commandfor="det" command="toggle" aria-expanded="mixed"></button>
-      <button id="b4" commandfor="d" command="copy-text" disabled></button>`);
+      <button id="b4" commandfor="d" command="copy" disabled></button>`);
     const events = [];
     $('d').addEventListener('command', (event) => events.push(event.command));
     $('det').addEventListener('command', (event) => { events.push(event.command); event.preventDefault(); });

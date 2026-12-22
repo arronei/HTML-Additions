@@ -15,7 +15,7 @@ behavior can be built and is useful. It isn't meant as a production library.
 <script src="builtin-commands.js"></script>
 
 <pre id="install">npm install html-additions</pre>
-<button commandfor="install" command="copy-text">Copy</button>
+<button commandfor="install" command="copy">Copy</button>
 ```
 
 The polyfill builds on the browser's own `command` and `commandfor` support, which ships in current browsers. It
@@ -29,7 +29,7 @@ Open `test.html` in a browser, or run it headless:
 chrome --headless=new --virtual-time-budget=10000 --dump-dom builtin-commands/polyfill/test.html | grep -E "PASS|FAIL"
 ```
 
-All 9 tests pass in Chrome. They click buttons from script, which gives no user activation, so they stand in for the
+All 10 tests pass in Chrome. They click buttons from script, which gives no user activation, so they stand in for the
 clipboard, sharing, fullscreen, and printing. The conformance tests in [../tests/](../tests/) use real clicks and the
 real features: `node tools/run-tests.mjs --polyfill builtin-commands`. The subtests listed in
 [expected-failures.json](expected-failures.json) fail with the polyfill, for the reasons in the list below.
@@ -39,13 +39,14 @@ real features: `node tools/run-tests.mjs --polyfill builtin-commands`. The subte
 | Spec section | Code |
 | --- | --- |
 | 2.1 New keywords, 2.2 Valid commands | `ANY_ELEMENT`, `MEDIA`, `DETAILS`, `isValidCommand` |
-| 2.3 Changes to the button's activation behavior | the `click` listener on `window` |
-| 2.4 Copying text | `copyTheTextOfAnElement` |
-| 2.5 Sharing a link | `shareALinkToAnElement` |
-| 2.6 Fullscreen | `runTheFullscreenCommand` |
-| 2.7 Printing | `runThePrintCommand` |
-| 2.8 Media, Details | `runTheMediaCommand`, `runTheDetailsCommand` |
-| 2.9 The `command` IDL attribute | the `command` getter on `HTMLButtonElement` |
+| 2.3 Buttons with no target | `NO_TARGET_NEEDED`, `commandTarget` |
+| 2.4 Changes to the button's activation behavior | the `click` listener on `window` |
+| 2.5 Copying text, 2.5.1 The `copied` event | `copyTheTextOfAnElement`, `fireCopied` |
+| 2.6 Sharing a link | `shareALinkToAnElement` |
+| 2.7 Fullscreen | `isShownFullscreen`, `runTheFullscreenCommand` |
+| 2.8 Printing | `runThePrintCommand` |
+| 2.9 Media, 2.10 Details | `runTheMediaCommand`, `runTheDetailsCommand` |
+| 2.11 The `command` IDL attribute | the `command` getter on `HTMLButtonElement` |
 | 4 Accessibility considerations | `exposedState`, `updateExposedState` |
 
 ## Where the polyfill differs from the spec
@@ -71,6 +72,11 @@ real features: `node tools/run-tests.mjs --polyfill builtin-commands`. The subte
    it creates the event would close it. The
    conformance test events.html: "The command event for a new keyword is composed, like the event for an existing one"
    fails until it is closed.
+4. **The `copied` event** is fired from script, so it is untrusted, and it fires when the clipboard write's promise
+   resolves instead of from a queued task.
+5. **A target shown fullscreen.** For an element in a closed shadow tree inside the target, script sees only its
+   host as the fullscreen element. The host is still inside the target, so the result is the same.
+6. **`commandForElement`** is left as the browser has it: `null` for a print or share button with no `commandfor`.
 
 ## Notes for browser engines
 

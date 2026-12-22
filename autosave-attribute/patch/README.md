@@ -34,6 +34,7 @@ Adds the autosave content attribute on <form>, reflected by HTMLFormElement.auto
 
 ### Not implemented yet
 
+- **Behind the spec since 2026-12-22.** The verified result predates spec and test changes in f2fd453 (late-joining controls, stale page values, unclaimed entries, onrestore on every element). The patch gets updated in the next round.
 - Drafts live in the renderer process's memory, keyed by origin: they don't survive the renderer exiting or crashing, aren't shared between renderer processes, aren't partitioned by top-level site (storage key), aren't cleared with site data or Clear-Site-Data, and aren't kept memory-only in a special way for private browsing (they are memory-only anyway).
 - No limit on the size or number of drafts; expired drafts are only removed when a form tries to restore them.
 - Saving happens in a microtask after each change instead of within a second and on unload; there is no separate save in the unloading document cleanup steps.

@@ -66,12 +66,15 @@
     });
   }
 
-  // TODO: arronei: the spec uses the dirty flags, which script can't read; a control that differs from its default
-  // stands in. A control the user changed and changed back isn't saved, which restores the same thing.
+  // TODO: arronei: the spec uses the dirty flags, which script can't read; a control that differs from a fresh copy of
+  // its own markup stands in. A control the user changed and changed back isn't saved, which restores the same thing.
+  // The copy is parsed in a template, so it has the state the page gave it: a range's default value, a select's
+  // first option, and so on.
   function isChanged(control) {
-    if (isCheckable(control)) return control.checked !== control.defaultChecked;
-    if (control instanceof HTMLSelectElement) return [...control.options].some((option) => option.selected !== option.defaultSelected);
-    return control.value !== control.defaultValue;
+    const template = document.createElement('template');
+    template.innerHTML = control.outerHTML;
+    const fresh = template.content.firstElementChild;
+    return !fresh || JSON.stringify(savedValue(fresh)) !== JSON.stringify(savedValue(control));
   }
 
   function savedValue(control) {
@@ -80,13 +83,31 @@
     return control.value;
   }
 
+  // The page value: what the page gave the control, before the user changed anything. Saved with each entry, so a
+  // draft isn't restored over a value the server has changed since (§2.6.1).
+  function pageValue(control) {
+    if (isCheckable(control)) return control.hasAttribute('checked');
+    if (control instanceof HTMLSelectElement) return [...control.options].filter((o) => o.hasAttribute('selected')).map((o) => o.value);
+    if (control instanceof HTMLTextAreaElement) return control.textContent;
+    return control.getAttribute('value') ?? '';
+  }
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+  // §2.4 Each form's waiting entries: the entries of the draft it restored that no control has taken yet.
+  const waitingEntries = new WeakMap();
+
   // §2.5 Save a draft. Saved at once on each input and change event, so nothing is pending at unload.
   // TODO: arronei: the spec also saves changes made by script; without an event, the polyfill doesn't see them.
   function saveDraft(form) {
     const key = autosaveKeyOfForm(form);
     if (!key) return;
-    const entries = saveableControls(form).filter(({ control }) => isChanged(control))
-      .map(({ control, name, index }) => [name, index, savedValue(control)]);
+    const controls = saveableControls(form);
+    const entries = controls.filter(({ control }) => isChanged(control))
+      .map(({ control, name, index }) => [name, index, savedValue(control), pageValue(control)]);
+    // Entries still waiting for a control are kept, so a form that script is still building doesn't lose them.
+    for (const entry of waitingEntries.get(form) ?? []) {
+      if (!controls.some((c) => c.name === entry[0] && c.index === entry[1])) entries.push(entry);
+    }
     try {
       if (entries.length) storage().setItem(key, JSON.stringify({ savedTime: Date.now(), entries }));
       else storage().removeItem(key);
@@ -107,17 +128,44 @@
     if (Date.now() - draft.savedTime > DRAFT_LIFETIME) return storage().removeItem(key);
     if (!form.dispatchEvent(new Event('restore', { bubbles: true, cancelable: true }))) return;
 
+    waitingEntries.set(form, [...draft.entries]);
+    restoreWaitingEntries(form);
+  }
+
+  function restoreWaitingEntries(form) {
     const controls = saveableControls(form);
     const restored = [];
-    for (const [name, index, value] of draft.entries) {
+    const stillWaiting = [];
+    for (const entry of waitingEntries.get(form) ?? []) {
+      const [name, index, value, savedPageValue] = entry;
       const control = controls.find((c) => c.name === name && c.index === index)?.control;
-      if (control && applySavedValue(control, value)) restored.push(control);
+      if (!control) {
+        stillWaiting.push(entry);
+        continue;
+      }
+      if (isChanged(control)) continue; // The user, or the page's script, got there first.
+      // A draft saved by an earlier version of the polyfill has no page value; restore it as before.
+      if (entry.length > 3 && !same(savedPageValue, pageValue(control))) continue; // §2.6.1: the server's value changed.
+      if (applySavedValue(control, value)) restored.push(control);
     }
+    waitingEntries.set(form, stillWaiting);
     for (const control of restored) {
       // TODO: arronei: the spec also sets user validity, so :user-invalid matches; script can't.
       control.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
       control.dispatchEvent(new Event('change', { bubbles: true }));
     }
+  }
+
+  // §2.6.2 Controls that join the form later take their values in a task of their own, after the script that added
+  // them is done.
+  const queued = new WeakSet();
+  function queueRestoreOfWaitingEntries(form) {
+    if (!waitingEntries.get(form)?.length || queued.has(form)) return;
+    queued.add(form);
+    setTimeout(() => {
+      queued.delete(form);
+      restoreWaitingEntries(form);
+    });
   }
 
   // The steps inside the loop of "restore a draft". Returns whether the control changed.
@@ -152,6 +200,7 @@
 
   // §2.7 Clear a draft
   function clearDraft(form) {
+    waitingEntries.delete(form);
     const key = autosaveKeyOfForm(form);
     if (key) storage().removeItem(key);
   }
@@ -168,6 +217,25 @@
     writable: true,
     value: function clearDraftMethod() { clearDraft(this); },
   });
+
+  // TODO: arronei: only the onrestore IDL attribute; the onrestore="…" content attribute isn't compiled.
+  for (const target of [HTMLElement.prototype, Document.prototype, window]) {
+    const handlers = new WeakMap();
+    Object.defineProperty(target, 'onrestore', {
+      configurable: true,
+      enumerable: true,
+      get() { return handlers.get(this)?.handler ?? null; },
+      set(handler) {
+        const old = handlers.get(this);
+        if (old) this.removeEventListener('restore', old.listener);
+        handlers.delete(this);
+        if (typeof handler !== 'function') return;
+        const listener = (event) => { if (handler.call(this, event) === false) event.preventDefault(); };
+        handlers.set(this, { handler, listener });
+        this.addEventListener('restore', listener);
+      },
+    });
+  }
 
   // Saving: the user changed a saveable control. Capture, so a page that stops the event doesn't stop the save.
   for (const type of ['input', 'change']) {
@@ -206,10 +274,19 @@
   } else {
     restoreAll(document);
   }
+  const CONTROLS = 'input, textarea, select';
   new MutationObserver((records) => {
     if (document.readyState === 'loading') return;
     for (const record of records) {
-      for (const node of record.addedNodes) if (node.isConnected) restoreAll(node);
+      for (const node of record.addedNodes) {
+        if (!node.isConnected) continue;
+        restoreAll(node);
+        // §2.6.2 A control that joined a form may have an entry waiting for it.
+        const joined = node.matches?.(CONTROLS) ? [node] : [...(node.querySelectorAll?.(CONTROLS) ?? [])];
+        for (const control of joined) if (control.form) queueRestoreOfWaitingEntries(control.form);
+      }
+      // A control that gained a name, or another form owner, became a saveable control.
+      if (record.type === 'attributes' && record.target.form) queueRestoreOfWaitingEntries(record.target.form);
     }
-  }).observe(document, { childList: true, subtree: true });
+  }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['name', 'form'] });
 })();

@@ -32,7 +32,7 @@ Open `test.html` in a browser, or run it headless:
 chrome --headless=new --virtual-time-budget=5000 --dump-dom autosave-attribute/polyfill/test.html | grep -E "PASS|FAIL"
 ```
 
-All 9 tests pass in Chrome. Without the script tag, 8 fail. The canceled-restore test passes either way, because a
+All 12 tests pass in Chrome. Without the script tag, 11 fail. The canceled-restore test passes either way, because a
 browser without support also leaves the form alone.
 
 ## Spec-to-code map
@@ -40,12 +40,15 @@ browser without support also leaves the form alone.
 | Spec section | Code |
 | --- | --- |
 | 2.2 Autosave keys | `autosaveKeyOfForm` |
-| 2.3 Saveable controls | `isSaveableControl`, `autofillFieldName`, `isChanged`, `savedValue` |
-| 2.4 Drafts | `storage` (the draft store is `localStorage`) |
+| 2.3 Saveable controls | `isSaveableControl`, `autofillFieldName`, `isChanged`, `savedValue`, `pageValue` |
+| 2.4 Drafts | `storage` (the draft store is `localStorage`), `waitingEntries` |
 | 2.5 Saving a draft | `saveDraft` and the `input` and `change` listeners |
-| 2.6 Restoring a draft | `restoreDraft`, `applySavedValue` |
+| 2.6 Restoring a draft | `restoreDraft`, `restoreWaitingEntries`, `applySavedValue` |
+| 2.6.1 Values the server has changed | the page value check in `restoreWaitingEntries` |
+| 2.6.2 Controls that join the form later | `queueRestoreOfWaitingEntries` and the `MutationObserver` |
+| 2.6.3 What the user agent may show | not polyfilled: the polyfill shows nothing |
 | 2.7 Clearing a draft | `clearDraft` |
-| 2.8 The IDL attribute and method | `autosave` getter and setter, `clearDraft()` |
+| 2.8 The IDL attribute and method | `autosave` getter and setter, `clearDraft()`, `onrestore` |
 | 3.1 and 3.2 When to restore | `restoreAll`, the `DOMContentLoaded` listener, and the `MutationObserver` |
 | 3.3 and 3.4 Reset and submission | the `reset` and `submit` listeners, and the `submit()` wrapper |
 
@@ -57,9 +60,9 @@ browser without support also leaves the form alone.
    fail for this reason.
 2. **The `restore`, `input`, and `change` events** aren't trusted: `event.isTrusted` is `false`, because script can't
    fire trusted events. The conformance tests for that fail.
-3. **Changed controls** are those whose value differs from their default, because script can't read the dirty
-   flags. A control the user changed and changed back isn't saved, which restores the same thing in most cases, but
-   not when the next page's default differs. The polyfill could track the user's edits instead.
+3. **Changed controls** are those whose state differs from a fresh copy of their own markup, because script can't
+   read the dirty flags. A control the user changed and then changed back isn't saved, and a control that script
+   set to its default value doesn't count as changed when a draft arrives.
 4. **Changes made by script** are saved only when an `input` or `change` event follows them. The spec saves any
    change to a saveable control, and a change that leaves no changed control removes the draft. The polyfill could
    wrap the `value`, `checked`, and `selected` setters to see them.
@@ -82,6 +85,11 @@ browser without support also leaves the form alone.
     `DOMContentLoaded`, so after the polyfill has restored the draft, and that state overwrites the draft. The spec
     says the browser's own state is restored first, so the draft wins. The polyfill could restore the draft again
     once the page has loaded.
+13. **`onrestore="…"`.** Only the IDL attribute works; the content attribute isn't compiled.
+14. **Controls that join later** are noticed by a `MutationObserver`, so they take their values one task after the
+    observer runs, not in a task queued at the moment they join.
+15. **Old drafts.** A draft saved by an earlier version of the polyfill has no page values, and is restored without
+    the check for values the server has changed.
 
 ## Expected failures in the conformance tests
 

@@ -17,6 +17,14 @@ is shown: after a reload, a crash, or closing the tab.
   never saved. Only controls the user changed are.
 - A cancelable `restore` event fires at the form before the draft is restored, then `input` and `change` fire at each
   restored control.
+- `onrestore` is an event handler attribute on every element, like `onreset`.
+- A field whose value from the server has changed since the draft was saved keeps the server's new value; the rest
+  of the draft is still restored.
+- A field that script adds to the form later gets its saved value when it joins, unless script or the user has set
+  it by then.
+- Drafts come back without a question. A browser may show its own notice with a way to discard the draft.
+- Two tabs with the same form write one draft, and the last save wins.
+- Left for later, each with a sketch in the spec: a shorter lifetime chosen by the author, and custom elements.
 - The draft is cleared when the form is submitted and the response isn't an error, when it's reset, when
   `form.clearDraft()` is called, when it expires, and when the site's data is cleared.
 

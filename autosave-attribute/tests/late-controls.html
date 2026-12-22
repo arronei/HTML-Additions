@@ -1,0 +1,147 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>autosave attribute: controls that join the form later</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#late-controls">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/frame.js"></script>
+<body>
+<script>
+  'use strict';
+
+
+  // Saves a draft { a: 'draft a', b: 'draft b' } under key, by typing into a form in a frame and closing it.
+  async function saveDraft(t, key) {
+    const frame = await openFrame(t, `<form autosave="${key}"><input name="a"><input name="b"></form>`);
+    await typeInto(frame.contentDocument.forms[0].elements.a, 'draft a');
+    await typeInto(frame.contentDocument.forms[0].elements.b, 'draft b');
+    frame.remove();
+  }
+
+  // Inserts an empty <form autosave=key> into a loaded frame, and returns the frame and the form.
+  async function emptyForm(t, key, html = '<p>Loaded</p>') {
+    const frame = await openFrame(t, html);
+    const form = frame.contentDocument.createElement('form');
+    form.setAttribute('autosave', key);
+    frame.contentDocument.body.append(form);
+    await settle(frame);
+    return { frame, form };
+  }
+
+  function addInput(form, name, attributes = {}) {
+    const input = Object.assign(form.ownerDocument.createElement('input'), attributes);
+    if (name !== null) input.name = name;
+    form.append(input);
+    return input;
+  }
+
+  // Lets the task that restores waiting entries run. (Twice, for an implementation that notices the control in a
+  // task of its own first.)
+  const joined = async (frame) => { await settle(frame); await settle(frame); };
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await saveDraft(t, key);
+    const { frame, form } = await emptyForm(t, key);
+    assert_array_equals(frame.contentWindow.events, ['restore form'], 'precondition: the empty form was restored, and no control took a value');
+    const a = addInput(form, 'a');
+    assert_equals(a.value, '', 'the control takes its value in a task, not while the script that adds it runs (#late-controls)');
+    await joined(frame);
+    assert_equals(a.value, 'draft a', 'a control that joins the form later should take its entry of the draft (#late-controls)');
+    assert_array_equals(frame.contentWindow.events, ['restore form', 'input a', 'change a'],
+      'the control should fire input and change, and no second restore event should fire (#late-controls)');
+    const b = addInput(form, 'b');
+    await joined(frame);
+    assert_equals(b.value, 'draft b', 'each later control takes its own entry');
+  }, 'a control added to an inserted form after the draft was restored gets its saved value');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await saveDraft(t, key);
+    const frame = await openFrame(t, `<form autosave="${key}"></form>`);
+    const form = frame.contentDocument.forms[0];
+    const a = addInput(form, 'a');
+    await joined(frame);
+    assert_equals(a.value, 'draft a');
+  }, 'a control added after parsing to a form the parser inserted gets its saved value');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await saveDraft(t, key);
+    const { frame, form } = await emptyForm(t, key);
+    const a = addInput(form, 'a');
+    a.value = 'set by script';
+    const b = addInput(form, 'b');
+    await joined(frame);
+    assert_equals(a.value, 'set by script', 'a value the script set makes the control changed, so the draft should not replace it (#late-controls, #restoring)');
+    assert_equals(b.value, 'draft b', 'the other control still takes its entry');
+    assert_false(frame.contentWindow.events.includes('input a'), 'no input event for the control that was skipped');
+  }, 'a value that the page\'s script sets on a new control is kept');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await saveDraft(t, key);
+    const frame = await openFrame(t, '<p>Loaded</p>');
+    frame.contentDocument.addEventListener('restore', (event) => event.preventDefault());
+    const form = frame.contentDocument.createElement('form');
+    form.setAttribute('autosave', key);
+    frame.contentDocument.body.append(form);
+    await settle(frame);
+    assert_array_equals(frame.contentWindow.events, ['restore form'], 'precondition: the restore event fired and was canceled');
+    const a = addInput(form, 'a');
+    await joined(frame);
+    assert_equals(a.value, '', 'a canceled restore leaves no waiting entries (#restoring)');
+  }, 'after a canceled restore, later controls get nothing');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await saveDraft(t, key);
+    const { frame, form } = await emptyForm(t, key);
+    form.clearDraft();
+    const a = addInput(form, 'a');
+    await joined(frame);
+    assert_equals(a.value, '', 'clearDraft() empties the waiting entries (#clearing)');
+  }, 'after clearDraft(), later controls get nothing');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await saveDraft(t, key);
+    const { frame, form } = await emptyForm(t, key);
+    const input = addInput(form, null);
+    await joined(frame);
+    assert_equals(input.value, '', 'precondition: a control without a name is not a saveable control');
+    input.name = 'b';
+    await joined(frame);
+    assert_equals(input.value, 'draft b', 'a control that becomes saveable by gaining a name should take its entry (#late-controls)');
+  }, 'a control that gains a name later gets its saved value');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await saveDraft(t, key);
+    const { frame, form } = await emptyForm(t, key);
+    const outside = Object.assign(frame.contentDocument.createElement('input'), { name: 'a' });
+    form.id = 'f';
+    frame.contentDocument.body.append(outside);
+    await joined(frame);
+    assert_equals(outside.value, '', 'precondition: a control with another form owner takes nothing');
+    outside.setAttribute('form', 'f');
+    await joined(frame);
+    assert_equals(outside.value, 'draft a', 'a control whose form owner becomes the form should take its entry (#late-controls)');
+  }, 'a control that joins through the form attribute gets its saved value');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await saveDraft(t, key);
+    let { frame, form } = await emptyForm(t, key);
+    const b = addInput(form, 'b');
+    await joined(frame);
+    await typeInto(b, ' and more');
+    frame.remove();
+    frame = await openFrame(t, `<form autosave="${key}"><input name="a"><input name="b"></form>`);
+    assert_array_equals(values(frame.contentDocument), ['draft a', 'draft b and more'],
+      'the entry for "a" was still waiting when the form was saved, so the new draft should keep it (#saving, step 7)');
+  }, 'an entry that is still waiting when the form is saved stays in the draft');
+</script>

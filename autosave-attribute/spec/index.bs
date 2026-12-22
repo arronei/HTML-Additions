@@ -48,6 +48,7 @@ spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
             text: dirty value flag; url: #concept-fe-dirty
             text: dirty checkedness flag; url: #concept-fe-dirty-checkedness
             text: checkedness; url: #concept-fe-checked
+            text: reset the form owner; url: #reset-the-form-owner
             text: user validity; url: #user-validity
             text: form submission algorithm; url: #concept-form-submit
     urlPrefix: input.html
@@ -59,6 +60,12 @@ spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
             text: selectedness; url: #concept-option-selectedness
             text: dirtiness; for: option; url: #concept-option-dirtiness
             text: value; for: option; url: #concept-option-value
+    urlPrefix: webappapis.html
+        type: dfn
+            text: GlobalEventHandlers; url: #globaleventhandlers
+            text: event handler IDL attribute; url: #event-handler-idl-attributes
+            text: queue an element task; url: #queue-an-element-task
+            text: DOM manipulation task source; url: #dom-manipulation-task-source
     urlPrefix: parsing.html
         type: dfn
             text: the end; url: #the-end
@@ -199,6 +206,24 @@ The <dfn>saved value</dfn> of a [=saveable control=] |control| is:
 : Otherwise
 :: |control|'s [=form control/value=], a [=string=].
 
+The <dfn>page value</dfn> of a [=saveable control=] |control| is the value the page gave it,
+before the user changed anything. It has the same type as the [=saved value=]:
+
+: If |control| is an <{input}> element whose <{input/type}> attribute is in the Checkbox or Radio
+    Button state
+:: True if |control| has a <code>checked</code> attribute, and false otherwise.
+: If |control| is a <{select}> element
+:: A [=list=] of the [=option/values=] of the <{option}> elements in |control|'s
+    [=list of options=] that have a <code>selected</code> attribute.
+: If |control| is a <{textarea}> element
+:: |control|'s [=child text content=].
+: Otherwise
+:: The value of |control|'s <code>value</code> attribute, or the empty string if it has none.
+
+Note: This is what resetting the form would put back, before any sanitizing. On a form that edits
+existing data it is the value the server sent, so a draft can tell when the server's value has
+changed since it was saved; see [[#stale-values]].
+
 <h3 id=drafts>Drafts</h3>
 
 A <dfn export>draft</dfn> is a [=struct=] with these [=struct/items=]:
@@ -206,7 +231,8 @@ A <dfn export>draft</dfn> is a [=struct=] with these [=struct/items=]:
 : <dfn for=draft>saved time</dfn>
 :: The time the draft was saved.
 : <dfn for=draft>entries</dfn>
-:: A [=list=] of [=tuples=], each a name, an index, and a [=saved value=].
+:: A [=list=] of <dfn id=draft-entry lt="draft entry|draft entries">draft entries</dfn>. A draft entry is a [=tuple=] of a name, an index, a
+    [=saved value=], and a [=page value=].
 
 The user agent keeps a <dfn>draft store</dfn> for each [=storage key=]: a [=map=] from
 [=autosave keys=] to [=drafts=]. Drafts are site data, stored with the storage key's local storage.
@@ -223,7 +249,9 @@ The user agent keeps a <dfn>draft store</dfn> for each [=storage key=]: a [=map=
 </div>
 
 Each <{form}> element has a <dfn for=form>restored flag</dfn> and a <dfn for=form>pending
-flag</dfn>, both initially false.
+flag</dfn>, both initially false, and a list of <dfn for=form>waiting entries</dfn>, initially
+empty: the [=draft entries=] of the draft it restored that no control has taken yet. See
+[[#late-controls]].
 
 <h3 id=saving>Saving a draft</h3>
 
@@ -258,7 +286,11 @@ keep drafts so that they survive the user agent exiting or crashing.
             [=tree order=] and have the same <{input/name}> attribute value.
 
         1. If |control| is [=changed=], then [=list/append=] (|name|, |index|, |control|'s
-            [=saved value=]) to |entries|.
+            [=saved value=], |control|'s [=page value=]) to |entries|.
+
+    1. [=list/For each=] |entry| of |form|'s [=form/waiting entries=]: if no item of |entries|
+        has |entry|'s name and index, and no [=saveable control=] of |form| has that name and
+        index, then [=list/append=] |entry| to |entries|.
 
     1. If |entries| [=list/is empty=], then [=map/remove=] |store|[|key|] and return.
 
@@ -272,6 +304,26 @@ agent may [=map/remove=] it from the store instead of saving it.
 Note: Only changed controls are saved. A value that the server put in the page, and that the user
 never touched, is not saved, so restoring a draft never puts back an old copy of it.
 
+Note: [=form/Waiting entries=] are saved again, so a draft isn't cut down to the fields that
+happen to exist when the user first types into a form that script is still building.
+
+<h4 id=two-tabs>The same form in two tabs</h4>
+
+A draft belongs to its [=autosave key=], not to a tab. When two tabs show forms with the same key,
+both write the same draft, and the last one to save wins: the draft holds the changed controls of
+that tab only, and the next form to be restored gets those. A tab that is already open is not
+changed when another tab saves.
+
+<div class=example id=example-two-tabs>
+    The user opens the checkout in two tabs. In the first they type a name, and in the second an
+    address. The second tab saved last, so the draft holds only the address. After a restart, the
+    form comes back with the address and without the name.
+</div>
+
+Note: Authors who expect this can use an empty <{form/autosave}> value on pages with different
+URLs, or tell the user that the form is open elsewhere, for example with a
+{{BroadcastChannel}}.
+
 <h3 id=restoring>Restoring a draft</h3>
 
 A form's draft is restored once, when the form is first shown:
@@ -279,6 +331,12 @@ A form's draft is restored once, when the form is first shown:
 * For each <{form}> element in a document when the parser reaches [=the end=], just before
     {{Document/DOMContentLoaded}} fires.
 * For a <{form}> element inserted into a document after that, when it is inserted.
+
+Controls that join the form after that take their values from the same draft as they arrive; see
+[[#late-controls]].
+
+The user agent restores a draft without asking the user first, so that pages can rely on when it
+happens. See [[#user-agent-interface]] for what the user agent may show afterward.
 
 <div algorithm="restore a draft">
     To <dfn export>restore a draft</dfn> given a <{form}> element |form|:
@@ -306,13 +364,30 @@ A form's draft is restored once, when the form is first shown:
 
     1. If |restore| is false, then return.
 
+    1. Set |form|'s [=form/waiting entries=] to a [=list/clone=] of |draft|'s [=draft/entries=].
+
+    1. [=Restore waiting entries=] given |form|.
+</div>
+
+<div algorithm>
+    To <dfn>restore waiting entries</dfn> given a <{form}> element |form|:
+
     1. Let |restored| be an empty [=list=].
 
-    1. [=list/For each=] (|name|, |index|, |value|) of |draft|'s [=draft/entries=]:
+    1. [=list/For each=] |entry| of |form|'s [=form/waiting entries=]:
+
+        1. Let (|name|, |index|, |value|, |pageValue|) be |entry|.
 
         1. Let |control| be the [=saveable control=] of |form| whose <{input/name}> attribute's
             value is |name|, and that has exactly |index| [=saveable controls=] of |form| with the
             same name before it in [=tree order=]. If there is none, then [=iteration/continue=].
+
+        1. [=list/Remove=] |entry| from |form|'s [=form/waiting entries=].
+
+        1. If |control| is [=changed=], then [=iteration/continue=].
+
+        1. If |pageValue| is not |control|'s [=page value=], then [=iteration/continue=]. See
+            [[#stale-values]].
 
         1. If |control| is an <{input}> element whose <{input/type}> attribute is in the Checkbox or
             Radio Button state:
@@ -363,22 +438,100 @@ A form's draft is restored once, when the form is first shown:
             {{Event/bubbles}} attribute initialized to true.
 </div>
 
+Note: When the form is first restored no control has been [=changed=] by the user, except by a
+script that ran before the restore; a value that such a script set is kept.
+
 The <dfn>draft lifetime</dfn> is a period that the user agent chooses, such as a week. User
 agents should also remove drafts older than it from the [=draft store=] without waiting for a form
 to restore them.
 
 Note: The {{form/restore}} event fires before any value changes, so a listener that cancels it
-sees the form as the page built it. Canceling keeps the draft; a listener that wants it gone calls
-{{HTMLFormElement/clearDraft()}}. The <code>input</code> and {{HTMLElement/change}} events then
+sees the form as the page built it. Canceling keeps the draft, and leaves the form with no
+[=form/waiting entries=], so nothing is restored later either; a listener that wants the draft
+gone calls {{HTMLFormElement/clearDraft()}}. The <code>input</code> and {{HTMLElement/change}} events then
 fire at each restored control, after every value is in place, as they do after autofill, so a page
 that keeps its own copy of the form's state stays in step.
+
+<h4 id=stale-values>Values the server has changed</h4>
+
+A draft is not restored over a value that the page has changed since the draft was saved. Each
+[=draft entry=] keeps the control's [=page value=] from when it was saved. If the control's page
+value is different when the draft comes back, that entry is dropped and the control keeps the
+value the page gave it. The other entries are restored as usual.
+
+<div class=example id=example-stale>
+    A page for editing an article has a Title field that the server fills in:
+
+    <xmp highlight=html>
+    <form action="/articles/42" method="post" autosave>
+      <input name="title" value="Autosave for forms">
+      <textarea name="body">…</textarea>
+    </form>
+    </xmp>
+
+    The user changes the title to "Autosaving forms", edits the body, and closes the tab. A
+    colleague then renames the article to "Drafts for forms". When the user comes back, the page's
+    value for <code>title</code> is no longer the one the draft was saved against, so the title
+    shows "Drafts for forms". The body's page value hasn't changed, so the user's edit to the body
+    is restored.
+</div>
+
+Note: A form that starts empty always has the same page values, so everything in its draft is
+restored.
+
+<h4 id=late-controls>Controls that join the form later</h4>
+
+Some pages insert an empty form and add its controls afterward. The draft is restored when the
+form is inserted, and the entries that found no control then stay with the form as its
+[=form/waiting entries=].
+
+When an element becomes a [=saveable control=] of a <{form}> element |form| whose
+[=form/waiting entries=] is not [=list/is empty|empty=], because its [=form owner=] changed or
+because it gained a name, the user agent must [=queue an element task=] on the
+[=DOM manipulation task source=] given |form| to [=restore waiting entries=] given |form|, unless
+such a task is already queued for |form|.
+
+No second {{form/restore}} event is fired. Each control that takes a value fires
+<code>input</code> and {{HTMLElement/change}}, as in the first restore.
+
+Note: The task runs after the script that added the controls has finished, so a value that the
+script set itself, which makes the control [=changed=], is kept. So is anything the user has typed
+by then.
+
+<div class=example id=example-late-controls>
+    <xmp highlight=html>
+    <form id="checkout" autosave="checkout"></form>
+    <script type="module">
+      const fields = await (await fetch("/checkout/fields")).json();
+      for (const field of fields) {
+        const input = document.createElement("input");
+        input.name = field.name;
+        checkout.append(input);
+      }
+      // Once this script is done, each input gets its value from the draft.
+    </script>
+    </xmp>
+</div>
+
+<h4 id=user-agent-interface>What the user agent may show</h4>
+
+The user agent must not ask the user whether to restore a draft, and must not hold the draft back
+while it waits for an answer. After it has restored a draft, it may show its own notice that it
+did so, and may offer the user a way to discard the draft. If the user takes it, the user agent
+must [=form/reset=] the form, as if the user had activated a reset button, which also clears the
+draft.
+
+Note: Editors that keep drafts, such as mail and comment forms, put the draft back without asking.
+A question before every restore would also make it impossible for a page to know when its form is
+ready.
 
 <h3 id=clearing>Clearing a draft</h3>
 
 <div algorithm>
     To <dfn export>clear a draft</dfn> given a <{form}> element |form|:
 
-    1. Set |form|'s [=form/pending flag=] to false.
+    1. Set |form|'s [=form/pending flag=] to false, and [=list/empty=] its
+        [=form/waiting entries=].
 
     1. Let |key| be the [=autosave key of a form|autosave key=] of |form|.
 
@@ -404,6 +557,10 @@ partial interface HTMLFormElement {
   [CEReactions, Reflect] attribute DOMString autosave;
   undefined clearDraft();
 };
+
+partial interface mixin GlobalEventHandlers {
+  attribute EventHandler onrestore;
+};
 </xmp>
 
 The <dfn attribute for=HTMLFormElement>autosave</dfn> IDL attribute must [=reflect=] the
@@ -411,6 +568,19 @@ The <dfn attribute for=HTMLFormElement>autosave</dfn> IDL attribute must [=refle
 
 The <dfn method for=HTMLFormElement>clearDraft()</dfn> method steps are to [=clear a draft=] given
 [=this=].
+
+The <dfn attribute for=GlobalEventHandlers>onrestore</dfn> attribute is the
+[=event handler IDL attribute=] for the {{form/restore}} event type. Like <code>onreset</code>, it
+is on every element, and on {{Document}} and {{Window}}, because the event bubbles.
+
+<div class=example id=example-onrestore>
+    <xmp highlight=html>
+    <form autosave="checkout" onrestore="notice.textContent = 'We filled in what you typed last time.'">
+      …
+      <p role="status" id="notice"></p>
+    </form>
+    </xmp>
+</div>
 
 <div class=example id=example-idl>
     A form that sends itself with {{WindowOrWorkerGlobalScope/fetch()}} never navigates, so the
@@ -491,6 +661,8 @@ To integrate this specification into the HTML Standard [[!HTML]], make these cha
     "Text".
 1. In the index of events, add a row: event <code>restore</code>; interface {{Event}};
     "Fired at <code>form</code> elements before the user agent restores an autosaved draft".
+1. Add {{GlobalEventHandlers/onrestore}} to {{GlobalEventHandlers}}, and to the table of event
+    handlers on all HTML elements.
 
 <h3 id=patch-the-end>Changes to "the end"</h3>
 
@@ -564,7 +736,8 @@ Restoring a draft changes values the user didn't just type, which a user of a sc
 screen magnifier can easily miss. Authors should say that a draft was restored, for example from a
 {{form/restore}} listener that writes a message into an element with <code>role="status"</code>,
 and offer a way to start over, such as a reset button. User agents may also show a notice of their
-own, and should not move focus when they restore a draft.
+own, with a way to discard the draft (see [[#user-agent-interface]]), and should not move focus
+when they restore a draft.
 
 Restored controls get [=user validity=], as if the user had typed into them, so a restored value
 that is no longer valid shows its error right away, with <code>:user-invalid</code> styles,
@@ -674,9 +847,68 @@ crashes.
 </div>
 
 
+<h2 id=later class=no-num>For later</h2>
+
+*This section is non-normative.*
+
+These ideas are left for a later version. Neither changes what this version defines, and the names
+used here are placeholders.
+
+<h3 id=later-lifetime class=no-num>A lifetime the author chooses</h3>
+
+The user agent chooses the [=draft lifetime=]. Some forms go stale sooner: a quote whose prices
+change daily, or a booking that holds a seat for twenty minutes. The author could ask for a
+shorter life, never a longer one:
+
+<xmp highlight=html>
+<form action="/quote" method="post" autosave="quote" draftlifetime="1d">…</form>
+<form action="/seats" method="post" autosave="seats" draftlifetime="20m">…</form>
+</xmp>
+
+A draft older than the form asks for would be removed instead of restored. The value would need a
+syntax for durations, which HTML has in the <code>datetime</code> attribute of
+<code>&lt;time></code>. Today a page can get the same result from a {{form/restore}} listener
+that cancels the event and calls {{HTMLFormElement/clearDraft()}}, if the page keeps the time
+itself.
+
+<h3 id=later-custom-elements class=no-num>Custom elements</h3>
+
+Form-associated custom elements, such as a star rating or a rich text field, aren't
+[=saveable controls=], so their state is lost. They already have a way to save and restore state
+for session history and autofill: <code>ElementInternals.setFormValue(value, state)</code> and
+<code>formStateRestoreCallback(state, mode)</code>, whose mode is <code>"restore"</code> or
+<code>"autocomplete"</code>. Autosave could use the same pair with a third mode:
+
+<xmp highlight=js>
+class StarRating extends HTMLElement {
+  static formAssociated = true;
+  #internals = this.attachInternals();
+  set value(stars) { this.#internals.setFormValue(String(stars)); }
+  formStateRestoreCallback(state, mode) {
+    if (mode === "autosave") this.value = Number(state);
+  }
+}
+</xmp>
+
+It needs rules that built-in controls get for free: how a custom element says that the user has
+changed it, how it opts out when what it holds is sensitive, and what its [=page value=] is.
+
+
 <h2 id=alternate-proposals>Alternate proposals</h2>
 
 *This section is non-normative.*
+
+<h3 id=alt-names>Other names for the attribute</h3>
+
+WebKit has a nonstandard <code>autosave</code> attribute on <code>&lt;input type="search"></code>
+that names a list of recent searches. It is on a different element, so the two can't collide, but
+authors may confuse them.
+
+* **<code>draft</code>**, as in <code>&lt;form draft="checkout"></code>: short, and it names what
+    is kept. It reads as a state of the form, though, as if the form were itself a draft.
+* **<code>keepdraft</code>**: says what the user agent does, at the cost of length.
+
+<code>autosave</code> was kept because it is what authors and products already call the feature.
 
 <h3 id=alt-key-scope>Other key scopes</h3>
 
@@ -723,6 +955,62 @@ crashes.
     would let the page decide, for example after asking the user. Nothing would be restored without
     script, and every page would need the same few lines.
 
+<h3 id=alt-handler>Other places for the event handler attribute</h3>
+
+* **Only on <code>form</code>.** <code>onrestore</code> would be an attribute of
+    {{HTMLFormElement}} alone. The event bubbles, so a handler on a wrapper or on
+    <code>body</code> is useful, and HTML puts <code>onreset</code> and <code>onsubmit</code> on
+    every element for the same reason.
+* **No handler attribute.** Pages would use <code>addEventListener()</code>. Every other form event
+    has a handler attribute, so authors would look for this one.
+
+<h3 id=alt-late-controls>Other ways to restore a form that script builds</h3>
+
+* **A <code>restoreDraft()</code> method.** The page would call <code>form.restoreDraft()</code>
+    once it has added the controls:
+
+    <xmp highlight=js>
+    checkout.append(...inputs);
+    checkout.restoreDraft();
+    </xmp>
+
+    It is simple to specify, and the page decides when. But it is script that every such page has to
+    remember, and a page built by a library may not know when the library is done.
+* **Only the controls that are there.** The draft would be restored once, when the form is
+    inserted, and a form that is filled in later would get nothing. An earlier draft of this
+    proposal did this, with the advice to build the form before inserting it.
+
+<h3 id=alt-asking>Other ways to involve the user</h3>
+
+* **User agents may ask first.** The user agent could hold the draft and ask "Restore what you
+    typed last time?", as some do before reopening the tabs of a crashed session. A page then
+    can't know when, or whether, its form will change, and a user who dismisses the question
+    without reading it loses the draft.
+* **Never show anything.** The user agent would add no interface of its own, and telling the user
+    would be left to the page. Pages that don't listen for {{form/restore}} would then change
+    under the user with no explanation and no way back but the page's own reset button.
+
+<h3 id=alt-tabs>Other ways to handle two tabs</h3>
+
+* **Tabs stay in step.** A change in one tab would show up in the same control of the other, as
+    in a shared document, so there is one draft and both tabs show it. It needs rules for two
+    people typing in one field at once, for focus and selection, and for events in the tab that
+    didn't cause the change.
+* **One draft per tab.** Each tab would keep its own draft, so neither overwrites the other. The
+    user agent would then have to choose which draft a new tab gets, or ask, and drafts from closed
+    tabs would pile up until they expire.
+
+<h3 id=alt-stale>Other ways to handle values the server has changed</h3>
+
+* **Skip the whole draft.** If the [=page value=] of any saved control has changed, nothing would
+    be restored and the draft would be removed. It never mixes old edits with new data, but one
+    changed field throws away everything else the user typed.
+* **Restore anyway.** The draft would always win. An earlier draft of this proposal did this. It is
+    the least surprising for forms that start empty, and on a form that edits existing data it can
+    quietly put an old value back over a newer one.
+* **Tell the page.** The {{form/restore}} event could list the controls whose page value changed,
+    and leave the choice to script.
+
 <h3 id=alt-script>Script</h3>
 
 Authors can already copy fields into {{WindowLocalStorage/localStorage}}, as the polyfill does. Each page has to
@@ -732,40 +1020,24 @@ isn't cleared or kept private the way the browser keeps its own form data.
 
 <h2 id=open-issues>Open issues</h2>
 
-Issue: <strong>Name.</strong> WebKit has a nonstandard <code>autosave</code> attribute on
-<code>&lt;input type="search"></code> that names a list of recent searches. It's on a different
-element, but authors may confuse the two. Alternatives include <code>draft</code> and
-<code>keepdraft</code>.
-
-Issue: <strong>Event handler attribute.</strong> Should there be an <code>onrestore</code> event
-handler attribute, and should it be on {{GlobalEventHandlers}}, like <code>onreset</code>, or only
-on {{HTMLFormElement}}?
-
-Issue: <strong>Lifetime.</strong> Should authors be able to ask for a shorter [=draft lifetime=],
-for example for a form whose prices change daily?
-
-Issue: <strong>Custom elements.</strong> Form-associated custom elements can't be saved. They could
-take part through <code>formStateRestoreCallback()</code>, with a new mode,
-<code>"autosave"</code>, next to <code>"restore"</code> and <code>"autocomplete"</code>.
-
-Issue: <strong>Forms built by script.</strong> A form that is inserted empty and filled in later
-is restored when it's inserted, before its controls exist, so nothing is restored. Should
-there be a way to ask for the draft again?
-
-Issue: <strong>Asking first.</strong> Should user agents be allowed, or encouraged, to ask the user
-before restoring a draft, as some do before restoring a session?
-
-Issue: <strong>Two tabs with the same form.</strong> When two tabs hold the same form, the last
-write wins, so the second tab can restore the first tab's half-typed draft. Should a draft belong to
-one tab, should the tabs share one draft and stay in step, or should the user be told that another
-draft exists?
-
-Issue: <strong>Stale drafts on edit forms.</strong> On a form that edits existing data, a draft
-saved before the server's values changed can overwrite the newer values when it is restored. One
-answer is to store each control's default value with the draft and to skip the restore for a control
-whose default has changed since.
-
 Issue: <strong>Frameworks that control values.</strong> A library that sets every control's value
 from its own state can overwrite a restored draft, or be overwritten by it. The spec should say when
 the restore happens relative to script and how such a library is expected to learn about it, beyond
-the <code>restore</code> event.
+the <code>restore</code>, <code>input</code>, and <code>change</code> events.
+
+Issue: <strong>Matching controls that arrive later.</strong> [[#late-controls]] matches a control by
+its name and its place among the controls with that name. While a form is still being built, a
+control can hold the first place and lose it when another is inserted before it. Should the user
+agent wait until the form has stopped changing, and how would it know?
+
+Issue: <strong>How long entries wait.</strong> A form keeps its [=form/waiting entries=] until the
+draft is cleared. Should they be dropped sooner, for example once the user has submitted or after
+some time, so that a field added much later doesn't pick up an old value?
+
+Issue: <strong>The page value of a select.</strong> A <{select}> with no <code>selected</code>
+option shows its first option. Its [=page value=] is then an empty list, whatever the first option
+is, so a change to that option isn't noticed.
+
+Issue: <strong>Discarding from the user agent's notice.</strong> [[#user-agent-interface]] resets
+the form, which also undoes changes that the user made after the restore. Should it put back only
+the restored controls?

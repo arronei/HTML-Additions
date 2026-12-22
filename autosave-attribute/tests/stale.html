@@ -1,0 +1,86 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>autosave attribute: values the server has changed</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#stale-values">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/frame.js"></script>
+<body>
+<script>
+  'use strict';
+
+
+  const PAGE = (key, { title, body, kind, note = '' }) => `<form autosave="${key}">
+    <input name="title" value="${title}">
+    <textarea name="body">${body}</textarea>
+    <select name="kind">${['news', 'guide', 'review'].map((v) => `<option${v === kind ? ' selected' : ''}>${v}</option>`).join('')}</select>
+    <input name="note"${note}>
+  </form>`;
+  const FIRST = { title: 'Old title', body: 'Old body', kind: 'news' };
+
+  // Opens the first version of the page, changes every control as a user would, and closes it.
+  async function editAndLeave(t, key) {
+    const frame = await openFrame(t, PAGE(key, FIRST));
+    const { title, body, kind, note } = frame.contentDocument.forms[0].elements;
+    await typeInto(title, '!');
+    await typeInto(body, '!');
+    await typeInto(note, 'mine');
+    kind.value = 'guide';
+    kind.dispatchEvent(new Event('input', { bubbles: true }));
+    kind.dispatchEvent(new Event('change', { bubbles: true }));
+    frame.remove();
+  }
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await editAndLeave(t, key);
+    const frame = await openFrame(t, PAGE(key, FIRST));
+    assert_array_equals(values(frame.contentDocument), ['Old title!', 'Old body!', 'guide', 'mine'],
+      'when the page gives every control the value it had when the draft was saved, the whole draft is restored (#stale-values)');
+  }, 'a draft is restored when the page\'s values have not changed');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await editAndLeave(t, key);
+    const frame = await openFrame(t, PAGE(key, { ...FIRST, title: 'New title' }));
+    assert_array_equals(values(frame.contentDocument), ['New title', 'Old body!', 'guide', 'mine'],
+      'a control whose page value differs from the one in the draft should keep the value the page gave it; the others are restored (#stale-values)');
+    assert_array_equals(frame.contentWindow.events, ['restore form', 'input body', 'change body', 'input kind', 'change kind', 'input note', 'change note'],
+      'the skipped control fires no input or change event');
+  }, 'an input whose value attribute the server changed keeps the new value');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await editAndLeave(t, key);
+    const frame = await openFrame(t, PAGE(key, { ...FIRST, body: 'New body' }));
+    assert_array_equals(values(frame.contentDocument), ['Old title!', 'New body', 'guide', 'mine'],
+      'a textarea\'s page value is its child text content (#saveable-controls)');
+  }, 'a textarea whose content the server changed keeps the new content');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await editAndLeave(t, key);
+    const frame = await openFrame(t, PAGE(key, { ...FIRST, kind: 'review' }));
+    assert_array_equals(values(frame.contentDocument), ['Old title!', 'Old body!', 'review', 'mine'],
+      'a select\'s page value is the values of its options with a selected attribute (#saveable-controls)');
+  }, 'a select whose selected option the server changed keeps the new option');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await editAndLeave(t, key);
+    const frame = await openFrame(t, PAGE(key, { ...FIRST, note: ' value="from the server"' }));
+    assert_array_equals(values(frame.contentDocument), ['Old title!', 'Old body!', 'guide', 'from the server'],
+      'a control that had no value attribute has the empty string as its page value, so a value attribute added later is a change (#saveable-controls)');
+  }, 'a control the server now fills in keeps the server\'s value');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await editAndLeave(t, key);
+    const frame = await openFrame(t, PAGE(key, { title: 'New title', body: 'New body', kind: 'review', note: ' value="x"' }));
+    assert_array_equals(values(frame.contentDocument), ['New title', 'New body', 'review', 'x'], 'nothing is restored');
+    assert_array_equals(frame.contentWindow.events, ['restore form'], 'the restore event still fires, before any entry is looked at (#restoring)');
+  }, 'when every page value changed, nothing is restored');
+</script>

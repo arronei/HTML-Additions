@@ -59,7 +59,8 @@
   }
 
   // §3 Rendering. The slot is padding that is always there; the cross is a background that is there while the button
-  // is shown. A drop-down select draws its arrow in its own end padding, so its slot is before that.
+  // is shown. A drop-down select draws its arrow in its own end padding, which script can't move, so the
+  // polyfill's slot is before the arrow, where the spec puts it after.
   const INPUT = 'input[clearable]:is([type=text i], [type=search i], [type=tel i], [type=url i], [type=email i], ' +
     '[type=password i], [type=date i], [type=month i], [type=week i], [type=time i], [type=datetime-local i], ' +
     '[type=number i], [type=file i], :not([type]))';
@@ -67,6 +68,8 @@
   const DROPDOWN = 'select[clearable][data-clear-slot]';
   const cross = `url("data:image/svg+xml,${encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="#767676" stroke-width="1.75" stroke-linecap="round"/></svg>')}")`;
+  // The cross under the pointer: as strong as the control's text.
+  const strongCross = cross.replace('%23767676', '%231f1f1f');
   const style = document.createElement('style');
   style.textContent = `
     @layer clearable-attribute-polyfill {
@@ -81,7 +84,7 @@
       :where(${TEXTAREA})[data-clear-shown]:dir(rtl) { background-position: left 0.25em top 0.25em; }
       :where(${DROPDOWN})[data-clear-shown] { background-position: right 1.5em center; }
       :where(${DROPDOWN})[data-clear-shown]:dir(rtl) { background-position: left 1.5em center; }
-      :where(${INPUT}, ${TEXTAREA}, ${DROPDOWN})[data-clear-hover] { cursor: default; }
+      :where(${INPUT}, ${TEXTAREA}, ${DROPDOWN})[data-clear-hover] { cursor: default; background-image: ${strongCross}; }
       :where(${INPUT})::-webkit-search-cancel-button { display: none; }
       :where(ul[data-clear-files]) { list-style: none; margin: 0.25em 0; padding: 0; font-size: smaller; }
       :where(ul[data-clear-files] > li) { width: fit-content; }

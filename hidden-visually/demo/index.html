@@ -6,7 +6,7 @@
 <!-- This page tests the browser's own implementation. It must never load the polyfill. -->
 <link rel="stylesheet" href="../../resources/native-demo.css">
 <script src="../../resources/native-demo.js"
-        data-feature="hidden=&quot;visually&quot; and hidden=&quot;until-focus&quot;"
+        data-feature="hidden=&quot;visual&quot; and hidden=&quot;until-focus&quot;"
         data-native="(s => (s.hidden = 'visual', s.hidden === 'visual'))(document.createElement('span'))"
         data-flag="Enable HTML Additions"
         data-polyfill-demo="../polyfill/demo.html"
@@ -160,6 +160,20 @@
     <p class="spec"><code>element.hidden</code> returns <code>"visual"</code> or <code>"until-focus"</code>
       for the new states, and its setter stores them, lowercased. Other values behave as before.</p>
     <div id="idl-checks"></div>
+  </section>
+
+  <section aria-labelledby="earlier-heading">
+    <h2 id="earlier-heading">Earlier names are not keywords</h2>
+    <p class="spec">Earlier drafts of the spec named the keywords <code>visually</code> and
+      <code>visually-until-focus</code>. They are not keywords now. Like any unknown value, they mean plain
+      <code>hidden</code>: the content is not rendered, can’t take focus, and is hidden from assistive technology too.
+      Each check here first checks that the current name works, so it doesn’t pass in a browser without the feature,
+      where every value is plain <code>hidden</code>.</p>
+    <div class="example">
+      <p><a id="earlier-link" href="#earlier-heading">Statement<span id="earlier-now" hidden="visual"> (current name)</span><span id="earlier-visually" hidden="visually"> (earlier name)</span></a>
+        <a id="earlier-until-focus" href="#main" hidden="visually-until-focus">Earlier skip link</a></p>
+    </div>
+    <div id="earlier-checks"></div>
   </section>
 
   <section aria-labelledby="live-heading">
@@ -454,14 +468,14 @@
   });
 
   // IDL attribute.
-  D.check('hidden = "Visually" stores "visual", and the getter returns "visual"', spec('the-idl-attribute'), () => {
+  D.check('hidden = "Visual" stores "visual", and the getter returns "visual"', spec('the-idl-attribute'), () => {
     const span = document.createElement('span');
-    span.hidden = 'Visually';
+    span.hidden = 'Visual';
     return D.same('getter "visual", attribute "visual"', `getter ${JSON.stringify(span.hidden)}, attribute ${JSON.stringify(span.getAttribute('hidden'))}`);
   }, { in: '#idl-checks' });
-  D.check('hidden = "VISUALLY-until-focus" stores "until-focus", and the getter returns it', spec('the-idl-attribute'), () => {
+  D.check('hidden = "UNTIL-focus" stores "until-focus", and the getter returns it', spec('the-idl-attribute'), () => {
     const span = document.createElement('span');
-    span.hidden = 'VISUALLY-until-focus';
+    span.hidden = 'UNTIL-focus';
     return D.same('getter "until-focus", attribute "until-focus"',
       `getter ${JSON.stringify(span.hidden)}, attribute ${JSON.stringify(span.getAttribute('hidden'))}`);
   }, { in: '#idl-checks' });
@@ -484,10 +498,68 @@
     got.push(`hidden="": ${span.hidden}`);
     span.setAttribute('hidden', 'Until-Found');
     got.push(`hidden="Until-Found": ${JSON.stringify(span.hidden)}`);
-    span.setAttribute('hidden', 'visual');
-    got.push(`hidden="visual": ${span.hidden}`);
-    return D.same('no attribute: false; hidden="": true; hidden="Until-Found": "until-found"; hidden="visual": true', got.join('; '));
+    span.setAttribute('hidden', 'other');
+    got.push(`hidden="other": ${span.hidden}`);
+    return D.same('no attribute: false; hidden="": true; hidden="Until-Found": "until-found"; hidden="other": true', got.join('; '));
   }, { in: '#idl-checks', unchanged: true });
+
+  // Earlier keyword names. "visually" and "visually-until-focus" are invalid values now, so the Hidden state. Every
+  // check has a control with the current name, because without the feature every value is plain hidden.
+  const stateOf = (el) => (getComputedStyle(el).display === 'none' ? 'not rendered (display: none)' : `rendered (${looks(el)})`);
+  D.check('hidden="visually" is plain hidden: not rendered, while hidden="visual" beside it is', spec('the-content-attribute'), () => {
+    const now = isVisuallyHidden($('earlier-now'));
+    const was = getComputedStyle($('earlier-visually')).display === 'none' && $('earlier-visually').getClientRects().length === 0;
+    return { pass: now && was, expected: `hidden="visual": visually hidden (${HIDDEN}); hidden="visually": not rendered (display: none)`,
+      actual: `hidden="visual": ${now ? 'visually hidden' : stateOf($('earlier-now'))}; hidden="visually": ${stateOf($('earlier-visually'))}` };
+  }, { in: '#earlier-checks' });
+  D.check('hidden="visually-until-focus" is plain hidden: focus() doesn’t focus or show it, while the until-focus skip link is shown', spec('the-content-attribute'), () => {
+    const control = reveal($('skip'));
+    const shown = isShown($('skip'));
+    const el = $('earlier-until-focus');
+    el.focus();
+    const focused = document.activeElement === el;
+    const none = getComputedStyle(el).display === 'none';
+    return { pass: !control && shown && !focused && none,
+      expected: 'hidden="until-focus" with focus: shown; hidden="visually-until-focus" after focus(): not focused, not rendered (display: none)',
+      actual: `hidden="until-focus" with focus: ${control}${shown ? 'shown' : stateOf($('skip'))}; hidden="visually-until-focus" after focus(): ` +
+        `${focused ? 'focused' : 'not focused'}, ${stateOf(el)}` };
+  }, { in: '#earlier-checks' });
+  D.check('Navigating to a hidden="visually-until-focus" element doesn’t reveal it, while #results is revealed', spec('selectordef-revealed'), () => {
+    D.fragment('results');
+    const control = isShown($('results'));
+    D.fragment('earlier-until-focus');
+    const el = $('earlier-until-focus');
+    const none = getComputedStyle(el).display === 'none';
+    return { pass: control && none, expected: 'hidden="until-focus" as the target: shown; hidden="visually-until-focus" as the target: not rendered (display: none)',
+      actual: `hidden="until-focus" as the target: ${control ? 'shown' : stateOf($('results'))}; hidden="visually-until-focus" as the target: ${stateOf(el)}` };
+  }, { in: '#earlier-checks' });
+  D.check('The getter returns true for the earlier names, and the setter stores ""', spec('the-idl-attribute'), () => {
+    const span = document.createElement('span');
+    const got = [];
+    span.hidden = 'visual';
+    got.push(`hidden = "visual": getter ${JSON.stringify(span.hidden)}`);
+    for (const earlier of ['visually', 'visually-until-focus']) {
+      span.setAttribute('hidden', earlier);
+      got.push(`hidden="${earlier}": getter ${JSON.stringify(span.hidden)}`);
+      span.hidden = 'until-focus';
+      span.hidden = earlier;
+      got.push(`hidden = "${earlier}": attribute ${JSON.stringify(span.getAttribute('hidden'))}`);
+    }
+    return D.same('hidden = "visual": getter "visual"; hidden="visually": getter true; hidden = "visually": attribute ""; ' +
+      'hidden="visually-until-focus": getter true; hidden = "visually-until-focus": attribute ""', got.join('; '));
+  }, { in: '#earlier-checks' });
+  D.check('The link’s accessible name has the hidden="visual" text and not the hidden="visually" text', spec('the-content-attribute'),
+    () => axName() ?? D.same('Statement (current name)', words($('earlier-link').computedName)), { in: '#earlier-checks' });
+  D.look('Nothing with an earlier name shows, and Tab skips its link', spec('the-content-attribute'), {
+    in: '#earlier-checks',
+    // Without the feature every hidden value shows nothing, so this row is only worth a look where the current name works.
+    precondition: () => isVisuallyHidden($('earlier-now')) || `${name($('earlier-now'))}, the control with the current name, isn’t visually hidden here (${looks($('earlier-now'))}).`,
+    instruction: '<p>Click “Before”, then press Tab once. Focus should go straight to “After”: no “Earlier skip link” appears ' +
+      'between them, and “(earlier name)” never shows. A screen reader should read “Statement” with nothing after it.</p>',
+    live: '<p style="margin: 0"><button>Before</button> Statement<span hidden="visually"> (earlier name)</span> ' +
+      '<a href="#main" hidden="visually-until-focus">Earlier skip link</a> <button>After</button></p>',
+    reference: '<p style="margin: 0"><button>Before</button> Statement <button style="outline: 2px solid">After</button></p>',
+  });
 
   // Live region.
   let searches = 0;

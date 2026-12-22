@@ -21,8 +21,9 @@ readers still read it:
   showing, so a visually hidden menu button stays put while its menu is open.
 - The `:revealed` pseudo-class matches a `until-focus` element while it is shown, for any of those three
   reasons, so one rule styles the shown state.
-- The keywords were `visually` and `visually-until-focus` in earlier drafts. The Chromium patch in [patch/](patch/)
-  still uses those names.
+- The keywords were `visually` and `visually-until-focus` in earlier drafts. They are not keywords now, so a browser
+  that implements this draft treats them as plain `hidden`. The Chromium patch in [patch/](patch/) still uses those
+  names.
 - `element.hidden` returns `"visual"` or `"until-focus"`, as it returns `"until-found"` today.
 - Find-in-page skips visually hidden text, but selection and copy include it, in both the plain text and the HTML
   on the clipboard. The HTML keeps the `hidden="visual"` attribute.
@@ -41,7 +42,7 @@ readers still read it:
 
 | Demo | Use it to |
 | --- | --- |
-| [Native demo (no polyfill)](demo/) | Check whether a browser build implements the spec. It loads no polyfill. In stock Chromium a red banner says the feature isn't supported; 26 automated checks read NOT SUPPORTED, 4 accessible-name checks CAN'T RUN HERE (they need the Experimental Web Platform features flag), the 1 check of behavior the feature mustn't change reads UNCHANGED, and the 11 checks by eye are disabled. |
+| [Native demo (no polyfill)](demo/) | Check whether a browser build implements the spec. It loads no polyfill. In stock Chromium a red banner says the feature isn't supported; 30 automated checks read NOT SUPPORTED, 5 accessible-name checks CAN'T RUN HERE (they need the Experimental Web Platform features flag), the 1 check of behavior the feature mustn't change reads UNCHANGED, and the 12 checks by eye are disabled. |
 | [Polyfill demo](polyfill/demo.html) | See the examples working in any browser, on the polyfill. |
 
 To rebuild the spec after editing `index.bs`, run this from this folder:

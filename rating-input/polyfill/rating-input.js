@@ -177,7 +177,9 @@
       if (clicked.get(el) === picked) return;
       clicked.delete(el);
     }
-    const next = typeof picked === 'number' && isMutable(el) ? picked : undefined;
+    // §3.3 --rating-preview: none stands in for the rating-preview property.
+    const off = getComputedStyle(el).getPropertyValue('--rating-preview').trim() === 'none';
+    const next = typeof picked === 'number' && isMutable(el) && !off ? picked : undefined;
     if (previews.get(el) === next) return;
     if (next === undefined) previews.delete(el);
     else previews.set(el, next);
@@ -312,6 +314,8 @@
     setTheRating(el, 'clear' in event.target.dataset ? null : Number(event.target.dataset.value));
   });
 
+  // §3.3 A preview is drawn lighter than a picked rating. TODO: arronei: only the filled part is lighter, and
+  // :preview can't be matched, so authors can't restyle a preview.
   // §3.1 Rendering: draws the symbols as the input's background image, in `color` with the filled part in
   // `accent-color`. --rating-symbol stands in for ::rating-symbol's content.
   const DEFAULT_FILL = '#e8a400';
@@ -335,7 +339,7 @@
       svg += text(x, style.color);
       if (fill) {
         svg += `<clipPath id="f${i}"><rect x="${rtl ? x + 100 * (1 - fill) : x}" width="${100 * fill}" height="100"/></clipPath>`;
-        svg += text(x, filled, ` clip-path="url(#f${i})"`);
+        svg += text(x, filled, ` clip-path="url(#f${i})"${previews.has(el) ? ' opacity="0.6"' : ''}`);
       }
     }
     // --rating-clear-icon stands in for ::clear-icon's content.

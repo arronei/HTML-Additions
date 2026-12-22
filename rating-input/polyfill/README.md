@@ -33,7 +33,7 @@ chrome --headless=new --virtual-time-budget=5000 --dump-dom rating-input/polyfil
 ```
 
 All 14 tests pass in Chrome. Without the script tag, all 14 fail. The conformance tests in [tests/](../tests/) also
-pass with the polyfill, except the one listed in [expected-failures.json](expected-failures.json): run
+pass with the polyfill, except the three listed in [expected-failures.json](expected-failures.json): run
 `node tools/run-tests.mjs --polyfill rating-input` from the repository root.
 
 ## Spec-to-code map
@@ -68,6 +68,9 @@ labels, `required`, `readonly`, `disabled`, and reset keep working, and changes 
    drawing reads the input's `color`, `accent-color`, font, and `--rating-symbol` only when it redraws: on a value or
    attribute change, a form reset, page load, and a color scheme change. Inline `style` changes and `:hover` or
    `:focus` styles don't redraw it. An `auto` accent color is drawn gold, and forced colors mode isn't handled.
+   A preview's filled part is drawn lighter, but `:preview` can't be matched, so a preview can't be restyled, and
+   `--rating-preview: none` stands in for the `rating-preview` property. These are two of the expected failures.
+   Dragging, and so claiming a finger's movement, isn't supported.
 2. **Timing.** Ratings added to the page, and changes to `min`, `max`, `step`, or the `value` attribute, are seen a
    microtask late. A form reset is redrawn a task late.
 3. **The dirty value flag.** Snapping an out-of-range `value` attribute, such as `value="9"`, sets the value through

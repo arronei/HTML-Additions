@@ -46,7 +46,8 @@
     opens the form again as a new page. They use drafts of their own, so they don’t touch the checkout form below.
     <strong>Run the checks again</strong> repeats them. A row that reads <strong>PASSES WITHOUT THE FEATURE</strong>
     is a broken check. Rows marked <strong>CHECK BY EYE</strong> are for you: reloading this page, quitting the
-    browser, clearing site data, and private windows can’t be done by script. Each row links to the part of the spec
+    browser, clearing site data, and private windows can’t be done by script, and script can’t see what the browser
+    itself shows when it restores a draft. Each row links to the part of the spec
     it checks.
   </p>
 </header>
@@ -88,8 +89,30 @@
     <p class="spec">A form’s draft is saved when the page is closed (and should be soon after each change), and
       restored when the parser reaches the end, just before <code>DOMContentLoaded</code>, or when a form is inserted
       later. A cancelable <code>restore</code> event fires at the form first; then each restored control gets
-      <code>input</code> and <code>change</code>, and user validity.</p>
+      <code>input</code> and <code>change</code>, and user validity. A control that a script changed before the
+      restore keeps its value. The browser restores without asking first. Two pages with the same form write one
+      draft, and the last to save wins.</p>
     <div id="restore-checks"></div>
+  </section>
+
+  <section aria-labelledby="stale-heading">
+    <h2 id="stale-heading">Values the page has changed</h2>
+    <p class="spec">Each entry of a draft keeps the value the page gave its control when the draft was saved: the
+      <code>value</code> attribute, a textarea’s content, a select’s <code>selected</code> options, or a checkbox’s
+      <code>checked</code> attribute. If the page gives the control another value when the draft comes back, as when
+      the server’s data has changed, that entry is dropped and the control keeps the page’s value. The rest of the
+      draft is restored.</p>
+    <div id="stale-checks"></div>
+  </section>
+
+  <section aria-labelledby="late-heading">
+    <h2 id="late-heading">Controls that join the form later</h2>
+    <p class="spec">A page can insert an empty form and add its controls afterward. The entries of the draft that found
+      no control wait with the form, and a control that joins takes its entry in a task that runs after the script
+      that added it, with <code>input</code> and <code>change</code> and no second <code>restore</code>. A control
+      that script or the user has changed by then keeps its value. Entries that are still waiting are kept when the
+      form is saved.</p>
+    <div id="late-checks"></div>
   </section>
 
   <section aria-labelledby="keys-heading">
@@ -120,7 +143,8 @@
   <section aria-labelledby="idl-heading">
     <h2 id="idl-heading">The IDL</h2>
     <p class="spec"><code>form.autosave</code> reflects the attribute, and <code>form.clearDraft()</code> clears the
-      form’s draft.</p>
+      form’s draft. <code>onrestore</code> is an event handler attribute on every element, on documents, and on
+      windows, because the <code>restore</code> event bubbles.</p>
     <div id="idl-checks"></div>
   </section>
 </main>
@@ -193,6 +217,32 @@
   // Saves a draft of FORM(key) with FILLED in it.
   const saveFilled = (key) => visit(FORM(key), fill);
 
+  // A form with two text fields, and a draft of it: a "draft a", b "draft b".
+  const AB = (key) => `<form autosave="${key}"><input name="a"><input name="b"></form>`;
+  const saveAB = (key) => visit(AB(key), (doc) => {
+    edit(doc.forms[0].elements.a, 'draft a');
+    edit(doc.forms[0].elements.b, 'draft b');
+  });
+  // Inserts an empty <form autosave=key> into a loaded page, as a page that builds its form later does, and lets the
+  // page's tasks run, so the form has been restored, with nothing to restore into, before any control is added.
+  async function emptyForm(doc, key) {
+    const form = doc.createElement('form');
+    form.setAttribute('autosave', key);
+    doc.body.append(form);
+    await tasks(doc.defaultView);
+    return form;
+  }
+  function addInput(form, name) {
+    const input = form.ownerDocument.createElement('input');
+    if (name) input.name = name;
+    form.append(input);
+    return input;
+  }
+  // Lets the page's queued tasks run, such as the one that gives a control that joined a form its saved value.
+  async function tasks(win) {
+    for (let i = 0; i < 2; i++) await new Promise((resolve) => win.setTimeout(resolve));
+  }
+
   // Checks by eye need the feature; there is no more to it than the banner's detection.
   const detected = () => D.supported === true || 'This browser has no HTMLFormElement.prototype.autosave and clearDraft(), so it doesn’t implement the autosave attribute.';
 
@@ -220,6 +270,15 @@
       'where the browser puts it on a new page (no field of the form is focused, and the page doesn’t scroll to it): ' +
       'user agents “should not move focus when they restore a draft”. A screen reader should read the notice, which is ' +
       'in a <code>role="status"</code> element, when it appears.</p>',
+  });
+  D.look('The draft comes back without a question; a notice from the browser, if there is one, can discard it', spec('user-agent-interface'), {
+    in: '#checkout-checks',
+    precondition: detected,
+    instruction: '<p>With a draft in the checkout form, reload the page. The values should be there as soon as the ' +
+      'page is shown: the browser “must not ask the user whether to restore a draft”, nor hold it back while it waits ' +
+      'for an answer. The browser may then show a notice of its own that it restored a draft. If that notice offers a ' +
+      'way to discard the draft, use it: the form should go back to how the page built it, as Start over does, and ' +
+      'nothing should come back after another reload. With no such notice, pass on the first part alone.</p>',
   });
   D.look('“Start over” clears the draft', spec('patch-form-reset'), {
     in: '#checkout-checks',
@@ -354,6 +413,128 @@
     await visit(`<form autosave="${key}"><input name="a" value="old"><input name="b"></form>`, (doc) => edit(doc.forms[0].elements.b, 'typed'));
     return D.same(show(['new', 'typed']), await visit(`<form autosave="${key}"><input name="a" value="new"><input name="b"></form>`, (doc) => show(valuesOf(doc))));
   }, { in: '#restore-checks' });
+  D.check('A value that a script set before the draft was restored is kept', spec('restoring'), async () => {
+    const key = newKey();
+    await saveAB(key);
+    const got = await visit(`${AB(key)}<script>document.forms[0].elements.a.value = "set by script";<\/script>`,
+      (doc, win) => `${show(valuesOf(doc))}; events: ${eventList(win)}`);
+    return D.same(`${show(['set by script', 'draft b'])}; events: restore form, input b, change b`, got);
+  }, { in: '#restore-checks' });
+  D.check('Two pages with the same form write one draft: the last to save wins, and the open page isn’t changed', spec('two-tabs'), async () => {
+    const key = newKey();
+    const first = await open(AB(key));
+    const second = await open(AB(key));
+    let stillOpen;
+    try {
+      edit(first.contentDocument.forms[0].elements.a, 'first page');
+      edit(second.contentDocument.forms[0].elements.b, 'second page');
+      first.remove(); // The first page saves as it is closed.
+      await tasks(second.contentWindow);
+      stillOpen = show(valuesOf(second.contentDocument));
+    } finally {
+      first.remove();
+      second.remove(); // The second page saves last.
+    }
+    const next = await visit(AB(key), (doc) => show(valuesOf(doc)));
+    return D.same(`the page still open ${show(['', 'second page'])}; the next page ${show(['', 'second page'])}`, `the page still open ${stillOpen}; the next page ${next}`);
+  }, { in: '#restore-checks' });
+
+  // Values the page has changed.
+  D.check('A field whose value from the page changed since the draft was saved keeps the page’s value; the rest is restored', spec('stale-values'), async () => {
+    const key = newKey();
+    const page = (title) => `<form autosave="${key}"><input name="title" value="${title}"><textarea name="body">Old body</textarea></form>`;
+    await visit(page('Old title'), (doc) => {
+      edit(doc.forms[0].elements.title, 'My title');
+      edit(doc.forms[0].elements.body, 'My body');
+    });
+    const same = await visit(page('Old title'), (doc) => show(valuesOf(doc)));
+    const changed = await visit(page('New title'), (doc, win) => `${show(valuesOf(doc))}; events: ${eventList(win)}`);
+    return D.same(`the same page ${show(['My title', 'My body'])}; with a new title from the server ${show(['New title', 'My body'])}; events: restore form, input body, change body`,
+      `the same page ${same}; with a new title from the server ${changed}`);
+  }, { in: '#stale-checks' });
+  D.check('A textarea’s content and a select’s selected option are page values too', spec('saveable-controls'), async () => {
+    const key = newKey();
+    const page = (text, selected) => `<form autosave="${key}"><textarea name="t">${text}</textarea>
+      <select name="s">${['x', 'y', 'z'].map((v) => `<option${v === selected ? ' selected' : ''}>${v}</option>`).join('')}</select><input name="other"></form>`;
+    await visit(page('Old text', 'x'), (doc) => {
+      edit(doc.forms[0].elements.t, 'My text');
+      edit(doc.forms[0].elements.s, 'z');
+      edit(doc.forms[0].elements.other, 'typed');
+    });
+    return D.same(show(['New text', 'y', 'typed']), await visit(page('New text', 'y'), (doc) => show(valuesOf(doc))));
+  }, { in: '#stale-checks' });
+
+  // Controls that join the form later.
+  D.check('A control added after the form’s draft was restored gets its saved value, a task later, with input and change', spec('late-controls'), async () => {
+    const key = newKey();
+    await saveAB(key);
+    const got = await visit('<p>Loaded</p>', async (doc, win) => {
+      const form = await emptyForm(doc, key);
+      const first = eventList(win);
+      const a = addInput(form, 'a');
+      const atOnce = a.value;
+      await tasks(win);
+      return `empty form: ${first}; the control as it is added ${show(atOnce)}, a task later ${show(a.value)}; events: ${eventList(win)}`;
+    });
+    return D.same('empty form: restore form; the control as it is added "", a task later "draft a"; events: restore form, input a, change a', got);
+  }, { in: '#late-checks' });
+  D.check('A value the page’s script sets on the new control is kept; the next control still gets its saved value', spec('late-controls'), async () => {
+    const key = newKey();
+    await saveAB(key);
+    const got = await visit('<p>Loaded</p>', async (doc, win) => {
+      const form = await emptyForm(doc, key);
+      const a = addInput(form, 'a');
+      a.value = 'set by script';
+      const b = addInput(form, 'b');
+      await tasks(win);
+      return `${show([a.value, b.value])}; events: ${eventList(win)}`;
+    });
+    return D.same(`${show(['set by script', 'draft b'])}; events: restore form, input b, change b`, got);
+  }, { in: '#late-checks' });
+  D.check('A control that gains a name, or joins through the form attribute, gets its saved value', spec('late-controls'), async () => {
+    const key = newKey();
+    await saveAB(key);
+    const got = await visit('<p>Loaded</p>', async (doc, win) => {
+      const form = await emptyForm(doc, key);
+      form.id = 'late';
+      const unnamed = addInput(form, '');
+      const outside = doc.createElement('input');
+      outside.name = 'b';
+      doc.body.append(outside);
+      await tasks(win);
+      const before = show([unnamed.value, outside.value]);
+      unnamed.name = 'a';
+      outside.setAttribute('form', 'late');
+      await tasks(win);
+      return `restore events ${win.events.filter((event) => event.type === 'restore').length}; before ${before}, after ${show([unnamed.value, outside.value])}`;
+    });
+    return D.same(`restore events 1; before ${show(['', ''])}, after ${show(['draft a', 'draft b'])}`, got);
+  }, { in: '#late-checks' });
+  D.check('After a canceled restore, clearDraft(), or a reset, later controls get nothing', spec('late-controls'), async () => {
+    const veto = '<script>document.addEventListener("restore", (event) => event.preventDefault());<\/script>';
+    const results = [];
+    for (const how of ['a canceled restore', 'clearDraft()', 'a reset']) {
+      const key = newKey();
+      await saveAB(key);
+      results.push(await visit(`${how === 'a canceled restore' ? veto : ''}<p>Loaded</p>`, async (doc, win) => {
+        const form = await emptyForm(doc, key);
+        const restores = win.events.filter((event) => event.type === 'restore').length;
+        if (how === 'clearDraft()') form.clearDraft?.();
+        if (how === 'a reset') form.reset();
+        const a = addInput(form, 'a');
+        await tasks(win);
+        return `after ${how}: restore events ${restores}, later control ${show(a.value)}`;
+      }));
+    }
+    return D.same(['a canceled restore', 'clearDraft()', 'a reset'].map((how) => `after ${how}: restore events 1, later control ""`).join('; '), results.join('; '));
+  }, { in: '#late-checks' });
+  D.check('Entries that no control has taken yet are kept when the form is saved', spec('saving'), async () => {
+    const key = newKey();
+    await saveAB(key);
+    // A page whose form has no control for "a": that entry waits, and is saved again with the edit to "b".
+    await visit(`<form autosave="${key}"><input name="b"></form>`, (doc) => edit(doc.forms[0].elements.b, 'draft b, edited'));
+    return D.same(show(['draft a', 'draft b, edited']), await visit(AB(key), (doc) => show(valuesOf(doc))));
+  }, { in: '#late-checks' });
 
   // Keys.
   D.check('Forms with the same name share a draft; another name, another case, or no autosave restores nothing', spec('autosave-keys'), async () => {
@@ -490,6 +671,38 @@
     got.push(show(form.getAttribute('autosave')));
     got.push(typeof form.clearDraft === 'function' ? String(form.clearDraft()) : 'no clearDraft()');
     return D.same('"", "Checkout ", "other", undefined', got.join(', '));
+  }, { in: '#idl-checks' });
+  D.check('onrestore is an event handler on every element, on the document, and on the window', spec('the-idl-attribute'), () => {
+    const targets = [['an HTML element', document.createElement('div')], ['an SVG element', document.createElementNS('http://www.w3.org/2000/svg', 'g')],
+      ['the document', document], ['the window', window]];
+    const state = (target) => {
+      if (!('onrestore' in target)) return 'missing';
+      const before = target.onrestore;
+      const handler = () => {};
+      target.onrestore = handler;
+      const kept = target.onrestore === handler;
+      target.onrestore = before;
+      return before === null && kept ? 'a handler' : 'not a handler';
+    };
+    return D.same(targets.map(([name]) => `${name}: a handler`).join(', '), targets.map(([name, target]) => `${name}: ${state(target)}`).join(', '));
+  }, { in: '#idl-checks' });
+  D.check('A form’s restore event reaches onrestore handlers on the form, a wrapper, the document, and the window; returning false cancels it', spec('the-idl-attribute'), async () => {
+    const key = newKey();
+    await saveFilled(key);
+    const handlers = `<script>window.heard = []; {
+      const targets = { form: document.forms[0], wrapper: document.getElementById("wrapper"), document, window };
+      for (const [name, target] of Object.entries(targets)) target.onrestore = () => { heard.push(name); };
+    }<\/script>`;
+    const heard = await visit(`<div id="wrapper">${FORM(key)}</div>${handlers}`, (doc, win) => win.heard.join(', ') || '(none)');
+    const canceled = await visit(`<script>document.onrestore = () => false;<\/script>${FORM(key)}`,
+      (doc, win) => `${win.events.some((event) => event.type === 'restore') ? 'restore fired' : 'no restore event'}, name ${show(valuesOf(doc)[0])}`);
+    return D.same('heard by: form, wrapper, document, window; with a handler that returns false: restore fired, name ""', `heard by: ${heard}; with a handler that returns false: ${canceled}`);
+  }, { in: '#idl-checks' });
+  D.check('An onrestore attribute in the markup hears the event, as in the spec’s example', spec('example-onrestore'), async () => {
+    const key = newKey();
+    await saveFilled(key);
+    const html = FORM(key).replace('<form ', '<form onrestore="this.dataset.heard = event.type" ');
+    return D.same('heard restore, name "Ada"', await visit(html, (doc) => `heard ${doc.forms[0].dataset.heard ?? 'nothing'}, name ${show(valuesOf(doc)[0])}`));
   }, { in: '#idl-checks' });
   D.check('A form without an autosave attribute keeps nothing', spec('autosave-keys'), async () => {
     const html = '<form><input name="a"></form>';

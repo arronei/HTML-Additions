@@ -2,6 +2,11 @@
 <meta charset="utf-8">
 <title>autosave attribute: controls that join the form later</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#late-controls">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#restoring">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#stale-values">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#clearing">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#patch-form-reset">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#two-tabs">
 <meta name="timeout" content="long">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
@@ -65,7 +70,8 @@
     const form = frame.contentDocument.forms[0];
     const a = addInput(form, 'a');
     await joined(frame);
-    assert_equals(a.value, 'draft a');
+    assert_equals(a.value, 'draft a',
+      'a form the parser inserted is restored when parsing ends, and a control that joins it after that should take its entry of the draft (#late-controls, #patch-the-end)');
   }, 'a control added after parsing to a form the parser inserted gets its saved value');
 
   promise_test(async (t) => {
@@ -100,6 +106,7 @@
     const key = uniqueKey();
     await saveDraft(t, key);
     const { frame, form } = await emptyForm(t, key);
+    assert_array_equals(frame.contentWindow.events, ['restore form'], 'precondition: the empty form was restored, so its draft\'s entries were waiting (#late-controls)');
     form.clearDraft();
     const a = addInput(form, 'a');
     await joined(frame);
@@ -144,4 +151,228 @@
     assert_array_equals(values(frame.contentDocument), ['draft a', 'draft b and more'],
       'the entry for "a" was still waiting when the form was saved, so the new draft should keep it (#saving, step 7)');
   }, 'an entry that is still waiting when the form is saved stays in the draft');
+
+  const SPACE = '\uE00D';
+  const WAITING = 'precondition: the empty form was restored, so its draft\'s entries are waiting (#late-controls)';
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await saveDraft(t, key);
+    const { frame, form } = await emptyForm(t, key);
+    assert_array_equals(frame.contentWindow.events, ['restore form'], WAITING);
+    const a = addInput(form, 'a');
+    // Microtasks of this window and of the frame's, which run before the next task.
+    for (let i = 0; i < 3; i++) {
+      await Promise.resolve();
+      await new Promise((resolve) => frame.contentWindow.queueMicrotask(resolve));
+    }
+    assert_equals(a.value, '',
+      'the user agent should "queue an element task" to restore the waiting entries, so the control still has no value after the microtasks of the script that added it (#late-controls)');
+    await joined(frame);
+    assert_equals(a.value, 'draft a', 'the control takes its value once that task has run (#late-controls)');
+  }, 'a control that joins later takes its value in a task, not in a microtask');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await saveDraft(t, key);
+    const record = `<script>
+      document.addEventListener('input', () => { window.atFirstInput ??= [...document.querySelectorAll('input')].map((control) => control.name + '=' + control.value); });
+    <\/script><p>Loaded</p>`;
+    const { frame, form } = await emptyForm(t, key, record);
+    assert_array_equals(frame.contentWindow.events, ['restore form'], WAITING);
+    // Two controls in one script, inside a wrapper, and in the other order than the draft's entries.
+    const fieldset = frame.contentDocument.createElement('fieldset');
+    fieldset.innerHTML = '<input name="b"><input name="a">';
+    form.append(fieldset);
+    await joined(frame);
+    assert_array_equals(values(frame.contentDocument), ['draft b', 'draft a'], 'both controls take their entries (#late-controls)');
+    assert_array_equals(frame.contentWindow.atFirstInput, ['b=draft b', 'a=draft a'],
+      'one task restores every waiting entry that has a control ("unless such a task is already queued"), and every value is in place before the first input event fires (#late-controls; #restoring, "restore waiting entries")');
+    assert_array_equals(frame.contentWindow.events, ['restore form', 'input a', 'change a', 'input b', 'change b'],
+      'input and change fire at each control in the order of the waiting entries, which is the draft\'s, and no second restore fires (#late-controls; #restoring, "restore waiting entries")');
+  }, 'controls added together are restored together, in the draft\'s order, before any of their events fire');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await saveDraft(t, key);
+    const { frame, form } = await emptyForm(t, key);
+    assert_array_equals(frame.contentWindow.events, ['restore form'], WAITING);
+    const password = addInput(form, 'a', { type: 'password' });
+    const off = addInput(form, 'b');
+    off.setAttribute('autocomplete', 'off');
+    await joined(frame);
+    const a = addInput(form, 'a');
+    const b = addInput(form, 'b');
+    await joined(frame);
+    assert_array_equals([a.value, b.value], ['draft a', 'draft b'],
+      'the entries (a, 0) and (b, 0) should go to the first saveable controls with those names, which the password input and the autocomplete=off control before them are not (#late-controls; #restoring, "restore waiting entries", step 2.2; #saveable-controls)');
+    assert_array_equals([password.value, off.value], ['', ''], 'a control that isn\'t saveable takes no entry when it joins (#late-controls: "becomes a saveable control")');
+    assert_array_equals(frame.contentWindow.events, ['restore form', 'input a', 'change a', 'input b', 'change b'], 'only the saveable controls get input and change');
+  }, 'a control that isn\'t saveable takes nothing when it joins, and the entry waits for a saveable one');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const controls = '<input type="checkbox" name="c"><select name="s"><option>x</option><option>y</option></select><textarea name="t"></textarea>';
+    const first = await openFrame(t, `<form autosave="${key}">${controls}</form>`);
+    await typeInto(first.contentDocument.forms[0].elements.c, SPACE);
+    await typeInto(first.contentDocument.forms[0].elements.s, 'y');
+    await typeInto(first.contentDocument.forms[0].elements.t, 'text');
+    assert_array_equals(values(first.contentDocument), [true, 'y', 'text'], 'precondition: typed');
+    first.remove();
+    const { frame, form } = await emptyForm(t, key);
+    assert_array_equals(frame.contentWindow.events, ['restore form'], WAITING);
+    form.insertAdjacentHTML('beforeend', controls);
+    await joined(frame);
+    assert_array_equals(values(frame.contentDocument), [true, 'y', 'text'],
+      'a checkbox, a select, and a textarea that join later take their entries as they would in the first restore (#late-controls; #restoring, "restore waiting entries")');
+    assert_array_equals(frame.contentWindow.events, ['restore form', 'input c', 'change c', 'input s', 'change s', 'input t', 'change t'], 'each fires input and change (#late-controls)');
+  }, 'a checkbox, a select, and a textarea that join later get their saved values');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await saveDraft(t, key);
+    const { frame, form } = await emptyForm(t, key);
+    assert_array_equals(frame.contentWindow.events, ['restore form'], WAITING);
+    const a = frame.contentDocument.createElement('input');
+    a.name = 'a';
+    a.setAttribute('value', 'from the server');
+    form.append(a);
+    const b = addInput(form, 'b');
+    await joined(frame);
+    assert_equals(b.value, 'draft b', 'precondition: a later control whose page value has not changed takes its entry');
+    assert_equals(a.value, 'from the server',
+      'the entry was saved against an empty page value, and the control that joined has the page value "from the server", so the entry should be dropped and the control keeps the page\'s value (#stale-values; #restoring, "restore waiting entries", step 2.5)');
+    assert_array_equals(frame.contentWindow.events, ['restore form', 'input b', 'change b'], 'the control that kept the page\'s value gets no input or change (#stale-values)');
+    a.remove();
+    const again = addInput(form, 'a');
+    await joined(frame);
+    assert_equals(again.value, '', '"that entry is dropped", so a control that takes the same place later gets nothing (#stale-values)');
+  }, 'a control that joins later with another page value than the draft\'s keeps the page\'s value, and its entry is dropped');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await saveDraft(t, key);
+    const { frame, form } = await emptyForm(t, key);
+    assert_array_equals(frame.contentWindow.events, ['restore form'], WAITING);
+    const first = addInput(form, 'a');
+    first.value = 'set by script';
+    await joined(frame);
+    assert_equals(first.value, 'set by script', 'the control was changed when its entry found it, so it keeps its value (#late-controls)');
+    assert_array_equals(frame.contentWindow.events, ['restore form'], 'a control that was skipped gets neither input nor change (#restoring, "restore waiting entries")');
+    first.remove();
+    const second = addInput(form, 'a');
+    const b = addInput(form, 'b');
+    await joined(frame);
+    assert_equals(b.value, 'draft b', 'precondition: an entry that has found no control yet is still waiting (#late-controls)');
+    assert_equals(second.value, '',
+      'an entry is removed from the waiting entries when it finds its control, before the control is looked at, so an entry that was skipped should not be given to a control that takes the same place later (#restoring, "restore waiting entries": "Remove entry from form\'s waiting entries")');
+  }, 'an entry is used up by the control it finds, even when that control keeps its own value');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await saveDraft(t, key);
+    const { frame, form } = await emptyForm(t, key);
+    const b = addInput(form, 'b');
+    await joined(frame);
+    assert_equals(b.value, 'draft b', 'precondition: later controls take their entries (#late-controls)');
+    form.reset();
+    const a = addInput(form, 'a');
+    await joined(frame);
+    assert_equals(a.value, '',
+      'resetting the form clears its draft, which empties its waiting entries, so a later control should get nothing (#patch-form-reset; #clearing, "clear a draft", step 1)');
+    frame.remove();
+    const reopened = await openFrame(t, `<form autosave="${key}"><input name="a"><input name="b"></form>`);
+    assert_array_equals(values(reopened.contentDocument), ['', ''], 'and the draft is gone (#clearing)');
+  }, 'after the form is reset, later controls get nothing');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await saveDraft(t, key);
+    const { frame, form } = await emptyForm(t, key);
+    form.addEventListener('reset', (event) => event.preventDefault());
+    form.reset();
+    const a = addInput(form, 'a');
+    await joined(frame);
+    assert_equals(a.value, 'draft a',
+      'a canceled reset does not clear the draft, so the entries are still waiting and a later control should take its entry (#clearing: "unless the reset event is canceled"; #late-controls)');
+  }, 'after a canceled reset, later controls still get their saved values');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const first = await openFrame(t, `<form autosave="${key}"><input name="n"><input name="n"></form>`);
+    await typeInto(first.contentDocument.forms[0].elements.n[0], 'first');
+    await typeInto(first.contentDocument.forms[0].elements.n[1], 'second');
+    first.remove();
+    const { frame, form } = await emptyForm(t, key);
+    assert_array_equals(frame.contentWindow.events, ['restore form'], WAITING);
+    const one = addInput(form, 'n');
+    await joined(frame);
+    assert_equals(one.value, 'first', 'the first control named n takes the entry (n, 0) (#late-controls)');
+    const two = addInput(form, 'n');
+    await joined(frame);
+    assert_array_equals([one.value, two.value], ['first', 'second'],
+      'the entry (n, 1) should wait for the control that has exactly one saveable control with its name before it (#restoring, "restore waiting entries", step 2.2)');
+  }, 'later controls with the same name are matched by their position among the saveable controls with that name');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await saveDraft(t, key);
+    const record = `<script>
+      window.details = [];
+      for (const type of ['restore', 'input', 'change']) {
+        document.addEventListener(type, (event) => details.push([type, event.constructor.name, event.bubbles, event.cancelable, event.composed, event.target.localName]));
+      }
+    <\/script><p>Loaded</p>`;
+    const { frame, form } = await emptyForm(t, key, record);
+    const a = addInput(form, 'a');
+    await joined(frame);
+    assert_equals(a.value, 'draft a', 'precondition: the later control took its entry (#late-controls)');
+    assert_array_equals(frame.contentWindow.details.map(String), [
+      ['restore', 'Event', true, true, false, 'form'],
+      ['input', 'Event', true, false, true, 'input'],
+      ['change', 'Event', true, false, false, 'input'],
+    ].map(String), 'a later control fires input (bubbles, composed) and change (bubbles), "as in the first restore" (#late-controls; #restoring, "restore waiting entries", step 3)');
+  }, 'the input and change events at a control that joined later have the flags the spec gives them');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await saveDraft(t, key);
+    const record = '<script>window.trusted = []; for (const type of ["input", "change"]) document.addEventListener(type, (event) => trusted.push(type + " " + event.isTrusted));<\/script><p>Loaded</p>';
+    const { frame, form } = await emptyForm(t, key, record);
+    const a = addInput(form, 'a');
+    await joined(frame);
+    assert_equals(a.value, 'draft a', 'precondition: the later control took its entry (#late-controls)');
+    assert_array_equals(frame.contentWindow.trusted, ['input true', 'change true'],
+      'the user agent fires input and change at a later control, so they are trusted (#late-controls; #restoring, "restore waiting entries", step 3: "Fire an event")');
+  }, 'the input and change events at a control that joined later are trusted');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await saveDraft(t, key);
+    const { frame, form } = await emptyForm(t, key);
+    const a = addInput(form, 'a', { type: 'email' });
+    const untouched = addInput(form, 'other', { type: 'email', required: true });
+    await joined(frame);
+    assert_equals(a.value, 'draft a', 'precondition: the later control took its entry, which is not an email address (#late-controls)');
+    assert_true(a.matches(':user-invalid'),
+      'a control that takes its value later gets user validity too, so an invalid value matches :user-invalid at once (#restoring, "restore waiting entries", step 3.1; #a11y)');
+    assert_false(untouched.matches(':user-invalid'), 'a later control that took no entry doesn\'t get user validity');
+  }, 'a control that joined later and took a value gets user validity');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await saveDraft(t, key);
+    const { frame, form } = await emptyForm(t, key);
+    assert_array_equals(frame.contentWindow.events, ['restore form'], WAITING);
+    // Another page with the same form saves a newer draft while this one is open.
+    const other = await openFrame(t, `<form autosave="${key}"><input name="a"><input name="b"></form>`);
+    await typeInto(other.contentDocument.forms[0].elements.a, ', edited elsewhere');
+    other.remove();
+    const check = await openFrame(t, `<form autosave="${key}"><input name="a"><input name="b"></form>`);
+    assert_equals(check.contentDocument.forms[0].elements.a.value, 'draft a, edited elsewhere', 'precondition: the other page saved a newer draft (#saving)');
+    const a = addInput(form, 'a');
+    await joined(frame);
+    assert_equals(a.value, 'draft a',
+      'the waiting entries are a clone of the draft\'s entries as they were when the form was restored, so a later control takes its value "from the same draft", not from one saved since: "A tab that is already open is not changed when another tab saves" (#restoring, step 11; #late-controls; #two-tabs)');
+  }, 'a later control takes its value from the draft that the form restored, not from a draft saved since');
 </script>

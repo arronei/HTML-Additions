@@ -59,17 +59,18 @@ browser without support also leaves the form alone.
    script can't see the response to a navigation. The conformance tests for a 404 response and for a network error
    fail for this reason.
 2. **The `restore`, `input`, and `change` events** aren't trusted: `event.isTrusted` is `false`, because script can't
-   fire trusted events. The conformance tests for that fail.
+   fire trusted events. The conformance tests for that fail, for the first restore and for controls that join later.
 3. **Changed controls** are those whose state differs from a fresh copy of their own markup, because script can't
-   read the dirty flags. A control the user changed and then changed back isn't saved, and a control that script
-   set to its default value doesn't count as changed when a draft arrives.
+   read the dirty flags. A control, or a select, that the user changed and then changed back isn't saved, and a
+   control that script set to its default value doesn't count as changed when a draft arrives, so the draft
+   replaces it. The polyfill could track the user's edits and wrap the setters instead.
 4. **Changes made by script** are saved only when an `input` or `change` event follows them. The spec saves any
    change to a saveable control, and a change that leaves no changed control removes the draft. The polyfill could
    wrap the `value`, `checked`, and `selected` setters to see them.
 5. **Inserted forms** are restored a microtask after they're inserted, by a `MutationObserver`, instead of during
    insertion, because script has no hook that runs while a node is inserted.
 6. **User validity** isn't set on restored controls, so `:user-invalid` doesn't match a restored value until the user
-   edits it. Script can't set user validity.
+   edits it. Script can't set user validity. The same goes for controls that join later.
 7. **Drafts** live in `localStorage`, so the page's own script can read and change them, and they're cleared with the
    rest of the site's storage. The draft lifetime is a week, checked when a form is restored.
 8. **Private browsing and sync** follow the browser's rules for `localStorage`, not the spec's rules for drafts.
@@ -85,7 +86,10 @@ browser without support also leaves the form alone.
     `DOMContentLoaded`, so after the polyfill has restored the draft, and that state overwrites the draft. The spec
     says the browser's own state is restored first, so the draft wins. The polyfill could restore the draft again
     once the page has loaded.
-13. **`onrestore="…"`.** Only the IDL attribute works; the content attribute isn't compiled.
+13. **`onrestore`.** Only the IDL attribute works; the `onrestore="…"` content attribute isn't compiled. The IDL
+    attribute is on HTML elements, documents, and the window, and not on SVG or MathML elements, which the spec's
+    `GlobalEventHandlers` covers too. The polyfill could compile the attribute and define the property on
+    `SVGElement.prototype` and `MathMLElement.prototype`.
 14. **Controls that join later** are noticed by a `MutationObserver`, so they take their values one task after the
     observer runs, not in a task queued at the moment they join.
 15. **Old drafts.** A draft saved by an earlier version of the polyfill has no page values, and is restored without
@@ -93,7 +97,7 @@ browser without support also leaves the form alone.
 
 ## Expected failures in the conformance tests
 
-[expected-failures.json](expected-failures.json) lists 14 subtests that fail with the polyfill. Each is one of the
+[expected-failures.json](expected-failures.json) lists 20 subtests that fail with the polyfill. Each is one of the
 differences above. "Limit of script" means script can't do it; "polyfill gap" means it could, and doesn't;
 "polyfill bug" means it does something the spec says not to.
 
@@ -103,14 +107,20 @@ differences above. "Limit of script" means script can't do it; "polyfill gap" me
 | clearing.html | a submission whose response is a network error keeps the draft | limit of script | 1 |
 | restore.html | restore is trusted | limit of script | 2 |
 | restore-values.html | the input and change events after a restore are trusted | limit of script | 2 |
+| late-controls.html | the input and change events at a control that joined later are trusted | limit of script | 2 |
 | restore-timing.html | a form inserted after the document has loaded is restored before the insertion returns | limit of script | 5 |
 | restore-values.html | restored controls get user validity, so :user-invalid and :user-valid match at once | limit of script | 6 |
+| late-controls.html | a control that joined later and took a value gets user validity | limit of script | 6 |
 | saving.html | a control the user changed back to its default value is still saved | polyfill gap | 3 |
+| saving.html | a select the user changed back to its first option is still saved | polyfill gap | 3 |
+| restore-values.html | a control that a script set to the value it already had is changed, so the draft doesn't replace it | polyfill gap | 3 |
 | saving.html | changes made by script, with no events, are saved | polyfill gap | 4 |
 | saving.html | saving a form with no changed control removes its draft | polyfill gap | 4 |
 | restore-values.html | restored controls are dirty, so later changes to their content attributes don't change their values | polyfill gap | 10 |
 | idl.html | autosave and clearDraft() are Web IDL members of HTMLFormElement | polyfill gap | 11 |
 | restore-timing.html | going back to a page, the draft is still the value after the page has loaded | polyfill gap | 12 |
+| idl.html | the onrestore content attribute is an event handler content attribute | polyfill gap | 13 |
+| idl.html | onrestore is on SVG and MathML elements too, which include GlobalEventHandlers | polyfill gap | 13 |
 | exclusions.html | a control with the invalid autocomplete value "cc-foo" is saved | polyfill bug | 9 |
 | exclusions.html | a control with the invalid autocomplete value "shipping off" is saved | polyfill bug | 9 |
 

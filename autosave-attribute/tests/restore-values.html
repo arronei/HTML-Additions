@@ -286,4 +286,82 @@
     assert_array_equals(frame.contentWindow.atFirstInput, ['one', true, 'y', 'four'],
       'when the first input event fires, every restored value should already be in place: the events fire "after every value is in place" (#restoring, steps 12 and 13, and the note after the algorithm)');
   }, 'every restored value is in place when the first input event fires');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    // Each control of the second page has the page value its entry was saved with (#saveable-controls), is not
+    // changed, and already has the saved value: a and b because the user changed them back, m because the user
+    // selected its option again, c because the page now lists the saved option first, and r because its only
+    // possible value is the saved one.
+    const before = `<form autosave="${key}"><input name="a" value="old"><input type="checkbox" name="b">
+      <select name="c"><option>x</option><option>y</option></select>
+      <select name="m" multiple><option>p</option><option selected>q</option></select>
+      <input type="range" name="r"><input name="d"></form>`;
+    const after = `<form autosave="${key}"><input name="a" value="old"><input type="checkbox" name="b">
+      <select name="c"><option>y</option><option>x</option></select>
+      <select name="m" multiple><option>p</option><option selected>q</option></select>
+      <input type="range" name="r" min="51" max="51"><input name="d"></form>`;
+    const frame = await saveThenOpen(t, before, async (form) => {
+      // The setters set the dirty flags, and option dirtiness, as the user's own changes do.
+      form.elements.a.value = 'other';
+      form.elements.a.value = 'old';
+      form.elements.b.checked = true;
+      form.elements.b.checked = false;
+      form.elements.m.options[1].selected = false;
+      form.elements.m.options[1].selected = true;
+      form.elements.r.value = '51';
+      form.elements.r.dispatchEvent(new Event('input', { bubbles: true })); // An edit as the user makes one.
+      await typeInto(form.elements.c, 'y');
+      await typeInto(form.elements.d, 'restored');
+      assert_array_equals(values(form.ownerDocument), ['old', false, 'y', 'q', '51', 'restored'], 'precondition: the values that are saved');
+    }, after);
+    assert_array_equals(values(frame.contentDocument), ['old', false, 'y', 'q', '51', 'restored'], 'precondition: the draft was restored (d), and the other controls have the saved values');
+    assert_array_equals(frame.contentWindow.events, ['restore form', 'input d', 'change d'],
+      'a control that already has the saved value is skipped, so it gets no input or change: the saved value "is control\'s checkedness" (b), "no option\'s selectedness changed" (m), the first saved option\'s "selectedness is true" (c), or the saved value "is control\'s value" (a, r) (#restoring, "restore waiting entries")');
+  }, 'controls that already have the saved value, and the page value it was saved with, get no input or change events');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const html = `<form autosave="${key}"><input name="a"><input name="b"></form>`;
+    const frame = await saveThenOpen(t, html, async (form) => {
+      await typeInto(form.elements.a, 'draft a');
+      await typeInto(form.elements.b, 'draft b');
+    }, `${html}<script>document.forms[0].elements.a.value = 'set by script';<\/script>`);
+    assert_array_equals(values(frame.contentDocument), ['set by script', 'draft b'],
+      'a control that a script changed before the draft was restored is changed, so its entry should be skipped: "If control is changed, then continue", and "a value that such a script set is kept"; the other control is restored (#restoring, "restore waiting entries")');
+    assert_array_equals(frame.contentWindow.events, ['restore form', 'input b', 'change b'], 'the skipped control gets no input or change (#restoring)');
+  }, 'a value that a script set while the page was parsed is kept when the draft is restored');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const html = `<form autosave="${key}"><input name="a"><input name="b"></form>`;
+    let frame = await openFrame(t, html);
+    await typeInto(frame.contentDocument.forms[0].elements.a, 'draft a');
+    await typeInto(frame.contentDocument.forms[0].elements.b, 'draft b');
+    frame.remove();
+    frame = await openFrame(t, '<p>Loaded</p>');
+    const doc = frame.contentDocument;
+    const form = doc.createElement('form');
+    form.setAttribute('autosave', key);
+    form.innerHTML = '<input name="a"><input name="b">';
+    form.elements.a.value = 'set by script';
+    doc.body.append(form);
+    await settle(frame);
+    assert_array_equals(values(doc), ['set by script', 'draft b'],
+      'a script that builds a form and sets a value before inserting it has changed that control, so the draft should not replace the value; the other control is restored (#restoring, "restore waiting entries": "If control is changed, then continue")');
+    assert_array_equals(frame.contentWindow.events, ['restore form', 'input b', 'change b'], 'the skipped control gets no input or change (#restoring)');
+  }, 'a value that a script set on a control before inserting its form is kept when the draft is restored');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const html = `<form autosave="${key}"><input name="a"><input name="b"></form>`;
+    const frame = await saveThenOpen(t, html, async (form) => {
+      await typeInto(form.elements.a, 'draft a');
+      await typeInto(form.elements.b, 'draft b');
+    }, `${html}<script>document.forms[0].elements.a.value = '';<\/script>`);
+    assert_equals(frame.contentDocument.forms[0].elements.b.value, 'draft b', 'precondition: the draft was restored');
+    assert_equals(frame.contentDocument.forms[0].elements.a.value, '',
+      'the value setter sets the dirty value flag even when the value stays the same, so the control is changed and its entry should be skipped (#saveable-controls: "changed"; #restoring, "restore waiting entries": "If control is changed, then continue")');
+    assert_array_equals(frame.contentWindow.events, ['restore form', 'input b', 'change b'], 'the skipped control gets no input or change (#restoring)');
+  }, 'a control that a script set to the value it already had is changed, so the draft doesn\'t replace it');
 </script>

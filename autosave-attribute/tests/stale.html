@@ -2,6 +2,8 @@
 <meta charset="utf-8">
 <title>autosave attribute: values the server has changed</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#stale-values">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saveable-controls">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving">
 <meta name="timeout" content="long">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
@@ -83,4 +85,73 @@
     assert_array_equals(values(frame.contentDocument), ['New title', 'New body', 'review', 'x'], 'nothing is restored');
     assert_array_equals(frame.contentWindow.events, ['restore form'], 'the restore event still fires, before any entry is looked at (#restoring)');
   }, 'when every page value changed, nothing is restored');
+
+  const SPACE = '\uE00D';
+  const BACKSPACE = '\uE003';
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    let frame = await openFrame(t, `<form autosave="${key}"><input name="a" value="old"><input type="checkbox" name="b"><input name="c"></form>`);
+    const form = frame.contentDocument.forms[0];
+    await typeInto(form.elements.a, `${BACKSPACE}d`);
+    await typeInto(form.elements.b, SPACE + SPACE);
+    await typeInto(form.elements.c, 'typed');
+    assert_array_equals([form.elements.a.value, form.elements.b.checked], ['old', false], 'precondition: the user changed a and b, and changed them back');
+    frame.remove();
+    frame = await openFrame(t, `<form autosave="${key}"><input name="a" value="new"><input type="checkbox" name="b" checked><input name="c"></form>`);
+    assert_equals(frame.contentDocument.forms[0].elements.c.value, 'typed', 'precondition: the draft was saved and restored');
+    assert_array_equals(values(frame.contentDocument).slice(0, 2), ['new', true],
+      'the draft holds "old" and unchecked, saved against the page values "old" and no checked attribute. The page now gives "new" and a checked attribute, so both entries should be dropped and the controls keep the page\'s values: a checkbox\'s page value is whether it has a checked attribute (#saveable-controls, #stale-values)');
+    assert_array_equals(frame.contentWindow.events, ['restore form', 'input c', 'change c'], 'the dropped entries\' controls get no input or change (#stale-values)');
+  }, 'a checkbox and an input that the user changed back keep the values the server now gives them');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const page = (selected) => `<form autosave="${key}"><select name="tags" multiple>${['red', 'green', 'blue']
+      .map((v) => `<option${selected.includes(v) ? ' selected' : ''}>${v}</option>`).join('')}</select><input name="other"></form>`;
+    let frame = await openFrame(t, page(['green']));
+    const form = frame.contentDocument.forms[0];
+    // Selecting from script sets each option's dirtiness, as the user selecting does.
+    form.elements.tags.options[0].selected = true;
+    form.elements.tags.options[1].selected = false;
+    form.elements.tags.dispatchEvent(new Event('input', { bubbles: true }));
+    await typeInto(form.elements.other, 'typed');
+    frame.remove();
+    frame = await openFrame(t, page(['green', 'blue']));
+    assert_equals(frame.contentDocument.forms[0].elements.other.value, 'typed', 'precondition: the draft was saved and restored');
+    assert_array_equals([...frame.contentDocument.forms[0].elements.tags.selectedOptions].map((option) => option.value), ['green', 'blue'],
+      'a select\'s page value is the list of the values of its options with a selected attribute; the page now selects another list, so the saved selection ("red") should not be restored (#saveable-controls, #stale-values)');
+    assert_array_equals(frame.contentWindow.events, ['restore form', 'input other', 'change other'], 'the select gets no input or change (#stale-values)');
+  }, 'a select with multiple whose selected options the server changed keeps the new selection');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    // Both value attributes are over the maximum, so the control shows 100 either way; the page value is the
+    // attribute's own value.
+    const page = (value) => `<form autosave="${key}"><input type="range" name="r" max="100" value="${value}"><input name="other"></form>`;
+    let frame = await openFrame(t, page('200'));
+    const form = frame.contentDocument.forms[0];
+    assert_equals(form.elements.r.value, '100', 'precondition: the value attribute is sanitized to the maximum');
+    form.elements.r.value = '40';
+    form.elements.r.dispatchEvent(new Event('input', { bubbles: true })); // An edit as the user makes one.
+    await typeInto(form.elements.other, 'typed');
+    frame.remove();
+    frame = await openFrame(t, page('300'));
+    assert_equals(frame.contentDocument.forms[0].elements.other.value, 'typed', 'precondition: the draft was saved and restored');
+    assert_equals(frame.contentDocument.forms[0].elements.r.value, '100',
+      'the page value is "the value of control\'s value attribute", "before any sanitizing": the attribute changed from "200" to "300", so the entry should be dropped, though the control shows 100 both times (#saveable-controls)');
+  }, 'the page value of an input is its value attribute as written, before it is sanitized');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await editAndLeave(t, key);
+    let frame = await openFrame(t, PAGE(key, { ...FIRST, title: 'New title' }));
+    assert_array_equals(values(frame.contentDocument), ['New title', 'Old body!', 'guide', 'mine'], 'precondition: the title\'s entry was dropped, and the others were restored (#stale-values)');
+    await typeInto(frame.contentDocument.forms[0].elements.note, '!');
+    frame.remove();
+    // The first version of the page again: the title has the page value that the first draft was saved against.
+    frame = await openFrame(t, PAGE(key, FIRST));
+    assert_array_equals(values(frame.contentDocument), ['Old title', 'Old body!', 'guide', 'mine!'],
+      'the title\'s entry was dropped when the second page was restored: "that entry is dropped" (#stale-values). The title was not changed there and its entry was no longer waiting, so the draft that page saved should have no entry for it (#saving, steps 6.3 and 7)');
+  }, 'an entry that was dropped because the page\'s value changed is not saved again');
 </script>

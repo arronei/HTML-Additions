@@ -4,6 +4,7 @@
 <link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving">
 <link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#restoring">
 <link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#autosave-keys">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#the-idl-attribute">
 <meta name="timeout" content="long">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
@@ -153,4 +154,37 @@
     await new Promise((resolve) => frame.contentWindow.setTimeout(resolve));
     assert_equals(frame.contentWindow.events.filter((event) => event === 'restore form').length, 1, 'one restore event');
   }, 'a form inserted after the page loads is restored when it is inserted, and only once');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await fillForm(t, key);
+    const frame = await openFrame(t, `
+      <div id="wrapper">${FORM(key)}</div>
+      <script>
+        window.heard = [];
+        {
+          const form = document.forms[0];
+          const targets = { form, wrapper: document.getElementById('wrapper'), body: document.body, document, window };
+          for (const [name, target] of Object.entries(targets)) {
+            target.onrestore = function (event) { heard.push([name, event.type, event.target === form, this === target].join(' ')); };
+          }
+        }
+      <\/script>`);
+    assert_array_equals(values(frame.contentDocument), ['Ada', 'Ring twice', true, 'air'], 'precondition: the draft was restored (#restoring)');
+    assert_array_equals(frame.contentWindow.heard,
+      ['form restore true true', 'wrapper restore true true', 'body restore true true', 'document restore true true', 'window restore true true'],
+      'onrestore is "on every element, and on Document and Window, because the event bubbles": a handler on the form, on each ancestor, on the document, and on the window should run for the form\'s restore event, in that order, with the event and with this as its own target (#the-idl-attribute)');
+  }, 'onrestore handlers on the form, its ancestors, the document, and the window hear the restore event');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await fillForm(t, key);
+    let frame = await openFrame(t, '<script>document.onrestore = () => false;<\/script>' + FORM(key));
+    assert_array_equals(frame.contentWindow.events, ['restore form'], 'precondition: the form had a draft, and restore fired (#restoring)');
+    assert_array_equals(values(frame.contentDocument), ['', '', false, 'ground'],
+      'onrestore is an event handler IDL attribute, and an event handler that returns false cancels its event; a canceled restore leaves the form as it is (#the-idl-attribute; #restoring, step 10)');
+    frame.remove();
+    frame = await openFrame(t, FORM(key));
+    assert_array_equals(values(frame.contentDocument), ['Ada', 'Ring twice', true, 'air'], 'canceling keeps the draft (#restoring)');
+  }, 'returning false from an onrestore handler cancels the restore');
 </script>

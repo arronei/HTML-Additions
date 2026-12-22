@@ -4,6 +4,7 @@
 <link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saveable-controls">
 <link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving">
 <link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#patch-unloading">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#two-tabs">
 <meta name="timeout" content="long">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
@@ -78,17 +79,19 @@
 
   promise_test(async (t) => {
     const key = uniqueKey();
-    let frame = await openFrame(t, `<form autosave="${key}"><input name="a" value="old"><input type="checkbox" name="b"><input name="c"></form>`);
+    // The same page both times, so every control has the page value its entry was saved against (#stale-values).
+    // Nothing else is typed, so the two controls that were changed back are all that the draft can hold.
+    const html = `<form autosave="${key}"><input name="a" value="old"><input type="checkbox" name="b"></form>`;
+    let frame = await openFrame(t, html);
     const form = frame.contentDocument.forms[0];
     await typeInto(form.elements.a, `${BACKSPACE}d`);
     await typeInto(form.elements.b, SPACE + SPACE);
-    await typeInto(form.elements.c, 'typed');
     assert_array_equals([form.elements.a.value, form.elements.b.checked], ['old', false], 'precondition: the user changed a and b back to their default values');
     frame.remove();
-    frame = await openFrame(t, `<form autosave="${key}"><input name="a" value="new"><input type="checkbox" name="b" checked><input name="c"></form>`);
-    assert_equals(frame.contentDocument.forms[0].elements.c.value, 'typed', 'precondition: the draft was saved and restored');
-    assert_array_equals(values(frame.contentDocument).slice(0, 2), ['old', false],
-      'a control the user changed is changed even when its value is back to its default, so its value should be saved (#saveable-controls: "changed" is the dirty value or checkedness flag)');
+    frame = await openFrame(t, html);
+    assert_array_equals(frame.contentWindow.events, ['restore form'],
+      'a control the user changed is changed even when its value is back to its default, so it should be saved, and the form has a draft to restore (#saveable-controls: "changed" is the dirty value or checkedness flag; #saving, step 6.3). Each control already has its saved value, so restore fires and no control gets input or change (#restoring)');
+    assert_array_equals(values(frame.contentDocument), ['old', false], 'the controls keep the values they were saved with');
   }, 'a control the user changed back to its default value is still saved');
 
   promise_test(async (t) => {
@@ -168,4 +171,41 @@
     assert_array_equals(values(frame.contentDocument), ['', 'second tab'],
       'two pages with one key write one draft, and the last to save wins: the draft holds that page\'s changed controls only (#two-tabs)');
   }, 'when two pages hold the same form, the last one to save wins');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const ARROW_DOWN = '\uE015';
+    const ARROW_UP = '\uE013';
+    let frame = await openFrame(t, `<form autosave="${key}"><select name="s"><option>x</option><option>y</option></select><input name="c"></form>`);
+    const form = frame.contentDocument.forms[0];
+    await typeInto(form.elements.s, ARROW_DOWN);
+    assert_equals(form.elements.s.value, 'y', 'precondition: the arrow key chose the second option');
+    await typeInto(form.elements.s, ARROW_UP);
+    assert_equals(form.elements.s.value, 'x', 'precondition: the user chose the first option again');
+    await typeInto(form.elements.c, 'typed');
+    frame.remove();
+    // The same options in another order, and no selected attribute either time, so the select's page value is the
+    // same empty list (#saveable-controls), and the page now shows "y".
+    frame = await openFrame(t, `<form autosave="${key}"><select name="s"><option>y</option><option>x</option></select><input name="c"></form>`);
+    assert_equals(frame.contentDocument.forms[0].elements.c.value, 'typed', 'precondition: the draft was saved and restored');
+    assert_equals(frame.contentDocument.forms[0].elements.s.value, 'x',
+      'a select is changed when one of its options is dirty, also when the user chose its first option again, so its value should be saved, and restored where another option comes first (#saveable-controls: "changed"; #saving, step 6.3)');
+    assert_array_equals(frame.contentWindow.events, ['restore form', 'input s', 'change s', 'input c', 'change c'],
+      'the restored select gets input and change (#restoring)');
+  }, 'a select the user changed back to its first option is still saved');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const html = `<form autosave="${key}"><input name="a"><input name="b"></form>`;
+    const first = await openFrame(t, html);
+    const second = await openFrame(t, html);
+    await typeInto(first.contentDocument.forms[0].elements.a, 'first tab');
+    first.remove();
+    await settle(second);
+    const third = await openFrame(t, html);
+    assert_array_equals(values(third.contentDocument), ['first tab', ''], 'precondition: the first page saved the draft when it was closed (#saving)');
+    assert_array_equals(values(second.contentDocument), ['', ''],
+      'a page that was already open should not change when another page saves the draft they share: "A tab that is already open is not changed when another tab saves" (#two-tabs)');
+    assert_array_equals(second.contentWindow.events, [], 'and no restore, input, or change event fires in it (#two-tabs)');
+  }, 'a page that is already open is not changed when another page saves the same draft');
 </script>

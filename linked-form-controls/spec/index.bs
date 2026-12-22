@@ -517,24 +517,45 @@ was not canceled, the user agent must run these steps instead of its usual behav
 
 1. Let |next| be |control|'s [=next available linked control=].
 
-1. If |next| is null or is not an <{input}> element, then return.
+1. If |next| is null or is not an <{input}> element, or |next|'s [=form control/value=] is the
+    empty string, then return.
 
-1. Run the [=focusing steps=] for |next|.
+1. Let |range| be the text at the start of |next|'s [=form control/value=] that the user's request
+    would delete if |next| had focus and its [=text control/selection=] were collapsed at 0: as
+    much as the platform's conventions say, for example one grapheme cluster for
+    <kbd>Delete</kbd>, and one word for a word deletion.
 
-1. If |next| is [=focused=], then:
+1. Let |type| be the <code>inputType</code> that the request has, such as
+    "<code>deleteContentForward</code>" or "<code>deleteWordForward</code>". [[INPUT-EVENTS-2]]
 
-    1. [=Set the selection range=] of |next| with 0 and 0.
+1. [=Fire an event=] named <code>beforeinput</code> at |next|, using {{InputEvent}}, with the
+    {{Event/bubbles}}, {{Event/composed}}, and {{Event/cancelable}} attributes initialized to true
+    and the <code>inputType</code> attribute initialized to |type|. If the event is canceled, then
+    return.
 
-    1. Carry out the user's deletion request in |next|, as if the user had made it there, with
-        the events and the amount of text that go with it.
+1. Remove |range| from |next|'s [=form control/value=], as a change by the user: it sets |next|'s
+    dirty value flag, and it can be undone.
+
+1. [=Fire an event=] named <code>input</code> at |next|, using {{InputEvent}}, with the
+    {{Event/bubbles}} and {{Event/composed}} attributes initialized to true and the
+    <code>inputType</code> attribute initialized to |type|.
+
+Focus does not move, and |control|'s [=text control/selection=] does not change. A group of linked
+controls is meant to feel like one field, and in one field <kbd>Delete</kbd> removes what is after
+the cursor and leaves the cursor where it is.
 
 <div class=example id=example-delete-keys>
     A phone number is typed as 555, 123, and 4567, and the cursor is at the end of the first
-    field. <kbd>Delete</kbd> moves to the second field and removes its 1, leaving 23.
-    <kbd>Control</kbd>+<kbd>Delete</kbd> would remove all of 123. <kbd>Home</kbd> and
-    <kbd>End</kbd> go to the start and end of the field the cursor is in, as they do in any text
-    field.
+    field. <kbd>Delete</kbd> removes the 1 from the second field, leaving 23, and the cursor stays
+    at the end of the first field. Pressing it twice more empties the second field, and a fourth
+    press does nothing: Delete reaches the next field only. <kbd>Control</kbd>+<kbd>Delete</kbd>
+    would have removed all of 123 at once. <kbd>Home</kbd> and <kbd>End</kbd> go to the start and
+    end of the field the cursor is in, as they do in any text field.
 </div>
+
+Note: <kbd>Backspace</kbd> and <kbd>Delete</kbd> differ on purpose. Backspace at the start of a
+field moves the cursor in one field too: it ends up where the deleted character was. Delete never
+moves it. See [[#alt-delete]].
 
 Text never moves from one control to another when something is deleted: each control keeps what is
 left of its own value.
@@ -570,7 +591,8 @@ agent must run these steps instead of its usual behavior. An example of such a r
 
 Note: The arrow keys never move focus into or out of a <{select}> element, because they already
 change the selected option there. Backspace can move focus back to a <{select}> element, but it
-doesn't change the selection. Delete doesn't move focus forward into one.
+doesn't change the selection. Delete never moves focus, and does nothing when the next control is
+a <{select}> element.
 
 Note: <kbd>Home</kbd>, <kbd>End</kbd>, and the keys that move by a word or a line stay inside the
 control that has focus. See [[#alt-editing-keys]].
@@ -686,7 +708,17 @@ server does.
 : <code>form.elements</code>
 :: This specification doesn't change {{HTMLFormElement/elements}} or {{RadioNodeList}}. Each
     segment remains its own control, and <code>form.elements.phoneNumber</code> is a
-    {{RadioNodeList}} of all three fields.
+    {{RadioNodeList}} of all three fields. Its <code>value</code> is the empty string, as it is
+    for any list that isn't radio buttons. What is submitted is one joined entry, so script that
+    wants what the server will get should read a {{FormData}} object made from the form, not walk
+    <code>form.elements</code>. See [[#alt-form-elements]].
+
+    <div class=example id=example-read-joined>
+        <xmp highlight=js>
+        form.elements.phoneNumber.length;          // 3: the three fields
+        new FormData(form).get("phoneNumber");     // "5551234567": what is sent
+        </xmp>
+    </div>
 : Autofill
 :: Existing autofill field names already describe common segments:
     <{input/autocomplete/tel-area-code}>, <{input/autocomplete/tel-local-prefix}>, and
@@ -852,9 +884,121 @@ password managers can supply a whole value at once instead of entering it one se
 </div>
 
 
+<h2 id=later class=no-num>For later</h2>
+
+*This section is non-normative.*
+
+These parts are not in this specification. They are sketched here so the ideas are not lost, and
+so the names they would need are kept free. Every name in this section is a placeholder.
+
+<h3 id=later-accept class=no-num>Dropping formatting characters from pasted text</h3>
+
+A [=numeric link group=] keeps only digits when text is pasted. A group that takes letters keeps
+everything, so a product key pasted as <kbd>ABCD-EFGH-IJKL</kbd> into three four-letter fields
+fills them with <code>ABCD</code>, <code>-EFG</code>, and <code>H-IJ</code>. The fields then fail
+their own <code>pattern</code>, as any field does today when text that doesn't fit is pasted:
+<code>pattern</code> checks a value afterward and never filters what goes in.
+
+A later version could let the author name the characters a paste keeps, or the ones it drops:
+
+<xmp highlight=html>
+<input name="key" link="key" linkaccept="A-Z0-9" maxlength="4" pattern="[A-Z0-9]{4}">
+<input name="key" link="key" maxlength="4" pattern="[A-Z0-9]{4}">
+<input name="key" link="key" maxlength="4" pattern="[A-Z0-9]{4}">
+</xmp>
+
+Things a design has to settle: the syntax for a set of characters, and whether it should be the
+one <code>pattern</code> uses; whether lowercase letters are folded to the case that is accepted;
+whether the rule is on one control or the whole group; whether it also applies to typing; and
+whether a leading country code such as <kbd>+1</kbd> pasted into a telephone group can be dropped,
+which a set of characters can't say. [[#alt-paste-filtering]] has the designs that were weighed.
+
+<h3 id=later-controls class=no-num>More kinds of control</h3>
+
+Only text-like <{input}> elements and <{select}> elements can be linked. Other controls could be,
+and each needs something of its own first:
+
+* <strong>Number.</strong> A Number field has no selection API and no <code>maxlength</code>, so
+    the user agent can't tell when it is full or where the cursor is. It would need a length rule,
+    for example from <code>max</code>.
+* <strong>Email and URL.</strong> Each is validated as a whole address, so a piece on its own,
+    such as the part before the <code>@</code>, is invalid. Linking them needs validation of the
+    joined value: see [[#later-validation]].
+* <strong><code>textarea</code>.</strong> Arrow keys move between lines there, Enter inserts a
+    line break, and there is seldom a fixed length. It would join a group as a last, open-ended
+    piece.
+* <strong><code>select</code> with <code>multiple</code>.</strong> It has several values, and a
+    joined entry needs one.
+
+<h3 id=later-validation class=no-num>Validating the whole value</h3>
+
+Each control is validated on its own. Nothing can say that the ten digits together must not start
+with 0, or that a card number passes its checksum. A later version could put one pattern on the
+group, checked against the joined value:
+
+<xmp highlight=html>
+<input type="tel" name="phone" link="phone" linkpattern="[2-9][0-9]{9}" maxlength="3">
+<input type="tel" name="phone" link="phone" maxlength="3">
+<input type="tel" name="phone" link="phone" maxlength="4">
+</xmp>
+
+Things a design has to settle: which control is invalid, and shows the message, when the joined
+value fails (the first, the last, or all of them); whether <code>:invalid</code> matches while the
+group is only partly filled; whether the group needs a <code>setCustomValidity()</code> of its
+own; and whether this belongs here or with the <a
+href="https://arronei.github.io/HTML-Additions/collector-element/spec/">collector element</a>,
+which already gives several controls one value and one place for validation.
+
+<h3 id=later-advance class=no-num>An author's switch for automatic advance</h3>
+
+User agents must let users turn automatic advance off. An author can't turn it off for one group.
+A group whose <code>maxlength</code> values are only upper bounds, such as a house number of one
+to five digits followed by a street, would keep the pasting, arrow key, and joined submission and
+drop the jump:
+
+<xmp highlight=html>
+<input name="address" link="address" linkadvance="manual" maxlength="5">
+<input name="address" link="address">
+</xmp>
+
+Things a design has to settle: the name and whether it is a boolean or a keyword; whether it is
+written on each control or once; and whether pages should be able to tell that the user has turned
+automatic advance off, as they can for reduced motion, or whether that would only help
+fingerprinting. See [[#alt-advance-setting]].
+
+
 <h2 id=alternate-proposals>Alternate proposals</h2>
 
 *This section is non-normative.*
+
+<h3 id=alt-names>Other names</h3>
+
+<code>link</code> is easy to confuse with the <{link}> element and with the obsolete
+<code>link</code> attribute of <code>body</code>, which set a color. Two other names were
+considered. <code>linkgroup</code> can't be mistaken for either, and says the value names a group,
+but it is longer on every control. <code>segments</code> says the controls are pieces of one
+value, which is true of the joined submission but not of a group that is linked only for focus,
+where each control keeps its own name. <code>link</code> was kept because it is the shortest, and
+because the collector element's <code>linked</code> attribute already pairs with it.
+
+<h3 id=alt-delete>Delete that moves focus</h3>
+
+An earlier draft made <kbd>Delete</kbd> the mirror of <kbd>Backspace</kbd>: at the end of a
+control it moved focus to the start of the next one and deleted there. The two keys then follow
+one rule, the deletion happens in the control that has focus, and its events fire at the focused
+element as input events usually do. But in a single field Delete never moves the cursor, so a user
+holding Delete to clear the rest of a value would watch focus jump from box to box, and a screen
+reader would announce each one. Now focus stays, and the events fire at the control whose value
+changed.
+
+<h3 id=alt-form-elements>The joined value in <code>form.elements</code></h3>
+
+<code>form.elements.phoneNumber</code> could give the joined value, as it gives the checked
+value for radio buttons: its <code>value</code> would read <code>"5551234567"</code>, and setting
+it would distribute the text. Script would then see one shape in both places. But
+<code>form.elements</code> lists controls, and these are still three controls, and a name that
+returns a {{RadioNodeList}} today for three text fields would start returning a different
+<code>value</code>, which existing scripts could trip on. A note to authors was chosen instead.
 
 <h3 id=alt-id-chain>ID references to the next control</h3>
 
@@ -925,7 +1069,7 @@ were considered:
     author could turn automatic advance off for one group in markup, keeping the pasting, arrow
     key, and joined-submission behavior. It is useful where a control's <code>maxlength</code> is
     only an upper bound. It doesn't replace the user's setting, since it depends on each page,
-    and it needs a name; it is kept as an open issue.
+    and it needs a name. It is sketched in [[#later-advance]].
 
 
 <h3 id=alt-editing-keys>Other sets of keys that cross between controls</h3>
@@ -960,45 +1104,39 @@ considered:
     it doesn't tie editing behavior to <code>inputmode</code>, which is otherwise only a hint for
     the on-screen keyboard. It costs a new attribute and a small syntax for character sets, close
     to what <code>pattern</code> already says per control. It could be added later on top of the
-    numeric rule.
+    numeric rule. See [[#later-accept]].
+* <strong>Drop what the fields' patterns forbid.</strong> When every control in the group has a
+    <code>pattern</code>, a pasted character that no control's pattern could accept is dropped.
+    This needs no new attribute and fixes the product key. But <code>pattern</code> has only ever
+    checked a value after it is entered, here and in every other field, and working out which
+    single characters a regular expression "could accept" is not well defined for patterns such
+    as <code>&#91;A-Z]{2}&#91;0-9]{2}</code>, where the answer depends on the position.
 
 
 <h2 id=open-issues>Open issues</h2>
 
 Issue: <strong>Attribute name.</strong> <code>link</code> is easy to confuse with the <{link}> element
-and with the obsolete <code>link</code> attribute of <code>body</code>. Alternatives include
-<code>linkgroup</code> and <code>segments</code>.
+and with the obsolete <code>link</code> attribute of <code>body</code>. See [[#alt-names]].
 
-Issue: <strong>Formatting characters outside numeric groups.</strong> A [=numeric link group=]
-drops what isn't a digit from pasted text. A group that takes letters, such as a product key pasted
-as <kbd>ABCD-EFGH-IJKL</kbd>, still gets its hyphens. See [[#alt-paste-filtering]] for an attribute
-that would cover it. Should a pasted leading <kbd>+1</kbd> country code also be dropped from a
-telephone group, which digits alone can't tell?
+Issue: <strong>Events at a control that doesn't have focus.</strong> <kbd>Delete</kbd> at the end
+of a control fires <code>beforeinput</code> and <code>input</code> at the next control, which is
+not focused. Autofill and distributed text already do this, but editing code may assume the
+target of an input event is the active element. Should the events also say where the user was?
 
-Issue: <strong>More controls.</strong> Should <{textarea}>, <{input}> elements in the
-<a element-state for=input>Number</a>, <a element-state for=input>Email</a>, and
-<a element-state for=input>URL</a> states, or <{select}> elements with <{select/multiple}> be
-linkable?
+Issue: <strong>Delete past an empty control.</strong> When the next control is empty, Delete does
+nothing. Should it reach the first control after it that has text, as holding Delete in one field
+would?
 
-Issue: <strong>Where the cursor is after Delete.</strong> <kbd>Delete</kbd> at the end of a control
-moves focus to the next control and deletes there, as <kbd>Backspace</kbd> moves to the previous
-one. In a single field <kbd>Delete</kbd> doesn't move the cursor. Should focus stay where it is
-while the next control's first character is removed?
+Issue: <strong>Undoing a deletion in another control.</strong> The removed text is on the next
+control's undo stack, but the user is in the first one. Should undo there restore it?
 
-Issue: <strong>Validating the whole value.</strong> Should there be a way to validate the joined value
-as a whole, for example a pattern that applies to the entire group?
-
-Issue: <strong>An author's switch for automatic advance.</strong> User agents must let users turn
-automatic advance off. Should an author also be able to turn it off for one group, for example a
-group whose controls have no fixed length in practice? See [[#alt-advance-setting]]. Should pages
-be able to tell that the user has turned it off, as they can for reduced motion, or would that
-only help fingerprinting?
-
-Issue: <strong><code>form.elements</code> and <code>FormData</code> disagree.</strong>
-<code>form.elements</code> lists the linked controls one by one, while <code>FormData</code> has one
-joined entry. Script that walks one to predict the other gets it wrong. Should the joined entry be
-visible in <code>form.elements</code> too, or is a note to authors enough?
+Issue: <strong>A pasted country code.</strong> Should a pasted leading <kbd>+1</kbd> be dropped
+from a telephone group, which digits alone can't tell?
 
 Issue: <strong>Splitting characters.</strong> Distributing typed or pasted text by code units can
 split an emoji or a composed character between two controls, and input method composition can be cut
 in the middle. Distribution should probably count grapheme clusters and wait for composition to end.
+
+Issue: <strong>The CSS that explains this.</strong> Nothing here changes how the controls are
+drawn. A default style sheet may still want a way to select "a control in a link group" or "the
+group's first control", for example to draw the controls as one box. No selector says that today.

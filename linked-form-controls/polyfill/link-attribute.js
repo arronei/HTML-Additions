@@ -213,10 +213,25 @@
     if (isLinkedTextControl(control)) checkForAutomaticAdvance(control);
   });
 
-  // §3.3 Deleting across controls. Backspace at the start of a control deletes in the previous one, and Delete at
-  // the end of one deletes in the next. With the platform's word modifier (Control, or Option on Apple platforms)
-  // the caret is moved and the key is left to the browser, which then deletes a word in the control that now has
-  // focus.
+  // §3.3 Deleting across controls. Backspace at the start of a control moves to the previous one and deletes there.
+  // With the platform's word modifier (Control, or Option on Apple platforms) the caret is moved and the key is left
+  // to the browser, which then deletes a word in the control that now has focus. Delete at the end of a control
+  // removes the start of the next control's value and leaves focus and the caret where they are, as Delete does in
+  // one field.
+  const segmenter = 'Segmenter' in Intl ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
+  function deleteForwardIn(next, word) {
+    const value = next.value;
+    if (!value) return;
+    // TODO: arronei: a word is approximated as leading white space and then a run of letters, digits, and
+    // underscores, or one other character. A browser engine uses the platform's own word boundaries.
+    const length = word ? /^\s*(?:[\p{L}\p{N}_]+|\S)?/u.exec(value)[0].length || 1
+      : segmenter ? segmenter.segment(value)[Symbol.iterator]().next().value.segment.length : 1;
+    const inputType = word ? 'deleteWordForward' : 'deleteContentForward';
+    if (!next.dispatchEvent(new InputEvent('beforeinput', { bubbles: true, composed: true, cancelable: true, inputType }))) return;
+    // TODO: arronei: setting the value from script isn't on the control's undo stack.
+    next.value = value.slice(length);
+    next.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, inputType }));
+  }
   const APPLE = /Mac|iPhone|iPad/.test(navigator.platform);
   document.addEventListener('keydown', (event) => {
     const control = event.composedPath()[0];
@@ -232,11 +247,8 @@
     } else if (control.selectionEnd === control.value.length) {
       const next = nextAvailableLinkedControl(control);
       if (!isTextControl(next)) return;
-      focusWithSelection(next, 0);
-      if (!word && isFocused(next)) {
-        event.preventDefault();
-        document.execCommand('forwardDelete');
-      }
+      event.preventDefault();
+      deleteForwardIn(next, word);
     }
   });
 

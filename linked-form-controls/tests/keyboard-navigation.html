@@ -82,7 +82,16 @@
     $('line').value = '4567';
     focusAt($('area'), 3);
     await press(DELETE);
-    assert_array_equals([$('area').value, $('office').value, ...focus()], ['555', '23', 'office', 0, 0], 'Delete at the end');
+    assert_array_equals([$('area').value, $('office').value, ...focus()], ['555', '23', 'area', 3, 3],
+      'Delete at the end of a control removes the first character of the next control, and focus and the cursor stay where they are (#moving-between-controls)');
+    await press(DELETE);
+    await press(DELETE);
+    assert_array_equals([$('office').value, $('line').value, ...focus()], ['', '4567', 'area', 3, 3],
+      'each Delete removes one more character of the next control (#moving-between-controls)');
+    await press(DELETE);
+    assert_array_equals([$('office').value, $('line').value, ...focus()], ['', '4567', 'area', 3, 3],
+      'when the next control is empty, Delete does nothing: it doesn\'t reach past it (#moving-between-controls)');
+    $('office').value = '23';
     focusAt($('office'), 0, 1);
     await press(DELETE);
     assert_array_equals([$('office').value, $('line').value, ...focus()], ['3', '4567', 'office', 0, 0], 'Delete with a selection');
@@ -99,7 +108,8 @@
     assert_array_equals([$('area').value, $('office').value, ...focus()], ['', '123', 'area', 0, 0], 'word Backspace at the start');
     focusAt($('office'), 3);
     await press(DELETE, WORD);
-    assert_array_equals([$('office').value, $('line').value, ...focus()], ['123', '', 'line', 0, 0], 'word Delete at the end');
+    assert_array_equals([$('office').value, $('line').value, ...focus()], ['123', '', 'office', 3, 3],
+      'word Delete at the end removes the first word of the next control, and focus stays (#moving-between-controls)');
   }, 'word deletion crosses from one control to the next');
 
   promise_test(async (t) => {
@@ -141,4 +151,21 @@
     await press(UP);
     assert_equals(document.activeElement.id, 's');
   }, 'changing a closed select\'s option with the arrow keys doesn\'t advance focus');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PHONE);
+    const fired = [];
+    for (const type of ['beforeinput', 'input']) {
+      $('office').addEventListener(type, (event) => fired.push(`${type} ${event.inputType} ${document.activeElement.id}`));
+      $('area').addEventListener(type, () => fired.push(`${type} at area`));
+    }
+    focusAt($('area'), 3);
+    await press(DELETE);
+    assert_array_equals(fired.splice(0), ['beforeinput deleteContentForward area', 'input deleteContentForward area'],
+      'beforeinput and input fire at the control whose value changes, the next one, while focus is still in the first (#moving-between-controls)');
+    $('office').addEventListener('beforeinput', (event) => event.preventDefault());
+    await press(DELETE);
+    assert_array_equals([$('office').value, ...focus()], ['23', 'area', 3, 3], 'canceling beforeinput at the next control keeps its value (#moving-between-controls)');
+    assert_array_equals(fired, ['beforeinput deleteContentForward area'], 'and no input event fires (#moving-between-controls)');
+  }, 'Delete at the end of a control fires beforeinput and input at the next control');
 </script>

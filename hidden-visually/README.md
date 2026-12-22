@@ -7,23 +7,25 @@ readers still read it:
 
 ```html
 <a href="/report.pdf" target="_blank">
-  Annual report <span hidden="visually">(opens in a new tab)</span>
+  Annual report <span hidden="visual">(opens in a new tab)</span>
 </a>
 
-<a href="#main" hidden="visually-until-focus">Skip to content</a>
+<a href="#main" hidden="until-focus">Skip to content</a>
 ```
 
 - They replace the `.sr-only` / `.visually-hidden` CSS class that sites copy today. The user agent style sheet does
   the same thing: the element takes up no space and is clipped to nothing, but it is still rendered.
-- `visually-until-focus` shows the element while it, or something inside it, has focus. That suits skip links.
-  `visually` stays hidden, which suits a native checkbox whose label draws the box.
-- `visually-until-focus` also shows while it is the target of a fragment link, and while a popover it opened is
+- `until-focus` shows the element while it, or something inside it, has focus. That suits skip links.
+  `visual` stays hidden, which suits a native checkbox whose label draws the box.
+- `until-focus` also shows while it is the target of a fragment link, and while a popover it opened is
   showing, so a visually hidden menu button stays put while its menu is open.
-- The `:revealed` pseudo-class matches a `visually-until-focus` element while it is shown, for any of those three
+- The `:revealed` pseudo-class matches a `until-focus` element while it is shown, for any of those three
   reasons, so one rule styles the shown state.
-- `element.hidden` returns `"visually"` or `"visually-until-focus"`, as it returns `"until-found"` today.
+- The keywords were `visually` and `visually-until-focus` in earlier drafts. The Chromium patch in [patch/](patch/)
+  still uses those names.
+- `element.hidden` returns `"visual"` or `"until-focus"`, as it returns `"until-found"` today.
 - Find-in-page skips visually hidden text, but selection and copy include it, in both the plain text and the HTML
-  on the clipboard. The HTML keeps the `hidden="visually"` attribute.
+  on the clipboard. The HTML keeps the `hidden="visual"` attribute.
 - Browsers without support treat the new keywords as plain `hidden`, so the content is hidden from everyone until the
   polyfill loads.
 - The user agent rule is the same CSS as the class, so author rules that set `position` or `width` can still undo it.

@@ -1,4 +1,4 @@
-# `hidden="visually"` polyfill
+# `hidden="visual"` polyfill
 
 A working JavaScript implementation of [Visually Hidden Content](../spec/index.bs). It exists to show that the spec's
 behavior can be built and is useful. It isn't meant as a production library.
@@ -16,8 +16,8 @@ behavior can be built and is useful. It isn't meant as a production library.
   <script src="hidden-visually.js"></script>
 </head>
 
-<a href="/report.pdf" target="_blank">Annual report <span hidden="visually">(opens in a new tab)</span></a>
-<a href="#main" hidden="visually-until-focus">Skip to content</a>
+<a href="/report.pdf" target="_blank">Annual report <span hidden="visual">(opens in a new tab)</span></a>
+<a href="#main" hidden="until-focus">Skip to content</a>
 ```
 
 Load it in the `<head>`, so the content isn't hidden from everyone while the page loads. It's a style sheet and an IDL
@@ -50,7 +50,7 @@ author rules win, pass either way.
 2. **Display type.** The browser's own `[hidden] { display: none }` rule still matches the new keywords, so the
    polyfill has to set `display` back. Author rules can't return to an element's natural display without also
    returning to that rule, so the polyfill lists the HTML elements that aren't inline by default. Custom elements
-   that the page styles as blocks are shown inline while a `visually-until-focus` element has focus. Visually hidden
+   that the page styles as blocks are shown inline while a `until-focus` element has focus. Visually hidden
    elements are absolutely positioned, so they're blockified either way.
 3. **Cascade.** The polyfill's rules are in a cascade layer declared before the page's own styles, with no
    specificity, so author rules win as they do over the user agent style sheet. Author rules in an earlier `@layer`
@@ -63,7 +63,7 @@ author rules win, pass either way.
 6. **`:revealed`.** Script can't add a pseudo-class. The polyfill sets a `data-revealed` attribute on each revealed
    element instead, a moment after the state changes, so author styles can use `[data-revealed]`. A rule written
    with `:revealed` is dropped by browsers without support, so write the two as separate rules.
-7. **Focus when the keyword is set.** Setting `hidden="visually"` or `hidden="visually-until-focus"` on the focused
+7. **Focus when the keyword is set.** Setting `hidden="visual"` or `hidden="until-focus"` on the focused
    element should leave focus there, because the element is still rendered. In Chromium the element loses focus
    anyway: the browser treats the value as plain `hidden` and blurs the element, and a script can't stop that. Set
    the keyword before the element takes focus, or focus it again afterward.

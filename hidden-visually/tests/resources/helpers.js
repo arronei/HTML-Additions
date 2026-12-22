@@ -77,13 +77,13 @@ function assert_visually_hidden(el, what) {
 }
 
 // The element is shown: rendered in the flow, and the user agent rule in #rendering doesn't apply to it, so none of
-// the six properties it sets has the rule's value. Used for a visually-until-focus element while it is revealed. A
+// the six properties it sets has the rule's value. Used for a until-focus element while it is revealed. A
 // browser that treats the keyword as plain hidden fails here, at display, rather than passing because nothing is
 // clipped. The elements it is used on have no author styles, so their values are the usual ones.
 function assert_shown(el, what) {
   const s = getComputedStyle(el);
   assert_not_equals(s.display, 'none',
-    `${what}: should be shown, but display is none (the [hidden] { display: none } rule skips visually-until-focus, #rendering)`);
+    `${what}: should be shown, but display is none (the [hidden] { display: none } rule skips until-focus, #rendering)`);
   assert_greater_than(el.getClientRects().length, 0, `${what}: should have a box in the layout tree`);
   const why = 'the user agent rule doesn\'t apply while the element is revealed (#revealed, #rendering)';
   assert_equals(s.position, 'static', `${what}: position should be static, back in the flow; ${why}`);

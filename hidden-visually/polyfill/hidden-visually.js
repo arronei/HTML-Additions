@@ -1,5 +1,5 @@
 /**
- * Polyfill for hidden="visually" and hidden="visually-until-focus", as defined in ../spec/index.bs
+ * Polyfill for hidden="visual" and hidden="until-focus", as defined in ../spec/index.bs
  * ("Visually Hidden Content").
  *
  * Load it once, in the <head>:  <script src="hidden-visually.js"></script>
@@ -10,11 +10,11 @@
 (() => {
   'use strict';
   const probe = document.createElement('span');
-  probe.hidden = 'visually';
-  if (probe.hidden === 'visually') return; // Native support.
+  probe.hidden = 'visual';
+  if (probe.hidden === 'visual') return; // Native support.
 
   // §2.1 The content attribute: the two new states. Keywords match ASCII case-insensitively.
-  const STATES = ['visually', 'visually-until-focus'];
+  const STATES = ['visual', 'until-focus'];
   const visuallyHiddenState = (el) => STATES.find((k) => k === el.getAttribute('hidden')?.toLowerCase()) ?? null;
 
   // §2.3 The IDL attribute: the getter returns the keyword, and the setter accepts it.
@@ -33,8 +33,8 @@
   // display back. An author rule can't revert to the element's natural display without reverting to that rule too,
   // so the polyfill lists the elements that HTML's user agent style sheet doesn't render inline.
   // TODO: arronei: this list misses custom elements styled as blocks and author display values set in the user agent
-  // origin; a visually hidden element is blockified anyway, so this only matters for visually-until-focus once shown.
-  const VH = ':is([hidden=visually i], [hidden=visually-until-focus i]):not(embed)';
+  // origin; a visually hidden element is blockified anyway, so this only matters for until-focus once shown.
+  const VH = ':is([hidden=visual i], [hidden=until-focus i]):not(embed)';
   const DISPLAY = {
     block: 'address, article, aside, blockquote, body, center, dd, details, dialog, dir, div, dl, dt, fieldset, figcaption, figure, footer, form, h1, h2, h3, h4, h5, h6, header, hgroup, hr, html, legend, listing, main, menu, nav, ol, p, plaintext, pre, search, section, summary, ul, xmp',
     'list-item': 'li',
@@ -54,7 +54,7 @@
   const css = `@layer hidden-visually {
   :where(${VH}) { display: inline; }
   ${Object.entries(DISPLAY).map(([display, tags]) => `:where(:is(${tags}):is(${VH})) { display: ${display}; }`).join('\n  ')}
-  :where(:is([hidden=visually i], [hidden=visually-until-focus i]:not(:focus-within, :target, :has(:target), [data-popover-open])):not(embed)) {
+  :where(:is([hidden=visual i], [hidden=until-focus i]:not(:focus-within, :target, :has(:target), [data-popover-open])):not(embed)) {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -74,7 +74,7 @@
   const holders = new WeakMap();
   document.addEventListener('beforetoggle', (e) => {
     if (e.newState === 'open') {
-      const holder = (e.source ?? document.activeElement)?.closest?.('[hidden=visually-until-focus i]');
+      const holder = (e.source ?? document.activeElement)?.closest?.('[hidden=until-focus i]');
       holder?.setAttribute('data-popover-open', '');
       holders.set(e.target, holder);
     } else {
@@ -93,8 +93,8 @@
     queued = true;
     setTimeout(() => {
       queued = false;
-      for (const el of document.querySelectorAll('[hidden=visually-until-focus i], [data-revealed]')) {
-        el.toggleAttribute('data-revealed', visuallyHiddenState(el) === 'visually-until-focus' && el.matches(REVEALED));
+      for (const el of document.querySelectorAll('[hidden=until-focus i], [data-revealed]')) {
+        el.toggleAttribute('data-revealed', visuallyHiddenState(el) === 'until-focus' && el.matches(REVEALED));
       }
     });
   }

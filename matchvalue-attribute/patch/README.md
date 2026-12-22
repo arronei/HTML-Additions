@@ -30,12 +30,14 @@ them cover yet.
 
 ## What the patch implements
 
-Adds the `matchvalue` attribute to `<input>`. An input of type text, search, tel, url, email or password whose `matchvalue` names another such input suffers from a value mismatch while the two values differ: `validity.valueMismatch` is true, the input matches `:invalid`, `validationMessage` asks to enter the same value again, and the form doesn't submit. `matchValue` and `matchValueElement` reflect the attribute. Validity updates when either value changes, and when the attribute, an ID, a type or the tree changes, or the form is reset.
+Adds the `matchvalue` attribute to `<input>`. An input of type text, search, tel, url, email or password whose `matchvalue` names another such input suffers from a value mismatch while the two values differ: `validity.valueMismatch` is true, the input matches `:invalid`, `validationMessage` asks to enter the same value again, and the form doesn't submit. `matchValue` and `matchValueElement` reflect the attribute. Validity, and with it `:valid`, `:invalid`, `:user-invalid` and the form's and fieldsets' state, updates at once when either value changes, and when the attribute, `matchValueElement`, an ID, either control's type or the tree changes (including inserting or removing either control, or the element set through `matchValueElement`), or either control's form is reset.
 
 ### Not implemented yet
 
-- The validation message is English only.
+- The validation message is English only, and doesn't name the matched control (the spec allows but doesn't require that).
 - Password managers don't yet fill the matching control when they fill the matched one.
+- `ElementInternals.validity.valueMismatch` is always false: `ValidityStateFlags` has no `valueMismatch` (the spec's open issue on custom elements).
+- The spec's non-normative "For later" ideas (ignoring capitals, more kinds of control) aren't implemented.
 
 ## Before you start
 
@@ -89,10 +91,18 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/forms/validity_state.idl`
 - `third_party/blink/renderer/core/html/html_attribute_names.json5`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
+- `third_party/blink/web_tests/wpt_internal/matchvalue-attribute/README.md`
+- `third_party/blink/web_tests/wpt_internal/matchvalue-attribute/REQUIREMENTS.md`
+- `third_party/blink/web_tests/wpt_internal/matchvalue-attribute/baseline-passes.json`
 - `third_party/blink/web_tests/wpt_internal/matchvalue-attribute/edge-cases.html`
 - `third_party/blink/web_tests/wpt_internal/matchvalue-attribute/form-submission.html`
 - `third_party/blink/web_tests/wpt_internal/matchvalue-attribute/idl.html`
 - `third_party/blink/web_tests/wpt_internal/matchvalue-attribute/live-updates.html`
+- `third_party/blink/web_tests/wpt_internal/matchvalue-attribute/manual/assistive-technology-manual.html`
+- `third_party/blink/web_tests/wpt_internal/matchvalue-attribute/manual/autofill-manual.html`
+- `third_party/blink/web_tests/wpt_internal/matchvalue-attribute/no-filling.html`
+- `third_party/blink/web_tests/wpt_internal/matchvalue-attribute/resources/helpers.js`
+- `third_party/blink/web_tests/wpt_internal/matchvalue-attribute/trees.html`
 - `third_party/blink/web_tests/wpt_internal/matchvalue-attribute/validity.html`
 - `tools/metrics/histograms/enums.xml`
 
@@ -143,7 +153,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-First patch.
+Synced with the rewritten tests (43 to 112 subtests, now checking that `:valid`/`:invalid` and the applied style are right at once). The matching control is now restyled at once when the matched control changes type (the matched control now notifies its matching controls from `UpdateType`), when the matching control itself is inserted or removed (its ID is looked up in its new tree), and when an element set through `matchValueElement` is inserted again. A matching control now registers with an element set through `matchValueElement` while that element is out of the tree, and with an input that isn't matchable yet, so a later insertion or type change reaches it. Tests resynced (new: trees.html, no-filling.html, resources/helpers.js, manual pages); edge-cases.html gained tests for those three paths. The spec change in ee1b07c (the message may name the field, the type-to-confirm example) needs no code change: naming is optional, and disabled and read-only matched controls were already compared.
 
 ## Feedback
 

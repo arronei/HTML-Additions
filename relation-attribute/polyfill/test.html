@@ -1,6 +1,6 @@
 <!doctype html>
 <meta charset="utf-8">
-<title>relation attribute polyfill: tests</title>
+<title>relationfor and mirror polyfill: tests</title>
 <script src="relation-attribute.js"></script>
 <pre id="log"></pre>
 <script>
@@ -32,18 +32,21 @@
 
   const TOPPINGS = `
     <form id="form">
-      <input type="checkbox" id="all" name="toppings" value="all" relation="parent">
+      <input type="checkbox" id="all" name="toppings" value="all" relationfor="toppings">
       <input type="checkbox" id="a" name="toppings" value="cheese">
       <input type="checkbox" id="b" name="toppings" value="olives">
       <input type="checkbox" id="c" name="toppings" value="peppers">
     </form>`;
 
-  test('relation reflects the relation attribute, limited to only known values', async () => {
-    const $ = fixture('<input id="p" relation="PARENT"><input id="l" relation="mirror"><input id="x" relation="child">');
-    assertEqual([$('p').relation, $('l').relation, $('x').relation], ['parent', 'mirror', ''], 'getter');
-    $('x').relation = 'Mirror';
-    assertEqual([$('x').getAttribute('relation'), $('x').relation], ['Mirror', 'mirror'], 'setter');
-    assertEqual(document.createElement('input').relation, '', 'missing attribute');
+  test('relationFor and mirror reflect their attributes', async () => {
+    const $ = fixture('<input id="p" relationfor="Toppings"><input id="l" mirror="no"><input id="x">');
+    assertEqual([$('p').relationFor, $('l').relationFor, $('p').mirror, $('l').mirror, $('x').mirror], ['Toppings', '', false, true, false], 'getters');
+    $('x').relationFor = 't';
+    $('x').mirror = true;
+    assertEqual([$('x').getAttribute('relationfor'), $('x').getAttribute('mirror')], ['t', ''], 'setters');
+    $('x').mirror = false;
+    assertEqual($('x').hasAttribute('mirror'), false, 'mirror = false removes the attribute');
+    assertEqual('relation' in HTMLInputElement.prototype, false, 'the old relation attribute is gone');
   });
 
   test('clicking children makes the parent indeterminate, then checked, then unchecked', async () => {
@@ -97,7 +100,7 @@
 
   test('the initial state comes from the children, not the parent\'s checked attribute', async () => {
     const $ = fixture(`
-      <input type="checkbox" id="all" name="t" relation="parent" checked>
+      <input type="checkbox" id="all" name="t" relationfor="t" checked>
       <input type="checkbox" id="a" name="t" checked>
       <input type="checkbox" id="b" name="t">`);
     await settle();
@@ -124,7 +127,7 @@
       <form id="form">
         <input type="checkbox" id="a" name="t" checked>
         <input type="checkbox" id="b" name="t">
-        <input type="checkbox" id="all" name="t" relation="parent" checked>
+        <input type="checkbox" id="all" name="t" relationfor="t" checked>
       </form>`);
     await settle();
     $('b').click();
@@ -137,8 +140,8 @@
   test('groups are split by name and form owner; only the first parent counts', async () => {
     const $ = fixture(`
       <form id="f1">
-        <input type="checkbox" id="p" name="t" relation="parent">
-        <input type="checkbox" id="p2" name="t" relation="parent">
+        <input type="checkbox" id="p" name="t" relationfor="t">
+        <input type="checkbox" id="p2" name="t" relationfor="t">
         <input type="checkbox" id="a" name="t">
         <input type="checkbox" id="other" name="u">
       </form>
@@ -151,7 +154,7 @@
   test('a form\'s id changing moves a checkbox into its group', async () => {
     const $ = fixture(`
       <form id="f1">
-        <input type="checkbox" id="p" name="t" relation="parent">
+        <input type="checkbox" id="p" name="t" relationfor="t">
         <input type="checkbox" id="a" name="t">
       </form>
       <input type="checkbox" id="x" name="t" form="later" checked>`);
@@ -164,9 +167,9 @@
 
   test('mirrored checkboxes follow each other; unmarked ones with the same name don\'t', async () => {
     const $ = fixture(`
-      <input type="checkbox" id="a" name="news" relation="mirror">
-      <input type="checkbox" id="b" name="news" relation="mirror">
-      <input type="checkbox" id="c" name="news" relation="mirror">
+      <input type="checkbox" id="a" name="news" mirror>
+      <input type="checkbox" id="b" name="news" mirror>
+      <input type="checkbox" id="c" name="news" mirror>
       <input type="checkbox" id="plain" name="news">`);
     const boxes = ['a', 'b', 'c', 'plain'].map($);
     $('b').click();
@@ -179,15 +182,65 @@
 
   test('mirrored checkboxes in a group with a parent are not its children', async () => {
     const $ = fixture(`
-      <input type="checkbox" id="p" name="t" relation="parent">
+      <input type="checkbox" id="p" name="t" relationfor="t">
       <input type="checkbox" id="a" name="t">
-      <input type="checkbox" id="l1" name="t" relation="mirror">
-      <input type="checkbox" id="l2" name="t" relation="mirror">`);
+      <input type="checkbox" id="l1" name="t" mirror>
+      <input type="checkbox" id="l2" name="t" mirror>`);
     const boxes = ['p', 'a', 'l1', 'l2'].map($);
     $('l1').click();
     assertEqual(states(...boxes), 'ooxx', 'mirror clicked');
     $('p').click();
     assertEqual(states(...boxes), 'xxxx', 'parent clicked');
+  });
+
+  const FOOD = `
+    <input type="checkbox" id="top" name="food" relationfor="food">
+    <input type="checkbox" id="mid" name="food" relationfor="toppings">
+    <input type="checkbox" id="cheese" name="toppings">
+    <input type="checkbox" id="olives" name="toppings">
+    <input type="checkbox" id="drinks" name="food">`;
+
+  test('a parent can be the child of another parent', async () => {
+    const $ = fixture(FOOD);
+    const boxes = ['top', 'mid', 'cheese', 'olives', 'drinks'].map($);
+    $('cheese').click();
+    assertEqual(states(...boxes), '--xoo', 'grandchild checked');
+    $('top').click();
+    assertEqual(states(...boxes), 'xxxxx', 'top clicked');
+    $('olives').checked = false;
+    assertEqual(states(...boxes), '--xox', 'grandchild unchecked by script');
+    $('mid').click();
+    assertEqual(states(...boxes), 'xxxxx', 'middle parent clicked');
+  });
+
+  test('a parent that becomes or stops being indeterminate fires input and change', async () => {
+    const $ = fixture(FOOD);
+    const fired = [];
+    for (const id of ['top', 'mid', 'cheese', 'olives', 'drinks']) $(id).addEventListener('change', () => fired.push(id));
+    $('cheese').click();
+    await settle();
+    assertEqual(fired.splice(0), ['cheese', 'top', 'mid'], 'unchecked to indeterminate');
+    $('cheese').click();
+    await settle();
+    assertEqual(fired.splice(0), ['cheese', 'top', 'mid'], 'indeterminate to unchecked');
+  });
+
+  test('mirrored checkboxes that differ take the checkedness of the first', async () => {
+    const $ = fixture(`
+      <form id="f">
+        <input type="checkbox" id="a" name="news" mirror>
+        <input type="checkbox" id="b" name="news" mirror checked>
+      </form>`);
+    await settle();
+    assertEqual(states($('a'), $('b')), 'oo', 'parsed');
+    const c = document.createElement('input');
+    Object.assign(c, { type: 'checkbox', name: 'news', mirror: true, defaultChecked: true });
+    $('a').before(c);
+    await settle();
+    assertEqual(states(c, $('a'), $('b')), 'xxx', 'a new first one decides');
+    $('f').reset();
+    await settle();
+    assertEqual(states(c, $('a'), $('b')), 'xxx', 'after a reset');
   });
 
   (async () => {

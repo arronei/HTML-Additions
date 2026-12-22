@@ -1,11 +1,11 @@
-# `relation` attribute polyfill
+# `relationfor` and `mirror` polyfill
 
-A working JavaScript implementation of [The Relation Attribute](../spec/index.bs). It exists to show that the
+A working JavaScript implementation of [Related Checkboxes](../spec/index.bs). It exists to show that the
 spec's behavior can be built and is useful. It isn't meant as a production library.
 
 | File | What it is |
 | --- | --- |
-| [relation-attribute.js](relation-attribute.js) | The polyfill. One script, no dependencies, no build step. It does nothing when the browser supports `relation` natively. |
+| [relation-attribute.js](relation-attribute.js) | The polyfill. One script, no dependencies, no build step. It does nothing when the browser supports `relationFor` natively. |
 | [demo.html](demo.html) | The polyfill demo: the spec's examples, running live, plus the examples the spec's images are taken from. |
 | [expected-failures.json](expected-failures.json) | The conformance tests in [../tests/](../tests/) that fail with the polyfill, each explained in [Where the polyfill differs from the spec](#where-the-polyfill-differs-from-the-spec). |
 | [test.html](test.html) | Self-checking tests for the normative behavior. Open the page and it prints `PASS`/`FAIL` lines. |
@@ -15,7 +15,7 @@ spec's behavior can be built and is useful. It isn't meant as a production libra
 ```html
 <script src="relation-attribute.js"></script>
 
-<input type="checkbox" name="toppings" value="all" relation="parent"> All toppings
+<input type="checkbox" name="toppings" value="all" relationfor="toppings"> All toppings
 <input type="checkbox" name="toppings" value="cheese"> Cheese
 <input type="checkbox" name="toppings" value="olives"> Olives
 ```
@@ -30,20 +30,22 @@ Open `test.html` in a browser, or run it headless. The tests wait for timers, so
 chrome --headless=new --virtual-time-budget=5000 --dump-dom relation-attribute/polyfill/test.html | grep -E "PASS|FAIL"
 ```
 
-All 12 tests pass in Chrome. Without the script tag, 11 fail. The canceled-click test passes either way, because a
+All 16 tests pass in Chrome. Without the script tag, 15 fail. The canceled-click test passes either way, because a
 browser without support doesn't change the group either.
 
 ## Spec-to-code map
 
 | Spec section | Code |
 | --- | --- |
-| 2.1 The content attribute | `relationState` |
-| 2.2 Checkbox groups | `checkboxGroup`, `parentOf`, `childrenOf` |
-| 2.3 The IDL attribute | `relation` getter and setter |
-| 3.1 Updating the parent | `updateTheParent`, `updateEveryParent`, `catchUp`, the `MutationObserver` and `reset` listener |
-| 3.2 Propagating the checkedness | `propagateTheCheckedness` |
-| 3.3 Activation behavior | the capturing `input` listener, and `fireOnTheOthers` |
-| 3.4 The `checked` IDL attribute | the patched `checked` setter |
+| 2.1 The `relationfor` attribute, 2.2 The `mirror` attribute | read where they are used: `parentOfGroup`, `isMirror` |
+| 2.3 Checkbox groups | `checkboxesWith`, `groupNamed`, `parentOfGroup`, `childrenOf`, `parentOf`, `mirroredCheckboxes`, `countedChildren` |
+| 2.4 Nesting | `isMixed`, and the `seen` sets that stop at a cycle |
+| 2.5 The IDL attributes | `relationFor` and `mirror` getters and setters |
+| 3.1 Updating the parent | `updateTheParent`, `updateTheAncestors`, `updateEveryParent`, `catchUp`, the `MutationObserver` and `reset` listener |
+| 3.2 Propagating the checkedness | `checkTheDescendants`, `propagateTheCheckedness` |
+| 3.3 Mirrored checkboxes that differ | `bringMirroredCheckboxesIntoStep` |
+| 3.4 Activation behavior | the capturing `input` listener, and `fireOnTheOthers` |
+| 3.5 The `checked` IDL attribute | the patched `checked` setter |
 
 ## Where the polyfill differs from the spec
 
@@ -77,10 +79,9 @@ are listed in [expected-failures.json](expected-failures.json), and each is name
    propagates and updates the parent, but a `click()` on a child, which fires no `input` event there, doesn't update
    its parent: the polyfill only updates parents in the document. Wrapping `click()` would fix it. Expected failure:
    activation.html "a click on a checkbox that isn't connected doesn't propagate, but still updates the parent".
-7. **The `relation` IDL attribute** (polyfill gap). Its getter and setter don't check that `this` is an
-   `HTMLInputElement`, so calling them on another element doesn't throw a `TypeError` as a Web IDL attribute does.
-   They could call the native `checked` getter first, which does. Expected failure: idl.html "relation is a Web IDL
-   attribute of HTMLInputElement: enumerable, configurable, and only for inputs".
+7. **Mirrored checkboxes that differ** (polyfill gap) are brought into step with every other waiting update: a
+   microtask after a change to the page, and a task after a reset (difference 1). The polyfill brings every set in
+   the document into step each time, not only the set that changed.
 8. **A `click` listener that changes the page and then reads the state** (polyfill bug). During a click on the parent,
    if any `click` listener, on the parent or on an ancestor such as `document`, changes the page (for example, appends
    a line to a log) and then reads `checked` or `indeterminate`, the update waiting for that change (difference 1)
@@ -99,4 +100,8 @@ are listed in [expected-failures.json](expected-failures.json), and each is name
   and the same membership-change hooks decide when to update the parent.
 - **Activation.** Propagate in the checkbox's activation behavior, not its pre-activation behavior, so a canceled
   click leaves the group alone.
-- **Accessibility.** The parent's indeterminate state is the existing one, so it is already exposed as "mixed".
+- **Accessibility.** The parent's indeterminate state is the existing one, so it is already exposed as "mixed". The
+  "controls" relation from a parent to its children is new, and the polyfill doesn't provide it: it would have to
+  give every child an `id` and write `aria-controls`.
+- **Nesting.** Update a group before the group its parent is a child of, and keep a visited set so that a cycle of
+  parents ends.

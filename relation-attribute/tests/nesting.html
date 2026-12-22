@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>relationfor and mirror: a parent that is the child of another parent</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/relation-attribute/spec/#nesting">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/relation-attribute/spec/#updating-the-parent">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/relation-attribute/spec/#propagating-the-checkedness">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // "All food" over "All toppings" over Cheese and Olives, with Drinks straight under "All food".
+  const food = (cheese = '', olives = '', mid = '') => `
+    <input type="checkbox" id="top" name="food" relationfor="food">
+    <input type="checkbox" id="mid" name="food" relationfor="toppings" ${mid}>
+    <input type="checkbox" id="cheese" name="toppings" ${cheese}>
+    <input type="checkbox" id="olives" name="toppings" ${olives}>
+    <input type="checkbox" id="drinks" name="food">`;
+  const all = ['top', 'mid', 'cheese', 'olives', 'drinks'];
+
+  test((t) => {
+    const $ = fixture(t, food('checked'));
+    assert_state($, all, '--xoo',
+      'a checked grandchild makes its parent indeterminate, and an indeterminate child makes the parent above it indeterminate (#updating-the-parent, #nesting)');
+  }, 'the parents of a parsed tree show their descendants\' state at once');
+
+  test((t) => {
+    const $ = fixture(t, food());
+    $('cheese').click();
+    assert_state($, all, '--xoo', 'checking one grandchild makes both parents above it indeterminate (#updating-the-parent)');
+    $('olives').click();
+    assert_state($, all, '-xxxo', 'checking every topping checks "All toppings", and "All food" stays indeterminate while Drinks is unchecked (#updating-the-parent)');
+    $('drinks').click();
+    assert_state($, all, 'xxxxx', 'checking its last unchecked child checks the top parent (#updating-the-parent)');
+    $('olives').click();
+    assert_state($, all, '--xox', 'unchecking a grandchild makes both parents indeterminate again (#updating-the-parent)');
+  }, 'a change in a child updates every parent above it');
+
+  test((t) => {
+    const $ = fixture(t, food('checked'));
+    $('top').click();
+    assert_state($, all, 'xxxxx', 'clicking the top parent checks its children, and the children of a child that is a parent (#propagating-the-checkedness)');
+    $('top').click();
+    assert_state($, all, 'ooooo', 'and unchecks them all (#propagating-the-checkedness)');
+    $('mid').click();
+    assert_state($, all, '-xxxo', 'clicking the middle parent checks its own children and updates the parent above it (#propagating-the-checkedness)');
+  }, 'a click on a parent changes all its descendants, and updates the parents above it');
+
+  test((t) => {
+    const $ = fixture(t, food());
+    const fired = record($, all);
+    $('cheese').click();
+    assert_array_equals(fired.splice(0), ['input cheese', 'change cheese', 'input top', 'change top', 'input mid', 'change mid'],
+      'the clicked checkbox fires first, then every parent whose state changed, in tree order (#patch-activation-behavior)');
+    $('top').click();
+    assert_array_equals(fired.splice(0), ['input top', 'change top', 'input mid', 'change mid', 'input olives', 'change olives', 'input drinks', 'change drinks'],
+      'a click on the top parent fires at every descendant that changed, in tree order, and not at Cheese, which was already checked (#patch-activation-behavior)');
+    $('drinks').click();
+    assert_array_equals(fired.splice(0), ['input drinks', 'change drinks', 'input top', 'change top'],
+      'a parent whose state doesn\'t change, here "All toppings", fires nothing (#propagating-the-checkedness)');
+  }, 'events fire at every checkbox in the tree whose state changed');
+
+  test((t) => {
+    const $ = fixture(t, food());
+    const fired = record($, all);
+    $('top').checked = true;
+    assert_state($, all, 'xxxxx', 'setting checked on the top parent checks every descendant (#patch-checked-idl)');
+    $('cheese').checked = false;
+    assert_state($, all, '--oxx', 'setting checked on a grandchild updates every parent above it (#updating-the-parent)');
+    $('mid').checked = false;
+    assert_state($, all, '-ooox', 'setting checked on the middle parent unchecks its children and updates the parent above it (#patch-checked-idl)');
+    assert_array_equals(fired, [], 'setting checked fires no events (#patch-checked-idl)');
+  }, 'setting checked works through the whole tree, without events');
+
+  test((t) => {
+    const $ = fixture(t, food('', 'disabled'));
+    $('top').click();
+    assert_state($, all, 'xxxox',
+      'a disabled grandchild is skipped and not counted, so its parent and the top parent are checked (#propagating-the-checkedness, #checkbox-groups)');
+  }, 'a disabled grandchild is skipped');
+
+  test((t) => {
+    const $ = fixture(t, food('', '', 'disabled'));
+    $('top').click();
+    assert_state($, all, 'xooox',
+      'a disabled child that is a parent is skipped, and so are its children: the click doesn\'t reach them (#propagating-the-checkedness)');
+    $('cheese').click();
+    assert_state($, all, 'x-xox', 'a disabled parent still shows its children\'s state, and isn\'t counted by the parent above it (#updating-the-parent)');
+  }, 'a disabled child that is a parent is skipped with its children');
+
+  test((t) => {
+    const $ = fixture(t, `<form id="f">${food('checked')}</form>`);
+    $('top').click();
+    assert_state($, all, 'xxxxx', 'precondition: everything is checked (#propagating-the-checkedness)');
+    assert_equals(entries($('f')), 'food=on&food=on&toppings=on&toppings=on&food=on',
+      'every checked checkbox is submitted under its own name: the middle parent\'s name is the group it sits in, "food" (#other-features)');
+    $('f').reset();
+    assert_state($, all, '--xoo', 'after a reset, both parents show what the defaults of the checkboxes under them give (#updating-the-parent)');
+  }, 'submission and reset in a nested group');
+
+  test((t) => {
+    const $ = fixture(t, `${food()}
+      <input type="checkbox" id="late" name="food" relationfor="toppings">`);
+    $('late').click();
+    assert_state($, [...all, 'late'], '-oooox',
+      'a second checkbox with relationfor="toppings" isn\'t the parent of that group, so clicking it changes no topping; it is an ordinary child of "food" (#checkbox-groups)');
+  }, 'only the first checkbox whose relationfor names a group is its parent');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="a" name="x" relationfor="y">
+      <input type="checkbox" id="b" name="y" relationfor="x">`);
+    $('a').click();
+    assert_state($, ['a', 'b'], 'xx', 'two parents that are each other\'s only child end up the same, and the algorithms end (#nesting)');
+    $('b').checked = false;
+    assert_state($, ['a', 'b'], 'oo', 'in either direction (#nesting)');
+  }, 'a cycle of parents doesn\'t loop forever');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="l1" name="l1" relationfor="l1">
+      <input type="checkbox" id="l2" name="l1" relationfor="l2">
+      <input type="checkbox" id="l3" name="l2" relationfor="l3">
+      <input type="checkbox" id="leaf" name="l3">
+      <input type="checkbox" id="leaf2" name="l3">`);
+    const ids = ['l1', 'l2', 'l3', 'leaf', 'leaf2'];
+    $('leaf').click();
+    assert_state($, ids, '---xo', 'a leaf three levels down makes every parent above it indeterminate (#updating-the-parent)');
+    $('l1').click();
+    assert_state($, ids, 'xxxxx', 'and a click at the top reaches it (#propagating-the-checkedness)');
+  }, 'nesting works to any depth');
+</script>

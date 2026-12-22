@@ -1,28 +1,41 @@
-# The `relation` attribute
+# Related checkboxes: the `relationfor` and `mirror` attributes
 
 **Stage 0: Proposal.** [What the stages mean](../process/)
 
-The `relation` attribute on `<input type="checkbox">` relates checkboxes that share a `name`, the same way radio
-buttons are grouped.
+Two attributes on `<input type="checkbox">` relate checkboxes that share a `name`, the same way radio buttons are
+grouped. (The folder keeps the name of the earlier single `relation` attribute, which the spec records under Alternate
+proposals.)
 
 ```html
-<!-- parent: one checkbox controls the rest of its group -->
-<input type="checkbox" name="toppings" value="all" relation="parent"> All toppings
+<!-- relationfor: one checkbox is the parent for a group -->
+<input type="checkbox" name="toppings" value="all" relationfor="toppings"> All toppings
 <input type="checkbox" name="toppings" value="cheese"> Cheese
 <input type="checkbox" name="toppings" value="olives"> Olives
 
-<!-- mirror: every mirrored checkbox in the group changes together -->
-<input type="checkbox" name="newsletter" value="yes" relation="mirror"> Email me the newsletter
-<input type="checkbox" name="newsletter" value="yes" relation="mirror"> Newsletter
+<!-- nesting: "All toppings" sits in the food group and is the parent for the toppings group -->
+<input type="checkbox" name="food" relationfor="food"> All food
+<input type="checkbox" name="food" relationfor="toppings"> All toppings
+<input type="checkbox" name="toppings" value="cheese"> Cheese
+<input type="checkbox" name="food" value="drinks"> Drinks
+
+<!-- mirror: every mirrored checkbox with the name changes together -->
+<input type="checkbox" name="newsletter" value="yes" mirror> Email me the newsletter
+<input type="checkbox" name="newsletter" value="yes" mirror> Newsletter
 ```
 
-- **`parent`** goes on one checkbox in the group. It's unchecked when no other checkbox in the group is checked,
-  indeterminate when some are, and checked when all are. Clicking it checks or unchecks all of them. It skips
-  disabled children: it doesn't change them, and they don't count toward its state.
-- **`mirror`** goes on every checkbox that should follow the others. Checking one checks them all.
+- **`relationfor`** names the group a checkbox is the parent for. `name` is always the group a checkbox sits in. The
+  parent is unchecked when no child is checked, indeterminate when some are, and checked when all are. Clicking it
+  checks or unchecks all of them. It skips disabled children: it doesn't change them, and they don't count toward its
+  state.
+- A parent can be a child of another parent, to any depth. A change at the bottom updates every parent above it, and a
+  click at the top reaches every checkbox below it.
+- **`mirror`** goes on every checkbox that should follow the others, disabled ones included. Checking one checks them
+  all. Copies that start out different take the value of the first one in the document.
 - The group is every checkbox with the same `name` in the same form, like a radio button group.
-- A click fires `input` and `change` at the clicked checkbox, and then at every other checkbox it checked or
-  unchecked, so listeners on the individual checkboxes keep working.
+- A click fires `input` and `change` at the clicked checkbox, and then at every other checkbox whose state it changed,
+  including a parent that only became or stopped being indeterminate.
+- Assistive technology is told the parent's mixed state, and that the parent controls its children.
+- Left for later, with a sketch in the spec: a property on those events that names the checkbox the user clicked.
 
 | Folder | Contents |
 | --- | --- |
@@ -33,7 +46,7 @@ buttons are grouped.
 
 | Demo | Use it to |
 | --- | --- |
-| [Native demo (no polyfill)](demo/) | Check whether a browser build implements the spec. It loads no polyfill. In stock Chromium a red banner says the feature isn't supported; 26 automated checks read NOT SUPPORTED, the 4 checks of behavior the feature mustn't change read UNCHANGED, and the 7 checks by eye are disabled. |
+| [Native demo (no polyfill)](demo/) | Check whether a browser build implements the spec. It loads no polyfill. In stock Chromium a red banner says the feature isn't supported; 28 automated checks read NOT SUPPORTED, the 4 checks of behavior the feature mustn't change read UNCHANGED, and the 7 checks by eye are disabled. |
 | [Polyfill demo](polyfill/demo.html) | See the examples working in any browser, on the polyfill. |
 
 To rebuild the spec after editing `index.bs`, run this from this folder:

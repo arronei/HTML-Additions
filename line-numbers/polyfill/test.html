@@ -1,0 +1,147 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Line numbers polyfill: tests</title>
+<script src="line-numbers.js"></script>
+<style>
+  #fixture pre, #fixture code { font: 16px/20px monospace; margin: 0; padding: 0; width: 300px; }
+  #fixture .styled::line-number { color: rgb(1, 2, 3); }
+  #fixture .styled::marked-line { background: rgb(4, 5, 6); }
+  #fixture .styled::marked-line(step) { background-color: rgb(7, 8, 9); }
+</style>
+<pre id="log"></pre>
+<script>
+  'use strict';
+  const log = document.getElementById('log');
+  let failed = 0;
+  const tests = [];
+  const test = (name, body) => tests.push([name, body]);
+  const frames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+  function assertEqual(actual, expected, label) {
+    const a = JSON.stringify(actual);
+    const e = JSON.stringify(expected);
+    if (a !== e) throw new Error(`${label}: expected ${e}, got ${a}`);
+  }
+
+  async function fixture(html) {
+    const container = document.createElement('div');
+    container.id = 'fixture';
+    container.innerHTML = html;
+    document.body.append(container);
+    await frames();
+    return (id) => document.getElementById(id);
+  }
+
+  // The numbers drawn beside an element, one string per row of the gutter.
+  function numbers(element) {
+    const content = getComputedStyle(element, '::before').content;
+    return content === 'none' ? null : JSON.parse(content.replace(/\\a ?/gi, '\\n')).split('\n');
+  }
+  // The marks drawn on an element, as [top, height, color] in pixels from the top of the element.
+  function marks(element) {
+    const style = getComputedStyle(element);
+    if (style.backgroundImage === 'none') return [];
+    const colors = style.backgroundImage.match(/rgba?\([^)]*\)|color\([^)]*\)/g).filter((_, index) => index % 2 === 0);
+    const tops = style.backgroundPosition.split(', ').map((position) => parseFloat(position.split(' ')[1]));
+    const heights = style.backgroundSize.split(', ').map((size) => parseFloat(size.split(' ')[1]));
+    return colors.map((color, index) => [tops[index], heights[index], color]);
+  }
+
+  test('numbers: one for each source line, from linestart', async () => {
+    const $ = await fixture('<pre id="a" linenumbers>one\ntwo\n\nfour\n</pre><pre id="b" linenumbers linestart="98">a\nb\nc</pre>' +
+      '<pre id="c" linenumbers linestart="x">a<br>b<b>c\nd</b></pre><pre id="d" linenumbers></pre>');
+    assertEqual(numbers($('a')), ['1', '2', '3', '4'], 'a trailing line break adds no line');
+    assertEqual(numbers($('b')), ['98', '99', '100'], 'linestart');
+    assertEqual(numbers($('c')), ['1', '2', '3'], 'a br ends a line, an element does not, and a bad linestart is 1');
+    assertEqual(numbers($('d')), null, 'no text, no numbers');
+  });
+
+  test('numbers: the document is unchanged but for one data attribute', async () => {
+    const $ = await fixture('<pre id="a" linenumbers marklines="2">one\ntwo</pre>');
+    assertEqual($('a').childNodes.length, 1, 'child nodes');
+    assertEqual($('a').textContent, 'one\ntwo', 'text');
+    assertEqual($('a').getAttributeNames().sort(), ['data-ln-id', 'id', 'linenumbers', 'marklines'], 'attributes');
+    $('a').removeAttribute('linenumbers');
+    $('a').removeAttribute('marklines');
+    await frames();
+    assertEqual($('a').getAttributeNames(), ['id'], 'the data attribute goes away with the feature');
+  });
+
+  test('numbers: a wrapped line keeps one number and an empty row under it', async () => {
+    const $ = await fixture('<pre id="a" linenumbers style="white-space: pre-wrap">short\n' +
+      'this long line wraps onto a second row of the block\nend</pre>');
+    assertEqual(numbers($('a')), ['1', '2', '', '3'], 'rows');
+  });
+
+  test('numbers: the outer element of two is numbered, and a code element is a block', async () => {
+    const $ = await fixture('<pre id="a" linenumbers><code id="b" linenumbers>one\ntwo</code></pre>' +
+      '<code id="c" linenumbers>one\ntwo</code>');
+    assertEqual(numbers($('a')), ['1', '2'], 'outer');
+    assertEqual(numbers($('b')), null, 'inner');
+    assertEqual(numbers($('c')), ['1', '2'], 'bare code');
+    assertEqual(getComputedStyle($('c')).display, 'block', 'display');
+  });
+
+  test('marks: numbers, ranges, and tokens that are ignored', async () => {
+    const $ = await fixture('<pre id="a" marklines="1 3-4 two 9-7 12">1\n2\n3\n4\n5</pre>' +
+      '<pre id="b" linestart="118" marklines="119">a\nb\nc</pre>');
+    const color = getComputedStyle($('a'), '::marked-line').backgroundColor;
+    assertEqual(marks($('a')), [[0, 20, color], [40, 40, color]], 'lines 1, 3, and 4');
+    assertEqual(marks($('b')), [[20, 20, color]], 'line numbers follow linestart');
+  });
+
+  test('marks: kinds, and groups with a bad kind are ignored', async () => {
+    const $ = await fixture('<pre id="a" class="styled" marklines="1; step: 2 ; 1bad: 3; : 3; no kind: 3">1\n2\n3</pre>');
+    assertEqual(marks($('a')), [[0, 20, 'rgb(4, 5, 6)'], [20, 20, 'rgb(7, 8, 9)']], 'marks');
+    assertEqual(getComputedStyle($('a'), '::line-number').color, 'rgb(1, 2, 3)', '::line-number');
+  });
+
+  test('marks: follow the text and the attribute', async () => {
+    const $ = await fixture('<pre id="a" marklines="2">1\n2\n3</pre>');
+    $('a').markLines = '3';
+    await frames();
+    assertEqual(marks($('a')).map(([top]) => top), [40], 'attribute');
+    $('a').firstChild.data = '1\n2';
+    await frames();
+    assertEqual(marks($('a')), [], 'no line 3 any more');
+  });
+
+  test('links: a line fragment marks the target lines and scrolls to them', async () => {
+    const $ = await fixture('<div style="height: 2000px"></div><pre id="a" linestart="10">1\n2\n3</pre>' +
+      '<div style="height: 2000px"></div>');
+    location.hash = '#a:L11-L12';
+    await frames();
+    await frames();
+    const color = getComputedStyle($('a'), '::marked-line(target)').backgroundColor;
+    assertEqual(marks($('a')), [[20, 40, color]], 'target lines');
+    assertEqual(Math.round($('a').getBoundingClientRect().top), -20, 'line 11 is at the top of the viewport');
+    location.hash = '#a';
+    await frames();
+    await frames();
+    assertEqual(marks($('a')), [], 'another fragment clears the target lines');
+    history.replaceState(null, '', location.pathname);
+    window.scrollTo(0, 0);
+  });
+
+  test('CSS.supports() knows the pseudo-elements', async () => {
+    assertEqual(CSS.supports('selector(pre::line-number)'), true, '::line-number');
+    assertEqual(CSS.supports('selector(pre::marked-line(added))'), true, '::marked-line()');
+    assertEqual(CSS.supports('selector(pre::marked-line())'), false, 'no identifier');
+  });
+
+  (async () => {
+    for (const [name, body] of tests) {
+      document.getElementById('fixture')?.remove();
+      try {
+        await body();
+        log.textContent += `PASS  ${name}\n`;
+      } catch (error) {
+        failed++;
+        log.textContent += `FAIL  ${name}\n      ${error.message}\n`;
+      }
+    }
+    document.getElementById('fixture')?.remove();
+    log.textContent += failed ? `\n${failed} FAILED\n` : '\nALL PASSED\n';
+    document.title = failed ? 'FAIL' : 'PASS';
+  })();
+</script>

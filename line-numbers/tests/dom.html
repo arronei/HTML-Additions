@@ -1,0 +1,130 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>line numbers: the document, the text, and the layout</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/line-numbers/spec/#rendering-numbers">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<style>
+  pre, code, div.block { font: 16px/20px monospace; margin: 0; padding: 0; }
+  div.block { white-space: pre; }
+</style>
+<body>
+<pre id="plain">one
+two
+three</pre>
+<pre id="numbered" linenumbers marklines="2; added: 3">one
+two
+three</pre>
+<pre id="wide" linenumbers linestart="100000">one
+two
+three</pre>
+<div class="block" id="div" linenumbers marklines="2">one
+two
+three</div>
+<p><code id="inline">let a;
+let b;</code></p>
+<p><code id="code" linenumbers>let a;
+let b;</code></p>
+<p><code id="marked-code" marklines="2">let a;
+let b;</code></p>
+<pre id="nested-plain" linenumbers><code>one
+two</code></pre>
+<pre id="nested" linenumbers><code linenumbers>one
+two</code></pre>
+<pre id="dynamic">one
+two
+three</pre>
+<pre id="empty" linenumbers marklines="1"></pre>
+<script>
+  'use strict';
+
+  const $ = (id) => document.getElementById(id);
+  const frames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  // Where the element's first character is drawn.
+  function textLeft(element) {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    range.setStart(walker.nextNode(), 0);
+    range.setEnd(range.startContainer, 1);
+    return range.getBoundingClientRect().left;
+  }
+
+  promise_test(async () => {
+    await frames();
+    const numbered = $('numbered');
+    assert_equals(numbered.childNodes.length, 1, 'child nodes');
+    assert_equals(numbered.firstChild.nodeType, Node.TEXT_NODE, 'the child is a text node');
+    assert_equals(numbered.children.length, 0, 'no elements are added');
+    assert_equals(numbered.textContent, 'one\ntwo\nthree', 'textContent');
+    assert_equals(numbered.innerText, $('plain').innerText, 'innerText');
+  }, 'numbers and marks add no nodes and change no text');
+
+  promise_test(async () => {
+    await frames();
+    getSelection().selectAllChildren($('numbered'));
+    assert_equals(getSelection().toString(), 'one\ntwo\nthree');
+    getSelection().removeAllRanges();
+  }, 'the numbers are not in the selected text');
+
+  promise_test(async () => {
+    await frames();
+    assert_greater_than(textLeft($('numbered')), textLeft($('plain')), 'the text starts after the gutter');
+    assert_equals($('numbered').getBoundingClientRect().left, $('plain').getBoundingClientRect().left,
+      'the element itself does not move');
+    assert_equals($('numbered').getBoundingClientRect().height, $('plain').getBoundingClientRect().height,
+      'the element is as tall as before');
+  }, 'the gutter takes space from the content box');
+
+  promise_test(async () => {
+    await frames();
+    assert_greater_than(textLeft($('wide')), textLeft($('numbered')));
+  }, 'the gutter is as wide as the widest number');
+
+  promise_test(async () => {
+    await frames();
+    assert_equals(textLeft($('div')), $('div').getBoundingClientRect().left);
+  }, 'the attributes do nothing on an element that is not pre or code');
+
+  promise_test(async () => {
+    await frames();
+    assert_equals(getComputedStyle($('inline')).display, 'inline', 'a plain code element');
+    for (const id of ['code', 'marked-code']) {
+      assert_equals(getComputedStyle($(id)).display, 'block', `${id}: display`);
+      assert_equals(getComputedStyle($(id)).whiteSpaceCollapse, 'preserve', `${id}: white space`);
+    }
+    assert_greater_than(textLeft($('code')), $('code').getBoundingClientRect().left, 'the code element has a gutter');
+    assert_equals($('code').getBoundingClientRect().height, 40, 'two lines');
+  }, 'a code element with linenumbers or marklines is a block of preformatted text');
+
+  promise_test(async () => {
+    await frames();
+    assert_greater_than(textLeft($('nested')), $('nested').getBoundingClientRect().left, 'the pre element has a gutter');
+    assert_equals(textLeft($('nested')), textLeft($('nested-plain')));
+  }, 'a numbered element inside a numbered element is not numbered again');
+
+  promise_test(async () => {
+    const element = $('dynamic');
+    const before = textLeft(element);
+    element.lineNumbers = true;
+    await frames();
+    const numbered = textLeft(element);
+    assert_greater_than(numbered, before, 'numbers appear');
+    element.lineStart = 99999;
+    await frames();
+    assert_greater_than(textLeft(element), numbered, 'the gutter follows linestart');
+    element.lineStart = 1;
+    element.firstChild.data = Array.from({ length: 1000 }, () => 'x').join('\n');
+    await frames();
+    assert_greater_than(textLeft(element), numbered, 'the gutter follows the text');
+    element.firstChild.data = 'one\ntwo\nthree';
+    element.lineNumbers = false;
+    await frames();
+    assert_equals(textLeft(element), before, 'numbers go away');
+  }, 'the numbers follow the attributes and the text');
+
+  promise_test(async () => {
+    await frames();
+    assert_equals($('empty').childNodes.length, 0);
+    assert_equals($('empty').getBoundingClientRect().height, 0);
+  }, 'an element with no text has no source lines and no numbers');
+</script>

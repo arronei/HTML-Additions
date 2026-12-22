@@ -6,13 +6,14 @@ Status: LD
 ED: https://arronei.github.io/HTML-Additions/line-numbers/spec/
 Repository: arronei/HTML-Additions
 Editor: Arron Eicholz
-Abstract: This specification extends the HTML <code>pre</code> element with a
+Abstract: This specification extends the HTML <code>pre</code> and <code>code</code> elements with a
     <code>linenumbers</code> attribute, which asks the user agent to number the lines of
     preformatted text, a <code>linestart</code> attribute for the first number, and a
     <code>marklines</code> attribute, which marks some lines, such as the lines a tutorial step
-    changed. The numbers and marks are drawn by the user agent. They are not text: they are not
-    selected, copied, or found, and the document is unchanged. Two CSS pseudo-elements,
-    <code>::line-number</code> and <code>::marked-line</code>, style them.
+    changed, and can give each mark a kind, such as added or removed. A URL fragment such as
+    <code>#example:L12</code> links to a line. The numbers and marks are drawn by the user agent.
+    They are not text: they are not selected, copied, or found, and the document is unchanged. Two
+    CSS pseudo-elements, <code>::line-number</code> and <code>::marked-line</code>, style them.
 Markup Shorthands: markdown yes, css no
 Complain About: accidental-2119 no, missing-example-ids yes
 Assume Explicit For: yes
@@ -23,10 +24,13 @@ spec:html; type:element; text:pre
 spec:html; type:element; text:code
 spec:html; type:element; text:textarea
 spec:html; type:element; text:ol
+spec:html; type:element; text:ins
+spec:html; type:element; text:del
 spec:html; type:element-attr; for:ol; text:start
 spec:html; type:dfn; text:reflect
 spec:dom; type:dfn; text:tree order
 spec:dom; type:dfn; text:descendant text content
+spec:dom; type:dfn; for:tree; text:ancestor
 spec:infra; type:dfn; text:code unit
 </pre>
 
@@ -36,12 +40,20 @@ spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
         type: dfn
             text: boolean attribute; url: #boolean-attribute
             text: rules for parsing integers; url: #rules-for-parsing-integers
+            text: rules for parsing non-negative integers; url: #rules-for-parsing-non-negative-integers
             text: valid integer; url: #valid-integer
             text: valid non-negative integer; url: #valid-non-negative-integer
             text: split on ASCII whitespace; url: #split-a-string-on-spaces
     urlPrefix: interaction.html
         type: dfn
             text: find-in-page; url: #find-in-page
+    urlPrefix: browsing-the-web.html
+        type: dfn
+            text: select the indicated part; url: #select-the-indicated-part
+            text: find a potential indicated element; url: #find-a-potential-indicated-element
+            text: indicated part; url: #the-indicated-part
+            text: target element; url: #target-element
+            text: scroll to the fragment; url: #scroll-to-the-fragment-identifier
 spec: css-pseudo-4; urlPrefix: https://drafts.csswg.org/css-pseudo-4/
     type: dfn
         text: tree-abiding pseudo-element; url: #tree-abiding
@@ -86,8 +98,26 @@ This specification lets the author ask the user agent for both.
     </xmp>
 </div>
 
+<div class=example id=example-intro-kinds>
+    A mark can have a kind. Two kinds, <code>added</code> and <code>removed</code>, have a default
+    style, and an author can name any other:
+
+    <xmp highlight=html>
+    <pre id="greet" linenumbers marklines="removed: 2; added: 3">
+    function greet(name) {
+      return "Hello " + name;
+      return `Hello ${name}`;
+    }
+    </pre>
+    </xmp>
+
+    And a link can point at a line. Following <code>page.html#greet:L3</code> scrolls to line 3 of
+    this block and marks it.
+</div>
+
 Nothing here depends on the text being code. It works on any <{pre}> element, with or without a
-<{code}> element inside it, and with or without syntax coloring from the
+<{code}> element inside it, on a <{code}> element with no <{pre}> around it, and with or without
+syntax coloring from the
 <a href="https://arronei.github.io/HTML-Additions/highlight-attribute/spec/">Highlight Attribute</a>
 proposal, from which this proposal was split.
 
@@ -97,19 +127,23 @@ before, without numbers or marks.
 
 <h2 id=lines>Lines</h2>
 
-A <{pre}> element's <dfn export>line text</dfn> is its [=descendant text content=]: the text of
+A <dfn export>line container</dfn> is a <{pre}> element or a <{code}> element. The attributes in
+this specification apply to line containers and do nothing on other elements.
+
+A [=line container=]'s <dfn export>line text</dfn> is its [=descendant text content=]: the text of
 all its descendant text nodes, in [=tree order=]. Child elements, such as a <{code}> element or a
 <code>&lt;span&gt;</code> the author added, don't break it, so a line can start in one text node
 and end in another.
 
-The <dfn export>source lines</dfn> of a <{pre}> element are the parts of its [=line text=]
+The <dfn export>source lines</dfn> of a [=line container=] are the parts of its [=line text=]
 between line breaks, in order. A line break is U+000A LINE FEED, or a <code>br</code> element
 among the element's descendants. If the line text ends with a line break, there is no empty source
 line after it. An element with empty line text has no source lines.
 
 Note: The HTML parser already drops a newline that comes straight after the <code>&lt;pre&gt;</code>
 start tag, so the text in <a href="#example-intro">the first example</a> has four source lines, not
-five.
+five. It doesn't do that for <code>&lt;code&gt;</code>, so the text of a <{code}> element starts
+straight after its start tag.
 
 A source line is not a line box. When a long source line wraps, because of
 <code>white-space: pre-wrap</code> for example, it is still one source line: it has one number,
@@ -119,23 +153,36 @@ Each source line has a <dfn export>line number</dfn>. The first source line's nu
 element's [=first line number=], and each later source line's number is one more than the one
 before it.
 
+<div class=example id=example-code>
+    A <{code}> element with no <{pre}> around it is numbered the same way. With one of the
+    attributes it is displayed as a block of preformatted text (see [[#default-style-sheet]]):
+
+    <xmp highlight=html>
+    <code linenumbers>let a = 1;
+    let b = 2;</code>
+    </xmp>
+
+    When both a <{pre}> and the <{code}> inside it could be numbered, the outer one is. See
+    [[#rendering-numbers]].
+</div>
+
 
 <h2 id=the-attributes>The attributes</h2>
 
 <h3 id=the-linenumbers-attribute>The <code>linenumbers</code> attribute</h3>
 
-The <dfn element-attr for=pre>linenumbers</dfn> content attribute is a [=boolean attribute=]. When
-specified on a <{pre}> element, the user agent draws each [=source line=]'s [=line number=] beside
-it, as described in [[#rendering]].
+The <dfn element-attr for="pre,code">linenumbers</dfn> content attribute is a [=boolean
+attribute=]. When specified on a [=line container=], the user agent draws each [=source line=]'s
+[=line number=] beside it, as described in [[#rendering]].
 
 <h3 id=the-linestart-attribute>The <code>linestart</code> attribute</h3>
 
-The <dfn element-attr for=pre>linestart</dfn> content attribute gives the number of the first
-line. If present, its value must be a [=valid integer=].
+The <dfn element-attr for="pre,code">linestart</dfn> content attribute gives the number of the
+first line. If present, its value must be a [=valid integer=].
 
-A <{pre}> element's <dfn export>first line number</dfn> is the result of applying the [=rules for
-parsing integers=] to its <{pre/linestart}> attribute, or 1 if the attribute is absent or parsing
-fails.
+A [=line container=]'s <dfn export>first line number</dfn> is the result of applying the [=rules
+for parsing integers=] to its <{pre/linestart}> attribute, or 1 if the attribute is absent or
+parsing fails.
 
 <div class=example id=example-linestart>
     An excerpt from the middle of a file, numbered as in the file:
@@ -150,83 +197,253 @@ fails.
     The lines are numbered 118 and 119.
 </div>
 
-Note: This is the <{ol/start}> attribute of <{ol}>, under a name of its own because <{pre}> has
-no list.
+Note: This is the <{ol/start}> attribute of <{ol}>, under a name of its own because a line
+container has no list.
 
 <h3 id=the-marklines-attribute>The <code>marklines</code> attribute</h3>
 
-The <dfn element-attr for=pre>marklines</dfn> content attribute says which lines are marked. If
-present, its value must be a set of space-separated tokens, each of which is a [=line number=]
-written as a [=valid integer=], such as <code>8</code>, or a range of two of them joined by
-U+002D HYPHEN-MINUS, such as <code>3-5</code>, whose second number is not less than its first.
+The <dfn element-attr for="pre,code">marklines</dfn> content attribute says which lines are
+marked, and with which kinds of mark.
+
+If present, its value must be one or more <dfn export lt="mark group">mark groups</dfn> separated by
+U+003B SEMICOLON characters. A mark group is, in order:
+
+1. Optionally, a [=valid mark kind=] followed by a U+003A COLON. A group without one gives marks
+    with no kind.
+1. A set of space-separated tokens, each of which is a [=line number=] written as a
+    [=valid integer=], such as <code>8</code>, or a range of two of them joined by
+    U+002D HYPHEN-MINUS, such as <code>3-5</code>, whose second number is not less than its first.
+
+ASCII whitespace is allowed around the kind, the colon, and the semicolons.
+
+A <dfn export>valid mark kind</dfn> is a string that starts with an ASCII alpha and continues with
+ASCII alphanumerics, U+002D HYPHEN-MINUS, and U+005F LOW LINE characters. Kinds are compared
+[=case-sensitive|case-sensitively=]. Authors should write them in lowercase.
+
+<div class=example id=example-marklines>
+    <xmp highlight=html>
+    <pre marklines="1 4-6">…</pre>      <!-- lines 1, 4, 5, and 6; no numbers shown -->
+    <pre marklines="2 two 9-7">…</pre>   <!-- line 2; the other tokens are ignored -->
+    <pre marklines="added: 4-6; removed: 2">…</pre>
+                                         <!-- lines 4 to 6 with the kind "added", line 2 with "removed" -->
+    <pre marklines="3; step: 3 5">…</pre> <!-- line 3 marked, with the kind "step"; line 5 with "step" -->
+    </xmp>
+</div>
 
 <div algorithm>
-    A <{pre}> element's <dfn export>marked lines</dfn> are the [=source lines=] that the following
-    steps return true for, given the source line's [=line number=] |number|:
+    To <dfn export>find the marks</dfn> of a [=source line=] with [=line number=] |number| in a
+    [=line container=] |element|:
 
-    1. If the element has no <{pre/marklines}> attribute, then return false.
+    1. Let |marked| be false, and let |kinds| be an empty [=ordered set=].
 
-    1. For each |token| of the attribute's value, [=split on ASCII whitespace=]:
+    1. If |element| has a <{pre/marklines}> attribute, then for each |group| of the result of
+        [=strictly split|strictly splitting=] the attribute's value on U+003B (;):
 
-        1. If |token| is a [=valid integer=], then let |first| and |last| both be its value.
+        1. Let |kind| be null.
 
-        1. Otherwise, if |token| is a [=valid non-negative integer=], a U+002D HYPHEN-MINUS, and a
-            [=valid non-negative integer=], then let |first| and |last| be the values of the two
-            integers.
+        1. If |group| contains U+003A (:), then:
 
-        1. Otherwise, [=iteration/continue=]. The token is ignored.
+            1. Set |kind| to the part of |group| before its first U+003A, with [=strip leading and
+                trailing ASCII whitespace|leading and trailing ASCII whitespace stripped=].
 
-        1. If |first| ≤ |number| ≤ |last|, then return true.
+            1. If |kind| is not a [=valid mark kind=], then [=iteration/continue=]. The group is
+                ignored.
 
-    1. Return false.
+            1. Set |group| to the part of |group| after its first U+003A.
+
+        1. For each |token| of |group|, [=split on ASCII whitespace=]:
+
+            1. If |token| is a [=valid integer=], then let |first| and |last| both be its value.
+
+            1. Otherwise, if |token| is a [=valid non-negative integer=], a U+002D HYPHEN-MINUS,
+                and a [=valid non-negative integer=], then let |first| and |last| be the values of
+                the two integers.
+
+            1. Otherwise, [=iteration/continue=]. The token is ignored.
+
+            1. If |first| ≤ |number| ≤ |last|, then set |marked| to true, and if |kind| is not
+                null, [=set/append=] |kind| to |kinds|.
+
+    1. If the source line is one of the [=target lines=] of |element|'s document, then set
+        |marked| to true and [=set/append=] "<code>target</code>" to |kinds|.
+
+    1. Return |marked| and |kinds|.
 </div>
+
+A [=line container=]'s <dfn export>marked lines</dfn> are the [=source lines=] for which
+[=find the marks=] returns true. A marked line's <dfn export>mark kinds</dfn> are the kinds it
+returns, which can be none, one, or several.
 
 The numbers are [=line numbers=], so they follow <{pre/linestart}>: with
 <code>linestart="118"</code>, <code>marklines="119"</code> marks the second source line.
 <{pre/marklines}> works with or without <{pre/linenumbers}>. Numbers that match no source line
 mark nothing.
 
-<div class=example id=example-marklines>
-    <xmp highlight=html>
-    <pre marklines="1 4-6">…</pre>    <!-- lines 1, 4, 5, and 6; no numbers shown -->
-    <pre marklines="2 two 9-7">…</pre> <!-- line 2; the other tokens are ignored -->
-    </xmp>
-</div>
+<h4 id=well-known-kinds>Kinds with a meaning</h4>
+
+Any [=valid mark kind=] can be used, and authors style their own with
+<a selector>::marked-line()</a>. Three have a meaning and a default style:
+
+<table class=data>
+    <thead>
+        <tr><th>Kind<th>Meaning<th>Default style
+    <tbody>
+        <tr><td><dfn for="mark kind"><code>added</code></dfn><td>The line was added, as in a diff.<td>A green tint.
+        <tr><td><dfn for="mark kind"><code>removed</code></dfn><td>The line was removed, as in a diff.<td>A red tint.
+        <tr><td><dfn for="mark kind"><code>target</code></dfn><td>The line is what the page's URL points at. The user agent gives this kind to the [=target lines=]; see [[#line-links]].<td>The color of <code>&lt;mark&gt;</code>.
+</table>
+
+A mark with no kind, or with a kind that has no default style, gets the plain default mark.
+
+Note: A whole diff needs more than two kinds of mark: a column of + and − signs, and two columns
+of numbers. See [[#later-diffs]].
 
 <h3 id=the-idl-attributes>The IDL attributes</h3>
 
 <xmp class=idl>
-partial interface HTMLPreElement {
+partial interface HTMLElement {
   [CEReactions] attribute boolean lineNumbers;
   [CEReactions] attribute long lineStart;
   [CEReactions] attribute DOMString markLines;
 };
 </xmp>
 
-The <dfn attribute for=HTMLPreElement>lineNumbers</dfn> and
-<dfn attribute for=HTMLPreElement>markLines</dfn> IDL attributes must [=reflect=] the
+The <dfn attribute for=HTMLElement>lineNumbers</dfn> and
+<dfn attribute for=HTMLElement>markLines</dfn> IDL attributes must [=reflect=] the
 <{pre/linenumbers}> and <{pre/marklines}> content attributes. The
-<dfn attribute for=HTMLPreElement>lineStart</dfn> IDL attribute must [=reflect=] the
+<dfn attribute for=HTMLElement>lineStart</dfn> IDL attribute must [=reflect=] the
 <{pre/linestart}> content attribute, with a default value of 1.
+
+Note: The <{code}> element has no interface of its own, so the three attributes are on
+{{HTMLElement}}. They reflect on every HTML element and do something only on [=line containers=].
 
 <div class=example id=example-idl>
     <xmp highlight=js>
     pre.lineNumbers = true;
     pre.lineStart = 118;
-    pre.markLines = "119";
+    pre.markLines = "119; added: 120";
 
     // Feature detection.
-    const supported = "lineNumbers" in HTMLPreElement.prototype;
+    const supported = "lineNumbers" in HTMLElement.prototype;
     </xmp>
 </div>
+
+
+<h2 id=line-links>Links to lines</h2>
+
+A URL's fragment can point at one line, or a run of lines, of a [=line container=] that has an ID.
+
+A <dfn export>line fragment</dfn> is a string made of, in order:
+
+1. the ID of a [=line container=];
+1. the two characters <code>:L</code>, a U+003A COLON and an uppercase U+004C;
+1. a [=valid non-negative integer=], the first [=line number=];
+1. optionally, the two characters <code>-L</code> and a second [=valid non-negative integer=],
+    the last line number, which must not be less than the first.
+
+<div class=example id=example-line-links>
+    <xmp highlight=html>
+    <a href="#greet:L3">line 3</a>
+    <a href="guide.html#greet:L2-L3">lines 2 and 3 of the example in the guide</a>
+
+    <pre id="greet" linenumbers>
+    function greet(name) {
+      return "Hello " + name;
+      return `Hello ${name}`;
+    }
+    </pre>
+    </xmp>
+
+    Following the first link scrolls line 3 into view and marks it with the kind
+    <a for="mark kind"><code>target</code></a>. The <{pre}> element is the document's
+    [=target element=], so <code>pre:target</code> matches it. The numbers are [=line numbers=]:
+    if the block had <code>linestart="118"</code>, its lines would be <code>#greet:L118</code> to
+    <code>#greet:L121</code>.
+</div>
+
+Each document has <dfn export for=Document>line target</dfn>, which is null or a [=line
+container=] with a first and a last number. It is initially null.
+
+A document's <dfn export>target lines</dfn> are the [=source lines=] of its [=Document/line
+target=]'s element whose [=line numbers=] are not less than the first number and not greater than
+the last, or no lines if the [=Document/line target=] is null. They follow the document: when the
+element's text or its <{pre/linestart}> attribute changes, the lines with those numbers are the
+target lines.
+
+<div algorithm>
+    To <dfn export>parse a line fragment</dfn> given a document |document| and a string |fragment|:
+
+    1. Let |position| be the position of the last occurrence of "<code>:L</code>" in |fragment|.
+        If there is none, then return null.
+
+    1. Let |id| be the part of |fragment| before |position|, and |rest| the part after the
+        "<code>:L</code>".
+
+    1. If |id| is the empty string, then return null.
+
+    1. If |rest| is a [=valid non-negative integer=], then let |first| and |last| both be its
+        value.
+
+    1. Otherwise, if |rest| is a [=valid non-negative integer=], the two characters
+        "<code>-L</code>", and a [=valid non-negative integer=], then let |first| and |last| be
+        the values of the two integers.
+
+    1. Otherwise, return null.
+
+    1. If |last| is less than |first|, then return null.
+
+    1. Let |element| be the result of [=find a potential indicated element|finding a potential
+        indicated element=] given |document| and |id|.
+
+    1. If |element| is null or is not a [=line container=], then return null.
+
+    1. Return |element|, |first|, and |last|.
+</div>
+
+The HTML Standard's [=select the indicated part=] algorithm is changed as follows:
+
+1. At its start, set the document's [=Document/line target=] to null.
+1. After the step that looks for an element with the decoded fragment and returns it if there is
+    one, add: "Let |lineTarget| be the result of [=parse a line fragment|parsing a line fragment=]
+    given <var ignore>document</var> and <var ignore>decodedFragment</var>. If |lineTarget| is not
+    null, then set <var ignore>document</var>'s [=Document/line target=] to |lineTarget| and
+    return |lineTarget|'s element."
+
+So an element whose ID is the whole fragment always wins, and a page that already has an element
+with the ID <code>greet:L3</code> is not changed by this specification.
+
+The [=indicated part=] is the element, so everything that follows from it is as for
+<code>#greet</code>: the element is the [=target element=], and focus and sequential focus
+navigation start there. Two things differ:
+
+* The [=target lines=] are [=marked lines=] with the [=mark kind=]
+    <a for="mark kind"><code>target</code></a>.
+* When the user agent [=scroll to the fragment|scrolls to the fragment=] and there is at least
+    one target line, it must scroll the first target line into view instead of the element, at the
+    block start of the viewport, and must also scroll the element's own scroll box, if it has
+    one, so that the line is in view. When no source line has a number in the range, the user
+    agent scrolls to the element as for <code>#greet</code>.
+
+A line fragment works on any [=line container=] with an ID. It doesn't need the
+<{pre/linenumbers}> or <{pre/marklines}> attribute, though without numbers a reader can't see
+which number a line has.
+
+Note: Text fragments and other fragment directives are removed from the fragment before this
+runs, so <code>#greet:L3:~:text=Hello</code> does both.
 
 
 <h2 id=rendering>Rendering</h2>
 
 <h3 id=rendering-numbers>Line numbers</h3>
 
-While a <{pre}> element has a <{pre/linenumbers}> attribute, the user agent must draw, for each of
-its [=source lines=], the line's [=line number=] in decimal digits:
+A [=line container=] <dfn export>shows line numbers</dfn> while it has a <{pre/linenumbers}>
+attribute and has no [=tree/ancestor=] [=line container=] with a <{pre/linenumbers}> attribute.
+
+Note: In <code>&lt;pre linenumbers&gt;&lt;code linenumbers&gt;</code> the <{pre}> element shows
+the numbers and the <{code}> element's attribute does nothing, so the text is not numbered twice.
+
+While a [=line container=] [=shows line numbers=], the user agent must draw, for each of its
+[=source lines=], the line's [=line number=] in decimal digits:
 
 * in a gutter at the inline-start side of the element's content, wide enough for the widest
     number, with the numbers aligned to the gutter's inline-end edge;
@@ -250,27 +467,44 @@ Line numbers are not part of the document's text:
 
 <h3 id=rendering-marks>Marked lines</h3>
 
-For each of a <{pre}> element's [=marked lines=], the user agent must paint a mark behind the
+For each of a [=line container=]'s [=marked lines=], the user agent must paint a mark behind the
 line's text and above the element's own background. The mark covers every line box of the source
 line, and spans the element's whole content box in the inline direction, including the gutter, not
 only the width of the text. Marks on consecutive lines join with no gap.
+
+A line has one mark, however many groups of the <{pre/marklines}> attribute name it and however
+many [=mark kinds=] it has.
+
+When the element is not a block container, as a <{code}> element inside a paragraph is when a
+[=line fragment=] points at it, the mark covers the boxes of the line's text and nothing more.
 
 The mark is paint only. It doesn't change layout, the text, or the document.
 
 <h3 id=css>CSS</h3>
 
-The <dfn selector>::line-number</dfn> pseudo-element represents the line numbers of a <{pre}>
-element. It is a [=tree-abiding pseudo-element=], and one rule styles every number of the element.
-The properties that apply to <a selector>::marker</a> apply to it, and so do
+The <dfn selector>::line-number</dfn> pseudo-element represents the line numbers of a [=line
+container=]. It is a [=tree-abiding pseudo-element=], and one rule styles every number of the
+element. The properties that apply to <a selector>::marker</a> apply to it, and so do
 <code>background-color</code>, <code>padding</code>, <code>border</code>, and
 <code>opacity</code>, which style the gutter cell that holds each number.
 
-The <dfn selector>::marked-line</dfn> pseudo-element represents the marks of a <{pre}> element's
-[=marked lines=]. One rule styles every mark of the element. <code>background</code>,
-<code>box-shadow</code>, <code>outline</code>, <code>border-inline-start</code>, and
-<code>opacity</code> apply to it. Properties set on it inherit to the text of the marked lines, the
-way <a selector>::first-line</a>'s do, so <code>color</code> and <code>font-weight</code> also
-apply.
+The <dfn selector>::marked-line</dfn> pseudo-element represents the marks of a [=line
+container=]'s [=marked lines=], whatever their kinds. One rule styles every mark of the element.
+
+The <dfn selector id=selectordef-marked-line-kind>::marked-line()</dfn> functional pseudo-element takes one identifier and
+represents the marks of the [=marked lines=] that have that identifier among their [=mark kinds=].
+Its syntax is <code>::marked-line( &lt;ident&gt; )</code>.
+
+A mark is one box, and all the rules that match it take part in the cascade together, with the
+same specificity: on a line with the kinds <code>added</code> and <code>step</code>,
+<code>::marked-line</code>, <code>::marked-line(added)</code>, and
+<code>::marked-line(step)</code> all match its mark, and for each property the last declaration
+wins, as for any other box.
+
+<code>background</code>, <code>box-shadow</code>, <code>outline</code>,
+<code>border-inline-start</code>, and <code>opacity</code> apply to a mark. Properties set on it
+inherit to the text of the marked line, the way <a selector>::first-line</a>'s do, so
+<code>color</code> and <code>font-weight</code> also apply.
 
 <div class=example id=example-css>
     <xmp highlight=css>
@@ -283,6 +517,9 @@ apply.
       background: color-mix(in srgb, Highlight 25%, transparent);
       border-inline-start: 3px solid Highlight;
     }
+    pre::marked-line(removed) { text-decoration: line-through; }
+    pre::marked-line(step) { background: lightyellow; }   /* the author's own kind */
+    pre::marked-line(target) { outline: 2px solid; }     /* the line a link points at */
     </xmp>
 </div>
 
@@ -299,8 +536,12 @@ as CSS that exists or CSS that would be new.
         <tr><th>Behavior<th>What the default style sheet says<th>Exists or new
     <tbody>
         <tr>
+            <td>A numbered or marked <{code}> element is a block of preformatted text
+            <td><code>code:is([linenumbers], [marklines]) { display: block; white-space: pre; }</code>
+            <td>Exists.
+        <tr>
             <td>Each source line has a number
-            <td><code>pre[linenumbers] { counter-reset: line calc(attr(linestart type(&lt;integer>), 1) - 1); }</code>
+            <td><code>:is(pre, code)[linenumbers] { counter-reset: line calc(attr(linestart type(&lt;integer>), 1) - 1); }</code>
                 and, for each source line, <code>counter-increment: line</code> with
                 <code>::line-number { content: counter(line); }</code>
             <td>Counters and typed <code>attr()</code> exist. A box for each source line, to carry
@@ -315,10 +556,24 @@ as CSS that exists or CSS that would be new.
             <td><code>::line-number { color: GrayText; font-variant-numeric: tabular-nums; padding-inline-end: 1ch; }</code>
             <td>Exists, on the new pseudo-element.
         <tr>
+            <td>An inner numbered element is not numbered again
+            <td><code>:is(pre, code)[linenumbers] :is(pre, code)::line-number { display: none; }</code>
+            <td>Exists, on the new pseudo-element.
+        <tr>
             <td>Marked lines are tinted
             <td><code>::marked-line { background-color: color-mix(in srgb, Highlight 25%, transparent); }</code>
             <td>The property exists. A pseudo-element for some source lines, chosen by an
                 attribute, is new.
+        <tr>
+            <td>Added and removed lines are green and red
+            <td><code>::marked-line(added) { background-color: color-mix(in srgb, green 20%, transparent); }</code><br>
+                <code>::marked-line(removed) { background-color: color-mix(in srgb, red 20%, transparent); }</code>
+            <td>The property exists. The functional pseudo-element is new.
+        <tr>
+            <td>The lines a link points at look like <code>&lt;mark&gt;</code>
+            <td><code>::marked-line(target) { background-color: color-mix(in srgb, Mark 50%, transparent); }</code>
+            <td>The property exists. That a URL fragment gives lines a kind is new; it is to lines
+                what <code>:target</code> is to elements.
         <tr>
             <td>Numbers are not found or copied
             <td><code>user-select: none</code> covers selection. Nothing in CSS keeps generated
@@ -339,19 +594,24 @@ gains a box for each source line, the rows above marked new could be written wit
 : Syntax coloring
 :: The <a href="https://arronei.github.io/HTML-Additions/highlight-attribute/spec/">Highlight
     Attribute</a> proposal colors the text of a <{code}> element. The two are independent: tokens
-    are painted above marks, and line numbers are not tokens.
+    are painted above marks, and line numbers are not tokens. In
+    <code>&lt;pre linenumbers&gt;&lt;code highlight="js"&gt;</code>, or with both attributes on
+    one <{code}> element, the text is numbered and colored.
 : Editing
-:: In an editable <{pre}> element the numbers and marks follow the text as the user types. A mark
-    stays on its line number, not on the text that was there, so inserting a line above moves the
-    text out from under it.
+:: In an editable [=line container=] the numbers and marks follow the text as the user types. A
+    mark stays on its line number, not on the text that was there, so inserting a line above moves
+    the text out from under it.
 : Wrapping
 :: A wrapped source line keeps one number. Authors who want one number per visual line don't
     want this feature.
 : Printing
 :: Numbers and marks print as they are shown.
 : Right-to-left text
-:: The gutter is at the inline-start side, so it is on the right in a right-to-left <{pre}>
-    element. The digits are the same.
+:: The gutter is at the inline-start side, so it is on the right in a right-to-left element. The
+    digits are the same.
+: Text fragments
+:: A text fragment and a [=line fragment=] can be in one URL. Each marks what it points at in its
+    own way.
 : <{textarea}>
 :: The attributes have no effect on a <{textarea}>. See [[#later-text-controls]].
 
@@ -361,20 +621,25 @@ gains a box for each source line, the rows above marked new could be written wit
 To integrate this specification into the HTML Standard [[!HTML]], make these changes:
 
 1. In <a href="https://html.spec.whatwg.org/multipage/grouping-content.html#the-pre-element">the
-    <code>pre</code> element</a>, add <{pre/linenumbers}>, <{pre/linestart}>, and
-    <{pre/marklines}> to the content attributes, the three IDL attributes to the DOM interface, and
-    the text of [[#lines]] and [[#the-attributes]].
+    <code>pre</code> element</a> and
+    <a href="https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-code-element">the
+    <code>code</code> element</a>, add <{pre/linenumbers}>, <{pre/linestart}>, and
+    <{pre/marklines}> to the content attributes, and the text of [[#lines]] and
+    [[#the-attributes]]. Add the three IDL attributes to {{HTMLElement}}.
+1. In <a href="https://html.spec.whatwg.org/multipage/browsing-the-web.html#scroll-to-fragid">Scrolling
+    to a fragment</a>, make the changes in [[#line-links]].
 1. In the Rendering section, add [[#rendering-numbers]] and [[#rendering-marks]] to "Phrasing
-    content" or a new subsection for <code>pre</code>.
-1. In the index of element attributes, add rows for the three attributes on <code>pre</code>.
+    content" or a new subsection.
+1. In the index of element attributes, add rows for the three attributes on <code>pre</code> and
+    <code>code</code>.
 
-To integrate it into CSS, add <a selector>::line-number</a> and <a selector>::marked-line</a> to
-CSS Pseudo-Elements [[CSS-PSEUDO-4]].
+To integrate it into CSS, add <a selector>::line-number</a>, <a selector>::marked-line</a>, and
+<a selector>::marked-line()</a> to CSS Pseudo-Elements [[CSS-PSEUDO-4]].
 
 
 <h2 id=a11y>Accessibility considerations</h2>
 
-* The text is unchanged, so assistive technologies read a numbered <{pre}> element exactly as
+* The text is unchanged, so assistive technologies read a numbered [=line container=] exactly as
     they read it without numbers. Script libraries that put each line in its own element, or the
     numbers in a table column, change how the text is read and navigated.
 * Line numbers are not read as part of the text: hearing a number before every line gets in the
@@ -384,18 +649,38 @@ CSS Pseudo-Elements [[CSS-PSEUDO-4]].
 * A mark is conveyed only by color unless something says so. User agents should expose that a
     line is marked, for example as a text attribute the way <code>&lt;mark&gt;</code> is exposed,
     and authors should say in the surrounding text which lines matter and why.
-* The default mark must leave the text with at least 4.5:1 contrast in both color schemes, and
+* The kinds <a for="mark kind"><code>added</code></a> and
+    <a for="mark kind"><code>removed</code></a> have a meaning, so user agents should expose those
+    lines the way they expose the text of <{ins}> and <{del}> elements. Other kinds are the
+    author's and are exposed as a plain mark.
+* Red and green alone don't tell added from removed for many people. The default marks must
+    differ by more than hue, and authors of diffs should also show a + or − sign in the text.
+* The default marks must leave the text with at least 4.5:1 contrast in both color schemes, and
     must be visible in forced colors mode, where the user agent should use the system
     <code>Mark</code> or <code>Highlight</code> colors or an outline.
 * Number gutters must not rely on small or low-contrast digits: the default number color needs at
     least 4.5:1 contrast too.
+* After following a [=line fragment=], reading and focus start at the [=line container=], as for
+    any fragment. User agents should start reading at the first target line where the platform
+    allows it.
 
 
 <h2 id=security-privacy>Security and privacy considerations</h2>
 
-The feature draws numbers and backgrounds from attributes on the element itself. It fetches
-nothing, exposes nothing new to script, and stores nothing. Counting the lines of very long text
-takes time linear in its length; user agents can number lazily, for the lines that are visible.
+The numbers and marks are drawn from attributes on the element itself. They fetch nothing, expose
+nothing new to script, and store nothing. Counting the lines of very long text takes time linear
+in its length; user agents can number lazily, for the lines that are visible.
+
+A [=line fragment=] lets a link from another site scroll a page to a line and mark it. This is
+what a fragment already does for an element with an ID, one line finer:
+
+* It works only on a [=line container=] that has an ID, so the page's author chose what can be
+    pointed at.
+* The linking site learns nothing: no event says whether a line was found, and the scroll
+    position it causes is what <code>#id</code> already causes, a few lines further down.
+* A mark on a line could be mistaken for the author's own emphasis. The default
+    <a for="mark kind"><code>target</code></a> style is the user agent's and differs from the
+    default mark, and <code>::marked-line(target)</code> lets the page style or remove it.
 
 
 <h2 id=later class=no-num>For later</h2>
@@ -403,27 +688,33 @@ takes time linear in its length; user agents can number lazily, for the lines th
 *This section is non-normative.* These ideas are not part of this specification yet. They are kept
 here so that they are not lost.
 
-<h3 id=later-kinds class=no-num>Kinds of mark</h3>
+<h3 id=later-diffs class=no-num>Whole diffs</h3>
 
-A diff wants two marks, added and removed, and a tutorial may want "new" and "focus". The
-attribute could name kinds, for example
-<code>marklines="added: 4-6; removed: 2"</code>, styled with
-<code>::marked-line(added)</code>, or there could be one attribute per kind. A diff also wants a
-sign column (+ and −) beside the numbers, and two columns of numbers, old and new.
+Marks have kinds, and <a for="mark kind"><code>added</code></a> and
+<a for="mark kind"><code>removed</code></a> have default styles. A whole diff also wants a sign
+column (+ and −) beside the numbers, two columns of numbers, old and new, where a removed line
+has no new number and an added line no old one, and marks on part of a line for the words that
+changed.
 
-<h3 id=later-links class=no-num>Links to lines</h3>
+<h3 id=later-kinds class=no-num>More for kinds</h3>
 
-A URL fragment could point at a line or a range, such as <code>#example:L12</code> or
-<code>#example:L12-L18</code>, scroll it into view, and mark it, as code hosting sites do with
-script. Clicking a number could then copy or follow that link. Text fragments already link to
-text, but not by line number.
+A script API that returns the marked lines and their kinds; several identifiers in one selector,
+such as <code>::marked-line(added, step)</code>; a name or description for a kind that assistive
+technologies can read; and a legend drawn by the user agent.
+
+<h3 id=later-links class=no-num>More for links to lines</h3>
+
+Clicking a number could copy or follow the link to that line, as code hosting sites do. A fragment
+with no ID, such as <code>#L12</code>, could point at the page's only or first line container. A
+fragment could name several ranges, or a column in a line. Script could read the
+[=Document/line target=], and an event could say when it changes.
 
 <h3 id=later-text-controls class=no-num>Text areas and other elements</h3>
 
 A <{textarea}> used as a code or data editor wants numbers too. Its lines are in its value, not in
 the document, so the gutter would have to be part of the control. Other elements with preformatted
 text, such as a <code>&lt;div style="white-space: pre"&gt;</code>, and poems and legal text marked
-up with <code>br</code> elements in a paragraph, could also be numbered.
+up with <code>br</code> elements in a paragraph, could also be numbered. See [[#alt-any-element]].
 
 <h3 id=later-numbering class=no-num>Other ways to number</h3>
 
@@ -442,21 +733,77 @@ Collapsing a range of lines to one row with a control in the gutter, as editors 
 
 <h3 id=alt-names>Other names</h3>
 
+* <code>numbered</code>, <code>start</code>, and <code>marked</code>, in the style of
+    <{ol/start}> on <{ol}>: <code>&lt;pre numbered start="118" marked="119-120"&gt;</code>.
+    Shorter, but <code>start</code> and <code>marked</code> alone don't say what they start or
+    mark.
+* <code>lines</code> to turn numbers on and give the first number at once, with
+    <code>marklines</code>: <code>&lt;pre lines="118" marklines="119-120"&gt;</code>. One attribute
+    fewer, but <code>lines</code> reads like a count.
 * <code>lines</code> for the marked lines, as in <code>lines="3-5"</code>: short, but it doesn't
-    say what happens to those lines, and reads like a count.
-* <code>numbered</code> or <code>numbers</code> instead of <{pre/linenumbers}>, and
-    <code>start</code> instead of <{pre/linestart}>, as on <{ol}>.
+    say what happens to those lines.
 * <code>highlightlines</code>: clashes with the Highlight Attribute proposal and the CSS Custom
     Highlight API.
 * One attribute with a value, such as <code>linenumbers="118"</code>, instead of a boolean and a
     start: shorter, but a boolean attribute with an optional number is unlike other HTML
     attributes.
 
+<h3 id=alt-pre-only>Only the <code>pre</code> element</h3>
+
+The attributes could work on <{pre}> alone. <{pre}> is the element for text whose line breaks
+matter, it is already a block, and it has an interface of its own for the IDL attributes. A
+<{code}> element then needs a <{pre}> around it to be numbered, which most code blocks already
+have. This was the first draft. It was changed because authors also write a bare <{code}> element
+styled as a block, and the Highlight Attribute proposal puts its attribute on <{code}>.
+
+<h3 id=alt-any-element>Any element</h3>
+
+The attributes could be global and number the lines of any element, whatever its
+<code>white-space</code>: a <code>&lt;div&gt;</code> of preformatted text, or a poem in a
+paragraph with <code>br</code> elements. The lines of text that isn't preformatted are harder to
+define, because a line break in the source is then only a space. See [[#later-text-controls]].
+
+<h3 id=alt-one-kind>One kind of mark</h3>
+
+<{pre/marklines}> could take only numbers and ranges, with one mark style, and leave kinds until
+whole diffs are designed (see [[#later-diffs]]). This was the first draft. Authors who need two
+colors would then fall back to a script library for all of it.
+
+<h3 id=alt-kind-syntax>Other ways to write kinds</h3>
+
+* One attribute per kind, such as <code>addedlines="4-6" removedlines="2"</code>: simple to read,
+    but every new kind needs a new attribute, and authors can't make their own.
+* The kind on each token, such as <code>marklines="2 added:4-6 removed:8"</code>: no semicolons,
+    but the kind is repeated for every range.
+* A class instead of a kind, styled with <code>::marked-line(.added)</code>.
+* Several <code>::marked-line</code> pseudo-elements on one line, one for each kind, painted in
+    order, instead of one mark that all the rules style.
+
+<h3 id=alt-no-links>No links to lines</h3>
+
+Links to lines could wait (see [[#later-links]]), since a new fragment syntax touches every page.
+Text fragments already link to text, but not by line number, and they break when the text
+changes. Code hosting sites do line links with script.
+
+<h3 id=alt-link-syntax>Other ways to write a link to a line</h3>
+
+* <strong>A fragment directive</strong>, such as <code>#greet:~:line=3</code> or
+    <code>#greet:~:lines=2-3</code>, beside <code>:~:text=</code>. User agents that don't know a
+    directive ignore it and still scroll to <code>#greet</code>, where a user agent that doesn't
+    know <code>#greet:L3</code> finds no element and doesn't scroll at all. Script on the page
+    can't read directives, which keeps them from clashing with pages that use the fragment for
+    their own state. This may be the better design.
+* <code>#L12</code> with no ID, as code hosting sites write it: short, but a page can have many
+    blocks, and many pages already use fragments like this with their own script.
+* Other separators, such as <code>#greet.12</code> or <code>#greet@12</code>, or a second
+    <code>L</code> that is optional, as in <code>#greet:L2-3</code>.
+* A column as well as a line, such as <code>#greet:L3C8</code>.
+
 <h3 id=alt-part-of-highlight>Part of the Highlight Attribute proposal</h3>
 
 Numbers and marks could be more keywords or attributes of syntax coloring on <{code}>. They began
 there. But logs, diffs, poems, and plain text need them with no language to color, and they act on
-the block, the <{pre}> element, where coloring acts on the code inside it.
+the block where coloring acts on the code inside it.
 
 <h3 id=alt-css-only>CSS only</h3>
 
@@ -492,12 +839,40 @@ Issue: <strong>Names.</strong> Are <{pre/linenumbers}>, <{pre/linestart}>, and <
 the right names, and <a selector>::line-number</a> and <a selector>::marked-line</a> the right
 pseudo-elements? See [[#alt-names]].
 
+Issue: <strong>The <code>code</code> element.</strong> A numbered or marked <{code}> element
+becomes a block of preformatted text. Is that right when it sits in a paragraph, or should the
+attributes do nothing unless the author makes it a block? The <{code}> element also has no
+interface, so the IDL attributes are on {{HTMLElement}}, where they reflect on every element.
+Should <{code}> get an interface, or should the attributes be global? See [[#alt-pre-only]] and
+[[#alt-any-element]].
+
+Issue: <strong>Kinds of mark.</strong> Are <code>added</code>, <code>removed</code>, and
+<code>target</code> the right kinds to give a meaning, and are more needed, such as
+<code>changed</code> or <code>error</code>? Should a kind the author made up be allowed to shadow
+<code>target</code>, as it can now? Is the syntax with colons and semicolons right? See
+[[#alt-kind-syntax]].
+
+Issue: <strong>Several kinds on one line.</strong> A line has one mark that every matching rule
+styles, so the order of the style sheet, not of the attribute, decides which color wins. Would
+authors expect the attribute's order to decide, or the marks to be layered?
+
+Issue: <strong>The syntax of a link to a line.</strong> <code>#id:L12</code> is short and looks
+like what code hosting sites use, but a user agent that doesn't support it doesn't scroll to the
+block at all, and a page whose script uses fragments of that shape would see a behavior change. A
+fragment directive doesn't have either problem. See [[#alt-link-syntax]].
+
+Issue: <strong>What a link to a line does.</strong> Should the mark on the target lines stay
+until the next navigation, as specified, or fade? Should an element inside the line, rather than
+the line container, be where focus starts? What happens when the range covers only some existing
+lines, or the block is inside closed <code>details</code> or <code>hidden="until-found"</code>
+content?
+
 Issue: <strong>What marks follow.</strong> In an editable element, should a mark stay on its line
 number, as specified, or follow the text it was on?
 
 Issue: <strong>Numbers and assistive technologies.</strong> Platform accessibility APIs have a
 line number for the caret in an editable text, but not a displayed number that differs from it, as
-with <{pre/linestart}>. What should be exposed, and how is a marked line exposed?
+with <{pre/linestart}>. What should be exposed, and how are a marked line and its kinds exposed?
 
 Issue: <strong>A box for each source line.</strong> CSS has line boxes and
 <a selector>::first-line</a>, but no box for a source line that spans several line boxes. The
@@ -511,6 +886,3 @@ box or its content box, does it scroll with the block direction only, and what d
 
 Issue: <strong>Line breaks.</strong> Should U+000D, U+2028, and form feed also end a source line?
 Should a <code>br</code> element count, as specified, when the text is not otherwise preformatted?
-
-Issue: <strong>Other elements.</strong> Should the attributes also work on <{code}> when it has no
-<{pre}> around it but is styled as a block?

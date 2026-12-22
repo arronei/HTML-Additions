@@ -1,0 +1,121 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>line numbers: links to lines</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/line-numbers/spec/#line-links">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<style>
+  body { margin: 0; }
+  pre, code, div { font: 16px/20px monospace; margin: 0; padding: 0; }
+  .space { height: 600px; }
+  #scroller { height: 60px; overflow: auto; }
+</style>
+<body>
+<div class="space"></div>
+<pre id="block" linenumbers>one
+two
+three
+four
+five</pre>
+<div class="space"></div>
+<pre id="excerpt" linestart="118">a
+b
+c</pre>
+<div class="space"></div>
+<div id="block:L2">An element whose ID looks like a line fragment.</div>
+<div class="space"></div>
+<div id="div">one
+two</div>
+<div class="space"></div>
+<p><code id="code">let a;
+let b;
+let c;</code></p>
+<div class="space"></div>
+<pre id="scroller"></pre>
+<div style="height: 3000px"></div>
+<script>
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  $('scroller').textContent = Array.from({ length: 30 }, (_, index) => `line ${index + 1}`).join('\n');
+  const frames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+  // Goes to the top of the page, then follows a fragment.
+  async function go(fragment) {
+    if (location.hash) {
+      location.hash = '';
+      await frames();
+    }
+    window.scrollTo(0, 0);
+    await frames();
+    location.hash = fragment;
+    await frames();
+    await frames();
+  }
+
+  // Where a source line's box starts, in the viewport. The lines are 20px tall.
+  function lineTop(element, index) {
+    const text = element.firstChild;
+    let offset = 0;
+    for (let line = 0; line < index; line++) offset = text.data.indexOf('\n', offset) + 1;
+    const range = document.createRange();
+    range.setStart(text, offset);
+    range.setEnd(text, offset + 1);
+    const rect = range.getBoundingClientRect();
+    return (rect.top + rect.bottom) / 2 - 10;
+  }
+
+  promise_test(async () => {
+    await go('#block:L3');
+    assert_approx_equals(lineTop($('block'), 2), 0, 1, 'line 3 is at the top of the viewport');
+  }, 'a line fragment scrolls to the line');
+
+  promise_test(async () => {
+    await go('#block:L3');
+    assert_equals(document.querySelector(':target'), $('block'));
+  }, 'the line container is the target element');
+
+  promise_test(async () => {
+    await go('#block:L2-L4');
+    assert_approx_equals(lineTop($('block'), 1), 0, 1);
+  }, 'a range scrolls to its first line');
+
+  promise_test(async () => {
+    await go('#excerpt:L119');
+    assert_approx_equals(lineTop($('excerpt'), 1), 0, 1, 'line 119 is the second line');
+    await go('#excerpt:L2');
+    assert_approx_equals($('excerpt').getBoundingClientRect().top, 0, 1, 'no line has the number 2');
+  }, 'the numbers in a line fragment are line numbers, and the element needs no linenumbers attribute');
+
+  promise_test(async () => {
+    await go('#block:L99');
+    assert_approx_equals($('block').getBoundingClientRect().top, 0, 1);
+  }, 'a line fragment with a number no line has scrolls to the element');
+
+  promise_test(async () => {
+    await go('#block:L2');
+    assert_approx_equals($('block:L2').getBoundingClientRect().top, 0, 1);
+  }, 'an element whose ID is the whole fragment wins');
+
+  promise_test(async () => {
+    await go('#code:L2');
+    assert_approx_equals(lineTop($('code'), 1), 0, 1);
+  }, 'a line fragment works on a code element');
+
+  promise_test(async () => {
+    for (const fragment of ['#div:L2', '#block:L4-L2', '#block:L', '#block:l3', '#block:L2-4', '#block:L-2',
+      '#block:L2x', '#:L2', '#missing:L2']) {
+      await go(fragment);
+      assert_equals(window.scrollY, 0, fragment);
+    }
+  }, 'a fragment that is not a line fragment of a line container scrolls nowhere');
+
+  promise_test(async () => {
+    await go('#scroller:L20');
+    const scroller = $('scroller').getBoundingClientRect();
+    const top = lineTop($('scroller'), 19);
+    assert_greater_than_equal(top, scroller.top - 1, 'not above the scroll box');
+    assert_less_than_equal(top + 20, scroller.bottom + 1, 'not below the scroll box');
+    assert_greater_than_equal(top, -1, 'in the viewport');
+    assert_less_than(top, window.innerHeight, 'in the viewport');
+  }, 'the element\'s own scroll box scrolls to the line');
+</script>

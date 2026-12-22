@@ -229,7 +229,10 @@ element is [=barred from constraint validation=], and the form doesn't submit.
 
 When the element is suffering from a value mismatch and from no other constraint,
 {{HTMLInputElement/validationMessage}} returns a user agent defined message that asks the user to
-type the same value again, such as "Please enter the same value again." When the element also
+type the same value again, such as "Please enter the same value again." The message may name the
+[=matched control=], using its accessible name, such as "This doesn't match New password." User
+agents are not required to, and must fall back to a message without a name when the matched
+control has no accessible name. When the element also
 [=suffering from a custom error|suffers from a custom error=], the custom message is used, as for other constraints.
 
 Note: A value mismatch is independent of {{ValidityState/customError}}.
@@ -341,7 +344,9 @@ A value mismatch is an ordinary constraint failure. User agents expose the match
 invalid to assistive technologies, and show and announce the validation message, as they do for
 other constraints. Users get the same feedback whether or not the page has script.
 
-The default message tells the user what to do, but not which field to compare with. Authors should
+The default message tells the user what to do. A user agent may also say which field to compare
+with, by naming the matched control from its label, which helps users who can't see that the two
+fields sit together. It is not required, so authors should still
 label the matching control so that the relationship is clear, for example "Confirm password", and
 can use <code>aria-describedby</code> to point at instructions.
 
@@ -380,6 +385,21 @@ the fields still type, or have their password manager fill, both values.
     </xmp>
 </div>
 
+<div class=example id=example-type-to-confirm>
+    Typing a name to confirm a dangerous action. The name sits in a read-only field, which is still
+    compared, so the button does nothing until the user has typed it exactly.
+
+    <xmp highlight=html>
+    <form action="/projects/apollo/delete" method="post">
+      <label>Project <input id="project" value="apollo" readonly></label>
+      <label>Type the project name to confirm <input matchvalue="project" autocomplete="off"></label>
+      <button>Delete project</button>
+    </form>
+    </xmp>
+
+    The same works with a <code>disabled</code> first field. See [[#alt-disabled]].
+</div>
+
 <div class=example id=example-styling>
     Styling a mismatch only after the user has interacted with the field.
 
@@ -409,9 +429,71 @@ the fields still type, or have their password manager fill, both values.
 </div>
 
 
+<h2 id=later class=no-num>For later</h2>
+
+*This section is non-normative.* These ideas are not part of this specification yet. They are kept
+here so that they are not lost.
+
+<h3 id=later-case class=no-num>Ignoring capitals</h3>
+
+The comparison is exact, so <code>Ann@Example.com</code> and <code>Ann@example.com</code> are a
+mismatch, although the domain part of an email address ignores case and the two are one address.
+An attribute on the matching control could ask for a looser comparison, for example
+<code>matchcase="ignore"</code> (a placeholder name). Questions it would need to answer:
+
+* Which case folding: ASCII only, which is enough for domains, or Unicode default case folding?
+* Does it apply to the whole value, or for the Email state only to the part after the
+    <code>@</code>?
+* Should other looseness ride along, such as Unicode normalization, so that the same letter typed
+    as one code point and as a base letter with a combining mark compares equal?
+
+<h3 id=later-controls class=no-num>More kinds of control</h3>
+
+Only typed text fields can match today. Others could be added:
+
+* **Number, Date, and the other input states with a value.** Compare the sanitized values as
+    strings, or compare what they mean, so that <code>1.0</code> and <code>1</code> are equal? These
+    values usually come from pickers and steppers, where retyping catches little.
+* **<code>textarea</code>.** Compare the API value, with line breaks normalized. Useful for a
+    recovery phrase typed twice.
+* **<code>select</code> and checkable controls.** "Matching" would mean the same selected values,
+    which is closer to a relation between controls than to a confirmation.
+* **Form-associated custom elements.** A custom element could be a matched control through its
+    submission value, and could opt in to being a matching control through
+    <code>ElementInternals</code>, which would also need a way to set
+    {{ValidityState/valueMismatch}} in <code>setValidity()</code>.
+
+
 <h2 id=alternate-proposals>Alternate proposals</h2>
 
 *This section is non-normative.*
+
+<h3 id=alt-email-case>Email domains that ignore case</h3>
+
+Two fields in the Email state could always compare the part after the <code>@</code> without
+case, with no attribute. It matches how email works, but it makes one input state compare
+differently from the others, the part before the <code>@</code> would still be exact, and a user
+who typed two different spellings has still typed two different things. The comparison stays exact,
+and [[#later-case]] sketches an opt-in.
+
+<h3 id=alt-disabled>Skipping a disabled matched control</h3>
+
+A disabled control isn't submitted, so the check could be skipped when the matched control is
+disabled: there is nothing being sent to confirm. But then the matching control would be valid
+whatever it holds, a form could pass a confirmation it never made, and the pattern in
+<a href="#example-type-to-confirm">the type-to-confirm example</a> would need a read-only field
+instead. A middle road would skip for <code>disabled</code> and keep comparing for
+<code>readonly</code>. This proposal compares in both cases. See [[#open-issues]].
+
+<h3 id=alt-message>Other rules for the message</h3>
+
+The mismatch message may name the matched control. Two other designs:
+
+* **Generic only.** The message never names the other field. It is the same on every form, and
+    never repeats a label that is long, hidden, or misleading.
+* **Must name it.** The message always includes the matched control's label when it has one. That
+    is the most helpful message, but HTML has never fixed the wording of validation messages, and
+    labels don't always fit into a sentence.
 
 <h3 id=alt-names>Other names</h3>
 
@@ -420,6 +502,10 @@ the fields still type, or have their password manager fill, both values.
     {{ValidityState/valueMismatch}}.
 * <code>matches</code>: reads as a sentence, but its IDL attribute would clash with
     <code>Element.prototype.matches()</code>.
+* <code>matchvaluefor</code>, with the IDL attributes <code>matchValueFor</code> and
+    <code>matchValueForElement</code>: follows recent attributes that hold another element's ID,
+    such as <code>commandfor</code> and <code>interestfor</code>. It is longer, and
+    <code>matchvalue</code> follows the older pattern of <code>list</code> and <code>form</code>.
 * <code>confirms</code>: names the use case, not the check, and the check is useful beyond
     confirmation fields.
 
@@ -448,7 +534,7 @@ value, empty ones included, does the right thing by default.
 
 The attribute could apply to every input type whose value mode is "value", such as Date and
 Number, or to <code>textarea</code>. Those are rarely typed twice, and their values come from
-pickers more than from typing. They can be added later if there's a need.
+pickers more than from typing. [[#later-controls]] says what each would need.
 
 <h3 id=alt-lazy>Checking only when the matching control changes</h3>
 
@@ -472,27 +558,22 @@ when script is turned off.
 
 <h2 id=open-issues>Open issues</h2>
 
-Issue: <strong>Case-insensitive comparison.</strong> The domain part of an email address is
-case-insensitive. Should two <code>type=email</code> fields compare domains case-insensitively, or
-should authors lowercase the values themselves?
-
-Issue: <strong>Disabled matched controls.</strong> A disabled matched control is still compared.
-Should the check be skipped, since a disabled control isn't submitted?
+Issue: <strong>Disabled matched controls.</strong> A disabled or read-only matched control is
+still compared, which allows <a href="#example-type-to-confirm">typing a name to confirm</a>. A
+disabled control isn't submitted, so should the check be skipped instead, or skipped for
+<code>disabled</code> only? See [[#alt-disabled]].
 
 Issue: <strong>The CSS oracle.</strong> Should the matched control have to be in the same form as
 the matching control, or before it in tree order, or should the user agent only compare values
 that the user typed? Any of these makes injected markup less useful, at the cost of flexibility.
 
-Issue: <strong>Messages that name the other field.</strong> Should the default message name the
-matched control's label, such as "This doesn't match New password"?
+Issue: <strong>Which name the message uses.</strong> A message that names the matched control
+uses its accessible name. Should a long name be cut, should a name that comes only from
+<code>aria-label</code> or <code>placeholder</code> be used, and can the name of a control in a
+shadow tree appear in a message shown outside it?
 
-Issue: <strong>A <code>for</code> name.</strong> Recent attributes that hold another element's
-ID end in <code>for</code> or <code>target</code>, such as <code>commandfor</code>,
-<code>interestfor</code>, and <code>popovertarget</code>. Should the attribute be
-<code>matchvaluefor</code>, with the IDL attributes <code>matchValueFor</code> and
-<code>matchValueForElement</code>, so it follows that pattern? It is longer, and
-<code>matchvalue</code> already follows the older pattern of <code>list</code> and <code>form</code>.
-See also [[#alt-names]].
+Issue: <strong>Ignoring capitals.</strong> Is an opt-in attribute the right shape for a
+case-insensitive comparison, and what is it called? See [[#later-case]].
 
-Issue: <strong>Form-associated custom elements.</strong> Should custom elements be able to act as a
-matched control, or opt in to being a matching control through <code>ElementInternals</code>?
+Issue: <strong>More kinds of control.</strong> Which of the controls in [[#later-controls]] are
+worth adding, and does a custom element need both roles?

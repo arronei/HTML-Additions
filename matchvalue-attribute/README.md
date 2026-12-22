@@ -13,7 +13,10 @@ built-in validation:
 ```
 
 - A mismatch sets the new `validity.valueMismatch` flag and shows a default message, such as "Please enter the same
-  value again."
+  value again." A browser may name the other field in it, from its label.
+- A read-only or disabled first field is still compared, so "type the project name to confirm" works.
+- The comparison is exact. Ignoring capitals, and more kinds of control (number, date, textarea, custom elements),
+  are in the spec's For later section.
 - Every difference counts, so an empty confirmation field next to a filled-in password is invalid without `required`.
 - Validity is live: changing either field updates the other's `:invalid` state at once.
 - It applies to the types that `pattern` applies to: text, search, tel, url, email, and password.

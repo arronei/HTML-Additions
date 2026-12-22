@@ -1,12 +1,15 @@
-From 341212b492f2f8b5a7a92a3c4e2bf61672aa2db0 Mon Sep 17 00:00:00 2001
+From b6d35ce3b434b5852dc34e37600a98c8f5657cb7 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Wed, 16 Dec 2026 17:40:00 -0800
-Subject: [PATCH] [Project Incubator] The enabledby attribute and :dormant
+Subject: [PATCH] [Project Incubator] The enabledby attribute, :dormant and
+ dormantchange
 
 Adds the enabledby global attribute: an element is dormant until the control
 its ID names is on (checked, selected, or a non-empty value). :dormant matches
-it and the UA sheet hides it, form controls in it are disabled, focus moves to
-the controlling element, and enabledBy/enabledByElement reflect it. Gated on
+it and the UA sheet hides it, form controls in it are disabled (also in trees
+that aren't connected), dormantchange (a ToggleEvent) reports changes and focus
+moves to the controlling element in update the rendering, and
+enabledBy/enabledByElement/ondormantchange are exposed. Gated on
 EnabledbyAttribute (implied by the Enable HTML Additions switch). Tests are in
 wpt_internal/enabledby-attribute.
 
@@ -21,30 +24,52 @@ Not upstreamed: an experiment published by Project Incubator.
  .../renderer/core/css/selector_checker.cc     |   7 +
  .../blink/renderer/core/dom/document.cc       |  10 +-
  .../blink/renderer/core/dom/element.cc        |   4 +
+ .../renderer/core/dom/events/event_target.h   |   2 +
+ .../core/dom/global_event_handlers.idl        |   3 +
+ .../core/events/event_type_names.json5        |   1 +
  .../blink/renderer/core/html/build.gni        |   2 +
- .../renderer/core/html/forms/enabledby.cc     | 405 ++++++++++++++++++
- .../renderer/core/html/forms/enabledby.h      |  51 +++
+ .../renderer/core/html/forms/enabledby.cc     | 573 ++++++++++++++++++
+ .../renderer/core/html/forms/enabledby.h      |  58 ++
  .../core/html/forms/html_option_element.cc    |   5 +
  .../core/html/forms/listed_element.cc         |  13 +
- .../core/html/html_attribute_names.json5      |   1 +
- .../blink/renderer/core/html/html_element.cc  |  16 +
+ .../core/html/html_attribute_names.json5      |   2 +
+ .../blink/renderer/core/html/html_element.cc  |  19 +
  .../blink/renderer/core/html/html_element.idl |   5 +
  .../renderer/core/html/resources/html.css     |   9 +
+ .../blink/renderer/core/page/page_animator.cc |  17 +
  .../platform/runtime_enabled_features.json5   |  14 +
- .../enabledby-attribute/conditions.html       | 171 ++++++++
- .../enabledby-attribute/edge-cases.html       | 176 ++++++++
- .../enabledby-attribute/focus.html            |  91 ++++
- .../enabledby-attribute/forms.html            | 114 +++++
- .../wpt_internal/enabledby-attribute/idl.html |  59 +++
+ .../enabledby-attribute/accessibility.html    |  26 +
+ .../enabledby-attribute/conditions.html       | 453 ++++++++++++++
+ .../enabledby-attribute/edge-cases.html       | 443 ++++++++++++++
+ .../enabledby-attribute/events.html           | 109 ++++
+ .../enabledby-attribute/focus.html            | 284 +++++++++
+ .../enabledby-attribute/forms.html            | 234 +++++++
+ .../wpt_internal/enabledby-attribute/idl.html | 127 ++++
+ .../enabledby-attribute/live-updates.html     | 137 +++++
+ .../manual/assistive-technology-manual.html   | 111 ++++
+ .../manual/autofill-manual.html               |  96 +++
+ .../enabledby-attribute/rendering.html        |  93 +++
+ .../enabledby-attribute/resources/helpers.js  |  71 +++
+ .../enabledby-attribute/trees.html            | 154 +++++
+ .../enabledby-attribute/user-input.html       |  81 +++
  tools/metrics/histograms/enums.xml            |   2 +
- 25 files changed, 1184 insertions(+), 1 deletion(-)
+ 38 files changed, 3194 insertions(+), 1 deletion(-)
  create mode 100644 third_party/blink/renderer/core/html/forms/enabledby.cc
  create mode 100644 third_party/blink/renderer/core/html/forms/enabledby.h
+ create mode 100644 third_party/blink/web_tests/wpt_internal/enabledby-attribute/accessibility.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/enabledby-attribute/conditions.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/enabledby-attribute/edge-cases.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/enabledby-attribute/events.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/enabledby-attribute/focus.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/enabledby-attribute/forms.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/enabledby-attribute/idl.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/enabledby-attribute/live-updates.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/enabledby-attribute/manual/assistive-technology-manual.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/enabledby-attribute/manual/autofill-manual.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/enabledby-attribute/rendering.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/enabledby-attribute/resources/helpers.js
+ create mode 100644 third_party/blink/web_tests/wpt_internal/enabledby-attribute/trees.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/enabledby-attribute/user-input.html
 
 diff --git a/chrome/browser/about_flags.cc b/chrome/browser/about_flags.cc
 index bc5abb7d696d5..1899818be57dd 100644
@@ -210,7 +235,7 @@ index 500caedb2719f..354ac52795ed8 100644
        DCHECK(RuntimeEnabledFeatures::NavigationSourcePseudoClassEnabled());
        if (const auto* state = NavigationState::Get(&element.GetDocument())) {
 diff --git a/third_party/blink/renderer/core/dom/document.cc b/third_party/blink/renderer/core/dom/document.cc
-index f56ef9d5e2dc8..7c526b85835ed 100644
+index f56ef9d5e2dc8..b6fa37ef83587 100644
 --- a/third_party/blink/renderer/core/dom/document.cc
 +++ b/third_party/blink/renderer/core/dom/document.cc
 @@ -253,6 +253,7 @@
@@ -227,10 +252,10 @@ index f56ef9d5e2dc8..7c526b85835ed 100644
  
 -  if (focused_element_ && !focused_element_->IsFocusable())
 +  if (focused_element_ && !focused_element_->IsFocusable()) {
-+    // Project Incubator: focus leaves a dormant subtree for its controlling
-+    // element, before the focus fixup rule.
++    // Project Incubator: focus in a dormant subtree is moved, or the focus
++    // fixup rule applied, by the enabledby step in update the rendering.
 +    // https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#focus
-+    if (Enabledby::MoveFocusOutOfDormantSubtree(*this)) {
++    if (Enabledby::IsInDormantShadowIncludingSubtree(*focused_element_)) {
 +      return;
 +    }
      focused_element_->blur();
@@ -253,6 +278,45 @@ index 491bd638917d8..3b132a84f14f6 100644
    if (name == html_names::kAriaActivedescendantAttr) {
      return true;
    }
+diff --git a/third_party/blink/renderer/core/dom/events/event_target.h b/third_party/blink/renderer/core/dom/events/event_target.h
+index bb6ece39d911e..f325609a11001 100644
+--- a/third_party/blink/renderer/core/dom/events/event_target.h
++++ b/third_party/blink/renderer/core/dom/events/event_target.h
+@@ -282,6 +282,8 @@ class CORE_EXPORT EventTarget : public ScriptWrappable {
+   DEFINE_ATTRIBUTE_EVENT_LISTENER(contextrestored, kContextrestored)
+   DEFINE_ATTRIBUTE_EVENT_LISTENER(cuechange, kCuechange)
+   DEFINE_ATTRIBUTE_EVENT_LISTENER(dblclick, kDblclick)
++  // Project Incubator: the enabledby attribute.
++  DEFINE_ATTRIBUTE_EVENT_LISTENER(dormantchange, kDormantchange)
+   DEFINE_ATTRIBUTE_EVENT_LISTENER(drag, kDrag)
+   DEFINE_ATTRIBUTE_EVENT_LISTENER(dragend, kDragend)
+   DEFINE_ATTRIBUTE_EVENT_LISTENER(dragenter, kDragenter)
+diff --git a/third_party/blink/renderer/core/dom/global_event_handlers.idl b/third_party/blink/renderer/core/dom/global_event_handlers.idl
+index b0f534bd6f562..0e84c9187d509 100644
+--- a/third_party/blink/renderer/core/dom/global_event_handlers.idl
++++ b/third_party/blink/renderer/core/dom/global_event_handlers.idl
+@@ -49,6 +49,9 @@ interface mixin GlobalEventHandlers {
+   attribute EventHandler oncontextrestored;
+   attribute EventHandler oncuechange;
+   attribute EventHandler ondblclick;
++  // Project Incubator: the enabledby attribute.
++  // https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-dormantchange-event
++  [RuntimeEnabled=EnabledbyAttribute] attribute EventHandler ondormantchange;
+   attribute EventHandler ondrag;
+   attribute EventHandler ondragend;
+   attribute EventHandler ondragenter;
+diff --git a/third_party/blink/renderer/core/events/event_type_names.json5 b/third_party/blink/renderer/core/events/event_type_names.json5
+index 13f18dff34a18..591c98973dddf 100644
+--- a/third_party/blink/renderer/core/events/event_type_names.json5
++++ b/third_party/blink/renderer/core/events/event_type_names.json5
+@@ -102,6 +102,7 @@
+     "dischargingtimechange",
+     "disconnect",
+     "dispose",
++    "dormantchange",
+     "downloadprogress",
+     "drag",
+     "dragend",
 diff --git a/third_party/blink/renderer/core/html/build.gni b/third_party/blink/renderer/core/html/build.gni
 index e99427226ca02..da0a47abd714b 100644
 --- a/third_party/blink/renderer/core/html/build.gni
@@ -268,18 +332,21 @@ index e99427226ca02..da0a47abd714b 100644
    "forms/external_popup_menu.cc",
 diff --git a/third_party/blink/renderer/core/html/forms/enabledby.cc b/third_party/blink/renderer/core/html/forms/enabledby.cc
 new file mode 100644
-index 0000000000000..eac747f6df428
+index 0000000000000..f534c21d09ebf
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/forms/enabledby.cc
-@@ -0,0 +1,405 @@
+@@ -0,0 +1,573 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
 +#include "third_party/blink/renderer/core/html/forms/enabledby.h"
 +
++#include <algorithm>
++
 +#include "base/auto_reset.h"
 +#include "third_party/blink/public/mojom/forms/form_control_type.mojom-blink.h"
++#include "third_party/blink/renderer/bindings/core/v8/v8_toggle_event_init.h"
 +#include "third_party/blink/renderer/core/css/css_selector.h"
 +#include "third_party/blink/renderer/core/dom/document.h"
 +#include "third_party/blink/renderer/core/dom/document_lifecycle.h"
@@ -290,6 +357,8 @@ index 0000000000000..eac747f6df428
 +#include "third_party/blink/renderer/core/dom/id_target_observer.h"
 +#include "third_party/blink/renderer/core/dom/id_target_observer_registry.h"
 +#include "third_party/blink/renderer/core/dom/tree_scope.h"
++#include "third_party/blink/renderer/core/event_type_names.h"
++#include "third_party/blink/renderer/core/events/toggle_event.h"
 +#include "third_party/blink/renderer/core/execution_context/agent.h"
 +#include "third_party/blink/renderer/core/html/custom/element_internals.h"
 +#include "third_party/blink/renderer/core/html/forms/html_field_set_element.h"
@@ -302,7 +371,6 @@ index 0000000000000..eac747f6df428
 +#include "third_party/blink/renderer/core/html/forms/listed_element.h"
 +#include "third_party/blink/renderer/core/html/html_element.h"
 +#include "third_party/blink/renderer/core/html_names.h"
-+#include "third_party/blink/renderer/platform/bindings/script_forbidden_scope.h"
 +#include "third_party/blink/renderer/platform/heap/collection_support/heap_hash_map.h"
 +#include "third_party/blink/renderer/platform/heap/collection_support/heap_vector.h"
 +#include "third_party/blink/renderer/platform/heap/garbage_collected.h"
@@ -435,6 +503,18 @@ index 0000000000000..eac747f6df428
 +  }
 +}
 +
++
++// The nearest shadow-including inclusive ancestor of `element` that is
++// dormant, starting at `element`.
++Element* DormantShadowIncludingInclusiveAncestor(Element* element) {
++  for (; element; element = element->ParentOrShadowHostElement()) {
++    if (Enabledby::IsDormant(*element)) {
++      return element;
++    }
++  }
++  return nullptr;
++}
++
 +class EnabledbyEntry final : public GarbageCollected<EnabledbyEntry> {
 + public:
 +  void Trace(Visitor* visitor) const { visitor->Trace(observer); }
@@ -445,7 +525,8 @@ index 0000000000000..eac747f6df428
 +  Member<IdTargetObserver> observer;
 +};
 +
-+// The connected elements of a document that have an enabledby attribute.
++// The connected elements of a document that have an enabledby attribute, and
++// each element's reported dormancy.
 +class EnabledbyRegistry final : public GarbageCollected<EnabledbyRegistry>,
 +                                public Supplement<Document> {
 + public:
@@ -469,6 +550,20 @@ index 0000000000000..eac747f6df428
 +
 +  bool IsEmpty() const { return entries_.empty(); }
 +
++  // Whether an element of this document that isn't connected has ever had an
++  // enabledby attribute. Until one has, controls in disconnected trees skip
++  // the dormancy checks.
++  bool HasSeenDisconnectedAttribute() const {
++    return has_seen_disconnected_attribute_;
++  }
++  void SawDisconnectedAttribute() { has_seen_disconnected_attribute_ = true; }
++
++  // https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#reported-dormancy
++  // is set to null when the attribute is removed.
++  void ForgetReportedDormancy(HTMLElement& element) {
++    reported_.erase(&element);
++  }
++
 +  void Update(HTMLElement& element, bool attribute_changed);
 +
 +  // Works out every element's dormancy again, and tells the ones that
@@ -491,9 +586,35 @@ index 0000000000000..eac747f6df428
 +    }
 +  }
 +
-+  // For changes found in the middle of a DOM mutation or a lifecycle update:
-+  // works them out at the next microtask checkpoint, before script that
-+  // made the change can look at the result in a later task.
++  // An element that isn't connected, or a tree that isn't, isn't
++  // registered: tell the element, or every element with the attribute in the
++  // tree, that its dormancy may have changed.
++  void TellDisconnected(HTMLElement& element) {
++    if (in_recompute_) {
++      return;
++    }
++    base::AutoReset<bool> in_recompute(&in_recompute_, true);
++    DormancyChanged(element);
++  }
++  void TellDisconnectedTree(Node& root) {
++    if (in_recompute_) {
++      return;
++    }
++    base::AutoReset<bool> in_recompute(&in_recompute_, true);
++    if (auto* root_element = DynamicTo<HTMLElement>(root);
++        root_element &&
++        root_element->FastHasAttribute(html_names::kEnabledbyAttr)) {
++      DormancyChanged(*root_element);
++    }
++    for (HTMLElement& element : Traversal<HTMLElement>::DescendantsOf(root)) {
++      if (element.FastHasAttribute(html_names::kEnabledbyAttr)) {
++        DormancyChanged(element);
++      }
++    }
++  }
++
++  // For changes found during a lifecycle update, where style can't be
++  // invalidated: works them out at the next microtask checkpoint.
 +  // TODO: arronei: if the microtask is discarded (script terminated), no
 +  // other recompute is scheduled until a control's state changes.
 +  void ScheduleRecompute() {
@@ -506,8 +627,58 @@ index 0000000000000..eac747f6df428
 +                 WrapWeakPersistent(this)));
 +  }
 +
++  // Recomputes now, unless the document is in a lifecycle update.
++  void RecomputeNowOrSoon() {
++    if (!GetSupplementable()->Lifecycle().StateAllowsTreeMutations()) {
++      ScheduleRecompute();
++      return;
++    }
++    Recompute();
++  }
++
++  // https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#report-dormancy-changes
++  // Runs script.
++  void ReportDormancyChanges() {
++    if (entries_.empty()) {
++      return;
++    }
++    HeapVector<Member<HTMLElement>> elements;
++    for (const auto& it : entries_) {
++      elements.push_back(it.key);
++    }
++    // Tree order, with shadow trees in place of their hosts.
++    std::sort(elements.begin(), elements.end(),
++              [](const Member<HTMLElement>& a, const Member<HTMLElement>& b) {
++                return (a->compareDocumentPosition(
++                            b.Get(), Node::kTreatShadowTreesAsComposed) &
++                        Node::kDocumentPositionFollowing) != 0;
++              });
++    for (HTMLElement* element : elements) {
++      // A listener may have removed the element or its attribute.
++      if (!element->isConnected() ||
++          !element->FastHasAttribute(html_names::kEnabledbyAttr) ||
++          &element->GetDocument() != GetSupplementable()) {
++        continue;
++      }
++      const bool dormant = Enabledby::IsDormant(*element);
++      auto it = reported_.find(element);
++      const bool had_old = it != reported_.end();
++      const bool old_dormant = had_old && it->value;
++      reported_.Set(element, dormant);
++      if (!had_old || old_dormant == dormant) {
++        continue;
++      }
++      ToggleEventInit* init = ToggleEventInit::Create();
++      init->setOldState(old_dormant ? "dormant" : "enabled");
++      init->setNewState(dormant ? "dormant" : "enabled");
++      element->DispatchEvent(
++          *ToggleEvent::Create(event_type_names::kDormantchange, init));
++    }
++  }
++
 +  void Trace(Visitor* visitor) const override {
 +    visitor->Trace(entries_);
++    visitor->Trace(reported_);
 +    Supplement<Document>::Trace(visitor);
 +  }
 +
@@ -518,14 +689,22 @@ index 0000000000000..eac747f6df428
 +  }
 +
 +  HeapHashMap<Member<HTMLElement>, Member<EnabledbyEntry>> entries_;
++  // Reported dormancy: true for "dormant", false for "enabled", and no entry
++  // for null. Kept while the element is disconnected, as the spec keeps it
++  // until the attribute is removed.
++  HeapHashMap<WeakMember<HTMLElement>, bool> reported_;
 +  bool in_recompute_ = false;
 +  bool recompute_scheduled_ = false;
++  bool has_seen_disconnected_attribute_ = false;
 +};
 +
 +const char EnabledbyRegistry::kSupplementName[] = "EnabledbyRegistry";
 +
 +// Works out dormancy again when the element an enabledby attribute's ID names
-+// changes: added, removed, or another element taking the ID.
++// changes: added, removed, or another element taking the ID. This runs in the
++// middle of an insertion or removal; like a disabled fieldset, dormancy only
++// restyles and invalidates the disabled state there, so it is worked out at
++// once, and :disabled and computed style are current when script next runs.
 +class EnabledbyTargetObserver final : public IdTargetObserver {
 + public:
 +  EnabledbyTargetObserver(const AtomicString& id, HTMLElement& element)
@@ -535,10 +714,9 @@ index 0000000000000..eac747f6df428
 +        document_(&element.GetDocument()) {}
 +
 +  void IdTargetChanged() override {
-+    // This runs in the middle of an insertion or removal.
 +    if (EnabledbyRegistry* registry =
 +            EnabledbyRegistry::FromIfExists(*document_)) {
-+      registry->ScheduleRecompute();
++      registry->RecomputeNowOrSoon();
 +    }
 +  }
 +
@@ -597,13 +775,18 @@ index 0000000000000..eac747f6df428
 +
 +// static
 +bool Enabledby::IsInDormantSubtree(const Element& element) {
-+  if (!RuntimeEnabledFeatures::EnabledbyAttributeEnabled() ||
-+      !element.isConnected()) {
++  if (!RuntimeEnabledFeatures::EnabledbyAttributeEnabled()) {
 +    return false;
 +  }
 +  EnabledbyRegistry* registry =
 +      EnabledbyRegistry::FromIfExists(element.GetDocument());
-+  if (!registry || registry->IsEmpty()) {
++  if (!registry) {
++    return false;
++  }
++  // Dormancy applies in a tree that isn't connected too, looking IDs up in
++  // that tree.
++  if (element.isConnected() ? registry->IsEmpty()
++                            : !registry->HasSeenDisconnectedAttribute()) {
 +    return false;
 +  }
 +  for (const Element* ancestor = &element; ancestor;
@@ -620,11 +803,23 @@ index 0000000000000..eac747f6df428
 +  if (!RuntimeEnabledFeatures::EnabledbyAttributeEnabled()) {
 +    return;
 +  }
-+  // Only connected elements are registered.
-+  if (attribute_changed && !element.isConnected()) {
++  Document& document = element.GetDocument();
++  if (attribute_changed) {
++    EnabledbyRegistry& registry = EnabledbyRegistry::From(document);
++    if (!element.FastHasAttribute(html_names::kEnabledbyAttr)) {
++      registry.ForgetReportedDormancy(element);
++    }
++    // Only connected elements are registered. In a disconnected tree, tell
++    // the element's controls; others in the tree are told when a control in
++    // it changes.
++    if (!element.isConnected()) {
++      registry.SawDisconnectedAttribute();
++      registry.TellDisconnected(element);
++      return;
++    }
++    registry.Update(element, attribute_changed);
 +    return;
 +  }
-+  Document& document = element.GetDocument();
 +  EnabledbyRegistry* registry = element.isConnected()
 +                                    ? &EnabledbyRegistry::From(document)
 +                                    : EnabledbyRegistry::FromIfExists(document);
@@ -634,7 +829,47 @@ index 0000000000000..eac747f6df428
 +}
 +
 +// static
-+void Enabledby::ControlStateChanged(Document& document) {
++void Enabledby::ControlStateChanged(Element& control) {
++  if (!RuntimeEnabledFeatures::EnabledbyAttributeEnabled()) {
++    return;
++  }
++  EnabledbyRegistry* registry =
++      EnabledbyRegistry::FromIfExists(control.GetDocument());
++  if (!registry) {
++    return;
++  }
++  if (control.isConnected()) {
++    if (!registry->IsEmpty()) {
++      registry->RecomputeNowOrSoon();
++    }
++    return;
++  }
++  // A control in a disconnected tree: tell every element with the attribute
++  // in that tree, as none is registered.
++  // TODO: arronei: this walks the whole tree on each change, once the
++  // document has seen the attribute outside a connected tree.
++  if (!registry->HasSeenDisconnectedAttribute()) {
++    return;
++  }
++  registry->TellDisconnectedTree(control.TreeRoot());
++}
++
++// static
++bool Enabledby::IsInDormantShadowIncludingSubtree(const Element& element) {
++  if (!RuntimeEnabledFeatures::EnabledbyAttributeEnabled()) {
++    return false;
++  }
++  EnabledbyRegistry* registry =
++      EnabledbyRegistry::FromIfExists(element.GetDocument());
++  if (!registry || registry->IsEmpty()) {
++    return false;
++  }
++  return DormantShadowIncludingInclusiveAncestor(
++             const_cast<Element*>(&element)) != nullptr;
++}
++
++// static
++void Enabledby::RunRenderingSteps(Document& document) {
 +  if (!RuntimeEnabledFeatures::EnabledbyAttributeEnabled()) {
 +    return;
 +  }
@@ -642,47 +877,44 @@ index 0000000000000..eac747f6df428
 +  if (!registry || registry->IsEmpty()) {
 +    return;
 +  }
-+  // In the middle of a DOM mutation or a lifecycle update, wait for a task.
-+  if (!document.Lifecycle().StateAllowsTreeMutations() ||
-+      ScriptForbiddenScope::IsScriptForbidden()) {
-+    registry->ScheduleRecompute();
++
++  // https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-dormantchange-event
++  registry->ReportDormancyChanges();
++
++  // https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#focus
++  // For the focused element's shadow-including inclusive ancestors that are
++  // dormant, nearest first, focus the first controlling element that can take
++  // focus. Listeners above may have changed anything, so look again.
++  if (registry->IsEmpty() || !document.IsActive()) {
 +    return;
 +  }
-+  registry->Recompute();
-+}
-+
-+// static
-+bool Enabledby::MoveFocusOutOfDormantSubtree(Document& document) {
-+  if (!RuntimeEnabledFeatures::EnabledbyAttributeEnabled()) {
-+    return false;
-+  }
-+  EnabledbyRegistry* registry = EnabledbyRegistry::FromIfExists(document);
 +  Element* focused = document.FocusedElement();
-+  if (!registry || registry->IsEmpty() || !focused) {
-+    return false;
++  Element* dormant = DormantShadowIncludingInclusiveAncestor(focused);
++  if (!dormant) {
++    return;
 +  }
-+  for (Element* ancestor = focused; ancestor;
-+       ancestor = ancestor->ParentOrShadowHostElement()) {
-+    if (!IsDormant(*ancestor)) {
-+      continue;
-+    }
++  for (; dormant; dormant = DormantShadowIncludingInclusiveAncestor(
++                      dormant->ParentOrShadowHostElement())) {
 +    Element* controller =
-+        ancestor->GetElementAttribute(html_names::kEnabledbyAttr);
++        dormant->GetElementAttribute(html_names::kEnabledbyAttr);
 +    if (controller && controller->IsFocusable()) {
 +      controller->Focus(FocusParams(FocusTrigger::kScript));
-+      return true;
++      return;
 +    }
 +  }
-+  return false;
++  // None can take focus: the focus fixup rule applies.
++  if (!focused->IsFocusable()) {
++    focused->blur();
++  }
 +}
 +
 +}  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/forms/enabledby.h b/third_party/blink/renderer/core/html/forms/enabledby.h
 new file mode 100644
-index 0000000000000..82a44b2b390d1
+index 0000000000000..2c75f70b2417a
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/forms/enabledby.h
-@@ -0,0 +1,51 @@
+@@ -0,0 +1,58 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -712,9 +944,14 @@ index 0000000000000..82a44b2b390d1
 +  // Worked out from the current state each time, like :checked.
 +  static bool IsDormant(const Element&);
 +
-+  // Whether a connected element or one of its ancestors is dormant. Cheap when
-+  // the document has no connected element with an enabledby attribute.
++  // Whether an element or one of its ancestors is dormant, in a connected
++  // tree or not. Cheap when the document has no element with an enabledby
++  // attribute.
 +  static bool IsInDormantSubtree(const Element&);
++
++  // Whether an element or one of its shadow-including ancestors is dormant.
++  // Only for connected elements.
++  static bool IsInDormantShadowIncludingSubtree(const Element&);
 +
 +  // The element's enabledby attribute was set, changed or removed
 +  // (`attribute_changed`), or the element was connected or disconnected.
@@ -722,20 +959,22 @@ index 0000000000000..82a44b2b390d1
 +
 +  // A form control's checkedness, selectedness, value or disabled state may
 +  // have changed, which can turn a controlling element on or off.
-+  static void ControlStateChanged(Document&);
++  static void ControlStateChanged(Element& control);
 +
++  // Steps in update the rendering, after animation frame callbacks. Fires
++  // dormantchange at elements whose dormancy changed, then, if the focused
++  // element is in a dormant subtree, focuses the controlling element of the
++  // nearest dormant ancestor that can take focus. Runs script.
++  // https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-dormantchange-event
 +  // https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#focus
-+  // If the focused element is in a dormant subtree, focuses the controlling
-+  // element of the nearest dormant ancestor that can take focus. Returns
-+  // whether it moved focus.
-+  static bool MoveFocusOutOfDormantSubtree(Document&);
++  static void RunRenderingSteps(Document&);
 +};
 +
 +}  // namespace blink
 +
 +#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_HTML_FORMS_ENABLEDBY_H_
 diff --git a/third_party/blink/renderer/core/html/forms/html_option_element.cc b/third_party/blink/renderer/core/html/forms/html_option_element.cc
-index 04f39ee904363..86da01015716d 100644
+index 04f39ee904363..7c139ef5753db 100644
 --- a/third_party/blink/renderer/core/html/forms/html_option_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/html_option_element.cc
 @@ -41,6 +41,7 @@
@@ -753,12 +992,12 @@ index 04f39ee904363..86da01015716d 100644
 +
 +  // Project Incubator: an option, and its select's value, can be an enabledby
 +  // controlling element.
-+  Enabledby::ControlStateChanged(GetDocument());
++  Enabledby::ControlStateChanged(*this);
  }
  
  void HTMLOptionElement::SetMultiSelectFocusedState(bool focused) {
 diff --git a/third_party/blink/renderer/core/html/forms/listed_element.cc b/third_party/blink/renderer/core/html/forms/listed_element.cc
-index 3b3977bd454ec..a7d3384e7f15e 100644
+index 3b3977bd454ec..4c5b2be4293eb 100644
 --- a/third_party/blink/renderer/core/html/forms/listed_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/listed_element.cc
 @@ -35,6 +35,7 @@
@@ -775,7 +1014,7 @@ index 3b3977bd454ec..a7d3384e7f15e 100644
  
 +  // Project Incubator: a value, checkedness or selectedness change can turn
 +  // an enabledby controlling element on or off.
-+  Enabledby::ControlStateChanged(element.GetDocument());
++  Enabledby::ControlStateChanged(element);
 +
    // Updates only if this control already has a validation message.
    if (IsValidationMessageVisible()) {
@@ -785,7 +1024,7 @@ index 3b3977bd454ec..a7d3384e7f15e 100644
    element.PseudoStateChanged(CSSSelector::kPseudoEnabled);
    DisabledStateMightBeChanged();
 +  // Project Incubator: a disabled control is off for enabledby.
-+  Enabledby::ControlStateChanged(element.GetDocument());
++  Enabledby::ControlStateChanged(element);
  }
  
  void ListedElement::ReadonlyAttributeChanged() {
@@ -803,7 +1042,7 @@ index 3b3977bd454ec..a7d3384e7f15e 100644
  
  void ListedElement::AncestorDisabledStateWasChanged(
 diff --git a/third_party/blink/renderer/core/html/html_attribute_names.json5 b/third_party/blink/renderer/core/html/html_attribute_names.json5
-index bf29267d3f50d..12afed85adff5 100644
+index bf29267d3f50d..ad178a6c81a22 100644
 --- a/third_party/blink/renderer/core/html/html_attribute_names.json5
 +++ b/third_party/blink/renderer/core/html/html_attribute_names.json5
 @@ -100,6 +100,7 @@
@@ -814,8 +1053,16 @@ index bf29267d3f50d..12afed85adff5 100644
      "enctype",
      "end",
      "enterkeyhint",
+@@ -215,6 +216,7 @@
+     "oncuechange",
+     "oncut",
+     "ondblclick",
++    "ondormantchange",
+     "ondrag",
+     "ondragend",
+     "ondragenter",
 diff --git a/third_party/blink/renderer/core/html/html_element.cc b/third_party/blink/renderer/core/html/html_element.cc
-index 2175e7788cf3e..bc1fc9b5a5eaf 100644
+index 2175e7788cf3e..8cebea233ff17 100644
 --- a/third_party/blink/renderer/core/html/html_element.cc
 +++ b/third_party/blink/renderer/core/html/html_element.cc
 @@ -106,6 +106,7 @@
@@ -826,7 +1073,17 @@ index 2175e7788cf3e..bc1fc9b5a5eaf 100644
  #include "third_party/blink/renderer/core/html/forms/html_button_element.h"
  #include "third_party/blink/renderer/core/html/forms/html_data_list_element.h"
  #include "third_party/blink/renderer/core/html/forms/html_form_control_element.h"
-@@ -948,6 +949,10 @@ const AtomicString& HTMLElement::EventNameForAttributeName(
+@@ -626,6 +627,9 @@ const AttributeTriggers* HTMLElement::TriggersForAttributeName(
+       {html_names::kOncutAttr, kNoWebFeature, event_type_names::kCut, nullptr},
+       {html_names::kOndblclickAttr, kNoWebFeature, event_type_names::kDblclick,
+        nullptr},
++      // Project Incubator: the enabledby attribute.
++      {html_names::kOndormantchangeAttr, kNoWebFeature,
++       event_type_names::kDormantchange, nullptr},
+       {html_names::kOndragAttr, kNoWebFeature, event_type_names::kDrag,
+        nullptr},
+       {html_names::kOndragendAttr, kNoWebFeature, event_type_names::kDragend,
+@@ -948,6 +952,10 @@ const AtomicString& HTMLElement::EventNameForAttributeName(
  
  void HTMLElement::AttributeChanged(const AttributeModificationParams& params) {
    Element::AttributeChanged(params);
@@ -837,7 +1094,7 @@ index 2175e7788cf3e..bc1fc9b5a5eaf 100644
    if (params.name == html_names::kDisabledAttr &&
        IsFormAssociatedCustomElement() &&
        params.old_value.IsNull() != params.new_value.IsNull()) {
-@@ -4276,6 +4281,12 @@ Node::InsertionNotificationRequest HTMLElement::InsertedInto(
+@@ -4276,6 +4284,12 @@ Node::InsertionNotificationRequest HTMLElement::InsertedInto(
      GetDocument().AddOverscrollCommandInvoker(*this);
    }
  
@@ -850,7 +1107,7 @@ index 2175e7788cf3e..bc1fc9b5a5eaf 100644
    return kInsertionDone;
  }
  
-@@ -4321,6 +4332,11 @@ void HTMLElement::RemovedFrom(ContainerNode& insertion_point) {
+@@ -4321,6 +4335,11 @@ void HTMLElement::RemovedFrom(ContainerNode& insertion_point) {
            FastGetAttribute(html_names::kCommandAttr), GetExecutionContext()))) {
      GetDocument().RemoveOverscrollCommandInvoker(*this);
    }
@@ -898,6 +1155,41 @@ index 777cfb66242b4..7b9d4a33e2d76 100644
  @supports blink-feature(UnboundedElement) {
    [unbounded]:not(:unbounded) {
      visibility: hidden;
+diff --git a/third_party/blink/renderer/core/page/page_animator.cc b/third_party/blink/renderer/core/page/page_animator.cc
+index a4cc903206fe5..426d5c762dad1 100644
+--- a/third_party/blink/renderer/core/page/page_animator.cc
++++ b/third_party/blink/renderer/core/page/page_animator.cc
+@@ -22,6 +22,7 @@
+ #include "third_party/blink/renderer/core/frame/local_dom_window.h"
+ #include "third_party/blink/renderer/core/frame/local_frame.h"
+ #include "third_party/blink/renderer/core/frame/local_frame_view.h"
++#include "third_party/blink/renderer/core/html/forms/enabledby.h"
+ #include "third_party/blink/renderer/core/loader/document_loader.h"
+ #include "third_party/blink/renderer/core/page/chrome_client.h"
+ #include "third_party/blink/renderer/core/page/page.h"
+@@ -421,6 +422,22 @@ void PageAnimator::ServiceScriptedAnimations(
+         cc::BeginMainFrameReason::kServiceScriptedAnimations);
+   });
+ 
++  // Project Incubator: the enabledby attribute's steps, after animation frame
++  // callbacks and before the focus fixup rule: dormantchange events, then
++  // focus leaving a dormant subtree.
++  // https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-dormantchange-event
++  if (RuntimeEnabledFeatures::EnabledbyAttributeEnabled()) {
++    run_for_all_controllers_with_timing([&](wtf_size_t i) {
++      const auto& [controller, can_throttle] = controllers[i];
++      LocalDOMWindow* window = controller->GetWindow();
++      if (can_throttle || !window || window->IsContextFrozenOrPaused() ||
++          !window->document()->Loader()) {
++        return;
++      }
++      Enabledby::RunRenderingSteps(*window->document());
++    });
++  }
++
+   // Add task timings.
+   for (wtf_size_t i = 0; i < active_controllers.size(); ++i) {
+     if (const auto* window = active_controllers[i]->GetWindow()) {
 diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
 index 89014c92ad338..df6fd26aa8bc9 100644
 --- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
@@ -930,107 +1222,309 @@ index 89014c92ad338..df6fd26aa8bc9 100644
      // Extra steps in HTML Agency Adoption algorithm to remove elements from the
      // formatting list when the internal loop reached the maximum number of
      // iterations. This shipped in M148 and the flag can be removed in M150.
+diff --git a/third_party/blink/web_tests/wpt_internal/enabledby-attribute/accessibility.html b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/accessibility.html
+new file mode 100644
+index 0000000000000..5355e1c10eda3
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/accessibility.html
+@@ -0,0 +1,26 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>enabledby attribute: dormant elements aren't in the accessibility tree</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#a11y">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<script src="resources/helpers.js"></script>
++<body>
++<script>
++  'use strict';
++  // testdriver reads only an element's computed role and name, so the subtest checks the name of a button whose
++  // content holds a dormant element: content that isn't in the accessibility tree doesn't count toward the name. The
++  // exposed disabled state and the relationship from a controlling element to its dependents are in
++  // manual/assistive-technology-manual.html.
++  promise_test(async (t) => {
++    const $ = await inserted(t, `
++      <input type="checkbox" id="c"><button id="b">Pay <span id="s" enabledby="c">now</span></button>`);
++    assert_dormant($('s'), 'precondition: the span', '#dormant-elements');
++    assert_equals(await test_driver.get_computed_label($('b')), 'Pay',
++      'a dormant element isn\'t rendered, so it isn\'t in the accessibility tree, and its text isn\'t part of the button\'s name (#a11y)');
++    $('c').checked = true;
++    assert_equals(await test_driver.get_computed_label($('b')), 'Pay now', 'once on, its text is part of the name (#a11y)');
++  }, 'a dormant element\'s content is left out of the accessibility tree');
++</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/enabledby-attribute/conditions.html b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/conditions.html
 new file mode 100644
-index 0000000000000..38a16039e70e4
+index 0000000000000..c2e5a47d51863
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/conditions.html
-@@ -0,0 +1,171 @@
+@@ -0,0 +1,453 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>enabledby attribute: when an element is dormant</title>
 +<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#dormant-elements">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-content-attribute">
 +<script src="/resources/testharness.js"></script>
 +<script src="/resources/testharnessreport.js"></script>
++<script src="resources/helpers.js"></script>
 +<body>
 +<input type="checkbox" id="parsed-on" checked>
 +<div id="parsed" enabledby="parsed-on"></div>
 +<div id="parsed-off" enabledby="parsed-missing"></div>
++<!-- An element parsed before its controlling element: dormant until the controlling element is parsed. -->
++<div id="early" enabledby="late"></div>
++<script>
++  'use strict';
++  const earlyBefore = (() => {
++    try { return document.getElementById('early').matches(':dormant'); } catch (error) { return error; }
++  })();
++</script>
++<input type="checkbox" id="late" checked>
 +<script>
 +  'use strict';
 +
-+  // Inserted markup may take effect a task late in the polyfill; native support is immediate.
-+  async function fixture(t, html) {
-+    const container = document.createElement('div');
-+    container.innerHTML = html;
-+    document.body.append(container);
-+    t.add_cleanup(() => container.remove());
-+    await new Promise((resolve) => t.step_timeout(resolve, 0));
-+    return (id) => container.querySelector(`#${id}`);
-+  }
-+
 +  const dormant = (el) => el.matches(':dormant');
-+  const settled = (t) => new Promise((resolve) => t.step_timeout(resolve, 0));
++  const S = '#dormant-elements';
 +
 +  test(() => {
-+    assert_false(dormant(document.getElementById('parsed')), 'checked');
-+    assert_true(dormant(document.getElementById('parsed-off')), 'missing');
++    assert_not_dormant(document.getElementById('parsed'), 'an element whose controlling checkbox was parsed checked',
++      `a checked checkbox is on, ${S} "is on" step 4`);
++    assert_dormant(document.getElementById('parsed-off'), 'an element whose enabledby names no element',
++      `no controlling element, ${S} "is dormant" step 4`);
 +  }, 'parsed elements are dormant or not from the start');
 +
++  test(() => {
++    assert_equals(earlyBefore, true,
++      'before its controlling element was parsed, the element should have been dormant, as no element had the ID ' +
++      `(${S} "is dormant" step 4)`);
++    assert_not_dormant(document.getElementById('early'), 'once the checked checkbox is parsed',
++      `dormancy is worked out on demand, so it is always current, ${S}`);
++  }, 'an element parsed before its controlling element is dormant until the controlling element is parsed');
++
 +  promise_test(async (t) => {
-+    const $ = await fixture(t, '<input type="checkbox" id="c"><div id="d" enabledby="c"><span id="s"></span></div><p id="p"></p>');
-+    assert_true(dormant($('d')), 'unchecked');
-+    assert_false(dormant($('s')), 'descendants are not dormant themselves');
-+    assert_false(dormant($('p')), 'elements without the attribute');
++    const $ = await inserted(t, '<input type="checkbox" id="c"><div id="d" enabledby="c"><span id="s"></span></div><p id="p"></p>');
++    assert_true(dormant($('d')), `unchecked: the element should be dormant (a checkbox is on only when checked, ${S})`);
++    assert_false(dormant($('s')), 'descendants of a dormant element are not dormant themselves (#the-dormant-pseudo-class)');
++    assert_false(dormant($('p')), `an element without the attribute is never dormant (${S} "is dormant" step 1)`);
 +    $('c').click();
-+    assert_false(dormant($('d')), 'clicked');
++    assert_false(dormant($('d')), `clicked: a checked checkbox is on, so the element is not dormant (${S} "is on" step 4)`);
 +    $('c').checked = false;
-+    assert_true(dormant($('d')), 'unchecked by script');
++    assert_true(dormant($('d')), `unchecked by script: the element should be dormant again (${S})`);
 +  }, 'a checkbox is on when it is checked');
 +
 +  promise_test(async (t) => {
-+    const $ = await fixture(t, `
++    const $ = await inserted(t, `
++      <input type="checkbox" id="c" value="" style="display: none"><p id="p" enabledby="c"></p>
++      <input type="CheckBox" id="upper" checked><p id="pu" enabledby="upper"></p>
++      <input type="checkbox" id="attr" checked><p id="pa" enabledby="attr"></p>`);
++    assert_dormant($('p'), 'an unchecked checkbox with an empty value', `${S} "is on" step 4`);
++    $('c').checked = true;
++    assert_not_dormant($('p'), 'checked, with an empty value',
++      `a checkbox is on by its checkedness, whatever its value, ${S} "is on" step 4`);
++    $('c').indeterminate = true;
++    assert_not_dormant($('p'), 'checked and indeterminate', `indeterminate doesn't change checkedness, ${S} "is on" step 4`);
++    $('c').checked = false;
++    assert_dormant($('p'), 'unchecked and indeterminate', `${S} "is on" step 4`);
++    assert_not_dormant($('pu'), 'type="CheckBox", checked',
++      `the type keyword is ASCII case-insensitive, so it is in the Checkbox state, ${S} "is on" step 4`);
++    $('upper').checked = false;
++    assert_dormant($('pu'), 'type="CheckBox", unchecked',
++      `in the Checkbox state its value ("on") doesn't count, only its checkedness, ${S} "is on" step 4`);
++    $('attr').checked = false;
++    assert_true($('attr').hasAttribute('checked'), 'precondition: the checked content attribute is still there');
++    assert_dormant($('pa'), 'a checkbox with the checked attribute, unchecked by script',
++      `checkedness, not the checked attribute, ${S} "is on" step 4`);
++  }, 'a checkbox is on by its checkedness: not its value, its checked attribute, or its indeterminate state');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `
 +      <input type="radio" name="pay" id="card"><input type="radio" name="pay" id="invoice">
 +      <fieldset id="f" enabledby="card"></fieldset>`);
-+    assert_true(dormant($('f')), 'none checked');
++    assert_true(dormant($('f')), `none checked: dormant (${S} "is on" step 4)`);
 +    $('card').click();
-+    assert_false(dormant($('f')), 'card checked');
++    assert_false(dormant($('f')), `card checked: a checked radio button is on (${S} "is on" step 4)`);
 +    $('invoice').click();
-+    assert_true(dormant($('f')), 'another radio in the group checked');
++    assert_true(dormant($('f')), `another radio button in the group checked, so card is unchecked: dormant (${S})`);
 +  }, 'a radio button is on when it is checked');
 +
 +  promise_test(async (t) => {
-+    const $ = await fixture(t, `
++    const $ = await inserted(t, `
 +      <select id="s"><option value="">Choose</option><option value="US" id="us">US</option><option value="CA">CA</option></select>
 +      <input id="state" enabledby="us"><input id="any" enabledby="s">`);
-+    assert_true(dormant($('state')), 'placeholder selected: option');
-+    assert_true(dormant($('any')), 'placeholder selected: select');
++    assert_true(dormant($('state')), `placeholder selected: the US option isn't selected, so it is off (${S} "is on" step 5)`);
++    assert_true(dormant($('any')), `placeholder selected: the select's value is "", so it is off (${S} "is on" step 6)`);
 +    $('s').value = 'US';
-+    assert_false(dormant($('state')), 'US selected: option');
-+    assert_false(dormant($('any')), 'US selected: select');
++    assert_false(dormant($('state')), `US selected: the option is on (${S} "is on" step 5)`);
++    assert_false(dormant($('any')), `US selected: the select's value isn't empty, so it is on (${S} "is on" step 6)`);
 +    $('s').selectedIndex = 2;
-+    assert_true(dormant($('state')), 'CA selected: option');
-+    assert_false(dormant($('any')), 'CA selected: select');
++    assert_true(dormant($('state')), `CA selected: the US option is off (${S} "is on" step 5)`);
++    assert_false(dormant($('any')), `CA selected: the select is on (${S} "is on" step 6)`);
 +  }, 'an option is on when it is selected, and a select when its value is not empty');
 +
 +  promise_test(async (t) => {
-+    const $ = await fixture(t, `
++    const $ = await inserted(t, `
++      <select id="s"><option id="a">A</option><option id="b" selected>B</option></select>
++      <p id="pa" enabledby="a"></p><p id="pb" enabledby="b"></p>
++      <select><option id="first">First</option><option id="second">Second</option></select>
++      <p id="pf" enabledby="first"></p><p id="ps" enabledby="second"></p>
++      <select multiple><option id="m1" selected>1</option><option id="m2" selected>2</option><option id="m3">3</option></select>
++      <p id="p1" enabledby="m1"></p><p id="p2" enabledby="m2"></p><p id="p3" enabledby="m3"></p>`);
++    assert_not_dormant($('pf'), 'the first option of a select with none marked selected',
++      `the selectedness setting algorithm selects it, ${S} "is on" step 5`);
++    assert_dormant($('ps'), 'the second option of that select', `it isn't selected, ${S} "is on" step 5`);
++    assert_not_dormant($('pb'), 'an option with the selected attribute', `${S} "is on" step 5`);
++    $('a').selected = true;
++    assert_true($('b').hasAttribute('selected'), 'precondition: the other option keeps its selected attribute');
++    assert_dormant($('pb'), 'that option after another was selected',
++      `selectedness, not the selected attribute, ${S} "is on" step 5`);
++    assert_not_dormant($('pa'), 'the option selected by script', `${S} "is on" step 5`);
++    assert_not_dormant($('p1'), 'the first selected option of a select multiple', `${S} "is on" step 5`);
++    assert_not_dormant($('p2'), 'the second selected option of a select multiple', `${S} "is on" step 5`);
++    assert_dormant($('p3'), 'an option of a select multiple that isn\'t selected', `${S} "is on" step 5`);
++    $('m1').selected = false;
++    assert_dormant($('p1'), 'an option of a select multiple, deselected by script', `${S} "is on" step 5`);
++  }, 'an option is on by its selectedness, also when selected by default or in a select multiple');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `
++      <input id="i" list="l"><datalist id="l"><option id="on" value="a" selected></option><option id="off" value="b"></option></datalist>
++      <p id="pon" enabledby="on"></p><p id="poff" enabledby="off"></p>`);
++    assert_not_dormant($('pon'), 'a datalist option with the selected attribute',
++      `an option with no select ancestor is its own control, and is on by its selectedness, ${S} "is on" steps 2 and 5`);
++    assert_dormant($('poff'), 'a datalist option that isn\'t selected', `${S} "is on" step 5`);
++    $('on').selected = false;
++    assert_dormant($('pon'), 'the first, deselected by script', `${S} "is on" step 5`);
++  }, 'an option outside a select is on by its own selectedness');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `
++      <select><option id="d" disabled selected>Disabled</option><option id="e">Other</option></select>
++      <select><optgroup disabled><option id="g" selected>In a disabled group</option></optgroup></select>
++      <p id="pd" enabledby="d"></p><p id="pe" enabledby="e"></p><p id="pg" enabledby="g"></p>`);
++    assert_true($('d').matches(':disabled') && $('g').matches(':disabled'), 'precondition: both options are disabled');
++    assert_dormant($('pe'), 'an option that isn\'t selected', `${S} "is on" step 5`);
++    assert_not_dormant($('pd'), 'a selected option with the disabled attribute',
++      `for an option in a select, only the select's disabled state counts, ${S} "is on" steps 2 and 3`);
++    assert_not_dormant($('pg'), 'a selected option in a disabled optgroup', `${S} "is on" steps 2 and 3`);
++  }, 'for an option in a select, only the select\'s disabled state counts: a selected disabled option is on');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `
++      <select id="multi" multiple><option value="" selected>None</option><option value="a" selected>A</option></select>
++      <select id="empty"></select>
++      <select id="valued"><option value="">Choose</option><option value=" ">Space</option></select>
++      <p id="pm" enabledby="multi"></p><p id="pe" enabledby="empty"></p><p id="pv" enabledby="valued"></p>`);
++    assert_dormant($('pm'), 'a select multiple whose first selected option has an empty value',
++      `its value is the first selected option's value, "", even though a later selected option has a value, ${S} "is on" step 6`);
++    assert_dormant($('pe'), 'a select with no options', `its value is "", ${S} "is on" step 6`);
++    assert_dormant($('pv'), 'a select with its empty placeholder selected', `${S} "is on" step 6`);
++    $('valued').selectedIndex = 1;
++    assert_not_dormant($('pv'), 'that select with " " selected', `" " isn't empty, ${S} "is on" step 6`);
++    $('multi').options[0].selected = false;
++    assert_not_dormant($('pm'), 'the select multiple, once only "a" is selected', `${S} "is on" step 6`);
++  }, 'a select is on when its value, the first selected option\'s value, is not empty');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `
 +      <input id="coupon"><button id="apply" enabledby="coupon">Apply</button>
 +      <textarea id="notes"></textarea><p id="hint" enabledby="notes"></p>
 +      <input type="hidden" id="token" value="x"><p id="secret" enabledby="token"></p>`);
-+    assert_true(dormant($('apply')), 'empty input');
++    assert_true(dormant($('apply')), `empty input: off (${S} "is on" step 6)`);
 +    $('coupon').value = 'SAVE';
-+    assert_false(dormant($('apply')), 'input with a value');
-+    assert_true(dormant($('hint')), 'empty textarea');
++    assert_false(dormant($('apply')), `input with a value: on (${S} "is on" step 6)`);
++    assert_true(dormant($('hint')), `empty textarea: off (${S} "is on" step 6)`);
 +    $('notes').value = 'Leave it at the door';
-+    assert_false(dormant($('hint')), 'textarea with a value');
-+    assert_false(dormant($('secret')), 'hidden input with a value');
++    assert_false(dormant($('hint')), `textarea with a value: on (${S} "is on" step 6)`);
++    assert_false(dormant($('secret')), `hidden input with a value: on (${S} "is on" step 6)`);
 +    $('token').value = '';
-+    assert_true(dormant($('secret')), 'hidden input emptied');
++    assert_true(dormant($('secret')), `hidden input emptied: off (${S} "is on" step 6)`);
 +  }, 'other inputs, and textareas, are on when their value is not empty');
 +
 +  promise_test(async (t) => {
-+    const $ = await fixture(t, `
++    const $ = await inserted(t, `
++      <input id="text" value=" "><input type="email" id="email" value=" "><input type="number" id="number" value="abc">
++      <input type="number" id="five" value="5"><textarea id="newline"></textarea><input id="attr" value="x">
++      <input id="ro" value="y" readonly>
++      <p id="pt" enabledby="text"></p><p id="pe" enabledby="email"></p><p id="pn" enabledby="number"></p>
++      <p id="p5" enabledby="five"></p><p id="pl" enabledby="newline"></p><p id="pa" enabledby="attr"></p><p id="pr" enabledby="ro"></p>`);
++    $('newline').value = '\n';
++    assert_not_dormant($('pt'), 'a text input whose value is " "', `whitespace isn't empty, ${S} "is on" step 6`);
++    assert_not_dormant($('pl'), 'a textarea whose value is a line feed', `${S} "is on" step 6`);
++    assert_dormant($('pe'), 'an email input with value=" "',
++      `the value IDL attribute returns the sanitized value, "", ${S} "is on" step 6`);
++    assert_dormant($('pn'), 'a number input with value="abc"', `its sanitized value is "", ${S} "is on" step 6`);
++    assert_not_dormant($('p5'), 'a number input with value="5"', `${S} "is on" step 6`);
++    assert_not_dormant($('pa'), 'an input with only a value content attribute',
++      `the value IDL attribute returns the default value, ${S} "is on" step 6`);
++    assert_not_dormant($('pr'), 'a read-only input with a value', `only disabled controls are off, ${S} "is on" steps 3 and 6`);
++    $('attr').value = '';
++    assert_dormant($('pa'), 'that input, emptied by script though its value attribute is "x"', `${S} "is on" step 6`);
++  }, 'a value is read through the value IDL attribute: after sanitization, and whitespace counts');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `
++      <input type="range" id="range"><input type="color" id="color"><input type="date" id="date"><input type="file" id="file">
++      <input type="submit" id="submit"><input type="submit" id="go" value="Go"><input type="button" id="b" value="x">
++      <input type="reset" id="reset" value=""><button id="button" value="x">Button</button>
++      <p id="prange" enabledby="range"></p><p id="pcolor" enabledby="color"></p><p id="pdate" enabledby="date"></p>
++      <p id="pfile" enabledby="file"></p><p id="psubmit" enabledby="submit"></p><p id="pgo" enabledby="go"></p>
++      <p id="pb" enabledby="b"></p><p id="preset" enabledby="reset"></p><p id="pbutton" enabledby="button"></p>`);
++    assert_not_dormant($('prange'), 'a range input', `it always has a value, so it is always on (${S}, note)`);
++    assert_not_dormant($('pcolor'), 'a color input', `it always has a value, so it is always on (${S}, note)`);
++    assert_dormant($('pdate'), 'a date input with no value', `${S} "is on" step 6`);
++    assert_dormant($('pfile'), 'a file input with no file', `${S} "is on" step 6`);
++    assert_dormant($('psubmit'), 'a submit input with no value attribute',
++      `its value is "" (its label isn't its value), so it is off (${S}, note)`);
++    assert_not_dormant($('pgo'), 'a submit input with value="Go"', `button inputs are on when their value isn't empty (${S}, note)`);
++    assert_not_dormant($('pb'), 'a button input with value="x"', `${S}, note`);
++    assert_dormant($('preset'), 'a reset input with value=""', `${S}, note`);
++    assert_dormant($('pbutton'), 'a button element with value="x"', `button elements are always off (${S}, note; "is on" step 7)`);
++  }, 'range and color inputs are always on, button inputs are on by their value, and button elements are always off');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `
 +      <div id="div">text</div><button id="button" value="x">B</button><details id="details" open></details>
 +      <p id="a" enabledby="div"></p><p id="b" enabledby="button"></p><p id="c" enabledby="details"></p>
 +      <p id="missing" enabledby="nothing"></p><p id="empty" enabledby=""></p>`);
-+    for (const id of ['a', 'b', 'c']) assert_true(dormant($(id)), `controlled by ${id}`);
-+    assert_true(dormant($('missing')), 'no element has the ID');
-+    assert_true(dormant($('empty')), 'empty attribute');
++    for (const id of ['a', 'b', 'c']) {
++      assert_true(dormant($(id)), `#${id}: its controlling element isn't an input, select, textarea, or option, so it is off (${S} "is on" step 7)`);
++    }
++    assert_true(dormant($('missing')), `no element has the ID, so there is no controlling element: dormant (${S} "is dormant" step 4)`);
++    assert_true(dormant($('empty')), `an empty attribute names no element: dormant (${S} "is dormant" step 4)`);
 +  }, 'other controlling elements are off, and a missing controlling element makes the element dormant');
 +
 +  promise_test(async (t) => {
-+    const $ = await fixture(t, `
++    if (!customElements.get('enabledby-face')) {
++      customElements.define('enabledby-face', class extends HTMLElement {
++        static formAssociated = true;
++        get value() { return 'x'; }
++      });
++    }
++    const $ = await inserted(t, `
++      <input id="on" value="x"><p id="pon" enabledby="on"></p>
++      <output id="output">x</output><enabledby-face id="face"></enabledby-face><data id="data" value="x">x</data>
++      <progress id="progress" value="0.5"></progress><meter id="meter" value="1"></meter><ol><li id="li" value="3">x</li></ol>
++      <svg><text id="svg">x</text></svg>
++      <p id="poutput" enabledby="output"></p><p id="pface" enabledby="face"></p><p id="pdata" enabledby="data"></p>
++      <p id="pprogress" enabledby="progress"></p><p id="pmeter" enabledby="meter"></p><p id="pli" enabledby="li"></p>
++      <p id="psvg" enabledby="svg"></p>`);
++    assert_not_dormant($('pon'), 'precondition: an element controlled by an input with a value', `${S} "is on" step 6`);
++    // What a script could mistake for each one's value; none is empty.
++    const values = { output: 'x', face: 'x', data: 'x', progress: 0.5, meter: 1, li: 3 };
++    for (const [id, value] of Object.entries(values)) {
++      assert_equals($(id).value, value, `precondition: #${id} has a value property that isn't empty`);
++    }
++    assert_true($('svg') instanceof SVGTextElement, 'precondition: #svg is an SVG text element');
++    assert_equals($('svg').textContent, 'x', 'precondition: #svg has text content');
++    for (const id of ['output', 'face', 'data', 'progress', 'meter', 'li', 'svg']) {
++      assert_dormant($(`p${id}`), `an element controlled by #${id}`,
++        `only input, select, textarea, and option elements can be on, whatever value another element has, ${S} "is on" step 7`);
++    }
++  }, 'elements other than inputs, selects, textareas, and options are off, even with a value');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `
 +      <input type="checkbox" id="a" checked disabled><p id="pa" enabledby="a"></p>
 +      <fieldset disabled>
 +        <legend><input type="checkbox" id="in-legend" checked></legend>
@@ -1038,87 +1532,377 @@ index 0000000000000..38a16039e70e4
 +      </fieldset>
 +      <p id="pb" enabledby="b"></p><p id="pl" enabledby="in-legend"></p>
 +      <select id="s" disabled><option id="o" selected>x</option></select><p id="po" enabledby="o"></p>`);
-+    assert_true(dormant($('pa')), 'disabled checkbox');
-+    assert_true(dormant($('pb')), 'checkbox in a disabled fieldset');
-+    assert_false(dormant($('pl')), 'checkbox in the first legend of a disabled fieldset');
-+    assert_true(dormant($('po')), 'option in a disabled select');
++    assert_true(dormant($('pa')), `a disabled checkbox is off (${S} "is on" step 3)`);
++    assert_true(dormant($('pb')), `a checkbox in a disabled fieldset is disabled, so off (${S} "is on" step 3)`);
++    assert_false(dormant($('pl')), `a checkbox in the first legend of a disabled fieldset isn't disabled, so it is on (${S} "is on" step 3)`);
++    assert_true(dormant($('po')), `an option in a disabled select is off: the select is its control (${S} "is on" steps 2 and 3)`);
 +    $('a').disabled = false;
-+    assert_false(dormant($('pa')), 'enabled again');
++    assert_false(dormant($('pa')), `enabled again: on (${S} "is on" step 3)`);
 +  }, 'a disabled controlling element is off');
 +
 +  promise_test(async (t) => {
-+    const $ = await fixture(t, `
++    const $ = await inserted(t, `
++      <fieldset disabled><legend>First</legend><legend><input type="checkbox" id="second" checked></legend></fieldset>
++      <fieldset><select id="s"><option id="o" selected>x</option></select></fieldset>
++      <input type="text" id="t" value="x" disabled>
++      <p id="p2" enabledby="second"></p><p id="po" enabledby="o"></p><p id="pt" enabledby="t"></p>`);
++    assert_dormant($('p2'), 'a checkbox in the second legend of a disabled fieldset',
++      `only the first legend is exempt, so it is disabled and off, ${S} "is on" step 3`);
++    assert_dormant($('pt'), 'a disabled text input with a value', `${S} "is on" step 3`);
++    assert_not_dormant($('po'), 'a selected option in an enabled select', `${S} "is on" step 5`);
++    $('s').parentElement.disabled = true;
++    assert_dormant($('po'), 'that option, once its select is in a disabled fieldset', `${S} "is on" steps 2 and 3`);
++  }, 'a control in a disabled fieldset is off, except in its first legend, and an option follows its select');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `
 +      <input type="checkbox" id="gift">
 +      <fieldset id="outer" enabledby="gift">
 +        <input type="checkbox" id="wrap" checked>
 +        <label id="message" enabledby="wrap"><textarea></textarea></label>
 +      </fieldset>`);
-+    assert_true(dormant($('outer')), 'outer');
-+    assert_true(dormant($('message')), 'a checked controller in a dormant subtree is off');
++    assert_true(dormant($('outer')), `outer: its checkbox is unchecked (${S})`);
++    assert_true(dormant($('message')), `a checked controlling element in a dormant subtree is off (${S} "is on" step 1)`);
 +    $('gift').click();
-+    assert_false(dormant($('message')), 'gift checked');
++    assert_false(dormant($('message')), `gift checked: wrap is no longer in a dormant subtree, and is checked (${S})`);
 +    $('wrap').click();
-+    assert_true(dormant($('message')), 'wrap unchecked');
++    assert_true(dormant($('message')), `wrap unchecked (${S} "is on" step 4)`);
 +  }, 'nesting: a controlling element in a dormant subtree is off');
 +
 +  promise_test(async (t) => {
-+    const $ = await fixture(t, `
++    const $ = await inserted(t, `
++      <input type="checkbox" id="c1">
++      <input type="checkbox" id="c2" checked enabledby="c1"><p id="p" enabledby="c2"></p>
++      <select id="s" enabledby="c1"><option id="o" selected>x</option></select><p id="po" enabledby="o"></p>
++      <div enabledby="c1"><datalist><option id="d" selected></option></datalist></div><p id="pd" enabledby="d"></p>`);
++    assert_dormant($('c2'), 'precondition: a checkbox whose own controlling element is unchecked', S);
++    assert_dormant($('p'), 'an element controlled by that checked but dormant checkbox',
++      `"any inclusive ancestor" includes the controlling element itself, ${S} "is on" step 1`);
++    assert_dormant($('po'), 'an element controlled by a selected option of a dormant select', `${S} "is on" step 1`);
++    assert_dormant($('pd'), 'an element controlled by a selected datalist option in a dormant div',
++      `an option outside a select isn't a form control, so only the dormant ancestor makes it off, ${S} "is on" step 1`);
++    $('c1').checked = true;
++    assert_not_dormant($('p'), 'the first, once c1 is checked', S);
++    assert_not_dormant($('po'), 'the second, once c1 is checked', S);
++    assert_not_dormant($('pd'), 'the third, once c1 is checked', S);
++  }, 'a controlling element that is itself dormant, or in any dormant element, is off');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `
 +      <input type="checkbox" id="c" checked>
 +      <div id="a" enabledby="b"><input type="checkbox" id="x" checked></div>
 +      <div id="b" enabledby="x"></div>
 +      <fieldset id="self" enabledby="inside"><input type="checkbox" id="inside" checked></fieldset>
 +      <div id="me" enabledby="me"></div>`);
-+    assert_true(dormant($('a')), 'a names b, which names a checkbox inside a');
-+    assert_true(dormant($('b')), 'b');
-+    assert_true(dormant($('self')), 'controlling element inside the element');
-+    assert_true(dormant($('me')), 'names itself');
++    assert_true(dormant($('a')), `a names b, which names a checkbox inside a: dormant (${S}, note)`);
++    assert_true(dormant($('b')), `b, whose controlling checkbox is inside a: dormant (${S}, note)`);
++    assert_true(dormant($('self')), `its controlling element is inside it: dormant (${S} "is dormant" step 2)`);
++    assert_true(dormant($('me')), `names itself: dormant (${S} "is dormant" step 2)`);
 +  }, 'elements that depend on themselves are dormant');
 +
 +  promise_test(async (t) => {
-+    const $ = await fixture(t, '<input type="checkbox" id="c" checked><input type="checkbox" id="d"><p id="p" enabledby="c"></p>');
++    const $ = await inserted(t, `
++      <input type="checkbox" id="on" checked>
++      <input type="checkbox" id="me" checked enabledby="me">
++      <input type="checkbox" id="x" checked enabledby="y"><input type="checkbox" id="y" checked enabledby="x">
++      <fieldset id="A" enabledby="cb-b"><input type="checkbox" id="cb-a" checked></fieldset>
++      <fieldset id="B" enabledby="cb-a"><input type="checkbox" id="cb-b" checked></fieldset>`);
++    assert_dormant($('me'), 'a checked checkbox that names itself',
++      `it is dormant given a path that holds it, so it is off, ${S} "is dormant" step 2, "is on" step 1`);
++    assert_dormant($('x'), 'a checked checkbox that names another checked checkbox that names it',
++      `elements that name each other are all dormant (${S}, note)`);
++    assert_dormant($('y'), 'the other checkbox of that pair', `${S}, note`);
++    assert_dormant($('A'), 'a fieldset whose checked controlling checkbox is in a fieldset controlled by a checkbox in the first',
++      `a cycle through a chain (${S}, note)`);
++    assert_dormant($('B'), 'the other fieldset', `${S}, note`);
++    $('me').enabledBy = 'on';
++    await settled(t);
++    assert_not_dormant($('me'), 'that checkbox, once it names another checked checkbox', `${S} "is on" step 4`);
++    $('x').enabledBy = 'on';
++    await settled(t);
++    assert_not_dormant($('x'), 'the first of the pair, once it names another checked checkbox', S);
++    assert_not_dormant($('y'), 'the second, whose controlling checkbox is now on', S);
++  }, 'checked checkboxes that name each other, or themselves, are all dormant');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `
++      <input type="checkbox" id="k" checked>
++      <input type="checkbox" id="c" checked enabledby="k">
++      <div id="d1" enabledby="c"><div id="d2" enabledby="c"><input type="checkbox" id="x" checked></div></div>
++      <p id="p" enabledby="x"></p>`);
++    assert_not_dormant($('p'), 'an element whose controlling checkbox is inside two elements that both depend on c',
++      `c is reached twice, by different routes, which isn't a cycle: each step clones the path, ${S} "is dormant" step 5`);
++    $('k').checked = false;
++    assert_dormant($('p'), 'the same element, once k is unchecked', `${S} "is on" step 1`);
++  }, 'an element reached twice by different routes is not a cycle');
++  promise_test(async (t) => {
++    const $ = await inserted(t, '<input type="checkbox" id="c" checked><input type="checkbox" id="d"><p id="p" enabledby="c"></p>');
 +    const [c, d] = [$('c'), $('d')];
-+    assert_false(dormant($('p')), 'before');
++    assert_false(dormant($('p')), `before: its controlling checkbox is checked (${S})`);
 +    $('p').setAttribute('enabledby', 'd');
 +    await settled(t);
-+    assert_true(dormant($('p')), 'attribute changed');
++    assert_true(dormant($('p')), `attribute changed to name an unchecked checkbox (${S})`);
 +    d.id = 'other';
 +    c.id = 'd';
 +    await settled(t);
-+    assert_false(dormant($('p')), 'IDs changed');
++    assert_false(dormant($('p')), `IDs changed: the checked checkbox now has the ID (#the-content-attribute, ${S})`);
 +    c.remove();
 +    await settled(t);
-+    assert_true(dormant($('p')), 'controlling element removed');
++    assert_true(dormant($('p')), `controlling element removed: no element has the ID (${S} "is dormant" step 4)`);
 +    $('p').enabledByElement = d;
 +    await settled(t);
-+    assert_true(dormant($('p')), 'set by element, unchecked');
++    assert_true(dormant($('p')), `set by element, unchecked (#the-idl-attributes, ${S})`);
 +    $('p').enabledByElement.checked = true;
-+    assert_false(dormant($('p')), 'set by element, checked');
++    assert_false(dormant($('p')), `set by element, checked (#the-idl-attributes, ${S})`);
 +    $('p').removeAttribute('enabledby');
 +    await settled(t);
-+    assert_false(dormant($('p')), 'attribute removed');
++    assert_false(dormant($('p')), `attribute removed: never dormant (${S} "is dormant" step 1)`);
 +  }, 'dormancy follows changes to the attribute, IDs, and the tree');
 +
 +  promise_test(async (t) => {
-+    const $ = await fixture(t, '<form id="f"><input type="checkbox" id="c"><p id="p" enabledby="c"></p></form>');
++    const $ = await inserted(t, '<form id="f"><input type="checkbox" id="c"><p id="p" enabledby="c"></p></form>');
 +    $('c').click();
-+    assert_false(dormant($('p')), 'checked');
++    assert_false(dormant($('p')), `checked (${S})`);
 +    $('f').reset();
 +    await settled(t);
-+    assert_true(dormant($('p')), 'reset');
++    assert_true(dormant($('p')), `reset unchecks the checkbox, and dormancy follows (#other-features, Form reset)`);
 +  }, 'resetting the form resets dormancy with the controlling element');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `
++      <select id="later"><option value="x">X</option><option value="" selected>None</option></select>
++      <select id="text"><option>A</option></select>
++      <select id="blank"><option></option><option>B</option></select>
++      <p id="pl" enabledby="later"></p><p id="pt" enabledby="text"></p><p id="pb" enabledby="blank"></p>`);
++    assert_equals($('later').selectedIndex, 1, 'precondition: the second option, with an empty value, is selected');
++    assert_dormant($('pl'), 'an element controlled by a select whose selected option, not the first, has value=""',
++      `the select's value is "", wherever the option is, ${S} "is on" step 6`);
++    assert_not_dormant($('pt'), 'an element controlled by a select whose only option has no value attribute',
++      `the option's value is its text, "A", so the select's value isn't empty, ${S} "is on" step 6`);
++    assert_dormant($('pb'), 'an element controlled by a select whose selected option has no value attribute and no text',
++      `its value is "", ${S} "is on" step 6`);
++    $('later').selectedIndex = 0;
++    assert_not_dormant($('pl'), 'the first, once the option with value "x" is selected', `${S} "is on" step 6`);
++    $('blank').selectedIndex = 1;
++    assert_not_dormant($('pb'), 'the third, once the option with text "B" is selected', `${S} "is on" step 6`);
++  }, 'a select is on by its value wherever the selected option is, and an option\'s value defaults to its text');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `
++      <select id="s" disabled><optgroup label="G"><option id="o" selected>x</option></optgroup></select>
++      <select><optgroup label="G"><option id="e" selected>x</option></optgroup></select>
++      <p id="po" enabledby="o"></p><p id="pe" enabledby="e"></p>`);
++    assert_not_dormant($('pe'), 'precondition: an element controlled by a selected option in an optgroup of an enabled select',
++      `${S} "is on" step 5`);
++    assert_dormant($('po'), 'an element controlled by a selected option in an optgroup of a disabled select',
++      `the option's control is its nearest select ancestor, not only a parent select, and that is disabled, ${S} "is on" steps 2 and 3`);
++    $('s').disabled = false;
++    assert_not_dormant($('po'), 'that element, once the select is enabled', `${S} "is on" steps 2 and 3`);
++  }, 'an option in an optgroup follows its select\'s disabled state');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `
++      <input type="checkbox" id="off"><input type="checkbox" id="on" checked>
++      <div id="outer" enabledby="off"><div id="inner" enabledby="on"><input type="checkbox" id="x" checked></div></div>
++      <p id="p" enabledby="x"></p>`);
++    assert_dormant($('outer'), 'precondition: the outer div, whose box is unchecked', S);
++    assert_not_dormant($('inner'), 'precondition: the inner div, whose box is checked and outside the outer div', S);
++    assert_dormant($('p'), 'an element whose checked controlling checkbox is in a div that is on, inside a dormant div',
++      `any inclusive ancestor counts, not only the nearest one with the attribute, ${S} "is on" step 1`);
++    $('off').checked = true;
++    assert_not_dormant($('p'), 'the same element, once the outer div is on', `${S} "is on" step 1`);
++  }, 'a controlling element in an element that is on, inside a dormant element, is off');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/enabledby-attribute/edge-cases.html b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/edge-cases.html
 new file mode 100644
-index 0000000000000..dad8cb76b9972
+index 0000000000000..047eb9cfe4aee
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/edge-cases.html
-@@ -0,0 +1,176 @@
+@@ -0,0 +1,443 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>enabledby attribute: edge cases</title>
 +<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/">
-+<script src="/resources/testharness.js"></script>
-+<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testharness.js">
++  const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
++  const record = (el) => {
++    const events = [];
++    el.addEventListener('dormantchange', (e) => events.push(`${e.oldState}>${e.newState}`));
++    return events;
++  };
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<input type="checkbox" id="c"><p id="p" enabledby="c"></p>');
++    const p = $('p');
++    await frame();
++    const events = record(p);
++    p.remove();
++    $('c').checked = true;
++    await frame();
++    assert_array_equals(events, [], 'nothing fires at a disconnected element');
++    $('c').after(p);
++    await frame();
++    assert_array_equals(events, ['dormant>enabled'],
++      'the reported dormancy is kept while disconnected, so the change shows once it is back');
++  }, 'dormantchange: an element removed and inserted again keeps its reported dormancy');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<input type="checkbox" id="c"><p id="a" enabledby="c"></p><p id="b" enabledby="c"></p>');
++    await frame();
++    const b = $('b');
++    const events = record(b);
++    $('a').addEventListener('dormantchange', () => b.remove());
++    $('c').checked = true;
++    await frame();
++    assert_array_equals(events, [], 'an element removed by an earlier listener gets no event');
++    assert_false(b.isConnected);
++  }, 'dormantchange: a listener removing a later element');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<input type="checkbox" id="c"><p id="p" enabledby="c" ondormantchange="this.dataset.fired = event.newState"></p>');
++    await frame();
++    $('c').checked = true;
++    await frame();
++    assert_equals($('p').dataset.fired, 'enabled', 'the content attribute handler runs');
++  }, 'dormantchange: the ondormantchange content attribute');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<input type="checkbox" id="c"><p id="p" enabledby="c"></p>');
++    await frame();
++    const events = record($('p'));
++    $('c').checked = true;
++    $('p').removeAttribute('enabledby');
++    await frame();
++    assert_array_equals(events, [], 'no event after the attribute is removed');
++  }, 'dormantchange: removing the attribute before the frame');
++
++  test(() => {
++    const div = document.createElement('div');
++    div.innerHTML = '<input id="v"><div id="d" enabledby="v"><input id="i"><button id="b"></button></div>';
++    const [v, d, i, b] = ['v', 'd', 'i', 'b'].map((id) => div.querySelector(`#${id}`));
++    assert_true(dormant(d), 'an empty input is off');
++    assert_true(i.matches(':disabled') && b.matches(':disabled'), 'its controls are disabled');
++    assert_false(i.willValidate, 'and barred from constraint validation');
++    v.value = 'x';
++    assert_false(dormant(d), 'a value turns it on');
++    assert_false(i.matches(':disabled'), 'the input is enabled');
++    assert_true(i.willValidate, 'and validated');
++    d.removeAttribute('enabledby');
++    v.value = '';
++    assert_false(b.matches(':disabled'), 'without the attribute, nothing is disabled');
++    d.setAttribute('enabledby', 'v');
++    assert_true(b.matches(':disabled'), 'with it again, the empty input disables it');
++    document.body.append(div);
++    assert_true(i.matches(':disabled'), 'still disabled once connected');
++    v.value = 'y';
++    assert_false(i.matches(':disabled'), 'and enabled by a value once connected');
++    div.remove();
++  }, 'a tree that isn\'t connected: the disabled state follows value and attribute changes');
++
++  test((t) => {
++    const $ = fixture(t, '<input type="checkbox" id="c" checked><fieldset id="f" enabledby="c"><input id="i"></fieldset><input type="checkbox" id="u">');
++    const [c, u, i] = [$('c'), $('u'), $('i')];
++    c.id = '';
++    assert_true(i.matches(':disabled'), 'disabled at once when the ID goes');
++    assert_equals(display($('f')), 'none');
++    u.id = 'c';
++    u.checked = true;
++    assert_false(i.matches(':disabled'), 'enabled at once by another checked element taking the ID');
++    u.remove();
++    assert_true(i.matches(':disabled'), 'disabled at once when it is removed');
++    assert_false(i.willValidate, 'and barred from validation');
++  }, 'ID changes and removals update the disabled state and style at once');
++</script>
++<script src="/resources/testharnessreport.js">
++  const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
++  const record = (el) => {
++    const events = [];
++    el.addEventListener('dormantchange', (e) => events.push(`${e.oldState}>${e.newState}`));
++    return events;
++  };
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<input type="checkbox" id="c"><p id="p" enabledby="c"></p>');
++    const p = $('p');
++    await frame();
++    const events = record(p);
++    p.remove();
++    $('c').checked = true;
++    await frame();
++    assert_array_equals(events, [], 'nothing fires at a disconnected element');
++    $('c').after(p);
++    await frame();
++    assert_array_equals(events, ['dormant>enabled'],
++      'the reported dormancy is kept while disconnected, so the change shows once it is back');
++  }, 'dormantchange: an element removed and inserted again keeps its reported dormancy');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<input type="checkbox" id="c"><p id="a" enabledby="c"></p><p id="b" enabledby="c"></p>');
++    await frame();
++    const b = $('b');
++    const events = record(b);
++    $('a').addEventListener('dormantchange', () => b.remove());
++    $('c').checked = true;
++    await frame();
++    assert_array_equals(events, [], 'an element removed by an earlier listener gets no event');
++    assert_false(b.isConnected);
++  }, 'dormantchange: a listener removing a later element');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<input type="checkbox" id="c"><p id="p" enabledby="c" ondormantchange="this.dataset.fired = event.newState"></p>');
++    await frame();
++    $('c').checked = true;
++    await frame();
++    assert_equals($('p').dataset.fired, 'enabled', 'the content attribute handler runs');
++  }, 'dormantchange: the ondormantchange content attribute');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<input type="checkbox" id="c"><p id="p" enabledby="c"></p>');
++    await frame();
++    const events = record($('p'));
++    $('c').checked = true;
++    $('p').removeAttribute('enabledby');
++    await frame();
++    assert_array_equals(events, [], 'no event after the attribute is removed');
++  }, 'dormantchange: removing the attribute before the frame');
++
++  test(() => {
++    const div = document.createElement('div');
++    div.innerHTML = '<input id="v"><div id="d" enabledby="v"><input id="i"><button id="b"></button></div>';
++    const [v, d, i, b] = ['v', 'd', 'i', 'b'].map((id) => div.querySelector(`#${id}`));
++    assert_true(dormant(d), 'an empty input is off');
++    assert_true(i.matches(':disabled') && b.matches(':disabled'), 'its controls are disabled');
++    assert_false(i.willValidate, 'and barred from constraint validation');
++    v.value = 'x';
++    assert_false(dormant(d), 'a value turns it on');
++    assert_false(i.matches(':disabled'), 'the input is enabled');
++    assert_true(i.willValidate, 'and validated');
++    d.removeAttribute('enabledby');
++    v.value = '';
++    assert_false(b.matches(':disabled'), 'without the attribute, nothing is disabled');
++    d.setAttribute('enabledby', 'v');
++    assert_true(b.matches(':disabled'), 'with it again, the empty input disables it');
++    document.body.append(div);
++    assert_true(i.matches(':disabled'), 'still disabled once connected');
++    v.value = 'y';
++    assert_false(i.matches(':disabled'), 'and enabled by a value once connected');
++    div.remove();
++  }, 'a tree that isn\'t connected: the disabled state follows value and attribute changes');
++
++  test((t) => {
++    const $ = fixture(t, '<input type="checkbox" id="c" checked><fieldset id="f" enabledby="c"><input id="i"></fieldset><input type="checkbox" id="u">');
++    const [c, u, i] = [$('c'), $('u'), $('i')];
++    c.id = '';
++    assert_true(i.matches(':disabled'), 'disabled at once when the ID goes');
++    assert_equals(display($('f')), 'none');
++    u.id = 'c';
++    u.checked = true;
++    assert_false(i.matches(':disabled'), 'enabled at once by another checked element taking the ID');
++    u.remove();
++    assert_true(i.matches(':disabled'), 'disabled at once when it is removed');
++    assert_false(i.willValidate, 'and barred from validation');
++  }, 'ID changes and removals update the disabled state and style at once');
++</script>
 +<body>
 +<script>
 +  'use strict';
@@ -1288,136 +2072,523 @@ index 0000000000000..dad8cb76b9972
 +    assert_equals(p.enabledByElement, null, 'a disconnected element is not returned');
 +    assert_true(dormant(p), 'so the element is dormant');
 +  }, 'enabledByElement with elements outside the usual cases');
++
++  const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
++  const record = (el) => {
++    const events = [];
++    el.addEventListener('dormantchange', (e) => events.push(`${e.oldState}>${e.newState}`));
++    return events;
++  };
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<input type="checkbox" id="c"><p id="p" enabledby="c"></p>');
++    const p = $('p');
++    await frame();
++    const events = record(p);
++    p.remove();
++    $('c').checked = true;
++    await frame();
++    assert_array_equals(events, [], 'nothing fires at a disconnected element');
++    $('c').after(p);
++    await frame();
++    assert_array_equals(events, ['dormant>enabled'],
++      'the reported dormancy is kept while disconnected, so the change shows once it is back');
++  }, 'dormantchange: an element removed and inserted again keeps its reported dormancy');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<input type="checkbox" id="c"><p id="a" enabledby="c"></p><p id="b" enabledby="c"></p>');
++    await frame();
++    const b = $('b');
++    const events = record(b);
++    $('a').addEventListener('dormantchange', () => b.remove());
++    $('c').checked = true;
++    await frame();
++    assert_array_equals(events, [], 'an element removed by an earlier listener gets no event');
++    assert_false(b.isConnected);
++  }, 'dormantchange: a listener removing a later element');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<input type="checkbox" id="c"><p id="p" enabledby="c" ondormantchange="this.dataset.fired = event.newState"></p>');
++    await frame();
++    $('c').checked = true;
++    await frame();
++    assert_equals($('p').dataset.fired, 'enabled', 'the content attribute handler runs');
++  }, 'dormantchange: the ondormantchange content attribute');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<input type="checkbox" id="c"><p id="p" enabledby="c"></p>');
++    await frame();
++    const events = record($('p'));
++    $('c').checked = true;
++    $('p').removeAttribute('enabledby');
++    await frame();
++    assert_array_equals(events, [], 'no event after the attribute is removed');
++  }, 'dormantchange: removing the attribute before the frame');
++
++  test(() => {
++    const div = document.createElement('div');
++    div.innerHTML = '<input id="v"><div id="d" enabledby="v"><input id="i"><button id="b"></button></div>';
++    const [v, d, i, b] = ['v', 'd', 'i', 'b'].map((id) => div.querySelector(`#${id}`));
++    assert_true(dormant(d), 'an empty input is off');
++    assert_true(i.matches(':disabled') && b.matches(':disabled'), 'its controls are disabled');
++    assert_false(i.willValidate, 'and barred from constraint validation');
++    v.value = 'x';
++    assert_false(dormant(d), 'a value turns it on');
++    assert_false(i.matches(':disabled'), 'the input is enabled');
++    assert_true(i.willValidate, 'and validated');
++    d.removeAttribute('enabledby');
++    v.value = '';
++    assert_false(b.matches(':disabled'), 'without the attribute, nothing is disabled');
++    d.setAttribute('enabledby', 'v');
++    assert_true(b.matches(':disabled'), 'with it again, the empty input disables it');
++    document.body.append(div);
++    assert_true(i.matches(':disabled'), 'still disabled once connected');
++    v.value = 'y';
++    assert_false(i.matches(':disabled'), 'and enabled by a value once connected');
++    div.remove();
++  }, 'a tree that isn\'t connected: the disabled state follows value and attribute changes');
++
++  test((t) => {
++    const $ = fixture(t, '<input type="checkbox" id="c" checked><fieldset id="f" enabledby="c"><input id="i"></fieldset><input type="checkbox" id="u">');
++    const [c, u, i] = [$('c'), $('u'), $('i')];
++    c.id = '';
++    assert_true(i.matches(':disabled'), 'disabled at once when the ID goes');
++    assert_equals(display($('f')), 'none');
++    u.id = 'c';
++    u.checked = true;
++    assert_false(i.matches(':disabled'), 'enabled at once by another checked element taking the ID');
++    u.remove();
++    assert_true(i.matches(':disabled'), 'disabled at once when it is removed');
++    assert_false(i.willValidate, 'and barred from validation');
++  }, 'ID changes and removals update the disabled state and style at once');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/enabledby-attribute/events.html b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/events.html
+new file mode 100644
+index 0000000000000..a66153606b4b6
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/events.html
+@@ -0,0 +1,109 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>enabledby attribute: the dormantchange event</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-dormantchange-event">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/helpers.js"></script>
++<body>
++<script>
++  'use strict';
++  // "report dormancy changes" runs in update the rendering, so each test lets a frame pass before it checks.
++  const WHY = '#the-dormantchange-event';
++  const SECTION = '<input type="checkbox" id="c"><fieldset id="f" enabledby="c"><input id="i" enabledby="c"><input id="plain"></fieldset>';
++
++  function record(...elements) {
++    const events = [];
++    for (const el of elements) el.addEventListener('dormantchange', (event) => events.push(event));
++    return events;
++  }
++  const summary = (events) => events.map((event) => `${event.target.id}:${event.oldState}>${event.newState}`);
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, SECTION);
++    assert_dormant($('f'), 'the fieldset, before any change', WHY);
++    const events = record($('f'));
++    await rendered();
++    assert_array_equals(summary(events), [], `no event for the state an element starts in (${WHY})`);
++    $('c').checked = true;
++    assert_array_equals(summary(events), [], `nothing fires in the task that made the change (${WHY})`);
++    await rendered();
++    assert_array_equals(summary(events), ['f:dormant>enabled'], `one event when the element turns on (${WHY})`);
++    $('c').checked = false;
++    await rendered();
++    assert_array_equals(summary(events), ['f:dormant>enabled', 'f:enabled>dormant'], `and one when it turns off (${WHY})`);
++  }, 'dormantchange fires at the element when it turns on and off, at the next rendering update');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, SECTION);
++    await rendered();
++    const events = record($('f'));
++    $('c').checked = true;
++    await rendered();
++    assert_equals(events.length, 1, `one event (${WHY})`);
++    const [event] = events;
++    assert_true(event instanceof ToggleEvent, 'uses ToggleEvent');
++    assert_equals(event.type, 'dormantchange');
++    assert_false(event.bubbles, 'does not bubble');
++    assert_false(event.cancelable, 'is not cancelable');
++    assert_equals(event.oldState, 'dormant');
++    assert_equals(event.newState, 'enabled');
++  }, 'dormantchange is a ToggleEvent that does not bubble and is not cancelable');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, SECTION);
++    await rendered();
++    assert_dormant($('f'), 'the fieldset', WHY);
++    const events = record($('f'));
++    $('c').checked = true;
++    $('c').checked = false;
++    await rendered();
++    assert_array_equals(summary(events), [], `a change that is undone before the frame fires nothing (${WHY})`);
++    $('c').checked = true;
++    $('c').checked = false;
++    $('c').checked = true;
++    await rendered();
++    assert_array_equals(summary(events), ['f:dormant>enabled'], `three changes fire one event (${WHY})`);
++  }, 'changes before the next frame are gathered up');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, SECTION);
++    await rendered();
++    assert_dormant($('f'), 'the fieldset', WHY);
++    const events = record($('f'), $('i'), $('plain'), document.body);
++    $('c').checked = true;
++    await rendered();
++    assert_array_equals(summary(events), ['f:dormant>enabled', 'i:dormant>enabled'],
++      `each element with the attribute gets its own event, in tree order; one without it gets none (${WHY})`);
++  }, 'only elements with enabledby get the event, in tree order');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, '<input type="checkbox" id="c"><input type="checkbox" id="on" checked><p id="p">hint</p>');
++    await rendered();
++    const events = record($('p'));
++    $('p').setAttribute('enabledby', 'c');
++    await rendered();
++    assert_dormant($('p'), 'the paragraph, once it has the attribute', WHY);
++    assert_array_equals(summary(events), [], `no event for the state it has when it gets the attribute (${WHY})`);
++    $('p').setAttribute('enabledby', 'on');
++    await rendered();
++    assert_array_equals(summary(events), ['p:dormant>enabled'], `pointing it at another control reports the change (${WHY})`);
++    $('p').removeAttribute('enabledby');
++    await rendered();
++    $('p').setAttribute('enabledby', 'c');
++    await rendered();
++    assert_array_equals(summary(events), ['p:dormant>enabled'], `removing the attribute forgets the reported state (${WHY})`);
++  }, 'adding the attribute fires nothing; changing what it names does');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, SECTION);
++    await rendered();
++    assert_dormant($('f'), 'the fieldset', WHY);
++    let called = 0;
++    assert_equals($('f').ondormantchange, null, 'initially null');
++    $('f').ondormantchange = () => called++;
++    $('c').checked = true;
++    await rendered();
++    assert_equals(called, 1, `the ondormantchange handler runs (${WHY})`);
++  }, 'ondormantchange is an event handler IDL attribute');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/enabledby-attribute/focus.html b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/focus.html
 new file mode 100644
-index 0000000000000..ef8b31b49409a
+index 0000000000000..8f819b9b42278
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/focus.html
-@@ -0,0 +1,91 @@
+@@ -0,0 +1,284 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>enabledby attribute: focus leaves a dormant subtree for its controlling element</title>
 +<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#focus">
 +<script src="/resources/testharness.js"></script>
 +<script src="/resources/testharnessreport.js"></script>
++<script src="resources/helpers.js"></script>
 +<body>
 +<script>
 +  'use strict';
-+
-+  // Inserted markup may take effect a task late in the polyfill; native support is immediate.
-+  async function fixture(t, html) {
-+    const container = document.createElement('div');
-+    container.innerHTML = html;
-+    document.body.append(container);
-+    t.add_cleanup(() => container.remove());
-+    await new Promise((resolve) => t.step_timeout(resolve, 0));
-+    return (id) => container.querySelector(`#${id}`);
-+  }
-+
-+  // Focus moves in "update the rendering", after animation frame callbacks, so wait for two frames.
-+  const rendered = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
++  const F = '#focus';
 +
 +  const GIFT = `
 +    <form id="form">
 +      <input type="checkbox" id="gift">
-+      <fieldset enabledby="gift">
++      <fieldset id="outer" enabledby="gift">
 +        <input type="checkbox" id="wrap">
-+        <label enabledby="wrap"><textarea id="message"></textarea></label>
++        <label id="label" enabledby="wrap"><textarea id="message"></textarea></label>
 +        <input id="from">
 +      </fieldset>
 +    </form>`;
 +
 +  promise_test(async (t) => {
-+    const $ = await fixture(t, GIFT);
++    const $ = await inserted(t, GIFT);
 +    $('gift').checked = true;
 +    $('from').focus();
-+    assert_equals(document.activeElement, $('from'), 'focused');
++    assert_focused($('from'), 'precondition: the field takes focus');
 +    $('gift').checked = false;
 +    await rendered();
-+    assert_equals(document.activeElement, $('gift'));
++    assert_focused($('gift'), `when the focused field becomes dormant, focus should move to its controlling element (${F})`);
 +  }, 'focus moves to the controlling element when the focused control becomes dormant');
 +
 +  promise_test(async (t) => {
-+    const $ = await fixture(t, GIFT);
++    const $ = await inserted(t, GIFT);
 +    $('gift').checked = true;
 +    $('wrap').checked = true;
 +    $('message').focus();
 +    $('gift').checked = false;
 +    await rendered();
-+    assert_equals(document.activeElement, $('gift'));
++    assert_focused($('gift'),
++      `the nearest dormant ancestor's controlling element, wrap, is disabled, so focus should go on to the next, gift (${F})`);
 +  }, 'with nesting, focus skips a controlling element that is itself disabled');
 +
 +  promise_test(async (t) => {
-+    const $ = await fixture(t, GIFT);
++    const $ = await inserted(t, GIFT);
 +    $('gift').checked = true;
 +    $('wrap').checked = true;
 +    $('message').focus();
 +    $('wrap').checked = false;
 +    await rendered();
-+    assert_equals(document.activeElement, $('wrap'));
++    assert_focused($('wrap'), `focus should move to the nearest dormant ancestor's controlling element (${F})`);
 +  }, 'focus moves to the nearest controlling element that can take it');
 +
 +  promise_test(async (t) => {
-+    const $ = await fixture(t, GIFT);
++    const $ = await inserted(t, GIFT);
++    assert_dormant($('outer'), 'precondition: the fieldset, before gift is checked', '#dormant-elements');
 +    $('gift').checked = true;
 +    $('from').focus();
++    assert_dormant($('label'), 'precondition: the message label, before wrap is checked', '#dormant-elements');
 +    $('wrap').checked = true;
++    assert_not_dormant($('label'), 'precondition: the message label, once wrap is checked', '#dormant-elements');
 +    await rendered();
-+    assert_equals(document.activeElement, $('from'));
++    assert_focused($('from'), `focus should stay where it is: no ancestor of the focused field is dormant (${F})`);
 +  }, 'focus stays when the focused control is not in a dormant subtree');
 +
 +  promise_test(async (t) => {
-+    const $ = await fixture(t, '<input type="hidden" id="token" value="x"><input id="field" enabledby="token">');
++    const $ = await inserted(t, '<input type="hidden" id="token" value="x"><input id="field" enabledby="token">');
 +    $('field').focus();
-+    assert_equals(document.activeElement, $('field'), 'focused');
++    assert_focused($('field'), 'precondition: the field takes focus');
 +    $('token').value = '';
 +    await rendered();
-+    assert_not_equals(document.activeElement, $('field'), 'not the dormant field');
-+    assert_not_equals(document.activeElement, $('token'), 'not the hidden input');
++    assert_not_equals(document.activeElement, $('field'), `the dormant field should lose focus (focus fixup rule, ${F})`);
++    assert_not_equals(document.activeElement, $('token'), `a hidden input isn't a focusable area, so it should not get focus (${F})`);
 +  }, 'when the controlling element cannot take focus, the focus fixup rule applies');
 +
 +  promise_test(async (t) => {
-+    const $ = await fixture(t, GIFT);
++    const $ = await inserted(t, GIFT);
 +    $('gift').click();
 +    $('from').focus();
 +    $('form').reset();
 +    await rendered();
-+    assert_equals(document.activeElement, $('gift'));
++    assert_focused($('gift'), `a form reset that makes the focused field dormant should move focus to its controlling element (${F})`);
 +  }, 'focus moves when a form reset makes the focused control dormant');
++
++  // New subtests.
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, '<input type="checkbox" id="c" checked><input id="field" enabledby="c">');
++    $('field').focus();
++    assert_focused($('field'), 'precondition: the field takes focus');
++    $('c').checked = false;
++    await rendered();
++    assert_focused($('c'),
++      `the focused element is one of its own shadow-including inclusive ancestors, so when it becomes dormant, focus should move to its controlling element (${F})`);
++  }, 'focus moves to the controlling element when the focused element itself becomes dormant');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, GIFT);
++    $('gift').checked = true;
++    $('from').focus();
++    let focused = 0;
++    $('gift').addEventListener('focus', () => { focused++; });
++    $('gift').checked = false;
++    assert_dormant($('outer'), 'precondition: the fieldset, once gift is unchecked', '#dormant-elements');
++    assert_not_equals(document.activeElement, $('gift'),
++      `focus should not move to the controlling element at once: the step runs in "update the rendering" (${F})`);
++    await Promise.resolve();
++    assert_not_equals(document.activeElement, $('gift'), `nor in a microtask (${F})`);
++    await new Promise((resolve) => requestAnimationFrame(() => {
++      t.step(() => assert_not_equals(document.activeElement, $('gift'),
++        `nor before animation frame callbacks run, which come before the focus fixup step in "update the rendering" (${F})`));
++      resolve();
++    }));
++    await rendered();
++    assert_focused($('gift'), `after the rendering update, focus should be on the controlling element (${F})`);
++    assert_equals(focused, 1, `the focusing steps should fire one focus event at the controlling element (${F})`);
++  }, 'focus moves in the rendering update, not at once, and fires a focus event');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `
++      <input type="checkbox" id="outer-c" checked><input type="checkbox" id="inner-c" checked>
++      <fieldset id="outer" enabledby="outer-c"><div id="inner" enabledby="inner-c"><input id="field"></div></fieldset>`);
++    $('field').focus();
++    assert_focused($('field'), 'precondition: the field takes focus');
++    $('inner').setAttribute('enabledby', 'missing');
++    $('outer-c').checked = false;
++    assert_dormant($('inner'), 'precondition: the inner div, which names no element', '#dormant-elements');
++    assert_dormant($('outer'), 'precondition: the outer fieldset', '#dormant-elements');
++    await rendered();
++    assert_focused($('outer-c'),
++      `the nearest dormant ancestor has no controlling element, so focus should go on to the next one's (${F})`);
++  }, 'focus skips a dormant ancestor that has no controlling element');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `
++      <select id="s"><option id="us" selected>US</option><option>CA</option></select>
++      <label id="l" enabledby="us"><input id="state"></label>`);
++    $('state').focus();
++    assert_focused($('state'), 'precondition: the field takes focus');
++    $('s').selectedIndex = 1;
++    assert_dormant($('l'), 'precondition: the label, once US isn\'t selected', '#dormant-elements');
++    await rendered();
++    assert_not_equals(document.activeElement, $('state'), `the dormant field should lose focus (${F})`);
++    assert_not_equals(document.activeElement, $('s'),
++      `the controlling element is the option, which isn't a focusable area, so focus should not go to its select either (${F})`);
++  }, 'when the controlling element is an option, focus doesn\'t move to its select');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, '<input type="checkbox" id="c" checked><div id="host" enabledby="c"></div>');
++    const root = $('host').attachShadow({ mode: 'open' });
++    root.innerHTML = '<input id="inner">';
++    const inner = root.getElementById('inner');
++    inner.focus();
++    assert_equals(root.activeElement, inner, 'precondition: the input in the shadow tree takes focus');
++    $('c').checked = false;
++    assert_dormant($('host'), 'precondition: the shadow host', '#dormant-elements');
++    await rendered();
++    assert_focused($('c'),
++      `the host is a shadow-including ancestor of the focused input, so focus should move to the host's controlling element (${F})`);
++  }, 'focus leaves a shadow tree whose host becomes dormant for the host\'s controlling element');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, GIFT);
++    $('gift').focus();
++    $('gift').click();
++    $('gift').click();
++    assert_dormant($('outer'), 'precondition: the fieldset, once gift is unchecked', '#dormant-elements');
++    await rendered();
++    assert_focused($('gift'), `focus should stay on the controlling element the user just turned off (${F}, note)`);
++  }, 'focus stays on the controlling element when it turns its section off');
++
++  // Two nested sections, each with a focusable controlling element outside both, become dormant in the same task, so
++  // the step sees both dormant at once and has to pick the nearest.
++  const TWO_SECTIONS = `
++    <input type="checkbox" id="on" checked><input type="checkbox" id="outer-c"><input type="checkbox" id="inner-c">
++    <fieldset id="outer" enabledby="on"><div id="inner" enabledby="on"><input id="field"></div></fieldset>`;
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, TWO_SECTIONS);
++    $('field').focus();
++    assert_focused($('field'), 'precondition: the field takes focus');
++    $('outer').setAttribute('enabledby', 'outer-c');
++    $('inner').setAttribute('enabledby', 'inner-c');
++    await settled(t);
++    assert_dormant($('outer'), 'precondition: the outer fieldset, once it names an unchecked checkbox', '#dormant-elements');
++    assert_dormant($('inner'), 'precondition: the inner div, once it names an unchecked checkbox', '#dormant-elements');
++    await rendered();
++    assert_focused($('inner-c'),
++      `both ancestors are dormant and both controlling elements can take focus, so the nearest dormant ancestor's, inner-c, should win: "nearest first" (${F})`);
++  }, 'when nested sections become dormant together, focus goes to the nearest one\'s controlling element');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `
++      <input type="checkbox" id="outer-c"><input type="checkbox" id="inner-c">
++      <fieldset id="outer" enabledby="outer-c"><div id="inner" enabledby="inner-c"><input id="field"></div></fieldset>`, 'form');
++    $('outer-c').click();
++    $('inner-c').click();
++    assert_not_dormant($('inner'), 'precondition: the inner div, once both boxes are checked', '#dormant-elements');
++    $('field').focus();
++    assert_focused($('field'), 'precondition: the field takes focus');
++    $.root.reset();
++    await rendered();
++    assert_dormant($('outer'), 'precondition: the outer fieldset, after the reset', '#other-features');
++    assert_dormant($('inner'), 'precondition: the inner div, after the reset', '#other-features');
++    assert_focused($('inner-c'),
++      `a reset unchecks both boxes at once, so focus should go to the nearest dormant ancestor's controlling element: "nearest first" (${F})`);
++  }, 'when a form reset makes nested sections dormant together, focus goes to the nearest one\'s controlling element');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `
++      <input type="checkbox" id="c" checked>
++      <div id="d" enabledby="c"><a href="#" id="link">Link</a><div tabindex="0" id="box">Box</div></div>`);
++    for (const id of ['link', 'box']) {
++      $('c').checked = true;
++      await settled(t);
++      $(id).focus();
++      assert_focused($(id), `precondition: #${id} takes focus`);
++      $('c').checked = false;
++      assert_dormant($('d'), 'precondition: the div, once the box is unchecked', '#dormant-elements');
++      await rendered();
++      assert_focused($('c'),
++        `#${id} isn't a form control, but the step starts from the DOM anchor of any focused area, so focus should move to the controlling element (${F})`);
++    }
++  }, 'focus moves out of a dormant subtree from any focused element, not only form controls');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `
++      <input type="checkbox" id="on" checked><input type="checkbox" id="outer-c">
++      <input type="checkbox" id="none-c" style="display: none"><div inert><input type="checkbox" id="inert-c"></div>
++      <fieldset id="outer" enabledby="on"><div id="inner" enabledby="on"><input id="field"></div></fieldset>`);
++    for (const id of ['none-c', 'inert-c']) {
++      $('outer').setAttribute('enabledby', 'on');
++      $('inner').setAttribute('enabledby', 'on');
++      await settled(t);
++      $('field').focus();
++      assert_focused($('field'), 'precondition: the field takes focus');
++      $(id).focus();
++      assert_not_equals(document.activeElement, $(id), `precondition: #${id} can't take focus`);
++      $('field').focus();
++      $('outer').setAttribute('enabledby', 'outer-c');
++      $('inner').setAttribute('enabledby', id);
++      await settled(t);
++      assert_dormant($('inner'), `precondition: the inner div, once it names the unchecked #${id}`, '#dormant-elements');
++      assert_dormant($('outer'), 'precondition: the outer fieldset', '#dormant-elements');
++      await rendered();
++      assert_focused($('outer-c'),
++        `#${id} isn't a focusable area, so the step should go on to the next dormant ancestor's controlling element (${F})`);
++    }
++  }, 'focus skips a controlling element that isn\'t a focusable area: display: none or inert');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, '<div id="host"></div>');
++    const root = $('host').attachShadow({ mode: 'open' });
++    root.innerHTML = '<input type="checkbox" id="c" checked><div id="d" enabledby="c"><input id="field"></div>';
++    const [c, d, field] = ['c', 'd', 'field'].map((id) => root.getElementById(id));
++    await settled(t);
++    field.focus();
++    assert_equals(root.activeElement, field, 'precondition: the field in the shadow tree takes focus');
++    c.checked = false;
++    assert_dormant(d, 'precondition: the div in the shadow tree', '#dormant-elements');
++    await rendered();
++    assert_equals(root.activeElement, c,
++      `focus should move to the controlling element in the same shadow tree (${F})`);
++    assert_equals(document.activeElement, $('host'), `the document's focus should be on the shadow host (${F})`);
++  }, 'focus moves to the controlling element when both it and the dormant section are in a shadow tree');
++
++  promise_test(async (t) => {
++    const frame = document.createElement('iframe');
++    frame.srcdoc = '<!doctype html><input type="checkbox" id="c" checked><div id="d" enabledby="c"><input id="field"></div>';
++    const loaded = new Promise((resolve) => { frame.onload = resolve; });
++    document.body.append(frame);
++    t.add_cleanup(() => { frame.remove(); });
++    await loaded;
++    const doc = frame.contentDocument;
++    const [c, d, field] = ['c', 'd', 'field'].map((id) => doc.getElementById(id));
++    field.focus();
++    assert_equals(doc.activeElement, field, 'precondition: the field in the frame takes focus');
++    c.checked = false;
++    assert_true(d.matches(':dormant'), 'precondition: the div in the frame should be dormant, and match :dormant (#dormant-elements)');
++    await new Promise((resolve) => frame.contentWindow.requestAnimationFrame(() => frame.contentWindow.requestAnimationFrame(resolve)));
++    assert_equals(doc.activeElement, c,
++      `the step runs "for each doc of docs", every document in the rendering update, so focus in the frame should move to the controlling element (${F})`);
++  }, 'focus moves out of a dormant subtree in a same-origin frame too');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/enabledby-attribute/forms.html b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/forms.html
 new file mode 100644
-index 0000000000000..77568a517177b
+index 0000000000000..2a76cb8ede807
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/forms.html
-@@ -0,0 +1,114 @@
+@@ -0,0 +1,234 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>enabledby attribute: dormant form controls are disabled and hidden</title>
 +<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#patch-disabled">
 +<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-dormant-pseudo-class">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#other-features">
 +<script src="/resources/testharness.js"></script>
 +<script src="/resources/testharnessreport.js"></script>
++<script src="resources/helpers.js"></script>
 +<style>
-+  fieldset.shown { display: block; }
++  fieldset.shown, input.shown, button.shown { display: block; }
 +</style>
 +<body>
 +<script>
 +  'use strict';
-+
-+  // Inserted markup may take effect a task late in the polyfill; native support is immediate.
-+  async function fixture(t, html) {
-+    const container = document.createElement('div');
-+    container.innerHTML = html;
-+    document.body.append(container);
-+    t.add_cleanup(() => container.remove());
-+    await new Promise((resolve) => t.step_timeout(resolve, 0));
-+    return (id) => container.querySelector(`#${id}`);
-+  }
-+
-+  const settled = (t) => new Promise((resolve) => t.step_timeout(resolve, 0));
-+  const entries = (form) => [...new FormData(form)].map(([name, value]) => `${name}=${value}`).join('&');
++  const P = '#patch-disabled';
 +
 +  const SHIPPING = `
 +    <form id="form">
@@ -1434,90 +2605,221 @@ index 0000000000000..77568a517177b
 +    </form>`;
 +
 +  promise_test(async (t) => {
-+    const $ = await fixture(t, SHIPPING);
++    const $ = await inserted(t, SHIPPING);
 +    for (const id of ['address', 'in-legend', 'street', 'state', 'notes', 'button', 'lone', 'in-div']) {
-+      assert_true($(id).matches(':disabled'), `${id} is disabled`);
-+      assert_false($(id).disabled, `${id}'s disabled IDL attribute`);
++      assert_true($(id).matches(':disabled'),
++        `#${id}: should match :disabled while it is in a dormant subtree, with no first-legend exception (${P})`);
++      assert_false($(id).disabled, `#${id}: the disabled IDL attribute should stay false, as no disabled attribute is added (${P})`);
 +    }
 +    $('ship').click();
 +    for (const id of ['address', 'in-legend', 'street', 'state', 'notes', 'button', 'lone', 'in-div']) {
-+      assert_false($(id).matches(':disabled'), `${id} is enabled`);
++      assert_false($(id).matches(':disabled'), `#${id}: should be enabled once the checkbox is checked (${P})`);
 +    }
 +  }, 'form controls in a dormant subtree are disabled, including in the first legend, without the disabled attribute');
 +
 +  promise_test(async (t) => {
-+    const $ = await fixture(t, SHIPPING);
-+    assert_equals(entries($('form')), '', 'dormant');
++    const $ = await inserted(t, SHIPPING);
++    assert_equals(entries($('form')), '', `dormant: disabled controls are left out of the entry list (${P})`);
 +    $('ship').click();
 +    assert_equals(entries($('form')),
-+      'ship=elsewhere&legend=l&street=1 Main St&state=WA&notes=Side door&lone=x&div=y', 'on');
++      'ship=elsewhere&legend=l&street=1 Main St&state=WA&notes=Side door&lone=x&div=y',
++      `on: every control is submitted (${P})`);
 +  }, 'dormant form controls are not submitted');
 +
 +  promise_test(async (t) => {
-+    const $ = await fixture(t, SHIPPING);
++    const $ = await inserted(t, SHIPPING);
 +    $('street').value = '';
-+    assert_true($('form').checkValidity(), 'a dormant required field does not block submission');
-+    assert_false($('street').willValidate, 'barred from constraint validation');
++    assert_true($('form').checkValidity(), `a dormant, empty required field should not make the form invalid (${P}; #other-features)`);
++    assert_false($('street').willValidate, `a dormant control should be barred from constraint validation (${P})`);
 +    $('ship').click();
-+    assert_false($('form').checkValidity(), 'once on, it does');
++    assert_false($('form').checkValidity(), `once on, the empty required field makes the form invalid (${P})`);
 +    $('street').value = '2 Main St';
 +    $('ship').click();
 +    $('ship').click();
-+    assert_equals($('street').value, '2 Main St', 'values are kept while dormant');
++    assert_equals($('street').value, '2 Main St', `values are kept while dormant (${P})`);
 +  }, 'dormant form controls are barred from constraint validation, and keep their values');
 +
 +  promise_test(async (t) => {
-+    const $ = await fixture(t, `
++    const $ = await inserted(t, `
 +      <input type="checkbox" id="c">
 +      <input id="a" disabled enabledby="c">
 +      <fieldset id="f" disabled enabledby="c"><input id="b"></fieldset>
 +      <p id="h" hidden enabledby="c"></p>`);
++    for (const id of ['a', 'f', 'h']) assert_dormant($(id), `precondition: #${id}, before the checkbox is checked`, '#dormant-elements');
 +    $('c').click();
-+    assert_true($('a').disabled && $('a').matches(':disabled'), 'disabled attribute');
-+    assert_true($('b').matches(':disabled'), 'disabled fieldset');
-+    assert_equals(getComputedStyle($('h')).display, 'none', 'hidden attribute');
++    for (const id of ['a', 'f', 'h']) assert_not_dormant($(id), `precondition: #${id}, once the checkbox is checked`, '#dormant-elements');
++    assert_true($('a').disabled && $('a').matches(':disabled'), 'the disabled attribute still disables the control (#other-features)');
++    assert_true($('b').matches(':disabled'), 'a fieldset\'s disabled attribute still disables its controls (#other-features)');
++    assert_equals(getComputedStyle($('h')).display, 'none', 'the hidden attribute still hides the element (#other-features)');
 +  }, 'the disabled and hidden attributes still apply when the condition is met');
 +
 +  promise_test(async (t) => {
-+    const $ = await fixture(t, '<input type="checkbox" id="c"><input id="a" enabledby="c">');
++    const $ = await inserted(t, '<input type="checkbox" id="c"><input id="a" enabledby="c">');
++    assert_dormant($('a'), 'precondition: the input, while its checkbox is unchecked', '#dormant-elements');
++    assert_true($('a').matches(':disabled'), `precondition: the dormant input is disabled (${P})`);
 +    $('a').disabled = true;
 +    await settled(t);
 +    $('c').click();
 +    await settled(t);
-+    assert_true($('a').matches(':disabled'), 'still disabled');
++    assert_not_dormant($('a'), 'precondition: the input, once its checkbox is checked', '#dormant-elements');
++    assert_true($('a').matches(':disabled'), 'a disabled attribute set while dormant should still disable it (#other-features)');
 +    $('a').disabled = false;
-+    assert_false($('a').matches(':disabled'), 'enabled');
++    assert_false($('a').matches(':disabled'), 'enabled once the attribute is removed');
 +  }, 'a disabled attribute set while dormant stays after the condition is met');
 +
 +  promise_test(async (t) => {
-+    const $ = await fixture(t, '<input type="checkbox" id="c"><fieldset id="f" enabledby="c"><span id="s">x</span></fieldset>');
-+    assert_equals(getComputedStyle($('f')).display, 'none', 'dormant');
++    const $ = await inserted(t, '<input type="checkbox" id="c"><fieldset id="f" enabledby="c"><span id="s">x</span></fieldset>');
++    assert_equals(getComputedStyle($('f')).display, 'none',
++      'dormant: display should be none, from the user agent rule :dormant { display: none; } (#the-dormant-pseudo-class)');
 +    $('c').click();
-+    assert_equals(getComputedStyle($('f')).display, 'block', 'on');
++    assert_equals(getComputedStyle($('f')).display, 'block', 'on: the fieldset\'s usual display (#the-dormant-pseudo-class)');
 +  }, 'the user agent style sheet hides dormant elements');
 +
 +  promise_test(async (t) => {
-+    const $ = await fixture(t, '<input type="checkbox" id="c"><fieldset id="f" class="shown" enabledby="c"><input id="i"></fieldset>');
-+    assert_equals(getComputedStyle($('f')).display, 'block', 'shown by an author rule');
-+    assert_true($('i').matches(':disabled'), 'still disabled');
++    const $ = await inserted(t, '<input type="checkbox" id="c"><fieldset id="f" class="shown" enabledby="c"><input id="i"></fieldset>');
++    assert_equals(getComputedStyle($('f')).display, 'block',
++      'an author rule that sets display wins over the user agent rule (#the-dormant-pseudo-class)');
++    assert_true($('i').matches(':disabled'), `its controls stay disabled (${P}; #example-show-disabled)`);
 +  }, 'an author display rule shows a dormant element, which stays disabled');
 +
 +  test(() => {
-+    assert_true(CSS.supports('selector(:dormant)'));
++    assert_true(CSS.supports('selector(:dormant)'), ':dormant should be a supported selector (#the-dormant-pseudo-class)');
 +  }, ':dormant is a valid selector');
++
++  // New subtests.
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `
++      <input type="checkbox" id="c">
++      <fieldset id="f" enabledby="c"><input id="i"><fieldset id="inner"><select id="s"><option>x</option></select></fieldset></fieldset>
++      <p id="p" enabledby="c"></p><label id="l" enabledby="c">Label</label><div id="d" enabledby="c"><a href="#" id="a">Link</a></div>`);
++    assert_disabled($('i'), 'an input in a dormant fieldset');
++    assert_disabled($('inner'), 'a fieldset in a dormant fieldset', `it is a disabled fieldset, ${P}`);
++    assert_disabled($('s'), 'a select in nested fieldsets in a dormant fieldset');
++    for (const id of ['p', 'l', 'd']) {
++      assert_dormant($(id), `precondition: #${id}`, '#dormant-elements');
++      assert_false($(id).matches(':disabled'), `a dormant <${$(id).localName}> isn't a form control, so it should not match :disabled (${P}; #alt-pseudo-class)`);
++    }
++    assert_false($('a').matches(':disabled'),
++      `a link in a dormant subtree should not match :disabled: the change applies to form controls and fieldsets only (${P})`);
++  }, 'only form controls and fieldsets in a dormant subtree are disabled: not other elements, or the dormant element itself if it is neither');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `
++      <input type="checkbox" id="c"><fieldset id="f" enabledby="c"><input id="i"></fieldset><input id="lone" enabledby="c">`);
++    for (const id of ['f', 'i', 'lone']) {
++      assert_true($(id).matches(':disabled'), `precondition: #${id} is disabled while dormant (${P})`);
++      assert_false($(id).hasAttribute('disabled'), `#${id}: the disabled content attribute should not be added (${P})`);
++      assert_false($(id).matches('[disabled]'), `#${id}: should not match [disabled] (${P})`);
++    }
++  }, 'dormancy doesn\'t add the disabled content attribute');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `
++      <input type="checkbox" id="c"><fieldset id="f" class="shown" enabledby="c">
++      <input type="checkbox" id="box" class="shown"><input id="text" class="shown"><button id="submit" class="shown">Send</button></fieldset>`, 'form');
++    let submits = 0;
++    $.root.addEventListener('submit', (event) => { event.preventDefault(); submits++; });
++    assert_dormant($('f'), 'precondition: the fieldset', '#dormant-elements');
++    assert_greater_than($('box').getClientRects().length, 0, 'precondition: an author rule shows the controls');
++    $('box').click();
++    assert_false($('box').checked, `click() on a dormant checkbox should do nothing: it is disabled (${P})`);
++    $('submit').click();
++    assert_equals(submits, 0, `click() on a dormant submit button should not submit: it is disabled (${P})`);
++    $('text').focus();
++    assert_not_equals(document.activeElement, $('text'), `a shown but dormant input should not take focus: it is disabled (${P})`);
++    $('c').checked = true;
++    $('box').click();
++    assert_true($('box').checked, 'once on, click() checks the checkbox');
++    $('submit').click();
++    assert_equals(submits, 1, 'once on, click() on the submit button submits');
++    $('text').focus();
++    assert_equals(document.activeElement, $('text'), 'once on, the input takes focus');
++  }, 'a dormant control can\'t be focused, changed, or activated, even when an author rule shows it');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, '<input type="checkbox" id="c"><fieldset id="f" enabledby="c"><input id="i" required></fieldset>', 'form');
++    let submits = 0;
++    let invalids = 0;
++    $.root.addEventListener('submit', (event) => { event.preventDefault(); submits++; });
++    $('i').addEventListener('invalid', () => { invalids++; });
++    assert_dormant($('f'), 'precondition: the fieldset', '#dormant-elements');
++    assert_false($('i').matches(':invalid'), `a dormant, empty required field is barred, so it should not match :invalid (${P})`);
++    assert_false($('i').matches(':valid'), `a barred field should not match :valid either (${P})`);
++    assert_true($.root.matches(':valid'), `its form should match :valid (${P}; #other-features)`);
++    assert_true($.root.reportValidity(), `reportValidity() should return true (${P})`);
++    $.root.requestSubmit();
++    assert_equals(submits, 1, `requestSubmit() should submit: the dormant required field doesn't block it (${P})`);
++    $('c').checked = true;
++    assert_true($('i').matches(':invalid'), 'once on, the empty required field matches :invalid');
++    $.root.requestSubmit();
++    assert_equals(submits, 1, 'once on, the empty required field blocks submission');
++    assert_equals(invalids, 1, 'invalid should fire only once, when the field was on: never while it was dormant');
++  }, 'a dormant required field doesn\'t block submission or match :invalid, and its form is valid');
++
++  promise_test(async (t) => {
++    if (!customElements.get('enabledby-face-field')) {
++      customElements.define('enabledby-face-field', class extends HTMLElement {
++        static formAssociated = true;
++        constructor() {
++          super();
++          this.internals = this.attachInternals();
++        }
++        connectedCallback() {
++          this.internals.setFormValue('custom');
++          this.internals.setValidity({ valueMissing: true }, 'required');
++        }
++      });
++    }
++    const $ = await inserted(t, `
++      <input type="checkbox" id="c"><div id="d" enabledby="c"><enabledby-face-field id="face" name="face"></enabledby-face-field></div>`, 'form');
++    const face = $('face');
++    assert_dormant($('d'), 'precondition: the div', '#dormant-elements');
++    assert_true(face.matches(':disabled'), `a form-associated custom element in a dormant subtree should be disabled (${P})`);
++    assert_equals(entries($.root), '', `it should not be submitted (${P})`);
++    assert_false(face.internals.willValidate, `it should be barred from constraint validation (${P})`);
++    assert_true($.root.checkValidity(), `its form should be valid (${P})`);
++    $('c').checked = true;
++    assert_false(face.matches(':disabled'), 'once on, it is enabled');
++    assert_equals(entries($.root), 'face=custom', 'once on, it is submitted');
++  }, 'a form-associated custom element in a dormant subtree is disabled');
++
++  promise_test(async (t) => {
++    if (!customElements.get('enabledby-face-callback')) {
++      customElements.define('enabledby-face-callback', class extends HTMLElement {
++        static formAssociated = true;
++        constructor() {
++          super();
++          this.calls = [];
++        }
++        formDisabledCallback(disabled) { this.calls.push(disabled); }
++      });
++    }
++    const $ = await inserted(t, `
++      <input type="checkbox" id="c"><div id="d" enabledby="c"><enabledby-face-callback id="face"></enabledby-face-callback></div>`, 'form');
++    const face = $('face');
++    assert_dormant($('d'), 'precondition: the div', '#dormant-elements');
++    assert_equals(face.calls.at(-1), true,
++      `formDisabledCallback should have been called with true, as for any change to its disabled state (${P}; see REQUIREMENTS.md, ambiguity 4, on when)`);
++    $('c').checked = true;
++    assert_not_dormant($('d'), 'precondition: the div, once the box is checked', '#dormant-elements');
++    await settled(t);
++    assert_equals(face.calls.at(-1), false, `once on, formDisabledCallback should have been called with false (${P})`);
++  }, 'formDisabledCallback is called when a form-associated custom element enters and leaves a dormant subtree');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/enabledby-attribute/idl.html b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/idl.html
 new file mode 100644
-index 0000000000000..5f727aa3bc485
+index 0000000000000..9bbb5a2167c51
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/idl.html
-@@ -0,0 +1,59 @@
+@@ -0,0 +1,127 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>enabledby attribute: the enabledBy and enabledByElement IDL attributes</title>
 +<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-idl-attributes">
 +<script src="/resources/testharness.js"></script>
 +<script src="/resources/testharnessreport.js"></script>
++<script src="resources/helpers.js"></script>
 +<body>
 +<script>
 +  'use strict';
@@ -1525,18 +2827,18 @@ index 0000000000000..5f727aa3bc485
 +  test(() => {
 +    for (const name of ['enabledBy', 'enabledByElement']) {
 +      const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, name);
-+      assert_equals(typeof descriptor?.get, 'function', `${name} getter`);
-+      assert_equals(typeof descriptor.set, 'function', `${name} setter`);
++      assert_equals(typeof descriptor?.get, 'function', `HTMLElement.prototype.${name} should have a getter (#the-idl-attributes)`);
++      assert_equals(typeof descriptor.set, 'function', `HTMLElement.prototype.${name} should have a setter: it isn't readonly (#the-idl-attributes)`);
 +    }
 +  }, 'HTMLElement.prototype has enabledBy and enabledByElement');
 +
 +  test(() => {
 +    const div = document.createElement('div');
-+    assert_equals(div.enabledBy, '', 'missing');
++    assert_equals(div.enabledBy, '', 'with no attribute, enabledBy should return "" (reflect, #the-idl-attributes)');
 +    div.setAttribute('enabledby', 'Gift ');
-+    assert_equals(div.enabledBy, 'Gift ', 'as given');
++    assert_equals(div.enabledBy, 'Gift ', 'enabledBy should return the attribute as given, not trimmed or lowercased (reflect, #the-idl-attributes)');
 +    div.enabledBy = 'coupon';
-+    assert_equals(div.getAttribute('enabledby'), 'coupon', 'setter');
++    assert_equals(div.getAttribute('enabledby'), 'coupon', 'the setter should set the content attribute (reflect, #the-idl-attributes)');
 +  }, 'enabledBy reflects the enabledby content attribute');
 +
 +  test((t) => {
@@ -1545,13 +2847,15 @@ index 0000000000000..5f727aa3bc485
 +    document.body.append(container);
 +    t.add_cleanup(() => container.remove());
 +    const fieldset = container.querySelector('#f');
-+    assert_equals(fieldset.enabledByElement, container.querySelector('#gift'), 'by ID');
++    assert_equals(fieldset.enabledByElement, container.querySelector('#gift'),
++      'enabledByElement should return the element whose ID the attribute names (its controlling element, #the-idl-attributes)');
 +    fieldset.enabledBy = 'nothing';
-+    assert_equals(fieldset.enabledByElement, null, 'no match');
++    assert_equals(fieldset.enabledByElement, null, 'no element has the ID: null (#the-content-attribute)');
 +    fieldset.removeAttribute('enabledby');
-+    assert_equals(fieldset.enabledByElement, null, 'no attribute');
++    assert_equals(fieldset.enabledByElement, null, 'no attribute: null (#the-content-attribute)');
 +    fieldset.enabledBy = 'p';
-+    assert_equals(fieldset.enabledByElement, container.querySelector('#p'), 'any element');
++    assert_equals(fieldset.enabledByElement, container.querySelector('#p'),
++      'any element with the ID, even one that is never on (#the-content-attribute)');
 +  }, 'enabledByElement returns the element whose ID the attribute names');
 +
 +  test((t) => {
@@ -1562,14 +2866,864 @@ index 0000000000000..5f727aa3bc485
 +    const [gift, other] = container.querySelectorAll('input');
 +    const fieldset = container.querySelector('fieldset');
 +    fieldset.enabledByElement = other;
-+    assert_equals(fieldset.getAttribute('enabledby'), '', 'the attribute is set to the empty string');
-+    assert_equals(fieldset.enabledByElement, other, 'an element without an ID');
++    assert_equals(fieldset.getAttribute('enabledby'), '',
++      'setting an element should set the content attribute to "" (element reflection, #example-idl)');
++    assert_equals(fieldset.enabledByElement, other, 'the getter should return the element set, though it has no ID (element reflection)');
 +    fieldset.enabledBy = 'gift';
-+    assert_equals(fieldset.enabledByElement, gift, 'setting the attribute again uses the ID');
++    assert_equals(fieldset.enabledByElement, gift, 'setting the attribute should forget the element set, so the ID is used again (element reflection)');
 +    fieldset.enabledByElement = null;
-+    assert_false(fieldset.hasAttribute('enabledby'), 'null removes the attribute');
-+    assert_throws_js(TypeError, () => { fieldset.enabledByElement = 'gift'; }, 'a string is not an element');
++    assert_false(fieldset.hasAttribute('enabledby'), 'setting null should remove the attribute (element reflection)');
++    assert_throws_js(TypeError, () => { fieldset.enabledByElement = 'gift'; }, 'a string isn\'t an Element, so the setter should throw (Element?)');
 +  }, 'setting enabledByElement sets the content attribute to the empty string, and null removes it');
++  // New subtests.
++
++  test(() => {
++    assert_true('enabledBy' in HTMLElement.prototype, 'feature detection from #example-idl');
++    for (const name of ['enabledBy', 'enabledByElement']) {
++      const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, name);
++      assert_true(descriptor.enumerable && descriptor.configurable, `${name} should be an enumerable, configurable accessor (Web IDL)`);
++    }
++    const p = document.createElement('p');
++    p.enabledBy = null;
++    assert_equals(p.getAttribute('enabledby'), 'null', 'enabledBy is a DOMString, so null is converted to "null" (#the-idl-attributes)');
++    p.enabledBy = 42;
++    assert_equals(p.enabledBy, '42', 'a number is converted to a string');
++  }, 'enabledBy is a DOMString attribute on HTMLElement, found by the spec\'s feature detection');
++
++  test(() => {
++    for (const [name, iface] of [['Element', Element], ['SVGElement', SVGElement], ['MathMLElement', self.MathMLElement]]) {
++      if (!iface) continue;
++      for (const member of ['enabledBy', 'enabledByElement']) {
++        assert_false(Object.prototype.hasOwnProperty.call(iface.prototype, member),
++          `${name}.prototype should not have ${member}: the partial interface is HTMLElement's (#the-idl-attributes)`);
++      }
++    }
++    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'g');
++    assert_false('enabledBy' in svg, 'an SVG element should not have enabledBy (#the-idl-attributes)');
++  }, 'no interface other than HTMLElement gains enabledBy and enabledByElement');
++
++  test((t) => {
++    const $ = fixture(t, '<input type="checkbox" id="gift"><input type="checkbox" id="other"><p id="p"></p>');
++    const p = $('p');
++    p.enabledByElement = $('other');
++    assert_equals(p.enabledByElement, $('other'), 'precondition: enabledByElement returns the element set');
++    p.setAttribute('enabledby', '');
++    assert_equals(p.enabledByElement, null,
++      'setting the content attribute, even to "", should forget the element set: no element has the ID "" (element reflection)');
++    p.enabledByElement = $('other');
++    p.setAttribute('enabledby', 'gift');
++    assert_equals(p.enabledByElement, $('gift'), 'setting the attribute to an ID should forget the element set (element reflection)');
++  }, 'setting the content attribute to the empty string also forgets the element set through enabledByElement');
++
++  test((t) => {
++    const $ = fixture(t, '<input type="checkbox" id="dup"><input type="checkbox" id="dup" checked><p id="p" enabledby="dup"></p>');
++    assert_equals($('p').enabledByElement, $.root.querySelector('input'),
++      'with duplicate IDs, enabledByElement should return the first in tree order (attr-associated element, #the-content-attribute)');
++  }, 'enabledByElement returns the first element in tree order with the ID');
++
++  test((t) => {
++    const log = [];
++    if (!customElements.get('enabledby-observer')) {
++      customElements.define('enabledby-observer', class extends HTMLElement {
++        static observedAttributes = ['enabledby'];
++        attributeChangedCallback(name, oldValue, newValue) { this.log?.push(`${oldValue}->${newValue}`); }
++      });
++    }
++    const $ = fixture(t, '<input type="checkbox" id="c"><enabledby-observer id="e"></enabledby-observer>');
++    const el = $('e');
++    el.log = log;
++    el.enabledBy = 'c';
++    assert_array_equals(log, ['null->c'], 'the enabledBy setter should run attributeChangedCallback before it returns ([CEReactions], #the-idl-attributes)');
++    el.enabledByElement = $('c');
++    assert_array_equals(log, ['null->c', 'c->'], 'the enabledByElement setter should run attributeChangedCallback before it returns ([CEReactions])');
++    el.enabledByElement = null;
++    assert_array_equals(log, ['null->c', 'c->', '->null'], 'setting null should too ([CEReactions])');
++  }, 'both setters run custom element reactions before they return');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/enabledby-attribute/live-updates.html b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/live-updates.html
+new file mode 100644
+index 0000000000000..f82358610704d
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/live-updates.html
+@@ -0,0 +1,137 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>enabledby attribute: dormancy is always current</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#dormant-elements">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#other-features">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/helpers.js"></script>
++<body>
++<script>
++  'use strict';
++  // "Whether an element is dormant is worked out on demand from the state of its controlling element, so it is always
++  // current, like :checked" (#dormant-elements). The fixture is inserted first and given a task to settle; then every
++  // change is checked at once, with nothing awaited. Each check reads
++  // :dormant, the :disabled state of a control in the element, and the display the user agent style sheet gives it.
++  const NOW = 'at once: dormancy is worked out on demand, so it is always current, #dormant-elements';
++
++  function assert_state(section, control, expected, what) {
++    if (expected === 'dormant') {
++      assert_dormant(section, what, NOW);
++      assert_disabled(control, `${what}, its control`, NOW);
++      assert_equals(getComputedStyle(section).display, 'none', `${what}: display should be none (${NOW})`);
++    } else {
++      assert_not_dormant(section, what, NOW);
++      assert_enabled(control, `${what}, its control`, NOW);
++      assert_not_equals(getComputedStyle(section).display, 'none', `${what}: should be displayed (${NOW})`);
++    }
++  }
++
++  const SECTION = '<fieldset id="f" enabledby="c"><input id="i"></fieldset>';
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `<input type="checkbox" id="c" checked><input type="checkbox" id="u">${SECTION}`);
++    assert_state($('f'), $('i'), 'on', 'controlled by a checked checkbox');
++    $('f').setAttribute('enabledby', 'u');
++    assert_state($('f'), $('i'), 'dormant', 'after setAttribute() names an unchecked checkbox');
++    $('f').enabledBy = 'c';
++    assert_state($('f'), $('i'), 'on', 'after enabledBy names the checked one');
++    $('f').enabledByElement = $('u');
++    assert_state($('f'), $('i'), 'dormant', 'after enabledByElement is set to the unchecked one');
++    $('f').removeAttribute('enabledby');
++    assert_state($('f'), $('i'), 'on', 'after the attribute is removed');
++  }, 'dormancy changes at once when the enabledby attribute is set, changed, or removed');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `<input type="checkbox" id="c" checked><input type="checkbox" id="x">${SECTION}`);
++    const [c, x] = [$('c'), $('x')];
++    assert_state($('f'), $('i'), 'on', 'controlled by a checked checkbox');
++    c.id = 'gone';
++    assert_state($('f'), $('i'), 'dormant', 'after the checkbox\'s ID changes');
++    x.id = 'c';
++    assert_state($('f'), $('i'), 'dormant', 'after an unchecked checkbox gets the ID');
++    x.checked = true;
++    assert_state($('f'), $('i'), 'on', 'after that checkbox is checked');
++    c.id = 'c';
++    assert_state($('f'), $('i'), 'on', 'after the first checkbox, also checked, gets the ID back');
++    c.checked = false;
++    assert_state($('f'), $('i'), 'dormant', 'after the first, now first in tree order with the ID, is unchecked');
++  }, 'dormancy changes at once when an ID changes');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `<input type="checkbox" id="c" checked>${SECTION}<div id="dormant" enabledby="nothing"></div>`);
++    const c = $('c');
++    assert_state($('f'), $('i'), 'on', 'controlled by a checked checkbox');
++    c.remove();
++    assert_state($('f'), $('i'), 'dormant', 'after the checkbox is removed');
++    $.root.prepend(c);
++    assert_state($('f'), $('i'), 'on', 'after it is inserted again');
++    const earlier = document.createElement('input');
++    earlier.type = 'checkbox';
++    earlier.id = 'c';
++    $.root.prepend(earlier);
++    assert_state($('f'), $('i'), 'dormant', 'after an unchecked checkbox with the ID is inserted before it');
++    earlier.remove();
++    $('dormant').append(c);
++    assert_state($('f'), $('i'), 'dormant', 'after the checkbox is moved into a dormant element');
++    $.root.append(c);
++    assert_state($('f'), $('i'), 'on', 'after it is moved out again');
++    const loose = document.createElement('input');
++    $('dormant').append(loose);
++    assert_disabled(loose, 'a control inserted into a dormant element', NOW);
++  }, 'dormancy changes at once when the controlling element, or an earlier element with its ID, is inserted, moved, or removed');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `<input id="c" value="x">${SECTION}`);
++    assert_state($('f'), $('i'), 'on', 'controlled by a text input with a value');
++    $('c').type = 'checkbox';
++    assert_state($('f'), $('i'), 'dormant', 'after the input becomes an unchecked checkbox');
++    $('c').setAttribute('type', 'text');
++    assert_state($('f'), $('i'), 'on', 'after it becomes a text input again');
++  }, 'dormancy changes at once when the controlling element\'s type changes');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `
++      <input type="checkbox" id="c"><select><option id="a">A</option><option id="b">B</option></select>${SECTION}
++      <p id="p" enabledby="b"></p>`);
++    assert_state($('f'), $('i'), 'dormant', 'controlled by an unchecked checkbox');
++    $('c').setAttribute('checked', '');
++    assert_state($('f'), $('i'), 'on', 'after the checked attribute is added to the checkbox, which the user hasn\'t changed');
++    assert_dormant($('p'), 'an element controlled by an option that isn\'t selected', NOW);
++    $('b').setAttribute('selected', '');
++    assert_not_dormant($('p'), 'after the selected attribute is added to that option', NOW);
++  }, 'dormancy changes at once when the checked or selected attribute changes the controlling element\'s state');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `<fieldset id="outer"><legend id="legend"></legend><input type="checkbox" id="c" checked></fieldset>${SECTION}`);
++    assert_state($('f'), $('i'), 'on', 'controlled by a checked checkbox');
++    $('c').setAttribute('disabled', '');
++    assert_state($('f'), $('i'), 'dormant', 'after the disabled attribute is added to the checkbox');
++    $('c').removeAttribute('disabled');
++    $('outer').setAttribute('disabled', '');
++    assert_state($('f'), $('i'), 'dormant', 'after the disabled attribute is added to its fieldset');
++    $('legend').append($('c'));
++    assert_state($('f'), $('i'), 'on', 'after the checkbox is moved into the fieldset\'s first legend');
++  }, 'dormancy changes at once when the controlling element\'s disabled state changes');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `<input type="checkbox" id="c">${SECTION}`, 'form');
++    $('c').checked = true;
++    $('i').value = 'typed';
++    assert_state($('f'), $('i'), 'on', 'controlled by a checked checkbox');
++    $.root.reset();
++    assert_state($('f'), $('i'), 'dormant', 'by the time reset() returns, which unchecks the checkbox (#other-features, Form reset)');
++  }, 'resetting the form updates dormancy by the time reset() returns');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `<input type="checkbox" id="c"><input id="v"><select id="s"><option></option><option>x</option></select>${SECTION}
++      <p id="pv" enabledby="v"></p><p id="ps" enabledby="s"></p>`);
++    assert_state($('f'), $('i'), 'dormant', 'controlled by an unchecked checkbox');
++    $('c').checked = true;
++    assert_state($('f'), $('i'), 'on', 'after checked is set');
++    $('v').value = 'x';
++    assert_not_dormant($('pv'), 'after an input\'s value is set', NOW);
++    $('s').selectedIndex = 1;
++    assert_not_dormant($('ps'), 'after a select\'s selectedIndex is set', NOW);
++  }, 'dormancy and style change at once when script changes checked, value, or selectedIndex');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/enabledby-attribute/manual/assistive-technology-manual.html b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/manual/assistive-technology-manual.html
+new file mode 100644
+index 0000000000000..eb24471b88fa4
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/manual/assistive-technology-manual.html
+@@ -0,0 +1,111 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>enabledby attribute: assistive technology and dormant sections (manual)</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#a11y">
++<script src="/resources/testharness.js"></script>
++<script>setup({ explicit_timeout: true });</script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="../resources/helpers.js"></script>
++<style>
++  .step { border: 1px solid; padding: 0 1em 1em; margin-block: 1em; }
++  .step button { font: inherit; margin-inline-end: 0.5em; }
++  .precondition { font-weight: bold; color: #a40e26; }
++  label { display: block; margin-block: 0.25em; }
++  fieldset.shown:dormant { display: block; opacity: 0.5; }
++</style>
++<body>
++<h1>Assistive technology and dormant sections</h1>
++<p>
++  "A dormant element isn't rendered, so it isn't in the accessibility tree. If authors show it with CSS, its form
++  controls are exposed as disabled, as they are in a disabled fieldset. … User agents should expose the relationship
++  from each controlling element to the elements that depend on it, as <code>aria-controls</code> does" (#a11y). No
++  web-exposed API reads these, so a person runs this test. Turn on a screen reader, or open the browser's accessibility
++  inspector (in Chrome DevTools, the Elements panel's Accessibility pane), and press Pass or Fail for each step. Each
++  step checks first, by script, that its section is dormant.
++</p>
++
++<div class="step" data-step="tree" data-dormant="tree-section">
++  <h2>1. A dormant section isn't in the accessibility tree</h2>
++  <form>
++    <label><input type="checkbox" id="tree-ship"> Ship to a different address</label>
++    <fieldset id="tree-section" enabledby="tree-ship">
++      <legend>Shipping address</legend>
++      <label>Street <input name="street"></label>
++    </fieldset>
++    <p>End of form.</p>
++  </form>
++  <p>Read the form with the screen reader, or inspect it. After "Ship to a different address, check box, not checked"
++    comes "End of form": the "Shipping address" group and its "Street" field should not be there at all. Check the box:
++    they should appear, between the check box and "End of form". Uncheck it again before you answer.</p>
++</div>
++
++<div class="step" data-step="disabled" data-dormant="disabled-section" data-disabled="disabled-street">
++  <h2>2. A dormant section shown by an author rule exposes its fields as disabled</h2>
++  <form>
++    <label><input type="checkbox" id="disabled-ship"> Ship to a different address</label>
++    <fieldset id="disabled-section" class="shown" enabledby="disabled-ship">
++      <legend>Shipping address</legend>
++      <label>Street <input id="disabled-street" name="street"></label>
++    </fieldset>
++  </form>
++  <p>The page shows this dormant section greyed out, with <code>fieldset:dormant { display: block; opacity: 0.5 }</code>.
++    Move to "Street": it should be reported as disabled or unavailable (Chrome's inspector: "Disabled: true"), exactly
++    as a field in a <code>&lt;fieldset disabled&gt;</code> is. Check the box: it should be reported as editable.
++    Uncheck it again before you answer.</p>
++</div>
++
++<div class="step" data-step="relation" data-dormant="relation-section">
++  <h2>3. The checkbox exposes the section it controls</h2>
++  <form>
++    <label><input type="checkbox" id="relation-ship"> Ship to a different address</label>
++    <fieldset id="relation-section" enabledby="relation-ship">
++      <legend>Shipping address</legend>
++      <label>Street <input name="street"></label>
++    </fieldset>
++  </form>
++  <p>Inspect "Ship to a different address". It should expose a "controls" relation to the "Shipping address" group
++    (Chrome's inspector: "Controls"; a screen reader may offer to move to the controlled element), though the page has
++    no <code>aria-controls</code>. This is a "should": a browser that doesn't do it fails this step without failing the
++    spec's requirements.</p>
++</div>
++<script>
++  'use strict';
++  // Every step gets its buttons now, so the steps can be done in any order; the subtests (which run one at a time)
++  // wait for the answers. First, when the page loads, script checks each step's precondition: that its element is
++  // dormant (and, where the step says so, that its field is disabled). In a browser without the feature nothing is
++  // dormant, and an absent or unannounced section could be mistaken for a pass or a fail of the step itself, so there
++  // the step fails at once and its Pass and Fail buttons are disabled.
++  for (const step of document.querySelectorAll('[data-step]')) {
++    const title = step.querySelector('h2').textContent.replace(/^\d+\.\s*/, '');
++    let precondition = null;
++    try {
++      const target = document.getElementById(step.dataset.dormant);
++      assert_not_equals(target, null, `precondition: the step's element #${step.dataset.dormant} should exist`);
++      assert_dormant(target, `precondition: #${target.id}`, 'its controlling element is off, #dormant-elements');
++      if (step.dataset.disabled) {
++        assert_disabled(document.getElementById(step.dataset.disabled), `precondition: #${step.dataset.disabled}`);
++      }
++    } catch (error) {
++      precondition = error;
++    }
++    const answer = new Promise((resolve, reject) => {
++      const pass = document.createElement('button');
++      const fail = document.createElement('button');
++      pass.textContent = 'Pass';
++      fail.textContent = 'Fail';
++      pass.onclick = () => { step.dataset.result = 'pass'; resolve(); };
++      fail.onclick = () => { step.dataset.result = 'fail'; reject(new Error('the tester saw a different result than the step describes')); };
++      step.append(pass, fail);
++      if (precondition) {
++        pass.disabled = fail.disabled = true;
++        step.dataset.result = 'fail';
++        const note = document.createElement('p');
++        note.className = 'precondition';
++        note.textContent = `Failed before you could check it: ${precondition.message}`;
++        step.append(note);
++      }
++    });
++    answer.catch(() => {});
++    promise_test(() => (precondition ? Promise.reject(precondition) : answer), title);
++  }
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/enabledby-attribute/manual/autofill-manual.html b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/manual/autofill-manual.html
+new file mode 100644
+index 0000000000000..98813523e3587
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/manual/autofill-manual.html
+@@ -0,0 +1,96 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>enabledby attribute: autofill leaves dormant fields alone (manual)</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#other-features">
++<script src="/resources/testharness.js"></script>
++<script>setup({ explicit_timeout: true });</script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="../resources/helpers.js"></script>
++<style>
++  .step { border: 1px solid; padding: 0 1em 1em; margin-block: 1em; }
++  .step button { font: inherit; margin-inline-end: 0.5em; }
++  .precondition { font-weight: bold; color: #a40e26; }
++  label { display: block; margin-block: 0.25em; }
++  fieldset.shown:dormant { display: block; opacity: 0.5; }
++</style>
++<body>
++<h1>Autofill leaves dormant fields alone</h1>
++<p>
++  "Disabled fields aren't autofilled, so dormant fields stay empty until they are shown" (#other-features, Autofill).
++  No web-exposed API starts the browser's autofill, so a person runs this test. Save an address in the browser's
++  autofill settings first. The step checks first, by script, that the shipping section is dormant and its street field
++  disabled.
++</p>
++
++<div class="step" data-step="autofill" data-dormant="autofill-section" data-disabled="autofill-ship-street">
++  <h2>1. Filling the billing address doesn't fill the dormant shipping address</h2>
++  <form id="autofill-form">
++    <fieldset>
++      <legend>Billing address</legend>
++      <label>Name <input name="name" autocomplete="billing name"></label>
++      <label>Street <input name="street" autocomplete="billing street-address"></label>
++      <label>City <input name="city" autocomplete="billing address-level2"></label>
++    </fieldset>
++    <label><input type="checkbox" id="autofill-ship"> Ship to a different address</label>
++    <fieldset id="autofill-section" enabledby="autofill-ship">
++      <legend>Shipping address</legend>
++      <label>Street <input id="autofill-ship-street" name="ship-street" autocomplete="shipping street-address"></label>
++      <label>City <input id="autofill-ship-city" name="ship-city" autocomplete="shipping address-level2"></label>
++    </fieldset>
++  </form>
++  <p>Click "Name" in the billing address and choose your saved address. The billing fields fill. Then check "Ship to a
++    different address": its Street and City should be empty. (The shipping fields were disabled when you filled the
++    form, so the browser had to leave them alone.) The line below shows their values.</p>
++  <p><output id="autofill-values"></output></p>
++</div>
++<script>
++  'use strict';
++  const show = () => {
++    document.getElementById('autofill-values').value = `Shipping street: ${JSON.stringify(document.getElementById('autofill-ship-street').value)}, ` +
++      `city: ${JSON.stringify(document.getElementById('autofill-ship-city').value)}`;
++  };
++  show();
++  document.getElementById('autofill-form').addEventListener('input', show);
++  document.getElementById('autofill-form').addEventListener('change', show);
++</script>
++<script>
++  'use strict';
++  // Every step gets its buttons now, so the steps can be done in any order; the subtests (which run one at a time)
++  // wait for the answers. First, when the page loads, script checks each step's precondition: that its element is
++  // dormant (and, where the step says so, that its field is disabled). In a browser without the feature nothing is
++  // dormant, and an absent or unannounced section could be mistaken for a pass or a fail of the step itself, so there
++  // the step fails at once and its Pass and Fail buttons are disabled.
++  for (const step of document.querySelectorAll('[data-step]')) {
++    const title = step.querySelector('h2').textContent.replace(/^\d+\.\s*/, '');
++    let precondition = null;
++    try {
++      const target = document.getElementById(step.dataset.dormant);
++      assert_not_equals(target, null, `precondition: the step's element #${step.dataset.dormant} should exist`);
++      assert_dormant(target, `precondition: #${target.id}`, 'its controlling element is off, #dormant-elements');
++      if (step.dataset.disabled) {
++        assert_disabled(document.getElementById(step.dataset.disabled), `precondition: #${step.dataset.disabled}`);
++      }
++    } catch (error) {
++      precondition = error;
++    }
++    const answer = new Promise((resolve, reject) => {
++      const pass = document.createElement('button');
++      const fail = document.createElement('button');
++      pass.textContent = 'Pass';
++      fail.textContent = 'Fail';
++      pass.onclick = () => { step.dataset.result = 'pass'; resolve(); };
++      fail.onclick = () => { step.dataset.result = 'fail'; reject(new Error('the tester saw a different result than the step describes')); };
++      step.append(pass, fail);
++      if (precondition) {
++        pass.disabled = fail.disabled = true;
++        step.dataset.result = 'fail';
++        const note = document.createElement('p');
++        note.className = 'precondition';
++        note.textContent = `Failed before you could check it: ${precondition.message}`;
++        step.append(note);
++      }
++    });
++    answer.catch(() => {});
++    promise_test(() => (precondition ? Promise.reject(precondition) : answer), title);
++  }
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/enabledby-attribute/rendering.html b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/rendering.html
+new file mode 100644
+index 0000000000000..e5d77bb29c258
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/rendering.html
+@@ -0,0 +1,93 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>enabledby attribute: the :dormant pseudo-class and the user agent style sheet</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-dormant-pseudo-class">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#example-show-disabled">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/helpers.js"></script>
++<style>
++  /* Author rules, for the subtests below. */
++  article { display: flex; }
++  :where(section.zero) { display: grid; }
++  .revert { display: revert; }
++  fieldset.greyed:dormant { display: block; opacity: 0.5; }
++  .address:not(:dormant) { display: grid; }
++  .marked:dormant { outline: 3px dotted; }
++</style>
++<body>
++<script>
++  'use strict';
++  const D = '#the-dormant-pseudo-class';
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `
++      <input type="checkbox" id="c">
++      <span id="span" enabledby="c">x</span><p id="p" enabledby="c">x</p><input id="input" enabledby="c">
++      <button id="button" enabledby="c">x</button><select id="select" enabledby="c"></select>
++      <textarea id="textarea" enabledby="c"></textarea><label id="label" enabledby="c">x</label>
++      <ul><li id="li" enabledby="c">x</li></ul><table id="table" enabledby="c"><tr><td>x</td></tr></table>
++      <img id="img" enabledby="c" alt="x"><a id="a" href="#" enabledby="c">x</a><section id="section" enabledby="c">x</section>
++      <details id="details" open enabledby="c"><summary>x</summary>x</details>`);
++    const ids = ['span', 'p', 'input', 'button', 'select', 'textarea', 'label', 'li', 'table', 'img', 'a', 'section', 'details'];
++    for (const id of ids) {
++      assert_dormant($(id), `precondition: <${id}>`, '#dormant-elements');
++      assert_equals(getComputedStyle($(id)).display, 'none', `a dormant <${id}>: display should be none (user agent rule, ${D})`);
++      assert_not_rendered($(id), `a dormant <${id}>`);
++    }
++    $('c').checked = true;
++    for (const id of ids) {
++      assert_not_equals(getComputedStyle($(id)).display, 'none', `<${id}>, once on: should be displayed (${D})`);
++      assert_greater_than($(id).getClientRects().length, 0, `<${id}>, once on: should have a box`);
++    }
++  }, 'the user agent rule hides a dormant element of any kind, and it has no box');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `
++      <input type="checkbox" id="c">
++      <article id="type" enabledby="c"></article><section id="zero" class="zero" enabledby="c"></section>
++      <p id="inline" style="display: inline-block" enabledby="c"></p>`);
++    for (const id of ['type', 'zero', 'inline']) assert_dormant($(id), `precondition: #${id}`, '#dormant-elements');
++    assert_equals(getComputedStyle($('type')).display, 'flex',
++      `an author rule with a type selector should win over the user agent rule, whatever its specificity (${D}, note)`);
++    assert_equals(getComputedStyle($('zero')).display, 'grid', `an author rule with zero specificity should win too (${D}, note)`);
++    assert_equals(getComputedStyle($('inline')).display, 'inline-block', `so should a style attribute (${D}, note)`);
++  }, 'any author rule that sets display wins over the user agent rule');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, '<input type="checkbox" id="c"><div id="d" class="revert" enabledby="c"></div>');
++    assert_dormant($('d'), 'precondition: the div', '#dormant-elements');
++    assert_equals(getComputedStyle($('d')).display, 'none',
++      `display: revert rolls back to the user agent origin, where :dormant { display: none; } is (${D})`);
++    $('c').checked = true;
++    assert_equals(getComputedStyle($('d')).display, 'block', 'once on, display: revert gives the div\'s usual display');
++  }, 'the rule is in the user agent style sheet: display: revert gives display: none');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `
++      <input type="checkbox" id="c">
++      <fieldset id="f" class="greyed" enabledby="c"><input id="i"></fieldset>
++      <section id="s" class="address" enabledby="c"></section><p id="m" class="marked" enabledby="c"></p>`);
++    assert_equals(getComputedStyle($('f')).display, 'block',
++      `fieldset:dormant { display: block } in a style sheet should show the dormant fieldset (#example-show-disabled)`);
++    assert_equals(getComputedStyle($('f')).opacity, '0.5', `and give it opacity: 0.5 (#example-show-disabled)`);
++    assert_disabled($('i'), 'its field', `"The fields stay disabled", #example-show-disabled`);
++    assert_equals(getComputedStyle($('s')).display, 'none',
++      `.address:not(:dormant) { display: grid } should not apply while it is dormant, so the user agent rule hides it (${D}, note)`);
++    assert_equals(getComputedStyle($('m')).outlineStyle, 'dotted', `.marked:dormant should apply while it is dormant (${D})`);
++    $('c').checked = true;
++    assert_equals(getComputedStyle($('f')).opacity, '1', 'once on, fieldset:dormant no longer applies');
++    assert_equals(getComputedStyle($('s')).display, 'grid', 'once on, .address:not(:dormant) applies');
++    assert_equals(getComputedStyle($('m')).outlineStyle, 'none', 'once on, .marked:dormant no longer applies');
++  }, ':dormant works in style sheets, as in the spec\'s examples');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `
++      <input type="checkbox" id="c"><div id="d" enabledby="c"><p id="child" enabledby="c"></p><span id="plain"></span></div>`);
++    assert_equals(document.querySelectorAll(':dormant').length, 2, `querySelectorAll(':dormant') should find both dormant elements (${D})`);
++    assert_equals($('plain').closest(':dormant'), $('d'), `closest(':dormant') from a descendant should find the dormant ancestor (${D})`);
++    assert_false($('plain').matches(':dormant'), `an element without the attribute in a dormant element doesn't match (${D})`);
++    $('c').checked = true;
++    assert_equals(document.querySelectorAll(':dormant').length, 0, `once on, nothing matches :dormant (${D})`);
++  }, ':dormant matches every dormant element, and only those');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/enabledby-attribute/resources/helpers.js b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/resources/helpers.js
+new file mode 100644
+index 0000000000000..80189ad9790ec
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/resources/helpers.js
+@@ -0,0 +1,71 @@
++// Shared by the enabledby-attribute tests. Each assertion says what the spec expects and which section says so, so a
++// failure reads as a to-do: "<what>: <expectation> (<section>)", followed by the harness's "expected … but got …".
++//
++// Sections are anchors in https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/.
++'use strict';
++
++// Adds the HTML to the page, inside a new element (a <div>, or a <form> when tag is 'form'), for the length of one
++// subtest, and returns a lookup by id inside it. $.root is the container. Nothing is awaited, so a subtest about
++// timing can check the state at once: "Whether an element is dormant is worked out on demand … so it is always
++// current" (#dormant-elements).
++function fixture(t, html, tag = 'div') {
++  const container = document.createElement(tag);
++  container.innerHTML = html;
++  document.body.append(container);
++  t.add_cleanup(() => { container.remove(); });
++  const $ = (id) => container.querySelector(`#${CSS.escape(id)}`);
++  $.root = container;
++  return $;
++}
++
++// The same, and then waits a task. For subtests about something other than timing: a script implementation sees
++// inserted markup only through a MutationObserver, a microtask late. live-updates.html checks that native support is
++// current at once.
++async function inserted(t, html, tag) {
++  const $ = fixture(t, html, tag);
++  await settled(t);
++  return $;
++}
++
++const settled = (t) => new Promise((resolve) => t.step_timeout(resolve, 0));
++
++// Focus moves in "update the rendering", after animation frame callbacks (#focus), so wait for two frames.
++const rendered = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
++
++// A form's entry list, as "name=value&…", from FormData (which constructs the entry list).
++const entries = (form) => [...new FormData(form)].map(([name, value]) => `${name}=${value}`).join('&');
++
++// Dormancy is read through :dormant. In a browser without the feature, matches(':dormant') throws a SyntaxError, so
++// both of these fail there: each is a positive check that the feature is active.
++function assert_dormant(el, what, why) {
++  assert_true(el.matches(':dormant'), `${what}: should be dormant, and match :dormant (${why})`);
++}
++function assert_not_dormant(el, what, why) {
++  assert_false(el.matches(':dormant'), `${what}: should not be dormant, so should not match :dormant (${why})`);
++}
++
++// Form controls in a dormant subtree are disabled (#patch-disabled).
++function assert_disabled(el, what, why = 'it is in a dormant subtree, #patch-disabled') {
++  assert_true(el.matches(':disabled'), `${what}: should be disabled, and match :disabled (${why})`);
++  assert_false(el.matches(':enabled'), `${what}: should not match :enabled (${why})`);
++}
++function assert_enabled(el, what, why) {
++  assert_false(el.matches(':disabled'), `${what}: should not be disabled (${why})`);
++}
++
++// Not rendered: display: none from the user agent style sheet's :dormant rule, so no box (#the-dormant-pseudo-class).
++function assert_not_rendered(el, what, why = 'the user agent rule :dormant { display: none; }, #the-dormant-pseudo-class') {
++  assert_equals(el.getClientRects().length, 0, `${what}: should have no box (${why})`);
++}
++
++// Names an element in a message without printing its whole subtree.
++function describe(el) {
++  if (!el) return 'nothing';
++  if (el === document.body) return 'the body';
++  return `<${el.localName}${el.id ? ` id="${el.id}"` : ''}>`;
++}
++
++function assert_focused(el, what) {
++  assert_true(document.activeElement === el,
++    `${what}; expected focus on ${describe(el)}, but it is on ${describe(document.activeElement)}`);
++}
+diff --git a/third_party/blink/web_tests/wpt_internal/enabledby-attribute/trees.html b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/trees.html
+new file mode 100644
+index 0000000000000..a7e2e29056bfa
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/trees.html
+@@ -0,0 +1,154 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>enabledby attribute: finding the controlling element, and dormancy in shadow and disconnected trees</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-content-attribute">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#dormant-elements">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#security-privacy">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/helpers.js"></script>
++<body>
++<script>
++  'use strict';
++  const C = '#the-content-attribute';
++
++  // A host in the fixture with an open shadow root holding the HTML.
++  function shadow(host, html) {
++    const root = host.attachShadow({ mode: 'open' });
++    root.innerHTML = html;
++    return (id) => root.getElementById(id);
++  }
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `
++      <input type="checkbox" id="dup"><input type="checkbox" id="dup" checked><p id="p" enabledby="dup"></p>`);
++    const [first, second] = $.root.querySelectorAll('input');
++    assert_true(second.checked, 'precondition: the second element with the ID is checked');
++    assert_dormant($('p'), 'an element whose ID matches an unchecked checkbox first and a checked one second',
++      `the controlling element is the first element in tree order with the ID, the attr-associated element, ${C}`);
++    assert_equals($('p').enabledByElement, first, `enabledByElement should be the first element with the ID (${C})`);
++    first.checked = true;
++    assert_not_dormant($('p'), 'once the first is checked', C);
++    const earlier = document.createElement('input');
++    earlier.type = 'checkbox';
++    earlier.id = 'dup';
++    $.root.prepend(earlier);
++    await settled(t);
++    assert_dormant($('p'), 'once an unchecked checkbox with the ID is inserted before both', `tree order decides, ${C}`);
++  }, 'the controlling element is the first element in tree order with the ID');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `
++      <input type="checkbox" id="gift" checked>
++      <p id="exact" enabledby="gift"></p><p id="upper" enabledby="Gift"></p>
++      <p id="before" enabledby=" gift"></p><p id="after" enabledby="gift "></p>`);
++    assert_not_dormant($('exact'), 'enabledby="gift"', `a checked checkbox is on, #dormant-elements`);
++    for (const id of ['upper', 'before', 'after']) {
++      assert_dormant($(id), `enabledby="${$(id).enabledBy}"`,
++        `IDs match exactly, case-sensitively and without trimming, so no element matches, ${C}, #dormant-elements "is dormant" step 4`);
++      assert_equals($(id).enabledByElement, null, `enabledby="${$(id).enabledBy}": enabledByElement should be null (${C})`);
++    }
++  }, 'the ID is matched exactly: case-sensitively and without trimming');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `
++      <input type="checkbox" id="outer" checked><div id="host"></div>
++      <p id="light-ok" enabledby="outer"></p><p id="light-in" enabledby="inner"></p>`);
++    const s = shadow($('host'), `
++      <input type="checkbox" id="inner" checked><p id="shadow-ok" enabledby="inner"></p><p id="shadow-out" enabledby="outer"></p>`);
++    await settled(t);
++    assert_not_dormant($('light-ok'), 'precondition: a light-tree element controlled by a checked light-tree checkbox', C);
++    assert_not_dormant(s('shadow-ok'), 'an element in a shadow tree controlled by a checked checkbox in that shadow tree',
++      `the ID is looked up in the element's own tree, ${C}`);
++    assert_equals(s('shadow-ok').enabledByElement, s('inner'), `enabledByElement in the shadow tree (${C})`);
++    assert_dormant($('light-in'), 'a light-tree element naming the ID of a checkbox in a shadow tree',
++      `an ID never reaches into a shadow tree (${C}; #security-privacy)`);
++    assert_dormant(s('shadow-out'), 'a shadow-tree element naming the ID of a checkbox in the light tree',
++      `an ID never reaches out of a shadow tree (${C}; #security-privacy)`);
++  }, 'an ID is looked up in the element\'s own tree: in a shadow root, and never across a shadow boundary');
++
++  test(() => {
++    const div = document.createElement('div');
++    div.innerHTML = '<input type="checkbox" id="c" checked><fieldset id="p" enabledby="c"><input id="i"></fieldset>';
++    const [c, p, i] = ['c', 'p', 'i'].map((id) => div.querySelector(`#${id}`));
++    assert_false(div.isConnected, 'precondition: the tree isn\'t connected');
++    assert_not_dormant(p, 'in a disconnected tree, an element controlled by a checked checkbox in that tree',
++      `the ID is looked up in the element's root, ${C}`);
++    assert_equals(p.enabledByElement, c, `enabledByElement in a disconnected tree (${C})`);
++    c.checked = false;
++    assert_dormant(p, 'once the checkbox is unchecked', '#dormant-elements');
++    assert_disabled(i, 'a control in it');
++  }, 'in a tree that isn\'t connected, the ID is looked up in that tree, and dormancy applies there too');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, '<input type="checkbox" id="light" checked><div id="host"></div>');
++    const s = shadow($('host'), '<fieldset id="f"><input id="i"></fieldset>');
++    s('f').enabledByElement = $('light');
++    await settled(t);
++    assert_equals(s('f').enabledByElement, $('light'),
++      'enabledByElement should return an element in a shadow-including ancestor\'s tree (#the-idl-attributes, element reflection)');
++    assert_not_dormant(s('f'), 'a shadow-tree element whose enabledByElement is a checked light-tree checkbox', C);
++    $('light').checked = false;
++    assert_dormant(s('f'), 'once the light-tree checkbox is unchecked', '#dormant-elements');
++    assert_disabled(s('i'), 'its control');
++  }, 'enabledByElement can name a controlling element in a shadow-including ancestor\'s tree');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, '<input type="checkbox" id="on" checked><div id="host"></div><p id="p"></p>');
++    const s = shadow($('host'), '<input type="checkbox" id="inner" checked>');
++    const p = $('p');
++    p.enabledByElement = $('on');
++    await settled(t);
++    assert_not_dormant(p, 'precondition: controlled through enabledByElement by a checked checkbox', C);
++    p.enabledByElement = s('inner');
++    await settled(t);
++    assert_equals(p.enabledByElement, null, 'a checkbox in a shadow tree below: enabledByElement should be null (element reflection)');
++    assert_dormant(p, 'controlled through enabledByElement by a checked checkbox in a shadow tree below',
++      `there is no controlling element, ${C}; #security-privacy`);
++    const other = document.implementation.createHTMLDocument('');
++    other.body.innerHTML = '<input type="checkbox" checked>';
++    p.enabledByElement = other.body.firstChild;
++    await settled(t);
++    assert_equals(p.enabledByElement, null, 'a checkbox in another document: enabledByElement should be null');
++    assert_dormant(p, 'controlled through enabledByElement by a checkbox in another document', `${C}; #security-privacy`);
++    const detached = document.createElement('input');
++    detached.type = 'checkbox';
++    detached.checked = true;
++    p.enabledByElement = detached;
++    await settled(t);
++    assert_equals(p.enabledByElement, null, 'a checkbox that isn\'t in the tree: enabledByElement should be null');
++    assert_dormant(p, 'controlled through enabledByElement by a checkbox that isn\'t in the tree', C);
++    $.root.append(detached);
++    await settled(t);
++    assert_equals(p.enabledByElement, detached, 'once that checkbox is inserted, enabledByElement should return it');
++    assert_not_dormant(p, 'once that checked checkbox is inserted', C);
++  }, 'enabledByElement naming an element outside the shadow-including ancestors\' trees gives no controlling element');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `
++      <input type="checkbox" id="c"><div id="host" enabledby="c"></div>
++      <div id="host2"><input type="checkbox" id="slotted"></div>`);
++    const s = shadow($('host'), '<input id="i" value="x">');
++    const s2 = shadow($('host2'), '<input type="checkbox" id="sc"><div id="d" enabledby="sc"><slot></slot></div>');
++    await settled(t);
++    assert_dormant($('host'), 'precondition: a shadow host whose controlling checkbox is unchecked', '#dormant-elements');
++    assert_enabled(s('i'), 'an input in the shadow tree of a dormant host',
++      'dormancy follows the DOM tree, like fieldset disabled: the host isn\'t its ancestor, #dormant-elements "in a dormant subtree"');
++    assert_not_rendered(s('i'), 'that input', 'its host has display: none, #the-dormant-pseudo-class');
++    assert_dormant(s2('d'), 'precondition: a dormant element in a shadow tree, with a slot', '#dormant-elements');
++    assert_enabled($('slotted'), 'a light-tree checkbox slotted into that dormant element',
++      'it isn\'t a DOM descendant of the dormant element, #dormant-elements "in a dormant subtree", #open-issues');
++    assert_not_rendered($('slotted'), 'that slotted checkbox', 'the slot\'s parent has display: none in the flat tree');
++  }, 'disabling follows the DOM tree, not the flat tree: shadow-tree and slotted controls of a dormant element stay enabled, but aren\'t rendered');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, '<input type="checkbox" id="c"><div id="host" enabledby="c"></div>');
++    const s = shadow($('host'), '<input type="checkbox" id="inner" checked><p id="p" enabledby="inner"></p>');
++    await settled(t);
++    assert_dormant($('host'), 'precondition: a shadow host whose controlling checkbox is unchecked', '#dormant-elements');
++    assert_not_dormant(s('p'), 'an element in the dormant host\'s shadow tree, controlled by a checked checkbox there',
++      'the host isn\'t an inclusive ancestor of the checkbox, which isn\'t disabled either, so it is on, #dormant-elements "is on" steps 1 and 3');
++    s('inner').checked = false;
++    assert_dormant(s('p'), 'that element, once the checkbox in the shadow tree is unchecked', '#dormant-elements "is on" step 4');
++  }, 'a controlling element in a dormant host\'s shadow tree stays on');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/enabledby-attribute/user-input.html b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/user-input.html
+new file mode 100644
+index 0000000000000..49717c2d3796c
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/user-input.html
+@@ -0,0 +1,81 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>enabledby attribute: the user turns sections on and off, and can't change dormant controls</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#dormant-elements">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#patch-disabled">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#example-intro">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<script src="/resources/testdriver-actions.js"></script>
++<script src="resources/helpers.js"></script>
++<style>
++  .shown { display: block; }
++</style>
++<body>
++<script>
++  'use strict';
++  // Real clicks and key presses, from testdriver.js.
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `
++      <label><input type="checkbox" id="ship"> Ship to a different address</label>
++      <fieldset id="address" enabledby="ship"><input id="street" name="street" required></fieldset>`, 'form');
++    assert_dormant($('address'), 'before the click', '#example-intro');
++    assert_not_rendered($('address'), 'the address fieldset, before the click');
++    await test_driver.click($('ship'));
++    assert_true($('ship').checked, 'precondition: the click checked the checkbox');
++    assert_not_dormant($('address'), 'after the user checks the box', '#example-intro');
++    assert_enabled($('street'), 'the street field, after the user checks the box', '#example-intro');
++    assert_greater_than($('street').getClientRects().length, 0, 'the street field is shown after the user checks the box (#example-intro)');
++    await test_driver.click($('ship'));
++    assert_dormant($('address'), 'after the user unchecks the box', '#example-intro');
++  }, 'checking and unchecking the controlling checkbox shows and hides the section');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, '<input id="coupon"><button id="apply" enabledby="coupon">Apply</button>');
++    assert_dormant($('apply'), 'the Apply button while the coupon field is empty', '#example-value');
++    await test_driver.send_keys($('coupon'), 'S');
++    assert_not_dormant($('apply'), 'after the user types one character',
++      'a value condition is evaluated on every change of the value, #dormant-elements "is on" step 6, #open-issues');
++    await test_driver.send_keys($('coupon'), '\uE003');
++    assert_equals($('coupon').value, '', 'precondition: Backspace emptied the field');
++    assert_dormant($('apply'), 'after the user deletes it', '#dormant-elements "is on" step 6');
++  }, 'typing in the controlling field turns the dependent element on at the first character, and off when it is emptied');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, `
++      <input type="checkbox" id="c"><fieldset id="f" class="shown" enabledby="c">
++      <input type="checkbox" id="box" class="shown"><input id="text" class="shown"></fieldset>`);
++    assert_dormant($('f'), 'precondition: the fieldset', '#dormant-elements');
++    assert_greater_than($('box').getClientRects().length, 0, 'precondition: an author rule shows its controls');
++    await test_driver.click($('box'));
++    assert_false($('box').checked, 'a click on a shown but dormant checkbox should not check it: it is disabled (#patch-disabled)');
++    // Not send_keys(): WebDriver's Element Send Keys rejects an element that isn't interactable, as a disabled one isn't.
++    await test_driver.click($('text'));
++    assert_not_equals(document.activeElement, $('text'),
++      'a click on a shown but dormant field should not focus it: it is disabled (#patch-disabled)');
++    const typing = new test_driver.Actions();
++    for (const key of 'abc') typing.keyDown(key).keyUp(key);
++    await typing.send();
++    assert_equals($('text').value, '', 'typing after a click on a shown but dormant field should not change it: it is disabled (#patch-disabled)');
++    await test_driver.click($('c'));
++    await test_driver.click($('box'));
++    assert_true($('box').checked, 'once on, a click checks the checkbox');
++    await test_driver.send_keys($('text'), 'abc');
++    assert_equals($('text').value, 'abc', 'once on, typing changes the field');
++  }, 'the user can\'t change a dormant control, even when an author rule shows it');
++
++  promise_test(async (t) => {
++    const $ = await inserted(t, '<input type="checkbox" id="c"><fieldset id="f" enabledby="c"><input id="text"></fieldset>');
++    await test_driver.click($('c'));
++    await test_driver.send_keys($('text'), 'Side door');
++    await test_driver.click($('c'));
++    assert_dormant($('f'), 'precondition: the fieldset, once the box is unchecked', '#dormant-elements');
++    assert_equals($('text').value, 'Side door', 'the value is kept while the field is dormant (#patch-disabled)');
++    await test_driver.click($('c'));
++    assert_enabled($('text'), 'the field, once the box is checked again', '#patch-disabled');
++    assert_equals($('text').value, 'Side door', '"its controls come back with whatever the user entered" (#patch-disabled)');
++  }, 'what the user typed is kept while the section is dormant, and comes back');
 +</script>
 diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
 index 97a01b03286e6..339c4337a7270 100644

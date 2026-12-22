@@ -12,7 +12,7 @@
 <script>
   'use strict';
 
-  for (const [name, Interface] of [['input', HTMLInputElement], ['select', HTMLSelectElement]]) {
+  for (const [name, Interface] of [['input', HTMLInputElement], ['select', HTMLSelectElement], ['textarea', HTMLTextAreaElement]]) {
     test(() => {
       const descriptor = Object.getOwnPropertyDescriptor(Interface.prototype, 'formatter');
       assert_equals(typeof descriptor?.get, 'function',
@@ -56,7 +56,7 @@
 
     test((t) => {
       const log = [];
-      const Base = name === 'input' ? HTMLInputElement : HTMLSelectElement;
+      const Base = Interface;
       class Reactions extends Base {
         static observedAttributes = ['formatter'];
         attributeChangedCallback(attribute, oldValue, newValue) { log.push(newValue); }
@@ -93,26 +93,107 @@
   }, 'the IDL example: feature detection, and formatter beside value');
 
   test(() => {
-    const interfaces = [Element, HTMLElement, HTMLTextAreaElement, HTMLButtonElement, HTMLOutputElement,
+    const interfaces = [Element, HTMLElement, HTMLButtonElement, HTMLOutputElement,
       HTMLFieldSetElement, HTMLObjectElement, HTMLFormElement, HTMLOptionElement, HTMLOptGroupElement,
       HTMLDataListElement, ElementInternals];
     for (const Interface of interfaces) {
       assert_false('formatter' in Interface.prototype,
-        `${Interface.name}.prototype should not have a formatter attribute: only HTMLInputElement and ` +
-        'HTMLSelectElement include FormatterAttribute (#the-idl-attribute)');
+        `${Interface.name}.prototype should not have a formatter attribute: only HTMLInputElement, ` +
+        'HTMLSelectElement, and HTMLTextAreaElement include FormatterAttribute (#the-idl-attribute)');
+      assert_false('formattedValue' in Interface.prototype,
+        `${Interface.name}.prototype should not have a formattedValue attribute (#the-idl-attribute)`);
     }
+    const button = document.createElement('button');
+    button.setAttribute('formatter', '({value})');
+    assert_equals(button.formatter, undefined,
+      'a button with a formatter attribute should not have a formatter property (#the-idl-attribute)');
+  }, 'no interface other than HTMLInputElement, HTMLSelectElement, and HTMLTextAreaElement gains the attributes');
+
+  // formattedValue (#dom-formatterattribute-formattedvalue).
+  for (const Interface of [HTMLInputElement, HTMLSelectElement, HTMLTextAreaElement]) {
+    test(() => {
+      const descriptor = Object.getOwnPropertyDescriptor(Interface.prototype, 'formattedValue');
+      assert_equals(typeof descriptor?.get, 'function',
+        `${Interface.name}.prototype should have a formattedValue attribute with a getter (#the-idl-attribute)`);
+      assert_equals(descriptor.set, undefined, 'formattedValue should have no setter: it is readonly (#the-idl-attribute)');
+      assert_true(descriptor.enumerable && descriptor.configurable,
+        'formattedValue should be enumerable and configurable, like every Web IDL attribute (#the-idl-attribute)');
+      assert_throws_js(TypeError, () => descriptor.get.call(document.createElement('div')),
+        `the ${Interface.name} formattedValue getter called on a div should throw a TypeError (Web IDL attribute getter steps)`);
+    }, `${Interface.name}.prototype has a readonly formattedValue attribute`);
+  }
+
+  test(() => {
+    const input = document.createElement('input');
+    input.setAttribute('formatter', '({value})');
+    input.value = '206';
+    assert_equals(input.formattedValue, '(206)',
+      'formatter="({value})" with the value "206": formattedValue should return "(206)", what would be sent (#example-idl)');
+    assert_equals(input.value, '206', 'value should still return the plain value (#example-idl)');
+    assert_throws_js(TypeError, () => { input.formattedValue = 'x'; },
+      'formattedValue is readonly: assigning to it in strict mode should throw a TypeError (#the-idl-attribute)');
+    assert_equals(input.formattedValue, '(206)', 'formattedValue should be unchanged after the assignment (#the-idl-attribute)');
+    input.value = '';
+    assert_equals(input.formattedValue, '',
+      'a blank field: formattedValue should be the empty string, the same as what is sent, not "()" (#the-idl-attribute, #example-idl)');
+    input.value = ' ab ';
+    input.formatter = 'M-{value:trim:pad(6)}';
+    assert_equals(input.formattedValue, 'M-0000ab', 'formattedValue should apply transformations (#example-preview)');
+    input.removeAttribute('formatter');
+    assert_equals(input.formattedValue, ' ab ', 'with no formatter attribute, formattedValue should return the value (#format-a-value step 1)');
+  }, 'input.formattedValue is what the control would submit');
+
+  test(() => {
+    const input = document.createElement('input');
+    input.setAttribute('formatter', '({value})');
+    input.value = '206';
+    assert_equals(input.formattedValue, '(206)', 'precondition: a text input');
+    input.disabled = true;
+    assert_equals(input.formattedValue, '(206)',
+      'a disabled control with no name and no form should still return its formatted value (#the-idl-attribute)');
+    input.type = 'number';
+    input.value = 'abc';
+    assert_equals(input.formattedValue, '', 'type=number with the value "abc": the sanitized value is "", so "" (#the-idl-attribute)');
+    input.type = 'hidden';
+    input.value = '7';
+    assert_equals(input.formattedValue, '(7)', 'a hidden input is a formattable element (#formattable-elements)');
+    for (const type of ['checkbox', 'radio', 'file', 'submit', 'button', 'reset', 'image']) {
+      const other = document.createElement('input');
+      other.type = type;
+      other.setAttribute('formatter', '({value})');
+      if (type !== 'file') other.setAttribute('value', 'v');
+      assert_equals(other.formattedValue, '',
+        `type=${type} is not a formattable element, so formattedValue should return "" (#the-idl-attribute step 1)`);
+    }
+  }, 'input.formattedValue follows the type, and is empty on types the attribute does not apply to');
+
+  test(() => {
+    const select = document.createElement('select');
+    select.innerHTML = '<option value="1">US</option><option value="44" selected>UK</option><option value="">None</option>';
+    select.setAttribute('formatter', '+{value}');
+    assert_equals(select.formattedValue, '+44',
+      'select formatter="+{value}" with "44" selected: formattedValue should return "+44" (#the-idl-attribute)');
+    select.value = '';
+    assert_equals(select.formattedValue, '', 'the selected option\'s value is "": formattedValue should be "" (#format-a-value step 1)');
+    select.multiple = true;
+    for (const option of select.options) option.selected = option.value !== '';
+    assert_equals(select.formattedValue, '+1',
+      'with multiple, formattedValue should give only the first selected option\'s formatted value, as value does (#other-features)');
+
     const textarea = document.createElement('textarea');
-    textarea.setAttribute('formatter', '({value})');
-    assert_equals(textarea.formatter, undefined,
-      'a textarea with a formatter attribute should not have a formatter property (#the-idl-attribute)');
-  }, 'no interface other than HTMLInputElement and HTMLSelectElement gains a formatter attribute');
+    textarea.setAttribute('formatter', '[web form] {value}');
+    assert_equals(textarea.formattedValue, '', 'a blank textarea: formattedValue should be "" (#the-idl-attribute)');
+    textarea.value = 'a\nb';
+    assert_equals(textarea.formattedValue, '[web form] a\nb',
+      'textarea.formattedValue should format the whole value once (#the-idl-attribute, #other-features)');
+  }, 'select.formattedValue and textarea.formattedValue');
 
   // New subtests.
 
   // Web IDL's attribute getter and setter steps first check the this value: if it doesn't implement the interface
   // the attribute is on, they throw a TypeError. So the formatter accessors on HTMLInputElement.prototype work only on
   // input elements, and those on HTMLSelectElement.prototype only on select elements.
-  for (const [name, Interface, otherName] of [['input', HTMLInputElement, 'select'], ['select', HTMLSelectElement, 'input']]) {
+  for (const [name, Interface, otherName] of [['input', HTMLInputElement, 'select'], ['select', HTMLSelectElement, 'input'], ['textarea', HTMLTextAreaElement, 'input']]) {
     test(() => {
       const descriptor = Object.getOwnPropertyDescriptor(Interface.prototype, 'formatter');
       assert_equals(typeof descriptor?.get, 'function',
@@ -126,7 +207,7 @@
         `precondition: the getter and setter called on a ${name} element should round-trip "({value})" (#the-idl-attribute)`);
 
       const elements = [[`${otherName === 'input' ? 'an' : 'a'} ${otherName} element`, document.createElement(otherName)],
-        ['a textarea element', document.createElement('textarea')], ['a div element', document.createElement('div')]];
+        ['a button element', document.createElement('button')], ['a div element', document.createElement('div')]];
       const receivers = [...elements, [`${Interface.name}.prototype`, Interface.prototype], ['a plain object', {}]];
       for (const [what, receiver] of receivers) {
         assert_throws_js(TypeError, () => get.call(receiver),

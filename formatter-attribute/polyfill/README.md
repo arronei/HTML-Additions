@@ -29,40 +29,50 @@ Open `test.html` in a browser, or run it headless:
 chrome --headless=new --dump-dom formatter-attribute/polyfill/test.html | grep -E "PASS|FAIL"
 ```
 
-All 6 tests pass in Chrome. Without the script tag, 5 fail. The blank-field test passes either way, because a browser
-without support also submits an empty value.
+All 11 tests pass in Chrome. Without the script tag, 10 fail. The blank-field test passes either way, because a
+browser without support also submits an empty value.
 
 ## Spec-to-code map
 
 | Spec section | Code |
 | --- | --- |
 | 2.1 Formattable elements | `isFormattable` |
-| 2.2 The content attribute | `parseFormatterTemplate`, `formatValue` |
-| 2.3 The IDL attribute | `formatter` getter and setter |
-| 3.1 Form submission | `entryCount` and the `formdata` listener |
+| 2.2.1 Transformations, 2.2.2 Parsing | `parsePlaceholder`, `parseFormatterTemplate` |
+| 2.2.3 Formatting | `applyTransformation`, `formatValue` (which also reports unknown placeholders) |
+| 2.3 Custom elements | the wrapped `customElements.define`, `attachInternals`, and `setFormValue` |
+| 2.4 The IDL attributes | the `formatter` and `formattedValue` accessors |
+| 3.1 Form submission | `entriesOf` and the `formdata` listener |
 
 ## Where the polyfill differs from the spec
 
-1. **Joined submission** has to work out which control each `FormData` entry came from. Forms that contain
-   form-associated custom elements are left unformatted, with a console warning: a custom element's number of
-   entries can't be known from outside, so this is a limit of script. The conformance tests' expected failure
-   "controls in a form with a form-associated custom element are still formatted" is this case.
+1. **Joined submission** has to work out which control each `FormData` entry came from. For a form-associated custom
+   element the polyfill wraps `attachInternals()` and `setFormValue()` to keep a copy of the element's submission
+   value, since script can't read it otherwise. A custom element that attached its internals before the polyfill
+   loaded can't be followed, and a form that contains one is left unformatted, with a console warning. Load the
+   polyfill before the page's custom elements are defined.
 2. **`new FormData(form, submitter)`** can mismatch if the submitter's name is also used by a formatted control. The
    polyfill learns the submitter only from the `submit` event, which the `FormData` constructor doesn't fire. This is
    a limitation of this polyfill, not of script: it could wrap the `FormData` constructor to see its `submitter`
    argument. Real submissions, such as `requestSubmit(submitter)` or a click, aren't affected. The conformance tests'
    expected failure "a submitter that shares its name with a formatted control is not formatted" is this case.
-3. **Bug: no Web IDL brand checks.** The `formatter` getter and setter work on any element: the
-   `HTMLInputElement.prototype` getter called on a `select`, `textarea`, or `div` returns its `formatter` attribute,
-   and the setter sets one, where Web IDL requires a `TypeError`. This is a polyfill bug, not a limit of script:
-   an `instanceof` guard in each accessor (`HTMLInputElement` or `HTMLSelectElement`, the prototype the accessor is
-   on) would fix it. The conformance tests' expected failures "the HTMLInputElement formatter getter and setter throw
-   a TypeError on an object that isn't an HTMLInputElement" and the same for `HTMLSelectElement` are this bug.
-4. **Other polyfills that rewrite `FormData`**, such as the collector polyfill, match entries to controls the same
+3. **`static formattable`** is read when `customElements.define()` is called, as the spec says, but only for
+   elements defined after the polyfill loaded.
+4. **`textarea.formattedValue` with `wrap="hard"`** formats the value without the line breaks the browser adds when it
+   submits, because script can't see them. The submitted value itself is right.
+5. **The console warning** for an unknown placeholder is reported when a value is formatted, once for each value the
+   attribute is given on an element.
+6. **`pad` lengths** above 16,777,216 are treated as an unknown placeholder. This is the polyfill's own limit: the
+   spec lets a user agent refuse a length it can't support and gives no number.
+7. **Form history and autofill** need nothing from the polyfill: the control's value is never changed, so the browser
+   remembers what the user typed.
+8. **Other polyfills that rewrite `FormData`**, such as the collector polyfill, match entries to controls the same
    way. Combining them works when names aren't shared, but a control whose entry another polyfill removed can shift
    the matching for later controls with the same name.
 
 ## Notes for browser engines
 
+- **Transformations** run on the value as a string, after value sanitization, and never touch the control. Empty
+  values return before any transformation runs.
+- **`formattedValue`** calls the same "format a value" as submission, so the two can't drift apart.
 - **Submission.** Only the entry values change in "construct the entry list": format the value where the entry is
   created. `FormData`, the `formdata` event, and navigation all pick it up. Nothing else about the control changes.

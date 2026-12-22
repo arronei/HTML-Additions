@@ -80,8 +80,7 @@
     ['a{x}b{value}', 'ab206'],
     // An identifier outside the BMP is an unknown placeholder too.
     ['[{\u{1F600}}]{value}', '[]206'],
-    // No transformations or expressions: they are unknown placeholders, replaced with nothing.
-    ['[{value:upper}]', '[]'],
+    // No expressions: they are unknown placeholders, replaced with nothing.
     ['[{1+1}]{value}', '[]206'],
     ['${value}', '$206'],
     ['$[{1+1}]', '$[]'],
@@ -91,6 +90,84 @@
   for (const [formatter, expected] of more_cases) {
     test((t) => check(t, formatter, expected), `formatter="${formatter}" submits "${expected}"`);
   }
+
+  // Transformations (#transformations). Each case is [formatter, value, expected].
+  const transformation_cases = [
+    // The spec's table: the user typed " ab7 ".
+    ['{value:upper}', ' ab7 ', ' AB7 '],
+    ['{value:trim:upper}', ' ab7 ', 'AB7'],
+    ['ID-{value:trim:pad(6)}', ' ab7 ', 'ID-000ab7'],
+    ['{value:trim:pad(6,*)}', ' ab7 ', '***ab7'],
+    ['{value:trim} ({value:trim:upper})', ' ab7 ', 'ab7 (AB7)'],
+    // upper and lower: Unicode default case conversion, with no language tailoring.
+    ['{value:lower}', 'AbC', 'abc'],
+    ['{value:upper}', 'stra\u00DFe', 'STRASSE'],
+    ['{value:upper}', 'i', 'I'],
+    ['{value:lower}', '\u0130', 'i\u0307'],
+    ['{value:upper:lower}', 'Ab', 'ab'],
+    // trim removes only ASCII whitespace, and only at the ends.
+    ['[{value:trim}]', '\t a  b \f', '[a  b]'],
+    ['[{value:trim}]', '\u00A0a\u00A0', '[\u00A0a\u00A0]'],
+    // pad: at the start, to a length in code points; a longer value is left as it is; the fill defaults to 0.
+    ['{value:pad(3)}', '7', '007'],
+    ['{value:pad(3)}', '1234', '1234'],
+    ['{value:pad(0)}', '7', '7'],
+    ['{value:pad(003,x)}', '7', 'xx7'],
+    ['{value:pad( 3 , x )}', '7', 'xx7'],
+    ['{value:pad(3,\u{1F600})}', '7', '\u{1F600}\u{1F600}7'],
+    ['{value:pad(3)}', '\u{1F600}', '00\u{1F600}'],
+    // Transformations apply in the order written.
+    ['{value:pad(5):upper}', 'ab', '000AB'],
+    ['{value:pad(5,x):upper}', 'ab', 'XXXAB'],
+    ['{value:upper:pad(5,x)}', 'ab', 'xxxAB'],
+    // Anything else after the colon makes the whole placeholder unknown, so it is replaced with nothing.
+    ['[{value:Upper}]', 'ab', '[]'],
+    ['[{value:shout}]', 'ab', '[]'],
+    ['[{value:}]', 'ab', '[]'],
+    ['[{value: upper}]', 'ab', '[]'],
+    ['[{value:upper:}]', 'ab', '[]'],
+    ['[{value:upper:shout}]', 'ab', '[]'],
+    ['[{value|upper}]', 'ab', '[]'],
+    ['[{value:pad}]', 'ab', '[]'],
+    ['[{value:pad()}]', 'ab', '[]'],
+    ['[{value:pad(x)}]', 'ab', '[]'],
+    ['[{value:pad(-3)}]', 'ab', '[]'],
+    ['[{value:pad(3.5)}]', 'ab', '[]'],
+    ['[{value:pad(3,)}]', 'ab', '[]'],
+    // The arguments are stripped of white space, so a fill of one space is empty and not allowed.
+    ['[{value:pad(4, )}]', 'ab', '[]'],
+    ['[{value:pad(3,xy)}]', 'ab', '[]'],
+    ['[{value:pad(3,x,y)}]', 'ab', '[]'],
+    ['[{value:pad(3,x)y}]', 'ab', '[]'],
+    ['[{Value:upper}]', 'ab', '[]'],
+  ];
+  for (const [formatter, value, expected] of transformation_cases) {
+    test((t) => check(t, formatter, expected, value),
+      `formatter=${JSON.stringify(formatter)} with the value ${JSON.stringify(value)} submits ${JSON.stringify(expected)}`);
+  }
+
+  test((t) => {
+    assert_feature_active(t);
+    assert_equals(submitted(t, '({value:trim})', ''), '',
+      'an empty value is never formatted, whatever the transformations (#format-a-value step 1)');
+    assert_equals(submitted(t, '({value:pad(3)})', ''), '',
+      'an empty value is not padded: it is returned before any transformation runs (#format-a-value step 1)');
+    assert_equals(submitted(t, '({value:trim})', ' '), '()',
+      'a value of one space is not empty, so it is formatted, and trim then leaves nothing between the parentheses ' +
+      '(note in #formatting)');
+  }, 'whether a value is empty is decided before its transformations run');
+
+  test((t) => {
+    const element = form(t, '<input name="x" value=" ab ">');
+    const input = element.elements.x;
+    input.setAttribute('formatter', '{value:trim:upper}');
+    assert_equals(new FormData(element).get('x'), 'AB', 'precondition: formatter="{value:trim:upper}" submits "AB"');
+    assert_equals(input.value, ' ab ',
+      'a transformation changes only the submitted value: value should still return what was typed (note in #transformations)');
+    input.pattern = ' [a-z]+ ';
+    assert_true(input.validity.valid,
+      'validation should check what the user typed, " ab ", not the transformed value (note in #transformations)');
+  }, 'transformations change only the submitted value');
 
   test((t) => {
     assert_feature_active(t);

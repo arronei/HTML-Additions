@@ -94,7 +94,89 @@
         <select name="x"><option value="s" selected>s</option></select>
         <input name="x" value="last" formatter="<{value}>">
       </form>`);
-    assertEqual(entries($('form')), [['x', 'on'], ['x', 'h'], ['x', '(t)'], ['x', 's'], ['x', '<last>']], 'entries');
+    assertEqual(entries($('form')), [['x', 'on'], ['x', '(h)'], ['x', '(t)'], ['x', 's'], ['x', '<last>']], 'entries');
+  });
+
+  test('transformations apply in the order written; an unknown one drops the placeholder', () => {
+    const $ = fixture(`
+      <form id="form">
+        <input name="a" value=" ab7 " formatter="{value:upper}">
+        <input name="b" value=" ab7 " formatter="{value:trim:upper}">
+        <input name="c" value=" ab7 " formatter="ID-{value:trim:pad(6)}">
+        <input name="d" value=" ab7 " formatter="{value:trim:pad(6,*)}">
+        <input name="e" value="AB" formatter="{value:lower} ({value})">
+        <input name="f" value="ab" formatter="[{value:shout}]">
+        <input name="g" value="" formatter="({value:pad(3)})">
+      </form>`);
+    assertEqual(entries($('form')), [['a', ' AB7 '], ['b', 'AB7'], ['c', 'ID-000ab7'], ['d', '***ab7'],
+      ['e', 'ab (AB)'], ['f', '[]'], ['g', '']], 'entries');
+  });
+
+  test('an unknown placeholder is reported in the console once for each attribute value', () => {
+    const $ = fixture('<form id="form"><input id="a" name="a" value="206" formatter="({vlaue})"></form>');
+    const warnings = [];
+    const warn = console.warn;
+    console.warn = (...args) => { warnings.push(String(args[0])); };
+    try {
+      entries($('form'));
+      entries($('form'));
+      assertEqual(warnings.length, 1, 'one warning for two submissions');
+      assertEqual(warnings[0].includes('{vlaue}'), true, 'the warning names the placeholder');
+      $('a').setAttribute('formatter', '({valeu})');
+      entries($('form'));
+      assertEqual(warnings.length, 2, 'a new attribute value is reported again');
+    } finally {
+      console.warn = warn;
+    }
+  });
+
+  test('formattedValue is what would be sent', () => {
+    const $ = fixture(`
+      <input id="a" value="206" formatter="({value})">
+      <input id="blank" formatter="({value})">
+      <input id="box" type="checkbox" value="v" formatter="({value})">
+      <select id="s" formatter="+{value}"><option value="44" selected>UK</option></select>
+      <textarea id="t" formatter="[web form] {value}">hi</textarea>`);
+    assertEqual([$('a').formattedValue, $('blank').formattedValue, $('box').formattedValue, $('s').formattedValue,
+      $('t').formattedValue], ['(206)', '', '', '+44', '[web form] hi'], 'formatted values');
+    assertEqual($('a').value, '206', 'value stays plain');
+  });
+
+  test('a hidden input and a textarea are formatted; _charset_ is not', () => {
+    const $ = fixture(`
+      <form id="form">
+        <input type="hidden" name="_charset_" formatter="({value})">
+        <input type="hidden" name="order" value="7" formatter="ORD-{value:pad(5)}">
+        <textarea name="comment" formatter="[web form] {value}">hi</textarea>
+        <textarea name="blank" formatter="[web form] {value}"></textarea>
+      </form>`);
+    assertEqual(entries($('form')), [['_charset_', 'UTF-8'], ['order', 'ORD-00007'], ['comment', '[web form] hi'],
+      ['blank', '']], 'entries');
+  });
+
+  test('a custom element is formatted only when its class has static formattable', () => {
+    class OptIn extends HTMLElement {
+      static formAssociated = true;
+      static formattable = true;
+      constructor() { super(); this.internals = this.attachInternals(); this.internals.setFormValue('206'); }
+    }
+    class NoOptIn extends HTMLElement {
+      static formAssociated = true;
+      constructor() { super(); this.attachInternals().setFormValue('206'); }
+    }
+    customElements.define('polyfill-opt-in', OptIn);
+    customElements.define('polyfill-no-opt-in', NoOptIn);
+    const $ = fixture(`
+      <form id="form">
+        <polyfill-opt-in id="in" name="a" formatter="({value})"></polyfill-opt-in>
+        <polyfill-no-opt-in name="b" formatter="({value})"></polyfill-no-opt-in>
+        <input name="t" value="t" formatter="[{value}]">
+      </form>`);
+    assertEqual(entries($('form')), [['a', '(206)'], ['b', '206'], ['t', '[t]']], 'entries');
+    const data = new FormData();
+    data.append('t', 'from the element');
+    $('in').internals.setFormValue(data);
+    assertEqual(entries($('form')), [['t', 'from the element'], ['b', '206'], ['t', '[t]']], 'a list of entries is sent as it is');
   });
 
   log.textContent += failed ? `\n${failed} FAILED\n` : '\nALL PASSED\n';

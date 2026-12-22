@@ -7,8 +7,9 @@ ED: https://arronei.github.io/HTML-Additions/formatter-attribute/spec/
 Repository: arronei/HTML-Additions
 Editor: Arron Eicholz
 Abstract: This specification extends HTML with a <code>formatter</code> content attribute for
-    <{input}> and <{select}> elements. The attribute is a template, such as <code>({value})</code>,
-    that the user agent applies to the control's value when the form is submitted. The user still
+    <{input}>, <{select}>, and <{textarea}> elements. The attribute is a template, such as
+    <code>({value})</code> or <code>{value:trim:upper}</code>, that the user agent applies to the
+    control's value when the form is submitted. The user still
     sees and edits the plain value, validation still checks the plain value, and the server receives
     the formatted one, without script.
 Markup Shorthands: markdown yes, css no
@@ -33,6 +34,10 @@ spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
         type: dfn
             text: value; for: form control; url: #concept-fe-value
             text: constructing the entry list; url: #constructing-the-form-data-set
+    urlPrefix: custom-elements.html
+        type: dfn
+            text: entry construction algorithm; url: #face-entry-construction
+            text: submission value; url: #face-submission-value
     urlPrefix: input.html
         type: dfn
             text: value mode; url: #dom-input-value
@@ -87,28 +92,35 @@ User agents that don't support this specification ignore the attribute and submi
 
 <h3 id=formattable-elements>Formattable elements</h3>
 
-A <dfn export>formattable element</dfn> is either:
+A <dfn export>formattable element</dfn> is one of:
 
 * an <{input}> element whose <{input/type}> attribute is in a state whose [=value mode=] is
-    [=value mode/value=]; or
-* a <{select}> element.
+    [=value mode/value=];
+* an <{input}> element whose <{input/type}> attribute is in the Hidden state;
+* a <{select}> element;
+* a <{textarea}> element; or
+* a [=form-associated custom element=] whose class opted in, as described in
+    [[#custom-elements]].
 
 Note: The states whose [=value mode=] is [=value mode/value=] are Text, Search, Telephone, URL,
 Email, Password, Date, Month, Week, Time, Local Date and Time, Number, Range, and Color. Checkboxes,
-radio buttons, file uploads, hidden inputs, and buttons submit values that the author already
-controls with the <{input/value}> attribute, so they have no need for a formatter.
+radio buttons, file uploads, and buttons are not formattable. A hidden input is: its value often
+comes from script or from the server's own template, and the formatter saves both from knowing the
+format the form's action expects.
 
 <h3 id=the-content-attribute>The content attribute</h3>
 
-The <dfn element-attr for="input, select">formatter</dfn> content attribute is a template for the
-value that the control submits. It can be specified on <{input}> and <{select}> elements. It must
-only be specified on [=formattable elements=]. On any other <{input}> element, the attribute does
-not apply and has no effect.
+The <dfn element-attr for="input, select, textarea">formatter</dfn> content attribute is a template
+for the value that the control submits. It can be specified on <{input}>, <{select}>, and
+<{textarea}> elements, and on [=form-associated custom elements=]. It must only be specified on
+[=formattable elements=]. On any other element, the attribute does not apply and has no effect.
 
-The template is made up of literal text and the value placeholder,
-<code>{value}</code>, which stands for the control's value. The value placeholder can appear any
-number of times, including not at all. To include a literal U+007B ({) or U+007D (}) in the
-submitted value, authors write it twice: <code>&#123;&#123;</code> or <code>&#125;&#125;</code>.
+The template is made up of literal text and value placeholders. The plain value placeholder is
+<code>{value}</code>, which stands for the control's value. A value placeholder can also carry
+[=transformations=], described in [[#transformations]]: <code>{value:upper}</code>. Value
+placeholders can appear any number of times, including not at all. To include a literal U+007B ({)
+or U+007D (}) in the submitted value, authors write it twice: <code>&#123;&#123;</code> or
+<code>&#125;&#125;</code>.
 
 <div class=example id=example-escaping>
     With a control whose value is <code>206</code>:
@@ -125,13 +137,58 @@ submitted value, authors write it twice: <code>&#123;&#123;</code> or <code>&#12
 </div>
 
 If present, the attribute's value must be a <dfn export>valid formatter template</dfn>: a string
-that, when [=parse a formatter template|parsed=], never reaches an [=unmatched brace=], and in which
-every placeholder is <code>{value}</code>.
+that, when [=parse a formatter template|parsed=], never reaches an [=unmatched brace=] and has no
+[=unknown placeholder=].
+
+<h4 id=transformations>Transformations</h4>
+
+A <dfn export>transformation</dfn> changes the value before it is put into the template. A value
+placeholder lists its transformations after the word <code>value</code>, each one after a U+003A
+(:), and they are applied in the order written.
+
+<table class=data>
+    <thead>
+        <tr><th>Written<th>What it does
+    <tbody>
+        <tr><td><code>upper</code><td>Converts the value to uppercase.
+        <tr><td><code>lower</code><td>Converts the value to lowercase.
+        <tr><td><code>trim</code><td>Removes [=ASCII whitespace=] from the start and the end of the
+            value.
+        <tr><td><code>pad(<var ignore>length</var>)</code><br>
+                <code>pad(<var ignore>length</var>,<var ignore>fill</var>)</code>
+            <td>Adds <var ignore>fill</var> at the start of the value until the value is
+            <var ignore>length</var> code points long. A longer value is left as it is.
+            <var ignore>length</var> is written with [=ASCII digits=].
+            <var ignore>fill</var> is one code point, and is <code>0</code> if left out.
+</table>
+
+<div class=example id=example-transformations>
+    With a control in which the user typed <code>&nbsp;ab7&nbsp;</code>, with a space on each side:
+
+    <table class=data>
+        <thead>
+            <tr><th><{input/formatter}><th>Submitted value
+        <tbody>
+            <tr><td><code>{value:upper}</code><td><code>&nbsp;AB7&nbsp;</code>
+            <tr><td><code>{value:trim:upper}</code><td><code>AB7</code>
+            <tr><td><code>ID-{value:trim:pad(6)}</code><td><code>ID-000ab7</code>
+            <tr><td><code>{value:trim:pad(6,*)}</code><td><code>***ab7</code>
+            <tr><td><code>{value:trim} ({value:trim:upper})</code><td><code>ab7 (AB7)</code>
+    </table>
+
+    Each placeholder has its own transformations, so one template can use the value in two forms.
+</div>
+
+Note: Transformations change only the submitted value. The control keeps showing what the user
+typed, and validation checks what the user typed.
+
+<h4 id=parsing>Parsing</h4>
 
 <div algorithm="parse a formatter template">
     To <dfn export>parse a formatter template</dfn> given a [=string=] |input|, run these steps. They
-    return a [=list=] whose [=list/items=] are either [=strings=], which are literal text, or the
-    special value <dfn>placeholder</dfn>.
+    return a [=list=] whose [=list/items=] are either [=strings=], which are literal text, or
+    <dfn lt="placeholder|placeholders">placeholders</dfn>. A [=placeholder=] has a [=list=] of
+    [=transformations=], which can be empty.
 
     1. Let |tokens| be an empty [=list=].
 
@@ -162,8 +219,12 @@ every placeholder is <code>{value}</code>.
                 1. If |literal| is not the empty string, then [=list/append=] |literal| to
                     |tokens|, and set |literal| to the empty string.
 
-                1. If |identifier| is "<code>value</code>", then [=list/append=] [=placeholder=]
-                    to |tokens|. Otherwise, the placeholder is replaced with nothing.
+                1. Let |placeholder| be the result of [=parse a placeholder|parsing a placeholder=]
+                    given |identifier|.
+
+                1. If |placeholder| is not failure, then [=list/append=] |placeholder| to |tokens|.
+                    Otherwise, this is an <dfn>unknown placeholder</dfn>, and it is replaced with
+                    nothing.
 
                 1. Advance |position| by 1.
 
@@ -179,9 +240,73 @@ every placeholder is <code>{value}</code>.
     1. Return |tokens|.
 </div>
 
-Note: User agents are lenient with invalid templates. A brace that is neither doubled nor part of a
-placeholder is kept as literal text, and a placeholder other than <code>{value}</code>, such as
-<code>{Value}</code>, is replaced with nothing.
+<div algorithm="parse a placeholder">
+    To <dfn>parse a placeholder</dfn> given a [=string=] |identifier|, run these steps. They return
+    a [=placeholder=] or failure.
+
+    1. Let |parts| be the result of [=strictly split|strictly splitting=] |identifier| on U+003A
+        (:).
+
+    1. If |parts|[0] is not "<code>value</code>", then return failure.
+
+    1. Let |transformations| be an empty [=list=].
+
+    1. [=list/For each=] |part| of |parts|, except the first:
+
+        1. If |part| is "<code>upper</code>", "<code>lower</code>", or "<code>trim</code>", then
+            [=list/append=] that [=transformation=] to |transformations|, and
+            [=iteration/continue=].
+
+        1. If |part| [=string/starts with=] "<code>pad(</code>" and [=string/ends with=]
+            "<code>)</code>", then:
+
+            1. Let |arguments| be the result of [=strictly split|strictly splitting=] the code
+                points of |part| between the first U+0028 (() and the last code point, on U+002C
+                (,).
+
+            1. [=Strip leading and trailing ASCII whitespace=] from each item of |arguments|.
+
+            1. If |arguments|'s [=list/size=] is greater than 2, or |arguments|[0] is the empty
+                string, or |arguments|[0] has a code point that is not an [=ASCII digit=], then
+                return failure.
+
+            1. Let |length| be |arguments|[0], interpreted as a base-ten integer.
+
+            1. Let |fill| be |arguments|[1] if |arguments|'s [=list/size=] is 2, and
+                "<code>0</code>" otherwise.
+
+            1. If |fill|'s [=string/code point length=] is not 1, then return failure.
+
+            1. [=list/Append=] a <code>pad</code> [=transformation=] with |length| and |fill| to
+                |transformations|, and [=iteration/continue=].
+
+        1. Return failure.
+
+    1. Return a [=placeholder=] whose transformations are |transformations|.
+</div>
+
+Note: Everything is compared exactly: <code>{Value}</code>, <code>{ value }</code>, and
+<code>{value:Upper}</code> are all [=unknown placeholders=].
+
+User agents are lenient with invalid templates. A brace that is neither doubled nor part of a
+placeholder is kept as literal text, and an [=unknown placeholder=] is replaced with nothing. When a
+user agent finds an [=unknown placeholder=] while it formats a value, it should [=report a warning
+to the console=] that names the element and gives the text of the placeholder. It should report
+each one once for each value the attribute is given, not every time the form is submitted.
+
+<div class=example id=example-unknown-placeholder>
+    An author mistypes the placeholder:
+
+    <xmp highlight=html>
+    <input name="areaCode" formatter="({vlaue})">
+    </xmp>
+
+    The user types <kbd>206</kbd> and the form sends <code>areaCode=()</code>. The console shows a
+    warning such as: <samp>formatter: unknown placeholder "{vlaue}" on &lt;input
+    name="areaCode"&gt;. It was replaced with nothing.</samp>
+</div>
+
+<h4 id=formatting>Formatting</h4>
 
 <div algorithm>
     To <dfn export>format a value</dfn> given a [=formattable element=] |element| and a [=string=]
@@ -195,29 +320,116 @@ placeholder is kept as literal text, and a placeholder other than <code>{value}<
     1. [=list/For each=] |token| of the result of [=parse a formatter template|parsing=] the value of
         |element|'s <{input/formatter}> attribute:
 
-        1. If |token| is [=placeholder=], then append |value| to |result|.
+        1. If |token| is a [=placeholder=], then:
+
+            1. Let |transformed| be |value|.
+
+            1. [=list/For each=] |transformation| of |token|'s transformations, set |transformed|
+                to the result of [=apply a transformation|applying=] |transformation| to
+                |transformed|.
+
+            1. Append |transformed| to |result|.
 
         1. Otherwise, append |token| to |result|.
 
     1. Return |result|.
 </div>
 
+<div algorithm>
+    To <dfn>apply a transformation</dfn> <var ignore>transformation</var> to a [=string=] |value|, switch on <var ignore>transformation</var>:
+
+    <dl class=switch>
+        : <code>upper</code>
+        :: Return |value| converted to uppercase, using the Unicode Default Case Conversion algorithm
+            with no tailoring for a language, as <code>String.prototype.toUpperCase()</code> does.
+            [[!UNICODE]] [[ECMASCRIPT]]
+        : <code>lower</code>
+        :: Return |value| converted to lowercase in the same way, as
+            <code>String.prototype.toLowerCase()</code> does.
+        : <code>trim</code>
+        :: Return the result of [=strip leading and trailing ASCII whitespace|stripping leading and
+            trailing ASCII whitespace=] from |value|.
+        : <code>pad</code>, with <var ignore>length</var> and <var ignore>fill</var>
+        :: [=iteration/While=] |value|'s [=string/code point length=] is less than
+            <var ignore>length</var>, set |value| to <var ignore>fill</var> followed by |value|.
+            Then return |value|.
+    </dl>
+</div>
+
+A user agent may treat a <code>pad</code> [=transformation=] whose length is more than it can
+support as an [=unknown placeholder=]. This specification gives no number.
+
 Note: Empty values are never formatted, so an optional field that the user leaves blank doesn't
 submit the template's literal text. An empty <{input/formatter}> attribute leaves the value
 unchanged, so a template variable that renders as nothing doesn't erase what the user typed.
 
-<h3 id=the-idl-attribute>The IDL attribute</h3>
+Note: Whether a value is empty is decided before its transformations run. A value of one space with
+<code>({value:trim})</code> is not empty, so it submits <code>()</code>.
+
+<h3 id=custom-elements>Custom elements</h3>
+
+A [=form-associated custom element=] is a [=formattable element=] only if its class says so, with a
+static <code>formattable</code> property that is true. The property is read once, when
+the element is defined, as <code>formAssociated</code> is.
+
+<div class=example id=example-custom-element>
+    <xmp highlight=js>
+    class AreaCode extends HTMLElement {
+      static formAssociated = true;
+      static formattable = true;
+      #internals = this.attachInternals();
+
+      set value(v) { this.#internals.setFormValue(v); }
+    }
+    customElements.define("area-code", AreaCode);
+    </xmp>
+
+    <xmp highlight=html>
+    <area-code name="areaCode" formatter="({value})"></area-code>
+    </xmp>
+
+    When the element's submission value is the string <code>206</code>, the form sends
+    <code>areaCode=(206)</code>.
+</div>
+
+Only a [=submission value=] that is a string is formatted. A file, or a list of entries that the
+element set with a {{FormData}} object, is submitted as it is.
+
+Note: The class has to opt in because a page author could otherwise change what a component
+submits without the component knowing, and because components exist today that use an attribute
+named <code>formatter</code> for something else.
+
+<h3 id=the-idl-attribute>The IDL attributes</h3>
 
 <xmp class=idl>
 interface mixin FormatterAttribute {
   [CEReactions, Reflect] attribute DOMString formatter;
+  readonly attribute DOMString formattedValue;
 };
 HTMLInputElement includes FormatterAttribute;
 HTMLSelectElement includes FormatterAttribute;
+HTMLTextAreaElement includes FormatterAttribute;
 </xmp>
 
 The <dfn attribute for=FormatterAttribute>formatter</dfn> IDL attribute must [=reflect=] the
 <{input/formatter}> content attribute.
+
+<div algorithm>
+    The <dfn attribute for=FormatterAttribute>formattedValue</dfn> getter steps are:
+
+    1. If [=this=] is not a [=formattable element=], then return the empty string.
+
+    1. Let |value| be [=this=]'s [=form control/value=] if [=this=] is an <{input}> or <{textarea}>
+        element, and the string that [=this=]'s {{HTMLSelectElement/value}} getter returns if
+        [=this=] is a <{select}> element.
+
+    1. Return the result of [=format a value|formatting=] |value|, given [=this=].
+</div>
+
+{{FormatterAttribute/formattedValue}} is what the control would submit for its value at this
+moment. It is the same string that form submission makes, so for a blank field it is the empty
+string. It doesn't say whether the control would be submitted at all: a control with no name, or
+one that is disabled, still returns its formatted value.
 
 <div class=example id=example-idl>
     <xmp highlight=js>
@@ -225,10 +437,27 @@ The <dfn attribute for=FormatterAttribute>formatter</dfn> IDL attribute must [=r
 
     areaCode.value;                         // "206"
     areaCode.formatter;                     // "({value})"
+    areaCode.formattedValue;                // "(206)"
     new FormData(form).get("areaCode");     // "(206)"
+
+    areaCode.value = "";
+    areaCode.formattedValue;                // "", the same as what is sent
 
     // Feature detection.
     const supported = "formatter" in HTMLInputElement.prototype;
+    </xmp>
+</div>
+
+<div class=example id=example-preview>
+    A page shows the user what will be sent, as they type:
+
+    <xmp highlight=html>
+    <label>Member number <input name="member" formatter="M-{value:trim:pad(6)}"></label>
+    <p>We will send: <output id="preview"></output></p>
+    <script>
+      const member = document.querySelector("[name=member]");
+      member.addEventListener("input", () => { preview.value = member.formattedValue; });
+    </script>
     </xmp>
 </div>
 
@@ -245,7 +474,8 @@ change are summarized in brackets.
     5. For each element |field| in <var ignore>controls</var>, in [=tree order=]:
 
         1. [The steps up to and including "Let <var ignore>name</var> be the value of the |field|
-            element's <{input/name}> attribute" are unchanged.]
+            element's <{input/name}> attribute" are unchanged, including the step that performs the
+            [=entry construction algorithm=] for a [=form-associated custom element=].]
 
         1. If the |field| element is a <{select}> element, then for each <{option}> element in the
             <{select}> element's [=list of options=] whose [=selectedness=] is true and that is not
@@ -266,9 +496,39 @@ change are summarized in brackets.
             entry. This step is unchanged.]
 </div>
 
+The last step of the [=entry construction algorithm=] for [=form-associated custom elements=] is
+changed in the same way:
+
+<div algorithm="entry construction algorithm (patched)">
+    3. If the element's [=submission value=] is not null, [=entry list/create an entry=] with the
+        <code>name</code> attribute value and <del>the submission value</del> <ins>the result of
+        [=format a value|formatting=] the [=submission value=], given the element, if the
+        [=submission value=] is a string and the element is a [=formattable element=], or the
+        [=submission value=] otherwise</ins>, and append it to <var ignore>entry list</var>.
+</div>
+
 Note: {{FormData}}'s constructor and the {{HTMLElement/formdata}} event use the same algorithm.
 Scripts calling <code>new FormData(form)</code> therefore see the formatted value, exactly as the
 server does.
+
+Note: A hidden input named <code>_charset_</code> with no <{input/value}> attribute keeps its
+special meaning, and its entry is not formatted.
+
+<h3 id=form-history>Form history and autofill</h3>
+
+When a user agent remembers what was in a [=formattable element=], whether for form history, for
+autofill, for a password manager, or to put the form back when the user returns to the page, it
+must remember the element's [=form control/value=], and not the formatted value.
+
+When a user agent offers or fills in a remembered value, it sets the control's
+[=form control/value=], as it does today. The formatter then applies when the form is submitted, as
+it does for a value the user typed.
+
+<div class=example id=example-history>
+    The user typed <kbd>206</kbd> and the form sent <code>areaCode=(206)</code>. On the next visit
+    the user agent offers <code>206</code>. If it offered <code>(206)</code> instead, the field's
+    <code>pattern</code> would reject it, and submitting would send <code>((206))</code>.
+</div>
 
 <h3 id=other-features>Interaction with other features</h3>
 
@@ -276,9 +536,10 @@ server does.
 
 : What the user sees
 :: The <{input/formatter}> attribute doesn't change what the control displays or what the user
-    edits.
+    edits. It has no rendering, so it adds nothing to the user agent's default style sheet.
 : {{HTMLInputElement/value}}
-:: The IDL attribute keeps returning the plain value. Only form submission sees the formatted value.
+:: The IDL attribute keeps returning the plain value. Only form submission and
+    {{FormatterAttribute/formattedValue}} see the formatted value.
 : Constraint validation
 :: <{input/required}>, <{input/pattern}>, <code>minlength</code>, <code>maxlength</code>, and every
     other constraint check the plain value.
@@ -286,9 +547,13 @@ server does.
 :: The directionality entry is unchanged.
 : <{select}> elements with <{select/multiple}>
 :: Each selected option's value is formatted on its own, and each becomes its own entry.
-: Autofill
-:: Autofill fills the plain value, as it does today. The formatter applies when the form is
-    submitted.
+    {{FormatterAttribute/formattedValue}} gives only the first one, as
+    {{HTMLSelectElement/value}} does.
+: <{textarea}> elements
+:: The whole value is formatted once, not line by line. Newlines in the value and in the template
+    are both normalized afterwards, when the entry is encoded, as they are today.
+: Hidden inputs
+:: The value in the <{input/value}> attribute is formatted like any other value.
 
 
 <h2 id=changes-to-html>Changes to the HTML Standard</h2>
@@ -300,38 +565,59 @@ To integrate this specification into the HTML Standard [[!HTML]], make these cha
     * Add <{input/formatter}> to the element's content attributes.
     * Add <code>HTMLInputElement includes FormatterAttribute;</code> to the DOM interface.
     * Add a <{input/formatter}> row to the table that summarizes which content attributes apply to
-        each <{input/type}> state. Mark it "Yes" for every state whose [=value mode=] is
-        [=value mode/value=], and not applicable for every other state.
+        each <{input/type}> state. Mark it "Yes" for the Hidden state and for every state whose
+        [=value mode=] is [=value mode/value=], and not applicable for every other state. Add a
+        <code>formattedValue</code> row to the table's IDL attributes, marked the same way.
 1. In <a href="https://html.spec.whatwg.org/multipage/form-elements.html#the-select-element">the
-    <code>select</code> element</a>, add <{select/formatter}> to the element's content attributes,
-    and <code>HTMLSelectElement includes FormatterAttribute;</code> to the DOM interface.
+    <code>select</code> element</a> and <a
+    href="https://html.spec.whatwg.org/multipage/form-elements.html#the-textarea-element">the
+    <code>textarea</code> element</a>, add <{select/formatter}> to the element's content attributes,
+    and <code>includes FormatterAttribute;</code> for the element's interface to the DOM interface.
 1. Add the definitions in [[#the-formatter-attribute]] as a new subsection of "Attributes common to
     form controls".
-1. Apply the change in [[#patch-construct-the-entry-list]].
+1. Apply the changes in [[#patch-construct-the-entry-list]].
+1. Add [[#form-history]] to the sections on autofill and on restoring form control state.
+1. In <a href="https://html.spec.whatwg.org/multipage/custom-elements.html">custom elements</a>:
+    * Give a custom element definition a <dfn id=definition-formattable>formattable</dfn> boolean, initially false.
+    * In the steps of <code>customElements.define()</code>, where <code>formAssociated</code> is
+        read: if <var ignore>formAssociated</var> is true, set the definition's [=formattable=]
+        boolean to the result of converting the value of the constructor's
+        "<code>formattable</code>" property to a boolean.
+    * Say that <{input/formatter}> applies to a [=form-associated custom element=] whose
+        definition's [=formattable=] boolean is true.
 1. In the index of element attributes, add a row: attribute <code>formatter</code>; elements
-    <code>input</code>, <code>select</code>; description "Template for the submitted value"; value
-    "Text".
+    <code>input</code>, <code>select</code>, <code>textarea</code>, form-associated custom elements;
+    description "Template for the submitted value"; value "Text".
 
 
 <h2 id=a11y>Accessibility considerations</h2>
 
 The formatted value is never shown to the user. If the format matters to the user, for example
 because they will see it later in a confirmation email, authors should describe it in the control's
-label or nearby text.
+label or nearby text, or show {{FormatterAttribute/formattedValue}} near the control as
+<a href="#example-preview">the preview example</a> does.
 
 Because the user no longer types the fixed characters, fields can use simpler input modes, such as
 <code>inputmode="numeric"</code>, and simpler instructions. This helps users of on-screen keyboards,
 voice input, and switch access.
+
+A transformation never changes what the user sees or hears. A field with
+<code>{value:upper}</code> still shows, and is still announced with, the letters the user typed.
 
 
 <h2 id=security-privacy>Security and privacy considerations</h2>
 
 * This specification exposes no new information. The formatted value contains only the control's
     value and text the author wrote.
-* The <{input/formatter}> attribute is plain text substitution. It can't run script, fetch
-    resources, or evaluate expressions.
+* The <{input/formatter}> attribute is plain text substitution, with a fixed set of
+    [=transformations=]. It can't run script, fetch resources, or evaluate expressions.
 * Servers must not rely on the formatter for security. User agents without support, and clients
     that aren't browsers, submit whatever values they like.
+* A <code>pad</code> [=transformation=] can make a submitted value much longer than what the user
+    typed. The page's author wrote the template, and can already submit long values, so this gives
+    no new power. A user agent may refuse a length it cannot support.
+* Form history and autofill keep the value the user typed, never the formatted one, so a template
+    cannot be used to change what the user agent remembers.
 
 
 <h2 id=more-examples>More examples</h2>
@@ -379,10 +665,155 @@ voice input, and switch access.
     Selecting "news" and "weather" submits <code>tags=tag:news&amp;tags=tag:weather</code>.
 </div>
 
+<div class=example id=example-coupon>
+    A coupon code is sent in capitals with no stray spaces, whatever the user typed.
+
+    <xmp highlight=html>
+    <label>Coupon <input name="coupon" formatter="{value:trim:upper}"></label>
+    </xmp>
+
+    Typing <kbd>&nbsp;save10</kbd> submits <code>coupon=SAVE10</code>.
+</div>
+
+<div class=example id=example-hidden-textarea>
+    A hidden input and a <{textarea}> element take the attribute too.
+
+    <xmp highlight=html>
+    <input type="hidden" name="order" value="7" formatter="ORD-{value:pad(5)}">
+    <textarea name="comment" formatter="[web form] {value}"></textarea>
+    </xmp>
+
+    The form sends <code>order=ORD-00007</code>. If the user writes a comment, it is sent with
+    <code>[web form] </code> in front. If they leave it blank, it is sent blank.
+</div>
+
+
+<h2 id=later class=no-num>For later</h2>
+
+*This section is non-normative.* The ideas here are not part of this specification. They are
+written down so that a later version can pick them up, and every name in them is a placeholder.
+
+<h3 id=later-transformations class=no-num>More transformations</h3>
+
+The four [=transformations=] are a starting set. Others that authors have asked script to do:
+
+<table class=data>
+    <thead>
+        <tr><th>Sketch<th>What it would do
+    <tbody>
+        <tr><td><code>{value:padend(8,.)}</code><td>Pad at the end instead of the start.
+        <tr><td><code>{value:slice(0,3)}</code><td>Keep part of the value.
+        <tr><td><code>{value:digits}</code><td>Keep only the digits, so <code>(206) 555-0100</code>
+            is sent as <code>2065550100</code>.
+        <tr><td><code>{value:replace(-,)}</code><td>Replace or remove a character.
+        <tr><td><code>{value:collapse}</code><td>Turn each run of white space into one space.
+        <tr><td><code>{value:nfc}</code><td>Normalize the value's Unicode form.
+        <tr><td><code>{value:encode}</code><td>Percent-encode the value, to build a URL around it.
+</table>
+
+Each one is small. Together they are a small language, so each addition needs a reason, and
+arguments need a way to write the characters that the syntax itself uses.
+
+<h3 id=later-custom-element-value class=no-num>The formatted value of a custom element</h3>
+
+{{FormatterAttribute/formattedValue}} is on <{input}>, <{select}>, and <{textarea}> elements. A
+[=form-associated custom element=] that opts in has no such property. A later version could put a
+read-only <code>formattedValue</code> on {{ElementInternals}}, so the component can offer its own.
+
 
 <h2 id=alternate-proposals>Alternate proposals</h2>
 
 *This section is non-normative.*
+
+<h3 id=alt-names>Other names</h3>
+
+The attribute could be called <code>format</code>, <code>submitformat</code>, or
+<code>valueformat</code>. <code>format</code> is the shortest, but the <a
+href="https://arronei.github.io/HTML-Additions/format-attribute/spec/"><code>displayformat</code></a>
+proposal, which formats dates and times for display, was first called <code>format</code> and the
+two would be easy to mix up. <code>submitformat</code> says when the template applies.
+<code>formatter</code> matches the attribute of the same name on the <a href="#alt-collector-element"><code>collector</code>
+element</a>, which uses the same template syntax.
+
+<h3 id=alt-empty-values>Formatting empty values</h3>
+
+This specification never formats an empty value. Two other designs:
+
+: Always format
+:: A blank area code is sent as <code>()</code>. The server always receives the same shape, and
+    {{FormatterAttribute/formattedValue}} is always the template applied to the value. But the
+    server can no longer tell a blank field from a filled one without knowing the template, and an
+    optional field always sends something.
+: Let the author choose
+:: Blank stays blank unless the author asks, with a boolean attribute such as
+    <code>formatempty</code>, or with a default inside the placeholder, such as
+    <code>{value:default(none)}</code>, which would send <code>(none)</code>.
+
+A related choice is what {{FormatterAttribute/formattedValue}} returns for a blank field. Here it
+returns the empty string, because that is what is sent. It could instead return the template
+applied to the empty value, <code>()</code>, so that a page can show the format before the user has
+typed. It would then no longer mean "what is sent".
+
+<h3 id=alt-transformation-syntax>Other ways to write transformations</h3>
+
+: Pipes
+:: <code>{value | trim | upper}</code> and <code>{value | pad 6 0}</code>, as template languages
+    write filters. Familiar to authors who use those languages, but longer, and the spaces become
+    part of the syntax.
+: A separate attribute
+:: <code>formatter="ID-{value}" formattertransform="trim upper pad(6,0)"</code>. The template stays
+    as simple as it was. But every placeholder gets the same transformations, so
+    <code>{value:trim} ({value:trim:upper})</code> can't be written, and there are two attributes
+    to keep in step.
+: No transformations
+:: The template only adds text around the value, and authors use script, in a
+    {{HTMLElement/formdata}} listener, for anything else. This is the smallest design, and what
+    this specification said before.
+: Skip a transformation the user agent doesn't know
+:: Here, <code>{value:shout}</code> is an [=unknown placeholder=] and is replaced with nothing, so
+    the value is not sent at all. A user agent could instead ignore only the transformation it
+    doesn't know and still insert the value. That keeps the user's data when a later version adds a
+    transformation, at the cost of sending a value in a form the server didn't ask for.
+
+<h3 id=alt-formatted-value>Reading the formatted value</h3>
+
+Without {{FormatterAttribute/formattedValue}}, a script reads what a control will submit by
+building a {{FormData}} object for the whole form and looking the control up by name. That works
+today, but it fires a {{HTMLElement/formdata}} event, and it gives nothing for a control with no
+name or outside a form. The property could also be a method, <code>formatValue(text)</code>, that
+formats any string with the control's template.
+
+<h3 id=alt-fewer-controls>Fewer controls</h3>
+
+The attribute could apply only to <{input}> elements whose [=value mode=] is [=value mode/value=]
+and to <{select}> elements, as it first did. A hidden input's value is already under the author's
+control, a <{textarea}> element holds free text that rarely has a format, and a custom element can
+format its own value before it calls <code>setFormValue()</code>.
+
+For custom elements, the class opt-in could be dropped, so that the attribute works on every
+[=form-associated custom element=] whose [=submission value=] is a string. That is less to learn,
+but it changes what existing components submit when they already have an attribute named
+<code>formatter</code>.
+
+<h3 id=alt-history>Remembering the formatted value</h3>
+
+Form history could store what was sent, <code>(206)</code>, since that is what the server saw. The
+user agent would then have to undo the template before it fills the field in again, which is not
+always possible, or the value would be formatted twice.
+
+<h3 id=alt-unknown-placeholders>Unknown placeholders</h3>
+
+This specification drops an [=unknown placeholder=] and reports a warning. Other choices:
+
+: Keep it as literal text
+:: <code>({vlaue})</code> sends <code>({vlaue})</code>. The mistake shows up in what the server
+    receives, but a later version can never add a new placeholder, because pages may by then rely on
+    its text being sent as written.
+: Ignore the whole attribute
+:: A template with an unknown placeholder does nothing, and the plain value is sent. The user's
+    value always arrives, but in a form the server may reject.
+: Drop it with no warning
+:: As this specification first said. Typing mistakes in the attribute are then very hard to find.
 
 <h3 id=alt-collector-element>The <code>collector</code> element</h3>
 
@@ -410,28 +841,43 @@ doesn't run when script is turned off.
 
 <h2 id=open-issues>Open issues</h2>
 
-Issue: <strong>Attribute name.</strong> Alternatives include <code>format</code>,
-<code>submitformat</code>, and <code>valueformat</code>.
+Issue: <strong>A value that a transformation empties.</strong> Whether a value is empty is decided
+before <code>trim</code> runs, so a field holding only spaces sends the template's literal text.
+Should emptiness be checked after the transformations, and if so, after which placeholder's?
 
-Issue: <strong>Empty values.</strong> Empty values are never formatted. Should authors be able to
-format them too, for example to send a default?
+Issue: <strong>A transformation the user agent doesn't know.</strong> The whole placeholder is
+dropped, so the user's value is not sent. <a href="#alt-transformation-syntax">Skipping only the
+unknown transformation</a> would keep the value. Which is safer when a later version adds one?
 
-Issue: <strong>Transformations.</strong> Should the template support simple transformations, such as
-<code>{value:upper}</code>, trimming, or padding with zeros to a fixed length?
+Issue: <strong>Arguments of <code>pad</code>.</strong> The fill can't be a space, a comma, a colon,
+a brace, or a closing parenthesis, because the syntax uses them. Does <code>pad</code> need a way to
+quote its fill? Should the fill default to <code>0</code>, or have no default? Should the length
+count code points, as here, or what the user sees as characters?
 
-Issue: <strong>Reading the formatted value.</strong> Should there be a read-only
-<code>formattedValue</code> IDL attribute, so scripts can show the user what will be submitted
-without building a {{FormData}} object?
+Issue: <strong>Very long padding.</strong> A user agent may refuse a length it cannot support, and
+no number is given. Is that enough for templates to work the same way everywhere?
 
-Issue: <strong>More controls.</strong> Should <{textarea}> elements, and <{input}> elements in the
-Hidden state, accept <{input/formatter}>? Should form-associated custom elements be able to opt in?
+Issue: <strong>Case conversion and language.</strong> <code>upper</code> and <code>lower</code>
+ignore the language of the control, so a Turkish <code>i</code> becomes <code>I</code>. Should they
+follow the element's language, as the CSS <code>text-transform</code> property does?
 
-Issue: <strong>Form history and autofill.</strong> Does the user agent's form history store the
-plain value or the formatted one, and which of the two does autofill offer and fill in?
+Issue: <strong>The set of transformations.</strong> Are these four the right start? See
+[[#later-transformations]].
 
-Issue: <strong>Unknown placeholders.</strong> A placeholder character the format doesn't define is
-dropped without any sign, which hides typing mistakes in the attribute. Should it be kept as literal
-text, or reported in the console?
+Issue: <strong><code>formattedValue</code> on a select with <code>multiple</code>.</strong> It
+gives only the first selected option's formatted value. Should there be a way to read all of them?
+
+Issue: <strong>Custom elements.</strong> Is the static <code>formattable</code> property the right
+way to opt in, and the right name? Should the component be told that its value was formatted, or be
+able to <a href="#later-custom-element-value">read the result</a>?
+
+Issue: <strong>When the warning is reported.</strong> The warning for an [=unknown placeholder=] is
+reported when a value is formatted. Should it be reported as soon as the attribute is set, so the
+author sees it without submitting the form?
+
+Issue: <strong>Form history that already holds formatted values.</strong> A site that adds the
+attribute to a field whose old script sent <code>(206)</code> may have users whose form history
+holds <code>(206)</code> as typed text. Nothing here detects that.
 
 Issue: <strong>Confusion with <code>displayformat</code>.</strong> The <a
 href="https://arronei.github.io/HTML-Additions/format-attribute/spec/"><code>displayformat</code></a>

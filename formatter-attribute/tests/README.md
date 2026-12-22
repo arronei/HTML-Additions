@@ -30,10 +30,17 @@ browser without the feature.
 
 | Test | What it checks |
 | --- | --- |
-| [form-submission.html](https://github.com/arronei/HTML-Additions/blob/main/formatter-attribute/tests/form-submission.html) | Each input type whose value mode is "value" (with no, an invalid, or any-case `type`), and each selected option of a select, is formatted when submitted, using the current, sanitized value and the type at that moment. Other input types (`_charset_` and file inputs too), `textarea`, buttons, form-associated custom elements, empty values (checked per option), and `dirname` entries (whose direction comes from the plain value) aren't. Also covers white-space values, option values, only the select's own formatter, shared names and submitters, the `form` attribute, the `formdata` event and entries it adds, readonly inputs, and real submissions with `requestSubmit()` (also with a submit input or button as the submitter) and `form.submit()` (GET into an iframe, read back from the query), and a POST in `multipart/form-data` (read back through a service worker, resources/echo-worker.js, that stands in for the server). |
-| [template-parsing.html](https://github.com/arronei/HTML-Additions/blob/main/formatter-attribute/tests/template-parsing.html) | Templates parse as the spec says: placeholders, doubled braces, unmatched braces, and unknown placeholders (exact identifiers, no transformations). Only doubled braces are special (a backslash is literal text). The value is never parsed as a template and has no replacement patterns, an empty `formatter` attribute leaves it unchanged, a white-space one doesn't, the result is a scalar value string, and markup in a template is plain text that runs no script and fetches nothing. |
-| [idl.html](https://github.com/arronei/HTML-Additions/blob/main/formatter-attribute/tests/idl.html) | `formatter` reflects its content attribute as a DOMString on `HTMLInputElement` and `HTMLSelectElement`, including on input types it doesn't apply to; its setter runs custom element reactions; its getter and setter throw a `TypeError` on an object that isn't an element of their interface (Web IDL brand checks); the spec's feature detection works; and no other interface gains it. |
+| [form-submission.html](https://github.com/arronei/HTML-Additions/blob/main/formatter-attribute/tests/form-submission.html) | Each input type whose value mode is "value" (with no, an invalid, or any-case `type`), a hidden input, a `textarea`, each selected option of a select, and a form-associated custom element whose class has `static formattable = true` (read when it is defined; only a string submission value) is formatted when submitted, using the current, sanitized value and the type at that moment. Other input types (`_charset_` and file inputs too), buttons, custom elements that haven't opted in, empty values (checked per option), and `dirname` entries (whose direction comes from the plain value) aren't. Also covers white-space values, option values, only the select's own formatter, shared names and submitters, the `form` attribute, the `formdata` event and entries it adds, readonly inputs, and real submissions with `requestSubmit()` (also with a submit input or button as the submitter) and `form.submit()` (GET into an iframe, read back from the query), and a POST in `multipart/form-data` (read back through a service worker, resources/echo-worker.js, that stands in for the server). |
+| [template-parsing.html](https://github.com/arronei/HTML-Additions/blob/main/formatter-attribute/tests/template-parsing.html) | Templates parse as the spec says: placeholders, doubled braces, unmatched braces, and unknown placeholders (exact identifiers). Transformations: `upper`, `lower`, `trim`, and `pad` with its arguments, applied in the order written, each placeholder with its own; anything else after the colon makes the placeholder unknown; emptiness is decided before they run; they change only the submitted value. Only doubled braces are special (a backslash is literal text). The value is never parsed as a template and has no replacement patterns, an empty `formatter` attribute leaves it unchanged, a white-space one doesn't, the result is a scalar value string, and markup in a template is plain text that runs no script and fetches nothing. |
+| [idl.html](https://github.com/arronei/HTML-Additions/blob/main/formatter-attribute/tests/idl.html) | `formattedValue` is read-only on the three interfaces and returns what the control would submit: the formatted value, an empty string for a blank field, the first selected option's for a select, and an empty string on input types the attribute doesn't apply to. `formatter` reflects its content attribute as a DOMString on `HTMLInputElement`, `HTMLSelectElement`, and `HTMLTextAreaElement`, including on input types it doesn't apply to; its setter runs custom element reactions; its getter and setter throw a `TypeError` on an object that isn't an element of their interface (Web IDL brand checks); the spec's feature detection works; and no other interface gains it. |
 | [other-features.html](https://github.com/arronei/HTML-Additions/blob/main/formatter-attribute/tests/other-features.html) | Constructing the entry list, or submitting, doesn't change the control, and formatting never accumulates. Every constraint (`pattern`, `min`, `max`, `step`, types, `required`, and, with typing through `testdriver.js`, `minlength` and `maxlength`) checks the plain value, whichever way the formatted value would change the result. The amount example. |
+
+## Not tested
+
+- The console warning for an unknown placeholder. Script can't read the developer console, so nothing here checks
+  it. The [polyfill's own tests](../polyfill/test.html) check the polyfill's warning.
+- Form history, and restoring a form when the user goes back, keep the plain value. The autofill manual test below
+  covers autofill only.
 
 ## Manual tests
 
@@ -49,10 +56,8 @@ shows the plain value would look right), the step fails at once and its buttons 
 
 ## With the polyfill
 
-`node tools/run-tests.mjs --polyfill formatter-attribute` runs these tests against the polyfill. The subtests in
-[expected-failures.json](../polyfill/expected-failures.json) fail for the reasons the
-[polyfill README](../polyfill/README.md#where-the-polyfill-differs-from-the-spec) lists: a script that rewrites
-`FormData` entries has to guess which control each entry came from, so it can't format a form with a form-associated
-custom element (a limit of script); it can't tell a submitter from a formatted control with the same name in
-`new FormData(form, submitter)` (a limitation of this polyfill: it could wrap the `FormData` constructor); and its
-`formatter` accessors don't check their `this` value (a polyfill bug, fixable with an `instanceof` guard).
+`node tools/run-tests.mjs --polyfill formatter-attribute` runs these tests against the polyfill. The one subtest in
+[expected-failures.json](../polyfill/expected-failures.json) fails for the reason the
+[polyfill README](../polyfill/README.md#where-the-polyfill-differs-from-the-spec) gives: the polyfill can't tell a
+submitter from a formatted control with the same name in `new FormData(form, submitter)` (a limitation of this
+polyfill: it could wrap the `FormData` constructor).

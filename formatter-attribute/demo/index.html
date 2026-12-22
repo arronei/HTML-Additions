@@ -69,8 +69,9 @@
   <section aria-labelledby="template-heading">
     <h2 id="template-heading">The template</h2>
     <p class="spec"><code>{value}</code> stands for the value, any number of times. <code>{{</code> and <code>}}</code>
-      are literal braces. A brace that is neither doubled nor part of a placeholder is literal text, and a placeholder
-      other than <code>{value}</code> is replaced with nothing. An empty <code>formatter</code> attribute leaves the
+      are literal braces. A brace that is neither doubled nor part of a placeholder is literal text, and an unknown
+      placeholder is replaced with nothing, with a warning in the console. A placeholder can carry transformations:
+      <code>{value:trim:upper}</code> and <code>{value:pad(6)}</code>. An empty <code>formatter</code> attribute leaves the
       value unchanged. The template is plain text: no markup, script, or expressions.</p>
     <div id="template-checks"></div>
   </section>
@@ -78,8 +79,8 @@
   <section aria-labelledby="controls-heading">
     <h2 id="controls-heading">Which controls are formatted</h2>
     <p class="spec">An <code>input</code> whose type has the value mode “value” (text, search, tel, url, email,
-      password, the date and time types, number, range, and color), and a <code>select</code>. Not checkboxes, radio
-      buttons, file uploads, hidden inputs, buttons, or <code>textarea</code>. The type that counts is the type when
+      password, the date and time types, number, range, and color), a hidden input, a <code>select</code>, a <code>textarea</code>, and a custom element
+      whose class has <code>static formattable = true</code>. Not checkboxes, radio buttons, file uploads, or buttons. The type that counts is the type when
       the form is submitted.</p>
     <div id="controls-checks"></div>
   </section>
@@ -293,23 +294,27 @@
     () => scratch('<input name="none" value="a" formatter="({value})"><input type="bogus" name="bogus" value="a" formatter="({value})">' +
       '<input type="TEXT" name="upper" value="a" formatter="({value})">',
     (form) => D.same('none=(a)&bogus=(a)&upper=(a)', pairs(new FormData(form)))), { in: '#controls-checks' });
-  D.check('Hidden, checkbox, radio, submit, and file inputs, buttons, and textarea submit their plain values',
+  D.check('A hidden input and a textarea are formatted', spec('formattable-elements'),
+    () => scratch('<input type="hidden" name="order" value="7" formatter="ORD-{value:pad(5)}">' +
+      '<textarea name="comment" formatter="[web form] {value}">hello</textarea>',
+    (form) => D.same('order=ORD-00007&comment=[web form] hello', pairs(new FormData(form)))), { in: '#controls-checks' });
+  D.check('Checkbox, radio, submit, and file inputs, and buttons submit their plain values',
     spec('formattable-elements'),
-    () => scratch('<input type="hidden" name="h" value="h" formatter="({value})">' +
-      '<input type="checkbox" name="c" checked formatter="({value})"><input type="radio" name="r" value="r" checked formatter="({value})">' +
-      '<input type="file" name="f" formatter="({value})"><textarea name="t" formatter="({value})">t</textarea>' +
+    () => scratch('<input type="checkbox" name="c" checked formatter="({value})"><input type="radio" name="r" value="r" checked formatter="({value})">' +
+      '<input type="file" name="f" formatter="({value})">' +
       '<button name="b" value="b" formatter="({value})">Go</button>',
-    (form) => D.same('h=h&c=on&r=r&f=[file]&t=t&b=b', [...new FormData(form, form.querySelector('button'))]
+    (form) => D.same('c=on&r=r&f=[file]&b=b', [...new FormData(form, form.querySelector('button'))]
       .map(([name, value]) => `${name}=${typeof value === 'string' ? value : '[file]'}`).join('&'))),
     { in: '#controls-checks', unchanged: true });
   D.check('The type when the form is submitted is what counts', spec('formattable-elements'),
     () => scratch('<input name="x" value="v" formatter="({value})">', (form, { x }) => {
       const got = [];
-      for (const type of ['text', 'hidden', 'search']) {
+      for (const type of ['text', 'checkbox', 'search']) {
         x.type = type;
+        x.checked = true;
         got.push(`${type}: ${new FormData(form).get('x')}`);
       }
-      return D.same('text: (v); hidden: v; search: (v)', got.join('; '));
+      return D.same('text: (v); checkbox: v; search: (v)', got.join('; '));
     }), { in: '#controls-checks' });
 
   // Select.
@@ -386,9 +391,14 @@
   D.check('The dirname entry is unchanged: its direction comes from the plain value', spec('other-features'),
     () => scratch('<input name="t" dir="auto" dirname="t.dir" value="abc" formatter="\u05D0 {value}">', (form) =>
       D.same('t=\u05D0 abc&t.dir=ltr', pairs(new FormData(form)))), { in: '#other-checks' });
-  D.check('A textarea and a hidden input with a formatter attribute submit their values as before', spec('formattable-elements'),
-    () => scratch('<textarea name="t" formatter="({value})">t</textarea><input type="hidden" name="h" value="h" formatter="({value})">',
-      (form) => D.same('t=t&h=h', pairs(new FormData(form)))), { in: '#other-checks', unchanged: true });
+  D.check('Transformations: trim, upper, lower, and pad, in the order written', spec('transformations'),
+    () => scratch('<input name="a" value=" ab7 " formatter="{value:trim:upper}"><input name="b" value="7" formatter="ID-{value:pad(6)}">' +
+      '<input name="c" value="AB" formatter="{value:lower:pad(4,*)}">',
+      (form) => D.same('a=AB7&b=ID-000007&c=**ab', pairs(new FormData(form)))), { in: '#other-checks' });
+  D.check('formattedValue is what the control would submit, and is empty for a blank field', spec('the-idl-attribute'),
+    () => scratch('<input name="a" value="206" formatter="({value})"><input name="b" formatter="({value})">',
+      (form, { a, b }) => D.same('"(206)" and ""', `${JSON.stringify(a.formattedValue)} and ${JSON.stringify(b.formattedValue)}`)),
+    { in: '#other-checks' });
 
   // What the user sees and hears.
   D.look('A screen reader reads the plain value', spec('a11y'), {

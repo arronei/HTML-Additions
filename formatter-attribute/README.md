@@ -2,8 +2,8 @@
 
 **Stage 0: Proposal.** [What the stages mean](../process/)
 
-The `formatter` attribute on `<input>` and `<select>` elements formats the value when the form is submitted.
-`{value}` stands for the control's value:
+The `formatter` attribute on `<input>`, `<select>`, and `<textarea>` elements, and on custom elements that opt in,
+formats the value when the form is submitted. `{value}` stands for the control's value:
 
 ```html
 <input type="tel" name="areaCode" maxlength="3" pattern="[0-9]{3}" formatter="({value})">
@@ -14,6 +14,13 @@ The `formatter` attribute on `<input>` and `<select>` elements formats the value
 - Validation, such as `pattern` and `required`, checks the plain value.
 - An empty value isn't formatted, so a blank field submits `areaCode=`, not `areaCode=()`.
 - `{{` and `}}` are literal braces, so `formatter="{{{value}}}"` gives `{206}`.
+- A placeholder can change the value first: `{value:trim:upper}` and `{value:pad(6)}`. The four transformations are
+  `upper`, `lower`, `trim`, and `pad`, applied in the order written.
+- `input.formattedValue` is read-only and returns what would be sent, so `(206)`, or an empty string for a blank field.
+- Hidden inputs and `<textarea>` are formatted too. A form-associated custom element is formatted when its class has
+  `static formattable = true`.
+- A mistyped placeholder, such as `{vlaue}`, is replaced with nothing and reported in the console.
+- Form history and autofill keep what the user typed, never the formatted value.
 
 | Folder | Contents |
 | --- | --- |
@@ -24,7 +31,7 @@ The `formatter` attribute on `<input>` and `<select>` elements formats the value
 
 | Demo | Use it to |
 | --- | --- |
-| [Native demo (no polyfill)](demo/) | Check whether a browser build implements the spec. It loads no polyfill. In stock Chromium a red banner says the feature isn't supported; 21 automated checks read NOT SUPPORTED, the 3 checks of behavior the feature mustn't change read UNCHANGED, and the 4 checks by eye are disabled. |
+| [Native demo (no polyfill)](demo/) | Check whether a browser build implements the spec. It loads no polyfill. In stock Chromium a red banner says the feature isn't supported; 24 automated checks read NOT SUPPORTED, the 2 checks of behavior the feature mustn't change read UNCHANGED, and the 4 checks by eye are disabled. |
 | [Polyfill demo](polyfill/demo.html) | See the examples working in any browser, on the polyfill. |
 
 To rebuild the spec after editing `index.bs`, run this from this folder:

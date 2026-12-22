@@ -12,8 +12,9 @@ reference mark where it was written, and links the mark and the note both ways:
 <!-- shows "2015.¹" in the text, and "¹ Version 1.0. ..." at the end of the article -->
 ```
 
-- CSS chooses how notes are shown, with `float` from CSS GCPM: `float: footnote` (the default) collects them at
-  the end of their section, and `float: none` leaves them in place.
+- A note is a footnote by default, collected at the end of its section. The spec says what the reader gets in terms
+  of boxes, and its section on the default style sheet lists the CSS each part needs, marking what exists and what
+  would be a new CSS concept. For now `float: footnote` (the default) and `float: none` (in place) are the switch.
 - An optional `<notes>` element says where a section's footnotes go, for example after a heading and before a
   footer. With several in one section, each shows the notes written since the one before it, so a long section
   can have endnotes after each part.
@@ -21,7 +22,13 @@ reference mark where it was written, and links the mark and the note both ways:
   such as `lower-alpha` or an `@counter-style` with *, †, and ‡.
 - The mark and the note's own number are in the tab order. Enter on the mark goes to the note, and Enter on the
   note's number comes back.
-- A note holds phrasing content, like a `<span>`. The parser doesn't change.
+- A note holds phrasing content, like a `<span>`: links, emphasis, `<b>`, `<del>`, `<time>`, `<code>` and so on. The
+  parser doesn't change.
+- A note can hold another note. The inner note gets the next number and its own footnote after the outer one, and its
+  mark sits inside the outer note.
+- Copying follows what is displayed: a copied sentence has the mark, and the note's text comes along only when the
+  notes themselves are selected.
+- Left for later, with a sketch in the spec: citing one note from two places.
 
 Sidenotes, notes that open as popovers, and footnotes at the foot of a printed page need layout no browser has yet.
 They are a second document, [Note presentations](../note-presentations/), which adds `float: sidenote` and

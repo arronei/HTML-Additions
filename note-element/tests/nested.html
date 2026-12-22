@@ -1,0 +1,78 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>note element: notes in notes, and phrasing content in a note</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/note-element/spec/#notes-in-notes">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/note-element/spec/#footnote-presentation">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<style>
+  body { font: 16px/1.25 sans-serif; margin: 0; }
+  article, section, p { margin: 0; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  const NESTED = `
+    <article id="article">
+      <p id="p">The first survey was in 1901.<note id="outer">See Smith.<note id="inner">Smith was not there.</note> Later surveys disagree.</note>
+        A second followed.<note id="last">In 1904.</note></p>
+      <footer id="footer">F</footer>
+    </article>`;
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, NESTED);
+    assert_greater_than_equal(box($('#outer')).top, box($('#footer')).bottom - 1, 'the outer note is a footnote, below the last child of its scope (#footnote-presentation)');
+    assert_greater_than_equal(box($('#inner')).top, box($('#outer')).bottom - 1,
+      'the inner note has a box of its own, after its outer note\'s box and not inside it (#footnote-presentation)');
+    assert_greater_than_equal(box($('#last')).top, box($('#inner')).bottom - 1,
+      'a note written after the outer note comes after the inner note, since boxes are placed in tree order (#notes-in-notes)');
+    assert_less_than_equal(box($('#last')).bottom, box($('#article')).bottom + 1, 'all three are in the article (#notes-in-notes: the same footnote scope)');
+    assert_less_than_equal(box($('#p')).height, 45, 'no note text is left in the paragraph (#footnote-presentation)');
+  }, 'a note in a note is a footnote of its own, placed after its outer note');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article>
+        <p>One<note id="outer">Outer.<note id="inner">Inner.</note></note></p>
+        <notes id="first"></notes>
+        <p>Two<note id="b">B.</note></p>
+        <notes id="second"></notes>
+      </article>`);
+    const inside = (note, notes, description) => {
+      assert_greater_than_equal(box(note).top, box(notes).top - 1, `${description}: top`);
+      assert_less_than_equal(box(note).bottom, box(notes).bottom + 1, `${description}: bottom`);
+    };
+    inside($('#outer'), $('#first'), 'the outer note is in the first notes element after it (#the-notes-element)');
+    inside($('#inner'), $('#first'), 'the inner note has the same notes area as its outer note (#notes-in-notes)');
+    inside($('#b'), $('#second'), 'the later note is in the second notes element (#the-notes-element)');
+  }, 'a note in a note goes to its outer note\'s notes area');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, NESTED);
+    const inner = $('#inner');
+    const last = $('#last');
+    assert_true(isDrawn(inner), 'precondition: the inner note is shown (#notes-in-notes)');
+    assert_greater_than_equal(box(inner).top, box($('#footer')).bottom - 1, 'precondition: as a footnote (#footnote-presentation)');
+    $('#outer').remove();
+    await rendered();
+    assert_false(isDrawn(inner), 'the inner note is a descendant of the outer note, so it goes when the outer note is removed (#dynamic-changes)');
+    assert_true(isDrawn(last), 'the other note stays (#dynamic-changes)');
+  }, 'removing a note removes the notes written in it');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article>
+        <p id="p">Reopened in spring.<note id="n">On <time id="time" datetime="2026-04-02">2 April</time>, <del id="del">a week</del>
+          <ins>two weeks</ins> late. See <cite>The Report</cite>, <b id="b">page 12</b>, and <em>do</em> check <code>hours.json</code>.</note></p>
+        <footer id="footer">F</footer>
+      </article>`);
+    for (const id of ['time', 'del', 'b']) {
+      assert_true(isDrawn($(`#${id}`)), `the <${id}> element in the note is shown (#the-note-element: phrasing content)`);
+      assert_greater_than_equal(box($(`#${id}`)).top, box($('#footer')).bottom - 1, `and it moves with the note to the notes area (#footnote-presentation)`);
+    }
+    assert_equals(getComputedStyle($('#del')).textDecorationLine, 'line-through', 'the content keeps its own styles (#the-note-element)');
+    assert_greater_than_equal(parseInt(getComputedStyle($('#b')).fontWeight), 700, 'bold stays bold (#the-note-element)');
+  }, 'a note can hold any phrasing content, such as time, del, and b');
+</script>

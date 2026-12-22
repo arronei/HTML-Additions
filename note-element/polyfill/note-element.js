@@ -152,11 +152,33 @@
       }
     }
     for (const note of document.querySelectorAll('note')) {
-      if (!records.has(note) && !note.parentElement?.closest('note')) createRecord(note);
+      if (!records.has(note)) createRecord(note);
     }
 
-    const ordered = [...records].sort(([, a], [, b]) =>
-      a.call.compareDocumentPosition(b.call) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
+    // §2.1.1 Notes in notes. Tree order, as the notes were written: a note that is in another note comes straight
+    // after it. The inner note's call stays in the outer note, which may itself have moved to a notes area, so sort
+    // the notes whose calls are in the text and then put each one's inner notes after it.
+    const byCall = ([, a], [, b]) => a.call.compareDocumentPosition(b.call) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
+    const outerOf = (record) => record.call.parentElement?.closest('note') ?? null;
+    const inner = new Map(); // outer note -> the entries of the notes written straight inside it
+    const top = [];
+    for (const entry of records) {
+      const outer = outerOf(entry[1]);
+      if (outer && records.has(outer)) inner.set(outer, [...(inner.get(outer) ?? []), entry]);
+      else top.push(entry);
+    }
+    const ordered = [];
+    const add = (entry) => {
+      ordered.push(entry);
+      for (const child of (inner.get(entry[0]) ?? []).sort(byCall)) add(child);
+    };
+    for (const entry of top.sort(byCall)) add(entry);
+    // The call that is in the text: the note's own, or its outermost note's.
+    const callInText = (record) => {
+      let call = record.call;
+      for (let outer = outerOf(record); outer && records.has(outer); outer = outerOf(records.get(outer))) call = records.get(outer).call;
+      return call;
+    };
     const notesElements = new Map(); // scope -> its <notes> elements, in tree order
     for (const notes of document.querySelectorAll('notes')) {
       const scope = footnoteScope(notes);
@@ -208,7 +230,8 @@
       if (presentation === 'footnote') {
         // §2.2 The notes area: the first <notes> element after the call in its scope, or else the scope's last one.
         const candidates = notesElements.get(scope);
-        const key = candidates ? candidates.find((notes) => call.compareDocumentPosition(notes) & Node.DOCUMENT_POSITION_FOLLOWING) ?? candidates.at(-1) : scope;
+        const written = callInText(record);
+        const key = candidates ? candidates.find((notes) => written.compareDocumentPosition(notes) & Node.DOCUMENT_POSITION_FOLLOWING) ?? candidates.at(-1) : scope;
         if (!footnotes.has(key)) footnotes.set(key, []);
         footnotes.get(key).push(note);
       } else if (record.area) {

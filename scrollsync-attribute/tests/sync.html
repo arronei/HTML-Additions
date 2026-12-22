@@ -96,4 +96,145 @@
     await frame();
     assert_equals($('b').scrollTop, 150);
   }, 'a pane that follows isn\'t snapped');
+
+  // Added: the steps of "move a pane", "synchronize the scroll sync group", and "when to synchronize", one subtest each.
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(member('a') + member('b', '', 'width: 500px; height: 200px') + member('c')));
+    $('a').scrollTop = 300;
+    await frame();
+    assert_equals($('b').scrollTop, 100, '#b, with less to scroll, stops at its end: the smaller of the source\'s offset and its maximum (#move-a-pane)');
+    assert_equals($('c').scrollTop, 300, '#c, after #b in tree order, gets the source\'s offset, not #b\'s (#synchronize-the-scroll-sync-group)');
+    for (let i = 0; i < 3; i++) await frame();
+    assert_array_equals(offsets($('a'), $('b'), $('c')).flat(), [300, 0, 100, 0, 300, 0],
+      'the scrolls the group makes don\'t synchronize the group again, so #b\'s stop at its end moves no one back (synchronizing scroll is true, #synchronize-the-scroll-sync-group)');
+  }, 'a pane that stops at its end doesn\'t move the rest of the group');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(member('a') + member('b')));
+    let seen = null;
+    $('a').addEventListener('scroll', () => { seen ??= $('b').scrollTop; });
+    $('a').scrollTop = 120;
+    await frame();
+    assert_equals(seen, 120, 'the group is synchronized before the source\'s scroll event is queued, so #a\'s scroll listener sees #b moved (#when-to-synchronize)');
+  }, 'the group has moved by the time the source\'s scroll event fires');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(member('a') + member('b') + member('c')));
+    const order = [];
+    for (const id of ['a', 'b', 'c']) $(id).addEventListener('scroll', () => order.push(id));
+    $('b').scrollTop = 100;
+    for (let i = 0; i < 3; i++) await frame();
+    assert_array_equals(order, ['a', 'c', 'b'],
+      'the group\'s panes are moved in tree order (#a, then #c) before the source\'s scroll event is queued, so the panes that follow fire theirs first, in that order (#synchronize-the-scroll-sync-group, #when-to-synchronize)');
+  }, 'the panes that follow fire their scroll events in tree order, before the source\'s');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(member('a') + member('b')));
+    const ended = scrollend($('b'));
+    $('a').scrollTop = 100;
+    assert_true(await ended, '#b fires scrollend after the scroll the group makes, as after any other scroll (#other-features, Events)');
+    assert_equals($('b').scrollTop, 100, '#b has followed #a (#synchronizing)');
+  }, 'a pane that follows fires scrollend');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(member('a') + member('b', '', 'width: 500px; height: 200px') + member('c')));
+    $('a').scrollTop = 300;
+    for (let i = 0; i < 3; i++) await frame(); // Let the scroll events of this first scroll fire before listening.
+    assert_array_equals([$('b').scrollTop, $('c').scrollTop], [100, 300], 'precondition: #b stopped at its end, 100, and #c followed #a (#move-a-pane)');
+    const events = { b: 0, c: 0 };
+    $('b').addEventListener('scroll', () => events.b++);
+    $('c').addEventListener('scroll', () => events.c++);
+    $('a').scrollTop = 200;
+    for (let i = 0; i < 3; i++) await frame();
+    assert_equals($('c').scrollTop, 200, 'precondition: #c follows #a (#synchronizing)');
+    assert_equals(events.c, 1, 'precondition: #c, which moved, fired one scroll event (#move-a-pane: perform a scroll)');
+    assert_equals($('b').scrollTop, 100, '#b stays at its end: the smaller of 200 and its maximum, 100 (#move-a-pane)');
+    assert_equals(events.b, 0, '#b is already at 100, so it isn\'t scrolled and fires no scroll event ("If offsets differs from box\'s current scroll offsets", #move-a-pane)');
+  }, 'a pane that is already at the new position isn\'t scrolled');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(member('a') + member('b')));
+    const samples = [];
+    let sampling = true;
+    const sample = () => {
+      if (!sampling) return;
+      samples.push([$('a').scrollTop, $('b').scrollTop]);
+      requestAnimationFrame(sample);
+    };
+    const ended = scrollend($('a'));
+    $('a').scrollTo({ top: 300, behavior: 'smooth' });
+    requestAnimationFrame(sample);
+    await ended;
+    sampling = false;
+    const between = samples.filter(([a]) => a > 0 && a < 300);
+    assert_greater_than(between.length, 0, 'precondition: #a\'s smooth scroll took more than one frame, so there are steps to check');
+    for (const [a, b] of between) {
+      assert_equals(b, a, 'at each step of #a\'s smooth scroll, #b is where #a is: each step is a scroll that synchronizes the group (#when-to-synchronize)');
+    }
+  }, 'a pane follows each step of a smooth scroll');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(member('a') + member('b')));
+    $('b').scrollTo({ top: 400, behavior: 'smooth' });
+    $('a').scrollTop = 100;
+    await scrollend($('b'), 1500);
+    for (let i = 0; i < 30; i++) await frame();
+    assert_array_equals([$('a').scrollTop, $('b').scrollTop], [100, 100],
+      'moving #b to #a\'s position stops the smooth scroll that was running on #b, as any new scroll does (#other-features, Smooth scrolling)');
+  }, 'moving a pane stops its own smooth scroll');
+
+  promise_test(async (t) => {
+    const snapped = '<div style="height: 100px; scroll-snap-align: start"></div>'.repeat(5);
+    const $ = fixture(t, group(`<div id="a" class="pane" name="g" style="scroll-snap-type: y mandatory">${snapped}</div>` + member('b')));
+    $('a').scrollTop = 140;
+    await frame();
+    await frame();
+    assert_equals($('a').scrollTop % 100, 0, 'precondition: #a, the source, is snapped to a multiple of 100');
+    assert_equals($('b').scrollTop, $('a').scrollTop, '#b follows #a to its snap position (#other-features, Scroll snapping)');
+  }, 'a pane follows its source to the source\'s snap position');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(member('a') + member('clip', 'style="overflow: clip"') + member('none', 'style="display: none"') +
+      member('visible', 'style="overflow: visible"') + member('b')));
+    $('a').scrollTop = 100;
+    await frame();
+    assert_equals($('b').scrollTop, 100,
+      '#b, after three panes with no synced box (overflow: clip, display: none, overflow: visible), still follows: "move a pane" returns for those alone (#synced-box, #move-a-pane)');
+    assert_array_equals([$('clip').scrollTop, $('none').scrollTop, $('visible').scrollTop], [0, 0, 0], 'the panes with no synced box aren\'t moved (#synced-box)');
+  }, 'panes with no synced box are skipped, and the panes after them still follow');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(member('a') + member('b'), 'scrollsyncaxis="inline"') + group(member('c') + member('d'), 'scrollsyncaxis="block"'));
+    $('a').scrollTo({ top: 100, left: 60 });
+    $('c').scrollTo({ top: 100, left: 60 });
+    await frame();
+    assert_array_equals(offsets($('b')).flat(), [0, 60],
+      'one scroll moved both axes of #a; the block axis isn\'t synced, so it is skipped ("continue"), and the inline axis is still copied (#move-a-pane step 3.1)');
+    assert_array_equals(offsets($('d')).flat(), [100, 0],
+      'one scroll moved both axes of #c; the inline axis isn\'t synced, so it is skipped, and the block axis is still copied (#move-a-pane step 3.1)');
+  }, 'an axis that isn\'t synced is skipped, and the other axis that moved in the same scroll is copied');
+
+  promise_test(async (t) => {
+    assert_implements_optional('ScrollTimeline' in window, 'ScrollTimeline');
+    const $ = fixture(t, group(member('a') + member('b')));
+    const timeline = new ScrollTimeline({ source: $('b'), axis: 'block' });
+    $('a').scrollTop = 200;
+    await frame();
+    assert_equals($('b').scrollTop, 200, '#b follows #a (#synchronizing)');
+    assert_approx_equals(timeline.currentTime.value, 50, 0.5, 'a scroll timeline on #b follows #b\'s own position (#other-features, Scroll-driven animations)');
+  }, 'a scroll timeline on a pane that follows moves with it');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, pane('a') + pane('b') + pane('c', 'name="g"') + group(member('d')));
+    let fired = false;
+    $('a').addEventListener('scroll', () => { fired = true; });
+    $('a').scrollTop = 100;
+    $('a').scrollLeft = 30;
+    for (let i = 0; i < 3; i++) await frame();
+    assert_array_equals(offsets($('a')).flat(), [100, 30], 'an element that isn\'t a pane scrolls as before');
+    assert_true(fired, 'and fires its scroll event as before');
+    assert_array_equals(offsets($('b'), $('c'), $('d')).flat(), [0, 0, 0, 0, 0, 0],
+      'elements that aren\'t panes scroll on their own, as they do in user agents without the feature (#intro), and moving them moves no pane');
+  }, 'elements that aren\'t panes scroll on their own');
 </script>

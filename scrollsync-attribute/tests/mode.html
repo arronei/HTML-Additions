@@ -33,9 +33,12 @@
   }, 'scrollsyncmode on a pane has no effect: the wrapper decides');
 
   promise_test(async (t) => {
-    const $ = fixture(t, group(member('a') + member('b', '', 'width: 50px; height: 50px'), 'scrollsyncmode="proportional"'));
+    const $ = fixture(t, group(member('a') + member('b', '', 'width: 50px; height: 50px') + member('c', '', LONG), 'scrollsyncmode="proportional"'));
     $('a').scrollTop = 200;
     await frame();
+    // Added precondition (see REQUIREMENTS.md, "Changes to existing subtests"): without it this subtest passed in a
+    // browser without the feature, where nothing follows.
+    assert_equals($('c').scrollTop, 500, 'precondition: #c, a pane of the same proportional group that can scroll 1000px, follows #a halfway (#move-a-pane)');
     assert_equals($('b').scrollTop, 0);
   }, 'a proportional pane that can\'t scroll stays at its start');
 
@@ -52,4 +55,49 @@
     await frame();
     assert_approx_equals($('b').scrollTop, 1005, 1, 'in step again at the next scroll');
   }, 'a pane whose content changes size is not moved until the next scroll');
+
+  // Added: the invalid value default, a change of mode, the inline axis, and a source whose range becomes 0.
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(member('p') + member('q', '', LONG), 'scrollsyncmode="proportional"') +
+      group(member('a1') + member('b1', '', LONG), 'scrollsyncmode="percent"') +
+      group(member('a2') + member('b2', '', LONG), 'scrollsyncmode=" proportional"'));
+    $('p').scrollTop = 200;
+    $('a1').scrollTop = 200;
+    $('a2').scrollTop = 200;
+    await frame();
+    assert_equals($('q').scrollTop, 500, 'precondition: in a wrapper with scrollsyncmode="proportional", #q follows #p halfway (#move-a-pane)');
+    assert_array_equals([$('b1').scrollTop, $('b2').scrollTop], [200, 200],
+      'an invalid value ("percent", " proportional" with a leading space) is the Offset state, so the panes keep the same offset (#the-scrollsyncmode-attribute: invalid value default)');
+  }, 'an invalid scrollsyncmode is the Offset state');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(member('a') + member('b', '', LONG), 'id="w"'));
+    $('a').scrollTop = 100;
+    await frame();
+    assert_equals($('b').scrollTop, 100, 'precondition: in the Offset state, #b follows #a by offset (#move-a-pane)');
+    $('w').scrollSyncMode = 'proportional';
+    $('a').scrollTop = 200;
+    await frame();
+    assert_equals($('b').scrollTop, 500, 'the mode is the wrapper\'s attribute\'s state at the time of the scroll (#move-a-pane)');
+  }, 'a change to the wrapper\'s scrollsyncmode applies to the next scroll');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(member('a') + member('b', 'dir="rtl"', 'width: 1100px; height: 50px'), 'scrollsyncmode="proportional"'));
+    $('a').scrollLeft = 100;
+    await frame();
+    assert_equals($('b').scrollLeft, -250,
+      'a quarter of #a\'s inline range is a quarter of #b\'s, measured from #b\'s right edge (#scroll-proportion, #scroll-offsets)');
+  }, 'proportional works on the inline axis, and from the start edge of a right-to-left pane');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(member('a') + member('b', '', LONG), 'scrollsyncmode="proportional"'));
+    $('a').scrollTop = 200;
+    await frame();
+    assert_equals($('b').scrollTop, 500, 'precondition: #b follows #a halfway (#move-a-pane)');
+    $('a').firstElementChild.style.height = '50px';
+    await frame();
+    assert_equals($('a').scrollTop, 0, 'precondition: #a can no longer scroll, so its position was clamped to 0, which is a scroll (#when-to-synchronize)');
+    assert_equals($('b').scrollTop, 0, 'a source whose maximum scroll offset is 0 has the scroll proportion 0, so #b goes to its start (#scroll-proportion)');
+  }, 'a proportional group follows a source that can no longer scroll back to the start');
 </script>

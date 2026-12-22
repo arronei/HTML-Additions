@@ -44,4 +44,116 @@
       assert_equals(div.getAttribute(attribute), 'Unknown', 'set as given');
     }, `setting ${property} sets the content attribute`);
   }
+
+  // Added: what the IDL block and "reflect" say, beyond the cases above.
+  const SPEC_IDL = '(#the-idl-attributes)';
+
+  test(() => {
+    for (const name of ['scrollSync', 'scrollSyncMode', 'scrollSyncAxis']) {
+      const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, name);
+      assert_true(!!descriptor && typeof descriptor.get === 'function',
+        `${name} is an attribute of the HTMLElement interface ${SPEC_IDL}`);
+      assert_true(descriptor.enumerable, `${name} is enumerable, as a Web IDL attribute is ${SPEC_IDL}`);
+      assert_true(descriptor.configurable, `${name} is configurable, as a Web IDL attribute is ${SPEC_IDL}`);
+      assert_false(Object.prototype.hasOwnProperty.call(Element.prototype, name),
+        `${name} is on HTMLElement, not Element ${SPEC_IDL}`);
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      assert_false(name in svg, `an SVG element has no ${name}: it is a partial interface of HTMLElement ${SPEC_IDL}`);
+      assert_throws_js(TypeError, () => descriptor.get.call(svg), `the ${name} getter throws for an element that isn't an HTMLElement`);
+      assert_throws_js(TypeError, () => descriptor.set.call(svg, 'x'), `the ${name} setter throws for an element that isn't an HTMLElement`);
+      assert_throws_js(TypeError, () => descriptor.get.call({}), `the ${name} getter throws for an object that isn't an HTMLElement`);
+    }
+  }, 'the IDL attributes are Web IDL attributes of HTMLElement only: enumerable, configurable, with a brand check');
+
+  test(() => {
+    const host = document.createElement('div');
+    host.innerHTML = '<div class="diff" scrollsync="diff"><pre name="diff" aria-label="Before">…</pre><pre name="diff" aria-label="After">…</pre></div>';
+    const wrapper = host.querySelector('.diff');
+    assert_true('scrollSync' in HTMLElement.prototype, 'the example\'s feature detection reports support (#example-idl)');
+    assert_equals(wrapper.scrollSync, 'diff', 'wrapper.scrollSync is "diff" (#example-idl)');
+    assert_equals(wrapper.scrollSyncMode, 'offset', 'wrapper.scrollSyncMode is "offset", the default (#example-idl)');
+    assert_equals(wrapper.scrollSyncAxis, 'both', 'wrapper.scrollSyncAxis is "both", the default (#example-idl)');
+    wrapper.removeAttribute('scrollsync');
+    assert_equals(wrapper.scrollSync, '', 'after removeAttribute(), scrollSync reflects a missing attribute as "" (#example-idl)');
+    const pre = wrapper.querySelector('pre');
+    assert_equals(pre.getAttribute('name'), 'diff', 'a pane\'s name is read with getAttribute() (#example-idl)');
+  }, 'the spec\'s IDL example');
+
+  test(() => {
+    const div = document.createElement('div');
+    for (const value of [' Diff Panes ', 'diff\tpanes', 'É', '']) {
+      div.setAttribute('scrollsync', value);
+      assert_equals(div.scrollSync, value, `scrollSync returns the content attribute ${JSON.stringify(value)} as it is, without trimming or case folding ${SPEC_IDL}`);
+    }
+  }, 'scrollSync returns the attribute\'s value exactly, with whitespace and case kept');
+
+  test(() => {
+    const div = document.createElement('div');
+    for (const [value, expected] of [[null, 'null'], [undefined, 'undefined'], [0, '0'], ['', '']]) {
+      div.scrollSync = value;
+      assert_equals(div.getAttribute('scrollsync'), expected, `setting scrollSync to ${String(value)} sets the attribute to ${JSON.stringify(expected)}: the IDL attribute is a DOMString ${SPEC_IDL}`);
+      assert_equals(div.scrollSync, expected, `scrollSync then reads ${JSON.stringify(expected)} ${SPEC_IDL}`);
+    }
+  }, 'setting scrollSync converts the value to a string, as a DOMString attribute does');
+
+  test(() => {
+    const div = document.createElement('div');
+    for (const [attribute, property, value, expected] of [
+      ['scrollsyncmode', 'scrollSyncMode', 'PROPORT\u0130ONAL', 'offset'],
+      ['scrollsyncmode', 'scrollSyncMode', 'proport\u0131onal', 'offset'],
+      ['scrollsyncaxis', 'scrollSyncAxis', 'bloc\u212A', 'both'],
+      ['scrollsyncaxis', 'scrollSyncAxis', '\u0130NLINE', 'both'],
+      ['scrollsyncaxis', 'scrollSyncAxis', 'BLOCK', 'block'],
+    ]) {
+      div.setAttribute(attribute, value);
+      assert_equals(div[property], expected, `${attribute}="${value}": keywords match ASCII case-insensitively only, so this is ${expected === 'block' ? 'the Block state' : 'the invalid value default'} (#the-${attribute}-attribute)`);
+    }
+  }, 'only an ASCII case-insensitive match is a keyword');
+
+  test(() => {
+    const div = document.createElement('div');
+    div.scrollSyncMode = 'PROPORTIONAL';
+    div.scrollSyncAxis = 'Inline';
+    assert_array_equals([div.getAttribute('scrollsyncmode'), div.getAttribute('scrollsyncaxis')], ['PROPORTIONAL', 'Inline'],
+      `the setters store the value as given ${SPEC_IDL}`);
+    assert_array_equals([div.scrollSyncMode, div.scrollSyncAxis], ['proportional', 'inline'],
+      `the getters return the state's keyword, in lowercase (limited to only known values) ${SPEC_IDL}`);
+  }, 'setting a keyword in another case stores it as given, and the getter returns the lowercase keyword');
+
+  test((t) => {
+    const name = 'scrollsync-reactions-test';
+    const calls = [];
+    customElements.define(name, class extends HTMLElement {
+      static observedAttributes = ['scrollsync', 'scrollsyncmode', 'scrollsyncaxis'];
+      attributeChangedCallback(attribute, oldValue, newValue) { calls.push(`${attribute}=${newValue}`); }
+    });
+    const el = document.createElement(name);
+    for (const [property, value] of [['scrollSync', 'g'], ['scrollSyncMode', 'proportional'], ['scrollSyncAxis', 'block']]) {
+      el[property] = value;
+      assert_equals(calls.at(-1), `${property.toLowerCase()}=${value}`,
+        `setting ${property} runs attributeChangedCallback before the setter returns: the attribute is [CEReactions] ${SPEC_IDL}`);
+    }
+  }, 'the IDL attributes are [CEReactions]');
+
+  test(() => {
+    for (const el of [document.documentElement, document.createElement('textarea'), document.createElement('pre'),
+      document.createElement('x-pane'), document.createElement('foo')]) {
+      el.setAttribute('scrollsync', 'g');
+      assert_equals(el.scrollSync, 'g', `<${el.localName}> has scrollSync: the attribute is global, on all HTML elements (#the-scrollsync-attribute)`);
+      el.removeAttribute('scrollsync');
+    }
+  }, 'every HTML element has the IDL attributes');
+
+  test(() => {
+    assert_true('scrollSync' in HTMLElement.prototype, 'precondition: the scrollsync IDL attributes are there (#the-idl-attributes)');
+    for (const tag of ['div', 'pre', 'section', 'x-pane']) {
+      assert_false('name' in document.createElement(tag),
+        `<${tag}> has no name IDL attribute: the spec adds none for elements that don't already have one (#the-idl-attributes, note)`);
+    }
+    for (const tag of ['textarea', 'iframe', 'details']) {
+      const el = document.createElement(tag);
+      el.setAttribute('name', 'g');
+      assert_equals(el.name, 'g', `<${tag}> keeps its own name IDL attribute (#panes)`);
+    }
+  }, 'no name IDL attribute is added to elements that don\'t already have one');
 </script>

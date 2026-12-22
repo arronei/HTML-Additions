@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The scrollsync attribute: native implementation demo</title>
+<!-- This page tests the browser's own implementation. It must never load the polyfill. -->
+<link rel="stylesheet" href="../../resources/native-demo.css">
+<script src="../../resources/native-demo.js"
+        data-feature="the scrollsync attribute"
+        data-native="'scrollSync' in HTMLElement.prototype"
+        data-flag="Enable HTML Additions"
+        data-polyfill-demo="../polyfill/demo.html"></script>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+  body { max-width: 56rem; margin: 0 auto; padding: 1rem; }
+  button { font: inherit; }
+  code { font-family: ui-monospace, monospace; }
+  h2 { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid light-dark(#d1d9e0, #3d444d); }
+  .spec { color: light-dark(#59636e, #9198a1); }
+  .example { padding: 0.75rem 1rem; border: 1px solid light-dark(#d1d9e0, #3d444d); border-radius: 0.375rem; }
+  .example > :first-child { margin-top: 0; }
+  .example > :last-child { margin-bottom: 0; }
+  .side-by-side { display: flex; gap: 0.75rem; }
+  .side-by-side > * { flex: 1; min-inline-size: 0; block-size: 14rem; overflow: auto; margin: 0; box-sizing: border-box;
+                      border: 1px solid #8886; border-radius: 0.375rem; padding: 0.5rem; }
+  pre, textarea { font: 0.8125rem/1.5 ui-monospace, monospace; }
+  pre .del { background: #e3494833; }
+  pre .add { background: #1baf7a33; }
+  textarea { resize: none; }
+  .preview h3 { margin: 1rem 0 0.25rem; font-size: 1.125rem; }
+  .preview p { margin: 0 0 0.5rem; }
+  .grid { border: 1px solid #8886; border-radius: 0.375rem; overflow: hidden; }
+  .grid table { border-collapse: collapse; table-layout: fixed; inline-size: 72rem; }
+  .grid th, .grid td { inline-size: 6rem; padding: 0.25rem 0.5rem; text-align: end; border-inline-end: 1px solid #8883; }
+  .grid .head { overflow: hidden; background: #8882; font-weight: 600; }
+  .grid .body { overflow: auto; block-size: 10rem; }
+  .grid .body tr:nth-child(even) { background: #8881; }
+  /* Words to search for are drawn by CSS, which find-in-page doesn't search, so the instructions don't match. */
+  [data-word]::after { content: attr(data-word); font-weight: 700; }
+  /* Fixtures for the automated checks and the probe: in the page and laid out, but not seen, and out of the way. */
+  .scratch { position: fixed; top: 0; left: 0; opacity: 0; pointer-events: none; }
+  .scratch .pane { overflow: hidden; inline-size: 100px; block-size: 100px; }
+  @media (width < 40rem) { .side-by-side { flex-direction: column; } .side-by-side > * { flex: none; } }
+</style>
+
+<div id="native-demo-banner"></div>
+<!-- The probe for the checks by eye: two panes in one group, which scroll together, before the scroll returns, while the
+     feature works. -->
+<div class="scratch" aria-hidden="true">
+  <div scrollsync="native-demo-probe">
+    <div class="pane" id="probe-a" name="native-demo-probe"><div style="block-size: 500px"></div></div>
+    <div class="pane" id="probe-b" name="native-demo-probe"><div style="block-size: 500px"></div></div>
+  </div>
+</div>
+
+<header>
+  <h1>The scrollsync attribute: native implementation demo</h1>
+  <p>
+    This page checks the browser’s own implementation of the <code>scrollsync</code>, <code>scrollsyncmode</code>, and
+    <code>scrollsyncaxis</code> attributes on a wrapper, and <code>name</code> on its panes, against the <a href="../spec/index.html">Scrollsync Attribute spec</a>. It
+    loads <strong>no polyfill</strong>. In a browser without the feature, every check of the feature reads
+    <strong>NOT SUPPORTED</strong>, the check of behavior the feature must not change reads <strong>UNCHANGED</strong>,
+    and the checks by eye are disabled. To see the behavior in any browser, use the
+    <a href="../polyfill/demo.html">polyfill demo</a>.
+  </p>
+  <p>
+    Rows marked <strong>PASS</strong>, <strong>FAIL</strong>, <strong>NOT SUPPORTED</strong>, or
+    <strong>UNCHANGED</strong> are checked by script when the page loads, on panes of their own that you don’t see, so
+    the examples you scroll aren’t moved. <strong>Run the checks again</strong> repeats them. A row that reads
+    <strong>PASSES WITHOUT THE FEATURE</strong> is a broken check: it passed in a browser that doesn’t have the feature,
+    so it doesn’t test it. Rows marked <strong>CHECK BY EYE</strong> are for you: follow the instruction and press Pass
+    or Fail. They are what script can’t see: how the panes move while you scroll them. Each row links to the part of the
+    spec it checks.
+  </p>
+</header>
+
+<main id="main">
+  <section aria-labelledby="diff-heading">
+    <h2 id="diff-heading">A side-by-side diff</h2>
+    <p class="spec">The wrapper has <code>scrollsync="diff"</code>, and both panes have <code>name="diff"</code>.
+      Scrolling either one, by any means, scrolls the other to the same position, down and sideways, in the same frame.</p>
+    <div class="example">
+      <div class="side-by-side" scrollsync="diff">
+        <pre id="before" name="diff" tabindex="0" aria-label="Before"></pre>
+        <pre id="after" name="diff" tabindex="0" aria-label="After"></pre>
+      </div>
+    </div>
+    <div id="diff-checks"></div>
+  </section>
+
+  <section aria-labelledby="editor-heading">
+    <h2 id="editor-heading">An editor and its preview</h2>
+    <p class="spec">The wrapper has <code>scrollsyncmode="proportional"</code> and <code>scrollsyncaxis="block"</code>.
+      The preview is longer than the source, so they keep the same proportion of their scroll range, and only the block
+      axis is kept in step.</p>
+    <div class="example">
+      <div class="side-by-side" scrollsync="doc" scrollsyncmode="proportional" scrollsyncaxis="block">
+        <textarea id="source" name="doc" wrap="off" aria-label="Markdown source"></textarea>
+        <div id="preview" class="preview" name="doc" role="region" aria-label="Preview" tabindex="0"></div>
+      </div>
+    </div>
+    <div id="editor-checks"></div>
+  </section>
+
+  <section aria-labelledby="header-heading">
+    <h2 id="header-heading">A table header that follows its body</h2>
+    <p class="spec">The header has <code>overflow: hidden</code>, so you can’t scroll it, but it is a scroll container,
+      so it follows the body sideways. The wrapper has <code>scrollsyncaxis="inline"</code>.</p>
+    <div class="example grid" scrollsync="columns" scrollsyncaxis="inline">
+      <div class="head" name="columns"><table><tr id="months"></tr></table></div>
+      <div class="body" id="grid-body" name="columns" tabindex="0" role="region"
+           aria-label="Table body"><table id="rows"></table></div>
+    </div>
+    <div id="header-checks"></div>
+  </section>
+
+  <section aria-labelledby="groups-heading">
+    <h2 id="groups-heading">Who is in a group</h2>
+    <p class="spec">A pane belongs to the nearest wrapper, in its own tree, whose <code>scrollsync</code> is the pane’s
+      <code>name</code>, compared exactly. Only panes with a synced box take part: a scroll container, the viewport for
+      <code>&lt;html&gt;</code>, or the page in a same-origin <code>&lt;iframe&gt;</code>. A pane that joins a group lines
+      up with the pane scrolled last.</p>
+    <div id="groups-checks"></div>
+  </section>
+
+  <section aria-labelledby="axes-heading">
+    <h2 id="axes-heading">Axes, modes, and positions</h2>
+    <p class="spec">Offsets are measured from the start edge of each logical axis, so right-to-left and vertical panes
+      work, and axes are matched by name. The wrapper’s <code>scrollsyncaxis</code> and <code>scrollsyncmode</code> apply
+      to the whole group; on a pane they do nothing.</p>
+    <div id="axes-checks"></div>
+  </section>
+
+  <section aria-labelledby="scrolls-heading">
+    <h2 id="scrolls-heading">Every kind of scroll</h2>
+    <p class="spec">The group moves while the source is scrolled, for any reason, before the scroll returns. The panes
+      that follow move at once: they aren’t smoothed or snapped, and they fire <code>scroll</code> and
+      <code>scrollend</code>.</p>
+    <div id="scrolls-checks"></div>
+  </section>
+
+  <section aria-labelledby="idl-heading">
+    <h2 id="idl-heading">The IDL attributes</h2>
+    <p class="spec"><code>scrollSync</code> reflects <code>scrollsync</code>. <code>scrollSyncMode</code> and
+      <code>scrollSyncAxis</code> reflect theirs, limited to only known values.</p>
+    <div id="idl-checks"></div>
+  </section>
+</main>
+
+<script>
+  'use strict';
+  const D = NativeDemo;
+  const spec = (anchor) => `../spec/index.html#${anchor}`;
+  const $ = (id) => document.getElementById(id);
+
+  // The live examples' content.
+  const line = (n, cls = '') => `<span class="${cls}">${String(n).padStart(3)}  const total${n} = items.reduce((sum, item) => sum + item.price * item.quantity, ${n});</span>`;
+  const diffLines = (side) => Array.from({ length: 60 }, (_, i) => line(i + 1, i === 17 ? (side === 'before' ? 'del' : 'add') : '')).join('\n');
+  $('before').innerHTML = diffLines('before');
+  $('after').innerHTML = diffLines('after');
+  $('before').querySelector('.del').append('  // zebrafind'); // The only real copy of the word: the instruction draws it with CSS.
+  $('source').value = Array.from({ length: 12 }, (_, i) =>
+    `## Section ${i + 1}\n\nThe text of section ${i + 1}, with a line long enough to scroll sideways in the source pane.\n`).join('\n');
+  $('preview').innerHTML = Array.from({ length: 12 }, (_, i) =>
+    `<h3>Section ${i + 1}</h3><p>The text of section ${i + 1}, with a line long enough to scroll sideways in the source pane.</p><p>${'More text. '.repeat(20)}</p>`).join('');
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  $('months').innerHTML = months.map((m) => `<th>${m}</th>`).join('');
+  $('rows').innerHTML = Array.from({ length: 20 }, (_, r) => `<tr>${months.map((_, c) => `<td>${(r + 1) * (c + 3) * 7}</td>`).join('')}</tr>`).join('');
+
+  // Each automated check builds its wrapper and panes in a box that isn't seen, and removes it before it returns (or, for
+  // an async check, once its promise settles). A pane is 100 by 100, with overflow: hidden, and content 500 by 500
+  // unless the check says otherwise, so it can scroll 400px each way. Group names are made unique to the check: each
+  // non-empty scrollsync and name value gets a prefix, and the check's third argument, prefixed(), gives a name's
+  // prefixed form for markup the check writes itself.
+  let serial = 0;
+  function scratch(html, fn) {
+    const box = document.createElement('div');
+    box.className = 'scratch';
+    box.setAttribute('aria-hidden', 'true');
+    const n = ++serial;
+    const prefixed = (name) => `nd${n}-${name}`;
+    box.innerHTML = html.replace(/ (scrollsync|name)="(?=[^"])/g, ` $1="nd${n}-`); // An empty name stays empty.
+    document.body.append(box);
+    let result;
+    try {
+      result = fn((id) => box.querySelector(`#${id}`), box, prefixed);
+    } catch (error) {
+      box.remove();
+      throw error;
+    }
+    if (result instanceof Promise) return result.finally(() => box.remove());
+    box.remove();
+    return result;
+  }
+  const pane = (id, attributes = '', size = 'inline-size: 500px; block-size: 500px') =>
+    `<div id="${id}" class="pane" ${attributes}><div style="${size}"></div></div>`;
+  // A wrapper for the group "g", and a pane of it.
+  const group = (inner, attributes = '') => `<div scrollsync="g" ${attributes}>${inner}</div>`;
+  const member = (id, attributes = '', size = undefined) => pane(id, `name="g" ${attributes}`, size);
+  const PANE_STYLE = '<style>.pane { overflow: hidden; inline-size: 100px; block-size: 100px; }</style>';
+  // Two animation frames: what a page waits for after a scroll. The spec moves the group before the scroll returns,
+  // so waiting changes nothing for a native implementation; one check below checks that timing itself.
+  const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  const at = (...els) => els.map((el) => `${el.id} ${Math.round(el.scrollTop)},${Math.round(el.scrollLeft)}`).join('; ');
+  const ended = (target, ms = 2000) => new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), ms);
+    target.addEventListener('scrollend', () => { clearTimeout(timer); resolve(true); }, { once: true });
+  });
+  const loaded = (frameElement) => new Promise((resolve) => frameElement.addEventListener('load', resolve, { once: true }));
+
+  // What the checks by eye need: a scroll from script moves the other pane of a group before it returns.
+  const works = () => {
+    const a = $('probe-a');
+    const b = $('probe-b');
+    a.scrollTop = a.scrollTop === 100 ? 120 : 100;
+    const ok = b.scrollTop === a.scrollTop;
+    a.scrollTop = 0;
+    b.scrollTop = 0;
+    return ok || 'A scroll from script doesn’t move the other pane of its group before it returns here, as the spec requires.';
+  };
+
+  // A side-by-side diff.
+  D.checkAsync('Scrolling one pane scrolls the other to the same offset, down and sideways', spec('example-intro-diff'),
+    () => scratch(`<div scrollsync="diff">${pane('a', 'name="diff"')}${pane('b', 'name="diff"')}</div>`, async (x) => {
+      x('b').scrollTop = 200;
+      x('b').scrollLeft = 50;
+      await frame();
+      const first = at(x('a'));
+      x('a').scrollTop = 120;
+      await frame();
+      return D.same('a 200,50 | b 120,50', `${first} | ${at(x('b'))}`);
+    }), { in: '#diff-checks', expected: 'a 200,50 | b 120,50' });
+  D.check('The other pane has moved by the time the scroll returns', spec('when-to-synchronize'),
+    () => scratch(`<div scrollsync="diff">${pane('a', 'name="diff"')}${pane('b', 'name="diff"')}</div>`, (x) => {
+      x('a').scrollTop = 120;
+      return D.same('b 120,0', at(x('b')));
+    }), { in: '#diff-checks', expected: 'b 120,0' });
+  D.look('Both panes move together, in the same frame, however you scroll', spec('when-to-synchronize'), {
+    in: '#diff-checks',
+    precondition: works,
+    instruction: '<p>Scroll the Before pane, then the After pane, quickly up and down with a mouse wheel or touchpad, ' +
+      'then sideways (Shift with the wheel). Drag a scrollbar. Click in a pane and press the arrow keys, Page Down, End, ' +
+      'and Home. On a touch screen, fling a pane. At every moment the line numbers on both sides should be level: the ' +
+      'other pane must never trail, wobble, or catch up a frame later. Line 18, red on the left and green on the right, ' +
+      'should always be side by side.</p>',
+  });
+  D.look('Find-in-page in one pane moves the other', spec('when-to-synchronize'), {
+    in: '#diff-checks',
+    precondition: works,
+    instruction: '<p>Scroll both panes to the top. Open the browser’s find bar (Ctrl+F or ⌘F) and search for ' +
+      '<strong data-word="zebrafind"></strong>, which is only on line 18 of the Before pane. The Before pane scrolls to show it, and ' +
+      'the After pane should follow, so line 18 is level on both sides.</p>',
+  });
+
+  // An editor and its preview.
+  D.checkAsync('A proportional group keeps the same proportion of each pane’s scroll range', spec('scrollsyncmode-proportional'),
+    () => scratch(group(member('a') + member('b', '', 'inline-size: 50px; block-size: 1100px'), 'scrollsyncmode="proportional"'), async (x) => {
+      x('a').scrollTop = 200;
+      await frame();
+      const half = at(x('b'));
+      x('a').scrollTop = 400;
+      await frame();
+      return D.same('b 500,0 | b 1000,0', `${half} | ${at(x('b'))}`);
+    }), { in: '#editor-checks', expected: 'b 500,0 | b 1000,0' });
+  D.checkAsync('With scrollsyncaxis="block" on the wrapper, the source’s long lines don’t move the preview sideways', spec('example-editor-preview'),
+    () => scratch(group(member('a') + member('b'), 'scrollsyncaxis="block"'), async (x) => {
+      x('a').scrollTop = 100;
+      x('a').scrollLeft = 100;
+      await frame();
+      return D.same('b 100,0', at(x('b')));
+    }), { in: '#editor-checks', expected: 'b 100,0' });
+  D.look('The source and the preview reach their ends together', spec('example-editor-preview'), {
+    in: '#editor-checks',
+    precondition: works,
+    instruction: '<p>Scroll the Markdown source to the middle: the preview, which is longer, should be at the middle of ' +
+      'its own range, at about the same section. Scroll the source to its end: the preview should reach its end at the ' +
+      'same moment. Scroll the source sideways along a long line: the preview shouldn’t move.</p>',
+  });
+
+  // A table header.
+  D.checkAsync('A header with overflow: hidden follows the body sideways, and only sideways', spec('example-header'),
+    () => scratch(`<div scrollsync="columns" scrollsyncaxis="inline">${pane('head', 'name="columns"')}${pane('body', 'name="columns"')}</div>`, async (x) => {
+      x('body').scrollLeft = 300;
+      x('body').scrollTop = 100;
+      await frame();
+      return D.same('head 0,300', at(x('head')));
+    }), { in: '#header-checks', expected: 'head 0,300' });
+  D.look('Each month stays above its column', spec('example-header'), {
+    in: '#header-checks',
+    precondition: works,
+    instruction: '<p>Scroll the table body sideways with Shift and the wheel, a touchpad, its scrollbar, or the arrow ' +
+      'keys. The header row should move with it at every moment, so each month stays exactly above its column. Scroll ' +
+      'the body down: the header stays where it is.</p>',
+  });
+
+  // Who is in a group.
+  D.checkAsync('Only elements inside the wrapper, in its tree, whose name is exactly its scrollsync value follow', spec('scroll-sync-wrapper-of'),
+    () => scratch(group(member('a') + member('same') + pane('upper', 'name="G"') + pane('empty', 'name=""') + '<div id="host"></div>') +
+      member('outside'), async (x, box, prefixed) => {
+      const shadow = x('host').attachShadow({ mode: 'open' });
+      shadow.innerHTML = `${PANE_STYLE}${pane('inner', `name="${prefixed('g')}"`)}`;
+      x('a').scrollTop = 100;
+      await frame();
+      return D.same('same 100,0; upper 0,0; empty 0,0; outside 0,0; inner 0,0',
+        at(x('same'), x('upper'), x('empty'), x('outside'), shadow.getElementById('inner')));
+    }), { in: '#groups-checks', expected: 'same 100,0; upper 0,0; empty 0,0; outside 0,0; inner 0,0' });
+  D.checkAsync('A pane belongs to the nearest wrapper with its name, so repeated components scroll on their own', spec('example-repeated'),
+    () => scratch(group(member('outer1') + group(member('inner1') + member('inner2')) + member('outer2')), async (x) => {
+      x('inner1').scrollTop = 100;
+      await frame();
+      return D.same('inner2 100,0; outer1 0,0; outer2 0,0', at(x('inner2'), x('outer1'), x('outer2')));
+    }), { in: '#groups-checks', expected: 'inner2 100,0; outer1 0,0; outer2 0,0' });
+  D.checkAsync('A wrapper is one of its own panes only when its name matches', spec('the-scrollsync-attribute'),
+    () => scratch(`<div id="own" class="pane" scrollsync="g" name="g"><div style="block-size: 500px"></div>${member('a')}</div>` +
+      `<div id="not" class="pane" scrollsync="h"><div style="block-size: 500px"></div>${pane('b', 'name="h"')}${pane('c', 'name="h"')}</div>`, async (x) => {
+      x('own').scrollTop = 100;
+      x('b').scrollTop = 60;
+      await frame();
+      return D.same('a 100,0; c 60,0; not 0,0', at(x('a'), x('c'), x('not')));
+    }), { in: '#groups-checks', expected: 'a 100,0; c 60,0; not 0,0' });
+  D.checkAsync('A pane that joins lines up with the pane scrolled last, and the others don’t move', spec('joining'),
+    () => scratch(group(member('a') + member('b', '', 'inline-size: 500px; block-size: 200px') + pane('late'), 'id="w"'), async (x, box, prefixed) => {
+      x('a').scrollTop = 300;
+      await frame();
+      x('b').scrollLeft = 10; // #b, which stopped at 100, its end, is now the pane scrolled last.
+      await frame();
+      x('late').setAttribute('name', prefixed('g'));
+      await frame();
+      return D.same('late 100,10; a 300,10; b 100,10', at(x('late'), x('a'), x('b')));
+    }), { in: '#groups-checks', expected: 'late 100,10; a 300,10; b 100,10' });
+  D.checkAsync('A pane takes part only while it has a synced box, and lines up when it gets one', spec('synced-box'),
+    () => scratch(group(member('a') + member('visible', 'style="overflow: visible"') + member('b')), async (x) => {
+      x('a').scrollTop = 100;
+      await frame();
+      const first = at(x('b'), x('visible'));
+      x('visible').style.overflow = 'hidden';
+      await frame();
+      return D.same('b 100,0; visible 0,0 | visible 100,0', `${first} | ${at(x('visible'))}`);
+    }), { in: '#groups-checks', expected: 'b 100,0; visible 0,0 | visible 100,0' });
+  D.checkAsync('On the html element, with a matching name, the pane is the viewport', spec('synced-box'),
+    // The check scrolls the viewport of a document of its own, in a same-origin iframe, so this page doesn't move.
+    () => scratch('<iframe id="doc" width="200" height="200"></iframe>', async (x) => {
+      const done = loaded(x('doc'));
+      x('doc').srcdoc = '<!doctype html><html scrollsync="page" name="page"><body style="margin: 0">' +
+        '<div id="outline" name="page" style="overflow: hidden; inline-size: 100px; block-size: 100px">' +
+        '<div style="block-size: 5000px"></div></div><div style="block-size: 5000px"></div></body></html>';
+      await done;
+      const win = x('doc').contentWindow;
+      if (D.supported && !('scrollSync' in win.HTMLElement.prototype)) {
+        return { skip: 'The attribute is in this page but not in a new document, so a script added to this page, not the browser, provides it.' };
+      }
+      const outline = win.document.getElementById('outline');
+      win.scrollTo(0, 100);
+      await frame();
+      const fromPage = at(outline);
+      outline.scrollTop = 40;
+      await frame();
+      return D.same('outline 100,0 | page at 40', `${fromPage} | page at ${Math.round(win.scrollY)}`);
+    }), { in: '#groups-checks', expected: 'outline 100,0 | page at 40' });
+  D.checkAsync('A same-origin iframe is a pane: the page in it scrolls with the group', spec('across-documents'),
+    () => scratch(group(member('a') + '<iframe id="f" name="g" style="inline-size: 100px; block-size: 100px; border: 0"></iframe>'), async (x) => {
+      const done = loaded(x('f'));
+      x('f').srcdoc = '<!doctype html><body style="margin: 0; block-size: 3000px">';
+      await done;
+      await frame();
+      const win = x('f').contentWindow;
+      x('a').scrollTop = 120;
+      await frame();
+      const followed = `page at ${Math.round(win.scrollY)}`;
+      win.scrollTo(0, 60);
+      await frame();
+      await frame();
+      return D.same('page at 120 | a 60,0', `${followed} | ${at(x('a'))}`);
+    }), { in: '#groups-checks', expected: 'page at 120 | a 60,0' });
+  D.checkAsync('A wrapper and its panes in one shadow tree form a group of their own', spec('scroll-sync-wrapper-of'),
+    () => scratch('<div id="host"></div>', async (x) => {
+      const shadow = x('host').attachShadow({ mode: 'open' });
+      shadow.innerHTML = `${PANE_STYLE}${group(member('one') + member('two'))}`;
+      shadow.getElementById('one').scrollTop = 100;
+      await frame();
+      return D.same('two 100,0', at(shadow.getElementById('two')));
+    }), { in: '#groups-checks', expected: 'two 100,0' });
+  D.checkAsync('Elements that aren’t panes scroll on their own', spec('intro'),
+    () => scratch(pane('a', 'name="g"') + pane('b', 'name="g"'), async (x) => {
+      x('a').scrollTop = 100;
+      await frame();
+      return D.same('a 100,0; b 0,0', at(x('a'), x('b')));
+    }), { in: '#groups-checks', expected: 'a 100,0; b 0,0', unchanged: true });
+
+  // Axes, modes, and positions.
+  D.checkAsync('The wrapper’s scrollsyncaxis="block" keeps only the block axis in step; on a pane it does nothing', spec('synced-axes'),
+    () => scratch(group(member('a') + member('b'), 'scrollsyncaxis="block"') +
+      `<div scrollsync="h">${pane('c', 'name="h" scrollsyncaxis="block"')}${pane('d', 'name="h" scrollsyncaxis="block"')}</div>`, async (x) => {
+      x('a').scrollTop = 100;
+      x('a').scrollLeft = 100;
+      x('c').scrollTop = 100;
+      x('c').scrollLeft = 100;
+      await frame();
+      return D.same('b 100,0; d 100,100', at(x('b'), x('d')));
+    }), { in: '#axes-checks', expected: 'b 100,0; d 100,100' });
+  D.checkAsync('Right-to-left and vertical panes are measured from their start edges', spec('scroll-offsets'),
+    () => scratch(group(member('a') + member('rtl', 'dir="rtl"') + member('vertical', 'style="writing-mode: vertical-rl"')), async (x) => {
+      x('a').scrollLeft = 100;
+      x('a').scrollTop = 50;
+      await frame();
+      return D.same('rtl 50,-100; vertical 100,-50', at(x('rtl'), x('vertical')));
+    }), { in: '#axes-checks', expected: 'rtl 50,-100; vertical 100,-50' });
+  D.checkAsync('A pane with less to scroll stops at its end, and doesn’t move the others back', spec('move-a-pane'),
+    () => scratch(group(member('a') + member('short', '', 'inline-size: 500px; block-size: 200px') + member('c')), async (x) => {
+      x('a').scrollTop = 300;
+      for (let i = 0; i < 3; i++) await frame();
+      return D.same('a 300,0; short 100,0; c 300,0', at(x('a'), x('short'), x('c')));
+    }), { in: '#axes-checks', expected: 'a 300,0; short 100,0; c 300,0' });
+  D.checkAsync('The wrapper’s scrollsyncmode applies to the group; on a pane it does nothing', spec('the-scrollsyncmode-attribute'),
+    () => scratch(group(member('a') + member('prop', '', 'inline-size: 50px; block-size: 1100px'), 'scrollsyncmode="proportional"') +
+      `<div scrollsync="h">${pane('c', 'name="h" scrollsyncmode="proportional"')}${pane('offset', 'name="h" scrollsyncmode="proportional"', 'inline-size: 50px; block-size: 1100px')}</div>`, async (x) => {
+      x('a').scrollTop = 200;
+      x('c').scrollTop = 200;
+      await frame();
+      return D.same('prop 500,0; offset 200,0', at(x('prop'), x('offset')));
+    }), { in: '#axes-checks', expected: 'prop 500,0; offset 200,0' });
+
+  // Every kind of scroll.
+  D.checkAsync('scrollIntoView() and focus() in one pane move the others', spec('when-to-synchronize'),
+    () => scratch(group('<div id="a" class="pane" name="g"><div style="block-size: 300px"></div><button id="item" tabindex="-1">item</button>' +
+      '<div style="block-size: 300px"></div><button id="later" tabindex="-1">later</button><div style="block-size: 300px"></div></div>' +
+      member('b', '', 'inline-size: 50px; block-size: 1000px')), async (x) => {
+      x('item').scrollIntoView({ block: 'start' });
+      await frame();
+      const first = `${Math.round(x('b').scrollTop) === Math.round(x('a').scrollTop) && x('a').scrollTop > 0}`;
+      x('later').focus();
+      await frame();
+      const second = `${Math.round(x('b').scrollTop) === Math.round(x('a').scrollTop) && x('a').scrollTop > 300}`;
+      return D.same('scrollIntoView: true; focus: true', `scrollIntoView: ${first}; focus: ${second}`);
+    }), { in: '#scrolls-checks', expected: 'scrollIntoView: true; focus: true' });
+  D.checkAsync('Each step of a smooth scroll moves the others', spec('when-to-synchronize'),
+    () => scratch(group(member('a') + member('b')), async (x) => {
+      const steps = [];
+      let sampling = true;
+      const sample = () => {
+        if (!sampling) return;
+        const a = Math.round(x('a').scrollTop);
+        if (a > 0 && a < 300) steps.push(a === Math.round(x('b').scrollTop));
+        requestAnimationFrame(sample);
+      };
+      const done = ended(x('a'));
+      x('a').scrollTo({ top: 300, behavior: 'smooth' });
+      requestAnimationFrame(sample);
+      await done;
+      sampling = false;
+      await frame();
+      if (!steps.length) return { skip: 'The smooth scroll finished in one frame here, so there were no steps to check.' };
+      return D.same(`${steps.length} of ${steps.length} steps level; end: b 300,0`,
+        `${steps.filter(Boolean).length} of ${steps.length} steps level; end: ${at(x('b'))}`);
+    }), { in: '#scrolls-checks', expected: 'every step level; end: b 300,0' });
+  D.checkAsync('A pane that follows isn’t smoothed or snapped', spec('move-a-pane'),
+    () => scratch(group(member('a') + member('smooth', 'style="scroll-behavior: smooth"') +
+      `<div id="snap" class="pane" name="g" style="scroll-snap-type: y mandatory">${'<div style="block-size: 100px; scroll-snap-align: start"></div>'.repeat(5)}</div>`), async (x) => {
+      x('a').scrollTop = 150;
+      await frame();
+      return D.same('smooth 150,0; snap 150,0', at(x('smooth'), x('snap')));
+    }), { in: '#scrolls-checks', expected: 'smooth 150,0; snap 150,0' });
+  D.checkAsync('A pane that follows fires scroll and scrollend', spec('other-features'),
+    () => scratch(group(member('a') + member('b')), async (x) => {
+      const events = [];
+      x('b').addEventListener('scroll', () => { if (!events.includes('scroll')) events.push('scroll'); });
+      x('b').addEventListener('scrollend', () => events.push('scrollend'), { once: true });
+      const done = ended(x('b')); // After the listener above, so the event is recorded before the check goes on.
+      x('a').scrollTop = 100;
+      await done;
+      return D.same('scroll, scrollend', events.join(', '));
+    }), { in: '#scrolls-checks', expected: 'scroll, scrollend' });
+
+  // The IDL attributes.
+  D.check('The IDL attributes reflect the content attributes', spec('the-idl-attributes'), () => {
+    const div = document.createElement('div');
+    const got = [div.scrollSync, div.scrollSyncMode, div.scrollSyncAxis];
+    div.setAttribute('scrollsync', 'Diff');
+    div.setAttribute('scrollsyncmode', 'PROPORTIONAL');
+    div.setAttribute('scrollsyncaxis', 'sideways');
+    got.push(div.scrollSync, div.scrollSyncMode, div.scrollSyncAxis);
+    div.scrollSyncAxis = 'Block';
+    got.push(div.getAttribute('scrollsyncaxis'), div.scrollSyncAxis);
+    return D.same('"", "offset", "both", "Diff", "proportional", "both", "Block", "block"', got.map((v) => JSON.stringify(v)).join(', '));
+  }, { in: '#idl-checks', expected: '"", "offset", "both", "Diff", "proportional", "both", "Block", "block"' });
+</script>

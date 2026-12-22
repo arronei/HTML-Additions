@@ -12,24 +12,33 @@
 
   promise_test(async (t) => {
     const $ = fixture(t, group(member('a') + pane('upper', 'name="G"') + pane('other', 'name="g2"') + pane('none') +
-      pane('empty', 'name=""') + '<div id="host"></div>') + member('outside'));
+      pane('empty', 'name=""') + '<div id="host"></div>' + member('b')) + member('outside'));
     const shadow = $('host').attachShadow({ mode: 'open' });
     shadow.innerHTML = `<style>.pane { overflow: hidden; width: 100px; height: 100px; }</style>${member('inner')}`;
     $('a').scrollTop = 100;
     await frame();
+    // Added precondition (see REQUIREMENTS.md, "Changes to existing subtests"): without it this subtest passed in a
+    // browser without the feature, where nothing follows.
+    assert_equals($('b').scrollTop, 100, 'precondition: #b, a pane of the same wrapper with the same name, follows #a (#scroll-sync-group)');
     const others = [$('upper'), $('other'), $('none'), $('empty'), $('outside'), shadow.getElementById('inner')];
     assert_array_equals(others.map((p) => p.scrollTop), [0, 0, 0, 0, 0, 0]);
   }, 'only elements inside the wrapper, in its tree, whose name is the wrapper\'s scrollsync value are panes');
 
   promise_test(async (t) => {
-    const $ = fixture(t, pane('a', 'name="g"') + pane('b', 'name="g"'));
+    const $ = fixture(t, pane('a', 'name="g"') + pane('b', 'name="g"') + group(member('p') + member('q')));
+    // Added precondition (see REQUIREMENTS.md, "Changes to existing subtests"): without it this subtest passed in a
+    // browser without the feature, where nothing follows.
+    await assert_group_moves($('p'), $('q'));
     $('a').scrollTop = 100;
     await frame();
     assert_equals($('b').scrollTop, 0);
   }, 'named elements with no wrapper are in no group');
 
   promise_test(async (t) => {
-    const $ = fixture(t, pane('a', 'scrollsync="g"') + pane('b', 'scrollsync="g"'));
+    const $ = fixture(t, pane('a', 'scrollsync="g"') + pane('b', 'scrollsync="g"') + group(member('p') + member('q')));
+    // Added precondition (see REQUIREMENTS.md, "Changes to existing subtests"): without it this subtest passed in a
+    // browser without the feature, where nothing follows.
+    await assert_group_moves($('p'), $('q'));
     $('a').scrollTop = 100;
     await frame();
     assert_equals($('b').scrollTop, 0);
@@ -79,20 +88,25 @@
   }, 'a wrapper whose name matches is one of its own panes');
 
   promise_test(async (t) => {
-    const $ = fixture(t, group(member('a') + member('b')));
+    const $ = fixture(t, group(member('a') + member('b') + member('c')));
     await frame();
     $('b').removeAttribute('name');
     $('a').scrollTop = 100;
     await frame();
+    // Added precondition (see REQUIREMENTS.md, "Changes to existing subtests"): without it this subtest passed in a
+    // browser without the feature, where nothing follows.
+    assert_equals($('c').scrollTop, 100, 'precondition: #c, still a pane, follows #a (#synchronizing)');
     assert_equals($('b').scrollTop, 0);
   }, 'removing name takes a pane out of its group');
 
   promise_test(async (t) => {
-    const $ = fixture(t, group(member('a') + member('b'), 'id="w"'));
+    const $ = fixture(t, group(member('a') + member('b'), 'id="w"') + group(member('p') + member('q')));
     await frame();
     $('w').removeAttribute('scrollsync');
     $('a').scrollTop = 100;
-    await frame();
+    // Added precondition (see REQUIREMENTS.md, "Changes to existing subtests"): without it this subtest passed in a
+    // browser without the feature, where nothing follows.
+    await assert_group_moves($('p'), $('q'));
     assert_equals($('b').scrollTop, 0);
   }, 'removing scrollsync from the wrapper ends the group');
 
@@ -103,4 +117,173 @@
     assert_equals($('b').scrollTop, 100);
     assert_true(new FormData($('form')).has('g'), 'still submitted under its name');
   }, 'a form control\'s name makes it a pane and keeps its form meaning');
+
+  // Added: how names are matched, which elements can be wrappers and panes, membership that changes, shadow trees,
+  // other documents, and elements that aren't HTML elements. Every subtest that checks that a pane doesn't move first
+  // shows, in the same subtest, that a pane of a group does, so it fails in a browser without the feature.
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div scrollsync="x y">${pane('a', 'name="x y"')}${pane('b', 'name="x y"')}${pane('x', 'name="x"')}${pane('y', 'name="y"')}</div>`);
+    await assert_group_moves($('a'), $('b'));
+    assert_array_equals([$('x').scrollTop, $('y').scrollTop], [0, 0],
+      'a value with whitespace is one name, not a list: panes named "x" or "y" aren\'t panes of the wrapper "x y" (#scroll-sync-wrapper-of: "identical")');
+  }, 'a name with whitespace is one name, matched as a whole');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div scrollsync="\u00E9">${pane('a', 'name="\u00E9"')}${pane('b', 'name="\u00E9"')}` +
+      `${pane('decomposed', 'name="e\u0301"')}${pane('spaced', 'name=" \u00E9"')}${pane('upper', 'name="\u00C9"')}</div>`);
+    await assert_group_moves($('a'), $('b'));
+    assert_array_equals([$('decomposed').scrollTop, $('spaced').scrollTop, $('upper').scrollTop], [0, 0, 0],
+      'names are compared as they are: no Unicode normalization, trimming, or case folding (#scroll-sync-wrapper-of: "identical"; the note: case-sensitive)');
+  }, 'names are compared code unit for code unit');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div scrollsync="g">${member('a')}${member('b')}${pane('upper', 'name="G"')}${pane('spaced', 'name="g "')}</div>`);
+    await assert_group_moves($('a'), $('b'));
+    $('upper').scrollTop = 200;
+    $('spaced').scrollTop = 250;
+    await frame();
+    assert_array_equals([$('a').scrollTop, $('b').scrollTop], [100, 100],
+      'scrolling an element named "G" or "g " moves no pane of the wrapper "g": its name isn\'t identical, so the wrapper isn\'t its scroll sync wrapper (#scroll-sync-wrapper-of, #when-to-synchronize step 3.1)');
+  }, 'scrolling an element whose name differs only in case or whitespace moves no group');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div scrollsync="">${pane('e1', 'name=""')}${pane('e2', 'name=""')}</div>` + group(member('a') + member('b')));
+    await assert_group_moves($('a'), $('b'));
+    $('e1').scrollTop = 100;
+    await frame();
+    assert_equals($('e2').scrollTop, 0, 'an empty scrollsync makes no wrapper, and an empty name no pane (#scroll-sync-wrapper, #scroll-sync-wrapper-of step 1)');
+  }, 'an empty scrollsync and an empty name make no group');
+
+  promise_test(async (t) => {
+    const lines = Array.from({ length: 60 }, (_, i) => `line ${i} ${'x'.repeat(80)}`).join('\n');
+    const $ = fixture(t, `<x-wrapper scrollsync="g" style="display: block"><section scrollsync="h">` +
+      `<textarea id="text" name="g" wrap="off" style="width: 100px; height: 100px; resize: none">${lines}</textarea>` +
+      `<pre id="pre" name="g" style="width: 100px; height: 100px; overflow: auto; margin: 0">${lines}</pre>` +
+      `<x-pane id="custom" name="g" style="display: block; width: 100px; height: 100px; overflow: hidden"><div style="width: 2000px; height: 2000px"></div></x-pane>` +
+      `<section id="section" name="g" style="width: 100px; height: 100px; overflow: scroll"><div style="width: 2000px; height: 2000px"></div></section>` +
+      `</section></x-wrapper>`);
+    $('text').scrollTop = 100;
+    $('text').scrollLeft = 50;
+    await frame();
+    for (const id of ['pre', 'custom', 'section']) {
+      assert_array_equals(offsets($(id)).flat(), [100, 50],
+        `#${id} follows a textarea: name and scrollsync are global, so a custom element can be the wrapper and any scroll container a pane (#the-scrollsync-attribute, #panes, #synced-box)`);
+    }
+    $('custom').scrollTop = 120;
+    await frame();
+    assert_equals($('text').scrollTop, 120, 'and the textarea follows an autonomous custom element (#synced-box)');
+  }, 'any HTML element can be a wrapper or a pane: a custom element wrapper, and textarea, pre, section, and custom element panes');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="w" class="pane" scrollsync="g"><div style="width: 500px; height: 500px"></div>${member('a')}${member('b')}</div>`);
+    await assert_group_moves($('a'), $('b'));
+    assert_equals($('w').scrollTop, 0, 'a wrapper without a matching name doesn\'t scroll with its group (#the-scrollsync-attribute: "The wrapper doesn\'t scroll with the group unless it is also one of its own panes")');
+    $('w').scrollTop = 40;
+    await frame();
+    assert_array_equals([$('a').scrollTop, $('b').scrollTop], [100, 100], 'and scrolling it moves no pane (#the-scrollsync-attribute)');
+  }, 'a wrapper that is a scroll container isn\'t a pane unless its name matches');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div scrollsync="h">${pane('c', 'name="h"')}<div scrollsync="g">${member('a')}${member('b')}</div></div>`);
+    await assert_group_moves($('a'), $('b'), 50);
+    $('b').setAttribute('name', 'h');
+    await frame();
+    $('a').scrollTop = 100;
+    await frame();
+    assert_equals($('b').scrollTop, 0,
+      'after its name changes to "h", #b is a pane of the outer wrapper "h", not "g", so #a doesn\'t move it; it lined up with #c, at 0, when it joined (#scroll-sync-wrapper-of, #joining)');
+    $('c').scrollTop = 200;
+    await frame();
+    assert_equals($('b').scrollTop, 200, 'it follows #c, in the group "h", now (#scroll-sync-group)');
+    assert_equals($('a').scrollTop, 100, 'and #a, in "g", doesn\'t (#scroll-sync-group)');
+  }, 'changing a pane\'s name moves it to another group');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="w" scrollsync="g">${member('a')}${member('b')}${pane('c', 'name="h"')}${pane('d', 'name="h"')}</div>`);
+    await assert_group_moves($('a'), $('b'));
+    $('w').scrollSync = 'h';
+    await frame();
+    $('a').scrollTop = 150;
+    $('c').scrollTop = 60;
+    await frame();
+    assert_equals($('b').scrollTop, 100, 'after the wrapper\'s scrollsync changes to "h", the panes named "g" are in no group (#scroll-sync-group)');
+    assert_equals($('d').scrollTop, 60, 'and the panes named "h" are its group (#scroll-sync-group)');
+  }, 'changing the wrapper\'s scrollsync changes which elements are its panes');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="host" scrollsync="g">${member('a')}${member('b')}</div>`);
+    $('host').attachShadow({ mode: 'open' }).innerHTML = '<div style="padding: 1px"><slot></slot></div>';
+    $('a').scrollTop = 100;
+    await frame();
+    assert_equals($('b').scrollTop, 100,
+      'a shadow host can be the wrapper of its light-tree children, though they are slotted: ancestors are found in the element\'s own tree (#scroll-sync-wrapper-of)');
+  }, 'a shadow host can be the wrapper of the panes in its light tree');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="host"></div>');
+    const shadow = $('host').attachShadow({ mode: 'open' });
+    shadow.innerHTML = `<style>.pane { overflow: hidden; width: 100px; height: 100px; }</style>${group(member('one') + member('two'))}`;
+    shadow.getElementById('one').scrollTop = 100;
+    await frame();
+    assert_equals(shadow.getElementById('two').scrollTop, 100, 'a wrapper and its panes in one shadow tree form a group (#scroll-sync-group)');
+    shadow.getElementById('two').scrollLeft = 40;
+    await frame();
+    assert_equals(shadow.getElementById('one').scrollLeft, 40, 'either one moves the other (#scroll-sync-group)');
+  }, 'a wrapper and panes in one shadow tree form a group');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="host">${member('slotted')}</div>`);
+    const shadow = $('host').attachShadow({ mode: 'open' });
+    shadow.innerHTML = `<style>.pane { overflow: hidden; width: 100px; height: 100px; }</style>${group(member('one') + '<slot></slot>' + member('two'))}`;
+    shadow.getElementById('one').scrollTop = 100;
+    await frame();
+    assert_equals(shadow.getElementById('two').scrollTop, 100, 'precondition: #two, in the same shadow tree, follows #one (#scroll-sync-group)');
+    assert_equals($('slotted').scrollTop, 0,
+      'a light-tree element slotted inside the shadow tree\'s wrapper isn\'t one of its panes: the wrapper isn\'t one of its ancestors in its own tree, so groups don\'t cross shadow root boundaries (#scroll-sync-wrapper-of)');
+  }, 'a slotted element isn\'t a pane of a wrapper in the shadow tree');
+
+  promise_test(async (t) => {
+    const inner = `<style>.pane { overflow: hidden; width: 100px; height: 100px; }</style>${member('x')}${group(member('y') + member('z'))}`;
+    const srcdoc = attr(`<!doctype html>${polyfillTag()}<body>${inner}`);
+    const $ = fixture(t, group(member('a') + member('b') + `<iframe id="frame" width="300" height="400" srcdoc="${srcdoc}"></iframe>`));
+    await new Promise((resolve) => $('frame').addEventListener('load', resolve, { once: true }));
+    const doc = $('frame').contentDocument;
+    await assert_group_moves($('a'), $('b'));
+    assert_equals(doc.getElementById('x').scrollTop, 0,
+      'an element named "g" in an iframe\'s document isn\'t a pane of the wrapper around the iframe: ancestors are found in its own tree (#scroll-sync-wrapper-of, #security-privacy)');
+    doc.getElementById('y').scrollTop = 200;
+    await frame();
+    assert_equals(doc.getElementById('z').scrollTop, 200, 'precondition: inside the iframe, #z follows #y (#synchronizing)');
+    doc.getElementById('x').scrollTop = 50;
+    await frame();
+    assert_array_equals([$('a').scrollTop, $('b').scrollTop], [100, 100], 'and the panes outside it don\'t (#scroll-sync-group, #security-privacy)');
+  }, 'elements in another document aren\'t panes of a wrapper outside it');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(member('a') + member('b') +
+      '<svg width="120" height="120"><foreignObject id="fo" name="g" width="100" height="100" style="overflow: hidden">' +
+      '<div xmlns="http://www.w3.org/1999/xhtml" style="width: 500px; height: 500px"></div></foreignObject></svg>'));
+    $('fo').scrollTop = 50;
+    assert_implements_optional($('fo').scrollTop === 50, 'an SVG foreignObject that is a scroll container and can be scrolled');
+    $('fo').scrollTop = 0;
+    await frame();
+    await assert_group_moves($('a'), $('b'));
+    assert_equals($('fo').scrollTop, 0, 'an element that isn\'t an HTML element isn\'t a pane, so it doesn\'t follow (#scroll-sync-group: "the list of the HTML elements")');
+    $('fo').scrollTop = 60;
+    await frame();
+    assert_array_equals([$('a').scrollTop, $('b').scrollTop], [100, 100],
+      'and scrolling it doesn\'t synchronize the group ("If source is not an HTML element … continue", #when-to-synchronize)');
+  }, 'a scroll container that isn\'t an HTML element isn\'t a pane');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group('<form id="form">' + `<details id="d1" name="g" open style="display: block; overflow: hidden; width: 100px; height: 100px"><summary>1</summary><div style="height: 500px"></div></details>` +
+      `<details id="d2" name="g" style="display: block; overflow: hidden; width: 100px; height: 100px"><summary>2</summary><div style="height: 500px"></div></details></form>` + member('a')));
+    $('a').scrollTop = 100;
+    await frame();
+    assert_equals($('d1').scrollTop, 100, 'precondition: the open details element named "g", a scroll container, is a pane and follows #a (#panes)');
+    $('d2').open = true;
+    await frame();
+    assert_false($('d1').open, 'the details elements keep their exclusive accordion: opening #d2 closes #d1, which has the same name (#note-name)');
+  }, 'a details element\'s name makes it a pane and keeps its accordion meaning');
 </script>

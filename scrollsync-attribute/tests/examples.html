@@ -1,0 +1,104 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>scrollsync attribute: the spec's examples</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/scrollsync-attribute/spec/#example-intro-diff">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/scrollsync-attribute/spec/#example-editor-preview">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/scrollsync-attribute/spec/#example-header">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/scrollsync-attribute/spec/#example-repeated">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const code = Array.from({ length: 80 }, (_, i) => `${String(i + 1).padStart(3)}  const value${i} = compute(${'x, '.repeat(20)}y);`).join('\n');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<style>
+        .diff { display: flex; gap: 1rem; width: 400px; }
+        .diff pre { flex: 1; height: 10em; overflow: auto; margin: 0; }
+      </style>
+      <div class="diff" scrollsync="diff">
+        <pre id="before" name="diff" aria-label="Before">${code}</pre>
+        <pre id="after" name="diff" aria-label="After">${code}</pre>
+      </div>`);
+    $('after').scrollTop = 200;
+    $('after').scrollLeft = 50;
+    await frame();
+    assert_array_equals(offsets($('before')).flat(), [200, 50],
+      'scrolling the After pane scrolls the Before pane to the same position, vertically and sideways (#example-intro-diff)');
+    $('before').scrollTop = 120;
+    await frame();
+    assert_array_equals(offsets($('after')).flat(), [120, 50], 'and the other way (#example-intro-diff: "Scrolling either pane")');
+  }, 'the side-by-side diff: either pane scrolls the other, both ways');
+
+  promise_test(async (t) => {
+    const source = Array.from({ length: 40 }, (_, i) => `## Section ${i}\n\nSome text ${'that is long '.repeat(12)}`).join('\n');
+    const $ = fixture(t, `<style>
+        #source, #preview { width: 150px; height: 120px; box-sizing: border-box; margin: 0; }
+        #preview { overflow: auto; }
+      </style>
+      <div class="editor" scrollsync="doc" scrollsyncmode="proportional" scrollsyncaxis="block">
+        <textarea id="source" name="doc" wrap="off" aria-label="Markdown source">${source}</textarea>
+        <div id="preview" name="doc" role="region" aria-label="Preview" class="preview">
+          <div style="width: 600px; height: 6000px"></div>
+        </div>
+      </div>`);
+    const max = (el) => el.scrollHeight - el.clientHeight;
+    assert_not_equals(max($('source')), max($('preview')), 'precondition: the preview is a different length from the source');
+    $('source').scrollTop = max($('source')) / 2;
+    await frame();
+    assert_approx_equals($('preview').scrollTop, max($('preview')) * ($('source').scrollTop / max($('source'))), 1,
+      'when the source is halfway down, so is the preview: the same proportion of the scroll range (#example-editor-preview)');
+    $('source').scrollTop = max($('source'));
+    await frame();
+    assert_approx_equals($('preview').scrollTop, max($('preview')), 1, 'both reach their ends together (#example-editor-preview)');
+    const top = $('preview').scrollTop;
+    $('source').scrollLeft = 100;
+    await frame();
+    assert_greater_than($('source').scrollLeft, 0, 'precondition: the source scrolled sideways along its long lines');
+    assert_array_equals([$('preview').scrollTop, $('preview').scrollLeft], [top, 0],
+      'only the block axis is kept in step, so the source\'s long lines don\'t move the preview sideways (#example-editor-preview)');
+  }, 'the editor and preview: the same proportion, on the block axis only');
+
+  promise_test(async (t) => {
+    const cells = (tag, text) => Array.from({ length: 12 }, (_, i) => `<${tag}>${text(i)}</${tag}>`).join('');
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const $ = fixture(t, `<style>
+        .table-box { width: 300px; }
+        .table-box table { table-layout: fixed; width: 1200px; border-collapse: collapse; }
+        .table-box th, .table-box td { width: 100px; }
+        .head { overflow: hidden; }
+        .body { overflow: auto; height: 100px; }
+      </style>
+      <div class="table-box" scrollsync="columns" scrollsyncaxis="inline">
+        <div id="head" class="head" name="columns"><table><tr>${cells('th', (i) => months[i])}</tr></table></div>
+        <div id="body" class="body" name="columns"><table>${`<tr>${cells('td', (i) => i)}</tr>`.repeat(30)}</table></div>
+      </div>`);
+    $('body').scrollLeft = 300;
+    await frame();
+    assert_equals($('head').scrollLeft, 300,
+      'the header, which has overflow: hidden, follows the body sideways, so each month stays above its column (#example-header, #synced-box)');
+    $('body').scrollTop = 100;
+    await frame();
+    assert_equals($('head').scrollLeft, 300, 'scrolling the body down doesn\'t move the header: only the inline axis is kept in step (#example-header)');
+    $('body').scrollLeft = 0;
+    await frame();
+    assert_equals($('head').scrollLeft, 0, 'and back (#example-header)');
+  }, 'the table header: it follows the body sideways, though the user can\'t scroll it');
+  promise_test(async (t) => {
+    const file = (n) => `<section class="file" scrollsync="diff"><h2>file ${n}</h2>` +
+      `<pre id="old${n}" name="diff" style="height: 5em; overflow: auto; margin: 0">${code}</pre> <pre id="new${n}" name="diff" style="height: 5em; overflow: auto; margin: 0">${code}</pre></section>`;
+    const $ = fixture(t, file(1) + file(2));
+    $('new1').scrollTop = 150;
+    await frame();
+    assert_equals($('old1').scrollTop, 150, 'the first file\'s panes scroll together (#example-repeated)');
+    assert_array_equals([$('old2').scrollTop, $('new2').scrollTop], [0, 0],
+      'the second file, though its wrapper and panes use the same name, scrolls on its own: each pane belongs to the nearest wrapper (#example-repeated)');
+    $('old2').scrollTop = 60;
+    await frame();
+    assert_equals($('new2').scrollTop, 60, 'and its own panes scroll together (#example-repeated)');
+    assert_array_equals([$('old1').scrollTop, $('new1').scrollTop], [150, 150], 'without moving the first file\'s (#example-repeated)');
+  }, 'one diff for each changed file: the same group name in every copy');
+</script>

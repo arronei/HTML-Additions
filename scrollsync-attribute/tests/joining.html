@@ -42,11 +42,16 @@
     wrapper.setAttribute('scrollsync', 'g');
     $('a').before(wrapper);
     wrapper.append($('a'), $('b'));
+    // Added precondition (see REQUIREMENTS.md, "Changes to existing subtests").
+    assert_array_equals([$('a').scrollTop, $('b').scrollTop], [0, 0], 'precondition: moving an element resets its scroll position');
     $('a').scrollTop = 100; // Moving an element resets its scroll position.
     $('b').scrollTop = 40;
     await frame();
     await frame();
-    assert_array_equals([$('a').scrollTop, $('b').scrollTop].sort(), [100, 100].sort(), 'in step after the scrolls') ;
+    // Changed (see REQUIREMENTS.md, "Changes to existing subtests"): this expected both at 100. Each scroll of a pane
+    // synchronizes its group at once, so #a's scroll to 100 moves #b, and #b's scroll to 40, the last, moves #a.
+    assert_array_equals([$('a').scrollTop, $('b').scrollTop], [40, 40],
+      'in step after the scrolls, at the position of the last one: each scroll of a pane synchronizes the group at once (#when-to-synchronize, #synchronizing)');
   }, 'panes that join together and are then scrolled end up in step');
 
   promise_test(async (t) => {
@@ -72,4 +77,188 @@
     await frame();
     assert_array_equals(offsets($('c')).flat(), [500, 0], 'the wrapper\'s mode and axis apply');
   }, 'a pane that joins uses the group\'s mode and axis');
+
+  // Added: which pane a joining pane lines up with, when, and what else moves.
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(member('a') + member('b'), 'id="w"'));
+    await frame();
+    $('a').scrollTop = 120;
+    await frame();
+    assert_equals($('b').scrollTop, 120, 'precondition: #b follows #a (#synchronizing)');
+    $('w').insertAdjacentHTML('beforeend', member('c'));
+    assert_equals($('c').scrollTop, 0, 'a pane that joins isn\'t lined up at once, but the next time the rendering is updated (#joining)');
+    const seen = await new Promise((resolve) => requestAnimationFrame(() => resolve($('c').scrollTop)));
+    assert_equals(seen, 120, 'it is lined up in that rendering update, before its scroll steps, so before animation frame callbacks run (#joining)');
+  }, 'a pane that joins is lined up in the next rendering update');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(member('a') + member('b'), 'id="w"'));
+    await frame();
+    $('a').scrollTop = 120;
+    await frame();
+    $('b').scrollTop = 300;
+    await frame();
+    assert_equals($('a').scrollTop, 300, 'precondition: #a follows #b, the pane scrolled last (#synchronizing)');
+    $('w').insertAdjacentHTML('beforeend', member('c', '', 'width: 500px; height: 200px'));
+    await frame();
+    assert_equals($('c').scrollTop, 100, '#c, which can scroll only 100px, lines up with #b and stops at its end (#joining, #move-a-pane)');
+    for (let i = 0; i < 2; i++) await frame();
+    assert_array_equals([$('a').scrollTop, $('b').scrollTop], [300, 300],
+      'the scroll that lines #c up doesn\'t synchronize the group, so #a and #b stay at 300 (synchronizing scroll is true, #joining)');
+    $('w').insertAdjacentHTML('beforeend', member('d'));
+    await frame();
+    assert_equals($('d').scrollTop, 300, 'and #b is still the pane scrolled last, so #d lines up with it, not with #c (#joining, #synchronize-the-scroll-sync-group)');
+  }, 'lining up a pane that joins moves no other pane, and doesn\'t make it the pane scrolled last');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(member('p') + member('q')) + `<div id="w">${pane('a')}${pane('b')}</div>`);
+    await assert_group_moves($('p'), $('q'));
+    $('a').scrollTop = 100;
+    $('b').scrollTop = 40;
+    await frame();
+    for (const el of [$('a'), $('b')]) el.setAttribute('name', 'g');
+    $('w').setAttribute('scrollsync', 'g');
+    await frame();
+    await frame();
+    assert_array_equals([$('a').scrollTop, $('b').scrollTop], [100, 40],
+      'panes that join together don\'t line up with each other: none of them is settled, so each stays where it is until one is scrolled (#joining step 3, #example-joining)');
+    $('b').scrollTop = 60;
+    await frame();
+    assert_equals($('a').scrollTop, 60, 'they are a group: #a follows #b (#synchronizing)');
+  }, 'panes that join together don\'t line up with each other');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(member('p') + member('q')) + `<div id="w">${pane('a')}${pane('b')}</div>`);
+    await assert_group_moves($('p'), $('q'));
+    $('a').scrollTop = 100;
+    $('b').scrollTop = 40;
+    await frame();
+    for (const el of [$('a'), $('b')]) el.setAttribute('name', 'g');
+    $('w').setAttribute('scrollsync', 'g');
+    await frame();
+    assert_array_equals([$('a').scrollTop, $('b').scrollTop], [100, 40], 'precondition: #a and #b joined together, so neither moved (#joining)');
+    $('w').insertAdjacentHTML('beforeend', member('c'));
+    await frame();
+    assert_equals($('c').scrollTop, 100,
+      'no pane of the group has been scrolled, so #c lines up with the first settled pane in tree order, #a, not #b (#joining step 3)');
+  }, 'with no pane scrolled, a pane that joins lines up with the first settled pane in tree order');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(member('a') + member('b') + member('c', '', 'width: 500px; height: 200px'), 'id="w"'));
+    await frame();
+    $('b').scrollTop = 300;
+    await frame();
+    assert_array_equals([$('a').scrollTop, $('c').scrollTop], [300, 100], 'precondition: #a and #c follow #b, the pane scrolled last (#synchronizing)');
+    $('b').removeAttribute('name');
+    $('b').scrollTop = 50;
+    await frame();
+    $('w').insertAdjacentHTML('beforeend', member('d'));
+    await frame();
+    assert_equals($('d').scrollTop, 300,
+      '#b, the pane scrolled last, has left the group, so #d lines up with the first settled pane in tree order, #a (#joining step 3)');
+  }, 'when the pane scrolled last has left the group, a pane that joins lines up with the first settled pane');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(member('a') + member('b', '', 'width: 500px; height: 200px')));
+    await frame();
+    $('a').scrollTop = 300;
+    await frame();
+    assert_equals($('b').scrollTop, 100, 'precondition: #b follows #a and stops at its end (#move-a-pane)');
+    $('a').removeAttribute('name');
+    await frame();
+    $('a').setAttribute('name', 'g');
+    await frame();
+    await frame();
+    assert_array_equals([$('a').scrollTop, $('b').scrollTop], [300, 100],
+      '#a is still the pane scrolled last, so when it joins again it isn\'t lined up with #b, and nothing moves (#joining step 1)');
+  }, 'the pane scrolled last isn\'t lined up when it joins again');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div scrollsync="g">${member('a')}<div id="inner" scrollsync="g">${member('b')}${member('c')}</div></div>`);
+    await frame();
+    $('a').scrollTop = 150;
+    $('b').scrollTop = 40;
+    await frame();
+    assert_array_equals([$('a').scrollTop, $('c').scrollTop], [150, 40], 'precondition: #a and #b are in different groups, and #c follows #b (#scroll-sync-wrapper-of)');
+    $('inner').removeAttribute('scrollsync');
+    await frame();
+    assert_array_equals([$('b').scrollTop, $('c').scrollTop], [150, 150],
+      'once the nearer wrapper is gone, #b and #c are panes of the outer wrapper, and line up with #a, scrolled last there (#joining, and its note)');
+    assert_equals($('a').scrollTop, 150, 'and #a doesn\'t move (#joining)');
+  }, 'when a nearer wrapper goes, its panes join the outer group and line up');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(member('a') + member('b') + member('c', 'style="overflow: visible"')));
+    await frame();
+    $('a').scrollTop = 100;
+    await frame();
+    assert_equals($('b').scrollTop, 100, 'precondition: #b follows #a (#synchronizing)');
+    $('c').style.overflow = 'hidden';
+    await frame();
+    await frame();
+    assert_equals($('c').scrollTop, 100, 'a pane that becomes a scroll container gets a synced box, and lines up (#joining, #synced-box)');
+    $('c').scrollTop = 60;
+    await frame();
+    assert_array_equals([$('a').scrollTop, $('b').scrollTop], [60, 60], 'and scrolling it moves the others (#synced-box)');
+  }, 'a pane whose overflow becomes hidden lines up, and takes part');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(member('a') + member('b'), 'id="w"'));
+    await frame();
+    $('a').scrollTop = 120;
+    await frame();
+    assert_equals($('b').scrollTop, 120, 'precondition: #b follows #a (#synchronizing)');
+    $('w').insertAdjacentHTML('beforeend', member('c') + member('d'));
+    $('c').removeAttribute('name');
+    await frame();
+    assert_equals($('d').scrollTop, 120, 'precondition: #d, which joined, lines up with #a (#joining)');
+    assert_equals($('c').scrollTop, 0, '#c joined and left again before the rendering update, so it isn\'t lined up: "If pane is no longer a pane of wrapper\'s group … return" (#joining step 1)');
+  }, 'a pane that leaves before the rendering update isn\'t lined up');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(member('a') + member('b') + member('c')));
+    await frame();
+    $('a').scrollTop = 300;
+    await frame();
+    assert_array_equals([$('b').scrollTop, $('c').scrollTop], [300, 300], 'precondition: #b and #c follow #a (#synchronizing)');
+    $('c').removeAttribute('name');
+    await frame();
+    $('a').scrollTop = 100;
+    await frame();
+    assert_array_equals([$('b').scrollTop, $('c').scrollTop], [100, 300],
+      'precondition: #b follows #a, and #c, which has left the group, stays at 300 (#scroll-sync-group)');
+    $('c').setAttribute('name', 'g');
+    await frame();
+    assert_equals($('c').scrollTop, 100,
+      '#c becomes a pane of the group again, so it joins it again and lines up with #a, the pane scrolled last (#joining: "becomes a pane")');
+    assert_array_equals([$('a').scrollTop, $('b').scrollTop], [100, 100], 'and only #c moves (#joining)');
+  }, 'a pane that leaves its group and joins again lines up again');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(member('a', '', 'width: 500px; height: 200px') + member('b'), 'id="w"'));
+    await frame();
+    $('b').scrollTop = 300;
+    await frame();
+    assert_equals($('a').scrollTop, 100, 'precondition: #a follows #b, the pane scrolled last, and stops at its end (#synchronizing, #move-a-pane)');
+    $('b').style.display = 'none';
+    await frame();
+    $('w').insertAdjacentHTML('beforeend', member('d'));
+    await frame();
+    assert_equals($('d').scrollTop, 100,
+      '#b, the pane scrolled last, has no synced box, so it isn\'t settled, and #d lines up with the first settled pane in tree order, #a (#joining steps 2 and 3)');
+  }, 'when the pane scrolled last has lost its box, a pane that joins lines up with the first settled pane');
+
+  promise_test(async (t) => {
+    const snapped = '<div style="height: 100px; scroll-snap-align: start"></div>'.repeat(5);
+    const $ = fixture(t, group(member('a') + member('b'), 'id="w"'));
+    await frame();
+    $('a').scrollTop = 150;
+    await frame();
+    assert_equals($('b').scrollTop, 150, 'precondition: #b follows #a (#synchronizing)');
+    $('w').insertAdjacentHTML('beforeend', `<div id="c" class="pane" name="g" style="scroll-snap-type: y mandatory">${snapped}</div>`);
+    await frame();
+    assert_equals($('c').scrollTop, 150,
+      '#c, a snap container that joins, lines up with #a at 150, between its snap positions: the user agent must not snap the scroll that moves it (#joining step 5, #move-a-pane)');
+  }, 'a pane that joins isn\'t snapped when it lines up');
 </script>

@@ -29,13 +29,16 @@
   }, 'a same-origin iframe is a pane: its page scrolls with the group');
 
   promise_test(async (t) => {
-    const $ = fixture(t, group(member('a') + FRAME('data:text/html,<body style="height:500px">')));
+    const $ = fixture(t, group(member('a') + FRAME('data:text/html,<body style="height:500px">') + member('b')));
     await loaded($('f'));
     await frame();
     $('a').scrollTop = 120;
     await frame();
     assert_equals($('f').contentDocument, null, 'the frame is another origin');
     assert_equals($('a').scrollTop, 120, 'the group still works');
+    // Added precondition (see REQUIREMENTS.md, "Changes to existing subtests"): without it this subtest passed in a
+    // browser without the feature, where #a is simply where it was scrolled to.
+    assert_equals($('b').scrollTop, 120, 'precondition: #b, after the cross-origin frame in tree order, follows #a (#synced-box, #move-a-pane)');
   }, 'an iframe from another origin takes no part');
 
   promise_test(async (t) => {
@@ -49,4 +52,140 @@
     await frame();
     assert_equals($('f').contentDocument.scrollingElement.scrollTop, 150);
   }, 'a framed page lines up with its group when it loads');
+
+  // Added: a frame from another origin seen from inside, navigation, the frame's other uses of name, and a framed page
+  // that is also a pane of a group of its own.
+
+  // A page from another origin that scrolls itself and reports its scroll position when asked.
+  const REPORTER = 'data:text/html,' + encodeURIComponent('<!doctype html><style>html { scrollbar-width: none; } body { margin: 0; height: 500px; }</style>' +
+    '<script>onmessage = (e) => { if (e.data.scroll != null) scrollTo(0, e.data.scroll); ' +
+    'requestAnimationFrame(() => requestAnimationFrame(() => parent.postMessage({ y: scrollY }, "*"))); };<\/script>');
+  const ask = (f, message = {}) => new Promise((resolve) => {
+    const listener = (e) => {
+      if (e.source !== f.contentWindow) return;
+      removeEventListener('message', listener);
+      resolve(e.data.y);
+    };
+    addEventListener('message', listener);
+    f.contentWindow.postMessage(message, '*');
+  });
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(member('a') + FRAME(REPORTER) + member('b')));
+    await loaded($('f'));
+    await frame();
+    await assert_group_moves($('a'), $('b'), 120);
+    assert_equals(await ask($('f')), 0, 'the page in a frame from another origin doesn\'t follow the group: the frame has no synced box (#across-documents, #security-privacy)');
+    assert_equals(await ask($('f'), { scroll: 80 }), 80, 'precondition: the framed page scrolled itself to 80');
+    await frame();
+    assert_array_equals([$('a').scrollTop, $('b').scrollTop], [120, 120], 'and its scroll doesn\'t move the group (#across-documents, #security-privacy)');
+  }, 'the page in a frame from another origin neither follows the group nor moves it');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(member('a') + FRAME(REPORTER) + member('b')));
+    await loaded($('f'));
+    await assert_group_moves($('a'), $('b'), 150);
+    const navigated = loaded($('f'));
+    $('f').src = TALL;
+    await navigated;
+    await frame();
+    await frame();
+    const page = $('f').contentDocument.scrollingElement;
+    assert_equals(page.scrollTop, 150, 'once the frame has a same-origin page, it has a synced box, so it lines up with the group (#across-documents: "a frame joins when it loads a same-origin page", #joining)');
+    $('f').contentWindow.scrollTo(0, 60);
+    await frame();
+    await frame();
+    assert_array_equals([$('a').scrollTop, $('b').scrollTop], [60, 60], 'and scrolling it moves the group (#across-documents)');
+  }, 'a frame that navigates from another origin to a same-origin page joins the group');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(member('a') + FRAME(TALL) + member('b')));
+    await loaded($('f'));
+    await frame();
+    $('a').scrollTop = 90;
+    await frame();
+    assert_equals($('f').contentDocument.scrollingElement.scrollTop, 90, 'precondition: the same-origin framed page follows #a (#across-documents)');
+    const navigated = loaded($('f'));
+    $('f').src = REPORTER;
+    await navigated;
+    await frame();
+    assert_equals($('f').contentDocument, null, 'precondition: the frame now has a page from another origin');
+    await assert_group_moves($('a'), $('b'), 140);
+    assert_equals(await ask($('f')), 0,
+      'once the frame navigates to another origin it has no synced box, so its new page doesn\'t follow (#across-documents: "leaves when it navigates to another origin", #security-privacy)');
+  }, 'a frame that navigates to another origin leaves the group');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(member('a') + FRAME('about:blank') + `<a id="link" target="g" href="${TALL}">open</a>`));
+    await frame();
+    $('a').scrollTop = 130;
+    await frame();
+    const navigated = loaded($('f'));
+    $('link').click();
+    await navigated;
+    await frame();
+    await frame();
+    assert_equals($('f').contentWindow.location.href, TALL, 'a link with target="g" opens in the frame named "g": the frame keeps its navigable target name (#note-name)');
+    assert_equals($('f').contentDocument.scrollingElement.scrollTop, 130, 'and the frame, a pane named "g", lines up with the group when the page loads (#across-documents, #joining)');
+  }, 'an iframe pane\'s name is also its target name');
+
+  promise_test(async (t) => {
+    const inner = `<!doctype html><html scrollsync="inner" name="inner">${polyfillTag()}` +
+      '<style>html { scrollbar-width: none; } body { margin: 0; height: 500px; } #p { position: fixed; top: 0; left: 0; width: 40px; height: 40px; overflow: hidden; }</style>' +
+      '<body><div id="p" name="inner"><div style="height: 2000px"></div></div>';
+    const $ = fixture(t, group(member('a') + `<iframe id="f" name="g" srcdoc="${attr(inner)}" style="width: 100px; height: 100px; border: 0"></iframe>`));
+    await loaded($('f'));
+    await frame();
+    const win = $('f').contentWindow;
+    const p = win.document.getElementById('p');
+    win.scrollTo(0, 60);
+    await frame();
+    await frame();
+    assert_equals($('a').scrollTop, 60, 'a scroll of the framed page\'s viewport moves the group of the frame, outside (#when-to-synchronize step 2)');
+    assert_equals(p.scrollTop, 60, 'and the group of its html element, inside: both groups move (#when-to-synchronize step 1, #across-documents)');
+    $('a').scrollTop = 120;
+    await frame();
+    await frame();
+    assert_equals(win.scrollY, 120, 'precondition: the framed page follows #a (#across-documents)');
+    assert_equals(p.scrollTop, 120,
+      'the framed page\'s viewport got scrolled, by the group outside, so its own group inside follows too: the synchronizing scroll flag is the outer document\'s (#when-to-synchronize, #synchronizing)');
+  }, 'a framed page whose html element is a pane of its own group moves both groups');
+
+  promise_test(async (t) => {
+    const inner = `<!doctype html><style>html { scrollbar-width: none; } body { margin: 0; height: 1100px; }</style><body>`;
+    const lines = Array.from({ length: 30 }, (_, i) => `line ${i} ${'x'.repeat(60)}`).join('\n');
+    const $ = fixture(t, `<div scrollsync="doc" scrollsyncmode="proportional" scrollsyncaxis="block">
+      <textarea id="source" name="doc" wrap="off" style="width: 100px; height: 100px; box-sizing: border-box; resize: none">${lines}</textarea>
+      <iframe id="f" name="doc" srcdoc="${attr(inner)}" style="width: 100px; height: 100px; border: 0"></iframe></div>`);
+    await loaded($('f'));
+    await frame();
+    const win = $('f').contentWindow;
+    const max = $('source').scrollHeight - $('source').clientHeight;
+    const pageMax = win.document.scrollingElement.scrollHeight - win.innerHeight;
+    assert_not_equals(max, pageMax, 'precondition: the preview is a different length from the source');
+    $('source').scrollTop = Math.round(max / 2);
+    await frame();
+    assert_approx_equals(win.scrollY, pageMax * ($('source').scrollTop / max), 1,
+      'scrolling the source halfway scrolls the preview page in the frame halfway: the same proportion (#example-iframe)');
+    $('source').scrollLeft = 50;
+    await frame();
+    assert_equals(win.scrollX, 0, 'the block axis only: the source\'s sideways scroll doesn\'t move the page (#example-iframe)');
+    win.scrollTo(0, pageMax);
+    await frame();
+    await frame();
+    assert_approx_equals($('source').scrollTop, max, 1, 'and scrolling the preview to its end scrolls the source to its end (#example-iframe)');
+  }, 'the spec\'s iframe example: a text area and a framed preview keep the same proportion');
+
+  promise_test(async (t) => {
+    const inner = '<!doctype html><style>html { scrollbar-width: none; } body { margin: 0; writing-mode: vertical-rl; inline-size: 1000px; block-size: 1000px; }</style><body>';
+    const $ = fixture(t, group(member('a') + `<iframe id="f" name="g" srcdoc="${attr(inner)}" style="width: 100px; height: 100px; border: 0"></iframe>`));
+    await loaded($('f'));
+    await frame();
+    const win = $('f').contentWindow;
+    $('a').scrollTop = 100;
+    await frame();
+    await frame();
+    assert_array_equals([win.scrollX, win.scrollY], [-100, 0],
+      'the framed page\'s viewport takes its axes from that document\'s principal writing mode, its body\'s vertical-rl, so #a\'s block offset moves it horizontally, from the right (#synced-axes, #across-documents)');
+  }, 'a framed page\'s viewport has the axes of that page\'s principal writing mode');
 </script>

@@ -1,0 +1,97 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>scrollsync attribute: every kind of scroll synchronizes the group</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/scrollsync-attribute/spec/#when-to-synchronize">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // "Whenever an element or a viewport gets scrolled, for any reason": each subtest scrolls the source a different way.
+  const WHEN = '(#when-to-synchronize)';
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(member('a') + member('b')));
+    $('a').scrollTo(30, 120);
+    await frame();
+    assert_array_equals(offsets($('b')).flat(), [120, 30], `scrollTo() on the source scrolls the group ${WHEN}`);
+    $('a').scrollBy({ top: 40, left: 10 });
+    await frame();
+    assert_array_equals(offsets($('b')).flat(), [160, 40], `scrollBy() on the source scrolls the group ${WHEN}`);
+  }, 'scrollTo() and scrollBy() scroll the group');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(`<div id="a" class="pane" name="g"><div style="height: 300px"></div><div id="item" style="height: 20px"></div><div style="height: 300px"></div></div>` +
+      member('b')));
+    $('item').scrollIntoView({ block: 'start' });
+    await frame();
+    assert_equals($('a').scrollTop, 300, 'precondition: scrollIntoView() scrolled #a to its item');
+    assert_equals($('b').scrollTop, 300, `scrollIntoView() of an element in the source scrolls the group ${WHEN}`);
+  }, 'scrollIntoView() scrolls the group');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(`<div id="a" class="pane" name="g"><div style="height: 300px"></div><button id="button">button</button><div style="height: 300px"></div></div>` +
+      member('b')));
+    t.add_cleanup(() => $('button')?.blur());
+    $('button').focus();
+    await frame();
+    assert_greater_than($('a').scrollTop, 0, 'precondition: focusing the button scrolled #a to it');
+    assert_equals($('b').scrollTop, $('a').scrollTop, `focus() that scrolls the source scrolls the group ${WHEN}`);
+  }, 'focusing an element scrolls the group');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(`<div id="a" class="pane" name="g"><div style="height: 300px"></div><div id="scrollsync-fragment" style="height: 20px"></div><div style="height: 300px"></div></div>` +
+      member('b')));
+    const hash = location.hash;
+    t.add_cleanup(() => history.replaceState(null, '', hash || location.pathname + location.search));
+    location.hash = '#scrollsync-fragment';
+    await frame();
+    assert_equals($('a').scrollTop, 300, 'precondition: navigating to the fragment scrolled #a to it');
+    assert_equals($('b').scrollTop, 300, `fragment navigation that scrolls the source scrolls the group ${WHEN}`);
+  }, 'fragment navigation scrolls the group');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(`<div id="a" class="pane" name="g"><div id="above" style="height: 100px"></div><div style="height: 500px">text</div></div>` +
+      member('b')));
+    assert_implements_optional(CSS.supports('overflow-anchor', 'auto'), 'scroll anchoring (overflow-anchor) is supported');
+    $('a').scrollTop = 150;
+    await frame();
+    assert_equals($('b').scrollTop, 150, 'precondition: #b follows #a (#synchronizing)');
+    $('above').style.height = '130px';
+    await frame();
+    assert_equals($('a').scrollTop, 180, 'precondition: scroll anchoring kept #a\'s visible content still by scrolling it 30px');
+    assert_equals($('b').scrollTop, 180, `a scroll by scroll anchoring scrolls the group ${WHEN}`);
+  }, 'scroll anchoring scrolls the group');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(member('a') + member('b')));
+    $('a').scrollTop = 300;
+    await frame();
+    assert_equals($('b').scrollTop, 300, 'precondition: #b follows #a (#synchronizing)');
+    $('a').firstElementChild.style.height = '250px';
+    await frame();
+    assert_equals($('a').scrollTop, 150, 'precondition: #a\'s content shrank, so its scroll position was clamped to 150');
+    assert_equals($('b').scrollTop, 150, `a layout change that clamps the source's position scrolls the group ${WHEN}`);
+  }, 'a layout change that clamps the scroll position scrolls the group');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group(member('a', 'tabindex="0" style="overflow: auto; scrollbar-width: none"') + member('b')));
+    t.add_cleanup(() => $('a')?.blur());
+    const ended = scrollend($('a'));
+    await test_driver.send_keys($('a'), '\uE010'); // End
+    await ended;
+    await frame();
+    assert_equals($('a').scrollTop, 400, 'precondition: the End key scrolled #a, which has focus, to its end');
+    assert_equals($('b').scrollTop, 400, `a scroll by the user, with the keyboard, scrolls the group ${WHEN}`);
+    const back = scrollend($('a'));
+    await test_driver.send_keys($('a'), '\uE013'); // Arrow up
+    await back;
+    await frame();
+    assert_less_than($('a').scrollTop, 400, 'precondition: the Up arrow key scrolled #a up');
+    assert_equals($('b').scrollTop, $('a').scrollTop, `#b follows the arrow key too ${WHEN}`);
+  }, 'a scroll by the user with the keyboard scrolls the group');
+</script>

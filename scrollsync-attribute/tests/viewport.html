@@ -34,4 +34,65 @@
     assert_equals(outline.scrollTop, 80, 'the page is no longer a pane');
     document.documentElement.setAttribute('name', 'page');
   }, 'a wrapper without the name is not one of its own panes');
+
+  // Added: the html element as a wrapper only, and what a viewport does as a target.
+
+  promise_test(async (t) => {
+    const outline = document.getElementById('outline');
+    const extra = document.createElement('div');
+    extra.id = 'extra';
+    extra.setAttribute('name', 'page');
+    extra.style.cssText = 'position: fixed; top: 0; right: 120px; width: 100px; height: 100px; overflow: hidden';
+    extra.innerHTML = '<div style="width: 50px; height: 3000px"></div>';
+    document.body.append(extra);
+    document.documentElement.removeAttribute('name');
+    t.add_cleanup(() => {
+      extra.remove();
+      document.documentElement.setAttribute('name', 'page');
+    });
+    await frame();
+    window.scrollTo(0, 0);
+    await frame();
+    const at = window.scrollY;
+    await assert_group_moves(extra, outline, 137);
+    window.scrollTo(0, at + 250);
+    await frame();
+    assert_equals(window.scrollY, at + 250, 'precondition: the page scrolled');
+    assert_array_equals([outline.scrollTop, extra.scrollTop], [137, 137],
+      'the html element has scrollsync but no name, so it is the wrapper and not a pane: scrolling the viewport moves no pane (#the-scrollsync-attribute, #scroll-sync-wrapper-of)');
+    outline.scrollTop = 40;
+    await frame();
+    assert_equals(extra.scrollTop, 40, 'precondition: #extra follows the outline (#synchronizing)');
+    assert_equals(window.scrollY, at + 250, 'and the viewport doesn\'t follow the panes (#the-scrollsync-attribute)');
+  }, 'the html element without a matching name is the wrapper but not a pane, so the viewport takes no part');
+
+  promise_test(async (t) => {
+    document.documentElement.setAttribute('name', 'page');
+    const outline = document.getElementById('outline');
+    await frame();
+    window.scrollTo(0, 0);
+    await frame();
+    assert_equals(outline.scrollTop, 0, 'precondition: the outline follows the page to the top (#synchronizing)');
+    let fired = 0;
+    const listener = () => fired++;
+    document.addEventListener('scroll', listener);
+    t.add_cleanup(() => document.removeEventListener('scroll', listener));
+    outline.scrollTop = 150;
+    for (let i = 0; i < 3; i++) await frame();
+    assert_equals(window.scrollY, 150, 'the viewport follows the outline (#synced-box)');
+    assert_greater_than(fired, 0, 'the viewport that followed fires its scroll event at the document, as for any other scroll of the viewport (#move-a-pane: perform a scroll)');
+  }, 'a viewport that follows fires its scroll event at the document');
+
+  promise_test(async (t) => {
+    document.documentElement.setAttribute('name', 'page');
+    const outline = document.getElementById('outline');
+    await frame();
+    window.scrollTo(0, 0);
+    await frame();
+    document.documentElement.style.scrollBehavior = 'smooth';
+    t.add_cleanup(() => { document.documentElement.style.scrollBehavior = ''; });
+    outline.scrollTop = 300;
+    await frame();
+    assert_equals(window.scrollY, 300, 'the viewport follows at once: the scroll the group makes is "instant", whatever the root\'s scroll-behavior (#move-a-pane)');
+  }, 'the viewport follows at once, even with scroll-behavior: smooth on the root');
 </script>

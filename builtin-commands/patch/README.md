@@ -30,15 +30,16 @@ them cover yet.
 
 ## What the patch implements
 
-Adds `copy-text`, `share` and `print` to the `command` attribute of `<button>`, valid for any HTML element, and makes the fullscreen (`toggle-fullscreen`, `request-fullscreen`, `exit-fullscreen`), media (`play-pause`, `play`, `pause`, `toggle-muted`) and details (`toggle`, `open`, `close`) commands available on their own, reusing the steps Blink already has behind HTMLCommandActionsV2 without turning on that feature's other commands (`show-picker`, `step-up`, `step-down` stay unknown). `button.command` returns the new keywords lowercased. All of them run through the existing `command` event and HandleCommandInternal path, so a canceled event, a disabled button or a submit button in a form runs nothing. `copy-text` needs transient activation and the `clipboard-write` permissions policy, and writes text/plain through the system clipboard: a self-targeting button's `value`, a text-like input's or textarea's value (never a password), a select's selected option labels joined with newlines, an output's value, or otherwise the target's `innerText`. `share` needs transient activation and copies the link to the target (an `a` or `area` href, or the page URL with the target's id as the fragment). `print` runs `window.print()` for the page, or for a same-origin iframe's document when the target is that iframe.
+Adds `copy`, `share`, `print`, `fullscreen` and `mute` to the `command` attribute of `<button>`, and makes `request-fullscreen`, `exit-fullscreen`, `play-pause`, `play`, `pause`, `toggle`, `open` and `close` (on `<details>`) available on their own, reusing the steps Blink already has behind HTMLCommandActionsV2 without turning on that feature's other commands. Copy, share, print and the fullscreen commands are valid for any HTML element; the media commands for media elements; toggle, open and close for details. The old names `copy-text`, `toggle-fullscreen` and `toggle-muted` read as "". A print or share button with no `commandfor` attribute targets its node document's document element (a `commandfor` that names nothing still gives no target). A successful copy, or a share that falls back to copying the link, queues a trusted, bubbling, non-cancelable `copied` event at the button on the DOM manipulation task source. `exit-fullscreen` and `fullscreen` exit when the target is shown fullscreen (the fullscreen element is it or a shadow-including descendant), and a fullscreen request without user activation is still made and fails with fullscreenerror. The activation behavior returns when a command event listener disconnected the target. `print` on an iframe prints the frame's document whatever its origin, when the frame is in the same process. Gated on BuiltinCommands, implied by HTMLAdditions.
 
 ### Not implemented yet
 
-- `share` never opens the platform share sheet: navigator.share() lives in modules/webshare, which core can't call, so every share takes the spec's fallback and copies the link. The share data's title and text are not built.
-- `print` on a cross-origin or cross-process iframe does nothing (console warning); the spec prints it like the browser's "print frame" command.
+- `share` never opens the platform share sheet: navigator.share() lives in modules/webshare, which core can't call, so every share takes the spec's fallback, copies the link and fires `copied`. The share data's title and text are not built.
+- `print` on an iframe in another process (out-of-process cross-origin frame) does nothing and logs a console warning; the spec prints it like the browser's "print frame" command.
 - No assistive technology announcement after a copy or a copied link.
-- The accessibility mappings (expanded state for details commands, pressed state for play-pause, toggle-muted and toggle-fullscreen, controls relationship) are not implemented.
-- The fullscreen, media and details steps are Blink's existing HTMLCommandActionsV2 code, unchanged: for example `play-pause` and `play` log a console warning and do nothing without user activation.
+- The accessibility mappings (expanded state for details commands, pressed state for play-pause, mute and fullscreen, controls relationship, and no relation for a print or share button with no commandfor) are not implemented.
+- The media and details steps are Blink's existing HTMLCommandActionsV2 code, unchanged: for example `play-pause` and `play` log a console warning and do nothing without user activation.
+- The disconnected-target check after the command event applies only to this proposal's commands; the existing popover and dialog commands keep Blink's current behavior.
 - Not built or run yet: checked by reading only.
 
 ## Before you start
@@ -82,6 +83,7 @@ The patch changes these files:
 - `chrome/browser/flag-metadata.json`
 - `chrome/browser/flag_descriptions.h`
 - `third_party/blink/renderer/core/dom/element.h`
+- `third_party/blink/renderer/core/events/event_type_names.json5`
 - `third_party/blink/renderer/core/html/build.gni`
 - `third_party/blink/renderer/core/html/builtin_commands.cc`
 - `third_party/blink/renderer/core/html/builtin_commands.h`
@@ -90,14 +92,22 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/keywords.json5`
 - `third_party/blink/renderer/core/html/media/html_media_element.cc`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
-- `third_party/blink/web_tests/wpt_internal/builtin-commands/copy-text.https.html`
+- `third_party/blink/web_tests/wpt_internal/builtin-commands/README.md`
+- `third_party/blink/web_tests/wpt_internal/builtin-commands/REQUIREMENTS.md`
+- `third_party/blink/web_tests/wpt_internal/builtin-commands/baseline-passes.json`
+- `third_party/blink/web_tests/wpt_internal/builtin-commands/copy.https.html`
 - `third_party/blink/web_tests/wpt_internal/builtin-commands/details.html`
 - `third_party/blink/web_tests/wpt_internal/builtin-commands/edge-cases.https.html`
 - `third_party/blink/web_tests/wpt_internal/builtin-commands/events.html`
 - `third_party/blink/web_tests/wpt_internal/builtin-commands/fullscreen.html`
 - `third_party/blink/web_tests/wpt_internal/builtin-commands/idl.html`
+- `third_party/blink/web_tests/wpt_internal/builtin-commands/manual/accessibility-manual.html`
+- `third_party/blink/web_tests/wpt_internal/builtin-commands/manual/share-print-manual.html`
 - `third_party/blink/web_tests/wpt_internal/builtin-commands/media.html`
+- `third_party/blink/web_tests/wpt_internal/builtin-commands/print.html`
 - `third_party/blink/web_tests/wpt_internal/builtin-commands/resources/commands.js`
+- `third_party/blink/web_tests/wpt_internal/builtin-commands/resources/frame.html`
+- `third_party/blink/web_tests/wpt_internal/builtin-commands/share.optional.https.html`
 - `tools/metrics/histograms/enums.xml`
 
 ## Build
@@ -147,7 +157,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-First patch.
+Second patch, for proposal commit 1935b86: keywords renamed to `copy`, `fullscreen` and `mute` (old names unknown); print and share with no commandfor target the document element; a `copied` event queued at the button after a successful clipboard write (copy, and share's fallback); exit-fullscreen and fullscreen use "shown fullscreen" (shadow-including descendants), and fullscreen requests are made without activation so they fail with fullscreenerror; activation returns when the listener disconnected the target; print on a same-process cross-origin iframe now prints it. Tests resynced from the proposal; edge-cases extended for old names, the no-target path, and copied ordering. Previously: First patch.
 
 ## Feedback
 

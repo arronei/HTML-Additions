@@ -201,4 +201,112 @@
     assert_equals(state(inner('f'), inner('fm')), 'oo',
       'checkboxes with the same name in another document aren\'t in the group: the attribute can\'t reach controls in another document (#checkbox-groups, #security-privacy)');
   }, 'checkboxes in another document are in another group');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="p" relationfor="t">
+      <input type="checkbox" id="a" name="t">
+      <input type="checkbox" id="b" name="t">
+      <input type="checkbox" id="q" name="other" relationfor="u">
+      <input type="checkbox" id="k" name="u">
+      <input type="checkbox" id="x" name="other">`);
+    $('a').click();
+    assert_state($, ['p', 'a', 'b'], '-xo',
+      'a checkbox with relationfor="t" and no name is the parent of the group named "t", from outside it, so a checked child makes it indeterminate (#checkbox-groups: parent)');
+    $('p').click();
+    assert_state($, ['p', 'a', 'b'], 'xxx', 'and clicking it checks the group\'s children (#propagating-the-checkedness)');
+    $('q').click();
+    assert_state($, ['q', 'k', 'x'], 'xxo',
+      'a checkbox named "other" with relationfor="u" is the parent for "u": clicking it checks #k, and not #x, which only shares its name (#checkbox-groups, #the-relationfor-attribute)');
+    $('x').click();
+    $('k').click();
+    assert_state($, ['q', 'k', 'x'], 'oox',
+      'it shows the state of the group it is for: #k unchecked makes it unchecked, and the checked #x, in the group its name puts it in, doesn\'t count (#checkbox-groups: children)');
+  }, 'a parent need not be in the group it is for: it can have another name, or none');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <form id="f1">
+        <input type="checkbox" id="p" relationfor="t">
+        <input type="checkbox" id="a" name="t">
+      </form>
+      <form id="f2"><input type="checkbox" id="b" name="t"></form>
+      <input type="checkbox" id="c" name="t">
+      <input type="checkbox" id="d" name="t" form="f1">
+      <input type="checkbox" id="q" relationfor="t" form="f2">
+      <div id="host"></div>`);
+    const shadow = $('host').attachShadow({ mode: 'open' });
+    shadow.innerHTML = '<input type="checkbox" id="s" name="t">';
+    $('p').click();
+    assert_state($, ['p', 'a', 'd', 'b', 'c'], 'xxxoo',
+      'the parent of a group has the same form owner as the group\'s elements: #p, in form f1, checks #a and #d (through its form attribute), and is checked though #b, in another form, and #c, in none, are not (#checkbox-groups: parent)');
+    assert_equals(state(shadow.getElementById('s')), 'o', 'and it is in the same tree: a checkbox named "t" in a shadow tree isn\'t reached (#checkbox-groups, #security-privacy)');
+    $('q').click();
+    assert_state($, ['q', 'b', 'c'], 'xxo', 'a checkbox whose form attribute gives it form f2 as its form owner is the parent of f2\'s group, wherever it is in the tree (#checkbox-groups: parent)');
+    $('q').setAttribute('form', 'f1');
+    $('b').click();
+    assert_state($, ['q', 'b'], 'xo',
+      'once its form owner is f1, it is no longer the parent of f2\'s group, and isn\'t updated when #b changes; in f1 the earlier #p is the parent (#checkbox-groups: "the first element", #updating-the-parent)');
+    $('a').click();
+    assert_state($, ['p', 'q'], '-x', 'and #p, still the parent of f1\'s group, is updated when #a changes (#updating-the-parent)');
+  }, 'the parent of a group has the group\'s form owner and is in its tree');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="p" name="x" relationfor="t">
+      <input type="checkbox" id="p2" name="t" relationfor="t">
+      <input type="checkbox" id="a" name="t">`);
+    $('p').click();
+    assert_state($, ['p', 'p2', 'a'], 'xxx',
+      'the parent is the first checkbox in tree order whose relationfor names the group, here one outside the group; the later one, which is in the group, is one of the children (#checkbox-groups: parent, note)');
+    $('p2').click();
+    assert_state($, ['p', 'p2', 'a'], '-ox', 'so clicking the later one changes only it, and the parent becomes indeterminate (#checkbox-groups, #updating-the-parent)');
+  }, 'a later checkbox whose relationfor names the group is a child of a parent that is outside the group');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="p" name="t" relationfor="t" checked>
+      <input type="checkbox" id="m1" name="t" mirror>
+      <input type="checkbox" id="m2" name="t" mirror>
+      <input type="checkbox" id="q" name="u" relationfor="u" checked>
+      <input type="checkbox" id="k" name="u">`);
+    assert_state($, ['q'], 'o', 'precondition: a parent with an unchecked child is unchecked, whatever its checked attribute (#updating-the-parent)');
+    assert_state($, ['p', 'm1', 'm2'], 'xoo',
+      'a group of the parent and mirrored checkboxes has no children, so the checkbox isn\'t a parent and keeps its checked attribute (#checkbox-groups: "is a parent"; #updating-the-parent, step 1)');
+    $('p').click();
+    $('p').click();
+    assert_state($, ['p', 'm1', 'm2'], 'xoo', 'and clicking it changes no mirrored checkbox (#checkbox-groups: children)');
+    $('m2').mirror = false;
+    assert_state($, ['p', 'm1', 'm2'], 'ooo', 'once one of them loses its mirror attribute it is a child, and the parent is updated from it at once (#updating-the-parent: "its ... mirror ... attribute is set, changed, or removed")');
+  }, 'a checkbox whose group holds only itself and mirrored checkboxes is not a parent');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="p" name="all" relationfor="t" mirror>
+      <input type="checkbox" id="a" name="t">
+      <input type="checkbox" id="b" name="t">
+      <input type="checkbox" id="copy" name="all" mirror>`);
+    const all = ['p', 'a', 'b', 'copy'];
+    const fired = record($, all);
+    $('p').click();
+    assert_state($, all, 'xxxx', 'a checkbox with both attributes is a parent and a mirrored checkbox: clicking it checks its children and the mirrored checkbox with its name (#checkbox-groups, note; #propagating-the-checkedness, steps 2 and 3)');
+    assert_array_equals(fired.splice(0), ['input p', 'change p', 'input a', 'change a', 'input b', 'change b', 'input copy', 'change copy'],
+      'and input and change fire at it, then at every checkbox it changed, children and mirrored alike, in tree order (#propagating-the-checkedness, step 6; #patch-activation-behavior)');
+    $('p').checked = false;
+    assert_state($, all, 'oooo', 'setting its checked unchecks both sets (#patch-checked-idl)');
+    $('a').click();
+    assert_state($, ['p', 'a', 'b'], '-xo', 'and it still shows its children\'s state (#updating-the-parent)');
+    assert_array_equals(fired, ['input a', 'change a', 'input p', 'change p'], 'firing as any parent does when a child changes what it shows (#propagating-the-checkedness, step 4: update the ancestors)');
+  }, 'a checkbox with both relationfor and mirror is a parent and a mirrored checkbox');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="p" name="t" relationfor="t">
+      <input type="checkbox" name="t" checked>
+      <input type="checkbox" name="t">`);
+    assert_state($, ['p'], '-', 'precondition: the checkbox is a parent, and shows its children\'s state (#updating-the-parent)');
+    assert_false($('p').hasAttribute('aria-controls'),
+      'the parent is exposed "as if it had an aria-controls attribute": the user agent maps the relation straight to the platform, and adds no attribute (#a11y)');
+    assert_array_equals([...$.root.querySelectorAll('input')].map((input) => input.id), ['p', '', ''], '"the children need no IDs for this", so the user agent gives them none (#a11y)');
+  }, 'the controls relation adds no aria-controls attribute and no IDs');
 </script>

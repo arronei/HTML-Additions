@@ -2,6 +2,7 @@
 <meta charset="utf-8">
 <title>relationfor and mirror: mirrored checkboxes</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/relation-attribute/spec/#propagating-the-checkedness">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/relation-attribute/spec/#in-step">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <body>
@@ -25,7 +26,7 @@
       <input type="checkbox" id="plain" name="news">`);
     const boxes = ['a', 'b', 'c', 'plain'].map($);
     $('b').click();
-    assert_equals(states(...boxes), 'xxxo', 'clicking a mirrored checkbox checks the other mirrored checkboxes in its group (mirror="no" included, since mirror is a boolean attribute), but not one without the attribute (#propagating-the-checkedness, step 4)');
+    assert_equals(states(...boxes), 'xxxo', 'clicking a mirrored checkbox checks the other mirrored checkboxes in its group (mirror="no" included, since mirror is a boolean attribute), but not one without the attribute (#propagating-the-checkedness, step 3)');
     $('c').checked = false;
     assert_equals(states(...boxes), 'oooo', 'setting checked on one unchecks them all (#patch-checked-idl)');
     $('plain').click();
@@ -81,18 +82,21 @@
     $('p').click();
     assert_equals(states(...boxes), 'xxxx', 'clicking the parent checks its child but not the mirrored checkboxes, which aren\'t its children (#checkbox-groups)');
     $('p').click();
-    assert_equals(states(...boxes), 'ooxx', 'and unchecking it leaves them too (#propagating-the-checkedness, step 3)');
+    assert_equals(states(...boxes), 'ooxx', 'and unchecking it leaves them too (#propagating-the-checkedness: check the descendants, step 1; #checkbox-groups: children)');
   }, 'mirrored checkboxes in a group with a parent are not its children');
 
   test((t) => {
+    // Both start unchecked. A checked attribute on #a alone would check #b as the group is inserted (#in-step), and
+    // the click on #b would then uncheck both.
     const $ = fixture(t, `
-      <input type="checkbox" id="a" name="news" mirror checked>
+      <input type="checkbox" id="a" name="news" mirror>
       <input type="checkbox" id="b" name="news" mirror>`);
     $('a').indeterminate = true;
     $('b').click();
-    assert_equals(states($('a'), $('b')), 'xx', 'a mirrored checkbox changed by another is no longer indeterminate (#propagating-the-checkedness, step 5)');
+    assert_equals(states($('a'), $('b')), 'xx', 'a mirrored checkbox changed by another is no longer indeterminate (#propagating-the-checkedness, step 3)');
+    $('a').defaultChecked = true;
     $('a').defaultChecked = false;
-    assert_true($('a').checked, 'its dirty checkedness flag is set, so removing its checked attribute doesn\'t uncheck it (#propagating-the-checkedness, step 5)');
+    assert_true($('a').checked, 'its dirty checkedness flag is set, so adding and removing its checked attribute doesn\'t uncheck it (#propagating-the-checkedness, step 3)');
   }, 'a mirrored checkbox changed by another is no longer indeterminate, and keeps its new state');
 
   test((t) => {
@@ -171,18 +175,28 @@
     $('a').checked = false;
     assert_array_equals(fired, [], 'setting checked fires no events, at the element or at the checkboxes it changes (#patch-checked-idl)');
   }, 'setting checked on a mirrored checkbox fires no events');
+
   test((t) => {
+    // Mirrored checkboxes are always in step (#in-step), so a checked attribute on #m2 alone can't leave it "already
+    // checked" as it once did: #m2 would be unchecked as the group is inserted. Here a click listener, which runs before
+    // the activation behavior, sets checked on #m3. That propagates, so when the click itself propagates, every other
+    // mirrored checkbox is already in the new state.
     const $ = fixture(t, `
       <input type="checkbox" id="m1" name="news" mirror>
-      <input type="checkbox" id="m2" name="news" mirror checked>
+      <input type="checkbox" id="m2" name="news" mirror>
       <input type="checkbox" id="m3" name="news" mirror>`);
     const fired = [];
     for (const id of ['m1', 'm2', 'm3']) {
       for (const type of ['input', 'change']) $(id).addEventListener(type, () => fired.push(`${type} ${id}`));
     }
+    $('m1').addEventListener('click', () => { $('m3').checked = true; }, { once: true });
     $('m1').click();
-    assert_equals(states($('m1'), $('m2'), $('m3')), 'xxx', 'precondition: clicking a mirrored checkbox checks the others (#propagating-the-checkedness)');
-    assert_array_equals(fired, ['input m1', 'change m1', 'input m3', 'change m3'],
-      'only a mirrored checkbox whose checkedness differed is in the changed list, so #m2, already checked, fires nothing (#propagating-the-checkedness, step 5.1; #patch-activation-behavior)');
+    assert_equals(states($('m1'), $('m2'), $('m3')), 'xxx', 'precondition: setting checked on #m3 in the click listener checked #m2 too, and the click left all three checked (#patch-checked-idl, #propagating-the-checkedness)');
+    assert_array_equals(fired.splice(0), ['input m1', 'change m1'],
+      'only a mirrored checkbox whose checkedness differed, or that was indeterminate, is in the changed list, so #m2 and #m3, already checked, fire nothing (#propagating-the-checkedness, step 3.1; #patch-activation-behavior)');
+    $('m1').click();
+    assert_equals(states($('m1'), $('m2'), $('m3')), 'ooo', 'precondition: the next click unchecks all three (#propagating-the-checkedness)');
+    assert_array_equals(fired, ['input m1', 'change m1', 'input m2', 'change m2', 'input m3', 'change m3'],
+      'and this time the click changed #m2 and #m3, so they fire after the clicked checkbox, in tree order (#propagating-the-checkedness, steps 3.1 and 6; #patch-activation-behavior, step 5)');
   }, 'a click fires input and change only at the mirrored checkboxes it changed');
 </script>

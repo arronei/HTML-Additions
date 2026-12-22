@@ -111,7 +111,7 @@
     const fired = record($, ['x', 'p', 'b', 'a', 'c']);
     $('p').click();
     assert_array_equals(fired, ['input p', 'change p', 'input x', 'change x', 'input b', 'change b', 'input a', 'change a'],
-      'after the clicked checkbox, the others it changed fire in tree order: #x, outside the form but before it, then #b, inserted later before #a; #c was already checked (#propagating-the-checkedness, step 7)');
+      'after the clicked checkbox, the others it changed fire in tree order: #x, outside the form but before it, then #b, inserted later before #a; #c was already checked (#propagating-the-checkedness, step 6)');
   }, 'the other checkboxes fire in tree order, whatever order they joined the group in');
 
   test((t) => {
@@ -166,7 +166,7 @@
     $('b').click();
     assert_state($, ['p', 'a', 'b'], 'xxx', 'precondition: once every child is checked, the parent is checked (#updating-the-parent)');
     assert_array_equals(fired, ['input b', 'change b', 'input p', 'change p'],
-      'an indeterminate parent that becomes checked had a checkedness of false and now has true, so "update the parent" returns true, the parent is in the changed list, and input and change fire at it after the clicked child (#updating-the-parent, step 9; #propagating-the-checkedness, step 6)');
+      'an indeterminate parent that becomes checked had a checkedness of false and now has true, so "update the parent" returns true, the parent is in the changed list, and input and change fire at it after the clicked child (#updating-the-parent, step 9; #propagating-the-checkedness, step 4: update the ancestors)');
     $.root.remove(); // the first group leaves the document, so the second, with the same name, is a group of its own
     $ = fixture(t, `
       <input type="checkbox" id="p" name="t" relationfor="t">
@@ -175,7 +175,7 @@
     $('a').click();
     assert_state($, ['p', 'a'], 'xx', 'precondition: the only child is checked, so the parent is checked (#updating-the-parent)');
     assert_array_equals(fired, ['input a', 'change a', 'input p', 'change p'],
-      'so does an unchecked parent that becomes checked (#updating-the-parent, step 9; #propagating-the-checkedness, step 6)');
+      'so does an unchecked parent that becomes checked (#updating-the-parent, step 9; #propagating-the-checkedness, step 4: update the ancestors)');
   }, 'a parent whose checkedness goes from false to true because of a child\'s click fires input and change after the child');
 
   test((t) => {
@@ -190,6 +190,35 @@
     $('b').click();
     assert_state($, ['p', 'a', 'b'], '-xo', 'precondition: and the next one makes it indeterminate again (#updating-the-parent)');
     assert_array_equals(fired, ['input a', 'change a', 'input p', 'change p', 'input b', 'change b', 'input p', 'change p'],
-      'a parent is in the changed list whenever its checkedness changes, disabled or not, so input and change fire at it after the child each time (#propagating-the-checkedness, step 6; #patch-activation-behavior, step 5)');
+      'a parent is in the changed list whenever its checkedness changes, disabled or not, so input and change fire at it after the child each time (#propagating-the-checkedness, step 4: update the ancestors; #patch-activation-behavior, step 5)');
   }, 'a child\'s click that changes a disabled parent\'s checkedness fires input and change at the parent');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" name="addon" value="all" relationfor="addon" id="all">
+      <input type="checkbox" name="addon" value="gift" id="gift">
+      <input type="checkbox" name="addon" value="card" id="card">
+      <input type="checkbox" name="addon" value="fast" id="fast">`);
+    const ids = ['all', 'gift', 'card', 'fast'];
+    const fired = record($, ids);
+    $('all').click();
+    assert_state($, ids, 'xxxx', 'the user clicks "All add-ons": all four checkboxes become checked (#example-events)');
+    assert_array_equals(fired.splice(0), ['input all', 'change all', 'input gift', 'change gift', 'input card', 'change card', 'input fast', 'change fast'],
+      'input and change fire at the parent, then at gift, then at card, then at fast (#example-events)');
+    $('card').click();
+    assert_state($, ids, '-xox', 'unchecking Card makes the parent indeterminate (#example-events)');
+    assert_array_equals(fired.splice(0), ['input card', 'change card', 'input all', 'change all'], 'so input and change fire at card and then at the parent (#example-events)');
+    $('gift').click();
+    assert_state($, ids, '-oox', 'unchecking Gift wrap next leaves the parent indeterminate (#example-events)');
+    assert_array_equals(fired.splice(0), ['input gift', 'change gift'], 'so the events fire at gift alone (#example-events)');
+    $('fast').click();
+    assert_state($, ids, 'oooo', 'unchecking Fast delivery too takes the parent from indeterminate to unchecked (#example-events)');
+    assert_array_equals(fired.splice(0), ['input fast', 'change fast', 'input all', 'change all'],
+      'what the parent shows changed, so the events fire at fast and then at the parent, though the parent\'s checked is false before and after (#example-events)');
+    $('card').click();
+    fired.length = 0;
+    $('all').click();
+    assert_array_equals(fired, ['input all', 'change all', 'input gift', 'change gift', 'input fast', 'change fast'],
+      'if Card is already checked when the parent is clicked, no events fire at it, because it didn\'t change (#example-events)');
+  }, 'the events example: a listener on the parent hears every change in what the parent shows');
 </script>

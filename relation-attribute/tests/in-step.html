@@ -1,0 +1,83 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>relationfor and mirror: mirrored checkboxes that differ are brought into step</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/relation-attribute/spec/#in-step">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/relation-attribute/spec/#propagating-the-checkedness">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+
+  test((t) => {
+    const $ = fixture(t, `
+      <form id="f"></form>
+      <input type="checkbox" id="first" name="news" mirror>
+      <input type="checkbox" id="named" name="other" mirror checked>
+      <input type="text" id="typed" name="news" mirror checked>
+      <input type="checkbox" id="owned" name="news" mirror checked form="f">`);
+    const all = ['first', 'named', 'typed', 'owned'];
+    assert_state($, all, 'oxxx', 'precondition: the three checked ones aren\'t in the first one\'s group yet: another name, another type, another form owner (#checkbox-groups)');
+    $('named').name = 'news';
+    assert_state($, all, 'ooxx', 'a mirrored checkbox that joins the group when its name changes takes the checkedness of the first in tree order, at once (#in-step: "joins or leaves the group")');
+    $('typed').type = 'checkbox';
+    assert_state($, all, 'ooox', 'so does one that joins when its type becomes checkbox (#in-step, #checkbox-groups)');
+    $('owned').removeAttribute('form');
+    assert_state($, all, 'oooo', 'and one that joins when its form owner changes (#in-step, #checkbox-groups)');
+    $('first').click();
+    assert_state($, all, 'xxxx', 'from then on they all change together (#propagating-the-checkedness, step 3)');
+    $('named').name = 'other';
+    $('first').click();
+    assert_state($, all, 'oxoo', 'one that leaves the group keeps the checkedness it had, and no longer follows (#checkbox-groups: mirrored checkboxes)');
+  }, 'a mirrored checkbox that joins a group through its name, type, or form owner takes the first one\'s checkedness');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="a" name="news" mirror>
+      <input type="checkbox" id="b" name="other" mirror checked>`);
+    $('b').indeterminate = true;
+    $('b').name = 'news';
+    assert_state($, ['a', 'b'], 'o-',
+      'bringing mirrored checkboxes into step sets the checkedness only: #b is unchecked like the first, and its indeterminate IDL attribute, which the algorithm doesn\'t mention, is still true (#in-step, step 4)');
+    $('a').remove();
+    $('b').removeAttribute('checked');
+    $('b').setAttribute('checked', '');
+    assert_state($, ['b'], '-',
+      'it also set #b\'s dirty checkedness flag, so once #b is the only mirrored checkbox left, removing and adding its checked attribute doesn\'t check it (#in-step, step 4)');
+  }, 'bringing mirrored checkboxes into step sets the dirty checkedness flag and leaves indeterminate alone');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <form id="f1">
+        <input type="checkbox" id="a" name="news" mirror>
+        <input type="checkbox" id="b" name="news" mirror checked disabled>
+        <input type="checkbox" id="plain" name="news" checked>
+      </form>
+      <form id="f2"><input type="checkbox" id="c" name="news" mirror checked></form>
+      <input type="checkbox" id="d" name="other" mirror checked>
+      <input type="checkbox" id="e" name="news" mirror checked>`);
+    assert_state($, ['a', 'b'], 'oo',
+      'a disabled mirrored checkbox is brought into step too: the algorithm takes every element of the group that has a mirror attribute (#in-step, step 1; #other-features)');
+    assert_state($, ['plain', 'c', 'd', 'e'], 'xxxx',
+      'a checkbox without mirror, and mirrored checkboxes with another form owner, another name, or no form owner, aren\'t in that set, so they keep their own checked attribute (#in-step, step 1; #checkbox-groups)');
+  }, 'only the mirrored checkboxes of one group are brought into step, disabled ones included');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="m1" name="news" mirror>
+      <input type="checkbox" id="m2" name="news" mirror>
+      <input type="checkbox" id="m3" name="news" mirror>`);
+    const fired = record($, ['m1', 'm2', 'm3']);
+    // A click listener runs before the activation behavior. It leaves every mirrored checkbox checked, as the click
+    // will, and #m2 indeterminate as well.
+    $('m1').addEventListener('click', () => {
+      $('m2').checked = true;
+      $('m2').indeterminate = true;
+    }, { once: true });
+    $('m1').click();
+    assert_state($, ['m1', 'm2', 'm3'], 'xxx', 'the click sets every mirrored checkbox\'s indeterminate IDL attribute to false, also one whose checkedness it doesn\'t change (#propagating-the-checkedness, step 3.3)');
+    assert_array_equals(fired, ['input m1', 'change m1', 'input m2', 'change m2'],
+      'a mirrored checkbox whose indeterminate IDL attribute was true is in the changed list though its checkedness is the same, so input and change fire at #m2; #m3 was already checked and not indeterminate, so it fires nothing (#propagating-the-checkedness, step 3.1)');
+  }, 'a mirrored checkbox that a click only stops being indeterminate fires input and change');
+</script>

@@ -23,6 +23,7 @@
   .example fieldset { border: 1px solid #8886; border-radius: 0.5rem; }
   .example fieldset label { display: block; }
   .example fieldset label:not(:first-of-type) { margin-inline-start: 1.5rem; }
+  .example fieldset label.deeper { margin-inline-start: 3rem; }
   .example table { border-collapse: collapse; }
   .example th, .example td { padding: 0.25rem 0.75rem; text-align: start; }
   label { display: block; margin: 0.25rem 0; }
@@ -33,12 +34,16 @@
 </style>
 
 <div id="native-demo-banner"></div>
-<!-- The probe for the checks by eye: a parent with one of two children checked, which is indeterminate while the feature
-     works. Nothing the reader does changes it. -->
+<!-- The probes for the checks by eye. The first: a parent with one of two children checked, which is indeterminate while
+     the feature works. Nothing the reader does changes them. -->
 <div class="scratch" aria-hidden="true">
   <input type="checkbox" id="probe" name="probe" relationfor="probe" checked tabindex="-1">
   <input type="checkbox" name="probe" checked tabindex="-1">
   <input type="checkbox" name="probe" tabindex="-1">
+  <!-- A second probe, for the rows about mirrored checkboxes that differ: the second is written unchecked, and is checked
+       while the feature works. -->
+  <input type="checkbox" name="probe-mirror" mirror checked tabindex="-1">
+  <input type="checkbox" id="probe-mirror" name="probe-mirror" mirror tabindex="-1">
 </div>
 
 <header>
@@ -85,9 +90,9 @@
   <section aria-labelledby="events-heading">
     <h2 id="events-heading">Events</h2>
     <p class="spec">A click fires <code>input</code> and <code>change</code> at the clicked checkbox, and then at every
-      other checkbox whose checkedness it changed, in tree order, so each add-on’s own <code>change</code> listener
-      keeps the total right. A parent that only becomes or stops being indeterminate fires nothing. Setting
-      <code>checked</code> from script fires nothing.</p>
+      other checkbox whose state it changed, in tree order, so each add-on’s own <code>change</code> listener keeps
+      the total right. That includes a parent that only becomes or stops being indeterminate, so a listener on the
+      parent hears every change in what it shows. Setting <code>checked</code> from script fires nothing.</p>
     <div class="example">
       <form id="addons-form">
         <label><input type="checkbox" name="addon" value="all" relationfor="addon"> All add-ons</label>
@@ -120,15 +125,47 @@
     <div id="disabled-checks"></div>
   </section>
 
+  <section aria-labelledby="nesting-heading">
+    <h2 id="nesting-heading">A parent under another parent</h2>
+    <p class="spec">A child of one group can be the parent for another: its <code>name</code> puts it in the upper group,
+      and its <code>relationfor</code> names the lower one. A change at the bottom updates every parent above it, a
+      click at the top reaches every checkbox below it, and every checkbox whose state changed fires
+      <code>input</code> and <code>change</code>. Each checked checkbox is submitted under its own name.</p>
+    <div class="example">
+      <form id="food-form">
+        <fieldset>
+          <legend>Food</legend>
+          <label><input type="checkbox" name="food" value="all" relationfor="food"> All food</label>
+          <label><input type="checkbox" name="food" value="toppings" relationfor="toppings"> All toppings</label>
+          <label class="deeper"><input type="checkbox" name="toppings" value="cheese"> Cheese</label>
+          <label class="deeper"><input type="checkbox" name="toppings" value="olives"> Olives</label>
+          <label><input type="checkbox" name="food" value="drinks"> Drinks</label>
+        </fieldset>
+        <button type="reset">Reset</button>
+        <output aria-live="polite"></output>
+      </form>
+    </div>
+    <div id="nesting-checks"></div>
+  </section>
+
   <section aria-labelledby="mirror-heading">
     <h2 id="mirror-heading">Mirrored checkboxes</h2>
     <p class="spec">Every mirrored checkbox in a group changes together, whether or not it is disabled. Each is a separate
-      control, and each checked one submits its own entry.</p>
+      control, and each checked one submits its own entry. Copies that are written differently, or that a reset or a
+      late arrival leaves different, all take the checkedness of the first one in the document, without events.</p>
     <div class="example">
       <form id="mirror-form">
         <label><input type="checkbox" name="newsletter" value="yes" mirror> Email me the newsletter</label>
         <p class="summary">Summary</p>
         <label><input type="checkbox" name="newsletter" value="yes" mirror> Newsletter</label>
+        <output aria-live="polite"></output>
+      </form>
+    </div>
+    <div class="example" style="margin-top: 1rem">
+      <form id="step-form">
+        <label><input type="checkbox" name="updates" value="yes" mirror checked> Email me product updates (written with <code>checked</code>)</label>
+        <label><input type="checkbox" name="updates" value="yes" mirror> Product updates (written without <code>checked</code>)</label>
+        <button type="reset">Reset</button>
         <output aria-live="polite"></output>
       </form>
     </div>
@@ -138,8 +175,9 @@
   <section aria-labelledby="groups-heading">
     <h2 id="groups-heading">Groups</h2>
     <p class="spec">A group is every checkbox with the same name, in the same form (the <code>form</code> attribute
-      counts), in the same tree, like a radio button group. Its parent is the first checkbox in tree order whose
-      <code>relationfor</code> is the group’s name, and it is updated at once whenever a checkbox joins or leaves.</p>
+      counts), in the same tree, like a radio button group. Its parent is the first checkbox in tree order, with
+      the same form owner, whose <code>relationfor</code> is the group’s name. The parent’s own name can be the
+      group’s, another, or none. It is updated at once whenever a checkbox joins or leaves.</p>
     <div class="example">
       <form id="inbox" action="/archive" method="post"></form>
       <table>
@@ -162,7 +200,8 @@
   <section aria-labelledby="at-heading">
     <h2 id="at-heading">Assistive technology</h2>
     <p class="spec">The user agent sets the parent’s indeterminate state itself, so assistive technologies announce it as
-      “mixed” or “partially checked”, as when script sets <code>indeterminate</code>.</p>
+      “mixed” or “partially checked”, as when script sets <code>indeterminate</code>. A parent is also exposed as
+      controlling its children, in tree order, as if by <code>aria-controls</code>; the children need no IDs.</p>
     <div id="at-checks"></div>
   </section>
 </main>
@@ -224,6 +263,11 @@
   // unchanging checkbox could look right for some rows, so they are disabled.
   const works = () => $('probe').indeterminate && !$('probe').checked ||
     'The probe parent, with one of its two children checked, isn’t indeterminate here.';
+  // What the row about copies that are written differently needs: the second probe copy took the first one's checkedness.
+  const inStep = () => $('probe-mirror').checked ||
+    'The second of two probe mirrored checkboxes, written unchecked after a checked one, isn’t checked here.';
+  const FOOD = '<input type="checkbox" id="t" name="food" value="all" relationfor="food"><input type="checkbox" id="m" name="food" value="tops" relationfor="tops">' +
+    '<input type="checkbox" id="c" name="tops" value="cheese"><input type="checkbox" id="o" name="tops" value="olives"><input type="checkbox" id="d" name="food" value="drinks">';
 
   // A parent checkbox.
   D.checkAsync('The parent is unchecked, indeterminate, or checked, as its children are', spec('updating-the-parent'),
@@ -304,11 +348,22 @@
       x('b').click();
       return D.same('-xox; input b, change b, input p, change p', `${ids(x, 'p a b c')}; ${fired.join(', ')}`);
     }), { in: '#events-checks' });
-  D.checkAsync('A parent that only becomes indeterminate fires nothing', spec('propagating-the-checkedness'),
+  D.checkAsync('A parent that only becomes, or stops being, indeterminate fires input and change', spec('propagating-the-checkedness'),
     () => scratch(TOPPINGS, (x) => {
       const fired = record(x, 'p a b c');
       x('a').click();
-      return D.same('-xoo; input a, change a', `${ids(x, 'p a b c')}; ${fired.join(', ')}`);
+      const becomes = `${ids(x, 'p a b c')}; ${fired.splice(0).join(', ')}`;
+      x('a').click();
+      return D.same('becomes: -xoo; input a, change a, input p, change p. Stops: oooo; input a, change a, input p, change p',
+        `becomes: ${becomes}. Stops: ${ids(x, 'p a b c')}; ${fired.join(', ')}`);
+    }), { in: '#events-checks' });
+  D.checkAsync('A parent that stays indeterminate fires nothing', spec('example-events'),
+    () => scratch(TOPPINGS, (x) => {
+      x('p').checked = true;
+      x('a').click();
+      const fired = record(x, 'p a b c');
+      x('b').click();
+      return D.same('-oox; input b, change b', `${ids(x, 'p a b c')}; ${fired.join(', ')}`);
     }), { in: '#events-checks' });
   D.checkAsync('Listeners see the whole group already updated', spec('patch-activation-behavior'),
     () => scratch(TOPPINGS, (x, box) => {
@@ -358,7 +413,10 @@
     instruction: '<p>In the example above, check Card, then click “All add-ons”: every box should be checked, the total ' +
       'should read $15, and the log should read “input all, change all, input gift, change gift, input fast, change fast” ' +
       '(Card was already checked, so it fires nothing). Uncheck Card: the total should read $13, “All add-ons” should be ' +
-      'indeterminate, and the log “input card, change card, input all, change all”.</p>',
+      'indeterminate, and the log “input card, change card, input all, change all”. Uncheck Gift wrap: “All add-ons” ' +
+      'stays indeterminate, and the log should read “input gift, change gift” alone. Uncheck Fast delivery: “All ' +
+      'add-ons” should be unchecked, the total $0, and the log “input fast, change fast, input all, change all”, because ' +
+      'what the parent shows changed.</p>',
   });
 
   // Disabled children.
@@ -399,6 +457,57 @@
       'submit: toppings=all&amp;toppings=cheese&amp;toppings=peppers”.</p>',
   });
 
+  // A parent under another parent.
+  D.checkAsync('Parsed parents show the state of everything under them', spec('updating-the-parent'),
+    () => scratch(FOOD.replace('id="c"', 'id="c" checked'), (x) => D.same('--xoo', ids(x, 't m c o d'))), { in: '#nesting-checks' });
+  D.checkAsync('A grandchild updates every parent above it, and a click at the top reaches every checkbox below it', spec('nesting'),
+    () => scratch(FOOD, (x) => {
+      x('c').click();
+      const one = ids(x, 't m c o d');
+      x('t').click();
+      return D.same('grandchild checked: --xoo; top clicked: xxxxx', `grandchild checked: ${one}; top clicked: ${ids(x, 't m c o d')}`);
+    }), { in: '#nesting-checks' });
+  D.checkAsync('The middle parent’s click fires at it, then at the parent above and the children below, in tree order', spec('propagating-the-checkedness'),
+    () => scratch(FOOD, (x) => {
+      const fired = record(x, 't m c o d');
+      x('m').click();
+      return D.same('-xxxo; input m, change m, input t, change t, input c, change c, input o, change o', `${ids(x, 't m c o d')}; ${fired.join(', ')}`);
+    }), { in: '#nesting-checks' });
+  D.checkAsync('A parent that looks the same before and after fires nothing, and neither do its children', spec('propagating-the-checkedness'),
+    () => scratch(FOOD, (x) => {
+      x('m').click();
+      const fired = record(x, 't m c o d');
+      x('t').click();
+      return D.same('xxxxx; input t, change t, input d, change d', `${ids(x, 't m c o d')}; ${fired.join(', ')}`);
+    }), { in: '#nesting-checks' });
+  D.checkAsync('A disabled child that is a parent is skipped with its children, and isn’t counted', spec('other-features'),
+    () => scratch(FOOD.replace('id="m"', 'id="m" disabled'), (x) => {
+      x('t').click();
+      const clicked = ids(x, 't m c o d');
+      x('c').click();
+      return D.same('top clicked: xooox; then a grandchild: x-xox', `top clicked: ${clicked}; then a grandchild: ${ids(x, 't m c o d')}`);
+    }), { in: '#nesting-checks' });
+  D.checkAsync('Each checked checkbox is submitted under its own name, the middle parent under the group above it', spec('other-features'),
+    () => scratch(FOOD, (x, form) => {
+      x('t').click();
+      return D.same('food=all&food=tops&tops=cheese&tops=olives&food=drinks', entries(form));
+    }, 'form'), { in: '#nesting-checks' });
+  D.checkAsync('A form reset updates the lower parent before the one above it', spec('updating-the-parent'),
+    () => scratch(FOOD.replace('id="c"', 'id="c" checked'), (x, form) => {
+      x('t').click();
+      const before = ids(x, 't m c o d');
+      form.reset();
+      return D.same('before: xxxxx; after reset: --xoo', `before: ${before}; after reset: ${ids(x, 't m c o d')}`);
+    }, 'form'), { in: '#nesting-checks' });
+  D.look('Checking Cheese makes “All toppings” and “All food” indeterminate', spec('example-nesting'), {
+    in: '#nesting-checks',
+    precondition: works,
+    instruction: '<p>In the example above, check Cheese: “All toppings” and “All food” should both show the indeterminate ' +
+      'look. Click “All food”: all four checkboxes under it should be checked, and the line under the form should say ' +
+      '“Would submit: food=all&amp;food=toppings&amp;toppings=cheese&amp;toppings=olives&amp;food=drinks”. Uncheck ' +
+      'Drinks: “All food” should be indeterminate and “All toppings” still checked. Press Reset when you’re done.</p>',
+  });
+
   // Mirrored checkboxes.
   D.checkAsync('Mirrored checkboxes change together; one without the attribute doesn’t', spec('propagating-the-checkedness'),
     () => scratch('<input type="checkbox" id="a" name="n" mirror><input type="checkbox" id="b" name="n" mirror="no"><input type="checkbox" id="c" name="n">', (x) => {
@@ -417,20 +526,45 @@
       x('a').click();
       return D.same('newsletter=yes&newsletter=yes', entries(form));
     }, 'form'), { in: '#mirror-checks' });
-  D.checkAsync('A form reset restores each mirrored checkbox’s own default: it doesn’t propagate', spec('propagating-the-checkedness'),
-    () => scratch('<input type="checkbox" id="a" name="n" mirror checked><input type="checkbox" id="b" name="n" mirror>', (x, form) => {
+  D.checkAsync('Mirrored checkboxes that are written differently take the first one’s checkedness', spec('in-step'),
+    () => scratch('<input type="checkbox" id="a" name="n" mirror><input type="checkbox" id="b" name="n" mirror checked>' +
+      '<input type="checkbox" id="c" name="y" mirror checked><input type="checkbox" id="d" name="y" mirror>',
+      (x) => D.same('first unchecked: oo; first checked: xx', `first unchecked: ${ids(x, 'a b')}; first checked: ${ids(x, 'c d')}`)), { in: '#mirror-checks' });
+  D.checkAsync('After a form reset, mirrored checkboxes take the first one’s default', spec('in-step'),
+    () => scratch('<input type="checkbox" id="a" name="n" mirror><input type="checkbox" id="b" name="n" mirror checked>', (x, form) => {
       x('a').click();
-      x('b').click();
       const clicked = ids(x, 'a b');
       form.reset();
-      return D.same('clicked: xx; after reset: xo', `clicked: ${clicked}; after reset: ${ids(x, 'a b')}`);
+      return D.same('clicked: xx; after reset: oo', `clicked: ${clicked}; after reset: ${ids(x, 'a b')}`);
     }, 'form'), { in: '#mirror-checks' });
+  D.checkAsync('A checkbox that joins the set takes the first one’s checkedness; one inserted first decides; no events fire', spec('in-step'),
+    () => scratch('<input type="checkbox" id="a" name="n" mirror><input type="checkbox" id="b" name="n" mirror><input type="checkbox" id="late" name="n" checked>', (x) => {
+      const fired = record(x, 'a b late');
+      x('late').setAttribute('mirror', '');
+      const joined = ids(x, 'a b late');
+      const first = document.createElement('input');
+      first.type = 'checkbox';
+      first.name = 'n';
+      first.setAttribute('mirror', '');
+      first.setAttribute('checked', '');
+      x('a').before(first);
+      return D.same('gains mirror: ooo; inserted first: xxxx; events: none',
+        `gains mirror: ${joined}; inserted first: ${state(first)}${ids(x, 'a b late')}; events: ${fired.join(', ') || 'none'}`);
+    }), { in: '#mirror-checks' });
   D.look('Checking either newsletter checkbox checks the other', spec('example-mirror-summary'), {
     in: '#mirror-checks',
     precondition: works,
     instruction: '<p>In the example above, check “Newsletter”: “Email me the newsletter” should be checked too, and the ' +
       'line under the form should say “Would submit: newsletter=yes&amp;newsletter=yes”. Uncheck “Email me the ' +
       'newsletter”: both should be unchecked.</p>',
+  });
+  D.look('A copy written unchecked after a checked one is shown checked', spec('example-in-step'), {
+    in: '#mirror-checks',
+    precondition: inStep,
+    instruction: '<p>In the second example above, only the first checkbox is written with <code>checked</code>. Both ' +
+      'should be checked when the page loads, and the line under the form should say “Would submit: ' +
+      'updates=yes&amp;updates=yes”. Uncheck either one: both should be unchecked. Press Reset: both should be checked ' +
+      'again.</p>',
   });
 
   // Groups.
@@ -477,6 +611,40 @@
       x('r').click();
       return D.same('radio checked, checkbox unchecked: xo', `radio checked, checkbox unchecked: ${ids(x, 'r a')}`);
     }), { in: '#groups-checks', unchanged: true });
+  D.checkAsync('A parent can be outside the group it is for, with another name or none', spec('checkbox-groups'),
+    () => scratch('<input type="checkbox" id="p" relationfor="t"><input type="checkbox" id="a" name="t"><input type="checkbox" id="b" name="t">' +
+      '<input type="checkbox" id="q" name="other" relationfor="u"><input type="checkbox" id="k" name="u"><input type="checkbox" id="x" name="other">', (x) => {
+      x('a').click();
+      const none = ids(x, 'p a b');
+      x('q').click();
+      return D.same('no name: -xo; another name, its child, a checkbox that shares its name: xxo', `no name: ${none}; another name, its child, a checkbox that shares its name: ${ids(x, 'q k x')}`);
+    }), { in: '#groups-checks' });
+  D.checkAsync('A parent is the parent only for the group that has its form owner', spec('checkbox-groups'),
+    () => scratch('<form><input type="checkbox" id="p" relationfor="t"><input type="checkbox" id="a" name="t"></form>' +
+      '<form><input type="checkbox" id="b" name="t"></form><input type="checkbox" id="c" name="t">', (x) => {
+      x('p').click();
+      return D.same('parent, same form: xx; other form, no form: oo', `parent, same form: ${ids(x, 'p a')}; other form, no form: ${ids(x, 'b c')}`);
+    }), { in: '#groups-checks' });
+  D.checkAsync('The first checkbox whose relationfor names the group is its parent; a later one in the group is a child', spec('checkbox-groups'),
+    () => scratch('<input type="checkbox" id="p" name="x" relationfor="t"><input type="checkbox" id="p2" name="t" relationfor="t"><input type="checkbox" id="a" name="t">', (x) => {
+      x('p').click();
+      const first = ids(x, 'p p2 a');
+      x('p2').click();
+      return D.same('first clicked: xxx; later clicked: -ox', `first clicked: ${first}; later clicked: ${ids(x, 'p p2 a')}`);
+    }), { in: '#groups-checks' });
+  D.checkAsync('Changing relationfor moves the parent to another group, at once', spec('updating-the-parent'),
+    () => scratch('<input type="checkbox" id="p" relationfor="t"><input type="checkbox" id="a" name="t" checked>' +
+      '<input type="checkbox" id="b" name="u"><input type="checkbox" id="c" name="u" checked>', (x) => {
+      const before = ids(x, 'p');
+      x('p').setAttribute('relationfor', 'u');
+      return D.same('for t: x; for u: -', `for t: ${before}; for u: ${ids(x, 'p')}`);
+    }), { in: '#groups-checks' });
+  D.checkAsync('A checkbox with both attributes checks its children and its mirrored copy', spec('checkbox-groups'),
+    () => scratch('<input type="checkbox" id="p" name="all" relationfor="t" mirror><input type="checkbox" id="a" name="t">' +
+      '<input type="checkbox" id="b" name="t"><input type="checkbox" id="copy" name="all" mirror>', (x) => {
+      x('p').click();
+      return D.same('xxxx', ids(x, 'p a b copy'));
+    }), { in: '#groups-checks' });
   D.look('“Select all messages” works across the table', spec('example-select-all-messages'), {
     in: '#groups-checks',
     precondition: works,
@@ -503,17 +671,6 @@
     () => D.same('div: false, button: false, select: false',
       ['div', 'button', 'select'].map((name) => `${name}: ${'relationFor' in document.createElement(name) || 'mirror' in document.createElement(name)}`).join(', ')),
     { in: '#idl-checks', unchanged: true });
-  D.checkAsync('A parent can be the child of another parent', spec('nesting'),
-    () => scratch('<input type="checkbox" id="t" name="food" relationfor="food"><input type="checkbox" id="m" name="food" relationfor="tops">' +
-      '<input type="checkbox" id="c" name="tops"><input type="checkbox" id="o" name="tops"><input type="checkbox" id="d" name="food">', (x) => {
-      x('c').click();
-      const one = ids(x, 't m c o d');
-      x('t').click();
-      return D.same('grandchild checked: --xoo; top clicked: xxxxx', `grandchild checked: ${one}; top clicked: ${ids(x, 't m c o d')}`);
-    }), { in: '#groups-checks' });
-  D.checkAsync('Mirrored checkboxes that start out different take the first one’s checkedness', spec('in-step'),
-    () => scratch('<input type="checkbox" id="a" name="n" mirror><input type="checkbox" id="b" name="n" mirror checked>',
-      (x) => D.same('oo', ids(x, 'a b'))), { in: '#mirror-checks' });
 
   // Assistive technology.
   D.look('A screen reader announces the parent as mixed', spec('a11y'), {
@@ -525,5 +682,15 @@
       '<code>indeterminate</code>. Check every topping: it should be announced as checked. Press Reset when you’re done. ' +
       'For the full steps, open <a href="../tests/manual/assistive-technology-manual.html">the assistive technology manual ' +
       'test</a>.</p>',
+  });
+  D.look('The accessibility tree says the parent controls its children', spec('a11y'), {
+    in: '#at-checks',
+    precondition: works,
+    instruction: '<p>Open the accessibility inspector (Chrome DevTools, Elements panel, Accessibility pane) and select ' +
+      '“All toppings” in the first example. No checkbox there has an <code>id</code>, and there is no ' +
+      '<code>aria-controls</code> attribute, but it should list Cheese, Olives, and Peppers, in that order, as the ' +
+      'elements it controls (Chrome’s inspector: “Controls”). In the nested example, “All food” should list “All ' +
+      'toppings” and Drinks, and “All toppings” should list Cheese and Olives. The manual test above has a step for an ' +
+      '<code>aria-controls</code> attribute that the author wrote, which wins.</p>',
   });
 </script>

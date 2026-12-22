@@ -80,8 +80,13 @@ are listed in [expected-failures.json](expected-failures.json), and each is name
    its parent: the polyfill only updates parents in the document. Wrapping `click()` would fix it. Expected failure:
    activation.html "a click on a checkbox that isn't connected doesn't propagate, but still updates the parent".
 7. **Mirrored checkboxes that differ** (polyfill gap) are brought into step with every other waiting update: a
-   microtask after a change to the page, and a task after a reset (difference 1). The polyfill brings every set in
-   the document into step each time, not only the set that changed.
+   microtask after a change to the page, and a task after a reset (difference 1). Until then, a click, which reads
+   nothing through the patched `checked` and `indeterminate`, propagates from the state as written: a click on one of
+   two copies that were just inserted with different `checked` attributes sets both from the clicked one, where the
+   spec first gives both the first one's checkedness. The polyfill brings every set in the document into step each
+   time, not only the set that changed, so a parent that is also a mirrored checkbox and its copy are forced back
+   into step after any watched change, where the spec leaves them (an open issue there). No conformance test fails
+   for these.
 8. **A `click` listener that changes the page and then reads the state** (polyfill bug). During a click on the parent,
    if any `click` listener, on the parent or on an ancestor such as `document`, changes the page (for example, appends
    a line to a log) and then reads `checked` or `indeterminate`, the update waiting for that change (difference 1)

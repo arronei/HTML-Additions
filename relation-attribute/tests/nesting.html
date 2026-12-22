@@ -131,4 +131,81 @@
     $('l1').click();
     assert_state($, ids, 'xxxxx', 'and a click at the top reaches it (#propagating-the-checkedness)');
   }, 'nesting works to any depth');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="top" name="food" relationfor="food">
+      <input type="checkbox" id="mid" name="food" relationfor="toppings">
+      <input type="checkbox" id="cheese" name="toppings" checked>
+      <fieldset id="set"><input type="checkbox" id="olives" name="toppings"></fieldset>
+      <input type="checkbox" id="drinks" name="food" checked>`);
+    assert_state($, all, '--xox', 'precondition: one topping of two is checked, so both parents are indeterminate (#updating-the-parent)');
+    $('olives').disabled = true;
+    assert_state($, all, 'xxxox',
+      'when a grandchild becomes disabled, its parent is updated, and then every parent above that one: both are checked, since every counted checkbox is (#updating-the-parent: "update the ancestors of that group\'s parent")');
+    $('olives').disabled = false;
+    $('set').disabled = true;
+    assert_state($, all, 'xxxox', 'the same when a fieldset disables it (#updating-the-parent)');
+    $('set').disabled = false;
+    assert_state($, all, '--xox', 'and when it stops being disabled (#updating-the-parent)');
+    const olives = $('olives');
+    olives.remove();
+    assert_state($, ['top', 'mid'], 'xx', 'when a grandchild is removed, every parent above it is updated (#updating-the-parent: "An element joins or leaves a group")');
+    $('set').append(olives);
+    assert_state($, all, '--xox', 'and when one is inserted (#updating-the-parent)');
+    $('olives').setAttribute('checked', '');
+    assert_state($, all, 'xxxxx', 'when a grandchild\'s checked attribute checks it (#updating-the-parent: "for any reason")');
+    $('cheese').name = 'other';
+    $('olives').removeAttribute('checked');
+    assert_state($, ['top', 'mid', 'olives'], '-oo', 'and when one leaves by its name changing, and the one that is left is unchecked (#updating-the-parent)');
+  }, 'every way a group can change updates each parent above it');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="p" name="t" relationfor="t">
+      <input type="checkbox" id="a" name="t">
+      <input type="checkbox" id="b" name="t" relationfor="nothing">
+      <input type="checkbox" id="c" name="t">`);
+    const ids = ['p', 'a', 'b', 'c'];
+    $('c').click();
+    assert_state($, ids, '-oox', 'precondition: one child checked makes the parent indeterminate (#updating-the-parent)');
+    $('a').indeterminate = true;
+    $('b').indeterminate = true;
+    $('c').click();
+    assert_state($, ids, 'o--o',
+      'only a child that is a parent is mixed: #a, made indeterminate by script, and #b, whose relationfor names a group with no checkboxes, are unchecked children like any other, so with no child checked the parent is unchecked and not indeterminate (#nesting: mixed; #updating-the-parent, step 6)');
+  }, 'a child that script made indeterminate, and isn\'t a parent, is not mixed');
+
+  test((t) => {
+    const $ = fixture(t, food());
+    const fired = record($, all);
+    $('mid').click();
+    assert_state($, all, '-xxxo', 'precondition: the middle parent checks its children, and the parent above becomes indeterminate (#propagating-the-checkedness)');
+    assert_array_equals(fired.splice(0), ['input mid', 'change mid', 'input top', 'change top', 'input cheese', 'change cheese', 'input olives', 'change olives'],
+      'after the clicked parent, the parent above it and the children below it fire as one list in tree order (#propagating-the-checkedness, steps 4 and 6)');
+    $('top').click();
+    assert_state($, all, 'xxxxx', 'precondition: the top parent checks Drinks, the only checkbox under it that wasn\'t checked (#propagating-the-checkedness)');
+    assert_array_equals(fired.splice(0), ['input top', 'change top', 'input drinks', 'change drinks'],
+      'a child that is a parent and looks the same before and after, here "All toppings", fires nothing, and neither do its children (#propagating-the-checkedness: check the descendants, step 1.4)');
+    $('top').click();
+    assert_array_equals(fired.splice(0), ['input top', 'change top', 'input mid', 'change mid', 'input cheese', 'change cheese', 'input olives', 'change olives', 'input drinks', 'change drinks'],
+      'unchecking the top parent fires at every checkbox under it, each once, in tree order (#propagating-the-checkedness, steps 5 and 6)');
+  }, 'a click on a middle parent fires at the parent above and the children below, in tree order');
+
+  test((t) => {
+    const $ = fixture(t, food('disabled', 'disabled'));
+    const fired = record($, all);
+    $('top').click();
+    assert_state($, all, '-ooox',
+      'a child that is a parent and has only disabled children can\'t be checked through the parent above it: it shows what its own children give, unchecked, and it is counted, so the top parent is indeterminate, not checked (#propagating-the-checkedness: check the descendants, step 1.2, and the note after the algorithm; open issue "A parent whose children are all disabled, under another parent")');
+    assert_array_equals(fired, ['input top', 'change top', 'input drinks', 'change drinks'], 'and it fires nothing, because it didn\'t change (#propagating-the-checkedness: check the descendants, step 1.4)');
+  }, 'a parent with only disabled children, under another parent, keeps its children\'s state and is counted');
+
+  test((t) => {
+    const $ = fixture(t, food('checked', '', 'disabled'));
+    assert_state($, all, 'o-xoo',
+      'a disabled child isn\'t a counted child, mixed or not: "All toppings" is disabled and indeterminate, and "All food", whose only counted child is the unchecked Drinks, is unchecked and not indeterminate (#updating-the-parent, step 6: "none of group\'s counted children is mixed")');
+    $('mid').disabled = false;
+    assert_state($, all, '--xoo', 'once it is enabled it is counted, and it is mixed, so the parent above it is indeterminate (#updating-the-parent, step 7)');
+  }, 'a mixed child that is disabled doesn\'t make the parent above it indeterminate');
 </script>

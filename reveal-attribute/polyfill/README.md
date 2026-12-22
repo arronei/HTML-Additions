@@ -35,7 +35,7 @@ node tools/run-tests.mjs --polyfill reveal-attribute
 All 10 tests in `test.html` pass in Chrome. Without the script tag, 9 fail. The test that hiding a hidden password
 fires no events passes either way.
 
-With the polyfill, the conformance tests fail 37 of 160 subtests. Each is listed, with why, in
+With the polyfill, the conformance tests fail 50 of 187 subtests. Each is listed, with why, in
 [Expected failures in the conformance tests](#expected-failures-in-the-conformance-tests).
 
 ## Spec-to-code map
@@ -60,7 +60,9 @@ With the polyfill, the conformance tests fail 37 of 160 subtests. Each is listed
    field while the value shows.
 2. **No CSS.** `::reveal` and `:revealed` can't be added from script. The button is a real `<button>` inserted
    right after the field, so it shows up in the DOM, takes its own tab stop, and is styled with `input[reveal] +
-   button`. Its `aria-pressed` attribute says whether the value shows.
+   button`. Its `aria-pressed` attribute says whether the value shows. Because it is an element of its own, focusing
+   it makes it `document.activeElement` and fires `blur` at the field, where the spec's button is a part of the field
+   and does neither. The value still stays as it is.
 3. **Timing.** Adding or removing `reveal`, changing `type` with `setAttribute()`, disabling the field, or removing
    it hides the password a microtask late. `reveal` events fire from `setTimeout`. Setting the `reveal` IDL attribute
    to false is late too, although the polyfill defines that setter and could hide the password in it at once.
@@ -82,28 +84,41 @@ With the polyfill, the conformance tests fail 37 of 160 subtests. Each is listed
 12. **Web IDL.** `reveal` and `revealed` have no brand checks (their getters and setters don't throw on other
     objects), and `onbeforereveal` and `onreveal` are defined on `HTMLElement`, `Document`, and `window`, not on
     `SVGElement` and `MathMLElement`.
-13. **A type in another case.** `setAttribute('type', 'PASSWORD')` on a revealed field hides it, though the field
-    stays in the Password state.
+13. **A type in the same state.** `setAttribute('type', 'PASSWORD')` on a revealed field hides it, though the field
+    stays in the Password state. So does writing `type` on a revealed masked text field in a way that keeps it in the
+    Text state (`TEXT`, an unknown keyword, or removing the attribute): the polyfill hides whenever `type` is
+    written, and the spec only when its state changes.
 
 14. **Masked text fields.** A text field with `reveal` is masked with `-webkit-text-security: disc`, through a
     `data-reveal-masked` attribute that the polyfill sets a microtask after the field appears, so the value can show
     for a moment first. The rule is `!important`, but a page's own `!important` rule could still unmask it, which the
-    spec forbids. Spell checking and form history aren't changed. The button is named "Show value".
+    spec forbids: an `!important` `-webkit-text-security: none` in the field's style attribute does. The polyfill could
+    set that declaration on the field itself, and doesn't. Spell checking and form history aren't changed. The button
+    is named "Show value".
 15. **`masked-character`.** Not polyfilled; the masking character is always the browser's disc.
 16. **A user agent's own button.** The polyfill never adds a button to a field without `reveal`.
 
 ## Expected failures in the conformance tests
 
 `node tools/run-tests.mjs --polyfill reveal-attribute` runs [the conformance tests](../tests/) against the polyfill.
-The 37 subtests in [expected-failures.json](expected-failures.json) fail for these reasons:
+The 50 subtests in [expected-failures.json](expected-failures.json) fail for these reasons:
 
-- **Limit of script** (24; script can't do it at all):
+- **Limit of script** (35; script can't do it at all):
   - masked.html ":revealed matches a revealed masked text field" and "a reveal button hidden with ::reveal { display:
-    none } is not a tab stop": script can't add a pseudo-class or a pseudo-element (difference 2).
-  - masked.html, the 4 `masked-character` subtests ("masked-character takes auto, the shape keywords, or a string, and
+    none } is not a tab stop", and examples.html "the example that hides every reveal button": script can't add a
+    pseudo-class or a pseudo-element (difference 2).
+  - masked.html, the 12 `masked-character` subtests ("masked-character takes auto, the shape keywords, or a string, and
     has no value that unmasks", "masked-character is auto at first and is inherited", "a masked-character string that
-    is not one visible character behaves as auto", "masked-character chooses the character that is drawn"): script
-    can't add a CSS property (difference 15).
+    is not one visible character behaves as auto", "masked-character chooses the character that is drawn", "the
+    computed value of masked-character is the specified keyword or string", "masked-character chooses the character of
+    a masked text field too", "masked-character does not mask a field that is not obscured", "a revealed field with
+    masked-character shows its value as plain text", "a masked-character string of one grapheme cluster made of several
+    code points is one character", "a masked-character string of white space or of a character that draws nothing
+    behaves as auto", "the heart keyword draws U+2665, as the string does", "masked-character animates discretely"),
+    and examples.html "the masked-character example": script can't add a CSS property (difference 15).
+  - masked.html "pressing Tab in a field with reveal moves to its reveal button: activeElement is still the field, no
+    blur fires, and the password stays as it is": the polyfill's button is an element of its own, so it becomes
+    `activeElement` and the field gets a `blur`; script can't make a focusable part of an `input` (difference 2).
   - css.html, all 8 subtests ("::reveal and :revealed are supported selectors", ":revealed matches while the password
     shows", ":revealed matches only input elements whose revealed state is true", ":revealed stops matching when the
     user agent hides the password again", "author rules with :revealed apply while the password shows", "the spec's
@@ -120,7 +135,10 @@ The 37 subtests in [expected-failures.json](expected-failures.json) fail for the
     removed (7): script has no synchronous hook for DOM mutations, so the
     mutation observer hides the password a microtask late (difference 3). A polyfill could patch some setters, but
     not every way the DOM can change.
-- **Polyfill gaps** (12; script could, the polyfill doesn't):
+- **Polyfill gaps** (13; script could, the polyfill doesn't):
+  - masked.html "an !important rule or an !important inline style cannot switch the masking off": the polyfill's
+    masking rule is in a style sheet, and an `!important` declaration in the field's style attribute beats it
+    (difference 14).
   - hiding.html "the password hides at once when the reveal IDL attribute is set to false, and reveal fires": the
     polyfill's own `reveal` setter could hide the password at once, but leaves it to the mutation observer
     (difference 3).
@@ -141,10 +159,13 @@ The 37 subtests in [expected-failures.json](expected-failures.json) fail for the
   - idl.html "reveal and revealed are Web IDL attributes of HTMLInputElement only" and "onbeforereveal and onreveal are
     on SVG and MathML elements too, through GlobalEventHandlers" (difference 12).
   - idl.html "the onbeforereveal and onreveal content attributes are event handlers" (difference 8).
-- **Polyfill bugs** (1; wrong):
+- **Polyfill bugs** (2; wrong):
   - hiding.html "setting the type attribute to \"PASSWORD\", the Password state in another case, leaves the password
     revealed": `setAttribute('type', 'PASSWORD')` on a revealed field hides it (difference 13).
     The polyfill could compare the new type with `password` case-insensitively.
+  - masked.html "a type attribute that keeps a masked text field in the Text state leaves it revealed":
+    `setAttribute('type', 'TEXT')`, an unknown keyword, and removing the attribute hide a revealed masked text field
+    (difference 13). The polyfill could compare the `type` IDL attribute before and after the change.
 
 ## Notes for browser engines
 

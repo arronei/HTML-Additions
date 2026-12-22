@@ -72,4 +72,71 @@
     await test_driver.click($('rv-ex-signup-button'));
     assert_false(revealedInSubmit, 'the password hides when the form is submitted (#example-new-password, #hiding-again)');
   }, 'the sign-up example hides the password on submission');
+
+  // New subtests, added when the tests were reconciled with the spec (2026-12-22): the examples of masked text fields,
+  // of hiding every reveal button, and of masked-character.
+
+  // Two copies of an example's field, 2em wide, so that a value of 8 narrow letters and one of 8 wide letters overflow
+  // and scrollWidth is the width of the laid-out text: equal when each character is drawn as the masking character.
+  const twice = (prefix, field) => ['narrow', 'wide'].map((which) =>
+    `<label>${field.replace('<input ', `<input id="${prefix}-${which}" style="width: 2em; font: 16px sans-serif" `)}</label>`).join('');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, twice('rv-ex-code', 'Recovery code <input name="code" inputmode="numeric" autocomplete="one-time-code" reveal>') +
+      '<input id="rv-ex-code-other">');
+    const [narrow, wide] = [$('rv-ex-code-narrow'), $('rv-ex-code-wide')];
+    await nextTask(t);
+    await test_driver.send_keys(narrow, 'iiiiiiii');
+    await test_driver.send_keys(wide, 'WWWWWWWW');
+    assert_array_equals([narrow.value, wide.value], ['iiiiiiii', 'WWWWWWWW'], 'precondition: the user typed the codes');
+    assert_equals(narrow.scrollWidth, wide.scrollWidth, 'the code shows as dots while the user types, so both codes are equally wide (#example-intro-masked, #masked-fields)');
+    assert_equals(narrow.type, 'text', 'the field is still a text field (#example-intro-masked, #masked-fields)');
+    await revealAllFromClick(narrow, wide);
+    assert_true(narrow.revealed, 'the button\'s state, set here from a click, shows the code (#example-intro-masked)');
+    assert_less_than(narrow.scrollWidth, wide.scrollWidth, 'while revealed, the codes are drawn as plain text (#example-intro-masked, #masked-fields)');
+    narrow.focus();
+    $('rv-ex-code-other').focus();
+    assert_false(narrow.revealed, 'and the same rules hide them again: here, focus leaving the field (#example-intro-masked, #hiding-again)');
+  }, 'the recovery code example');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, twice('rv-ex-answer', 'Your first pet\'s name <input name="answer" autocomplete="off" reveal>'));
+    const [narrow, wide] = [$('rv-ex-answer-narrow'), $('rv-ex-answer-wide')];
+    await nextTask(t);
+    await test_driver.send_keys(narrow, 'iiiiiiii');
+    await test_driver.send_keys(wide, 'WWWWWWWW');
+    assert_array_equals([narrow.value, wide.value], ['iiiiiiii', 'WWWWWWWW'], 'precondition: the user typed the answers');
+    assert_equals(narrow.scrollWidth, wide.scrollWidth, 'the answer is masked as the user types it (#example-masked-answer)');
+    assert_equals(narrow.type, 'text', 'the field is still a text field: its type is "text" (#example-masked-answer)');
+    assert_false(narrow.matches('[type=password]'), '[type=password] doesn\'t match it (#example-masked-answer)');
+  }, 'the security answer example');
+
+  promise_test(async (t) => {
+    const sheet = document.createElement('style');
+    sheet.textContent = 'input::reveal { display: none; }';
+    document.head.append(sheet);
+    t.add_cleanup(() => sheet.remove());
+    assert_equals(sheet.sheet.cssRules.length, 1, 'the example\'s rule should be kept by the parser (#example-hide-ua-button)');
+    assert_equals(sheet.sheet.cssRules[0].selectorText, 'input::reveal', 'with its selector (#example-hide-ua-button)');
+    const $ = fixture(t, '<input type="password" value="hunter2" reveal id="rv-ex-nobutton"><input id="rv-ex-nobutton-next">');
+    await nextTask(t);
+    $('rv-ex-nobutton').focus();
+    await test_driver.send_keys($('rv-ex-nobutton'), '\uE004');
+    assert_equals(document.activeElement, $('rv-ex-nobutton-next'), 'the page wants no reveal button on any field: a button that isn\'t rendered adds no tab stop, so one Tab reaches the next field (#example-hide-ua-button, #the-reveal-button)');
+  }, 'the example that hides every reveal button');
+
+  test((t) => {
+    const sheet = document.createElement('style');
+    sheet.textContent = 'input[name="pin"] { masked-character: star; }\n' +
+      'input.gift-code { masked-character: "\u2013"; }\n' +
+      'form.playful { masked-character: heart; }';
+    document.head.append(sheet);
+    t.add_cleanup(() => sheet.remove());
+    const declared = [...sheet.sheet.cssRules].map((rule) => rule.style.getPropertyValue('masked-character'));
+    assert_array_equals(declared, ['star', '"\u2013"', 'heart'], 'the three example rules should keep their masked-character declarations (#example-masked-character)');
+    const $ = fixture(t, '<input type="password" name="pin" id="rv-ex-pin"><input class="gift-code" reveal id="rv-ex-gift">' +
+      '<form class="playful"><input type="password" id="rv-ex-playful"></form>');
+    const computed = ['rv-ex-pin', 'rv-ex-gift', 'rv-ex-playful'].map((id) => getComputedStyle($(id)).getPropertyValue('masked-character'));
+    assert_array_equals(computed, ['star', '"\u2013"', 'heart'], 'and they reach the fields; the form\'s value is inherited by the obscured field inside it (#example-masked-character)');
+  }, 'the masked-character example');
 </script>

@@ -99,9 +99,11 @@
     'script sets the value': (input) => { input.value = '9999'; },
     'the field is disabled': (input) => { input.disabled = true; },
   };
-  for (const [when, change] of Object.entries(hides)) {
+  Object.entries(hides).forEach(([when, change], i) => {
     promise_test(async (t) => {
-      const $ = fixture(t, '<input type="text" value="1234" reveal id="rv-mask-hide"><input id="rv-mask-hide-other">');
+      // Ids of its own for each subtest; the lookup the change gets finds this subtest's other field.
+      const find = fixture(t, `<input type="text" value="1234" reveal id="rv-mask-hide-${i}"><input id="rv-mask-hide-other-${i}">`);
+      const $ = (id) => find(`${id}-${i}`);
       const input = $('rv-mask-hide');
       await revealFromClick(input);
       assert_revealed(input, 'precondition: the masked text field');
@@ -115,7 +117,7 @@
       assert_false(input.revealed, `the user agent should hide the value of a masked text field when ${when} (#hiding-again)`);
       assert_array_equals(log, ['beforereveal revealed>hidden', 'reveal revealed>hidden'], 'and fire beforereveal and reveal (#hiding-again, #events)');
     }, `a revealed masked text field hides when ${when}`);
-  }
+  });
 
   promise_test(async (t) => {
     const input = passwordField(t);
@@ -207,4 +209,280 @@
     await test_driver.send_keys($('rv-mask-notab'), '\uE004');
     assert_equals(document.activeElement, $('rv-mask-notab-next'), 'a reveal button hidden with display: none is not rendered, so it adds no tab stop (#the-reveal-button)');
   }, 'a reveal button hidden with ::reveal { display: none } is not a tab stop');
+
+  // New subtests, added when the tests were reconciled with the spec (2026-12-22).
+
+  // Masked text fields.
+
+  promise_test(async (t) => {
+    const $ = fixture(t, pair('rv-mask-dyn', 'type="text"'));
+    const fields = [$('rv-mask-dyn-narrow'), $('rv-mask-dyn-wide')];
+    for (const field of fields) field.setAttribute('reveal', '');
+    await nextTask(t);
+    let [narrowWidth, wideWidth] = widths($, 'rv-mask-dyn');
+    assert_equals(narrowWidth, wideWidth, 'a text field is a masked text field while it has a reveal attribute, so adding the attribute should mask its value (#masked-fields)');
+    for (const field of fields) field.removeAttribute('reveal');
+    await nextTask(t);
+    [narrowWidth, wideWidth] = widths($, 'rv-mask-dyn');
+    assert_less_than(narrowWidth, wideWidth, 'without the attribute the field is no longer a masked text field, so its value is drawn as plain text again (#masked-fields)');
+  }, 'adding reveal to a text field masks its value, and removing it shows the value again');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, pair('rv-mask-from-pw', 'type="password" reveal'));
+    for (const id of ['rv-mask-from-pw-narrow', 'rv-mask-from-pw-wide']) $(id).type = 'text';
+    await nextTask(t);
+    assert_equals($('rv-mask-from-pw-narrow').type, 'text', 'precondition: the field is now a text field');
+    const [narrowWidth, wideWidth] = widths($, 'rv-mask-from-pw');
+    assert_equals(narrowWidth, wideWidth, 'a field with reveal whose type changes from password to text is a masked text field, so its value stays obscured (#masked-fields)');
+  }, 'a password field with reveal whose type changes to text stays masked');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<input class="rv-mask" type="text" reveal value="${wide}" id="rv-mask-same-text">` +
+      `<input class="rv-mask" type="password" value="${wide}" id="rv-mask-same-password">`);
+    await nextTask(t);
+    assert_equals($('rv-mask-same-text').scrollWidth, $('rv-mask-same-password').scrollWidth,
+      'each character of a masked text field is drawn as the masking character, as password fields are drawn today, so 40 characters are as wide in both (#masked-fields)');
+  }, 'a masked text field is drawn with the masking character of a password field');
+
+  promise_test(async (t) => {
+    // A missing or unknown type attribute is the Text state, and type keywords are ASCII case-insensitive.
+    const states = [['no type attribute', '', 'text'], ['an unknown type', 'type="rv-unknown"', 'text'],
+      ['type="TEXT"', 'type="TEXT"', 'text'], ['type="Email"', 'type="Email"', 'email']];
+    const $ = fixture(t, states.map(([, attributes], i) => pair(`rv-mask-state-${i}`, `${attributes} reveal`)).join(''));
+    await nextTask(t);
+    const inputs = states.map((state, i) => $(`rv-mask-state-${i}-narrow`));
+    states.forEach(([what, , type], i) => {
+      assert_equals(inputs[i].type, type, `precondition: an input with ${what} is in the ${type} state`);
+      const [narrowWidth, wideWidth] = widths($, `rv-mask-state-${i}`);
+      assert_equals(narrowWidth, wideWidth, `an input with reveal and ${what} is a masked text field, so its value is drawn masked (#masked-fields)`);
+    });
+    await revealAllFromClick(...inputs);
+    states.forEach(([what], i) => {
+      assert_true(inputs[i].revealed, `an input with reveal and ${what} is an obscured field, so it can be revealed (#masked-fields, #can-be-revealed)`);
+    });
+  }, 'an input with reveal is a masked text field when its type attribute is missing, unknown, or in another case');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<form id="rv-mask-type-form">' + pair('rv-mask-type', 'type="email" reveal name="mail"') +
+      '<input type="url" reveal value="not a url" id="rv-mask-type-url">' +
+      '<input type="text" reveal required id="rv-mask-type-required">' +
+      '<input type="text" reveal pattern="[0-9]{6}" value="12345" name="code" id="rv-mask-type-pattern"></form>');
+    await nextTask(t);
+    const [narrowWidth, wideWidth] = widths($, 'rv-mask-type');
+    assert_equals(narrowWidth, wideWidth, 'precondition: an email field with reveal is drawn masked (#masked-fields)');
+    const email = $('rv-mask-type-narrow');
+    assert_true(email.validity.typeMismatch, 'everything else follows the field\'s type: validation still says that the masked value is not an email address (#masked-fields)');
+    assert_true($('rv-mask-type-url').validity.typeMismatch, 'a masked url field is still validated as a URL (#masked-fields)');
+    assert_true($('rv-mask-type-required').validity.valueMissing, 'required still applies to a masked text field (#masked-fields)');
+    assert_true($('rv-mask-type-pattern').validity.patternMismatch, 'pattern still applies to a masked text field (#masked-fields)');
+    assert_equals(email.selectionStart, null, 'the selection API follows the type: it does not apply to an email field, masked or not (#masked-fields)');
+    assert_equals(typeof $('rv-mask-type-pattern').selectionStart, 'number', 'and it applies to a text field, masked or not (#masked-fields)');
+    assert_array_equals([...new FormData($('rv-mask-type-form'))].map(([name, value]) => `${name}=${value}`),
+      [`mail=${narrow}`, `mail=${wide}`, 'code=12345'], 'a masked text field submits its value as its type does (#masked-fields)');
+  }, 'a masked text field keeps the validation, selection, and submission of its type');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<input type="text" value="1234" reveal id="rv-mask-cannot-control">' +
+      '<input type="text" value="1234" reveal disabled id="rv-mask-cannot-disabled">' +
+      '<fieldset disabled><input type="search" value="1234" reveal id="rv-mask-cannot-fieldset"></fieldset>');
+    const loose = document.createElement('input');
+    loose.reveal = true;
+    loose.value = '1234';
+    const fields = { 'that is disabled': $('rv-mask-cannot-disabled'), 'in a disabled fieldset': $('rv-mask-cannot-fieldset'), 'that is not connected': loose };
+    const logs = Object.values(fields).map(recordReveal);
+    await revealAllFromClick($('rv-mask-cannot-control'), ...Object.values(fields));
+    assert_true($('rv-mask-cannot-control').revealed, 'precondition: a masked text field, given the same activation, should be revealed (#can-be-revealed)');
+    Object.entries(fields).forEach(([which, field], i) => {
+      assert_false(field.revealed, `a masked text field ${which} cannot be revealed (#can-be-revealed)`);
+      assert_array_equals(logs[i], [], `and no beforereveal fires at a masked text field ${which} (#reveal-the-password, step 1)`);
+    });
+  }, 'a masked text field that is disabled or not connected cannot be revealed, while another is revealed by the same activation');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<input type="text" value="1234" reveal id="rv-mask-same-state">');
+    const input = $('rv-mask-same-state');
+    await revealFromClick(input);
+    assert_revealed(input, 'precondition: the masked text field');
+    input.setAttribute('type', 'TEXT');
+    input.setAttribute('type', 'rv-unknown');
+    input.removeAttribute('type');
+    assert_equals(input.type, 'text', 'precondition: "TEXT", an unknown keyword, and no type attribute are all the Text state');
+    await nextTask(t);
+    assert_true(input.revealed, 'the type attribute did not change state and the field can still be revealed, so the value should stay revealed (#hiding-again)');
+  }, 'a type attribute that keeps a masked text field in the Text state leaves it revealed');
+
+  for (const [what, type] of [['another text-like state', 'search'], ['password', 'password']]) {
+    promise_test(async (t) => {
+      const $ = fixture(t, `<input type="text" value="1234" reveal id="rv-mask-before-${type}">` +
+        `<input type="text" value="1234" reveal id="rv-mask-before-${type}-control">`);
+      const input = $(`rv-mask-before-${type}`);
+      const control = $(`rv-mask-before-${type}-control`);
+      const log = recordReveal(input);
+      input.addEventListener('beforereveal', () => { input.type = type; }, { once: true });
+      await revealAllFromClick(control, input);
+      assert_true(control.revealed, 'precondition: a masked text field, given the same activation, should be revealed (#can-be-revealed)');
+      assert_equals(input.type, type, 'precondition: the beforereveal listener changed the type');
+      assert_false(input.revealed, 'the state of the type attribute is not what it was before beforereveal was fired, so reveal the password should return, even though the field is still an obscured field with reveal (#reveal-the-password, step 4)');
+      await nextTask(t);
+      assert_array_equals(log, ['beforereveal hidden>revealed cancelable'], 'and no reveal event should fire (#reveal-the-password, step 4)');
+    }, `a beforereveal listener that changes a masked text field's type to ${what} stops the value from showing`);
+  }
+
+  promise_test(async (t) => {
+    const sheet = document.createElement('style');
+    sheet.textContent = '.rv-mask-important { -webkit-text-security: none !important; }';
+    document.head.append(sheet);
+    t.add_cleanup(() => sheet.remove());
+    const $ = fixture(t, pair('rv-mask-important', 'type="text" reveal').replaceAll('rv-mask"', 'rv-mask rv-mask-important"') +
+      pair('rv-mask-inline', 'type="text" reveal style="-webkit-text-security: none !important"'));
+    await nextTask(t);
+    let [narrowWidth, wideWidth] = widths($, 'rv-mask-important');
+    assert_equals(narrowWidth, wideWidth, 'no CSS property switches the masking off, so an !important author rule with -webkit-text-security: none should not show the value (#masked-fields)');
+    [narrowWidth, wideWidth] = widths($, 'rv-mask-inline');
+    assert_equals(narrowWidth, wideWidth, 'and neither should an !important declaration in the style attribute (#masked-fields)');
+  }, 'an !important rule or an !important inline style cannot switch the masking off');
+
+  promise_test(async (t) => {
+    const sheet = document.createElement('style');
+    sheet.textContent = '#rv-mask-id-narrow, #rv-mask-id-wide { -webkit-text-security: none; }';
+    document.head.append(sheet);
+    t.add_cleanup(() => sheet.remove());
+    const $ = fixture(t, pair('rv-mask-id', 'type="text" reveal') + pair('rv-mask-attr', 'type="text" reveal style="-webkit-text-security: none"'));
+    await nextTask(t);
+    let [narrowWidth, wideWidth] = widths($, 'rv-mask-id');
+    assert_equals(narrowWidth, wideWidth, 'masking is a state of the field, not a style, so a rule with an id selector and -webkit-text-security: none should not show the value (#masked-fields)');
+    [narrowWidth, wideWidth] = widths($, 'rv-mask-attr');
+    assert_equals(narrowWidth, wideWidth, 'and neither should the same declaration in the style attribute (#masked-fields)');
+  }, 'an id selector or a style attribute with -webkit-text-security: none cannot switch the masking off');
+
+  // The masked-character property.
+
+  const maskedCharacter = (element) => getComputedStyle(element).getPropertyValue('masked-character');
+
+  test((t) => {
+    assert_true(CSS.supports('masked-character', '"x"'), 'precondition: masked-character is supported (#the-masked-character-property)');
+    const $ = fixture(t, '<input type="password" id="rv-mask-computed"><div id="rv-mask-computed-div"></div>');
+    const field = $('rv-mask-computed');
+    for (const value of ['disc', 'circle', 'square', 'star', 'heart', 'auto']) {
+      field.style.setProperty('masked-character', value);
+      assert_equals(maskedCharacter(field), value, `the computed value of masked-character: ${value} is the specified keyword (#the-masked-character-property)`);
+    }
+    field.style.setProperty('masked-character', '\'x\'');
+    assert_equals(maskedCharacter(field), '"x"', 'the computed value of a string is the specified string (#the-masked-character-property)');
+    field.style.setProperty('masked-character', '"abc"');
+    assert_equals(maskedCharacter(field), '"abc"', 'a string that behaves as auto is still the computed value: the computed value is the specified string (#the-masked-character-property)');
+    $('rv-mask-computed-div').style.setProperty('masked-character', 'heart');
+    assert_equals(maskedCharacter($('rv-mask-computed-div')), 'heart', 'the property is inherited, so it has a computed value on elements that are not obscured fields too (#the-masked-character-property)');
+  }, 'the computed value of masked-character is the specified keyword or string');
+
+  promise_test(async (t) => {
+    assert_true(CSS.supports('masked-character', '"W"'), 'precondition: masked-character is supported (#the-masked-character-property)');
+    const $ = fixture(t, '<form style=\'masked-character: "W"\'><input class="rv-mask" type="text" reveal value="' + narrow + '" id="rv-mask-text-w"></form>' +
+      '<input class="rv-mask" type="text" reveal style=\'masked-character: "i"\' value="' + narrow + '" id="rv-mask-text-i">');
+    await nextTask(t);
+    assert_greater_than($('rv-mask-text-w').scrollWidth, $('rv-mask-text-i').scrollWidth, 'masked-character applies to every obscured field and is inherited, so a masked text field draws the character its form chose (#the-masked-character-property)');
+  }, 'masked-character chooses the character of a masked text field too');
+
+  test((t) => {
+    assert_true(CSS.supports('masked-character', 'star'), 'precondition: masked-character is supported (#the-masked-character-property)');
+    const $ = fixture(t, pair('rv-mask-plain-star', 'type="text" style="masked-character: star"'));
+    const [narrowWidth, wideWidth] = widths($, 'rv-mask-plain-star');
+    assert_less_than(narrowWidth, wideWidth, 'masked-character chooses the character and nothing else: a text field without reveal is not an obscured field, so its value is drawn as plain text (#the-masked-character-property, #masked-fields)');
+  }, 'masked-character does not mask a field that is not obscured');
+
+  promise_test(async (t) => {
+    assert_true(CSS.supports('masked-character', 'star'), 'precondition: masked-character is supported (#the-masked-character-property)');
+    const $ = fixture(t, pair('rv-mask-shown-star', 'type="password" reveal style="masked-character: star"'));
+    await revealAllFromClick($('rv-mask-shown-star-narrow'), $('rv-mask-shown-star-wide'));
+    assert_revealed($('rv-mask-shown-star-narrow'));
+    const [narrowWidth, wideWidth] = widths($, 'rv-mask-shown-star');
+    assert_less_than(narrowWidth, wideWidth, 'the masking character is drawn only while the value is obscured, so a revealed value is plain text whatever masked-character says (#the-masked-character-property, #masked-fields)');
+  }, 'a revealed field with masked-character shows its value as plain text');
+
+  test((t) => {
+    assert_true(CSS.supports('masked-character', '"W"'), 'precondition: masked-character is supported (#the-masked-character-property)');
+    // "W" with U+0301 COMBINING ACUTE ACCENT is two code points and one grapheme cluster.
+    const $ = fixture(t, '<input class="rv-mask" type="password" style=\'masked-character: "W\\301"\' value="' + narrow + '" id="rv-mask-cluster">' +
+      '<input class="rv-mask" type="password" value="' + narrow + '" id="rv-mask-cluster-auto">');
+    assert_greater_than($('rv-mask-cluster').scrollWidth, $('rv-mask-cluster-auto').scrollWidth,
+      'a character is one grapheme cluster, so a letter with a combining mark is one masking character and is drawn, wider than the masking character of auto (#the-masked-character-property)');
+  }, 'a masked-character string of one grapheme cluster made of several code points is one character');
+
+  test((t) => {
+    assert_true(CSS.supports('masked-character', '"x"'), 'precondition: masked-character is supported (#the-masked-character-property)');
+    for (const [what, value] of [['a zero width space', '"\\200B"'], ['a no-break space', '"\\A0"'], ['a tab', '"\\9"']]) {
+      const $ = fixture(t, pair('rv-mask-blank', `type="password" style='masked-character: ${value}'`) +
+        '<input class="rv-mask" type="password" id="rv-mask-blank-auto" value="' + narrow + '">');
+      assert_equals($('rv-mask-blank-narrow').scrollWidth, $('rv-mask-blank-auto').scrollWidth, `${what} draws nothing, so the string behaves as auto and the field never looks empty (#the-masked-character-property)`);
+      $('rv-mask-blank-narrow').parentNode.remove();
+    }
+  }, 'a masked-character string of white space or of a character that draws nothing behaves as auto');
+
+  test((t) => {
+    assert_true(CSS.supports('masked-character', 'heart'), 'precondition: masked-character is supported (#the-masked-character-property)');
+    const $ = fixture(t, '<input class="rv-mask" type="password" style="masked-character: heart" value="' + narrow + '" id="rv-mask-heart">' +
+      '<input class="rv-mask" type="password" style=\'masked-character: "\\2665"\' value="' + narrow + '" id="rv-mask-heart-string">');
+    assert_equals($('rv-mask-heart').scrollWidth, $('rv-mask-heart-string').scrollWidth, 'heart is U+2665 BLACK HEART SUIT, so it is drawn as the string "\u2665" is (#the-masked-character-property)');
+  }, 'the heart keyword draws U+2665, as the string does');
+
+  test((t) => {
+    assert_true(CSS.supports('masked-character', 'star'), 'precondition: masked-character is supported (#the-masked-character-property)');
+    const $ = fixture(t, '<input type="password" id="rv-mask-animated">');
+    const field = $('rv-mask-animated');
+    const animation = field.animate({ maskedCharacter: ['disc', 'star'] }, { duration: 1000, fill: 'both' });
+    t.add_cleanup(() => animation.cancel());
+    animation.pause();
+    animation.currentTime = 250;
+    assert_equals(maskedCharacter(field), 'disc', 'the animation type is discrete, so before the halfway point the value is the start value (#the-masked-character-property)');
+    animation.currentTime = 750;
+    assert_equals(maskedCharacter(field), 'star', 'and from the halfway point it is the end value (#the-masked-character-property)');
+  }, 'masked-character animates discretely');
+
+  // The reveal button is a tab stop that belongs to the field.
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<input type="password" value="hunter2" reveal id="rv-mask-anchor"><input id="rv-mask-anchor-next">' +
+      '<input type="password" value="hunter2" reveal id="rv-mask-anchor-hidden"><input id="rv-mask-anchor-hidden-next">');
+    const input = $('rv-mask-anchor');
+    await nextTask(t);
+    await revealFromClick(input);
+    input.focus();
+    assert_revealed(input);
+    const left = [];
+    for (const type of ['blur', 'focusout']) input.addEventListener(type, () => left.push(type));
+    await test_driver.send_keys(input, '\uE004');
+    assert_equals(document.activeElement, input, 'the reveal button is a focusable area whose DOM anchor is the field, so after Tab in the field activeElement is still the field, not the next field (#the-reveal-button)');
+    assert_array_equals(left, [], 'focusing the button does not move focus away from the element, so no blur fires (#the-reveal-button)');
+    assert_true(input.revealed, 'and the password stays as it is: revealed (#the-reveal-button, #hiding-again)');
+    const hidden = $('rv-mask-anchor-hidden');
+    hidden.focus();
+    await test_driver.send_keys(hidden, '\uE004');
+    assert_equals(document.activeElement, hidden, 'the same for a field whose password is hidden (#the-reveal-button)');
+    assert_false(hidden.revealed, 'and its password stays as it is: hidden (#the-reveal-button)');
+  }, 'pressing Tab in a field with reveal moves to its reveal button: activeElement is still the field, no blur fires, and the password stays as it is');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<input type="text" value="1234" reveal id="rv-mask-tab-text"><input id="rv-mask-tab-text-next">');
+    const input = $('rv-mask-tab-text');
+    await nextTask(t);
+    await revealFromClick(input);
+    input.focus();
+    assert_revealed(input, 'precondition: the masked text field');
+    await test_driver.send_keys(input, '\uE004');
+    assert_not_equals(document.activeElement, $('rv-mask-tab-text-next'), 'a masked text field has a reveal attribute, so its reveal button is a tab stop straight after it, and one Tab should not reach the next field (#the-reveal-button)');
+    assert_true(input.revealed, 'focusing the reveal button does not hide the value (#the-reveal-button, #hiding-again)');
+  }, 'the reveal button of a masked text field is a tab stop after the field');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<input type="password" value="hunter2" reveal id="rv-mask-stop"><input id="rv-mask-stop-next">' +
+      '<input type="text" value="1234" id="rv-mask-nostop"><input id="rv-mask-nostop-next">');
+    await nextTask(t);
+    assert_true('revealed' in HTMLInputElement.prototype, 'precondition: HTMLInputElement should have a revealed attribute (#the-idl-attributes)');
+    $('rv-mask-stop').focus();
+    await test_driver.send_keys($('rv-mask-stop'), '\uE004');
+    assert_not_equals(document.activeElement, $('rv-mask-stop-next'), 'precondition: the reveal button of a field with reveal is a tab stop, so one Tab should not reach the next field (#the-reveal-button)');
+    $('rv-mask-nostop').focus();
+    await test_driver.send_keys($('rv-mask-nostop'), '\uE004');
+    assert_equals(document.activeElement, $('rv-mask-nostop-next'), 'a text field without reveal has no reveal button, from this specification or from the user agent, so one Tab should reach the next field (#the-reveal-button, #ua-button)');
+  }, 'a text field without reveal has no tab stop of its own, while a field with reveal has one');
 </script>

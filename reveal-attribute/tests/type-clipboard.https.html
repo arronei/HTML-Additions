@@ -51,12 +51,52 @@
         input.focus();
         if (reveal) input.revealed = true;
         input.select();
+        revealedWhenCopied = input.revealed;
         document.execCommand('copy');
       });
       return navigator.clipboard.readText();
     };
+    let revealedWhenCopied;
     const password = await copy($('rv-clip-password'), false);
     assert_equals(await copy($('rv-clip-masked'), false), password, 'copying from a masked text field is blocked wherever it is for a password field (#masked-fields)');
     assert_equals(await copy($('rv-clip-masked'), true), password, 'and stays blocked while the value shows (#masked-fields, #not-a-text-field)');
+    assert_true(revealedWhenCopied, 'precondition: the value of the masked text field showed when it was copied (#the-idl-attributes)');
   }, 'copying a masked text field puts on the clipboard what copying a password field does');
+
+  // New subtest, added when the tests were reconciled with the spec (2026-12-22).
+
+  promise_test(async (t) => {
+    await test_driver.set_permission({ name: 'clipboard-read' }, 'granted');
+    await test_driver.set_permission({ name: 'clipboard-write' }, 'granted');
+    assert_true('revealed' in HTMLInputElement.prototype, 'precondition: HTMLInputElement should have a revealed attribute (#the-idl-attributes)');
+    const $ = fixture(t, '<input type="password" value="hunter2" id="rv-cut-password">' +
+      '<input type="password" value="hunter2" reveal id="rv-cut-revealed">' +
+      '<input type="text" value="hunter2" reveal id="rv-cut-masked">' +
+      '<input type="text" value="hunter2" reveal id="rv-cut-masked-shown">');
+    await nextTask(t);
+    // Selects the field's whole value and cuts it, in one click's activation. Returns what is then on the clipboard and
+    // left in the field, as one string, and whether the value showed. What cutting from a hidden password field does
+    // depends on the browser: usually nothing is cut.
+    const cut = async (input, reveal) => {
+      await navigator.clipboard.writeText('rv-cut-sentinel');
+      let revealedWhenCut;
+      await test_driver.bless('cut the value', () => {
+        input.focus();
+        if (reveal) input.revealed = true;
+        input.select();
+        revealedWhenCut = input.revealed;
+        document.execCommand('cut');
+      });
+      return [`clipboard: ${await navigator.clipboard.readText()}; left in the field: ${input.value}`, revealedWhenCut];
+    };
+    const [password] = await cut($('rv-cut-password'), false);
+    const [revealed, passwordShowed] = await cut($('rv-cut-revealed'), true);
+    assert_true(passwordShowed, 'precondition: the password showed when it was cut (#the-idl-attributes)');
+    assert_equals(revealed, password, 'cutting stays as it is for password fields while the value shows too (#not-a-text-field)');
+    const [masked] = await cut($('rv-cut-masked'), false);
+    assert_equals(masked, password, 'cutting from a masked text field is blocked wherever it is for a password field (#masked-fields)');
+    const [maskedShown, maskedShowed] = await cut($('rv-cut-masked-shown'), true);
+    assert_true(maskedShowed, 'precondition: the value of the masked text field showed when it was cut (#the-idl-attributes)');
+    assert_equals(maskedShown, password, 'and stays blocked while the value shows (#masked-fields)');
+  }, 'cutting a revealed password or a masked text field does what cutting a hidden password does');
 </script>

@@ -73,7 +73,7 @@ real features: `node tools/run-tests.mjs --polyfill builtin-commands`. The subte
    conformance test events.html: "The command event for a new keyword is composed, like the event for an existing one"
    fails until it is closed.
 9. **The `copied` event** is fired from script, so it is untrusted, and it fires when the clipboard write's promise
-   resolves instead of from a queued task. The conformance test copy.html: "The copied event is trusted" fails for
+   resolves instead of from a queued task. The conformance test copy.https.html: "The copied event is trusted" fails for
    this reason; script can't fire a trusted event, so this is a limit of script.
 10. **A target shown fullscreen.** For an element in a closed shadow tree inside the target, script sees only its
     host as the fullscreen element. The host is still inside the target, so the result is the same.

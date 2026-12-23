@@ -56,6 +56,7 @@ function assert_command_fired(events, keyword, what) {
 // Reads and writes the system clipboard from this document. A real click in a frame leaves focus there, and
 // the async clipboard API needs the calling document to have focus, so focus comes back here first.
 async function clipboardWrite(text) {
+  assert_true(isSecureContext, 'precondition: the async clipboard API needs a secure context, so this test is in an .https file');
   window.focus();
   await navigator.clipboard.writeText(text);
 }

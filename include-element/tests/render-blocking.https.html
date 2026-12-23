@@ -140,4 +140,20 @@
     await worker.release('b');
     assert_true(await host.logged('load b'), 'and it should load once its response arrives (#updating-the-include)');
   }, 'an include that the parser reaches after the page has been rendered doesn\'t hold the rendering');
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    // Precondition: in this browser, a parser-created include with blocking="render" does hold the rendering.
+    const first = await blocked_host(t, worker, swFragment('<p>Blocking</p>', { hold: 'a' }));
+    await worker.release('a');
+    assert_true(await first.logged('first frame'), 'precondition: that page is rendered once its include has loaded');
+    first.frame.remove();
+
+    const url = swFragment('<p id="in">Included</p>');
+    const host = await hostPage(t, `<p>Before</p><div style="height: 20000px"></div><include id="b" loading="lazy" blocking="render" src="${url}"><p id="fallback">fallback</p></include>`);
+    assert_true(await host.logged('first frame'), 'the page should be rendered while a lazy include far down it waits to be near the viewport, even with blocking="render" (#updating-the-include: the wait of step 5 comes before "block rendering" in step 6; #render-blocking: it "doesn\'t block rendering while it waits to be near the viewport")');
+    assert_equals((await worker.requestsFor(url)).length, 0, 'precondition: that include is still waiting, so it has not requested its fragment (#lazy-loading)');
+    host.$('#fallback').scrollIntoView();
+    assert_true(await host.logged('load b'), 'and it should load once its fallback is near the viewport (#lazy-loading)');
+  }, 'a lazy include with blocking="render" doesn\'t hold the rendering while it waits to be near the viewport');
 </script>

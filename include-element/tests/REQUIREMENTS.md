@@ -12,19 +12,19 @@ service worker needs a secure context), **testdriver** (testdriver.js for the co
 by `tools/run-tests.mjs`), **manual** (a person with a screen reader, with the page in [manual/](manual/) or the
 [native demo](../demo/)).
 
-Summary: 118 requirements. **103 covered**, **1 proxy** (INC-41: the request's client is
+Summary: 119 requirements. **104 covered**, **1 proxy** (INC-41: the request's client is
 seen only through which service worker gets the request), **7 partly** (the include depth limit and the lazy margin are the user agent's
 own; inserting as the fragment arrives is optional; fragment navigation and the CSP directive have no normative step
 yet, so their tests are tentative; what a screen reader says is manual), **0 gap**, **7 untestable** (rules and
 advice for authors, the task source, the depth limit, the render-blocking timeout).
 
-The tests are 194 subtests in 21 testharness files, and one manual page. Before this work there were 37 subtests in 7
+The tests are 195 subtests in 21 testharness files, and one manual page. Before this work there were 37 subtests in 7
 files, no manual page, and no test saw a request, a response header, the window's `load` event or a rendering.
 
-- Stock Chromium 158 (no include element): **5 of 194 pass**, all of them guards in
+- Stock Chromium 158 (no include element): **5 of 195 pass**, all of them guards in
   [baseline-passes.json](baseline-passes.json); `--baseline` exits 0. Before: 2 of 37 passed, with no baseline file,
   and three files ended in a harness timeout.
-- With the polyfill: **153 of 194 pass, 41 expected failures**, each labelled below. Before: 36 of 37, 1 expected
+- With the polyfill: **153 of 195 pass, 42 expected failures**, each labelled below. Before: 36 of 37, 1 expected
   failure.
 
 Subtest names are quoted exactly. `${…}` templates in the sources are expanded. "(guard)" marks a subtest in
@@ -94,6 +94,7 @@ should happen, but has no step for it yet.
 | INC-59 | [#render-blocking](https://arronei.github.io/HTML-Additions/include-element/spec/#render-blocking) | Note: "One that script inserts later … loads like any other": only an include "that the parser created" is added after the body exists. | render-blocking.https.html: "an include that script inserts doesn't hold the rendering, even with blocking="render"" | automated (service worker) | covered |
 | INC-60 | [#render-blocking](https://arronei.github.io/HTML-Additions/include-element/spec/#render-blocking) | Note: an include "that the parser reaches after the user agent has already rendered the page, loads like any other". | render-blocking.https.html: "an include that the parser reaches after the page has been rendered doesn't hold the rendering" | automated (service worker) | covered |
 | INC-61 | [#render-blocking](https://arronei.github.io/HTML-Additions/include-element/spec/#render-blocking) | "the user agent stops waiting after an implementation-defined timeout." | The timeout is the user agent's own, and may be long. | — | untestable |
+| INC-119 | [#render-blocking](https://arronei.github.io/HTML-Additions/include-element/spec/#render-blocking) | A lazy include doesn't block rendering while it waits to be near the viewport, only once it starts fetching. | render-blocking.https.html: "a lazy include with blocking="render" doesn't hold the rendering while it waits to be near the viewport" | automated | covered |
 | INC-62 | [#load-event](https://arronei.github.io/HTML-Additions/include-element/spec/#load-event) | "Includes don't delay DOMContentLoaded, which fires when the page's own markup has been parsed." | load-event.https.html: "DOMContentLoaded doesn't wait for an include" | automated (service worker) | covered |
 | INC-63 | [#load-event](https://arronei.github.io/HTML-Additions/include-element/spec/#load-event) | "While it fetches, an include element delays the load event of its document, as an image does", until it has loaded or failed. | load-event.https.html: "an include delays the window's load event until it has loaded", "an include that fails stops delaying the window's load event" | automated (service worker) | covered |
 | INC-64 | [#load-event](https://arronei.github.io/HTML-Additions/include-element/spec/#load-event) | "A lazy include doesn't delay it until it starts fetching." | load-event.https.html: "a lazy include that is waiting doesn't delay the window's load event" | automated (service worker) | covered |
@@ -172,15 +173,15 @@ one where the old version asserted something the new one doesn't. loading.html a
 
 ## Polyfill expected failures
 
-41 subtests fail with the polyfill, each for a reason that is not the test's. They are in
+42 subtests fail with the polyfill, each for a reason that is not the test's. They are in
 [../polyfill/expected-failures.json](../polyfill/expected-failures.json), written by `--update-expectations` after
 each was read. **Limit of script**: a script can't do it. **Polyfill gap**: a script could, and the polyfill doesn't
-yet. **Polyfill bug**: the polyfill does it wrongly. One of the 41 was already expected (csp.html's
-`'strict-dynamic'` subtest); the other 40 are new subtests.
+yet. **Polyfill bug**: the polyfill does it wrongly. One of the 42 was already expected (csp.html's
+`'strict-dynamic'` subtest); the other 41 are new subtests.
 
 | Label | Test | Subtests | What the polyfill does |
 | --- | --- | --- | --- |
-| limit of script | render-blocking.https.html | all 7 | A script can't hold back the first rendering. Every subtest first requires that a render-blocking include does. |
+| limit of script | render-blocking.https.html | all 8 | A script can't hold back the first rendering. Every subtest first requires that a render-blocking include does. |
 | limit of script | load-event.https.html | "an include delays the window's load event until it has loaded", "an include that fails stops delaying the window's load event", "an include inside included content delays the window's load event too", "an include that is removed from the page while it is fetching stops delaying the window's load event", "an include that loses its src while it is fetching stops delaying the window's load event" | A script can't delay the window's `load` event. |
 | limit of script | csp.html | "an unsafe include's scripts are judged as if written in the page; 'strict-dynamic' doesn't vouch for them", "a clone of an unsafe include's script is not from an include, while the original stays so" | Scripts that a script inserts are "not-parser-inserted", so `'strict-dynamic'` trusts them. |
 | limit of script | idl.html | "every way of creating an HTML include element gives an HTMLIncludeElement", "blocking is a DOMTokenList", "a customized built-in element can extend HTMLIncludeElement, and the attribute setters run its reactions before they return" | The browser makes an `HTMLUnknownElement`; the polyfill changes its prototype when its observer sees it in the page, so elements from `createElementNS()`, `innerHTML` and `DOMParser` aren't includes yet. A script can't make a `DOMTokenList` for an attribute, or make an interface that custom elements can extend. |
@@ -274,10 +275,8 @@ Questions for the spec's owner. The tests follow the spec as written.
    normative sentence, the safe default.
 2. **"Any HTML element"** for `style`, `id` and `class`: the tests take it literally, so SVG and MathML elements lose
    the three attributes (INC-95). The Chromium patch allows them on every element. Which is meant?
-3. **A lazy include with `blocking="render"`.** Step 5 blocks rendering before step 6 waits for the fallback to be near
-   the viewport. A parser-created `<include loading="lazy" blocking="render">` far down the page then holds the first
-   rendering until the user agent's timeout, since nothing can scroll into view on a page that isn't rendered. Not
-   tested. Should a lazy include not block, or block only once it starts fetching?
+3. **Settled: a lazy include with `blocking="render"`** doesn't block rendering while it waits, only once it starts
+   fetching. The wait is now step 5 and blocking is step 6 (owner's decision, 2026-12-23). See INC-119.
 4. **A 204 response.** A response with no body gives a null `bodyBytes`, so the include fails, while a 200 response
    with an empty body is included (INC-44 tests this as written). Is a failure meant for 204?
 5. **`src=""`** parses to the document's own URL, so `<include src="">` fetches and includes the page itself. Not

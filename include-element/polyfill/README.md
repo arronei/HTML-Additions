@@ -109,8 +109,8 @@ python -m http.server
 ### In the conformance tests
 
 `node tools/run-tests.mjs --polyfill include-element` runs the [conformance tests](../tests/) against the polyfill:
-153 of 194 subtests pass, and the 41 in [expected-failures.json](expected-failures.json) fail for the differences
-above. By label: 24 limits of script (differences 3, 4, 6, 8, 10, 11, 14 and 15), 15 polyfill gaps (1, 2, 5, 7,
+153 of 195 subtests pass, and the 42 in [expected-failures.json](expected-failures.json) fail for the differences
+above. By label: 25 limits of script (differences 3, 4, 6, 8, 10, 11, 14 and 15), 15 polyfill gaps (1, 2, 5, 7,
 9, 11, 13 and 16) and 2 polyfill bugs (5 and 13). [REQUIREMENTS.md](../tests/REQUIREMENTS.md#polyfill-expected-failures)
 names each subtest. The file changes only through `--update-expectations`, after each new failure has been read.
 

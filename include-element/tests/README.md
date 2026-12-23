@@ -68,12 +68,12 @@ frame, `DOMContentLoaded`, the window's `load`, and each include's event, in ord
 
 ## With the polyfill
 
-`node tools/run-tests.mjs --polyfill include-element` runs these tests against the polyfill: 153 of 194 pass. The 41
+`node tools/run-tests.mjs --polyfill include-element` runs these tests against the polyfill: 153 of 195 pass. The 42
 subtests in [expected-failures.json](../polyfill/expected-failures.json) are expected to fail. Each is labelled in
 [REQUIREMENTS.md](REQUIREMENTS.md#polyfill-expected-failures) and the
 [polyfill README](../polyfill/#where-the-polyfill-differs-from-the-spec):
 
-- **Limit of script** (impossible in JavaScript), 24: holding back the first rendering (all 7 subtests of
+- **Limit of script** (impossible in JavaScript), 25: holding back the first rendering (all 8 subtests of
   render-blocking.https.html), delaying the window's `load` event (5 in load-event.https.html), Content Security
   Policy treating an unsafe include's scripts as parser-inserted (2 in csp.html), the element being an
   `HTMLIncludeElement` as soon as it exists, `blocking` as a real `DOMTokenList`, and customized built-in elements

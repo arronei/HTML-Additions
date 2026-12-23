@@ -1,4 +1,4 @@
-From e0a31e44805219f91779f16cd49e48a6e47c667a Mon Sep 17 00:00:00 2001
+From cd5e18ed89b0935b6a382d972f75be6d0417d85c Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 00:01:21 -0800
 Subject: [PATCH] [Project Incubator] The displayformat attribute on <data> and
@@ -22,7 +22,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../core/editing/element_inner_text.cc        |    9 +
  .../core/editing/iterators/text_iterator.cc   |    9 +-
  .../blink/renderer/core/html/build.gni        |    2 +
- .../renderer/core/html/format_attribute.cc    | 1851 +++++++++++++++++
+ .../renderer/core/html/format_attribute.cc    | 1869 +++++++++++++++++
  .../renderer/core/html/format_attribute.h     |   86 +
  .../core/html/html_attribute_names.json5      |    1 +
  .../renderer/core/html/html_data_element.cc   |   73 +
@@ -60,7 +60,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../format-attribute/rendering.html           |  517 +++++
  .../format-attribute/resources/format.js      |  192 ++
  tools/metrics/histograms/enums.xml            |    2 +
- 44 files changed, 6237 insertions(+), 2 deletions(-)
+ 44 files changed, 6255 insertions(+), 2 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/format_attribute.cc
  create mode 100644 third_party/blink/renderer/core/html/format_attribute.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/format-attribute/README.md
@@ -208,10 +208,10 @@ index e99427226ca02..4a6cd92992e27 100644
    "persistent_widgets/persistent_widget_opener.cc",
 diff --git a/third_party/blink/renderer/core/html/format_attribute.cc b/third_party/blink/renderer/core/html/format_attribute.cc
 new file mode 100644
-index 0000000000000..d06d042307365
+index 0000000000000..d655a09a0a37f
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/format_attribute.cc
-@@ -0,0 +1,1851 @@
+@@ -0,0 +1,1869 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -249,7 +249,6 @@ index 0000000000000..d06d042307365
 +#include <vector>
 +
 +#include "base/numerics/checked_math.h"
-+#include "base/strings/string_util.h"
 +#include "base/task/single_thread_task_runner.h"
 +#include "base/time/time.h"
 +#include "third_party/blink/public/platform/task_type.h"
@@ -267,11 +266,13 @@ index 0000000000000..d06d042307365
 +#include "third_party/blink/renderer/core/html_names.h"
 +#include "third_party/blink/renderer/core/style/computed_style.h"
 +#include "third_party/blink/renderer/core/xml_names.h"
++#include "third_party/blink/renderer/platform/allow_discouraged_type.h"
 +#include "third_party/blink/renderer/platform/heap/persistent.h"
 +#include "third_party/blink/renderer/platform/language.h"
 +#include "third_party/blink/renderer/platform/runtime_enabled_features.h"
 +#include "third_party/blink/renderer/platform/wtf/date_math.h"
 +#include "third_party/blink/renderer/platform/wtf/functional.h"
++#include "third_party/blink/renderer/platform/wtf/text/ascii_ctype.h"
 +
 +namespace blink {
 +
@@ -302,6 +303,22 @@ index 0000000000000..d06d042307365
 +    }
 +  }
 +  return tokens;
++}
++
++std::string LowerAsciiString(std::string_view input) {
++  std::string result(input);
++  for (char& c : result) {
++    c = ToAsciiLower(c);
++  }
++  return result;
++}
++
++std::string UpperAsciiString(std::string_view input) {
++  std::string result(input);
++  for (char& c : result) {
++    c = ToAsciiUpper(c);
++  }
++  return result;
 +}
 +
 +String ToBlinkString(const icu::UnicodeString& value) {
@@ -368,13 +385,13 @@ index 0000000000000..d06d042307365
 +bool IsCurrencyCode(std::string_view token) {
 +  return token.size() == 3 &&
 +         std::all_of(token.begin(), token.end(),
-+                     [](char c) { return base::IsAsciiAlpha(c); });
++                     [](char c) { return IsAsciiAlpha(c); });
 +}
 +
 +bool IsAllDigits(std::string_view value) {
 +  return !value.empty() &&
 +         std::all_of(value.begin(), value.end(),
-+                     [](char c) { return base::IsAsciiDigit(c); });
++                     [](char c) { return IsAsciiDigit(c); });
 +}
 +
 +int DigitsValue(std::string_view digits) {
@@ -448,7 +465,7 @@ index 0000000000000..d06d042307365
 +
 +// https://arronei.github.io/HTML-Additions/format-attribute/spec/#classify-a-format-option
 +void ClassifyOption(const std::string& token, FormatOptions& options) {
-+  const std::string lower = base::ToLowerASCII(token);
++  const std::string lower = LowerAsciiString(token);
 +  const std::string& keyword = options.keyword;
 +  constexpr auto kDataKeywords = std::to_array<std::string_view>(
 +      {"number", "percent", "currency", "unit", "compact"});
@@ -464,7 +481,7 @@ index 0000000000000..d06d042307365
 +                           {"symbol", "narrow", "code", "name"}))) {
 +      SetOnce(options.display, lower);
 +    } else if (IsCurrencyCode(token)) {
-+      SetOnce(options.currency, base::ToUpperASCII(token));
++      SetOnce(options.currency, UpperAsciiString(token));
 +    }
 +    return;
 +  }
@@ -514,7 +531,7 @@ index 0000000000000..d06d042307365
 +    return std::nullopt;
 +  }
 +  FormatOptions options;
-+  options.keyword = base::ToLowerASCII(tokens[0]);
++  options.keyword = LowerAsciiString(tokens[0]);
 +  for (size_t i = 1; i < tokens.size(); ++i) {
 +    ClassifyOption(tokens[i], options);
 +  }
@@ -615,7 +632,7 @@ index 0000000000000..d06d042307365
 +  const size_t n = value.size();
 +  auto skip_digits = [&]() {
 +    size_t start = i;
-+    while (i < n && base::IsAsciiDigit(value[i])) {
++    while (i < n && IsAsciiDigit(value[i])) {
 +      ++i;
 +    }
 +    return i - start;
@@ -644,7 +661,7 @@ index 0000000000000..d06d042307365
 +      ++i;
 +    }
 +    size_t start = i;
-+    while (i < n && base::IsAsciiDigit(value[i])) {
++    while (i < n && IsAsciiDigit(value[i])) {
 +      if (exponent <= kMaxExponent) {
 +        exponent = exponent * 10 + (value[i] - '0');
 +      }
@@ -779,7 +796,8 @@ index 0000000000000..d06d042307365
 +// negative between operations.
 +struct ExactDecimal {
 +  bool negative = false;
-+  std::vector<uint8_t> digits;
++  std::vector<uint8_t> digits ALLOW_DISCOURAGED_TYPE(
++      "Inserts at the front and compares lexicographically");
 +  int scale = 0;
 +};
 +
@@ -963,7 +981,7 @@ index 0000000000000..d06d042307365
 +  // at least two.
 +  int significant = 0;
 +  for (char c : value.substr(0, value.find_first_of("eE"))) {
-+    if (base::IsAsciiDigit(c) && (significant || c != '0')) {
++    if (IsAsciiDigit(c) && (significant || c != '0')) {
 +      ++significant;
 +    }
 +  }
@@ -1189,7 +1207,7 @@ index 0000000000000..d06d042307365
 +  size_t Digits(int64_t& value) {
 +    value = 0;
 +    size_t start = position_;
-+    while (!AtEnd() && base::IsAsciiDigit(input_[position_])) {
++    while (!AtEnd() && IsAsciiDigit(input_[position_])) {
 +      if (value < 1000000000000) {
 +        value = value * 10 + (input_[position_] - '0');
 +      }
@@ -1335,10 +1353,10 @@ index 0000000000000..d06d042307365
 +      // A number, or nothing before a decimal point.
 +      base::CheckedNumeric<int64_t> number = 0;
 +      if (input_[position_] != '.') {
-+        if (!base::IsAsciiDigit(input_[position_])) {
++        if (!IsAsciiDigit(input_[position_])) {
 +          return false;
 +        }
-+        while (!AtEnd() && base::IsAsciiDigit(input_[position_])) {
++        while (!AtEnd() && IsAsciiDigit(input_[position_])) {
 +          number = number * 10 + (input_[position_] - '0');
 +          ++position_;
 +        }
@@ -1353,7 +1371,7 @@ index 0000000000000..d06d042307365
 +      if (unit == '.') {
 +        // Only seconds have a fraction.
 +        const size_t start = position_;
-+        while (!AtEnd() && base::IsAsciiDigit(input_[position_])) {
++        while (!AtEnd() && IsAsciiDigit(input_[position_])) {
 +          // TODO: arronei: digits finer than a millisecond are dropped, since
 +          // Intl.DurationFormat takes whole milliseconds and the spec doesn't
 +          // say how to round them.
@@ -1387,7 +1405,7 @@ index 0000000000000..d06d042307365
 +          }
 +          unit = input_[position_++];
 +        }
-+        switch (base::ToLowerASCII(unit)) {
++        switch (ToAsciiLower(unit)) {
 +          case 'y':
 +            m_is_months = true;
 +            break;
@@ -1876,7 +1894,7 @@ index 0000000000000..d06d042307365
 +      element.FastGetAttribute(html_names::kDisplayformatAttr);
 +  std::vector<std::string> tokens =
 +      SplitOnAsciiWhitespace(format.GetString().Utf8());
-+  return !tokens.empty() && base::ToLowerASCII(tokens[0]) == "relative";
++  return !tokens.empty() && LowerAsciiString(tokens[0]) == "relative";
 +}
 +
 +// How long until the text of a relative time can next change. The text of a

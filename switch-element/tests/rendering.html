@@ -1,0 +1,106 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Switch element: rendering</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/switch-element/spec/#rendering">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/switch.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const box = (el) => el.getBoundingClientRect();
+  const parts = (on, off, thumb = '<thumb></thumb>') => `<on>${on}</on><off>${off}</off>${thumb}`;
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${still}<switch id="s">${parts('On', 'Off')}</switch>`);
+    const [s, thumb] = [box($('#s')), box($('thumb'))];
+    assert_less_than(thumb.left - s.left, 4, 'off');
+    $('#s').checked = true;
+    assert_less_than(s.right - box($('thumb')).right, 4, 'on');
+    assert_greater_than(box($('thumb')).left, thumb.left);
+  }, 'on is at the right in left-to-right text');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${still}<div dir="rtl"><switch checked id="a">${parts('On', 'Off')}</switch></div>
+      <div style="writing-mode: vertical-rl"><switch checked id="b">${parts('On', 'Off')}</switch></div>`);
+    assert_true($('#a').matches(':checked'));
+    assert_less_than(box($('#a > thumb')).left - box($('#a')).left, 4, 'right to left: at the left');
+    assert_less_than(box($('#b')).bottom - box($('#b > thumb')).bottom, 4, 'vertical: at the bottom');
+    assert_greater_than(box($('#b')).height, box($('#b')).width, 'vertical: taller than wide');
+  }, 'on is at the end of the line in other directions');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${still}<switch id="s">${parts('Onward to glory', 'Off')}</switch><switch id="short">${parts('Off', 'Off')}</switch>`);
+    const off = box($('#s')).width;
+    $('#s').checked = true;
+    assert_true($('#s').matches(':checked'));
+    assert_equals(box($('#s')).width, off, 'the same in both states');
+    assert_greater_than(off, box($('#short')).width, 'as wide as the longer side needs');
+  }, 'the switch keeps its size when the state changes');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${still}<switch id="s">${parts('Onward to glory', 'Off')}</switch>`);
+    const opacity = () => ['#s > on', '#s > off'].map((side) => getComputedStyle($(side)).opacity);
+    assert_array_equals(opacity(), ['0', '1']);
+    $('#s').checked = true;
+    assert_array_equals(opacity(), ['1', '0']);
+  }, 'only the side for the current state shows, even when it is longer than the thumb');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${still}<switch id="s">${parts('', '', '<thumb><on>1</on><off>0</off></thumb>')}</switch>`);
+    const opacity = () => ['thumb > on', 'thumb > off'].map((side) => getComputedStyle($(side)).opacity);
+    assert_array_equals(opacity(), ['0', '1']);
+    $('#s').checked = true;
+    assert_array_equals(opacity(), ['1', '0']);
+  }, 'the thumb shows the content for the current state');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${still}<switch id="s"><on>On<br></on><off>Off</off></switch>`);
+    const text = document.createRange();
+    for (const side of ['on', 'off']) {
+      $('#s').checked = side === 'on';
+      text.selectNodeContents($(side).firstChild);
+      const [s, words] = [box($('#s')), text.getBoundingClientRect()];
+      const room = side === 'on' ? s.right - words.right : words.left - s.left;
+      assert_greater_than(room, box($('#s')).height * 0.7, `${side}: room for the thumb`);
+    }
+  }, 'the content is beside the thumb, not under it');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<div style="width: 90px"><switch checked id="s">${parts('Of course people will do this', 'Off')}</switch></div>`);
+    assert_true($('#s').matches(':checked'));
+    assert_less_than_equal(box($('#s')).width, 90);
+    assert_less_than_equal(box($('thumb')).right, box($('#s')).right);
+  }, 'a switch is never wider than its container');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<switch id="s"><thumb></thumb><on id="a">1</on><on id="b">2</on><p id="c">3</p></switch>`);
+    assert_equals(getComputedStyle($('#b')).display, 'none', 'a second on');
+    assert_equals(getComputedStyle($('#c')).display, 'none', 'another element');
+    assert_not_equals(getComputedStyle($('#a')).display, 'none');
+  }, 'only the first of each part is shown');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<style>#s { transition: none; switch-position: 0.25; } #s > thumb { margin-inline-start: calc(switch-position() * 100px); }</style>
+      <switch id="s"><thumb></thumb></switch>`);
+    assert_equals(getComputedStyle($('thumb')).marginInlineStart, '25px');
+  }, 'switch-position can be set, and switch-position() reads it');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<style>#s { transition: switch-position 100s; }</style><switch id="s"><thumb></thumb></switch>');
+    getComputedStyle($('#s')).opacity;
+    $('#s').checked = true;
+    getComputedStyle($('#s')).opacity;
+    assert_equals($('#s').getAnimations().length, 1);
+  }, 'switch-position can be animated');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${still}<switch id="a"></switch><switch checked id="b"></switch>`);
+    assert_greater_than(box($('#a')).width, box($('#a')).height * 1.5, 'an empty switch has a size');
+    assert_not_equals(getComputedStyle($('#a')).backgroundColor, getComputedStyle($('#b')).backgroundColor);
+  }, 'an empty switch is drawn, and its states differ');
+</script>

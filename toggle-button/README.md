@@ -25,7 +25,8 @@ call. `pressed` holds the state.
 
 ## What about switches?
 
-On/off switches are not part of this proposal, because standards groups are already adding them:
+On/off switches are not part of this proposal. [Switch element](../switch-element/) is a separate one, and standards groups
+are already adding a switch of their own:
 [`<input type="checkbox" switch>`](https://github.com/whatwg/html/pull/9546) has shipped in Safari since 17.4 and is
 behind a flag in Chrome. Toggle buttons have only
 [Open UI's press button explainer](https://open-ui.org/components/press-button.explainer/), which isn't active.

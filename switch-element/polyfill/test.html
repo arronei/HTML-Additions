@@ -1,0 +1,97 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Switch element polyfill: tests</title>
+<script src="switch-element.js"></script>
+<pre id="log"></pre>
+<script>
+  'use strict';
+  const log = document.getElementById('log');
+  let failed = 0;
+  const tests = [];
+  const test = (name, body) => tests.push([name, body]);
+
+  function assertEqual(actual, expected, label) {
+    const a = JSON.stringify(actual);
+    const e = JSON.stringify(expected);
+    if (a !== e) throw new Error(`${label}: expected ${e}, got ${a}`);
+  }
+
+  // The polyfill sees new markup and attribute changes a microtask late.
+  async function fixture(html) {
+    const container = document.createElement('div');
+    container.id = 'fixture';
+    container.innerHTML = html;
+    document.body.append(container);
+    await Promise.resolve();
+    return (selector) => container.querySelector(selector);
+  }
+
+  test('ARIA attributes follow the state', async () => {
+    const $ = await fixture('<switch id="a"></switch><switch checked disabled id="b"></switch>');
+    const aria = (el) => ['role', 'aria-checked', 'aria-disabled', 'tabindex'].map((name) => el.getAttribute(name));
+    assertEqual(aria($('#a')), ['switch', 'false', null, '0'], 'off');
+    assertEqual(aria($('#b')), ['switch', 'true', 'true', null], 'on and disabled');
+    $('#a').click();
+    assertEqual($('#a').getAttribute('aria-checked'), 'true', 'after a click');
+    $('#b').disabled = false;
+    await Promise.resolve();
+    assertEqual(aria($('#b')), ['switch', 'true', null, '0'], 'enabled again');
+  });
+
+  test("an author's name and tabindex are kept", async () => {
+    const $ = await fixture('<label id="l">Label <switch aria-label="Name" tabindex="-1" id="a"></switch></label>');
+    assertEqual(['aria-label', 'aria-labelledby', 'tabindex'].map((name) => $('#a').getAttribute(name)), ['Name', null, '-1'], 'attributes');
+  });
+
+  test('a label that is added later names the switch', async () => {
+    const $ = await fixture('<p><switch id="late"></switch></p>');
+    $('p').insertAdjacentHTML('beforeend', '<label for="late" id="l">Late</label>');
+    await Promise.resolve();
+    assertEqual($('#late').getAttribute('aria-labelledby'), 'l', 'aria-labelledby');
+  });
+
+  test('a click on a link inside a label is for the link', async () => {
+    const $ = await fixture('<label><switch id="s"></switch> I read <a href="#terms">the terms</a></label>');
+    $('a').click();
+    assertEqual($('#s').checked, false, 'checked');
+  });
+
+  test("the spec's names work in style elements", async () => {
+    const $ = await fixture(`<style>
+      switch.x { transition: none; }
+      switch.x:checked { color: rgb(1, 2, 3); }
+      switch.x:not(:checked)::slider-thumb { inline-size: calc(10px + switch-position() * 5px); }
+      switch.x::slider-thumb { inline-size: calc(20px + switch-position() * 5px); }
+      </style><switch class="x" id="s"></switch>`);
+    assertEqual(getComputedStyle($('#s'), '::before').inlineSize, '10px', 'off');
+    $('#s').checked = true;
+    assertEqual(getComputedStyle($('#s'), '::before').inlineSize, '25px', 'on');
+    assertEqual(getComputedStyle($('#s')).color, 'rgb(1, 2, 3)', ':checked');
+  });
+
+  test('other controls keep their own pseudo-classes', async () => {
+    const $ = await fixture('<style>input:checked { margin-left: 7px; }</style><input type="checkbox" checked id="c">');
+    assertEqual(getComputedStyle($('#c')).marginLeft, '7px', 'a checkbox');
+    assertEqual($('#fixture, div, input:checked') !== null, true, 'querySelector');
+  });
+
+  test('the default style is easy to override', async () => {
+    const $ = await fixture('<style>switch { background: rgb(1, 2, 3); }</style><switch checked id="s"></switch>');
+    assertEqual(getComputedStyle($('#s')).backgroundColor, 'rgb(1, 2, 3)', 'background');
+  });
+
+  (async () => {
+    for (const [name, body] of tests) {
+      document.getElementById('fixture')?.remove();
+      try {
+        await body();
+        log.textContent += `PASS  ${name}\n`;
+      } catch (error) {
+        failed++;
+        log.textContent += `FAIL  ${name}\n      ${error.message}\n`;
+      }
+    }
+    log.textContent += failed ? `\n${failed} FAILED\n` : '\nALL PASSED\n';
+    document.title = failed ? 'FAIL' : 'PASS';
+  })();
+</script>

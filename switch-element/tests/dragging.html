@@ -1,0 +1,71 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Switch element: dragging</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/switch-element/spec/#dragging">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/switch.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const wide = '<style>switch { inline-size: 200px; }</style>';
+  const cases = [
+    ['left to right', 'dir="ltr"', [80, 0]],
+    ['right to left', 'dir="rtl"', [-80, 0]],
+    ['vertical', 'style="writing-mode: vertical-rl"', [0, 80]],
+  ];
+  for (const [name, attributes, [x, y]] of cases) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, `${wide}<div ${attributes}><switch id="s"></switch></div>`);
+      const events = recordEvents($('#s'), ['input', 'change']);
+      // The pointer starts at the middle, and has to move half the track.
+      await drag($('#s'), [x / 2, y / 2], [x, y], [x * 1.5, y * 1.5]);
+      assert_true($('#s').checked, 'toward on');
+      assert_array_equals(events, ['input s true', 'change s true']);
+      await drag($('#s'), [x / 2, y / 2], [x * 1.5, y * 1.5]);
+      assert_true($('#s').checked, 'toward on again');
+      await drag($('#s'), [-x / 2, -y / 2], [-x * 1.5, -y * 1.5]);
+      assert_false($('#s').checked, 'toward off');
+    }, `dragging toward on turns it on, ${name}`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${wide}<switch id="s"></switch>`);
+    const events = recordEvents($('#s'));
+    await drag($('#s'), [40, 0], [120, 0], [20, 0]);
+    assert_false($('#s').checked);
+    assert_array_equals(events, []);
+  }, 'letting go on the side it came from changes nothing and fires no click');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${wide}<switch id="s"></switch>`);
+    const seen = [];
+    const during = () => seen.push([$('#s').checked, getComputedStyle($('#s')).getPropertyValue('switch-position')
+      || getComputedStyle($('#s')).getPropertyValue('--switch-position')]);
+    window.addEventListener('pointermove', during);
+    t.add_cleanup(() => window.removeEventListener('pointermove', during));
+    await drag($('#s'), [0, 0], [60, 0], [200, 0]);
+    assert_false(seen.at(-1)[0], 'the state waits until the pointer is let go');
+    assert_equals(Number(seen.at(-1)[1]), 1, 'the thumb stops at the end');
+    const middle = Number(seen.at(-2)[1]);
+    assert_true(middle > 0 && middle < 1, `the thumb follows the pointer: ${middle}`);
+    assert_true($('#s').checked);
+  }, 'the thumb follows the pointer, and the state changes when it is let go');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${wide}<switch id="s"></switch>`);
+    $('#s').addEventListener('click', (event) => event.preventDefault());
+    await drag($('#s'), [40, 0], [120, 0]);
+    assert_false($('#s').checked);
+  }, 'canceling the click cancels a drag');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${wide}<switch disabled id="s"></switch>`);
+    await drag($('#s'), [40, 0], [120, 0]);
+    assert_false($('#s').checked);
+  }, 'a disabled switch can not be dragged');
+</script>

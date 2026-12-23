@@ -10,6 +10,7 @@ Scripts for maintaining the proposals. They aren't part of any proposal.
 | [chrome.mjs](chrome.mjs) | Launches headless Chrome and talks to it over the DevTools protocol, for the other scripts. Set `CHROME` to use a Chrome that isn't in a standard location. It hides scrollbars unless a script passes `{ scrollbars: true }`. |
 | [relation-screenshots.mjs](relation-screenshots.mjs) | Regenerates the images in [relation-attribute/spec/images/](../relation-attribute/spec/images/) from [relation-attribute/polyfill/demo.html](../relation-attribute/polyfill/demo.html) the same way. Run it with `node tools/relation-screenshots.mjs`. |
 | [scrollsync-screenshots.mjs](scrollsync-screenshots.mjs) | Regenerates the images in [scrollsync-attribute/spec/images/](../scrollsync-attribute/spec/images/) from [scrollsync-attribute/polyfill/demo.html](../scrollsync-attribute/polyfill/demo.html) the same way, after scrolling one pane in each example. It shows scrollbars, so their thumbs show where the panes are. Run it with `node tools/scrollsync-screenshots.mjs`. |
+| [switch-screenshots.mjs](switch-screenshots.mjs) | Regenerates the images in [switch-element/spec/images/](../switch-element/spec/images/) from [switch-element/polyfill/figures.html](../switch-element/polyfill/figures.html), a page with only the spec's figures. Run it with `node tools/switch-screenshots.mjs`. |
 
 ## `chart-screenshots.mjs`
 

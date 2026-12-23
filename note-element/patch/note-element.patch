@@ -1,4 +1,4 @@
-From 9822dd8eee3f6277135f1e688880cbcf12330df1 Mon Sep 17 00:00:00 2001
+From d51e6f3bff8401a813fa09a588faefcb2bab3e64 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 09:38:45 -0800
 Subject: [PATCH] Add note and notes elements with footnote presentation
@@ -21,7 +21,7 @@ Tests in wpt_internal/note-element.
  .../core/css/css_identifier_value_mappings.h  |   7 +
  .../renderer/core/css/css_properties.json5    |   5 +
  .../blink/renderer/core/css/css_selector.cc   |  19 +
- .../blink/renderer/core/css/css_selector.h    |   7 +-
+ .../blink/renderer/core/css/css_selector.h    |   4 +
  .../renderer/core/css/css_test_helpers.cc     |   4 +
  .../core/css/css_value_keywords.json5         |   4 +
  .../rule_invalidation_data_visitor.cc         |   2 +
@@ -35,7 +35,7 @@ Tests in wpt_internal/note-element.
  .../core/dom/layout_tree_builder_traversal.cc |  26 +-
  third_party/blink/renderer/core/dom/node.h    |  11 +
  .../blink/renderer/core/dom/pseudo_element.cc |  31 +-
- .../renderer/core/dom/pseudo_element_data.h   |  34 +-
+ .../renderer/core/dom/pseudo_element_data.h   |  30 +
  .../renderer/core/editing/frame_selection.cc  |  32 +-
  .../blink/renderer/core/html/build.gni        |   4 +
  .../renderer/core/html/html_note_element.cc   | 764 ++++++++++++++++++
@@ -52,7 +52,7 @@ Tests in wpt_internal/note-element.
  .../renderer/core/layout/layout_object.h      |   6 +
  .../renderer/core/page/focus_controller.cc    |  11 +-
  .../renderer/core/style/computed_style.h      |  22 +-
- .../core/style/computed_style_constants.h     |   6 +-
+ .../core/style/computed_style_constants.h     |   4 +
  .../blink/renderer/core/style/display_style.h |   2 +
  .../renderer/modules/accessibility/ax_enums.h |   2 +
  .../modules/accessibility/ax_node_object.cc   |  51 ++
@@ -80,7 +80,7 @@ Tests in wpt_internal/note-element.
  .../note-element/resources/fixture.js         |  19 +
  .../note-element/resources/helpers.js         |  83 ++
  tools/metrics/histograms/enums.xml            |   2 +
- 66 files changed, 4337 insertions(+), 29 deletions(-)
+ 66 files changed, 4332 insertions(+), 25 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/html_note_element.cc
  create mode 100644 third_party/blink/renderer/core/html/html_note_element.h
  create mode 100644 third_party/blink/renderer/core/html/html_notes_element.cc
@@ -276,24 +276,20 @@ index 79f07052f9900..e730f0ce291ea 100644
  
      // It's possible that we should support ::slotted() after ::part().
 diff --git a/third_party/blink/renderer/core/css/css_selector.h b/third_party/blink/renderer/core/css/css_selector.h
-index 3390bef3e9234..ce13371356caf 100644
+index 3390bef3e9234..c047a43bf2d82 100644
 --- a/third_party/blink/renderer/core/css/css_selector.h
 +++ b/third_party/blink/renderer/core/css/css_selector.h
-@@ -442,8 +442,13 @@ class CORE_EXPORT CSSSelector {
-     // ::skeleton for preview rendering
-     kPseudoSkeleton,
- 
+@@ -419,6 +419,10 @@ class CORE_EXPORT CSSSelector {
+     kPseudoScrollMarkerGroup,
+     // Scroll button pseudo for Carousel
+     kPseudoScrollButton,
 +    // Project Incubator: ::footnote-call and ::footnote-marker.
 +    // https://arronei.github.io/HTML-Additions/note-element/spec/#calls-and-markers
 +    kPseudoFootnoteCall,
 +    kPseudoFootnoteMarker,
-+
-     // Keep `kLastPseudoType` updated when adding new values.
--    kLastPseudoType = kPseudoSkeleton,
-+    kLastPseudoType = kPseudoFootnoteMarker,
-   };
  
-   enum class AttributeMatchType : int {
+     // Overscroll gesture support.
+     kPseudoOverscrollAreaParent,
 diff --git a/third_party/blink/renderer/core/css/css_test_helpers.cc b/third_party/blink/renderer/core/css/css_test_helpers.cc
 index 7a1d01a4e2591..2eb589ea42dcb 100644
 --- a/third_party/blink/renderer/core/css/css_test_helpers.cc
@@ -765,7 +761,7 @@ index 445008f65e6da..99f2389deb210 100644
      case kPseudoIdScrollMarker:
      case kPseudoIdScrollButtonBlockStart:
 diff --git a/third_party/blink/renderer/core/dom/pseudo_element_data.h b/third_party/blink/renderer/core/dom/pseudo_element_data.h
-index 2ca8cc70708d3..18793abe45e86 100644
+index 2ca8cc70708d3..c1125ed5cfc85 100644
 --- a/third_party/blink/renderer/core/dom/pseudo_element_data.h
 +++ b/third_party/blink/renderer/core/dom/pseudo_element_data.h
 @@ -104,6 +104,8 @@ class PseudoElementData final : public GarbageCollected<PseudoElementData>,
@@ -788,16 +784,14 @@ index 2ca8cc70708d3..18793abe45e86 100644
  
    Member<TransitionPseudoElementData> transition_data_;
  
-@@ -148,7 +154,8 @@ inline bool PseudoElementData::HasPseudoElements() const {
-   return generated_check_ || generated_before_ || generated_after_ ||
-          generated_expand_icon_ || generated_picker_icon_ ||
-          generated_interest_button_ || generated_marker_ || backdrop_ ||
--         skeleton_ || generated_first_letter_ || transition_data_ ||
-+         skeleton_ || footnote_call_ || footnote_marker_ ||
-+         generated_first_letter_ || transition_data_ ||
-          generated_overscroll_area_parent_ ||
-          generated_scroll_marker_group_before_ ||
-          generated_scroll_marker_group_after_ || generated_scroll_marker_ ||
+@@ -156,6 +162,7 @@ inline bool PseudoElementData::HasPseudoElements() const {
+          generated_scroll_button_inline_start_ ||
+          generated_scroll_button_inline_end_ ||
+          generated_scroll_button_block_end_ ||
++         footnote_call_ || footnote_marker_ ||
+          (column_pseudo_elements_ && !column_pseudo_elements_->empty()) ||
+          (highlight_pseudo_elements_ && !highlight_pseudo_elements_->empty());
+ }
 @@ -178,6 +185,8 @@ inline void PseudoElementData::ClearPseudoElements() {
    SetPseudoElement(kPseudoIdScrollButtonInlineEnd, nullptr);
    SetPseudoElement(kPseudoIdScrollButtonBlockEnd, nullptr);
@@ -835,16 +829,14 @@ index 2ca8cc70708d3..18793abe45e86 100644
    if (kPseudoIdScrollMarkerGroupBefore == pseudo_id) {
      return generated_scroll_marker_group_before_.Get();
    }
-@@ -407,7 +430,8 @@ inline bool PseudoElementData::HasScrollButtonOrMarkerGroupPseudos() const {
+@@ -407,6 +430,7 @@ inline bool PseudoElementData::HasScrollButtonOrMarkerGroupPseudos() const {
  
  inline bool PseudoElementData::HasAXIncludedPseudos() const {
    return generated_before_ || generated_after_ || generated_marker_ ||
--         generated_scroll_marker_ || HasScrollButtonOrMarkerGroupPseudos();
-+         generated_scroll_marker_ || footnote_call_ || footnote_marker_ ||
-+         HasScrollButtonOrMarkerGroupPseudos();
++         footnote_call_ || footnote_marker_ ||
+          generated_scroll_marker_ || HasScrollButtonOrMarkerGroupPseudos();
  }
  
- inline PseudoElementData::PseudoElementVector
 @@ -435,6 +459,12 @@ PseudoElementData::GetPseudoElements() const {
    if (skeleton_) {
      result.push_back(skeleton_);
@@ -2039,20 +2031,20 @@ index a39c7c3c68cf8..636ae873075bc 100644
      } else {
        const EphemeralRange& range = frame_->Selection()
 diff --git a/third_party/blink/renderer/core/inspector/inspector_dom_agent.cc b/third_party/blink/renderer/core/inspector/inspector_dom_agent.cc
-index 7ac2c1b74cc27..987563787aab0 100644
+index 7ac2c1b74cc27..fdf8bd7d28cd3 100644
 --- a/third_party/blink/renderer/core/inspector/inspector_dom_agent.cc
 +++ b/third_party/blink/renderer/core/inspector/inspector_dom_agent.cc
-@@ -338,6 +338,10 @@ protocol::DOM::PseudoType InspectorDOMAgent::ProtocolPseudoElementType(
+@@ -336,6 +336,10 @@ protocol::DOM::PseudoType InspectorDOMAgent::ProtocolPseudoElementType(
+       return protocol::DOM::PseudoTypeEnum::ViewTransitionOld;
+     case kPseudoIdOverscrollAreaParent:
        return protocol::DOM::PseudoTypeEnum::OverscrollAreaParent;
-     case kPseudoIdSkeleton:
-       return protocol::DOM::PseudoTypeEnum::Skeleton;
 +    case kPseudoIdFootnoteCall:
 +      return protocol::DOM::PseudoTypeEnum::FootnoteCall;
 +    case kPseudoIdFootnoteMarker:
 +      return protocol::DOM::PseudoTypeEnum::FootnoteMarker;
+     case kPseudoIdSkeleton:
+       return protocol::DOM::PseudoTypeEnum::Skeleton;
      case kAfterLastInternalPseudoId:
-     case kPseudoIdNone:
-     case kPseudoIdInvalid:
 @@ -477,6 +481,12 @@ PseudoId InspectorDOMAgent::ProtocolPseudoTypeToPseudoId(
    if (type == protocol::DOM::PseudoTypeEnum::Skeleton) {
      return kPseudoIdSkeleton;
@@ -2272,29 +2264,20 @@ index 3adc84a9a8927..d2370635cb8fe 100644
    // font
    void SetFontDescription(const FontDescription& v) {
 diff --git a/third_party/blink/renderer/core/style/computed_style_constants.h b/third_party/blink/renderer/core/style/computed_style_constants.h
-index 446626defb278..94d85251ba4c3 100644
+index 446626defb278..547c22c8d13cc 100644
 --- a/third_party/blink/renderer/core/style/computed_style_constants.h
 +++ b/third_party/blink/renderer/core/style/computed_style_constants.h
-@@ -98,6 +98,10 @@ enum PseudoId : uint8_t {
+@@ -97,6 +97,10 @@ enum PseudoId : uint8_t {
+   kPseudoIdViewTransitionNew,
  
    kPseudoIdSkeleton,
-   kPseudoIdOverscrollAreaParent,
 +  // Project Incubator: the note element's footnote call and marker.
 +  // https://arronei.github.io/HTML-Additions/note-element/spec/#calls-and-markers
 +  kPseudoIdFootnoteCall,
 +  kPseudoIdFootnoteMarker,
+   kPseudoIdOverscrollAreaParent,
  
    // Internal IDs follow:
-   kPseudoIdFirstLineInherited,
-@@ -129,7 +133,7 @@ enum PseudoId : uint8_t {
-   kPseudoIdInvalid,
-   kFirstPublicPseudoId = kPseudoIdFirstLine,
-   kLastTrackedPublicPseudoId = kPseudoIdGrammarError,
--  kLastPublicPseudoId = kPseudoIdOverscrollAreaParent,
-+  kLastPublicPseudoId = kPseudoIdFootnoteMarker,
-   kFirstInternalPseudoId = kPseudoIdFirstLineInherited,
- };
- 
 diff --git a/third_party/blink/renderer/core/style/display_style.h b/third_party/blink/renderer/core/style/display_style.h
 index 449530c8ad63b..665e62255fe5a 100644
 --- a/third_party/blink/renderer/core/style/display_style.h

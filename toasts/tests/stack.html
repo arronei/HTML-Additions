@@ -1,0 +1,51 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>popover=toast: the stack, and waiting for room</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/toasts/spec/#waiting">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/toasts.js"></script>
+<style>[popover] { transition: none !important; }</style>
+<body>
+<script>
+  'use strict';
+
+  const four = [1, 2, 3, 4].map((n) => `<div id="t${n}" popover="toast" style="box-sizing: border-box; height: 40vh">${n} <button>Close</button></div>`).join('');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, four);
+    const toasts = [1, 2, 3, 4].map((n) => $(`t${n}`));
+    await show(...toasts);
+    const numbers = () => toasts.flatMap((el, i) => (el.checkVisibility() ? [i + 1] : []));
+    assert_array_equals(numbers(), [1, 2], 'only the toasts that fit are rendered (#waiting)');
+    assert_true(toasts.every(isOpen), 'waiting toasts match :popover-open');
+    toasts[2].hidePopover();
+    toasts[0].hidePopover();
+    await rendered();
+    assert_array_equals(numbers(), [2, 4], 'the next one that is still showing takes the place, and a hidden one is never seen');
+  }, 'toasts that don\'t fit wait for room, in order');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="a" popover="toast" style="height: 200vh">A <button>Close</button></div>');
+    await show($('a'));
+    assert_true($('a').checkVisibility(), 'a toast is displayed when no other is, even if it doesn\'t fit (#waiting)');
+  }, 'a toast alone never waits');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="a" popover="toast">A <button>Close</button></div><div id="b" popover="toast">B <button>Close</button></div><div id="c" popover="toast">C <button>Close</button></div>');
+    await show($('a'), $('b'), $('c'));
+    const rect = (id) => $(id).getBoundingClientRect();
+    assert_greater_than(rect('c').top, innerHeight / 2, 'the stack is at the block-end edge (#placement)');
+    assert_greater_than(rect('c').left, innerWidth / 2, 'and the inline-end edge');
+    assert_less_than_equal(rect('b').bottom, rect('c').top, 'the newest is nearest the edge, and nothing overlaps');
+    assert_less_than_equal(rect('a').bottom, rect('b').top, 'the oldest is farthest');
+    const { bottom } = rect('c');
+    $('c').hidePopover();
+    await rendered();
+    assert_approx_equals(rect('b').bottom, bottom, 1, 'the others close the gap');
+  }, 'toasts form one stack, newest nearest the edge');
+</script>

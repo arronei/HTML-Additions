@@ -1,0 +1,94 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>popover=toast: the keyword and showing</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/toasts/spec/#the-toast-state">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/toasts.js"></script>
+<style>[popover] { transition: none !important; }</style>
+<body>
+<script>
+  'use strict';
+
+  test(() => {
+    const el = document.createElement('div');
+    el.popover = 'toast';
+    assert_equals(el.popover, 'toast', 'the IDL attribute returns the keyword');
+    assert_equals(el.getAttribute('popover'), 'toast', 'and sets the content attribute');
+    el.setAttribute('popover', 'ToAsT');
+    assert_equals(el.popover, 'toast', 'keywords are ASCII case-insensitive, and the canonical one is returned');
+  }, 'popover reflects the toast keyword');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <div id="auto" popover>Menu</div><div id="manual" popover="manual">Panel</div>
+      <div id="a" popover="toast">A</div><div id="b" popover="toast">B</div>`);
+    $('auto').showPopover();
+    $('manual').showPopover();
+    await show($('a'), $('b'));
+    assert_true(isOpen($('auto')), 'an auto popover stays open when a toast is shown (#the-toast-state)');
+    assert_true(isOpen($('manual')), 'and a manual one');
+    assert_true(isOpen($('a')), 'and another toast');
+    $('auto').hidePopover();
+    $('auto').showPopover();
+    assert_true(isOpen($('a')) && isOpen($('b')), 'showing an auto popover leaves toasts open');
+  }, 'toasts and other popovers don\'t hide each other');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<button id="out">Elsewhere</button><div id="a" popover="toast">A <button>Undo</button></div>');
+    await show($('a'));
+    await test_driver.click($('out'));
+    assert_true(isOpen($('a')), 'a click elsewhere leaves the toast open (#the-toast-state)');
+  }, 'a toast isn\'t light dismissed');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <button id="s" popovertarget="c">Show</button>
+      <div id="a" popover="toast" autofocus tabindex="-1">A</div>
+      <div id="b" popover="toast"><button autofocus>Undo</button></div>
+      <div id="c" popover="toast"><button id="cb" autofocus>Undo</button></div>`);
+    $('s').focus();
+    await show($('a'), $('b'));
+    assert_equals(document.activeElement, $('s'), 'showPopover() doesn\'t move focus, whatever has autofocus (#toast-list)');
+    await test_driver.click($('s'));
+    await rendered();
+    assert_true(isOpen($('c')), 'a popovertarget button shows a toast');
+    assert_equals(document.activeElement, $('s'), 'and doesn\'t move focus either');
+    assert_true($('cb').hasAttribute('autofocus'), 'the attribute is untouched');
+  }, 'showing a toast never moves focus');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="a" popover="toast">A <button id="x" command="hide-popover" commandfor="a">Close</button></div>');
+    const events = [];
+    for (const type of ['beforetoggle', 'toggle']) $('a').addEventListener(type, (e) => events.push(`${type} ${e.oldState} ${e.newState}`));
+    await show($('a'));
+    await wait(t, 0);
+    const closed = nextEvent($('a'), 'toggle');
+    await test_driver.click($('x'));
+    await closed;
+    assert_array_equals(events, ['beforetoggle closed open', 'toggle closed open', 'beforetoggle open closed', 'toggle open closed'], 'the popover events fire as for other popovers');
+    $('a').addEventListener('beforetoggle', (e) => e.preventDefault(), { once: true });
+    $('a').showPopover();
+    await rendered();
+    assert_false(isOpen($('a')), 'canceling beforetoggle keeps the toast from showing');
+  }, 'a toast fires beforetoggle and toggle, and a button can hide it');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="a" popover="toast">A <button>Undo</button></div>');
+    await show($('a'));
+    $('a').popover = 'manual';
+    await rendered();
+    assert_false(isOpen($('a')), 'the state changed, so the popover is hidden, as between other states (#toast-list)');
+  }, 'changing the attribute to another state hides the toast');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="div" popover="toast">A</div><div id="alert" popover="toast" role="alert">B</div><ul><li id="li" popover="toast">C</li></ul>');
+    await show($('div'), $('alert'), $('li'));
+    assert_equals(await test_driver.get_computed_role($('alert')), 'alert', 'a role from the attribute is kept (#announcing)');
+    assert_equals(await test_driver.get_computed_role($('div')), 'status', 'a generic element gets the default role (#announcing)');
+  }, 'a toast\'s default role is status');
+</script>

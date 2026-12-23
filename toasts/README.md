@@ -2,8 +2,6 @@
 
 **Stage 0: Proposal.** [What the stages mean](../process/)
 
-A first draft, with a spec only. The polyfill, demo, and tests come once the main choices are settled.
-
 A `toast` keyword for the `popover` attribute makes a popover a toast: a short message that appears, stays long enough
 to be read, and goes away by itself.
 
@@ -29,6 +27,8 @@ to be read, and goes away by itself.
 | Folder | Contents |
 | --- | --- |
 | [spec/](spec/) | The specification. [index.bs](spec/index.bs) is the Bikeshed source, and [index.html](spec/index.html) is the rendered spec. |
+| [polyfill/](polyfill/) | A JavaScript implementation, with a [demo](polyfill/demo.html) and its own tests. |
+| [tests/](tests/) | Conformance tests in web-platform-tests format. |
 
 To rebuild the spec after editing `index.bs`, run this from this folder:
 

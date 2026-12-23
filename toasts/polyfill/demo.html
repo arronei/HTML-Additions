@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Toasts: polyfill demo</title>
+<script src="../../resources/demo-polyfill.js" data-polyfill="toasts.js"
+        data-native="(() => { const el = document.createElement('div'); el.popover = 'toast'; return el.popover === 'toast'; })()"></script>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+  body { max-width: 46rem; margin: 0 auto; padding: 1rem 1rem 8rem; }
+  button, select { font: inherit; }
+  .try { margin: 0.25rem 0 0.5rem; color: light-dark(#59636e, #9198a1); }
+  output { display: block; margin-top: 0.75rem; padding: 0.5rem 0.75rem; border-radius: 0.5rem; background: #8881;
+           font-family: ui-monospace, monospace; white-space: pre-wrap; min-block-size: 1.5em; }
+  .past-toasts { max-width: 30rem; }
+
+  /* The page's own look. Everything else comes from the default styles. */
+  [popover=toast] { border-color: transparent; background: light-dark(#262626, #e8e8e8); color: light-dark(#fff, #111);
+                    box-shadow: 0 0.2rem 0.8rem #0005; }
+  [popover=toast] button { margin-inline-start: 0.5rem; }
+  [popover=toast][role=alert] { background: light-dark(#8f1d1d, #ffd7d5); }
+</style>
+
+<h1>Toasts: polyfill demo</h1>
+<p>
+  Live versions of the examples in the <a href="../spec/index.html">Toasts spec</a>, running on <code>toasts.js</code>.
+</p>
+
+<h2>A message that goes away</h2>
+<p class="try">It stays for about 6 seconds, and longer while you point at it or work in another window.</p>
+<button popovertarget="sent" popovertargetaction="show">Send</button>
+<div id="sent" popover="toast">Message sent</div>
+
+<h2>A message with buttons</h2>
+<p class="try">It has buttons, so it stays until you use one. Focus doesn't move when it appears. <kbd>F8</kbd> moves
+  you to it and back, and <kbd>Esc</kbd> closes it while you're in it.</p>
+<button popovertarget="moved" popovertargetaction="show">Move to Trash</button>
+<div id="moved" popover="toast">
+  3 files moved to Trash
+  <button id="undo">Undo</button>
+  <button command="hide-popover" commandfor="moved">Close</button>
+</div>
+
+<h2>An urgent message</h2>
+<p class="try"><code>role="alert"</code> makes a screen reader say it at once. It stays because it has a button.</p>
+<button popovertarget="offline" popovertargetaction="show">Go offline</button>
+<div id="offline" popover="toast" role="alert">
+  You're offline. Changes are saved on this device.
+  <button command="hide-popover" commandfor="offline">Close</button>
+</div>
+
+<h2>Many at once</h2>
+<p class="try">As many as fit are shown, and the rest wait for room. Make the window short to see it.</p>
+<button id="many">Finish 20 uploads</button>
+
+<h2>Changing text</h2>
+<p class="try">The new text is announced, and its time starts again.</p>
+<button id="upload">Upload</button>
+
+<h2>From inside a modal dialog</h2>
+<p class="try">The toast is above the dialog, and its button works.</p>
+<button command="show-modal" commandfor="share">Share…</button>
+<dialog id="share">
+  <p>Link: <code>https://example.com/plan</code></p>
+  <button id="copy">Copy</button>
+  <button command="close" commandfor="share">Done</button>
+</dialog>
+<div id="copied" popover="toast">Link copied <button id="uncopy">Never mind</button></div>
+
+<h2>The browser's part</h2>
+<p class="try">These stand in for the browser's own settings and interface. They aren't part of the page.</p>
+<label>Messages stay
+  <select id="scale">
+    <option value="1">as long as the browser thinks</option>
+    <option value="3">three times as long</option>
+    <option value="Infinity">until I close them</option>
+  </select>
+</label>
+<button id="past">Past messages</button> or <kbd>Shift</kbd>+<kbd>F8</kbd>
+
+<h2>Events</h2>
+<output id="log"></output>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+
+  // Makes a toast, shows it, and removes it once it has gone.
+  function toast(text) {
+    const el = document.createElement('div');
+    el.popover = 'toast';
+    el.textContent = text;
+    el.addEventListener('toggle', (event) => { if (event.newState === 'closed') el.remove(); });
+    document.body.append(el);
+    el.showPopover();
+    return el;
+  }
+
+  $('undo').addEventListener('click', () => { $('moved').hidePopover(); toast('3 files put back'); });
+  $('many').addEventListener('click', () => { for (let i = 1; i <= 20; i++) toast(`photo-${i}.jpg uploaded`); });
+  $('upload').addEventListener('click', () => {
+    const el = toast('Uploading report.pdf…');
+    setTimeout(() => { el.textContent = 'report.pdf uploaded'; }, 2500);
+  });
+  $('copy').addEventListener('click', () => { if (!$('copied').matches(':popover-open')) $('copied').showPopover(); });
+  $('uncopy').addEventListener('click', () => $('copied').hidePopover());
+
+  // With a native implementation, or with the polyfill off, there is nothing to stand in for.
+  if (window.toastsPolyfill) {
+    $('scale').addEventListener('change', () => {
+      toastsPolyfill.userSettings.timeScale = Number($('scale').value);
+      toastsPolyfill.refresh();
+    });
+    $('past').addEventListener('click', () => toastsPolyfill.showPastToasts());
+  } else {
+    $('scale').disabled = $('past').disabled = true;
+  }
+
+  document.addEventListener('toggle', (event) => {
+    if (event.target.popover !== 'toast') return;
+    const text = event.target.firstChild.data.trim();
+    $('log').textContent = `${event.newState === 'open' ? 'shown ' : 'hidden'}  ${text}\n${$('log').textContent}`.split('\n').slice(0, 8).join('\n');
+  }, true);
+</script>

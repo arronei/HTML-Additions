@@ -1,0 +1,233 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>popover=toast polyfill: tests</title>
+<script src="toasts.js"></script>
+<pre id="log"></pre>
+<script>
+  'use strict';
+  const log = document.getElementById('log');
+  const tests = [];
+  let failed = 0;
+  const test = (name, body) => tests.push([name, body]);
+
+  function assertEqual(actual, expected, label) {
+    const a = JSON.stringify(actual);
+    const e = JSON.stringify(expected);
+    if (a !== e) throw new Error(`${label}: expected ${e}, got ${a}`);
+  }
+  function fixture(html) {
+    const container = document.createElement('div');
+    container.id = 'fixture';
+    container.innerHTML = html;
+    document.body.append(container);
+    return (id) => document.getElementById(id);
+  }
+  const frames = async () => { for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); };
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const open = (el) => el.matches(':popover-open');
+  const polyfill = window.toastsPolyfill;
+  const FAST = 0.02; // A one-word toast stays 112 ms.
+
+  // What the polyfill asks assistive technologies to say.
+  const said = [];
+  Element.prototype.ariaNotify = function (text, options) { said.push([text, options.priority]); };
+
+  test('popover reflects toast, in any case', async () => {
+    const el = document.createElement('div');
+    el.popover = 'toast';
+    assertEqual([el.popover, el.getAttribute('popover')], ['toast', 'toast'], 'toast');
+    el.setAttribute('popover', 'TOAST');
+    assertEqual(el.popover, 'toast', 'uppercase');
+    el.popover = 'bogus';
+    assertEqual(el.popover, 'manual', 'unknown');
+    el.popover = null;
+    assertEqual(el.popover, null, 'none');
+  });
+
+  test('a toast times out, fires its events, and is listed as past', async () => {
+    const $ = fixture('<div id="a" popover="toast">Sent</div>');
+    const events = [];
+    for (const type of ['beforetoggle', 'toggle']) $('a').addEventListener(type, (e) => events.push(`${type} ${e.newState}`));
+    polyfill.userSettings.timeScale = FAST;
+    $('a').showPopover();
+    await wait(400);
+    assertEqual(events, ['beforetoggle open', 'toggle open', 'beforetoggle closed', 'toggle closed'], 'events');
+    assertEqual(polyfill.pastToasts.at(-1).text, 'Sent', 'past');
+  });
+
+  test('a longer text stays longer, and the setting can turn the clock off', async () => {
+    const $ = fixture('<div id="a" popover="toast">Sent</div><div id="b" popover="toast">One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty</div>');
+    polyfill.userSettings.timeScale = FAST;
+    $('b').showPopover();
+    $('a').showPopover();
+    await wait(230);
+    assertEqual([open($('a')), open($('b'))], [false, true], 'short gone, long still there');
+    polyfill.userSettings.timeScale = Infinity;
+    $('a').showPopover();
+    polyfill.refresh();
+    await wait(400);
+    assertEqual([open($('a')), open($('b'))], [true, true], 'both stay');
+  });
+
+  test('a toast with a control stays, until the control goes', async () => {
+    const $ = fixture('<div id="a" popover="toast">Moved <button id="u">Undo</button></div>');
+    polyfill.userSettings.timeScale = FAST;
+    $('a').showPopover();
+    await wait(300);
+    assertEqual(open($('a')), true, 'stays');
+    $('u').disabled = true;
+    await wait(300);
+    assertEqual(open($('a')), false, 'a disabled button is no control');
+  });
+
+  test('focus and the pointer hold every toast', async () => {
+    const $ = fixture('<button id="out">Out</button><div id="a" popover="toast">Moved <button id="u">Undo</button></div><div id="b" popover="toast">Sent</div>');
+    polyfill.userSettings.timeScale = FAST;
+    $('a').showPopover();
+    $('b').showPopover();
+    await frames();
+    $('u').focus();
+    await wait(300);
+    assertEqual(open($('b')), true, 'held by focus in the other toast');
+    $('out').focus();
+    $('a').dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+    await wait(300);
+    assertEqual(open($('b')), true, 'held by the pointer');
+    document.body.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+    await wait(300);
+    assertEqual(open($('b')), false, 'released');
+  });
+
+  test('toasts stack from the edge, newest nearest, and close the gap', async () => {
+    const $ = fixture('<div id="a" popover="toast">One</div><div id="b" popover="toast">Two</div>');
+    polyfill.userSettings.timeScale = Infinity;
+    for (const id of ['a', 'b']) { $(id).style.transition = 'none'; $(id).showPopover(); }
+    await frames();
+    const rect = (id) => $(id).getBoundingClientRect();
+    assertEqual([rect('b').bottom, rect('a').bottom], [innerHeight - 16, rect('b').top - 8], 'stacked');
+    $('b').hidePopover();
+    await frames();
+    assertEqual(rect('a').bottom, innerHeight - 16, 'gap closed');
+  });
+
+  test('the stack grows the right way in a scrolled page, and at the top edge', async () => {
+    const $ = fixture('<div style="height: 300vh"></div><div id="a" popover="toast">One</div><div id="b" popover="toast">Two</div>');
+    polyfill.userSettings.timeScale = Infinity;
+    scrollTo(0, 2 * innerHeight);
+    for (const id of ['a', 'b']) { $(id).style.transition = 'none'; $(id).showPopover(); }
+    await frames();
+    const rect = (id) => $(id).getBoundingClientRect();
+    assertEqual(rect('a').bottom, rect('b').top - 8, 'upwards from the bottom');
+    for (const id of ['a', 'b']) $(id).style.inset = '16px 16px auto auto';
+    dispatchEvent(new Event('resize'));
+    await frames();
+    assertEqual([rect('b').top, rect('a').top], [16, rect('b').bottom + 8], 'downwards from the top');
+    scrollTo(0, 0);
+  });
+
+  test('toasts that don\'t fit wait, unannounced, and come in order', async () => {
+    const $ = fixture([1, 2, 3, 4].map((n) => `<div id="t${n}" popover="toast" style="height: 40vh">Toast ${n}</div>`).join(''));
+    polyfill.userSettings.timeScale = Infinity;
+    said.length = 0;
+    for (const n of [1, 2, 3, 4]) $(`t${n}`).showPopover();
+    await frames();
+    const rendered = () => [1, 2, 3, 4].filter((n) => $(`t${n}`).checkVisibility());
+    assertEqual(rendered(), [1, 2], 'two fit');
+    assertEqual(open($('t4')), true, 'a waiting toast is showing');
+    assertEqual(said.map(([text]) => text), ['Toast 1', 'Toast 2'], 'announced');
+    $('t1').hidePopover();
+    await frames();
+    assertEqual(rendered(), [2, 3], 'the next one takes the place');
+  });
+
+  test('announcements: polite, high for an alert, again when the text changes, without buttons', async () => {
+    const $ = fixture('<div id="a" popover="toast">Uploading</div><div id="b" popover="toast" role="alert">Offline <button>Close</button></div>');
+    polyfill.userSettings.timeScale = Infinity;
+    said.length = 0;
+    $('a').showPopover();
+    $('b').showPopover();
+    await frames();
+    $('a').textContent = 'Uploaded';
+    await frames();
+    assertEqual(said, [['Uploading', 'normal'], ['Offline (Has controls)', 'high'], ['Uploaded', 'normal']], 'said');
+  });
+
+  test('showing never moves focus, by script or by a button', async () => {
+    const $ = fixture('<button id="s" popovertarget="b">Show</button><div id="a" popover="toast"><button autofocus>A</button></div><div id="b" popover="toast" autofocus tabindex="-1">B</div>');
+    $('s').focus();
+    $('a').showPopover();
+    $('s').click();
+    await frames();
+    assertEqual([open($('a')), open($('b')), document.activeElement.id], [true, true, 's'], 'focus');
+    assertEqual([$('b').hasAttribute('autofocus'), !!$('a').querySelector('[autofocus]')], [true, true], 'attributes are back');
+  });
+
+  test('F8 moves to the newest toast and back, Escape closes only the focused one', async () => {
+    const $ = fixture('<button id="out">Out</button><div id="a" popover="toast">A <button id="ua">Undo</button></div><div id="b" popover="toast">B <button id="ub">Undo</button></div>');
+    const press = (key) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    $('a').showPopover();
+    $('b').showPopover();
+    await frames();
+    $('out').focus();
+    press('Escape');
+    assertEqual([open($('a')), open($('b'))], [true, true], 'Escape outside does nothing');
+    press('F8');
+    assertEqual(document.activeElement.id, 'ub', 'newest');
+    press('F8');
+    assertEqual(document.activeElement.id, 'out', 'back');
+    press('F8');
+    press('Escape');
+    assertEqual([open($('b')), document.activeElement.id], [false, 'ua'], 'next toast gets the focus');
+    press('Escape');
+    assertEqual([open($('a')), document.activeElement.id], [false, 'out'], 'then the element before');
+  });
+
+  test('toasts are above a modal dialog, usable, and go back afterwards', async () => {
+    const $ = fixture('<div id="home"><div id="a" popover="toast">A <button id="u">Undo</button></div></div><dialog id="d">Dialog</dialog>');
+    const events = [];
+    $('a').addEventListener('toggle', (e) => events.push(e.newState));
+    $('a').showPopover();
+    await wait(50);
+    $('d').showModal();
+    await wait(50);
+    await frames();
+    const { left, top, width, height } = $('u').getBoundingClientRect();
+    assertEqual(document.elementFromPoint(left + width / 2, top + height / 2)?.id, 'u', 'the button can be hit');
+    $('u').focus();
+    assertEqual(document.activeElement.id, 'u', 'and focused');
+    $('d').close();
+    await wait(50);
+    assertEqual([$('a').parentNode.id, open($('a')), $('a').checkVisibility()], ['home', true, true], 'back in place and still shown');
+    assertEqual(events, ['open'], 'no extra events');
+    assertEqual($('home').childNodes.length, 1, 'no marker left behind');
+  });
+
+  test('removing a toast, or its keyword, takes it off the list', async () => {
+    const $ = fixture('<div id="a" popover="toast">A</div><div id="b" popover="toast">B</div><div id="c" popover="toast">C</div>');
+    polyfill.userSettings.timeScale = Infinity;
+    for (const id of ['a', 'b', 'c']) { $(id).style.transition = 'none'; $(id).showPopover(); }
+    await frames();
+    $('c').remove();
+    $('b').popover = 'manual';
+    await frames();
+    assertEqual(open($('b')), false, 'changing the state hides it');
+    assertEqual($('a').getBoundingClientRect().bottom, innerHeight - 16, 'the rest close the gap');
+  });
+
+  (async () => {
+    for (const [name, body] of tests) {
+      try {
+        await body();
+        log.textContent += `PASS  ${name}\n`;
+      } catch (error) {
+        failed++;
+        log.textContent += `FAIL  ${name}\n      ${error.message}\n`;
+      }
+      document.getElementById('fixture')?.remove();
+      polyfill.userSettings.timeScale = 1;
+      await wait(20);
+    }
+    log.textContent += failed ? `\n${failed} FAILED\n` : '\nALL PASSED\n';
+    document.title = failed ? 'FAIL' : 'PASS';
+  })();
+</script>

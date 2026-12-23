@@ -1,0 +1,58 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>popover=toast: going away</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/toasts/spec/#going-away">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/toasts.js"></script>
+<style>[popover] { transition: none !important; }</style>
+<body>
+<script>
+  'use strict';
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="a" popover="toast">Sent</div><div id="b" popover="toast">Moved <button>Undo</button></div><div id="c" popover="toast">Offline <a href="#x">Details</a></div>');
+    const events = [];
+    $('a').addEventListener('beforetoggle', (e) => events.push(e.newState));
+    await show($('b'), $('c'), $('a'));
+    await wait(t, 0); // The toggle event for showing.
+    await wait(t, 1000);
+    assert_true(isOpen($('a')), 'nobody can notice and read a toast in a second (#display-time)');
+    assert_true(await goes(t, $('a')), 'a toast with only text times out (#clock)');
+    assert_array_equals(events, ['open', 'closed'], 'with the popover events');
+    assert_true(isOpen($('b')), 'a toast with a button is still there (#controls)');
+    assert_true(isOpen($('c')), 'and one with a link');
+  }, 'a toast goes away by itself, unless it has a control');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<button id="out">Elsewhere</button><div id="long" popover="toast">${'word '.repeat(40)}</div><div id="short" popover="toast">Sent</div>`);
+    await show($('long'), $('short'));
+    await wait(t, 0);
+    assert_true(await goes(t, $('short')), 'the short one goes');
+    assert_true(isOpen($('long')), 'the long one was shown first and is still there (#display-time)');
+  }, 'a longer text stays longer');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<button id="out">Elsewhere</button><div id="a" popover="toast">Moved <button id="u">Undo</button></div><div id="b" popover="toast">Sent</div>');
+    // How long the browser leaves this text when nothing holds it.
+    await show($('b'));
+    await wait(t, 0);
+    const start = performance.now();
+    assert_true(await goes(t, $('b')), 'it goes when nothing holds it');
+    const time = performance.now() - start;
+    await show($('a'), $('b'));
+    $('u').focus();
+    await wait(t, time + 1500);
+    assert_true(isOpen($('b')), 'focus in one toast holds them all (#clock)');
+    $('out').focus();
+    await new test_driver.Actions().pointerMove(0, 0, { origin: $('a') }).send();
+    await wait(t, time + 1500);
+    assert_true(isOpen($('b')), 'and so does pointing at one');
+    await new test_driver.Actions().pointerMove(1, 1).send();
+    assert_true(await goes(t, $('b')), 'let go, it times out');
+  }, 'focus or the pointer in one toast holds them all');
+</script>

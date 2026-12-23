@@ -81,6 +81,12 @@
 
   promise_test(async (t) => {
     const $ = await fixture(t, phone('linked'));
+    // Without this, the subtest passes in a browser that has neither the element nor linked controls, where typing
+    // never moves focus.
+    $('area').focus();
+    await type('2065');
+    assert_equals(active(), 'exchange', 'precondition: with linked, typing past a full piece moves to the next piece (#linked-collectors)');
+    $('exchange').value = '';
     $('area').value = '206';
     $('exchange').focus();
     $('phone').linked = false;
@@ -104,4 +110,141 @@
     assert_equals($('b').value, '3');
     assert_array_equals(entries($('form')), ['code=123', 'c=']);
   }, 'a collected control\'s own link attribute is ignored in a linked collector');
+
+  // ---- Added with REQUIREMENTS.md. Each message says what the spec expects, and where. ----
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, phone(''));
+    assert_collector_supported();
+    $('area').focus();
+    await typeKeys('206');
+    assert_equals(active(), 'area', 'precondition: without linked, a full piece keeps focus (#linked-collectors)');
+    $('phone').setAttribute('linked', 'false');
+    await Promise.resolve();
+    await typeKeys('5');
+    assert_equals(active(), 'exchange',
+      'linked is a boolean attribute, so linked="false" makes the collector a linked collector: typing past a full piece moves to the next piece (#element-definition, #linked-collectors)');
+    assert_array_equals([$('area').value, $('exchange').value], ['206', '5'], 'and the character goes into the next piece');
+  }, 'adding linked turns the behavior on, whatever the attribute\'s value');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, phone('linked'));
+    assert_collector_supported();
+    [$('area').value, $('exchange').value, $('line').value] = ['206', '555', '0123'];
+    $('area').focus();
+    $('area').setSelectionRange(3, 3);
+    await pressKey(KEY.DELETE);
+    assert_equals($('exchange').value, '55', 'Delete at the end of a piece deletes the first character of the next piece (#linked-collectors)');
+    assert_array_equals([active(), $('area').selectionStart], ['area', 3], 'and the cursor stays where it is');
+    await pressKey(KEY.RIGHT);
+    assert_array_equals([active(), $('exchange').selectionStart, $('exchange').selectionEnd], ['exchange', 0, 0],
+      'the right arrow key at the end of a piece moves to the start of the next piece (#linked-collectors)');
+    await pressKey(KEY.LEFT);
+    assert_array_equals([active(), $('area').selectionStart, $('area').selectionEnd], ['area', 3, 3],
+      'the left arrow key at the start of a piece moves to the end of the piece before it (#linked-collectors)');
+    $('line').focus();
+    $('line').setSelectionRange(4, 4);
+    await pressKey(KEY.RIGHT);
+    await pressKey(KEY.DELETE);
+    assert_equals(active(), 'line', 'the last collected control is the end of the group: the arrow key stays in it');
+    assert_equals($('note').value, '', 'and a control the formatter doesn\'t name is not reached');
+  }, 'with linked, Delete and the arrow keys cross between the collected controls');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="form">
+        <collector id="plain" formatter="+{country} {number}">
+          <select id="plain-country" name="country"><option value="1">+1</option><option value="44" selected>+44</option></select>
+          <input type="tel" id="plain-number" name="number" maxlength="10">
+        </collector>
+        <collector id="mobile" name="mobile" formatter="+{country} {number}" linked>
+          <select id="country" name="country"><option value="1">+1</option><option value="44" selected>+44</option></select>
+          <input type="tel" id="number" name="number" maxlength="10">
+        </collector>
+      </form>`);
+    assert_equals($('mobile').value, '+44 ', 'precondition: the select is a collected control (#the-collected-controls)');
+    $('number').focus();
+    await pressKey(KEY.BACKSPACE);
+    assert_equals(active(), 'country',
+      'a select is a linkable element, so it is in the linked collector\'s group: Backspace at the start of the piece after it moves focus to it (#linked-collectors)');
+    $('plain-number').focus();
+    await pressKey(KEY.BACKSPACE);
+    assert_equals(active(), 'plain-number', 'without linked, Backspace in the same markup stays where it is (#linked-collectors)');
+  }, 'a select in a linked collector is in the group: Backspace crosses it');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="form">
+        <collector id="c" name="c" linked>
+          <input type="text" id="a" maxlength="2"><input type="date" id="d"><input type="text" id="b" maxlength="2">
+        </collector>
+      </form>`);
+    $('a').focus();
+    await typeKeys('123');
+    assert_equals(active(), 'b', 'a Date input is not a linkable element, so it is not in the link group, and focus moves past it to the next text piece (#linked-collectors)');
+    assert_array_equals([$('a').value, $('d').value, $('b').value], ['12', '', '3'], 'the third character goes into that piece');
+    $('d').value = '2026-12-23';
+    assert_equals($('c').value, '122026-12-233', 'the Date input "is still a collected control": its value is in the collector\'s value (#linked-collectors)');
+    assert_array_equals(entries($('form')), ['c=122026-12-233'], 'and the collector submits one entry');
+  }, 'a piece that is not linkable is still collected, and typing moves past it');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="form">
+        <collector id="code" name="code" linked>
+          <input type="text" id="d1" name="digit" maxlength="1"><input type="text" id="d2" name="digit" maxlength="1"><input type="text" id="d3" name="digit" maxlength="1">
+        </collector>
+      </form>`);
+    $('d1').focus();
+    await typeKeys('482');
+    assert_equals(active(), 'd3', 'precondition: with linked, typing moves through the pieces (#linked-collectors)');
+    assert_array_equals(entries($('form')), ['code=482'],
+      'the form submission rules of Linked Form Controls do not apply: pieces that share a name are not joined into an ' +
+      'entry of their own, and "the collector\'s value is the only entry" (#linked-collectors)');
+  }, 'pieces of a linked collector that share a name submit no joined entry of their own');
+
+  promise_test(async (t) => {
+    // The markup of the spec's example, with ids on the controls.
+    const $ = await fixture(t, `
+      <form id="form">
+        <label for="phone">Phone number</label>
+        <collector id="phone" name="phone" formatter="({areaCode}) {exchange}-{line}" linked required>
+          (<input type="tel" id="area" name="areaCode" maxlength="3" inputmode="numeric" aria-label="Area code">)
+          <input type="tel" id="exchange" name="exchange" maxlength="3" inputmode="numeric" aria-label="Exchange"> -
+          <input type="tel" id="line" name="line" maxlength="4" inputmode="numeric" aria-label="Line number">
+        </collector>
+      </form>`);
+    $('area').focus();
+    await typeKeys('206');
+    assert_equals(active(), 'exchange', '"After the user types 206, the cursor is in the exchange field" (#example-linked)');
+    await typeKeys('555');
+    assert_equals(active(), 'line', 'after 555 the cursor is in the line number field (#linked-collectors)');
+    await pressKey(KEY.BACKSPACE);
+    assert_equals(active(), 'exchange', '"Backspace in an empty field deletes the last digit of the field before it": focus moves there (#example-linked)');
+    assert_array_equals([$('area').value, $('exchange').value, $('line').value], ['206', '55', ''], 'and its last digit is deleted');
+    await typeKeys('50123');
+    assert_array_equals([$('area').value, $('exchange').value, $('line').value], ['206', '555', '0123'], 'typing on fills the rest of the number');
+    assert_array_equals(entries($('form')), ['phone=(206) 555-0123'], '"The form submits phone=(206) 555-0123" (#example-linked)');
+    $('phone').removeAttribute('linked');
+    assert_array_equals(entries($('form')), ['phone=(206) 555-0123'], '"Without linked, the same markup submits the same value" (#example-linked)');
+  }, 'the linked example: typing, Backspace, and the submitted value');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="form">
+        <collector id="c" name="c" formatter="{second}/{first}" linked>
+          <input type="text" id="a" name="first" maxlength="2"><input type="text" id="b" name="second" maxlength="2">
+        </collector>
+      </form>`);
+    $('a').focus();
+    await typeKeys('123');
+    assert_equals(active(), 'b',
+      'the link group is the collector\'s linkable collected controls "in order", which is tree order: from the first ' +
+      'control in the tree focus moves to the second, although the formatter names the second one first (#linked-collectors)');
+    assert_array_equals([$('a').value, $('b').value], ['12', '3'], 'and the third character goes into it');
+    assert_equals($('c').value, '3/12', 'the formatter still decides the order of the value (#the-value)');
+    await pressKey(KEY.BACKSPACE);
+    await pressKey(KEY.BACKSPACE);
+    assert_equals(active(), 'a', 'Backspace in the emptied second control crosses back to the control before it in the tree (#linked-collectors)');
+  }, 'the link group is in tree order, whatever order the formatter names the pieces in');
 </script>

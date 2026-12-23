@@ -152,4 +152,102 @@
     assert_equals($('c').value, '206 5550123');
     assert_array_equals(entries($('form')), ['phone=206 5550123']);
   }, 'a collected control with its own formatter attribute contributes its plain value');
+
+  // ---- Added with REQUIREMENTS.md. Each message says what the spec expects, and where. ----
+
+  // More of "parse a collector formatter", step by step. The formatter is set from script, so it needs no escaping.
+  const parsing = [
+    ['{{{{{areaCode}', '{{206', 'step 4.2: each doubled brace is one literal brace'],
+    ['{areaCode}}}}}', '206}}', 'step 4.2: each doubled brace is one literal brace'],
+    ['}}{areaCode}{{', '}206{', 'step 4.2, then a placeholder, then step 4.2'],
+    ['{areaCode}{{{areaCode}}}{areaCode}', '206{206}206', 'a doubled brace is read before a placeholder\'s brace'],
+    ['{areaCode}}', '206}', 'steps 4.3 and 4.4: the brace after the placeholder is unmatched, so it is literal text'],
+    ['{{areaCode}}}{areaCode}', '{areaCode}}206', 'steps 4.2 and 4.4: two escaped braces around text, then an unmatched brace'],
+    ['{a{areaCode}}', '{a206}', 'step 4.3.4: "a" is followed by {, not }, so the first brace is unmatched; the placeholder after it still counts'],
+    ['{}}{areaCode}', '{}206', 'step 4.3.4: an empty identifier is no placeholder, so { is literal; then }} is one literal }'],
+    ['{{}{areaCode}', '{}206', 'step 4.2: {{ is a literal {; then } is unmatched'],
+    ['{areaCode}{', '206{', 'step 4.3.4: nothing follows the last brace, so it is unmatched and literal'],
+    [' {areaCode} ', ' 206 ', 'steps 4.4 and 5: white space around a placeholder is literal text'],
+    ['a\nb\t{areaCode}', 'a\nb\t206', 'step 4.4: line breaks and tabs are literal text'],
+    ['<b>{areaCode}</b>&amp;"\'', '<b>206</b>&amp;"\'', 'step 4.4: markup and character references are literal text'],
+    ['\u{1F600}{areaCode}\u{1F600}', '\u{1F600}206\u{1F600}', 'step 4.1: the parser works on code points, so a character outside the BMP is kept whole'],
+    ['$&$1$`{areaCode}%s', '$&$1$`206%s', 'step 4.4: text that looks like a replacement pattern is literal text'],
+  ];
+  for (const [formatter, expected, why] of parsing) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, '<collector id="c"><input name="areaCode" value="206"></collector>');
+      $('c').setAttribute('formatter', formatter);
+      assert_equals($('c').value, expected,
+        `formatter ${JSON.stringify(formatter)} with areaCode 206 (${why}; #the-formatter-attribute)`);
+    }, `parsing: formatter ${JSON.stringify(formatter)} gives ${JSON.stringify(expected)}`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="form">
+        <collector id="dob" name="dob" formatter="{year}-{month}-{day} ({day}/{month})">
+          <input name="day" value="04"><input name="month" value="07"><input name="year" value="1990">
+        </collector>
+      </form>`);
+    assert_equals($('dob').value, '1990-07-04 (04/07)',
+      'the value should follow the order of the placeholders in the formatter, and repeat a placeholder that is there twice (#the-value step 4)');
+    assert_array_equals(entries($('form')), ['dob=1990-07-04 (04/07)'], 'and that value is the one entry submitted (#patch-construct-the-entry-list)');
+  }, 'the placeholders decide the order of the value, not the order of the controls');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="form">
+        <collector id="c" name="c" formatter="[{value}|{areaCode:upper}|{areaCode}]"><input id="a" name="areaCode" value="ab"></collector>
+      </form>`);
+    assert_equals($('c').value, '[||ab]',
+      '{value} and {areaCode:upper} are identifiers that match no control named "value" or "areaCode:upper", so they add nothing (#the-formatter-attribute, #the-value)');
+    $('a').name = 'areaCode:upper';
+    assert_equals($('c').value, '[|ab|]', 'a control named "areaCode:upper" is what {areaCode:upper} stands for: its value, unchanged (#the-formatter-attribute)');
+    $('a').name = 'value';
+    assert_equals($('c').value, '[ab||]', 'a control named "value" is what {value} stands for (#the-formatter-attribute)');
+    assert_array_equals(entries($('form')), ['c=[ab||]'], 'and it is a collected control, so only the collector is submitted (#patch-construct-the-entry-list)');
+  }, 'a collector\'s formatter has no {value} placeholder and no transformations: they are identifiers like any other');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="form">
+        <collector id="c" name="c" formatter=""><input id="a" name="a" value="1"><input id="b" value="2"></collector>
+      </form>`);
+    assert_collector_supported();
+    assert_true($('c').hasAttribute('formatter'), 'precondition: the collector has a formatter attribute, with an empty value');
+    assert_equals($('c').value, '',
+      'a collector that has a formatter attribute collects only the controls its placeholders name; an empty formatter has none, so the collector is empty (#the-collected-controls step 2)');
+    assert_false($('c').willValidate, 'with no enabled collected controls the collector is barred from constraint validation (#collector-constraints)');
+    assert_array_equals(entries($('form')), ['c=', 'a=1'], 'the controls are not collected, so the named one is submitted on its own (#patch-construct-the-entry-list)');
+    $('c').removeAttribute('formatter');
+    assert_equals($('c').value, '12', 'without the attribute every candidate control is collected (#the-collected-controls step 2)');
+    assert_array_equals(entries($('form')), ['c=12'], 'and none is submitted on its own');
+    $('c').formatter = ' ';
+    assert_equals($('c').value, '', 'a formatter of one space names no control either, so the collector is empty and its value is the empty string, not the space (#the-value step 1)');
+  }, 'an empty formatter attribute is a formatter with no placeholders: nothing is collected');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<collector id="c" formatter="[{a}][{b}]"><input id="a" name="a"><input id="b" name="b"></collector>');
+    [$('a').value, $('b').value] = ['{b}', '{{x}}'];
+    assert_equals($('c').value, '[{b}][{{x}}]',
+      'a collected value is appended as it is: braces in it are not placeholders or escapes (#the-value step 4.2)');
+    [$('a').value, $('b').value] = ['$&', '}'];
+    assert_equals($('c').value, '[$&][}]', 'nor is any other character in it special (#the-value step 4.2)');
+  }, 'a piece\'s value is inserted as it is: braces in it are not parsed');
+
+  promise_test(async (t) => {
+    window.collectorFormatterRan = false;
+    t.add_cleanup(() => { delete window.collectorFormatterRan; });
+    const markup = '<img src="data:," onerror="window.collectorFormatterRan = true"><script>window.collectorFormatterRan = true<\/script>';
+    const $ = await fixture(t, '<form id="form"><collector id="c" name="c"><input name="a" value="1"><input name="b" value="2"></collector></form>');
+    $('c').setAttribute('formatter', `${markup}{a}[{1+1}][{a+b}][{a.length}]`);
+    assert_equals($('c').value, `${markup}1[][][]`,
+      'the formatter is plain text substitution: markup stays text, and {1+1}, {a+b}, and {a.length} are identifiers that ' +
+      'match no control, not expressions, so they add nothing (#security-privacy, #the-formatter-attribute)');
+    assert_array_equals(entries($('form')), [`c=${markup}1[][][]`, 'b=2'], 'the same text is what the form submits (#patch-construct-the-entry-list)');
+    assert_equals($('c').querySelector('img, script'), null, 'no element should have been made from the formatter (#security-privacy)');
+    // data:, is empty text, not an image, so an img made from this markup would fire error well before this wait ends.
+    await new Promise((resolve) => t.step_timeout(resolve, 200));
+    assert_false(window.collectorFormatterRan, 'no script from the formatter should have run (#security-privacy)');
+  }, 'markup and expressions in a formatter are text: nothing runs, loads, or is evaluated');
 </script>

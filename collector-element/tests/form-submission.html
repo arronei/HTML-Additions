@@ -55,4 +55,105 @@
     const $ = await fixture(t, '<form id="form"><collector name="c"><input name="a" dirname="a.dir" value="1"></collector></form>');
     assert_array_equals(entries($('form')), ['c=1']);
   }, 'a collected control submits no dirname entry');
+
+  // ---- Added with REQUIREMENTS.md. Each message says what the spec expects, and where. ----
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="form">
+        <input name="before" value="b">
+        <collector name="phone" formatter="({areaCode}) {lineNumber}">
+          <input name="areaCode" value="206"><input name="lineNumber" value="5550123">
+        </collector>
+        <input name="after" value="a">
+      </form>`);
+    const search = await submitted(t, $('form'), (form) => form.requestSubmit());
+    assert_equals(search, 'before=b&phone=%28206%29+5550123&after=a',
+      'the submitted form data should have the collector\'s entry where the collector is, and no entry for its ' +
+      'collected controls: scripts and the server see the same entry list (#patch-construct-the-entry-list)');
+  }, 'a real submission sends the collector\'s entry and none for its collected controls');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="plain">
+        <collector id="c1" name="phone" required formatter="({areaCode}) {centralOfficeCode}-{lineNumber}">
+          <input name="areaCode" value="206"><input name="centralOfficeCode"><input name="lineNumber">
+        </collector>
+      </form>
+      <form id="novalidate" novalidate>
+        <collector name="phone" required formatter="({areaCode}) {centralOfficeCode}-{lineNumber}">
+          <input name="areaCode" value="206"><input name="centralOfficeCode"><input name="lineNumber">
+        </collector>
+      </form>`);
+    assert_is_collector($('c1'));
+    assert_false($('c1').checkValidity(), 'precondition: a partly filled collector does not satisfy its constraints (#collector-constraints)');
+    assert_equals(await submitted(t, $('plain'), (form) => form.submit()), 'phone=%28206%29+-',
+      'form.submit() skips validation, so a partly filled collector should submit its partial value, (206) - (#patch-construct-the-entry-list)');
+    assert_equals(await submitted(t, $('novalidate'), (form) => form.requestSubmit()), 'phone=%28206%29+-',
+      'a form with novalidate skips validation, so a partly filled collector should submit its partial value (#patch-construct-the-entry-list)');
+  }, 'novalidate and submit() skip validation, so a partly filled collector sends its partial value');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="form">
+        <collector name="c" formatter="{a}/{b}"><input name="a" value="1"><input name="b" value="2"></collector>
+        <button id="go" name="go" value="yes">Go</button>
+        <button id="other" name="other" value="no">Other</button>
+      </form>`);
+    const withSubmitter = [...new FormData($('form'), $('go'))].map((entry) => entry.join('='));
+    assert_array_equals(withSubmitter, ['c=1/2', 'go=yes'],
+      'new FormData(form, submitter) uses the same algorithm: the collector\'s entry, none for its collected controls, and the submitter\'s (#patch-construct-the-entry-list)');
+  }, 'new FormData(form, submitter) has the collector\'s entry and the submitter\'s');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="form">
+        <collector name="phone" formatter="+{phone}"><input name="phone" value="1"></collector>
+        <collector name="code"><input name="code" value="4"><input name="code" value="8"></collector>
+      </form>`);
+    assert_array_equals(entries($('form')), ['phone=+1', 'code=48'],
+      'a collected control is skipped whatever its name, also when it has the collector\'s own name: each collector submits exactly one entry (#patch-construct-the-entry-list)');
+  }, 'a collected control submits nothing even when it has the collector\'s name');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="form">
+        <input name="x" value="1">
+        <collector name="first" formatter="{a}"><input name="a" value="2"><input name="loose" value="3"></collector>
+        <textarea name="y">4</textarea>
+        <collector name="second"><input value="5"><select><option>6</option></select></collector>
+        <input name="z" value="7">
+      </form>`);
+    assert_array_equals(entries($('form')), ['x=1', 'first=2', 'loose=3', 'y=4', 'second=56', 'z=7'],
+      'the entries are made for the fields in tree order: each collector where it is, and after it any control inside ' +
+      'it that isn\'t collected (#patch-construct-the-entry-list)');
+  }, 'two collectors and other controls submit in tree order');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="form">
+        <collector id="none" name="none"></collector>
+        <collector name="unmatched" formatter="x{nothing}"><input name="a" value="1"></collector>
+        <collector name="disabled-pieces"><input value="1" disabled></collector>
+      </form>`);
+    assert_collector_supported();
+    assert_array_equals(entries($('form')), ['none=', 'unmatched=', 'a=1', 'disabled-pieces='],
+      'a collector with a name always makes an entry: with no collected controls, or none enabled, its value is the empty string (#patch-construct-the-entry-list, #the-value step 1)');
+  }, 'a collector with no collected controls submits an empty value');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="form">
+        <collector id="c" name="c" formatter="{a}-{b}"><input id="a" name="a"><input id="b" name="b" value="default"></collector>
+      </form>`);
+    assert_equals($('c').value, '-default', 'precondition: the collector\'s value has the default value of one piece (#the-value)');
+    [$('a').value, $('b').value] = ['1', '2'];
+    assert_equals($('c').value, '1-2', 'precondition: the collector\'s value follows the pieces (#the-value)');
+    $('form').reset();
+    assert_equals($('c').value, '-default', 'resetting the form resets the pieces, and so the collector\'s value (#user-validity note, #the-value)');
+    $('b').defaultValue = '';
+    $('form').reset();
+    assert_equals($('c').value, '', 'with every piece reset to nothing, the collector is empty');
+    assert_array_equals(entries($('form')), ['c='], 'and submits an empty value (#patch-construct-the-entry-list)');
+  }, 'resetting the form resets the pieces, and so the collector\'s value');
 </script>

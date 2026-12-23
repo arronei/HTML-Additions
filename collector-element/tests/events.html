@@ -1,0 +1,67 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>collector element: events</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/collector-element/spec/#the-value">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // "The collector fires no events of its own. The input and change events of its collected controls bubble through
+  // it, so authors can listen for them on the collector and read its value." (#the-value)
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, PHONE + '<input id="after">');
+    const log = [];
+    for (const type of ['input', 'change']) {
+      $('phone').addEventListener(type, (event) => log.push(`${type} at ${event.target.id}: ${JSON.stringify($('phone').value)}`));
+    }
+    $('area').focus();
+    await typeKeys('20');
+    assert_array_equals(log, ['input at area: "(2) -"', 'input at area: "(20) -"'],
+      'each input event of a piece should reach a listener on the collector, with the collector\'s value already updated (#the-value)');
+    log.length = 0;
+    await typeKeys('6');
+    $('office').focus();
+    await typeKeys('5');
+    $('after').focus();
+    assert_array_equals(log, ['input at area: "(206) -"', 'change at area: "(206) -"', 'input at office: "(206) 5-"', 'change at office: "(206) 5-"'],
+      'the change event of a piece, when the user leaves it, should reach the collector too (#the-value)');
+  }, 'input and change events from the pieces bubble through the collector, whose value is current in the listener');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, PHONE + '<input id="after">');
+    const targets = [];
+    const listen = (event) => targets.push(event.target);
+    for (const type of ['input', 'change']) {
+      document.addEventListener(type, listen, true);
+      t.add_cleanup(() => document.removeEventListener(type, listen, true));
+    }
+    $('area').focus();
+    await typeKeys('206');
+    $('office').focus();
+    await typeKeys('555');
+    $('line').focus();
+    await typeKeys('0123');
+    $('after').focus();
+    assert_equals($('phone').value, '(206) 555-0123', 'precondition: the collector\'s value followed the typing (#the-value)');
+    assert_equals(targets.filter((target) => target === $('area')).length, 4, 'precondition: the area code piece fired three input events and one change event');
+    // Changes that give the collector a new value without the user touching a piece.
+    $('phone').formatter = '{areaCode}-{lineNumber}';
+    $('phone').required = false;
+    $('office').value = '777';
+    $('label').click();
+    $('form').reset();
+    await tasks();
+    assert_equals($('phone').value, '', 'precondition: the reset emptied the collector');
+    assert_equals(targets.filter((target) => target === $('phone')).length, 0,
+      'no input or change event should have the collector as its target: "The collector fires no events of its own" (#the-value)');
+    assert_true(targets.every((target) => ['area', 'office', 'line'].includes(target.id)), 'every input and change event came from a piece');
+  }, 'the collector fires no input or change event of its own');
+</script>

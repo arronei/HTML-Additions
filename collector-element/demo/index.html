@@ -1,0 +1,640 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The collector element: native implementation demo</title>
+<!-- This page tests the browser's own implementation. It must never load the polyfill. -->
+<link rel="stylesheet" href="../../resources/native-demo.css">
+<script src="../../resources/native-demo.js"
+        data-feature="the collector element"
+        data-native="'HTMLCollectorElement' in window"
+        data-flag="Enable HTML Additions"
+        data-polyfill-demo="../polyfill/demo.html"></script>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+  body { max-width: 56rem; margin: 0 auto; padding: 1rem; }
+  button, input, select, textarea { font: inherit; }
+  code, output { font-family: ui-monospace, monospace; }
+  h2 { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid light-dark(#d1d9e0, #3d444d); }
+  .spec { color: light-dark(#59636e, #9198a1); }
+  .example { padding: 0.75rem 1rem; border: 1px solid light-dark(#d1d9e0, #3d444d); border-radius: 0.375rem; }
+  .example > :first-child { margin-top: 0; }
+  .example > :last-child { margin-bottom: 0; }
+  .example label { display: block; margin: 0.25rem 0; }
+  .example input { font-family: ui-monospace, monospace; }
+  output { display: block; margin-top: 0.5rem; white-space: pre-wrap; }
+  iframe { display: block; width: 100%; height: 2.5rem; margin-top: 0.5rem; border: 1px dashed GrayText; border-radius: 0.25rem; }
+  /* The spec's styling example. These rules are the page author's: a collector has no styles of its own. */
+  #dob { display: inline-block; padding: 0.25rem 0.5rem; border-radius: 0.5rem; }
+  #dob:user-invalid { outline: 2px solid crimson; }
+  .error { display: none; color: crimson; margin: 0.25rem 0 0; }
+  #dob:user-invalid + .error { display: block; }
+  /* Fixtures for the automated checks: rendered, but not seen. */
+  .scratch { position: fixed; top: 0; left: 0; opacity: 0; pointer-events: none; }
+</style>
+
+<div id="native-demo-banner"></div>
+
+<header>
+  <h1>The collector element: native implementation demo</h1>
+  <p>
+    This page checks the browser’s own implementation of the <code>collector</code> element against the
+    <a href="../spec/index.html">Collector Element spec</a>. It loads <strong>no polyfill</strong>. In a browser
+    without the feature, every check of the feature reads <strong>NOT SUPPORTED</strong>, the checks of behavior the
+    feature must not change read <strong>UNCHANGED</strong>, and the checks by eye are disabled. To see the behavior in
+    any browser, use the <a href="../polyfill/demo.html">polyfill demo</a>.
+  </p>
+  <p>
+    Rows marked <strong>PASS</strong>, <strong>FAIL</strong>, <strong>NOT SUPPORTED</strong>, or
+    <strong>UNCHANGED</strong> are checked by script when the page loads, on controls of their own, so typing in the
+    examples doesn’t change them; <strong>Run the checks again</strong> repeats them. A row that reads
+    <strong>PASSES WITHOUT THE FEATURE</strong> is a broken check: it passed in a browser that doesn’t have the
+    feature, so it doesn’t test it. Rows marked <strong>CHECK BY EYE</strong> are for you: follow the instruction,
+    compare with the reference, and press Pass or Fail. Each row links to the part of the spec it checks.
+  </p>
+</header>
+
+<main id="main">
+  <section aria-labelledby="phone-heading">
+    <h2 id="phone-heading">Phone number: three fields, one value</h2>
+    <p class="spec">A <code>collector</code> joins the values of the controls inside it into one value, in the shape
+      its <code>formatter</code> gives, and the form submits that one entry instead of one for each field. A collector
+      that is partly filled in is invalid; an optional one that is left blank submits an empty value.</p>
+    <div class="example">
+      <form id="phone-form" action="submitted.html" target="phone-received">
+        <label for="phone">Phone number</label>
+        <collector id="phone" name="phone" formatter="({areaCode}) {exchange}-{line}" required>
+          (<input type="tel" name="areaCode" maxlength="3" size="3" aria-label="Area code">)
+          <input type="tel" name="exchange" maxlength="3" size="3" aria-label="Exchange"> -
+          <input type="tel" name="line" maxlength="4" size="4" aria-label="Line number">
+        </collector>
+        <button>Submit</button>
+        <output id="phone-status" aria-live="polite"></output>
+      </form>
+      <iframe name="phone-received" title="What the server received" src="submitted.html"></iframe>
+    </div>
+    <div id="phone-checks"></div>
+  </section>
+
+  <section aria-labelledby="template-heading">
+    <h2 id="template-heading">The formatter</h2>
+    <p class="spec"><code>{name}</code> stands for the value of the first control inside the collector with that name.
+      <code>{{</code> and <code>}}</code> are literal braces, and a brace that is neither doubled nor part of a
+      placeholder is literal text. The placeholders decide the order of the value. A placeholder that matches no control
+      adds nothing, with a warning in the console. Without a <code>formatter</code>, the values of all the controls are
+      joined in order. The formatter is plain text: no markup, script, or expressions.</p>
+    <div id="template-checks"></div>
+  </section>
+
+  <section aria-labelledby="controls-heading">
+    <h2 id="controls-heading">Which controls are collected</h2>
+    <p class="spec">An <code>input</code> whose type has the value mode “value” (text, search, tel, url, email,
+      password, the date and time types, number, range, and color) and a <code>select</code> without
+      <code>multiple</code>, when its form owner is the collector’s and its nearest <code>collector</code> ancestor is
+      this collector. Not hidden inputs, checkboxes, radio buttons, file uploads, buttons, or textareas: those are
+      submitted on their own, as they would be outside a collector. A disabled piece contributes nothing.</p>
+    <div id="controls-checks"></div>
+  </section>
+
+  <section aria-labelledby="validation-heading">
+    <h2 id="validation-heading">Validation: one error for the whole value</h2>
+    <p class="spec">A required collector that is empty is missing its value. A collector that is neither empty nor
+      complete has bad input. The collector also has every validity problem its pieces have. The form reports the
+      collector, not each piece: the <code>invalid</code> event fires at the collector, one message is shown, and
+      focus goes to the piece that needs attention.</p>
+    <div id="validation-checks"></div>
+  </section>
+
+  <section aria-labelledby="style-heading">
+    <h2 id="style-heading">Date of birth: styling the whole value</h2>
+    <p class="spec"><code>:valid</code>, <code>:invalid</code>, <code>:required</code>, <code>:optional</code>,
+      <code>:user-valid</code>, and <code>:user-invalid</code> match the collector. <code>:user-invalid</code> matches
+      once the user has changed a piece and then left the collector, or tried to submit: not while the user is still
+      moving through the pieces for the first time. The collector has no rendering of its own.</p>
+    <div class="example">
+      <form id="dob-form" action="submitted.html" target="dob-received">
+        <label for="dob">Date of birth</label>
+        <collector id="dob" name="dob" formatter="{year}-{month}-{day}" required aria-describedby="dob-error">
+          <input name="day" inputmode="numeric" minlength="2" maxlength="2" size="2" aria-label="Day">
+          <select name="month" aria-label="Month">
+            <option value="">Month</option>
+            <option value="01">January</option><option value="02">February</option><option value="03">March</option>
+            <option value="04">April</option><option value="05">May</option><option value="06">June</option>
+            <option value="07">July</option><option value="08">August</option><option value="09">September</option>
+            <option value="10">October</option><option value="11">November</option><option value="12">December</option>
+          </select>
+          <input name="year" inputmode="numeric" minlength="4" maxlength="4" size="4" aria-label="Year">
+        </collector>
+        <p class="error" id="dob-error">Enter your full date of birth.</p>
+        <button>Submit</button>
+        <output id="dob-status" aria-live="polite"></output>
+      </form>
+      <iframe name="dob-received" title="What the server received" src="submitted.html"></iframe>
+    </div>
+    <div id="style-checks"></div>
+  </section>
+
+  <section aria-labelledby="disabled-heading">
+    <h2 id="disabled-heading">A disabled collector</h2>
+    <p class="spec">A collector with the <code>disabled</code> attribute disables every form control inside it, as a
+      disabled <code>fieldset</code> does, and submits nothing.</p>
+    <div id="disabled-checks"></div>
+  </section>
+
+  <section aria-labelledby="label-heading">
+    <h2 id="label-heading">Labels and assistive technology</h2>
+    <p class="spec">A collector is labelable. Activating its label focuses its first focusable piece. The collector has
+      the <code>group</code> role, named by its label, and is exposed as required and as invalid.</p>
+    <div id="label-checks"></div>
+  </section>
+
+  <section aria-labelledby="linked-heading">
+    <h2 id="linked-heading">linked: the cursor moves on as each field fills</h2>
+    <p class="spec">The <code>linked</code> attribute turns on the editing behavior of Linked Form Controls for the
+      collector’s pieces: a full field moves focus to the next, pasted text is spread across the fields (a collector
+      whose fields all have <code>inputmode="numeric"</code> keeps only the digits), and Backspace, Delete, and the
+      arrow keys cross from one field to the next. Without <code>linked</code>, the user presses Tab between the
+      fields.</p>
+    <div class="example">
+      <form id="linked-form" action="submitted.html" target="linked-received">
+        <label for="linked-phone">Phone number</label>
+        <collector id="linked-phone" name="phone" formatter="({areaCode}) {exchange}-{line}" linked required>
+          (<input type="tel" name="areaCode" maxlength="3" size="3" inputmode="numeric" aria-label="Area code">)
+          <input type="tel" name="exchange" maxlength="3" size="3" inputmode="numeric" aria-label="Exchange"> -
+          <input type="tel" name="line" maxlength="4" size="4" inputmode="numeric" aria-label="Line number">
+        </collector>
+        <button>Submit</button>
+        <output id="linked-status" aria-live="polite"></output>
+      </form>
+      <iframe name="linked-received" title="What the server received" src="submitted.html"></iframe>
+    </div>
+    <div id="linked-checks"></div>
+  </section>
+
+  <section aria-labelledby="script-heading">
+    <h2 id="script-heading">Script: HTMLCollectorElement, form.elements, and FormData</h2>
+    <p class="spec">A <code>collector</code> is an <code>HTMLCollectorElement</code> with the type
+      <code>"collector"</code> and a read-only <code>value</code>. It is listed in <code>form.elements</code>.
+      <code>new FormData(form)</code> and the <code>formdata</code> event see the collector’s entry and none for its
+      pieces, exactly as the server does.</p>
+    <div id="script-checks"></div>
+  </section>
+</main>
+
+<!-- What the checks by eye ask first: does a collector combine its fields here at all? -->
+<form id="probe" class="scratch" aria-hidden="true"><collector name="probe" formatter="[{a}]"><input name="a" value="1" tabindex="-1"></collector></form>
+
+<script>
+  'use strict';
+  const D = NativeDemo;
+  const spec = (anchor) => `../spec/index.html#${anchor}`;
+  const $ = (id) => document.getElementById(id);
+  const pairs = (formData) => [...formData].map(([name, value]) => `${name}=${value}`).join('&') || '(no entries)';
+  const FLAGS = ['valueMissing', 'typeMismatch', 'patternMismatch', 'tooLong', 'tooShort', 'rangeUnderflow',
+    'rangeOverflow', 'stepMismatch', 'badInput', 'customError'];
+  // A collector's validity, as text. In a browser without the element there is no validity object at all.
+  const validity = (collector) => {
+    if (!(collector.validity instanceof ValidityState)) return 'no validity (not a collector)';
+    return FLAGS.filter((flag) => collector.validity[flag]).join(', ') || 'valid';
+  };
+  const quote = (value) => (typeof value === 'string' ? JSON.stringify(value) : String(value));
+
+  // The examples: under each form, the collector's value and validity and what new FormData(form) holds. Submitting
+  // loads submitted.html into the frame under the form, which shows what it received.
+  for (const [form, output] of [[$('phone-form'), $('phone-status')], [$('dob-form'), $('dob-status')], [$('linked-form'), $('linked-status')]]) {
+    const collector = form.querySelector('collector');
+    const show = () => {
+      output.value = `value: ${quote(collector.value)}   validity: ${validity(collector)}\nnew FormData(form): ${pairs(new FormData(form))}`;
+    };
+    show();
+    for (const type of ['input', 'change', 'reset', 'focusin', 'focusout']) form.addEventListener(type, () => setTimeout(show));
+    setInterval(show, 500); // Pasted, dropped, and autofilled text may fire no event at this form.
+  }
+
+  // Each automated check builds its own markup in a box at the end of the page, and removes it before it returns.
+  async function scratch(html, fn) {
+    const box = document.createElement('div');
+    box.className = 'scratch';
+    box.setAttribute('aria-hidden', 'true');
+    box.innerHTML = html;
+    document.body.append(box);
+    try {
+      await new Promise((resolve) => setTimeout(resolve)); // Anything the insertion queued has run.
+      return await fn((selector) => box.querySelector(selector), box);
+    } finally {
+      box.remove();
+    }
+  }
+  // Submits a form for real, into a hidden frame, and resolves to what submitted.html received.
+  let frames = 0;
+  function received(form, how = () => form.requestSubmit()) {
+    const frame = document.createElement('iframe');
+    frame.name = `check-frame-${++frames}`;
+    frame.className = 'scratch';
+    frame.setAttribute('aria-hidden', 'true');
+    document.body.append(frame);
+    // The initial about:blank's load event, whenever it fires, isn't the submission's, so it is ignored.
+    let timer;
+    const loaded = new Promise((resolve, reject) => {
+      frame.addEventListener('load', function listener() {
+        if (frame.contentWindow.location.href === 'about:blank') return;
+        frame.removeEventListener('load', listener);
+        resolve();
+      });
+      timer = setTimeout(() => reject(new Error('the form submission didn’t load in 5 seconds')), 5000);
+    });
+    form.action = 'submitted.html';
+    form.target = frame.name;
+    how();
+    return loaded.then(() => pairs(new URLSearchParams(frame.contentWindow.location.search)))
+      .finally(() => { clearTimeout(timer); frame.remove(); });
+  }
+  const PHONE = (attributes = '', values = ['', '', '']) => `
+    <form>
+      <label for="scratch-phone">Phone number</label>
+      <collector id="scratch-phone" name="phone" formatter="({areaCode}) {exchange}-{line}" ${attributes}>
+        (<input type="tel" name="areaCode" maxlength="3" value="${values[0]}" aria-label="Area code">)
+        <input type="tel" name="exchange" maxlength="3" value="${values[1]}" aria-label="Exchange"> -
+        <input type="tel" name="line" maxlength="4" value="${values[2]}" aria-label="Line number">
+      </collector>
+      <button>Submit</button>
+    </form>`;
+  const FULL = ['206', '555', '0123'];
+
+  // Whether the element works here: what the checks by eye need. Without it, the three fields are ordinary inputs,
+  // and what the browser does with them (a message on one field, no warning in the console) can look like a right
+  // answer, so those rows are disabled.
+  const works = () => {
+    const got = pairs(new FormData($('probe')));
+    return got === 'probe=[1]' ||
+      `A collector with formatter="[{a}]" around an input named "a" with the value 1 submits ${got} here, not probe=[1], ` +
+      'so the browser doesn’t implement the element.';
+  };
+  const linkedWorks = () => {
+    const ok = works();
+    if (ok !== true) return ok;
+    return (typeof HTMLCollectorElement === 'function' && 'linked' in HTMLCollectorElement.prototype) ||
+      'HTMLCollectorElement has no linked property here, so the browser doesn’t implement linked collectors.';
+  };
+
+  // ---- Phone number.
+  D.checkAsync('The three fields submit one entry: phone=(206) 555-0123', spec('patch-construct-the-entry-list'),
+    () => scratch(PHONE('', FULL), ($) => D.same('phone=(206) 555-0123', pairs(new FormData($('form'))))), { in: '#phone-checks' });
+  D.checkAsync('A real submission sends phone=(206) 555-0123 to the server, and nothing for the three fields', spec('patch-construct-the-entry-list'),
+    () => scratch(PHONE('required', FULL), async ($) => D.same('phone=(206) 555-0123', await received($('form')))), { in: '#phone-checks' });
+  D.checkAsync('The introduction’s table: the value and the validity as each field is filled in', spec('intro'),
+    () => scratch(PHONE('required'), ($) => {
+      const collector = $('collector');
+      const fields = [...collector.querySelectorAll('input')];
+      const seen = [];
+      const note = () => seen.push(`${quote(collector.value)} ${validity(collector)}`);
+      note();
+      FULL.forEach((value, i) => { fields[i].value = value; note(); });
+      return D.same('"" valueMissing; "(206) -" badInput; "(206) 555-" badInput; "(206) 555-0123" valid', seen.join('; '));
+    }), { in: '#phone-checks' });
+  D.checkAsync('Left blank, an optional phone number is valid and submits phone=, not phone=() -', spec('the-value'),
+    () => scratch(PHONE(), ($) => D.same('valid, phone=', `${validity($('collector'))}, ${pairs(new FormData($('form')))}`)), { in: '#phone-checks' });
+  D.checkAsync('With novalidate, a partly filled collector submits its partial value: phone=(206) -', spec('patch-construct-the-entry-list'),
+    () => scratch(PHONE('required', ['206', '', '']), async ($) => {
+      $('form').noValidate = true;
+      return D.same('phone=(206) -', await received($('form')));
+    }), { in: '#phone-checks' });
+  D.checkAsync('Each field keeps its own value and its own validity', spec('collector-constraints'),
+    () => scratch(PHONE('required', ['206', '', '']), ($) => {
+      const [area, exchange] = $('collector').querySelectorAll('input');
+      return D.same('area code "206", valid true; exchange "", valid true',
+        `area code ${quote(area.value)}, valid ${area.validity.valid}; exchange ${quote(exchange.value)}, valid ${exchange.validity.valid}`);
+    }), { in: '#phone-checks', unchanged: true });
+  D.look('One message for the whole phone number', spec('reporting'), {
+    in: '#phone-checks',
+    precondition: works,
+    instruction: '<p>In the phone number example above, type <code>206</code> in the first field and press Submit. The ' +
+      'browser should show <strong>one</strong> message, at the collector or at the second field, that asks for the ' +
+      'whole value, and the cursor should be in the second field (Exchange), the first one that is empty. The frame ' +
+      'under the form should still say “Nothing submitted yet.” Press Fail if the message is at the first or the third ' +
+      'field, if it reads as if only one field were missing (“Please fill out this field”), or if a second message ' +
+      'follows for the third field.</p>',
+    reference: '<div style="display:inline-block;padding:0.5rem 0.75rem;border:1px solid GrayText;border-radius:0.375rem;' +
+      'box-shadow:0 2px 6px #0003">⚠ Please fill out all parts of this field.</div>',
+    referenceCaption: 'Reference: one message such as this, with the cursor in Exchange',
+  });
+
+  // ---- The formatter.
+  const one = (formatter) => scratch('<collector name="c"><input name="areaCode" value="206"></collector>', ($) => {
+    $('collector').setAttribute('formatter', formatter);
+    return $('collector').value;
+  });
+  const table = [['({areaCode})', '(206)'], ['{{{areaCode}}}', '{206}'], ['{{areaCode}}}{areaCode}', '{areaCode}}206'],
+    ['{areaCode}-{areaCode}', '206-206'], ['{areaCode}}', '206}'], ['{areaCode}{', '206{'], ['{a{areaCode}}', '{a206}'],
+    ['{ areaCode }{areaCode}', '206'], ['{AreaCode}:{areaCode}', ':206']];
+  D.checkAsync('Doubled braces are literal braces, a lone brace is text, and names are compared exactly', spec('the-formatter-attribute'), async () => {
+    const got = [];
+    for (const [formatter] of table) got.push(`${formatter} → ${await one(formatter)}`);
+    return D.same(table.map(([f, r]) => `${f} → ${r}`).join('; '), got.join('; '));
+  }, { in: '#template-checks' });
+  D.checkAsync('The placeholders decide the order: day, month, and year fields submit dob=1990-07-04', spec('example-styling'),
+    () => scratch(`<form><collector name="dob" formatter="{year}-{month}-{day}" required>
+        <input name="day" value="04"><select name="month"><option value="">Month</option><option value="07" selected>July</option></select>
+        <input name="year" value="1990"></collector></form>`,
+    ($) => D.same('dob=1990-07-04', pairs(new FormData($('form'))))), { in: '#template-checks' });
+  D.checkAsync('Without a formatter, the fields are joined in order: six boxes submit code=123456', spec('the-value'),
+    () => scratch(`<form><collector name="code" required>${[1, 2, 3, 4, 5, 6].map((n) => `<input maxlength="1" value="${n}">`).join('')}</collector></form>`,
+      ($) => D.same('code=123456', pairs(new FormData($('form'))))), { in: '#template-checks' });
+  D.checkAsync('A placeholder that matches no control adds nothing, the collector stays valid, and the control is submitted on its own', spec('example-unmatched'),
+    () => scratch(`<form><collector name="phone" formatter="({areacode}) {exchange}-{line}">
+        <input name="areaCode" value="206"><input name="exchange" value="555"><input name="line" value="0123"></collector></form>`,
+    ($) => D.same('phone=() 555-0123&areaCode=206, valid', `${pairs(new FormData($('form')))}, ${validity($('collector'))}`)), { in: '#template-checks' });
+  D.checkAsync('The first control with the name is collected; a second one is submitted on its own', spec('the-collected-controls'),
+    () => scratch(`<form><collector name="c" formatter="[{a}]"><input name="a" value="1"><input name="a" value="2"></collector></form>`,
+      ($) => D.same('c=[1]&a=2', pairs(new FormData($('form'))))), { in: '#template-checks' });
+  D.checkAsync('Markup in a formatter, and in a field’s value, is text', spec('security-privacy'),
+    () => scratch('<form><collector name="c"><input name="a" value="{a}<i>"></collector></form>', ($, box) => {
+      $('collector').setAttribute('formatter', '<b>{a}</b>');
+      return D.same('value "<b>{a}<i></b>", no b or i element made',
+        `value ${quote($('collector').value)}, ${box.querySelector('b, i') ? 'an element was made' : 'no b or i element made'}`);
+    }), { in: '#template-checks' });
+  D.look('The console names an unmatched placeholder, once', spec('the-value'), {
+    in: '#template-checks',
+    precondition: works,
+    instruction: '<p>Open the developer tools’ console and clear it (the checks on this page use unmatched placeholders ' +
+      'too, and may have left warnings). Press “Mistype the formatter”, which sets <code>formatter="({areaKode}) ' +
+      '{exchange}-{line}"</code> on the collector below, whose first field is named <code>areaCode</code>. Then press ' +
+      '“Read the value” three times: the line under it should show <code>"() 555-0123"</code>, and the console should ' +
+      'show exactly one warning, which names <code>areaKode</code>.</p>' +
+      '<form id="warning-form"><collector name="phone" formatter="({areaCode}) {exchange}-{line}">' +
+      '<input type="tel" name="areaCode" size="3" value="206" aria-label="Area code"> ' +
+      '<input type="tel" name="exchange" size="3" value="555" aria-label="Exchange"> ' +
+      '<input type="tel" name="line" size="4" value="0123" aria-label="Line number"></collector> ' +
+      '<button type="button" id="warning-change">Mistype the formatter</button> ' +
+      '<button type="button" id="warning-read">Read the value</button>' +
+      '<output id="warning-status"></output></form>',
+    reference: '<p style="margin:0;font-family:ui-monospace,monospace">⚠ collector: no control named \'areaKode\' for the ' +
+      'placeholder {areaKode}</p>',
+    referenceCaption: 'Reference: a warning such as this, once',
+  });
+  document.addEventListener('click', (event) => {
+    const form = event.target.form;
+    if (event.target.id === 'warning-read') $('warning-status').value = `value: ${quote(form.querySelector('collector').value)}`;
+    if (event.target.id === 'warning-change') form.querySelector('collector').setAttribute('formatter', '({areaKode}) {exchange}-{line}');
+  });
+
+  // ---- Which controls are collected.
+  D.checkAsync('Text, tel, number, date, and password inputs and a select are collected; hidden inputs, checkboxes, textareas, and multiple selects are submitted on their own', spec('collectable-elements'),
+    () => scratch(`<form><collector name="joined">
+        <input value="T"><input type="tel" value="L"><input type="number" value="5"><input type="date" value="2020-01-02">
+        <input type="password" value="P"><select><option selected>S</option></select>
+        <input type="hidden" name="h" value="H"><input type="checkbox" name="c" value="C" checked>
+        <textarea name="t">X</textarea><select multiple name="m"><option selected>M</option></select>
+      </collector></form>`,
+    ($) => D.same('joined=TL52020-01-02PS&h=H&c=C&t=X&m=M', pairs(new FormData($('form'))))), { in: '#controls-checks' });
+  D.checkAsync('A control in a collector inside a collector belongs to the inner collector only', spec('the-collected-controls'),
+    () => scratch(`<form><collector name="outer" formatter="{a}{b}"><input name="a" value="1">
+        <collector name="inner" formatter="[{b}]"><input name="b" value="2"></collector></collector></form>`,
+    ($) => D.same('outer=1&inner=[2]', pairs(new FormData($('form'))))), { in: '#controls-checks' });
+  D.checkAsync('A disabled piece contributes nothing, and doesn’t count as missing', spec('the-collected-controls'),
+    () => scratch(`<form><collector name="c" formatter="({a}) {b}" required><input name="a" value="206" disabled><input name="b" value="555"></collector></form>`,
+      ($) => D.same('c=() 555, valid', `${pairs(new FormData($('form')))}, ${validity($('collector'))}`)), { in: '#controls-checks' });
+  D.checkAsync('A select’s empty first option is an empty piece: the country code example', spec('example-country-code'),
+    () => scratch(`<form><collector name="mobile" formatter="+{country} {number}">
+        <select name="country"><option value="">Country</option><option value="1">United States (+1)</option><option value="44">United Kingdom (+44)</option></select>
+        <input type="tel" name="number" value="7700 900123"></collector></form>`,
+    ($) => {
+      const before = validity($('collector'));
+      $('select').value = '44';
+      return D.same('no country: badInput; United Kingdom: valid, mobile=+44 7700 900123',
+        `no country: ${before}; United Kingdom: ${validity($('collector'))}, ${pairs(new FormData($('form')))}`);
+    }), { in: '#controls-checks' });
+  D.checkAsync('A control that belongs to another form is not collected', spec('the-collected-controls'),
+    () => scratch(`<form id="scratch-one"><collector name="c"><input value="1"><input name="x" value="2" form="scratch-two"></collector></form><form id="scratch-two"></form>`,
+      ($) => D.same('first form: c=1; second form: x=2', `first form: ${pairs(new FormData($('#scratch-one')))}; second form: ${pairs(new FormData($('#scratch-two')))}`)),
+    { in: '#controls-checks' });
+  D.checkAsync('A control outside the collector is submitted on its own, as before', spec('patch-construct-the-entry-list'),
+    () => scratch('<form><collector name="c" formatter="[{a}]"><input name="a" value="1"></collector><input name="z" value="9"></form>',
+      ($) => D.same('z=9', `z=${new FormData($('form')).get('z')}`)), { in: '#controls-checks', unchanged: true });
+
+  // ---- Validation.
+  D.checkAsync('A collector that is neither empty nor complete has bad input, required or not', spec('collector-constraints'),
+    () => scratch(PHONE('', ['206', '', '']), ($) => {
+      const collector = $('collector');
+      const optional = validity(collector);
+      collector.setAttribute('required', '');
+      const required = validity(collector);
+      collector.querySelector('input').value = '';
+      return D.same('optional and partly filled: badInput; required and partly filled: badInput; required and empty: valueMissing',
+        `optional and partly filled: ${optional}; required and partly filled: ${required}; required and empty: ${validity(collector)}`);
+    }), { in: '#validation-checks' });
+  D.checkAsync('The collector has every validity problem its pieces have', spec('collector-constraints'),
+    () => scratch(`<collector name="c"><input type="email" value="x"><input value="ab" pattern="[0-9]+"><input type="number" value="9" max="5"></collector>`,
+      ($) => D.same('typeMismatch, patternMismatch, rangeOverflow', validity($('collector')))), { in: '#validation-checks' });
+  D.checkAsync('A collector with nothing to fill in never blocks submission', spec('collector-constraints'),
+    () => scratch('<collector id="scratch-a" name="a" required formatter="{nothing}"><input name="x"></collector><collector id="scratch-b" name="b" required><input disabled></collector>',
+      ($) => D.same('no collected controls: willValidate false, checkValidity() true; all disabled: willValidate false, checkValidity() true',
+        `no collected controls: willValidate ${$('#scratch-a').willValidate}, checkValidity() ${$('#scratch-a').checkValidity()}; ` +
+        `all disabled: willValidate ${$('#scratch-b').willValidate}, checkValidity() ${$('#scratch-b').checkValidity()}`)),
+    { in: '#validation-checks', expected: 'no collected controls: willValidate false, checkValidity() true; all disabled: willValidate false, checkValidity() true' });
+  D.checkAsync('setCustomValidity() gives the collector a custom error and its message', spec('validation-message'),
+    () => scratch(PHONE('', FULL), ($) => {
+      $('collector').setCustomValidity('Use your work number.');
+      return D.same('customError, "Use your work number."', `${validity($('collector'))}, ${quote($('collector').validationMessage)}`);
+    }), { in: '#validation-checks', expected: 'customError, "Use your work number."' });
+  D.checkAsync('The message is the collector’s own while it is partly filled, and a piece’s once only that piece is invalid', spec('validation-message'),
+    () => scratch('<collector name="c" formatter="{a}{b}"><input name="a" value="1"><input name="b"></collector>', ($) => {
+      const collector = $('collector');
+      const [a, b] = collector.querySelectorAll('input');
+      a.setCustomValidity('Piece A says no.');
+      const partly = collector.validationMessage;
+      b.value = '2';
+      const own = typeof partly === 'string' && partly !== '' && partly !== 'Piece A says no.';
+      return {
+        pass: own && collector.validationMessage === 'Piece A says no.',
+        expected: 'partly filled: the browser’s message for the whole value; complete: "Piece A says no."',
+        actual: `partly filled: ${own ? 'the browser’s message for the whole value' : quote(partly)}; complete: ${quote(collector.validationMessage)}`,
+      };
+    }), { in: '#validation-checks' });
+  D.checkAsync('Checking the form fires invalid at the collector, and not at its fields', spec('patch-static-validation'),
+    () => scratch(PHONE('required', ['206', '', '']) , ($) => {
+      const targets = [];
+      $('form').addEventListener('invalid', (event) => targets.push(event.target.localName === 'collector' ? 'collector' : `${event.target.name} field`), true);
+      for (const field of $('collector').querySelectorAll('input')) field.required = true;
+      const valid = $('form').checkValidity();
+      return D.same('checkValidity() false; invalid fired at: collector', `checkValidity() ${valid}; invalid fired at: ${targets.join(', ') || 'nothing'}`);
+    }), { in: '#validation-checks' });
+  D.checkAsync('Submitting a partly filled collector submits nothing and moves focus to the first empty field', spec('reporting'),
+    () => scratch(PHONE('required', ['206', '', '']), ($) => {
+      let submits = 0;
+      $('form').addEventListener('submit', (event) => { submits++; event.preventDefault(); });
+      $('button').focus();
+      $('form').requestSubmit();
+      const active = document.activeElement;
+      const where = $('collector').contains(active) ? active.getAttribute('aria-label') : active === $('button') ? 'still the Submit button' : 'elsewhere';
+      return D.same('submit events: 0; focus: Exchange', `submit events: ${submits}; focus: ${where}`);
+    }), { in: '#validation-checks' });
+
+  // ---- Styling.
+  const matches = (element, selector) => { try { return element.matches(selector); } catch { return `${selector} is not supported`; } };
+  D.checkAsync(':invalid, :valid, :required, and :optional match the collector', spec('changes-to-html'),
+    () => scratch(PHONE('required', ['206', '', '']), ($) => {
+      const collector = $('collector');
+      const partly = [':invalid', ':required'].map((s) => `${s} ${matches(collector, s)}`);
+      collector.removeAttribute('required');
+      for (const field of collector.querySelectorAll('input')) field.value = '';
+      const blank = [':valid', ':optional'].map((s) => `${s} ${matches(collector, s)}`);
+      return D.same('required and partly filled: :invalid true, :required true; optional and blank: :valid true, :optional true',
+        `required and partly filled: ${partly.join(', ')}; optional and blank: ${blank.join(', ')}`);
+    }), { in: '#style-checks' });
+  D.checkAsync(':user-invalid matches the collector after the form has been submitted, and not before', spec('user-validity'),
+    () => scratch(PHONE('required'), ($) => {
+      const before = matches($('collector'), ':user-invalid');
+      $('form').addEventListener('submit', (event) => event.preventDefault());
+      $('form').requestSubmit();
+      return D.same('before: false; after a submission attempt: true', `before: ${before}; after a submission attempt: ${matches($('collector'), ':user-invalid')}`);
+    }), { in: '#style-checks' });
+  D.checkAsync('A form and a fieldset are :invalid while their collector is', spec('changes-to-html'),
+    () => scratch(`<form><fieldset>${PHONE('required').replace(/<\/?form>/g, '')}</fieldset></form>`, ($) => {
+      const before = `form :invalid ${$('form').matches(':invalid')}, fieldset :invalid ${$('fieldset').matches(':invalid')}`;
+      [...$('collector').querySelectorAll('input')].forEach((field, i) => { field.value = FULL[i]; });
+      return D.same('empty: form :invalid true, fieldset :invalid true; filled in: form :valid true, fieldset :valid true',
+        `empty: ${before}; filled in: form :valid ${$('form').matches(':valid')}, fieldset :valid ${$('fieldset').matches(':valid')}`);
+    }), { in: '#style-checks' });
+  D.checkAsync('The collector has no rendering of its own: it is an inline box with no border, padding, or outline', spec('element-definition'),
+    () => scratch('<collector name="c" required><input></collector>', ($) => {
+      const style = getComputedStyle($('collector'));
+      return D.same('display inline, border 0px, padding 0px, outline none',
+        `display ${style.display}, border ${style.borderTopWidth}, padding ${style.paddingTop}, outline ${style.outlineStyle}`);
+    }), { in: '#style-checks', unchanged: true });
+  D.look('The error style appears when you leave a partly filled collector, not while you are typing', spec('user-validity'), {
+    in: '#style-checks',
+    precondition: () => {
+      const ok = works();
+      if (ok !== true) return ok;
+      return matches($('dob'), ':invalid') === true ||
+        'The empty, required date of birth collector doesn’t match :invalid here, so its styles can’t follow its validity.';
+    },
+    instruction: '<p>Reload the page. In the date of birth example above, click Day and type <code>04</code>, then ' +
+      'press Tab and choose July, then press Tab. While you are still inside the collector there should be <strong>no' +
+      '</strong> red outline and no message. Now press Tab twice more, past Year, to leave the collector with the year ' +
+      'empty: a red outline should appear around the three fields, with “Enter your full date of birth.” under them. ' +
+      'Click Year and type <code>1990</code>, then press Tab: the outline and the message should go away, and the line ' +
+      'under the form should read <code>dob=1990-07-04</code>.</p>',
+    reference: '<div style="display:inline-block;padding:0.25rem 0.5rem;border-radius:0.5rem;outline:2px solid crimson">' +
+      '<input value="04" size="2" aria-label="Day"> <select aria-label="Month"><option>July</option></select> ' +
+      '<input size="4" aria-label="Year"></div><p style="margin:0.25rem 0 0;color:crimson">Enter your full date of birth.</p>',
+    referenceCaption: 'Reference: after leaving the collector with the year empty',
+  });
+
+  // ---- Disabled.
+  D.checkAsync('A disabled collector disables the controls inside it, and they can’t be focused', spec('changes-to-html'),
+    () => scratch(`<collector name="c" disabled><input value="1"><select><option>2</option></select><button type="button">3</button></collector>`, ($) => {
+      const controls = [...$('collector').querySelectorAll('input, select, button')];
+      const disabled = controls.map((control) => control.matches(':disabled'));
+      controls[0].focus();
+      return D.same('collector :disabled true; input, select, button :disabled true, true, true; input focused: false',
+        `collector :disabled ${matches($('collector'), ':disabled')}; input, select, button :disabled ${disabled.join(', ')}; input focused: ${document.activeElement === controls[0]}`);
+    }), { in: '#disabled-checks' });
+  D.checkAsync('A disabled collector submits nothing, and its value is the empty string', spec('patch-construct-the-entry-list'),
+    () => scratch(PHONE('disabled', FULL), ($) => {
+      const disabled = `${pairs(new FormData($('form')))}, value ${quote($('collector').value)}`;
+      $('collector').removeAttribute('disabled');
+      return Promise.resolve().then(() => D.same('disabled: (no entries), value ""; enabled again: phone=(206) 555-0123',
+        `disabled: ${disabled}; enabled again: ${pairs(new FormData($('form')))}`));
+    }), { in: '#disabled-checks' });
+
+  // ---- Labels and assistive technology.
+  D.checkAsync('Clicking the collector’s label focuses its first field', spec('changes-to-html'),
+    () => scratch(PHONE(), ($) => {
+      $('button').focus();
+      $('label').click();
+      const active = document.activeElement;
+      return D.same('focus: Area code', `focus: ${$('collector').contains(active) ? active.getAttribute('aria-label') : 'not in the collector'}`);
+    }), { in: '#label-checks' });
+  D.checkAsync('The label’s control is the collector, and the collector lists the label', spec('changes-to-html'),
+    () => scratch(PHONE(), ($) => D.same('label.control is the collector: true; collector.labels: 1',
+      `label.control is the collector: ${$('label').control === $('collector')}; collector.labels: ${$('collector').labels?.length ?? 'none'}`)),
+    { in: '#label-checks' });
+  D.checkAsync('The collector has the group role, named by its label', spec('a11y'),
+    () => scratch(PHONE(), ($) => {
+      const collector = $('collector');
+      if (!('computedRole' in collector)) {
+        return { skip: 'This browser has no computedRole and computedName on elements (in Chrome, turn on chrome://flags “Experimental Web Platform features”). The accessibility inspector shows them too.' };
+      }
+      return D.same('role group, name "Phone number"', `role ${collector.computedRole}, name ${quote(collector.computedName)}`);
+    }), { in: '#label-checks', expected: 'role group, name "Phone number"' });
+  D.look('A screen reader announces the group, required and invalid', spec('a11y'), {
+    in: '#label-checks',
+    precondition: works,
+    instruction: '<p>Turn on a screen reader, or open the accessibility inspector (Chrome DevTools, Elements panel, ' +
+      'Accessibility pane) on the collector of the phone number example at the top of the page. Reload the page and Tab ' +
+      'into its first field. The screen reader should announce a group named “Phone number”, as required, and then ' +
+      'the field by its own name, “Area code”. Type <code>206</code> and Tab past the last field, then Shift+Tab back: ' +
+      'now the group should be announced as invalid as well. In the inspector, the collector should have the role ' +
+      '<code>group</code>, the name “Phone number”, and <code>Required: true</code>, and after you leave it partly ' +
+      'filled, <code>Invalid user entry: true</code>.</p>',
+    reference: '<p style="margin:0">Screen reader, first time: “Phone number, group, required. Area code, edit text.”</p>' +
+      '<p style="margin:0">After leaving it partly filled: “Phone number, group, required, invalid entry. Line number, edit text.”</p>',
+    referenceCaption: 'Reference: what you should hear (the exact words differ between screen readers)',
+  });
+
+  // ---- linked.
+  D.checkAsync('The linked property reflects the linked attribute', spec('the-dom-interface'),
+    () => scratch('<collector id="scratch-a" linked><input></collector><collector id="scratch-b"><input></collector>', ($) => {
+      const before = `with the attribute: ${$('#scratch-a').linked}; without: ${$('#scratch-b').linked}`;
+      $('#scratch-b').linked = true;
+      return D.same('with the attribute: true; without: false; after linked = true: attribute present',
+        `${before}; after linked = true: attribute ${$('#scratch-b').hasAttribute('linked') ? 'present' : 'absent'}`);
+    }), { in: '#linked-checks' });
+  D.look('Typing moves the cursor on, a pasted number is spread across the fields, and Backspace goes back', spec('example-linked'), {
+    in: '#linked-checks',
+    precondition: linkedWorks,
+    instruction: '<p>In the linked example above, click the first field and type <code>2065550123</code> without ' +
+      'pressing Tab: the cursor should move on by itself, the fields should hold <code>206</code>, <code>555</code>, ' +
+      'and <code>0123</code>, and the line under the form should read <code>phone=(206) 555-0123</code>. Press ' +
+      'Backspace five times: the cursor should cross back into the second field, leaving <code>206</code> and ' +
+      '<code>55</code>. Then clear all three fields, copy this text, <code>(206) 555-0123</code>, and paste it into the ' +
+      'first field: the three fields should again hold <code>206</code>, <code>555</code>, and <code>0123</code>, with ' +
+      'no brackets, spaces, or hyphens. In the phone number example at the top of the page, which has no ' +
+      '<code>linked</code>, typing <code>2065550123</code> should stop after <code>206</code>.</p>',
+    reference: '(<input value="206" size="3" aria-label="Area code">) <input value="555" size="3" aria-label="Exchange"> - ' +
+      '<input value="0123" size="4" aria-label="Line number">' +
+      '<p style="margin:0.25rem 0 0;font-family:ui-monospace,monospace">new FormData(form): phone=(206) 555-0123</p>',
+    referenceCaption: 'Reference: after typing 2065550123 in the first field',
+  });
+
+  // ---- Script.
+  D.checkAsync('A collector element is an HTMLCollectorElement whose type is "collector"', spec('the-dom-interface'),
+    () => scratch(PHONE(), ($) => D.same('HTMLCollectorElement, type "collector"',
+      `${typeof HTMLCollectorElement === 'function' && $('collector') instanceof HTMLCollectorElement ? 'HTMLCollectorElement' : $('collector').constructor.name}, type ${quote($('collector').type)}`)),
+    { in: '#script-checks' });
+  D.checkAsync('value is read-only, and follows the fields', spec('the-dom-interface'),
+    () => scratch(PHONE('', FULL), ($) => {
+      const collector = $('collector');
+      const before = collector.value;
+      let assigned = 'ignored';
+      try { collector.value = 'x'; } catch (error) { assigned = `threw ${error.name}`; }
+      const after = collector.value;
+      collector.querySelector('input').value = '425';
+      return D.same('"(206) 555-0123"; after value = "x": "(206) 555-0123"; after the area code changes: "(425) 555-0123"',
+        `${quote(before)}; after value = "x": ${quote(after)}; after the area code changes: ${quote(collector.value)}`);
+    }), { in: '#script-checks' });
+  D.checkAsync('The collector is in form.elements, by index and by name', spec('the-collector-element'),
+    () => scratch(PHONE(), ($) => {
+      const { elements } = $('form');
+      return D.same('form.elements has 5 controls; the first is the collector; elements.phone is the collector',
+        `form.elements has ${elements.length} controls; the first is ${elements[0] === $('collector') ? 'the collector' : `a ${elements[0].localName}`}; ` +
+        `elements.phone is ${elements.phone === $('collector') ? 'the collector' : String(elements.phone)}`);
+    }), { in: '#script-checks' });
+  D.checkAsync('new FormData(form) and the formdata event see the collector’s entry, and none for its fields', spec('patch-construct-the-entry-list'),
+    () => scratch(PHONE('', FULL), ($) => {
+      let seen = '(no formdata event)';
+      $('form').addEventListener('formdata', (event) => { seen = pairs(event.formData); });
+      const made = pairs(new FormData($('form')));
+      return D.same('FormData: phone=(206) 555-0123; formdata event: phone=(206) 555-0123', `FormData: ${made}; formdata event: ${seen}`);
+    }), { in: '#script-checks' });
+  D.checkAsync('Resetting the form resets the fields, and so the collector’s value', spec('user-validity'),
+    () => scratch(PHONE('', FULL), ($) => {
+      const collector = $('collector');
+      for (const field of collector.querySelectorAll('input')) field.value = '9';
+      const changed = collector.value;
+      $('form').reset();
+      return D.same('changed: "(9) 9-9"; after reset(): "(206) 555-0123"', `changed: ${quote(changed)}; after reset(): ${quote(collector.value)}`);
+    }), { in: '#script-checks' });
+</script>

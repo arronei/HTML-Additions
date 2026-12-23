@@ -31,4 +31,100 @@
     assert_equals(await test_driver.get_computed_role($('phone')), 'group', 'role');
     assert_equals(await test_driver.get_computed_label($('phone')), 'Phone number', 'name');
   }, 'a collector is a group named by its label');
+
+  // ---- Added with REQUIREMENTS.md. Each message says what the spec expects, and where. ----
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, PHONE + '<input id="elsewhere">');
+    $('elsewhere').focus();
+    await test_driver.click($('label'));
+    assert_focused($('area'),
+      'a click on the label of a collector should run the focusing steps for the first focusable element among the ' +
+      'collector\'s enabled collected controls (#changes-to-html item 8)');
+  }, 'clicking the label with the mouse focuses the first collected control');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <label for="c" id="label">Number</label>
+      <collector id="c" formatter="{second}{first}">
+        <input id="loose" name="loose"><input type="checkbox" id="box" name="first">
+        <input id="first" name="first"><input id="second" name="second">
+      </collector>`);
+    $('label').click();
+    assert_focused($('first'),
+      'the label should focus the first collected control in tree order: not the control the formatter doesn\'t name, ' +
+      'not the checkbox, which is not collectable, and not the control the formatter names first (#changes-to-html item 8, #the-collected-controls)');
+  }, 'the label focuses the first collected control in tree order, not the first control inside the collector');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <input id="elsewhere">
+      <label for="c" id="label">Code</label>
+      <collector id="c" formatter="{a}{b}"><input id="a" name="a" disabled><input id="b" name="b" hidden><input id="loose" name="loose"></collector>
+      <label for="working" id="working-label">Other</label>
+      <collector id="working"><input id="piece"></collector>`);
+    $('working-label').click();
+    assert_focused($('piece'), 'precondition: a label focuses its collector\'s first collected control (#changes-to-html item 8)');
+    $('elsewhere').focus();
+    $('label').click();
+    assert_focused($('elsewhere'),
+      'this collector\'s collected controls are disabled or not rendered, so there is no focusable enabled collected ' +
+      'control and the label should move no focus: not to the control that isn\'t collected, and not to the collector (#changes-to-html item 8)');
+  }, 'a label of a collector with no focusable collected control moves no focus');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <label id="wrapping">Phone <collector id="c"><input id="first" size="3"> - <input id="second" size="4"></collector></label>`);
+    assert_is_collector($('c'));
+    assert_equals($('wrapping').control, $('c'),
+      'a collector is labelable and comes before the controls inside it in tree order, so it is the labeled control of a label that wraps it (#element-definition)');
+    assert_array_equals([...$('c').labels], [$('wrapping')], 'the collector\'s labels should be the wrapping label (#the-dom-interface)');
+    assert_array_equals([...$('first').labels], [], 'and the wrapping label is not a label of the first piece');
+  }, 'a label that wraps a collector labels the collector, not its first piece');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <input id="elsewhere">
+      <p><label id="wrapping"><span id="text">Phone number</span> <collector id="c"><input id="first" size="3"> - <input id="second" size="4"></collector></label></p>`);
+    assert_collector_supported();
+    $('elsewhere').focus();
+    await test_driver.click($('text'));
+    assert_focused($('first'), 'a click on the text of a label that wraps a collector should focus the collector\'s first collected control (#changes-to-html item 8)');
+    await test_driver.click($('second'));
+    assert_focused($('second'),
+      'a click on a piece inside the label should leave focus on that piece: the label does nothing for a click on ' +
+      'interactive content inside it, so it must not move focus back to the first piece (#changes-to-html item 8)');
+  }, 'in a label that wraps a collector, clicking the text focuses the first piece and clicking a piece focuses that piece');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <span id="name">Date of birth</span>
+      <collector id="labelled" aria-labelledby="name"><input aria-label="Day"></collector>
+      <collector id="label" aria-label="Expiry date"><input aria-label="Month"></collector>
+      <label for="both">From the label</label>
+      <collector id="both" aria-label="From aria-label"><input aria-label="Piece"></collector>`);
+    for (const id of ['labelled', 'label', 'both']) {
+      assert_equals(await test_driver.get_computed_role($(id)), 'group', `${id}: a collector maps to the group role (#a11y)`);
+    }
+    assert_equals(await test_driver.get_computed_label($('labelled')), 'Date of birth', 'aria-labelledby should name the group (#a11y)');
+    assert_equals(await test_driver.get_computed_label($('label')), 'Expiry date', 'aria-label should name the group (#a11y)');
+    assert_equals(await test_driver.get_computed_label($('both')), 'From aria-label',
+      'aria-label comes before a label element when the accessible name is computed, as for any labelable element (#a11y)');
+  }, 'aria-label and aria-labelledby name the group');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <input id="elsewhere">
+      <label for="c" id="label">Phone number</label>
+      <collector id="c" formatter="({a}) {b}"><input id="filled" name="a" value="206"><input id="empty" name="b"></collector>`);
+    assert_is_collector($('c'));
+    $('elsewhere').focus();
+    assert_false($('c').reportValidity(), 'precondition: the partly filled collector is invalid (#collector-constraints)');
+    assert_focused($('empty'), 'precondition: its problem control is the empty piece (#the-problem-control)');
+    $('elsewhere').focus();
+    $('label').click();
+    assert_focused($('filled'),
+      'the label should focus "the first focusable element among the collector\'s enabled collected controls", filled in ' +
+      'or not. That is not the problem control, which is the first empty or invalid piece (#changes-to-html item 8)');
+  }, 'the label focuses the first piece even when it is filled in and a later piece is empty');
 </script>

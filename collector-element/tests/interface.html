@@ -10,6 +10,7 @@
   'use strict';
 
   test(() => {
+    assert_true('HTMLCollectorElement' in window, 'the HTMLCollectorElement interface should be exposed on Window (#the-dom-interface)');
     assert_true(HTMLCollectorElement.prototype instanceof HTMLElement, 'inherits from HTMLElement');
     const collector = document.createElement('collector');
     assert_true(collector instanceof HTMLCollectorElement, 'createElement');
@@ -20,6 +21,7 @@
   }, 'collector elements are HTMLCollectorElements');
 
   test(() => {
+    assert_true('HTMLCollectorElement' in window, 'the HTMLCollectorElement interface should be exposed on Window (#the-dom-interface)');
     assert_throws_js(TypeError, () => new HTMLCollectorElement());
   }, 'HTMLCollectorElement can\'t be constructed directly');
 
@@ -78,4 +80,121 @@
     $('phone').setCustomValidity('x');
     assert_true($('phone').validity.customError, 'setCustomValidity');
   }, 'a collector has the constraint validation API');
+
+  // ---- Added with REQUIREMENTS.md. Each message says what the spec expects, and where. ----
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<collector id="parsed"><input value="1"></collector>');
+    assert_is_collector($('parsed'));
+    const HTML = 'http://www.w3.org/1999/xhtml';
+    assert_true(document.createElementNS(HTML, 'collector') instanceof HTMLCollectorElement,
+      'createElementNS() with the HTML namespace should make an HTMLCollectorElement (#element-definition)');
+    const clone = $('parsed').cloneNode(true);
+    assert_true(clone instanceof HTMLCollectorElement,
+      'a clone of a collector should be an HTMLCollectorElement before it is inserted anywhere (#element-definition)');
+    assert_equals(clone.value, '1', 'the clone should collect its own copy of the control (#the-value)');
+    for (const [namespace, what] of [['http://www.w3.org/2000/svg', 'the SVG namespace'], [null, 'no namespace'],
+      ['http://www.w3.org/1998/Math/MathML', 'the MathML namespace']]) {
+      const other = document.createElementNS(namespace, 'collector');
+      assert_false(other instanceof HTMLCollectorElement,
+        `an element named collector in ${what} is not the HTML collector element (#element-definition)`);
+      assert_false('formatter' in other, `an element named collector in ${what} should have no formatter IDL attribute`);
+    }
+  }, 'a collector element made by createElementNS() or cloneNode() is an HTMLCollectorElement; one in another namespace is not');
+
+  test(() => {
+    assert_true('HTMLCollectorElement' in window,
+      'the interface should be exposed on Window ([Exposed=Window], #the-dom-interface)');
+    const proto = HTMLCollectorElement.prototype;
+    assert_equals(Object.getPrototypeOf(proto), HTMLElement.prototype,
+      'HTMLCollectorElement should inherit from HTMLElement directly (#the-dom-interface)');
+    const descriptor = (name) => Object.getOwnPropertyDescriptor(proto, name);
+    for (const name of ['disabled', 'name', 'formatter', 'required', 'linked']) {
+      assert_equals(typeof descriptor(name)?.get, 'function', `${name} should be an attribute of HTMLCollectorElement (#the-dom-interface)`);
+      assert_equals(typeof descriptor(name)?.set, 'function', `${name} is not read-only, so it should have a setter (#the-dom-interface)`);
+    }
+    for (const name of ['form', 'type', 'value', 'willValidate', 'validity', 'validationMessage', 'labels']) {
+      assert_equals(typeof descriptor(name)?.get, 'function', `${name} should be an attribute of HTMLCollectorElement (#the-dom-interface)`);
+      assert_equals(descriptor(name)?.set, undefined, `${name} is a readonly attribute, so it should have no setter (#the-dom-interface)`);
+    }
+    for (const name of ['checkValidity', 'reportValidity', 'setCustomValidity']) {
+      assert_equals(typeof descriptor(name)?.value, 'function', `${name}() should be a method of HTMLCollectorElement (#the-dom-interface)`);
+    }
+  }, 'HTMLCollectorElement has every member of the IDL, and only the reflecting attributes have setters');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <collector id="c" type="text" value="(999) 999-9999" formatter="({a})"><input id="a" name="a" value="206"></collector>`);
+    assert_equals($('c').value, '(206)',
+      'value should be computed from the collected controls; a value content attribute does nothing (#the-value, #later-setting-the-value)');
+    assert_equals($('c').type, 'collector', 'type should be "collector" whatever the type content attribute says (#the-dom-interface)');
+    assert_throws_js(TypeError, () => { $('c').value = '(425)'; },
+      'value is a readonly attribute, so assigning to it in strict mode should throw (#the-dom-interface)');
+    assert_throws_js(TypeError, () => { $('c').type = 'text'; },
+      'type is a readonly attribute, so assigning to it in strict mode should throw (#the-dom-interface)');
+    assert_equals($('c').value, '(206)', 'the assignment should not have changed the value (#the-dom-interface)');
+    assert_equals($('a').value, '206', 'the assignment should not have changed the collected control (#later-setting-the-value)');
+    assert_equals($('c').type, 'collector', 'the assignment should not have changed the type (#the-dom-interface)');
+  }, 'type and value are read-only, and the type and value content attributes do nothing');
+
+  test(() => {
+    const collector = document.createElement('collector');
+    collector.formatter = null;
+    assert_equals(collector.getAttribute('formatter'), 'null', 'formatter = null should store "null": a DOMString attribute converts its value to a string (#the-dom-interface)');
+    collector.name = 5;
+    assert_equals(collector.getAttribute('name'), '5', 'name = 5 should store "5" (#the-dom-interface)');
+    collector.formatter = '';
+    assert_true(collector.hasAttribute('formatter'), 'formatter = "" should keep the attribute, with an empty value (#the-dom-interface)');
+    assert_equals(collector.formatter, '', 'formatter should then return the empty string');
+    for (const flag of ['disabled', 'required', 'linked']) {
+      collector[flag] = 'false';
+      assert_equals(collector.getAttribute(flag), '', `${flag} = "false" is a true value, so the attribute should be set to the empty string (#the-dom-interface)`);
+      collector[flag] = 0;
+      assert_false(collector.hasAttribute(flag), `${flag} = 0 is a false value, so the attribute should be removed (#the-dom-interface)`);
+      collector.setAttribute(flag, flag.toUpperCase());
+      assert_true(collector[flag], `${flag} should be true whenever the content attribute is present, whatever its value (boolean attribute, #element-definition)`);
+    }
+  }, 'the reflecting attributes convert values as reflection does');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="f1"><collector id="c" name="c"><input id="piece" value="1"></collector></form>
+      <form id="f2"></form>
+      <div id="elsewhere"></div>`);
+    const c = $('c');
+    assert_equals(c.form, $('f1'), 'precondition: the form owner should be the ancestor form (#the-dom-interface)');
+    c.setAttribute('form', $('f2').id);
+    assert_equals(c.form, $('f2'), 'the form attribute should win over the ancestor form (#element-definition)');
+    assert_equals(c.value, '', 'its control still belongs to the ancestor form, so it is no longer a candidate control (#collectable-elements)');
+    c.setAttribute('form', 'no-such-form');
+    assert_equals(c.form, null, 'a form attribute that names no form should leave the collector with no form owner (#element-definition)');
+    c.removeAttribute('form');
+    assert_equals(c.form, $('f1'), 'without the attribute the form owner should be the ancestor form again (#element-definition)');
+    assert_equals(c.value, '1', 'and the control should be collected again (#collectable-elements)');
+    $('elsewhere').append(c);
+    assert_equals(c.form, null, 'moved out of the form, the collector should have no form owner (#element-definition)');
+    assert_equals(c.value, '1', 'the control moved with it and has no form owner either, so it is still collected (#collectable-elements)');
+    const detached = document.createElement('form');
+    detached.append(c);
+    assert_equals(c.form, detached, 'inside a form that is not in the document, that form should be the form owner (#element-definition)');
+  }, 'the form owner follows the form attribute and the tree');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="form">
+        <fieldset id="fieldset">
+          <input id="before" name="before">
+          <collector id="c" name="phone"><input id="piece" name="piece"></collector>
+        </fieldset>
+        <collector id="unnamed"><input></collector>
+      </form>`);
+    assert_is_collector($('c'));
+    assert_equals($('form').elements.phone, $('c'),
+      'form.elements.phone should be the collector named phone: name is the "name of the element to use … in the form.elements API" (#element-definition)');
+    assert_equals($('form').phone, $('c'), 'form.phone should be the collector, as for any listed element with that name (#element-definition)');
+    assert_array_equals([...$('fieldset').elements], [$('before'), $('c'), $('piece')],
+      'fieldset.elements should hold the collector, a listed element, and the control inside it, in tree order (#element-definition)');
+    assert_equals($('form').elements.piece, $('piece'), 'a collected control should stay in form.elements under its own name (#element-definition)');
+    assert_equals($('form').length, 6, 'form.length should count the fieldset, both collectors, and the three controls (#element-definition)');
+  }, 'a collector is reachable by name from its form, and is in fieldset.elements');
 </script>

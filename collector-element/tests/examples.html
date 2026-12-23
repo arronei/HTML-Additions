@@ -1,0 +1,198 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>collector element: the spec's examples</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/collector-element/spec/#example-intro-phone">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/collector-element/spec/#example-unmatched">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/collector-element/spec/#example-idl">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/collector-element/spec/#more-examples">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // The markup of each example is the spec's, with ids added so the test can find the controls.
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="form" action="/register">
+        <label for="phone">Phone number</label>
+        <collector id="phone" name="phone" required formatter="({areaCode}) {centralOfficeCode}-{lineNumber}">
+          (<input type="tel" id="area" name="areaCode" minlength="3" maxlength="3" autocomplete="tel-area-code" aria-label="Area code">)
+          <input type="tel" id="office" name="centralOfficeCode" minlength="3" maxlength="3" autocomplete="tel-local-prefix" aria-label="Central office code">
+          -
+          <input type="tel" id="line" name="lineNumber" minlength="4" maxlength="4" autocomplete="tel-local-suffix" aria-label="Line number">
+        </collector>
+        <button id="register">Register</button>
+      </form>`);
+    $('area').focus();
+    await typeKeys('206');
+    $('office').focus();
+    await typeKeys('555');
+    $('line').focus();
+    await typeKeys('0123');
+    const search = await submitted(t, $('form'), () => test_driver.click($('register')));
+    assert_equals(search, 'phone=%28206%29+555-0123',
+      'after the user types 206, 555, and 0123, submitting the form sends the one entry phone=(206) 555-0123; the three ' +
+      'input elements aren\'t submitted on their own (#example-intro-phone)');
+  }, 'the introduction\'s phone example submits one entry, phone=(206) 555-0123');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="form">
+        <collector id="phone" name="phone" formatter="({areacode}) {exchange}-{line}">
+          <input type="tel" id="area" name="areaCode" maxlength="3">
+          <input type="tel" id="exchange" name="exchange" maxlength="3">
+          <input type="tel" id="line" name="line" maxlength="4">
+        </collector>
+      </form>`);
+    [$('area').value, $('exchange').value, $('line').value] = ['206', '555', '0123'];
+    assert_equals($('phone').value, '() 555-0123', 'names are compared exactly, so {areacode} is unmatched and adds nothing (#example-unmatched)');
+    assert_array_equals(entries($('form')), ['phone=() 555-0123', 'areaCode=206'],
+      'the collector submits () 555-0123, and "the area code control is submitted on its own as it would be outside a collector" (#example-unmatched)');
+    assert_true($('phone').validity.valid, '"The collector stays valid" (#the-value)');
+    $('exchange').value = '';
+    assert_array_equals(flags($('phone')), ['badInput'], 'the matched pieces still count: with one of them empty the collector is incomplete (#collector-constraints)');
+  }, 'the unmatched placeholder example: the collector submits () 555-0123 and the area code on its own');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="form">
+        <label for="mobile">Mobile number</label>
+        <collector id="mobile" name="mobile" formatter="+{country} {number}">
+          <select id="country" name="country" autocomplete="tel-country-code" aria-label="Country code">
+            <option value="">Country</option>
+            <option value="1">United States (+1)</option>
+            <option value="44">United Kingdom (+44)</option>
+          </select>
+          <input type="tel" id="number" name="number" autocomplete="tel-national" aria-label="Number">
+        </collector>
+      </form>`);
+    assert_array_equals(entries($('form')), ['mobile='], 'leaving both blank submits mobile= (#example-country-code)');
+    assert_true($('mobile').validity.valid, 'and the blank, optional collector is valid');
+    $('number').value = '7700 900123';
+    assert_array_equals(flags($('mobile')), ['badInput'],
+      'a number without a country: "the collector is suffering from bad input" (#example-country-code)');
+    $('country').value = '44';
+    assert_array_equals(entries($('form')), ['mobile=+44 7700 900123'], 'choosing United Kingdom and typing 7700 900123 submits mobile=+44 7700 900123 (#example-country-code)');
+    assert_true($('mobile').validity.valid, 'and the collector is valid');
+  }, 'the country code example: a select is a piece of the value');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="form" action="/verify" method="post">
+        <label for="code">Enter the 6-digit code we sent you</label>
+        <collector id="code" name="code" required>
+          <input id="d1" maxlength="1" inputmode="numeric" autocomplete="one-time-code" aria-label="Digit 1">
+          <input id="d2" maxlength="1" inputmode="numeric" aria-label="Digit 2">
+          <input id="d3" maxlength="1" inputmode="numeric" aria-label="Digit 3">
+          <input id="d4" maxlength="1" inputmode="numeric" aria-label="Digit 4">
+          <input id="d5" maxlength="1" inputmode="numeric" aria-label="Digit 5">
+          <input id="d6" maxlength="1" inputmode="numeric" aria-label="Digit 6">
+        </collector>
+        <button>Verify</button>
+      </form><input id="after">`);
+    let submits = 0;
+    $('form').addEventListener('submit', (event) => { submits++; event.preventDefault(); });
+    const digits = [1, 2, 3, 4, 5, 6].map((n) => $(`d${n}`));
+    assert_array_equals(flags($('code')), ['valueMissing'], 'blank and required, the collector is suffering from being missing (#collector-constraints)');
+    [digits[0].value, digits[1].value, digits[2].value] = ['4', '8', '2'];
+    assert_equals($('code').value, '482', 'without a formatter the collector joins its controls in tree order; the pieces need no names (#example-one-time-code)');
+    assert_array_equals(flags($('code')), ['badInput'], 'with only some of the digits it has bad input (#collector-constraints)');
+    $('after').focus();
+    $('form').requestSubmit();
+    assert_equals(submits, 0, '"It can\'t be submitted with only some of the digits" (#example-one-time-code)');
+    assert_focused(digits[3], 'and focus moves to the first empty digit (#reporting)');
+    [digits[3].value, digits[4].value, digits[5].value] = ['9', '1', '3'];
+    assert_array_equals(entries($('form')), ['code=482913'], 'the form submits code=482913 (#example-one-time-code)');
+    $('form').requestSubmit();
+    assert_equals(submits, 1, 'and with all six digits it is submitted');
+  }, 'the one-time code example: six unnamed fields join into one value, and some of the digits can\'t be submitted');
+
+  promise_test(async (t) => {
+    const supported = 'HTMLCollectorElement' in window;
+    assert_true(supported, 'the example\'s feature detection, "HTMLCollectorElement" in window, should report support (#example-idl)');
+    const $ = await fixture(t, PHONE + '<output id="preview"></output>');
+    const phone = $('phone');
+    const preview = $('preview');
+    phone.addEventListener('input', () => preview.textContent = phone.value);
+    $('area').focus();
+    await typeKeys('206');
+    assert_equals(preview.textContent, '(206) -', 'the input listener on the collector should have shown the value as the user typed (#example-idl)');
+    assert_true(phone.validity.badInput, 'badInput is "true while the formatter is only partly filled in" (#example-idl)');
+    $('office').focus();
+    await typeKeys('555');
+    $('line').focus();
+    await typeKeys('0123');
+    assert_equals(preview.textContent, '(206) 555-0123', 'the preview follows every piece (#example-idl)');
+    assert_equals(phone.value, '(206) 555-0123', 'phone.value (#example-idl)');
+    assert_false(phone.validity.badInput, 'badInput is false once the formatter is filled in (#example-idl)');
+    assert_equals(new FormData(phone.form).get('phone'), '(206) 555-0123', 'new FormData(phone.form).get("phone") (#example-idl)');
+  }, 'the IDL example: feature detection, value, badInput, FormData, and an input listener on the collector');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <collector id="expiry" name="cc-exp" formatter="{month}/{year}">
+        <input id="month" name="month" maxlength="2" inputmode="numeric" aria-label="Month">
+        <input id="year" name="year" maxlength="2" inputmode="numeric" aria-label="Year">
+      </collector><input id="after">`);
+    const expiry = $('expiry');
+    assert_is_collector(expiry);
+    // The example's listener, word for word.
+    expiry.addEventListener('change', () => {
+      const [month, year] = expiry.value.split('/').map(Number);
+      const now = new Date();
+      const expired = year + 2000 < now.getFullYear() ||
+                      (year + 2000 === now.getFullYear() && month < now.getMonth() + 1);
+      expiry.setCustomValidity(expired ? 'This card has expired.' : '');
+    });
+    const twoDigits = (year) => String(year % 100).padStart(2, '0');
+    const thisYear = new Date().getFullYear();
+    $('month').focus();
+    await typeKeys('01');
+    $('year').focus();
+    await typeKeys(twoDigits(thisYear - 1));
+    $('after').focus();
+    assert_equals(expiry.value, `01/${twoDigits(thisYear - 1)}`, 'precondition: the collector has the value the user typed (#the-value)');
+    assert_array_equals(flags(expiry), ['customError'], 'the change events of the pieces reached the collector\'s listener, which set a custom error for last year\'s date (#example-custom-message)');
+    assert_equals(expiry.validationMessage, 'This card has expired.', 'the author\'s message replaces the user agent\'s (#validation-message)');
+    $('year').focus();
+    $('year').select();
+    await typeKeys(twoDigits(thisYear + 1));
+    $('after').focus();
+    assert_array_equals(flags(expiry), [], 'with next year\'s date, the listener cleared the custom error (#example-custom-message)');
+  }, 'the custom message example: a change listener on the collector sets a custom error for an expired card');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="form">
+        <label for="dob">Date of birth</label>
+        <collector id="dob" name="dob" formatter="{year}-{month}-{day}" required aria-describedby="dob-error">
+          <input id="day" name="day" inputmode="numeric" minlength="2" maxlength="2" aria-label="Day">
+          <select id="month" name="month" aria-label="Month">
+            <option value="">Month</option>
+            <option value="01">January</option>
+            <option value="07">July</option>
+            <option value="12">December</option>
+          </select>
+          <input id="year" name="year" inputmode="numeric" minlength="4" maxlength="4" aria-label="Year">
+        </collector>
+        <p class="error" id="dob-error">Enter your full date of birth.</p>
+      </form><input id="after">`);
+    [$('day').value, $('year').value] = ['04', '1990'];
+    assert_array_equals(flags($('dob')), ['badInput'],
+      '"The select element\'s empty first option counts as an empty piece, so the collector isn\'t complete until the user picks a month" (#example-styling)');
+    $('after').focus();
+    assert_false($('dob').reportValidity(), 'so the collector is invalid');
+    assert_focused($('month'), 'and its problem control is the month select (#the-problem-control)');
+    $('month').value = '07';
+    assert_array_equals(flags($('dob')), [], 'with a month picked the collector is valid');
+    assert_array_equals(entries($('form')), ['dob=1990-07-04'],
+      'the pieces appear in the order the user expects, and the value comes out in the order the server expects: dob=1990-07-04 (#example-styling)');
+  }, 'the date of birth example: the value is in the formatter\'s order, and the empty month option is an empty piece');
+</script>

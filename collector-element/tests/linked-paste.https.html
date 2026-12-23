@@ -1,0 +1,83 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>The collector element: pasting into a linked collector</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/collector-element/spec/#linked-collectors">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/collector-element/spec/#example-linked">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script>
+  // The editing behavior is Linked Form Controls', so with ?polyfill its polyfill is loaded too.
+  if (new URLSearchParams(location.search).has('polyfill')) {
+    document.write('<script src="../../linked-form-controls/polyfill/link-attribute.js"><\/script>');
+  }
+</script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // Pasting needs the clipboard, which exists only in a secure context, so these subtests are in a file whose name
+  // has ".https", and each starts by checking isSecureContext.
+  const SHORTCUT = /Mac|iPhone|iPad/.test(navigator.platform) ? KEY.META : KEY.CONTROL;
+
+  // Pastes into whichever control has focus, with the platform's paste shortcut.
+  async function paste(text) {
+    assert_true(isSecureContext,
+      'precondition: pasting needs navigator.clipboard, which exists only in a secure context (a file named *.https.html)');
+    await test_driver.set_permission({ name: 'clipboard-write' }, 'granted');
+    await navigator.clipboard.writeText(text);
+    await new test_driver.Actions().keyDown(SHORTCUT).keyDown('v').keyUp('v').keyUp(SHORTCUT).send();
+    await tasks();
+  }
+
+  // The markup of the spec's example, with ids on the controls.
+  const example = (id, attributes) => `
+    <label for="${id}">Phone number</label>
+    <collector id="${id}" name="${id}" formatter="({areaCode}) {exchange}-{line}" ${attributes}>
+      (<input type="tel" id="${id}-area" name="areaCode" maxlength="3" inputmode="numeric" aria-label="Area code">)
+      <input type="tel" id="${id}-exchange" name="exchange" maxlength="3" inputmode="numeric" aria-label="Exchange"> -
+      <input type="tel" id="${id}-line" name="line" maxlength="4" inputmode="numeric" aria-label="Line number">
+    </collector>`;
+  const pieces = ($, id) => ['area', 'exchange', 'line'].map((piece) => $(`${id}-${piece}`).value);
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<form id="form">${example('phone', 'linked required')}</form>`);
+    $('phone-area').focus();
+    await paste('(206) 555-0123');
+    assert_array_equals(pieces($, 'phone'), ['206', '555', '0123'],
+      '"Pasting (206) 555-0123 into the first field fills 206, 555, and 0123": the text is spread across the pieces, and ' +
+      'a group whose text controls all have inputmode="numeric" keeps only the digits (#example-linked, #linked-collectors)');
+    assert_equals($('phone').value, '(206) 555-0123', 'the collector\'s value is the formatted number (#the-value)');
+    assert_array_equals(entries($('form')), ['phone=(206) 555-0123'], '"The form submits phone=(206) 555-0123" (#example-linked)');
+  }, 'the linked example: pasting (206) 555-0123 into the first field fills 206, 555, and 0123');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<form id="form">${example('linked', 'linked')}${example('plain', '')}</form>`);
+    $('linked-area').focus();
+    await paste('2065550123');
+    assert_array_equals(pieces($, 'linked'), ['206', '555', '0123'], 'precondition: in a linked collector, pasted text is spread across the pieces (#linked-collectors)');
+    $('plain-area').focus();
+    await paste('2065550123');
+    assert_array_equals(pieces($, 'plain'), ['206', '', ''],
+      '"By default a collector changes nothing about how its controls are edited": without linked, the pasted text ' +
+      'stays in the field it was pasted into, cut to its maxlength (#linked-collectors)');
+    assert_equals(document.activeElement, $('plain-area'), 'and focus stays there');
+  }, 'without linked, a pasted number stays in the field it was pasted into');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <collector id="c" formatter="{a}/{b}" linked>
+        <input type="text" id="a" name="a" maxlength="3" inputmode="numeric"><input type="text" id="b" name="b" maxlength="3">
+      </collector>`);
+    $('a').focus();
+    await paste('a-1b-2');
+    assert_array_equals([$('a').value, $('b').value], ['a-1', 'b-2'],
+      'only a group whose text controls all have inputmode="numeric" keeps just the digits; here one piece has none, so ' +
+      'every pasted character is kept and spread across the pieces (#linked-collectors)');
+    assert_equals($('c').value, 'a-1/b-2', 'the collector\'s value has both pieces (#the-value)');
+  }, 'a linked collector whose pieces are not all numeric keeps every pasted character');
+</script>

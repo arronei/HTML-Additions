@@ -7,6 +7,7 @@
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
 <script src="/resources/testdriver-vendor.js"></script>
 <script src="resources/fixture.js"></script>
 <body>
@@ -44,4 +45,184 @@
     $('form').requestSubmit();
     assert_true($('phone').matches(':user-invalid'), 'after');
   }, ':user-invalid matches once a submission has been attempted');
+
+  // ---- Added with REQUIREMENTS.md. Each message says what the spec expects, and where. ----
+
+  const user = (element) => [':user-valid', ':user-invalid'].filter((selector) => element.matches(selector));
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, PHONE + '<input id="after">');
+    $('area').focus();
+    await typeKeys('206');
+    $('office').focus();
+    await typeKeys('555');
+    $('line').focus();
+    await typeKeys('0123');
+    assert_true($('phone').matches(':valid'), 'precondition: the filled-in collector matches :valid (#changes-to-html item 7)');
+    assert_array_equals(user($('phone')), [],
+      'while the user is still in the last piece for the first time, that piece is focused and has no user validity yet, so the collector has none (#user-validity)');
+    $('after').focus();
+    assert_array_equals(user($('phone')), [':user-valid'],
+      'once the user has left the collector, every piece has user validity and none is focused, so the valid collector matches :user-valid (#user-validity)');
+  }, ':user-valid matches once the user has filled in every piece and left the collector');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, PHONE + '<input id="after">');
+    assert_true($('phone').matches(':invalid'), 'precondition: the required, empty collector matches :invalid (#changes-to-html item 7)');
+    assert_array_equals(user($('phone')), [], 'none of its pieces has user validity, so the collector has none (#user-validity)');
+    $('area').focus();
+    $('after').focus();
+    assert_array_equals(user($('phone')), [], 'focusing and leaving a piece without changing it gives no user validity (#user-validity)');
+    [$('area').value, $('office').value, $('line').value] = ['206', '555', '0123'];
+    assert_true($('phone').matches(':valid'), 'precondition: filled in by script, the collector matches :valid');
+    assert_array_equals(user($('phone')), [], 'values set by script are not changes by the user, so there is still no user validity (#user-validity)');
+  }, 'a collector the user hasn\'t touched matches neither :user-valid nor :user-invalid');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, PHONE + '<input id="after">');
+    $('area').focus();
+    await typeKeys('206');
+    $('office').focus();
+    await typeKeys('5');
+    $('area').focus();
+    assert_true($('area').matches(':user-valid'), 'precondition: the area code piece, changed and left once, has user validity');
+    assert_array_equals(user($('phone')), [],
+      'two pieces have user validity, but a piece is focused and the line number piece has none, so the collector\'s ' +
+      'user validity is false: it takes "none of its collected controls is focused or every one of them has a user validity of true" (#user-validity)');
+    $('after').focus();
+    assert_array_equals(user($('phone')), [':user-invalid'],
+      'with no piece focused, one piece with user validity is enough, and the collector is incomplete (#user-validity)');
+    $('office').focus();
+    assert_array_equals(user($('phone')), [], 'back inside, with the line number piece still untouched, the collector has no user validity again (#user-validity)');
+  }, 'user validity: back in a changed piece while another piece is untouched, the collector has no user validity');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, PHONE + '<input id="after">');
+    $('area').focus();
+    await typeKeys('206');
+    $('office').focus();
+    await typeKeys('555');
+    $('line').focus();
+    await typeKeys('0123');
+    $('after').focus();
+    assert_array_equals(user($('phone')), [':user-valid'], 'precondition: filled in and left, the collector matches :user-valid (#user-validity)');
+    $('area').focus();
+    assert_array_equals(user($('phone')), [':user-valid'],
+      'every piece has user validity, so the collector keeps its user validity while a piece is focused (#user-validity)');
+    $('area').setSelectionRange(3, 3);
+    await pressKey(KEY.BACKSPACE);
+    await pressKey(KEY.BACKSPACE);
+    await pressKey(KEY.BACKSPACE);
+    assert_equals($('area').value, '', 'precondition: Backspace emptied the area code');
+    assert_array_equals(user($('phone')), [':user-invalid'],
+      'so when the user empties a piece, the collector matches :user-invalid at once, before the user leaves (#user-validity)');
+  }, 'user validity: once every piece has it, the collector keeps it while a piece is focused');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <collector id="ok"><input></collector>
+      <collector id="none" required></collector>
+      <collector id="unmatched" required formatter="{x}"><input></collector>
+      <collector id="pieces-off" required><input disabled></collector>
+      <datalist><collector id="listed" required><input></collector></datalist>`);
+    assert_array_equals(matching($('ok')), [':optional', ':valid', ':enabled'], 'precondition: an optional collector with a piece matches :valid (#changes-to-html item 7)');
+    for (const id of ['none', 'unmatched', 'pieces-off', 'listed']) {
+      assert_false($(id).willValidate, `${id}: precondition: the collector is barred from constraint validation (#collector-constraints)`);
+      assert_array_equals(matching($(id)), [':required', ':enabled'],
+        `${id}: :valid and :invalid match only candidates for constraint validation, so a barred collector matches neither (#changes-to-html item 7, #collector-constraints)`);
+    }
+  }, 'a collector that is barred from constraint validation matches neither :valid nor :invalid');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="form"><fieldset id="fieldset">
+        <collector id="c" formatter="{a}-{b}"><input id="a" name="a" value="1"><input id="b" name="b"></collector>
+      </fieldset></form>`);
+    assert_true($('c').matches(':invalid'), 'precondition: the partly filled collector matches :invalid (#changes-to-html item 7)');
+    assert_true($('a').matches(':valid') && $('b').matches(':valid'), 'precondition: each piece is valid on its own (#collector-constraints)');
+    assert_true($('form').matches(':invalid'), 'a form is :invalid while a candidate for constraint validation it owns, here the collector, is invalid (#changes-to-html item 7)');
+    assert_true($('fieldset').matches(':invalid'), 'and so is a fieldset around the collector');
+    $('b').value = '2';
+    assert_true($('c').matches(':valid'), 'filled in, the collector matches :valid');
+    assert_true($('form').matches(':valid') && $('fieldset').matches(':valid'), 'and so do the form and the fieldset');
+  }, 'a form and a fieldset are :invalid while their collector is');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <style>
+        #dob:user-invalid { outline: 2px solid crimson; }
+        #dob-error { display: none; color: crimson; }
+        #dob:user-invalid + #dob-error { display: block; }
+      </style>
+      <label for="dob">Date of birth</label>
+      <collector id="dob" name="dob" formatter="{year}-{month}-{day}" required aria-describedby="dob-error">
+        <input id="day" name="day" inputmode="numeric" minlength="2" maxlength="2" aria-label="Day">
+        <select id="month" name="month" aria-label="Month">
+          <option value="">Month</option><option value="01">January</option><option value="07">July</option><option value="12">December</option>
+        </select>
+        <input id="year" name="year" inputmode="numeric" minlength="4" maxlength="4" aria-label="Year">
+      </collector><p class="error" id="dob-error">Enter your full date of birth.</p>
+      <input id="after">`);
+    const shown = () => [getComputedStyle($('dob')).outlineStyle, getComputedStyle($('dob-error')).display];
+    assert_array_equals(shown(), ['none', 'none'], 'before the user does anything, the collector has no outline and the message is hidden (#example-styling)');
+    $('day').focus();
+    await typeKeys('04');
+    $('year').focus();
+    await typeKeys('1990');
+    $('after').focus();
+    assert_equals($('dob').value, '1990--04', 'precondition: the collector\'s value has the two pieces the user typed (#the-value)');
+    assert_array_equals(shown(), ['solid', 'block'],
+      'the month is not picked, so the collector is incomplete; the user changed pieces and left, so collector:user-invalid ' +
+      'matches: the collector is outlined and the message after it is shown (#example-styling, #user-validity)');
+    $('month').value = '07';
+    assert_equals($('dob').value, '1990-07-04', 'with the month picked, the value is complete (#example-styling)');
+    assert_array_equals(shown(), ['none', 'none'], 'and the outline and the message are gone');
+  }, 'the styling example: collector:user-invalid outlines the collector and shows the message after it');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <style>#styled:user-invalid { outline: 2px solid crimson; } #styled:user-valid { outline: 2px dotted green; }</style>
+      <collector id="styled" required formatter="{a}-{b}-{c}">
+        <input id="a" name="a" maxlength="3"><input id="b" name="b" maxlength="3"><input id="c" name="c" maxlength="4">
+      </collector><input id="after">`);
+    const outline = () => getComputedStyle($('styled')).outlineStyle;
+    assert_equals(outline(), 'none', 'before the user does anything, neither rule applies (#user-validity)');
+    $('a').focus();
+    await typeKeys('206');
+    $('b').focus();
+    await typeKeys('5');
+    $('after').focus();
+    assert_equals(outline(), 'solid', 'precondition: the user changed two pieces and left the incomplete collector, so the :user-invalid rule applies (#user-validity)');
+    $('b').focus();
+    assert_equals(outline(), 'none',
+      'when focus alone moves back into the collector, with a piece still untouched, the collector has no user validity, so the rule must stop applying: styles follow the pseudo-class (#user-validity)');
+    $('after').focus();
+    assert_equals(outline(), 'solid', 'and it applies again when focus leaves (#user-validity)');
+    $('b').focus();
+    await typeKeys('55');
+    $('c').focus();
+    await typeKeys('0123');
+    $('after').focus();
+    assert_equals(outline(), 'dotted', 'filled in and left, the collector is styled by the :user-valid rule (#user-validity)');
+  }, 'styles that use :user-invalid and :user-valid follow focus moving into and out of the collector');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <collector id="c" required formatter="{a}-{b}">
+        <input id="a" name="a"><input id="b" name="b"><input id="extra" name="extra">
+      </collector><input id="after">`);
+    assert_true($('c').matches(':invalid'), 'precondition: the required, empty collector matches :invalid (#changes-to-html item 7)');
+    $('a').focus();
+    await typeKeys('1');
+    $('b').focus();
+    assert_equals($('c').value, '1-', 'precondition: the formatter names two of the three controls, and one is filled in (#the-collected-controls)');
+    assert_array_equals(user($('c')), [],
+      'precondition: focus is in a piece that has no user validity yet, so the collector has none (#user-validity)');
+    $('extra').focus();
+    assert_array_equals(user($('c')), [':user-invalid'],
+      'focus is still inside the collector, but in a control that is not one of its collected controls. So "none of its ' +
+      'collected controls is focused", one of them has user validity, and the collector is incomplete: it matches :user-invalid (#user-validity)');
+    $('b').focus();
+    assert_array_equals(user($('c')), [], 'back in the untouched piece, the collector has no user validity again (#user-validity)');
+  }, 'user validity: focus in a control inside the collector that is not collected does not count as focus in a piece');
 </script>

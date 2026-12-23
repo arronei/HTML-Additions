@@ -1,0 +1,370 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>collector element: which controls are collected</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/collector-element/spec/#collectable-elements">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/collector-element/spec/#the-collected-controls">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // Every subtest reads the collector's value, or starts with assert_collector_supported(), so none can pass in a
+  // browser without the element. Each message says what the spec expects, and where.
+  const names = (form) => [...new FormData(form).keys()];
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <collector id="c"><input value="a"><input type="bogus" value="b"><input type="TEXT" value="c"><input type="TeL" value="d"></collector>`);
+    assert_equals($('c').value, 'abcd',
+      'a missing or unknown type is the Text state, and type keywords match in any ASCII case, so all four inputs have ' +
+      'the value mode "value" and are collectable (#collectable-elements)');
+  }, 'an input with no type, an unknown type, or a type in another letter case is in the Text state, so it is collectable');
+
+  const OTHER_TYPES = ['hidden', 'checkbox', 'radio', 'file', 'submit', 'image', 'reset', 'button'];
+  promise_test(async (t) => {
+    const others = OTHER_TYPES.map((type) =>
+      `<input type="${type}" name="${type}" value="x"${type === 'checkbox' || type === 'radio' ? ' checked' : ''}>`).join('');
+    const $ = await fixture(t, `
+      <form id="plain"><collector id="c1" name="c"><input name="t" value="T">${others}</collector></form>
+      <form id="formatted">
+        <collector id="c2" name="c" formatter="[{t}${OTHER_TYPES.map((type) => `{${type}}`).join('')}]"><input name="t" value="T">${others}</collector>
+      </form>`);
+    assert_equals($('c1').value, 'T',
+      'without a formatter, only the text input is collected: hidden, checkbox, radio, file, submit, image, reset, and ' +
+      'button inputs don\'t have the value mode "value", so they are not collectable (#collectable-elements)');
+    assert_equals($('c2').value, '[T]',
+      'with a formatter that names every control, still only the text input is collected: a placeholder for a control ' +
+      'that is not collectable is unmatched and adds nothing (#collectable-elements, #the-value)');
+    for (const id of ['plain', 'formatted']) {
+      assert_array_equals(names($(id)), ['c', 'hidden', 'checkbox', 'radio', 'file'],
+        `${id}: the hidden, checkbox, radio, and file inputs are not collected controls, so each is still submitted on ` +
+        'its own, after the collector\'s entry (#patch-construct-the-entry-list)');
+    }
+  }, 'inputs whose value mode is not "value" are not collectable, with or without a formatter');
+
+  promise_test(async (t) => {
+    const others = `
+      <select name="m" multiple><option selected>m1</option><option selected>m2</option></select>
+      <textarea name="ta">ta</textarea>
+      <button name="b" value="b">b</button>
+      <output name="o">o</output>
+      <div contenteditable>e</div>`;
+    const $ = await fixture(t, `
+      <form id="plain"><collector id="c1" name="c"><input name="t" value="T">${others}</collector></form>
+      <form id="formatted"><collector id="c2" name="c" formatter="[{t}{m}{ta}{b}{o}]"><input name="t" value="T">${others}</collector></form>`);
+    assert_equals($('c1').value, 'T',
+      'without a formatter, only the input is collected: a select with a multiple attribute, a textarea, a button, an ' +
+      'output, and editable text are not collectable elements (#collectable-elements)');
+    assert_equals($('c2').value, '[T]', 'nor are they when the formatter names them (#collectable-elements)');
+    for (const [id, value] of [['plain', 'T'], ['formatted', '[T]']]) {
+      assert_array_equals(entries($(id)), [`c=${value}`, 'm=m1', 'm=m2', 'ta=ta'],
+        `${id}: the select and the textarea are not collected controls, so they are submitted on their own (#patch-construct-the-entry-list)`);
+    }
+  }, 'a select with the multiple attribute, a textarea, a button, an output, and editable text are not collectable');
+
+  promise_test(async (t) => {
+    if (!customElements.get('collector-test-face')) {
+      customElements.define('collector-test-face', class extends HTMLElement {
+        static formAssociated = true;
+        constructor() {
+          super();
+          this.internals = this.attachInternals();
+        }
+        connectedCallback() { this.internals.setFormValue('face'); }
+      });
+    }
+    const $ = await fixture(t, `
+      <form id="form">
+        <collector id="c" name="c" formatter="[{t}{f}]"><input name="t" value="T"><collector-test-face name="f"></collector-test-face></collector>
+      </form>`);
+    assert_equals($('c').value, '[T]', 'a form-associated custom element is not a collectable element, so {f} adds nothing (#collectable-elements, #later-more-controls)');
+    assert_array_equals(entries($('form')), ['c=[T]', 'f=face'], 'and it is submitted on its own (#patch-construct-the-entry-list)');
+  }, 'a form-associated custom element inside a collector is not collectable, and is submitted on its own');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="form">
+        <collector id="c" name="c"><input id="a" name="a" value="1"><select id="s" name="s"><option selected>2</option></select></collector>
+      </form>`);
+    assert_equals($('c').value, '12', 'precondition: a text input and a select are collected (#collectable-elements)');
+    assert_array_equals(entries($('form')), ['c=12'], 'precondition: and they submit nothing on their own');
+    $('a').type = 'checkbox';
+    $('a').checked = true;
+    assert_equals($('c').value, '2', 'as a checkbox the input is no longer collectable (#collectable-elements)');
+    assert_array_equals(entries($('form')), ['c=2', 'a=1'], 'so it is submitted on its own, like any checked checkbox (#patch-construct-the-entry-list)');
+    $('a').type = 'tel';
+    assert_equals($('c').value, '12', 'as a telephone input it is collectable again (#collectable-elements)');
+    $('s').multiple = true;
+    assert_equals($('c').value, '1', 'a select with a multiple attribute is not collectable (#collectable-elements)');
+    assert_array_equals(entries($('form')), ['c=1', 's=2'], 'so it is submitted on its own');
+    $('s').multiple = false;
+    assert_equals($('c').value, '12', 'without the attribute the select is collectable again (#collectable-elements)');
+    $('a').type = 'hidden';
+    assert_equals($('c').value, '2', 'a hidden input is not collectable (#collectable-elements)');
+    assert_array_equals(entries($('form')), ['c=2', 'a=1'], 'so it is submitted on its own');
+  }, 'whether a control is collectable follows its type and multiple attributes');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="form">
+        <collector id="c" name="c">
+          <input name="d" value="1"><input name="d" value="2"><input value="3"><input name="" value="4">
+          <select name="d"><option>5</option></select>
+        </collector>
+      </form>`);
+    assert_equals($('c').value, '12345',
+      'without a formatter attribute the collected controls are all the candidate controls: names don\'t matter, and ' +
+      'controls that share a name are all collected (#the-collected-controls step 2)');
+    assert_array_equals(entries($('form')), ['c=12345'], 'none of them is submitted on its own (#patch-construct-the-entry-list)');
+  }, 'without a formatter, controls that share a name, or have none, are all collected');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="form">
+        <collector id="c" name="c" formatter="{a}{}{ }">
+          <input name="a" value="1"><input type="email" value="2"><input type="email" name="" value="3"><input name=" " value="4">
+        </collector>
+      </form>`);
+    assert_equals($('c').value, '1{}4',
+      'the controls named "a" and " " are collected; the one with no name attribute and the one with an empty name are ' +
+      'not, because {} is literal text and never a placeholder (#the-collected-controls step 5.1, #the-formatter-attribute)');
+    assert_true($('c').validity.valid,
+      'the two controls that aren\'t collected have a type mismatch, which doesn\'t roll up into the collector (#collector-constraints)');
+    assert_false($('form').checkValidity(), 'they are validated on their own, so the form is invalid (#patch-static-validation)');
+  }, 'with a formatter, a control with no name or an empty name is not collected');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="form">
+        <collector id="c" name="phone" formatter="({areaCode})" required>
+          <input id="area" name="areaCode" value="206">
+          <label><input type="checkbox" id="save" name="save" checked> Save this number</label>
+          <input id="ext" name="ext" type="email" value="not an email" dirname="ext.dir">
+        </collector>
+      </form>`);
+    assert_equals($('c').value, '(206)', 'only the control the formatter names is collected (#the-collected-controls)');
+    assert_array_equals(entries($('form')), ['phone=(206)', 'save=on', 'ext=not an email', 'ext.dir=ltr'],
+      'a control the formatter doesn\'t mention "behaves like any other control": it is submitted, with its dirname entry (#the-collected-controls)');
+    assert_true($('c').validity.valid, 'its type mismatch doesn\'t roll up into the collector (#collector-constraints)');
+    const fired = [];
+    for (const id of ['c', 'area', 'save', 'ext']) $(id).addEventListener('invalid', () => fired.push(id));
+    assert_false($('form').checkValidity(), 'it is validated on its own, so the form is invalid (#patch-static-validation)');
+    assert_array_equals(fired, ['ext'], 'and invalid fires at it, not at the collector (#patch-static-validation)');
+    $('ext').value = '';
+    assert_true($('c').validity.valid, 'an empty control that isn\'t collected doesn\'t make the collector incomplete (#the-collected-controls)');
+    assert_true($('form').checkValidity(), 'so the form is valid');
+  }, 'a control the formatter doesn\'t name behaves like any other control');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="form">
+        <collector id="c" name="c" formatter="{a}-{b}">
+          <input type="checkbox" name="a" value="box" checked>
+          <input id="first" name="a" value="1" disabled>
+          <input id="second" name="a" value="2">
+          <input name="b" value="3">
+        </collector>
+      </form>`);
+    assert_equals($('c').value, '-3',
+      'the checkbox is not collectable, so the first candidate control named "a" is the disabled text input. It is the ' +
+      'collected one, and a disabled control\'s collected value is the empty string (#the-collected-controls step 5.4, #collected-value)');
+    assert_array_equals(entries($('form')), ['c=-3', 'a=box', 'a=2'],
+      'the second text input named "a" is not a collected control, so it is submitted on its own, like the checkbox (#the-collected-controls, #patch-construct-the-entry-list)');
+    $('first').disabled = false;
+    assert_equals($('c').value, '1-3', 'enabled, the first control gives its value (#collected-value)');
+    assert_array_equals(entries($('form')), ['c=1-3', 'a=box', 'a=2'], 'and the second is still on its own');
+    $('first').remove();
+    assert_equals($('c').value, '2-3', 'with the first one gone, the next control with the name is the collected one (#the-collected-controls step 5.4)');
+    assert_array_equals(entries($('form')), ['c=2-3', 'a=box'], 'and it is no longer submitted on its own (#patch-construct-the-entry-list)');
+  }, 'the first candidate control with a name is the collected one, even when it is disabled');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<collector id="c"><input id="piece" value="v"><input name="ok" value="k"></collector>');
+    const check = (identifier, name, matches) => {
+      $('c').setAttribute('formatter', `[{${identifier}}]{ok}`);
+      $('piece').setAttribute('name', name);
+      assert_equals($('c').value, matches ? '[v]k' : '[]k',
+        `{${JSON.stringify(identifier).slice(1, -1)}} and a control named ${JSON.stringify(name)}: an identifier matches a ` +
+        `name only when the two are identical, code point for code point (#the-formatter-attribute), so this is ${matches ? 'a' : 'no'} match`);
+    };
+    check('areaCode', 'areaCode', true);
+    check('areaCode', 'areacode', false);
+    check('areacode', 'areaCode', false);
+    check(' areaCode', 'areaCode', false);
+    check('areaCode', 'areaCode ', false);
+    check('area code', 'area code', true);
+    check('area  code', 'area code', false);
+    check('\u00E9', '\u00E9', true);
+    check('\u00E9', 'e\u0301', false); // The same letter in another normalization form.
+    check('K', '\u212A', false); // KELVIN SIGN.
+    check('\u{1F600}', '\u{1F600}', true);
+    check('a.b[0]:c', 'a.b[0]:c', true);
+    check('constructor', 'constructor', true);
+    check('__proto__', '__proto__', true);
+    check('toString', 'tostring', false);
+  }, 'identifiers are compared with names exactly, code point for code point');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="form"><collector id="c" name="c" formatter="{a}-{b}-{title}">
+        <input id="a" name="x" value="by id"><input id="named-a" name="a" value="1">
+        <input id="b" value="no name"><input id="named-b" name="b" value="2">
+        <input id="titled" title="title" aria-label="title" value="by title">
+      </collector></form>`);
+    assert_equals($('c').value, '1-2-',
+      'a placeholder "stands for the value of the control whose name attribute is that identifier". ' +
+      'A control whose id, title, or aria-label is the identifier is no match (#the-formatter-attribute, #the-collected-controls)');
+    assert_array_equals(entries($('form')), ['c=1-2-', 'x=by id'],
+      'so the control with id="a" and name="x" is not collected and is submitted on its own; the ones with no name submit nothing (#patch-construct-the-entry-list)');
+    const swapped = await fixture(t, `
+      <collector id="swapped" formatter="{first}-{second}">
+        <input id="second" name="first" value="1"><input id="first" name="second" value="2">
+      </collector>`);
+    assert_equals(swapped('swapped').value, '1-2',
+      'when each piece has the other\'s name as its id, the names still decide which value goes where (#the-formatter-attribute)');
+  }, 'a placeholder matches a control by its name attribute, never by its id, title, or label');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="f1"><collector id="in" name="in"><input id="a" name="a" value="1"><input id="b" name="b" value="2" form="f2"></collector></form>
+      <form id="f2"></form>
+      <collector id="out" name="out" form="f2"><input id="c" name="c" value="3"><input id="d" name="d" value="4" form="f2"></collector>
+      <collector id="loose"><input id="e" value="5"><input id="g" name="g" value="6" form="f1"></collector>`);
+    assert_equals($('in').value, '1', 'a control whose form attribute names another form is not a candidate control (#collectable-elements)');
+    assert_equals($('out').value, '4', 'a collector with a form attribute collects only controls with the same form owner: the control with no form owner is not one (#collectable-elements)');
+    assert_equals($('loose').value, '5', 'a collector with no form owner collects only controls with no form owner (#collectable-elements)');
+    assert_array_equals(entries($('f1')), ['in=1', 'g=6'], 'f1 gets its collector, and the control in another collector that names f1, on its own (#patch-construct-the-entry-list)');
+    assert_array_equals(entries($('f2')), ['b=2', 'out=4'], 'f2 gets the control that names it, on its own, and its collector');
+    $('b').removeAttribute('form');
+    assert_equals($('in').value, '12', 'without its form attribute the control has the collector\'s form owner, so it is collected (#collectable-elements)');
+    assert_array_equals(entries($('f1')), ['in=12', 'g=6'], 'and f1 gets it in the collector\'s value');
+    assert_array_equals(entries($('f2')), ['out=4'], 'and f2 no longer gets it');
+    $('out').removeAttribute('form');
+    assert_equals($('out').value, '3', 'a collector with no form owner collects the control with none, and no longer the one that names f2 (#collectable-elements)');
+    assert_array_equals(entries($('f2')), ['d=4'], 'which f2 now gets on its own');
+  }, 'a control is collected only while its form owner is the collector\'s form owner');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <collector id="c">
+        <span><input value="1"><b><select><option>2</option></select></b></span>
+        <div><p><input value="3"></p></div>
+        <input value="4">
+      </collector>`);
+    assert_equals($('c').value, '1234', 'the candidate controls are every collectable descendant, at any depth, in tree order (#collectable-elements)');
+  }, 'candidate controls are in tree order, at any depth');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="form">
+        <collector id="outer" name="outer" formatter="{a}{b}">
+          <input name="a" value="1">
+          <collector id="inner" name="inner" formatter="<{b}>"><input id="b" name="b" type="email" value="x"></collector>
+        </collector>
+      </form>`);
+    assert_equals($('inner').value, '<x>', 'a control\'s collector owner is its nearest collector ancestor, so the inner collector collects it (#collectable-elements)');
+    assert_equals($('outer').value, '1', 'and the outer collector doesn\'t, although its formatter names it (#collectable-elements)');
+    assert_array_equals(flags($('inner')), ['typeMismatch'], 'its type mismatch rolls up into the inner collector (#collector-constraints)');
+    assert_array_equals(flags($('outer')), [], 'and not into the outer one');
+    assert_array_equals(entries($('form')), ['outer=1', 'inner=<x>'], 'each collector submits its own entry, and the control none (#patch-construct-the-entry-list)');
+  }, 'a control inside a nested collector belongs to the inner collector only: the outer one neither collects, validates, nor withholds it');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<div id="host"><input value="light"></div>');
+    const root = $('host').attachShadow({ mode: 'open' });
+    root.innerHTML = '<collector id="c"><input value="1"><slot></slot><input value="2"></collector>';
+    await Promise.resolve();
+    const c = root.getElementById('c');
+    assert_is_collector(c);
+    assert_equals(c.value, '12',
+      'ancestors are found in an element\'s own tree, so a collector in a shadow tree collects that tree\'s controls, and ' +
+      'not a control slotted into it from the light tree (#collectable-elements)');
+  }, 'a collector in a shadow tree collects the controls of its own tree, and not the slotted ones');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<collector id="c"><input value="1"><div id="host"><input value="2"></div><input value="3"></collector>');
+    $('host').attachShadow({ mode: 'open' }).innerHTML = '<input value="shadow">';
+    assert_equals($('c').value, '123',
+      'a child of a shadow host is still a descendant of the collector in the collector\'s own tree, so it is collected ' +
+      'even when it is not slotted; the control in the shadow tree is not (#collectable-elements)');
+  }, 'a light-tree child of a shadow host inside a collector is collected, and the controls in the shadow tree are not');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <collector id="c" formatter="{a}|{b}|{c}|{d}|{e}|{f}">
+        <select name="a"><option value="">Pick</option><option value="07" selected>July</option></select>
+        <select name="b"><option selected>  Text   value </option></select>
+        <select id="disabled-option" name="c"><option value="x" disabled selected>X</option><option value="y">Y</option></select>
+        <select id="disabled-group" name="d"><optgroup disabled><option value="g" selected>G</option></optgroup><option value="h">H</option></select>
+        <select name="e"></select>
+        <select id="placeholder" name="f"><option value="">Pick</option><option value="1">One</option></select>
+      </collector>`);
+    assert_equals($('c').value, '07|Text value||||',
+      'a select gives the value of its selected option (its value attribute, or else its text with white space stripped ' +
+      'and collapsed), and the empty string when that option is disabled, is in a disabled optgroup, has an empty value, ' +
+      'or doesn\'t exist (#collected-value)');
+    $('disabled-option').value = 'y';
+    $('disabled-group').selectedIndex = 1;
+    $('placeholder').value = '1';
+    assert_equals($('c').value, '07|Text value|y|h||1', 'selecting an enabled option with a value gives that value (#collected-value)');
+  }, 'a select\'s collected value: the selected option\'s value or text, and the empty string for a disabled option, an option in a disabled optgroup, or no option');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <collector id="c" formatter="{t}|{n}|{e}|{u}">
+        <input id="t" name="t" value="attribute"><input id="n" name="n" type="number" value="abc">
+        <input id="e" name="e" type="email" value="  a@example.com  "><input id="u" name="u" type="url" value=" https://example.com/ ">
+      </collector>`);
+    const pieces = ['t', 'n', 'e', 'u'].map((id) => $(id));
+    assert_equals($('n').value, '', 'precondition: a number input sanitizes "abc" to the empty string');
+    assert_equals($('c').value, pieces.map((piece) => piece.value).join('|'),
+      'each piece gives its value as the control itself reports it, after the type\'s value sanitization, not its value attribute (#collected-value)');
+    $('t').value = 'typed';
+    $('t').setAttribute('value', 'new default');
+    assert_equals($('c').value.split('|')[0], 'typed', 'a control\'s value is its current value, not its value attribute (#collected-value)');
+  }, 'a control\'s collected value is its current value, as the type sanitizes it');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <collector id="c" required formatter="{r}/{k}/{t}"><input id="r" name="r" type="range"><input id="k" name="k" type="color"><input name="t"></collector>`);
+    assert_equals($('c').value, `${$('r').value}/${$('k').value}/`,
+      'a range and a color control always have a value, so the collector is not empty: its value has the formatter\'s text (#the-value step 1)');
+    assert_not_equals($('r').value, '', 'precondition: the range control has a value');
+    assert_not_equals($('k').value, '', 'precondition: the color control has a value');
+    assert_array_equals(flags($('c')), ['badInput'],
+      'the collector is neither empty nor complete, so it is suffering from bad input, not from being missing (#collector-constraints)');
+  }, 'a range or color control always has a value, so its collector is never empty');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="form">
+        <collector id="c" name="c" formatter="{a}{b}"><input id="a" name="a" value="1"><input id="b" name="b" value="2"></collector>
+        <div id="outside"></div>
+      </form>`);
+    const b = $('b');
+    assert_equals($('c').value, '12', 'precondition: both controls are collected (#the-collected-controls)');
+    $('outside').append(b);
+    assert_equals($('c').value, '1', 'a control moved out of the collector is no longer collected (#collectable-elements)');
+    assert_array_equals(entries($('form')), ['c=1', 'b=2'], 'so it is submitted on its own (#patch-construct-the-entry-list)');
+    $('c').prepend(b);
+    assert_equals($('c').value, '12', 'moved back in, it is collected again, and the formatter still decides the order (#the-value)');
+    assert_array_equals(entries($('form')), ['c=12'], 'and it is no longer submitted on its own');
+    $('a').name = 'z';
+    assert_equals($('c').value, '2', 'a control renamed to a name the formatter doesn\'t have is no longer collected (#the-collected-controls step 5.3)');
+    assert_array_equals(entries($('form')), ['c=2', 'z=1'], 'so it is submitted under its new name');
+    b.remove();
+    assert_equals($('c').value, '', 'with its last collected control removed, the collector is empty (#the-value step 1)');
+    assert_false($('c').willValidate, 'and barred from constraint validation (#collector-constraints)');
+  }, 'the collected controls follow controls that are removed, moved, and renamed');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="form">
+        <collector id="c" name="login" formatter="{user}:{pass}"><input name="user" value="me"><input type="password" name="pass" value="s3cret"></collector>
+      </form>`);
+    assert_equals($('c').value, 'me:s3cret', 'a Password control is collectable, and its value is combined in the clear (#collectable-elements, #security-privacy)');
+    assert_array_equals(entries($('form')), ['login=me:s3cret'], 'and submitted in the collector\'s one entry (#patch-construct-the-entry-list)');
+  }, 'a password piece\'s value is in the collector\'s value in the clear');
+</script>

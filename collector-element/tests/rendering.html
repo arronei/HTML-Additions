@@ -1,0 +1,70 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>collector element: rendering and parsing</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/collector-element/spec/#element-definition">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // "The collector element has no special rendering. It has no default styles, so it is display: inline, as it is in
+  // user agents that don't support it. It needs no changes to the HTML parser." (#element-definition, a note)
+  //
+  // Each subtest compares a collector with an element the browser doesn't know, <xollector>, and first checks that
+  // the collector is an HTMLCollectorElement, so it fails in a browser without the element.
+
+  // Every computed property that differs between the two elements, as "property: a / b".
+  function differences(a, b) {
+    const [sa, sb] = [getComputedStyle(a), getComputedStyle(b)];
+    return [...sa].filter((property) => sa.getPropertyValue(property) !== sb.getPropertyValue(property))
+      .map((property) => `${property}: ${sa.getPropertyValue(property)} / ${sb.getPropertyValue(property)}`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<p><collector id="c">text</collector><xollector id="u">text</xollector></p>');
+    assert_is_collector($('c'));
+    assert_true($('u') instanceof HTMLUnknownElement, 'precondition: xollector is an element the browser doesn\'t know');
+    assert_equals(getComputedStyle($('c')).display, 'inline', 'a collector has no default styles, so it is display: inline (#element-definition)');
+    assert_array_equals(differences($('c'), $('u')), [],
+      'a collector "has no default styles": every computed property should be what an unknown element has in the same place (#element-definition)');
+  }, 'a collector has no default styles: every computed property is what an unknown element has');
+
+  promise_test(async (t) => {
+    const states = ['disabled', 'required', 'linked', 'required formatter="{a}-{b}"'];
+    const $ = await fixture(t, states.map((attributes, i) => `
+      <p><collector id="c${i}" ${attributes}><input name="a" value="1"><input name="b"></collector>` +
+      `<xollector id="u${i}" ${attributes}><input name="a" value="1"><input name="b"></xollector></p>`).join(''));
+    assert_is_collector($('c0'));
+    assert_true($('c3').validity.badInput, 'precondition: the partly filled collector is invalid (#collector-constraints)');
+    states.forEach((attributes, i) => {
+      assert_array_equals(differences($(`c${i}`), $(`u${i}`)), [],
+        `a collector with ${attributes} has no default styles either: its state changes no computed property (#element-definition)`);
+    });
+  }, 'a collector\'s state (disabled, required, invalid) gives it no default styles either');
+
+  // The tree under a node, as nested [name, ...children] lists; text nodes as strings. Attributes are left out.
+  const shape = (node) => (node.nodeType === Node.TEXT_NODE ? node.data
+    : [node.localName.replace('xollector', 'collector'), ...[...node.childNodes].map(shape)]);
+
+  promise_test(async (t) => {
+    const cases = [
+      '<p>a<collector>b<input>c</collector>d</p>',
+      '<collector>a<p>b</collector>c',
+      '<collector/>after',
+      '<collector><div>block</div><collector>nested</collector></collector>',
+      '<table><tr><td>x</td><collector><input></collector></tr></table>',
+      '<button>a<collector><button>b</button></collector></button>',
+      '<a>a<collector><a>b</a></collector></a>',
+      '<collector><li>one<li>two</collector>',
+    ];
+    for (const markup of cases) {
+      const $ = await fixture(t, `<div id="known">${markup}</div><div id="unknown">${markup.replaceAll('collector', 'xollector')}</div>`);
+      const collector = $('known').querySelector('collector') ?? $('known').parentNode.querySelector('collector');
+      assert_is_collector(collector, `${markup}: precondition`);
+      assert_equals(JSON.stringify(shape($('known'))), JSON.stringify(shape($('unknown'))),
+        `${markup}: the collector "needs no changes to the HTML parser", so the tree should be the one the parser makes for an unknown element (#element-definition)`);
+    }
+  }, 'the parser treats collector as an ordinary element');
+</script>

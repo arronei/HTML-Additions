@@ -5,6 +5,8 @@
 <link rel="help" href="https://arronei.github.io/HTML-Additions/collector-element/spec/#changes-to-html">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
 <script src="resources/fixture.js"></script>
 <body>
 <script>
@@ -41,4 +43,151 @@
     $('fieldset').disabled = false;
     assert_true($('c').matches(':enabled'), 'fieldset enabled');
   }, 'a collector in a disabled fieldset is disabled, unless it is in the fieldset\'s first legend');
+
+  // ---- Added with REQUIREMENTS.md. Each message says what the spec expects, and where. ----
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="form">
+        <collector id="c" name="c" formatter="{a}" disabled>
+          <input id="input" name="a" value="1">
+          <select id="select" name="s"><option>2</option></select>
+          <textarea id="textarea" name="t">3</textarea>
+          <button id="button" name="b" value="4">Go</button>
+          <input id="radio" type="radio" name="r" checked>
+          <input id="submit" type="submit" name="go">
+        </collector>
+        <input id="outside" name="outside" value="5">
+      </form>`);
+    const controls = ['input', 'select', 'textarea', 'button', 'radio', 'submit'];
+    for (const id of controls) {
+      assert_true($(id).matches(':disabled'),
+        `the ${id} control is a descendant of a collector whose disabled attribute is specified, so it is disabled, collected or not (#changes-to-html item 3)`);
+      assert_false($(id).willValidate, `a disabled ${id} control is barred from constraint validation`);
+    }
+    assert_true($('outside').matches(':enabled'), 'a control outside the collector is not affected');
+    assert_array_equals(entries($('form')), ['outside=5'], 'a disabled collector and the disabled controls inside it submit nothing (#patch-construct-the-entry-list)');
+    $('c').removeAttribute('disabled');
+    await Promise.resolve();
+    for (const id of controls) assert_true($(id).matches(':enabled'), `without the attribute the ${id} control is enabled again (#changes-to-html item 3)`);
+    assert_array_equals(entries($('form')), ['c=1', 's=2', 't=3', 'r=on', 'outside=5'], 'and everything is submitted again, the collected control in the collector\'s value');
+  }, 'a disabled collector disables every kind of form control inside it');
+
+  promise_test(async (t) => {
+    const log = [];
+    if (!customElements.get('collector-disabled-face')) {
+      customElements.define('collector-disabled-face', class extends HTMLElement {
+        static formAssociated = true;
+        constructor() {
+          super();
+          this.internals = this.attachInternals();
+        }
+        formDisabledCallback(disabled) { this.log?.push(disabled); }
+      });
+    }
+    const $ = await fixture(t, '<collector id="c"><input id="input"><collector-disabled-face id="face"></collector-disabled-face></collector>');
+    $('face').log = log;
+    $('c').disabled = true;
+    await Promise.resolve();
+    assert_true($('input').matches(':disabled'), 'precondition: a disabled collector disables the input inside it (#changes-to-html item 3)');
+    assert_true($('face').matches(':disabled'),
+      'a form-associated custom element is a form control too: inside a collector whose disabled attribute is specified it is disabled (#changes-to-html item 3)');
+    assert_array_equals(log, [true], 'so its formDisabledCallback should have run with true');
+    $('c').disabled = false;
+    await Promise.resolve();
+    assert_true($('face').matches(':enabled'), 'and it is enabled again when the collector is');
+    assert_array_equals(log, [true, false], 'so its formDisabledCallback should have run with false');
+  }, 'a disabled collector disables a form-associated custom element inside it');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <input id="start">
+      <collector id="c"><input id="piece" value="1"><button id="button" type="button">Go</button></collector>`);
+    assert_collector_supported();
+    let clicks = 0;
+    $('button').addEventListener('click', () => clicks++);
+    await test_driver.click($('button'));
+    assert_equals(clicks, 1, 'precondition: a button in an enabled collector can be clicked');
+    $('c').disabled = true;
+    await Promise.resolve();
+    assert_true($('piece').matches(':disabled'), 'precondition: the disabled collector disables the controls inside it (#changes-to-html item 3)');
+    $('start').focus();
+    $('piece').focus();
+    assert_focused($('start'), 'a control disabled by its collector can\'t be focused (#changes-to-html item 3)');
+    await test_driver.click($('button'));
+    assert_equals(clicks, 1, 'a button disabled by its collector gets no click event from the user (#changes-to-html item 3)');
+    await test_driver.click($('piece'));
+    assert_true(document.activeElement !== $('piece'),
+      'clicking a control disabled by its collector doesn\'t focus it (#changes-to-html item 3)');
+  }, 'the controls inside a disabled collector can\'t be focused or clicked');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="form">
+        <collector id="c" name="c" formatter="({a})"><input id="a" name="a" value="206"></collector>
+      </form>`);
+    assert_equals($('c').value, '(206)', 'precondition: the enabled collector has a value (#the-value)');
+    $('c').disabled = true;
+    await Promise.resolve();
+    assert_equals($('c').value, '',
+      'the piece of a disabled collector is disabled, so its collected value is the empty string and the collector is empty (#collected-value, #the-value step 1)');
+    assert_equals($('a').value, '206', 'the control keeps its own value');
+    assert_array_equals(entries($('form')), [], 'and nothing is submitted (#patch-construct-the-entry-list)');
+    $('c').disabled = false;
+    await Promise.resolve();
+    assert_equals($('c').value, '(206)', 'enabled again, the collector has its value back');
+    assert_array_equals(entries($('form')), ['c=(206)'], 'and submits it');
+  }, 'a disabled collector\'s value is the empty string, and it comes back when the collector is enabled');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <collector id="outer" disabled>
+        <legend><input id="in-legend"></legend>
+        <collector id="inner"><input id="deep"></collector>
+        <fieldset><legend><input id="in-fieldset-legend"></legend></fieldset>
+      </collector>`);
+    assert_true($('in-legend').matches(':disabled'),
+      'the exception for a first legend belongs to fieldsets: a control in a legend in a disabled collector is disabled (#changes-to-html item 3)');
+    assert_true($('deep').matches(':disabled'),
+      'a control is disabled when any collector ancestor has the disabled attribute, not only its nearest one (#changes-to-html item 3)');
+    assert_true($('in-fieldset-legend').matches(':disabled'),
+      'a control in the legend of an enabled fieldset inside the disabled collector is disabled too (#changes-to-html item 3)');
+    $('outer').disabled = false;
+    await Promise.resolve();
+    for (const id of ['in-legend', 'deep', 'in-fieldset-legend']) assert_true($(id).matches(':enabled'), `${id} is enabled again when the collector is`);
+  }, 'a disabled collector has no legend exception, and disables controls in a collector inside it');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <fieldset id="fieldset" disabled>
+        <legend><collector id="first"><input></collector></legend>
+        <legend><collector id="second"><input></collector></legend>
+        <div><legend><collector id="nested"><input></collector></legend></div>
+      </fieldset>`);
+    assert_is_collector($('first'));
+    assert_true($('first').matches(':enabled'), 'a collector in the disabled fieldset\'s first legend child is not disabled (#element-definition)');
+    assert_true($('second').matches(':disabled'), 'a collector in a second legend of the disabled fieldset is disabled (#element-definition)');
+    assert_true($('nested').matches(':disabled'), 'a collector in a legend that is not a child of the disabled fieldset is disabled (#element-definition)');
+    assert_array_equals(['first', 'second', 'nested'].map((id) => $(id).willValidate), [true, false, false],
+      'and the disabled ones are barred from constraint validation (#collector-constraints)');
+  }, 'only the first legend child of a disabled fieldset exempts a collector');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="form">
+        <fieldset id="fieldset" disabled>
+          <legend><collector id="kept" name="kept" formatter="[{a}]"><input name="a" value="1"></collector></legend>
+          <legend><collector id="second" name="second" formatter="[{a}]"><input name="a" value="2"></collector></legend>
+          <collector id="off" name="off" formatter="[{a}]"><input name="a" value="3"></collector>
+        </fieldset>
+      </form>`);
+    assert_array_equals(entries($('form')), ['kept=[1]'],
+      'a collector in a disabled fieldset is disabled, so it makes no entry, not even an empty one, and neither does one ' +
+      'in a second legend; the collector in the fieldset\'s first legend is not disabled, and submits its value ' +
+      '(#element-definition, #patch-construct-the-entry-list)');
+    assert_equals($('off').value, '', 'the piece of the disabled collector is disabled too, so the collector is empty (#collected-value)');
+    $('fieldset').disabled = false;
+    await Promise.resolve();
+    assert_array_equals(entries($('form')), ['kept=[1]', 'second=[2]', 'off=[3]'], 'with the fieldset enabled, all three collectors submit their values');
+  }, 'a collector in a disabled fieldset submits no entry, unless it is in the fieldset\'s first legend');
 </script>

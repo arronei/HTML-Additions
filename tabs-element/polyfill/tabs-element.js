@@ -21,6 +21,8 @@
       children.find((tab) => !tab.hasAttribute('disabled')) ?? children[0] ?? null;
   }
 
+  // 4.1 The tab whose label is the strip's one stop: the open tab, or the first that isn't disabled, or null.
+  const stripStop = (tabs) => [selectedTab(tabs), ...tabChildren(tabs)].find((tab) => tab && !tab.hasAttribute('disabled')) ?? null;
   const openState = (tab) => isTabs(tab.parentNode) && selectedTab(tab.parentNode) === tab;
 
   // 3. The tab element: its tab label is its first label child. The polyfill makes one when there is none.
@@ -145,7 +147,9 @@
       label.setAttribute('aria-controls', ensureId(tab, 'panel'));
       if (disabled) label.setAttribute('aria-disabled', 'true');
       else label.removeAttribute('aria-disabled');
-      label.tabIndex = open && !disabled ? 0 : -1;
+      // 4.1 The strip stop has the open tab's place in the order. When the open tab is disabled, its label keeps
+      // the place, and focus that the Tab key brings there moves on to the stop's label (see focusin below).
+      label.tabIndex = open && stripStop(tabs) ? 0 : -1;
       if (open) {
         tab.setAttribute('role', 'tabpanel');
         tab.setAttribute('aria-labelledby', label.id);
@@ -283,9 +287,11 @@
       return stopTab(active) ?? active;
     },
   });
+  let tabAt = 0;
   let shiftTabAt = 0;
   document.addEventListener('keydown', (event) => {
-    shiftTabAt = event.key === 'Tab' && event.shiftKey ? performance.now() : 0;
+    tabAt = event.key === 'Tab' ? performance.now() : 0;
+    shiftTabAt = event.shiftKey ? tabAt : 0;
     const tab = stopTab(event.target);
     if (event.key !== 'Tab' || !tab || event.altKey || event.ctrlKey || event.metaKey) return;
     const label = tabLabel(tab);
@@ -295,15 +301,22 @@
       label.focus();
     }
   }, true);
+  // The Tab key reaches the label of an open tab that is disabled: the strip stop's label takes the focus instead.
   // Shift+Tab into the tabs from after them reaches the open tab's label first; the panel stop comes before it.
   document.addEventListener('focusin', (event) => {
     const tab = labelTab(event.target);
-    if (!tab || performance.now() - shiftTabAt > 100) return;
-    shiftTabAt = 0;
+    if (!tab || performance.now() - tabAt > 100) return;
+    const back = shiftTabAt === tabAt;
+    tabAt = 0;
     const from = event.relatedTarget;
-    if (!from || tab.parentNode.contains(from)) return;
-    if (!(tab.parentNode.compareDocumentPosition(from) & Node.DOCUMENT_POSITION_FOLLOWING)) return;
-    if (isPanelStop(tab)) focusPanel(tab);
+    if (back && from && !tab.parentNode.contains(from) && isPanelStop(tab) &&
+        tab.parentNode.compareDocumentPosition(from) & Node.DOCUMENT_POSITION_FOLLOWING) {
+      focusPanel(tab);
+      return;
+    }
+    const stop = stripStop(tab.parentNode);
+    // Focus that comes from another label of the strip is on its way out of it.
+    if (openState(tab) && stop && stop !== tab && labelTab(from)?.parentNode !== tab.parentNode) tabLabel(stop)?.focus();
   });
 
   document.addEventListener('keydown', (event) => {

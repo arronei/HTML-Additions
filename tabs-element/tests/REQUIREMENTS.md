@@ -67,7 +67,7 @@ Subtest names are quoted exactly; "…" shortens a long one.
 | TE-46 | [#events](https://arronei.github.io/HTML-Additions/tabs-element/spec/#events) | The script examples: loading a tab's content once, and the open tab in the address. | examples.html: "the script examples: the attributes, the events, and the open tab in the address" | testdriver | covered |
 | TE-47 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element/spec/#keyboard) | Tab labels are focusable areas; any label can be focused by a click or from script. | focus.html: "script can focus the label of every tab", "a click focuses the label, of a disabled tab too" | testdriver | covered |
 | TE-48 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element/spec/#keyboard) | Only the selected tab's label is in the Tab order. | keyboard.html: "the tab strip is one stop in the tab order, at the open tab's label", "Tab from the label goes into the open panel", "with activation="manual", the tab stop stays at the open tab's label"; focus.html: "the Tab order of nested tabs" | testdriver | covered |
-| TE-49 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element/spec/#keyboard) | Labels of disabled tabs are focusable, but not in the Tab order. | focus.html: "a click focuses the label, of a disabled tab too", "the label of an open tab that is disabled is not a Tab stop" | testdriver | covered |
+| TE-49 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element/spec/#keyboard) | Labels of disabled tabs are focusable, but not in the Tab order. When the open tab is disabled, the stop is the first tab that isn't, in the open tab's place in the order. | focus.html: "a click focuses the label, of a disabled tab too", "when the open tab is disabled, the Tab stop is the first tab that is not" | testdriver | covered |
 | TE-50 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element/spec/#keyboard) | An explicit `tabindex` on a label overrides this. | focus.html: "an explicit tabindex on a label overrides the roving one" | testdriver | covered |
 | TE-51 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element/spec/#keyboard) | Right (or Down) moves to the next tab and Left (or Up) to the previous one, wrapping around, by orientation. | keyboard.html: "the left and right arrow keys move to the previous and next tab, and open it", "the up and down arrow keys do nothing in horizontal tabs", "vertical tabs: wrapping, disabled tabs, Home and End, and manual activation", "the keys in a set of one tab", "the writing mode doesn't change the arrow keys" | testdriver | covered |
 | TE-52 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element/spec/#keyboard) | Home and End move to the first and the last tab. | keyboard.html: "Home and End go to the first and last tab, disabled or not" | testdriver | covered |
@@ -115,18 +115,17 @@ Subtest names are quoted exactly; "…" shortens a long one.
 
 ## Changes to existing subtests (approved by the owner 2026-12-23)
 
-No subtest was renamed or removed. Three changes reach existing subtests:
+No subtest was renamed or removed. Two changes reach existing subtests:
 
 | Subtest | Old behavior | New behavior | Why |
 | --- | --- | --- | --- |
 | **Loosened:** accessibility.html "a tab without a label gets one from the browser" | The name of the second tab had to be exactly "Tab 2". | The name has to contain the tab's position, 2, in any script's digits. | It fails a correct browser in another language. [#the-tab-element](https://arronei.github.io/HTML-Additions/tabs-element/spec/#the-tab-element): "the user agent provides one: a localized string such as "Tab" followed by the tab's position, for example "Tab 2"". |
-| keyboard.html "Home and End go to the first and last tab, disabled or not" | Reached the label of the open, disabled third tab with the Tab key. | Focuses it from script. The rest is the same. | The owner decided that such a label isn't a Tab stop. [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element/spec/#keyboard): "If the selected tab has a disabled attribute, no label is in that order". |
 | events.html: every existing subtest that waits for `toggle`, through `nextTask()` in resources/tabs.js | Waited for one 0 ms timer. | Waits for the `toggle` of a `details` element opened at that moment, then for the timer. The assertions are the same. | It could fail a correct browser (Chromium isn't one: a model that queues its events on the right source passes with either version there). [#events](https://arronei.github.io/HTML-Additions/tabs-element/spec/#events): "Queue an element task given the DOM manipulation task source". A timer is on another task source, and a browser may run it before a task that was queued earlier. Tasks on one source run in order, so the `details` event comes after every `toggle` queued before it. The new wait is longer, so these subtests alone no longer catch a `toggle` that is queued a microtask or a task late; "removing the open tab fires toggle at it and at the tab that opens instead" used to, and the polyfill now passes it. New subtests catch that instead: "toggle fires in a task on the same task source as the toggle events of details", and the 4 "… queues the toggle events at once". |
 
 ## Polyfill results
 
 `node tools/run-tests.mjs --polyfill tabs-element/`: 147 of 198 subtests pass, and the 51 in
-[expected-failures.json](../polyfill/expected-failures.json) fail. (Without the slash at the end, the run includes tabs-element-v2.) The only polyfill change is the Tab stop of ambiguity 1.
+[expected-failures.json](../polyfill/expected-failures.json) fail. (Without the slash at the end, the run includes tabs-element-v2.) The only polyfill change is the Tab stop when the open tab is disabled (ambiguity 1).
 
 **Limit of script** (1): no script could pass it.
 
@@ -259,8 +258,8 @@ Two more change only what the browser may draw in its own style, so no automated
 
 Where the spec leaves a question open, the tests take the reading noted, or stay out of it.
 
-1. **Settled: the label of a tab that is open and disabled** is not a Tab stop, as a disabled button isn't one (owner's decision, 2026-12-23). The spec
-   used to say both. The strip then has no stop, and arrow keys work only once a click or script has focused a label.
+1. **Settled: the label of a tab that is open and disabled** is not a Tab stop, as a disabled button isn't one. The stop is then the first tab that
+   isn't disabled (owner's decisions, 2026-12-23). The spec used to say both that it is a stop and that it isn't.
 2. **Panel content and its descendants.** A panel stop has "no focusable area among the descendants of its panel content". A link that is itself a child of the tab is panel content, and not a descendant
    of it. The tests count it (focus.html "a panel that holds a link that is a child of the tab is not a Tab stop").
 3. **A focused panel stop whose tab closes** "stops being a panel stop", so it "keeps focus until focus moves", but nothing of it is rendered any more, and HTML's focus fixup would move

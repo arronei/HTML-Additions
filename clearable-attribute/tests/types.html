@@ -35,20 +35,24 @@
   }
 
   promise_test(async (t) => {
-    const $ = await fixture(t, '<input id="a" type="range" value="30" clearable>');
+    const $ = await fixture(t, '<input id="a" type="range" value="30" clearable><input id="b" value="a" clearable>');
     await clickClearButton($('#a'));
     assert_not_equals($('#a').value, '', 'a range has no empty value');
+    await assert_clears($('#b'), 'and in the same page a text control with the attribute is cleared');
   }, 'type=range: the attribute does nothing');
 
   promise_test(async (t) => {
-    const $ = await fixture(t, '<input id="a" type="checkbox" checked clearable style="width: 40px; height: 20px">');
+    const $ = await fixture(t, '<input id="a" type="checkbox" checked clearable style="width: 40px; height: 20px"><input id="b" value="a" clearable>');
     await clickClearButton($('#a'));
     assert_equals($('#a').value, 'on', 'the value is untouched');
+    await assert_clears($('#b'), 'and in the same page a text control with the attribute is cleared');
   }, 'type=checkbox: the attribute does nothing');
 
   promise_test(async (t) => {
     const $ = await fixture(t, '<input id="a" value="a" clearable>');
     const before = $('#a').getBoundingClientRect();
+    await assert_clears($('#a'), 'precondition: the button is shown');
+    $('#a').value = 'a';
     $('#a').value = '';
     await Promise.resolve();
     const after = $('#a').getBoundingClientRect();
@@ -58,5 +62,66 @@
   promise_test(async (t) => {
     const $ = await fixture(t, '<input id="a" value="a"><input id="b" value="a" clearable>');
     assert_equals($('#b').getBoundingClientRect().width, $('#a').getBoundingClientRect().width);
+    await assert_clears($('#b'), 'and it has a slot, with a button');
   }, 'the slot is inside the content box, so a clearable control is no wider');
+
+  // The states the attribute does not apply to (#the-clearable-attribute). A click listener keeps the click from
+  // submitting, or from opening a color picker, which would take the next input.
+  const others = { checkbox: 'on', radio: 'on', range: '30', color: '#336699', button: 'Go', submit: 'Go', reset: 'Go', image: 'Go', hidden: 'x' };
+  for (const [type, value] of Object.entries(others)) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, `<input id="a" type="${type}" value="${value}" clearable style="inline-size: 60px; block-size: 24px"><br><input id="b" value="a" clearable>`);
+      const a = $('#a');
+      const events = [];
+      a.addEventListener('click', (event) => event.preventDefault());
+      a.addEventListener('beforeinput', () => events.push('beforeinput'));
+      if (type !== 'hidden') {
+        await clickButton(a);
+        a.focus();
+        await press(DELETE);
+        await press(BACKSPACE);
+      }
+      assert_array_equals(events, [], 'the attribute does nothing here, so no clear starts (#the-clearable-attribute)');
+      if (type === 'range') assert_not_equals(a.value, '', 'the value');
+      else assert_equals(a.value, value, 'the value');
+      assert_true(a.clearable, 'though the attribute is reflected (#idl)');
+      a.type = 'text';
+      a.value = 'Lisbon';
+      a.style.cssText = '';
+      await Promise.resolve();
+      await assert_clears(a, 'once the type is text, the attribute applies');
+    }, `type=${type}: no clear button, until the type changes to text`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input id="a" type="TeXt" value="a" clearable="false"><input id="b" type="FILE" clearable>');
+    await assert_clears($('#a'), 'type is matched without regard to case, and clearable="false" is still true (#the-clearable-attribute)');
+    $('#b').files = oneFile();
+    await assert_clears($('#b'), 'type=FILE');
+  }, 'the type attribute in another case, and clearable="false"');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input id="a" type="unknown" value="a" clearable>');
+    assert_equals($('#a').type, 'text', 'precondition: an unknown type is the Text state');
+    await assert_clears($('#a'), 'the attribute applies in the Text state, whatever the attribute says (#the-clearable-attribute)');
+  }, 'an unknown type is the Text state, so it has a clear button');
+
+  // A partial entry: the value is empty, and there is something on screen to clear. What a browser lets the user type
+  // is up to it, so a browser where the typing leaves no bad input can't run these.
+  const partial = { number: ['1', 'e'], date: ['1'], time: ['1'], 'datetime-local': ['1'] };
+  for (const [type, keys] of Object.entries(partial)) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, `<input id="a" type="${type}" clearable>`);
+      const a = $('#a');
+      a.focus();
+      for (const key of keys) await press(key);
+      assert_equals(a.value, '', 'precondition: the value is empty');
+      assert_implements_optional(a.validity.badInput, 'the typing leaves a partial entry');
+      const events = recordAll(a);
+      await clickButton(a);
+      assert_equals(a.value, '', 'the value is still empty');
+      assert_array_equals(types(events), ['beforeinput', 'input', 'change'], 'a control that shows a partial entry is not empty, so it has a button (#the-clearable-attribute)');
+      assert_false(a.validity.badInput, 'and a clear should discard the partial entry (#clearing, step 5)');
+    }, `type=${type}: a partial entry is not empty, and is cleared`);
+  }
 </script>

@@ -23,7 +23,8 @@ end of the control that empties it.
 - It applies to text, search, tel, url, email, password, number, date, month, week, time, datetime-local, and file
   inputs. On `type="rating"` the [rating input](../rating-input/) proposal says what it does.
 - It applies to every `<textarea>`, where the cross is in the top end corner. A drop-down `<select>` goes back to
-  its first option with an empty value, and has no button without one. A list box is cleared by deselecting
+  its first option with an empty value, and has no button without one; its cross is between the selected option and
+  the arrow. A list box is cleared by deselecting
   everything.
 - A file control with `multiple` lists its files, each with its own cross, so the user can take one wrong file out.
   Picking files again adds to the list, without duplicates. From the keyboard, the arrow keys reach a file and
@@ -48,8 +49,14 @@ proposal is the HTML side: a way to ask for the button.
 | Folder | Contents |
 | --- | --- |
 | [spec/](spec/) | The specification. [index.bs](spec/index.bs) is the Bikeshed source, and [index.html](spec/index.html) is the rendered spec. |
-| [polyfill/](polyfill/) | A working JavaScript implementation, a live demo, tests, and notes for browser engines. |
-| [tests/](tests/) | Conformance tests for implementations, in [web-platform-tests](https://web-platform-tests.org/) format. See [Tests](../#tests). |
+| [demo/](demo/) | The [native demo (no polyfill)](demo/): checks the browser's own implementation, with a pass or fail for each behavior and checks by eye for what script can't see. |
+| [polyfill/](polyfill/) | A working JavaScript implementation, the [polyfill demo](polyfill/demo.html), tests, and notes for browser engines. |
+| [tests/](tests/) | Conformance tests for implementations, in [web-platform-tests](https://web-platform-tests.org/) format, and [REQUIREMENTS.md](tests/REQUIREMENTS.md), which maps each requirement in the spec to its tests. See [Tests](../#tests). |
+
+| Demo | Use it to |
+| --- | --- |
+| [Native demo (no polyfill)](demo/) | Check whether a browser build implements the spec. It loads no polyfill. In stock Chromium a red banner says the feature isn't supported; 12 automated checks read NOT SUPPORTED, the 1 check of behavior the feature mustn't change reads UNCHANGED, and the 14 checks by eye are disabled. |
+| [Polyfill demo](polyfill/demo.html) | See the spec's examples working in any browser, on the polyfill. |
 
 To rebuild the spec after editing `index.bs`, run this from this folder:
 

@@ -125,5 +125,79 @@
     await press(ARROW_DOWN);
     await press(DELETE);
     assert_equals(a.files.length, 3);
+    a.setAttribute('clearable', '');
+    await Promise.resolve();
+    a.blur();
+    a.focus();
+    await press(ARROW_DOWN);
+    await press(DELETE);
+    assert_array_equals(names(a), ['cat.png', 'dinner.jpg'], 'and with clearable the same keys remove a file (#files)');
   }, 'without clearable there is no file list, and no file is removed');
+
+  promise_test(async (t) => {
+    const a = await withThree(t);
+    await press(ARROW_UP);
+    await press(DELETE);
+    assert_array_equals(names(a), [], 'the up arrow makes no file active when none is, so Delete clears the control (#files)');
+  }, 'the up arrow does nothing while no file is active');
+
+  promise_test(async (t) => {
+    const a = await withThree(t);
+    await press(ARROW_DOWN);
+    a.value = '';
+    a.files = someFiles('x.txt', 'y.txt');
+    const events = recordAll(a);
+    await press(ARROW_DOWN);
+    await press(ARROW_DOWN);
+    await press(DELETE);
+    assert_array_equals(events[0]?.files ?? [], ['y.txt'], 'clearing the list leaves no file active, so two presses reach the second file (#files)');
+    assert_array_equals(names(a), ['x.txt'], 'and that file is removed');
+  }, 'the active file is none again after script clears the files');
+
+  promise_test(async (t) => {
+    const a = await withThree(t);
+    const events = recordAll(a);
+    a.addEventListener('beforeinput', () => { a.files = someFiles('new.txt'); }, { once: true });
+    await press(ARROW_DOWN);
+    await press(DELETE);
+    assert_array_equals(types(events), ['beforeinput'], 'the file is no longer in the list, so nothing more happens (#files, step 3)');
+    assert_array_equals(names(a), ['new.txt'], 'and the new list stays (#files, step 3)');
+  }, 'a beforeinput listener that replaces the files stops the removal');
+
+  promise_test(async (t) => {
+    const a = await withThree(t);
+    const events = recordAll(a);
+    await press(ARROW_DOWN);
+    await press(DELETE);
+    assert_array_equals(types(events), ['beforeinput', 'input', 'change'], 'the events (#files, steps 2, 6, and 7)');
+    const [before, input, change] = events.map(({ event }) => event);
+    assert_true(before instanceof InputEvent && input instanceof InputEvent, 'beforeinput and input should be InputEvents (#files)');
+    assert_array_equals([before.bubbles, before.cancelable, before.composed, before.inputType], [true, true, true, 'deleteContent'], 'beforeinput (#files, step 2)');
+    assert_array_equals([input.bubbles, input.cancelable, input.composed, input.inputType, input.dataTransfer], [true, false, true, 'deleteContent', null], 'input (#files, step 6)');
+    assert_array_equals([change.bubbles, change.cancelable, change.composed], [true, false, false], 'change (#files, step 7)');
+    assert_equals(events[0].content, 'beach.jpg,cat.png,dinner.jpg', 'the file is still there while beforeinput fires (#files, step 4)');
+    assert_equals(events[1].content, 'cat.png,dinner.jpg', 'and gone when input fires (#files, step 4)');
+  }, 'removing one file fires the same events as a clear, with their attributes');
+
+  promise_test(async (t) => {
+    const a = await withThree(t, '<input id="a" type="file" multiple clearable style="writing-mode: vertical-rl">');
+    await press(ARROW_LEFT);
+    await press(ARROW_LEFT);
+    await press(ARROW_RIGHT);
+    await press(DELETE);
+    assert_array_equals(names(a), ['cat.png', 'dinner.jpg'],
+      'in vertical-rl text the block-end direction is left, and block-start right, so left, left, right reach the first file (#files)');
+  }, 'in a vertical writing mode the arrow keys follow the block axis');
+
+  promise_test(async (t) => {
+    const a = await withThree(t);
+    const events = recordAll(a);
+    a.files = someFiles('x.txt');
+    a.files = someFiles('y.txt', 'z.txt');
+    assert_array_equals(names(a), ['y.txt', 'z.txt'], 'files set by script replace the list, and are not added to it (#adding-files)');
+    assert_array_equals(types(events), [], 'and fire nothing (#clearing)');
+    await press(ARROW_DOWN);
+    await press(DELETE);
+    assert_array_equals(names(a), ['z.txt'], 'the file list follows them (#files)');
+  }, 'files set by script replace the file list');
 </script>

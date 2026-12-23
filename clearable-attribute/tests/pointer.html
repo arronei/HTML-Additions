@@ -1,0 +1,116 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Clearable attribute: clicking the clear button</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#clearing">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#rendering-and-styling">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/clear.js"></script>
+<style>
+  /* A fixed font, no margin, and no border, so that the clear button's place can be worked out. */
+  input, textarea, select { font: 16px sans-serif; border: 0; margin: 0; width: 200px; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  const lisbon = '<input id="a" value="Lisbon" clearable>';
+  const actions = () => new test_driver.Actions();
+
+  for (const [type, value] of [['text', 'Lisbon'], ['search', 'Lisbon'], ['password', 'secret']]) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, `<input id="a" type="${type}" value="${value}" clearable>`);
+      const events = recordAll($('#a'));
+      await clickButton($('#a'), { along: 16 });
+      assert_equals($('#a').value, value, 'a click just before the slot should clear nothing: the one clear button is in the slot (#the-clearable-attribute, #rendering-and-styling)');
+      assert_array_equals(types(events), [], 'and fire nothing');
+      await assert_clears($('#a'), `type=${type}`);
+      assert_array_equals(types(events), ['beforeinput', 'input', 'change'], 'the button fires each event once (#clearing)');
+    }, `type=${type}: there is exactly one clear button, in the slot at the end, and no other beside it`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input id="a" value="Lisbon" clearable style="padding: 4px 40px 4px 10px; border: 3px solid">');
+    await clickNearEdge($('#a'), 'right', 20);
+    assert_equals($('#a').value, 'Lisbon', 'a click on the padding, after the slot, should clear nothing (#rendering-and-styling)');
+    await assert_clears($('#a'), 'the slot is against the inline-end edge of the content box', { after: 40 });
+  }, 'the slot is inside the content box, before the padding and the border');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input id="a" value="Lisbon" clearable style="writing-mode: vertical-lr; width: auto; height: 200px">');
+    if ($('#a').getBoundingClientRect().height <= $('#a').getBoundingClientRect().width) {
+      assert_implements_optional(false, 'this browser has no vertical text fields');
+    }
+    await assert_clears($('#a'), 'in a vertical writing mode the inline-end edge is the bottom (#rendering-and-styling)');
+  }, 'in a vertical text field the clear button is at the bottom');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input id="a" value="لشبونة" clearable dir="rtl"><textarea id="b" rows="3" clearable dir="rtl">لشبونة</textarea>');
+    await assert_clears($('#a'), 'in a right-to-left text field');
+    await clickNearEdge($('#b'), 'right', 8, 10);
+    assert_equals($('#b').value, 'لشبونة', 'a click at the right edge of a right-to-left textarea clears nothing (#rendering-and-styling)');
+    await assert_clears($('#b'), 'the slot of a right-to-left textarea is on the left');
+  }, 'in a right-to-left textarea the clear button is on the left too');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input id="a" value="Lisbon" clearable style="font-size: 32px">');
+    await clickButton($('#a'), { slot: 32, along: 12 });
+    assert_equals($('#a').value, '', 'the slot is 1em wide, 32px here, so 28px from its end is on the button (#rendering-and-styling)');
+  }, 'the slot is 1em wide in the font size of the control');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, lisbon);
+    const a = $('#a');
+    const seen = [];
+    a.addEventListener('beforeinput', (event) => { seen.push(event.inputType); event.preventDefault(); });
+    a.focus();
+    a.setSelectionRange(2, 4);
+    await clickButton(a);
+    assert_array_equals(seen, ['deleteContent'], 'precondition: the click was on the clear button (#clearing)');
+    assert_array_equals([a.selectionStart, a.selectionEnd], [2, 4], 'a click on the button should not move the text cursor (#clearing)');
+    assert_equals(a.value, 'Lisbon', 'and the canceled clear should keep the value');
+  }, 'a click on the clear button does not move the text cursor');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, lisbon);
+    const from = buttonOffset($('#a'));
+    const events = recordAll($('#a'));
+    await actions().pointerMove(from.x, from.y, { origin: $('#a') }).pointerDown().pointerMove(from.x - 120, from.y, { origin: $('#a') }).pointerUp().send();
+    assert_equals($('#a').value, 'Lisbon', 'a press on the button that ends on the text is not a click on the button (#clearing)');
+    assert_array_equals(types(events), [], 'and fires nothing');
+    await assert_clears($('#a'), 'a click');
+  }, 'a press on the clear button that is released on the text does not clear');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, lisbon);
+    const to = buttonOffset($('#a'));
+    await actions().pointerMove(to.x - 120, to.y, { origin: $('#a') }).pointerDown().pointerMove(to.x, to.y, { origin: $('#a') }).pointerUp().send();
+    assert_equals($('#a').value, 'Lisbon', 'selecting text up to the button is not a click on the button (#clearing)');
+    await assert_clears($('#a'), 'a click');
+  }, 'a press on the text that is released on the clear button does not clear');
+
+  for (const [type, value] of [['date', '2026-12-18'], ['time', '09:30'], ['datetime-local', '2026-12-18T09:30']]) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, `<input id="a" type="${type}" value="${value}" clearable>`);
+      assert_implements_optional(CSS.supports('selector(:open)'), ':open, which matches an input whose picker is open');
+      let open = null;
+      $('#a').addEventListener('change', () => { open = $('#a').matches(':open'); });
+      await assert_clears($('#a'), `type=${type}`);
+      assert_false(open, 'the picker should not be open when change fires (#clearing)');
+      assert_false($('#a').matches(':open'), 'nor after the click (#clearing)');
+    }, `type=${type}: a click on the clear button does not open the picker`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<label id="l">City <input id="a" value="Lisbon" clearable></label>');
+    const { width, height } = $('#l').getBoundingClientRect();
+    await actions().pointerMove(-Math.round(width / 2 - 3), 0, { origin: $('#l') }).pointerDown().pointerUp().send();
+    assert_equals(document.activeElement, $('#a'), 'precondition: the click on the label focused the control');
+    assert_equals($('#a').value, 'Lisbon', 'a click on the label is not a click on the button (#clearing)');
+    await assert_clears($('#a'), 'a click on the button');
+  }, 'a click on the label of a control does not clear it');
+</script>

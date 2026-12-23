@@ -1,0 +1,67 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Clearable attribute: the ::clear-icon pseudo-element</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#the-clear-icon-pseudo-element">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#target-size">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/clear.js"></script>
+<style>
+  /* A fixed font, no margin, and no border, so that the clear button's place can be worked out. */
+  input, textarea, select { font: 16px sans-serif; border: 0; margin: 0; width: 200px; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  for (const selector of ['::clear-icon', 'input::clear-icon:hover', 'textarea::clear-icon', 'select::clear-icon']) {
+    test(() => {
+      assert_true(CSS.supports(`selector(${selector})`), `${selector} should be a valid selector (#the-clear-icon-pseudo-element)`);
+    }, `${selector} is a supported selector`);
+  }
+
+  // getComputedStyle() isn't used here: browsers don't agree on what it returns for a pseudo-element that is a part of a
+  // form control, and the spec doesn't say. What the rules do to the layout and to clicks shows whether they apply, and
+  // reftests/clear-icon-color.html checks the default color.
+  const WRAP = 'textarea { box-sizing: border-box; padding: 0; font: 16px/20px monospace; overflow: hidden; resize: none; height: 20px }';
+  const text = 'xxxx '.repeat(12);
+
+  promise_test(async (t) => {
+    addStyle(t, `${WRAP} #a::clear-icon:hover { inline-size: 100px }`);
+    const $ = await fixture(t, `<textarea id="narrow" style="width: 100px">${text}</textarea><textarea id="a" clearable>${text}</textarea>`);
+    const { x, y } = buttonOffset($('#a'));
+    await new test_driver.Actions().pointerMove(x - 120, y, { origin: $('#a') }).send();
+    const before = $('#a').scrollHeight;
+    assert_less_than(before, $('#narrow').scrollHeight, 'the pointer is over the text, so ::clear-icon:hover should not match (#the-clear-icon-pseudo-element)');
+    await new test_driver.Actions().pointerMove(x, y, { origin: $('#a') }).send();
+    assert_equals($('#a').scrollHeight, $('#narrow').scrollHeight, 'the pointer is over the cross, so ::clear-icon:hover should match, and the wider slot leave the text 100px (#the-clear-icon-pseudo-element)');
+  }, '::clear-icon:hover matches while the pointer is over the cross, and not over the text');
+
+  promise_test(async (t) => {
+    addStyle(t, '.custom input::clear-icon { display: none }');
+    const $ = await fixture(t, '<input id="a" value="Lisbon" clearable><div class="custom"><input id="b" type="search" value="Lisbon" clearable></div>');
+    await assert_clears($('#a'), 'a control the rule does not match');
+    const events = recordAll($('#b'));
+    await clickButton($('#b'));
+    assert_equals($('#b').value, 'Lisbon', '::clear-icon { display: none } should hide the button, so the click clears nothing (#the-clearable-attribute)');
+    assert_array_equals(types(events), [], 'and fires nothing');
+  }, '::clear-icon { display: none } takes the button away');
+
+  promise_test(async (t) => {
+    addStyle(t, '#a::clear-icon { inline-size: 60px }');
+    const $ = await fixture(t, '<input id="a" value="Lisbon" clearable>');
+    await clickButton($('#a'), { slot: 60, along: 20 });
+    assert_equals($('#a').value, '', 'the slot should be as wide as the inline size of ::clear-icon, so 50px from its end is on the button (#target-size)');
+  }, 'the inline size of ::clear-icon widens the button');
+
+  promise_test(async (t) => {
+    addStyle(t, `${WRAP} #a::clear-icon { inline-size: 100px }`);
+    const $ = await fixture(t, `<textarea id="plain">${text}</textarea><textarea id="narrow" style="width: 100px">${text}</textarea><textarea id="a" clearable>${text}</textarea>`);
+    assert_greater_than($('#narrow').scrollHeight, $('#plain').scrollHeight, 'precondition: the text takes more lines when it has 100px less room');
+    assert_equals($('#a').scrollHeight, $('#narrow').scrollHeight, 'the slot should be as wide as the inline size of ::clear-icon, and the text laid out before it (#rendering-and-styling, #target-size)');
+  }, 'the inline size of ::clear-icon is the inline size of the slot');
+</script>

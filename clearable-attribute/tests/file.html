@@ -61,6 +61,11 @@
     assert_array_equals(events, [], 'no events');
     await clickClearButton($('#b'));
     assert_equals($('#b').files.length, 1, 'disabled');
+    $('#a').setAttribute('clearable', '');
+    $('#b').disabled = false;
+    await Promise.resolve();
+    await assert_clears($('#a'), 'and with the attribute it is cleared');
+    await assert_clears($('#b'), 'and once it is enabled it is cleared');
   }, 'a file control without the attribute, or disabled, keeps its files');
 
   promise_test(async (t) => {
@@ -81,10 +86,40 @@
     const $ = await fixture(t, '<input id="a" type="file" clearable>');
     $('#a').files = oneFile();
     const events = recordEvents($('#a'));
-    $('#a').addEventListener('beforeinput', (event) => event.preventDefault());
+    let heard = 0;
+    $('#a').addEventListener('beforeinput', (event) => { heard++; event.preventDefault(); });
     $('#a').focus();
     await press(DELETE);
+    assert_equals(heard, 1, 'precondition: the clear fired beforeinput (#clearing, step 2)');
     assert_false($('#a').files.length === 0, 'the content is kept');
     assert_array_equals(events, [], 'no input or change');
   }, 'a file control: canceling beforeinput stops the clear');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input id="a" type="file" clearable required>');
+    $('#a').files = oneFile();
+    assert_true($('#a').validity.valid, 'precondition: a file is selected');
+    await assert_clears($('#a'), 'a required file control keeps its button (#the-clearable-attribute)');
+    assert_true($('#a').validity.valueMissing, 'and is invalid until the user picks a file (#the-clearable-attribute)');
+  }, 'a required file control still has its clear button');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input id="a" type="file" clearable readonly>');
+    $('#a').files = oneFile();
+    await assert_clears($('#a'), 'readonly does not apply to a file control, so it is still mutable (HTML, #attr-input-readonly) and shows its button (#the-clearable-attribute)');
+  }, 'a readonly attribute, which does not apply to a file control, does not hide the button');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input id="a" type="file" clearable>');
+    const a = $('#a');
+    a.files = oneFile('old.txt');
+    const events = recordAll(a);
+    a.files = oneFile('new.txt');
+    assert_array_equals(names(a), ['new.txt'], 'files set by script replace the list (#adding-files)');
+    assert_array_equals(types(events), [], 'and fire nothing (#clearing)');
+    a.focus();
+    await press(DELETE);
+    assert_array_equals(events[0]?.files ?? [], ['new.txt'], 'the clear says which file is about to go (#clearing, step 2)');
+    assert_array_equals(names(a), [], 'and removes it');
+  }, 'files set by script are the ones a clear removes');
 </script>

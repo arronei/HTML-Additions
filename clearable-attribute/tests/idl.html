@@ -29,4 +29,51 @@
     assert_true($('#a').clearable, 'checkbox');
     assert_true($('#b').clearable, 'range');
   }, 'clearable reflects in states where the attribute does not apply');
+
+  const INTERFACES = { HTMLInputElement: 'input', HTMLTextAreaElement: 'textarea', HTMLSelectElement: 'select' };
+  for (const [name, tag] of Object.entries(INTERFACES)) {
+    test(() => {
+      const descriptor = Object.getOwnPropertyDescriptor(window[name].prototype, 'clearable');
+      assert_not_equals(descriptor, undefined, `${name}.prototype should have its own clearable attribute (#idl)`);
+      assert_array_equals([typeof descriptor.get, typeof descriptor.set, descriptor.enumerable, descriptor.configurable],
+        ['function', 'function', true, true], 'an IDL attribute is an enumerable, configurable accessor (#idl)');
+      assert_throws_js(TypeError, () => descriptor.get.call(document.createElement('div')), `the getter should throw for an object that isn't an ${name}`);
+      assert_throws_js(TypeError, () => descriptor.set.call(document.createElement('div'), true), `the setter should throw for an object that isn't an ${name}`);
+    }, `${name}: clearable is a Web IDL attribute`);
+
+    test(() => {
+      const element = document.createElement(tag);
+      for (const [value, expected] of [['no', true], [0, false], [1, true], ['', false], [{}, true], [null, false]]) {
+        element.clearable = value;
+        assert_equals(element.clearable, expected, `set to ${JSON.stringify(value)}, converted to a boolean (#idl)`);
+        assert_equals(element.getAttribute('clearable'), expected ? '' : null, 'and the content attribute (#idl)');
+      }
+      element.setAttribute('CLEARABLE', 'false');
+      assert_true(element.clearable, 'a boolean attribute is true when present, whatever its value (#the-clearable-attribute)');
+      element.removeAttribute('clearable');
+      assert_false(element.clearable, 'and false when absent (#idl)');
+    }, `${name}: clearable converts to a boolean and reflects the content attribute`);
+
+    test(() => {
+      const seen = [];
+      const custom = `x-clearable-${tag}`;
+      customElements.define(custom, class extends window[name] {
+        static observedAttributes = ['clearable'];
+        attributeChangedCallback(attribute, before, after) { seen.push([before, after].join('>')); }
+      }, { extends: tag });
+      const element = document.createElement(tag, { is: custom });
+      assert_implements_optional(element.constructor !== window[name], 'customized built-in elements');
+      element.clearable = true;
+      assert_array_equals(seen, ['>'], 'the reaction runs before the setter returns: null to "" (#idl, [CEReactions])');
+      element.clearable = false;
+      assert_equals(seen.length, 2, 'and when the attribute is removed');
+    }, `${name}: setting clearable runs custom element reactions`);
+  }
+
+  test(() => {
+    for (const name of Object.keys(INTERFACES)) assert_true('clearable' in window[name].prototype, `precondition: ${name} has clearable (#idl)`);
+    for (const tag of ['button', 'fieldset', 'output', 'form', 'div']) {
+      assert_false('clearable' in document.createElement(tag), `<${tag}> has no clearable attribute (#idl)`);
+    }
+  }, 'clearable is on input, textarea, and select elements only');
 </script>

@@ -1,0 +1,129 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Clearable attribute: the file list and its remove buttons</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#files">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#the-file-list-pseudo-elements">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/clear.js"></script>
+<style>
+  /* A fixed font, no margin, and no border, so that the clear button's place can be worked out. */
+  input, textarea, select { font: 16px sans-serif; border: 0; margin: 0; width: 200px; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  // Rows 24px tall in a control with no padding or border, so that each row's place can be worked out from the bottom
+  // of the control: the list is after the button that opens the file picker, along the block axis, one file to a line.
+  const ROW = 24;
+  const CSS_ROWS = `#a { padding: 0 } #a::file-item { block-size: ${ROW}px; line-height: ${ROW}px; margin: 0; padding: 0 } #a::file-list { margin: 0; padding: 0 }`;
+  async function withFiles(t, count = 3, css = CSS_ROWS, attributes = 'multiple clearable') {
+    addStyle(t, css);
+    const $ = await fixture(t, `<input id="other" type="button" value="Other"><br><input id="a" type="file" ${attributes} style="width: 300px">`);
+    const a = $('#a');
+    const empty = a.getBoundingClientRect().height;
+    a.files = someFiles(...['beach.jpg', 'cat.png', 'dinner.jpg'].slice(0, count));
+    await Promise.resolve();
+    return { $, a, empty };
+  }
+  // Clicks the remove button of the file at `index`: at the line's inline-end edge, and the line is before the slot of
+  // the control's own clear button.
+  async function clickRemove(a, index) {
+    const { width, height } = a.getBoundingClientRect();
+    const y = height / 2 - ROW * (a.files.length - index - 0.5);
+    await new test_driver.Actions().pointerMove(Math.round(width / 2 - SLOT - SLOT / 2), Math.round(y), { origin: a }).pointerDown().pointerUp().send();
+  }
+
+  for (const selector of ['input::file-list', 'input::file-item', 'input::file-item::clear-icon', 'input::file-item::clear-icon:hover']) {
+    test(() => {
+      assert_true(CSS.supports(`selector(${selector})`), `${selector} should be a valid selector (#the-file-list-pseudo-elements)`);
+    }, `${selector} is a supported selector`);
+  }
+
+  promise_test(async (t) => {
+    const { a, empty } = await withFiles(t);
+    assert_equals(a.getBoundingClientRect().height, empty + 3 * ROW, 'the box should grow by one row for each file (#rendering-and-styling, #the-file-list-pseudo-elements)');
+    a.files = someFiles('beach.jpg');
+    assert_equals(a.getBoundingClientRect().height, empty + ROW, 'and shrink with the list');
+    a.value = '';
+    assert_equals(a.getBoundingClientRect().height, empty, 'and ::file-list exists only while there are files (#the-file-list-pseudo-elements)');
+  }, 'the box grows to fit the file list, one ::file-item for each file');
+
+  promise_test(async (t) => {
+    const { a, empty } = await withFiles(t, 3, 'input::file-list { block-size: 100px; margin: 0; padding: 0 }');
+    assert_equals(a.getBoundingClientRect().height, empty + 100, 'a multiple clearable file control has a ::file-list (#the-file-list-pseudo-elements)');
+    a.clearable = false;
+    await Promise.resolve();
+    assert_equals(a.getBoundingClientRect().height, empty, 'without clearable there is no file list (#files)');
+    a.clearable = true;
+    a.multiple = false;
+    a.files = oneFile();
+    await Promise.resolve();
+    assert_equals(a.getBoundingClientRect().height, empty, 'and none without multiple (#files)');
+  }, '::file-list exists only on a file control with both multiple and clearable');
+
+  promise_test(async (t) => {
+    const { a, $ } = await withFiles(t);
+    const events = recordAll(a);
+    $('#other').focus();
+    const [beach, , dinner] = a.files;
+    await clickRemove(a, 1);
+    assert_array_equals(names(a), ['beach.jpg', 'dinner.jpg'], 'the remove button of the second file should remove it alone, and the others keep their order (#files, "remove a file")');
+    assert_true(a.files[0] === beach && a.files[1] === dinner, 'the files that stay are the same File objects (#files, step 4)');
+    assert_array_equals(types(events), ['beforeinput', 'input', 'change'], 'the events (#files, steps 2, 6, and 7)');
+    assert_array_equals(events[0].files, ['cat.png'], "beforeinput's dataTransfer holds that file alone (#files, step 2)");
+    assert_equals(document.activeElement, a, 'the control has focus (#files, step 5)');
+  }, "a click on a file's remove button removes that file");
+
+  promise_test(async (t) => {
+    const { a } = await withFiles(t, 1);
+    await clickRemove(a, 0);
+    assert_equals(a.files.length, 0, 'removing the last file should leave the control empty (#files)');
+    const events = recordAll(a);
+    a.focus();
+    await press(DELETE);
+    assert_array_equals(types(events), [], 'and an empty control has nothing to clear (#files, #clearing)');
+  }, 'removing the last file with its remove button leaves the control empty');
+
+  promise_test(async (t) => {
+    const { a } = await withFiles(t);
+    const events = recordAll(a);
+    a.addEventListener('beforeinput', (event) => event.preventDefault(), { once: true });
+    await clickRemove(a, 0);
+    assert_array_equals(types(events), ['beforeinput'], 'a canceled beforeinput stops the removal (#files, step 3)');
+    assert_equals(a.files.length, 3, 'and keeps the file (#files, step 3)');
+    await clickRemove(a, 0);
+    assert_array_equals(names(a), ['cat.png', 'dinner.jpg'], 'the next click removes it');
+  }, 'canceling beforeinput keeps the file whose remove button was clicked');
+
+  promise_test(async (t) => {
+    const { a } = await withFiles(t);
+    await clickButton(a);
+    assert_equals(a.files.length, 0, "the control's own clear button, in its slot, should clear every file, and not only the one whose line it is beside (#files)");
+  }, "the control's own clear button stays beside the file list, and clears every file");
+
+  promise_test(async (t) => {
+    const { a } = await withFiles(t);
+    a.disabled = true;
+    await Promise.resolve();
+    await clickRemove(a, 1);
+    assert_equals(a.files.length, 3, 'the remove buttons are shown only while the clear button is, and a disabled control shows none (#files)');
+    a.disabled = false;
+    await Promise.resolve();
+    await clickRemove(a, 1);
+    assert_equals(a.files.length, 2, 'and once it is enabled they are back (#files)');
+  }, 'a disabled control shows no remove buttons');
+
+  promise_test(async (t) => {
+    const { a } = await withFiles(t, 3, `${CSS_ROWS} #a::file-item::clear-icon { display: none }`);
+    await clickRemove(a, 1);
+    assert_equals(a.files.length, 3, '::file-item::clear-icon selects the crosses in the rows, and display: none hides them (#the-file-list-pseudo-elements)');
+    await clickButton(a);
+    assert_equals(a.files.length, 0, "and not the control's own (#the-file-list-pseudo-elements)");
+  }, '::file-item::clear-icon styles the remove buttons, and not the clear button of the control');
+</script>

@@ -3,8 +3,11 @@
 <title>Clearable attribute: picking files again adds to the file list (manual)</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#adding-files">
 <script src="/resources/testharness.js"></script>
-<script>setup({ explicit_timeout: true });</script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="../resources/manual.js"></script>
+<style>
+  .precondition { font-weight: bold; color: #a40e26; }
+</style>
 <body>
 <h1>Picking files again adds to the file list</h1>
 <p>
@@ -14,10 +17,18 @@
 <ol>
   <li>With the control below, pick <strong>two</strong> files.</li>
   <li>With the same control, pick <strong>one other</strong> file.</li>
-  <li>With the same control, pick the file from step 2 <strong>again</strong>.</li>
+  <li>With the same control, pick the file from step 2 <strong>again</strong>, then press "I picked it again". Nothing should
+    happen, so the page can't tell by itself that you did it.</li>
 </ol>
-<p><label>Files <input id="files" type="file" multiple clearable></label></p>
+<p><label>Files <input id="files" type="file" multiple clearable></label> <button id="picked" disabled>I picked it again</button></p>
 <p id="status">Waiting for step 1.</p>
+<h2>Dropping files adds to the list too</h2>
+<p>
+  The control below holds one file, <code>beach.jpg</code>, from script. <strong>Drag</strong> one file from your computer onto it.
+  You can do this before or after the steps above.
+</p>
+<p><label>Photos <input id="drop" type="file" multiple clearable></label></p>
+<p id="drop-status">Waiting for a drop.</p>
 <script>
   'use strict';
   const input = document.getElementById('files');
@@ -25,7 +36,30 @@
   const names = () => [...input.files].map((file) => file.name);
   const nextChange = () => new Promise((resolve) => input.addEventListener('change', resolve, { once: true }));
 
+  // In a browser without the feature, both tests fail at once, and the controls are disabled.
+  let missing = null;
+  try { checkPrecondition(); } catch (error) { missing = error; }
+  if (missing) {
+    for (const control of document.querySelectorAll('input')) control.disabled = true;
+    for (const line of [status, document.getElementById('drop-status')]) {
+      line.className = 'precondition';
+      line.textContent = `Failed before you could check it: ${missing.message}`;
+    }
+  }
+
+  const drop = document.getElementById('drop');
+  manualFiles(drop, ['beach.jpg']);
+  const dropEvents = [];
+  const dropped = new Promise((resolve) => {
+    for (const type of ['beforeinput', 'input', 'change']) drop.addEventListener(type, () => dropEvents.push(type));
+    drop.addEventListener('change', () => {
+      document.getElementById('drop-status').textContent = 'Dropped.';
+      resolve([...drop.files].map((file) => file.name));
+    }, { once: true });
+  });
+
   promise_test(async () => {
+    if (missing) throw missing;
     await nextChange();
     const first = names();
     assert_equals(first.length, 2, 'step 1: two files');
@@ -40,8 +74,22 @@
     status.textContent = 'Step 2 done. Waiting for step 3.';
 
     const three = names();
-    await Promise.race([nextChange(), new Promise((resolve) => input.addEventListener('cancel', resolve, { once: true }))]);
+    events.length = 0;
+    const button = document.getElementById('picked');
+    // The button waits for the picker to be opened again: a press without a pick would prove nothing.
+    await new Promise((resolve) => input.addEventListener('click', resolve, { once: true }));
+    button.disabled = false;
+    await new Promise((resolve) => button.addEventListener('click', resolve, { once: true }));
     assert_array_equals(names(), three, 'step 3: a file already in the list is not added twice');
+    assert_array_equals(events, [], 'step 3: a pick that adds no file fires nothing (#adding-files)');
     status.textContent = 'Done.';
   }, 'picking files again adds them to the file list, without duplicates');
+
+  promise_test(async () => {
+    if (missing) throw missing;
+    const after = await dropped;
+    assert_equals(after.length, 2, 'the dropped file is added to the list (#adding-files)');
+    assert_equals(after[0], 'beach.jpg', 'after the file that was there (#adding-files)');
+    assert_array_equals(dropEvents, ['input', 'change'], 'an addition fires input and change, and no beforeinput (#adding-files)');
+  }, 'dropping a file on the control adds it to the file list');
 </script>

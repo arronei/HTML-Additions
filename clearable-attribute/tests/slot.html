@@ -1,0 +1,74 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Clearable attribute: the slot of the clear button</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#rendering-and-styling">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/clear.js"></script>
+<style>
+  /* A fixed font, no margin, and no border, so that the clear button's place can be worked out. */
+  input, textarea, select { font: 16px sans-serif; border: 0; margin: 0; width: 200px; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  // Text that wraps shows where the slot is. These are three words, each as long as fits in a line `width` wide. One of
+  // them no longer fits in a line once the slot takes 16px of it, because a letter is narrower than that.
+  const wrapping = (width) => {
+    const canvas = document.createElement('canvas').getContext('2d');
+    canvas.font = '16px monospace';
+    const letter = canvas.measureText('x').width;
+    return Array(3).fill('x'.repeat(Math.floor(width / letter))).join(' ');
+  };
+  const lines = (textarea) => textarea.scrollHeight;
+
+  promise_test(async (t) => {
+    addStyle(t, 'textarea { box-sizing: border-box; padding: 0; font: 16px/20px monospace; overflow: hidden; resize: none; height: 20px }');
+    const text = wrapping(200);
+    const $ = await fixture(t, `<textarea id="plain">${text}</textarea><textarea id="narrow" style="width: 184px">${text}</textarea>` +
+      `<textarea id="a" clearable>${text}</textarea><textarea id="r" clearable readonly>${text}</textarea><textarea id="d" clearable disabled>${text}</textarea>`);
+    assert_greater_than(lines($('#narrow')), lines($('#plain')), 'precondition: the text takes more lines when it has 16px less room');
+    assert_equals(lines($('#a')), lines($('#narrow')), 'the text should be laid out before the slot, in 16px less room (#rendering-and-styling)');
+    assert_equals(lines($('#r')), lines($('#narrow')), 'a read-only control shows no button and keeps the slot (#rendering-and-styling, #example-readonly)');
+    assert_equals(lines($('#d')), lines($('#narrow')), 'and so does a disabled one (#rendering-and-styling)');
+    assert_equals($('#a').getBoundingClientRect().width, 200, 'the slot is inside the box (#rendering-and-styling)');
+  }, 'the text of a textarea is laid out before a slot of 1em, which stays when the button is not shown');
+
+  const SIZES = {
+    'a text control': '<input id="a" value="Lisbon" clearable>',
+    'a date control': '<input id="a" type="date" value="2026-12-18" clearable style="width: auto">',
+    'a number control': '<input id="a" type="number" value="42" clearable style="width: auto">',
+    'a textarea': '<textarea id="a" rows="3" clearable>A draft</textarea>',
+    // With a set width: the spec can be read as giving a drop-down select no slot while it shows no cross, so whether an
+    // auto-width one changes size is open (REQUIREMENTS.md, ambiguity 1).
+    'a drop-down select': '<select id="a" clearable><option value="">Any country</option><option selected>Spain</option></select>',
+  };
+  for (const [name, html] of Object.entries(SIZES)) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, html);
+      const before = $('#a').getBoundingClientRect();
+      await assert_clears($('#a'), name);
+      $('#a').blur();
+      const after = $('#a').getBoundingClientRect();
+      assert_array_equals([after.width, after.height], [before.width, before.height], 'the box should not change size when the button goes (#rendering-and-styling)');
+    }, `${name}: the box keeps its size when the button goes`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input id="plain" value="Lisbon"><input id="a" value="Lisbon" clearable>');
+    const width = $('#a').getBoundingClientRect().width;
+    await assert_clears($('#a'), 'the control has a slot');
+    assert_equals(width, $('#plain').getBoundingClientRect().width, 'the slot is inside the content box, so the control should be no wider than a plain one (#rendering-and-styling)');
+  }, 'a clearable text control that shows its button is no wider than a plain one');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<textarea id="a" rows="3" clearable>${'line\n'.repeat(30)}</textarea>`);
+    assert_greater_than($('#a').scrollHeight, $('#a').clientHeight, 'precondition: the text overflows');
+    await assert_clears($('#a'), 'the slot is before any scrollbar (#rendering-and-styling)');
+  }, 'the slot of a textarea that scrolls is before the scrollbar');
+</script>

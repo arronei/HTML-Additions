@@ -6,7 +6,7 @@ behavior can be built and is useful. It isn't meant as a production library.
 | File | What it is |
 | --- | --- |
 | [clearable-attribute.js](clearable-attribute.js) | The polyfill. One script, no dependencies, no build step. It does nothing when the browser supports `clearable` natively. |
-| [demo.html](demo.html) | The spec's examples, running live. |
+| [demo.html](demo.html) | The polyfill demo: the spec's examples, running live. The [native demo](../demo/) checks a browser's own implementation, with no polyfill. |
 | [test.html](test.html) | Self-checking tests for what the polyfill does beyond the [conformance tests](../tests/). Open the page and it prints `PASS`/`FAIL` lines. |
 
 ## Use it
@@ -30,8 +30,9 @@ chrome --headless=new --virtual-time-budget=5000 --dump-dom clearable-attribute/
 ```
 
 All 13 tests pass in Chrome. Without the script tag, all 13 fail. The conformance tests in [tests/](../tests/) also
-pass with the polyfill, except the one listed in [expected-failures.json](expected-failures.json): run
-`node tools/run-tests.mjs --polyfill clearable-attribute` from the repository root.
+run with the polyfill: 171 of 221 pass, and the 50 listed in [expected-failures.json](expected-failures.json) fail. 18 are
+limits of script, 25 are gaps that a script could close, and 7 are bugs; [REQUIREMENTS.md](../tests/REQUIREMENTS.md#polyfill-results)
+labels each one. Run `node tools/run-tests.mjs --polyfill clearable-attribute` from the repository root.
 
 ## Spec-to-code map
 
@@ -65,25 +66,26 @@ A form control can't have a button as a child, so the polyfill can't put a real 
 ## Where the polyfill differs from the spec
 
 1. **The box.** The slot is padding added to the control, not space inside its content box, so a clearable control
-   whose width is not set with `box-sizing: border-box` is about 1.25em wider than a plain one. One conformance test
-   checks this and is the expected failure. An author's own `padding` on the control replaces the slot's.
+   whose width is not set with `box-sizing: border-box` is about 1.25em wider than a plain one. An author's own `padding`
+   on the control replaces the slot's, and a click anywhere in that padding clears.
 2. **Styling.** There is no `::clear-icon`, `::file-list`, or `::file-item`. Style `ul[data-clear-files]`, its
    `li`s, and their `button`s instead. The cross is always a grey ✕; `input[data-clear-shown]` can restyle the
    `background-image`, and `input[data-clear-hover]` matches while the pointer is over the slot.
 3. **Accessibility.** The button isn't in the accessibility tree. A screen reader user clears the control with the
    keyboard, as without the polyfill.
 4. **Partial entries.** A date control with only the day typed, or a number control holding text that isn't a
-   number, has an empty `value`, and the polyfill can't see what is on screen, so it shows no cross.
+   number, has an empty `value`, so the polyfill shows no cross. `validity.badInput` would tell it; it doesn't look.
 5. **Undo.** Clearing sets the value by script, which empties the control's undo history. The spec asks for clearing
    to be one undoable step.
 6. **Events.** `beforeinput`, `input`, and `change` are dispatched by script, so their `isTrusted` is false. The `click` event on
    the control has its default action prevented.
 7. **Timing.** Controls added to the page and attribute changes are seen a microtask late, a form reset a task late.
    A control disabled or enabled through a `<fieldset>` is seen when the fieldset's `disabled` attribute changes.
-8. **Selects.** A list box gets no cross: its options cover its box. Delete and Backspace clear it. Setting an
+8. **Selects.** A list box gets no cross: its options cover its box. Delete and Backspace clear it. In a select with
+   `appearance: base-select` whose padding the author sets, there is no slot. Setting an
    option's `selected` from script isn't seen until the next event on the select.
 9. **The file list.** It is an element after the control, not part of its box, so it takes part in the page's
-   layout and selectors (`input + *`, `:last-child`), and the control still shows "3 files" beside it. It isn't
+   layout and selectors (`input + *`, `:last-child`), its rows aren't where the spec puts them, and the control still shows "3 files" beside it. It isn't
    tied to the control in the accessibility tree.
 10. **Target size.** The tap area is the slot, 1.25em wide, on every device; it isn't enlarged for touch, and
     there is no `::clear-icon` to widen it with. An author's `padding-inline-end` does that instead.
@@ -93,14 +95,21 @@ A form control can't have a button as a child, so the polyfill can't put a real 
 12. **Types.** A control whose `type` attribute is not a known keyword, such as `type="foo"`, is a text control, but
    the polyfill skips it, so that it leaves `type="rating"` to the rating polyfill. Controls in shadow roots aren't
    watched.
+13. **Writing modes.** Only horizontal text is handled: in a vertical control the cross isn't at the bottom, and the left and
+    right arrow keys don't move through a file list.
+14. **Bugs.** A `readonly` attribute, which does not apply to a file control, hides its cross. A press on the text that is released
+    on the cross clears. So does a click with a position, or a Delete key, that script dispatches. After the user types and then
+    clears, `change` fires a second time when the control loses focus. The `clearable` accessors don't throw when called on another kind of element. Where a scrollbar takes up
+    space, a click on the cross of a textarea that scrolls does nothing.
 
 ## Notes for browser engines
 
 - **Reuse what exists.** The search field's cancel button and the date field's clear button are this button already.
   The attribute turns it on in the other states and makes it the same everywhere.
 - **Layout.** Put the slot last in the control's inner flex row, after the spin buttons and the calendar button, and
-  keep it when the button is hidden.
+  keep it when the button is hidden. A drop-down select is the exception: its slot is before the arrow, or before the
+  `::picker-icon` with `appearance: base-select`.
 - **File controls.** The button empties the file list as `value = ""` does, and Delete and Backspace are new
   keyboard handling for a focused file control.
 - **Undo.** Route the clear through the editor, as a delete of the whole content, so that it lands in the undo stack
-  and can fire `beforeinput` if the open issue about it goes that way.
+  with the cancelable `beforeinput` that the spec fires first.

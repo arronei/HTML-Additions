@@ -49,6 +49,8 @@
     $('#a').focus();
     await press(DELETE);
     assert_array_equals(events, [], 'no events');
+    $('#a').value = 'Portugal';
+    await assert_clears($('#a'), 'and once another option is selected there is');
   }, 'a select showing its empty option has nothing to clear');
 
   promise_test(async (t) => {
@@ -58,6 +60,9 @@
     await press(DELETE);
     assert_equals($('#a').value, 'Large', 'the value');
     assert_array_equals(events, [], 'no events');
+    $('#a').prepend(new Option('Any size', ''));
+    await Promise.resolve();
+    await assert_clears($('#a'), 'and once it has an empty option there is');
   }, 'a drop-down select with no empty option has no clear button');
 
   promise_test(async (t) => {
@@ -89,6 +94,14 @@
     await press(DELETE);
     assert_equals($('#a').value, 'Spain', 'without the attribute');
     assert_equals($('#b').value, 'Spain', 'disabled');
+    $('#b').focus();
+    await press(DELETE);
+    assert_equals($('#b').value, 'Spain', 'disabled, after a press of Delete');
+    $('#a').setAttribute('clearable', '');
+    $('#b').disabled = false;
+    await Promise.resolve();
+    await assert_clears($('#a'), 'and with the attribute it is cleared');
+    await assert_clears($('#b'), 'and once it is enabled it is cleared');
   }, 'a select without the attribute, or disabled, is not cleared');
 
   promise_test(async (t) => {
@@ -107,10 +120,135 @@
   promise_test(async (t) => {
     const $ = await fixture(t, `<select id="a" clearable>${countries}</select>`);
     const events = recordEvents($('#a'));
-    $('#a').addEventListener('beforeinput', (event) => event.preventDefault());
+    let heard = 0;
+    $('#a').addEventListener('beforeinput', (event) => { heard++; event.preventDefault(); });
     $('#a').focus();
     await press(DELETE);
+    assert_equals(heard, 1, 'precondition: the clear fired beforeinput (#clearing, step 2)');
     assert_false($('#a').value === '', 'the content is kept');
     assert_array_equals(events, [], 'no input or change');
   }, 'a select: canceling beforeinput stops the clear');
+
+  // Presses Delete on a select, and returns the events it fired.
+  async function pressDelete(select) {
+    const events = recordEvents(select);
+    select.focus();
+    await press(DELETE);
+    return events;
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<select id="a" clearable><option>Small</option><option value="">Any</option><option value="" selected>None</option></select>');
+    assert_equals($('#a').selectedIndex, 2, 'precondition: the second option with an empty value is selected');
+    assert_array_equals(await pressDelete($('#a')), ['input', 'change'], 'the empty option is the first with an empty value, so another one is something to clear (#select, #the-clearable-attribute)');
+    assert_equals($('#a').selectedIndex, 1, 'and the clear goes back to the first (#select)');
+  }, 'with two options that have an empty value, the empty option is the first');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<select id="a" clearable><option></option><option selected>Spain</option></select>' +
+      '<select id="b" clearable><optgroup label="None"><option value="">Any</option></optgroup><optgroup label="Some"><option selected>Spain</option></optgroup></select>');
+    await pressDelete($('#a'));
+    assert_equals($('#a').selectedIndex, 0, 'an option with no value attribute and no text has an empty value (#select)');
+    await pressDelete($('#b'));
+    assert_equals($('#b').selectedIndex, 0, 'an option in an optgroup is in the list of options (#select)');
+  }, 'the empty option may have no value attribute, or be in an optgroup');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<select id="a" clearable>${countries}</select>`);
+    $('#a').selectedIndex = -1;
+    assert_array_equals(await pressDelete($('#a')), [], 'no option is selected, so the select is empty (#the-clearable-attribute)');
+    assert_equals($('#a').selectedIndex, -1, 'and nothing changes');
+    $('#a').selectedIndex = 2;
+    await assert_clears($('#a'), 'and once an option is selected there is something to clear');
+  }, 'a drop-down select with no option selected has nothing to clear');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<select id="a" clearable required>${countries}</select>`);
+    await assert_clears($('#a'), 'a required select can be cleared (#the-clearable-attribute)');
+    assert_true($('#a').validity.valueMissing, 'and is invalid until the user picks an option');
+  }, 'a required select is cleared too');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<select id="a" clearable readonly>${countries}</select>`);
+    await assert_clears($('#a'), 'a select is never read-only (#the-clearable-attribute)');
+  }, 'a readonly attribute does nothing on a select');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<select id="a" clearable multiple size="1"><option value="" selected>None</option><option selected disabled>One</option></select>');
+    assert_array_equals(await pressDelete($('#a')), ['input', 'change'], 'the events');
+    assert_equals($('#a').selectedOptions.length, 0, 'every option of a list box is deselected: it has no empty option (#select), and a disabled one is deselected too (#clearing)');
+    assert_array_equals(await pressDelete($('#a')), [], 'and then there is nothing to clear');
+  }, 'a list box deselects an option with an empty value, and a disabled one');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<select id="a" clearable>${countries}</select>`);
+    await assert_clears($('#a'), 'the select');
+    const spain = $('#a').options[2];
+    spain.defaultSelected = false;
+    spain.defaultSelected = true;
+    assert_equals($('#a').selectedIndex, 0, 'the clear made the option it deselected dirty, so its selected attribute no longer selects it (#clearing, step 5)');
+  }, 'clearing sets the dirtiness of the option it deselects');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<select id="a" clearable>${countries}</select>`);
+    await assert_clears($('#a'), 'the select');
+    $('#a').options[1].defaultSelected = true;
+    assert_equals($('#a').selectedIndex, 1, 'only options whose selectedness changed become dirty, so a selected attribute still selects another one (#clearing, step 5)');
+  }, 'clearing leaves the dirtiness of the other options alone');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<form id="f"><select id="a" clearable>${countries}</select></form>`);
+    await assert_clears($('#a'), 'the select');
+    $('#f').reset();
+    assert_equals($('#a').value, 'Spain', 'a form reset brings the default option back');
+    await new Promise((resolve) => t.step_timeout(resolve, 0));
+    await assert_clears($('#a'), 'and the button with it (#clearing)');
+  }, 'after a form reset a select can be cleared again');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<select id="a" clearable multiple size="4"><option selected>Cheese</option><option selected>Olives</option><option>Ham</option></select>');
+    const events = recordAll($('#a'));
+    await clickButton($('#a'));
+    assert_equals($('#a').selectedOptions.length, 0, 'the button at the top of the slot should deselect every option (#rendering-and-styling, #clearing)');
+    assert_array_equals(types(events), ['beforeinput', 'input', 'change'], 'and the click selects no option, so each event fires once (#clearing, #select)');
+  }, 'clicking the clear button of a list box deselects every option');
+
+  // A select with base appearance, whose arrow the page makes 20px wide, so that the place of the cross is known: the
+  // author's button fills the rest, then comes the slot, then the arrow.
+  const BASE = `#a, #a::picker(select) { appearance: base-select }
+    #a { box-sizing: border-box; width: 200px; height: 40px; min-height: 0; padding: 0; gap: 0; border: 0 }
+    #a > button { display: block; flex: 1 1 0; min-width: 0 }
+    #a::picker-icon { content: ""; display: block; flex: none; inline-size: 20px; block-size: 20px; margin: 0; padding: 0 }`;
+  async function baseSelect(t, attributes = '') {
+    assert_implements_optional(CSS.supports('appearance', 'base-select') && CSS.supports('selector(::picker-icon)'), 'appearance: base-select');
+    addStyle(t, BASE);
+    const $ = await fixture(t, `<select id="a" clearable ${attributes}><button><selectedcontent></selectedcontent></button>${countries}</select>`);
+    assert_equals($('#a').value, 'Spain', 'precondition: the selected option');
+    return $('#a');
+  }
+  for (const [name, attributes] of [['', ''], [' in a right-to-left select', 'dir="rtl"']]) {
+    promise_test(async (t) => {
+      const a = await baseSelect(t, attributes);
+      let open = false;
+      a.addEventListener('beforeinput', () => { open ||= a.matches(':open'); });
+      const events = recordAll(a);
+      await clickButton(a, { after: 20 });
+      assert_equals(a.value, '', 'the cross should be between the author\'s content and the ::picker-icon (#rendering-and-styling)');
+      assert_array_equals(types(events), ['beforeinput', 'input', 'change'], 'the events, once each (#select)');
+      assert_false(open || a.matches(':open'), 'a click on it should not open the picker (#rendering-and-styling)');
+      assert_equals(document.activeElement, a, 'and the select has focus (#clearing)');
+    }, `a base-select drop-down: a click just before the picker icon clears, and opens no picker${name}`);
+  }
+
+  promise_test(async (t) => {
+    const a = await baseSelect(t);
+    t.add_cleanup(() => { a.blur(); });
+    await clickButton(a, { after: 0 });
+    assert_equals(a.value, 'Spain', 'the arrow stays at the very end of the box, so a click there should clear nothing (#rendering-and-styling)');
+    assert_true(a.matches(':open'), 'and opens the picker, as before');
+    await press('\uE00C'); // Escape
+    assert_false(a.matches(':open'), 'precondition: Escape closed the picker');
+    await clickButton(a, { after: 20 });
+    assert_equals(a.value, '', 'and the cross is just before the arrow (#rendering-and-styling)');
+  }, 'a base-select drop-down: a click on the picker icon opens the picker and does not clear');
 </script>

@@ -42,6 +42,7 @@
     assert_equals($('#a').value, 'A long\ndraft', 'a click on the text');
     await clickNearEdge($('#a'), 'right', 8, $('#a').getBoundingClientRect().height - 6);
     assert_equals($('#a').value, 'A long\ndraft', 'a click at the bottom of the slot, below the button');
+    await assert_clears($('#a'), 'and a click on the button does');
   }, 'only the button, at the top of the slot, clears');
 
   promise_test(async (t) => {
@@ -53,6 +54,11 @@
       await clickClearButton($(id));
       assert_equals($(id).value, 'x', id);
     }
+    $('#plain').setAttribute('clearable', '');
+    $('#readonly').readOnly = false;
+    $('#disabled').disabled = false;
+    await Promise.resolve();
+    for (const id of ['#plain', '#readonly', '#disabled']) await assert_clears($(id), `${id}, once it has the attribute and can be edited`);
   }, 'a textarea without the attribute, read-only, or disabled has no clear button');
 
   promise_test(async (t) => {
@@ -82,9 +88,31 @@
   promise_test(async (t) => {
     const $ = await fixture(t, '<textarea id="a" clearable>x</textarea>');
     const events = recordEvents($('#a'));
-    $('#a').addEventListener('beforeinput', (event) => event.preventDefault());
+    let heard = 0;
+    $('#a').addEventListener('beforeinput', (event) => { heard++; event.preventDefault(); });
     await clickClearButton($('#a'));
+    assert_equals(heard, 1, 'precondition: the clear fired beforeinput (#clearing, step 2)');
     assert_false($('#a').value === '', 'the content is kept');
     assert_array_equals(events, [], 'no input or change');
   }, 'a textarea: canceling beforeinput stops the clear');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<textarea id="a" clearable>x</textarea><textarea id="b">x</textarea>');
+    await assert_clears($('#a'), 'a textarea the user did not edit');
+    $('#a').defaultValue = 'y';
+    $('#b').defaultValue = 'y';
+    assert_equals($('#b').value, 'y', 'precondition: the raw value of a textarea whose dirty value flag is false follows its text');
+    assert_equals($('#a').value, '', 'the clear set the dirty value flag, so the raw value no longer follows the text (#clearing, step 5)');
+  }, 'clearing sets the dirty value flag of a textarea');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<textarea id="a" rows="3" clearable></textarea>');
+    const events = recordAll($('#a'));
+    await clickButton($('#a'));
+    assert_array_equals(types(events), [], 'an empty textarea shows no button (#the-clearable-attribute)');
+    $('#a').value = '\n';
+    await clickButton($('#a'));
+    assert_equals($('#a').value, '', 'one with only a line break has a raw value that is not empty, so it can be cleared (#the-clearable-attribute)');
+    assert_array_equals(types(events), ['beforeinput', 'input', 'change'], 'the events');
+  }, 'an empty textarea shows no clear button, and one that holds a line break does');
 </script>

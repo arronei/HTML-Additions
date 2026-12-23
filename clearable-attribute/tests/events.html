@@ -1,0 +1,216 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Clearable attribute: the events of a clear</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#clearing">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/clear.js"></script>
+<style>
+  /* A fixed font, no margin, and no border, so that the clear button's place can be worked out. */
+  input, textarea, select { font: 16px sans-serif; border: 0; margin: 0; width: 200px; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  // One control of each kind, and how the user clears it. `held` is what it holds first.
+  const CONTROLS = [
+    { kind: 'a text control', html: '<input id="a" value="Lisbon" clearable>', held: 'Lisbon', readOnly: true },
+    { kind: 'a date control', html: '<input id="a" type="date" value="2026-12-18" clearable>', held: '2026-12-18', readOnly: true },
+    { kind: 'a textarea', html: '<textarea id="a" rows="3" clearable>A draft</textarea>', held: 'A draft', readOnly: true },
+    { kind: 'a file control', html: '<input id="a" type="file" clearable>', held: 'a.txt', files: ['a.txt'] },
+    { kind: 'a file control with multiple', html: '<input id="a" type="file" multiple clearable>', held: 'a.txt,b.txt', files: ['a.txt', 'b.txt'], key: true },
+    { kind: 'a drop-down select', html: '<select id="a" clearable><option value="">Any</option><option selected>Spain</option></select>', held: 'Spain', key: true },
+    { kind: 'a list box', html: '<select id="a" clearable multiple><option selected>Cheese</option><option selected>Olives</option></select>', held: 'Cheese,Olives', key: true },
+  ];
+  async function make(t, { html, held, files }) {
+    const $ = await fixture(t, html);
+    if (files) $('#a').files = someFiles(...files);
+    assert_equals(content($('#a')), held, 'precondition: what the control holds');
+    return $('#a');
+  }
+  async function clear(control, { key }) {
+    if (!key) return clickButton(control);
+    control.focus();
+    await press(DELETE);
+  }
+  const isEmpty = (control) => (control.type === 'file' ? control.files.length === 0
+    : control.localName === 'select' ? control.value === '' : control.value === '');
+
+  for (const kind of CONTROLS) {
+    promise_test(async (t) => {
+      const a = await make(t, kind);
+      const events = recordAll(a);
+      await clear(a, kind);
+      assert_array_equals(types(events), ['beforeinput', 'input', 'change'], 'the events, once each and in this order (#clearing, steps 2, 7, and 8)');
+      const [{ event, content: held, files }] = events;
+      assert_true(event instanceof InputEvent, 'beforeinput should be an InputEvent (#clearing, step 2)');
+      assert_array_equals([event.bubbles, event.cancelable, event.composed], [true, true, true],
+        'beforeinput should bubble, be cancelable, and be composed (#clearing, step 2)');
+      assert_equals(event.inputType, 'deleteContent', 'its input type (#clearing, step 2)');
+      assert_equals(event.data, null, 'its data (#clearing, step 2)');
+      if (kind.files) assert_array_equals(files, kind.files, 'its dataTransfer should hold the files about to be removed (#clearing, step 2)');
+      else assert_equals(event.dataTransfer, null, 'its dataTransfer should be null outside the File Upload state (#clearing, step 2)');
+      assert_equals(held, kind.held, 'the control should still hold its content while beforeinput fires (#clearing, step 5 comes after)');
+    }, `${kind.kind}: beforeinput fires first, with its attributes, while the control still holds its content`);
+
+    promise_test(async (t) => {
+      const a = await make(t, kind);
+      const events = recordAll(a);
+      const empty = [];
+      for (const type of ['input', 'change']) a.addEventListener(type, () => empty.push(isEmpty(a)));
+      await clear(a, kind);
+      assert_array_equals(types(events), ['beforeinput', 'input', 'change'], 'the events (#clearing)');
+      const input = events[1].event;
+      const change = events[2].event;
+      assert_true(input instanceof InputEvent, 'input should be an InputEvent (#clearing, step 7)');
+      assert_array_equals([input.bubbles, input.composed, input.cancelable], [true, true, false],
+        'input should bubble and be composed, and not be cancelable (#clearing, step 7)');
+      assert_equals(input.inputType, 'deleteContent', "input's input type (#clearing, step 7)");
+      assert_equals(input.data, null, "input's data isn't initialized, so it is null (#clearing, step 7)");
+      assert_equals(input.dataTransfer, null, "input's dataTransfer isn't initialized, so it is null (#clearing, step 7)");
+      assert_array_equals([change.bubbles, change.composed, change.cancelable], [true, false, false],
+        'change should bubble, and be neither composed nor cancelable (#clearing, step 8)');
+      assert_false(change instanceof InputEvent, 'change is a plain event (#clearing, step 8)');
+      assert_array_equals(empty, [true, true], 'the control should already be empty when input and change fire (#clearing, step 5)');
+    }, `${kind.kind}: input and change fire with their attributes, on the emptied control`);
+
+    promise_test(async (t) => {
+      const a = await make(t, kind);
+      const events = recordAll(a);
+      a.addEventListener('beforeinput', () => { a.disabled = true; }, { once: true });
+      await clear(a, kind);
+      assert_array_equals(types(events), ['beforeinput'], 'only beforeinput: the button is no longer shown (#clearing, step 4)');
+      assert_equals(content(a), kind.held, 'the control should keep its content (#clearing, step 4)');
+      a.disabled = false;
+      await Promise.resolve();
+      await clear(a, kind);
+      assert_true(isEmpty(a), 'and once it is enabled again, it can be cleared (#clearing)');
+    }, `${kind.kind}: a beforeinput listener that disables the control stops the clear`);
+  }
+
+  const LISTENERS = {
+    'makes the control read-only': [(a) => { a.readOnly = true; }, 'Lisbon'],
+    'empties the control': [(a) => { a.value = ''; }, ''],
+    'removes the attribute': [(a) => { a.clearable = false; }, 'Lisbon'],
+    'changes the type to one the attribute does not apply to': [(a) => { a.type = 'hidden'; }, 'Lisbon'],
+  };
+  for (const [name, [change, value]] of Object.entries(LISTENERS)) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, '<input id="a" value="Lisbon" clearable>');
+      const events = recordAll($('#a'));
+      $('#a').addEventListener('beforeinput', () => change($('#a')));
+      await clickButton($('#a'));
+      assert_array_equals(types(events), ['beforeinput'], 'only beforeinput: the button is no longer shown (#clearing, step 4)');
+      assert_equals($('#a').value, value, 'the value should be as the listener left it (#clearing, step 4)');
+    }, `a beforeinput listener that ${name} stops the clear`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input id="a" value="Lisbon" clearable>');
+    const events = recordAll($('#a'));
+    $('#a').addEventListener('beforeinput', () => { $('#a').value = 'Porto'; });
+    await clickButton($('#a'));
+    assert_array_equals(types(events), ['beforeinput', 'input', 'change'], 'the button is still shown, so the clear goes on (#clearing, step 4)');
+    assert_equals($('#a').value, '', 'and empties what the listener put there (#clearing, step 5)');
+  }, 'a beforeinput listener that sets another value does not stop the clear');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input id="a" value="Lisbon" clearable><button id="b">Other</button>');
+    const seen = [];
+    for (const type of ['focus', 'input', 'change']) $('#a').addEventListener(type, () => seen.push(type));
+    $('#b').focus();
+    await clickButton($('#a'));
+    assert_array_equals(seen, ['focus', 'input', 'change'], 'the focusing steps (step 6) run before input and change fire (steps 7 and 8, #clearing)');
+  }, 'the control has focus by the time input fires');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input id="a" value="Lisbon" clearable>');
+    const events = recordAll($('#a'));
+    await clickButton($('#a'));
+    assert_equals(events.length, 3, 'three events (#clearing)');
+    for (const { type, event } of events) assert_true(event.isTrusted, `${type} is fired by the user agent, so it is trusted (#clearing)`);
+  }, 'the events of a clear are trusted');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<form id="f"><input id="a" clearable><textarea id="b" clearable></textarea><input id="c" type="file" clearable>' +
+      '<select id="d" clearable><option value="">Any</option><option>Spain</option></select></form>');
+    const events = ['#a', '#b', '#c', '#d'].map((id) => recordAll($(id)));
+    const fired = () => events.map(types).flat();
+    $('#a').value = 'Lisbon';
+    $('#b').value = 'A draft';
+    $('#c').files = oneFile();
+    $('#d').value = 'Spain';
+    $('#a').value = '';
+    $('#b').value = '';
+    $('#c').value = '';
+    $('#d').selectedIndex = 0;
+    $('#a').value = 'Lisbon';
+    $('#f').reset();
+    await new Promise((resolve) => t.step_timeout(resolve, 0));
+    assert_array_equals(fired(), [], 'a value set by script, and a form reset, fire nothing (#clearing)');
+    $('#a').value = 'Lisbon';
+    await clickButton($('#a'));
+    assert_array_equals(fired(), ['beforeinput', 'input', 'change'], 'and a clear by the user does (#clearing)');
+  }, 'emptying a control from script, or with a form reset, fires no events, while the button does');
+
+  promise_test(async (t) => {
+    // The control holds something when it gets focus, so a browser that compares with that on blur would fire again.
+    const $ = await fixture(t, '<input id="a" value="Lisbon" clearable><button id="b">Other</button>');
+    const events = recordEvents($('#a'));
+    $('#a').focus();
+    await new test_driver.Actions().keyDown('x').keyUp('x').send();
+    assert_array_equals(events, ['input'], 'typing fires input; the change is not committed yet');
+    await clickButton($('#a'));
+    assert_equals($('#a').value, '', 'cleared (#clearing)');
+    $('#b').focus();
+    assert_array_equals(events, ['input', 'input', 'change'], 'the clear fired input and change (#clearing, steps 7 and 8), and nothing is left to commit when focus leaves');
+  }, 'clearing typed text fires change once, and leaving the control fires no other');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input id="a" value="Lisbon" clearable><input id="b" type="file" clearable>' +
+      '<select id="c" clearable><option value="">Any</option><option selected>Spain</option></select>');
+    const [a, b, c] = ['#a', '#b', '#c'].map($);
+    b.files = oneFile();
+    const events = [a, b, c].map((control) => recordAll(control));
+    // A click by script at the place of the button, and the keys, sent by script to the controls that they clear.
+    const box = a.getBoundingClientRect();
+    const { x, y } = buttonOffset(a);
+    const at = { clientX: box.left + box.width / 2 + x, clientY: box.top + box.height / 2 + y };
+    for (const type of ['mousedown', 'mouseup', 'click']) {
+      a.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, composed: true, detail: 1, ...at }));
+    }
+    for (const control of [b, c]) {
+      control.focus();
+      for (const [key, keyCode] of [['Delete', 46], ['Backspace', 8]]) {
+        for (const type of ['keydown', 'keyup']) {
+          control.dispatchEvent(new KeyboardEvent(type, { key, code: key, keyCode, bubbles: true, cancelable: true, composed: true }));
+        }
+      }
+    }
+    assert_array_equals([a, b, c].map(content), ['Lisbon', 'a.txt', 'Spain'],
+      'only a click or a key press by the user clears (#clearing, #security-privacy), not an event that script dispatches');
+    assert_array_equals(events.map(types).flat(), [], 'and no event of a clear fires (#security-privacy)');
+    await assert_clears(a, 'a click by the user');
+    b.focus();
+    await press(DELETE);
+    assert_equals(content(b), '', 'a key press by the user clears the file control (#clearing)');
+    await assert_clears(c, 'and the select');
+  }, 'a click or a key press that script dispatches does not clear');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<div id="host"></div>');
+    const root = $('#host').attachShadow({ mode: 'open' });
+    root.innerHTML = '<style>input { font: 16px sans-serif; border: 0; margin: 0; width: 200px; }</style><input value="Lisbon" clearable>';
+    await Promise.resolve();
+    const heard = [];
+    for (const type of ['beforeinput', 'input', 'change']) $('#host').addEventListener(type, () => heard.push(type));
+    await clickButton(root.querySelector('input'));
+    assert_equals(root.querySelector('input').value, '', 'a control in a shadow tree is cleared too (#clearing)');
+    assert_array_equals(heard, ['beforeinput', 'input'], 'the composed events leave the shadow tree, and change does not (#clearing)');
+  }, 'in a shadow tree, beforeinput and input reach the host, and change does not');
+</script>

@@ -1,0 +1,86 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Clearable attribute: the keyboard</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#clearing">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/clear.js"></script>
+<style>
+  /* A fixed font, no margin, and no border, so that the clear button's place can be worked out. */
+  input, textarea, select { font: 16px sans-serif; border: 0; margin: 0; width: 200px; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  // Tab from each control must reach the next one: neither the clear button nor a remove button is a tab stop.
+  const STOPS = {
+    'a text control': '<input id="a" value="Lisbon" clearable>',
+    'a textarea': '<textarea id="a" rows="3" clearable>A draft</textarea>',
+    'a file control': '<input id="a" type="file" clearable>',
+    'a file control with a file list': '<input id="a" type="file" multiple clearable>',
+    'a drop-down select': '<select id="a" clearable><option value="">Any</option><option selected>Spain</option></select>',
+    'a list box': '<select id="a" clearable multiple><option selected>Cheese</option></select>',
+  };
+  for (const [name, html] of Object.entries(STOPS)) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, `${html}<input id="next">`);
+      const a = $('#a');
+      if (a.type === 'file') a.files = a.multiple ? someFiles('a.txt', 'b.txt', 'c.txt') : oneFile();
+      a.focus();
+      await press(TAB);
+      assert_equals(document.activeElement, $('#next'), 'one press of Tab should leave the control: the button is not part of the tab order (#clearing, #files)');
+      a.focus();
+      await press(DELETE);
+      if (a.matches('input:not([type]), textarea')) await clickButton(a);
+      assert_equals(a.localName === 'select' ? a.value : content(a), '', 'precondition: the button was there: the control can be cleared (#clearing)');
+      if (a.matches('input:not([type]), textarea')) return;
+      assert_equals(document.activeElement, a, 'and keeps the focus (#clearing)');
+    }, `${name}: the clear button is not a tab stop`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input id="a" value="Lisbon" clearable>');
+    const a = $('#a');
+    const events = recordAll(a);
+    a.focus();
+    a.setSelectionRange(6, 6);
+    await press(ARROW_RIGHT);
+    await press(BACKSPACE);
+    assert_equals(a.value, 'Lisbo', 'the arrow keys do not reach the button, and Backspace deletes one letter, as before (#clearing)');
+    a.setSelectionRange(0, 0);
+    await press(DELETE);
+    assert_equals(a.value, 'isbo', 'Delete deletes one letter too: only a file control and a select gain keys (#clearing)');
+    assert_false(events.some(({ event }) => event.inputType === 'deleteContent'), 'neither key is a clear');
+    await assert_clears(a, 'the button');
+  }, 'the arrow keys, Delete, and Backspace edit a text control as before');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input id="a" type="file" clearable><input id="b" type="file" clearable>');
+    $('#a').files = oneFile();
+    $('#b').files = oneFile('b.txt');
+    $('#a').focus();
+    await press(DELETE);
+    assert_equals($('#a').files.length, 0, 'the focused control is cleared (#clearing)');
+    assert_equals($('#b').files.length, 1, 'and no other');
+    const events = recordAll($('#a'));
+    await press(DELETE);
+    assert_array_equals(types(events), [], 'the button is no longer shown, so the key does nothing (#clearing)');
+  }, 'Delete clears only the focused file control, and only while its button is shown');
+
+  // A "should", so a browser that does otherwise gets PRECONDITION_FAILED, not FAIL.
+  for (const [name, html, value] of [['a text control', '<input id="a" value="Lisbon" clearable>', 'Lisbon'],
+    ['a textarea', '<textarea id="a" rows="3" clearable>A draft</textarea>', 'A draft']]) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, html);
+      await assert_clears($('#a'), name);
+      const control = navigator.platform.includes('Mac') ? '\uE03D' : '\uE009';
+      await new test_driver.Actions().keyDown(control).keyDown('z').keyUp('z').keyUp(control).send();
+      assert_implements_optional($('#a').value === value, `one undo should bring the whole value back (a "should", #clearing); the value is "${$('#a').value}"`);
+    }, `${name}: clearing is one step in the undo history (should)`);
+  }
+</script>

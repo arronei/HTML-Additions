@@ -47,6 +47,7 @@
     await clickText($('#a'));
     assert_equals($('#a').value, 'Lisbon', 'the value');
     assert_array_equals(events, [], 'no events');
+    await assert_clears($('#a'), 'and a click on the button does');
   }, 'a click on the text does not clear');
 
   promise_test(async (t) => {
@@ -55,6 +56,9 @@
     await clickClearButton($('#a'));
     assert_equals($('#a').value, 'Lisbon', 'the value');
     assert_array_equals(events, [], 'no events');
+    $('#a').setAttribute('clearable', '');
+    await Promise.resolve();
+    await assert_clears($('#a'), 'and with the attribute it has one');
   }, 'without the attribute a text control has no clear button');
 
   promise_test(async (t) => {
@@ -63,6 +67,8 @@
     await clickClearButton($('#a'));
     assert_array_equals(events, [], 'no events');
     assert_equals(document.activeElement, $('#a'), 'the click focuses the control like any other');
+    $('#a').value = 'Porto';
+    await assert_clears($('#a'), 'and once it is not empty it has one');
   }, 'an empty control shows no clear button');
 
   promise_test(async (t) => {
@@ -136,6 +142,7 @@
     $('#a').click();
     assert_equals($('#a').value, 'Lisbon');
     assert_array_equals(events, []);
+    await assert_clears($('#a'), 'and a click by the user does');
   }, 'click() on the control does not clear it');
 
   promise_test(async (t) => {
@@ -153,9 +160,42 @@
   promise_test(async (t) => {
     const $ = await fixture(t, '<input id="a" value="Lisbon" clearable>');
     const events = recordEvents($('#a'));
-    $('#a').addEventListener('beforeinput', (event) => event.preventDefault());
+    let heard = 0;
+    $('#a').addEventListener('beforeinput', (event) => { heard++; event.preventDefault(); });
     await clickClearButton($('#a'));
+    assert_equals(heard, 1, 'precondition: the clear fired beforeinput (#clearing, step 2)');
     assert_false($('#a').value === '', 'the content is kept');
     assert_array_equals(events, [], 'no input or change');
   }, 'a text control: canceling beforeinput stops the clear');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input id="a" value="Lisbon" clearable><input id="b" value="Lisbon">');
+    await assert_clears($('#a'), 'a control the user did not edit');
+    $('#a').defaultValue = 'Porto';
+    $('#b').defaultValue = 'Porto';
+    assert_equals($('#b').value, 'Porto', 'precondition: the value of an input whose dirty value flag is false follows the attribute');
+    assert_equals($('#a').value, '', 'the clear set the dirty value flag, so the value no longer follows the attribute (#clearing, step 5)');
+  }, 'clearing sets the dirty value flag, so a new value attribute does not bring a value back');
+
+  for (const [type, value] of [['date', '2026-12-18'], ['number', '42'], ['search', 'Lisbon'], ['time', '09:30']]) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, `<input id="a" type="${type}" value="${value}" clearable required>`);
+      await assert_clears($('#a'), `a required type=${type} keeps its button (#the-clearable-attribute)`);
+      assert_true($('#a').validity.valueMissing, 'and is invalid until the user fills it in (#the-clearable-attribute)');
+    }, `a required type=${type} still has its clear button`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<fieldset id="f" disabled><input id="a" value="Lisbon" clearable></fieldset>');
+    await clickButton($('#a'));
+    assert_equals($('#a').value, 'Lisbon', 'a control in a disabled fieldset is disabled, so it shows no button (#the-clearable-attribute)');
+    $('#f').disabled = false;
+    await Promise.resolve();
+    await assert_clears($('#a'), 'once the fieldset is enabled');
+    $('#a').value = 'Porto';
+    $('#a').readOnly = true;
+    await Promise.resolve();
+    await clickButton($('#a'));
+    assert_equals($('#a').value, 'Porto', 'a control that becomes read-only loses its button (#the-clearable-attribute)');
+  }, 'the button follows a fieldset being enabled and a control becoming read-only');
 </script>

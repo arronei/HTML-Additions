@@ -1,0 +1,130 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Clearable attribute: the spec's examples</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#more-examples">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#clearing">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#select">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#files">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/clear.js"></script>
+<style>
+  /* A fixed font, no margin, and no border, so that the clear button's place can be worked out. */
+  input, textarea, select { font: 16px sans-serif; border: 0; margin: 0; width: 200px; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="f">
+        <label>City <input type="text" name="city" value="Lisbon" clearable></label>
+        <label>Arrive <input type="date" name="arrive" value="2026-12-18" clearable></label>
+        <label>Photo <input type="file" name="photo" accept="image/*" clearable></label>
+        <label>Comment <textarea name="comment" clearable>A draft</textarea></label>
+        <label>Country
+          <select name="country" clearable>
+            <option value="">Any country</option>
+            <option selected>Portugal</option>
+            <option>Spain</option>
+          </select>
+        </label>
+      </form>`);
+    const { city, arrive, photo, comment, country } = $('#f').elements;
+    photo.files = oneFile('cat.png');
+    for (const control of [city, arrive, photo, comment, country]) await assert_clears(control, control.name);
+    const data = new FormData($('#f'));
+    assert_array_equals([data.get('city'), data.get('arrive'), data.get('comment'), data.get('country')], ['', '', '', ''], 'the form sends empty values');
+    assert_equals(data.get('photo').name, '', 'and no photo (#example-file)');
+  }, 'the first example: every control of the form can be emptied');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<textarea name="comment" id="a" rows="4" clearable></textarea>');
+    const comment = $('#a');
+    let answer = false;
+    let asked = 0;
+    comment.addEventListener('beforeinput', (event) => {
+      if (event.inputType === 'deleteContent' && comment.value.length > 200) {
+        asked++;
+        if (!answer) event.preventDefault();
+      }
+    });
+    const events = recordEvents(comment);
+    comment.value = 'x'.repeat(201);
+    await clickButton(comment);
+    assert_equals(asked, 1, 'the listener runs first (#example-beforeinput)');
+    assert_equals(comment.value.length, 201, 'the user answered no, so the draft stays (#example-beforeinput)');
+    assert_array_equals(events, [], 'and no input or change event fires (#example-beforeinput)');
+    answer = true;
+    await clickButton(comment);
+    assert_equals(comment.value, '', 'the user answered yes');
+  }, 'the beforeinput example: a page asks before a long draft is thrown away');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <select id="country" clearable><option value="">Any country</option><option>Portugal</option><option>Spain</option></select>
+      <select id="size" clearable><option>Small</option><option>Large</option></select>
+      <select id="toppings" clearable multiple><option>Cheese</option><option>Olives</option></select>`);
+    $('#country').value = 'Spain';
+    $('#size').value = 'Large';
+    for (const option of $('#toppings').options) option.selected = true;
+    $('#size').focus();
+    await press(DELETE);
+    assert_equals($('#size').value, 'Large', 'the second never shows a cross (#example-select)');
+    await assert_clears($('#country'), 'the first');
+    assert_equals($('#country').selectedIndex, 0, 'goes back to "Any country" (#example-select)');
+    $('#toppings').focus();
+    await press(DELETE);
+    assert_equals($('#toppings').selectedOptions.length, 0, 'the third deselects every topping (#example-select)');
+  }, 'the select example');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input id="photos" type="file" name="photos" multiple clearable>');
+    const photos = $('#photos');
+    photos.addEventListener('beforeinput', (event) => {
+      const going = [...event.dataTransfer.files].map((file) => file.name);
+      if (going.includes('cover.jpg')) event.preventDefault();
+    });
+    photos.files = someFiles('cover.jpg', 'cat.png');
+    photos.focus();
+    await press(DELETE);
+    assert_array_equals(names(photos), ['cover.jpg', 'cat.png'], 'clearing them all would take the cover, so nothing goes (#example-files-beforeinput)');
+    await press(ARROW_DOWN);
+    await press(ARROW_DOWN);
+    await press(DELETE);
+    assert_array_equals(names(photos), ['cover.jpg'], 'another photo can go (#example-files-beforeinput)');
+    await press(DELETE);
+    assert_array_equals(names(photos), ['cover.jpg'], 'the cover photo stays (#example-files-beforeinput)');
+  }, 'the example that keeps the cover photo');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<form id="f"><input name="city"></form>');
+    assert_true('clearable' in HTMLInputElement.prototype, 'the feature detection (#example-idl)');
+    const city = $('#f').elements.city;
+    city.clearable = true;
+    let hidden = 0;
+    city.addEventListener('input', () => { if (city.value === '') hidden++; });
+    city.value = 'Lisbon';
+    await assert_clears(city, 'the property adds the button (#example-idl)');
+    assert_equals(hidden, 1, 'the listener also runs when the user clears (#example-idl)');
+  }, 'the IDL example');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="f" class="filters">
+        <label>Name <input type="search" name="name" value="Ada" clearable></label>
+        <label>From <input type="date" name="from" value="2026-12-01" clearable></label>
+        <label>To <input type="date" name="to" value="2026-12-18" clearable></label>
+        <label>Up to <input type="number" name="max" min="0" step="10" value="50" clearable></label>
+      </form>`);
+    const applied = [];
+    $('#f').addEventListener('input', (event) => applied.push([...new FormData(event.currentTarget).values()].join('|')));
+    for (const control of [...$('#f').elements]) await assert_clears(control, control.name);
+    assert_array_equals(applied, ['|2026-12-01|2026-12-18|50', '||2026-12-18|50', '|||50', '|||'], 'the one input listener runs for each clear (#example-filter)');
+  }, 'the filter bar example: one input listener hears every clear');
+</script>

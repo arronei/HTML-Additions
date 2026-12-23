@@ -57,3 +57,96 @@ function someFiles(...names) {
 const names = (input) => [...input.files].map((file) => file.name);
 const ARROW_DOWN = '\uE015';
 const ARROW_UP = '\uE013';
+
+// --- Added for the requirement-by-requirement tests. ---
+
+// The number of pixels the clear button's slot takes in these tests: 1em at 16px (#rendering-and-styling).
+const SLOT = 16;
+
+// A point on the clear button, as an offset from the center of the control's border box. The slot is against the
+// inline-end edge of the content box, before any scrollbar, and the button is centered in it, or, in a textarea and a
+// list box, at its block-start end (#rendering-and-styling). The user agent's own padding on these controls is 2px at
+// most, so the middle of a 16px button is within 2px of 8px from the padding edge.
+//   slot: the slot's width, if the test gives the control another font size or ::clear-icon another inline size.
+//   after: the width of what is after the slot: the padding, if the test sets one, or a drop-down select's arrow.
+//   along: moves the point that many pixels toward the inline-start edge.
+function buttonOffset(control, { slot = SLOT, after = 0, along = 0 } = {}) {
+  const { writingMode, direction, borderLeftWidth, borderTopWidth, borderRightWidth, borderBottomWidth } = getComputedStyle(control);
+  const box = control.getBoundingClientRect();
+  const atStart = control.localName === 'textarea' ||
+    (control.localName === 'select' && (control.multiple || control.size > 1));
+  const inward = after + slot / 2 + along;
+  // The padding box, without any scrollbar. An input has no scrollbar, and browsers don't agree on what its client*
+  // properties measure, so its box is worked out from the borders.
+  let { clientLeft: left, clientTop: top, clientWidth: width, clientHeight: height } = control;
+  if (control.localName === 'input') {
+    left = parseFloat(borderLeftWidth);
+    top = parseFloat(borderTopWidth);
+    width = box.width - left - parseFloat(borderRightWidth);
+    height = box.height - top - parseFloat(borderBottomWidth);
+  }
+  let x;
+  let y;
+  if (writingMode === 'horizontal-tb') {
+    x = direction === 'rtl' ? left + inward : left + width - inward;
+    y = atStart ? top + 2 + SLOT / 2 : top + height / 2;
+  } else {
+    x = left + width / 2;
+    y = top + height - inward;
+  }
+  return { x: Math.round(x - box.width / 2), y: Math.round(y - box.height / 2) };
+}
+
+// Clicks the clear button, or, with `along`, a point beside it.
+async function clickButton(control, options) {
+  const { x, y } = buttonOffset(control, options);
+  await new test_driver.Actions().pointerMove(x, y, { origin: control }).pointerDown().pointerUp().send();
+}
+
+// What a control holds, as text.
+const content = (control) => (control.type === 'file' ? names(control).join()
+  : control.localName === 'select' ? [...control.selectedOptions].map((option) => option.label).join() : control.value);
+
+// Shows that the feature is there: clears a control that isn't empty, with a click on its button, or with the Delete
+// key for a drop-down select, whose arrow has no standard width. A subtest that says that something is unchanged, or
+// that there is no button, also calls this, so that it fails in a browser without the feature.
+async function assert_clears(control, why, options) {
+  const dropDown = control.localName === 'select' && !control.multiple && control.size <= 1;
+  assert_not_equals(content(control), '', `precondition: ${why}: the control isn't empty`);
+  if (dropDown) {
+    control.focus();
+    await press(DELETE);
+    assert_equals(control.value, '', `${why}: Delete should clear the select (#clearing)`);
+  } else {
+    // The input type tells this clear from a browser's own cancel button, such as the one in a search field.
+    const inputTypes = [];
+    control.addEventListener('beforeinput', (event) => inputTypes.push(event.inputType));
+    await clickButton(control, options);
+    assert_equals(content(control), '', `${why}: a click on the clear button should empty the control (#clearing)`);
+    assert_equals(inputTypes[0], 'deleteContent', `${why}: and fire beforeinput with the input type deleteContent (#clearing, step 2)`);
+  }
+}
+
+// Records every beforeinput, input, and change event at a control, with what it holds when each one fires.
+function recordAll(control) {
+  const events = [];
+  for (const type of ['beforeinput', 'input', 'change']) {
+    control.addEventListener(type, (event) => events.push({ type, event, content: content(control),
+      files: event.dataTransfer ? [...event.dataTransfer.files].map((file) => file.name) : null }));
+  }
+  return events;
+}
+const types = (events) => events.map(({ type }) => type);
+
+// Adds a style sheet until the test ends.
+function addStyle(t, css) {
+  const style = document.createElement('style');
+  style.textContent = css;
+  document.head.append(style);
+  t.add_cleanup(() => style.remove());
+  return style.sheet;
+}
+
+const TAB = '\uE004';
+const ARROW_LEFT = '\uE012';
+const ARROW_RIGHT = '\uE014';

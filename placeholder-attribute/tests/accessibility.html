@@ -1,0 +1,58 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Image placeholders: the placeholder changes nothing in the accessibility tree</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/placeholder-attribute/spec/#a11y">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // "The placeholder is decoration. It has no text alternative of its own, and it changes nothing in the
+  // accessibility tree" (#a11y). Each subtest first checks that the element is waiting with a placeholder, then compares the
+  // element's computed role and name with those of the same element without a placeholder.
+  const label = (element) => test_driver.get_computed_label(element);
+  const role = (element) => test_driver.get_computed_role(element);
+  const preview = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2216%22 height=%2212%22%3E%3Ctitle%3EPreview title%3C/title%3E%3C/svg%3E';
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <img id="plain" loading="lazy" src="${freshImage()}" alt="Mount Rainier at dawn" width="40" height="30">
+      <img id="spinner" loading="lazy" src="${freshImage()}" alt="Mount Rainier at dawn" placeholder="spinner" width="40" height="30">
+      <img id="shimmer" loading="lazy" src="${freshImage()}" alt="Mount Rainier at dawn" placeholder="shimmer" width="40" height="30">
+      <img id="color" loading="lazy" src="${freshImage()}" alt="Mount Rainier at dawn" placeholder="#7a8b9c" width="40" height="30">
+      <img id="image" loading="lazy" src="${freshImage()}" alt="Mount Rainier at dawn" placeholder="${preview}" width="40" height="30">`);
+    await twoFrames();
+    const plainRole = await role($('plain'));
+    assert_equals(await label($('plain')), 'Mount Rainier at dawn', 'precondition: a waiting img with no placeholder is named by its alt attribute');
+    for (const id of ['spinner', 'shimmer', 'color', 'image']) {
+      assert_waiting_with_placeholder($(id), `#${id}`);
+      assert_equals(await label($(id)), 'Mount Rainier at dawn',
+        `#${id}: "an img is still named by its alt attribute while it waits", and the placeholder "has no text alternative of its own": the name should be the alt text and nothing more (#a11y)`);
+      assert_equals(await role($(id)), plainRole, `#${id}: the placeholder "changes nothing in the accessibility tree": the role should be that of the same img without a placeholder (#a11y)`);
+    }
+  }, 'a waiting img with a placeholder keeps the role and name it has without one');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <img id="decorative" loading="lazy" src="${freshImage()}" alt="" placeholder="spinner" width="40" height="30">
+      <img id="decorative-plain" loading="lazy" src="${freshImage()}" alt="" width="40" height="30">
+      <a id="link" href="#"><img id="linked" loading="lazy" src="${freshImage()}" alt="Home" placeholder="${preview}" width="40" height="30"></a>
+      <button id="button"><img loading="lazy" src="${freshImage()}" alt="" placeholder="spinner" width="40" height="30"></button>
+      <video id="video" preload="none" src="${freshVideo()}" placeholder="#223" aria-label="Talk" width="40" height="30"></video>
+      <video id="video-plain" preload="none" src="${freshVideo()}" aria-label="Talk" width="40" height="30"></video>`);
+    await twoFrames();
+    for (const id of ['decorative', 'linked', 'video']) assert_waiting_with_placeholder($(id), `#${id}`);
+    assert_waiting_with_placeholder($('button').firstChild, 'the img in the button');
+    assert_equals(await role($('decorative')), await role($('decorative-plain')),
+      'an img with an empty alt and a spinner should have the role it has without the spinner: the spinner "isn\'t announced" (#a11y)');
+    assert_equals(await label($('decorative')), '', 'and no name: the placeholder has no text alternative of its own (#a11y)');
+    assert_equals(await label($('link')), 'Home', 'a link around a waiting img is named by the alt text only: nothing from the preview image, such as its title, is added (#a11y)');
+    assert_equals(await label($('button')), '', 'a button whose only content is a decorative img with a spinner gets no name from the spinner (#a11y)');
+    assert_equals(await role($('video')), await role($('video-plain')), 'a video with a color placeholder should have the role it has without one (#a11y)');
+    assert_equals(await label($('video')), 'Talk', 'and the name it has without one');
+  }, 'a placeholder adds no name: decorative images, links, buttons, and videos are exposed as they are without one');
+</script>

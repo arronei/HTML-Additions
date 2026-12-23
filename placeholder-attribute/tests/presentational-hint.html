@@ -57,4 +57,215 @@
     img.removeAttribute('placeholder');
     assert_equals(computed(img), 'none', 'after removal');
   }, 'the hint follows changes to the attribute');
+
+  // The subtests below were added with tests/REQUIREMENTS.md. Each message says what the spec expects.
+  const page = location.href.replace(/#.*$/, '');
+  const url = (relative) => `url("${new URL(relative, location.href).href}")`;
+  const shown = (value) => JSON.stringify(value).replace(/[\u007f-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+
+  function hinted(t, name, value) {
+    const element = document.createElement(name);
+    document.body.append(element);
+    t.add_cleanup(() => element.remove());
+    if (value !== null) element.setAttribute('placeholder', value);
+    return element;
+  }
+
+  // [value, expected computed image-placeholder, what the spec says]
+  const parsed = [
+    ['\tspinner\n', 'spinner', 'leading and trailing ASCII whitespace is stripped first (tab, line feed), then the keyword matches (parse a placeholder value, steps 1 and 3)'],
+    ['\f\r ShImMeR \r\f', 'shimmer', 'form feed, carriage return, and space are ASCII whitespace; the keyword match is ASCII case-insensitive and returns the keyword in lowercase (steps 1 and 3)'],
+    ['\u00a0spinner', url('%C2%A0spinner'), 'U+00A0 is not ASCII whitespace, so it is not stripped: the value is no keyword and no color, so it is a URL (steps 1, 3, 5)'],
+    ['spinner\u2003', url('spinner%E2%80%83'), 'U+2003 EM SPACE is not ASCII whitespace, so it is not stripped and the value is a URL (steps 1, 5)'],
+    ['\u000bspinner', url('spinner'), 'U+000B LINE TABULATION is not ASCII whitespace (which is tab, line feed, form feed, carriage return, and space), so it is not stripped and the value is not the keyword. It is a URL, and the URL parser removes a leading control character, so the URL ends in /spinner (steps 1, 3, 5)'],
+    ['\u017fpinner', url('%C5%BFpinner'), 'the keyword match is ASCII case-insensitive only: U+017F LONG S is not "s", so the value is a URL (step 3)'],
+    ['\u017fhimmer', url('%C5%BFhimmer'), 'the keyword match is ASCII case-insensitive only: U+017F LONG S is not "s", so the value is a URL (step 3)'],
+    ['sp\u0131nner', url('sp%C4%B1nner'), 'U+0131 DOTLESS I is not "i" in an ASCII case-insensitive match, so the value is a URL (step 3)'],
+    ['spinner shimmer', url('spinner%20shimmer'), 'two keywords are not a keyword or a color, so the value is a URL (steps 3 to 5)'],
+    ['spinners', url('spinners'), 'only the whole value can match a keyword; "spinners" is a URL (step 3)'],
+    ['pulse', url('pulse'), '"pulse" is not a keyword of this specification (#later-keywords), so it is a URL'],
+    ['RED', 'rgb(255, 0, 0)', 'a color name in any case is a CSS <color> (step 4)'],
+    ['#7A8', 'rgb(119, 170, 136)', 'a three-digit hex color is a CSS <color> (step 4)'],
+    ['#7a8b9c80', 'rgba(122, 139, 156, 0.5)', 'an eight-digit hex color is a CSS <color> (step 4)'],
+    ['  hsl(120 100% 25%)  ', 'rgb(0, 128, 0)', 'a color function is a CSS <color>, after the whitespace is stripped (steps 1 and 4)'],
+    ['oklch(60% 0.1 250)', 'oklch(0.6 0.1 250)', 'the spec\'s example oklch(60% 0.1 250) is "A color" (#example-parsing)'],
+    ['ff0000', url('ff0000'), 'the value is parsed as a CSS <color>, not with the legacy color rules of bgcolor: "ff0000" has no "#", so it is a URL (step 4)'],
+    ['7a8b9c', url('7a8b9c'), 'the value is parsed as a CSS <color>, not with the legacy color rules: "7a8b9c" is a URL (step 4)'],
+    ['#12', `url("${page}#12")`, '"#12" is not a valid hex color, so it is a URL: a fragment of the document\'s own address (steps 4 and 5)'],
+    ['red blue', url('red%20blue'), 'two colors are not a <color>, so the value is a URL (steps 4 and 5)'],
+    ['initial', url('initial'), 'CSS-wide keywords are not a <color>, so "initial" is a URL (step 4)'],
+    ['unset', url('unset'), 'CSS-wide keywords are not a <color>, so "unset" is a URL (step 4)'],
+    ['var(--placeholder)', url('var(--placeholder)'), 'var() is not a <color>: the attribute takes a keyword, a color, or a bare URL, not CSS value syntax (step 4, #alt-css-syntax)'],
+    ['url(thumb.png)', url('url(thumb.png)'), 'the attribute takes bare URLs, so url(thumb.png) is a relative URL with that name, not CSS url() syntax (#alt-css-syntax)'],
+    ['linear-gradient(red, blue)', url('linear-gradient(red,%20blue)'), 'a gradient is not a <color>, so in the attribute it is a URL; gradients are "available through the property" (#alt-css-syntax)'],
+    ['blur data:image/png;base64,iVBORw0KGgo=', url('blur data:image/png;base64,iVBORw0KGgo='), 'there is no blur keyword before a URL (#alt-blur): the whole value is one relative URL'],
+    ['thumbhash(1QcSHQRnh493V4dIh4eXh1h4kJUI)', url('thumbhash(1QcSHQRnh493V4dIh4eXh1h4kJUI)'), 'ThumbHash values are not part of this specification (#alt-hashes), so the value is a relative URL'],
+    ['dominant', url('dominant'), 'there is no keyword for a color picked by the user agent (#alt-auto-color), so "dominant" is a relative URL'],
+    ['None', 'none', 'the keyword none in any ASCII case is the keyword, not a URL (step 3)'],
+    ['  thumbs/a b.jpg?x=1#f  ', url('thumbs/a%20b.jpg?x=1#f'), 'a URL is parsed relative to the document and serialized, after the whitespace is stripped (steps 1, 5, 7)'],
+    ['/root.png', url('/root.png'), 'a path-absolute URL is resolved against the document (step 5)'],
+    ['HTTPS://EXAMPLE.TEST/A.png', 'url("https://example.test/A.png")', 'the hint is url(u) with the URL serialized: the scheme and host in lowercase (#the-content-attribute)'],
+    ['?v=\u00e9', `url("${page.replace(/\?.*$/, '')}?v=%C3%A9")`, 'a URL is encoding-parsed with the document\'s encoding, UTF-8 here (step 5)'],
+    ['https://example.test:port/', 'none', 'a string the URL parser fails on, here for its port, returns nothing, so there is no hint (step 6)'],
+    ['https://:80/', 'none', 'a URL with no host fails to parse, so there is no hint (step 6)'],
+  ];
+  for (const [value, expected, why] of parsed) {
+    test((t) => {
+      assert_equals(imagePlaceholderOf(hinted(t, 'img', 'spinner')), 'spinner',
+        'precondition: placeholder="spinner" on an img should set image-placeholder: spinner (#the-content-attribute)');
+      assert_equals(imagePlaceholderOf(hinted(t, 'img', value)), expected, `placeholder=${shown(value)} on an img: ${why}`);
+    }, `parsing ${shown(value)}`);
+  }
+
+  function imagePlaceholderOf(element) {
+    return getComputedStyle(element).getPropertyValue('image-placeholder');
+  }
+
+  test((t) => {
+    const gray = (() => {
+      const probe = document.createElement('span');
+      probe.style.color = 'GrayText';
+      document.body.append(probe);
+      t.add_cleanup(() => probe.remove());
+      return getComputedStyle(probe).color;
+    })();
+    assert_equals(imagePlaceholderOf(hinted(t, 'img', 'GrayText')), gray,
+      'placeholder="GrayText": a system color is a CSS <color>, so the hint is that color (parse a placeholder value, step 4)');
+    const current = hinted(t, 'img', 'CurrentColor');
+    current.style.color = 'rgb(1, 2, 3)';
+    assert_in_array(imagePlaceholderOf(current), ['currentcolor', 'rgb(1, 2, 3)'],
+      'placeholder="CurrentColor": "transparent and currentcolor are colors" (#the-content-attribute), so the hint is currentcolor, not a URL');
+  }, 'system colors and currentcolor are colors');
+
+  test((t) => {
+    const cases = [['Spinner', 'spinner'], [' #7a8b9c ', 'rgb(122, 139, 156)'], ['thumbs/a.jpg', url('thumbs/a.jpg')], ['./spinner', url('spinner')],
+      ['', 'none'], ['https://example.test:port/', 'none']];
+    assert_equals(imagePlaceholderOf(hinted(t, 'video', 'shimmer')), 'shimmer',
+      'precondition: placeholder="shimmer" on a video should set image-placeholder: shimmer (#the-content-attribute)');
+    for (const [value, expected] of cases) {
+      assert_equals(imagePlaceholderOf(hinted(t, 'video', value)), expected,
+        `placeholder=${shown(value)} on a video should be parsed with the same steps as on an img (#the-content-attribute)`);
+    }
+  }, 'a video parses the attribute as an img does: keyword, color, URL, nothing');
+
+  test((t) => {
+    const base = document.createElement('base');
+    base.href = 'https://base.example.test/dir/';
+    document.head.append(base);
+    t.add_cleanup(() => base.remove());
+    assert_equals(imagePlaceholderOf(hinted(t, 'img', 'thumbs/a.jpg')), 'url("https://base.example.test/dir/thumbs/a.jpg")',
+      'a relative URL should be resolved "relative to element\'s node document", so against the document\'s base URL (parse a placeholder value, step 5; #example-parsing)');
+    assert_equals(imagePlaceholderOf(hinted(t, 'video', '../b.png')), 'url("https://base.example.test/b.png")',
+      'the same on a video');
+    assert_equals(imagePlaceholderOf(hinted(t, 'img', 'spinner')), 'spinner', 'a keyword is still a keyword with a base URL');
+  }, 'a relative URL is resolved against the document\'s base URL');
+
+  test((t) => {
+    assert_equals(imagePlaceholderOf(hinted(t, 'img', 'spinner')), 'spinner',
+      'precondition: placeholder="spinner" on an img should set image-placeholder: spinner (#the-content-attribute)');
+    for (const name of ['div', 'span', 'audio', 'picture', 'source', 'iframe', 'object', 'embed', 'canvas', 'input', 'textarea', 'button']) {
+      assert_equals(imagePlaceholderOf(hinted(t, name, 'spinner')), 'none',
+        `placeholder="spinner" on <${name}> should not set image-placeholder: the hint is only for img and video (#the-content-attribute, #later-elements)`);
+    }
+    const imageButton = hinted(t, 'input', '#7a8b9c');
+    imageButton.type = 'image';
+    assert_equals(imagePlaceholderOf(imageButton), 'none', 'an image button does not take the attribute yet (#later-elements)');
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.innerHTML = '<image placeholder="spinner" width="10" height="10"/>';
+    document.body.append(svg);
+    t.add_cleanup(() => svg.remove());
+    assert_equals(imagePlaceholderOf(svg.firstChild), 'none', 'an SVG image does not take the attribute yet (#later-elements)');
+  }, 'the attribute is a hint on img and video only');
+
+  test((t) => {
+    const picture = document.createElement('picture');
+    picture.innerHTML = `
+      <source srcset="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='3'/%3E" placeholder="shimmer">
+      <img loading="lazy" placeholder="#7a8b9c">`;
+    const bare = document.createElement('picture');
+    bare.innerHTML = `
+      <source srcset="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='5' height='3'/%3E" placeholder="shimmer">
+      <img loading="lazy">`;
+    document.body.append(picture, bare);
+    t.add_cleanup(() => { picture.remove(); bare.remove(); });
+    assert_equals(imagePlaceholderOf(picture.querySelector('img')), 'rgb(122, 139, 156)',
+      'an img in a picture "uses its own placeholder attribute, whichever source is chosen" (#the-content-attribute, #example-picture)');
+    assert_equals(imagePlaceholderOf(bare.querySelector('img')), 'none',
+      'a placeholder attribute on the chosen source is not used: it is kept for later (#later-source)');
+    assert_equals(imagePlaceholderOf(picture.querySelector('source')), 'none', 'and it is no hint on the source element itself');
+  }, 'an img in a picture uses its own attribute, and a source\'s attribute is ignored');
+
+  test((t) => {
+    const style = document.createElement('style');
+    style.textContent = `
+      .site-default img { image-placeholder: shimmer; }
+      .site-default img.exempt[placeholder=none] { image-placeholder: none; }
+      :where(.zero) { image-placeholder: rgb(1, 2, 3); }
+      .universal * { image-placeholder: spinner; }`;
+    document.head.append(style);
+    t.add_cleanup(() => style.remove());
+    const box = document.createElement('div');
+    box.innerHTML = `
+      <div class="site-default"><img id="h-none" placeholder="none"><img id="h-color" placeholder="#000"><img id="h-exempt" class="exempt" placeholder="none"></div>
+      <img id="h-zero" class="zero" placeholder="spinner"><video id="h-zero-video" class="zero" placeholder="spinner"></video>
+      <div class="universal"><img id="h-universal" placeholder="#000"></div>
+      <img id="h-plain" placeholder="spinner">`;
+    document.body.append(box);
+    t.add_cleanup(() => box.remove());
+    const value = (id) => imagePlaceholderOf(document.getElementById(id));
+    assert_equals(value('h-plain'), 'spinner', 'precondition: with no author rule, the hint applies (#the-content-attribute)');
+    assert_equals(value('h-none'), 'shimmer',
+      'with img { image-placeholder: shimmer }, an img with placeholder="none" "still shimmers": the hint loses to any author rule (#the-content-attribute, #example-site-default)');
+    assert_equals(value('h-color'), 'shimmer', 'the same for a color in the attribute');
+    assert_equals(value('h-exempt'), 'none', 'the author exempts an image with a rule such as img[placeholder=none] { image-placeholder: none } (#the-content-attribute)');
+    assert_equals(value('h-zero'), 'rgb(1, 2, 3)',
+      'an author rule with zero specificity, :where(), still wins: a presentational hint comes before every author style sheet (#the-content-attribute, #alt-attribute-wins)');
+    assert_equals(value('h-zero-video'), 'rgb(1, 2, 3)', 'the same on a video');
+    assert_equals(value('h-universal'), 'spinner', 'a rule with the universal selector wins too');
+  }, 'the hint loses to every author rule, whatever its specificity');
+
+  test((t) => {
+    const style = document.createElement('style');
+    style.textContent = '.reverted { image-placeholder: revert; }';
+    document.head.append(style);
+    t.add_cleanup(() => style.remove());
+    const img = hinted(t, 'img', 'spinner');
+    assert_equals(imagePlaceholderOf(img), 'spinner', 'precondition: the hint applies (#the-content-attribute)');
+    assert_equals(img.getAttribute('style'), null,
+      'the attribute is a presentational hint, so it should not write a style attribute (#the-content-attribute, #alt-attribute-wins)');
+    assert_equals(img.style.length, 0, 'and the element\'s inline style should stay empty');
+    assert_equals(img.style.getPropertyValue('image-placeholder'), '', 'image-placeholder should not be in the inline style');
+    img.className = 'reverted';
+    assert_equals(imagePlaceholderOf(img), 'none',
+      'revert in an author rule rolls back to the user agent\'s value, none: a presentational hint is author-level, not part of the user agent style sheet (#the-content-attribute)');
+    img.className = '';
+    img.style.setProperty('image-placeholder', 'shimmer');
+    assert_equals(imagePlaceholderOf(img), 'shimmer', 'the style attribute wins over the hint, as every author declaration does');
+    img.style.removeProperty('image-placeholder');
+    assert_equals(imagePlaceholderOf(img), 'spinner', 'and the hint applies again once the declaration is gone');
+  }, 'the hint is author-level and not an inline style: revert removes it, and the style attribute wins');
+
+  test((t) => {
+    for (const name of ['img', 'video']) {
+      const element = hinted(t, name, 'spinner');
+      assert_equals(imagePlaceholderOf(element), 'spinner', `precondition: the hint applies on ${name}`);
+      element.setAttribute('placeholder', '#7a8b9c');
+      assert_equals(imagePlaceholderOf(element), 'rgb(122, 139, 156)', `${name}: the hint should follow a change from a keyword to a color (#the-content-attribute)`);
+      element.setAttribute('placeholder', 'thumbs/a.jpg');
+      assert_equals(imagePlaceholderOf(element), url('thumbs/a.jpg'), `${name}: and from a color to a URL`);
+      element.setAttribute('placeholder', 'https://example.test:port/');
+      assert_equals(imagePlaceholderOf(element), 'none', `${name}: a value that parses to nothing leaves no hint`);
+      element.setAttribute('placeholder', 'SHIMMER');
+      assert_equals(imagePlaceholderOf(element), 'shimmer', `${name}: and a keyword after that applies again`);
+      element.toggleAttribute('placeholder');
+      assert_equals(imagePlaceholderOf(element), 'none', `${name}: removing the attribute removes the hint`);
+    }
+  }, 'the hint follows every change of the attribute, on img and video');
+
+  // A document in windows-1252: the query of a placeholder URL is encoded in the document's encoding.
+  const frame = document.createElement('iframe');
+  frame.src = `resources/windows-1252.html${location.search}`;
+  frame.style.cssText = 'position: absolute; top: 100000px';
+  document.body.append(frame);
+  fetch_tests_from_window(frame.contentWindow);
 </script>

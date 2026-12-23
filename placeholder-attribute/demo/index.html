@@ -1,0 +1,643 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Image placeholders: native implementation demo</title>
+<!-- This page tests the browser's own implementation. It must never load the polyfill. -->
+<link rel="stylesheet" href="../../resources/native-demo.css">
+<script src="../../resources/native-demo.js"
+        data-feature="the placeholder attribute, image-placeholder, and ::image-placeholder"
+        data-native="'placeholder' in HTMLImageElement.prototype"
+        data-flag="Enable HTML Additions"
+        data-polyfill-demo="../polyfill/demo.html"></script>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+  body { max-width: 56rem; margin: 0 auto; padding: 1rem; }
+  button { font: inherit; }
+  code { font-family: ui-monospace, monospace; }
+  h2 { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid light-dark(#d1d9e0, #3d444d); }
+  .spec { color: light-dark(#59636e, #9198a1); }
+  /* Samples for the checks by eye. The dashed outline marks the element's box; it is not part of the feature. */
+  .sample { display: block; outline: 1px dashed GrayText; }
+  /* Elements the automated checks make: far below the viewport, so that a lazy img there is never requested and
+     keeps waiting. Fixed, so that the page doesn't get that tall. */
+  #offscreen { position: fixed; left: 0; top: 100000px; width: 300px; }
+
+  /* Author rules that the checks and the samples use. */
+  .site-default img { image-placeholder: shimmer; }
+  .rule-loading:loading { outline: 3px solid rgb(1, 2, 3); }
+  .rule-failed:failed { outline: 5px dotted rgb(4, 5, 6); }
+  .styled::image-placeholder { color: rgb(70, 130, 180); filter: blur(8px); transition: opacity 0.5s; }
+  .not-styled::image-placeholder { background-color: rgb(255, 0, 0); margin-top: 10px; transform: scale(2); }
+  #sample-blue::image-placeholder { color: rgb(0, 90, 200); }
+  #sample-blur::image-placeholder { filter: blur(6px); }
+  #sample-slow::image-placeholder { transition: opacity 4s linear; }
+</style>
+
+<div id="native-demo-banner"></div>
+
+<header>
+  <h1>Image placeholders: native implementation demo</h1>
+  <p>
+    This page checks the browser’s own implementation of the <code>placeholder</code> attribute on
+    <code>&lt;img&gt;</code> and <code>&lt;video&gt;</code>, the <code>image-placeholder</code> property, the
+    <code>::image-placeholder</code> pseudo-element, and the <code>:loading</code> and <code>:failed</code>
+    pseudo-classes against the <a href="../spec/index.html">Image Placeholders spec</a>. It loads
+    <strong>no polyfill</strong>. In a browser without the feature, every check of the feature reads
+    <strong>NOT SUPPORTED</strong>, the checks of behavior the feature must not change read
+    <strong>UNCHANGED</strong>, and the checks by eye are disabled. To see the behavior in any browser, use the
+    <a href="../polyfill/demo.html">polyfill demo</a>.
+  </p>
+  <p>
+    Rows marked <strong>PASS</strong>, <strong>FAIL</strong>, <strong>NOT SUPPORTED</strong>, or
+    <strong>UNCHANGED</strong> are checked by script when the page loads; <strong>Run the checks again</strong> repeats
+    them. A row that reads <strong>PASSES WITHOUT THE FEATURE</strong> is a broken check: it passed in a browser that
+    doesn’t have the feature, so it doesn’t test it. Rows marked <strong>CHECK BY EYE</strong> are for you: follow the
+    instruction, compare with the reference, and press Pass or Fail. Each row links to the part of the spec it
+    checks.
+  </p>
+  <p>
+    A placeholder shows only while an image is still arriving, and a page can’t hold an image back by itself. So the
+    automated checks use lazily loaded images placed far below the viewport, which the browser never requests, and the
+    samples you look at are videos: one with <code>preload="none"</code> never fetches, and one fed by script (a
+    <code>MediaSource</code>) keeps fetching until the page gives it its first frame. Placeholders of background
+    images, the first pass of a progressive image, and <code>:stalled</code> need a server that holds responses
+    back; the <a href="../tests/">conformance tests</a> cover them.
+  </p>
+</header>
+
+<main>
+  <section aria-labelledby="attribute-heading">
+    <h2 id="attribute-heading">The attribute: a keyword, a color, or a URL</h2>
+    <p class="spec">The value is parsed as a keyword (<code>none</code>, <code>spinner</code>, <code>shimmer</code>),
+      then as a CSS color, then as a URL, and becomes a presentational hint for <code>image-placeholder</code>. Each
+      row below is a row of the spec’s parsing table.</p>
+    <div id="attribute-checks"></div>
+  </section>
+
+  <section aria-labelledby="paint-heading">
+    <h2 id="paint-heading">What is painted: a color, a preview, a spinner, a shimmer</h2>
+    <p class="spec">While the element is showing its placeholder, the value is painted in the element’s content box,
+      above its content and below its outline. A preview image is sized and placed by <code>object-fit</code> and
+      <code>object-position</code>, like the real image.</p>
+    <div id="paint-checks"></div>
+  </section>
+
+  <section aria-labelledby="states-heading">
+    <h2 id="states-heading">Waiting, loaded, failed: <code>:loading</code> and <code>:failed</code></h2>
+    <p class="spec"><code>:loading</code> matches an <code>img</code> or <code>video</code> that is waiting for its
+      image, whether or not it has a placeholder; <code>:failed</code> matches one whose load failed. The rows are
+      those of the spec’s table of loading states.</p>
+    <div id="states-checks"></div>
+  </section>
+
+  <section aria-labelledby="showing-heading">
+    <h2 id="showing-heading">When the placeholder shows, and how it leaves</h2>
+    <p class="spec">The user agent style sheet gives <code>::image-placeholder</code> the color
+      <code>GrayText</code> and <code>transition: opacity 0.2s</code>, and <code>opacity: 0</code> on every element
+      that is not showing its placeholder. So the placeholder fades out above the image when it arrives, never shows
+      over an image that failed, and a spinner or shimmer waits on a video that isn’t fetching.</p>
+    <div id="showing-checks"></div>
+  </section>
+
+  <section aria-labelledby="styling-heading">
+    <h2 id="styling-heading">Styling: the property and the pseudo-element</h2>
+    <p class="spec"><code>image-placeholder</code> takes <code>none | spinner | shimmer | &lt;color&gt; |
+      &lt;image&gt;</code>, isn’t inherited, and any author rule wins over the attribute.
+      <code>::image-placeholder</code> takes <code>color</code>, <code>opacity</code>, <code>filter</code>,
+      <code>mix-blend-mode</code>, <code>border-radius</code>, transitions, and animations.</p>
+    <div id="styling-checks"></div>
+  </section>
+
+  <section aria-labelledby="motion-heading">
+    <h2 id="motion-heading">Reduced motion</h2>
+    <p class="spec">When the user prefers reduced motion, the user agent must not animate <code>spinner</code> or
+      <code>shimmer</code>, and the placeholder doesn’t fade.</p>
+    <div id="motion-checks"></div>
+  </section>
+
+  <section aria-labelledby="unchanged-heading">
+    <h2 id="unchanged-heading">What the placeholder doesn’t change</h2>
+    <p class="spec">The placeholder never changes the element’s size or natural dimensions, isn’t seen by
+      <code>drawImage()</code>, and changes nothing in the accessibility tree. The <code>placeholder</code> of form
+      controls and <code>:placeholder-shown</code> are untouched.</p>
+    <div id="unchanged-checks"></div>
+  </section>
+</main>
+
+<div id="offscreen" aria-hidden="true"></div>
+
+<script>
+  'use strict';
+  const D = NativeDemo;
+  const spec = (anchor) => `../spec/index.html#${anchor}`;
+  const offscreen = document.getElementById('offscreen');
+
+  // A new image each time, so that none is already in the browser's list of available images.
+  let serial = 0;
+  const svg = (body, width = 4, height = 3) => `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${body}<!--${performance.timeOrigin} ${++serial}--></svg>`)}`;
+  const freshImage = () => svg('<rect width="4" height="3" fill="#06c"/>');
+  const BROKEN_IMAGE = 'data:image/png;base64,AAAA';
+  const VIDEO = '../tests/resources/frame.webm';
+  // A preview: 160 by 80, in four colored quarters, so that cropping and letterboxing show.
+  const PREVIEW = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="80">' +
+    '<rect width="80" height="40" fill="#d00"/><rect x="80" width="80" height="40" fill="#080"/>' +
+    '<rect y="40" width="80" height="40" fill="#00d"/><rect x="80" y="40" width="80" height="40" fill="#000"/></svg>')}`;
+
+  // Puts markup far below the viewport, runs the check with a function that finds its elements by id, and removes it.
+  async function withElements(html, check) {
+    const box = document.createElement('div');
+    box.innerHTML = html;
+    offscreen.append(box);
+    try {
+      return await check((id) => box.querySelector(`#${id}`));
+    } finally {
+      box.remove();
+    }
+  }
+  const lazyImg = (attributes = '') => `<img loading="lazy" src="${freshImage()}" alt="" width="40" height="30" ${attributes}>`;
+  const idleVideo = (attributes = '') => `<video preload="none" muted src="${VIDEO}?demo-${++serial}" width="40" height="30" ${attributes}></video>`;
+
+  const imagePlaceholder = (el) => getComputedStyle(el).getPropertyValue('image-placeholder') || '(the browser has no image-placeholder property)';
+  const pseudo = (el) => getComputedStyle(el, '::image-placeholder');
+  const matches = (el, selector) => { try { return el.matches(selector); } catch { return `${selector} is not a selector here`; } };
+  const state = (el) => {
+    const loading = matches(el, ':loading');
+    const failed = matches(el, ':failed');
+    if (typeof loading === 'string') return loading;
+    return `:loading ${loading ? 'yes' : 'no'}, :failed ${failed === true ? 'yes' : 'no'}`;
+  };
+  const eventOn = (el, type) => new Promise((resolve) => el.addEventListener(type, resolve, { once: true }));
+  const nextTask = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const twoFrames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function systemColor(name) {
+    const probe = document.createElement('span');
+    probe.style.color = name;
+    offscreen.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  }
+  // The fades running on the element's ::image-placeholder, and its opacity once they have finished.
+  function fades(el) {
+    pseudo(el).opacity;
+    return el.getAnimations({ subtree: true }).filter((animation) => animation.effect?.pseudoElement === '::image-placeholder');
+  }
+  async function settledOpacity(el) {
+    await Promise.all(fades(el).map((fade) => fade.finished.catch(() => {})));
+    return pseudo(el).opacity || '(no ::image-placeholder style)';
+  }
+  // For the checks by eye: whether the sample is really showing its placeholder in this browser. Without that there
+  // is nothing on screen, which for some rows looks like the right answer.
+  function showing(el, value) {
+    const computed = getComputedStyle(el).getPropertyValue('image-placeholder');
+    if (value !== undefined && computed !== value) return `The sample’s image-placeholder is “${computed}” in this browser, not ${value}, so there is nothing to check by eye.`;
+    if (computed === '' || computed === 'none') return 'The sample has no image-placeholder in this browser, so there is nothing to check by eye.';
+    if (matches(el, ':loading') !== true) return 'The sample isn’t waiting for its image in this browser (it doesn’t match :loading), so there is nothing to check by eye.';
+    if (pseudo(el).opacity !== '1') return 'The sample isn’t showing its placeholder in this browser (the opacity of its ::image-placeholder isn’t 1), so there is nothing to check by eye.';
+    return true;
+  }
+
+  // A video that keeps fetching: its source is a MediaSource that the page hasn't given any data, so its networkState
+  // is NETWORK_LOADING and it has no frame. arrive() gives it the whole of a small video, so its first frame arrives.
+  const sources = new Map();
+  function fetching(video) {
+    if (!('MediaSource' in window)) return false;
+    const source = new MediaSource();
+    sources.set(video, source);
+    video.src = URL.createObjectURL(source);
+    return true;
+  }
+  async function arrive(video) {
+    const source = sources.get(video);
+    if (!source || source.readyState === 'ended' || source.sourceBuffers.length) return;
+    if (source.readyState !== 'open') await eventOn(source, 'sourceopen');
+    if (source.sourceBuffers.length) return;
+    const bytes = await (await fetch(VIDEO)).arrayBuffer();
+    const buffer = source.addSourceBuffer('video/webm; codecs="vp8"');
+    buffer.addEventListener('updateend', () => source.endOfStream(), { once: true });
+    buffer.appendBuffer(bytes);
+  }
+  const sample = (html) => {
+    const template = document.createElement('template');
+    template.innerHTML = html;
+    return template.content.firstElementChild;
+  };
+
+  // ---- The attribute.
+  const base = new URL('.', location.href).href;
+  const PARSING = [
+    ['Spinner', 'spinner', 'the keyword spinner'],
+    ['#7a8b9c', 'rgb(122, 139, 156)', 'the color rgb(122, 139, 156)'],
+    ['transparent', 'rgba(0, 0, 0, 0)', 'the color rgba(0, 0, 0, 0)'],
+    ['oklch(60% 0.1 250)', 'oklch(0.6 0.1 250)', 'a color'],
+    ['data:image/png;base64,iVBORw0KGgo=', 'url("data:image/png;base64,iVBORw0KGgo=")', 'that URL'],
+    ['thumbs/photo.jpg', `url("${base}thumbs/photo.jpg")`, 'that URL, resolved against the document’s base URL'],
+    ['./spinner', `url("${base}spinner")`, 'a URL ending in /spinner'],
+    ['blur', `url("${base}blur")`, 'a URL ending in /blur'],
+  ];
+  for (const [value, expected, what] of PARSING) {
+    D.check(`placeholder="${value}" is ${what}`, spec('example-parsing'), () => withElements(`<img id="a" alt="">`, ($) => {
+      $('a').setAttribute('placeholder', value);
+      return D.same(expected, imagePlaceholder($('a')));
+    }), { in: '#attribute-checks', expected: `image-placeholder computes to ${expected}` });
+  }
+  D.check('An empty placeholder attribute is nothing: no hint, so image-placeholder is none', spec('example-parsing'),
+    () => withElements(`<img id="control" alt="" placeholder="spinner"><img id="a" alt="" placeholder="">`, ($) => ({
+      pass: imagePlaceholder($('control')) === 'spinner' && imagePlaceholder($('a')) === 'none',
+      expected: 'placeholder="spinner": spinner; placeholder="": none',
+      actual: `placeholder="spinner": ${imagePlaceholder($('control'))}; placeholder="": ${imagePlaceholder($('a'))}`,
+    })), { in: '#attribute-checks' });
+  D.check('The attribute works on video too, and not on other elements', spec('the-content-attribute'),
+    () => withElements(`<video id="v" placeholder="#000"></video><div id="d" placeholder="spinner"></div><audio id="a" placeholder="spinner"></audio>`, ($) => {
+      const actual = ['v', 'd', 'a'].map((id) => `<${$(id).localName}>: ${imagePlaceholder($(id))}`).join('; ');
+      return D.same('<video>: rgb(0, 0, 0); <div>: none; <audio>: none', actual);
+    }), { in: '#attribute-checks' });
+  D.check('img.placeholder and video.placeholder reflect the attribute as written', spec('the-idl-attribute'), () => {
+    const actual = ['img', 'video'].map((name) => {
+      const el = document.createElement(name);
+      const before = el.placeholder;
+      el.placeholder = ' Spinner ';
+      const attribute = el.getAttribute('placeholder');
+      el.setAttribute('placeholder', 'thumbs/a.jpg');
+      return `${name}: ${JSON.stringify(before)}, sets ${JSON.stringify(attribute)}, reads ${JSON.stringify(el.placeholder)}`;
+    }).join('; ');
+    return D.same('img: "", sets " Spinner ", reads "thumbs/a.jpg"; video: "", sets " Spinner ", reads "thumbs/a.jpg"', actual);
+  }, { in: '#attribute-checks' });
+  D.check('The spec’s feature detection reports support, and audio has no placeholder attribute', spec('example-idl'), () => ({
+    pass: 'placeholder' in HTMLImageElement.prototype && 'placeholder' in HTMLVideoElement.prototype && !('placeholder' in HTMLAudioElement.prototype) && !('placeholder' in HTMLMediaElement.prototype),
+    expected: 'in HTMLImageElement.prototype: true; HTMLVideoElement.prototype: true; HTMLMediaElement.prototype: false; HTMLAudioElement.prototype: false',
+    actual: [HTMLImageElement, HTMLVideoElement, HTMLMediaElement, HTMLAudioElement].map((I) => `${I.name}.prototype: ${'placeholder' in I.prototype}`).join('; ').replace('HTMLImageElement.prototype', 'in HTMLImageElement.prototype'),
+  }), { in: '#attribute-checks' });
+  D.check('In a picture, the img uses its own placeholder, and one on a source is ignored', spec('example-picture'),
+    () => withElements(`<picture><source srcset="${freshImage()}" placeholder="shimmer"><img id="own" loading="lazy" alt="" placeholder="#7a8b9c"></picture>
+      <picture><source srcset="${freshImage()}" placeholder="shimmer"><img id="bare" loading="lazy" alt=""></picture>`, ($) =>
+      D.same('with its own attribute: rgb(122, 139, 156); with only the source’s: none', `with its own attribute: ${imagePlaceholder($('own'))}; with only the source’s: ${imagePlaceholder($('bare'))}`)),
+    { in: '#attribute-checks' });
+
+  // ---- What is painted.
+  const colorSample = sample(`<video class="sample" id="sample-color" preload="none" muted src="${VIDEO}?sample-color" width="160" height="80" placeholder="rgb(0 128 0)"
+    style="padding: 20px; border: 6px solid black; background: yellow; outline: 4px solid blue; outline-offset: -40px"></video>`);
+  D.look('A color fills the content box, above the background and under the outline', spec('the-pseudo-element'), {
+    in: '#paint-checks',
+    precondition: () => showing(colorSample, 'rgb(0, 128, 0)'),
+    instruction: '<p>The sample is a video that never fetches, with <code>placeholder="rgb(0 128 0)"</code>, yellow padding, a black border, and a blue ' +
+      'outline drawn inside the box. Green should fill the <strong>content box only</strong>: the yellow padding shows around it, and the blue ' +
+      'outline is drawn <strong>over</strong> the green.</p>',
+    live: colorSample,
+    reference: '<div style="box-sizing: content-box; width: 160px; height: 80px; padding: 20px; border: 6px solid black; background: yellow">' +
+      '<div style="width: 160px; height: 80px; background: rgb(0 128 0); outline: 4px solid blue; outline-offset: -14px"></div></div>',
+  });
+  const fitSample = sample(`<video class="sample" id="sample-fit" preload="none" muted src="${VIDEO}?sample-fit" width="160" height="160" placeholder="${PREVIEW}" style="object-fit: cover"></video>`);
+  D.look('A preview image is scaled and cropped by object-fit, like the real image', spec('example-object-fit'), {
+    in: '#paint-checks',
+    precondition: () => showing(fitSample, `url("${PREVIEW}")`),
+    instruction: '<p>The sample is a square video with <code>object-fit: cover</code> and a 2-to-1 preview in four colored quarters as its ' +
+      '<code>placeholder</code>. The preview should <strong>cover the square</strong>, cropped at the left and right, exactly like the reference, ' +
+      'which is the same picture as the content of an <code>img</code> with <code>object-fit: cover</code>.</p>',
+    live: fitSample,
+    reference: `<img src="${PREVIEW}" alt="" width="160" height="160" style="display: block; object-fit: cover">`,
+  });
+  // The rows that ask for motion can't pass when the user prefers reduced motion, in a browser that does what the spec
+  // says: then they are disabled, like the reduced motion row is without the setting.
+  const moving = () => (reducedMotion() ? 'Your system is set to reduce motion, so the spinner and the shimmer are drawn still and the placeholder doesn’t fade, as the spec says. ' +
+    'Turn the setting off and run the checks again, or use the reduced motion checks below.' : true);
+  const SPIN = '<style>@keyframes nd-spin { to { transform: rotate(1turn); } } @keyframes nd-sweep { from { background-position: 150% 0; } to { background-position: -50% 0; } }</style>';
+  const spinnerSample = sample('<video class="sample" id="sample-spinner" muted width="240" height="140" placeholder="spinner" style="font-size: 20px; color: red"></video>');
+  const hasMediaSource = fetching(spinnerSample);
+  D.look('A spinner turns in the middle of the box, about 2em across, in GrayText', spec('painting'), {
+    in: '#paint-checks',
+    precondition: () => (moving() !== true ? moving() : hasMediaSource ? showing(spinnerSample, 'spinner') : 'This browser has no MediaSource, so the page can’t keep a video fetching.'),
+    instruction: '<p>The sample is a video that keeps fetching, with <code>placeholder="spinner"</code>, <code>font-size: 20px</code>, and the ' +
+      'color red. It should show a loading indicator that <strong>turns continuously</strong>, <strong>in the middle</strong> of the box, about ' +
+      '<strong>40 pixels across</strong> (2em), and <strong>gray</strong> (<code>GrayText</code>, the color of <code>::image-placeholder</code>), ' +
+      'not red. The reference shows the place, the size, and the color; the browser’s own indicator may be drawn differently. If your system ' +
+      'is set to reduce motion, neither turns and this row is disabled: use the reduced motion check below.</p>',
+    live: spinnerSample,
+    reference: `${SPIN}<div style="display: grid; place-items: center; width: 240px; height: 140px; outline: 1px dashed GrayText">` +
+      '<div style="box-sizing: border-box; width: 40px; height: 40px; border: 4px solid GrayText; border-top-color: transparent; border-radius: 50%; animation: nd-spin 1s linear infinite"></div></div>',
+  });
+  const shimmerSample = sample('<video class="sample" id="sample-shimmer" muted width="240" height="140" placeholder="shimmer" style="color: red"></video>');
+  fetching(shimmerSample);
+  D.look('A shimmer is a pale box with a lighter band that sweeps across it', spec('painting'), {
+    in: '#paint-checks',
+    precondition: () => (moving() !== true ? moving() : hasMediaSource ? showing(shimmerSample, 'shimmer') : 'This browser has no MediaSource, so the page can’t keep a video fetching.'),
+    instruction: '<p>The sample is a video that keeps fetching, with <code>placeholder="shimmer"</code>. The box should be <strong>filled with a pale ' +
+      'gray</strong> (<code>GrayText</code> at low opacity, not red), with a <strong>lighter band that sweeps across it</strong> from left to right, ' +
+      'again and again. The reference shows the idea; the browser’s own shimmer may be drawn differently.</p>',
+    live: shimmerSample,
+    reference: `${SPIN}<div style="width: 240px; height: 140px; outline: 1px dashed GrayText; background: linear-gradient(90deg, transparent 30%, rgb(255 255 255 / 0.7) 50%, transparent 70%) 150% 0 / 200% 100% no-repeat, color-mix(in srgb, GrayText 20%, transparent); animation: nd-sweep 1.5s linear infinite"></div>`,
+  });
+  D.check('placeholder="none" and no attribute leave image-placeholder at none, where nothing is painted', spec('the-image-placeholder-property'),
+    () => withElements(`<img id="control" alt="" placeholder="spinner"><img id="none" alt="" placeholder=" None "><img id="bare" alt="">`, ($) =>
+      D.same('spinner; none; none', ['control', 'none', 'bare'].map((id) => imagePlaceholder($(id))).join('; '))),
+    { in: '#paint-checks', expected: 'placeholder="spinner": spinner; placeholder=" None ": none; no attribute: none' });
+
+  // ---- :loading and :failed.
+  D.check('A lazy img far below the viewport, not yet requested: :loading yes, :failed no', spec('example-loading-states'),
+    () => withElements(lazyImg('id="a"') + lazyImg('id="b" placeholder="none"'), ($) =>
+      D.same('no placeholder: :loading yes, :failed no; placeholder="none": :loading yes, :failed no', `no placeholder: ${state($('a'))}; placeholder="none": ${state($('b'))}`)),
+    { in: '#states-checks' });
+  D.check('An img that has loaded: :loading no, :failed no', spec('example-loading-states'),
+    () => withElements(`<img id="a" src="${freshImage()}" alt="">`, async ($) => {
+      const before = state($('a'));
+      if (!$('a').complete) await eventOn($('a'), 'load');
+      return D.same('when inserted: :loading yes, :failed no; once loaded: :loading no, :failed no', `when inserted: ${before}; once loaded: ${state($('a'))}`);
+    }), { in: '#states-checks' });
+  // The spec's row is a 404. A file that isn't an image fails the same way, and a 404 would put an error in the
+  // console of every browser; the conformance tests cover the 404.
+  D.check('An img whose file can’t be loaded, like one after a 404: :loading no, :failed yes', spec('example-loading-states'),
+    () => withElements(`<img id="a" src="${BROKEN_IMAGE}" alt="Missing"><img id="b" src="${BROKEN_IMAGE}">`, async ($) => {
+      await Promise.all(['a', 'b'].map((id) => ($(id).complete ? null : eventOn($(id), 'error'))));
+      return D.same('with alt text: :loading no, :failed yes; with no alt: :loading no, :failed yes', `with alt text: ${state($('a'))}; with no alt: ${state($('b'))}`);
+    }), { in: '#states-checks' });
+  D.check('An img with src="" has failed; an img with no src matches neither', spec('example-loading-states'),
+    () => withElements(`<img id="empty" src="" alt=""><img id="none" alt="">`, async ($) => {
+      await nextTask();
+      return D.same('src="": :loading no, :failed yes; no src: :loading no, :failed no', `src="": ${state($('empty'))}; no src: ${state($('none'))}`);
+    }), { in: '#states-checks' });
+  D.check('A video that hasn’t fetched is :loading; one whose source failed is :failed', spec('loading-state'),
+    () => withElements(`${idleVideo('id="idle"')}<video id="broken" src="${BROKEN_IMAGE}"></video><video id="none"></video>`, async ($) => {
+      if (!$('broken').error) await eventOn($('broken'), 'error');
+      await nextTask();
+      return D.same('preload="none": :loading yes, :failed no; bad source: :loading no, :failed yes; no source: :loading no, :failed no',
+        `preload="none": ${state($('idle'))}; bad source: ${state($('broken'))}; no source: ${state($('none'))}`);
+    }), { in: '#states-checks' });
+  D.check('Style sheets follow the state: img:loading while it waits, img:failed after it fails', spec('example-loading-states'),
+    () => withElements(`<img id="a" class="rule-loading rule-failed" loading="lazy" src="data:image/png,not-a-png-${performance.timeOrigin}-${++serial}" alt="">`, async ($) => {
+      const outline = () => `${getComputedStyle($('a')).outlineStyle} ${getComputedStyle($('a')).outlineColor}`;
+      const waiting = outline();
+      const error = eventOn($('a'), 'error');
+      $('a').loading = 'eager';
+      await error;
+      return D.same('while waiting: solid rgb(1, 2, 3); after the error: dotted rgb(4, 5, 6)', `while waiting: ${waiting}; after the error: ${outline()}`);
+    }), { in: '#states-checks', expected: 'the outline of .rule-loading:loading, then of .rule-failed:failed' });
+  D.check(':loading and :failed match only img and video', spec('loading-state'),
+    () => withElements(`${lazyImg('id="img"')}<audio id="audio" preload="none" src="${VIDEO}?audio-${++serial}"></audio><input id="input" type="image" src="${freshImage()}" alt="">
+      <div id="div" placeholder="spinner" style="image-placeholder: red; background-image: url('${freshImage()}')"></div>`, async ($) => {
+      await nextTask();
+      const others = ['audio', 'input', 'div'].map((id) => `<${$(id).localName}>: ${state($(id))}`).join('; ');
+      return D.same('<img>: :loading yes, :failed no; <audio>: :loading no, :failed no; <input>: :loading no, :failed no; <div>: :loading no, :failed no', `<img>: ${state($('img'))}; ${others}`);
+    }), { in: '#states-checks' });
+
+  // ---- Showing, and leaving.
+  D.check('The user agent style sheet: ::image-placeholder is GrayText and fades with opacity 0.2s', spec('ua-styles'),
+    () => withElements(lazyImg('id="a" placeholder="spinner" style="color: rgb(200, 0, 0)"'), ($) => {
+      const style = pseudo($('a'));
+      const expected = `color ${systemColor('GrayText')}; transition ${reducedMotion() ? 'none 0s (the user prefers reduced motion)' : 'opacity 0.2s'}`;
+      return D.same(expected, `color ${style.color || '(none)'}; transition ${style.transitionProperty} ${style.transitionDuration}${reducedMotion() ? ' (the user prefers reduced motion)' : ''}`);
+    }), { in: '#showing-checks' });
+  D.check('A waiting img is showing its placeholder; a loaded one, a failed one, and one with no src are not', spec('ua-styles'),
+    () => withElements(`${lazyImg('id="waiting" placeholder="spinner"')}<img id="loaded" src="${freshImage()}" alt="" placeholder="spinner">
+      <img id="failed" src="${BROKEN_IMAGE}" alt="Broken" placeholder="spinner"><img id="none" alt="" placeholder="spinner">`, async ($) => {
+      await Promise.all([$('loaded').complete ? null : eventOn($('loaded'), 'load'), $('failed').complete ? null : eventOn($('failed'), 'error')]);
+      const actual = [];
+      for (const id of ['waiting', 'loaded', 'failed', 'none']) actual.push(`${id}: ${await settledOpacity($(id))}`);
+      return D.same('waiting: 1; loaded: 0; failed: 0; none: 0', actual.join('; '));
+    }), { in: '#showing-checks', expected: 'the opacity of ::image-placeholder — waiting: 1; loaded: 0; failed: 0; no src: 0' });
+  D.check('When the image arrives, the placeholder fades out over 0.2 seconds', spec('ua-styles'),
+    () => withElements(lazyImg('id="a" placeholder="#7a8b9c"'), async ($) => {
+      const before = pseudo($('a')).opacity;
+      await twoFrames();
+      const load = eventOn($('a'), 'load');
+      $('a').loading = 'eager';
+      await load;
+      const running = fades($('a'));
+      const described = running.map((fade) => `${fade.transitionProperty} ${fade.effect.getTiming().duration}ms from ${fade.effect.getKeyframes()[0].opacity} to ${fade.effect.getKeyframes().at(-1).opacity}`).join(', ') || 'no transition';
+      const after = await settledOpacity($('a'));
+      const expected = reducedMotion() ? 'opacity 1 while waiting; no transition (the user prefers reduced motion); then opacity 0'
+        : 'opacity 1 while waiting; opacity 200ms from 1 to 0; then opacity 0';
+      return D.same(expected, `opacity ${before} while waiting; ${described}${reducedMotion() ? ' (the user prefers reduced motion)' : ''}; then opacity ${after}`);
+    }), { in: '#showing-checks' });
+  D.check('On a video that isn’t fetching, a spinner or shimmer waits and a color or preview shows', spec('example-video-preload'),
+    () => withElements(`${idleVideo('id="spinner" placeholder="spinner"')}${idleVideo('id="shimmer" placeholder="shimmer"')}${idleVideo('id="color" placeholder="#223"')}${idleVideo(`id="preview" placeholder="${PREVIEW}"`)}`, async ($) => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const idle = ['spinner', 'shimmer', 'color', 'preview'].every((id) => $(id).networkState === HTMLMediaElement.NETWORK_IDLE);
+      const actual = [];
+      for (const id of ['spinner', 'shimmer', 'color', 'preview']) actual.push(`${id}: ${matches($(id), ':loading') === true ? ':loading' : 'not :loading'}, opacity ${await settledOpacity($(id))}`);
+      if (!idle) return { skip: 'The videos with preload="none" started fetching in this browser, so the check can’t run.' };
+      return D.same('spinner: :loading, opacity 0; shimmer: :loading, opacity 0; color: :loading, opacity 1; preview: :loading, opacity 1', actual.join('; '));
+    }), { in: '#showing-checks' });
+  D.check('Once the video is fetching, its spinner shows; when its first frame arrives, the placeholder leaves', spec('showing'), async () => {
+    const video = sample('<video muted width="40" height="30" placeholder="spinner"></video>');
+    offscreen.append(video);
+    try {
+      if (!fetching(video)) return { skip: 'This browser has no MediaSource, so the page can’t keep a video fetching.' };
+      for (let i = 0; i < 100 && video.networkState !== HTMLMediaElement.NETWORK_LOADING; i++) await new Promise((resolve) => setTimeout(resolve, 20));
+      const during = `${video.networkState === HTMLMediaElement.NETWORK_LOADING ? 'fetching' : `networkState ${video.networkState}`}: ${matches(video, ':loading') === true ? ':loading' : 'not :loading'}, opacity ${await settledOpacity(video)}`;
+      await arrive(video);
+      for (let i = 0; i < 150 && video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA; i++) await new Promise((resolve) => setTimeout(resolve, 20));
+      if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return { skip: 'The video’s first frame didn’t arrive in this browser (no WebM with VP8 through MediaSource), so the check can’t run.' };
+      return D.same('fetching: :loading, opacity 1; first frame: not :loading, opacity 0',
+        `${during}; first frame: ${matches(video, ':loading') === true ? ':loading' : 'not :loading'}, opacity ${await settledOpacity(video)}`);
+    } finally {
+      video.remove();
+    }
+  }, { in: '#showing-checks' });
+  D.check('An image that is already available never shows its placeholder', spec('ua-styles'), () => {
+    const url = freshImage();
+    return withElements(`<img id="first" src="${url}" alt="">`, async ($) => {
+      if (!$('first').complete) await eventOn($('first'), 'load');
+      $('first').insertAdjacentHTML('afterend', `<img id="fresh" src="${freshImage()}" alt="" placeholder="spinner"><img id="again" src="${url}" alt="" placeholder="spinner">`);
+      const actual = `a new image: opacity ${pseudo($('fresh')).opacity}; the same image again: ${$('again').complete ? 'complete' : 'not complete'}, opacity ${pseudo($('again')).opacity}, ${fades($('again')).length} fades`;
+      return D.same('a new image: opacity 1; the same image again: complete, opacity 0, 0 fades', actual);
+    });
+  }, { in: '#showing-checks' });
+
+  const fadeSample = sample('<video class="sample" id="sample-fade" muted width="192" height="144" placeholder="rgb(0 128 0)"></video>');
+  fetching(fadeSample);
+  const fadeButton = sample('<button type="button">Let the first frame arrive</button>');
+  fadeButton.addEventListener('click', () => arrive(fadeSample));
+  const fadeInstruction = document.createElement('div');
+  fadeInstruction.innerHTML = '<p>The sample is a video that keeps fetching, with a green placeholder. Press the button: the green should ' +
+    '<strong>fade away quickly</strong>, in about a fifth of a second, and leave the video’s first frame, a small picture. A short fade, not a ' +
+    'hard cut and not a slow one. Reload the page to try again. (With reduced motion there is no fade, so this row is disabled: use the check below.)</p>';
+  fadeInstruction.append(fadeButton);
+  D.look('The placeholder fades out in about 0.2 seconds when the image arrives', spec('ua-styles'), {
+    in: '#showing-checks',
+    precondition: () => (moving() !== true ? moving() : hasMediaSource ? (sources.get(fadeSample)?.sourceBuffers.length ? true : showing(fadeSample, 'rgb(0, 128, 0)')) : 'This browser has no MediaSource, so the page can’t keep a video fetching.'),
+    instruction: fadeInstruction,
+    live: fadeSample,
+    liveCaption: 'This browser, live: green until you press the button',
+  });
+  const slowSample = sample('<video class="sample" id="sample-slow" muted width="192" height="144" placeholder="rgb(0 128 0)"></video>');
+  fetching(slowSample);
+  const slowButton = sample('<button type="button">Let the first frame arrive</button>');
+  slowButton.addEventListener('click', () => arrive(slowSample));
+  const slowInstruction = document.createElement('div');
+  slowInstruction.innerHTML = '<p>The same, with the author rule <code>::image-placeholder { transition: opacity 4s linear; }</code>. Press the ' +
+    'button: for <strong>four seconds</strong> the picture should be seen <strong>through</strong> the green, tinted by it, as the green fades ' +
+    'evenly. The placeholder is painted above the image, and authors set the fade.</p>';
+  slowInstruction.append(slowButton);
+  D.look('The fade happens above the image, and an author transition changes it', spec('the-pseudo-element'), {
+    in: '#showing-checks',
+    precondition: () => (hasMediaSource ? (sources.get(slowSample)?.sourceBuffers.length ? true : showing(slowSample, 'rgb(0, 128, 0)')) : 'This browser has no MediaSource, so the page can’t keep a video fetching.'),
+    instruction: slowInstruction,
+    live: slowSample,
+    liveCaption: 'This browser, live: green until you press the button',
+  });
+  const failedSample = sample(`<img class="sample" id="sample-failed" src="${BROKEN_IMAGE}" alt="Mount Rainier at dawn" width="240" height="100" placeholder="spinner">`);
+  D.look('An image that failed shows its alt text as it does today, with no spinner', spec('waiting'), {
+    in: '#showing-checks',
+    // The precondition needs a placeholder that would show if the img were waiting, and an img that has failed.
+    precondition: () => {
+      if (getComputedStyle(failedSample).getPropertyValue('image-placeholder') !== 'spinner') return 'The sample’s image-placeholder isn’t spinner in this browser, so there is no spinner that could wrongly show.';
+      if (matches(failedSample, ':failed') !== true) return 'The sample doesn’t match :failed in this browser, so the check can’t tell that its load failed.';
+      return true;
+    },
+    instruction: '<p>The sample is an <code>img</code> whose file isn’t an image, with <code>placeholder="spinner"</code>. It should look ' +
+      '<strong>exactly like the reference</strong>, the same broken <code>img</code> without a placeholder: the browser’s broken-image icon and ' +
+      'the text “Mount Rainier at dawn”, and <strong>no spinner</strong>.</p>',
+    live: failedSample,
+    reference: `<img src="${BROKEN_IMAGE}" alt="Mount Rainier at dawn" width="240" height="100" style="display: block; outline: 1px dashed GrayText">`,
+    referenceCaption: 'Reference: the same broken img with no placeholder',
+  });
+
+  // ---- Styling.
+  D.check('image-placeholder takes none, spinner, shimmer, a color, or an image, and nothing else', spec('the-image-placeholder-property'), () => {
+    const valid = ['none', 'Spinner', 'shimmer', 'transparent', '#7a8b9c', 'url(a.png)', 'linear-gradient(red, blue)'];
+    const invalid = ['spinner red', 'pulse', 'blur', 'a.png', '1px'];
+    const answers = (values) => values.map((value) => `${value}: ${CSS.supports('image-placeholder', value) ? 'yes' : 'no'}`).join('; ');
+    return D.same(`${valid.map((value) => `${value}: yes`).join('; ')}; ${invalid.map((value) => `${value}: no`).join('; ')}`, `${answers(valid)}; ${answers(invalid)}`);
+  }, { in: '#styling-checks' });
+  D.check('image-placeholder is none at first, isn’t inherited, and computes URLs to absolute ones', spec('the-image-placeholder-property'),
+    () => withElements(`<div id="parent" style="image-placeholder: rgb(1, 2, 3)"><img id="child" alt=""><img id="url" alt="" style="image-placeholder: url(thumb.png)"></div><p id="plain"></p>`, ($) =>
+      D.same(`parent: rgb(1, 2, 3); its child: none; another element: none; url(thumb.png): url("${base}thumb.png")`,
+        `parent: ${imagePlaceholder($('parent'))}; its child: ${imagePlaceholder($('child'))}; another element: ${imagePlaceholder($('plain'))}; url(thumb.png): ${imagePlaceholder($('url'))}`)),
+    { in: '#styling-checks' });
+  D.check('An author rule wins over the attribute: with img { image-placeholder: shimmer }, placeholder="none" still shimmers', spec('example-site-default'),
+    () => withElements(`<div class="site-default"><img id="a" alt="" placeholder="none"><img id="b" alt="" placeholder="#000"></div><img id="control" alt="" placeholder="#000">`, ($) =>
+      D.same('placeholder="none" under the rule: shimmer; placeholder="#000" under the rule: shimmer; placeholder="#000" with no rule: rgb(0, 0, 0)',
+        `placeholder="none" under the rule: ${imagePlaceholder($('a'))}; placeholder="#000" under the rule: ${imagePlaceholder($('b'))}; placeholder="#000" with no rule: ${imagePlaceholder($('control'))}`)),
+    { in: '#styling-checks' });
+  D.check('Authors style ::image-placeholder: color, filter, and transition apply; other properties are ignored', spec('the-pseudo-element'),
+    () => withElements(lazyImg('id="a" class="styled" placeholder="spinner"') + lazyImg('id="b" class="not-styled" placeholder="spinner"'), ($) => {
+      const a = pseudo($('a'));
+      const b = pseudo($('b'));
+      return D.same('color rgb(70, 130, 180); filter blur(8px); transition 0.5s; ignored: background-color rgba(0, 0, 0, 0), margin-top 0px, transform none',
+        `color ${a.color || '(none)'}; filter ${a.filter}; transition ${a.transitionDuration}; ignored: background-color ${b.backgroundColor}, margin-top ${b.marginTop}, transform ${b.transform}`);
+    }), { in: '#styling-checks' });
+  D.check('::image-placeholder is a pseudo-element selector; :loading and :failed are pseudo-class selectors', spec('the-pseudo-element'), () => {
+    const selectors = ['img::image-placeholder', 'img:loading', 'video:failed', 'img:stalled::image-placeholder'];
+    const invalid = ['::image-placeholder(spinner)', ':loading()', '::image-placeholder span'];
+    const answers = (list) => list.map((selector) => `${selector}: ${CSS.supports(`selector(${selector})`) ? 'valid' : 'not valid'}`).join('; ');
+    return D.same(`${selectors.map((s) => `${s}: valid`).join('; ')}; ${invalid.map((s) => `${s}: not valid`).join('; ')}`, `${answers(selectors)}; ${answers(invalid)}`);
+  }, { in: '#styling-checks' });
+  const blueSample = sample('<video class="sample" id="sample-blue" muted width="160" height="100" placeholder="spinner" style="font-size: 20px; color: red"></video>');
+  fetching(blueSample);
+  D.look('An author color on ::image-placeholder colors the spinner', spec('example-pseudo-element'), {
+    in: '#styling-checks',
+    precondition: () => {
+      if (!hasMediaSource) return 'This browser has no MediaSource, so the page can’t keep a video fetching.';
+      if (pseudo(blueSample).color !== 'rgb(0, 90, 200)') return 'The author rule doesn’t set the color of ::image-placeholder in this browser, so there is nothing to check by eye.';
+      return showing(blueSample, 'spinner');
+    },
+    instruction: '<p>The sample is a video that keeps fetching, with <code>placeholder="spinner"</code>, the rule ' +
+      '<code>::image-placeholder { color: rgb(0, 90, 200); }</code>, and its own color red. The spinner should be <strong>blue</strong>, like the ' +
+      'reference, and nothing should be red.</p>',
+    live: blueSample,
+    reference: `${SPIN}<div style="display: grid; place-items: center; width: 160px; height: 100px; outline: 1px dashed GrayText">` +
+      '<div style="box-sizing: border-box; width: 40px; height: 40px; border: 4px solid rgb(0, 90, 200); border-top-color: transparent; border-radius: 50%; animation: nd-spin 1s linear infinite"></div></div>',
+  });
+  const blurSample = sample(`<video class="sample" id="sample-blur" preload="none" muted src="${VIDEO}?sample-blur" width="160" height="80" placeholder="${PREVIEW}"></video>`);
+  D.look('filter on ::image-placeholder blurs a preview: the “blur-up” pattern', spec('example-pseudo-element'), {
+    in: '#styling-checks',
+    precondition: () => (pseudo(blurSample).filter === 'blur(6px)' ? showing(blurSample, `url("${PREVIEW}")`)
+      : 'The author rule doesn’t set the filter of ::image-placeholder in this browser, so there is nothing to check by eye.'),
+    instruction: '<p>The sample is a video that never fetches, with the four-colored preview as its <code>placeholder</code> and the rule ' +
+      '<code>::image-placeholder { filter: blur(6px); }</code>. The four colors should be <strong>blurred into each other</strong>, like the reference.</p>',
+    live: blurSample,
+    reference: `<div style="width: 160px; height: 80px; outline: 1px dashed GrayText"><img src="${PREVIEW}" alt="" width="160" height="80" style="display: block; filter: blur(6px)"></div>`,
+  });
+
+  // ---- Reduced motion.
+  const stillSpinner = sample('<video class="sample" id="sample-still-spinner" muted width="160" height="100" placeholder="spinner" style="font-size: 20px"></video>');
+  const stillShimmer = sample('<video class="sample" id="sample-still-shimmer" muted width="160" height="100" placeholder="shimmer"></video>');
+  fetching(stillSpinner);
+  fetching(stillShimmer);
+  const stillSamples = document.createElement('div');
+  stillSamples.style.cssText = 'display: flex; flex-wrap: wrap; gap: 12px';
+  stillSamples.append(stillSpinner, stillShimmer);
+  D.look('With reduced motion, the spinner and the shimmer are drawn still', spec('painting'), {
+    in: '#motion-checks',
+    precondition: () => {
+      if (!reducedMotion()) return 'This check needs the reduce-motion setting: turn it on in your system’s accessibility settings (or emulate prefers-reduced-motion: reduce in the developer tools) and run the checks again.';
+      if (!hasMediaSource) return 'This browser has no MediaSource, so the page can’t keep a video fetching.';
+      const spinner = showing(stillSpinner, 'spinner');
+      return spinner === true ? showing(stillShimmer, 'shimmer') : spinner;
+    },
+    instruction: '<p>With your system set to reduce motion, the samples are a spinner and a shimmer on videos that keep fetching. Watch them for ' +
+      'five seconds: <strong>neither should move at all</strong>. The spinner is drawn still, for example as a ring with a gap, and the shimmer ' +
+      'as a flat pale box with no band sweeping across it.</p>',
+    live: stillSamples,
+    reference: '<div style="display: flex; flex-wrap: wrap; gap: 12px"><div style="display: grid; place-items: center; width: 160px; height: 100px; outline: 1px dashed GrayText">' +
+      '<div style="box-sizing: border-box; width: 40px; height: 40px; border: 4px solid GrayText; border-top-color: transparent; border-radius: 50%"></div></div>' +
+      '<div style="width: 160px; height: 100px; outline: 1px dashed GrayText; background: color-mix(in srgb, GrayText 20%, transparent)"></div></div>',
+  });
+  D.check('With reduced motion, the user agent style sheet turns the fade off', spec('ua-styles'),
+    () => withElements(lazyImg('id="a" placeholder="spinner"'), ($) => {
+      if (!reducedMotion()) return { skip: 'This check needs the reduce-motion setting: turn it on in your system’s accessibility settings, or emulate prefers-reduced-motion: reduce in the developer tools, and run the checks again.' };
+      return D.same('transition-property none', `transition-property ${pseudo($('a')).transitionProperty || '(none: no ::image-placeholder style)'}`);
+    }), { in: '#motion-checks' });
+
+  // ---- What the placeholder doesn't change.
+  D.check('A placeholder never changes the element’s size or its natural dimensions', spec('painting'),
+    () => withElements(`<div><img id="with" loading="lazy" src="${freshImage()}" alt="A" placeholder="${PREVIEW}"></div><div><img id="without" loading="lazy" src="${freshImage()}" alt="A"></div>`, async ($) => {
+      await twoFrames();
+      const box = (id) => { const { width, height } = $(id).getBoundingClientRect(); return `${Math.round(width)}×${Math.round(height)}`; };
+      const ready = showing($('with'));
+      return {
+        pass: ready === true && box('with') === box('without') && $('with').naturalWidth === 0 && !$('with').complete,
+        expected: 'showing its 160×80 preview; the same box as the img with no placeholder; naturalWidth 0; not complete',
+        actual: `${ready === true ? 'showing its 160×80 preview' : ready}; box ${box('with')}, and ${box('without')} with no placeholder; naturalWidth ${$('with').naturalWidth}; ${$('with').complete ? 'complete' : 'not complete'}`,
+      };
+    }), { in: '#unchanged-checks' });
+  D.check('drawImage() never sees the placeholder', spec('security-privacy'),
+    () => withElements(lazyImg('id="a" placeholder="#7a8b9c"'), async ($) => {
+      await twoFrames();
+      const ready = showing($('a'), 'rgb(122, 139, 156)');
+      const canvas = document.createElement('canvas');
+      canvas.width = 40;
+      canvas.height = 30;
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      context.drawImage($('a'), 0, 0, 40, 30);
+      const { data } = context.getImageData(0, 0, 40, 30);
+      let painted = 0;
+      for (let i = 3; i < data.length; i += 4) if (data[i] !== 0) painted++;
+      return {
+        pass: ready === true && painted === 0,
+        expected: 'showing its color placeholder; drawImage() paints 0 pixels',
+        actual: `${ready === true ? 'showing its color placeholder' : ready}; drawImage() paints ${painted} pixels`,
+      };
+    }), { in: '#unchanged-checks' });
+  D.check(':placeholder-shown doesn’t match a waiting img: the spec uses :loading instead', spec('alt-placeholder-shown'),
+    () => withElements(lazyImg('id="a" placeholder="spinner"'), ($) =>
+      D.same(':loading yes; :placeholder-shown no', `:loading ${matches($('a'), ':loading') === true ? 'yes' : 'no'}; :placeholder-shown ${$('a').matches(':placeholder-shown') ? 'yes' : 'no'}`)),
+    { in: '#unchanged-checks' });
+  D.check('The placeholder of form controls is unchanged: input.placeholder reflects, and :placeholder-shown matches', spec('alt-placeholder-shown'), () => {
+    const actual = ['input', 'textarea'].map((name) => {
+      const control = document.createElement(name);
+      control.placeholder = 'Name';
+      return `${name}: attribute ${JSON.stringify(control.getAttribute('placeholder'))}, :placeholder-shown ${control.matches(':placeholder-shown') ? 'yes' : 'no'}`;
+    }).join('; ');
+    return D.same('input: attribute "Name", :placeholder-shown yes; textarea: attribute "Name", :placeholder-shown yes', actual);
+  }, { in: '#unchanged-checks', unchanged: true });
+  D.check('An img that has loaded, failed, or has no src never matches :stalled', spec('loading-state'),
+    () => withElements(`<img id="loaded" src="${freshImage()}" alt=""><img id="failed" src="${BROKEN_IMAGE}" alt=""><img id="none" alt="">`, async ($) => {
+      await Promise.all([$('loaded').complete ? null : eventOn($('loaded'), 'load'), $('failed').complete ? null : eventOn($('failed'), 'error')]);
+      return D.same('loaded: no; failed: no; no src: no', ['loaded', 'failed', 'none'].map((id) => `${id === 'none' ? 'no src' : id}: ${$(id).matches(':stalled') ? 'yes' : 'no'}`).join('; '));
+    }), { in: '#unchanged-checks', unchanged: true });
+  const namedSample = sample('<video class="sample" id="sample-named" muted width="160" height="100" placeholder="spinner" aria-label="Talk about herons"></video>');
+  fetching(namedSample);
+  D.look('A screen reader announces the element as it does without a placeholder', spec('a11y'), {
+    in: '#unchanged-checks',
+    precondition: () => (hasMediaSource ? showing(namedSample, 'spinner') : 'This browser has no MediaSource, so the page can’t keep a video fetching.'),
+    instruction: '<p>This row needs a screen reader. The sample is a video named “Talk about herons” that is showing a spinner. Move the screen ' +
+      'reader to it: it should announce a <strong>video named “Talk about herons”</strong>, and should <strong>not</strong> say “loading”, ' +
+      '“busy”, “spinner”, or “progress”. The placeholder is decoration: it has no text alternative, and the element isn’t exposed as busy.</p>',
+    live: namedSample,
+  });
+</script>
+</html>

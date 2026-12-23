@@ -6,7 +6,7 @@ exists to show that the spec's behavior can be built and is useful. It isn't mea
 | File | What it is |
 | --- | --- |
 | [placeholder-attribute.js](placeholder-attribute.js) | The polyfill. One script, no dependencies, no build step. It does nothing when the browser supports `placeholder` on images natively. |
-| [demo.html](demo.html) | The spec's examples, running live, with every image held back for a few seconds so the placeholders show. |
+| [demo.html](demo.html) | The polyfill demo: the spec's examples, running live on the polyfill, with every image held back for a few seconds so the placeholders show. To check a browser's own implementation, use the [native demo (no polyfill)](../demo/). |
 | [slow.js](slow.js) | The demo's service worker, which delays responses for URLs with `?delay=<ms>`. Not part of the polyfill. |
 | [photo.svg](photo.svg) | The demo's photo. |
 | [test.html](test.html) | Self-checking tests for the normative behavior. Open the page and it prints `PASS`/`FAIL` lines. |
@@ -42,8 +42,15 @@ chrome --headless=new --virtual-time-budget=5000 --dump-dom placeholder-attribut
 All 12 tests pass in Chrome. Without the script tag, 10 fail. The tests for a broken image and for other elements pass
 either way, because a browser without support shows no placeholder there either.
 
-The conformance tests in [../tests/](../tests/) pass with the polyfill except `property.html` and `pseudo-element.html`,
-which need the CSS property and pseudo-element (item 1 below).
+Of the 166 conformance subtests in [../tests/](../tests/), 111 pass with the polyfill. The other 55 are listed in
+[expected-failures.json](expected-failures.json), and
+[REQUIREMENTS.md](../tests/REQUIREMENTS.md#with-the-polyfill-expected-failures) names each one. Each has a label, also
+used in the list of differences below:
+
+- **Limit of script** (impossible in JavaScript), 47: the CSS property, the pseudo-element, and the pseudo-classes as
+  selectors (items 1 and 3), and `:stalled`.
+- **Polyfill gap** (possible, not done), 4: items 2, 6, and 7.
+- **Polyfill bug** (wrong), 4: items 5, 8, and 9.
 
 ## Spec-to-code map
 
@@ -70,7 +77,26 @@ which need the CSS property and pseudo-element (item 1 below).
 5. **Progressive images**: script can't see when an image has its first pass. The polyfill removes the placeholder
    once the browser knows a loading image's size, for every format, which is earlier than the spec's first pass for
    images that aren't progressive. `:loading` stops matching then too, though the spec keeps it until the load ends.
-6. **URLs** in the attribute are parsed as UTF-8, whatever the document's encoding.
+6. **URLs** in the attribute are parsed as UTF-8, whatever the document's encoding. *Polyfill gap*: an `<a>` element's
+   `href` would resolve with the document's encoding.
+7. **`getComputedStyle()` answers for `img` and `video` only.** For any other element,
+   `getPropertyValue('image-placeholder')` returns `""`, where the spec's initial value is `none`. So a `div` or a
+   `source` with a `placeholder` attribute can't be shown to have no hint. *Polyfill gap.*
+8. **A loaded image that gets a new `src` matches `:loading` again.** The polyfill looks at `naturalWidth`, which is 0
+   while the new image is pending in Chromium. HTML keeps the old image as the current request until the new one is
+   ready, so the spec says the element is not waiting and its placeholder doesn't come back. *Polyfill bug.*
+9. **An empty `poster=""` counts as a poster.** The polyfill treats the video as having a poster that has finished, so
+   it stops waiting. An empty attribute gives no poster frame URL, and the video's own state should decide.
+   *Polyfill bug.*
+
+Labels for the first five: item 1 is a *limit of script*, except that `querySelectorAll()`, `closest()`, and
+`CSS.supports()` could be patched as `matches()` is. In item 2, painting below the image and hiding the author's
+background are *polyfill gaps* (an overlay could paint above), and the missing fade follows from them. Item 3 is a
+*limit of script*: the placeholder of a background image is asked for with the property. Item 4 is a *polyfill gap*
+that no conformance test reaches. In item 5, leaving at the first data is a *limit of script* (a script can't see a
+first pass), and `:loading` stopping then is a *polyfill bug*: `img.complete` stays false until the image has
+arrived. A URL in the `image-placeholder` property is never fetched, checked against `img-src`, or painted, because
+the polyfill never sees the property (item 1).
 
 ## Notes for browser engines
 

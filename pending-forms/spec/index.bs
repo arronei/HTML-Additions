@@ -35,6 +35,7 @@ spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
             text: form owner; url: #form-owner
             text: submit; url: #concept-form-submit
             text: firing submission events; url: #firing-submission-events
+            text: constructing entry list; url: #constructing-entry-list
             text: interactively validate the constraints; url: #interactively-validate-the-constraints
             text: implicit submission; url: #implicit-submission
             text: planned navigation; url: #planned-navigation
@@ -42,6 +43,9 @@ spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
     urlPrefix: forms.html
         type: dfn
             text: submit button; url: #concept-submit-button
+    urlPrefix: links.html
+        type: dfn
+            text: cannot navigate; url: #cannot-navigate
     urlPrefix: common-microsyntaxes.html
         type: dfn
             text: boolean attribute; url: #boolean-attribute
@@ -160,10 +164,14 @@ navigation is <dfn>over</dfn> as soon as one of these is true:
 
 * It was stopped, by the user, by script, or because another navigation of the same navigable
     replaced it.
-* It was blocked before it started, for example by Content Security Policy, or because a
-    <code>navigate</code> event listener canceled it.
-* It ended without a new document: the response was a download, or had the status 204 or 205, or the
-    URL was handed to other software, as with <code>mailto:</code>.
+* It was refused: by sandboxing or Content Security Policy, because a <code>navigate</code> event
+    listener canceled it, because the user chose to stay when <code>beforeunload</code> asked, or
+    because the navigable was already moving through its history.
+* It ended without a new document: the response was a download, or had the status 204 or 205; the
+    URL was handed to other software, as with <code>mailto:</code>; or it was a
+    <code>javascript:</code> URL whose script didn't produce a document.
+* It only moved to a fragment. A <code>GET</code> form whose URL differs from the current one in
+    nothing but its fragment stays in the same document.
 * A <code>navigate</code> event listener took it over with {{NavigateEvent/intercept()}}, and every
     handler it gave has finished, or one has failed.
 * A new document, which may be an error page, became the active document of the navigable. If that
@@ -182,7 +190,8 @@ changed as follows. Inserted text is <ins>marked like this</ins>.
 <div algorithm="form submission (patched)">
     To [=submit=] a <{form}> element |form| from an element |submitter|:
 
-    1. The checks that |form| can navigate, as today.
+    1. If |form| [=cannot navigate=], if its [=constructing entry list=] is true, or if its document
+        is sandboxed against submitting forms, then return, as today.
 
     1. <ins>Let |holds| be 1, and let |promises| be an empty [=list=].</ins>
 
@@ -194,7 +203,9 @@ changed as follows. Inserted text is <ins>marked like this</ins>.
             return.</ins>
 
         1. Set |form|'s [=firing submission events=] to true, set the user validity of its controls,
-            and [=interactively validate the constraints=], as today.
+            and, unless |submitter|'s no-validate state is true, [=interactively validate the
+            constraints=]. If the result is negative, then set |form|'s [=firing submission events=]
+            to false and return, as today.
 
         1. Fire the {{HTMLElement/submit}} event at |form|, as today. Let |shouldContinue| be the
             result, <ins>and set |promises| to the event's [=SubmitEvent/submission
@@ -218,16 +229,26 @@ changed as follows. Inserted text is <ins>marked like this</ins>.
 
     1. If the {{HTMLElement/submit}} event was fired and |shouldContinue| is false, then return.
 
-    1. The remaining steps, as today, which construct the entry list and
-        [=plan to navigate=]. <ins>If they return without planning a navigation, for example because
-        the method is <code>dialog</code>, then [=release a hold=] on |pending| of |form|.
-        Otherwise, [=release a hold=] on |pending| of |form| when the navigation is [=over=], or
-        when |form|'s [=planned navigation=] is replaced before it starts.</ins>
+    1. The remaining steps, as today. They check again whether |form| [=cannot navigate=], construct
+        the entry list, which fires <code>formdata</code>, make that check once more, and then close
+        a dialog or [=plan to navigate=].
+
+        <ins>If they return without planning a navigation, then [=release a hold=] on |pending| of
+        |form|. This happens when |form| [=cannot navigate=] any more, for example because a listener
+        removed it; when the method is <code>dialog</code>; when the action isn't a valid URL; and
+        when no navigable can be chosen for the target, such as a blocked popup.</ins>
+
+        <ins>Otherwise, [=release a hold=] on |pending| of |form| when the navigation is [=over=], or
+        when |form|'s [=planned navigation=] is removed from its task queue by a later submission,
+        whichever is first.</ins>
 </div>
 
 Note: The check for <{form/singlesubmit}> comes before constraint validation and before the
 {{HTMLElement/submit}} event. A submission that is ignored shows no validation message and fires no
 <code>submit</code> event. The button's <code>click</code> event still fires.
+
+The form is already [=form/submitting=] when <code>formdata</code> fires, but not yet when
+<code>submit</code> does, since a listener can still cancel the submission.
 
 <code>form.submit()</code> skips the check, as it skips validation and the <code>submit</code> event.
 Scripts often cancel <code>submit</code>, do some work, and then call <code>form.submit()</code>. If

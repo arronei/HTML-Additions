@@ -36,7 +36,7 @@ Adds the `interaction` keyword to the `loading` attribute of `iframe`, and a `lo
 
 - Activation reaches only a frame in the same renderer process: a cross-site iframe that loads out of process gets no poster activation (activation-features.html "a frame on another origin gets the activation for a named feature" fails). Passing it needs a browser-side change to send the tokens with the navigation.
 - Only fullscreen, payment and display-capture have Capability Delegation tokens; other named features that need activation get nothing. The tokens start at the commit, not at the click, so they can last up to the commit delay longer than the spec says, and the pending timestamp is the time of the click handler, not the window's last activation timestamp.
-- A navigation by name to a waiting `object` isn't implemented: the object has no content frame while it waits, so the name lookup doesn't find it (target.html "a link that targets a waiting object by name..."). A navigation by name that targets a waiting iframe whose frame is out of process (a remote frame re-waiting for another origin) doesn't reach the renderer hook either.
+- A navigation by name that targets a waiting iframe whose frame is out of process (a remote frame waiting again for another origin) doesn't reach the renderer hook. The lookup of a waiting `object` by name finds only objects in same-process documents of the page (not in shadow trees or other pages), and only after no frame of that name is found, not in tree order; it walks each local document's DOM on such a miss.
 - An `object` whose `data` is an image is loaded by its image loader and doesn't wait.
 - An iframe whose `src` is set to `about:blank` after insertion stops waiting instead of waiting for it (REQUIREMENTS.md ambiguity 6).
 - The poster is fetched within a fixed 1250px of the viewport, not the connection-dependent lazy image distance from Settings.
@@ -105,6 +105,7 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/html_iframe_element.cc`
 - `third_party/blink/renderer/core/html/html_iframe_element.h`
 - `third_party/blink/renderer/core/html/html_iframe_element.idl`
+- `third_party/blink/renderer/core/html/html_object_element.cc`
 - `third_party/blink/renderer/core/html/html_object_element.h`
 - `third_party/blink/renderer/core/html/html_object_element.idl`
 - `third_party/blink/renderer/core/html/html_plugin_element.cc`
@@ -125,6 +126,7 @@ The patch changes these files:
 - `third_party/blink/renderer/core/layout/replaced_layout_algorithm.h`
 - `third_party/blink/renderer/core/loader/document_loader.cc`
 - `third_party/blink/renderer/core/page/focus_controller.cc`
+- `third_party/blink/renderer/core/page/frame_tree.cc`
 - `third_party/blink/renderer/core/style/computed_style_constants.h`
 - `third_party/blink/renderer/modules/accessibility/ax_node_object.cc`
 - `third_party/blink/renderer/modules/accessibility/ax_object.cc`
@@ -227,7 +229,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Third patch (2026-12-22): the proposal's tests grew from 66 to 213 subtests (a6adf95) and cover embed and object, waiting again by origin, navigation by name, the drawn facade and the activation rules. Added `loading`/`poster` on embed and object (waiting before any fetch, plugin or content frame, fallback content hidden); the activated origin, so a later src of another origin (or any data: URL) waits again; removal forgetting the pending activation; navigation by name, window.open() and location ending an iframe's wait, with activation passed only for a trusted link click or form submission; the facade drawing (new LayoutInteractionFacade with poster, caption and an element-backed, author-stylable ::poster-button), with a lazy, non-blocking poster fetch; pending activation for every named feature with a non-empty allowlist parsed from the allow attribute alone (fullscreen, payment and display-capture through Capability Delegation tokens), consumable and only for the first document within the transient activation duration. UA rules now sit behind `@supports blink-feature(IframePoster) or blink-feature(HTMLAdditions)` and cover embed and object. Resynced wpt_internal/iframe-poster with the proposal's tests (now with reftests, manual tests and the service worker resources) and extended edge-cases.html with embed/object waiting, fallback content, ::poster-button styling, poster and title changes, and an empty allowlist.
+Third patch (2026-12-22): the proposal's tests grew from 66 to 213 subtests (a6adf95) and cover embed and object, waiting again by origin, navigation by name, the drawn facade and the activation rules. Added `loading`/`poster` on embed and object (waiting before any fetch, plugin or content frame, fallback content hidden); the activated origin, so a later src of another origin (or any data: URL) waits again; removal forgetting the pending activation; navigation by name, window.open() and location ending an iframe's wait, with activation passed only for a trusted link click or form submission; the facade drawing (new LayoutInteractionFacade with poster, caption and an element-backed, author-stylable ::poster-button), with a lazy, non-blocking poster fetch; pending activation for every named feature with a non-empty allowlist parsed from the allow attribute alone (fullscreen, payment and display-capture through Capability Delegation tokens), consumable and only for the first document within the transient activation duration. UA rules now sit behind `@supports blink-feature(IframePoster) or blink-feature(HTMLAdditions)` and cover embed and object. Resynced wpt_internal/iframe-poster with the proposal's tests (now with reftests, manual tests and the service worker resources) and extended edge-cases.html with embed/object waiting, fallback content, ::poster-button styling, poster and title changes, and an empty allowlist. Follow-up (2026-12-22, spec d12ba6d): FrameTree::FindFrameForNavigationInternal now also considers a waiting `object` with the target name, creates its content frame (about:blank only, its data isn't loaded) through HTMLObjectElement::CreateContentFrameForNavigationByName(), and returns it; the navigation then ends the wait in LocalFrame::Navigate. REQUIREMENTS.md resynced.
 
 ## Feedback
 

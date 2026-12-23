@@ -1,4 +1,4 @@
-From 5a3f1be984082e8f0ffa20410de474ce328f57b2 Mon Sep 17 00:00:00 2001
+From 2a869f4da7b7cafda4e463dacde2afc753b68729 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Wed, 16 Dec 2026 23:59:03 -0800
 Subject: [PATCH] [Project Incubator] Click-to-load iframes:
@@ -35,7 +35,8 @@ Not upstreamed: an experiment published by Project Incubator.
  .../renderer/core/html/html_iframe_element.cc |  81 ++++
  .../renderer/core/html/html_iframe_element.h  |  17 +
  .../core/html/html_iframe_element.idl         |   9 +-
- .../renderer/core/html/html_object_element.h  |   7 +-
+ .../renderer/core/html/html_object_element.cc |  14 +
+ .../renderer/core/html/html_object_element.h  |  13 +-
  .../core/html/html_object_element.idl         |   5 +
  .../renderer/core/html/html_plugin_element.cc |  75 +++-
  .../renderer/core/html/html_plugin_element.h  |   9 +
@@ -55,12 +56,13 @@ Not upstreamed: an experiment published by Project Incubator.
  .../core/layout/replaced_layout_algorithm.h   |   1 +
  .../renderer/core/loader/document_loader.cc   |  77 ++++
  .../renderer/core/page/focus_controller.cc    |  11 +
+ .../blink/renderer/core/page/frame_tree.cc    |  57 +++
  .../core/style/computed_style_constants.h     |   3 +
- .../modules/accessibility/ax_node_object.cc   |  49 +-
+ .../modules/accessibility/ax_node_object.cc   |  49 ++-
  .../modules/accessibility/ax_object.cc        |   6 +-
  .../platform/runtime_enabled_features.json5   |  14 +
  .../wpt_internal/iframe-poster/README.md      |  96 ++++
- .../iframe-poster/REQUIREMENTS.md             | 418 ++++++++++++++++++
+ .../iframe-poster/REQUIREMENTS.md             | 414 ++++++++++++++++++
  .../iframe-poster/accessibility.html          | 148 +++++++
  .../activation-expiry.https.html              |  95 ++++
  .../iframe-poster/activation-features.html    | 169 +++++++
@@ -109,7 +111,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../wpt_internal/iframe-poster/target.html    | 142 ++++++
  .../wpt_internal/iframe-poster/waiting.html   | 197 +++++++++
  tools/metrics/histograms/enums.xml            |   2 +
- 95 files changed, 5801 insertions(+), 6 deletions(-)
+ 97 files changed, 5874 insertions(+), 6 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/interaction_facade.cc
  create mode 100644 third_party/blink/renderer/core/html/interaction_facade.h
  create mode 100644 third_party/blink/renderer/core/layout/layout_interaction_facade.cc
@@ -1278,8 +1280,33 @@ index f18aa01f2043a..d51b2c0ed6992 100644
  
      // Trust Tokens request parameters (https://github.com/wicg/trust-token-api)
      [RuntimeEnabled=PrivateStateTokens, SecureContext, Reflect, MeasureAs=TrustTokenIframe] attribute DOMString privateToken;
+diff --git a/third_party/blink/renderer/core/html/html_object_element.cc b/third_party/blink/renderer/core/html/html_object_element.cc
+index 808a54a0a7a2a..3d07fcc6a8493 100644
+--- a/third_party/blink/renderer/core/html/html_object_element.cc
++++ b/third_party/blink/renderer/core/html/html_object_element.cc
+@@ -433,6 +433,20 @@ void HTMLObjectElement::AssociateWith(HTMLFormElement* form) {
+   AssociateByParser(form);
+ }
+ 
++Frame* HTMLObjectElement::CreateContentFrameForNavigationByName() {
++  if (!IsWaitingForInteraction()) {
++    return nullptr;
++  }
++  if (!ContentFrame()) {
++    // A null URL gives the new frame only its initial about:blank document.
++    // The wait ends when the navigation that chose the object reaches
++    // LocalFrame::Navigate().
++    LoadOrRedirectSubframe(KURL(), GetNameAttribute(),
++                           /*replace_current_item=*/true);
++  }
++  return ContentFrame();
++}
++
+ bool HTMLObjectElement::DidFinishLoading() const {
+   if (!isConnected())
+     return false;
 diff --git a/third_party/blink/renderer/core/html/html_object_element.h b/third_party/blink/renderer/core/html/html_object_element.h
-index ca92920f6c247..9ac07c2502b41 100644
+index ca92920f6c247..5779386c60020 100644
 --- a/third_party/blink/renderer/core/html/html_object_element.h
 +++ b/third_party/blink/renderer/core/html/html_object_element.h
 @@ -69,7 +69,12 @@ class CORE_EXPORT HTMLObjectElement final : public HTMLPlugInElement,
@@ -1296,6 +1323,19 @@ index ca92920f6c247..9ac07c2502b41 100644
  
    FrameOwnerElementType OwnerType() const final {
      return FrameOwnerElementType::kObject;
+@@ -93,6 +98,12 @@ class CORE_EXPORT HTMLObjectElement final : public HTMLPlugInElement,
+   // the loading regardless of success or failure.
+   bool DidFinishLoading() const;
+ 
++  // Project Incubator: a navigation by name chose this object while it waits
++  // for interaction. Creates its content frame without loading the resource
++  // that data gives, and returns it, or null if it can't.
++  // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#embed-and-object
++  Frame* CreateContentFrameForNavigationByName();
++
+   enum class ErrorEventPolicy {
+     kDoNotDispatch,
+     kDispatch,
 diff --git a/third_party/blink/renderer/core/html/html_object_element.idl b/third_party/blink/renderer/core/html/html_object_element.idl
 index 7872c7ca4841d..07cf716374dd5 100644
 --- a/third_party/blink/renderer/core/html/html_object_element.idl
@@ -2364,6 +2404,95 @@ index 968e0eaccecd4..a2af932ba6c80 100644
    if (owner && (has_remote_frame || !IsA<HTMLPlugInElement>(*element) ||
                  !element->IsKeyboardFocusableSlow())) {
      // FIXME: We should not focus frames that have no scrollbars, as focusing
+diff --git a/third_party/blink/renderer/core/page/frame_tree.cc b/third_party/blink/renderer/core/page/frame_tree.cc
+index 9e3bb8dc465ee..bf580fae35431 100644
+--- a/third_party/blink/renderer/core/page/frame_tree.cc
++++ b/third_party/blink/renderer/core/page/frame_tree.cc
+@@ -23,6 +23,7 @@
+ #include "base/compiler_specific.h"
+ #include "base/types/pass_key.h"
+ #include "third_party/blink/renderer/core/dom/document.h"
++#include "third_party/blink/renderer/core/dom/element_traversal.h"
+ #include "third_party/blink/renderer/core/frame/frame_client.h"
+ #include "third_party/blink/renderer/core/frame/local_dom_window.h"
+ #include "third_party/blink/renderer/core/frame/local_frame.h"
+@@ -30,6 +31,7 @@
+ #include "third_party/blink/renderer/core/frame/local_frame_view.h"
+ #include "third_party/blink/renderer/core/frame/remote_frame.h"
+ #include "third_party/blink/renderer/core/frame/remote_frame_view.h"
++#include "third_party/blink/renderer/core/html/html_object_element.h"
+ #include "third_party/blink/renderer/core/loader/frame_load_request.h"
+ #include "third_party/blink/renderer/core/page/chrome_client.h"
+ #include "third_party/blink/renderer/core/page/create_window.h"
+@@ -199,6 +201,52 @@ unsigned FrameTree::ChildCount() const {
+   return count;
+ }
+ 
++namespace {
++
++// Project Incubator: the rules for choosing a navigable by name also consider
++// every object element that waits for interaction, as if it had a content
++// navigable with its name. The one chosen gets its content frame now, without
++// loading what its data attribute gives; navigating that frame ends the wait.
++// https://arronei.github.io/HTML-Additions/iframe-poster/spec/#embed-and-object
++// TODO: arronei: this walks the DOM of every local document in the page, and
++// runs only after no frame of that name was found, so a waiting object comes
++// after every frame instead of in tree order. Objects in another process, in
++// shadow trees or in other pages are not found.
++Frame* FindWaitingObjectForNavigation(LocalFrame& current_frame,
++                                      const AtomicString& name,
++                                      const KURL& url) {
++  for (Frame* frame = &current_frame.Tree().Top(); frame;
++       frame = frame->Tree().TraverseNext()) {
++    auto* local_frame = DynamicTo<LocalFrame>(frame);
++    if (!local_frame || !local_frame->GetDocument() ||
++        !current_frame.CanNavigate(*local_frame, url)) {
++      continue;
++    }
++    HTMLObjectElement* found = nullptr;
++    for (HTMLObjectElement& object :
++         Traversal<HTMLObjectElement>::DescendantsOf(
++             *local_frame->GetDocument())) {
++      if (object.IsWaitingForInteraction() &&
++          object.GetNameAttribute() == name) {
++        found = &object;
++        break;
++      }
++    }
++    if (!found) {
++      continue;
++    }
++    // Creating the frame can run script, so the walk stops here.
++    Frame* content_frame = found->CreateContentFrameForNavigationByName();
++    if (content_frame && current_frame.CanNavigate(*content_frame, url)) {
++      return content_frame;
++    }
++    return nullptr;
++  }
++  return nullptr;
++}
++
++}  // namespace
++
+ Frame* FrameTree::FindFrameByName(const AtomicString& name) const {
+   // Named frame lookup should always be relative to a local frame.
+   DCHECK(IsA<LocalFrame>(this_frame_.Get()));
+@@ -345,6 +393,15 @@ Frame* FrameTree::FindFrameForNavigationInternal(
+     }
+   }
+ 
++  // Project Incubator: a waiting object with that name. Only for a navigation,
++  // since choosing the object creates its frame.
++  if (request && RuntimeEnabledFeatures::IframePosterEnabled()) {
++    if (Frame* frame =
++            FindWaitingObjectForNavigation(*current_frame, name, url)) {
++      return frame;
++    }
++  }
++
+   // In fenced frames, only resolve target names using the above lookup methods
+   // (keywords, descendants, and the rest of the frame tree within the fence).
+   // TODO(crbug.com/1262022): Remove this early return when we get rid of
 diff --git a/third_party/blink/renderer/core/style/computed_style_constants.h b/third_party/blink/renderer/core/style/computed_style_constants.h
 index 446626defb278..edab2bc2c0ad4 100644
 --- a/third_party/blink/renderer/core/style/computed_style_constants.h
@@ -2606,10 +2735,10 @@ index 0000000000000..3d029b23791c0
 +- **Polyfill bug** (wrong), 1: a poster that fails to load shows a broken-image icon (reftests/poster-broken.html).
 diff --git a/third_party/blink/web_tests/wpt_internal/iframe-poster/REQUIREMENTS.md b/third_party/blink/web_tests/wpt_internal/iframe-poster/REQUIREMENTS.md
 new file mode 100644
-index 0000000000000..46e2b0e93b31b
+index 0000000000000..3a71008479dcf
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/iframe-poster/REQUIREMENTS.md
-@@ -0,0 +1,418 @@
+@@ -0,0 +1,414 @@
 +# Click-to-load iframes: requirements and tests
 +
 +Every testable requirement in the [Click-to-Load Iframes spec](https://arronei.github.io/HTML-Additions/iframe-poster/spec/), section by section, with the subtests that
@@ -3020,14 +3149,10 @@ index 0000000000000..46e2b0e93b31b
 +    (`moveBefore()`) counts as removal is not said.
 +13. **User settings** ([#user-settings](https://arronei.github.io/HTML-Additions/iframe-poster/spec/#user-settings)) have
 +    no test hook. If they are to be tested, WebDriver needs a way to set them.
-+14. **How does a link find a waiting `object` by name?** [#embed-and-object](https://arronei.github.io/HTML-Additions/iframe-poster/spec/#embed-and-object)
-+    says that while an `object` waits "no plugin or content navigable is created", and also that
-+    #navigating-a-waiting-frame "applies to an `object` element with a `name` attribute". In HTML a `target` finds a
-+    navigable by its name, and a waiting `object` has none, so by HTML's rules the link opens a new window. The tests
-+    follow both sentences: embed-object.html "a waiting object has no content navigable until it loads" and
-+    target.html "a link that targets a waiting object by name loads there and ends the wait". An implementation can
-+    pass both only if choosing a navigable by name also looks at waiting `object` elements and creates the navigable
-+    then. The spec should say so, or drop one of the two.
++14. **Settled: a link finds a waiting `object` by name.** [#embed-and-object](https://arronei.github.io/HTML-Additions/iframe-poster/spec/#embed-and-object)
++   now says that name lookup also considers a waiting `object` as if it had a content navigable with that name, and
++   that its navigable is created when it is chosen (owner's decision, 2026-12-22). So embed-object.html "a waiting object
++   has no content navigable until it loads" and target.html "a link that targets a waiting object by name…" both hold.
 diff --git a/third_party/blink/web_tests/wpt_internal/iframe-poster/accessibility.html b/third_party/blink/web_tests/wpt_internal/iframe-poster/accessibility.html
 new file mode 100644
 index 0000000000000..8532bdc46e01e

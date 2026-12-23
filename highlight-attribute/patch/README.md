@@ -30,17 +30,18 @@ them cover yet.
 
 ## What the patch implements
 
-A first, deliberately small patch for the highlight attribute. It adds the `highlight` content attribute, reflected as a DOMString by `HTMLElement.highlight` on every HTML element, and the read-only `CSS.highlightLanguages` attribute, which returns the same frozen, sorted, lowercase array each time (`css`, `html`, `javascript`, `js`, `json`, `ts`, `typescript`). Both are gated on the HighlightAttribute runtime feature, implied by HTMLAdditions; with it off nothing changes. Tokenizing and the `::token()` pseudo-element are not implemented yet, so code is not highlighted.
+The highlight attribute, level 1. `<code highlight="…">` is tokenized in Blink by small table-driven C++ tokenizers for CSS, HTML (with the CSS in `<style>` and the JavaScript or JSON in `<script>`, by its case-insensitive type), JavaScript, JSON and TypeScript, over the code text (all descendant text, so a token can cross a child element). Tokens are painted as a new highlight layer, below every other highlight, styled by the new `::token(<custom-ident> [, <custom-ident>]?)` highlight pseudo-element, which takes part in highlight inheritance and getComputedStyle(). A UA default theme (light-dark() colors for 11 categories) matches every element. Copying, cutting or dragging highlighted code writes the painted token colors as inline styles in the text/html data. `HTMLElement.highlight` reflects the attribute and `CSS.highlightLanguages` lists the names the tokenizers accept. Gated on HighlightAttribute, implied by HTMLAdditions.
 
 ### Not implemented yet
 
-- No tokenizers: `<code highlight>` text is not split into tokens and nothing is painted differently, so the reftests in `reftests/` fail.
-- No `::token(name[, language])` pseudo-element: no selector parsing, `CSS.supports(selector(::token(...)))`, style resolution, highlight inheritance or painting, so `token-pseudo-element.html` fails.
-- No default theme (UA colors per category that follow `color-scheme`).
-- No re-highlighting of editable code as the user types, and no handling of `<script>`/`<style>` contents inside highlighted HTML.
-- `CSS.highlightLanguages` lists the names the spec requires even though none is highlighted yet, so pages that feature-detect with it will skip their own highlighter. It should list only languages that actually have a tokenizer.
-- `webexposed/global-interface-listing` baselines (non-stable) are not updated for the new `HTMLElement.highlight` and `CSS.highlightLanguages` members.
-- Not built: `[SameObject, SaveSameObject]` on a namespace attribute is modelled on `PerformanceObserver.supportedEntryTypes` (a static attribute), checked by reading the bindings generator only.
+- Not built: every API was checked against the worktree headers only. Least sure: `std::ranges::is_sorted` in `static_assert`s over the `std::array` keyword tables, `base::NoDestructor<std::array<AtomicString, N>>` initialised from a lambda, and the `HeapHashMap<WeakMember<const Text>, unsigned>` in `CodeHighlighter`.
+- Tokens are recomputed for the whole `<code>` element on any change to its text or attribute (no incremental tokenizing), and code text past 1 MiB is shown as plain text.
+- JavaScript: a template literal is one string token (the code in `${}` isn't tokenized), and declarations are recognised with a simple look-behind, not a parser (both marked TODO).
+- CSS: a comment inside a selector is colored as the selector. HTML: character references in attribute values aren't decoded before the `type` of a `<script>` is read.
+- Ink overflow ignores `::token()` text decorations and shadows, so a thick `text-decoration` or a `text-shadow` on a token can be clipped at the line box edges.
+- In copied HTML of inline code that doesn't preserve white space, a lone space at the edge of a token piece may become a non-breaking space.
+- DevTools shows `::token()` styles as `::highlight` (the protocol has no token pseudo type).
+- `webexposed/global-interface-listing` baselines are not updated for `HTMLElement.highlight` and `CSS.highlightLanguages`.
 
 ## Before you start
 
@@ -83,24 +84,180 @@ The patch changes these files:
 - `chrome/browser/flag-metadata.json`
 - `chrome/browser/flag_descriptions.h`
 - `third_party/blink/renderer/core/css/css.idl`
+- `third_party/blink/renderer/core/css/css_default_style_sheets.cc`
+- `third_party/blink/renderer/core/css/css_default_style_sheets.h`
+- `third_party/blink/renderer/core/css/css_selector.cc`
+- `third_party/blink/renderer/core/css/css_selector.h`
 - `third_party/blink/renderer/core/css/dom_window_css.cc`
 - `third_party/blink/renderer/core/css/dom_window_css.h`
+- `third_party/blink/renderer/core/css/element_rule_collector.cc`
+- `third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc`
+- `third_party/blink/renderer/core/css/parser/css_selector_parser.cc`
+- `third_party/blink/renderer/core/css/resolver/match_result.h`
+- `third_party/blink/renderer/core/css/resolver/style_resolver.cc`
+- `third_party/blink/renderer/core/css/resolver/style_resolver.h`
+- `third_party/blink/renderer/core/css/rule_set.cc`
+- `third_party/blink/renderer/core/css/selector_checker.cc`
+- `third_party/blink/renderer/core/dom/document.cc`
+- `third_party/blink/renderer/core/dom/element.cc`
+- `third_party/blink/renderer/core/dom/element.h`
+- `third_party/blink/renderer/core/editing/serializers/styled_markup_accumulator.cc`
+- `third_party/blink/renderer/core/editing/serializers/styled_markup_accumulator.h`
+- `third_party/blink/renderer/core/highlight/build.gni`
+- `third_party/blink/renderer/core/highlight/code_highlighter.cc`
+- `third_party/blink/renderer/core/highlight/code_highlighter.h`
+- `third_party/blink/renderer/core/highlight/code_tokenizer.cc`
+- `third_party/blink/renderer/core/highlight/code_tokenizer.h`
+- `third_party/blink/renderer/core/highlight/code_tokenizer_test.cc`
+- `third_party/blink/renderer/core/highlight/highlight_pseudo_element.cc`
+- `third_party/blink/renderer/core/highlight/highlight_style_utils.cc`
 - `third_party/blink/renderer/core/html/html_attribute_names.json5`
+- `third_party/blink/renderer/core/html/html_element.cc`
 - `third_party/blink/renderer/core/html/html_element.idl`
+- `third_party/blink/renderer/core/inspector/inspector_dom_agent.cc`
+- `third_party/blink/renderer/core/layout/layout_object.cc`
+- `third_party/blink/renderer/core/paint/highlight_overlay.cc`
+- `third_party/blink/renderer/core/paint/highlight_overlay.h`
+- `third_party/blink/renderer/core/paint/highlight_painter.cc`
+- `third_party/blink/renderer/core/paint/highlight_painter.h`
+- `third_party/blink/renderer/core/paint/marker_range_mapping_context.cc`
+- `third_party/blink/renderer/core/paint/marker_range_mapping_context.h`
+- `third_party/blink/renderer/core/style/computed_style.h`
+- `third_party/blink/renderer/core/style/computed_style_constants.h`
+- `third_party/blink/renderer/core/style/computed_style_extra_fields.json5`
+- `third_party/blink/renderer/core/style/style_highlight_data.cc`
+- `third_party/blink/renderer/core/style/style_highlight_data.h`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/README.md`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/REQUIREMENTS.md`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/baseline-passes.json`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/copy.https.html`
 - `third_party/blink/web_tests/wpt_internal/highlight-attribute/dom.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/drag.html`
 - `third_party/blink/web_tests/wpt_internal/highlight-attribute/edge-cases.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/find-in-page.tentative.html`
 - `third_party/blink/web_tests/wpt_internal/highlight-attribute/idl.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/manual/assistive-technology-manual.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/manual/painting-manual.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/manual/steps.js`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/background-color-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/background-color.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/broken-code-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/broken-code.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/code-text-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/code-text.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/color-scheme-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/color-scheme.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/css-at-rules-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/css-at-rules.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/css-comments-strings-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/css-comments-strings.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/css-declarations-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/css-declarations.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/css-descriptors.tentative-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/css-descriptors.tentative.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/css-functions-punctuation-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/css-functions-punctuation.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/css-numbers-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/css-numbers.html`
 - `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/css-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/css-selectors-commas-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/css-selectors-commas.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/css-selectors-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/css-selectors.html`
 - `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/css.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/dynamic-attribute-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/dynamic-attribute.html`
 - `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/dynamic-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/dynamic-text-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/dynamic-text.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/dynamic-tree-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/dynamic-tree.html`
 - `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/dynamic.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/editing-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/editing.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/html-attributes-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/html-attributes.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/html-comments-doctype-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/html-comments-doctype.html`
 - `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/html-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/html-script-javascript-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/html-script-javascript.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/html-script-json-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/html-script-json.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/html-script-legacy-types-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/html-script-legacy-types.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/html-script-other-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/html-script-other.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/html-script-type-case.tentative-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/html-script-type-case.tentative.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/html-style-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/html-style.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/html-tags-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/html-tags.html`
 - `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/html.html`
 - `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/javascript-ref.html`
 - `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/javascript.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/js-comments-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/js-comments.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/js-keywords-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/js-keywords.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/js-names-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/js-names.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/js-numbers-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/js-numbers.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/js-operators-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/js-operators.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/js-strings-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/js-strings.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/js-word-position-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/js-word-position.html`
 - `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/json-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/json-values-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/json-values.html`
 - `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/json.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/language-names-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/language-names-unsupported-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/language-names-unsupported.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/language-names.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/originating-element-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/originating-element.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/other-elements-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/other-elements.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/painting-custom-highlight-priority-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/painting-custom-highlight-priority.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/painting-custom-highlight-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/painting-custom-highlight.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/painting-selection-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/painting-selection.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/painting-target-text-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/painting-target-text.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/properties-applied-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/properties-applied.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/properties-not-applied-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/properties-not-applied.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/scripting-disabled-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/scripting-disabled.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/shadow-tree-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/shadow-tree.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/token-cascade-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/token-cascade.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/token-language-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/token-language.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/token-names-escapes-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/token-names-escapes.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/token-names-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/token-names.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/ts-import-as-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/ts-import-as.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/ts-javascript-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/ts-javascript.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/ts-keywords-as-identifiers-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/ts-keywords-as-identifiers.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/ts-keywords-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/ts-keywords.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/ts-types-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/ts-types.html`
 - `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/typescript-ref.html`
 - `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/typescript.html`
 - `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/unknown-language-ref.html`
@@ -155,7 +312,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-First patch.
+Brought up to the reviewed spec (proposal ddc4cbc0be0c). Added the five tokenizers (`core/highlight/code_tokenizer.*`, with the rules that a word after `.` or `?.` is a property or function, a word after `new`/`class`/`extends`/`instanceof` is a type even before `(`, names after `as` in TypeScript imports and exports aren't types, and `<script type>` compares ASCII case-insensitively); `CodeHighlighter`, a Document supplement that caches each `<code>`'s tokens and drops them on text, tree or attribute changes; the `::token()` pseudo-element (new PseudoId and PseudoType, parser that rejects CSS-wide keywords and `default` as names or languages, matching, highlight inheritance keyed by category or category plus language, getComputedStyle()); the default theme as a UA RuleSet matched for every element; a token highlight layer in HighlightOverlay/HighlightPainter; and token colors in the copy/drag markup serializer. Unlike `::highlight()`, a universal `::token()` style is recomputed wherever an element's color scheme differs from its parent's, so light-dark() follows each element's color-scheme. `CSS.highlightLanguages` now comes from the tokenizer table. Tests resynced byte for byte from the proposal's tests/ and edge-cases.html extended for serialization, CSS-wide keywords, light-dark() in a nested color scheme, NUL in names, and nested or changing code.
 
 ## Feedback
 

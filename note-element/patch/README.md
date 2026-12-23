@@ -30,17 +30,30 @@ them cover yet.
 
 ## What the patch implements
 
-Level 1 only. Adds the `note` and `notes` elements (both `HTMLElement`, parsed as ordinary elements) and the `float` value `footnote`, which only parses with the feature on. A user agent rule gives `note` `float: footnote` and `list-style-type: decimal`, and `notes` `display: block`. `float: footnote` doesn't make a float box. A note with `float: footnote` is exposed with the `doc-footnote` role and named "Footnote" followed by its note mark: its number among the notes of its footnote scope (the nearest article, aside, nav, section or body), in its `list-style-type` counter style, string or `symbols()`; `aria-label` and `aria-labelledby` override it. A note in place has no role.
+Level 1 only. Adds the `note` and `notes` elements (`HTMLElement` to script) and the `float` value `footnote`, which parses only with the feature on. A note whose computed float is footnote is a footnote: its box is moved, without changing the DOM, into its notes area, which is the box of the first `notes` element of its footnote scope (the nearest article, aside, nav, section or body; otherwise the last one before it), or else an anonymous block kept as the last child of the scope's box. This follows Blink's overscroll-area reparenting: the note attaches its box to the area through a redirected attach context, and `IsLayoutObjectReparented` covers it. The note generates `::footnote-call` (a layout sibling where the note is written, like `::scroll-marker-group`) and `::footnote-marker` (a child, after `::marker`). Their `content: normal` is the note mark: the note's number in its scope in its `list-style-type` counter style, string or `symbols()`. Each resets the `footnote` counter to that number. Both are focusable (tabindex 0) in box-tree order, so the call follows the text and the marker and content come in the notes area. A trusted click or Enter on one focuses the other. `:focus-visible` applies after them. Copying a selection puts each footnote's mark where its call is and the footnote's text after the selection. Accessibility: the footnote is `doc-footnote`, named "Footnote <mark>". The call is `doc-noteref`, named "Footnote <mark>", and the marker is `link`, named "Back to reference <mark>". `aria-label` and `aria-labelledby` override the names. A note in place has no role.
 
 ### Not implemented yet
 
-- level2_excluded: the spec's level 2 isn't patched (Arron's rule: no patches for level 2). `float: sidenote` and `float: popover` don't parse, so a declaration using them is dropped and the note stays a footnote, as the spec says for a level 1 user agent. No sidenote layout, no popover presentation, no paged-media footnote area. The level 2 subtests are removed from the wpt_internal copy (see Changes to tests).
-- Footnotes aren't moved: a `float: footnote` note is rendered in place instead of in its notes area (the first `notes` element of its footnote scope, or an anonymous box at the end of the scope), so `notes` stays empty.
-- No `::footnote-call` or `::footnote-marker` pseudo-elements: no call or marker is rendered, nothing is in the tab order, and Enter can't move between call and note (keyboard.html fails).
-- `content: normal` for the call and marker and the `footnote` counter aren't implemented.
-- The accessible name's "Footnote" isn't localized. The call and marker roles (`doc-noteref`, `link`) and moving a footnote's accessibility node to its notes area aren't implemented.
-- The wpt_internal copies of `rendering.html` and `dynamic.html` predate the proposal's current tests (which add notes-element placement and multiple-notes numbering tests); they weren't resynced in the level 2 removal.
-- Not verified by a build after the level 2 removal: `EFloat` grows from 5 to 6 values (`footnote`); `IsFloating()` treats `footnote` as not floating.
+- level2_excluded: the spec's level 2 isn't patched (Arron's rule: no patches for level 2). `float: sidenote` and `float: popover` don't parse, so the note stays a footnote, as the spec says for a level 1 user agent. There is no sidenote layout, popover presentation or paged-media footnote area. The current tests have no level 2 subtests, so none are skipped.
+- Not built: this update adds two public pseudo-element ids (`kPseudoIdFootnoteCall` and `kPseudoIdFootnoteMarker`, after `kPseudoIdOverscrollAreaParent`) and two selector types, plus new files `html_note_element.{h,cc}` and `html_notes_element.{h,cc}`. It also changes focus traversal (`focus_controller.cc`), clipboard text (`frame_selection.cc`) and box-tree sibling logic (`layout_tree_builder_traversal.cc`). None of it was checked by a compiler.
+- The footnote boxes are moved only when the scope's box (or the notes element's box) is a block flow. In a flex, grid, inline or multicol scope the footnote is shown where it's written.
+- A `notes` element that is `display: none` shows none of its footnotes.
+- If content is added to a `notes` element after its footnotes are attached, it can end up after them.
+- Numbering and scope lookups are O(n) per note, so O(n²) per scope.
+- The `footnote` counter reset on the call can leak to the call's following siblings.
+- Notes in shadow trees aren't restyled when `@counter-style` rules change.
+- Focus order:
+  - footnotes anchored in another tree scope (a shadow-root scope with no notes element) keep tree order;
+  - the first and last element of a focus scope aren't adjusted for moved footnotes;
+  - the carousel focus paths are unchanged.
+- Copying:
+  - the plain text uses the note mark, not the author's `content` on the call or marker;
+  - all footnote texts are added after the selection;
+  - a note nested in a footnote is copied inline;
+  - the HTML clipboard and the selection highlight aren't adjusted.
+- Accessibility:
+  - the footnote's node stays under its paragraph in the AX tree, not under its notes area;
+  - "Footnote" and "Back to reference" aren't localized.
 
 ## Before you start
 
@@ -82,25 +95,68 @@ The patch changes these files:
 - `chrome/browser/about_flags.cc`
 - `chrome/browser/flag-metadata.json`
 - `chrome/browser/flag_descriptions.h`
+- `third_party/blink/public/devtools_protocol/domains/DOM.pdl`
 - `third_party/blink/renderer/core/css/css_identifier_value_mappings.h`
 - `third_party/blink/renderer/core/css/css_properties.json5`
+- `third_party/blink/renderer/core/css/css_selector.cc`
+- `third_party/blink/renderer/core/css/css_selector.h`
+- `third_party/blink/renderer/core/css/css_test_helpers.cc`
 - `third_party/blink/renderer/core/css/css_value_keywords.json5`
+- `third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc`
+- `third_party/blink/renderer/core/css/parser/css_selector_parser.cc`
+- `third_party/blink/renderer/core/css/resolver/style_adjuster.cc`
+- `third_party/blink/renderer/core/css/rule_set.cc`
+- `third_party/blink/renderer/core/css/selector_checker.cc`
+- `third_party/blink/renderer/core/css/style_engine.cc`
+- `third_party/blink/renderer/core/dom/document.cc`
+- `third_party/blink/renderer/core/dom/element.cc`
+- `third_party/blink/renderer/core/dom/layout_tree_builder_traversal.cc`
+- `third_party/blink/renderer/core/dom/node.h`
+- `third_party/blink/renderer/core/dom/pseudo_element.cc`
+- `third_party/blink/renderer/core/dom/pseudo_element_data.h`
+- `third_party/blink/renderer/core/editing/frame_selection.cc`
+- `third_party/blink/renderer/core/html/build.gni`
+- `third_party/blink/renderer/core/html/html_note_element.cc`
+- `third_party/blink/renderer/core/html/html_note_element.h`
+- `third_party/blink/renderer/core/html/html_notes_element.cc`
+- `third_party/blink/renderer/core/html/html_notes_element.h`
 - `third_party/blink/renderer/core/html/html_tag_names.json5`
 - `third_party/blink/renderer/core/html/resources/html.css`
+- `third_party/blink/renderer/core/input/mouse_event_manager.cc`
+- `third_party/blink/renderer/core/inspector/inspector_dom_agent.cc`
+- `third_party/blink/renderer/core/layout/layout_block_flow.cc`
+- `third_party/blink/renderer/core/layout/layout_inline.cc`
 - `third_party/blink/renderer/core/layout/layout_object.cc`
+- `third_party/blink/renderer/core/layout/layout_object.h`
+- `third_party/blink/renderer/core/page/focus_controller.cc`
 - `third_party/blink/renderer/core/style/computed_style.h`
-- `third_party/blink/renderer/core/style/list_style_type_data.h`
+- `third_party/blink/renderer/core/style/computed_style_constants.h`
+- `third_party/blink/renderer/core/style/display_style.h`
 - `third_party/blink/renderer/modules/accessibility/ax_enums.h`
 - `third_party/blink/renderer/modules/accessibility/ax_node_object.cc`
 - `third_party/blink/renderer/modules/accessibility/ax_object_cache_impl.cc`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
 - `third_party/blink/web_tests/wpt_internal/note-element/accessibility.html`
+- `third_party/blink/web_tests/wpt_internal/note-element/calls.html`
+- `third_party/blink/web_tests/wpt_internal/note-element/copying.https.html`
+- `third_party/blink/web_tests/wpt_internal/note-element/dom.html`
 - `third_party/blink/web_tests/wpt_internal/note-element/dynamic.html`
 - `third_party/blink/web_tests/wpt_internal/note-element/edge-cases.html`
+- `third_party/blink/web_tests/wpt_internal/note-element/focus.html`
+- `third_party/blink/web_tests/wpt_internal/note-element/interface.html`
 - `third_party/blink/web_tests/wpt_internal/note-element/keyboard.html`
+- `third_party/blink/web_tests/wpt_internal/note-element/manual/assistive-technology-manual.html`
+- `third_party/blink/web_tests/wpt_internal/note-element/manual/copying-manual.html`
+- `third_party/blink/web_tests/wpt_internal/note-element/manual/focus-ring-manual.html`
+- `third_party/blink/web_tests/wpt_internal/note-element/manual/manual.css`
+- `third_party/blink/web_tests/wpt_internal/note-element/manual/manual.js`
+- `third_party/blink/web_tests/wpt_internal/note-element/manual/print-manual.html`
+- `third_party/blink/web_tests/wpt_internal/note-element/nested.html`
+- `third_party/blink/web_tests/wpt_internal/note-element/numbering.html`
 - `third_party/blink/web_tests/wpt_internal/note-element/parsing.html`
 - `third_party/blink/web_tests/wpt_internal/note-element/rendering.html`
 - `third_party/blink/web_tests/wpt_internal/note-element/resources/fixture.js`
+- `third_party/blink/web_tests/wpt_internal/note-element/resources/helpers.js`
 - `tools/metrics/histograms/enums.xml`
 
 ## Build
@@ -150,7 +206,12 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Removed level 2 (Arron's rule: no patches for level 2): the `sidenote` and `popover` float keywords, their `EFloat` mappings, the sidenote inline-end mapping in `Floating()`, the style adjuster's sidenote width and margin and popover hiding (`AdjustStyleForNote()` and its style-cache exclusion are gone, since `footnote` needed nothing there), and the level 2 subtests in the wpt_internal copy. A note's role now follows a change of its float between footnote and none (LayoutObject::StyleDidChange tells the AX cache, which rechecks the role).
+Brought up to the reviewed tests (27 to 181 subtests). Footnotes are now moved into their notes area: a notes element's box, or an anonymous `LayoutNotesArea` at the end of the scope's box. Before, they were rendered in place. This adds `::footnote-call` and `::footnote-marker`, with the note mark as `content: normal` and the `footnote` counter, and makes them focusable in box-tree order with click/Enter activation and `:focus-visible`. Copied text now includes call and marker text. The call gets the `doc-noteref` role and the marker the `link` role, with the names from REQUIREMENTS.md. `note` and `notes` now have their own C++ classes, `HTMLNoteElement` and `HTMLNotesElement`, still `HTMLElement` to script. The wpt_internal copies were resynced, adding calls, copying.https, dom, focus, interface, nested, numbering, manual/ and resources/helpers.js. edge-cases.html gained tests for:
+- pseudo-element parsing;
+- the pseudo-elements on other elements;
+- adding and removing a notes element;
+- rebuilding a notes element's box;
+- a flex scope. The old patch's `CORE_EXPORT` on `ListStyleTypeData` was removed, because modules/ no longer uses it.
 
 ## Feedback
 

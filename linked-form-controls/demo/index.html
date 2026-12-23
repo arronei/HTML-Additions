@@ -1,0 +1,586 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Linked form controls: native implementation demo</title>
+<!-- This page tests the browser's own implementation. It must never load the polyfill. -->
+<link rel="stylesheet" href="../../resources/native-demo.css">
+<script src="../../resources/native-demo.js"
+        data-feature="the link attribute"
+        data-native="'link' in HTMLInputElement.prototype"
+        data-flag="Enable HTML Additions"
+        data-polyfill-demo="../polyfill/demo.html"></script>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+  body { max-width: 56rem; margin: 0 auto; padding: 1rem; }
+  button, input, select { font: inherit; }
+  input:not([type]), input[type="tel"], input[type="password"], input[type="search"] { font-family: ui-monospace, monospace; text-align: center; }
+  code, output, kbd { font-family: ui-monospace, monospace; }
+  kbd { padding: 0 0.3em; border: 1px solid #8888; border-radius: 0.25rem; }
+  h2 { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid light-dark(#d1d9e0, #3d444d); }
+  .spec { color: light-dark(#59636e, #9198a1); }
+  .example { padding: 0.75rem 1rem; border: 1px solid light-dark(#d1d9e0, #3d444d); border-radius: 0.375rem; }
+  .example > :first-child { margin-top: 0; }
+  .example > :last-child { margin-bottom: 0; }
+  .example fieldset { border: 1px solid #8886; border-radius: 0.5rem; margin: 0 0 0.5rem; }
+  .example iframe { display: block; width: 100%; height: 2.6rem; border: 1px dashed #8888; border-radius: 0.375rem; margin-top: 0.5rem; }
+  .state { display: block; margin-top: 0.5rem; padding: 0.4rem 0.6rem; border-radius: 0.375rem; background: #8881; white-space: pre-wrap; font-size: 0.9rem; }
+  .copy { display: inline-block; padding: 0 0.4em; border: 1px dashed #8888; border-radius: 0.25rem; font-family: ui-monospace, monospace; user-select: all; }
+  /* Fixtures for the automated checks: in the page (so focus can be checked), but not seen and out of the tab order. */
+  .scratch { position: fixed; top: 0; left: 0; opacity: 0; pointer-events: none; }
+</style>
+
+<div id="native-demo-banner"></div>
+<div class="scratch" id="scratch" aria-hidden="true"></div>
+
+<header>
+  <h1>Linked form controls: native implementation demo</h1>
+  <p>
+    This page checks the browser’s own implementation of the <code>link</code> attribute against the
+    <a href="../spec/index.html">Linked Form Controls spec</a>. It loads <strong>no polyfill</strong>. In a browser
+    without the feature, every check of the feature reads <strong>NOT SUPPORTED</strong>, the checks of behavior the
+    feature must not change read <strong>UNCHANGED</strong>, and the checks by eye are disabled. To see the behavior in
+    any browser, use the <a href="../polyfill/demo.html">polyfill demo</a>.
+  </p>
+  <p>
+    Rows marked <strong>PASS</strong>, <strong>FAIL</strong>, <strong>NOT SUPPORTED</strong>, or
+    <strong>UNCHANGED</strong> are checked by script when the page loads, on forms of their own, so using the examples
+    doesn’t change them; <strong>Run the checks again</strong> repeats them. A row that reads
+    <strong>PASSES WITHOUT THE FEATURE</strong> is a broken check: it passed in a browser that doesn’t have the
+    feature, so it doesn’t test it. Most of this feature is what happens when a person types, pastes, and presses
+    keys, and a page’s script can’t do those for you. Those rows are marked <strong>CHECK BY EYE</strong>: follow the
+    instruction in the example above the row, compare with the reference, and press Pass or Fail. Under each example,
+    a line shows what script can see as you work: each box’s value, where focus is, and what the form would submit.
+    Each row links to the part of the spec it checks.
+  </p>
+</header>
+
+<main id="main">
+  <section aria-labelledby="phone-heading">
+    <h2 id="phone-heading">A phone number in three boxes: typing moves on, and one entry is submitted</h2>
+    <p class="spec">Controls with the same <code>link</code> value are one group, in tree order. When a box fills, with
+      the caret at its end, focus moves to the next box and selects what is in it. Linked controls that share a
+      <code>name</code> are submitted as one entry, with nothing between the pieces.</p>
+    <div class="example">
+      <form id="phone-form" action="submitted.html" target="phone-received">
+        <fieldset>
+          <legend>Phone number</legend>
+          <input type="tel" id="areaCode" name="phoneNumber" maxlength="3" size="3" link="phone"
+                 autocomplete="off" aria-label="Area code">
+          <input type="tel" id="centralOfficeCode" name="phoneNumber" maxlength="3" size="3" link="phone"
+                 autocomplete="off" aria-label="Central office code">
+          <input type="tel" id="lineNumber" name="phoneNumber" maxlength="4" size="4" link="phone"
+                 autocomplete="off" aria-label="Line number">
+        </fieldset>
+        <button>Register</button> <button type="reset">Clear</button>
+        <output class="state"></output>
+      </form>
+      <iframe name="phone-received" title="What the server received" src="submitted.html"></iframe>
+    </div>
+    <div id="phone-checks"></div>
+  </section>
+
+  <section aria-labelledby="spill-heading">
+    <h2 id="spill-heading">Typing past the end, and pasting: text is spread across the boxes</h2>
+    <p class="spec">Text that doesn’t fit in a box goes on into the next ones. Each box takes as much as it can hold
+      after the insertion point and replaces only as many of the characters after it as it has to. Focus ends in the
+      last box that took text, with the caret after it. When every text box of the group has
+      <code>inputmode="numeric"</code>, pasted text keeps only its digits.</p>
+    <div class="example">
+      <p>To copy: <span class="copy">8005550199</span> <span class="copy">(555) 123-4567</span></p>
+      <form id="spill-form">
+        <fieldset>
+          <legend>Phone number (plain group)</legend>
+          <input type="tel" id="s1" name="phone" maxlength="3" size="3" link="spill" autocomplete="off" aria-label="Area code">
+          <input type="tel" id="s2" name="phone" maxlength="3" size="3" link="spill" autocomplete="off" aria-label="Prefix">
+          <input type="tel" id="s3" name="phone" maxlength="4" size="4" link="spill" autocomplete="off" aria-label="Line number">
+        </fieldset>
+        <fieldset>
+          <legend>Phone number (numeric group: every box has inputmode="numeric")</legend>
+          <input type="tel" id="n1" name="numeric" maxlength="3" size="3" link="numeric" inputmode="numeric" autocomplete="off" aria-label="Area code, numeric">
+          <input type="tel" id="n2" name="numeric" maxlength="3" size="3" link="numeric" inputmode="numeric" autocomplete="off" aria-label="Prefix, numeric">
+          <input type="tel" id="n3" name="numeric" maxlength="4" size="4" link="numeric" inputmode="numeric" autocomplete="off" aria-label="Line number, numeric">
+        </fieldset>
+        <button type="reset">Clear</button>
+        <output class="state"></output>
+      </form>
+    </div>
+    <div id="spill-checks"></div>
+  </section>
+
+  <section aria-labelledby="keys-heading">
+    <h2 id="keys-heading">Backspace, Delete, and the arrow keys cross between the boxes</h2>
+    <p class="spec">Backspace at the start of a box moves to the end of the previous box and deletes there. Delete at
+      the end of a box removes the start of the next box, and focus and the caret stay where they are. The Left and
+      Right Arrow keys cross from one text box to the next. Home, End, and the keys that move by a word stay inside
+      the box. Boxes that are disabled, read-only, or hidden are skipped.</p>
+    <div class="example">
+      <form id="keys-form">
+        <fieldset>
+          <legend>Phone number, with a fixed country code that is read-only</legend>
+          <input type="tel" id="k1" name="phone" maxlength="3" size="3" link="keys" value="555" autocomplete="off" aria-label="Area code">
+          <input type="tel" id="k0" name="phone" maxlength="2" size="2" link="keys" value="00" readonly aria-label="Fixed piece, read-only">
+          <input type="tel" id="k2" name="phone" maxlength="3" size="3" link="keys" value="123" autocomplete="off" aria-label="Prefix">
+          <input type="tel" id="k3" name="phone" maxlength="4" size="4" link="keys" value="4567" autocomplete="off" aria-label="Line number">
+        </fieldset>
+        <button type="reset">Put the values back</button>
+        <output class="state"></output>
+      </form>
+    </div>
+    <div id="keys-checks"></div>
+  </section>
+
+  <section aria-labelledby="select-heading">
+    <h2 id="select-heading">A select in the group: picking an option moves on</h2>
+    <p class="spec">A <code>select</code> without <code>multiple</code> can be linked. Picking an option from its
+      drop-down box moves focus to the next control. Changing the option with the arrow keys while the drop-down box is
+      closed doesn’t. The select’s value is part of the joined entry.</p>
+    <div class="example">
+      <form id="mobile-form" action="submitted.html" target="mobile-received">
+        <fieldset>
+          <legend>Mobile number (focus moves to the next box automatically)</legend>
+          <select id="country" name="mobile" link="mobile" aria-label="Country code">
+            <option value="+1">+1</option>
+            <option value="+44">+44</option>
+            <option value="+52">+52</option>
+          </select>
+          <input type="tel" id="m1" name="mobile" maxlength="3" size="3" link="mobile" autocomplete="off" aria-label="Area code">
+          <input type="tel" id="m2" name="mobile" maxlength="3" size="3" link="mobile" autocomplete="off" aria-label="Prefix">
+          <input type="tel" id="m3" name="mobile" maxlength="4" size="4" link="mobile" autocomplete="off" aria-label="Line number">
+        </fieldset>
+        <button>Save</button> <button type="reset">Clear</button>
+        <output class="state"></output>
+      </form>
+      <iframe name="mobile-received" title="What the server received" src="submitted.html"></iframe>
+    </div>
+    <div id="select-checks"></div>
+  </section>
+
+  <section aria-labelledby="code-heading">
+    <h2 id="code-heading">A one-time code, and a card number with its expiry date</h2>
+    <p class="spec">One box for each digit: a paste into the first box fills them all. In the card form, the number
+      and the expiry date are one link group with two names, so focus keeps moving from the last number box to the
+      month, and each name is its own entry. Distribution stops at a select, and at a boundary between a password box
+      and a box of another type.</p>
+    <div class="example">
+      <p>To copy: <span class="copy">482913</span> <span class="copy">4111 1111 1111 1111</span> <span class="copy">s3cr3t-word</span></p>
+      <form id="code-form">
+        <fieldset>
+          <legend>Enter the 6-digit code we sent you</legend>
+          <input id="d1" name="code" link="code" maxlength="1" size="1" inputmode="numeric" autocomplete="off" aria-label="Digit 1">
+          <input id="d2" name="code" link="code" maxlength="1" size="1" inputmode="numeric" autocomplete="off" aria-label="Digit 2">
+          <input id="d3" name="code" link="code" maxlength="1" size="1" inputmode="numeric" autocomplete="off" aria-label="Digit 3">
+          <input id="d4" name="code" link="code" maxlength="1" size="1" inputmode="numeric" autocomplete="off" aria-label="Digit 4">
+          <input id="d5" name="code" link="code" maxlength="1" size="1" inputmode="numeric" autocomplete="off" aria-label="Digit 5">
+          <input id="d6" name="code" link="code" maxlength="1" size="1" inputmode="numeric" autocomplete="off" aria-label="Digit 6">
+        </fieldset>
+        <button type="reset">Clear</button>
+        <output class="state"></output>
+      </form>
+      <form id="card-form">
+        <fieldset>
+          <legend>Card</legend>
+          <input id="c1" name="cc-number" link="card" maxlength="4" size="4" inputmode="numeric" autocomplete="off" aria-label="Card number, group 1 of 4">
+          <input id="c2" name="cc-number" link="card" maxlength="4" size="4" inputmode="numeric" autocomplete="off" aria-label="Card number, group 2 of 4">
+          <input id="c3" name="cc-number" link="card" maxlength="4" size="4" inputmode="numeric" autocomplete="off" aria-label="Card number, group 3 of 4">
+          <input id="c4" name="cc-number" link="card" maxlength="4" size="4" inputmode="numeric" autocomplete="off" aria-label="Card number, group 4 of 4">
+          <select id="month" name="cc-exp" link="card" aria-label="Expiry month">
+            <option value="01">01</option><option value="06">06</option><option value="12">12</option>
+          </select>
+          <select id="year" name="cc-exp" link="card" aria-label="Expiry year">
+            <option value="26">2026</option><option value="30">2030</option><option value="35">2035</option>
+          </select>
+        </fieldset>
+        <button type="reset">Clear</button>
+        <output class="state"></output>
+      </form>
+      <form id="secret-form">
+        <fieldset>
+          <legend>A user name and a password, in one link group</legend>
+          <input id="user" name="user" link="secret" maxlength="6" size="6" autocomplete="off" aria-label="User name">
+          <input type="password" id="pw1" name="pw" link="secret" maxlength="6" size="6" autocomplete="off" aria-label="Password, first half">
+          <input type="password" id="pw2" name="pw" link="secret" maxlength="6" size="6" autocomplete="off" aria-label="Password, second half">
+        </fieldset>
+        <button type="reset">Clear</button>
+        <output class="state"></output>
+      </form>
+    </div>
+    <div id="code-checks"></div>
+  </section>
+
+  <section aria-labelledby="groups-heading">
+    <h2 id="groups-heading">Which controls are in a group, and what is submitted</h2>
+    <p class="spec">A group holds the text, search, telephone, and password inputs, and the selects without
+      <code>multiple</code>, that have the same <code>link</code> value, are in the same tree, and have the same form
+      owner. Values are case-sensitive, and an empty value names no group. Members that share a name are joined;
+      disabled members and members in a <code>datalist</code> contribute nothing. These are checked by script, through
+      what the form would submit.</p>
+    <div id="groups-checks"></div>
+  </section>
+
+  <section aria-labelledby="idl-heading">
+    <h2 id="idl-heading">The link IDL attribute</h2>
+    <p class="spec"><code>input.link</code> and <code>select.link</code> reflect the content attribute.</p>
+    <div id="idl-checks"></div>
+  </section>
+
+  <section aria-labelledby="more-heading">
+    <h2 id="more-heading">Autofill, the setting that turns automatic advance off, and assistive technology</h2>
+    <p class="spec">Autofill that puts a long value into the first box spreads it across the group without moving
+      focus. Browsers must give users a way to turn automatic focus advancement off, for every page at once. Browsers
+      should tell assistive technology where a control sits in its group.</p>
+    <div class="example">
+      <form id="more-form">
+        <fieldset>
+          <legend>Full name, in two boxes (the first holds four characters)</legend>
+          <input id="f1" name="fullName" link="name" maxlength="4" size="4" autocomplete="name" aria-label="Name, first box">
+          <input id="f2" name="fullName" link="name" maxlength="40" size="30" aria-label="Name, second box">
+        </fieldset>
+        <button type="reset">Clear</button>
+        <output class="state"></output>
+      </form>
+    </div>
+    <div id="more-checks"></div>
+  </section>
+</main>
+
+<script>
+  'use strict';
+  const D = NativeDemo;
+  const spec = (id) => `../spec/index.html#${id}`;
+  const $ = (id) => document.getElementById(id);
+  const entries = (form) => [...new FormData(form)].map(([name, value]) => `${name}=${value}`).join('&') || '(nothing)';
+  const labelOf = (control) => control.getAttribute('aria-label') || control.id;
+
+  // Under each example: what script can see while the reader works.
+  for (const form of document.querySelectorAll('.example form')) {
+    const state = form.querySelector('.state');
+    const controls = [...form.elements].filter((control) => control.matches('input, select'));
+    const show = () => {
+      const active = controls.includes(document.activeElement)
+        ? `${labelOf(document.activeElement)}${document.activeElement.selectionStart === undefined || document.activeElement.selectionStart === null ? ''
+          : document.activeElement.selectionStart === document.activeElement.selectionEnd ? `, caret at ${document.activeElement.selectionStart}`
+            : `, ${document.activeElement.selectionStart} to ${document.activeElement.selectionEnd} selected`}`
+        : 'not in this form';
+      state.value = `Values: ${controls.map((control) => `[${control.type === 'password' ? '•'.repeat(control.value.length) : control.value}]`).join(' ')}\n` +
+        `Focus: ${active}\nWould submit: ${entries(form)}`;
+    };
+    for (const type of ['input', 'change', 'focusin', 'focusout', 'keyup', 'click', 'reset']) {
+      form.addEventListener(type, () => setTimeout(show));
+    }
+    document.addEventListener('selectionchange', show);
+    setInterval(show, 500); // Autofill may fire no events.
+    show();
+  }
+
+  // Runs a check on a form of its own, which is in the page only while the check runs.
+  async function scratch(html, fn) {
+    const form = document.createElement('form');
+    form.innerHTML = html;
+    $('scratch').append(form);
+    for (const control of form.querySelectorAll('input, select, textarea, button')) control.tabIndex = -1;
+    try {
+      return await fn(form, (id) => form.querySelector(`#${id}`));
+    } finally {
+      form.remove();
+    }
+  }
+  const submits = (html, expected) => () => scratch(html, (form) => D.same(expected, entries(form)));
+  const tasks = () => new Promise((resolve) => { setTimeout(() => setTimeout(resolve)); });
+
+  // A check by eye can be passed only where the example's own controls are a link group: filled with probe values,
+  // the ones that share a name submit one joined entry. The values are put back afterward.
+  const joins = (formId, name, count) => () => {
+    const form = $(formId);
+    const controls = [...form.elements].filter((control) => control.name === name && control.matches('input'));
+    const saved = controls.map((control) => control.value);
+    try {
+      controls.forEach((control, i) => { control.value = String((i + 1) % 10); });
+      const sent = new FormData(form).getAll(name);
+      const joined = sent.length === 1 && String(sent[0]).endsWith(controls.map((control, i) => String((i + 1) % 10)).join(''));
+      return joined && controls.length === count ? true
+        : `The example’s ${count} boxes named “${name}” don’t submit one joined entry in this browser, so they aren’t a link group here.`;
+    } finally {
+      controls.forEach((control, i) => { control.value = saved[i]; });
+    }
+  };
+  const boxes = (...list) => list.map(([value, mark]) =>
+    `<input size="${Math.max(1, value.length)}" value="${value}" readonly tabindex="-1" aria-label="${value || 'empty'}" style="font:inherit;font-family:ui-monospace,monospace;text-align:center;${mark ? 'outline:2px solid Highlight;' : ''}">`).join(' ');
+
+  // A phone number: typing, and what is submitted.
+  D.check('Three linked fields with one name would submit one entry', spec('example-intro-phone'), submits(
+    '<input type="tel" name="phoneNumber" maxlength="3" link="phone" value="555"><input type="tel" name="phoneNumber" maxlength="3" link="phone" value="123"><input type="tel" name="phoneNumber" maxlength="4" link="phone" value="4567">',
+    'phoneNumber=5551234567'), { in: '#phone-checks' });
+  D.checkAsync('A real submission sends the joined entry', spec('patch-construct-the-entry-list'), async () => {
+    const frame = document.createElement('iframe');
+    frame.name = `check-${Math.random().toString(36).slice(2)}`;
+    frame.tabIndex = -1;
+    $('scratch').append(frame);
+    try {
+      return await scratch('<input name="phoneNumber" link="phone" value="555"><input name="phoneNumber" link="phone" value="123"><input name="phoneNumber" link="phone" value="4567">', async (form) => {
+        form.action = 'submitted.html';
+        form.target = frame.name;
+        const loaded = new Promise((resolve) => { frame.addEventListener('load', () => { if (frame.contentWindow.location.search) resolve(); }); });
+        form.submit();
+        await loaded;
+        return D.same('phoneNumber=5551234567', frame.contentWindow.location.search.slice(1));
+      });
+    } finally {
+      frame.remove();
+    }
+  }, { in: '#phone-checks' });
+  D.check('form.elements still lists the three fields, and its value is empty', spec('other-features'), () => scratch(
+    '<input name="phoneNumber" link="phone" value="555"><input name="phoneNumber" link="phone" value="123"><input name="phoneNumber" link="phone" value="4567">',
+    (form) => D.same('RadioNodeList of 3, value ""',
+      `${form.elements.phoneNumber.constructor.name} of ${form.elements.phoneNumber.length}, value ${JSON.stringify(form.elements.phoneNumber.value)}`)),
+  { in: '#phone-checks', unchanged: true });
+  D.check('Each box is validated on its own', spec('other-features'), () => scratch(
+    '<input name="x" link="g" required pattern="[0-9]{3}" value="12"><input name="x" link="g" required value=""><input name="x" link="g" pattern="[0-9]{3}" value="345">',
+    (form) => D.same('pattern mismatch, value missing, valid',
+      [...form.elements].map((control) => (control.validity.patternMismatch ? 'pattern mismatch' : control.validity.valueMissing ? 'value missing' : control.validity.valid ? 'valid' : 'invalid')).join(', '))),
+  { in: '#phone-checks', unchanged: true });
+  D.checkAsync('Filling a box from script doesn’t move focus', spec('user-interaction'), () => scratch(
+    '<input id="x-a" maxlength="3" link="g"><input id="x-b" maxlength="3" link="g">', async (form, x) => {
+      x('x-a').focus();
+      x('x-a').value = '555';
+      x('x-a').setSelectionRange(3, 3);
+      await tasks();
+      return D.same('focus in the first box', document.activeElement === x('x-a') ? 'focus in the first box' : document.activeElement === x('x-b') ? 'focus in the second box' : 'focus elsewhere');
+    }), { in: '#phone-checks', unchanged: true });
+  D.look('Typing 5551234567 fills the three boxes, and focus moves on after the third and the sixth digit', spec('advancing-focus'), {
+    in: '#phone-checks',
+    precondition: joins('phone-form', 'phoneNumber', 3),
+    instruction: '<p>In the example above, press Clear, click “Area code”, and type <kbd>5551234567</kbd> without touching ' +
+      'anything else. After the third digit the focus ring should jump to the second box, after the sixth to the third. ' +
+      'The line under the form should end with “Would submit: phoneNumber=5551234567”. Press Register: the frame should ' +
+      'say the server received that one entry. Type one more digit: nothing should change.</p>',
+    reference: boxes(['555'], ['123'], ['4567', true]),
+    referenceCaption: 'Reference: the boxes afterward, focus in the last one',
+  });
+  D.look('When focus arrives in a box that already holds text, the text is selected, so typing replaces it', spec('advancing-focus'), {
+    in: '#phone-checks',
+    precondition: joins('phone-form', 'phoneNumber', 3),
+    instruction: '<p>With <kbd>555</kbd>, <kbd>123</kbd>, and <kbd>4567</kbd> in the boxes, select the three digits of ' +
+      '“Area code” and type <kbd>800</kbd>. Focus should move to the second box with its <kbd>123</kbd> selected (the ' +
+      'line under the form says “0 to 3 selected”). Type <kbd>9</kbd>: it should replace all of <kbd>123</kbd>. Then ' +
+      'click in the middle of a full box and type a digit there: focus should not move, because the caret isn’t at the end.</p>',
+    reference: boxes(['800'], ['9', true], ['4567']),
+    referenceCaption: 'Reference: after typing 800 and then 9',
+  });
+
+  // Typing past the end, and pasting.
+  D.look('A digit typed at the end of a full box goes into the next box, and replaces one digit there', spec('example-distribution'), {
+    in: '#spill-checks',
+    precondition: joins('spill-form', 'phone', 3),
+    instruction: '<p>In the plain group above, type <kbd>555</kbd> and <kbd>123</kbd>. Click at the end of “Area code”, ' +
+      'after the last 5, and type <kbd>9</kbd>: the boxes should read 555 and 912, with the caret after the 9 in the second ' +
+      'box. Type <kbd>8</kbd>: they should read 555 and 982, caret after the 8.</p>',
+    reference: boxes(['555'], ['982', true], ['']),
+    referenceCaption: 'Reference: after typing 9 and then 8',
+  });
+  D.look('Pasting a whole number into the first box fills all three', spec('example-distribution'), {
+    in: '#spill-checks',
+    precondition: joins('spill-form', 'phone', 3),
+    instruction: '<p>Copy <kbd>8005550199</kbd> from the line above the form, press Clear, click “Area code” in the plain group, and paste. ' +
+      'The boxes should read 800, 555, and 0199, and focus should be in the last box with the caret at its end.</p>',
+    reference: boxes(['800'], ['555'], ['0199', true]),
+  });
+  D.look('A numeric group keeps only the digits of pasted text; another group keeps every character', spec('example-paste-formatted'), {
+    in: '#spill-checks',
+    precondition: joins('spill-form', 'numeric', 3),
+    instruction: '<p>Copy <kbd>(555) 123-4567</kbd>, press Clear, and paste it into the first box of the numeric group: the ' +
+      'boxes should read 555, 123, and 4567. Paste the same text into the first box of the plain group: those boxes ' +
+      'should read <kbd>(55</kbd>, <kbd>5) </kbd>, and <kbd>123-</kbd>. Then type <kbd>5-</kbd> into an empty numeric box: ' +
+      'typed text isn’t filtered, so the hyphen should stay.</p>',
+    reference: `<p style="margin:0 0 0.25rem">Numeric group: ${boxes(['555'], ['123'], ['4567'])}</p><p style="margin:0">Plain group: ${boxes(['(55'], ['5) '], ['123-'])}</p>`,
+  });
+
+  // Keys.
+  D.look('Backspace at the start of a box deletes from the end of the box before it', spec('moving-between-controls'), {
+    in: '#keys-checks',
+    precondition: joins('keys-form', 'phone', 4),
+    instruction: '<p>In the example above, press “Put the values back”, click at the very start of “Prefix”, before the ' +
+      '1, and press Backspace. Focus should move to “Area code”, skipping the read-only box, and its last 5 should be ' +
+      'deleted, leaving 55. The read-only <kbd>00</kbd> and the <kbd>123</kbd> should be unchanged.</p>',
+    reference: boxes(['55', true], ['00'], ['123'], ['4567']),
+  });
+  D.look('Delete at the end of a box removes the start of the next box, and the caret stays', spec('example-delete-keys'), {
+    in: '#keys-checks',
+    precondition: joins('keys-form', 'phone', 4),
+    instruction: '<p>Press “Put the values back”, click at the end of “Area code”, after the last 5, and press Delete. ' +
+      'The 1 of “Prefix” should go, leaving 23, and the line under the form should still say “Focus: Area code, caret at ' +
+      '3”. Press Delete twice more: “Prefix” should be empty. Press it a fourth time: nothing should happen, and “Line ' +
+      'number” should keep 4567. Put the values back and press <kbd>Control</kbd>+<kbd>Delete</kbd> ' +
+      '(<kbd>Option</kbd>+<kbd>Delete</kbd> forward on a Mac) at the end of “Area code”: all of 123 should go at once.</p>',
+    reference: boxes(['555', true], ['00'], ['23'], ['4567']),
+    referenceCaption: 'Reference: after the first Delete',
+  });
+  D.look('The arrow keys cross between the boxes; Home and End don’t', spec('moving-between-controls'), {
+    in: '#keys-checks',
+    precondition: joins('keys-form', 'phone', 4),
+    instruction: '<p>Press “Put the values back”, click at the end of “Area code”, and press the Right Arrow key: the caret ' +
+      'should go to the start of “Prefix”, past the read-only box. Press the Left Arrow key: it should go back to the end ' +
+      'of “Area code”. Hold Shift and press the Right Arrow key there: focus should stay. In “Prefix”, press Home and then ' +
+      'Home again, End and then End again, and <kbd>Control</kbd>+Left Arrow (<kbd>Option</kbd>+Left Arrow on a Mac) at ' +
+      'its start: focus should never leave “Prefix”.</p>',
+  });
+
+  // Select.
+  D.check('A select’s value is part of the joined entry', spec('example-country-code'), submits(
+    '<select name="mobile" link="mobile"><option value="+1" selected>+1</option><option value="+52">+52</option></select><input name="mobile" link="mobile" value="555"><input name="mobile" link="mobile" value="123"><input name="mobile" link="mobile" value="4567">',
+    'mobile=+15551234567'), { in: '#select-checks' });
+  D.checkAsync('Changing a select from script doesn’t move focus', spec('user-interaction'), () => scratch(
+    '<select id="x-s" link="g"><option>1</option><option>2</option></select><input id="x-t" link="g">', async (form, x) => {
+      x('x-s').focus();
+      x('x-s').value = '2';
+      await tasks();
+      return D.same('focus on the select', document.activeElement === x('x-s') ? 'focus on the select' : 'focus moved');
+    }), { in: '#select-checks', unchanged: true });
+  D.look('Picking a country code moves focus to the area code; the arrow keys on the closed select don’t', spec('advancing-focus'), {
+    in: '#select-checks',
+    precondition: joins('mobile-form', 'mobile', 3),
+    instruction: '<p>In the example above, open “Country code” and pick <kbd>+52</kbd> with the mouse or with Enter. Focus ' +
+      'should move to “Area code”. Type <kbd>5551234567</kbd>: the line under the form should end with “Would submit: ' +
+      'mobile=+525551234567”. Now press Shift+Tab until focus is back on “Country code” (a click would open it) and, ' +
+      'without opening it, press the Down or Up Arrow key: the code should change and focus should stay on the select.</p>',
+  });
+
+  // One-time code, card, password.
+  D.check('Linked controls with two names would submit one entry for each name', spec('example-card'), submits(
+    '<input name="cc-number" link="card" value="4111"><input name="cc-number" link="card" value="1111"><input name="cc-number" link="card" value="1111"><input name="cc-number" link="card" value="1111">' +
+    '<select name="cc-exp" link="card"><option value="12" selected>12</option></select><select name="cc-exp" link="card"><option value="30" selected>2030</option></select>',
+    'cc-number=4111111111111111&cc-exp=1230'), { in: '#code-checks' });
+  D.look('Pasting 482913 into the first box fills all six, and Backspace moves back through them', spec('example-one-time-code'), {
+    in: '#code-checks',
+    precondition: joins('code-form', 'code', 6),
+    instruction: '<p>Copy <kbd>482913</kbd> from the line above the forms, click the first box of the code, and paste. The six boxes ' +
+      'should read 4, 8, 2, 9, 1, 3, and the form would submit <kbd>code=482913</kbd>. Press Backspace six times: each ' +
+      'press should empty one box, from the last to the first. Paste again, select the third digit, and type ' +
+      '<kbd>7</kbd>: it should replace the 2, and focus should move to the fourth box.</p>',
+    reference: boxes(['4'], ['8'], ['2'], ['9'], ['1'], ['3', true]),
+    referenceCaption: 'Reference: after the paste',
+  });
+  D.look('A pasted card number fills the four groups and stops at the select', spec('example-card'), {
+    in: '#code-checks',
+    precondition: joins('card-form', 'cc-number', 4),
+    instruction: '<p>Copy <kbd>4111 1111 1111 1111</kbd>, click the first box of the card, and paste. The four boxes should ' +
+      'each read 1111 (the first 4111), with no spaces, and the month and year should be unchanged. Empty the fourth ' +
+      'box and type <kbd>1111</kbd> into it: focus should move to the month. Choose 12 and 2030: the form would submit ' +
+      '<kbd>cc-number=4111111111111111&amp;cc-exp=1230</kbd>.</p>',
+    reference: boxes(['4111'], ['1111'], ['1111'], ['1111']),
+  });
+  D.look('Pasted text doesn’t spill between a password box and a visible box', spec('security-privacy'), {
+    in: '#code-checks',
+    precondition: joins('secret-form', 'pw', 2),
+    instruction: '<p>Copy <kbd>s3cr3t-word</kbd> and paste it into “User name”: the box should hold <kbd>s3cr3t</kbd>, and ' +
+      'both password boxes should stay empty (the line under the form shows a dot for each character). Press Clear and ' +
+      'paste it into “Password, first half”: the first half should hold six characters and the second half five. The ' +
+      'arrow keys and Backspace should still cross between “User name” and the password boxes.</p>',
+  });
+
+  // Groups and submission, by script.
+  D.check('The joined entry goes where the group’s first member is', spec('patch-construct-the-entry-list'), submits(
+    '<input name="before" value="b"><select name="phone" link="p"><option value="+1" selected>+1</option></select><input name="mid" value="m"><input name="phone" link="p" value="555"><input name="phone" link="p" value="1234"><input name="after" value="a">',
+    'before=b&phone=+15551234&mid=m&after=a'), { in: '#groups-checks' });
+  D.check('Text, search, telephone, and password inputs are linkable', spec('linkable-elements'), submits(
+    '<input name="x" link="g" value="A"><input type="search" name="x" link="g" value="B"><input type="tel" name="x" link="g" value="C"><input type="password" name="x" link="g" value="D"><input type="unknown" name="x" link="g" value="E">',
+    'x=ABCDE'), { in: '#groups-checks' });
+  D.check('Other controls are left out of the group: number, email, textarea, select multiple, checkbox', spec('linkable-elements'), submits(
+    '<input name="x" link="g" value="A"><input type="number" name="x" link="g" value="2"><input type="email" name="x" link="g" value="e@x"><textarea name="x" link="g">T</textarea>' +
+    '<select multiple name="x" link="g"><option selected>S</option></select><input type="checkbox" name="x" link="g" value="c" checked><input name="x" link="g" value="Z">',
+    'x=AZ&x=2&x=e@x&x=T&x=S&x=c'), { in: '#groups-checks' });
+  D.check('Disabled members, and members in a datalist, contribute nothing; read-only and hidden members are joined', spec('joined-groups'), submits(
+    '<input name="x" link="g" value="A"><input name="x" link="g" value="B" disabled><fieldset disabled><input name="x" link="g" value="C"></fieldset><datalist><input name="x" link="g" value="D"></datalist><input name="x" link="g" value="E" readonly><input name="x" link="g" value="F" hidden>',
+    'x=AEF'), { in: '#groups-checks' });
+  D.check('Members with another name, or none, don’t split the joined entry', spec('joined-groups'), submits(
+    '<input name="p" link="g" value="A"><input name="other" link="g" value="B"><input link="g" value="C"><input name="p" link="g" value="D">',
+    'p=AD&other=B'), { in: '#groups-checks' });
+  D.check('An empty value, another case, and a control alone in its group are not joined; a real group beside them is', spec('link-groups'), submits(
+    '<input name="j" link="j" value="1"><input name="j" link="j" value="2"><input name="e" link="" value="1"><input name="e" link="" value="2"><input name="c" link="G" value="1"><input name="c" link="g" value="2"><input name="one" link="alone" value="S">',
+    'j=12&e=1&e=2&c=1&c=2&one=S'), { in: '#groups-checks' });
+  D.check('A group holds only controls with the same form owner', spec('link-groups'), () => scratch(
+    '<input name="x" link="g" value="A"><input name="x" link="g" value="B">', (form) => {
+      form.id = 'x-owner';
+      const outside = Object.assign(document.createElement('input'), { name: 'x', value: 'C', tabIndex: -1 });
+      outside.setAttribute('link', 'g');
+      outside.setAttribute('form', 'x-owner');
+      const other = document.createElement('form');
+      other.innerHTML = '<input name="x" link="g" value="D" tabindex="-1">';
+      $('scratch').append(outside, other);
+      try {
+        return D.same('first form: x=ABC; second form: x=D', `first form: ${entries(form)}; second form: ${entries(other)}`);
+      } finally {
+        outside.remove();
+        other.remove();
+      }
+    }), { in: '#groups-checks' });
+  D.check('A control in a shadow tree is not in the group of the controls outside it', spec('security-privacy'), () => scratch(
+    '<input name="x" link="g" value="1"><span id="x-host"></span><input name="x" link="g" value="3">', (form, x) => {
+      x('x-host').attachShadow({ mode: 'open' }).innerHTML = '<input name="x" link="g" value="2" tabindex="-1">';
+      return D.same('x=13', entries(form));
+    }), { in: '#groups-checks' });
+  D.check('Only the first member’s dirname entry is sent', spec('patch-construct-the-entry-list'), submits(
+    '<input name="t" dirname="t.dir" link="g" value="ab"><input name="t" dirname="t2.dir" link="g" value="cd">',
+    't=abcd&t.dir=ltr'), { in: '#groups-checks' });
+  D.check('The formdata event sees the joined value', spec('patch-construct-the-entry-list'), () => scratch(
+    '<input name="x" link="g" value="1"><input name="x" link="g" value="2">', (form) => {
+      let seen = 'no formdata event';
+      form.addEventListener('formdata', (event) => { seen = event.formData.getAll('x').join(' and '); });
+      new FormData(form);
+      return D.same('12', seen);
+    }), { in: '#groups-checks' });
+  D.check('Controls that share a name without a link attribute still submit separate entries', spec('joined-groups'), submits(
+    '<input name="x" value="A"><input name="x" value="B"><input type="checkbox" name="x" value="C" checked>',
+    'x=A&x=B&x=C'), { in: '#groups-checks', unchanged: true });
+
+  // IDL.
+  D.check('input.link and select.link reflect the link attribute', spec('the-link-idl-attribute'), () => {
+    const input = document.createElement('input');
+    const select = document.createElement('select');
+    const before = `${JSON.stringify(input.link)}, ${JSON.stringify(select.link)}`;
+    input.setAttribute('link', 'Phone');
+    select.link = 'card';
+    return D.same('without the attribute: "", ""; getter: "Phone"; setter: link="card"',
+      `without the attribute: ${before}; getter: ${JSON.stringify(input.link)}; setter: link=${JSON.stringify(select.getAttribute('link'))}`);
+  }, { in: '#idl-checks' });
+  D.check('Fields grouped from script are joined (the spec’s script example)', spec('example-idl'), () => scratch(
+    '<input name="phoneNumber" value="555"><input name="phoneNumber" value="123"><input name="phoneNumber" value="4567">', (form) => {
+      for (const input of form.querySelectorAll('input[name="phoneNumber"]')) input.link = 'phone';
+      return D.same('"5551234567"', JSON.stringify(new FormData(form).get('phoneNumber')));
+    }), { in: '#idl-checks' });
+  D.check('A textarea gains no link attribute, and body.link is still the old color attribute', spec('alt-names'), () => {
+    const body = document.createElement('body');
+    body.setAttribute('link', 'red');
+    return D.same('textarea.link: undefined; body.link: "red"',
+      `textarea.link: ${JSON.stringify(document.createElement('textarea').link)}; body.link: ${JSON.stringify(body.link)}`);
+  }, { in: '#idl-checks', unchanged: true });
+
+  // Autofill, the user's setting, assistive technology.
+  D.look('Autofill spreads a long value across the group, and focus doesn’t move', spec('distributing-text'), {
+    in: '#more-checks',
+    precondition: joins('more-form', 'fullName', 2),
+    instruction: '<p>This needs an address saved in the browser’s autofill settings, with a name longer than four ' +
+      'characters. Click “Name, first box” in the example above and choose the saved address from the browser’s ' +
+      'suggestions. The first box should hold the first four characters of the name and the second box the rest, and ' +
+      'the line under the form should still say “Focus: Name, first box”. If the browser offers nothing, this can’t be ' +
+      'judged: press neither button.</p>',
+  });
+  D.look('The browser has a setting that turns automatic advance off, and the other keys still work with it off', spec('a11y'), {
+    in: '#more-checks',
+    precondition: joins('phone-form', 'phoneNumber', 3),
+    instruction: '<p>Find the setting in the browser’s (or the system’s) accessibility settings and turn automatic focus ' +
+      'advancement off. In the phone number example at the top, type <kbd>555</kbd>: focus should stay in “Area code”. ' +
+      'Type one more digit: it should go into the next box, and focus with it. The arrow keys and Backspace should ' +
+      'still cross between the boxes. Press Fail if the browser has no such setting. Turn the setting on again afterward.</p>',
+  });
+  D.look('A screen reader says where a box sits in its group', spec('a11y'), {
+    in: '#more-checks',
+    precondition: joins('phone-form', 'phoneNumber', 3),
+    instruction: '<p>With a screen reader on, move to “Area code” in the phone number example at the top. It should ' +
+      'announce the box’s own name and role, and where it sits in the group, for example “Area code, edit, 1 of 3”. ' +
+      'Type <kbd>555</kbd>: when focus moves, the screen reader should announce “Central office code”. (The spec ' +
+      'recommends this and doesn’t yet say how it maps to accessibility APIs, so a Fail here is a recommendation that ' +
+      'isn’t followed.)</p>',
+  });
+</script>
+</html>

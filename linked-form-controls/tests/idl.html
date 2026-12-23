@@ -2,9 +2,12 @@
 <meta charset="utf-8">
 <title>Linked form controls: the link IDL attribute</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#the-link-idl-attribute">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#the-link-content-attribute">
 <link rel="help" href="https://html.spec.whatwg.org/multipage/common-dom-interfaces.html#reflecting-content-attributes-in-idl-attributes">
+<link rel="help" href="https://webidl.spec.whatwg.org/#dfn-attribute-getter">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="resources/helpers.js"></script>
 <body>
 <script>
   'use strict';
@@ -12,22 +15,152 @@
   for (const Interface of [HTMLInputElement, HTMLSelectElement]) {
     test(() => {
       const descriptor = Object.getOwnPropertyDescriptor(Interface.prototype, 'link');
-      assert_equals(typeof descriptor?.get, 'function', 'getter');
-      assert_equals(typeof descriptor.set, 'function', 'setter');
+      assert_equals(typeof descriptor?.get, 'function',
+        `${Interface.name} includes LinkedControlAttributes, so its prototype should have a link getter (#the-link-idl-attribute)`);
+      assert_equals(typeof descriptor.set, 'function',
+        `link is not read-only, so ${Interface.name}.prototype should have a link setter (#the-link-idl-attribute)`);
     }, `${Interface.name}.prototype has a link attribute`);
 
     test(() => {
       const element = document.createElement(Interface === HTMLInputElement ? 'input' : 'select');
-      assert_equals(element.link, '', 'missing attribute');
+      assert_equals(element.link, '', 'without a link content attribute, the getter should return the empty string (reflect, #the-link-idl-attribute)');
       element.setAttribute('link', 'Phone');
-      assert_equals(element.link, 'Phone', 'getter keeps case');
+      assert_equals(element.link, 'Phone', 'the getter should return the content attribute\'s value as it is, case kept (reflect, #the-link-idl-attribute)');
       element.link = 'card';
-      assert_equals(element.getAttribute('link'), 'card', 'setter');
+      assert_equals(element.getAttribute('link'), 'card', 'the setter should set the content attribute (reflect, #the-link-idl-attribute)');
     }, `${Interface.name}'s link reflects the link content attribute`);
   }
 
   test(() => {
+    // Positive precondition: in a browser without the feature, nothing named link* is there, and the check below
+    // would pass without testing anything.
+    assert_true('link' in HTMLInputElement.prototype,
+      'precondition: HTMLInputElement.prototype should have link, the attribute that replaced linkElement (#the-link-idl-attribute)');
+    assert_true('link' in HTMLSelectElement.prototype,
+      'precondition: HTMLSelectElement.prototype should have link (#the-link-idl-attribute)');
     assert_false('linkElement' in HTMLInputElement.prototype, 'input');
     assert_false('linkElement' in HTMLSelectElement.prototype, 'select');
   }, 'there is no linkElement attribute, because link names a group, not an element');
+
+  // New subtests from the requirement-by-requirement pass. See REQUIREMENTS.md.
+
+  for (const Interface of [HTMLInputElement, HTMLSelectElement]) {
+    const make = () => document.createElement(Interface === HTMLInputElement ? 'input' : 'select');
+
+    test(() => {
+      const descriptor = Object.getOwnPropertyDescriptor(Interface.prototype, 'link');
+      assert_not_equals(descriptor, undefined, `${Interface.name}.prototype should have its own link property (#the-link-idl-attribute)`);
+      assert_true(descriptor.enumerable, 'a regular attribute is enumerable (Web IDL)');
+      assert_true(descriptor.configurable, 'a regular attribute is configurable (Web IDL)');
+      assert_false(Object.hasOwn(make(), 'link'), 'link should be an accessor on the prototype, not an own property of each element (Web IDL)');
+    }, `${Interface.name}'s link is an enumerable, configurable accessor on the prototype`);
+
+    test(() => {
+      const element = make();
+      assert_true('link' in element, 'precondition: the element should have the link IDL attribute (#the-link-idl-attribute)');
+      for (const [value, expected] of [[null, 'null'], [undefined, 'undefined'], [7, '7'], [true, 'true'],
+        [{ toString: () => 'from-object' }, 'from-object'], [' Phone ', ' Phone ']]) {
+        element.link = value;
+        assert_equals(element.getAttribute('link'), expected,
+          `link is a DOMString, so setting it to ${format_value(value)} should set the content attribute to ${format_value(expected)}, ` +
+          'converted to a string and otherwise as it is (#the-link-idl-attribute)');
+        assert_equals(element.link, expected, `and the getter should return ${format_value(expected)}`);
+      }
+      element.link = '';
+      assert_true(element.hasAttribute('link'),
+        'setting link to the empty string should set the content attribute to the empty string, not remove it (reflect, #the-link-idl-attribute)');
+      assert_equals(element.getAttribute('link'), '', 'the content attribute should be the empty string');
+      element.removeAttribute('link');
+      assert_equals(element.link, '', 'after the content attribute is removed, the getter should return the empty string');
+    }, `${Interface.name}'s link converts any value to a string, and an empty string keeps the attribute`);
+
+    test(() => {
+      const { get, set } = Object.getOwnPropertyDescriptor(Interface.prototype, 'link') ?? {};
+      assert_equals(typeof get, 'function', `precondition: ${Interface.name}.prototype should have a link getter (#the-link-idl-attribute)`);
+      const other = document.createElement(Interface === HTMLInputElement ? 'select' : 'input');
+      for (const [receiver, name] of [[{}, 'a plain object'], [document.createElement('textarea'), 'a textarea element'],
+        [document.createElement('div'), 'a div element'], [other, `a ${other.localName} element`], [null, 'null'],
+        [Interface.prototype, 'the prototype object itself']]) {
+        assert_throws_js(TypeError, () => get.call(receiver),
+          `the ${Interface.name} link getter should throw a TypeError on ${name}, which doesn't implement ${Interface.name} (Web IDL attribute getter)`);
+        assert_throws_js(TypeError, () => set.call(receiver, 'x'),
+          `the ${Interface.name} link setter should throw a TypeError on ${name} (Web IDL attribute setter)`);
+      }
+    }, `the ${Interface.name} link getter and setter throw a TypeError on an object that isn't an ${Interface.name}`);
+  }
+
+  test(() => {
+    for (const type of ['number', 'email', 'url', 'checkbox', 'radio', 'hidden', 'date', 'file', 'submit', 'range']) {
+      const input = document.createElement('input');
+      input.type = type;
+      assert_true('link' in input, `precondition: an input of type ${type} should have the link IDL attribute (#the-link-idl-attribute)`);
+      input.link = 'g';
+      assert_equals(input.getAttribute('link'), 'g',
+        `the IDL attribute reflects on every input, so on type=${type} the setter should set the content attribute, ` +
+        'although the attribute doesn\'t apply there (#the-link-idl-attribute, #the-link-content-attribute)');
+      input.setAttribute('link', 'h');
+      assert_equals(input.link, 'h', `and on type=${type} the getter should return the content attribute`);
+    }
+    const select = document.createElement('select');
+    select.multiple = true;
+    assert_true('link' in select, 'precondition: a select should have the link IDL attribute');
+    select.link = 'g';
+    assert_equals(select.getAttribute('link'), 'g', 'on a select with multiple, the setter should still set the content attribute');
+    assert_equals(select.link, 'g', 'and the getter should return it');
+  }, 'link reflects on inputs and selects that are not linkable elements');
+
+  test(() => {
+    const log = [];
+    class LinkedInput extends HTMLInputElement {
+      static observedAttributes = ['link'];
+      attributeChangedCallback(name, oldValue, newValue) { log.push([name, oldValue, newValue]); }
+    }
+    class LinkedSelect extends HTMLSelectElement {
+      static observedAttributes = ['link'];
+      attributeChangedCallback(name, oldValue, newValue) { log.push([name, oldValue, newValue]); }
+    }
+    customElements.define('linked-test-input', LinkedInput, { extends: 'input' });
+    customElements.define('linked-test-select', LinkedSelect, { extends: 'select' });
+    for (const [localName, is] of [['input', 'linked-test-input'], ['select', 'linked-test-select']]) {
+      const element = document.createElement(localName, { is });
+      assert_true('link' in element, `precondition: a customized built-in ${localName} should have the link IDL attribute`);
+      log.length = 0;
+      element.link = 'phone';
+      assert_array_equals(log.flat(), ['link', null, 'phone'],
+        `[CEReactions]: setting link on a customized ${localName} should run its attributeChangedCallback before the setter returns (#the-link-idl-attribute)`);
+      element.link = 'card';
+      assert_array_equals(log.flat(), ['link', null, 'phone', 'link', 'phone', 'card'], 'and again for the next value');
+    }
+  }, 'the link setter runs custom element reactions before it returns');
+
+  test((t) => {
+    // The feature detection of the spec's example (#example-idl).
+    const supported = 'link' in HTMLInputElement.prototype;
+    assert_true(supported, '"link" in HTMLInputElement.prototype should be true in a browser that implements the feature (#example-idl)');
+    // And its loop: group the fields from script, then read the joined value.
+    const f = form(t, '<input type="tel" name="phoneNumber" value="555"><input type="tel" name="phoneNumber" value="123"><input type="tel" name="phoneNumber" value="4567">');
+    for (const input of f.querySelectorAll('input[name="phoneNumber"]')) input.link = 'phone';
+    assert_equals(new FormData(f).get('phoneNumber'), '5551234567',
+      'after the script sets link on each field, new FormData(form).get("phoneNumber") should be the joined value (#example-idl)');
+    assert_array_equals(new FormData(f).getAll('phoneNumber'), ['5551234567'], 'and it should be the only entry with that name (#patch-construct-the-entry-list)');
+  }, 'the spec\'s feature detection and script example work');
+
+  test(() => {
+    // Only input and select include the mixin. This passes in a browser without the feature too: it is a
+    // no-regression guard, listed in baseline-passes.json.
+    for (const Interface of [Element, HTMLElement, HTMLTextAreaElement, HTMLButtonElement, HTMLFormElement,
+      HTMLFieldSetElement, HTMLOutputElement, HTMLOptionElement, HTMLOptGroupElement, HTMLLabelElement, HTMLDataListElement]) {
+      assert_false('link' in Interface.prototype,
+        `only HTMLInputElement and HTMLSelectElement include LinkedControlAttributes, so ${Interface.name}.prototype should have no link (#the-link-idl-attribute)`);
+    }
+    const textarea = document.createElement('textarea');
+    textarea.setAttribute('link', 'notes');
+    assert_equals(textarea.link, undefined, 'a textarea with a link content attribute should have no link IDL attribute (#linkable-elements, #example-nonconforming)');
+    // The obsolete body.link, the color of links, is another attribute and is unchanged (#alt-names).
+    const body = document.createElement('body');
+    body.setAttribute('link', 'red');
+    assert_equals(body.link, 'red', 'HTMLBodyElement\'s obsolete link attribute should still reflect body\'s own link content attribute (#alt-names)');
+    body.link = null;
+    assert_equals(body.getAttribute('link'), '', 'and its setter should still treat null as the empty string, as HTML defines for body.link');
+  }, 'no interface other than HTMLInputElement and HTMLSelectElement gains a link attribute, and body.link is unchanged');
 </script>

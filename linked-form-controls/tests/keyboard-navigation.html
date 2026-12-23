@@ -3,40 +3,17 @@
 <title>Linked form controls: moving between controls with Backspace and the arrow keys</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#moving-between-controls">
 <link rel="help" href="https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#advancing-focus">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#link-groups">
 <meta name="timeout" content="long">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="/resources/testdriver.js"></script>
 <script src="/resources/testdriver-actions.js"></script>
 <script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
 <body>
 <script>
   'use strict';
-
-  function fixture(t, html) {
-    const container = document.createElement('div');
-    container.innerHTML = html;
-    document.body.append(container);
-    t.add_cleanup(() => container.remove());
-    return (id) => container.querySelector(`#${id}`);
-  }
-  const focus = () => [document.activeElement.id, document.activeElement.selectionStart, document.activeElement.selectionEnd];
-  function focusAt(control, start, end = start) {
-    control.focus();
-    control.setSelectionRange(start, end);
-  }
-  const press = (key, modifier) => {
-    const actions = new test_driver.Actions();
-    if (modifier) actions.keyDown(modifier);
-    actions.keyDown(key).keyUp(key);
-    if (modifier) actions.keyUp(modifier);
-    return actions.send();
-  };
-  const [BACKSPACE, LEFT, RIGHT, UP, DOWN, SHIFT] = ['', '', '', '', '', ''];
-
-  const [DELETE, HOME, END] = ['\uE017', '\uE011', '\uE010'];
-  // The key that makes Backspace and Delete remove a word: Option on Apple platforms, Control elsewhere.
-  const WORD = /Mac|iPhone|iPad/.test(navigator.platform) ? '\uE00A' : '\uE009';
 
   const PHONE = `
     <input type="tel" id="area" maxlength="3" link="g" value="555">
@@ -47,34 +24,38 @@
     const $ = fixture(t, PHONE);
     focusAt($('office'), 0);
     await press(LEFT);
-    assert_array_equals(focus(), ['area', 3, 3], 'ArrowLeft at the start');
+    assert_array_equals(focus(), ['area', 3, 3], 'ArrowLeft at the start of a control should move focus to the previous available linked control, with the caret at its end (#moving-between-controls)');
     await press(RIGHT);
-    assert_array_equals(focus(), ['office', 0, 0], 'ArrowRight at the end');
+    assert_array_equals(focus(), ['office', 0, 0], 'ArrowRight at the end of a control should move focus to the next available linked control, with the caret at its start (#moving-between-controls)');
     await press(RIGHT);
-    assert_array_equals(focus(), ['office', 1, 1], 'ArrowRight inside a control');
+    assert_array_equals(focus(), ['office', 1, 1], 'ArrowRight inside a control should move the caret as usual (#moving-between-controls)');
     focusAt($('area'), 0);
     await press(LEFT);
-    assert_array_equals(focus(), ['area', 0, 0], 'ArrowLeft at the start of the group');
+    assert_array_equals(focus(), ['area', 0, 0], 'ArrowLeft at the start of the group\'s first control has no previous control, so it should act as usual (#moving-between-controls)');
   }, 'the arrow keys cross from one control to the next');
 
   promise_test(async (t) => {
     const $ = fixture(t, PHONE);
+    // Positive precondition, added because the rest passes in a browser without the feature.
+    focusAt($('office'), 0);
+    await press(LEFT);
+    assert_array_equals(focus(), ['area', 3, 3], 'precondition: a plain ArrowLeft at the start of this control should cross to the previous one (#moving-between-controls)');
     focusAt($('office'), 0);
     await press(LEFT, SHIFT);
-    assert_equals(document.activeElement.id, 'office', 'Shift+ArrowLeft');
+    assert_equals(document.activeElement.id, 'office', 'Shift+ArrowLeft extends the selection, so it should not cross: the steps are for moving "without extending the selection" (#moving-between-controls)');
     focusAt($('office'), 0, 1);
     await press(LEFT);
-    assert_equals(document.activeElement.id, 'office', 'ArrowLeft with a selection');
+    assert_equals(document.activeElement.id, 'office', 'ArrowLeft with a selection that is not collapsed should not cross (#moving-between-controls)');
   }, 'the arrow keys don\'t cross when extending or collapsing a selection');
 
   promise_test(async (t) => {
     const $ = fixture(t, PHONE);
     focusAt($('office'), 0);
     await press(BACKSPACE);
-    assert_array_equals([$('area').value, ...focus()], ['55', 'area', 2, 2], 'Backspace at the start');
+    assert_array_equals([$('area').value, ...focus()], ['55', 'area', 2, 2], 'Backspace at the start of a control should move focus to the previous available linked control and delete at its end (#moving-between-controls)');
     focusAt($('office'), 1, 2);
     await press(BACKSPACE);
-    assert_array_equals([$('office').value, ...focus()], ['13', 'office', 1, 1], 'Backspace with a selection');
+    assert_array_equals([$('office').value, ...focus()], ['13', 'office', 1, 1], 'Backspace with a selection that is not collapsed should delete it as usual (#moving-between-controls)');
   }, 'Backspace at the start of a control deletes from the previous one');
 
   promise_test(async (t) => {
@@ -94,10 +75,10 @@
     $('office').value = '23';
     focusAt($('office'), 0, 1);
     await press(DELETE);
-    assert_array_equals([$('office').value, $('line').value, ...focus()], ['3', '4567', 'office', 0, 0], 'Delete with a selection');
+    assert_array_equals([$('office').value, $('line').value, ...focus()], ['3', '4567', 'office', 0, 0], 'Delete with a selection that is not collapsed should delete it as usual (#moving-between-controls)');
     focusAt($('line'), 4);
     await press(DELETE);
-    assert_array_equals([$('line').value, ...focus()], ['4567', 'line', 4, 4], 'Delete at the end of the group');
+    assert_array_equals([$('line').value, ...focus()], ['4567', 'line', 4, 4], 'Delete at the end of the group\'s last control has no next control, so nothing should change (#moving-between-controls)');
   }, 'Delete at the end of a control deletes from the next one');
 
   promise_test(async (t) => {
@@ -105,7 +86,8 @@
     $('line').value = '4567';
     focusAt($('office'), 0);
     await press(BACKSPACE, WORD);
-    assert_array_equals([$('area').value, $('office').value, ...focus()], ['', '123', 'area', 0, 0], 'word Backspace at the start');
+    assert_array_equals([$('area').value, $('office').value, ...focus()], ['', '123', 'area', 0, 0],
+      'word Backspace at the start of a control should move focus to the previous control and delete a word there (#moving-between-controls)');
     focusAt($('office'), 3);
     await press(DELETE, WORD);
     assert_array_equals([$('office').value, $('line').value, ...focus()], ['123', '', 'office', 3, 3],
@@ -114,42 +96,56 @@
 
   promise_test(async (t) => {
     const $ = fixture(t, PHONE);
+    // Positive precondition, added because the rest passes in a browser without the feature.
+    focusAt($('office'), 0);
+    await press(LEFT);
+    assert_array_equals(focus(), ['area', 3, 3], 'precondition: ArrowLeft at the start of this control should cross to the previous one (#moving-between-controls)');
     focusAt($('office'), 1);
     await press(HOME);
-    assert_array_equals(focus(), ['office', 0, 0], 'Home');
+    assert_array_equals(focus(), ['office', 0, 0], 'Home should go to the start of the control that has focus (#moving-between-controls, #alt-editing-keys)');
     await press(HOME);
-    assert_array_equals(focus(), ['office', 0, 0], 'Home again');
+    assert_array_equals(focus(), ['office', 0, 0], 'Home at the start of a control should stay inside it (#moving-between-controls, #alt-editing-keys)');
     await press(END);
     await press(END);
-    assert_array_equals(focus(), ['office', 3, 3], 'End');
+    assert_array_equals(focus(), ['office', 3, 3], 'End, and End again at the end of a control, should stay inside it (#moving-between-controls, #alt-editing-keys)');
   }, 'Home and End stay inside the control');
 
   promise_test(async (t) => {
     const $ = fixture(t, PHONE);
+    // Positive precondition, added because the rest passes in a browser without the feature.
+    focusAt($('office'), 0);
+    await press(LEFT);
+    assert_array_equals(focus(), ['area', 3, 3], 'precondition: before keydown is canceled, ArrowLeft at the start of this control should cross to the previous one (#moving-between-controls)');
     for (const id of ['area', 'office']) $(id).addEventListener('keydown', (event) => event.preventDefault());
     focusAt($('office'), 0);
     await press(BACKSPACE);
     await press(LEFT);
-    assert_array_equals([$('area').value, ...focus()], ['555', 'office', 0, 0]);
+    assert_array_equals([$('area').value, ...focus()], ['555', 'office', 0, 0],
+      'canceling keydown should stop Backspace and ArrowLeft from moving to the previous control or deleting there (#moving-between-controls)');
   }, 'canceling keydown stops the move');
 
   promise_test(async (t) => {
     const $ = fixture(t, '<select id="s" link="g"><option>1</option><option selected>2</option></select><input id="t" maxlength="2" link="g">');
     focusAt($('t'), 0);
     await press(LEFT);
-    assert_equals(document.activeElement.id, 't', 'ArrowLeft doesn\'t move into a select');
+    assert_equals(document.activeElement.id, 't', 'ArrowLeft should not move focus into a select: the previous control is not an input, so the key acts as usual (#moving-between-controls)');
     await press(BACKSPACE);
-    assert_array_equals([document.activeElement.id, $('s').value], ['s', '2'], 'Backspace moves into it without changing it');
+    assert_array_equals([document.activeElement.id, $('s').value], ['s', '2'], 'Backspace should move focus back to a select, without changing its selected option (#moving-between-controls)');
     await press(RIGHT);
-    assert_equals(document.activeElement.id, 's', 'ArrowRight doesn\'t move out of it');
+    assert_equals(document.activeElement.id, 's', 'ArrowRight should not move focus out of a select (#moving-between-controls)');
   }, 'arrow keys never move into or out of a select');
 
   promise_test(async (t) => {
     const $ = fixture(t, '<select id="s" link="g"><option>1</option><option>2</option><option>3</option></select><input id="t" link="g">');
+    // Positive precondition, added because the rest passes in a browser without the feature: picking an option from
+    // this select's drop-down box does advance focus.
+    await pick(t, $('s'));
+    assert_equals(document.activeElement.id, 't', 'precondition: picking an option from the drop-down box should move focus to the next control (#advancing-focus)');
     $('s').focus();
     await press(DOWN);
     await press(UP);
-    assert_equals(document.activeElement.id, 's');
+    assert_equals(document.activeElement.id, 's',
+      'changing the selected option with the arrow keys while the drop-down box is closed is not picking it from the drop-down box, so focus should stay (#advancing-focus)');
   }, 'changing a closed select\'s option with the arrow keys doesn\'t advance focus');
 
   promise_test(async (t) => {
@@ -168,4 +164,407 @@
     assert_array_equals([$('office').value, ...focus()], ['23', 'area', 3, 3], 'canceling beforeinput at the next control keeps its value (#moving-between-controls)');
     assert_array_equals(fired, ['beforeinput deleteContentForward area'], 'and no input event fires (#moving-between-controls)');
   }, 'Delete at the end of a control fires beforeinput and input at the next control');
+
+  // New subtests from the requirement-by-requirement pass. See REQUIREMENTS.md.
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PHONE);
+    const fired = [];
+    for (const id of ['area', 'office']) {
+      for (const type of ['keydown', 'beforeinput', 'input']) {
+        $(id).addEventListener(type, (event) => fired.push(`${type} ${event.inputType ?? event.key} at ${id}, focus in ${document.activeElement.id}`));
+      }
+    }
+    focusAt($('office'), 0);
+    await press(BACKSPACE);
+    assert_equals(fired[0], 'keydown Backspace at office, focus in office',
+      'the keydown event should fire at the control where the user pressed the key, before focus moves (#moving-between-controls)');
+    assert_array_equals(fired.filter((entry) => entry.includes('at area')),
+      ['beforeinput deleteContentBackward at area, focus in area', 'input deleteContentBackward at area, focus in area'],
+      'the deletion is carried out in the previous control "as if the user had made it there", so its beforeinput and ' +
+      'input events should fire at the previous control, once it has focus (#moving-between-controls)');
+    assert_array_equals(fired.filter((entry) => entry.startsWith('input') && entry.includes('at office')), [],
+      'no input event should fire at the control the key was pressed in: its value doesn\'t change (#moving-between-controls)');
+    assert_array_equals([...values($('area'), $('office')), ...focus()], ['55', '123', 'area', 2, 2],
+      'one character should be deleted from the end of the previous control, and focus should be there (#moving-between-controls)');
+    $('area').addEventListener('beforeinput', (event) => event.preventDefault());
+    focusAt($('office'), 0);
+    await press(BACKSPACE);
+    assert_array_equals([...values($('area'), $('office')), ...focus()], ['55', '123', 'area', 2, 2],
+      'when the deletion\'s beforeinput event is canceled in the previous control, focus should still have moved ' +
+      'there, with the caret at the end, and nothing should be deleted (#moving-between-controls)');
+  }, 'Backspace at the start of a control fires the deletion\'s beforeinput and input at the previous control');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PHONE);
+    $('line').value = '4567';
+    const seen = [];
+    const record = (event) => { if (event.type === 'keydown') seen.push(`${event.key} at ${event.target.id}, focus in ${document.activeElement.id}`); };
+    document.addEventListener('keydown', record);
+    t.add_cleanup(() => document.removeEventListener('keydown', record));
+    focusAt($('office'), 0);
+    await press(LEFT);
+    assert_array_equals(focus(), ['area', 3, 3], 'ArrowLeft at the start should cross (#moving-between-controls)');
+    await press(RIGHT);
+    assert_array_equals(focus(), ['office', 0, 0], 'ArrowRight at the end should cross (#moving-between-controls)');
+    focusAt($('office'), 3);
+    await press(DELETE);
+    assert_array_equals([$('line').value, ...focus()], ['567', 'office', 3, 3], 'Delete at the end should delete from the next control (#moving-between-controls)');
+    assert_array_equals(seen, ['ArrowLeft at office, focus in office', 'ArrowRight at area, focus in area', 'Delete at office, focus in office'],
+      'each keydown event should fire at the control where the user pressed the key, before focus moves (#moving-between-controls)');
+  }, 'keydown fires at the control where the key was pressed, before focus moves');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PHONE);
+    $('line').value = '4567';
+    // Positive precondition: Delete and ArrowRight cross here before keydown is canceled.
+    focusAt($('area'), 3);
+    await press(DELETE);
+    assert_equals($('office').value, '23', 'precondition: Delete at the end of this control should remove the start of the next one (#moving-between-controls)');
+    await press(RIGHT);
+    assert_array_equals(focus(), ['office', 0, 0], 'precondition: ArrowRight at the end of this control should cross (#moving-between-controls)');
+    $('area').addEventListener('keydown', (event) => event.preventDefault());
+    focusAt($('area'), 3);
+    await press(DELETE);
+    await press(RIGHT);
+    assert_array_equals([...values($('area'), $('office')), ...focus()], ['555', '23', 'area', 3, 3],
+      'canceling keydown should stop Delete from changing the next control and ArrowRight from moving to it (#moving-between-controls)');
+  }, 'canceling keydown stops Delete and ArrowRight too');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <input id="a" maxlength="2" link="g" value="12"><input id="b" maxlength="2" link="g">
+      <input id="c" maxlength="2" link="g" value="56">`);
+    focusAt($('c'), 0);
+    await press(BACKSPACE);
+    assert_in_array(document.activeElement.id, ['b', 'a'],
+      'Backspace at the start of a control should run the focusing steps for the previous available linked control, ' +
+      'also when that control is empty, so focus should have left the control (#moving-between-controls)');
+    assert_array_equals(values($('b'), $('c')), ['', '56'],
+      'the control the key was pressed in keeps its own value, and the empty one stays empty: "Text never moves from one control to another when something is deleted" (#moving-between-controls)');
+  }, 'Backspace at the start of a control moves focus back when the previous control is empty');
+
+  // "as much text as the platform's conventions say": the same key in a plain text field, with no link attribute,
+  // shows what those conventions are in this browser.
+  async function plainResult(t, value, at, key, modifier) {
+    const $ = fixture(t, '<input id="plain-reference">');
+    $('plain-reference').value = value;
+    focusAt($('plain-reference'), at === 'end' ? value.length : 0);
+    await press(key, modifier);
+    return $('plain-reference').value;
+  }
+  const CLUSTERS = [
+    ['a letter with a combining accent', 'e\u0301x'],
+    ['an emoji made of several code points', '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}x'],
+    ['two flags', '\u{1F1E8}\u{1F1E6}\u{1F1EF}\u{1F1F5}'],
+    ['a surrogate pair', '\u{1F600}\u{1F600}'],
+  ];
+  for (const [name, value] of CLUSTERS) {
+    promise_test(async (t) => {
+      const expected = await plainResult(t, value, 'start', DELETE);
+      assert_not_equals(expected, value, 'precondition: Delete at the start of a plain field should delete something');
+      const $ = fixture(t, '<input id="a" maxlength="2" link="g" value="12"><input id="b" link="g">');
+      $('b').value = value;
+      focusAt($('a'), 2);
+      await press(DELETE);
+      assert_equals($('b').value, expected,
+        `Delete at the end of a control should remove from the start of the next control (${format_value(value)}) exactly what ` +
+        'Delete removes at the start of a plain field: "as much as the platform\'s conventions say, for example one grapheme cluster" (#moving-between-controls)');
+      assert_array_equals(focus(), ['a', 2, 2], 'and focus and the caret should stay where they are (#moving-between-controls)');
+    }, `Delete removes from the next control what it removes in a plain field: ${name}`);
+
+    promise_test(async (t) => {
+      const expected = await plainResult(t, value, 'end', BACKSPACE);
+      assert_not_equals(expected, value, 'precondition: Backspace at the end of a plain field should delete something');
+      const $ = fixture(t, '<input id="a" link="g"><input id="b" maxlength="2" link="g" value="12">');
+      $('a').value = value;
+      focusAt($('b'), 0);
+      await press(BACKSPACE);
+      assert_equals($('a').value, expected,
+        `Backspace at the start of a control should delete from the end of the previous control (${format_value(value)}) exactly what ` +
+        'Backspace deletes at the end of a plain field: "as much text as the platform\'s conventions say" (#moving-between-controls)');
+      assert_array_equals(focus(), ['a', expected.length, expected.length], 'and focus should be in the previous control, with the caret at its end (#moving-between-controls)');
+    }, `Backspace deletes from the previous control what it deletes in a plain field: ${name}`);
+  }
+
+  const WORDS = [
+    ['two words', 'hello world'],
+    ['leading spaces', '  two  spaces'],
+    ['punctuation', 'foo.bar baz'],
+    ['an apostrophe inside a word', 'can\'t stop'],
+  ];
+  for (const [name, value] of WORDS) {
+    promise_test(async (t) => {
+      const expected = await plainResult(t, value, 'start', DELETE, WORD);
+      assert_not_equals(expected, value, 'precondition: word Delete at the start of a plain field should delete something');
+      assert_not_equals(expected, '', 'precondition: word Delete at the start of a plain field should leave part of this value');
+      const $ = fixture(t, '<input id="a" maxlength="2" link="g" value="12"><input id="b" link="g">');
+      $('b').value = value;
+      focusAt($('a'), 2);
+      await press(DELETE, WORD);
+      assert_equals($('b').value, expected,
+        `word Delete at the end of a control should remove from the start of the next control (${format_value(value)}) exactly what ` +
+        'it removes at the start of a plain field: "one word for a word deletion", by the platform\'s conventions (#moving-between-controls)');
+      assert_array_equals(focus(), ['a', 2, 2], 'and focus and the caret should stay where they are (#moving-between-controls)');
+    }, `word Delete removes from the next control what it removes in a plain field: ${name}`);
+
+    promise_test(async (t) => {
+      const expected = await plainResult(t, value, 'end', BACKSPACE, WORD);
+      assert_not_equals(expected, value, 'precondition: word Backspace at the end of a plain field should delete something');
+      assert_not_equals(expected, '', 'precondition: word Backspace at the end of a plain field should leave part of this value');
+      const $ = fixture(t, '<input id="a" link="g"><input id="b" maxlength="2" link="g" value="12">');
+      $('a').value = value;
+      focusAt($('b'), 0);
+      await press(BACKSPACE, WORD);
+      assert_equals($('a').value, expected,
+        `word Backspace at the start of a control should delete from the end of the previous control (${format_value(value)}) exactly ` +
+        'what it deletes at the end of a plain field: "one word for a word deletion" (#moving-between-controls)');
+      assert_array_equals(focus(), ['a', expected.length, expected.length], 'and focus should be in the previous control, with the caret at its end (#moving-between-controls)');
+    }, `word Backspace deletes from the previous control what it deletes in a plain field: ${name}`);
+  }
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <input id="a" maxlength="2" link="g" value="12"><input id="b" link="g" value="xx" disabled>
+      <input id="r" link="g" value="yy" readonly><input id="h" link="g" value="zz" hidden>
+      <input id="c" maxlength="2" link="g" value="56">
+      <input id="d" maxlength="1" link="h" value="1"><select id="s" link="h"><option>1</option><option selected>2</option></select>
+      <input id="e" link="h" value="78">`);
+    focusAt($('a'), 2);
+    await press(DELETE);
+    assert_array_equals([...values($('b'), $('r'), $('h'), $('c')), ...focus()], ['xx', 'yy', 'zz', '6', 'a', 2, 2],
+      'Delete acts on the next available linked control, so it should skip the disabled, read-only, and hidden controls ' +
+      'and remove the first character of the one after them (#moving-between-controls, #link-groups)');
+    focusAt($('d'), 1);
+    await press(DELETE);
+    assert_array_equals([$('s').value, $('e').value, ...focus()], ['2', '78', 'd', 1, 1],
+      'when the next available linked control is a select, Delete should do nothing: it doesn\'t change the select, ' +
+      'reach past it, or move focus (#moving-between-controls)');
+  }, 'Delete skips controls that aren\'t available, and does nothing before a select');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PHONE);
+    focusAt($('area'), 3);
+    await press(DELETE);
+    assert_equals($('office').value, '23', 'Delete at the end of a control should remove the first character of the next one (#moving-between-controls)');
+    $('office').setAttribute('value', '999');
+    assert_equals($('office').value, '23',
+      'the removal is "a change by the user: it sets next\'s dirty value flag", so changing the value content attribute ' +
+      'afterward should not change the control\'s value (#moving-between-controls)');
+  }, 'Delete at the end of a control sets the next control\'s dirty value flag');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PHONE);
+    // The text is typed, so that it is on the control's undo stack as a user's edit.
+    $('office').value = '';
+    focusAt($('office'), 0);
+    await type('12');
+    assert_equals($('office').value, '12', 'precondition: the typed text should be in the control');
+    focusAt($('area'), 3);
+    await press(DELETE);
+    assert_array_equals([$('office').value, ...focus()], ['2', 'area', 3, 3], 'Delete at the end of a control should remove the first character of the next one (#moving-between-controls)');
+    $('office').focus();
+    await press('z', SHORTCUT);
+    assert_equals($('office').value, '12',
+      'the removal "can be undone": it is on the next control\'s undo stack, so undo in that control should put the character back (#moving-between-controls)');
+  }, 'the deletion Delete makes in the next control can be undone there');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PHONE);
+    const events = [];
+    for (const type of ['beforeinput', 'input']) $('office').addEventListener(type, (event) => events.push(event));
+    const bubbled = [];
+    const record = (event) => { if (event.target === $('office')) bubbled.push(event.type); };
+    for (const type of ['beforeinput', 'input']) document.addEventListener(type, record);
+    t.add_cleanup(() => { for (const type of ['beforeinput', 'input']) document.removeEventListener(type, record); });
+    focusAt($('area'), 3);
+    await press(DELETE);
+    assert_array_equals(events.map((event) => event.type), ['beforeinput', 'input'], 'beforeinput and then input should fire at the next control (#moving-between-controls)');
+    const [before, input] = events;
+    assert_true(before instanceof InputEvent && input instanceof InputEvent, 'both events should use InputEvent (#moving-between-controls)');
+    assert_array_equals([before.inputType, before.bubbles, before.composed, before.cancelable], ['deleteContentForward', true, true, true],
+      'beforeinput: inputType, bubbles, composed, and cancelable (#moving-between-controls)');
+    assert_array_equals([input.inputType, input.bubbles, input.composed, input.cancelable], ['deleteContentForward', true, true, false],
+      'input: inputType, bubbles, and composed, and it should not be cancelable (#moving-between-controls)');
+    assert_array_equals(bubbled, ['beforeinput', 'input'], 'both events should bubble to the document (#moving-between-controls)');
+    events.length = 0;
+    focusAt($('area'), 3);
+    await press(DELETE, WORD);
+    assert_array_equals(events.map((event) => `${event.type} ${event.inputType}`), ['beforeinput deleteWordForward', 'input deleteWordForward'],
+      'a word deletion\'s events should have the inputType that the request has, deleteWordForward (#moving-between-controls)');
+  }, 'the events Delete fires at the next control are InputEvents that bubble, are composed, and carry the request\'s inputType');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PHONE);
+    const trusted = [];
+    for (const type of ['beforeinput', 'input']) $('office').addEventListener(type, (event) => trusted.push(`${type} ${event.isTrusted}`));
+    focusAt($('area'), 3);
+    await press(DELETE);
+    assert_array_equals(trusted, ['beforeinput true', 'input true'],
+      'the user agent fires these events, so both should be trusted (#moving-between-controls; DOM "fire an event")');
+  }, 'the events Delete fires at the next control are trusted');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <input id="a" dir="rtl" maxlength="3" link="g" value="\u05D0\u05D1\u05D2">
+      <input id="b" dir="rtl" maxlength="3" link="g" value="\u05D3\u05D4\u05D5">
+      <input id="c" dir="rtl" maxlength="3" link="g">`);
+    focusAt($('b'), 0);
+    await press(RIGHT);
+    assert_array_equals(focus(), ['a', 3, 3],
+      'in a right-to-left control the Right Arrow key asks to move back by one position, so at the start of the value ' +
+      'it should move focus to the previous linked control, with the caret at its end (#moving-between-controls)');
+    await press(LEFT);
+    assert_array_equals(focus(), ['b', 0, 0],
+      'and the Left Arrow key asks to move forward, so at the end of the value it should move focus to the next linked control, with the caret at its start (#moving-between-controls)');
+    await press(LEFT);
+    assert_array_equals(focus(), ['b', 1, 1], 'the Left Arrow key at the start of a right-to-left control should move the caret forward inside it, as usual (#moving-between-controls)');
+    focusAt($('b'), 3);
+    await press(RIGHT);
+    assert_array_equals(focus(), ['b', 2, 2], 'and the Right Arrow key at its end should move the caret back inside it, as usual (#moving-between-controls)');
+  }, 'in a right-to-left control, the Right Arrow key moves back and the Left Arrow key moves forward');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <input id="a" maxlength="1" link="g" value="1">
+      <input id="b" link="g" value="x" disabled>
+      <fieldset disabled><input id="f" link="g" value="x"></fieldset>
+      <input id="r" link="g" value="x" readonly>
+      <input id="h" link="g" value="x" hidden>
+      <input id="n" link="g" value="x" style="display: none">
+      <input id="v" link="g" value="x" style="visibility: hidden">
+      <div inert><input id="i" link="g" value="x"></div>
+      <div style="display: none"><input id="p" link="g" value="x"></div>
+      <input id="k" link="g" value="7" tabindex="-1">
+      <input id="z" link="g" value="9">`);
+    focusAt($('a'), 1);
+    await press(RIGHT);
+    assert_array_equals(focus(), ['k', 0, 0],
+      'ArrowRight should move to the next available linked control: it skips controls that are disabled (by their own ' +
+      'attribute or a fieldset), read-only, not rendered, invisible, or inert, and stops at a control with tabindex=-1, ' +
+      'which is focusable (#link-groups, #moving-between-controls)');
+    await press(RIGHT);
+    await press(RIGHT);
+    assert_array_equals(focus(), ['z', 0, 0], 'ArrowRight at the end of that control should move on to the next one (#moving-between-controls)');
+    await press(RIGHT);
+    await press(RIGHT);
+    assert_array_equals(focus(), ['z', 1, 1], 'ArrowRight at the end of the group\'s last control has no next control, so it should act as usual and stay (#moving-between-controls)');
+    focusAt($('k'), 0);
+    await press(LEFT);
+    assert_array_equals(focus(), ['a', 1, 1], 'ArrowLeft should skip the same controls on the way back (#link-groups, #moving-between-controls)');
+    focusAt($('k'), 0);
+    await press(BACKSPACE);
+    assert_array_equals([...values($('a'), $('b'), $('r'), $('k')), ...focus()], ['', 'x', 'x', '7', 'a', 0, 0],
+      'Backspace should skip them too, and delete from the previous available linked control (#link-groups, #moving-between-controls)');
+    await press(BACKSPACE);
+    assert_array_equals([...values($('a'), $('k')), ...focus()], ['', '7', 'a', 0, 0],
+      'Backspace at the start of the group\'s first control has no previous control, so nothing should happen (#moving-between-controls)');
+  }, 'the arrow keys and Backspace skip controls that aren\'t available, but not one with tabindex=-1');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PHONE);
+    $('line').value = '4567';
+    // Positive precondition: the plain arrow keys cross here.
+    focusAt($('office'), 0);
+    await press(LEFT);
+    assert_array_equals(focus(), ['area', 3, 3], 'precondition: a plain ArrowLeft at the start of this control should cross to the previous one (#moving-between-controls)');
+    await press(RIGHT);
+    assert_array_equals(focus(), ['office', 0, 0], 'precondition: a plain ArrowRight at the end should cross to the next one (#moving-between-controls)');
+    await press(LEFT, WORD);
+    assert_equals(document.activeElement.id, 'office', 'the key that moves back by a word should stay inside the control at its start (#moving-between-controls, #alt-editing-keys)');
+    focusAt($('office'), 3);
+    await press(RIGHT, WORD);
+    assert_equals(document.activeElement.id, 'office', 'the key that moves forward by a word should stay inside the control at its end (#moving-between-controls, #alt-editing-keys)');
+    focusAt($('office'), 0);
+    await press(UP);
+    assert_equals(document.activeElement.id, 'office', 'the key that moves up a line should stay inside the control (#moving-between-controls)');
+    focusAt($('office'), 3);
+    await press(DOWN);
+    assert_equals(document.activeElement.id, 'office', 'the key that moves down a line should stay inside the control (#moving-between-controls)');
+  }, 'the keys that move by a word or a line stay inside the control');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <input id="a" maxlength="2" link="g" value="12"><input id="p" type="password" maxlength="2" link="g" value="ab">
+      <input id="c" maxlength="2" link="g" value="56">`);
+    focusAt($('a'), 2);
+    await press(RIGHT);
+    assert_array_equals(focus(), ['p', 0, 0], 'ArrowRight should cross from a text control into a password control (#moving-between-controls)');
+    focusAt($('c'), 0);
+    await press(LEFT);
+    assert_array_equals(focus(), ['p', 2, 2], 'ArrowLeft should cross from a text control into a password control (#moving-between-controls)');
+    focusAt($('c'), 0);
+    await press(BACKSPACE);
+    assert_array_equals([$('p').value, ...focus()], ['a', 'p', 1, 1], 'Backspace should cross into a password control and delete there (#moving-between-controls)');
+    focusAt($('a'), 2);
+    await press(DELETE);
+    assert_array_equals([$('p').value, ...focus()], ['', 'a', 2, 2], 'Delete should remove the start of a password control that comes next (#moving-between-controls)');
+  }, 'the arrow keys, Backspace, and Delete cross between a password control and other controls: only distributed text stops there');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PHONE);
+    // Positive precondition: the real key crosses here.
+    focusAt($('office'), 0);
+    await press(LEFT);
+    assert_array_equals(focus(), ['area', 3, 3], 'precondition: ArrowLeft from the user at the start of this control should cross to the previous one (#moving-between-controls)');
+    const key = (target, name) => target.dispatchEvent(new KeyboardEvent('keydown', { key: name, code: name, bubbles: true, composed: true, cancelable: true }));
+    focusAt($('office'), 0);
+    key($('office'), 'ArrowLeft');
+    key($('office'), 'Backspace');
+    await tasks();
+    assert_array_equals([$('area').value, ...focus()], ['555', 'office', 0, 0],
+      'the requirements "apply only to actions the user takes", so keydown events that a script dispatches should move nothing and delete nothing (#user-interaction)');
+    focusAt($('area'), 3);
+    key($('area'), 'ArrowRight');
+    key($('area'), 'Delete');
+    await tasks();
+    assert_array_equals([$('office').value, ...focus()], ['123', 'area', 3, 3], 'and the same for ArrowRight and Delete (#user-interaction)');
+  }, 'key events dispatched by script move nothing and delete nothing');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PHONE);
+    $('line').value = '4567';
+    const reset = () => { [$('area').value, $('office').value, $('line').value] = ['555', '123', '4567']; };
+    // Positive precondition: with the selection collapsed at the edge of the value, Backspace and Delete cross here.
+    focusAt($('office'), 0);
+    await press(BACKSPACE);
+    assert_array_equals([...values($('area'), $('office')), ...focus()], ['55', '123', 'area', 2, 2],
+      'precondition: Backspace with the selection collapsed at the start of this control should delete from the previous one (#moving-between-controls)');
+    await press(DELETE);
+    assert_array_equals([...values($('area'), $('office')), ...focus()], ['55', '23', 'area', 2, 2],
+      'precondition: Delete with the selection collapsed at the end of this control should remove the start of the next one (#moving-between-controls)');
+    reset();
+    focusAt($('office'), 0, 2);
+    await press(BACKSPACE);
+    assert_array_equals([...values($('area'), $('office')), ...focus()], ['555', '3', 'office', 0, 0],
+      'the steps are for a selection that is "collapsed at the start of its value": Backspace with a selection that ' +
+      'starts at 0 but is not collapsed should delete the selected text as usual, and leave the previous control alone (#moving-between-controls)');
+    reset();
+    focusAt($('area'), 1, 3);
+    await press(DELETE);
+    assert_array_equals([...values($('area'), $('office')), ...focus()], ['5', '123', 'area', 1, 1],
+      'Delete with a selection that reaches the end but is not collapsed should delete the selected text as usual, and leave the next control alone (#moving-between-controls)');
+    reset();
+    focusAt($('area'), 1, 3);
+    await press(RIGHT);
+    assert_array_equals([document.activeElement.id, ...values($('area'), $('office'))], ['area', '555', '123'],
+      'ArrowRight with a selection that reaches the end but is not collapsed should stay in the control (#moving-between-controls)');
+    focusAt($('office'), 0);
+    await press(DELETE);
+    assert_array_equals([...values($('office'), $('line')), ...focus()], ['23', '4567', 'office', 0, 0],
+      'Delete with the caret at the start of a control is not at the end of its value, so it should delete in that control as usual, and leave the next control alone (#moving-between-controls)');
+    focusAt($('office'), 1);
+    await press(DELETE);
+    assert_array_equals([...values($('office'), $('line')), ...focus()], ['2', '4567', 'office', 1, 1],
+      'and the same for Delete with the caret in the middle of a control (#moving-between-controls)');
+    reset();
+    focusAt($('office'), 2);
+    await press(BACKSPACE);
+    assert_array_equals([...values($('area'), $('office')), ...focus()], ['555', '13', 'office', 1, 1],
+      'Backspace with the caret in the middle of a control is not at the start of its value, so it should delete in that control as usual (#moving-between-controls)');
+    await press(BACKSPACE);
+    await press(BACKSPACE);
+    assert_array_equals([...values($('area'), $('office')), ...focus()], ['55', '3', 'area', 2, 2],
+      'one more Backspace should delete the character before the caret, and once the caret is at the start, the next one should cross (#moving-between-controls)');
+  }, 'Backspace and Delete cross only when the selection is collapsed at the edge of the value');
 </script>

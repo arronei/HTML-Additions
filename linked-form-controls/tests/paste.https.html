@@ -2,37 +2,18 @@
 <meta charset="utf-8">
 <title>Linked form controls: pasting spreads text across the group</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#distributing-text">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#advancing-focus">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#security-privacy">
 <meta name="timeout" content="long">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="/resources/testdriver.js"></script>
 <script src="/resources/testdriver-actions.js"></script>
 <script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
 <body>
 <script>
   'use strict';
-
-  function fixture(t, html) {
-    const container = document.createElement('div');
-    container.innerHTML = html;
-    document.body.append(container);
-    t.add_cleanup(() => container.remove());
-    return (id) => container.querySelector(`#${id}`);
-  }
-  const values = (...controls) => controls.map((control) => control.value);
-  const focus = () => [document.activeElement.id, document.activeElement.selectionStart, document.activeElement.selectionEnd];
-
-  function focusAt(control, start, end = start) {
-    control.focus();
-    control.setSelectionRange(start, end);
-  }
-  // Pastes into whichever control has focus, with the platform's paste shortcut.
-  async function paste(text) {
-    await test_driver.set_permission({ name: 'clipboard-write' }, 'granted');
-    await navigator.clipboard.writeText(text);
-    const modifier = navigator.platform.startsWith('Mac') ? '' : '';
-    await new test_driver.Actions().keyDown(modifier).keyDown('v').keyUp('v').keyUp(modifier).send();
-  }
 
   const PHONE = `
     <input type="tel" id="area" maxlength="3" link="g">
@@ -44,12 +25,12 @@
     [$('area').value, $('office').value] = ['555', '982'];
     focusAt($('area'), 0, 3);
     await paste('5551234567');
-    assert_array_equals(values($('area'), $('office'), $('line')), ['555', '123', '4567'], 'over a selected areaCode: values');
-    assert_array_equals(focus(), ['line', 4, 4], 'over a selected areaCode: focus');
+    assert_array_equals(values($('area'), $('office'), $('line')), ['555', '123', '4567'], 'select all of areaCode and paste 5551234567: values (#example-distribution, #distributing-text)');
+    assert_array_equals(focus(), ['line', 4, 4], 'select all of areaCode and paste: focus should be in lineNumber, caret at end (#example-distribution)');
     focusAt($('area'), 0);
     await paste('8005550199');
-    assert_array_equals(values($('area'), $('office'), $('line')), ['800', '555', '0199'], 'at the start of areaCode: values');
-    assert_array_equals(focus(), ['line', 4, 4], 'at the start of areaCode: focus');
+    assert_array_equals(values($('area'), $('office'), $('line')), ['800', '555', '0199'], 'paste 8005550199 with the caret at the start of areaCode: values (#example-distribution, #distributing-text)');
+    assert_array_equals(focus(), ['line', 4, 4], 'paste at the start of areaCode: focus should be in lineNumber, caret at end (#example-distribution)');
   }, 'the pasting rows of the spec\'s distribution example');
 
   const NUMERIC_PHONE = PHONE.replace(/<input /g, '<input inputmode="numeric" ');
@@ -58,8 +39,9 @@
     const $ = fixture(t, NUMERIC_PHONE);
     focusAt($('area'), 0);
     await paste('(555) 123-4567');
-    assert_array_equals(values($('area'), $('office'), $('line')), ['555', '123', '4567'], 'values');
-    assert_array_equals(focus(), ['line', 4, 4], 'focus');
+    assert_array_equals(values($('area'), $('office'), $('line')), ['555', '123', '4567'],
+      'in a numeric link group, every code point that is not a decimal digit is removed from pasted text before it is distributed: (555) 123-4567 gives 555, 123, 4567 (#example-paste-formatted, #distributing-text)');
+    assert_array_equals(focus(), ['line', 4, 4], 'focus should be in the last control that took text, caret at end (#distributing-text)');
   }, 'a paste into a numeric group keeps only the digits');
 
   promise_test(async (t) => {
@@ -68,11 +50,11 @@
     $('area').addEventListener('input', () => inputs++);
     focusAt($('area'), 0);
     await paste('5-5');
-    assert_array_equals([...values($('area'), $('office')), ...focus()], ['55', '', 'area', 2, 2], 'digits that fit stay in the control');
-    assert_equals(inputs, 1, 'one input event');
+    assert_array_equals([...values($('area'), $('office')), ...focus()], ['55', '', 'area', 2, 2], 'pasted text is filtered also when it fits: 5-5 should insert 55 (#distributing-text)');
+    assert_equals(inputs, 1, 'the insertion should fire one input event (#distributing-text)');
     await paste('abc-');
-    assert_array_equals(values($('area'), $('office')), ['55', ''], 'a paste with no digits inserts nothing');
-    assert_equals(inputs, 1, 'and fires no input event');
+    assert_array_equals(values($('area'), $('office')), ['55', ''], 'when nothing is left after the filter, nothing should be inserted (#distributing-text)');
+    assert_equals(inputs, 1, 'and no input event should fire (#distributing-text)');
   }, 'a paste into a numeric group is filtered even when it fits, and can leave nothing');
 
   promise_test(async (t) => {
@@ -81,42 +63,61 @@
     $('area').addEventListener('beforeinput', (event) => { data = event.data ?? event.dataTransfer?.getData('text/plain'); });
     focusAt($('area'), 0);
     await paste('(555) 123-4567');
-    assert_equals(data, '(555) 123-4567');
+    // Positive check, added because the next assertion passes in a browser without the feature: the text was filtered.
+    assert_array_equals(values($('area'), $('office'), $('line')), ['555', '123', '4567'],
+      'precondition: the pasted text should have been filtered to its digits and distributed (#distributing-text)');
+    assert_equals(data, '(555) 123-4567', 'the beforeinput event should still carry the text as it was pasted, before the filter (#distributing-text)');
   }, 'beforeinput carries the text as it was pasted');
 
   promise_test(async (t) => {
     const $ = fixture(t, NUMERIC_PHONE);
     focusAt($('area'), 0);
     await paste('\u0665\u0665\u0665-123');
-    assert_array_equals(values($('area'), $('office')), ['\u0665\u0665\u0665', '123']);
+    assert_array_equals(values($('area'), $('office')), ['\u0665\u0665\u0665', '123'],
+      'the filter keeps every code point whose General_Category is Decimal_Number, so Arabic-Indic digits should be kept and the hyphen removed (#distributing-text)');
   }, 'digits of other scripts are kept');
 
   promise_test(async (t) => {
     const $ = fixture(t, PHONE.replace('id="area"', 'id="area" inputmode="numeric"'));
     focusAt($('area'), 0);
     await paste('(555) 123-4567');
-    assert_array_equals(values($('area'), $('office'), $('line')), ['(55', '5) ', '123-'], 'spread as it is');
+    assert_array_equals(values($('area'), $('office'), $('line')), ['(55', '5) ', '123-'],
+      'a group is numeric only when every linked text control has inputmode=numeric; with one, the text should be spread as it is (#distributing-text, #example-paste-formatted)');
   }, 'a group is numeric only when every text control in it has inputmode="numeric"');
 
   promise_test(async (t) => {
     const $ = fixture(t, PHONE);
     focusAt($('area'), 0);
     await paste('(555) 123-4567');
-    assert_array_equals(values($('area'), $('office'), $('line')), ['(55', '5) ', '123-']);
+    assert_array_equals(values($('area'), $('office'), $('line')), ['(55', '5) ', '123-'],
+      'without inputmode=numeric the pasted text is never filtered: the fields should get (55, "5) ", and 123- (#example-paste-formatted)');
   }, 'a paste into a group that is not numeric keeps every character');
 
   promise_test(async (t) => {
     const $ = fixture(t, NUMERIC_PHONE);
+    // Positive precondition, added because the rest passes in a browser without the feature: the same text is
+    // filtered when it is pasted into this group.
+    focusAt($('area'), 0);
+    await paste('5-');
+    assert_equals($('area').value, '5', 'precondition: pasting 5- into this numeric group should insert only the digit (#distributing-text)');
+    $('area').value = '';
     focusAt($('area'), 0);
     await test_driver.send_keys($('area'), '5-');
-    assert_equals($('area').value, '5-');
+    assert_equals($('area').value, '5-', 'typed text isn\'t changed: only pasted, dropped, and autofilled text is filtered (#distributing-text)');
   }, 'typed text is not filtered in a numeric group');
 
   promise_test(async (t) => {
     const $ = fixture(t, PHONE);
+    // Positive precondition, added because the rest passes in a browser without the feature: text that doesn't fit is
+    // distributed here.
+    focusAt($('area'), 0);
+    await paste('12345');
+    assert_array_equals(values($('area'), $('office')), ['123', '45'], 'precondition: pasted text that doesn\'t fit should be distributed (#distributing-text)');
+    $('area').value = $('office').value = '';
     focusAt($('area'), 0);
     await paste('12');
-    assert_array_equals([...values($('area'), $('office')), ...focus()], ['12', '', 'area', 2, 2]);
+    assert_array_equals([...values($('area'), $('office')), ...focus()], ['12', '', 'area', 2, 2],
+      'text that fits is inserted as it normally would be: it stays in the control, with the caret after it (#distributing-text)');
   }, 'text that fits is pasted normally');
 
   promise_test(async (t) => {
@@ -124,15 +125,17 @@
     $('office').value = '123';
     focusAt($('area'), 0);
     await paste('5559');
-    assert_array_equals(values($('area'), $('office'), $('line')), ['555', '923', ''], 'values');
-    assert_array_equals(focus(), ['office', 1, 1], 'focus');
+    assert_array_equals(values($('area'), $('office'), $('line')), ['555', '923', ''],
+      'what is left over is inserted at the start of the next control, which replaces only as many of its characters as it has to: one (#distributing-text)');
+    assert_array_equals(focus(), ['office', 1, 1], 'focus should be in the last control that took text, with the caret after the text (#distributing-text)');
   }, 'spilled text replaces only as many characters as it has to');
 
   promise_test(async (t) => {
     const $ = fixture(t, '<input id="a" maxlength="3" link="g"><input id="b" maxlength="4" link="g">');
     focusAt($('a'), 0);
     await paste('\u{1F600}\u{1F600}');
-    assert_array_equals(values($('a'), $('b')), ['\u{1F600}', '\u{1F600}']);
+    assert_array_equals(values($('a'), $('b')), ['\u{1F600}', '\u{1F600}'],
+      'a piece that would end with a leading surrogate gives that code unit up, so each emoji should be whole, one in each control (#distributing-text)');
   }, 'surrogate pairs are never split');
 
   promise_test(async (t) => {
@@ -141,10 +144,10 @@
       <input id="c" type="password" maxlength="2" link="g">`);
     focusAt($('a'), 0);
     await paste('123456');
-    assert_array_equals(values($('a'), $('b')), ['12', ''], 'from text to password');
+    assert_array_equals(values($('a'), $('b')), ['12', ''], 'distribution stops at a boundary between a text control and a Password control: what is left over should be discarded (#distributing-text, #security-privacy)');
     focusAt($('b'), 0);
     await paste('abcdef');
-    assert_array_equals(values($('b'), $('c')), ['ab', 'cd'], 'from password to password');
+    assert_array_equals(values($('b'), $('c')), ['ab', 'cd'], 'two Password controls have no such boundary between them, so the text should be distributed (#distributing-text)');
   }, 'distribution stops between a password control and a control of another type');
 
   promise_test(async (t) => {
@@ -153,7 +156,8 @@
       <select id="s" link="g"><option>1</option></select><input id="z" maxlength="2" link="g">`);
     focusAt($('x'), 0);
     await paste('123456');
-    assert_array_equals(values($('x'), $('y'), $('z')), ['12', '34', '']);
+    assert_array_equals(values($('x'), $('y'), $('z')), ['12', '34', ''],
+      'distribution stops at a select: what is left over should be discarded, and should not reach the control after the select (#distributing-text)');
   }, 'distribution stops at a select');
 
   promise_test(async (t) => {
@@ -163,18 +167,222 @@
       $(id).addEventListener('input', () => log.push(`input ${id}`));
       $(id).addEventListener('change', () => log.push(`change ${id}`));
     }
+    const expected = (entry) => entry !== 'change a';
     focusAt($('a'), 0);
     await paste('123456');
-    await t.step_wait(() => log.length >= 4);
-    assert_array_equals(log, ['input a', 'input b', 'change b', 'input c']);
-    assert_array_equals(focus(), ['c', 2, 2], 'focus');
+    await t.step_wait(() => log.filter(expected).length >= 4);
+    // The control the user started in gets its change event "in the usual way, when [it loses] focus"
+    // (#distributing-text), and it loses focus when the distribution moves focus on. When that event comes, in relation
+    // to the queued input events, isn't this subtest's business, so change at the first control is left out here; the
+    // subtest "the control the user started in, and the one that ends up focused, get their change events when they
+    // lose focus" checks it.
+    assert_array_equals(log.filter(expected), ['input a', 'input b', 'change b', 'input c'],
+      'input should fire at each changed control in tree order, and change at once at the control in between, which never has focus; the control that ends up focused gets no change yet (#distributing-text)');
+    assert_array_equals(focus(), ['c', 2, 2], 'focus should be in the last control that took text, caret at end (#distributing-text)');
   }, 'input fires at each changed control in link order; change fires at controls focus skipped over');
 
   promise_test(async (t) => {
     const $ = fixture(t, '<input id="a" maxlength="2" link="g"><input id="b" maxlength="2" link="g">');
+    // Positive precondition, added because the rest passes in a browser without the feature: before beforeinput is
+    // canceled, the paste is distributed.
+    focusAt($('a'), 0);
+    await paste('1234');
+    assert_array_equals(values($('a'), $('b')), ['12', '34'], 'precondition: pasted text that doesn\'t fit should be distributed (#distributing-text)');
+    $('a').value = $('b').value = '';
     $('a').addEventListener('beforeinput', (event) => event.preventDefault());
     focusAt($('a'), 0);
     await paste('1234');
-    assert_array_equals(values($('a'), $('b')), ['', '']);
+    assert_array_equals(values($('a'), $('b')), ['', ''], 'when the insertion\'s beforeinput event is canceled, nothing should be inserted or distributed (#distributing-text)');
   }, 'canceling beforeinput stops the paste');
+
+  // New subtests from the requirement-by-requirement pass. See REQUIREMENTS.md.
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PHONE);
+    focusAt($('area'), 0);
+    await paste('555');
+    assert_array_equals([...values($('area'), $('office')), ...focus()], ['555', '', 'office', 0, 0],
+      'pasting is inserting text, so when pasted text that fits fills the control, with the caret at the end, focus should advance to the next control (#advancing-focus)');
+    $('area').value = '';
+    focusAt($('area'), 0);
+    await paste('55');
+    assert_array_equals([...values($('area'), $('office')), ...focus()], ['55', '', 'area', 2, 2], 'pasted text that doesn\'t fill the control should leave focus in it (#advancing-focus)');
+  }, 'pasted text that exactly fills a control advances focus');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PHONE);
+    $('area').value = '555';
+    focusAt($('office'), 0);
+    await paste('1234567');
+    assert_array_equals([...values($('area'), $('office'), $('line')), ...focus()], ['555', '123', '4567', 'line', 4, 4],
+      'text pasted into a control in the middle of a group is distributed from that control on: the control before it should be unchanged (#distributing-text)');
+  }, 'a paste into the middle of a group fills the controls from there on');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <input id="a" type="password" maxlength="2" link="g"><input id="b" type="password" maxlength="2" link="g">
+      <input id="c" maxlength="2" link="g"><input id="d" type="search" maxlength="2" link="h"><input id="e" type="tel" maxlength="2" link="h">`);
+    focusAt($('a'), 0);
+    await paste('abcdef');
+    assert_array_equals(values($('a'), $('b'), $('c')), ['ab', 'cd', ''],
+      'the text should be distributed from one Password control to the next, and stop at the boundary between a ' +
+      'Password control and the text control after it: a pasted secret never spills into a visible field (#distributing-text, #security-privacy)');
+    focusAt($('d'), 0);
+    await paste('1234');
+    assert_array_equals(values($('d'), $('e')), ['12', '34'], 'controls of two other types, Search and Telephone, have no such boundary between them (#distributing-text)');
+  }, 'distribution stops between a password control and a visible control after it, but not between other types');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<input id="a" maxlength="2" link="g"><input id="b" link="g" value="xy"><input id="c" maxlength="2" link="g">');
+    focusAt($('a'), 0);
+    await paste('abcde');
+    assert_array_equals([...values($('a'), $('b'), $('c')), ...focus()], ['ab', 'cdexy', '', 'b', 3, 3],
+      'a later control with no maximum allowed value length has room for everything that is left: the text is inserted ' +
+      'at its start, nothing in it is replaced, and nothing goes on to the control after it (#distributing-text)');
+  }, 'a later control with no maxlength takes everything that is left');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <input id="a" maxlength="2" link="g"><select id="d" link="g" disabled><option>1</option></select>
+      <input id="r" maxlength="2" link="g" readonly><fieldset disabled><input id="f" maxlength="2" link="g"></fieldset>
+      <input id="c" maxlength="2" link="g" value="99">`);
+    focusAt($('a'), 0);
+    await paste('1234');
+    assert_array_equals([...values($('a'), $('r'), $('f'), $('c')), ...focus()], ['12', '', '', '34', 'c', 2, 2],
+      'what is left over goes to the next available linked control: a disabled select, a read-only input, and an input ' +
+      'in a disabled fieldset should be skipped, not filled and not a stop (#distributing-text, #link-groups)');
+  }, 'pasted text skips controls that aren\'t available');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<input id="a" maxlength="2" link="g"><input id="b" maxlength="4" minlength="3" link="g">');
+    focusAt($('a'), 0);
+    await paste('1234');
+    assert_array_equals(values($('a'), $('b')), ['12', '34'], 'the pasted text should be distributed (#distributing-text)');
+    assert_true($('b').validity.tooShort,
+      'a value set by distribution "counts as having last been changed by a user edit", so two characters in a control with minlength=3 should be too short (#distributing-text)');
+  }, 'distributed text counts as a user edit for minlength');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<input id="a" maxlength="2" link="g"><input id="b" maxlength="2" pattern="[a-z]+" link="g"><input id="c" maxlength="2" link="g">');
+    focusAt($('a'), 0);
+    await paste('123456');
+    assert_array_equals(values($('a'), $('b'), $('c')), ['12', '34', '56'], 'the pasted text should be distributed (#distributing-text)');
+    assert_true($('b').validity.patternMismatch, 'precondition: the middle control\'s value should not match its pattern');
+    assert_true($('b').matches(':user-invalid'),
+      'the control in between, which never has focus, gets its user validity set to true with its change event, so :user-invalid should match it (#distributing-text)');
+  }, 'a control that distribution fills without focusing it has its user validity set');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="box"><input id="a" maxlength="2" link="g"><input id="b" maxlength="2" link="g"><input id="c" maxlength="2" link="g"></div>');
+    const log = [];
+    for (const type of ['input', 'change']) {
+      $('box').addEventListener(type, (event) => log.push(`${type} ${event.target.id} bubbles=${event.bubbles} composed=${event.composed} focus=${document.activeElement.id}`));
+    }
+    focusAt($('a'), 0);
+    await paste('123456');
+    // Left out: change at the first and last controls, which get theirs "when they lose focus".
+    const events = log.filter((entry) => !entry.startsWith('change a') && !entry.startsWith('change c'));
+    assert_array_equals(events, [
+      'input a bubbles=true composed=true focus=c',
+      'input b bubbles=true composed=true focus=c',
+      'change b bubbles=true composed=false focus=c',
+      'input c bubbles=true composed=true focus=c',
+    ], 'the input events should bubble and be composed, the change event should bubble, and all of them should fire after focus has moved to the last control that took text (#distributing-text)');
+  }, 'the events of a distribution bubble, and fire after focus has moved');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<input id="a" maxlength="2" link="g" value="12"><input id="b" maxlength="2" link="g"><input id="c" maxlength="2" link="g">');
+    const inputs = [];
+    for (const id of ['a', 'b', 'c']) $(id).addEventListener('input', () => inputs.push(id));
+    focusAt($('a'), 0, 2);
+    await paste('123456');
+    assert_array_equals(values($('a'), $('b'), $('c')), ['12', '34', '56'], 'the pasted text should be distributed over the selected value (#distributing-text)');
+    assert_array_equals(inputs, ['b', 'c'],
+      'only a control whose new value differs from its old one is in the list of changed controls, so the first ' +
+      'control, which holds the same text as before, should get no input event (#distributing-text)');
+  }, 'a control whose value the distribution leaves the same gets no input event');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<input id="a" maxlength="2" link="g"><input id="b" maxlength="2" link="g"><input id="c" maxlength="2" link="g"><input id="elsewhere">');
+    const changes = { a: 0, b: 0, c: 0 };
+    for (const id of ['a', 'b', 'c']) $(id).addEventListener('change', () => changes[id]++);
+    focusAt($('a'), 0);
+    await paste('123456');
+    assert_array_equals([...values($('a'), $('b'), $('c')), ...focus()], ['12', '34', '56', 'c', 2, 2], 'the pasted text should be distributed, and focus should be in the last control (#distributing-text)');
+    assert_equals(changes.a, 1,
+      'the control the user started in gets its change event "in the usual way, when [it loses] focus", and it lost focus when the distribution moved focus on (#distributing-text)');
+    assert_array_equals([changes.b, changes.c], [1, 0], 'the control in between has had its change event, and the control that ends up focused has had none yet (#distributing-text)');
+    $('elsewhere').focus();
+    await tasks();
+    assert_array_equals([changes.a, changes.b, changes.c], [1, 1, 1], 'the control that ends up focused gets its change event when it loses focus (#distributing-text)');
+  }, 'the control the user started in, and the one that ends up focused, get their change events when they lose focus');
+
+  promise_test(async (t) => {
+    const text = '12\r\n34\n56';
+    const $ = fixture(t, '<input id="plain"><input id="a" maxlength="2" link="g"><input id="b" maxlength="2" link="g"><input id="c" maxlength="2" link="g">');
+    // What this browser normally does to line breaks pasted into a text field, shown by a plain field.
+    focusAt($('plain'), 0);
+    await paste(text);
+    const normal = $('plain').value;
+    assert_false(/[\r\n]/.test(normal), 'precondition: a plain text field should hold no line breaks after the paste');
+    assert_greater_than_equal(normal.length, 6, 'precondition: the plain text field should hold the six digits');
+    focusAt($('a'), 0);
+    await paste(text);
+    assert_array_equals(values($('a'), $('b'), $('c')), [normal.slice(0, 2), normal.slice(2, 4), normal.slice(4, 6)],
+      'the inserted text is "taken after the processing the user agent normally applies …, such as removing line ' +
+      `breaks": a plain field got ${format_value(normal)}, so the group should get that text, two characters each (#distributing-text)`);
+  }, 'pasted line breaks are handled as in a plain field before the text is distributed');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, NUMERIC_PHONE);
+    focusAt($('area'), 0);
+    await paste('\u{1D7D7}\u00B2\u2167\u00BD7\u0663');
+    assert_array_equals(values($('area'), $('office'), $('line')), ['\u{1D7D7}7', '\u0663', ''],
+      'the filter works on code points and keeps only General_Category Nd: a mathematical bold digit (outside the BMP), ' +
+      '7, and an Arabic-Indic digit should be kept; a superscript two, a Roman numeral, and a fraction (No and Nl) removed (#distributing-text)');
+  }, 'the numeric filter keeps decimal digits of any plane, and drops other kinds of number');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, NUMERIC_PHONE);
+    focusAt($('area'), 0);
+    await paste('(555)');
+    assert_array_equals([...values($('area'), $('office')), ...focus()], ['555', '', 'office', 0, 0],
+      'the filter runs first, "the steps above then use what is left as the inserted text": (555) leaves 555, which ' +
+      'fits, is inserted in the first control, fills it, and so advances focus (#distributing-text, #advancing-focus)');
+  }, 'the numeric filter runs before the text is measured against the control');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, NUMERIC_PHONE);
+    // Positive precondition: a paste with digits is filtered and inserted here.
+    focusAt($('area'), 0);
+    await paste('5-5-5');
+    assert_equals($('area').value, '555', 'precondition: pasting 5-5-5 into this numeric group should insert 555 (#distributing-text)');
+    let inputs = 0;
+    $('area').addEventListener('input', () => inputs++);
+    focusAt($('area'), 0, 3);
+    await paste('(abc) -');
+    assert_array_equals([$('area').value, $('office').value, inputs, ...focus()], ['555', '', 0, 'area', 0, 3],
+      'when nothing is left after the filter, "nothing is inserted, and no input event fires": the selected text should not be replaced or deleted (#distributing-text)');
+  }, 'a paste with no digits over a selection in a numeric group changes nothing');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <select id="s" link="g"><option>+1</option></select>
+      <input id="a" maxlength="2" link="g" inputmode="NUMERIC"><input id="b" maxlength="2" link="g" inputmode="Numeric" disabled>
+      <input id="c" maxlength="2" link="g" inputmode="numeric">`);
+    focusAt($('a'), 0);
+    await paste('(12)34');
+    assert_array_equals(values($('a'), $('b'), $('c')), ['12', '', '34'],
+      'inputmode is matched ASCII case-insensitively, and a select in the group doesn\'t count: every linked text ' +
+      'control is in the Numeric state, so the paste should keep only digits (#distributing-text)');
+    for (const other of [null, '', 'decimal', 'tel', ' numeric', 'numeric ']) {
+      if (other === null) $('b').removeAttribute('inputmode'); else $('b').setAttribute('inputmode', other);
+      $('a').value = $('c').value = '';
+      focusAt($('a'), 0);
+      await paste('(12)34');
+      assert_array_equals(values($('a'), $('b'), $('c')), ['(1', '', '2)'],
+        `a group is numeric only when every linked text control has inputmode in the Numeric state: with ${other === null ? 'no inputmode' : `inputmode="${other}"`} ` +
+        'on one of them, even a disabled one, the paste should keep every character (#distributing-text)');
+    }
+  }, 'a group is numeric by its text controls\' inputmode states: any case, selects aside, disabled controls included');
 </script>

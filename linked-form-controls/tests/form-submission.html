@@ -2,21 +2,15 @@
 <meta charset="utf-8">
 <title>Linked form controls: form submission</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#form-submission">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#joined-groups">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#patch-construct-the-entry-list">
 <link rel="help" href="https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#link-groups">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="resources/helpers.js"></script>
 <body>
 <script>
   'use strict';
-
-  function form(t, html) {
-    const element = document.createElement('form');
-    element.innerHTML = html;
-    document.body.append(element);
-    t.add_cleanup(() => element.remove());
-    return element;
-  }
-  const entries = (f) => [...new FormData(f)].map((entry) => entry.join('='));
 
   test((t) => {
     const f = form(t, `
@@ -27,7 +21,9 @@
       <input name="phone" maxlength="3" link="p" value="123">
       <input name="phone" maxlength="4" link="p" value="4567">
       <input name="after" value="a">`);
-    assert_array_equals(entries(f), ['before=b', 'phone=+15551234567', 'mid=m', 'after=a']);
+    assert_array_equals(entries(f), ['before=b', 'phone=+15551234567', 'mid=m', 'after=a'],
+      'the joined entry should be appended where the group\'s first member is, with the values concatenated in tree order, ' +
+      'and the later members skipped (#patch-construct-the-entry-list, #joined-groups)');
   }, 'linked controls that share a name submit one entry, in tree order, where the first of them is');
 
   test((t) => {
@@ -36,7 +32,8 @@
       <input name="cc" maxlength="2" link="card" value="11">
       <select name="exp" link="card"><option value="12" selected>12</option></select>
       <select name="exp" link="card"><option value="30" selected>30</option></select>`);
-    assert_array_equals(entries(f), ['cc=4111', 'exp=1230']);
+    assert_array_equals(entries(f), ['cc=4111', 'exp=1230'],
+      'a joined group holds the members of the link group that share a name, so each name should get its own joined entry (#joined-groups)');
   }, 'linked controls with different names submit one entry for each name');
 
   test((t) => {
@@ -45,7 +42,8 @@
       <input name="other" link="g" value="B">
       <input link="g" value="C">
       <input name="p" link="g" value="D">`);
-    assert_array_equals(entries(f), ['p=AD', 'other=B']);
+    assert_array_equals(entries(f), ['p=AD', 'other=B'],
+      'members with another name, or no name, between two members that share a name should not split their joined group (#joined-groups)');
   }, 'members with other names, or none, don\'t split a joined group');
 
   test((t) => {
@@ -55,23 +53,32 @@
       <input name="x" link="g" value="C">
       <datalist><input name="x" link="g" value="D"></datalist>
       <input name="x" link="g" value="E">`);
-    assert_array_equals(entries(f), ['x=ACE']);
+    assert_array_equals(entries(f), ['x=ACE'],
+      'a disabled member and a member with a datalist ancestor are not in the joined group, so they should contribute ' +
+      'nothing, and the rest should still be one entry (#joined-groups)');
   }, 'disabled members, and members in a datalist, contribute nothing');
 
   test((t) => {
     const f = form(t, '<input name="x" link="g" value="A">');
     f.id = 'owner';
     const other = form(t, '<input name="x" link="g" value="B"><input name="x" link="g" form="owner" value="C">');
-    assert_array_equals(entries(f), ['x=AC'], 'the first form');
-    assert_array_equals(entries(other), ['x=B'], 'the second form');
+    assert_array_equals(entries(f), ['x=AC'], 'the first form: its own control and the one associated by the form attribute should be joined (#link-groups, #joined-groups)');
+    assert_array_equals(entries(other), ['x=B'], 'the second form: its only control is alone in its link group, so it should submit its own entry (#link-groups)');
   }, 'a group only holds controls with the same form owner');
 
   test((t) => {
     const f = form(t, `
+      <input name="j" link="j" value="1"><input name="j" link="j" value="2">
       <input name="e" link="" value="1"><input name="e" link="" value="2">
       <input name="c" link="G" value="1"><input name="c" link="g" value="2">
       <input name="one" link="alone" value="S">`);
-    assert_array_equals(entries(f), ['e=1', 'e=2', 'c=1', 'c=2', 'one=S']);
+    // Positive precondition, added because the rest passes in a browser without the feature: the first two controls
+    // of this form are a joined group.
+    assert_array_equals(entries(f).slice(0, 1), ['j=12'],
+      'precondition: two linked controls with the same name in this form should submit one joined entry (#patch-construct-the-entry-list)');
+    assert_array_equals(entries(f), ['j=12', 'e=1', 'e=2', 'c=1', 'c=2', 'one=S'],
+      'an empty link value names no group, G and g are different groups, and a group of one is not linked, so each of ' +
+      'those controls should submit its own entry (#link-groups, #the-link-content-attribute)');
   }, 'an empty link value names no group, values are case-sensitive, and a group of one isn\'t linked');
 
   test((t) => {
@@ -81,25 +88,34 @@
       <input name="c" link="c" value="I"><select multiple name="c" link="c"><option selected>S</option></select>
       <input type="email" name="d" link="d" value="e@x"><input name="d" link="d" value="I">
       <input name="e" link="e" value="I"><input name="e" link="e" value="J" style="display: none">`);
-    assert_array_equals(entries(f), ['a=I', 'a=T', 'b=I', 'b=2', 'c=I', 'c=S', 'd=e@x', 'd=I', 'e=IJ']);
+    assert_array_equals(entries(f), ['a=I', 'a=T', 'b=I', 'b=2', 'c=I', 'c=S', 'd=e@x', 'd=I', 'e=IJ'],
+      'a textarea, a number input, a select with multiple, and an email input are not linkable elements, so they and ' +
+      'the control beside them should each submit their own entry; a control that is not rendered is still linkable, ' +
+      'so e should be joined (#linkable-elements, #joined-groups)');
   }, 'controls that aren\'t linkable aren\'t in a group; hidden controls are');
 
   test((t) => {
     const f = form(t, '<input name="x" value="1"><input name="x" value="2"><input name="x" value="3">');
     for (const input of f.elements.x) input.link = 'g';
-    assert_array_equals(entries(f), ['x=123']);
+    assert_array_equals(entries(f), ['x=123'],
+      'setting the link IDL attribute sets the content attribute, so the three controls should be one joined group (#the-link-idl-attribute, #example-idl)');
   }, 'groups made by setting the link IDL attribute are joined');
 
   test((t) => {
-    const f = form(t, '<input name="x" link="g" value="1"><div id="host"></div>');
+    const f = form(t, '<input name="x" link="g" value="1"><div id="host"></div><input name="y" link="h" value="3"><input name="y" link="h" value="4">');
     const shadow = f.querySelector('#host').attachShadow({ mode: 'open' });
     shadow.innerHTML = '<input name="x" link="g" value="2">';
-    assert_array_equals(entries(f), ['x=1']);
+    // Positive precondition, added because the rest passes in a browser without the feature.
+    assert_array_equals(entries(f).slice(1), ['y=34'],
+      'precondition: two linked controls with the same name in this form should submit one joined entry (#patch-construct-the-entry-list)');
+    assert_array_equals(entries(f), ['x=1', 'y=34'],
+      'a link group holds controls of one tree, so the control in the shadow tree should not be joined with the one outside it (#link-groups, #security-privacy)');
   }, 'a control in another tree is not in the group');
 
   test((t) => {
     const f = form(t, '<input name="t" dirname="t.dir" link="g" value="ab"><input name="t" dirname="t2.dir" link="g" value="cd">');
-    assert_array_equals(entries(f), ['t=abcd', 't.dir=ltr']);
+    assert_array_equals(entries(f), ['t=abcd', 't.dir=ltr'],
+      'the dirname step runs for the first member only, so a joined group should contribute one dirname entry, the first member\'s (#patch-construct-the-entry-list)');
   }, 'a joined group submits one dirname entry, from its first member');
 
   test((t) => {
@@ -107,12 +123,307 @@
     let seen;
     f.addEventListener('formdata', (event) => { seen = event.formData.getAll('x'); });
     new FormData(f);
-    assert_array_equals(seen, ['12']);
+    assert_array_equals(seen, ['12'],
+      'the formdata event uses the same entry list, so its FormData should hold the joined value (#patch-construct-the-entry-list)');
   }, 'the formdata event sees the joined value');
 
   test((t) => {
     const f = form(t, '<input name="x" required link="g" value="1"><input name="x" link="g" required pattern="[0-9]{3}" value="2">');
+    // Positive precondition, added because the rest passes in a browser without the feature.
+    assert_array_equals(entries(f), ['x=12'],
+      'precondition: the two controls should be a joined group that submits one entry (#patch-construct-the-entry-list)');
     assert_true(f.elements.x[0].validity.valid, 'first');
     assert_true(f.elements.x[1].validity.patternMismatch, 'second');
   }, 'each linked control is validated on its own');
+
+  // New subtests from the requirement-by-requirement pass. See REQUIREMENTS.md.
+
+  // #linkable-elements: the four input states, with any spelling of the type attribute that maps to them.
+  for (const attributes of ['', 'type="text"', 'type="search"', 'type="tel"', 'type="password"', 'type="TEL"', 'type="PassWord"',
+    'type=""', 'type="unknown-type"']) {
+    test((t) => {
+      const f = form(t, `<input ${attributes} name="x" link="g" value="A"><input ${attributes} name="x" link="g" value="B">`);
+      assert_array_equals(entries(f), ['x=AB'],
+        `<input ${attributes}> is in the Text, Search, Telephone, or Password state, so it is a linkable element and two of them ` +
+        'with one link value and one name should submit one joined entry (#linkable-elements, #joined-groups)');
+    }, `<input ${attributes || 'with no type'}> is linkable: two of them submit one joined entry`);
+  }
+
+  test((t) => {
+    const f = form(t, `
+      <select name="x" link="g"><option value="A" selected>a</option><option value="Z">z</option></select>
+      <select name="x" link="g"><option selected>B</option></select>
+      <select name="x" link="g" size="3"><option value="C" selected>c</option><option value="Y">y</option></select>`);
+    assert_array_equals(entries(f), ['x=ABC'],
+      'a select without multiple is a linkable element, whether it is a drop-down box or a list box; each contributes ' +
+      'its selected option\'s value, which is the option\'s text when it has no value attribute (#linkable-elements, #joined-groups)');
+  }, 'select elements without multiple are linkable, and contribute their selected option\'s value');
+
+  // #linkable-elements, #the-link-content-attribute: on any other control the attribute "does not apply and has no
+  // effect". Each case sits between two linked text controls, which must be joined around it (the positive half).
+  const NOT_LINKABLE = [
+    ['<input type="number" name="x" link="g" value="2">', ['x=2']],
+    ['<input type="email" name="x" link="g" value="e@x">', ['x=e@x']],
+    ['<input type="url" name="x" link="g" value="http://e/">', ['x=http://e/']],
+    ['<input type="hidden" name="x" link="g" value="h">', ['x=h']],
+    ['<input type="date" name="x" link="g" value="2026-01-02">', ['x=2026-01-02']],
+    ['<input type="month" name="x" link="g" value="2026-01">', ['x=2026-01']],
+    ['<input type="week" name="x" link="g" value="2026-W01">', ['x=2026-W01']],
+    ['<input type="time" name="x" link="g" value="01:02">', ['x=01:02']],
+    ['<input type="datetime-local" name="x" link="g" value="2026-01-02T01:02">', ['x=2026-01-02T01:02']],
+    ['<input type="range" name="x" link="g" value="5">', ['x=5']],
+    ['<input type="color" name="x" link="g" value="#ff0000">', ['x=#ff0000']],
+    ['<input type="checkbox" name="x" link="g" value="c" checked>', ['x=c']],
+    ['<input type="radio" name="x" link="g" value="r" checked>', ['x=r']],
+    ['<input type="submit" name="x" link="g" value="s">', []],
+    ['<input type="button" name="x" link="g" value="s">', []],
+    ['<input type="reset" name="x" link="g" value="s">', []],
+    ['<textarea name="x" link="g">T</textarea>', ['x=T']],
+    ['<select multiple name="x" link="g"><option selected>S1</option><option selected>S2</option></select>', ['x=S1', 'x=S2']],
+    ['<button name="x" link="g" value="s">b</button>', []],
+    ['<output name="x" link="g">o</output>', []],
+    ['<fieldset name="x" link="g"></fieldset>', []],
+  ];
+  for (const [html, own] of NOT_LINKABLE) {
+    test((t) => {
+      const f = form(t, `<input name="x" link="g" value="A">${html}<input name="x" link="g" value="C">`);
+      assert_array_equals(entries(f), ['x=AC', ...own],
+        `${html.replace(/ name="x" link="g"/, '').replace(/>.*/, '>')} is not a linkable element, so the link attribute has no effect on it: ` +
+        `the two text controls around it should submit one joined entry where the first is, and it should submit ${own.length ? 'its own entry after it' : 'nothing'} ` +
+        '(#linkable-elements, #the-link-content-attribute)');
+    }, `${html.replace(/ name="x" link="g"/, '').replace(/>.*/, '>')} is not linkable: it is left out of the group around it`);
+  }
+
+  test((t) => {
+    class LinkedThing extends HTMLElement {
+      static formAssociated = true;
+      constructor() {
+        super();
+        this.attachInternals().setFormValue('F');
+      }
+    }
+    customElements.define('linked-test-thing', LinkedThing);
+    const f = form(t, '<input name="x" link="g" value="A"><linked-test-thing name="x" link="g"></linked-test-thing><input name="x" link="g" value="C">');
+    assert_array_equals(entries(f), ['x=AC', 'x=F'],
+      'a form-associated custom element is not a linkable element, so it should submit its own entry, and the two ' +
+      'text controls around it should still be joined (#linkable-elements, #patch-construct-the-entry-list)');
+  }, 'a form-associated custom element is not linkable, and doesn\'t stop the controls around it from being joined');
+
+  test((t) => {
+    const f = form(t, '<input id="a" name="x" link="g" value="A"><input id="b" name="x" link="g" value="B"><input id="c" name="x" link="g" value="C">');
+    const b = f.querySelector('#b');
+    assert_array_equals(entries(f), ['x=ABC'], 'three text controls should be one joined group (#joined-groups)');
+    b.type = 'number';
+    b.value = '2';
+    assert_array_equals(entries(f), ['x=AC', 'x=2'],
+      'whether an input is linkable depends on the state of its type attribute now: as a number input it should leave the group (#linkable-elements)');
+    b.type = 'tel';
+    assert_array_equals(entries(f), ['x=A2C'], 'and as a telephone input it should be back in it (#linkable-elements)');
+    const s = document.createElement('select');
+    s.name = 'x';
+    s.setAttribute('link', 'g');
+    s.innerHTML = '<option selected>S</option>';
+    f.append(s);
+    assert_array_equals(entries(f), ['x=A2CS'], 'a select added to the form should join the group (#link-groups)');
+    s.multiple = true;
+    assert_array_equals(entries(f), ['x=A2C', 'x=S'], 'with multiple, the select is not linkable, so it should leave the group (#linkable-elements)');
+    s.multiple = false;
+    assert_array_equals(entries(f), ['x=A2CS'], 'and without it, it should be back (#linkable-elements)');
+  }, 'whether a control is linkable follows its type and multiple attributes as they change');
+
+  test((t) => {
+    const f = form(t, `
+      <input name="x" link="g" value="A"><input name="x" link="g" value="B">
+      <input name="X" link="g" value="C"><input name="x " link="g" value="D">
+      <input name="" link="g" value="E"><input name="" link="g" value="F">`);
+    assert_array_equals(entries(f), ['x=AB', 'X=C', 'x =D'],
+      'a joined group holds the members whose name attribute is identical, so x, X, and "x " are three names; ' +
+      'controls with an empty name submit nothing, as before (#joined-groups, #patch-construct-the-entry-list)');
+  }, 'names are compared exactly: another case or a trailing space is another name');
+
+  test((t) => {
+    const f = form(t, `
+      <input name="x" link="a" value="A"><input name="x" link="a" value="B">
+      <input name="x" link="b" value="C"><input name="x" link="b" value="D">
+      <input name="x" value="E"><input type="checkbox" name="x" value="F" checked><input name="x" link="a b" value="G">`);
+    assert_array_equals(entries(f), ['x=AB', 'x=CD', 'x=E', 'x=F', 'x=G'],
+      'only controls that are linked and share a name are joined: two link groups with one name should submit one ' +
+      'entry each, and controls with that name that are not linked (no link attribute, a checkbox, a link value no ' +
+      'other control has) should submit their own entries (#joined-groups)');
+  }, 'controls that share a name without being in one link group still submit separate entries');
+
+  test((t) => {
+    const f = form(t, `
+      <input name="x" link="g" value="A" disabled>
+      <input name="other" value="o">
+      <input name="x" link="g" value="B">
+      <fieldset disabled><input name="x" link="g" value="C"></fieldset>
+      <input name="x" link="g" value="D" readonly>
+      <input name="x" link="g" value="E" hidden>
+      <input name="x" link="g" value="F" inert>`);
+    assert_array_equals(entries(f), ['other=o', 'x=BDEF'],
+      'disabled members (by their own attribute or a disabled fieldset) are not in the joined group, so the entry ' +
+      'should be where the first member that is not disabled is; read-only, hidden, and inert members are not ' +
+      'disabled, so they should contribute (#joined-groups, #patch-construct-the-entry-list)');
+  }, 'the joined entry goes where the first member that isn\'t disabled is, and read-only, hidden, and inert members are joined');
+
+  test((t) => {
+    const f = form(t, '<input name="x" link="g" value="A"><input name="x" link="g" value="B" disabled><input name="y" link="g" value="C">');
+    assert_array_equals(entries(f), ['x=A', 'y=C'], 'precondition: with its only partner disabled, x should submit its own entry');
+    f.querySelector('[disabled]').disabled = false;
+    assert_array_equals(entries(f), ['x=AB', 'y=C'],
+      'the joined group is worked out when the entry list is constructed, so the member should be joined once it is enabled (#joined-groups)');
+    for (const input of f.querySelectorAll('[name=x]')) input.value += '!';
+    assert_array_equals(entries(f), ['x=A!B!', 'y=C'],
+      'the joined value is made of the members\' values at that moment, not their value attributes (#joined-groups)');
+    f.querySelector('[name=y]').name = 'x';
+    assert_array_equals(entries(f), ['x=A!B!C'], 'and a member whose name changes to the shared name should be joined (#joined-groups)');
+  }, 'the joined group and the joined value are read when the entry list is constructed');
+
+  test((t) => {
+    const f = form(t, `
+      <input name="x" link="g" value="A">
+      <select name="x" link="g"><option value="B" selected disabled>b</option><option value="Z">z</option></select>
+      <select name="x" link="g"></select>
+      <select name="x" link="g"><option value="">none</option><option value="C" selected>c</option></select>
+      <input type="password" name="x" link="g" value="D">`);
+    assert_array_equals(entries(f), ['x=ACD'],
+      'a select contributes the value of each selected option that is not disabled, so a select whose selected option ' +
+      'is disabled, and one with no options, should contribute nothing and not split the group (#joined-groups)');
+  }, 'a select contributes only its selected options that are not disabled');
+
+  test((t) => {
+    const f = form(t, '<select name="y" link="h"></select><input name="other" value="o"><input name="y" link="h" value="5">');
+    assert_array_equals(entries(f), ['y=5', 'other=o'],
+      'the joined entry is appended when the loop reaches the group\'s first member, so a select with no selected ' +
+      'option that is the first member of its joined group should still be where the joined entry goes (#patch-construct-the-entry-list)');
+  }, 'the joined entry goes where the group\'s first member is, also when that member is a select with no selected option');
+
+  test((t) => {
+    const rtl = form(t, '<input name="t" dirname="t.dir" dir="rtl" link="g" value="ab"><input name="t" dirname="t2.dir" link="g" value="cd">');
+    assert_array_equals(entries(rtl), ['t=abcd', 't.dir=rtl'],
+      'the one dirname entry should have the first member\'s name for it and the first member\'s directionality (#patch-construct-the-entry-list)');
+    const later = form(t, '<input name="t" link="g" value="ab"><input name="t" dirname="t2.dir" link="g" value="cd">');
+    assert_array_equals(entries(later), ['t=abcd'],
+      'members after the first are skipped before the dirname step, so a dirname attribute on a later member only should add no entry (#patch-construct-the-entry-list)');
+  }, 'the dirname entry has the first member\'s direction, and a later member\'s dirname adds nothing');
+
+  test((t) => {
+    const f = form(t, `
+      <input type="tel" id="areaCode" name="phoneNumber" maxlength="3" link="phone" value="555">
+      <input type="tel" id="centralOfficeCode" name="phoneNumber" maxlength="3" link="phone" value="123">
+      <input type="tel" id="lineNumber" name="phoneNumber" maxlength="4" link="phone" value="4567">`);
+    // Positive precondition: without it, the rest passes in a browser without the feature.
+    assert_equals(new FormData(f).get('phoneNumber'), '5551234567',
+      'precondition: new FormData(form).get("phoneNumber") should be the joined value (#example-read-joined)');
+    assert_true(f.elements.phoneNumber instanceof RadioNodeList,
+      'form.elements.phoneNumber should still be a RadioNodeList: this specification doesn\'t change form.elements (#other-features)');
+    assert_equals(f.elements.phoneNumber.length, 3, 'form.elements.phoneNumber.length should be 3, the three fields (#example-read-joined)');
+    assert_equals(f.elements.phoneNumber.value, '', 'its value should be the empty string, as for any list that isn\'t radio buttons (#other-features, #alt-form-elements)');
+    assert_equals(f.elements.length, 3, 'form.elements should still list each segment as its own control (#other-features)');
+    assert_array_equals([...f.elements].map((el) => el.value), ['555', '123', '4567'], 'and each control should keep its own value (#other-features)');
+  }, 'form.elements is unchanged: a RadioNodeList of the fields, whose value is the empty string');
+
+  test((t) => {
+    const f = form(t, `
+      <input name="x" link="g" value="12" required pattern="[0-9]{3}" maxlength="3">
+      <input name="x" link="g" value="" required maxlength="3">
+      <input name="x" link="g" value="345" pattern="[0-9]{3}" maxlength="3">`);
+    // Positive precondition: without it, the rest passes in a browser without the feature.
+    assert_array_equals(entries(f), ['x=12345'], 'precondition: the three controls should be a joined group that submits one entry (#patch-construct-the-entry-list)');
+    const [a, b, c] = f.elements;
+    assert_true(a.validity.patternMismatch, 'the first control\'s pattern should be checked against its own value, "12", not the joined value (#other-features)');
+    assert_true(b.validity.valueMissing, 'an empty required segment should be missing a value, although the joined value is not empty (#other-features)');
+    assert_true(c.validity.valid, 'the third control should be valid on its own (#other-features)');
+    assert_false(f.checkValidity(), 'the form should be invalid while a segment is (#other-features)');
+    let submits = 0;
+    f.addEventListener('submit', (event) => { submits++; event.preventDefault(); });
+    f.requestSubmit();
+    assert_equals(submits, 0, 'requestSubmit() should be stopped by the invalid segments, as for any invalid control (#other-features)');
+  }, 'each segment\'s pattern and required attribute check that segment\'s own value, and block submission');
+
+  test((t) => {
+    const f = form(t, '<input name="x" link="g" value="A"><button name="x" value="S">go</button><input name="x" link="g" value="B">');
+    const button = f.querySelector('button');
+    assert_array_equals(entries(f), ['x=AB'], 'without a submitter, the button submits nothing and the two controls should be joined (#patch-construct-the-entry-list)');
+    assert_array_equals(entries(f, button), ['x=AB', 'x=S'],
+      'with the button as the submitter, the joined entry should be where the first member is, and the submitter\'s own entry ' +
+      'after it, where the button is: a button is not linkable, so it is not joined (#patch-construct-the-entry-list, #linkable-elements)');
+  }, 'a submitter that shares its name with a joined group keeps its own entry');
+
+  test(() => {
+    const f = document.createElement('form');
+    f.innerHTML = '<input name="x" link="g" value="1"><p><input name="x" link="g" value="2"></p>';
+    assert_array_equals(entries(f), ['x=12'],
+      'a link group is found among the inclusive descendants of the element\'s root, which for a form that is not in ' +
+      'a document is the form itself, so its controls should be joined (#link-groups)');
+    const fragmentForm = new DOMParser().parseFromString(
+      '<form><input name="x" link="g" value="3"><input name="x" link="g" value="4"></form>', 'text/html').forms[0];
+    assert_array_equals(entries(fragmentForm), ['x=34'], 'and controls in a document with no browsing context should be joined too (#link-groups)');
+  }, 'controls in a tree that is not in the page are joined too');
+
+  test((t) => {
+    const f = form(t, '<input name="x" link="g" value="2"><input name="x" link="g" value="3">');
+    f.id = 'tree-order-form';
+    const before = document.createElement('input');
+    Object.assign(before, { name: 'x', value: '1' });
+    before.setAttribute('link', 'g');
+    before.setAttribute('form', 'tree-order-form');
+    f.before(before);
+    t.add_cleanup(() => before.remove());
+    const after = document.createElement('input');
+    Object.assign(after, { name: 'x', value: '4' });
+    after.setAttribute('link', 'g');
+    after.setAttribute('form', 'tree-order-form');
+    f.after(after);
+    t.add_cleanup(() => after.remove());
+    assert_array_equals(entries(f), ['x=1234'],
+      'controls associated by the form attribute have the same form owner, so they should be in the group, and the ' +
+      'values should be concatenated in tree order, with the control before the form first (#link-groups, #joined-groups)');
+    f.prepend(f.lastElementChild);
+    assert_array_equals(entries(f), ['x=1324'], 'after a member is moved, the order should be the new tree order (#link-groups)');
+  }, 'the joined value is in tree order, including controls associated by the form attribute');
+
+  promise_test(async (t) => {
+    const f = form(t, `
+      <input type="tel" name="phoneNumber" maxlength="3" link="phone" value="555">
+      <input type="tel" name="phoneNumber" maxlength="3" link="phone" value="123">
+      <input type="tel" name="phoneNumber" maxlength="4" link="phone" value="4567">
+      <button>Register</button>`);
+    assert_equals(await submitted(t, f, () => f.requestSubmit()), 'phoneNumber=5551234567',
+      'requestSubmit() should send one entry, phoneNumber=5551234567, not three (#example-intro-phone, #patch-construct-the-entry-list)');
+    assert_equals(await submitted(t, f, () => f.submit()), 'phoneNumber=5551234567',
+      'form.submit() should send the same joined entry (#patch-construct-the-entry-list)');
+    assert_equals(await submitted(t, f, () => f.requestSubmit(f.querySelector('button'))), 'phoneNumber=5551234567',
+      'and so should a submission with the button as the submitter (#example-intro-phone)');
+  }, 'a real submission sends the joined entry: the spec\'s telephone example');
+
+  promise_test(async (t) => {
+    const f = form(t, `
+      <select name="mobile" link="mobile"><option value="+1" selected>+1</option><option value="+52">+52</option></select>
+      <input type="tel" name="mobile" maxlength="3" link="mobile" value="555">
+      <input type="tel" name="mobile" maxlength="3" link="mobile" value="123">
+      <input type="tel" name="mobile" maxlength="4" link="mobile" value="4567">`);
+    assert_equals(await submitted(t, f, () => f.requestSubmit()), 'mobile=%2B15551234567',
+      'the form should submit mobile=%2B15551234567, the select\'s value joined with the three fields (#example-country-code)');
+    const card = form(t, `
+      <input name="cc-number" link="card" maxlength="4" value="4111"><input name="cc-number" link="card" maxlength="4" value="1111">
+      <input name="cc-number" link="card" maxlength="4" value="1111"><input name="cc-number" link="card" maxlength="4" value="1111">
+      <select name="cc-exp" link="card"><option value="01">01</option><option value="12" selected>12</option></select>
+      <select name="cc-exp" link="card"><option value="26">2026</option><option value="30" selected>2030</option></select>`);
+    assert_equals(await submitted(t, card, () => card.requestSubmit()), 'cc-number=4111111111111111&cc-exp=1230',
+      'choosing 12 and 2030 should submit cc-number=4111111111111111&cc-exp=1230: one link group, an entry for each name (#example-card)');
+  }, 'a real submission sends the joined entries of the spec\'s country code and card examples');
+
+  // Added by the independent review: a mutant that left members with an empty value out of the joined group passed
+  // every other subtest.
+  test((t) => {
+    const f = form(t, `
+      <input name="p" link="g" value="555"><input name="p" link="g" value=""><input name="p" link="g">
+      <input name="q" link="h" value=""><input name="q" link="h">`);
+    assert_array_equals(entries(f), ['p=555', 'q='],
+      'a member is in the joined group whatever its value is, and an empty value adds nothing to the joined value: a ' +
+      'partly filled group should submit one entry with what it has, and a group whose members are all empty should ' +
+      'submit one entry with the empty string, not an entry for each member (#joined-groups, #patch-construct-the-entry-list)');
+  }, 'members with an empty value are joined too: a partly filled group, and an empty one, each submit one entry');
 </script>

@@ -10,10 +10,35 @@
   #styled ::token(number) { color: rgb(10, 11, 12); }
   #styled code::token(keyword, javascript) { color: rgb(13, 14, 15); }
 </style>
+<style>
+  /* For the subtests about the cascade, inheritance, and the default theme. */
+  #cascade code::token(keyword, js) { color: rgb(1, 0, 0); background-color: rgb(2, 0, 0); }
+  #cascade code::token(keyword) { color: rgb(3, 0, 0); text-shadow: rgb(4, 0, 0) 1px 1px 0px; }
+  #cascade code::token(number, js) { color: rgb(5, 0, 0); }
+  #cascade code::token(string, css) { color: rgb(6, 0, 0); }
+  #cascade code::token(string, no-such-language) { color: rgb(7, 0, 0); }
+  #cascade code::token(KEYWORD) { color: rgb(8, 0, 0); }
+  #outer::token(string) { background-color: rgb(20, 0, 0); }
+  #outer::token(type) { color: rgb(21, 0, 0); }
+  #inner code::token(comment) { background-color: rgb(22, 0, 0); }
+  #layout::token(keyword) { color: rgb(40, 0, 0); font-size: 80px; font-weight: bold; letter-spacing: 20px; padding: 30px; display: none; }
+  @layer low {
+    :where(#weak code)::token(keyword) { color: rgb(30, 0, 0); }
+  }
+  #reverted::token(keyword) { color: rgb(32, 0, 0); }
+  #reverted code::token(keyword) { color: rgb(31, 0, 0); }
+  #reverted code::token(keyword) { color: revert; }
+</style>
 <body>
 <div id="light" style="color-scheme: light"><code highlight="js">let a = 'b'</code></div>
 <div id="dark" style="color-scheme: dark"><code highlight="js">let a = 'b'</code></div>
 <div id="styled"><code highlight="js">let a = 'b'</code></div>
+<div id="cascade"><code highlight="js">let a = 'b'</code></div>
+<div id="outer"><div id="inner"><code highlight="js">let a = 'b'</code></div></div>
+<p><code id="layout" highlight="js">let a = 'b'</code></p>
+<p><code id="layout-plain">let a = 'b'</code></p>
+<div id="weak"><code highlight="js">let a = 'b'</code></div>
+<div id="reverted"><code highlight="js">let a = 'b'</code></div>
 <script>
   'use strict';
 
@@ -40,6 +65,7 @@
   }, '::token() takes an optional language, and an unknown language is still valid');
 
   test(() => {
+    assert_true(CSS.supports('selector(::token(keyword))'), 'precondition: ::token() should be supported (#token-syntax)');
     for (const selector of ['::token()', '::token(1)', '::token(a b)', '::token("keyword")', '::token',
       '::token(keyword,)', '::token(, js)', '::token(keyword js)', '::token(keyword, js, css)']) {
       assert_false(CSS.supports(`selector(${selector})`), selector);
@@ -66,13 +92,172 @@
   }, 'the default theme applies to every element, so its color is not inherited from an ancestor\'s ::token()');
 
   test(() => {
+    assert_true(CSS.supports('selector(::token(keyword))'), 'precondition: ::token() should be supported (#token-syntax)');
     const plain = getComputedStyle(code('light')).color;
-    for (const category of THEMED) assert_not_equals(tokenColor('light', category), plain, category);
+    for (const category of THEMED) {
+      const color = tokenColor('light', category);
+      assert_not_equals(color, '', `precondition: ::token(${category}) has a color (#token-cssom)`);
+      assert_implements_optional(color !== plain, `the default theme should color ${category} (#default-theme)`);
+    }
   }, 'the default theme colors every category except operator and punctuation');
 
   test(() => {
+    const plain = getComputedStyle(code('light')).color;
     for (const category of THEMED) {
-      assert_not_equals(tokenColor('dark', category), tokenColor('light', category), category);
+      const [light, dark] = ['light', 'dark'].map((scheme) => tokenColor(scheme, category));
+      assert_not_equals(light, '', `precondition: ::token(${category}) has a color (#token-cssom)`);
+      assert_implements_optional(light !== plain, `the default theme should color ${category} (#default-theme)`);
+      assert_implements_optional(dark !== light, `the color of ${category} should follow color-scheme (#default-theme)`);
     }
   }, 'the default theme follows color-scheme');
+
+  test(() => {
+    assert_true(CSS.supports('selector(::token(keyword))'), 'precondition: ::token() should be supported (#token-syntax)');
+    for (const name of ['inherit', 'initial', 'unset', 'revert', 'revert-layer', 'INHERIT', 'default']) {
+      assert_false(CSS.supports(`selector(::token(${name}))`),
+        `::token(${name}): a CSS-wide keyword or "default" is not a <custom-ident> (#token-syntax, css-values-4)`);
+      assert_false(CSS.supports(`selector(::token(keyword, ${name}))`),
+        `::token(keyword, ${name}): the language is a <custom-ident> too (#token-syntax, css-values-4)`);
+    }
+  }, '::token() takes no CSS-wide keyword as a name or a language');
+
+  test(() => {
+    assert_true(CSS.supports('selector(::token(keyword))'), 'precondition: ::token() should be supported (#token-syntax)');
+    for (const selector of ['::TOKEN(keyword)', '::token(k\\65yword)', '::token(--mine)', '::token(-x_1)', '::token(\u00e9)',
+      '::token(keyword,js)', '::token(keyword , js)', '::token(/**/keyword/**/,/**/js/**/)', '::token(KEYWORD)', '::token(keyword, --x)']) {
+      assert_true(CSS.supports(`selector(${selector})`), `${selector} should be valid: any <custom-ident> is (#token-syntax)`);
+    }
+    for (const selector of [':token(keyword)', '::token (keyword)', '::token(keyword js)', '::token(keyword; js)', '::token(*)',
+      '::token(keyword, *)', '::token(keyword, 1)', '::token(keyword, "js")', '::token(keyword) code', '::token(keyword).x']) {
+      assert_false(CSS.supports(`selector(${selector})`), `${selector} should be invalid (#token-syntax)`);
+    }
+  }, '::token() accepts every form of its grammar, and nothing else');
+
+  test(() => {
+    assert_true(CSS.supports('selector(::token(keyword))'), 'precondition: ::token() should be supported (#token-syntax)');
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync('code::token(keyword) { color: red } ::token(no-such-category, no-such-language) { color: red } ' +
+      '::token(1) { color: red } ::token(), code { color: red }');
+    assert_equals(sheet.cssRules.length, 2, 'the two rules with valid selectors are kept, unknown names included, and the two others are dropped (#token-syntax)');
+    sheet.insertRule('::token(string, js) { color: red }');
+    assert_equals(sheet.cssRules.length, 3, 'insertRule() accepts ::token() (#token-syntax)');
+    assert_throws_dom('SyntaxError', () => sheet.insertRule('::token(string js) { color: red }'), 'insertRule() rejects an invalid ::token()');
+    for (const rule of sheet.cssRules) {
+      assert_true(CSS.supports(`selector(${rule.selectorText})`), `selectorText, ${rule.selectorText}, is itself a valid selector`);
+    }
+  }, '::token() rules are kept in constructed style sheets');
+
+  test(() => {
+    const style = getComputedStyle(code('cascade'), '::token(keyword)');
+    assert_equals(style.color, 'rgb(3, 0, 0)', 'without a language, the color is from the rule without a language (#token-cssom)');
+    assert_equals(style.backgroundColor, 'rgba(0, 0, 0, 0)', 'a rule with a language argument is left out (#token-cssom)');
+    assert_equals(tokenColor('cascade', 'number'), tokenColor('light', 'number'), 'also when it is the only author rule: the default theme shows (#token-cssom)');
+    assert_not_equals(tokenColor('cascade', 'number'), 'rgb(5, 0, 0)', 'also when it is the only author rule (#token-cssom)');
+  }, 'getComputedStyle() with ::token(name) leaves out the rules with a language');
+
+  test(() => {
+    for (const name of ['js', 'JavaScript']) {
+      const style = getComputedStyle(code('cascade'), `::token(keyword, ${name})`);
+      assert_equals(style.backgroundColor, 'rgb(2, 0, 0)', `${name}: the rule with the language matches (#token-cssom)`);
+      assert_equals(style.color, 'rgb(3, 0, 0)', `${name}: the later rule without a language matches too, and wins the cascade (#token-cssom)`);
+      assert_equals(style.textShadow, 'rgb(4, 0, 0) 1px 1px 0px', `${name}: and its other declarations apply (#token-cssom)`);
+    }
+  }, 'getComputedStyle() with ::token(name, language) has the declarations of all the rules that match');
+
+  test(() => {
+    assert_equals(getComputedStyle(code('cascade'), '::token(number, js)').color, 'rgb(5, 0, 0)', 'precondition: a rule with the language matches (#token-cssom)');
+    assert_equals(getComputedStyle(code('cascade'), '::token(string, css)').color, 'rgb(6, 0, 0)', 'css is another language than the element\'s, and has its own style (#token-cssom)');
+    const themed = tokenColor('light', 'string');
+    assert_not_equals(themed, 'rgb(6, 0, 0)', 'the default theme has another color than this test');
+    assert_equals(getComputedStyle(code('cascade'), '::token(string, js)').color, themed, 'js: neither rule matches, so the default theme shows (#token-cssom)');
+    assert_equals(getComputedStyle(code('cascade'), '::token(string, ts)').color, themed, 'ts: neither rule matches (#token-cssom)');
+  }, 'getComputedStyle() with ::token(name, language) leaves out the rules with another language');
+
+  test(() => {
+    assert_equals(tokenColor('cascade', 'KEYWORD'), 'rgb(8, 0, 0)', 'precondition: a name that is no category has the style its rules give it (#token-cssom)');
+    assert_equals(tokenColor('cascade', 'keyword'), 'rgb(3, 0, 0)', '::token(KEYWORD) is another name than ::token(keyword): a <custom-ident> is case-sensitive (#token-syntax)');
+  }, 'the category name is case-sensitive');
+
+  test(() => {
+    const style = (category) => getComputedStyle(code('inner'), `::token(${category})`);
+    assert_equals(style('string').backgroundColor, 'rgb(20, 0, 0)', 'a background-color set two levels up is inherited (#token-syntax: highlight inheritance)');
+    assert_equals(style('comment').backgroundColor, 'rgb(22, 0, 0)', 'a rule for the element itself applies (#token-syntax)');
+    assert_equals(getComputedStyle(document.getElementById('outer'), '::token(comment)').backgroundColor, 'rgba(0, 0, 0, 0)', 'and doesn\'t reach its ancestors');
+    assert_equals(getComputedStyle(document.getElementById('outer'), '::token(type)').color, 'rgb(21, 0, 0)', 'precondition: the ancestor has a color');
+    assert_equals(style('type').color, tokenColor('light', 'type'), 'the default theme matches the code itself, so the ancestor\'s color isn\'t inherited (#default-theme)');
+  }, '::token() inherits through every ancestor\'s ::token() of the same name, and only what no rule sets');
+
+  test(() => {
+    assert_true(CSS.supports('selector(::token(keyword))'), 'precondition: ::token() should be supported (#token-syntax)');
+    const layout = document.getElementById('layout').getBoundingClientRect();
+    const plain = document.getElementById('layout-plain').getBoundingClientRect();
+    assert_equals(getComputedStyle(document.getElementById('layout'), '::token(keyword)').color, 'rgb(40, 0, 0)', 'precondition: the rule with these properties applies (#token-syntax)');
+    assert_equals(layout.width, plain.width, 'width: ::token() never changes layout (#token-syntax)');
+    assert_equals(layout.height, plain.height, 'height: ::token() never changes layout (#token-syntax)');
+  }, 'properties that would change layout have no effect in ::token()');
+
+  test(() => {
+    assert_equals(tokenColor('weak', 'keyword'), 'rgb(30, 0, 0)',
+      'an author rule with no id or class specificity, in a layer, overrides the default theme, which is in the user agent style sheet (#default-theme)');
+  }, 'the default theme is in the user agent style sheet: any author rule overrides it');
+
+  test(() => {
+    assert_true(CSS.supports('selector(::token(keyword))'), 'precondition: ::token() should be supported (#token-syntax)');
+    assert_equals(tokenColor('styled', 'keyword'), 'rgb(1, 2, 3)', 'precondition: an author rule applies');
+    assert_equals(getComputedStyle(document.getElementById('reverted'), '::token(keyword)').color, 'rgb(32, 0, 0)', 'precondition: the parent has another color to inherit');
+    assert_implements_optional(tokenColor('light', 'keyword') !== getComputedStyle(code('light')).color,
+      'the default theme "should" color keywords; without that, there is nothing to go back to (#default-theme)');
+    assert_equals(tokenColor('reverted', 'keyword'), tokenColor('light', 'keyword'),
+      'color: revert in an author rule goes back to the user agent style sheet\'s color (#default-theme)');
+  }, 'revert in an author rule goes back to the default theme');
+
+  // The relative luminance and contrast ratio of WCAG 2, from pixels, so that any color syntax works.
+  function pixel(color, scheme) {
+    const probe = document.createElement('div');
+    probe.style.cssText = `color-scheme: ${scheme}; color: ${color}`;
+    document.body.append(probe);
+    const context = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d');
+    context.fillStyle = getComputedStyle(probe).color;
+    probe.remove();
+    context.fillRect(0, 0, 1, 1);
+    return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3);
+  }
+  function luminance(rgb) {
+    const [r, g, b] = rgb.map((c) => c / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+  function contrast(a, b) {
+    const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
+    return (x + 0.05) / (y + 0.05);
+  }
+
+  for (const scheme of ['light', 'dark']) {
+    test(() => {
+      const plain = getComputedStyle(code(scheme)).color;
+      assert_true(CSS.supports('selector(::token(keyword))'), 'precondition: ::token() should be supported (#token-syntax)');
+      // The colors and their contrast are a "should", so a browser with others doesn't fail: its result is PRECONDITION_FAILED.
+      const canvas = pixel('Canvas', scheme);
+      for (const category of THEMED) {
+        const color = tokenColor(scheme, category);
+        assert_not_equals(color, '', `precondition: ::token(${category}) has a color (#token-cssom)`);
+        assert_implements_optional(color !== plain, `the default theme should color ${category} (#default-theme)`);
+        const ratio = contrast(pixel(color, scheme), canvas);
+        assert_implements_optional(ratio >= 4.5, `${ratio.toFixed(2)}:1: ${category}, ${color}, on Canvas, rgb(${canvas}), should have a contrast ratio of at least 4.5:1 (#default-theme)`);
+      }
+    }, `the default theme has a contrast ratio of at least 4.5:1 with Canvas in a ${scheme} color scheme`);
+  }
+
+  test(() => {
+    const div = document.getElementById('light');
+    assert_equals(getComputedStyle(div, '::token(keyword)').color, tokenColor('light', 'keyword'),
+      'the default theme matches every element, not only code (#default-theme)');
+    assert_not_equals(tokenColor('light', 'keyword'), getComputedStyle(div).color, 'and it isn\'t the color of the text');
+    const scheme = document.getElementById('dark');
+    const before = tokenColor('dark', 'keyword');
+    scheme.style.colorScheme = 'light';
+    const after = tokenColor('dark', 'keyword');
+    scheme.style.colorScheme = 'dark';
+    assert_equals(after, tokenColor('light', 'keyword'), 'the color follows the color-scheme of the code when it changes (#default-theme)');
+    assert_not_equals(after, before, 'which changes the color');
+  }, 'the default theme matches every element, and follows a change of color-scheme');
 </script>

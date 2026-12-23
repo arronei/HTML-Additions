@@ -51,4 +51,69 @@
     assert_array_equals(languages, [...languages].sort(), 'sorted');
     assert_equals(new Set(languages).size, languages.length, 'no duplicates');
   }, 'CSS.highlightLanguages is a frozen, sorted list of lowercase names');
+
+  test(() => {
+    const languages = CSS.highlightLanguages;
+    // The registry, languages.md. Add a language or an alias here when it is added there.
+    const registry = [['css'], ['html'], ['javascript', 'js'], ['json'], ['typescript', 'ts']];
+    for (const name of languages) {
+      assert_true(registry.some((names) => names.includes(name)), `"${name}" should be listed in the highlight language registry (#the-content-attribute)`);
+    }
+    for (const names of registry.filter((names) => names.some((name) => languages.includes(name)))) {
+      for (const name of names) assert_in_array(name, languages, 'a supported language is supported under every name the registry lists for it (#the-content-attribute)');
+    }
+  }, 'CSS.highlightLanguages has only names in the registry, and every name of each language');
+
+  test(() => {
+    const languages = CSS.highlightLanguages;
+    assert_greater_than(languages.length, 0, 'precondition: a list');
+    for (let i = 1; i < languages.length; i++) {
+      assert_true(languages[i - 1] < languages[i], `"${languages[i - 1]}" should come before "${languages[i]}" in code unit order (#the-idl-attributes)`);
+    }
+    for (const name of languages) assert_regexp_match(name, /^[^A-Z\s]+$/, 'ASCII lowercase, each alias on its own (#the-idl-attributes)');
+    assert_throws_js(TypeError, () => { CSS.highlightLanguages = []; }, 'the attribute is read-only');
+    assert_throws_js(TypeError, () => languages.push('x'), 'the array is frozen');
+    assert_equals(CSS.highlightLanguages, languages, 'and still the same array');
+  }, 'CSS.highlightLanguages is sorted in code unit order and can\'t be changed');
+
+  test(() => {
+    const { get, set } = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'highlight');
+    for (const receiver of [{}, 1, document, document.createElementNS('http://www.w3.org/2000/svg', 'text')]) {
+      assert_throws_js(TypeError, () => get.call(receiver), 'the getter needs an HTMLElement (Web IDL)');
+      assert_throws_js(TypeError, () => set.call(receiver, 'js'), 'the setter needs an HTMLElement (Web IDL)');
+    }
+    assert_false('highlight' in document.createElementNS('http://www.w3.org/2000/svg', 'text'), 'the attribute is on HTMLElement only (#the-idl-attributes)');
+  }, 'the highlight getter and setter work on HTML elements only');
+
+  test(() => {
+    const code = document.createElement('code');
+    for (const [value, expected] of [['', ''], [null, 'null'], [undefined, 'undefined'], [5, '5'], [' JS ', ' JS '], ['\u0000x', '\u0000x']]) {
+      code.highlight = value;
+      assert_equals(code.getAttribute('highlight'), expected, 'the setter stores the value as a string, unchanged (#the-idl-attributes: reflect)');
+      assert_equals(code.highlight, expected, 'and the getter returns it (#the-idl-attributes: reflect)');
+    }
+    code.removeAttribute('highlight');
+    assert_equals(code.highlight, '', 'an absent attribute reflects as the empty string (#the-idl-attributes: reflect)');
+  }, 'highlight reflects any string, with no trimming, lowercasing, or limit to known values');
+
+  test(() => {
+    const code = document.createElement('code');
+    code.setAttributeNS('http://www.example.org/', 'highlight', 'js');
+    assert_equals(code.highlight, '', 'an attribute in a namespace is another attribute (#the-idl-attributes: reflect)');
+    code.highlight = 'css';
+    assert_equals(code.getAttributeNS(null, 'highlight'), 'css', 'the setter sets the attribute in no namespace');
+    assert_equals(code.getAttributeNS('http://www.example.org/', 'highlight'), 'js', 'and leaves the other alone');
+  }, 'highlight reflects the attribute in no namespace');
+
+  test(() => {
+    const log = [];
+    customElements.define('highlight-reactions', class extends HTMLElement {
+      static observedAttributes = ['highlight'];
+      attributeChangedCallback(name, before, after) { log.push([name, before, after]); }
+    });
+    const element = document.createElement('highlight-reactions');
+    element.highlight = 'js';
+    assert_equals(log.length, 1, 'the reaction has run when the setter returns (#the-idl-attributes: CEReactions)');
+    assert_array_equals(log[0], ['highlight', null, 'js'], 'with the attribute\'s old and new values');
+  }, 'the highlight setter runs custom element reactions');
 </script>

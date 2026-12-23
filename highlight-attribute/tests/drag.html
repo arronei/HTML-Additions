@@ -1,0 +1,62 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>highlight attribute: dragging a selection of highlighted code keeps the token colors</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/highlight-attribute/spec/#copying">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/dnd.html#drag-and-drop-processing-model">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<style>
+  pre { font: 20px/1.5 monospace; }
+  code::token(keyword) { color: rgb(1, 0, 0); }
+  code::token(literal) { color: rgb(2, 0, 0); }
+</style>
+<body>
+<pre><code id="highlighted" highlight="js">let answer = null;</code></pre>
+<pre><code id="plain">let answer = null;</code></pre>
+<script>
+  'use strict';
+
+  // Selects an element's contents, starts to drag them, and returns the data the browser put in the drag, which HTML
+  // says it does before the dragstart event. The drag is then canceled.
+  async function drag(t, element) {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    getSelection().selectAllChildren(element);
+    const started = new Promise((resolve) => {
+      element.addEventListener('dragstart', (event) => {
+        resolve([event.dataTransfer.getData('text/plain'), event.dataTransfer.getData('text/html')]);
+        event.preventDefault();
+      }, { once: true });
+      t.step_timeout(() => resolve(null), 3000);
+    });
+    await new test_driver.Actions()
+      .pointerMove(0, 0, { origin: element })
+      .pointerDown()
+      .pointerMove(10, 5, { origin: element })
+      .pointerMove(30, 15, { origin: element })
+      .pointerMove(60, 30, { origin: element })
+      .pointerUp()
+      .send();
+    const data = await started;
+    getSelection().removeAllRanges();
+    assert_not_equals(data, null, 'precondition: a drag of the selection starts');
+    return [data[0], new DOMParser().parseFromString(data[1], 'text/html')];
+  }
+
+  promise_test(async (t) => {
+    assert_true(CSS.supports('selector(::token(keyword))'), 'precondition: ::token() should be supported (#token-syntax)');
+    const [text, doc] = await drag(t, document.getElementById('highlighted'));
+    const [plainText, plain] = await drag(t, document.getElementById('plain'));
+    assert_equals(text, plainText, 'the text/plain data should be the same as without highlighting (#copying)');
+    assert_equals(doc.body.textContent, plain.body.textContent, 'the text of the text/html data should be too (#copying)');
+    for (const [piece, color] of [['let', 'rgb(1, 0, 0)'], ['null', 'rgb(2, 0, 0)']]) {
+      const element = [...doc.body.querySelectorAll('*')].reverse().find((e) => e.textContent === piece);
+      assert_true(Boolean(element), `the token "${piece}" should be wrapped in an element of its own (#copying)`);
+      let colored = element;
+      while (colored && !colored.style.color) colored = colored.parentElement;
+      assert_equals(colored?.style.color, color, `and the element should carry its color as an inline style (#copying)`);
+    }
+  }, 'dragging highlighted code writes the same text and the tokens\' colors');
+</script>

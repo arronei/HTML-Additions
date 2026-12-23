@@ -5,14 +5,36 @@
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
 <script src="/resources/testdriver-vendor.js"></script>
 <style>
   #themed::token(keyword) { color: rgb(10, 20, 30); }
+</style>
+<style>
+  .theme::token(keyword) { color: rgb(1, 0, 0); background-color: rgb(2, 0, 0); }
+  .theme::token(string) { color: rgb(3, 0, 0); text-decoration: underline wavy rgb(4, 0, 0); }
+  .theme::token(number) { color: light-dark(rgb(5, 0, 0), rgb(6, 0, 0)); }
+  .theme::token(literal) { color: rgb(7, 0, 0); }
+  .theme::token(selector) { color: rgb(8, 0, 0); }
+  .theme::token(tag) { color: rgb(9, 0, 0); }
+  #crossing ::token(string) { color: rgb(3, 0, 0); }
+  #crossing ::token(literal) { color: rgb(7, 0, 0); }
+  #child ::token(string) { color: rgb(11, 0, 0); }
+  #colored { color: rgb(100, 0, 0); }
 </style>
 <body>
 <pre><code id="highlighted" highlight="js">const answer = add(40, 2); // the sum</code></pre>
 <pre><code id="themed" highlight="js">const answer = add(40, 2); // the sum</code></pre>
 <pre><code id="plain">const answer = add(40, 2); // the sum</code></pre>
+<pre><code id="styled" class="theme" highlight="js">let s = 'text';</code></pre>
+<pre><code id="light" class="theme" style="color-scheme: light" highlight="js">[42]</code></pre>
+<pre><code id="dark" class="theme" style="color-scheme: dark" highlight="js">[42]</code></pre>
+<pre><code id="crossing" class="theme" highlight="js">a = 'one <mark>two</mark> three' + nu<b>ll</b>;</code></pre>
+<pre><code id="child" class="theme" highlight="js">'one <mark>two</mark>'</code></pre>
+<pre><code id="colored" class="theme" highlight="js">let a = 1;</code></pre>
+<pre><code id="embedded" class="theme" highlight="html">&lt;style>b { }&lt;/style></code></pre>
+<p id="paragraph">See <em>this</em> <code class="theme" highlight="js">let a</code>, or <a href="https://example.com/">that</a> <code class="theme" highlight="js">null</code>.</p>
+<pre><code id="editable" class="theme" contenteditable="plaintext-only" highlight="js">x; let y = null;</code></pre>
 <script>
   'use strict';
 
@@ -141,4 +163,245 @@
     assert_equals(text, 'mine', 'a listener that cancels the event decides the plain text (#copying)');
     assert_equals(doc.body.textContent, 'mine', 'and the HTML, to which the user agent adds nothing (#copying)');
   }, 'a copy listener that writes its own data is left alone');
+
+  const supported = () => {
+    assert_true(CSS.supports('selector(::token(keyword))'), 'precondition: ::token() should be supported (#token-syntax)');
+    assert_true(isSecureContext, 'precondition: the asynchronous clipboard API needs a secure context');
+  };
+
+  // The copied text as [text, color] runs, without white space. The color is the inline one, '' where there is none;
+  // so a token split into several elements, or two tokens in one element, make no difference.
+  function coloredRuns(doc, colors) {
+    const runs = [];
+    const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const text = walker.currentNode.data.replace(/\s+/g, '');
+      if (!text) continue;
+      const inline = inlineColor(walker.currentNode.parentElement);
+      const color = colors.includes(inline) ? inline : '';
+      if (runs.length && runs.at(-1)[1] === color) runs.at(-1)[0] += text;
+      else runs.push([text, color]);
+    }
+    return runs;
+  }
+  const declared = (element, property) => {
+    for (let e = element; e; e = e.parentElement) if (e.style?.getPropertyValue(property)) return e.style.getPropertyValue(property);
+    return '';
+  };
+
+  promise_test(async () => {
+    supported();
+    const [, doc] = await copy(document.getElementById('styled'));
+    const keyword = elementWithText(doc, 'let');
+    assert_true(Boolean(keyword), 'the keyword should be wrapped in an element of its own (#copying)');
+    assert_equals(inlineColor(keyword), 'rgb(1, 0, 0)', 'with its color (#copying)');
+    assert_equals(normalize(declared(keyword, 'background-color')), 'rgb(2, 0, 0)', 'and its background-color (#copying)');
+  }, 'the HTML copy carries a token\'s background-color');
+
+  promise_test(async () => {
+    supported();
+    const [, doc] = await copy(document.getElementById('styled'));
+    const string = elementWithText(doc, "'text'");
+    assert_true(Boolean(string), 'the string should be wrapped in an element of its own (#copying)');
+    assert_equals(inlineColor(string), 'rgb(3, 0, 0)', 'with its color (#copying)');
+    // Browsers may serialize text-decoration as the shorthand or as longhands, so look at what it computes to.
+    const probe = document.createElement('span');
+    for (let e = string; e && e !== doc.body; e = e.parentElement) {
+      for (const name of e.style) if (name.startsWith('text-decoration') && !probe.style.getPropertyValue(name)) probe.style.setProperty(name, e.style.getPropertyValue(name));
+    }
+    document.body.append(probe);
+    const { textDecorationLine, textDecorationStyle, textDecorationColor } = getComputedStyle(probe);
+    const actual = [textDecorationLine, textDecorationStyle, textDecorationColor];
+    probe.remove();
+    assert_array_equals(actual, ['underline', 'wavy', 'rgb(4, 0, 0)'], 'and its text-decoration (#copying)');
+  }, 'the HTML copy carries a token\'s text-decoration');
+
+  promise_test(async () => {
+    supported();
+    for (const [id, expected] of [['light', 'rgb(5, 0, 0)'], ['dark', 'rgb(6, 0, 0)']]) {
+      const [, doc] = await copy(document.getElementById(id));
+      const number = elementWithText(doc, '42');
+      assert_true(Boolean(number), `${id}: the number should be wrapped in an element of its own (#copying)`);
+      assert_equals(inlineColor(number), expected, `${id}: the used value for the color scheme in use (#copying)`);
+      assert_false(doc.documentElement.outerHTML.includes('light-dark'), `${id}: light-dark() is resolved (#copying)`);
+    }
+  }, 'light-dark() is resolved to the color scheme in use');
+
+  promise_test(async () => {
+    supported();
+    const code = document.getElementById('styled');
+    const [, before] = await copy(code);
+    assert_equals(inlineColor(elementWithText(before, 'let') ?? null), 'rgb(1, 0, 0)', 'precondition: the theme\'s color is copied');
+    code.className = '';
+    const themed = getComputedStyle(code, '::token(keyword)').color;
+    const [, after] = await copy(code);
+    code.className = 'theme';
+    const element = elementWithText(after, 'let');
+    assert_true(Boolean(element), 'the keyword should be wrapped in an element of its own (#copying)');
+    assert_equals(inlineColor(element), themed, 'the colors are the ones being painted when the user copies (#copying)');
+  }, 'the copied colors follow a change of theme');
+
+  promise_test(async () => {
+    supported();
+    const code = document.getElementById('crossing');
+    const [text, doc] = await copy(code);
+    assert_equals(text, code.textContent, 'the plain text is the code text');
+    assert_array_equals(coloredRuns(doc, ['rgb(3, 0, 0)', 'rgb(7, 0, 0)']).map(String),
+      [['a=', ''], ["'onetwothree'", 'rgb(3, 0, 0)'], ['+', ''], ['null', 'rgb(7, 0, 0)'], [';', '']].map(String),
+      'every part of a token that crosses a child element has the token\'s color (#copying, #code-text-and-tokens)');
+    assert_equals(doc.querySelector('mark')?.textContent, 'two', 'and the child element is still in the markup (#copying)');
+  }, 'a token that crosses child elements is copied with its color in each of them');
+
+  promise_test(async () => {
+    supported();
+    const code = document.getElementById('child');
+    const [, doc] = await copy(code);
+    assert_equals(getComputedStyle(code.querySelector('mark'), '::token(string)').color, 'rgb(11, 0, 0)', 'precondition: the mark element\'s own ::token() has another color (#token-syntax)');
+    assert_array_equals(coloredRuns(doc, ['rgb(3, 0, 0)', 'rgb(11, 0, 0)']).map(String),
+      [["'one", 'rgb(3, 0, 0)'], ['two', 'rgb(11, 0, 0)'], ["'", 'rgb(3, 0, 0)']].map(String),
+      'the copied colors are the ones being painted: the text in the mark element is painted in the color of the mark\'s ::token(string) (#copying, #token-syntax)');
+  }, 'the part of a token in a child element is copied with the color of that element\'s ::token()');
+
+  promise_test(async () => {
+    supported();
+    const [, doc] = await copy(document.getElementById('colored'));
+    const keyword = elementWithText(doc, 'let');
+    assert_true(Boolean(keyword), 'the keyword should be wrapped in an element of its own (#copying)');
+    assert_equals(inlineColor(keyword), 'rgb(1, 0, 0)', 'with the color it is painted in (#copying)');
+  }, 'a token is copied with its color when the code has a color of its own');
+
+  promise_test(async () => {
+    supported();
+    const [, doc] = await copy(document.getElementById('embedded'));
+    const tags = [...doc.body.querySelectorAll('*')].filter((e) => e.textContent === 'style');
+    assert_true(tags.length > 0 && inlineColor(tags.at(-1)) === 'rgb(9, 0, 0)', 'a tag name has its color (#copying)');
+    const selector = elementWithText(doc, 'b');
+    assert_true(Boolean(selector), 'a token of embedded code should be wrapped in an element too (#copying)');
+    assert_equals(inlineColor(selector), 'rgb(8, 0, 0)', 'with its color (#copying)');
+  }, 'the HTML copy carries the colors of tokens in embedded code');
+
+  promise_test(async () => {
+    supported();
+    const paragraph = document.getElementById('paragraph');
+    const [text, doc] = await copy(paragraph);
+    const codes = [...paragraph.querySelectorAll('code')];
+    codes.forEach((code) => code.removeAttribute('highlight'));
+    const [plainText, plain] = await copy(paragraph);
+    codes.forEach((code) => { code.highlight = 'js'; });
+    assert_array_equals(coloredRuns(doc, ['rgb(1, 0, 0)', 'rgb(7, 0, 0)']).map(String),
+      [['Seethis', ''], ['let', 'rgb(1, 0, 0)'], ['a,orthat', ''], ['null', 'rgb(7, 0, 0)'], ['.', '']].map(String),
+      'the tokens of every code element in the selection have their colors, and nothing else does (#copying)');
+    assert_equals(text, plainText, 'the plain text is the same as without highlighting (#copying)');
+    assert_equals(doc.body.textContent, plain.body.textContent, 'the text of the HTML is the same as without highlighting (#copying)');
+    for (const selector of ['em', 'a[href="https://example.com/"]']) {
+      assert_equals(doc.querySelector(selector)?.textContent, plain.querySelector(selector)?.textContent, `the other markup is the same as without highlighting: ${selector} (#copying)`);
+      assert_not_equals(plain.querySelector(selector), null, `precondition: ${selector} is copied`);
+    }
+  }, 'a selection across several code elements and other text copies the tokens\' colors and the other markup');
+
+  promise_test(async () => {
+    supported();
+    const [, doc] = await copy(document.getElementById('styled'));
+    assert_equals(inlineColor(elementWithText(doc, 'let') ?? null), 'rgb(1, 0, 0)', 'precondition: the colors are copied');
+    const words = ['comment', 'keyword', 'string', 'number', 'literal', 'function', 'type', 'property', 'operator', 'punctuation', 'tag',
+      'attribute', 'selector', 'token', 'js', 'javascript', 'highlight'];
+    const named = new RegExp(`(^|[^a-z])(${words.join('|')})([^a-z]|$)`, 'i');
+    for (const element of doc.body.querySelectorAll('*')) {
+      assert_false(named.test(element.localName), `the element <${element.localName}> should not name a category or a language (#copying)`);
+      for (const { name, value } of element.attributes) {
+        if (element.localName === 'code' && name === 'highlight') continue; // The author's own markup.
+        // CSS's own property names, such as list-style-type, aren't about tokens; custom properties and values could be.
+        if (name === 'style') {
+          for (const property of element.style) {
+            const text = `${property.startsWith('--') ? property : ''}: ${element.style.getPropertyValue(property)}`;
+            assert_false(named.test(text), `the inline style ${property}${text} should not name a category or a language (#copying)`);
+          }
+          continue;
+        }
+        assert_false(named.test(`${name}="${value}"`), `${name}="${value}" should not name a category or a language (#copying)`);
+      }
+    }
+  }, 'no element, attribute, or style in the HTML copy names a token category or a language');
+
+  // Cuts all the text of an editable element.
+  const cut = (element) => test_driver.bless('cut the code', () => {
+    element.focus();
+    getSelection().selectAllChildren(element);
+    document.execCommand('cut');
+  });
+  const read = async () => {
+    const [item] = await navigator.clipboard.read();
+    const html = await (await item.getType('text/html')).text();
+    return [await (await item.getType('text/plain')).text(), new DOMParser().parseFromString(html, 'text/html')];
+  };
+
+  promise_test(async () => {
+    supported();
+    const code = document.getElementById('editable');
+    const text = code.textContent;
+    await copy(document.getElementById('plain')); // Something else on the clipboard, and permission to read it.
+    let seen = null;
+    const listener = (event) => { seen = [...event.clipboardData.types]; };
+    document.addEventListener('cut', listener);
+    await cut(code);
+    document.removeEventListener('cut', listener);
+    const [cutText, doc] = await read();
+    assert_array_equals(seen, [], 'a cut listener should see empty clipboardData (#copying)');
+    assert_equals(cutText, text, 'the plain text is the text that was cut (#copying)');
+    assert_equals(code.textContent.trim(), '', 'which is gone from the code');
+    code.textContent = text;
+    assert_array_equals(coloredRuns(doc, ['rgb(1, 0, 0)', 'rgb(7, 0, 0)']).map(String),
+      [['x;', ''], ['let', 'rgb(1, 0, 0)'], ['y=', ''], ['null', 'rgb(7, 0, 0)'], [';', '']].map(String),
+      'cutting writes the tokens\' colors, as copying does (#copying)');
+  }, 'cutting highlighted code writes the same text and the tokens\' colors');
+
+  promise_test(async () => {
+    supported();
+    const code = document.getElementById('editable');
+    const text = code.textContent;
+    const [, before] = await copy(code);
+    assert_equals(inlineColor(elementWithText(before, 'let') ?? null), 'rgb(1, 0, 0)', 'precondition: a copy has the colors');
+    const listener = (event) => {
+      event.clipboardData.setData('text/plain', 'mine');
+      event.preventDefault();
+    };
+    document.addEventListener('cut', listener);
+    await cut(code);
+    document.removeEventListener('cut', listener);
+    const [item] = await navigator.clipboard.read();
+    assert_equals(await (await item.getType('text/plain')).text(), 'mine', 'a cut listener that cancels the event decides the text (#copying)');
+    assert_false(item.types.includes('text/html'), 'and the user agent adds no HTML to it (#copying)');
+    assert_equals(code.textContent, text, 'and nothing is cut');
+  }, 'a cut listener that writes its own data is left alone');
+
+  promise_test(async () => {
+    supported();
+    const code = document.getElementById('editable');
+    code.focus();
+    getSelection().collapse(code.firstChild, 'x; let'.length);
+    await new test_driver.Actions().keyDown('s').keyUp('s').send();
+    assert_equals(code.textContent, 'x; lets y = null;', 'precondition: the character is typed');
+    getSelection().collapse(code.firstChild, 0);
+    await new test_driver.Actions().keyDown('a').keyUp('a').send();
+    const [text, doc] = await copy(code);
+    assert_equals(text, 'ax; lets y = null;', 'the plain text is the edited text');
+    assert_array_equals(coloredRuns(doc, ['rgb(1, 0, 0)', 'rgb(7, 0, 0)']).map(String),
+      [['ax;letsy=', ''], ['null', 'rgb(7, 0, 0)'], [';', '']].map(String),
+      '"lets" is no keyword, and "null" is still a literal: the code is tokenized again as the user types (#code-text-and-tokens)');
+    code.textContent = 'x; let y = null;';
+  }, 'after the user types, a copy has the new tokens');
+
+  promise_test(async () => {
+    supported();
+    const code = document.getElementById('styled');
+    await settle();
+    const records = [];
+    const observer = new MutationObserver((list) => records.push(...list));
+    observer.observe(code.parentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+    const [, doc] = await copy(code);
+    records.push(...observer.takeRecords());
+    observer.disconnect();
+    assert_equals(inlineColor(elementWithText(doc, 'let') ?? null), 'rgb(1, 0, 0)', 'precondition: the colors are copied');
+    assert_equals(records.length, 0, 'copying changes nothing in the document, not even for a moment (#copying)');
+  }, 'copying makes no DOM mutation');
 </script>

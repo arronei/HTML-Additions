@@ -5,10 +5,20 @@
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
 <script src="/resources/testdriver-vendor.js"></script>
+<style>
+  /* For the preconditions: the default theme only "should" give keywords a color. */
+  code::token(keyword) { color: rgb(1, 2, 3); }
+</style>
 <body>
 <pre><code id="highlighted" highlight="js">const answer = add(40, 2); // the sum</code></pre>
 <pre><code id="plain">const answer = add(40, 2); // the sum</code></pre>
+<p id="proportional" style="font-family: serif; width: 200px"><code style="font: inherit" highlight="js">const answer = add(40, 2) || new Map(); // the sum</code></p>
+<p id="proportional-plain" style="font-family: serif; width: 200px"><code style="font: inherit">const answer = add(40, 2) || new Map(); // the sum</code></p>
+<button id="button">Copy <code highlight="js">let x = null;</code></button>
+<pre><code id="editable" contenteditable="plaintext-only" highlight="js">let x</code></pre>
+<pre><code id="target" highlight="js"></code></pre>
 <script>
   'use strict';
 
@@ -17,8 +27,17 @@
   // A task, so that a polyfill's mutation observer has run. A browser that implements the spec is unaffected.
   const settle = () => new Promise((resolve) => setTimeout(resolve));
 
+  // Without this, a browser that ignores the attribute would pass.
+  function assert_highlighting(code) {
+    assert_true(CSS.supports('selector(::token(keyword))'), 'precondition: ::token() should be supported (#token-syntax)');
+    assert_equals(getComputedStyle(code, '::token(keyword)').color, 'rgb(1, 2, 3)',
+      'precondition: keywords should have the color of this page\'s ::token() rule (#token-syntax)');
+    assert_in_array(code.highlight.toLowerCase(), CSS.highlightLanguages, 'precondition: the language should be supported (#the-content-attribute)');
+  }
+
   promise_test(async () => {
     await settle();
+    assert_highlighting(highlighted);
     assert_equals(highlighted.childNodes.length, 1, 'one child');
     assert_equals(highlighted.firstChild.nodeType, Node.TEXT_NODE, 'a text node');
     assert_equals(highlighted.textContent, plain.textContent, 'textContent');
@@ -27,18 +46,21 @@
 
   promise_test(async () => {
     await settle();
+    assert_highlighting(highlighted);
     assert_equals(highlighted.getBoundingClientRect().width, plain.getBoundingClientRect().width, 'width');
     assert_equals(highlighted.getBoundingClientRect().height, plain.getBoundingClientRect().height, 'height');
   }, 'highlighting does not change layout');
 
   promise_test(async () => {
     await settle();
+    assert_highlighting(highlighted);
     assert_equals(await test_driver.get_computed_role(highlighted), await test_driver.get_computed_role(plain), 'role');
     assert_equals(await test_driver.get_computed_label(highlighted), await test_driver.get_computed_label(plain), 'label');
   }, 'highlighted code has the same role and name as plain code');
 
   promise_test(async () => {
     await settle();
+    assert_highlighting(highlighted);
     const selection = getSelection();
     selection.selectAllChildren(highlighted);
     const text = selection.toString();
@@ -46,4 +68,117 @@
     assert_equals(text, selection.toString());
     selection.removeAllRanges();
   }, 'selected highlighted code has the same text as plain code');
+
+  promise_test(async () => {
+    const code = document.getElementById('target');
+    const records = [];
+    const observer = new MutationObserver((list) => records.push(...list));
+    const highlights = [...CSS.highlights.keys()];
+    code.textContent = 'const a = 1;';
+    observer.observe(code.parentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+    code.highlight = 'js';
+    assert_highlighting(code);
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    observer.disconnect();
+    assert_equals(records.length, 1, 'setting the attribute changes the attribute, and highlighting changes nothing in the DOM (#code-text-and-tokens)');
+    assert_equals(records[0].attributeName, 'highlight', 'that one change is the attribute');
+    assert_equals(code.innerHTML, 'const a = 1;', 'the code has the same markup (#a11y)');
+    assert_array_equals([...CSS.highlights.keys()], highlights, 'CSS.highlights is unchanged (#code-text-and-tokens)');
+  }, 'highlighting a code element is no DOM mutation');
+
+  promise_test(async () => {
+    await settle();
+    assert_highlighting(highlighted);
+    assert_equals(CSS.highlights.size, 0, 'the page registered no highlights, and the user agent\'s tokens are not in the registry: nothing about them is exposed to script (#code-text-and-tokens)');
+  }, 'tokens are not in CSS.highlights');
+
+  promise_test(async () => {
+    await settle();
+    const code = document.querySelector('#proportional code');
+    const plainCode = document.querySelector('#proportional-plain code');
+    assert_highlighting(code);
+    const rects = (element) => [...element.getClientRects()].map((rect) => rect.width);
+    assert_array_equals(rects(code), rects(plainCode), 'each line of the code is as wide as without highlighting, so lines break at the same places (#token-syntax: never changes layout)');
+    for (let i = 0; i < code.firstChild.length; i += 5) {
+      const left = (element, box) => {
+        const range = new Range();
+        range.setStart(element.firstChild, i);
+        range.setEnd(element.firstChild, i + 1);
+        return range.getBoundingClientRect().left - box.getBoundingClientRect().left;
+      };
+      assert_approx_equals(left(code, code.parentElement), left(plainCode, plainCode.parentElement), 0.01, `the character at ${i} is at the same place (#token-syntax)`);
+    }
+  }, 'highlighting doesn\'t change line breaks or the place of a character');
+
+  promise_test(async () => {
+    await settle();
+    const button = document.getElementById('button');
+    assert_highlighting(button.querySelector('code'));
+    assert_equals(await test_driver.get_computed_role(button), 'button', 'role');
+    assert_equals(await test_driver.get_computed_label(button), 'Copy let x = null;', 'the name computed from the contents is the text, in one piece (#a11y)');
+  }, 'the accessible name of an element with highlighted code in it is its text');
+
+  promise_test(async () => {
+    const code = document.getElementById('editable');
+    assert_highlighting(code);
+    code.focus();
+    getSelection().collapse(code.firstChild, 3);
+    await new test_driver.Actions().keyDown('t').keyUp('t').keyDown('e').keyUp('e').keyDown('r').keyUp('r').send();
+    await settle();
+    assert_equals(code.textContent, 'letter x', 'the typed text is in the code, where the caret was');
+    assert_equals(code.childNodes.length, 1, 'which still has one child');
+    const { anchorNode, anchorOffset, isCollapsed } = getSelection();
+    assert_equals(anchorNode, code.firstChild, 'the caret is in the text');
+    assert_equals(anchorOffset, 6, 'after the typed characters: tokenizing again doesn\'t move the caret (#interaction)');
+    assert_true(isCollapsed, 'and nothing is selected');
+    // Typing may undo in one step or in several; highlighting must add none.
+    for (let i = 0; i < 3 && code.textContent !== 'let x'; i++) document.execCommand('undo');
+    assert_equals(code.textContent, 'let x', 'undo takes the typing back: tokenizing adds nothing to the undo history (#interaction)');
+    assert_equals(code.childNodes.length, 1, 'and the code still has one child');
+  }, 'typing in editable highlighted code keeps the caret and the undo history');
+
+  promise_test(async () => {
+    const code = document.getElementById('target');
+    const url = new URL('no-such-file.png?highlight', location.href).href;
+    code.highlight = 'js';
+    code.textContent = 'window.highlightRan = true;';
+    assert_highlighting(code);
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    code.highlight = 'html';
+    code.textContent = `\x3Cscript>window.highlightRan = true;<\/script><img src="${url}" onerror="window.highlightRan = true">` +
+      `<style>@import "${url}"; a { background: url(${url}); }</style><link rel="stylesheet" href="${url}">`;
+    assert_highlighting(code);
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await new Promise((resolve) => step_timeout(resolve, 100));
+    assert_equals(window.highlightRan, undefined, 'tokenizing never runs the code (#tokenizing)');
+    assert_array_equals(performance.getEntriesByType('resource').map(({ name }) => name).filter((name) => name.includes('no-such-file')), [],
+      'highlighting fetches nothing (#security-privacy)');
+    assert_equals(code.childNodes.length, 1, 'the markup is still text');
+  }, 'highlighting runs no code and fetches nothing');
+
+  promise_test(async () => {
+    const code = document.getElementById('target');
+    const pieces = ['', ' ', '\u0000', '\uD800', '\uDC00x', '\u{1F600}', '"', '\'', '`', '`${', '/', '/*', '*/', '//', '\\', '<', '<!', '\x3C!--', '</', '<a b=', '<style>',
+      '\x3Cscript>', '\x3Cscript type=', '@', '@media', '{', '}', '#', '!', '--', '-', '.', '?.', '0x', '1e', '1_', '\r', '\u2028', 'type', 'new', 'class'];
+    const errors = [];
+    const onError = (event) => errors.push(event.message);
+    addEventListener('error', onError);
+    for (const language of ['css', 'html', 'javascript', 'json', 'typescript']) {
+      code.highlight = language;
+      assert_highlighting(code);
+      for (const piece of pieces) {
+        for (const text of [piece, `${piece}${piece}`, `a ${piece} b = { "c": 1 }`, `${pieces.join('')}${piece}`]) {
+          code.textContent = text;
+          assert_equals(code.textContent, text, 'the text is unchanged (#code-text-and-tokens)');
+        }
+      }
+      code.getBoundingClientRect();
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    }
+    removeEventListener('error', onError);
+    assert_array_equals(errors, [], 'tokenizing never fails (#tokenizing)');
+    code.highlight = 'js';
+    code.textContent = 'let x';
+    assert_highlighting(code);
+  }, 'tokenizing incomplete and wrong code never fails');
 </script>

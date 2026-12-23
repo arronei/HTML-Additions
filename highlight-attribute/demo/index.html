@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Highlight attribute: native implementation demo</title>
+<!-- This page tests the browser's own implementation. It must never load the polyfill. -->
+<link rel="stylesheet" href="../../resources/native-demo.css">
+<script src="../../resources/native-demo.js"
+        data-feature="syntax highlighting (&lt;code highlight&gt; and ::token())"
+        data-native="'highlight' in HTMLElement.prototype || CSS.supports('selector(::token(keyword))')"
+        data-flag="Enable HTML Additions"
+        data-polyfill-demo="../polyfill/demo.html"></script>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+  body { max-width: 56rem; margin: 0 auto; padding: 1rem; }
+  button { font: inherit; }
+  code, output { font-family: ui-monospace, monospace; }
+  h2 { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid light-dark(#d1d9e0, #3d444d); }
+  .spec { color: light-dark(#59636e, #9198a1); }
+  output { display: block; white-space: pre-wrap; }
+  .nd-compare { grid-template-columns: 1fr; }
+  .sample { font: 16px/1.5 ui-monospace, monospace; margin: 0; overflow-x: auto; }
+  .sample code { font: inherit; }
+  .box { min-height: 3rem; padding: 0.5rem; border: 1px dashed; font-family: ui-monospace, monospace; }
+  .on-light { color-scheme: light; background: Canvas; color: CanvasText; padding: 0.5rem; }
+  .on-dark { color-scheme: dark; background: Canvas; color: CanvasText; padding: 0.5rem; }
+  textarea { font: 16px/1.5 ui-monospace, monospace; width: 100%; box-sizing: border-box; }
+  /* Fixtures for the automated checks: rendered, but not seen. */
+  .scratch { position: fixed; top: 0; left: 0; opacity: 0; pointer-events: none; }
+</style>
+<style>
+  /* An author theme that colors every category, so that the live code and the reference can be compared. */
+  .themed ::token(comment) { color: light-dark(#6b7280, #9ca3af); }
+  .themed ::token(keyword) { color: light-dark(#a21caf, #e879f9); }
+  .themed ::token(string) { color: light-dark(#15803d, #4ade80); }
+  .themed ::token(number) { color: light-dark(#b45309, #fbbf24); }
+  .themed ::token(literal) { color: light-dark(#be123c, #fb7185); }
+  .themed ::token(function) { color: light-dark(#1d4ed8, #60a5fa); }
+  .themed ::token(type) { color: light-dark(#0f766e, #2dd4bf); }
+  .themed ::token(property) { color: light-dark(#c2410c, #fb923c); }
+  .themed ::token(operator) { color: light-dark(#7c3aed, #c4b5fd); }
+  .themed ::token(punctuation) { color: light-dark(#dc2626, #f87171); }
+  .themed ::token(tag) { color: light-dark(#9f1239, #f9a8d4); }
+  .themed ::token(attribute) { color: light-dark(#4338ca, #a5b4fc); }
+  .themed ::token(selector) { color: light-dark(#0369a1, #38bdf8); }
+  /* One color for each language. */
+  .languages ::token(keyword), .languages ::token(string), .languages ::token(selector), .languages ::token(tag),
+  .languages ::token(punctuation), .languages ::token(operator), .languages ::token(attribute), .languages ::token(property),
+  .languages ::token(number) { color: CanvasText; }
+  .languages ::token(tag, html) { color: light-dark(#a21caf, #e879f9); }
+  .languages ::token(selector, css) { color: light-dark(#1d4ed8, #60a5fa); }
+  .languages ::token(keyword, js) { color: light-dark(#c2410c, #fb923c); }
+  /* For the automated checks. */
+  #fixture::token(string) { color: rgb(1, 1, 1); background-color: rgb(2, 2, 2); }
+  #fixture code::token(keyword) { color: rgb(3, 3, 3); }
+  #fixture code::token(number, javascript) { color: rgb(4, 4, 4); }
+  ::highlight(demo-search) { background-color: #ffd54f; color: #000; }
+</style>
+
+<div id="native-demo-banner"></div>
+
+<header>
+  <h1>Highlight attribute: native implementation demo</h1>
+  <p>
+    This page checks the browser’s own implementation of <code>&lt;code highlight&gt;</code> against the
+    <a href="../spec/index.html">Highlight Attribute spec</a>. It loads <strong>no polyfill</strong>. In a browser without the
+    feature, every check of the feature reads <strong>NOT SUPPORTED</strong>, the checks of behavior the feature must not
+    change read <strong>UNCHANGED</strong>, and the checks by eye are disabled. To see the behavior in any browser, use the
+    <a href="../polyfill/demo.html">polyfill demo</a>.
+  </p>
+  <p>
+    Script can’t read tokens, so what is colored is for you to see: rows marked <strong>CHECK BY EYE</strong> show the code
+    above a reference made with colored <code>&lt;span&gt;</code> elements. Press Pass or Fail. The other rows are checked by
+    script when the page loads; <strong>Run the checks again</strong> repeats them. A row that reads <strong>PASSES WITHOUT THE
+    FEATURE</strong> is a broken check. Each row links to the part of the spec it checks.
+  </p>
+</header>
+
+<main id="main">
+  <section aria-labelledby="tokens-heading">
+    <h2 id="tokens-heading">Tokens</h2>
+    <p class="spec">The browser splits the code into tokens and colors each category. These blocks use a theme of this page’s, which
+      gives each of the 13 categories a color, so that the two blocks should look the same.</p>
+    <div id="tokens-checks"></div>
+  </section>
+  <section aria-labelledby="names-heading">
+    <h2 id="names-heading">Language names</h2>
+    <p class="spec">Names are matched in any ASCII case. An unknown name, an empty value, and any element but <code>&lt;code&gt;</code>
+      show plain text.</p>
+    <div id="names-checks"></div>
+  </section>
+  <section aria-labelledby="theme-heading">
+    <h2 id="theme-heading">The default theme</h2>
+    <p class="spec">Without any <code>::token()</code> rules, every category but operators and punctuation has a color, which follows
+      <code>color-scheme</code> and is easy to read on the browser’s default background.</p>
+    <div id="theme-checks"></div>
+  </section>
+  <section aria-labelledby="pseudo-heading">
+    <h2 id="pseudo-heading">Styling with <code>::token()</code></h2>
+    <p class="spec"><code>::token(name)</code> styles one category, and <code>::token(name, language)</code> only that category in one
+      language, under any of its names.</p>
+    <div id="pseudo-checks"></div>
+  </section>
+  <section aria-labelledby="painting-heading">
+    <h2 id="painting-heading">Selections, search matches, and editing</h2>
+    <p class="spec">Tokens are painted below selections and other highlights, and follow the text as it changes.</p>
+    <div id="painting-checks"></div>
+  </section>
+  <section aria-labelledby="copying-heading">
+    <h2 id="copying-heading">Copying</h2>
+    <p class="spec">The plain-text copy is the same as without highlighting. The rich-text copy carries the colors, and says nothing
+      about categories or languages.</p>
+    <div id="copying-checks"></div>
+  </section>
+  <section aria-labelledby="unchanged-heading">
+    <h2 id="unchanged-heading">What doesn’t change</h2>
+    <p class="spec">Tokens are paint. The DOM, the text, the layout, and the accessibility tree are the same as without them.</p>
+    <div id="unchanged-checks"></div>
+  </section>
+</main>
+
+<div class="scratch" id="fixture"><code highlight="js">let a = 'b'</code></div>
+<div class="scratch" style="color-scheme: light" id="light"><code highlight="js">const answer = add(40, 2); // the sum</code></div>
+<div class="scratch" style="color-scheme: dark" id="dark"><code highlight="js">const answer = add(40, 2); // the sum</code></div>
+<div class="scratch" style="color-scheme: light" id="plain"><code>const answer = add(40, 2); // the sum</code></div>
+<div class="scratch" id="markup"><code></code></div>
+
+<script>
+  'use strict';
+  const SPEC = '../spec/index.html';
+  const CATEGORIES = ['comment', 'keyword', 'string', 'number', 'literal', 'function', 'type', 'property', 'operator', 'punctuation',
+    'tag', 'attribute', 'selector'];
+  const THEMED = CATEGORIES.filter((category) => category !== 'operator' && category !== 'punctuation');
+  const code = (id) => document.querySelector(`#${id} code`);
+  const color = (element, pseudo) => getComputedStyle(element, pseudo).color;
+  const list = (items) => items.length ? items.join('; ') : 'none';
+  const hasTokens = () => CSS.supports('selector(::token(keyword))') || 'This browser doesn’t support ::token(), so nothing here can be colored.';
+  // Whether this page's theme reaches the code of a row, so that a browser without tokens can't be marked Pass.
+  const isThemed = (selector) => () => {
+    if (hasTokens() !== true) return hasTokens();
+    const element = document.querySelector(selector);
+    return color(element, '::token(keyword)') !== color(element) || 'Keywords have no color of their own here.';
+  };
+
+  // Tokens.
+  NativeDemo.look("JavaScript", `${SPEC}#token-table`, {
+    in: '#tokens-checks',
+    instruction: "<p>Every word and sign should have the same color in both blocks. The live one has <code>highlight=\"js\"</code>.</p>",
+    live: "<div class=\"themed\"><pre class=\"sample\"><code id=\"live-js\" highlight=\"js\">// Greet a user.\nimport { greet } from './greet.js';\nconst user = await load(42, true);\nclass Cache extends Map { }\ngreet(user?.name ?? \"friend\", /[a-z]+/i, null);</code></pre></div>",
+    reference: "<style>pre { font: 16px/1.5 ui-monospace, monospace; margin: 0; white-space: pre; overflow-x: auto; } .comment { color: light-dark(#6b7280, #9ca3af); } .keyword { color: light-dark(#a21caf, #e879f9); } .string { color: light-dark(#15803d, #4ade80); } .number { color: light-dark(#b45309, #fbbf24); } .literal { color: light-dark(#be123c, #fb7185); } .function { color: light-dark(#1d4ed8, #60a5fa); } .type { color: light-dark(#0f766e, #2dd4bf); } .property { color: light-dark(#c2410c, #fb923c); } .operator { color: light-dark(#7c3aed, #c4b5fd); } .punctuation { color: light-dark(#dc2626, #f87171); } .tag { color: light-dark(#9f1239, #f9a8d4); } .attribute { color: light-dark(#4338ca, #a5b4fc); } .selector { color: light-dark(#0369a1, #38bdf8); }</style><pre><span class=\"comment\">// Greet a user.</span>\n<span class=\"keyword\">import</span> <span class=\"punctuation\">{</span> greet <span class=\"punctuation\">}</span> <span class=\"keyword\">from</span> <span class=\"string\">'./greet.js'</span><span class=\"punctuation\">;</span>\n<span class=\"keyword\">const</span> user <span class=\"operator\">=</span> <span class=\"keyword\">await</span> <span class=\"function\">load</span><span class=\"punctuation\">(</span><span class=\"number\">42</span><span class=\"punctuation\">,</span> <span class=\"literal\">true</span><span class=\"punctuation\">)</span><span class=\"punctuation\">;</span>\n<span class=\"keyword\">class</span> <span class=\"type\">Cache</span> <span class=\"keyword\">extends</span> <span class=\"type\">Map</span> <span class=\"punctuation\">{</span> <span class=\"punctuation\">}</span>\n<span class=\"function\">greet</span><span class=\"punctuation\">(</span>user<span class=\"punctuation\">?.</span><span class=\"property\">name</span> <span class=\"operator\">??</span> <span class=\"string\">\"friend\"</span><span class=\"punctuation\">,</span> <span class=\"string\">/[a-z]+/i</span><span class=\"punctuation\">,</span> <span class=\"literal\">null</span><span class=\"punctuation\">)</span><span class=\"punctuation\">;</span></pre>",
+    precondition: isThemed('#live-js'),
+  });
+  NativeDemo.look("TypeScript", `${SPEC}#typescript-token-table`, {
+    in: '#tokens-checks',
+    instruction: "<p>Every word and sign should have the same color in both blocks. The live one has <code>highlight=\"ts\"</code>.</p>",
+    live: "<div class=\"themed\"><pre class=\"sample\"><code id=\"live-ts\" highlight=\"ts\">interface User { readonly id: number; name: string }\ntype Id = keyof User;\nconst event = { type: \"add\" } as Event; // here \"type\" is a name</code></pre></div>",
+    reference: "<style>pre { font: 16px/1.5 ui-monospace, monospace; margin: 0; white-space: pre; overflow-x: auto; } .comment { color: light-dark(#6b7280, #9ca3af); } .keyword { color: light-dark(#a21caf, #e879f9); } .string { color: light-dark(#15803d, #4ade80); } .number { color: light-dark(#b45309, #fbbf24); } .literal { color: light-dark(#be123c, #fb7185); } .function { color: light-dark(#1d4ed8, #60a5fa); } .type { color: light-dark(#0f766e, #2dd4bf); } .property { color: light-dark(#c2410c, #fb923c); } .operator { color: light-dark(#7c3aed, #c4b5fd); } .punctuation { color: light-dark(#dc2626, #f87171); } .tag { color: light-dark(#9f1239, #f9a8d4); } .attribute { color: light-dark(#4338ca, #a5b4fc); } .selector { color: light-dark(#0369a1, #38bdf8); }</style><pre><span class=\"keyword\">interface</span> <span class=\"type\">User</span> <span class=\"punctuation\">{</span> <span class=\"keyword\">readonly</span> id<span class=\"punctuation\">:</span> <span class=\"type\">number</span><span class=\"punctuation\">;</span> name<span class=\"punctuation\">:</span> <span class=\"type\">string</span> <span class=\"punctuation\">}</span>\n<span class=\"keyword\">type</span> <span class=\"type\">Id</span> <span class=\"operator\">=</span> <span class=\"keyword\">keyof</span> <span class=\"type\">User</span><span class=\"punctuation\">;</span>\n<span class=\"keyword\">const</span> event <span class=\"operator\">=</span> <span class=\"punctuation\">{</span> type<span class=\"punctuation\">:</span> <span class=\"string\">\"add\"</span> <span class=\"punctuation\">}</span> <span class=\"keyword\">as</span> <span class=\"type\">Event</span><span class=\"punctuation\">;</span> <span class=\"comment\">// here \"type\" is a name</span></pre>",
+    precondition: isThemed('#live-ts'),
+  });
+  NativeDemo.look("CSS", `${SPEC}#token-table`, {
+    in: '#tokens-checks',
+    instruction: "<p>Every word and sign should have the same color in both blocks. The live one has <code>highlight=\"css\"</code>.</p>",
+    live: "<div class=\"themed\"><pre class=\"sample\"><code id=\"live-css\" highlight=\"css\">/* Cards */\n@media (width >= 40em) {\n  .card, .panel:hover {\n    color: #333 !important;\n    --gap: calc(100% - 2px);\n    &amp; h2 { content: \"x\" }\n  }\n}</code></pre></div>",
+    reference: "<style>pre { font: 16px/1.5 ui-monospace, monospace; margin: 0; white-space: pre; overflow-x: auto; } .comment { color: light-dark(#6b7280, #9ca3af); } .keyword { color: light-dark(#a21caf, #e879f9); } .string { color: light-dark(#15803d, #4ade80); } .number { color: light-dark(#b45309, #fbbf24); } .literal { color: light-dark(#be123c, #fb7185); } .function { color: light-dark(#1d4ed8, #60a5fa); } .type { color: light-dark(#0f766e, #2dd4bf); } .property { color: light-dark(#c2410c, #fb923c); } .operator { color: light-dark(#7c3aed, #c4b5fd); } .punctuation { color: light-dark(#dc2626, #f87171); } .tag { color: light-dark(#9f1239, #f9a8d4); } .attribute { color: light-dark(#4338ca, #a5b4fc); } .selector { color: light-dark(#0369a1, #38bdf8); }</style><pre><span class=\"comment\">/* Cards */</span>\n<span class=\"keyword\">@media</span> <span class=\"punctuation\">(</span>width >= <span class=\"number\">40em</span><span class=\"punctuation\">)</span> <span class=\"punctuation\">{</span>\n  <span class=\"selector\">.card</span><span class=\"punctuation\">,</span> <span class=\"selector\">.panel:hover</span> <span class=\"punctuation\">{</span>\n    <span class=\"property\">color</span><span class=\"punctuation\">:</span> <span class=\"number\">#333</span> <span class=\"keyword\">!important</span><span class=\"punctuation\">;</span>\n    <span class=\"property\">--gap</span><span class=\"punctuation\">:</span> <span class=\"function\">calc</span><span class=\"punctuation\">(</span><span class=\"number\">100%</span> - <span class=\"number\">2px</span><span class=\"punctuation\">)</span><span class=\"punctuation\">;</span>\n    <span class=\"selector\">&amp; h2</span> <span class=\"punctuation\">{</span> <span class=\"property\">content</span><span class=\"punctuation\">:</span> <span class=\"string\">\"x\"</span> <span class=\"punctuation\">}</span>\n  <span class=\"punctuation\">}</span>\n<span class=\"punctuation\">}</span></pre>",
+    precondition: isThemed('#live-css'),
+  });
+  NativeDemo.look("HTML, with style and script contents", `${SPEC}#token-table`, {
+    in: '#tokens-checks',
+    instruction: "<p>Every word and sign should have the same color in both blocks. The live one has <code>highlight=\"html\"</code>. The contents of the style element are colored as CSS, and of the first script element as JavaScript; those of the second are plain.</p>",
+    live: "<div class=\"themed\"><pre class=\"sample\"><code id=\"live-html\" highlight=\"html\">&lt;!doctype html>\n&lt;!-- A greeting -->\n&lt;p class=\"hi\" hidden>Hello&lt;/p>\n&lt;style>.hi { top: 0 }&lt;/style>\n&lt;script>let a = null;&lt;/script>\n&lt;script type=\"text/plain\">let a = null;&lt;/script></code></pre></div>",
+    reference: "<style>pre { font: 16px/1.5 ui-monospace, monospace; margin: 0; white-space: pre; overflow-x: auto; } .comment { color: light-dark(#6b7280, #9ca3af); } .keyword { color: light-dark(#a21caf, #e879f9); } .string { color: light-dark(#15803d, #4ade80); } .number { color: light-dark(#b45309, #fbbf24); } .literal { color: light-dark(#be123c, #fb7185); } .function { color: light-dark(#1d4ed8, #60a5fa); } .type { color: light-dark(#0f766e, #2dd4bf); } .property { color: light-dark(#c2410c, #fb923c); } .operator { color: light-dark(#7c3aed, #c4b5fd); } .punctuation { color: light-dark(#dc2626, #f87171); } .tag { color: light-dark(#9f1239, #f9a8d4); } .attribute { color: light-dark(#4338ca, #a5b4fc); } .selector { color: light-dark(#0369a1, #38bdf8); }</style><pre><span class=\"keyword\">&lt;!doctype html></span>\n<span class=\"comment\">&lt;!-- A greeting --></span>\n<span class=\"punctuation\">&lt;</span><span class=\"tag\">p</span> <span class=\"attribute\">class</span><span class=\"punctuation\">=</span><span class=\"string\">\"hi\"</span> <span class=\"attribute\">hidden</span><span class=\"punctuation\">></span>Hello<span class=\"punctuation\">&lt;/</span><span class=\"tag\">p</span><span class=\"punctuation\">></span>\n<span class=\"punctuation\">&lt;</span><span class=\"tag\">style</span><span class=\"punctuation\">></span><span class=\"selector\">.hi</span> <span class=\"punctuation\">{</span> <span class=\"property\">top</span><span class=\"punctuation\">:</span> <span class=\"number\">0</span> <span class=\"punctuation\">}</span><span class=\"punctuation\">&lt;/</span><span class=\"tag\">style</span><span class=\"punctuation\">></span>\n<span class=\"punctuation\">&lt;</span><span class=\"tag\">script</span><span class=\"punctuation\">></span><span class=\"keyword\">let</span> a <span class=\"operator\">=</span> <span class=\"literal\">null</span><span class=\"punctuation\">;</span><span class=\"punctuation\">&lt;/</span><span class=\"tag\">script</span><span class=\"punctuation\">></span>\n<span class=\"punctuation\">&lt;</span><span class=\"tag\">script</span> <span class=\"attribute\">type</span><span class=\"punctuation\">=</span><span class=\"string\">\"text/plain\"</span><span class=\"punctuation\">></span>let a = null;<span class=\"punctuation\">&lt;/</span><span class=\"tag\">script</span><span class=\"punctuation\">></span></pre>",
+    precondition: isThemed('#live-html'),
+  });
+  NativeDemo.look("JSON", `${SPEC}#token-table`, {
+    in: '#tokens-checks',
+    instruction: "<p>Every word and sign should have the same color in both blocks. The live one has <code>highlight=\"json\"</code>.</p>",
+    live: "<div class=\"themed\"><pre class=\"sample\"><code id=\"live-json\" highlight=\"json\">{\n  \"name\": \"highlight\", \"version\": -1.5e3,\n  \"tags\": [\"html\", true, null]\n}</code></pre></div>",
+    reference: "<style>pre { font: 16px/1.5 ui-monospace, monospace; margin: 0; white-space: pre; overflow-x: auto; } .comment { color: light-dark(#6b7280, #9ca3af); } .keyword { color: light-dark(#a21caf, #e879f9); } .string { color: light-dark(#15803d, #4ade80); } .number { color: light-dark(#b45309, #fbbf24); } .literal { color: light-dark(#be123c, #fb7185); } .function { color: light-dark(#1d4ed8, #60a5fa); } .type { color: light-dark(#0f766e, #2dd4bf); } .property { color: light-dark(#c2410c, #fb923c); } .operator { color: light-dark(#7c3aed, #c4b5fd); } .punctuation { color: light-dark(#dc2626, #f87171); } .tag { color: light-dark(#9f1239, #f9a8d4); } .attribute { color: light-dark(#4338ca, #a5b4fc); } .selector { color: light-dark(#0369a1, #38bdf8); }</style><pre><span class=\"punctuation\">{</span>\n  <span class=\"property\">\"name\"</span><span class=\"punctuation\">:</span> <span class=\"string\">\"highlight\"</span><span class=\"punctuation\">,</span> <span class=\"property\">\"version\"</span><span class=\"punctuation\">:</span> <span class=\"number\">-1.5e3</span><span class=\"punctuation\">,</span>\n  <span class=\"property\">\"tags\"</span><span class=\"punctuation\">:</span> <span class=\"punctuation\">[</span><span class=\"string\">\"html\"</span><span class=\"punctuation\">,</span> <span class=\"literal\">true</span><span class=\"punctuation\">,</span> <span class=\"literal\">null</span><span class=\"punctuation\">]</span>\n<span class=\"punctuation\">}</span></pre>",
+    precondition: isThemed('#live-json'),
+  });
+  NativeDemo.look('A token can cross child elements', `${SPEC}#code-text-and-tokens`, {
+    in: '#tokens-checks',
+    instruction: '<p>The whole of <code>const</code> and the whole string should have the colors of a keyword and a string, inside the marked parts too.</p>',
+    live: '<div class="themed"><pre class="sample"><code id="live-child" highlight="js">con<b>st</b> a = "one <u>two</u> three";</code></pre></div>',
+    reference: "<style>pre { font: 16px/1.5 ui-monospace, monospace; margin: 0; white-space: pre; overflow-x: auto; } .comment { color: light-dark(#6b7280, #9ca3af); } .keyword { color: light-dark(#a21caf, #e879f9); } .string { color: light-dark(#15803d, #4ade80); } .number { color: light-dark(#b45309, #fbbf24); } .literal { color: light-dark(#be123c, #fb7185); } .function { color: light-dark(#1d4ed8, #60a5fa); } .type { color: light-dark(#0f766e, #2dd4bf); } .property { color: light-dark(#c2410c, #fb923c); } .operator { color: light-dark(#7c3aed, #c4b5fd); } .punctuation { color: light-dark(#dc2626, #f87171); } .tag { color: light-dark(#9f1239, #f9a8d4); } .attribute { color: light-dark(#4338ca, #a5b4fc); } .selector { color: light-dark(#0369a1, #38bdf8); }</style><pre><span class=\"keyword\">con<b>st</b></span> a <span class=\"operator\">=</span> <span class=\"string\">\"one <u>two</u> three\"</span><span class=\"punctuation\">;</span></pre>",
+    precondition: isThemed('#live-child'),
+  });
+
+  // Names.
+  NativeDemo.check('CSS.highlightLanguages lists the seven required names', `${SPEC}#the-idl-attributes`, () => {
+    const languages = CSS.highlightLanguages;
+    const missing = ['css', 'html', 'javascript', 'js', 'json', 'ts', 'typescript'].filter((name) => !languages.includes(name));
+    const sorted = languages.every((name, i) => !i || languages[i - 1] < name);
+    const same = languages === CSS.highlightLanguages && Object.isFrozen(languages);
+    return { pass: !missing.length && sorted && same, actual: `missing: ${list(missing)}; sorted: ${sorted}; the same frozen array: ${same}` };
+  }, { in: '#names-checks', expected: 'missing: none; sorted: true; the same frozen array: true' });
+  NativeDemo.check('code.highlight reflects the attribute, as written', `${SPEC}#the-idl-attributes`, () => {
+    const element = document.createElement('code');
+    element.highlight = ' No Such Language ';
+    const stored = element.getAttribute('highlight');
+    element.setAttribute('highlight', 'JS');
+    return { pass: stored === ' No Such Language ' && element.highlight === 'JS', actual: `“${stored}”, “${element.highlight}”` };
+  }, { in: '#names-checks', expected: '“ No Such Language ”, “JS”' });
+  NativeDemo.look('Which values highlight', `${SPEC}#the-content-attribute`, {
+    in: '#names-checks',
+    instruction: '<p>Only the first two lines should be colored. An unknown language, a value with a space, an empty value, and the attribute on another element show plain text.</p>',
+    live: '<div class="themed sample"><code id="live-names" highlight="js">let a = 1;</code> js<br><code highlight="JavaScript">let a = 1;</code> JavaScript<br>' +
+      '<code highlight="no-such-language">let a = 1;</code> no-such-language<br><code highlight=" js">let a = 1;</code> " js"<br><code highlight="">let a = 1;</code> ""<br>' +
+      '<samp highlight="js">let a = 1;</samp> on &lt;samp></div>',
+    reference: "<style>pre { font: 16px/1.5 ui-monospace, monospace; margin: 0; white-space: pre; overflow-x: auto; } .comment { color: light-dark(#6b7280, #9ca3af); } .keyword { color: light-dark(#a21caf, #e879f9); } .string { color: light-dark(#15803d, #4ade80); } .number { color: light-dark(#b45309, #fbbf24); } .literal { color: light-dark(#be123c, #fb7185); } .function { color: light-dark(#1d4ed8, #60a5fa); } .type { color: light-dark(#0f766e, #2dd4bf); } .property { color: light-dark(#c2410c, #fb923c); } .operator { color: light-dark(#7c3aed, #c4b5fd); } .punctuation { color: light-dark(#dc2626, #f87171); } .tag { color: light-dark(#9f1239, #f9a8d4); } .attribute { color: light-dark(#4338ca, #a5b4fc); } .selector { color: light-dark(#0369a1, #38bdf8); }</style><pre><span class=\"keyword\">let</span> a <span class=\"operator\">=</span> <span class=\"number\">1</span><span class=\"punctuation\">;</span> js\n<span class=\"keyword\">let</span> a <span class=\"operator\">=</span> <span class=\"number\">1</span><span class=\"punctuation\">;</span> JavaScript\nlet a = 1; no-such-language\nlet a = 1; \" js\"\nlet a = 1; \"\"\nlet a = 1; on &lt;samp></pre>",
+    precondition: isThemed('#live-names'),
+  });
+  NativeDemo.look('A textarea is not highlighted', `${SPEC}#interaction`, {
+    in: '#names-checks',
+    instruction: '<p>The text in the text area should be plain, although it has <code>highlight="js"</code>. The line above it should be colored.</p>',
+    live: '<div class="themed"><pre class="sample"><code id="live-textarea" highlight="js">let a = 1;</code></pre><textarea highlight="js" rows="1" aria-label="Code" spellcheck="false">let a = 1;</textarea></div>',
+    precondition: isThemed('#live-textarea'),
+  });
+
+  // The default theme.
+  NativeDemo.check('Every category but operator and punctuation has a color', `${SPEC}#default-theme`, () => {
+    if (hasTokens() !== true) return { pass: false, actual: 'no ::token()' };
+    const plain = THEMED.filter((category) => color(code('light'), `::token(${category})`) === color(code('light')));
+    return { pass: !plain.length, actual: `without a color: ${list(plain)}` };
+  }, { in: '#theme-checks', expected: 'without a color: none' });
+
+  // WCAG 2's contrast ratio, from pixels, so that any color syntax works.
+  function pixel(value, scheme) {
+    const probe = document.createElement('div');
+    probe.style.cssText = `color-scheme: ${scheme}; color: ${value}`;
+    document.body.append(probe);
+    const context = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d');
+    context.fillStyle = getComputedStyle(probe).color;
+    probe.remove();
+    context.fillRect(0, 0, 1, 1);
+    return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3);
+  }
+  function contrast(a, b) {
+    const luminance = (rgb) => {
+      const [r, g, b] = rgb.map((c) => c / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
+    return (x + 0.05) / (y + 0.05);
+  }
+  for (const scheme of ['light', 'dark']) {
+    NativeDemo.check(`Each color has a contrast ratio of at least 4.5:1 in a ${scheme} color scheme (recommended: the spec says “should”)`, `${SPEC}#default-theme`, () => {
+      if (hasTokens() !== true) return { pass: false, actual: 'no ::token()' };
+      const canvas = pixel('Canvas', scheme);
+      const ratios = THEMED.map((category) => contrast(pixel(color(code(scheme), `::token(${category})`), scheme), canvas));
+      const lowest = Math.min(...ratios);
+      return { pass: lowest >= 4.5, actual: `lowest: ${Math.floor(lowest * 10) / 10}:1 (${THEMED[ratios.indexOf(lowest)]})` };
+    }, { in: '#theme-checks', expected: 'lowest: 4.5:1 or more' });
+  }
+  NativeDemo.check('The colors follow color-scheme', `${SPEC}#default-theme`, () => {
+    if (hasTokens() !== true) return { pass: false, actual: 'no ::token()' };
+    const same = THEMED.filter((category) => color(code('light'), `::token(${category})`) === color(code('dark'), `::token(${category})`));
+    return { pass: !same.length, actual: `the same in both: ${list(same)}` };
+  }, { in: '#theme-checks', expected: 'the same in both: none' });
+  NativeDemo.look('The default theme looks right in both color schemes', `${SPEC}#default-theme`, {
+    in: '#theme-checks',
+    instruction: '<p>Both blocks should have colored tokens that are easy to read. The browser picks the colors, so they may differ from the reference, which has the ones the spec suggests.</p>',
+    live: '<div class="on-light"><pre class="sample"><code id="live-theme" highlight="js">const answer = add(40, 2); // the sum\nnew Map().size;</code></pre></div>' +
+      '<div class="on-dark"><pre class="sample"><code highlight="js">const answer = add(40, 2); // the sum\nnew Map().size;</code></pre></div>',
+    reference: "<style>pre { font: 16px/1.5 ui-monospace, monospace; margin: 0; } div { background: Canvas; color: CanvasText; padding: 0.5rem; }\n      .k { color: light-dark(#a626a4, #c678dd); } .f { color: light-dark(#005cc5, #61afef); } .n { color: light-dark(#b15c00, #d19a66); }\n      .c { color: light-dark(#6a737d, #8b949e); } .t { color: light-dark(#8a6100, #e5c07b); } .y { color: light-dark(#c4271b, #e06c75); }</style><div style=\"color-scheme: light\"><pre><span class=\"k\">const</span> answer = <span class=\"f\">add</span>(<span class=\"n\">40</span>, <span class=\"n\">2</span>); <span class=\"c\">// the sum</span>\n<span class=\"k\">new</span> <span class=\"t\">Map</span>().<span class=\"y\">size</span>;</pre></div><div style=\"color-scheme: dark\"><pre><span class=\"k\">const</span> answer = <span class=\"f\">add</span>(<span class=\"n\">40</span>, <span class=\"n\">2</span>); <span class=\"c\">// the sum</span>\n<span class=\"k\">new</span> <span class=\"t\">Map</span>().<span class=\"y\">size</span>;</pre></div>",
+    referenceCaption: 'Reference: the colors the spec suggests',
+    precondition: isThemed('#live-theme'),
+  });
+  NativeDemo.look('Forced colors remove the colors', `${SPEC}#interaction`, {
+    in: '#theme-checks',
+    instruction: '<p>Turn on forced colors (Windows: a contrast theme; Chrome DevTools: Rendering, Emulate CSS media feature <code>forced-colors: active</code>). All of the code should have the color of ordinary text. Turn it off again: the colors should be back.</p>',
+    live: '<pre class="sample"><code id="live-forced" highlight="js">const answer = add(40, 2); // the sum</code></pre>',
+    precondition: () => matchMedia('(forced-colors: active)').matches ? hasTokens() : isThemed('#live-forced')(),
+  });
+
+  // ::token().
+  NativeDemo.check('::token() takes a name and an optional language', `${SPEC}#token-syntax`, () => {
+    const valid = [...CATEGORIES, 'no-such-category', 'keyword, js', 'keyword, no-such-language'].filter((args) => !CSS.supports(`selector(::token(${args}))`));
+    const invalid = ['', '1', 'a b', '"keyword"', 'keyword,', 'keyword, js, css'].filter((args) => CSS.supports(`selector(::token(${args}))`));
+    return { pass: !valid.length && !invalid.length, actual: `valid but rejected: ${list(valid)}; invalid but accepted: ${list(invalid)}` };
+  }, { in: '#pseudo-checks', expected: 'valid but rejected: none; invalid but accepted: none' });
+  NativeDemo.check('An author rule overrides the default theme', `${SPEC}#default-theme`,
+    () => NativeDemo.same('rgb(3, 3, 3)', color(code('fixture'), '::token(keyword)')), { in: '#pseudo-checks' });
+  NativeDemo.check('A language matches under every name, in any case', `${SPEC}#token-syntax`, () => {
+    const colors = ['js', 'JavaScript'].map((name) => color(code('fixture'), `::token(number, ${name})`));
+    return { pass: colors.every((value) => value === 'rgb(4, 4, 4)'), actual: colors.map((value) => value || '(empty)').join('; ') };
+  }, { in: '#pseudo-checks', expected: 'rgb(4, 4, 4); rgb(4, 4, 4)' });
+  NativeDemo.check('A color isn’t inherited past the default theme, but a background is', `${SPEC}#default-theme`, () => {
+    const style = getComputedStyle(code('fixture'), '::token(string)');
+    const themed = color(code('light'), '::token(string)') !== '' && style.color !== 'rgb(1, 1, 1)';
+    return { pass: themed && style.backgroundColor === 'rgb(2, 2, 2)', actual: `color from the theme: ${themed}; background: ${style.backgroundColor || '(empty)'}` };
+  }, { in: '#pseudo-checks', expected: 'color from the theme: true; background: rgb(2, 2, 2)' });
+  NativeDemo.look('The language argument reaches embedded code', `${SPEC}#token-syntax`, {
+    in: '#pseudo-checks',
+    instruction: '<p>Rules with a language color only HTML tag names, CSS selectors, and JavaScript keywords, also inside the HTML. Everything else should be plain, including the TypeScript line.</p>',
+    live: '<div class="languages"><pre class="sample"><code id="live-languages" highlight="html">&lt;style>p { }&lt;/style>\n&lt;script>let a;&lt;/script></code>\n<code highlight="ts">let a;</code></pre></div>',
+    reference: "<style>pre { font: 16px/1.5 ui-monospace, monospace; margin: 0; } .g { color: light-dark(#a21caf, #e879f9); } .e { color: light-dark(#1d4ed8, #60a5fa); } .k { color: light-dark(#c2410c, #fb923c); }</style><pre>&lt;<span class=\"g\">style</span>><span class=\"e\">p</span> { }&lt;/<span class=\"g\">style</span>>\n&lt;<span class=\"g\">script</span>><span class=\"k\">let</span> a;&lt;/<span class=\"g\">script</span>>\nlet a;</pre>",
+    precondition: () => color(document.getElementById('live-languages'), '::token(tag, html)') !== color(document.getElementById('live-languages')) &&
+      color(document.getElementById('live-languages'), '::token(tag, html)') !== '' || 'This browser doesn’t support ::token() with a language.',
+  });
+
+  // Painting and editing.
+  NativeDemo.look('Selections and search matches paint above the tokens', `${SPEC}#token-painting`, {
+    in: '#painting-checks',
+    instruction: '<p>The words <code>answer = add</code> should be black on yellow, as a page’s own <code>::highlight()</code> paints a search match, with no token color in them. Then select part of the code: it should look selected, as other text does.</p>',
+    live: '<div class="themed"><pre class="sample"><code id="live-search" highlight="js">const answer = add(40, 2);</code></pre></div>',
+    reference: "<style>pre { font: 16px/1.5 ui-monospace, monospace; margin: 0; white-space: pre; overflow-x: auto; } .comment { color: light-dark(#6b7280, #9ca3af); } .keyword { color: light-dark(#a21caf, #e879f9); } .string { color: light-dark(#15803d, #4ade80); } .number { color: light-dark(#b45309, #fbbf24); } .literal { color: light-dark(#be123c, #fb7185); } .function { color: light-dark(#1d4ed8, #60a5fa); } .type { color: light-dark(#0f766e, #2dd4bf); } .property { color: light-dark(#c2410c, #fb923c); } .operator { color: light-dark(#7c3aed, #c4b5fd); } .punctuation { color: light-dark(#dc2626, #f87171); } .tag { color: light-dark(#9f1239, #f9a8d4); } .attribute { color: light-dark(#4338ca, #a5b4fc); } .selector { color: light-dark(#0369a1, #38bdf8); } mark { background: #ffd54f; color: #000; }</style><pre><span class=\"keyword\">const</span> <mark>answer = add</mark><span class=\"punctuation\">(</span><span class=\"number\">40</span><span class=\"punctuation\">,</span> <span class=\"number\">2</span><span class=\"punctuation\">);</span></pre>",
+    precondition: () => {
+      if (!('highlights' in CSS)) return 'This browser doesn’t have the CSS Custom Highlight API.';
+      return isThemed('#live-search')();
+    },
+  });
+  NativeDemo.look('Editable code is highlighted again as you type', `${SPEC}#interaction`, {
+    in: '#painting-checks',
+    instruction: '<p>Type at the end of <code>let</code>, so that it reads <code>letter</code>: it should lose its color with the first letter, and the caret should stay where you type. Delete what you typed: the color should be back. Then undo a few times: each undo should undo typing, and nothing else.</p>',
+    live: '<div class="themed"><pre class="sample"><code id="live-editable" contenteditable="plaintext-only" spellcheck="false" highlight="js">let answer = 42;</code></pre></div>',
+    precondition: isThemed('#live-editable'),
+  });
+  NativeDemo.look('Find in page works across tokens', `${SPEC}#interaction`, {
+    in: '#painting-checks',
+    instruction: '<p>Open the browser’s find in page and search for <code>sum(17 + rate</code>. It should find the code below, and the match should look as it does in other text.</p>',
+    live: '<div class="themed"><pre class="sample"><code id="live-find" highlight="js">total = sum(17 + rate);</code></pre></div>',
+    precondition: isThemed('#live-find'),
+  });
+
+  // Copying.
+  NativeDemo.look('Copying and dragging keep the colors', `${SPEC}#copying`, {
+    in: '#copying-checks',
+    instruction: '<p>Select the code, copy it, and paste it into the box. Then drag the selected code into the box. Both times the line under the box should say that the text is unchanged, <code>let</code> has the color it is painted in, and no category or language is named.</p>',
+    live: '<div class="themed"><pre class="sample"><code id="live-copy" highlight="js">let answer = 42;</code></pre></div>' +
+      '<p id="box-label">Paste or drop here:</p><div class="box" id="box" contenteditable="true" role="textbox" aria-labelledby="box-label"></div><output id="pasted" aria-live="polite"></output>',
+    precondition: isThemed('#live-copy'),
+  });
+  function report(what, data) {
+    const live = document.getElementById('live-copy');
+    const html = new DOMParser().parseFromString(data.getData('text/html'), 'text/html');
+    const text = data.getData('text/plain').trim();
+    const keyword = [...html.body.querySelectorAll('*')].reverse().find((element) => element.textContent === 'let');
+    let colored = keyword;
+    while (colored && !colored.style.color) colored = colored.parentElement;
+    const wrong = ['keyword', 'number', 'operator', 'punctuation', 'token'].filter((word) =>
+      [...html.body.querySelectorAll('*')].some((element) => [...element.attributes].some(({ name, value }) => new RegExp(`\\b${word}\\b`, 'i').test(`${name}=${value}`))));
+    document.getElementById('pasted').textContent = `${what}. Text: ${text === live.textContent ? 'unchanged' : `changed to “${text}”`}. “let”: ${colored ? `${colored.style.color}, painted in ${color(live, '::token(keyword)')}` : 'no color'}. Names in the markup: ${list(wrong)}.`;
+  }
+  // The rows are put in the page on DOMContentLoaded, by listeners added before this one.
+  addEventListener('DOMContentLoaded', () => {
+    document.getElementById('box').addEventListener('paste', (event) => report('Pasted', event.clipboardData));
+    document.getElementById('box').addEventListener('drop', (event) => report('Dropped', event.dataTransfer));
+    if (!('highlights' in CSS)) return;
+    const range = new Range();
+    const text = document.getElementById('live-search').firstChild;
+    range.setStart(text, 6);
+    range.setEnd(text, 18);
+    CSS.highlights.set('demo-search', new Highlight(range));
+  });
+
+  // Unchanged behavior.
+  NativeDemo.check('The code element still has one text node, and the same text', `${SPEC}#a11y`, () => {
+    const { childNodes, innerText } = code('light');
+    const pass = childNodes.length === 1 && childNodes[0].nodeType === Node.TEXT_NODE && innerText === code('plain').innerText;
+    return { pass, actual: `${childNodes.length} child node; “${innerText}”` };
+  }, { in: '#unchanged-checks', unchanged: true, expected: '1 child node; “const answer = add(40, 2); // the sum”' });
+  NativeDemo.check('The code takes the same space', `${SPEC}#token-syntax`, () => {
+    const [a, b] = [code('light'), code('plain')].map((element) => element.getBoundingClientRect());
+    return { pass: a.width === b.width && a.height === b.height, expected: `${b.width} × ${b.height}`, actual: `${a.width} × ${a.height}` };
+  }, { in: '#unchanged-checks', unchanged: true });
+  NativeDemo.check('A selection of the code has the same text', `${SPEC}#interaction`, () => {
+    const selected = (element) => {
+      getSelection().selectAllChildren(element);
+      return getSelection().toString();
+    };
+    return NativeDemo.same(selected(code('plain')), selected(code('light')));
+  }, { in: '#unchanged-checks', unchanged: true });
+  NativeDemo.check('Tokens are not in CSS.highlights', `${SPEC}#code-text-and-tokens`, () => {
+    if (!('highlights' in CSS)) return { skip: 'This browser doesn’t have the CSS Custom Highlight API.' };
+    const names = [...CSS.highlights.keys()].filter((name) => name !== 'demo-search');
+    return { pass: !names.length, actual: `${names.length} highlights this page didn’t register` };
+  }, { in: '#unchanged-checks', unchanged: true, expected: '0 highlights this page didn’t register' });
+  NativeDemo.check('Highlighted markup isn’t run', `${SPEC}#tokenizing`, async () => {
+    const element = code('markup');
+    element.setAttribute('highlight', 'html');
+    element.textContent = '<img src="" onerror="window.ran = true"><script>window.ran = true<\/script>';
+    await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 50)));
+    return { pass: window.ran === undefined, actual: window.ran === undefined ? 'nothing ran' : 'the code ran' };
+  }, { in: '#unchanged-checks', unchanged: true, expected: 'nothing ran' });
+  NativeDemo.look('Assistive technology reads the code as text', `${SPEC}#a11y`, {
+    in: '#unchanged-checks',
+    instruction: '<p>With a screen reader, read the line: it should be read as the same line without highlighting is, in one piece, with no word such as “keyword”. Or compare the two lines in the browser’s accessibility inspector: the same role and the same text.</p>',
+    live: '<div class="themed"><pre class="sample"><code id="live-a11y" highlight="js">const answer = add(40, 2);</code></pre><pre class="sample"><code>const answer = add(40, 2);</code></pre></div>',
+    precondition: isThemed('#live-a11y'),
+  });
+  NativeDemo.look('Code prints in its colors', `${SPEC}#interaction`, {
+    in: '#unchanged-checks',
+    instruction: '<p>Open the print preview, with color printing. The code should be colored, in colors that can be read on white.</p>',
+    live: '<pre class="sample"><code id="live-print" highlight="js">const answer = add(40, 2); // the sum</code></pre>',
+    precondition: isThemed('#live-print'),
+  });
+</script>

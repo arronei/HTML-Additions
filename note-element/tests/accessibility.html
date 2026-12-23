@@ -7,6 +7,7 @@
 <script src="/resources/testdriver.js"></script>
 <script src="/resources/testdriver-vendor.js"></script>
 <script src="resources/fixture.js"></script>
+<script src="resources/helpers.js"></script>
 <style>
   @counter-style daggers { system: symbolic; symbols: "*" "\2020" "\2021"; suffix: ""; }
 </style>
@@ -41,7 +42,76 @@
   }, 'list-style-type picks the note mark used in the name');
 
   promise_test(async (t) => {
+    // Added precondition: without it this subtest passed in a browser without the note element, where no element has
+    // the doc-footnote role.
+    await assert_notes_supported();
     const $ = await fixture(t, '<article><p>A<note id="n" style="float: none">in place</note></p></article>');
     assert_not_equals(await role($('#n')), 'doc-footnote');
   }, 'a note in place has no doc-footnote role');
+
+  // ---- Added in the requirement-by-requirement pass (2026-12-23). See REQUIREMENTS.md. ----
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article>
+        <p id="p">One.<note id="plain">Plain.</note> Two.<note id="labelled" aria-label="Source for the figure">Labelled.</note>
+          Three.<note id="by" aria-labelledby="title">Labelled by an element.</note> Four.<note id="after">After.</note></p>
+        <h2 id="title">Erratum</h2>
+      </article>`);
+    assert_equals(await label($('#plain')), 'Footnote 1', 'precondition: a note is named "Footnote" followed by its note mark (#a11y)');
+    assert_equals(await label($('#labelled')), 'Source for the figure', 'the name is "Footnote" and the mark unless aria-label is specified (#a11y)');
+    assert_equals(await label($('#by')), 'Erratum', 'the name is "Footnote" and the mark unless aria-labelledby is specified (#a11y)');
+    assert_equals(await role($('#labelled')), 'doc-footnote', 'a note with aria-label is still a doc-footnote (#a11y)');
+    assert_equals(await role($('#by')), 'doc-footnote', 'a note with aria-labelledby is still a doc-footnote (#a11y)');
+    assert_equals(await label($('#after')), 'Footnote 4', 'a labelled note still counts, so the next note is number 4 (#the-note-element: note number)');
+    assert_equals($('#labelled').getAttribute('aria-label'), 'Source for the figure', 'the author\'s aria-label is left as written');
+    assert_equals($('#by').getAttribute('aria-labelledby'), 'title', 'the author\'s aria-labelledby is left as written');
+  }, 'aria-label and aria-labelledby override a footnote\'s name, and it stays a doc-footnote');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article>
+        <p id="p">One.<note id="fn">A footnote.</note> Two.<note id="none" style="float: none">In place.</note>
+          Three.<note id="left" style="float: left">Floated.</note> Four.<span id="span">A span.</span></p>
+      </article>`);
+    assert_equals(await role($('#fn')), 'doc-footnote', 'precondition: a note in a moved presentation maps to the doc-footnote role (#a11y)');
+    const none = await role($('#span'));
+    assert_equals(await role($('#none')), none, 'a note in place has no role, like a span: its computed role is the same as a span\'s (#a11y)');
+    assert_equals(await role($('#left')), none, 'float: left is in place too, so that note has no role either (#a11y, #presentations)');
+    assert_equals(await label($('#none')), await label($('#span')), 'a note in place is not named "Footnote" and its mark: it has the name a span has, none (#a11y)');
+  }, 'a note in place has the same role as a span, and no name');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article><p id="p">One.<note id="fn">A footnote.</note></p><notes id="ns"></notes><div id="div">A div.</div></article>
+      <article><p>None here.</p><notes id="empty"></notes></article>`);
+    assert_equals(await role($('#fn')), 'doc-footnote', 'precondition: the note shown in the notes element is a doc-footnote (#a11y)');
+    assert_equals(getComputedStyle($('#ns')).display, 'block', 'precondition: the browser knows the notes element: it is a block (#user-agent-styles)');
+    const none = await role($('#div'));
+    assert_equals(await role($('#ns')), none, 'the notes element has no role: its computed role is the same as a div\'s (#a11y)');
+    assert_equals(await role($('#empty')), none, 'a notes element with no notes has no role either (#a11y)');
+    assert_equals(await label($('#ns')), '', 'and the notes element has no name (#a11y)');
+  }, 'the notes element has no role');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article><p id="p">One.<note id="outer">Outer.<note id="inner">Inner.<note id="deep">Deep.</note></note></note> Two.<note id="last">Last.</note></p></article>`);
+    for (const [id, name] of [['outer', 'Footnote 1'], ['inner', 'Footnote 2'], ['deep', 'Footnote 3'], ['last', 'Footnote 4']]) {
+      assert_equals(await role($(`#${id}`)), 'doc-footnote', `#${id}: a note in a note is in the footnote presentation too, so it is a doc-footnote (#a11y, #notes-in-notes)`);
+      assert_equals(await label($(`#${id}`)), name, `#${id}: its name is "Footnote" followed by its own note mark (#a11y, #notes-in-notes)`);
+    }
+  }, 'notes in notes are each a doc-footnote named by their own number');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<article><p id="p">One.<note id="n">A note.</note> Two.<span id="span">A span.</span></p></article>');
+    const note = $('#n');
+    assert_equals(await role(note), 'doc-footnote', 'precondition: a footnote is a doc-footnote (#a11y)');
+    note.setAttribute('style', 'float: none');
+    await rendered();
+    assert_equals(await role(note), await role($('#span')), 'when the note\'s float changes to none it is in place, and has no role (#a11y, #dynamic-changes)');
+    note.removeAttribute('style');
+    await rendered();
+    assert_equals(await role(note), 'doc-footnote', 'and when it is a footnote again it is a doc-footnote again (#a11y, #dynamic-changes)');
+    assert_equals(await label(note), 'Footnote 1', 'with its name (#a11y)');
+  }, 'the role follows the presentation');
 </script>

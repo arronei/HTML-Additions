@@ -1,0 +1,98 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>note element: the DOM interface, feature detection, and the CSS that the elements use</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/note-element/spec/#dom-interface">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/note-element/spec/#the-note-element">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/note-element/spec/#the-notes-element">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/note-element/spec/#presentations">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/note-element/spec/#calls-and-markers">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+  const HTML_NS = 'http://www.w3.org/1999/xhtml';
+
+  for (const name of ['note', 'notes']) {
+    const section = name === 'note' ? '#the-note-element' : '#the-notes-element';
+
+    promise_test(async (t) => {
+      const $ = await fixture(t, `<article><p>Text<note id="n">N</note></p><notes id="ns"></notes></article>`);
+      const made = {
+        'document.createElement()': document.createElement(name),
+        'the HTML parser': $(name === 'note' ? '#n' : '#ns'),
+        'createElementNS() with the HTML namespace': document.createElementNS(HTML_NS, name),
+      };
+      for (const [how, element] of Object.entries(made)) {
+        assert_false(element instanceof HTMLUnknownElement,
+          `a ${name} element made by ${how} doesn't have the unknown-element interface: its DOM interface is HTMLElement (${section}, #dom-interface)`);
+        assert_true(element instanceof HTMLElement, `a ${name} element made by ${how} is an HTMLElement (${section})`);
+        assert_equals(Object.getPrototypeOf(element), HTMLElement.prototype,
+          `a ${name} element made by ${how} uses the HTMLElement interface itself, since "This specification adds no new IDL" (#dom-interface)`);
+        assert_equals(Object.prototype.toString.call(element), '[object HTMLElement]', `a ${name} element made by ${how}: its class string`);
+      }
+    }, `a ${name} element uses the HTMLElement interface, not HTMLUnknownElement`);
+
+    test(() => {
+      assert_false(document.createElement(name) instanceof HTMLUnknownElement, `precondition: the browser knows the ${name} element (#dom-interface)`);
+      assert_false(document.createElement(name.toUpperCase()) instanceof HTMLUnknownElement,
+        `createElement() lowercases the name in an HTML document, so "${name.toUpperCase()}" makes a ${name} element (${section})`);
+      for (const namespace of ['http://www.w3.org/2000/svg', 'http://www.w3.org/1998/Math/MathML', 'urn:example']) {
+        const foreign = document.createElementNS(namespace, name);
+        assert_false(foreign instanceof HTMLElement, `a ${name} element in the namespace ${namespace} is not an HTML element (#user-agent-styles: the HTML namespace)`);
+      }
+    }, `only the HTML ${name} element is the new element: the name is lowercased, and other namespaces are unchanged`);
+  }
+
+  test(() => {
+    // The spec's feature-detection example, as written (#example-feature-detection).
+    const supported = !(document.createElement("note") instanceof HTMLUnknownElement);
+    assert_true(supported, 'the first test in the example: a user agent that knows the element doesn\'t give it the unknown-element interface (#example-feature-detection)');
+    assert_true(CSS.supports("float", "footnote"),
+      'the second test in the example: "While the footnote presentation is switched by the float property, this is also true" (#example-feature-detection)');
+  }, 'the feature detection in the spec\'s example reports support');
+
+  test(() => {
+    assert_true(CSS.supports('float', 'footnote'), 'float: footnote is a valid declaration (#presentations)');
+    assert_true(CSS.supports('float: footnote'), 'float: footnote is a valid declaration, in the one-argument form (#presentations)');
+    const probe = document.createElement('span');
+    probe.style.float = 'FootNote';
+    assert_equals(probe.style.float, 'footnote', 'the footnote keyword is ASCII case-insensitive and serializes in lowercase, as every CSS keyword does (#presentations)');
+    probe.style.cssText = 'float: footnote !important';
+    assert_equals(probe.style.getPropertyValue('float'), 'footnote', 'the style attribute keeps float: footnote (#presentations)');
+    assert_equals(probe.style.getPropertyPriority('float'), 'important', 'and its !important');
+    for (const invalid of ['footnote none', 'footnote footnote', '"footnote"', 'footnote()']) {
+      assert_false(CSS.supports('float', invalid), `float: ${invalid} is not a valid declaration: the new value is the keyword footnote alone (#presentations)`);
+    }
+  }, 'float accepts the footnote keyword');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <style>
+        @supports (float: footnote) { #sup { margin-left: 7px; } }
+        @supports not (float: footnote) { #sup { margin-left: 3px; } }
+      </style>
+      <div id="sup">x</div>`);
+    assert_equals(getComputedStyle($('#sup')).marginLeft, '7px',
+      'a style sheet\'s @supports (float: footnote) rule applies, and @supports not (float: footnote), as in the fallback example, doesn\'t (#example-fallback, #presentations)');
+  }, '@supports (float: footnote) matches in a style sheet');
+
+  for (const pseudo of ['::footnote-call', '::footnote-marker']) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, `<article><p id="p">Text<note id="n">N</note></p></article>`);
+      assert_true(CSS.supports(`selector(note${pseudo})`), `note${pseudo} is a valid selector (#calls-and-markers)`);
+      assert_equals(document.querySelector(`note${pseudo}`), null,
+        `querySelector("note${pseudo}") doesn't throw, because the selector is valid, and returns null, because a pseudo-element is never an element (#calls-and-markers)`);
+      const style = document.createElement('style');
+      style.textContent = `note${pseudo} { color: rgb(1, 2, 3); }`;
+      document.head.append(style);
+      t.add_cleanup(() => style.remove());
+      assert_equals(style.sheet.cssRules.length, 1, `a style rule for note${pseudo} is kept, not dropped as invalid (#calls-and-markers)`);
+      assert_equals(style.sheet.cssRules[0].selectorText, `note${pseudo}`, 'and its selector serializes as it was written');
+      assert_equals(pseudo_style($('#n'), pseudo).color, 'rgb(1, 2, 3)',
+        `an author rule for note${pseudo} styles the pseudo-element (#calls-and-markers, #example-call-styles)`);
+    }, `${pseudo} is a pseudo-element that author style sheets can select`);
+  }
+</script>

@@ -1,0 +1,114 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>note element: showing a note changes boxes, not the document</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/note-element/spec/#footnote-presentation">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/note-element/spec/#calls-and-markers">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/note-element/spec/#the-notes-element">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/note-element/spec/#copying">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/note-element/spec/#print-and-reader-mode">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<script src="resources/helpers.js"></script>
+<style>
+  body { font: 16px/1.25 sans-serif; margin: 0; }
+  article, section, p { margin: 0; }
+</style>
+<body>
+<script>
+  'use strict';
+  // The spec describes the footnote presentation "in terms of boxes" (#presentations): the note "generates a block
+  // box, which is placed in its notes area" (#footnote-presentation), the call and the marker are pseudo-elements
+  // (#calls-and-markers), and with no notes element the notes area is "an anonymous block box that the user agent
+  // generates" (#the-notes-element). None of that is a change to the document: "Notes are text in the document, so
+  // translation, search, and text extraction see them where they were written" (#print-and-reader-mode), and "DOM
+  // ranges are unchanged" (#copying).
+
+  const MARKUP = `
+    <article id="article"><p id="p">Text<note id="n">The <em>footnote</em>.</note> more text.</p><footer id="footer">F</footer></article>
+    <section id="section"><p id="q">Other<note id="m">In a notes element.</note></p><notes id="ns"></notes></section>`;
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, MARKUP);
+    const [note, p, article] = [$('#n'), $('#p'), $('#article')];
+    assert_shown_as_footnote(note, $('#footer'));
+    assert_equals(note.parentNode, p, 'the note\'s box is in the notes area, but the note element is still a child of the paragraph it was written in (#footnote-presentation: the box is placed, not the element)');
+    assert_equals(article.querySelector('p > note'), note, 'so a selector such as p > note still matches it (#footnote-presentation)');
+    assert_array_equals([...p.childNodes].map((node) => node.nodeName), ['#text', 'NOTE', '#text'],
+      'the call is a pseudo-element, so the paragraph has no new child where the note was written (#calls-and-markers)');
+    assert_array_equals([...note.childNodes].map((node) => node.nodeName), ['#text', 'EM', '#text'],
+      'the marker is a pseudo-element, so the note has no new child at its start (#calls-and-markers)');
+    assert_array_equals([...article.children].map((child) => child.localName), ['p', 'footer'],
+      'the generated notes area is an anonymous box, so the article has no new child (#the-notes-element)');
+    assert_equals(p.textContent, 'TextThe footnote. more text.', 'text extraction sees the note where it was written (#print-and-reader-mode)');
+    assert_equals(note.textContent, 'The footnote.', 'and the note\'s text has no mark in it: the marker is not text in the document (#calls-and-markers)');
+    assert_array_equals(note.getAttributeNames(), ['id'], 'the user agent sets no attributes on the note (#a11y: the role and the name are a mapping, not attributes)');
+  }, 'a footnote at the end of its scope: the note stays where it was written in the document, and nothing is added');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, MARKUP);
+    const [note, q, notes] = [$('#m'), $('#q'), $('#ns')];
+    assert_shown_as_footnote(note, q);
+    assert_greater_than_equal(box(note).top, box(notes).top - 1, 'precondition: the note\'s box is in the notes element (#the-notes-element): top');
+    assert_less_than_equal(box(note).bottom, box(notes).bottom + 1, 'precondition: the note\'s box is in the notes element (#the-notes-element): bottom');
+    assert_equals(notes.childNodes.length, 0, 'the notes element shows the note\'s box, but has no child nodes: its content model is nothing (#the-notes-element)');
+    assert_equals(notes.textContent, '', 'and no text (#the-notes-element)');
+    assert_equals(note.parentNode, q, 'the note element is still a child of the paragraph it was written in (#footnote-presentation)');
+    assert_equals($('#section').querySelector('notes note'), null, 'no note is a descendant of the notes element (#the-notes-element)');
+    assert_array_equals(notes.getAttributeNames(), ['id'], 'the user agent sets no attributes on the notes element');
+  }, 'a footnote in a notes element: the notes element stays empty in the document');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, MARKUP);
+    assert_shown_as_footnote($('#n'), $('#footer'));
+    const container = $('#article').parentNode;
+    const records = [];
+    const observer = new MutationObserver((list) => records.push(...list));
+    observer.observe(container, { subtree: true, childList: true, attributes: true, characterData: true });
+    t.add_cleanup(() => observer.disconnect());
+    $('#p').insertAdjacentHTML('beforeend', ' And<note id="added">a second footnote.</note>');
+    $('#article').insertAdjacentHTML('beforeend', '<notes id="late"></notes>');
+    $('#m').style.listStyleType = 'lower-alpha';
+    await rendered();
+    await rendered();
+    assert_shown_as_footnote($('#added'), $('#footer'), 'precondition: the added note');
+    assert_greater_than_equal(box($('#n')).top, box($('#late')).top - 1, 'precondition: the added notes element now shows the article\'s notes (#dynamic-changes)');
+    const seen = records.map((record) => `${record.type} on ${record.target.id || record.target.nodeName}`);
+    assert_array_equals(seen, ['childList on p', 'childList on article', 'attributes on m'],
+      'updating numbers, marks, presentations and notes areas changes boxes only: the document has just the three changes the page made (#dynamic-changes, #footnote-presentation)');
+  }, 'the user agent does not change the document when notes are added and restyled');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article id="article"><p id="p">Text<note id="n" style='list-style-type: "\u2020"'>The footnote.</note> more text.</p><footer id="footer">F</footer></article>`);
+    assert_shown_as_footnote($('#n'), $('#footer'));
+    const range = document.createRange();
+    range.selectNodeContents($('#p'));
+    assert_equals(range.toString(), 'TextThe footnote. more text.', 'DOM ranges are unchanged: a range over the paragraph has the note\'s text where it was written, and no mark (#copying)');
+    assert_equals(range.cloneContents().querySelector('note').textContent, 'The footnote.', 'and cloning the range clones the note with its text only (#copying)');
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+    t.add_cleanup(() => getSelection().removeAllRanges());
+    assert_false(getSelection().toString().includes('\u2020'),
+      'Selection.toString() is unchanged: it doesn\'t have the call\'s text, which is the mark "\u2020" here (#copying: "It applies to the user\'s selection and the clipboard only")');
+    assert_true(getSelection().toString().startsWith('Text'), 'precondition: the selection is the paragraph\'s content');
+  }, 'DOM ranges and Selection.toString() don\'t include the call or the marker');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <style>
+        #q { color: rgb(1, 2, 3); font-style: italic; }
+        #q > #m { letter-spacing: 1px; }
+        #ns { color: rgb(4, 5, 6); font-style: normal; }
+        #ns note { letter-spacing: 9px; }
+      </style>${MARKUP}`);
+    const [note, q, notes] = [$('#m'), $('#q'), $('#ns')];
+    assert_shown_as_footnote(note, q);
+    assert_greater_than_equal(box(note).top, box(notes).top - 1, 'precondition: the note\'s box is in the notes element (#the-notes-element): top');
+    assert_less_than_equal(box(note).bottom, box(notes).bottom + 1, 'precondition: the note\'s box is in the notes element (#the-notes-element): bottom');
+    const style = getComputedStyle(note);
+    assert_equals(style.color, 'rgb(1, 2, 3)', 'only the note\'s box is placed in the notes area; the element is still a child of the paragraph, so it inherits the paragraph\'s color, not the notes element\'s (#footnote-presentation)');
+    assert_equals(style.fontStyle, 'italic', 'and the paragraph\'s font style (#footnote-presentation)');
+    assert_equals(style.letterSpacing, '1px', 'style rules match it as a child of the paragraph, and not as a descendant of the notes element (#footnote-presentation)');
+  }, 'a footnote inherits from the paragraph it was written in, not from the notes element that shows it');
+</script>

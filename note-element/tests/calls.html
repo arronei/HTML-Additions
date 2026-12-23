@@ -1,0 +1,220 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>note element: the call and the marker</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/note-element/spec/#calls-and-markers">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/note-element/spec/#user-agent-styles">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/note-element/spec/#the-note-element">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<script src="resources/helpers.js"></script>
+<style>
+  /* Large text, so that the width of a mark, the 0.25em after a marker, and font-size: smaller are many pixels. */
+  body { font: 48px/1.25 sans-serif; margin: 0; }
+  article, section, p { margin: 0; }
+  p, notes { white-space: nowrap; }
+  /* What the user agent style sheet gives the call and the marker (#user-agent-styles), on an ordinary element. */
+  .like-call { vertical-align: super; font-size: smaller; line-height: normal; }
+  .like-marker { vertical-align: super; font-size: smaller; line-height: normal; margin-inline-end: 0.25em; }
+  @counter-style daggers { system: symbolic; symbols: "*" "\2020" "\2021"; suffix: ""; }
+  @counter-style wrapped { system: extends decimal; prefix: "("; suffix: ")"; }
+  @counter-style ticks { system: symbolic; symbols: "i"; suffix: ""; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  // One footnote, with an element on each side of the place where it was written and around its content, and a
+  // reference line that has `text` in an element styled as the user agent style sheet styles the call.
+  const ONE = (text, attributes = '') => `
+    <article id="article">
+      <p id="p"><span id="b">Before</span><note id="n" ${attributes}><span id="first">The footnote.</span></note><span id="a">after</span></p>
+      <p id="reference"><span id="rb">Before</span><span id="ref" class="like-call">${text}</span><span id="ra">after</span></p>
+    </article>`;
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, ONE('1'));
+    assert_shown_as_footnote($('#n'), $('#reference'));
+    assert_same_line($('#b'), $('#a'), 'the text before and after the note');
+    assert_greater_than(gap($('#b'), $('#a')), 2,
+      'a note in a moved presentation has a call, an inline box in the note\'s parent at the place where the note was written, so there is a box between the text before the note and the text after it (#calls-and-markers)');
+    assert_less_than(gap($('#b'), $('#a')), box($('#first')).width / 2,
+      'what is between them is the call, with the note mark, and not the note\'s content, which is in the notes area (#calls-and-markers, #footnote-presentation)');
+    assert_near(gap($('#b'), $('#a')), box($('#ref')).width,
+      'the call\'s content is the note mark, "1", in the user agent style sheet\'s font-size: smaller: it is as wide as that text is in an element with those styles (#calls-and-markers, #user-agent-styles)');
+    assert_near(box($('#p')).height, box($('#reference')).height,
+      'the call has vertical-align: super and line-height: normal, so its line is as high as a line with the same text in an element with those styles (#user-agent-styles)');
+  }, 'a footnote has a call where the note was written, showing the note mark');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article id="article">
+        <p id="p">Text.<note id="n"><span id="first">The footnote.</span></note></p>
+        <footer id="reference"><span id="ref" class="like-marker">1</span><span id="rfirst">The footnote.</span></footer>
+      </article>`);
+    const [note, first, ref] = [$('#n'), $('#first'), $('#ref')];
+    assert_shown_as_footnote(note, $('#reference'));
+    const before = box(first).left - box(note).left;
+    assert_greater_than(before, 2,
+      'a note in a moved presentation has a marker, an inline box at the start of the note\'s content, so the note\'s own content starts after it (#calls-and-markers)');
+    assert_less_than(box(first).top - box(note).top, box(first).height,
+      'the marker is an inline box, so the note\'s content starts on the same line, the note\'s first (#calls-and-markers)');
+    const expected = box($('#rfirst')).left - box($('#reference')).left;
+    assert_near(before, expected,
+      'the marker\'s content is the note mark, "1", with font-size: smaller and margin-inline-end: 0.25em, so the note\'s content starts where it does after an element with that text and those styles (#calls-and-markers, #user-agent-styles)');
+    assert_greater_than(expected - box(ref).width, 6, 'precondition: at this font size, the 0.25em margin after the marker is more than 6px');
+  }, 'a footnote has a marker at the start of its content, showing the note mark, with a 0.25em margin after it');
+
+  promise_test(async (t) => {
+    // The note's content is right-to-left text. (Left-to-right text after a number in a right-to-left paragraph forms
+    // one left-to-right run with it, which would put the marker on the left whatever its margin is.)
+    const HEBREW = '&#x5D4;&#x5E2;&#x5E8;&#x5D4; &#x5E9;&#x5DC;&#x5D9;&#x5E9;&#x5D9;&#x5EA;';
+    const $ = await fixture(t, `
+      <article id="article" dir="rtl">
+        <p id="p">&#x5D8;&#x5E7;&#x5E1;&#x5D8;<note id="n"><span id="first">${HEBREW}</span></note></p>
+        <footer id="reference"><span id="ref" class="like-marker">1</span><span id="rfirst">${HEBREW}</span></footer>
+      </article>`);
+    const [note, first] = [$('#n'), $('#first')];
+    assert_shown_as_footnote(note, $('#reference'));
+    assert_greater_than(box($('#reference')).right - box($('#rfirst')).right, 10, 'precondition: in the reference line, the element with the mark is to the right of the text, with its margin between them');
+    const before = box(note).right - box(first).right;
+    assert_greater_than(before, 2, 'in a right-to-left note the marker is at the start of the note\'s content, which is its right edge (#calls-and-markers)');
+    assert_near(before, box($('#reference')).right - box($('#rfirst')).right,
+      'the marker\'s margin is margin-inline-end, so in a right-to-left note it is on the marker\'s left, between the marker and the note\'s content (#user-agent-styles)');
+  }, 'in right-to-left text the marker is at the right, with its margin on the inline-end side');
+
+  // The call shows the note mark (#calls-and-markers: "the value normal of the content property computes to the note
+  // mark"). [list-style-type, which note of five to measure, the mark].
+  const CALL_MARKS = [
+    ['decimal', 1, '1'],
+    ['decimal', 5, '5'],
+    ['upper-roman', 3, 'III'],
+    ['lower-alpha', 4, 'd'],
+    ['daggers', 4, '**'],
+    ['wrapped', 2, '2'],
+    ['ticks', 5, 'iiiii'],
+    ['"see note"', 2, 'see note'],
+  ];
+  for (const [type, n, text] of CALL_MARKS) {
+    promise_test(async (t) => {
+      const note = (i) => i === n
+        ? `<span id="b">T${i}.</span><note id="n" style='list-style-type: ${type}'><span id="first">Note ${i}.</span></note><span id="a">x</span>`
+        : `T${i}.<note style='list-style-type: ${type}'>Note ${i}.</note>`;
+      const $ = await fixture(t, `
+        <article id="article">
+          <p id="p">${[1, 2, 3, 4, 5].map(note).join(' ')}</p>
+          <p id="reference"><span id="ref" class="like-call">${text}</span><span id="wrong" class="like-call">(${text})</span><span id="marker-ref" class="like-marker">${text}</span><span id="rfirst">x</span></p>
+        </article>`);
+      assert_shown_as_footnote($('#n'), $('#reference'));
+      assert_same_line($('#b'), $('#a'), 'the text before and after the note');
+      assert_near(gap($('#b'), $('#a')), box($('#ref')).width,
+        `note ${n} of 5 with list-style-type: ${type} has the mark "${text}", and its call shows the mark, without the counter style's prefix or suffix (#calls-and-markers, #the-note-element: note mark)`);
+      assert_near(box($('#first')).left - box($('#n')).left, box($('#rfirst')).left - box($('#marker-ref')).left,
+        `its marker shows the same mark, "${text}", followed by the 0.25em margin (#calls-and-markers, #user-agent-styles)`);
+    }, `the call and the marker of note ${n} with list-style-type: ${type} show "${text}"`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article id="article">
+        <p id="p">One.<note id="one">Note one.</note> <span id="b">Two.</span><note id="n" style="list-style-type: none"><span id="first">Note two.</span></note><span id="a">after</span></p>
+        <p id="reference"><span id="ref" class="like-marker"></span><span id="rfirst">x</span></p>
+      </article>`);
+    assert_shown_as_footnote($('#one'), $('#reference'));
+    assert_shown_as_footnote($('#n'), $('#reference'));
+    assert_near(gap($('#b'), $('#a')), 0, 'with list-style-type: none the note mark is the empty string, so the call has no text and no width (#the-note-element: note mark, #calls-and-markers)');
+    assert_near(box($('#first')).left - box($('#n')).left, box($('#rfirst')).left - box($('#reference')).left,
+      'and the marker has no text: only its 0.25em margin is before the note\'s content (#calls-and-markers, #user-agent-styles)');
+  }, 'with list-style-type: none the call and the marker are empty');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article id="article">
+        <p id="p">One.<note id="one">A footnote.</note> <span id="b">Before</span><note id="n" style="float: none"><span id="first">in place</span></note><span id="a">after</span></p>
+        <footer id="footer">F</footer>
+      </article>`);
+    assert_shown_as_footnote($('#one'), $('#footer'));
+    assert_same_line($('#b'), $('#a'), 'the text before and after the note in place');
+    assert_near(box($('#first')).left, box($('#b')).right,
+      'a note in place has no call and no marker, so its content starts straight after the text before it (#calls-and-markers)');
+    assert_near(gap($('#b'), $('#a')), box($('#first')).width,
+      'a note in place has no call and no marker: between the text before and after it there is only the note\'s own content (#calls-and-markers)');
+  }, 'a note in place has no call box and no marker box');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article id="article">
+        <p id="p">Text.<note id="outer">Outer. <span id="b">Before</span><note id="inner">Inner.</note><span id="a">after</span></note></p>
+        <p id="reference"><span id="ref" class="like-call">2</span></p>
+      </article>`);
+    assert_shown_as_footnote($('#outer'), $('#reference'));
+    assert_shown_as_footnote($('#inner'), $('#reference'));
+    for (const id of ['b', 'a']) {
+      assert_greater_than_equal(box($(`#${id}`)).top, box($('#outer')).top - 1, `precondition: the outer note's own content (#${id}) is in the outer note's box`);
+      assert_less_than_equal(box($(`#${id}`)).bottom, box($('#outer')).bottom + 1, `precondition: the outer note's own content (#${id}) is in the outer note's box: bottom`);
+    }
+    assert_same_line($('#b'), $('#a'), 'the outer note\'s content before and after the inner note');
+    assert_near(gap($('#b'), $('#a')), box($('#ref')).width,
+      'the inner note\'s call is in the outer note\'s box, where the inner note was written, and shows the inner note\'s mark, 2 (#footnote-presentation, #notes-in-notes)');
+  }, 'the call of a note in a note is in the outer note\'s box and shows the inner note\'s mark');
+
+  // The pseudo-elements themselves.
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article><p id="p">One.<note id="n1">N1</note> Two.<note id="n2" style="list-style-type: upper-roman">N2</note>
+        Three.<note id="n3" style='list-style-type: "see note"'>N3</note> Four.<note id="n4" style="list-style-type: none">N4</note>
+        Five.<note id="n5" style="list-style-type: wrapped">N5</note></p></article>`);
+    for (const pseudo of ['::footnote-call', '::footnote-marker']) {
+      const content = (id) => pseudo_style($(id), pseudo).content;
+      assert_equals(content('#n1'), '"1"', `${pseudo}: the value normal of the content property computes to the note mark (#calls-and-markers)`);
+      assert_equals(content('#n2'), '"II"', `${pseudo}: the mark of note 2 with list-style-type: upper-roman (#calls-and-markers, #the-note-element)`);
+      assert_equals(content('#n3'), '"see note"', `${pseudo}: a list-style-type string is the mark (#the-note-element)`);
+      assert_equals(content('#n4'), '""', `${pseudo}: with list-style-type: none the mark is the empty string (#the-note-element)`);
+      assert_equals(content('#n5'), '"5"', `${pseudo}: the mark has no prefix or suffix from the counter style (#the-note-element)`);
+    }
+  }, 'content: normal on ::footnote-call and ::footnote-marker computes to the note mark');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article><p id="p">Text<note id="n">The footnote.</note><span id="small" style="font-size: smaller">s</span></p>
+        <p dir="rtl">&#x5D8;&#x5E7;&#x5E1;&#x5D8;<note id="r">&#x5D4;&#x5E2;&#x5E8;&#x5D4;</note></p></article>`);
+    const smaller = getComputedStyle($('#small')).fontSize;
+    for (const pseudo of ['::footnote-call', '::footnote-marker']) {
+      const style = pseudo_style($('#n'), pseudo);
+      assert_equals(style.verticalAlign, 'super', `${pseudo} { vertical-align: super } (#user-agent-styles)`);
+      assert_equals(style.fontSize, smaller, `${pseudo} { font-size: smaller }: one step smaller than the note's font size (#user-agent-styles)`);
+      assert_equals(style.lineHeight, 'normal', `${pseudo} { line-height: normal } (#user-agent-styles)`);
+      assert_equals(style.display, 'inline', `${pseudo} is an inline box (#calls-and-markers)`);
+      assert_equals(style.outlineStyle, 'none', `${pseudo} has no outline while it doesn't have focus (#user-agent-styles: only :focus-visible gives it one)`);
+    }
+    const marker = pseudo_style($('#n'), '::footnote-marker');
+    assert_near(parseFloat(marker.marginInlineEnd), parseFloat(smaller) * 0.25, '::footnote-marker { margin-inline-end: 0.25em }, of the marker\'s own font size (#user-agent-styles)');
+    assert_equals(marker.marginInlineStart, '0px', 'the marker has no other margin (#user-agent-styles)');
+    assert_equals(pseudo_style($('#n'), '::footnote-call').marginInlineEnd, '0px', 'the 0.25em margin is the marker\'s only: the call has none (#user-agent-styles)');
+    const rtl = pseudo_style($('#r'), '::footnote-marker');
+    assert_near(parseFloat(rtl.marginLeft), parseFloat(smaller) * 0.25, 'the margin is margin-inline-end, not margin-right: in a right-to-left note it is the marker\'s left margin (#user-agent-styles)');
+    assert_equals(rtl.marginRight, '0px', 'and in a right-to-left note the marker has no right margin (#user-agent-styles)');
+    assert_equals(marker.marginRight, rtl.marginLeft, 'in a left-to-right note the same margin is the right margin (#user-agent-styles)');
+  }, 'the user agent style sheet\'s rules for ::footnote-call and ::footnote-marker');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <style>
+        .styled note::footnote-call { content: "[" counter(footnote) "]"; vertical-align: baseline; }
+        .styled note::footnote-marker { content: counter(footnote, ticks) "."; vertical-align: baseline; margin-inline-end: 0; }
+        .bracket { vertical-align: baseline; font-size: smaller; line-height: normal; }
+      </style>
+      <article id="article" class="styled">
+        <p id="p">One.<note>Note one.</note> Two.<note>Note two.</note> <span id="b">Three.</span><note id="n"><span id="first">Note three.</span></note><span id="a">after</span></p>
+        <p id="reference"><span id="ref" class="bracket">[3]</span><span id="marker-ref" class="bracket">iii.</span></p>
+      </article>`);
+    assert_shown_as_footnote($('#n'), $('#reference'));
+    assert_same_line($('#b'), $('#a'), 'the text before and after the note');
+    assert_near(gap($('#b'), $('#a')), box($('#ref')).width,
+      'with the example\'s note::footnote-call { content: "[" counter(footnote) "]" } the third note\'s call shows "[3]" (#example-call-styles, #calls-and-markers)');
+    assert_near(box($('#first')).left - box($('#n')).left, box($('#marker-ref')).width,
+      'in the marker, the footnote counter has the value of the note number: counter(footnote, ticks) "." on the third note shows "iii." (#calls-and-markers)');
+    assert_equals(pseudo_style($('#n'), '::footnote-call').verticalAlign, 'baseline',
+      'an author rule wins over the user agent style sheet\'s vertical-align: super on the call (#example-call-styles, #user-agent-styles)');
+  }, 'the footnote counter has the note number in the call and in the marker, and authors can restyle both');
+</script>

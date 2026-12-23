@@ -1,0 +1,125 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>note element: selecting and copying</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/note-element/spec/#copying">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/fixture.js"></script>
+<script src="resources/helpers.js"></script>
+<style>
+  /* Everything the pointer goes to fits in a viewport 800px wide, the size many test runners use: WebDriver refuses to
+     move the pointer outside the viewport. */
+  body { font: 18px/1.5 sans-serif; margin: 0; }
+  article, section, p { margin: 0; }
+  article { width: 720px; padding: 0 30px; }
+  p { white-space: nowrap; }
+</style>
+<body>
+<script>
+  'use strict';
+  // These subtests read what was copied with the asynchronous clipboard API, which is only available in a secure
+  // context, so the file is .https.html. The selection is made with the pointer, as a user makes one: the spec's
+  // rules are for "a selection that the user extends" and "apply to the user's selection and the clipboard only".
+
+  // Drags from one point of the viewport to another, with a stop on the way so that the browser sees a drag.
+  async function drag(from, to) {
+    assert_less_than(Math.max(from[0], to[0]), innerWidth, 'precondition: the drag stays in the viewport');
+    assert_less_than(Math.max(from[1], to[1]), innerHeight, 'precondition: the drag stays in the viewport');
+    await new test_driver.Actions()
+      .pointerMove(Math.round(from[0]), Math.round(from[1])).pointerDown()
+      .pointerMove(Math.round((from[0] + to[0]) / 2), Math.round((from[1] + to[1]) / 2))
+      .pointerMove(Math.round(to[0]), Math.round(to[1])).pointerUp()
+      .send();
+  }
+  const middle = (element) => box(element).top + box(element).height / 2;
+
+  // Copies the user's selection and returns the plain text on the clipboard, as lines: runs of white space are one
+  // space, and empty lines are dropped, because the spec doesn't say how blocks are separated.
+  async function copied_lines(t) {
+    assert_true(isSecureContext, 'precondition: this test reads the clipboard with navigator.clipboard, which needs a secure context (hence .https)');
+    await test_driver.set_permission({ name: 'clipboard-read' }, 'granted');
+    await test_driver.set_permission({ name: 'clipboard-write' }, 'granted');
+    assert_false(getSelection().isCollapsed, 'precondition: dragging with the pointer selected something');
+    t.add_cleanup(() => getSelection().removeAllRanges());
+    await navigator.clipboard.writeText('clipboard before the test');
+    assert_true(document.execCommand('copy'), 'precondition: execCommand("copy") should copy the selection');
+    const text = await navigator.clipboard.readText();
+    assert_not_equals(text, 'clipboard before the test', 'precondition: copying put the selection on the clipboard');
+    return text.split(/\n/).map((line) => line.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  }
+
+  // The spec's first example (#example-intro), with elements around the parts that the tests point at.
+  const INTRO = (attributes = '') => `
+    <article id="article">
+      <p id="p"><span id="s">Rust was first released in 2015.</span><note id="n" ${attributes}>Version 1.0. Earlier builds date from 2012.</note><span id="rest"> It is now used in two major browser engines.</span></p>
+      <footer id="footer">Posted in December.</footer>
+    </article>`;
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, INTRO());
+    assert_shown_as_footnote($('#n'), $('#footer'));
+    assert_greater_than(gap($('#s'), $('#rest')), 3, 'precondition: the call has a box after the first sentence (#calls-and-markers)');
+    // From the start of the first sentence to past the call: over the space that starts the next sentence (it is about
+    // 5px wide), so that the selection ends after the space and the call is well inside it.
+    await drag([box($('#s')).left + 1, middle($('#s'))], [box($('#rest')).left + 4, middle($('#s'))]);
+    const lines = await copied_lines(t);
+    assert_array_equals(lines, ['Rust was first released in 2015.1'],
+      'a selection that the user extends across a call includes the call; copied, the plain text has the call\'s text, the note mark, where the call is displayed, and doesn\'t have the note\'s content there (#copying, #example-copying)');
+  }, 'copying a sentence gives its call\'s mark, and not the note\'s text');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, INTRO('style=\'list-style-type: "\u2020"\''));
+    assert_shown_as_footnote($('#n'), $('#footer'));
+    await drag([box($('#s')).left + 1, middle($('#s'))], [box($('#rest')).right - 1, middle($('#s'))]);
+    const lines = await copied_lines(t);
+    assert_array_equals(lines, ['Rust was first released in 2015.\u2020 It is now used in two major browser engines.'],
+      'the copied paragraph has the call\'s text, the mark "\u2020", at the place where the call is displayed, between the two sentences, and not the note\'s content (#copying)');
+  }, 'copying a whole paragraph gives the call\'s mark between the sentences, and not the note\'s text');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, INTRO());
+    const note = $('#n');
+    assert_shown_as_footnote(note, $('#footer'));
+    // The whole article, notes area included: from the start of the paragraph to the end of the footnote's line.
+    await drag([box($('#s')).left + 1, middle($('#s'))], [box($('#article')).right - 2, box(note).bottom - 4]);
+    const lines = await copied_lines(t);
+    assert_equals(lines.length, 3, `the paragraph, the footer and the footnote are three lines; the clipboard has ${JSON.stringify(lines)} (#copying)`);
+    assert_equals(lines[0], 'Rust was first released in 2015.1 It is now used in two major browser engines.',
+      'the paragraph is copied as displayed: with the call\'s mark and without the note\'s content (#copying)');
+    assert_equals(lines[1], 'Posted in December.', 'then what is displayed after the paragraph');
+    assert_regexp_match(lines[2], /^1 ?Version 1\.0\. Earlier builds date from 2012\.$/,
+      'a note in the footnote presentation is copied as part of its notes area, and since the selection includes the start of the note, the copied text starts that note with the marker\'s text: "1 Version 1.0. Earlier builds date from 2012." on a line of its own (#copying, #example-copying)');
+  }, 'copying a whole article gives the footnote with the notes area, starting with its marker\'s text');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, INTRO().replace('<note id="n" >', '<note id="n" ><span id="first">').replace('2012.</note>', '2012.</span></note>'));
+    const note = $('#n');
+    assert_shown_as_footnote(note, $('#footer'));
+    assert_greater_than(box($('#first')).left - box(note).left, 3, 'precondition: the marker has a box at the start of the note (#calls-and-markers)');
+    // Only the footnote: from before its start (the article's padding beside the note's line, so that the drag doesn't
+    // begin on the marker, which is a control) to past the end of its text.
+    await drag([box(note).left - 10, middle($('#first'))], [box($('#first')).right + 20, middle($('#first'))]);
+    const lines = await copied_lines(t);
+    assert_equals(lines.length, 1, `only the footnote is selected; the clipboard has ${JSON.stringify(lines)}`);
+    assert_regexp_match(lines[0], /^1 ?Version 1\.0\. Earlier builds date from 2012\.$/,
+      'when a selection includes the start of the note, the copied plain text starts that note with the marker\'s text (#copying)');
+  }, 'copying a footnote from its start gives the marker\'s text and then the note');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article id="article">
+        <p id="p"><span id="s">Rust was first released in 2015.</span><note id="n" style="float: none">(Version 1.0.)</note><span id="rest"> It is now used in two major browser engines.</span></p>
+        <p id="q">A second paragraph.<note id="fn">With a footnote.</note></p>
+        <footer id="footer">Posted in December.</footer>
+      </article>`);
+    assert_shown_as_footnote($('#fn'), $('#footer'));
+    await drag([box($('#s')).left + 1, middle($('#s'))], [box($('#rest')).right - 1, middle($('#s'))]);
+    const lines = await copied_lines(t);
+    assert_array_equals(lines, ['Rust was first released in 2015.(Version 1.0.) It is now used in two major browser engines.'],
+      'a note in place is selected and copied where it was written, like any other element: its text is between the sentences, with no mark (#copying)');
+  }, 'copying a paragraph with a note in place gives the note\'s text where it was written');
+</script>

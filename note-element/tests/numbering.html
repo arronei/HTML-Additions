@@ -1,0 +1,272 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>note element: footnote scopes, note numbers, and note marks</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/note-element/spec/#the-note-element">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/note-element/spec/#notes-in-notes">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/note-element/spec/#a11y">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/fixture.js"></script>
+<script src="resources/helpers.js"></script>
+<style>
+  @counter-style daggers { system: symbolic; symbols: "*" "\2020" "\2021"; suffix: ""; }
+  @counter-style wrapped { system: extends decimal; prefix: "("; suffix: ")"; }
+  @counter-style wrapped-letters { system: alphabetic; symbols: "x" "y" "z"; prefix: "<"; suffix: ">: "; }
+</style>
+<body>
+<script>
+  'use strict';
+  // A note's number and mark are read from its accessible name: a note in a moved presentation is named "Footnote"
+  // followed by its note mark (#a11y). calls.html reads the same marks from the call's content and width.
+  const marks = async ($, ids) => {
+    const result = [];
+    for (const id of ids) result.push(await mark_from_name($(`#${id}`), `#${id}`));
+    return result;
+  };
+
+  // Footnote scope: "its nearest ancestor that is sectioning content or a body element".
+  for (const sectioning of ['article', 'aside', 'nav', 'section']) {
+    for (const outer of ['article', 'section']) {
+      promise_test(async (t) => {
+        const $ = await fixture(t, `
+          <${outer}>
+            <p>One.<note id="o1">O1</note></p>
+            <${sectioning}><div><p>Two.<note id="i1">I1</note> Three.<note id="i2">I2</note></p></div></${sectioning}>
+            <p>Four.<note id="o2">O2</note></p>
+          </${outer}>`);
+        assert_array_equals(await marks($, ['o1', 'i1', 'i2', 'o2']), ['1', '1', '2', '2'],
+          `a <${sectioning}> element is sectioning content, so it is the footnote scope of the notes in it: they are numbered from 1, and the notes of the <${outer}> around it don't count them (#the-note-element: footnote scope, note number)`);
+      }, `${sectioning} is a footnote scope: its notes are numbered apart from the ${outer} element around it`);
+    }
+  }
+
+  // Elements that are not sectioning content: several were "sectioning roots" in HTML, and all are easy to take for
+  // a section.
+  const NOT_SCOPES = {
+    div: (inner) => `<div>${inner}</div>`,
+    main: (inner) => `<main>${inner}</main>`,
+    header: (inner) => `<header>${inner}</header>`,
+    footer: (inner) => `<footer>${inner}</footer>`,
+    blockquote: (inner) => `<blockquote>${inner}</blockquote>`,
+    figure: (inner) => `<figure>${inner}</figure>`,
+    fieldset: (inner) => `<fieldset>${inner}</fieldset>`,
+    details: (inner) => `<details open><summary>S</summary>${inner}</details>`,
+    td: (inner) => `<table><tr><td>${inner}</td></tr></table>`,
+    li: (inner) => `<ul><li>${inner}</li></ul>`,
+    address: (inner) => `<address>${inner}</address>`,
+    'h2 in hgroup': (inner) => `<hgroup><h2>Heading</h2>${inner}</hgroup>`,
+  };
+  for (const [name, wrap] of Object.entries(NOT_SCOPES)) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, `
+        <article>
+          <p>One.<note id="a">A</note></p>
+          ${wrap('<p>Two.<note id="b">B</note></p>')}
+          <p>Three.<note id="c">C</note></p>
+        </article>`);
+      assert_array_equals(await marks($, ['a', 'b', 'c']), ['1', '2', '3'],
+        `${name} is not sectioning content, so a note in it has the article as its footnote scope and is numbered with the article's other notes (#the-note-element: footnote scope)`);
+    }, `${name} is not a footnote scope`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <p>One.<note id="a">A</note></p>
+      <article><p>In an article.<note id="x">X</note></p></article>
+      <div><div><p>Two.<note id="b">B</note></p></div></div>
+      <p>Three.<note id="c">C</note></p>`);
+    assert_array_equals(await marks($, ['a', 'x', 'b', 'c']), ['1', '1', '2', '3'],
+      'notes with no sectioning content ancestor have the body element as their footnote scope: they are numbered together, without the article\'s note (#the-note-element: footnote scope)');
+  }, 'the body element is the footnote scope of notes that are in no sectioning content');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<article><p>One.<note id="a">A</note></p><div id="slot"></div><p>Three.<note id="c">C</note></p></article>`);
+    // The parser never puts a second body element in a document, but script can.
+    const body = document.createElement('body');
+    body.innerHTML = '<p>Two.<note id="b1">B1</note> and<note id="b2">B2</note></p>';
+    $('#slot').append(body);
+    await rendered();
+    assert_array_equals(await marks($, ['a', 'b1', 'b2', 'c']), ['1', '1', '2', '2'],
+      'the footnote scope is the "nearest ancestor that is sectioning content or a body element": any body element, not only document.body (#the-note-element: footnote scope)');
+  }, 'a body element inside an article is the footnote scope of the notes in it');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<article><p>One.<note id="a">A</note></p><div id="host"></div><p>Two.<note id="c">C</note></p></article>`);
+    const root = $('#host').attachShadow({ mode: 'open' });
+    // The notes element gives these notes a notes area: a shadow root has no principal box to generate one in.
+    root.innerHTML = '<p>Shadow.<note id="s1">S1</note> and<note id="s2">S2</note></p><notes id="sn"></notes>';
+    await rendered();
+    const [s1, s2, notes] = ['s1', 's2', 'sn'].map((id) => root.getElementById(id));
+    assert_equals(await mark_from_name($('#a'), '#a'), '1', 'precondition: the note before the shadow host is number 1 in the article (#the-note-element)');
+    assert_equals(await mark_from_name(s1, 'the first note in the shadow tree'), '1',
+      'a note in a shadow tree with no sectioning content or body ancestor has its root, the shadow root, as its footnote scope ("If there is none, it is the element\'s root"), so it is number 1 (#the-note-element: footnote scope)');
+    assert_equals(await mark_from_name(s2, 'the second note in the shadow tree'), '2', 'and the next note in that shadow tree is number 2 (#the-note-element: note number)');
+    assert_equals(await mark_from_name($('#c'), '#c'), '2',
+      'the notes in the shadow tree have another footnote scope, so the article\'s second note is number 2 (#the-note-element: note number)');
+    for (const note of [s1, s2]) {
+      assert_greater_than_equal(box(note).top, box(notes).top - 1, 'the notes element in the shadow tree has the same footnote scope, the shadow root, so it is these notes\' notes area (#the-notes-element): top');
+      assert_less_than_equal(box(note).bottom, box(notes).bottom + 1, 'the notes element in the shadow tree is these notes\' notes area (#the-notes-element): bottom');
+    }
+  }, 'the shadow root is the footnote scope of notes in a shadow tree that has no sectioning content');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<article><p>One.<note id="a">A</note></p><div id="host"></div><p>Two.<note id="c">C</note></p></article>`);
+    const root = $('#host').attachShadow({ mode: 'open' });
+    root.innerHTML = '<section><p>Shadow.<note id="s1">S1</note> and<note id="s2">S2</note></p></section>';
+    await rendered();
+    assert_array_equals(
+      [await mark_from_name($('#a'), '#a'), await mark_from_name(root.getElementById('s1'), 's1'), await mark_from_name(root.getElementById('s2'), 's2'), await mark_from_name($('#c'), '#c')],
+      ['1', '1', '2', '2'],
+      'a section in a shadow tree is the footnote scope of the notes in it, and they don\'t count in the article around the shadow host (#the-note-element: footnote scope)');
+  }, 'a section in a shadow tree is a footnote scope');
+
+  // Note number: "one more than the number of note elements that precede it in tree order and have the same footnote scope".
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article><p id="p">One.<note id="a">A</note> Two.<note id="b" style="float: none">B, in place</note> Three.<note id="c">C</note></p></article>`);
+    assert_shown_as_footnote($('#a'), $('#p'));
+    assert_array_equals(await marks($, ['a', 'c']), ['1', '3'],
+      'the note number counts the note elements before it in the scope, whatever their presentation, so a note in place between two footnotes takes number 2 and the next footnote is number 3 (#the-note-element: note number)');
+  }, 'a note in place still counts: the footnote after it has the next number but one');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article><p id="p">One.<note id="a">A</note> Two.<note id="b" style="display: none">B, not rendered</note> Three.<note id="c">C</note></p></article>`);
+    assert_shown_as_footnote($('#a'), $('#p'));
+    assert_array_equals(await marks($, ['a', 'c']), ['1', '3'],
+      'the note number counts the note elements before it in tree order in the same scope; a note with display: none is still a note element, so the footnote after it is number 3 (#the-note-element: note number)');
+  }, 'a note that is not rendered still counts');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article style="display: flex; flex-direction: column-reverse">
+        <p>Written first, shown last.<note id="a">A</note></p>
+        <p>Written second.<note id="b">B</note></p>
+        <p style="order: 5">Written third, shown first.<note id="c">C</note></p>
+      </article>`);
+    assert_array_equals(await marks($, ['a', 'b', 'c']), ['1', '2', '3'],
+      'note numbers follow tree order, not the order the text is displayed in (#the-note-element: note number)');
+  }, 'note numbers follow tree order when the text is displayed in another order');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article><p>One.<note id="a">A</note></p><p id="slot">Two.</p><p>Three.<note id="c">C</note></p></article>`);
+    assert_equals(await mark_from_name($('#c'), '#c'), '2', 'precondition: the second note is number 2 (#the-note-element)');
+    const foreign = document.createElementNS('urn:example', 'note');
+    foreign.textContent = 'Not an HTML note.';
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'note');
+    $('#slot').append(foreign, svg);
+    await rendered();
+    assert_equals(await mark_from_name($('#c'), '#c'), '2',
+      'elements named note in other namespaces are not note elements, so they don\'t count: the second HTML note is still number 2 (#the-note-element: note number; #user-agent-styles: the HTML namespace)');
+    assert_less_than(box(foreign).top, box($('#slot')).bottom, 'and the element in another namespace is not a footnote: it stays where it was written (#user-agent-styles: @namespace)');
+    assert_greater_than_equal(box(foreign).bottom, box($('#slot')).top, 'it stays where it was written: bottom');
+  }, 'an element named note in another namespace is not a note: it is not numbered and not moved');
+
+  // Notes in notes.
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article>
+        <p>The first survey was in 1901.<note id="outer">See Smith's account.<note id="inner">Smith was not there.</note> Later surveys disagree.</note>
+          A second followed.<note id="last">In 1904.</note></p>
+      </article>`);
+    assert_array_equals(await marks($, ['outer', 'inner', 'last']), ['1', '2', '3'],
+      'note numbers follow tree order, so the inner note has the number after its outer note\'s, and the notes after them count on from there (#notes-in-notes, #example-note-in-note)');
+  }, 'a note in a note has the number after its outer note, and later notes count on');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article>
+        <p>Zero.<note id="first">First.</note> Text.<note id="l1">Level one.<note id="l2">Level two.<note id="l3">Level three.</note> two again.</note>
+          one again.<note id="l2b">A second note in level one.</note></note> After.<note id="last">Last.</note></p>
+        <section><p>Other scope.<note id="other">Other.</note></p></section>
+      </article>`);
+    assert_array_equals(await marks($, ['first', 'l1', 'l2', 'l3', 'l2b', 'last', 'other']), ['1', '2', '3', '4', '5', '6', '1'],
+      'notes can be nested to any depth; each has the outer notes\' footnote scope and the next number in tree order (#notes-in-notes)');
+  }, 'notes nested three deep are numbered in tree order in the outermost note\'s scope');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article>
+        <p id="p">Text.<note id="outer" style="float: none">In place.<note id="inner">Inner.</note></note> After.<note id="last">Last.</note></p>
+      </article>`);
+    assert_shown_as_footnote($('#last'), $('#p'));
+    assert_array_equals(await marks($, ['inner', 'last']), ['2', '3'],
+      'a note inside a note that is in place is numbered the same way: the outer note is number 1, so the inner note is 2 and the next is 3 (#notes-in-notes, #the-note-element: note number)');
+  }, 'a note inside a note that is in place takes the number after it');
+
+  // Note mark: "its note number represented in the counter style given by the note's computed list-style-type,
+  // without the counter style's prefix or suffix".
+  const MARKS = [
+    ['decimal', ['1', '2', '3', '4', '5']],
+    ['lower-alpha', ['a', 'b', 'c', 'd', 'e']],
+    ['upper-roman', ['I', 'II', 'III', 'IV', 'V']],
+    ['lower-greek', ['\u03B1', '\u03B2', '\u03B3', '\u03B4', '\u03B5']],
+    ['decimal-leading-zero', ['01', '02', '03', '04', '05']],
+    ['daggers', ['*', '\u2020', '\u2021', '**', '\u2020\u2020']],
+    ['wrapped', ['1', '2', '3', '4', '5']],
+    ['wrapped-letters', ['x', 'y', 'z', 'xx', 'xy']],
+    ['symbols(cyclic "\u00A7" "\u00B6")', ['\u00A7', '\u00B6', '\u00A7', '\u00B6', '\u00A7']],
+    ['"\u2217"', ['\u2217', '\u2217', '\u2217', '\u2217', '\u2217']],
+    ['"see note"', ['see note', 'see note', 'see note', 'see note', 'see note']],
+    ['none', ['', '', '', '', '']],
+    ['disc', ['\u2022', '\u2022', '\u2022', '\u2022', '\u2022']],
+  ];
+  for (const [type, expected] of MARKS) {
+    promise_test(async (t) => {
+      const style = `style='list-style-type: ${type}'`;
+      const $ = await fixture(t, `
+        <article><p>${[1, 2, 3, 4, 5].map((n) => `Text ${n}.<note id="n${n}" ${style}>Note ${n}.</note>`).join(' ')}</p></article>`);
+      const why = /^"/.test(type) ? 'If list-style-type is a string, the note mark is that string'
+        : type === 'none' ? 'If it is none, the note mark is the empty string'
+        : type.startsWith('wrapped') ? 'the note mark is the note number in the counter style, without the counter style\'s prefix or suffix'
+        : 'the note mark is the note number represented in the counter style given by the note\'s computed list-style-type';
+      assert_array_equals(await marks($, ['n1', 'n2', 'n3', 'n4', 'n5']), expected, `list-style-type: ${type}: ${why} (#the-note-element: note mark)`);
+    }, `note marks with list-style-type: ${type}`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article style="list-style-type: upper-roman">
+        <ul style="list-style-type: square"><li id="li">Item.<note id="in-list">In a list item.</note></li></ul>
+        <ol style="list-style-type: lower-alpha"><li>Item.<note id="in-ol">In an ordered list.</note></li></ol>
+        <p>Text.<note id="plain">Plain.</note></p>
+      </article>`);
+    assert_array_equals(await marks($, ['in-list', 'in-ol', 'plain']), ['1', '2', '3'],
+      'the user agent style sheet has note { list-style-type: decimal }, which applies to the note itself, so a note doesn\'t inherit the list-style-type of a list or another ancestor (#user-agent-styles, #the-note-element: note mark)');
+  }, 'a note\'s mark is decimal by default, whatever list-style-type its ancestors have');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <style>
+        .appendix note { list-style-type: lower-alpha; }
+        .inherits note { list-style-type: inherit; }
+        :where(.low) :where(note) { list-style-type: upper-alpha; }
+      </style>
+      <article class="appendix"><p>One.<note id="a1">A1</note> Two.<note id="a2">A2</note></p></article>
+      <article class="inherits" style="list-style-type: lower-roman"><p>One.<note id="i1">I1</note> Two.<note id="i2">I2</note></p></article>
+      <article class="low"><p>One.<note id="w1">W1</note> Two.<note id="w2">W2</note></p></article>
+      <article><p>One.<note id="d1">D1</note> Two.<note id="d2" style="list-style-type: no-such-counter-style">D2</note></p></article>`);
+    assert_array_equals(await marks($, ['a1', 'a2']), ['a', 'b'], 'the spec\'s example: .appendix note { list-style-type: lower-alpha } gives a, b, c (#example-marks)');
+    assert_array_equals(await marks($, ['i1', 'i2']), ['i', 'ii'], 'list-style-type: inherit on the note takes the ancestor\'s counter style (#the-note-element: the note\'s computed list-style-type)');
+    assert_array_equals(await marks($, ['w1', 'w2']), ['A', 'B'],
+      'an author rule with zero specificity still wins over the user agent style sheet\'s note { list-style-type: decimal } (#user-agent-styles)');
+    assert_array_equals(await marks($, ['d1', 'd2']), ['1', '2'],
+      'a counter style name with no @counter-style rule is treated as decimal, as CSS Counter Styles says for every use of a counter style (#the-note-element: note mark)');
+  }, 'author rules choose the counter style: the spec\'s example, inherit, zero specificity, and an undefined name');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <style>.reverted note { list-style-type: revert; } .unset note { list-style-type: unset; } .initial note { list-style-type: initial; }</style>
+      <article class="reverted" style="list-style-type: lower-alpha"><p>One.<note id="r1">R1</note> Two.<note id="r2">R2</note></p></article>
+      <article class="unset" style="list-style-type: lower-alpha"><p>One.<note id="u1">U1</note> Two.<note id="u2">U2</note></p></article>
+      <article class="initial" style="list-style-type: lower-alpha"><p>One.<note id="n1">N1</note> Two.<note id="n2">N2</note></p></article>`);
+    assert_array_equals(await marks($, ['u1', 'u2']), ['a', 'b'], 'precondition: list-style-type is inherited, so unset on the note takes the article\'s lower-alpha');
+    assert_array_equals(await marks($, ['n1', 'n2']), ['\u2022', '\u2022'], 'list-style-type: initial is disc, whose representation of every number is the bullet (#the-note-element: note mark)');
+    assert_array_equals(await marks($, ['r1', 'r2']), ['1', '2'],
+      'note { list-style-type: decimal } is in the user agent style sheet, so revert in an author rule rolls back to it, not to the inherited value (#user-agent-styles)');
+  }, 'list-style-type: revert on a note returns to the user agent style sheet\'s decimal');
+</script>

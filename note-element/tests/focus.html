@@ -1,0 +1,381 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>note element: focus and activation of the call and the marker</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/note-element/spec/#focus-and-activation">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/note-element/spec/#dynamic-changes">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/note-element/spec/#user-agent-styles">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/note-element/spec/#security-privacy">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/fixture.js"></script>
+<script src="resources/helpers.js"></script>
+<style>
+  /* Large text, so that the call and the marker are easy targets for a click. */
+  body { font: 40px/1.25 sans-serif; margin: 0; }
+  article, section, p { margin: 0; }
+  p { white-space: nowrap; }
+  button { font-size: 16px; }
+  .spacer { height: 3000px; }
+</style>
+<body>
+<script>
+  'use strict';
+  const { TAB, ENTER, SHIFT } = Keys;
+  const tab = () => press_keys(TAB);
+  const back = () => press_keys(SHIFT, TAB);
+  const enter = () => press_keys(ENTER);
+  const active = () => {
+    const element = document.activeElement;
+    return element === document.body ? 'the body' : element?.id ? `#${element.id}` : `<${element?.localName}>`;
+  };
+  // Focus is on the call or the marker of some note: not on one of the fixture's buttons, and not nowhere.
+  function assert_on_a_note(description) {
+    assert_false(document.activeElement === document.body || document.activeElement?.localName === 'button',
+      `${description}; focus is on ${active()}`);
+  }
+
+  // One footnote in an article. Tab order, as the spec gives it: #before, the call (in the text), #mid, the marker
+  // (in the notes area, which is after the spacer), #end.
+  const ARTICLE = `
+    <button id="before">Before</button>
+    <article id="article">
+      <p id="p"><span id="b">Text before</span><note id="n"><span id="first">The footnote.</span></note><span id="a">after</span></p>
+      <button id="mid">Mid</button>
+      <div class="spacer"></div>
+      <notes id="ns"></notes>
+    </article>
+    <button id="end">End</button>`;
+
+  async function start(t, html = ARTICLE) {
+    const $ = await fixture(t, html);
+    scrollTo(0, 0);
+    $('#before').focus();
+    return $;
+  }
+  const call_point = ($) => [(box($('#b')).right + box($('#a')).left) / 2, box($('#b')).top + box($('#b')).height * 0.4];
+  const marker_point = ($) => [box($('#n')).left + (box($('#first')).left - box($('#n')).left) * 0.3, box($('#first')).top + box($('#first')).height * 0.4];
+
+  promise_test(async (t) => {
+    const $ = await start(t);
+    assert_shown_as_footnote($('#n'), $('#mid'));
+    await tab();
+    assert_on_a_note('the call is in the sequential focus navigation order at the note\'s place in the text, so Tab from the button before the paragraph goes to it (#focus-and-activation)');
+    assert_false(inViewport($('#n')), 'precondition: the note, in its notes area, starts out of view');
+    await enter();
+    assert_true(inViewport($('#n')), 'when the call is activated by pressing Enter, the note\'s marker is scrolled into view (#focus-and-activation)');
+    assert_on_a_note('and the focusing steps are run for the marker (#focus-and-activation)');
+    await tab();
+    assert_equals(active(), '#end',
+      'after Enter on the call, focus is on the marker, at the note\'s place in its notes area: the next Tab goes to what follows the notes area, not to what follows the call (#focus-and-activation)');
+    await back();
+    assert_on_a_note('Shift+Tab from after the notes area goes back to the marker (#focus-and-activation)');
+    assert_false(inViewport($('#p')), 'precondition: the call is out of view while the marker has focus');
+    await enter();
+    assert_true(inViewport($('#p')), 'when the marker is activated by pressing Enter, the note\'s call is scrolled into view (#focus-and-activation)');
+    await tab();
+    assert_equals(active(), '#mid', 'after Enter on the marker, focus is on the call, in the text: the next Tab goes to what follows the paragraph (#focus-and-activation)');
+  }, 'Enter on the call moves focus to the marker, and Enter on the marker moves it back to the call');
+
+  promise_test(async (t) => {
+    const $ = await start(t);
+    assert_shown_as_footnote($('#n'), $('#mid'));
+    assert_greater_than(gap($('#b'), $('#a')), 8, 'precondition: the call has a box between the text before and after the note, wide enough to click (#calls-and-markers)');
+    assert_false(inViewport($('#n')), 'precondition: the note starts out of view');
+    await click_at(...call_point($));
+    await rendered();
+    assert_true(inViewport($('#n')), 'when the call is activated by a click, the note\'s marker is scrolled into view (#focus-and-activation)');
+    assert_on_a_note('and the focusing steps are run for the marker (#focus-and-activation)');
+    await tab();
+    assert_equals(active(), '#end', 'after a click on the call, focus is on the marker: Tab goes to what follows the notes area (#focus-and-activation)');
+    await back();
+    assert_false(inViewport($('#p')), 'precondition: the call is out of view');
+    assert_greater_than(box($('#first')).left - box($('#n')).left, 8, 'precondition: the marker has a box at the start of the note, wide enough to click (#calls-and-markers)');
+    await click_at(...marker_point($));
+    await rendered();
+    assert_true(inViewport($('#p')), 'when the marker is activated by a click, the note\'s call is scrolled into view (#focus-and-activation)');
+    await tab();
+    assert_equals(active(), '#mid', 'after a click on the marker, focus is on the call: Tab goes to what follows the paragraph (#focus-and-activation)');
+  }, 'a click on the call moves focus to the marker, and a click on the marker moves it back to the call');
+
+  promise_test(async (t) => {
+    const $ = await start(t);
+    assert_shown_as_footnote($('#n'), $('#mid'));
+    await click_at(box($('#b')).left + 30, box($('#b')).top + box($('#b')).height / 2);
+    await rendered();
+    assert_false(inViewport($('#n')), 'a click on the text before the call is not a click on the call: nothing scrolls (#focus-and-activation)');
+    await click_at(box($('#a')).right - 10, box($('#a')).top + box($('#a')).height / 2);
+    await rendered();
+    assert_false(inViewport($('#n')), 'a click on the text after the call is not a click on the call (#focus-and-activation)');
+    assert_equals(scrollY, 0, 'the page has not scrolled');
+    // And the content of the note is not its marker.
+    $('#n').scrollIntoView();
+    await rendered();
+    const [x, y] = [box($('#first')).left + box($('#first')).width / 2, box($('#first')).top + box($('#first')).height / 2];
+    await click_at(x, y);
+    await rendered();
+    assert_false(inViewport($('#p')), 'a click on the note\'s content is not a click on its marker: the page does not scroll back to the call (#focus-and-activation)');
+  }, 'only the call and the marker are activated by a click, not the text around the call or the note\'s content');
+
+  promise_test(async (t) => {
+    const $ = await start(t);
+    assert_shown_as_footnote($('#n'), $('#mid'));
+    await tab();
+    assert_on_a_note('precondition: Tab goes to the call (#focus-and-activation)');
+    await press_keys(Keys.SPACE);
+    await rendered();
+    await tab();
+    assert_equals(active(), '#mid', 'the call is activated "by a click or by pressing Enter", as a link is, and not by the space bar, as a button is: focus was still on the call, so Tab goes to what follows the paragraph (#focus-and-activation)');
+    await tab();
+    assert_on_a_note('precondition: Tab goes to the marker (#focus-and-activation)');
+    await press_keys(Keys.SPACE);
+    await rendered();
+    await tab();
+    assert_equals(active(), '#end', 'the space bar doesn\'t activate the marker either: focus was still on it, so Tab goes to what follows the notes area (#focus-and-activation, #a11y: the marker is a link)');
+  }, 'the space bar does not activate the call or the marker');
+
+  promise_test(async (t) => {
+    const $ = await start(t);
+    const note = $('#n');
+    assert_shown_as_footnote(note, $('#mid'));
+    const events = [];
+    for (const type of ['focus', 'blur']) note.addEventListener(type, (event) => events.push(`${type} at ${event.target === note ? 'the note' : event.target.localName}`));
+    await tab();
+    assert_equals(document.activeElement, note, 'the DOM anchor of the call is the note element, so document.activeElement is the note while the call has focus (#focus-and-activation)');
+    assert_array_equals(events, ['focus at the note'], 'and a focus event fires at the note when the call gets focus (#focus-and-activation)');
+    await tab();
+    assert_equals(active(), '#mid', 'precondition: Tab moves on from the call');
+    assert_array_equals(events, ['focus at the note', 'blur at the note'], 'a blur event fires at the note when the call loses focus (#focus-and-activation)');
+    await tab();
+    assert_equals(document.activeElement, note, 'the DOM anchor of the marker is the note element too, so document.activeElement is the note while the marker has focus (#focus-and-activation)');
+    assert_equals(events.at(-1), 'focus at the note', 'and a focus event fires at the note when the marker gets focus (#focus-and-activation)');
+    await tab();
+    assert_equals(active(), '#end', 'precondition: Tab moves on from the marker');
+    assert_equals(events.at(-1), 'blur at the note', 'a blur event fires at the note when the marker loses focus (#focus-and-activation)');
+  }, 'document.activeElement is the note while its call or its marker has focus, and focus and blur fire at the note');
+
+  promise_test(async (t) => {
+    const $ = await start(t);
+    const note = $('#n');
+    assert_shown_as_footnote(note, $('#mid'));
+    await tab();
+    assert_equals(document.activeElement, note, 'precondition: the call has focus, so document.activeElement is the note (#focus-and-activation)');
+    await enter();
+    assert_equals(document.activeElement, note, 'after Enter on the call the marker has focus, and its DOM anchor is the same note (#focus-and-activation)');
+    assert_true(inViewport(note), 'and the marker is in view (#focus-and-activation)');
+    await enter();
+    assert_equals(document.activeElement, note, 'after Enter on the marker the call has focus again (#focus-and-activation)');
+    assert_true(inViewport($('#p')), 'and the call is in view (#focus-and-activation)');
+  }, 'document.activeElement stays the note when activation moves focus between its call and its marker');
+
+  promise_test(async (t) => {
+    const $ = await start(t);
+    const note = $('#n');
+    assert_shown_as_footnote(note, $('#mid'));
+    const outline = (pseudo) => pseudo_style(note, pseudo).outlineStyle;
+    assert_equals(outline('::footnote-call'), 'none', 'precondition: the call has no outline before it has focus');
+    await tab();
+    assert_equals(outline('::footnote-call'), 'auto', 'note::footnote-call:focus-visible { outline: auto } applies while the call has focus from the keyboard (#user-agent-styles)');
+    assert_equals(outline('::footnote-marker'), 'none', 'the marker does not have focus, so it has no outline (#user-agent-styles)');
+    await enter();
+    assert_equals(outline('::footnote-marker'), 'auto', 'note::footnote-marker:focus-visible { outline: auto } applies while the marker has focus from the keyboard (#user-agent-styles)');
+    assert_equals(outline('::footnote-call'), 'none', 'and the call, which lost focus, has no outline (#user-agent-styles)');
+    await tab();
+    assert_equals(outline('::footnote-marker'), 'none', 'the marker has no outline after focus has moved on (#user-agent-styles)');
+  }, 'the call and the marker have outline: auto while they have focus from the keyboard');
+
+  promise_test(async (t) => {
+    const $ = await start(t);
+    assert_shown_as_footnote($('#n'), $('#mid'));
+    const [href, length] = [location.href, history.length];
+    const events = [];
+    for (const type of ['hashchange', 'popstate', 'beforeunload', 'pagehide']) {
+      const listener = () => events.push(type);
+      addEventListener(type, listener);
+      t.add_cleanup(() => removeEventListener(type, listener));
+    }
+    await tab();
+    await enter();
+    assert_true(inViewport($('#n')), 'precondition: Enter on the call scrolled to the marker (#focus-and-activation)');
+    await enter();
+    assert_true(inViewport($('#p')), 'precondition: Enter on the marker scrolled back to the call (#focus-and-activation)');
+    await rendered();
+    assert_equals(location.href, href, 'activating a call or a marker scrolls and moves focus within the document only: the address, fragment included, does not change (#security-privacy)');
+    assert_equals(history.length, length, 'and no entry is added to the session history (#security-privacy)');
+    assert_array_equals(events, [], 'so no navigation event fires (#security-privacy)');
+  }, 'activating the call and the marker does not navigate: the address and the history are unchanged');
+
+  promise_test(async (t) => {
+    // The notes element is before the text here, so the marker comes before the call in the tab order.
+    const $ = await start(t, `
+      <button id="before">Before</button>
+      <article id="article">
+        <notes id="ns"></notes>
+        <button id="mid">Mid</button>
+        <p id="p"><span id="b">Text before</span><note id="n"><span id="first">The footnote.</span></note><span id="a">after</span></p>
+      </article>
+      <button id="end">End</button>`);
+    assert_less_than_equal(box($('#n')).bottom, box($('#mid')).top + 1, 'precondition: the note is shown in the notes element, above the text (#the-notes-element)');
+    await tab();
+    assert_on_a_note('the marker is in the sequential focus navigation order "at the note\'s place in its notes area", which here is before the text, so it is the first stop (#focus-and-activation)');
+    await tab();
+    assert_equals(active(), '#mid', 'then what is between the notes area and the text (#focus-and-activation)');
+    await tab();
+    assert_on_a_note('then the call, "at the note\'s place in the text" (#focus-and-activation)');
+    await tab();
+    assert_equals(active(), '#end', 'then what follows the article (#focus-and-activation)');
+    // Which stop is which: Enter on the first stop, the marker, moves focus to the call, after #mid.
+    $('#before').focus();
+    await tab();
+    await enter();
+    await tab();
+    assert_equals(active(), '#end', 'the first stop is the marker: Enter on it moves focus to the call, so the next Tab leaves the article (#focus-and-activation)');
+  }, 'with the notes element before the text, the marker comes before the call in the tab order');
+
+  promise_test(async (t) => {
+    const $ = await start(t);
+    assert_shown_as_footnote($('#n'), $('#mid'));
+    $('#end').focus();
+    const stops = [];
+    for (let i = 0; i < 4; i++) {
+      await back();
+      stops.push(document.activeElement?.localName === 'button' ? active() : document.activeElement === document.body ? 'the body' : 'a note');
+    }
+    assert_array_equals(stops, ['a note', '#mid', 'a note', '#before'],
+      'backward from the end: the marker, in the notes area; the button between; the call, in the text; the button before (#focus-and-activation)');
+  }, 'Shift+Tab goes through the marker and the call in reverse');
+
+  promise_test(async (t) => {
+    const $ = await start(t, `
+      <button id="before">Before</button>
+      <article id="article">
+        <p id="p">One<note id="n1">First.</note> two<note id="n2" style="float: none">in place</note> three<note id="n3">Third.</note></p>
+        <button id="mid">Mid</button>
+      </article>
+      <button id="end">End</button>`);
+    assert_shown_as_footnote($('#n1'), $('#mid'));
+    const stops = [];
+    for (let i = 0; i < 7 && active() !== '#end'; i++) {
+      await tab();
+      stops.push(document.activeElement?.localName === 'button' ? active() : 'a note');
+    }
+    assert_array_equals(stops, ['a note', 'a note', '#mid', 'a note', 'a note', '#end'],
+      'two footnotes give two calls in the text and two markers in the notes area; the note in place between them has no call and no marker, so it adds no stop (#focus-and-activation, #calls-and-markers)');
+  }, 'each footnote adds a call and a marker to the tab order, and a note in place adds nothing');
+
+  promise_test(async (t) => {
+    const $ = await start(t, `
+      <button id="before">Before</button>
+      <article id="article">
+        <p id="p">Text<note id="outer">Outer.<note id="inner">Inner.</note> more.</note></p>
+        <button id="mid">Mid</button>
+        <div class="spacer"></div>
+        <notes id="ns"></notes>
+      </article>
+      <button id="end">End</button>`);
+    assert_shown_as_footnote($('#inner'), $('#mid'));
+    // Stops: the outer call (text), #mid, the outer marker, the inner call (in the outer note), the inner marker, #end.
+    await tab();
+    await enter();
+    assert_true(inViewport($('#outer')), 'precondition: Enter on the outer note\'s call goes to the outer note (#focus-and-activation)');
+    await tab();
+    assert_on_a_note('the inner note\'s call is in the outer note\'s box, so it is the stop after the outer note\'s marker (#notes-in-notes, #footnote-presentation)');
+    await enter();
+    await tab();
+    assert_equals(active(), '#end', 'activating the inner note\'s call moves to the inner note: focus is on its marker, the last stop in the notes area (#example-note-in-note)');
+    await back();
+    await enter();
+    assert_on_a_note('activating the inner note\'s marker moves back into the outer note (#example-note-in-note)');
+    await tab();
+    assert_on_a_note('focus was on the inner note\'s call, in the outer note, so the next stop is the inner note\'s marker again (#example-note-in-note)');
+    await tab();
+    assert_equals(active(), '#end', 'and then what follows the notes area');
+    assert_true(inViewport($('#inner')), 'the page has stayed at the notes: going back from note 2 goes into note 1, not to the text (#example-note-in-note)');
+  }, 'the call of a note in a note goes to the inner note, and its marker comes back into the outer note');
+
+  promise_test(async (t) => {
+    // Right-to-left text, with a right-to-left mark and content, so that the marker is at the note's right edge. The
+    // user agent style sheet gives the marker margin-inline-end, which here is its left margin: the marker itself
+    // starts at the note's right edge, and its margin is between it and the note's content.
+    const HEBREW = '&#x5D4;&#x5E2;&#x5E8;&#x5D4; &#x5E9;&#x5DC;&#x5D9;&#x5E9;&#x5D9;&#x5EA;';
+    const $ = await start(t, `
+      <button id="before">Before</button>
+      <article id="article" dir="rtl">
+        <p id="p"><span id="b">&#x5D8;&#x5E7;&#x5E1;&#x5D8;</span><note id="n" style='list-style-type: "&#x5D0;&#x5D1;&#x5D2;"'><span id="first">${HEBREW}</span></note><span id="a">&#x5E1;&#x5D5;&#x5E3;</span></p>
+        <button id="mid">Mid</button>
+        <div class="spacer"></div>
+        <notes id="ns"></notes>
+      </article>
+      <button id="end">End</button>`);
+    const [note, first] = [$('#n'), $('#first')];
+    assert_shown_as_footnote(note, $('#mid'));
+    note.scrollIntoView();
+    await rendered();
+    assert_false(inViewport($('#p')), 'precondition: the call is out of view while the note is in view');
+    const before = box(note).right - box(first).right;
+    assert_greater_than(before, 30, 'precondition: in a right-to-left note the marker, with its three-letter mark, and its margin are between the note\'s right edge and its content (#calls-and-markers)');
+    // 4px inside the note's right edge: on the marker when its margin is on its inline-end side, the left. If the
+    // margin were on the right (margin-right), this point would be in the margin, beside the marker.
+    await click_at(box(note).right - 4, box(first).top + box(first).height * 0.4);
+    await rendered();
+    assert_true(inViewport($('#p')),
+      'the marker is at the start of the note\'s content, which in a right-to-left note is its right edge, and its 0.25em margin is margin-inline-end, on its left; so a click just inside the note\'s right edge is a click on the marker, and scrolls the call into view (#user-agent-styles, #calls-and-markers, #focus-and-activation)');
+    await tab();
+    assert_equals(active(), '#mid', 'and the focusing steps were run for the call: Tab goes to what follows the paragraph (#focus-and-activation)');
+  }, 'in right-to-left text the marker starts at the note\'s right edge: its margin is on the inline-end side, and a click at that edge activates it');
+
+  promise_test(async (t) => {
+    const $ = await start(t);
+    const note = $('#n');
+    assert_shown_as_footnote(note, $('#mid'));
+    await tab();
+    assert_on_a_note('precondition: the call has focus (#focus-and-activation)');
+    assert_false(inViewport(note), 'precondition: the note starts out of view');
+    // Whatever has focus for script while the call does: the note, since it is the call's DOM anchor.
+    const focused = document.activeElement;
+    const [x, y] = call_point($);
+    for (const target of new Set([focused, note])) {
+      target.click();
+      target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, composed: true, view: window, clientX: x, clientY: y }));
+      for (const type of ['keydown', 'keypress', 'keyup']) {
+        target.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true, composed: true, view: window }));
+      }
+    }
+    await rendered();
+    assert_false(inViewport(note),
+      'activating a call scrolls and moves focus "only in response to the user": click() and click and Enter key events that script dispatches are not the user\'s, so the note is not scrolled into view (#security-privacy)');
+    assert_equals(scrollY, 0, 'the page has not scrolled (#security-privacy)');
+    await tab();
+    assert_equals(active(), '#mid', 'and focus has not moved to the marker: it was still on the call, so Tab goes to what follows the paragraph (#security-privacy)');
+    await back();
+    await enter();
+    assert_true(inViewport(note), 'the same call is activated by the user\'s own Enter (#focus-and-activation)');
+  }, 'events that script dispatches don\'t activate the call: only the user\'s click or Enter does');
+
+  // "If its call or marker has focus when the note stops having one, the note itself loses focus, as when a focused
+  // element stops being rendered."
+  for (const [how, change] of [
+    ['its float changes to none', ($) => $('#n').setAttribute('style', 'float: none')],
+    ['the note is removed', ($) => $('#n').remove()],
+    ['the paragraph it was written in stops being rendered', ($) => { $('#p').hidden = true; }],
+  ]) {
+    for (const part of ['call', 'marker']) {
+      promise_test(async (t) => {
+        const $ = await start(t);
+        const note = $('#n');
+        assert_shown_as_footnote(note, $('#mid'));
+        await tab();
+        if (part === 'marker') await enter();
+        assert_on_a_note(`precondition: the ${part} has focus (#focus-and-activation)`);
+        change($);
+        await rendered();
+        await rendered();
+        assert_equals(active(), 'the body', `the ${part} had focus when ${how}, so the note stopped having a ${part}: the note itself loses focus, as when a focused element stops being rendered (#dynamic-changes)`);
+        assert_not_equals(document.activeElement, note, 'document.activeElement is not the note (#dynamic-changes)');
+      }, `focus is lost when the ${part} has focus and ${how}`);
+    }
+  }
+</script>

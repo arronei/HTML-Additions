@@ -7,6 +7,7 @@
 <script src="/resources/testdriver.js"></script>
 <script src="/resources/testdriver-vendor.js"></script>
 <script src="resources/fixture.js"></script>
+<script src="resources/helpers.js"></script>
 <style>
   body { font: 16px/1.25 sans-serif; margin: 0; }
   p { margin: 0; width: 300px; }
@@ -59,4 +60,200 @@
     await rendered();
     assert_equals(box($('#notes')).height, box($('#b')).height, 'only the remaining note is shown');
   }, 'removing the text a note was written in removes the note');
+
+  // ---- Added in the requirement-by-requirement pass (2026-12-23). See REQUIREMENTS.md. ----
+  const in_box = (inner, outer, description) => {
+    assert_greater_than_equal(box(inner).top, box(outer).top - 1, `${description}: top`);
+    assert_less_than_equal(box(inner).bottom, box(outer).bottom + 1, `${description}: bottom`);
+  };
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article id="article">
+        <p id="p1">One<note id="a">A</note></p>
+        <p id="p2">Two<note id="b">B</note></p>
+        <p id="p3">Three<note id="c">C</note></p>
+        <section id="section"><p id="s1">In the section<note id="s">S</note></p></section>
+        <footer id="footer">F</footer>
+      </article>`);
+    assert_array_equals([await label($('#a')), await label($('#b')), await label($('#c')), await label($('#s'))],
+      ['Footnote 1', 'Footnote 2', 'Footnote 3', 'Footnote 1'], 'precondition: the notes are numbered in their footnote scopes (#the-note-element)');
+    assert_greater_than_equal(box($('#b')).top, box($('#footer')).bottom - 1, 'precondition: note B is a footnote at the end of the article (#the-notes-element)');
+    $('#section').prepend($('#p2'));
+    await rendered();
+    assert_array_equals([await label($('#a')), await label($('#b')), await label($('#c')), await label($('#s'))],
+      ['Footnote 1', 'Footnote 1', 'Footnote 2', 'Footnote 2'],
+      'when a note is moved, note numbers are updated: B is now the first note of the section, C the second of the article, and S the second of the section (#dynamic-changes)');
+    in_box($('#b'), $('#section'), 'and its notes area is updated: B is now a footnote of the section (#dynamic-changes, #the-notes-element)');
+    assert_less_than_equal(box($('#b')).bottom, box($('#s')).top + 1, 'before S, which is after it in tree order (#footnote-presentation)');
+    assert_greater_than_equal(box($('#b')).top, box($('#s1')).bottom - 1, 'at the end of the section, below its text (#the-notes-element)');
+  }, 'moving a note to another footnote scope renumbers both scopes and moves its footnote');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article id="article">
+        <p id="p">One<note id="a">First.</note> two<note id="b">Second.</note></p>
+        <notes id="ns"></notes>
+        <footer id="footer">F</footer>
+      </article>`);
+    in_box($('#a'), $('#ns'), 'precondition: the notes are in the notes element (#the-notes-element)');
+    assert_less_than_equal(box($('#b')).bottom, box($('#footer')).top + 1, 'precondition: above the footer');
+    const [notes, a, b] = [$('#ns'), $('#a'), $('#b')];
+    notes.remove();
+    await rendered();
+    assert_true(isDrawn(a) && isDrawn(b), 'when the notes element is removed, its notes are still footnotes of the scope, so they are still shown (#dynamic-changes, #the-notes-element)');
+    assert_greater_than_equal(box(a).top, box($('#footer')).bottom - 1,
+      'their notes area is now the generated box at the end of the scope, after the footer (#dynamic-changes, #the-notes-element)');
+    assert_greater_than_equal(box(b).top, box(a).bottom - 1, 'in tree order (#footnote-presentation)');
+    assert_equals(await label(b), 'Footnote 2', 'and their numbers are unchanged (#the-note-element)');
+    $('#article').prepend(notes);
+    await rendered();
+    in_box(a, notes, 'when a notes element is inserted again, at the start of the article, it is the scope\'s only one and shows its notes (#dynamic-changes, #the-notes-element)');
+    assert_less_than_equal(box(b).bottom, box($('#p')).top + 1, 'so the notes are above the text now (#the-notes-element)');
+  }, 'removing a notes element moves its footnotes to the end of the scope, and inserting it again moves them back');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article id="article"><p id="p">One<note id="a">A</note> two<note id="b">B</note></p><notes id="ns" style="width: 300px"></notes></article>`);
+    in_box($('#a'), $('#ns'), 'precondition: the notes are in the notes element (#the-notes-element)');
+    $('#p').insertAdjacentHTML('afterbegin', 'Zero<note id="z">Z</note> ');
+    $('#p').insertAdjacentHTML('beforeend', ' three<note id="y">Y</note>');
+    await rendered();
+    const [z, a, b, y] = ['z', 'a', 'b', 'y'].map((id) => box($(`#${id}`)));
+    in_box($('#z'), $('#ns'), 'an inserted note is a footnote in the notes area (#dynamic-changes)');
+    assert_less_than_equal(z.bottom, a.top + 1, 'a note inserted before the others is placed before them: boxes are in tree order (#footnote-presentation, #dynamic-changes)');
+    assert_less_than_equal(a.bottom, b.top + 1, 'the notes that were there keep their order (#footnote-presentation)');
+    assert_less_than_equal(b.bottom, y.top + 1, 'and a note inserted after them is placed after them (#footnote-presentation, #dynamic-changes)');
+    assert_near(z.width, 300, 'the inserted note is a block box, as wide as the notes area (#footnote-presentation)');
+  }, 'inserted notes take their place in tree order in the notes area');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article id="article"><p id="p">Text<note id="n">N</note></p><p id="q">Last at first.</p></article>`);
+    assert_shown_as_footnote($('#n'), $('#q'));
+    $('#article').insertAdjacentHTML('beforeend', '<p id="added">Added after the notes were shown.</p>');
+    await rendered();
+    assert_greater_than_equal(box($('#n')).top, box($('#added')).bottom - 1,
+      'the generated notes area is the last child of the scope\'s principal box, so content that is added at the end of the scope later is above it (#the-notes-element, #dynamic-changes)');
+    in_box($('#n'), $('#article'), 'and the note is still in the article (#the-notes-element)');
+  }, 'the generated notes area stays last when content is added at the end of the scope');
+
+  promise_test(async (t) => {
+    // Read from the width of the call and the marker, not from the note's name: with this counter style note number n
+    // has the mark "i" n times. The references are styled as the user agent style sheet styles the call and the marker.
+    const $ = await fixture(t, `
+      <style>
+        @counter-style renumber-ticks { system: symbolic; symbols: "i"; suffix: ""; }
+        .ticks { font-size: 48px; white-space: nowrap; }
+        .ticks note { list-style-type: renumber-ticks; }
+        .like-call { vertical-align: super; font-size: smaller; line-height: normal; }
+        .like-marker { margin-inline-end: 0.25em; }
+      </style>
+      <article id="article" class="ticks">
+        <p id="p"><span id="b">One</span><note id="n"><span id="first">N</span></note><span id="a">x</span></p>
+        <p id="reference"><span id="i1" class="like-call like-marker">i</span><span id="i1-end">x</span></p>
+        <p><span id="i2" class="like-call like-marker">ii</span><span id="i2-end">x</span></p>
+      </article>`);
+    assert_shown_as_footnote($('#n'), $('#i2'));
+    const shows = (n, when) => {
+      assert_near(gap($('#b'), $('#a')), box($(`#i${n}`)).width, `${when}, the call that is displayed has the mark of note number ${n} (#dynamic-changes, #calls-and-markers)`);
+      assert_near(box($('#first')).left - box($('#n')).left, box($(`#i${n}-end`)).left - box($(`#i${n}`)).left, `${when}, and so has the marker (#dynamic-changes, #calls-and-markers)`);
+    };
+    assert_greater_than(box($('#i2')).width - box($('#i1')).width, 5, 'precondition: the marks of notes 1 and 2 have different widths');
+    shows(1, 'at first');
+    $('#article').insertAdjacentHTML('afterbegin', '<p id="z">Zero<note>Z</note></p>');
+    await rendered();
+    shows(2, 'when a note is inserted before it');
+    $('#z').remove();
+    await rendered();
+    shows(1, 'when that note is removed again');
+  }, 'the call and the marker that are displayed follow when notes are renumbered');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article id="article"><p id="p">Text<note id="n"><span id="old">Old text.</span></note></p><footer id="footer">F</footer></article>`);
+    assert_shown_as_footnote($('#n'), $('#footer'));
+    const marker = box($('#old')).left - box($('#n')).left;
+    assert_greater_than(marker, 2, 'precondition: the note has a marker before its content (#calls-and-markers)');
+    $('#n').innerHTML = '<span id="new">New text, which is longer.</span>';
+    await rendered();
+    assert_true(isDrawn($('#new')), 'when a note\'s content changes, the footnote shows the new content (#dynamic-changes)');
+    assert_greater_than_equal(box($('#new')).top, box($('#footer')).bottom - 1, 'in the notes area (#footnote-presentation)');
+    assert_near(box($('#new')).left - box($('#n')).left, marker, 'and the marker is still at the start of the note\'s content (#calls-and-markers)');
+    assert_less_than_equal(box($('#p')).height, 25, 'no note text is in the paragraph (#footnote-presentation)');
+  }, 'replacing a footnote\'s content updates the footnote and keeps its marker');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article id="article"><p id="p">Text<note id="n">N</note> more.</p><footer id="footer">F</footer></article>`);
+    const note = $('#n');
+    assert_shown_as_footnote(note, $('#footer'));
+    note.style.float = 'none';
+    await rendered();
+    in_box(note, $('#p'), 'when script sets the note\'s float to none through its style object, the note is in place (#dynamic-changes, #presentations)');
+    note.style.float = '';
+    await rendered();
+    assert_greater_than_equal(box(note).top, box($('#footer')).bottom - 1, 'when script removes that declaration, the note is a footnote again (#dynamic-changes, #user-agent-styles)');
+    note.style.setProperty('float', 'left');
+    await rendered();
+    in_box(note, $('#p'), 'float: left is in place (#dynamic-changes, #presentations)');
+    note.style.setProperty('float', 'footnote');
+    await rendered();
+    assert_greater_than_equal(box(note).top, box($('#footer')).bottom - 1, 'and float: footnote, set from script, is a footnote (#dynamic-changes, #presentations)');
+  }, 'changing float through the note\'s style object changes its presentation');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <style id="sheet"></style>
+      <article id="article" class="late"><p id="p">Text<note id="n">N</note> more.</p><footer id="footer">F</footer></article>`);
+    const note = $('#n');
+    assert_shown_as_footnote(note, $('#footer'));
+    const sheet = $('#sheet').sheet;
+    sheet.insertRule('.late note { float: none; }');
+    await rendered();
+    in_box(note, $('#p'), 'when a rule that sets float: none is inserted into a style sheet, the note is in place (#dynamic-changes)');
+    sheet.deleteRule(0);
+    await rendered();
+    assert_greater_than_equal(box(note).top, box($('#footer')).bottom - 1, 'when the rule is deleted, the note is a footnote again (#dynamic-changes)');
+    sheet.insertRule('.late note { list-style-type: upper-roman; }');
+    $('#p').insertAdjacentHTML('beforeend', '<note id="m">M</note>');
+    await rendered();
+    assert_equals(await label($('#m')), 'Footnote II', 'and a rule that sets list-style-type changes the marks (#dynamic-changes, #the-note-element: note mark)');
+  }, 'inserting and deleting style rules changes the presentation and the mark');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article id="article"><p id="p">Text<note id="n">N</note> more.</p><footer id="footer">F</footer></article>`);
+    const note = $('#n');
+    assert_shown_as_footnote(note, $('#footer'));
+    const style = document.createElement('style');
+    style.textContent = '#article note { float: none; }';
+    document.head.append(style);
+    t.add_cleanup(() => style.remove());
+    await rendered();
+    in_box(note, $('#p'), 'when a style element with note { float: none } is added, the note is in place (#dynamic-changes)');
+    style.remove();
+    await rendered();
+    assert_greater_than_equal(box(note).top, box($('#footer')).bottom - 1, 'when it is removed, the note is a footnote again (#dynamic-changes)');
+  }, 'adding and removing a style element changes the presentation');
+
+  promise_test(async (t) => {
+    // The mark is read from the call's width here, against the same text in an element styled as the user agent
+    // style sheet styles the call: "2" before the counter style is defined, and "www" after.
+    const $ = await fixture(t, `
+      <style>.like-call { vertical-align: super; font-size: smaller; line-height: normal; }</style>
+      <article id="article">
+        <p id="p" style="white-space: nowrap">One<note id="a" style="list-style-type: late-style">A</note> <span id="b">two</span><note id="n" style="list-style-type: late-style">B</note><span id="after">x</span></p>
+        <p id="reference"><span id="two" class="like-call">2</span> <span id="www" class="like-call">www</span></p>
+      </article>`);
+    assert_shown_as_footnote($('#n'), $('#reference'));
+    assert_near(gap($('#b'), $('#after')), box($('#two')).width, 'precondition: with no @counter-style rule of that name the mark is decimal, so the second note\'s call shows "2" (#the-note-element: note mark)');
+    const style = document.createElement('style');
+    style.textContent = '@counter-style late-style { system: alphabetic; symbols: "m" "www"; prefix: "["; suffix: "]"; }';
+    document.head.append(style);
+    t.add_cleanup(() => style.remove());
+    await rendered();
+    assert_near(gap($('#b'), $('#after')), box($('#www')).width,
+      'when the counter style is defined, the mark is the number in it, without its prefix and suffix: the second note\'s call shows "www" (#dynamic-changes, #the-note-element: note mark)');
+  }, 'defining a note\'s counter style later changes its mark');
 </script>

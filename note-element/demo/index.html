@@ -1,0 +1,648 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The note element: native implementation demo</title>
+<!-- This page tests the browser's own implementation. It must never load the polyfill. -->
+<link rel="stylesheet" href="../../resources/native-demo.css">
+<script src="../../resources/native-demo.js"
+        data-feature="the note element"
+        data-native="CSS.supports('float', 'footnote') &amp;&amp; !(document.createElement('note') instanceof HTMLUnknownElement)"
+        data-flag="Enable HTML Additions"
+        data-polyfill-demo="../polyfill/demo.html"></script>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+  body { max-width: 56rem; margin: 0 auto; padding: 1rem; }
+  button, textarea { font: inherit; }
+  code, output { font-family: ui-monospace, monospace; }
+  h2 { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid light-dark(#d1d9e0, #3d444d); }
+  .spec { color: light-dark(#59636e, #9198a1); }
+  .example { padding: 0.75rem 1rem; border: 1px solid light-dark(#d1d9e0, #3d444d); border-radius: 0.375rem; }
+  .example > :first-child { margin-top: 0; }
+  .example > :last-child { margin-bottom: 0; }
+  .example article, .example section { margin: 0; }
+  output { display: block; margin-top: 0.5rem; white-space: pre-wrap; }
+  textarea { display: block; width: 100%; box-sizing: border-box; height: 4.5em; font-family: ui-monospace, monospace; }
+  kbd { border: 1px solid; border-radius: 0.2em; padding: 0 0.3em; font-family: ui-monospace, monospace; }
+  .tall { height: 110vh; display: flex; align-items: center; color: light-dark(#59636e, #9198a1); }
+  /* The spec's counter style example. */
+  @counter-style daggers { system: symbolic; symbols: "*" "\2020" "\2021"; suffix: ""; }
+  #marks-example aside note { list-style-type: daggers; }
+  #marks-example .appendix note { list-style-type: lower-alpha; }
+  #place-example .glossary note { float: none; }
+  @media print { #print-example .handout note { float: none; } }
+  /* Fixtures for the automated checks: rendered and laid out, but not seen. Sizes are whole pixels, and the text is
+     large, so that browser zoom doesn't change a result. */
+  .scratch { position: absolute; top: 0; left: 0; width: 900px; opacity: 0; pointer-events: none; z-index: -1; font: 32px/1.25 sans-serif; }
+  .scratch article, .scratch section, .scratch p, .scratch footer { margin: 0; }
+  .scratch p { white-space: nowrap; }
+  .scratch .like-call { vertical-align: super; font-size: smaller; line-height: normal; }
+  .scratch .like-marker { vertical-align: super; font-size: smaller; line-height: normal; margin-inline-end: 0.25em; }
+  @counter-style demo-ticks { system: symbolic; symbols: "i"; suffix: ""; }
+  @counter-style demo-wrapped { system: extends decimal; prefix: "("; suffix: ")"; }
+  .scratch .ticks note { list-style-type: demo-ticks; }
+</style>
+
+<div id="native-demo-banner"></div>
+
+<header>
+  <h1>The note element: native implementation demo</h1>
+  <p>
+    This page checks the browser’s own implementation of the <code>note</code> and <code>notes</code> elements against
+    <a href="../spec/index.html">The Note Element spec</a>. It loads <strong>no polyfill</strong>. In a browser without
+    the feature, every note’s text is shown in the middle of its sentence, every check of the feature reads
+    <strong>NOT SUPPORTED</strong>, the checks of behavior the feature must not change read <strong>UNCHANGED</strong>,
+    and the checks by eye are disabled. To see the behavior in any browser, use the
+    <a href="../polyfill/demo.html">polyfill demo</a>.
+  </p>
+  <p>
+    Rows marked <strong>PASS</strong>, <strong>FAIL</strong>, <strong>NOT SUPPORTED</strong>, or
+    <strong>UNCHANGED</strong> are checked by script when the page loads, on markup of their own, so the examples you
+    see are never changed by them; <strong>Run the checks again</strong> repeats them. A row that reads
+    <strong>PASSES WITHOUT THE FEATURE</strong> is a broken check. Rows marked <strong>CHECK BY EYE</strong> are for
+    you: follow the instruction, compare with the reference, and press Pass or Fail. Each row links to the part of the
+    spec it checks. The call and the marker are pseudo-elements, which script can’t measure, so the checks measure the
+    space between the text before and after them.
+  </p>
+</header>
+
+<main id="main">
+  <section aria-labelledby="intro-heading">
+    <h2 id="intro-heading">A footnote, written where it applies</h2>
+    <p class="spec">The browser shows a call, a superscript number, where the note was written, and the note itself at
+      the end of its section, starting with a marker that has the same number. The document doesn’t change: the note
+      is still inside its paragraph.</p>
+    <div class="example" id="intro-example">
+      <article>
+        <p id="intro-p">Rust was first released in 2015.<note id="intro-note">Version 1.0. Earlier builds date from 2012.</note> It is now used in two major browser engines.</p>
+        <footer id="intro-footer">Posted on 14 December 2026</footer>
+      </article>
+    </div>
+    <div id="intro-checks"></div>
+  </section>
+
+  <section aria-labelledby="elements-heading">
+    <h2 id="elements-heading">The elements and the CSS they use</h2>
+    <p class="spec"><code>note</code> and <code>notes</code> use the <code>HTMLElement</code> interface, with no new
+      IDL. The parser doesn’t change. <code>float: footnote</code> is the default for a note, and the call and the
+      marker are the <code>::footnote-call</code> and <code>::footnote-marker</code> pseudo-elements.</p>
+    <div id="elements-checks"></div>
+  </section>
+
+  <section aria-labelledby="notes-heading">
+    <h2 id="notes-heading">The notes element: where the footnotes go</h2>
+    <p class="spec">A <code>notes</code> element shows the footnotes of its section that were written since the
+      <code>notes</code> element before it, and a section’s last one also shows the notes written after it. Numbers
+      don’t restart at a <code>notes</code> element.</p>
+    <div class="example" id="notes-example">
+      <article>
+        <h3>Part one</h3>
+        <p id="notes-p1">Rust 1.0 shipped in 2015.<note id="notes-n1">Earlier builds date from 2012.</note></p>
+        <notes id="notes-first"></notes>
+        <h3>Part two</h3>
+        <p id="notes-p2">Editions followed.<note id="notes-n2">2018, 2021 and 2024.</note></p>
+        <notes id="notes-second"></notes>
+        <footer>Posted on 14 December 2026</footer>
+      </article>
+    </div>
+    <div id="notes-checks"></div>
+  </section>
+
+  <section aria-labelledby="marks-heading">
+    <h2 id="marks-heading">Numbers and marks</h2>
+    <p class="spec">Notes are numbered in their footnote scope: the nearest <code>article</code>, <code>aside</code>,
+      <code>nav</code>, <code>section</code>, or <code>body</code>. The mark is the number in the note’s
+      <code>list-style-type</code>, without the counter style’s prefix or suffix; a string is used as it is, and
+      <code>none</code> gives an empty mark.</p>
+    <div class="example" id="marks-example">
+      <article>
+        <p id="marks-p">One.<note>A</note> Two.<note>B</note></p>
+        <section><p>Three, in a section.<note>C</note></p></section>
+        <aside><p>An aside with daggers.<note>First</note> And<note>second</note> and<note>third</note> and<note>fourth.</note></p></aside>
+        <div class="appendix"><p id="marks-dp">Four, with letters.<note id="marks-d">D</note></p></div>
+      </article>
+    </div>
+    <div id="marks-checks"></div>
+  </section>
+
+  <section aria-labelledby="place-heading">
+    <h2 id="place-heading">In place</h2>
+    <p class="spec">A note whose computed <code>float</code> is anything but <code>footnote</code> is rendered where it
+      was written, like any other element, with no call and no marker. It still counts when notes are numbered.</p>
+    <div class="example" id="place-example">
+      <article>
+        <p id="place-p">A footnote.<note id="place-fn">This one is a footnote.</note></p>
+        <p class="glossary" id="place-q">A glossary entry<note id="place-note"> (a note shown in place)</note> reads straight through.</p>
+      </article>
+    </div>
+    <div id="place-checks"></div>
+  </section>
+
+  <section aria-labelledby="nested-heading">
+    <h2 id="nested-heading">Notes in notes</h2>
+    <p class="spec">A note inside a note gets the next number and a box of its own in the notes area, straight after
+      its outer note’s box. Its call is inside the outer note, where it was written.</p>
+    <div class="example" id="nested-example">
+      <article>
+        <p id="nested-p">The first survey was in 1901.<note id="nested-outer">See Smith’s account.<note id="nested-inner">Smith was not there. He wrote from letters.</note> Later surveys disagree.</note> A second followed.<note>In 1904.</note></p>
+      </article>
+    </div>
+    <div id="nested-checks"></div>
+  </section>
+
+  <section aria-labelledby="focus-heading">
+    <h2 id="focus-heading">Focus and activation</h2>
+    <p class="spec">The call and the marker are in the tab order. Activating the call, with a click or with Enter,
+      scrolls to the note and focuses its marker. Activating the marker goes back. Both are anchored to the note, so
+      <code>document.activeElement</code> is the note while either has focus.</p>
+    <div class="example" id="focus-example">
+      <button type="button" id="focus-start">Start here</button>
+      <article>
+        <p id="focus-p">The library reopened in spring.<note id="focus-note">On 2 April, two weeks later than planned.</note> It had been closed for a year.</p>
+        <div class="tall">(A tall gap, so that the note starts out of view.)</div>
+      </article>
+      <output id="focus-status" aria-live="off"></output>
+    </div>
+    <div id="focus-checks"></div>
+  </section>
+
+  <section aria-labelledby="copy-heading">
+    <h2 id="copy-heading">Selecting and copying</h2>
+    <p class="spec">Copying follows what is displayed: a copied sentence has its call’s mark and not the note’s text,
+      and the note comes along, starting with its marker’s text, only when the notes themselves are selected.</p>
+    <div class="example" id="copy-example">
+      <article>
+        <p id="copy-p">Rust was first released in 2015.<note id="copy-note">Version 1.0. Earlier builds date from 2012.</note> It is now used in two major browser engines.</p>
+      </article>
+      <label for="copy-box">Paste here:</label>
+      <textarea id="copy-box"></textarea>
+      <output id="copy-status"></output>
+    </div>
+    <div id="copy-checks"></div>
+  </section>
+
+  <section aria-labelledby="dynamic-heading">
+    <h2 id="dynamic-heading">Dynamic changes</h2>
+    <p class="spec">When notes are inserted, removed, or moved, or their styles change, numbers, marks, presentations,
+      and notes areas follow.</p>
+    <div id="dynamic-checks"></div>
+  </section>
+
+  <section aria-labelledby="a11y-heading">
+    <h2 id="a11y-heading">Accessibility and printing</h2>
+    <p class="spec">A footnote is a <code>doc-footnote</code> named “Footnote” and its mark; a note in place has no
+      role. The call is a <code>doc-noteref</code> and the marker a link named “Back to reference” and the mark. In
+      print, a footnote is in its notes area, as on a screen.</p>
+    <div class="example" id="print-example">
+      <article class="handout">
+        <p id="print-p">A glossary entry<note id="print-note"> (printed in place)</note> reads straight through on paper.</p>
+      </article>
+    </div>
+    <div id="a11y-checks"></div>
+  </section>
+</main>
+
+<script>
+  'use strict';
+  const D = NativeDemo;
+  const spec = (anchor) => `../spec/index.html#${anchor}`;
+  const $ = (id) => document.getElementById(id);
+  const box = (element) => element.getBoundingClientRect();
+  const frames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  const round = (number) => Math.round(number * 10) / 10;
+  const near = (a, b, tolerance = 2) => Math.abs(a - b) <= tolerance;
+
+  // Each automated check builds its own markup in a box that is laid out but not seen, and removes it afterward.
+  async function scratch(html, fn) {
+    const holder = document.createElement('div');
+    holder.className = 'scratch';
+    holder.setAttribute('aria-hidden', 'true');
+    holder.inert = true;
+    holder.innerHTML = html;
+    document.body.append(holder);
+    try {
+      await frames();
+      return await fn((selector) => holder.querySelector(selector), holder);
+    } finally {
+      holder.remove();
+    }
+  }
+  // The note's box is in a notes area below `block`, not where it was written.
+  const isFootnote = (note, block) => note.getClientRects().length > 0 && box(note).top >= box(block).bottom - 1;
+  const where = (note, block) => (note.getClientRects().length === 0 ? 'not rendered' : isFootnote(note, block) ? 'in a notes area below its text' : 'in the middle of its text');
+  // The width of what is between two elements on one line: the call, when they are on each side of a footnote.
+  const gap = (before, after) => box(after).left - box(before).right;
+  const inside = (inner, outer) => box(inner).top >= box(outer).top - 1 && box(inner).bottom <= box(outer).bottom + 1;
+  // The computed style of a pseudo-element, or null when the browser doesn't know the pseudo-element.
+  const pseudo = (note, name) => { const style = getComputedStyle(note, name); return style.length ? style : null; };
+
+  // What the checks by eye ask first: is the example's note shown as a footnote here at all? Without the feature its
+  // text is in the sentence, and following an instruction could then look right by accident.
+  const shown = (noteId, blockId) => () => isFootnote($(noteId), $(blockId)) ||
+    'The example’s note is shown in the middle of its sentence here, not as a footnote, so the browser doesn’t implement the element.';
+
+  const ONE = (text = '1', attributes = '') => `
+    <article>
+      <p id="p"><span id="b">Before</span><note id="n" ${attributes}><span id="first">The footnote.</span></note><span id="a">after</span></p>
+      <p id="reference"><span id="ref" class="like-call">${text}</span><span id="marker-ref" class="like-marker">${text}</span><span id="rfirst">x</span></p>
+      <footer id="footer">F</footer>
+    </article>`;
+
+  // ---- A footnote, written where it applies.
+  D.checkAsync('By default a note is shown at the end of its article, not in its sentence', spec('presentations'),
+    () => scratch(ONE(), ($) => D.same('in a notes area below its text', where($('#n'), $('#footer')))), { in: '#intro-checks' });
+  D.checkAsync('Where the note was written there is a call: a box as wide as a superscript “1”', spec('calls-and-markers'),
+    () => scratch(ONE(), ($) => {
+      const [call, reference] = [gap($('#b'), $('#a')), box($('#ref')).width];
+      return { pass: isFootnote($('#n'), $('#footer')) && near(call, reference), expected: `a footnote, and ${round(reference)}px between the text before and after the note`,
+        actual: `${where($('#n'), $('#footer'))}, and ${round(call)}px` };
+    }), { in: '#intro-checks' });
+  D.checkAsync('The footnote starts with a marker: a superscript “1” and a 0.25em margin before the note’s text', spec('calls-and-markers'),
+    () => scratch(ONE(), ($) => {
+      const [marker, reference] = [box($('#first')).left - box($('#n')).left, box($('#rfirst')).left - box($('#marker-ref')).left];
+      return { pass: isFootnote($('#n'), $('#footer')) && near(marker, reference), expected: `a footnote, whose text starts ${round(reference)}px from its edge`,
+        actual: `${where($('#n'), $('#footer'))}, whose text starts ${round(marker)}px from its edge` };
+    }), { in: '#intro-checks' });
+  D.checkAsync('The footnote is a block box, as wide as the article', spec('footnote-presentation'),
+    () => scratch(ONE(), ($, holder) => {
+      const [note, article] = [box($('#n')).width, box($('article')).width];
+      return { pass: isFootnote($('#n'), $('#footer')) && near(note, article), expected: `a footnote ${round(article)}px wide`, actual: `${where($('#n'), $('#footer'))}, ${round(note)}px wide` };
+    }), { in: '#intro-checks' });
+  D.checkAsync('The document is unchanged: the note is still a child of its paragraph, and nothing was added', spec('footnote-presentation'),
+    () => scratch(ONE(), ($) => {
+      const nodes = (parent) => [...parent.childNodes].map((node) => node.nodeName.toLowerCase()).join(' ');
+      return { pass: isFootnote($('#n'), $('#footer')) && $('#n').parentNode === $('#p') && nodes($('#p')) === 'span note span' && nodes($('#n')) === 'span' && $('article').children.length === 3 && $('#n').getAttributeNames().join() === 'id',
+        expected: 'a footnote; paragraph: span note span; note: span; article: 3 children; note attributes: id',
+        actual: `${where($('#n'), $('#footer'))}; paragraph: ${nodes($('#p'))}; note: ${nodes($('#n'))}; article: ${$('article').children.length} children; note attributes: ${$('#n').getAttributeNames().join()}` };
+    }), { in: '#intro-checks' });
+  D.look('The first example: a superscript 1 in the text, and the note under it', spec('example-intro'), {
+    in: '#intro-checks',
+    precondition: shown('intro-note', 'intro-footer'),
+    instruction: '<p>Look at the example at the top of this section. It should read as the reference does: a small raised ' +
+      '<strong>1</strong> straight after “2015.”, the sentence carrying on with “It is now used…”, and the note on a ' +
+      'line of its own <em>after</em> “Posted on 14 December 2026”, starting with a matching small raised ' +
+      '<strong>1</strong> and a little space. Press Fail if “Version 1.0.” is in the middle of the sentence, if either ' +
+      '1 is missing or not raised, or if the note is above the “Posted on” line.</p>',
+    reference: '<div style="font:1rem/1.5 system-ui,sans-serif"><p style="margin:0">Rust was first released in 2015.' +
+      '<span style="vertical-align:super;font-size:smaller;line-height:normal">1</span> It is now used in two major browser engines.</p>' +
+      '<div>Posted on 14 December 2026</div><div><span style="vertical-align:super;font-size:smaller;line-height:normal;margin-inline-end:0.25em">1</span>' +
+      'Version 1.0. Earlier builds date from 2012.</div></div>',
+    referenceCaption: 'Reference, made with plain HTML and CSS',
+  });
+
+  // ---- The elements and the CSS they use.
+  for (const name of ['note', 'notes']) {
+    D.check(`A ${name} element is an HTMLElement, not an HTMLUnknownElement`, spec('dom-interface'), () => {
+      const element = document.createElement(name);
+      return D.same('[object HTMLElement], unknown: false, prototype is HTMLElement.prototype: true',
+        `${Object.prototype.toString.call(element)}, unknown: ${element instanceof HTMLUnknownElement}, prototype is HTMLElement.prototype: ${Object.getPrototypeOf(element) === HTMLElement.prototype}`);
+    }, { in: '#elements-checks' });
+  }
+  D.check('The spec’s feature detection: CSS.supports("float", "footnote")', spec('example-feature-detection'),
+    () => D.same(true, CSS.supports('float', 'footnote')), { in: '#elements-checks' });
+  D.checkAsync('A note’s computed float is footnote and its list-style-type is decimal, from the user agent style sheet', spec('user-agent-styles'),
+    () => scratch('<article><p>Text<note id="n">N</note></p></article>', ($) => D.same('float: footnote; list-style-type: decimal',
+      `float: ${getComputedStyle($('#n')).float}; list-style-type: ${getComputedStyle($('#n')).listStyleType}`)), { in: '#elements-checks' });
+  D.checkAsync('::footnote-call and ::footnote-marker have content “1”, vertical-align: super, a smaller font, and line-height: normal', spec('user-agent-styles'),
+    () => scratch('<article><p>Text<note id="n">N</note><span id="small" style="font-size: smaller">s</span></p></article>', ($) => {
+      const smaller = getComputedStyle($('#small')).fontSize;
+      const read = (name) => { const style = pseudo($('#n'), name); return style ? `${style.content} ${style.verticalAlign} ${style.fontSize} ${style.lineHeight}` : 'not a pseudo-element here'; };
+      return D.same(`call: "1" super ${smaller} normal; marker: "1" super ${smaller} normal`, `call: ${read('::footnote-call')}; marker: ${read('::footnote-marker')}`);
+    }), { in: '#elements-checks' });
+  D.checkAsync('The marker, and only the marker, has margin-inline-end: 0.25em', spec('user-agent-styles'),
+    () => scratch('<article><p>Text<note id="n">N</note></p></article>', ($) => {
+      const [call, marker] = [pseudo($('#n'), '::footnote-call'), pseudo($('#n'), '::footnote-marker')];
+      if (!call || !marker) return { pass: false, expected: 'marker: a quarter of its font size; call: 0px', actual: 'not pseudo-elements here' };
+      const quarter = parseFloat(marker.fontSize) / 4;
+      return { pass: near(parseFloat(marker.marginInlineEnd), quarter, 0.5) && call.marginInlineEnd === '0px', expected: `marker: ${round(quarter)}px; call: 0px`,
+        actual: `marker: ${marker.marginInlineEnd}; call: ${call.marginInlineEnd}` };
+    }), { in: '#elements-checks' });
+  D.checkAsync('The spec’s example: note::footnote-call { content: "[" counter(footnote) "]" } shows [3] on the third note', spec('example-call-styles'),
+    () => scratch(`<style>.brackets note::footnote-call { content: "[" counter(footnote) "]"; vertical-align: baseline; }</style>
+      <article class="brackets"><p>One.<note>1</note> Two.<note>2</note> <span id="b">Three.</span><note id="n">3</note><span id="a">after</span></p>
+        <p id="reference"><span id="ref" style="font-size: smaller; line-height: normal">[3]</span></p><footer id="footer">F</footer></article>`, ($) => {
+      const [call, reference] = [gap($('#b'), $('#a')), box($('#ref')).width];
+      return { pass: isFootnote($('#n'), $('#footer')) && near(call, reference), expected: `a footnote, with a call ${round(reference)}px wide`, actual: `${where($('#n'), $('#footer'))}, with ${round(call)}px where the call is` };
+    }), { in: '#elements-checks' });
+  D.check('A <p> start tag inside a note in a paragraph still closes the note and the paragraph', spec('the-note-element'), () => {
+    const body = new DOMParser().parseFromString('<p>A<note>B<p>C</p></note>D</p>', 'text/html').body;
+    return D.same('<p>A<note>B</note></p><p>C</p>D<p></p>', body.innerHTML);
+  }, { in: '#elements-checks', unchanged: true });
+  D.check('A notes start tag doesn’t close a paragraph, and notes is not a void element', spec('changes-to-html'), () => {
+    const body = new DOMParser().parseFromString('<p>A<notes>B</notes>C</p>', 'text/html').body;
+    return D.same('<p>A<notes>B</notes>C</p>', body.innerHTML);
+  }, { in: '#elements-checks', unchanged: true });
+
+  // ---- The notes element.
+  const TWO_PARTS = `
+    <article>
+      <p id="p1">Part one<note id="a">First.</note> and<note id="b">Second.</note></p>
+      <notes id="one"></notes>
+      <p id="p2">Part two<note id="c">Third.</note></p>
+      <notes id="two"></notes>
+      <p id="p3">Part three<note id="d">Fourth.</note></p>
+      <section><p>A section.</p><notes id="nested"></notes></section>
+      <footer id="footer">F</footer>
+    </article>`;
+  D.checkAsync('Each notes element shows the notes written since the one before it, and the last one also those after it', spec('the-notes-element'),
+    () => scratch(TWO_PARTS, ($) => {
+      const area = (id) => ['one', 'two', 'nested'].find((notes) => isFootnote($(`#${id}`), $('#p1')) && inside($(`#${id}`), $(`#${notes}`))) ?? (isFootnote($(`#${id}`), $('#footer')) ? 'the end of the article' : 'its sentence');
+      return D.same('First: one; Second: one; Third: two; Fourth: two', `First: ${area('a')}; Second: ${area('b')}; Third: ${area('c')}; Fourth: ${area('d')}`);
+    }), { in: '#notes-checks' });
+  D.checkAsync('A notes element is a block, and one with no notes to show is rendered empty', spec('the-notes-element'),
+    () => scratch(TWO_PARTS, ($) => D.same('display: block; boxes: 1; height: 0px',
+      `display: ${getComputedStyle($('#nested')).display}; boxes: ${$('#nested').getClientRects().length}; height: ${box($('#nested')).height}px`)), { in: '#notes-checks' });
+  D.checkAsync('With no notes element, the footnote goes after the last child of its section, inside the section', spec('the-notes-element'),
+    () => scratch(`<article><section id="s" style="padding: 10px 20px"><p id="p">Text<note id="n">N</note></p><p id="last">Last</p></section><p id="after">After the section</p></article>`, ($) => {
+      const ok = isFootnote($('#n'), $('#last')) && box($('#n')).bottom <= box($('#after')).top + 1 && near(box($('#n')).left, box($('#s')).left + 20);
+      return { pass: ok, expected: 'below the section’s last paragraph, above what follows the section, inside its padding',
+        actual: ok ? 'below the section’s last paragraph, above what follows the section, inside its padding' : `${where($('#n'), $('#last'))}, ${round(box($('#n')).left - box($('#s')).left)}px from the section’s edge` };
+    }), { in: '#notes-checks' });
+  D.look('Endnotes after each part', spec('example-notes-per-part'), {
+    in: '#notes-checks',
+    precondition: shown('notes-n2', 'notes-p2'),
+    instruction: '<p>Look at the example at the top of this section. Under “Part one” there should be the sentence with a ' +
+      'small raised 1 and then the note “1 Earlier builds date from 2012.” Under “Part two” the sentence should have a ' +
+      'small raised <strong>2</strong> (the numbers don’t restart), and its note “2 2018, 2021 and 2024.” should come ' +
+      'after it and <em>before</em> “Posted on 14 December 2026”. Press Fail if a note is in its sentence, both notes ' +
+      'are in one place, or the second note is numbered 1.</p>',
+    reference: '<div style="font:1rem/1.5 system-ui,sans-serif"><h3 style="margin:0">Part one</h3><p style="margin:0">Rust 1.0 shipped in 2015.<sup>1</sup></p>' +
+      '<div><sup>1</sup> Earlier builds date from 2012.</div><h3 style="margin:0">Part two</h3><p style="margin:0">Editions followed.<sup>2</sup></p>' +
+      '<div><sup>2</sup> 2018, 2021 and 2024.</div><div>Posted on 14 December 2026</div></div>',
+    referenceCaption: 'Reference, made with plain HTML and CSS',
+  });
+
+  // ---- Numbers and marks. The counter style here has one symbol, "i", so note number n has a call n times as wide.
+  const tick = ($) => box($('#tick')).width;
+  const count = ($, before, after) => { const width = gap($(before), $(after)) / tick($); return near(width, Math.round(width), 0.2) ? Math.round(width) : round(width); };
+  D.checkAsync('The spec’s example: notes A, B and D are 1, 2 and 3 in the article, and C is 1 in the section', spec('example-numbering'),
+    () => scratch(`
+      <article class="ticks">
+        <p id="p"><span id="a1">One.</span><note id="na">A</note><span id="a2"> Two.</span><note>B</note><span id="b2">x</span></p>
+        <section><p><span id="c1">Three.</span><note>C</note><span id="c2">x</span></p></section>
+        <p><span id="d1">Four.</span><note>D</note><span id="d2">x</span></p>
+        <p><span id="tick" class="like-call">i</span></p><footer id="footer">F</footer>
+      </article>`, ($) => {
+      const got = isFootnote($('#na'), $('#footer')) ? `A ${count($, '#a1', '#a2')}, B ${count($, '#a2', '#b2')}, C ${count($, '#c1', '#c2')}, D ${count($, '#d1', '#d2')}` : where($('#na'), $('#footer'));
+      return D.same('A 1, B 2, C 1, D 3', got);
+    }), { in: '#marks-checks' });
+  D.checkAsync('aside and nav are footnote scopes; div, blockquote, figure and a table cell are not', spec('the-note-element'),
+    () => scratch(`
+      <article class="ticks">
+        <p id="p"><span>One.</span><note id="first">1</note></p>
+        <aside><p><span id="as1">x</span><note>in an aside</note><span id="as2">x</span></p></aside>
+        <nav><p><span id="nv1">x</span><note>in a nav</note><span id="nv2">x</span></p></nav>
+        <div><p><span id="dv1">x</span><note>in a div</note><span id="dv2">x</span></p></div>
+        <blockquote><p><span id="bq1">x</span><note>in a blockquote</note><span id="bq2">x</span></p></blockquote>
+        <figure><p><span id="fg1">x</span><note>in a figure</note><span id="fg2">x</span></p></figure>
+        <table><tr><td><span id="td1">x</span><note>in a cell</note><span id="td2">x</span></td></tr></table>
+        <p><span id="tick" class="like-call">i</span></p><footer id="footer">F</footer>
+      </article>`, ($) => {
+      const got = isFootnote($('#first'), $('#footer')) ? ['as', 'nv', 'dv', 'bq', 'fg', 'td'].map((id) => count($, `#${id}1`, `#${id}2`)).join(', ') : where($('#first'), $('#footer'));
+      return D.same('1, 1, 2, 3, 4, 5', got);
+    }), { in: '#marks-checks' });
+  D.checkAsync('The mark follows list-style-type: letters, the spec’s daggers, a string, and no prefix or suffix', spec('the-note-element'),
+    () => scratch(`
+      <style>@counter-style demo-daggers { system: symbolic; symbols: "*" "\\2020" "\\2021"; suffix: ""; }</style>
+      <article><p id="p">One.<note id="n1" style="list-style-type: lower-alpha">1</note> Two.<note id="n2" style="list-style-type: upper-roman">2</note>
+        Three.<note id="n3" style='list-style-type: "see note"'>3</note> Four.<note id="n4" style="list-style-type: demo-daggers">4</note>
+        Five.<note id="n5" style="list-style-type: demo-wrapped">5</note> Six.<note id="n6" style="list-style-type: none">6</note></p></article>`, ($) => {
+      const read = (id) => pseudo($(id), '::footnote-call')?.content ?? 'no ::footnote-call here';
+      return D.same('"a", "II", "see note", "**", "5", ""', ['#n1', '#n2', '#n3', '#n4', '#n5', '#n6'].map(read).join(', '));
+    }), { in: '#marks-checks' });
+  D.checkAsync('The call is as wide as its mark: “**” for the fourth note with daggers, and nothing with list-style-type: none', spec('calls-and-markers'),
+    () => scratch(`
+      <style>@counter-style demo-daggers { system: symbolic; symbols: "*" "\\2020" "\\2021"; suffix: ""; }</style>
+      <article><p id="p">One.<note id="first" style="list-style-type: demo-daggers">1</note> Two.<note style="list-style-type: demo-daggers">2</note> Three.<note style="list-style-type: demo-daggers">3</note>
+        <span id="b">Four.</span><note style="list-style-type: demo-daggers">4</note><span id="a">x</span> <span id="nb">Five.</span><note style="list-style-type: none">5</note><span id="na">x</span></p>
+        <p><span id="ref" class="like-call">**</span></p><footer id="footer">F</footer></article>`, ($) => {
+      const [stars, none, reference] = [gap($('#b'), $('#a')), gap($('#nb'), $('#na')), box($('#ref')).width];
+      return { pass: isFootnote($('#first'), $('#footer')) && near(stars, reference) && near(none, 0), expected: `footnotes; daggers: ${round(reference)}px; none: 0px`,
+        actual: `${where($('#first'), $('#footer'))}; daggers: ${round(stars)}px; none: ${round(none)}px` };
+    }), { in: '#marks-checks' });
+  D.checkAsync('A note is decimal by default, even inside a list with another list-style-type', spec('user-agent-styles'),
+    () => scratch(`<article><ul style="list-style-type: square"><li id="li"><span id="b">Item.</span><note id="n">N</note><span id="a">x</span></li></ul>
+        <p><span id="ref" class="like-call">1</span></p><footer id="footer">F</footer></article>`, ($) => {
+      const [call, reference] = [gap($('#b'), $('#a')), box($('#ref')).width];
+      return { pass: isFootnote($('#n'), $('#footer')) && near(call, reference, 1), expected: `a footnote, with a call ${round(reference)}px wide (“1”)`, actual: `${where($('#n'), $('#footer'))}, with ${round(call)}px where the call is` };
+    }), { in: '#marks-checks' });
+  D.look('Numbers by section, daggers, and letters', spec('example-marks'), {
+    in: '#marks-checks',
+    precondition: shown('marks-d', 'marks-dp'),
+    instruction: '<p>Look at the example at the top of this section. The calls should read, in order: “One.” <strong>1</strong>, ' +
+      '“Two.” <strong>2</strong>, “Three, in a section.” <strong>1</strong> (the section counts on its own), the aside’s ' +
+      'four notes <strong>*</strong>, <strong>†</strong>, <strong>‡</strong>, <strong>**</strong>, and “Four, with ' +
+      'letters.” <strong>c</strong> (it is the article’s third note, in lower-alpha). Each note, under its own ' +
+      'section, should start with the same mark. Press Fail if a number runs on across the section or the aside, or a ' +
+      'mark has a full stop or brackets added.</p>',
+    reference: '<div style="font:1rem/1.5 system-ui,sans-serif">One.<sup>1</sup> Two.<sup>2</sup> … Three, in a section.<sup>1</sup> … ' +
+      'An aside with daggers.<sup>*</sup> And<sup>†</sup> and<sup>‡</sup> and<sup>**</sup> … Four, with letters.<sup>c</sup></div>',
+    referenceCaption: 'Reference: the marks, in the order they appear',
+  });
+
+  // ---- In place.
+  D.checkAsync('float: none shows the note where it was written, with no call and no marker', spec('calls-and-markers'),
+    () => scratch(`<article><p id="q">Text<note id="fn">A footnote.</note></p>
+        <p id="p"><span id="b">Before</span><note id="n" style="float: none"><span id="first">in place</span></note><span id="a">after</span></p><footer id="footer">F</footer></article>`, ($) => {
+      const ok = isFootnote($('#fn'), $('#footer')) && inside($('#n'), $('#p')) && near(gap($('#b'), $('#a')), box($('#first')).width, 1) && near(box($('#first')).left, box($('#b')).right, 1);
+      return { pass: ok, expected: 'the other note is a footnote; this one is in its paragraph, and between the text before and after it there is only its own text',
+        actual: `the other note is ${where($('#fn'), $('#footer'))}; this one is ${inside($('#n'), $('#p')) ? 'in its paragraph' : 'not in its paragraph'}, with ${round(gap($('#b'), $('#a')))}px between the text before and after it for ${round(box($('#first')).width)}px of its own text` };
+    }), { in: '#place-checks' });
+  D.checkAsync('float: left is in place too, and floats like any other element', spec('presentations'),
+    () => scratch(`<article style="width: 600px"><p id="q">Text<note id="fn">A footnote.</note></p>
+        <p id="p">Some text<note id="n" style="float: left">L</note> and more text.</p><footer id="footer">F</footer></article>`, ($) => {
+      const ok = isFootnote($('#fn'), $('#footer')) && inside($('#n'), $('#p')) && near(box($('#n')).left, box($('#p')).left, 1) && getComputedStyle($('#n')).float === 'left';
+      return { pass: ok, expected: 'the other note is a footnote; this one is at the left edge of its paragraph, float: left',
+        actual: `the other note is ${where($('#fn'), $('#footer'))}; this one is ${round(box($('#n')).left - box($('#p')).left)}px from the left edge of its paragraph, float: ${getComputedStyle($('#n')).float}` };
+    }), { in: '#place-checks' });
+  D.checkAsync('A note in place still counts: the footnote after it is number 3', spec('the-note-element'),
+    () => scratch(`<article class="ticks"><p id="p">One.<note id="first">1</note> Two.<note style="float: none">2</note> <span id="b">Three.</span><note>3</note><span id="a">x</span></p>
+        <p><span id="tick" class="like-call">i</span></p><footer id="footer">F</footer></article>`,
+      ($) => D.same('3', isFootnote($('#first'), $('#footer')) ? String(count($, '#b', '#a')) : where($('#first'), $('#footer')))), { in: '#place-checks' });
+  D.checkAsync('float: revert and all: revert return to the user agent style sheet’s footnote; all: initial is in place', spec('user-agent-styles'),
+    () => scratch(`<article><p id="p">A<note id="r" style="float: revert">revert</note> B<note id="ar" style="all: revert">all revert</note> C<note id="ai" style="all: initial">all initial</note></p><footer id="footer">F</footer></article>`,
+      ($) => D.same('float: revert: in a notes area below its text; all: revert: in a notes area below its text; all: initial: in the middle of its text',
+        `float: revert: ${where($('#r'), $('#footer'))}; all: revert: ${where($('#ar'), $('#footer'))}; all: initial: ${where($('#ai'), $('#footer'))}`)), { in: '#place-checks' });
+  D.look('A note in place reads straight through', spec('presentations'), {
+    in: '#place-checks',
+    precondition: shown('place-fn', 'place-q'),
+    instruction: '<p>Look at the example at the top of this section. The first paragraph should have a small raised 1, ' +
+      'and its note should be under the second paragraph. The second paragraph should read “A glossary entry (a note ' +
+      'shown in place) reads straight through.” with no raised number in it. Press Fail if the glossary note has a ' +
+      'number or has moved under the text.</p>',
+    reference: '<div style="font:1rem/1.5 system-ui,sans-serif"><p style="margin:0">A footnote.<sup>1</sup></p><p style="margin:0">A glossary entry (a note shown in place) reads straight through.</p>' +
+      '<div><sup>1</sup> This one is a footnote.</div></div>',
+    referenceCaption: 'Reference, made with plain HTML and CSS',
+  });
+
+  // ---- Notes in notes.
+  const NESTED = `
+    <article class="ticks">
+      <p id="p"><span id="o1">The first survey was in 1901.</span><note id="outer">See Smith. <span id="i1">x</span><note id="inner">Smith was not there.</note><span id="i2"> Later surveys disagree.</span></note><span id="o2"> A second followed.</span><note id="last">In 1904.</note><span id="l2">x</span></p>
+      <p><span id="tick" class="like-call">i</span></p><footer id="footer">F</footer>
+    </article>`;
+  D.checkAsync('The inner note is number 2, and the note after them is number 3', spec('notes-in-notes'),
+    () => scratch(NESTED, ($) => D.same('outer 1, inner 2, last 3', isFootnote($('#inner'), $('#footer'))
+      ? `outer ${count($, '#o1', '#o2')}, inner ${count($, '#i1', '#i2')}, last ${count($, '#o2', '#l2')}` : `the inner note is ${where($('#inner'), $('#footer'))}`)), { in: '#nested-checks' });
+  D.checkAsync('The inner note has a box of its own, straight after the outer note’s box, and its call is inside the outer note', spec('footnote-presentation'),
+    () => scratch(NESTED, ($) => {
+      const [outer, inner, last] = [box($('#outer')), box($('#inner')), box($('#last'))];
+      const ok = isFootnote($('#outer'), $('#footer')) && inner.top >= outer.bottom - 1 && last.top >= inner.bottom - 1 && near(inner.left, outer.left, 1) && near(inner.width, outer.width) && inside($('#i1'), $('#outer')) && inside($('#i2'), $('#outer'));
+      return { pass: ok, expected: 'three footnotes in order outer, inner, last, each as wide as the article, with the text around the inner note’s call in the outer note',
+        actual: ok ? 'three footnotes in order outer, inner, last, each as wide as the article, with the text around the inner note’s call in the outer note'
+          : `outer ${where($('#outer'), $('#footer'))}; tops: outer ${round(outer.top)}, inner ${round(inner.top)}, last ${round(last.top)}; inner is ${round(inner.width)}px wide and outer ${round(outer.width)}px` };
+    }), { in: '#nested-checks' });
+  D.look('A note on a note', spec('example-note-in-note'), {
+    in: '#nested-checks',
+    precondition: shown('nested-inner', 'nested-p'),
+    instruction: '<p>Look at the example at the top of this section. The paragraph should show calls <strong>1</strong> and ' +
+      '<strong>3</strong>. Under it there should be three notes, each on a line of its own and none indented: note 1, ' +
+      'which has call <strong>2</strong> inside it after “account.”, then note 2, then note 3. Press Fail if note 2 is ' +
+      'inside note 1’s text or indented under it, or the paragraph shows call 2.</p>',
+    reference: '<div style="font:1rem/1.5 system-ui,sans-serif"><p style="margin:0">The first survey was in 1901.<sup>1</sup> A second followed.<sup>3</sup></p>' +
+      '<div><sup>1</sup> See Smith’s account.<sup>2</sup> Later surveys disagree.</div><div><sup>2</sup> Smith was not there. He wrote from letters.</div><div><sup>3</sup> In 1904.</div></div>',
+    referenceCaption: 'Reference, made with plain HTML and CSS',
+  });
+
+  // ---- Focus and activation. Script can't press Tab or Enter for the reader, so these are checks by eye, with a line
+  // that shows where focus is.
+  const describe = (element) => (!element || element === document.body ? 'the body' : `<${element.localName}${element.id ? ` id="${element.id}"` : ''}>`);
+  setInterval(() => {
+    const note = $('focus-note');
+    $('focus-status').value = `document.activeElement: ${describe(document.activeElement)}\nThe note is ${box(note).top < innerHeight && box(note).bottom > 0 ? 'in view' : 'out of view'}; ` +
+      `the call is ${box($('focus-p')).top < innerHeight && box($('focus-p')).bottom > 0 ? 'in view' : 'out of view'}.`;
+  }, 200);
+  D.look('Tab to the call, Enter to go to the note, Enter to come back', spec('focus-and-activation'), {
+    in: '#focus-checks',
+    precondition: shown('focus-note', 'focus-p'),
+    instruction: '<p>In the example above, click <strong>Start here</strong> and press <kbd>Tab</kbd>. A focus ring should ' +
+      'be around the small 1 after “spring.”, and the line under the example should say the active element is ' +
+      '<code>&lt;note id="focus-note"&gt;</code>. Press <kbd>Enter</kbd>: the page should scroll down to the note, with ' +
+      'the ring around the small 1 at its start, and the active element still the note. Press <kbd>Enter</kbd> again: ' +
+      'the page should scroll back, with the ring around the 1 after “spring.” Press Fail if Tab skips the number, ' +
+      'Enter does nothing, no ring is drawn, or the address in the address bar changes.</p>',
+    reference: '<div style="font:1rem/1.5 system-ui,sans-serif">The library reopened in spring.<sup style="outline:auto">1</sup> It had been closed for a year.</div>',
+    referenceCaption: 'Reference: the ring around the call',
+  });
+  D.look('Click the call to go to the note, and the marker to come back', spec('focus-and-activation'), {
+    in: '#focus-checks',
+    precondition: shown('focus-note', 'focus-p'),
+    instruction: '<p>In the example above, click the small 1 after “spring.” The page should scroll down to the note. ' +
+      'Click the small 1 at the start of the note: the page should scroll back to the sentence. Then press ' +
+      '<kbd>Tab</kbd> once: focus should move on from the call, to whatever follows the sentence, which shows that ' +
+      'the click moved focus too. Press Fail if a click on the digit does nothing. (The spec recommends a target larger ' +
+      'than the digit but doesn’t require one, so having to aim is not a Fail.)</p>',
+    reference: '<div style="font:1rem/1.5 system-ui,sans-serif"><span style="vertical-align:super;font-size:smaller;line-height:normal;margin-inline-end:0.25em">1</span>On 2 April, two weeks later than planned.</div>',
+    referenceCaption: 'Reference: the note, with its marker',
+  });
+
+  // ---- Selecting and copying.
+  $('copy-box').addEventListener('input', () => {
+    const lines = $('copy-box').value.split(/\n/).map((line) => line.replace(/\s+/g, ' ').trim()).filter(Boolean);
+    const sentence = lines.length === 1 && lines[0] === 'Rust was first released in 2015.1';
+    const article = lines.length === 2 && lines[0] === 'Rust was first released in 2015.1 It is now used in two major browser engines.' && /^1 ?Version 1\.0\. Earlier builds date from 2012\.$/.test(lines[1]);
+    $('copy-status').value = !lines.length ? '' : `Pasted: ${JSON.stringify(lines)}\n` +
+      (sentence ? 'This is what the spec gives for the first sentence.' : article ? 'This is what the spec gives for the whole example.' : 'This is NOT what the spec gives for the first sentence or for the whole example.');
+  });
+  D.look('A copied sentence has its mark, not the note’s text', spec('copying'), {
+    in: '#copy-checks',
+    precondition: shown('copy-note', 'copy-p'),
+    instruction: '<p>In the example above, drag from before “Rust” to just after the small 1 that follows “2015.”, so the 1 ' +
+      'is highlighted too. Copy, click in the box, and paste. The box should have ' +
+      '<code>Rust was first released in 2015.1</code>, and the line under it should say so. Press Fail if the 1 can’t ' +
+      'be selected, is missing from the pasted text, or “Version 1.0.” was pasted.</p>',
+    reference: '<pre style="margin:0">Rust was first released in 2015.1</pre>',
+    referenceCaption: 'Reference: the pasted text',
+  });
+  D.look('A copied article has the note at the end, starting with its marker’s text', spec('example-copying'), {
+    in: '#copy-checks',
+    precondition: shown('copy-note', 'copy-p'),
+    instruction: '<p>Clear the box. In the example above, drag from before “Rust” to the end of the note under the ' +
+      'sentence, so both are highlighted. Copy and paste into the box. It should have two lines, as in the reference, ' +
+      'and the line under it should say so. Press Fail if either 1 is missing, or the note’s text is in the first line.</p>',
+    reference: '<pre style="margin:0">Rust was first released in 2015.1 It is now used in two major browser engines.\n1 Version 1.0. Earlier builds date from 2012.</pre>',
+    referenceCaption: 'Reference: the pasted text',
+  });
+  D.checkAsync('Script’s view is unchanged: a DOM range over the paragraph has the note’s text where it was written, and no mark', spec('copying'),
+    () => scratch('<article><p id="p">Text<note id="n" style=\'list-style-type: "\u2020"\'>The footnote.</note> more.</p><footer id="footer">F</footer></article>', ($) => {
+      const range = document.createRange();
+      range.selectNodeContents($('#p'));
+      return D.same('in a notes area below its text; range: "TextThe footnote. more."', `${where($('#n'), $('#footer'))}; range: ${JSON.stringify(range.toString())}`);
+    }), { in: '#copy-checks' });
+
+  // ---- Dynamic changes.
+  D.checkAsync('Inserting a note before the others renumbers them, and removing it renumbers them back', spec('dynamic-changes'),
+    () => scratch(`<article class="ticks"><p id="p">One.<note id="first">1</note> <span id="b">Two.</span><note>2</note><span id="a">x</span></p>
+        <p><span id="tick" class="like-call">i</span></p><footer id="footer">F</footer></article>`, async ($) => {
+      if (!isFootnote($('#first'), $('#footer'))) return D.same('2, then 3, then 2', where($('#first'), $('#footer')));
+      const seen = [count($, '#b', '#a')];
+      $('#p').insertAdjacentHTML('afterbegin', 'Zero.<note id="z">0</note> ');
+      await frames();
+      seen.push(count($, '#b', '#a'));
+      $('#z').remove();
+      await frames();
+      seen.push(count($, '#b', '#a'));
+      return D.same('2, then 3, then 2', seen.join(', then '));
+    }), { in: '#dynamic-checks' });
+  D.checkAsync('Changing float to none puts the note in place, and removing that makes it a footnote again', spec('dynamic-changes'),
+    () => scratch('<article><p id="p">Text<note id="n">The footnote.</note> more.</p><footer id="footer">F</footer></article>', async ($) => {
+      const seen = [where($('#n'), $('#footer'))];
+      $('#n').style.float = 'none';
+      await frames();
+      seen.push(where($('#n'), $('#footer')));
+      $('#n').style.float = '';
+      await frames();
+      seen.push(where($('#n'), $('#footer')));
+      return D.same('in a notes area below its text; in the middle of its text; in a notes area below its text', seen.join('; '));
+    }), { in: '#dynamic-checks' });
+  D.checkAsync('Adding a notes element moves the footnotes into it, and removing it moves them to the end of the article', spec('dynamic-changes'),
+    () => scratch('<article><p id="p">Text<note id="n">The footnote.</note> more.</p><h3 id="h">Notes</h3><footer id="footer">F</footer></article>', async ($) => {
+      const place = () => (!isFootnote($('#n'), $('#p')) ? where($('#n'), $('#p')) : box($('#n')).bottom <= box($('#footer')).top + 1 ? 'above the footer' : 'below the footer');
+      const seen = [place()];
+      const notes = document.createElement('notes');
+      $('#h').after(notes);
+      await frames();
+      seen.push(place());
+      notes.remove();
+      await frames();
+      seen.push($('#n') ? place() : 'gone');
+      return D.same('below the footer; above the footer; below the footer', seen.join('; '));
+    }), { in: '#dynamic-checks' });
+
+  // ---- Accessibility and printing.
+  const ax = (element) => ('computedRole' in element ? `${element.computedRole}, ${JSON.stringify(element.computedName)}` : null);
+  D.checkAsync('A footnote is a doc-footnote named “Footnote 1”, and aria-label overrides the name', spec('a11y'),
+    () => scratch('<article><p>One.<note id="n">A footnote.</note> Two.<note id="l" aria-label="Source">Labelled.</note></p></article>', ($) => {
+      if (ax($('#n')) === null) return { skip: 'This browser has no Element.computedRole and computedName, so script can’t read the accessibility mapping. The test suite checks it with a test runner.' };
+      return D.same('doc-footnote, "Footnote 1"; doc-footnote, "Source"', `${ax($('#n'))}; ${ax($('#l'))}`);
+    }), { in: '#a11y-checks' });
+  D.checkAsync('A note in place has the role a span has', spec('a11y'),
+    () => scratch('<article><p>One.<note id="fn">A footnote.</note> Two.<note id="n" style="float: none">in place</note> <span id="s">a span</span></p></article>', ($) => {
+      if (ax($('#n')) === null) return { skip: 'This browser has no Element.computedRole, so script can’t read the accessibility mapping. The test suite checks it with a test runner.' };
+      return D.same(`the footnote: doc-footnote; in place: ${$('#s').computedRole}`, `the footnote: ${$('#fn').computedRole}; in place: ${$('#n').computedRole}`);
+    }), { in: '#a11y-checks' });
+  D.look('What a screen reader hears', spec('a11y'), {
+    in: '#a11y-checks',
+    precondition: shown('intro-note', 'intro-footer'),
+    instruction: '<p>With a screen reader, read the first example on this page. In the sentence you should hear the call as ' +
+      'a link or note reference named “Footnote 1”, and not the note’s text. The note, after “Posted on 14 December ' +
+      '2026”, should be announced as a footnote named “Footnote 1”, and the 1 at its start as a link named “Back to ' +
+      'reference 1”. The <a href="../tests/manual/assistive-technology-manual.html">assistive technology manual ' +
+      'test</a> has this step by step.</p>',
+    reference: '<div style="font:1rem/1.5 system-ui,sans-serif">“Rust was first released in 2015. <em>link, Footnote 1.</em> It is now used in two major browser engines. Posted on 14 December 2026. <em>Footnote 1: link, Back to reference 1.</em> Version 1.0. Earlier builds date from 2012.”</div>',
+    referenceCaption: 'Reference: roughly what is read',
+  });
+  D.look('Printing: footnotes stay footnotes, and a print style sheet can put a note in place', spec('print-and-reader-mode'), {
+    in: '#a11y-checks',
+    precondition: () => isFootnote($('print-note'), $('print-p')) || 'The example’s note is shown in the middle of its sentence on the screen here, not as a footnote, so the browser doesn’t implement the element.',
+    instruction: '<p>On the screen, the example at the top of this section has a small raised 1 after “entry”, and its ' +
+      'note under it. This page has <code>@media print { .handout note { float: none; } }</code>. Open the print ' +
+      'preview (<kbd>Ctrl</kbd>+<kbd>P</kbd>). There, that sentence should read “A glossary entry (printed in place) ' +
+      'reads straight through on paper.” with no number, and every other example on this page should print as it ' +
+      'looks on the screen, with its notes under its text. Press Fail if the printed footnotes are in their sentences ' +
+      'or missing, or the glossary note is still a footnote in print.</p>',
+    reference: '<div style="font:1rem/1.5 system-ui,sans-serif">A glossary entry (printed in place) reads straight through on paper.</div>',
+    referenceCaption: 'Reference: the example in the print preview',
+  });
+</script>
+</html>

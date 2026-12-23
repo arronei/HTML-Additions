@@ -5,6 +5,7 @@
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="resources/fixture.js"></script>
+<script src="resources/helpers.js"></script>
 <style>
   body { font: 16px/1.25 sans-serif; margin: 0; }
   article, section, p { margin: 0; }
@@ -25,6 +26,9 @@
   promise_test(async (t) => {
     const $ = await fixture(t, `
       <article><section><p>A<note id="n">In the section.</note></p></section><p id="after">After the section.</p></article>`);
+    // Added precondition: without it this subtest passed in a browser without the note element, where the note's text
+    // stays in the section's paragraph, which is above the paragraph after the section.
+    assert_shown_as_footnote($('#n'), $('section p'));
     assert_less_than_equal(box($('#n')).bottom, box($('#after')).top + 1);
   }, 'a note in a nested section collects at the end of that section');
 
@@ -97,10 +101,234 @@
   }, 'adding a notes element moves the notes before it');
 
   promise_test(async (t) => {
+    // Added precondition: without it this subtest passed in a browser without the note element, which shows every
+    // note in place.
+    await assert_notes_supported();
     const $ = await fixture(t, `
       <article><p id="p" class="narrow">Text<note id="n" style="float: none">in place</note>.</p></article>`);
     assert_greater_than_equal(box($('#n')).top, box($('#p')).top - 1, 'top');
     assert_less_than_equal(box($('#n')).bottom, box($('#p')).bottom + 1, 'bottom');
     assert_greater_than(box($('#n')).left, box($('#p')).left, 'after the text before it');
   }, 'float: none shows the note in place');
+
+  // ---- Added in the requirement-by-requirement pass (2026-12-23). See REQUIREMENTS.md. ----
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article id="article" style="width: 500px">
+        <p id="p">Text<note id="n">The footnote.</note></p>
+        <notes id="used"></notes>
+        <section id="section" style="width: 300px"><p>A section with no notes.</p><notes id="unused"></notes></section>
+      </article>`);
+    assert_shown_as_footnote($('#n'), $('#p'));
+    inside($('#n'), $('#used'), 'precondition: the note is in the article\'s notes element (#the-notes-element)');
+    for (const id of ['used', 'unused']) {
+      assert_equals(getComputedStyle($(`#${id}`)).display, 'block', `notes { display: block } is in the user agent style sheet (#user-agent-styles): #${id}`);
+    }
+    const unused = $('#unused');
+    assert_true(isDrawn(unused), 'a notes element that is no note\'s notes area is still rendered: it has a box (#the-notes-element)');
+    assert_equals(box(unused).height, 0, 'and it has no content, so its box has no height (#the-notes-element)');
+    assert_near(box(unused).width, 300, 'its box is a block box, as wide as the section it is in (#user-agent-styles: notes { display: block })');
+    assert_near(box($('#used')).width, 500, 'the notes element that shows the note is a block box, as wide as the article (#user-agent-styles)');
+    assert_greater_than(box($('#used')).height, 10, 'and it is as high as the footnote in it (#the-notes-element, #footnote-presentation)');
+  }, 'a notes element is a block box, and one that is no note\'s notes area is rendered with no content');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article id="article">
+        <p id="p">Text<note id="n">The article's footnote.</note></p>
+        <section id="section"><p>A section.</p><notes id="in-section"></notes></section>
+        <footer id="footer">F</footer>
+      </article>`);
+    assert_greater_than_equal(box($('#n')).top, box($('#footer')).bottom - 1,
+      'a notes element in a nested section has the section as its footnote scope, not the article, so it is not the notes area of the article\'s note: the note goes to the end of the article (#the-notes-element: "has the same footnote scope as the note")');
+    assert_less_than_equal(box($('#n')).bottom, box($('#article')).bottom + 1, 'the note is in the article (#the-notes-element)');
+    assert_equals(box($('#in-section')).height, 0, 'and the section\'s notes element stays empty (#the-notes-element)');
+  }, 'a notes element in a nested section does not collect the notes of the section around it');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article id="article">
+        <section id="section"><p id="p">Text<note id="n">The section's footnote.</note></p><p id="last">Last in the section.</p></section>
+        <notes id="outer"></notes>
+      </article>`);
+    assert_greater_than_equal(box($('#n')).top, box($('#last')).bottom - 1, 'the note is a footnote at the end of its own scope, the section (#the-notes-element: an anonymous block box)');
+    assert_less_than_equal(box($('#n')).bottom, box($('#section')).bottom + 1,
+      'a notes element of the article has another footnote scope than a note in the section, so it is not that note\'s notes area (#the-notes-element)');
+    assert_equals(getComputedStyle($('#outer')).display, 'block', 'the article\'s notes element is rendered (#user-agent-styles)');
+    assert_equals(box($('#outer')).height, 0, 'and it stays empty (#the-notes-element)');
+  }, 'a notes element does not collect the notes of a nested section');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article id="article">
+        <p id="p">Text<note id="a">First.</note> and<note id="b">Second.</note></p>
+        <div><div><h2>Notes</h2><notes id="deep"></notes></div></div>
+        <footer id="footer">F</footer>
+      </article>`);
+    assert_shown_as_footnote($('#a'), $('#p'));
+    inside($('#a'), $('#deep'), 'a notes element inside elements that are not sectioning content has the article as its footnote scope, so it is the notes area of the article\'s notes (#the-notes-element, #the-note-element: footnote scope)');
+    inside($('#b'), $('#deep'), 'the second note is there too (#the-notes-element)');
+    assert_less_than_equal(box($('#b')).bottom, box($('#footer')).top + 1, 'and so above the footer (#example-notes-element)');
+  }, 'a notes element nested in divs collects the notes of its footnote scope');
+
+  promise_test(async (t) => {
+    // The spec's example of notes in a table (#example-table-notes), and the same table with no notes element.
+    const table = (id) => `<table id="table-${id}"><tr><th>Year<th>Revenue<tr><td>2025<td id="cell-${id}">12.4<note id="n-${id}">Restated in March 2026.</note></table>`;
+    const $ = await fixture(t, `
+      <section>${table('a')}<notes id="ns"></notes></section>
+      <section id="section">${table('b')}<p id="last">Last.</p></section>`);
+    assert_shown_as_footnote($('#n-a'), $('#table-a'), 'the note written in a table cell appears below the table (#example-table-notes)');
+    inside($('#n-a'), $('#ns'), 'in the section\'s notes element (#the-notes-element)');
+    assert_less_than(box($('#cell-a')).height, 40, 'the cell has the figure and the call, one line, and not the note (#footnote-presentation)');
+    assert_greater_than_equal(box($('#n-b')).top, box($('#last')).bottom - 1, 'with no notes element, the note goes to the end of its footnote scope, the section: a table or a cell is not a scope (#the-notes-element, #the-note-element: footnote scope)');
+    inside($('#n-b'), $('#section'), 'in the section');
+  }, 'a note in a table cell is shown below the table, in the section\'s notes area');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article id="article" style="width: 400px; padding: 20px 30px; border: 5px solid">
+        <p id="p">Text<note id="n">The footnote.</note></p><footer id="footer">F</footer>
+      </article>`);
+    const [note, article] = [box($('#n')), box($('#article'))];
+    assert_greater_than_equal(note.top, box($('#footer')).bottom - 1, 'with no notes element, the notes area is the last child of the scope\'s principal box, after its last child (#the-notes-element)');
+    assert_near(note.left, article.left + 35, 'the notes area is a child box, so it is inside the article\'s padding and border, and the footnote is a block box at its start (#the-notes-element, #footnote-presentation)');
+    assert_near(note.width, 400, 'the footnote is a block box, as wide as the article\'s content box (#footnote-presentation)');
+    assert_near(article.bottom - note.bottom, 25, 'the notes area is the last child: after it come only the article\'s padding and border (#the-notes-element)');
+  }, 'the generated notes area is a block box inside the scope, after its last child');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <div id="wrap"><p id="p">Text in the body.<note id="n">The body's footnote.</note></p><p id="last">Last.</p></div>`);
+    assert_greater_than_equal(box($('#n')).top, box($('#wrap').parentNode).bottom - 1,
+      'a note with no sectioning content ancestor has the body as its footnote scope, so its notes area is the last child of the body\'s box, after everything else in the body (#the-notes-element, #the-note-element: footnote scope)');
+    assert_less_than_equal(box($('#n')).bottom, box(document.body).bottom + 1, 'and inside the body (#the-notes-element)');
+  }, 'a note in no section is a footnote at the end of the body');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <div><p id="p">Text in the body.<note id="n">The body's footnote.</note></p><p id="q">More.</p></div>
+      <notes id="body-notes"></notes>
+      <p id="last">Last.</p>`);
+    assert_shown_as_footnote($('#n'), $('#q'));
+    inside($('#n'), $('#body-notes'), 'a notes element whose footnote scope is the body is the notes area of the body\'s notes (#the-notes-element)');
+    assert_less_than_equal(box($('#n')).bottom, box($('#last')).top + 1, 'so the note is above what comes after the notes element');
+  }, 'a notes element in the body collects the body\'s notes');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article id="article">
+        <p id="p">One<note id="a">First.</note> two<note id="b">Second.</note> three<note id="c">Third.</note></p>
+        <notes id="ns" style="width: 400px; margin-left: 40px"></notes>
+      </article>`);
+    assert_shown_as_footnote($('#a'), $('#p'));
+    const [a, b, c, ns] = ['a', 'b', 'c', 'ns'].map((id) => box($(`#${id}`)));
+    for (const [name, note] of [['first', a], ['second', b], ['third', c]]) {
+      assert_near(note.left, ns.left, `a note in the footnote presentation generates a block box in its notes area: the ${name} note starts at the notes area's edge (#footnote-presentation)`);
+      assert_near(note.width, 400, `the ${name} note's box is a block box, as wide as its notes area, not as wide as its text (#footnote-presentation: "Its display is block")`);
+    }
+    assert_near(a.top, ns.top, 'the first note is at the top of the notes area (#footnote-presentation)');
+    assert_greater_than_equal(b.top, a.bottom - 1, 'each box is placed after the boxes of earlier notes in tree order: the second below the first (#footnote-presentation)');
+    assert_greater_than_equal(c.top, b.bottom - 1, 'and the third below the second (#footnote-presentation)');
+    assert_near(ns.bottom, c.bottom, 'the notes element is as high as its notes (#the-notes-element)');
+  }, 'footnotes are block boxes, stacked in tree order in their notes area');
+
+  // Checked only with values for which "its display is block" and blockifying the computed value, as a float does,
+  // give the same box: a block-level box as wide as the notes area. See Ambiguities in REQUIREMENTS.md.
+  for (const display of ['inline', 'inline-block', 'inline-flex', 'table-cell']) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, `
+        <style>.styled note { display: ${display}; }</style>
+        <article id="article" class="styled">
+          <p id="p">One<note id="a">First.</note> two<note id="b">Second.</note></p>
+          <notes id="ns" style="width: 400px"></notes>
+        </article>`);
+      assert_shown_as_footnote($('#a'), $('#p'));
+      const [a, b, ns] = ['a', 'b', 'ns'].map((id) => box($(`#${id}`)));
+      assert_near(a.width, 400, `a footnote's display is block, whatever its computed value: with display: ${display} its box is still as wide as the notes area (#footnote-presentation)`);
+      assert_near(b.left, ns.left, `the second footnote starts at the notes area's edge, not beside the first (#footnote-presentation)`);
+      assert_greater_than_equal(b.top, a.bottom - 1, `and below it, as block boxes stack (#footnote-presentation)`);
+    }, `a footnote is a block box even when an author rule sets display: ${display}`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article id="article" style="width: 600px">
+        <p id="p">Some text<note id="fn">A footnote.</note> and<note id="left" style="float: left">L</note> more
+          text<note id="right" style="float: right">R</note> and<note id="start" style="float: inline-start">S</note> then the end of the paragraph.</p>
+        <footer id="footer">F</footer>
+      </article>`);
+    assert_shown_as_footnote($('#fn'), $('#footer'));
+    const p = box($('#p'));
+    for (const [id, value] of [['left', 'left'], ['right', 'right'], ['start', 'inline-start']]) {
+      const note = box($(`#${id}`));
+      assert_equals(getComputedStyle($(`#${id}`)).float, value, `float: ${value} on a note computes to ${value} (#presentations)`);
+      assert_greater_than_equal(note.top, p.top - 1, `float: ${value} is any other value than footnote, so the note is in place, rendered where it was written: it is in its paragraph (#presentations): top`);
+      assert_less_than_equal(note.bottom, p.bottom + 1, `float: ${value}: the note is in its paragraph, not in a notes area (#presentations): bottom`);
+    }
+    assert_near(box($('#left')).left, p.left, 'a note in place is rendered like any other element, so float: left floats it to the left edge (#presentations)');
+    assert_near(box($('#right')).right, p.right, 'and float: right floats it to the right edge (#presentations)');
+  }, 'a note with float: left, right, or inline-start is in place and floats like any other element');
+
+  // [what the author writes, where the note ends up, why]
+  const SWITCHES = [
+    ['.case note { float: none; }', 'in place', 'float: none is the in place presentation'],
+    ['.case note { float: initial; }', 'in place', 'the initial value of float is none, so float: initial is the in place presentation'],
+    ['.case note { float: unset; }', 'in place', 'float is not inherited, so unset is its initial value, none: the in place presentation'],
+    ['.case note { all: initial; }', 'in place', 'all: initial sets float to its initial value, none: the in place presentation'],
+    ['.case note { all: unset; }', 'in place', 'all: unset sets float to its initial value, none: the in place presentation'],
+    ['.case p { float: none; } .case note { float: inherit; }', 'in place', 'float: inherit takes the paragraph\'s none: the in place presentation'],
+    [':where(.case note) { float: none; }', 'in place', 'an author rule with zero specificity still wins over the user agent style sheet\'s note { float: footnote }'],
+    ['.case note { float: revert; }', 'footnote', 'note { float: footnote } is in the user agent style sheet, so revert in an author rule rolls back to it'],
+    ['.case note { float: none; } .case note { float: revert; }', 'footnote', 'revert rolls back to the user agent style sheet\'s float: footnote, whatever other author rules say'],
+    ['.case note { all: revert; }', 'footnote', 'all: revert rolls every property back to the user agent style sheet, where float is footnote'],
+    ['.case note { float: none; } .case p note { float: footnote; }', 'footnote', 'authors can write float: footnote themselves'],
+    ['.case note { float: none !important; } .case p note { float: footnote; }', 'in place', 'an important declaration wins'],
+    ['.case note { float: FOOTNOTE; display: inline; }', 'footnote', 'the footnote keyword is ASCII case-insensitive'],
+  ];
+  for (const [css, expected, why] of SWITCHES) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, `
+        <style>${css}</style>
+        <article><p id="probe-p">Probe<note id="probe">A footnote.</note></p><footer id="probe-footer">F</footer></article>
+        <article class="case" id="article"><p id="p" class="narrow">Text<note id="n">The note.</note> and more.</p><footer id="footer">F</footer></article>`);
+      assert_shown_as_footnote($('#probe'), $('#probe-footer'));
+      const [note, p] = [box($('#n')), box($('#p'))];
+      if (expected === 'footnote') {
+        assert_greater_than_equal(note.top, box($('#footer')).bottom - 1, `${why}, so the note is a footnote, in its notes area (#presentations, #user-agent-styles)`);
+      } else {
+        assert_greater_than_equal(note.top, p.top - 1, `${why}, so the note is rendered where it was written (#presentations): top`);
+        assert_less_than_equal(note.bottom, p.bottom + 1, `${why}, so the note is rendered where it was written (#presentations): bottom`);
+      }
+    }, `${css} shows the note ${expected === 'footnote' ? 'as a footnote' : 'in place'}`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article><p id="p">Text<note id="n">The footnote.</note></p><footer id="footer">F</footer></article>
+      <article><p id="q">Text<note id="m" style="float: none">in place</note></p></article>`);
+    assert_equals(getComputedStyle($('#n')).float, 'footnote', 'the user agent style sheet has note { float: footnote }, so a note\'s computed float is footnote by default (#user-agent-styles)');
+    assert_equals(getComputedStyle($('#n')).listStyleType, 'decimal', 'and note { list-style-type: decimal } (#user-agent-styles)');
+    assert_equals(getComputedStyle($('#m')).float, 'none', 'float: none on a note computes to none (#presentations)');
+    assert_equals(getComputedStyle($('#m')).display, 'inline', 'a note in place is an inline element by default, like a span: the user agent style sheet gives note no display (#user-agent-styles, #presentations)');
+  }, 'the computed float and list-style-type of a note come from the user agent style sheet');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article id="article">
+        <p id="p">Text<note id="shown">A footnote.</note></p>
+        <p id="hidden-p" hidden>Not rendered<note id="in-hidden">A note in a paragraph that is not rendered.</note></p>
+        <div style="display: none"><p>Not rendered<note id="in-none">A note in a display: none subtree.</note></p></div>
+        <notes id="ns"></notes>
+      </article>`);
+    assert_shown_as_footnote($('#shown'), $('#p'));
+    assert_false(isDrawn($('#in-hidden')), 'a note generates its box as part of rendering the content it is in; in a paragraph with the hidden attribute nothing is rendered, so the note has no box in the notes area or anywhere (#footnote-presentation)');
+    assert_false(isDrawn($('#in-none')), 'the same in a display: none subtree (#footnote-presentation)');
+    assert_near(box($('#ns')).height, box($('#shown')).height, 'so the notes element shows only the one footnote (#the-notes-element)');
+    $('#hidden-p').hidden = false;
+    await rendered();
+    assert_true(isDrawn($('#in-hidden')), 'when the paragraph is rendered again, its note is shown (#dynamic-changes)');
+    assert_greater_than_equal(box($('#in-hidden')).top, box($('#shown')).bottom - 1, 'as a footnote in the notes element, after the earlier note (#footnote-presentation)');
+    assert_less_than_equal(box($('#in-hidden')).bottom, box($('#ns')).bottom + 1, 'inside the notes element (#the-notes-element)');
+  }, 'a note in content that is not rendered generates no footnote');
 </script>

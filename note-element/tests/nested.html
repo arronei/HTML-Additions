@@ -6,6 +6,7 @@
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="resources/fixture.js"></script>
+<script src="resources/helpers.js"></script>
 <style>
   body { font: 16px/1.25 sans-serif; margin: 0; }
   article, section, p { margin: 0; }
@@ -75,4 +76,66 @@
     assert_equals(getComputedStyle($('#del')).textDecorationLine, 'line-through', 'the content keeps its own styles (#the-note-element)');
     assert_greater_than_equal(parseInt(getComputedStyle($('#b')).fontWeight), 700, 'bold stays bold (#the-note-element)');
   }, 'a note can hold any phrasing content, such as time, del, and b');
+
+  // ---- Added in the requirement-by-requirement pass (2026-12-23). See REQUIREMENTS.md. ----
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article id="article">
+        <p id="p">Text<note id="outer">Outer.<note id="inner">Inner.</note> Outer again.</note></p>
+        <notes id="ns" style="width: 400px; margin-left: 30px"></notes>
+      </article>`);
+    assert_shown_as_footnote($('#inner'), $('#p'));
+    const [outer, inner, ns] = ['outer', 'inner', 'ns'].map((id) => box($(`#${id}`)));
+    assert_greater_than_equal(inner.top, outer.bottom - 1, 'precondition: the inner note\'s box comes after the outer note\'s box (#footnote-presentation)');
+    assert_near(inner.left, ns.left, 'the inner note\'s box is "a box of its own in its notes area", so it starts at the notes area\'s edge, not indented under the outer note (#footnote-presentation, #alt-no-nesting)');
+    assert_near(inner.left, outer.left, 'at the same edge as its outer note (#footnote-presentation)');
+    assert_near(inner.width, 400, 'and it is a block box as wide as the notes area (#footnote-presentation)');
+    assert_near(outer.width, 400, 'like its outer note (#footnote-presentation)');
+  }, 'a note in a note has a box of its own in the notes area, as wide as its outer note\'s and not indented');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article id="article">
+        <p id="p">Zero.<note id="first">First.</note> Text.<note id="l1">Level one.<note id="l2">Level two.<note id="l3">Level three.</note> two again.</note>
+          one again.<note id="l2b">A second note in level one.</note></note> After.<note id="last">Last.</note></p>
+        <footer id="footer">F</footer>
+      </article>`);
+    const ids = ['first', 'l1', 'l2', 'l3', 'l2b', 'last'];
+    assert_greater_than_equal(box($('#first')).top, box($('#footer')).bottom - 1, 'precondition: the notes are footnotes at the end of the article (#footnote-presentation)');
+    for (let i = 1; i < ids.length; i++) {
+      assert_true(isDrawn($(`#${ids[i]}`)), `#${ids[i]} is shown: notes can be nested to any depth (#notes-in-notes)`);
+      assert_greater_than_equal(box($(`#${ids[i]}`)).top, box($(`#${ids[i - 1]}`)).bottom - 1,
+        `#${ids[i]} has a box of its own, placed after the box of #${ids[i - 1]}, the note before it in tree order (#footnote-presentation, #notes-in-notes)`);
+    }
+    assert_less_than_equal(box($('#last')).bottom, box($('#article')).bottom + 1, 'all of them in the article, the outermost note\'s footnote scope (#notes-in-notes)');
+  }, 'notes nested three deep each have a box in the notes area, in tree order');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article id="article">
+        <p id="p" style="white-space: nowrap">Text <note id="outer" style="float: none">in place <span id="b">before</span><note id="inner">Inner.</note><span id="a">after</span></note></p>
+        <footer id="footer">F</footer>
+      </article>`);
+    const [outer, inner, p] = [$('#outer'), $('#inner'), $('#p')];
+    assert_greater_than_equal(box(inner).top, box($('#footer')).bottom - 1, 'a note inside a note that is in place is still a footnote itself, in the notes area (#notes-in-notes, #presentations)');
+    assert_less_than_equal(box(outer).bottom, box(p).bottom + 1, 'the outer note, in place, is rendered where it was written (#presentations)');
+    assert_greater_than_equal(box(outer).top, box(p).top - 1, 'the outer note is in the paragraph');
+    assert_same_line($('#b'), $('#a'), 'the outer note\'s content before and after the inner note');
+    assert_greater_than(gap($('#b'), $('#a')), 2, 'when the outer note is in place, the inner note\'s call is in the running text, where the inner note was written (#calls-and-markers, #open-issues)');
+    assert_less_than(gap($('#b'), $('#a')), 20, 'and it is the call, not the inner note\'s text');
+  }, 'a note inside a note that is in place is a footnote, with its call in the running text');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <article id="article">
+        <p id="p">Text<note id="outer">Outer <note id="inner" style="float: none">inner, in place</note> again.</note></p>
+        <footer id="footer">F</footer>
+      </article>`);
+    const [outer, inner] = [$('#outer'), $('#inner')];
+    assert_shown_as_footnote(outer, $('#footer'));
+    assert_greater_than_equal(box(inner).top, box(outer).top - 1, 'a note in place is rendered where it was written, like any other element; it was written in the outer note, so it is in the outer note\'s box, in the notes area (#presentations)');
+    assert_less_than_equal(box(inner).bottom, box(outer).bottom + 1, 'in the outer note\'s box: bottom');
+    assert_greater_than(box(inner).left, box(outer).left, 'after the outer note\'s text before it');
+  }, 'a note in place inside a footnote is shown in the footnote');
 </script>

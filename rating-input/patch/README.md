@@ -30,19 +30,19 @@ them cover yet.
 
 ## What the patch implements
 
-Adds <input type=rating> behind the RatingInput runtime feature (implied by HTMLAdditions). A new RatingInputType (and a kInputRating FormControlType) gives the Rating state: the value is a number or the empty string for no rating, sanitized by snapping to min/max/step with defaults 1, 5 and 1 (step base is the minimum, halves round up, step=any only clamps); changing min, max or step re-snaps the value. valueAsNumber, stepUp() and stepDown() apply. A mouse press picks the least rating value at or past the pressed point along the inline axis (right to left and vertical writing modes included), and pressing the current rating clears it; label clicks and click() don't rate. ArrowRight/ArrowUp, ArrowLeft/ArrowDown (mirrored in right to left), Home, End, Delete and Backspace set the rating without wrapping, firing input then change; a read-only rating is focusable but unchangeable. required fails while there is no rating, read-only bars validation, and a rating with no rating adds no form entry. The control is exposed as a radiogroup named by its labels. It renders as a row of star symbols in a user-agent shadow tree that share the content box equally, with each symbol's filled part (value minus i, clamped to 0..1) drawn over it, styled by a feature-gated block in html.css. The clearable attribute (reflected by HTMLInputElement.clearable) adds a clear button: a slot the size of one symbol after the last symbol, in the same row, there whether or not the button is shown. The button is shown (an × in the slot) while the rating is mutable, not required and has a value; clicking it clears the rating and fires input then change, and clicking the slot while the button isn't shown does nothing.
+Adds <input type=rating> behind the RatingInput runtime feature (implied by HTMLAdditions). A new RatingInputType (and a kInputRating FormControlType) gives the Rating state: the value is a number or the empty string for no rating, sanitized by snapping to min/max/step with defaults 1, 5 and 1 (step base is the minimum, halves round up, step=any only clamps); changing min, max or step re-snaps the value. valueAsNumber, stepUp() and stepDown() apply, and stepDown() from no rating leaves no rating (HTML's step 10, which InputType::ApplyStep now runs for a rating). The user's own click or tap in the content box picks the least rating value at or past the point along the inline axis (right to left and vertical writing modes included), and clicking the current rating clears it; clicks in the padding or border, label clicks, click() and dispatched clicks don't rate, and the click focuses the rating as for any input. A mouse or pen hovering over the symbols gives a preview rating, drawn in place of the value and matched by the new :preview pseudo-class; there is none over the clear slot or the padding, while disabled or read-only, for touch, after a click until the pointer picks another rating or leaves the row, or with the new rating-preview: none property (auto | none, not inherited). ArrowRight/ArrowUp and ArrowLeft/ArrowDown (mirrored only by direction: rtl), Home, End, Delete and Backspace set the rating without wrapping, firing input then change; a read-only rating is focusable but unchangeable. required fails while there is no rating, read-only bars validation, and a rating with no rating adds no form entry. It renders in a user-agent shadow tree as a row of symbols that share the content box equally at about 1.25em each, with no limit on the symbol count. Each symbol is drawn twice, side by side: the empty part in color and the filled part (value or preview minus i, clamped to 0..1, never rounded) in accent-color, or a UA gold for auto, Highlight and GrayText in forced colors. The new ::rating-symbol pseudo-element styles every symbol: content takes a string or an image (anything else is the star), and color, accent-color, the font and opacity apply; html.css lightens it to 0.6 opacity during a preview. The clearable attribute adds a clear button in a slot after the last symbol, drawn as the new ::clear-icon pseudo-element (U+2715 at 0.6em), shown while the rating is mutable and has a value (required no longer hides it). Clicking it fires a trusted, cancelable beforeinput with inputType deleteContent (a new InputEvent type) and, if not canceled and still shown, clears the rating. The control is a radiogroup named by its labels, with one radio per rating value (named by the list attribute's datalist option labels, or "3 of 5"), aria-checked from the value, and a "Clear rating" button while the button is shown.
 
 ### Not implemented yet
 
-- The `::rating-symbol` pseudo-element isn't implemented, so `content` can't change the symbol (always U+2605) and authors can't style the symbols directly.
-- The fill color doesn't come from `accent-color`: the filled part uses a fixed UA color (#e8a317), the empty part uses `color` (GrayText by default). Forced colors use Highlight and GrayText.
-- The radios inside the group aren't exposed to accessibility: no per-rating radio objects, no "3 of 5" or `<datalist>` option names, no active-descendant focus, no read-only accessible description. The `list` attribute is ignored (DataList() returns null for this type).
-- No dragging or hover preview across the symbols (optional in the spec).
-- At most 100 symbols are drawn (the spec leaves a limit open); pointer picking uses the drawn count.
-- A partly filled symbol is clipped over the symbol's box, not the glyph's own ink box, so a 50% fill may not look exactly half of the star.
-- Not verified by building: the new FormControlType value also needed cases in components/autofill (form_autofill_util.cc), components/optimization_guide (page_content_proto_util.cc) and chrome/browser/ui/autofill (autofill_context_menu_utils.cc); any other exhaustive switch over blink::mojom::FormControlType outside the files searched would break the build. Unit tests that enumerate form control types (e.g. html_form_control_element_test.cc) don't list the new type.
-- The clear button isn't exposed to accessibility (the spec maps it to a "Clear rating" button in the group while it is shown): the whole shadow row is aria-hidden.
-- `::clear-icon` isn't implemented: the clear button always draws U+2715 at 0.6em in the empty color, and authors can't restyle it.
+- Assistive technologies don't get the checked radio (or the first) as the focused item while the rating has focus (the spec's implicit aria-activedescendant), and a read-only rating has no accessible description of its value ("3.7 of 5", "No rating"). Activating a radio sets its rating.
+- The radio and clear-button names ("3 of 5", "Clear rating") are new English strings with no translations, and aren't rebuilt when the element's language changes.
+- `::clear-icon` always exists in the shadow tree and is hidden while the button isn't shown; the spec has it exist only while shown, so getComputedStyle(el, '::clear-icon') returns a style then too.
+- Inherited properties other than color, accent-color, the font and opacity (for example visibility or text-shadow) also reach the symbols and the clear icon from `::rating-symbol` and `::clear-icon`.
+- With accent-color: auto the fill is a fixed gold (#e8a317), not a color chosen to contrast with the empty color.
+- A translucent fill doesn't show the empty symbol under it: the two parts are clipped side by side (REQUIREMENTS ambiguity 13, not tested).
+- No dragging (optional in the spec); a press released on another symbol is a click where it's released, and there's no touch-action.
+- A rating with a huge max (say 1e9) builds that many symbols and radios, as the spec sets no limit; the counts are only clamped to an int.
+- Not verified by building: the new FormControlType value also needed cases in components/autofill (form_autofill_util.cc), components/optimization_guide (page_content_proto_util.cc) and chrome/browser/ui/autofill (autofill_context_menu_utils.cc); any other exhaustive switch over blink::mojom::FormControlType, CSSSelector::PseudoType or PseudoId outside the files searched would break the build. The CSSSampleId 1030 for rating-preview was picked above the other patches' ids (up to 1020) and must stay unique across stacked patches.
 
 ## Before you start
 
@@ -87,8 +87,26 @@ The patch changes these files:
 - `chrome/browser/ui/autofill/autofill_context_menu_utils.cc`
 - `components/autofill/content/renderer/form_autofill_util.cc`
 - `components/optimization_guide/content/browser/page_content_proto_util.cc`
+- `third_party/blink/public/devtools_protocol/domains/DOM.pdl`
 - `third_party/blink/public/mojom/forms/form_control_type.mojom`
+- `third_party/blink/public/mojom/use_counter/metrics/css_property_id.mojom`
+- `third_party/blink/public/strings/blink_strings.grd`
+- `third_party/blink/renderer/core/accessibility/blink_ax_event_intent.cc`
+- `third_party/blink/renderer/core/css/css_properties.json5`
+- `third_party/blink/renderer/core/css/css_property_equality.cc`
+- `third_party/blink/renderer/core/css/css_selector.cc`
+- `third_party/blink/renderer/core/css/css_selector.h`
+- `third_party/blink/renderer/core/css/css_test_helpers.cc`
+- `third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc`
+- `third_party/blink/renderer/core/css/parser/css_selector_parser.cc`
+- `third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc`
+- `third_party/blink/renderer/core/css/rule_set.cc`
+- `third_party/blink/renderer/core/css/selector_checker.cc`
+- `third_party/blink/renderer/core/events/input_event.cc`
+- `third_party/blink/renderer/core/events/input_event.h`
 - `third_party/blink/renderer/core/html/build.gni`
+- `third_party/blink/renderer/core/html/forms/html_input_element.cc`
+- `third_party/blink/renderer/core/html/forms/html_input_element.h`
 - `third_party/blink/renderer/core/html/forms/html_input_element.idl`
 - `third_party/blink/renderer/core/html/forms/input_type.cc`
 - `third_party/blink/renderer/core/html/forms/input_type.h`
@@ -97,18 +115,73 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/forms/rating_input_type.h`
 - `third_party/blink/renderer/core/html/html_attribute_names.json5`
 - `third_party/blink/renderer/core/html/resources/html.css`
+- `third_party/blink/renderer/core/html/shadow/shadow_element_names.json5`
+- `third_party/blink/renderer/core/html/shadow/shadow_element_utils.cc`
+- `third_party/blink/renderer/core/inspector/inspector_dom_agent.cc`
+- `third_party/blink/renderer/core/style/computed_style_constants.h`
 - `third_party/blink/renderer/modules/accessibility/ax_node_object.cc`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
 - `third_party/blink/web_tests/wpt_internal/rating-input/README.md`
+- `third_party/blink/web_tests/wpt_internal/rating-input/REQUIREMENTS.md`
 - `third_party/blink/web_tests/wpt_internal/rating-input/accessibility.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/autofill.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/baseline-passes.json`
 - `third_party/blink/web_tests/wpt_internal/rating-input/clearable.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/dragging.html`
 - `third_party/blink/web_tests/wpt_internal/rating-input/edge-cases.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/examples.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/idl.html`
 - `third_party/blink/web_tests/wpt_internal/rating-input/keyboard.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/manual/assistive-technology-manual.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/manual/drawing-and-dragging-manual.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/manual/steps.js`
 - `third_party/blink/web_tests/wpt_internal/rating-input/pointer.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/preview.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/accent-color-ref.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/accent-color.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/clear-icon-default-ref.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/clear-icon-default.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/clear-icon-ref.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/clear-icon.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/clear-slot-ref.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/clear-slot.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/empty-color-ref.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/empty-color.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/fill-default-symbol-ref.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/fill-default-symbol.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/fill-fraction-ref.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/fill-fraction.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/fill-rtl-ref.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/fill-rtl.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/fill-vertical-ref.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/fill-vertical.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/placeholder-ref.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/placeholder.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/preview-after-click-ref.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/preview-after-click.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/preview-fill-half-rtl-ref.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/preview-fill-half-rtl.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/preview-fill-ref.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/preview-fill.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/preview-lighter-ref.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/preview-lighter.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/preview-none-ref.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/preview-none.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/symbol-content-fallback-ref.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/symbol-content-fallback.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/symbol-image-ref.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/symbol-image.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/symbol-properties-ref.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/symbol-properties.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/resources/autofill-form.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/resources/blank.html`
 - `third_party/blink/web_tests/wpt_internal/rating-input/resources/fixture.js`
+- `third_party/blink/web_tests/wpt_internal/rating-input/resources/pointer.js`
+- `third_party/blink/web_tests/wpt_internal/rating-input/styling.html`
 - `third_party/blink/web_tests/wpt_internal/rating-input/submission.html`
 - `third_party/blink/web_tests/wpt_internal/rating-input/value.html`
 - `tools/metrics/histograms/enums.xml`
+- `tools/metrics/histograms/metadata/blink/enums.xml`
 
 ## Build
 
@@ -157,7 +230,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Second patch (2026-12-17): added the clearable attribute and its clear button (the clearable IDL attribute, the slot in the shadow row, pointer hit-testing that counts the slot, and html.css for the slot), for the new clearable.html test. Resynced wpt_internal with the proposal's tests (clearable.html, README.md) and added edge cases for adding and removing clearable, required and readonly changing, and the symbol count.
+Third patch (2026-12-23), for the proposal's new tests (71 to 234 subtests) after review merge a2d05d3 and the focus rule (d3d7438): picking moved from mousedown to the click (the user's own, in the content box; the slot fires the clear button's beforeinput deleteContent, a new InputEvent type); a hover preview with :preview and the rating-preview property, which ends on readonly, disabled and rating-preview: none; ::rating-symbol and ::clear-icon (new pseudo-element and PseudoId plumbing, element-backed in the shadow tree, drawn by a ::before from a shadow-tree style sheet, content normalized in AdjustStyle); the fill color from accent-color; no 100-symbol cap; required no longer hides the clear button; arrow keys depend only on direction, not the writing mode; radios and a clear button for assistive technologies (list attribute now respected); stepDown() from no rating leaves no rating. The spec's focus rule (a click on the symbols or the label focuses the rating unless it is disabled, on every platform) needs no code: Blink focuses a mouse-focusable input on mousedown on every platform, read-only included, never a disabled one, and a label click focuses its control. Resynced wpt_internal byte for byte with the proposal's tests (now with reftests/, resources/, manual/) and extended edge-cases.html (no cap, the beforeinput, required with the clear button, content fallback).
 
 ## Feedback
 

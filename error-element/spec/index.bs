@@ -1,0 +1,715 @@
+<pre class=metadata>
+Title: The Error Element
+Shortname: error-element
+Level: none
+Status: LD
+ED: https://arronei.github.io/HTML-Additions/error-element/spec/
+Repository: arronei/HTML-Additions
+Editor: Arron Eicholz
+Abstract: This specification extends HTML with an <code>error</code> element that shows a form
+    control's validation message in the page. It names its control with <code>for</code>, as a
+    <code>label</code> does. It is hidden until the control has a problem to report, then shows the
+    browser's own message or the author's, and hides again when the problem is fixed. The browser
+    shows no bubble for that control, and tells assistive technologies which message belongs to
+    which control. None of it needs script.
+Markup Shorthands: markdown yes, css no
+Complain About: accidental-2119 no, missing-example-ids yes
+Assume Explicit For: yes
+</pre>
+
+<pre class=link-defaults>
+spec:html; type:element; text:input
+spec:html; type:element; text:select
+spec:html; type:element; text:textarea
+spec:html; type:element; text:form
+spec:html; type:element; text:fieldset
+spec:html; type:element; text:label
+spec:html; type:element; text:output
+spec:html; type:element-attr; for:input; text:required
+spec:html; type:element-attr; for:input; text:pattern
+spec:html; type:element-attr; for:label; text:for
+spec:html; type:interface; text:ValidityState
+spec:html; type:interface; text:HTMLElement
+spec:html; type:attribute; for:ValidityState; text:customError
+spec:html; type:attribute; for:ValidityState; text:valueMissing
+spec:html; type:attribute; for:ValidityState; text:typeMismatch
+spec:html; type:attribute; for:ValidityState; text:valid
+spec:html; type:attribute; for:HTMLInputElement; text:validationMessage
+spec:html; type:method; for:HTMLInputElement; text:setCustomValidity(error)
+spec:html; type:method; for:HTMLInputElement; text:checkValidity()
+spec:html; type:method; for:HTMLInputElement; text:reportValidity()
+spec:html; type:dfn; text:being rendered
+spec:html; type:dfn; text:candidate for constraint validation
+spec:html; type:dfn; text:interactively validate the constraints
+spec:html; type:dfn; text:report validity steps
+spec:html; type:dfn; text:reset algorithm
+spec:html; type:dfn; text:submittable elements
+spec:html; type:dfn; text:user validity
+spec:html; type:dfn; text:form-associated custom element
+spec:dom; type:dfn; text:tree order
+spec:accname-1.2; type:dfn; text:accessible description
+</pre>
+
+<pre class=anchors>
+spec: dom; urlPrefix: https://dom.spec.whatwg.org/
+    type: dfn
+        text: ID; url: #concept-id
+        text: tree; url: #concept-tree
+spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
+    urlPrefix: form-control-infrastructure.html
+        type: dfn
+            text: satisfies its constraints; url: #concept-fv-valid
+    urlPrefix: semantics-other.html
+        type: selector
+            text: :user-invalid; url: #selector-user-invalid
+            text: :invalid; url: #selector-invalid
+</pre>
+
+
+<h2 id=intro>Introduction</h2>
+
+*This section is non-normative.*
+
+HTML can check a form without script: <{input/required}>, <code>type=email</code>,
+<{input/pattern}>, and the rest. What it can't do without script is say what is wrong in the page.
+The browser shows a bubble instead. The bubble shows one problem at a time, goes away by itself,
+can't be styled, and doesn't look like the site. So most sites turn it off and write the same code
+again: listen for <code>invalid</code>, cancel it, copy {{HTMLInputElement/validationMessage}} into
+an element beside the field, connect the two with <code>aria-describedby</code>, set
+<code>aria-invalid</code>, and undo it all when the user fixes the value.
+
+The <{error}> element does that job.
+
+<div class=example id=example-intro>
+    <xmp highlight=html>
+    <label for="email">Email</label>
+    <input id="email" name="email" type="email" required>
+    <error for="email"></error>
+    </xmp>
+
+    Nothing shows at first. If the user types "sam" and leaves the field, or submits the form, the
+    browser's own message appears where the <{error}> element is, in the browser's language. It goes
+    away as soon as the value is a valid email address.
+
+    <figure>
+        <img src="images/intro.png" width=466 height=112 alt="A field labelled Email with the value sam and a red border. Below it, in red text: Please include an '@' in the email address.">
+        <figcaption>One possible rendering. The words are the browser's. The red border is the author's <code>:user-invalid</code> rule.</figcaption>
+    </figure>
+</div>
+
+<div class=example id=example-intro-own-words>
+    An author can write the message instead, and can write one for each kind of problem:
+
+    <xmp highlight=html>
+    <label for="email">Email</label>
+    <input id="email" name="email" type="email" required>
+    <error for="email" match="valueMissing">Enter your email address so we can send the receipt.</error>
+    <error for="email" match="typeMismatch">Enter an address like name@example.com.</error>
+    </xmp>
+
+    <figure>
+        <img src="images/own-words.png" width=466 height=112 alt="An empty field labelled Email with a red border. Below it, in red text: Enter your email address so we can send the receipt.">
+        <figcaption>The form was submitted with the field empty, so the first message shows.</figcaption>
+    </figure>
+</div>
+
+The checks themselves don't change. A form with <{error}> elements accepts and blocks exactly the
+same values as one without them.
+
+
+<h2 id=the-error-element>The <code>error</code> element</h2>
+
+<dl class=element>
+    : <a href="https://html.spec.whatwg.org/multipage/dom.html#concept-element-categories">Categories</a>
+    :: Flow content.
+    :: Phrasing content.
+    : <a href="https://html.spec.whatwg.org/multipage/dom.html#concept-element-contexts">Contexts in which this element can be used</a>
+    :: Where phrasing content is expected, but not inside a <{label}> element.
+    : <a href="https://html.spec.whatwg.org/multipage/dom.html#concept-element-content-model">Content model</a>
+    :: Phrasing content, but with no labelable element or <{error}> element descendants.
+    : <a href="https://html.spec.whatwg.org/multipage/dom.html#concept-element-attributes">Content attributes</a>
+    :: Global attributes
+    :: <{error/for}> — The control whose problems the element shows
+    :: <{error/match}> — The kinds of problem the element is for
+    : <a href="https://html.spec.whatwg.org/multipage/dom.html#concept-element-dom">DOM interface</a>
+    :: {{HTMLErrorElement}}
+</dl>
+
+The <dfn element export>error</dfn> element <a href="https://html.spec.whatwg.org/multipage/dom.html#represents">represents</a> a message about a problem with the value
+of a form control.
+
+Note: The parser needs no change. Browsers already parse <code>&lt;error></code> as an ordinary
+element with an end tag.
+
+<h3 id=the-for-attribute>The <code>for</code> attribute</h3>
+
+The <dfn element-attr for=error>for</dfn> content attribute names the control. If specified, its
+value must be the [=ID=] of a [=submittable elements|submittable element=] in the same [=tree=] as
+the <{error}> element.
+
+An <{error}> element's <dfn export>reported control</dfn> is the first element in [=tree order=], in
+the <{error}> element's [=tree=], whose [=ID=] is the value of the <{error/for}> attribute, if there
+is one and it is a [=submittable elements|submittable element=]. Otherwise it is null.
+
+The submittable elements include [=form-associated custom elements=], so a custom element that calls
+<code>setValidity()</code> can have an <{error}> element like any built-in control.
+
+The <{error}> element can be anywhere in the tree: before or after the control, or in another part
+of the page. Authors should put it next to its control.
+
+<h3 id=the-match-attribute>The <code>match</code> attribute</h3>
+
+The <dfn element-attr for=error>match</dfn> content attribute says which kinds of problem the
+element is for. If specified, its value must be a [=set of space-separated tokens=], each of which is
+an [=ASCII case-insensitive=] match for the name of an attribute of {{ValidityState}} other than
+{{ValidityState/valid}}, such as <code>valueMissing</code> or <code>typeMismatch</code>.
+
+An <{error}> element <dfn export>matches the problems</dfn> of a control if:
+
+* it has no <{error/match}> attribute, or the attribute's value has no tokens; or
+* one of the tokens is an [=ASCII case-insensitive=] match for the name of a {{ValidityState}}
+    attribute, other than {{ValidityState/valid}}, that is true for the control.
+
+Tokens that name no {{ValidityState}} attribute match nothing.
+
+Note: The tokens are the names script already uses, so <code>match="tooShort"</code> is for the
+problem that <code>input.validity.tooShort</code> reports. A flag added to {{ValidityState}} later
+works here without another change. {{ValidityState/customError}} is the kind that
+{{HTMLInputElement/setCustomValidity(error)}} sets.
+
+
+<h2 id=showing>Showing a message</h2>
+
+<h3 id=when>When a control has a problem to report</h3>
+
+Each [=submittable elements|submittable element=] has a <dfn export>report requested</dfn> boolean,
+initially false.
+
+A control <dfn export>has a problem to report</dfn> while all of these are true:
+
+* it is a [=candidate for constraint validation=];
+* it does not [=satisfies its constraints|satisfy its constraints=]; and
+* its [=user validity=] is true, or its [=report requested=] is true.
+
+In practice this means a message appears:
+
+* after the user changes the control's value and leaves it, if the value is not valid;
+* for every control that is not valid, when the user submits the form; and
+* when script calls {{HTMLInputElement/reportValidity()}} on the control or its form.
+
+It goes away as soon as the value is valid, when the control is disabled or becomes read-only, and
+when the form is reset. A page that has just loaded shows no messages, and neither does tabbing
+through an empty required field.
+
+Note: The first two are when <a selector>:user-invalid</a> starts to match, so a red border and the
+message come and go together. {{HTMLInputElement/reportValidity()}} is the exception: it shows the
+browser's bubble today, but it does not make <a selector>:user-invalid</a> match.
+[=Report requested=] is there so that it shows <{error}> elements too.
+{{HTMLInputElement/checkValidity()}} only asks a question, and shows nothing.
+
+<h3 id=which>Which element shows</h3>
+
+<div algorithm>
+    To <dfn export>find the error element</dfn> for a control |control|:
+
+    1. If |control| does not [=has a problem to report|have a problem to report=], then return null.
+
+    1. [=list/For each=] <{error}> element |error| in |control|'s [=tree=], in [=tree order=]:
+
+        1. If |error|'s [=reported control=] is |control| and |error| [=matches the problems=] of
+            |control|, then return |error|.
+
+    1. Return null.
+</div>
+
+An <{error}> element is <dfn export>reporting</dfn> if it is the result of [=find the error
+element|finding the error element=] for its [=reported control=]. At most one <{error}> element is
+reporting for each control.
+
+<div class=example id=example-order>
+    A control can have several problems at once, and the first element that matches is the one that
+    shows. So the order in the document is the order of importance, and an element with no
+    <{error/match}> attribute goes last, for everything else.
+
+    <xmp highlight=html>
+    <label for="code">Booking code</label>
+    <input id="code" name="code" required minlength="6" pattern="[A-Z0-9]+">
+    <error for="code" match="valueMissing">Enter the code from your confirmation email.</error>
+    <error for="code" match="patternMismatch">Use only capital letters and digits.</error>
+    <error for="code"></error>
+    </xmp>
+
+    If the user types "ab-1", the value is both too short and in the wrong pattern. The second
+    message shows. After the user changes it to "AB1", only the length is wrong, no
+    <{error/match}> names it, and the last element shows the browser's message about the length.
+</div>
+
+<h3 id=what>What it shows</h3>
+
+An <{error}> element <dfn export>has its own message</dfn> if it has an element child, or a text node
+child that is not only [=ASCII whitespace=].
+
+While an <{error}> element is [=reporting=]:
+
+* if it [=has its own message=], it shows its contents;
+* otherwise, it shows its [=reported control=]'s <dfn export>browser message</dfn>, which is the
+    string the control's {{HTMLInputElement/validationMessage}} returns.
+
+The browser message is not added to the document. It is as if the element had a user agent shadow
+tree holding one <code>slot</code> element, whose fallback content is the browser message, and to
+which the element's child nodes are assigned only when it [=has its own message=]. The fallback
+content has the language of the browser message and <code>dir=auto</code>, because the message can be
+in a different language from the page.
+
+Note: A message set with {{HTMLInputElement/setCustomValidity(error)}} is also what
+{{HTMLInputElement/validationMessage}} returns, so an empty <{error}> element shows it. An element
+with its own contents shows those instead, whatever script set.
+
+<h3 id=bubble>The browser's bubble</h3>
+
+User agents show a message of their own, such as a bubble, when they [=interactively validate the
+constraints=] of a form or run the [=report validity steps=]. These are changed as follows:
+
+1. Before the user agent reports any problem, set [=report requested=] to true for each control that
+    is about to be reported: the controls that are not valid and whose <code>invalid</code> event
+    was not canceled.
+1. The user agent must not show its own message for a control that has an <{error}> element that is
+    [=reporting=] and [=being rendered=].
+
+Everything else stays the same. The user agent still moves focus to a control with a problem, and
+still blocks the submission. When it scrolls that control into view, it should bring the control's
+reporting <{error}> element into view too, if both fit.
+
+An <{error}> element that the author hid, for example with <code>display: none</code> on its
+section, is not being rendered. The bubble then shows as before, so the user is never left with a
+form that won't submit and doesn't say why.
+
+A control's [=reset algorithm=] also sets its [=report requested=] to false.
+
+<div class=example id=example-mixed>
+    Only controls that have an <{error}> element lose the bubble.
+
+    <xmp highlight=html>
+    <label>Name <input name="name" required></label>
+
+    <label for="email">Email</label>
+    <input id="email" name="email" type="email" required>
+    <error for="email"></error>
+    </xmp>
+
+    If the form is submitted empty, the email message shows in the page, and focus moves to the name
+    field, which gets a bubble because it has no <{error}> element.
+</div>
+
+
+<h2 id=rendering>Rendering</h2>
+
+<h3 id=the-reported-pseudo-class>The <code>:reported</code> pseudo-class</h3>
+
+The <dfn selector>:reported</dfn> pseudo-class matches an <{error}> element that is [=reporting=].
+
+<h3 id=default-style-sheet>Default style sheet</h3>
+
+The user agent style sheet is expected to include:
+
+<xmp highlight=css>
+error { display: block; color: light-dark(#b3261e, #ffb4ab); }
+error:not(:reported) { display: none; }
+</xmp>
+
+The colors are examples. The user agent's colors must have a contrast of at least 4.5:1 with the
+<code>Canvas</code> color.
+
+<div class=example id=example-styling>
+    Styling a message and its field together:
+
+    <xmp highlight=css>
+    input:user-invalid { border-color: crimson; }
+    error { color: crimson; font-size: 0.875rem; margin-block-start: 0.25rem; }
+    </xmp>
+</div>
+
+<div class=example id=example-reserve-space>
+    A message that appears pushes the rest of the form down. An author can keep room for it:
+
+    <xmp highlight=css>
+    error, error:not(:reported) { display: block; min-block-size: 1lh; }
+    error:not(:reported) { visibility: hidden; }
+    </xmp>
+
+    This suits a control with one <{error}> element. With several, each would keep its own room.
+</div>
+
+<div class=note>
+    Hiding is a rule in the user agent style sheet, as it is for the <{html-global/hidden}>
+    attribute, so an author rule such as <code>error { display: flex }</code> shows every message all
+    the time. Authors who change <code>display</code> should write
+    <code>error:reported { display: flex }</code>.
+</div>
+
+
+<h2 id=the-dom-interface>The DOM interface</h2>
+
+<xmp class=idl>
+[Exposed=Window]
+interface HTMLErrorElement : HTMLElement {
+  [HTMLConstructor] constructor();
+
+  [CEReactions] attribute DOMString htmlFor;
+  [CEReactions] attribute DOMString match;
+  readonly attribute HTMLElement? control;
+};
+</xmp>
+
+The <dfn attribute for=HTMLErrorElement>htmlFor</dfn> IDL attribute must [=reflect=] the
+<{error/for}> content attribute. The <dfn attribute for=HTMLErrorElement>match</dfn> IDL attribute
+must [=reflect=] the content attribute of the same name.
+
+The <dfn attribute for=HTMLErrorElement>control</dfn> getter steps are to return [=this=]'s
+[=reported control=].
+
+Note: <code>htmlFor</code> and <code>control</code> are the names <{label}> uses for the same things.
+To ask whether an element is showing, use <code>error.matches(":reported")</code>.
+
+
+<h2 id=other-features>Interaction with other features</h2>
+
+*This section is non-normative.*
+
+: The <code>invalid</code> event
+:: It fires as before. Canceling it still stops the focus change and the bubble for that control. It
+    doesn't stop the message after a submission, because submitting makes
+    <a selector>:user-invalid</a> match whether or not the event is canceled. A page that shows
+    errors with its own script has no <{error}> elements, so nothing changes for it.
+: <code>novalidate</code>
+:: The form submits without checks, as before. Messages still appear while the user fills in the
+    form, because <a selector>:user-invalid</a> still matches there. See [[#open-issues]].
+: Radio buttons
+:: When a group is required, every button in it has the same problem, so
+    <code>for</code> can name any one of them. After a submission the message shows once.
+: Disabled and read-only controls
+:: They are not checked, so they have no message.
+: The <a href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/">Matchvalue
+    Attribute</a> proposal
+:: Its new flag works as a token: <code>match="valueMismatch"</code>.
+: The <a href="https://arronei.github.io/HTML-Additions/collector-element/spec/">Collector
+    Element</a> proposal
+:: A collector is validated as a whole, so one <{error}> element for the collector shows the one
+    message for all of its pieces.
+
+
+<h2 id=older-browsers>Browsers without support</h2>
+
+*This section is non-normative.*
+
+An empty <{error}> element shows nothing in a browser that doesn't know it, and the browser's bubble
+still works, so the form is no worse off. An element with its own message is different: an unknown
+element's contents always show. Authors who write their own messages should hide them there:
+
+<xmp highlight=css>
+@supports not selector(:reported) {
+  error { display: none; }
+}
+</xmp>
+
+Script can check for support with <code>"HTMLErrorElement" in window</code>.
+
+
+<h2 id=changes-to-html>Changes to the HTML Standard</h2>
+
+To integrate this specification into the HTML Standard [[!HTML]], make these changes:
+
+1. In <a href="https://html.spec.whatwg.org/multipage/forms.html">Forms</a>, add a section for the
+    <{error}> element with the text of [[#the-error-element]], [[#showing]], and
+    [[#the-dom-interface]].
+1. In [=interactively validate the constraints=] and the [=report validity steps=], make the changes
+    in [[#bubble]].
+1. In the [=reset algorithm=] of each [=submittable elements|submittable element=], and when a
+    [=form-associated custom element=] is reset, set [=report requested=] to false.
+1. In <a href="https://html.spec.whatwg.org/multipage/semantics-other.html#pseudo-classes">pseudo-classes</a>,
+    add <a selector>:reported</a>.
+1. In the Rendering section, add [[#default-style-sheet]].
+1. Add the element to the index of elements, its attributes to the index of attributes, and
+    {{HTMLErrorElement}} to the index of interfaces.
+
+
+<h2 id=a11y>Accessibility considerations</h2>
+
+* While an <{error}> element is [=reporting=] and [=being rendered=], the user agent must add its
+    text to the end of its [=reported control=]'s [=accessible description=], after any text from
+    <code>aria-describedby</code>, and must expose the control as invalid, as
+    <code>aria-invalid="true"</code> does. An author's own <code>aria-invalid</code> attribute wins.
+* The description is used, and not the relation that <code>aria-errormessage</code> makes, because
+    descriptions are read when the user reaches the field.
+    <a href="https://adrianroselli.com/2023/04/exposing-field-errors.html">Tests in 2023</a> found
+    <code>aria-errormessage</code> was mostly not read then. User agents may expose that relation as
+    well.
+* When a message appears because the user left a field, focus is already somewhere else. The user
+    agent should announce the message politely, after it has announced the newly focused element.
+* When a form is submitted, focus moves to a control with a problem and its message is read as part
+    of the control's description, so the user agent should not announce the messages a second time.
+* Messages stay in the page until the problem is fixed, so there is no time limit for reading them,
+    and they grow with the text size and page zoom like other text.
+* An <{error}> element inside a <{label}> would become part of the control's name, which is why the
+    content model doesn't allow it.
+* Color alone must not say that a field has a problem. The message is text, so it does. Authors
+    should write messages that say how to fix the problem, not only that there is one.
+
+
+<h2 id=security-privacy>Security and privacy considerations</h2>
+
+* The element shows the page nothing new. Script can already read
+    {{HTMLInputElement/validationMessage}}, whose wording can reveal the browser's language. The
+    size of an <{error}> element reveals no more than that, though it can be measured with CSS alone.
+* A browser's bubble is drawn outside the page's control. A message in the page can be restyled or
+    covered by the page, but the page can already cancel the bubble and show anything it likes.
+* Validation in the browser is a help to users, not a protection. Servers must still check what they
+    receive.
+
+
+<h2 id=more-examples>More examples</h2>
+
+*This section is non-normative.*
+
+<div class=example id=example-radio>
+    One message for a group of radio buttons:
+
+    <xmp highlight=html>
+    <fieldset>
+      <legend>Delivery</legend>
+      <label><input type="radio" name="when" value="am" id="when-am" required> Morning</label>
+      <label><input type="radio" name="when" value="pm"> Afternoon</label>
+      <error for="when-am">Choose when we should deliver.</error>
+    </fieldset>
+    </xmp>
+</div>
+
+<div class=example id=example-several-kinds>
+    One message for two kinds of problem:
+
+    <xmp highlight=html>
+    <label for="guests">Guests</label>
+    <input id="guests" name="guests" type="number" min="1" max="8">
+    <error for="guests" match="rangeUnderflow rangeOverflow">We can seat 1 to 8 guests.</error>
+    <error for="guests"></error>
+    </xmp>
+</div>
+
+<div class=example id=example-script>
+    A check that needs script can still use the element. The script sets the problem, and the
+    element does the rest:
+
+    <xmp highlight=html>
+    <label for="user">User name</label>
+    <input id="user" name="user" required>
+    <error for="user"></error>
+
+    <script>
+      const user = document.getElementById("user");
+      user.addEventListener("input", () => user.setCustomValidity(""));
+      user.addEventListener("change", async () => {
+        const name = user.value;
+        const taken = await isTaken(name);
+        if (user.value === name) user.setCustomValidity(taken ? "That name is taken." : "");
+      });
+    </script>
+    </xmp>
+</div>
+
+
+<h2 id=later class=no-num>For later</h2>
+
+*This section is non-normative.* These ideas are not part of this specification. They are written
+down so that they aren't lost.
+
+<h3 id=later-server class=no-num>Errors from the server</h3>
+
+Some problems only the server can find, such as a card that was declined. The server sends the form
+back with the message in it, and wants it shown at once and cleared when the user changes the value:
+
+<xmp highlight=html>
+<input id="user" name="user" value="sam" required>
+<error for="user" initial>That name is taken.</error>
+</xmp>
+
+The name <code>initial</code> is a placeholder. Questions to settle then: whether the control is also
+invalid, so that the same value can't be sent again; and whether the message comes back if the user
+types the old value again. Until then, a server can use an ordinary element for these messages.
+
+<h3 id=later-summary class=no-num>A list of all the problems</h3>
+
+Long forms often start with a list of every problem, each a link to its field. An element could make
+that list from the form's controls after a failed submission:
+
+<xmp highlight=html>
+<form>
+  <errorsummary><h2>Please fix these</h2></errorsummary>
+  …
+</form>
+</xmp>
+
+The name is a placeholder. Questions to settle then: whether focus goes to the list or to the first
+field, whether the list shrinks as problems are fixed, and what each link says.
+
+<h3 id=later-bubble class=no-num>A styled bubble</h3>
+
+An <{error}> element with the <code>popover</code> attribute could be shown in the top layer and
+anchored to its control: the browser's bubble, with the author's style. This is close to what
+<a href="https://github.com/w3c/csswg-drafts/issues/7172">csswg-drafts issue 7172</a> asks for.
+See [[#alt-control-attribute]].
+
+<h3 id=later-timing class=no-num>Choosing when messages show</h3>
+
+A form attribute could ask for messages only after a submission, or while the user types. See
+[[#alt-timing]].
+
+
+<h2 id=alternate-proposals>Alternate proposals</h2>
+
+*This section is non-normative.*
+
+<h3 id=alt-names>Other names</h3>
+
+* <code>&lt;validationmessage></code> matches {{HTMLInputElement/validationMessage}} and can't be
+    mistaken for anything else. It is long for something each field needs.
+* <code>&lt;fielderror></code> says that it belongs to a field, so <code>&lt;error></code> stays free
+    for errors that don't come from validation.
+* For <{error/match}>: <code>when</code>, or one attribute for each kind of problem. The Radix UI
+    library calls this <a href="https://www.radix-ui.com/primitives/docs/components/form"><code>match</code></a>,
+    with the same {{ValidityState}} names as values.
+* For <a selector>:reported</a>: <code>:showing</code> or <code>:active-error</code>.
+
+<h3 id=alt-control-attribute>An attribute on the control</h3>
+
+The control could name its message, as <code>aria-describedby</code> does:
+
+<xmp highlight=html>
+<input id="email" type="email" required validationmessage="email-error">
+<p id="email-error"></p>
+</xmp>
+
+A Chromium engineer suggested this in
+<a href="https://github.com/w3c/csswg-drafts/issues/7172">csswg-drafts issue 7172</a>, pointing at a
+popover that the author supplies in place of the bubble. It needs no new element, and works with an
+element that already has a role in the page. But the browser would have to hide, show, and fill an
+ordinary element such as a <code>&lt;p></code>, a list of messages for different problems needs
+another feature, and each control needs a second ID.
+
+<h3 id=alt-any-element>An attribute on any element</h3>
+
+<code>&lt;p errorfor="email"></code> gives the same behavior without a new element. Every element
+could then be hidden by it and filled by the browser, and it has no name in CSS or the accessibility
+tree other than the attribute.
+
+<h3 id=alt-output>The <code>output</code> element</h3>
+
+<{output}> already has a <code>for</code> attribute and is a live region. It is for the result of a
+calculation, its <code>for</code> lists what went into the result, and its contents are always shown.
+
+<h3 id=alt-no-id>No IDs</h3>
+
+An <{error}> element without <{error/for}> could belong to the control in the same <{label}>:
+<code>&lt;label>Email &lt;input> &lt;error>&lt;/error>&lt;/label></code>. It reads well, but a label's
+contents are the control's name, so screen readers would say the error as part of the name unless
+naming made an exception.
+
+<h3 id=alt-one-message>One message for every problem</h3>
+
+Without <{error/match}>, an element has the browser's message or a single message of the author's.
+That is a smaller feature. One text then has to cover "you left this empty" and "this isn't an email
+address", or the author goes back to script.
+
+<h3 id=alt-children>All the messages in one element</h3>
+
+One <{error}> element could hold a child for each kind of problem. The markup groups well, but
+needs a second element or a global attribute that means something only there.
+
+<h3 id=alt-attributes>Messages in attributes</h3>
+
+Attributes such as <code>requirederror="Enter your email"</code> were suggested on
+<a href="https://lists.w3.org/Archives/Public/public-whatwg-archive/2012May/0065.html">the WHATWG
+list in 2012</a> and in
+<a href="https://github.com/whatwg/html/issues/9878">whatwg/html issue 9878</a>. They change the
+words but not where they show, can't hold a link or emphasis, and add an attribute for every kind of
+problem. Firefox had one, <code>x-moz-errormessage</code>, and
+<a href="https://bugzil.la/1513890">removed it</a>.
+
+<h3 id=alt-all-messages>Showing every problem at once</h3>
+
+Every matching element could show, not only the first. A password field could then list each rule that
+is not met. For most fields one clear message is easier to act on, and a missing value usually
+has no other problem.
+
+<h3 id=alt-bubble>Keeping the bubble</h3>
+
+The bubble could show as well as the <{error}> element. The user would read the same message twice,
+one over the other. Or authors could turn it off with a form attribute, which is one more thing to
+remember.
+
+<h3 id=alt-timing>Other times to show the message</h3>
+
+* <strong>Only after a submission.</strong> Nothing interrupts the user while they fill in the form,
+    but they learn of every mistake at the end.
+* <strong>While typing.</strong> An email address is not valid until it is nearly complete, so the
+    message would show for almost everyone.
+* <strong>The author chooses</strong>, for each form. See [[#later-timing]].
+
+<h3 id=alt-css>CSS alone</h3>
+
+* <code>error { display: none } input:user-invalid + error { display: block }</code> can show and
+    hide a message today. It can't show the browser's words, tell assistive technologies which field
+    the message belongs to, or stop the bubble.
+* A <code>::validation-message</code> pseudo-element, the first idea in
+    <a href="https://github.com/w3c/csswg-drafts/issues/7172">csswg-drafts issue 7172</a>, styles the
+    bubble but leaves it a bubble. The two could exist together.
+* A pseudo-class for each kind of problem, such as <code>:invalid(too-short)</code>, is discussed in
+    <a href="https://github.com/w3c/csswg-drafts/issues/1525">csswg-drafts issue 1525</a>. With it, CSS
+    could explain what <{error/match}> does.
+
+<h3 id=alt-script>Script</h3>
+
+Pages do this now with <code>invalid</code>, <code>input</code>, and <code>change</code> listeners.
+<a href="https://github.com/whatwg/html/issues/9878">whatwg/html issue 9878</a> lists what makes it
+hard: nothing tells a script whether to show a message or only to check, and no event says that a
+problem is gone.
+
+
+<h2 id=open-issues>Open issues</h2>
+
+Issue: <strong>Names.</strong> Are <{error}>, <{error/match}>, and <a selector>:reported</a> the
+right names? Is <{error}> too general for something that only works with form controls? See
+[[#alt-names]].
+
+Issue: <strong>The CSS that explains it.</strong> Hiding is a user agent style sheet rule. Choosing
+the element that shows depends on another element, its control, which CSS can't follow through an ID,
+and the browser message has no CSS form: <code>content</code> has no value for it.
+
+Issue: <strong>The language of the browser message.</strong> It is in the browser's language, not the
+page's, so a French page can show an English message to someone with an English browser. The bubble
+has the same problem, but it is easier to notice in the page. Should the message follow
+<code>lang</code> when the browser has that language?
+
+Issue: <strong><code>reportValidity()</code> and <code>:user-invalid</code>.</strong> After
+{{HTMLInputElement/reportValidity()}} the message shows but <a selector>:user-invalid</a> may not
+match, so a red border would be missing. Should {{HTMLInputElement/reportValidity()}} set
+[=user validity=] for a control that has an <{error}> element, or for every control?
+
+Issue: <strong><code>novalidate</code>.</strong> Should <{error}> elements stay hidden in a form with
+<code>novalidate</code>? Many pages set it only to stop the bubble, and may still want messages.
+
+Issue: <strong>Coming back while typing.</strong> Once a field has been reported, a message that went
+away can come back in the middle of typing, because <a selector>:user-invalid</a> does. Should it
+wait until the user leaves the field again?
+
+Issue: <strong>Groups of controls.</strong> A date in three fields may want one message. Should
+<{error/for}> accept the ID of a <{fieldset}>, and show the first problem inside it, or a list of IDs?
+
+Issue: <strong>An empty message for a custom element.</strong> A [=form-associated custom element=]
+always gives a message with <code>setValidity()</code>, but can't get the browser's own wording. See
+<a href="https://github.com/whatwg/html/issues/10360">whatwg/html issue 10360</a>.
+
+Issue: <strong>Layout shift.</strong> A message that appears when the user leaves a field can move the
+button they are about to click. Should user agents delay it until the click is finished?
+
+Issue: <strong>Shadow trees.</strong> <{error/for}> only finds a control in the same tree. A field
+component that keeps its input in a shadow tree has to put the <{error}> element there too.

@@ -20,7 +20,8 @@ to be read, and goes away by itself.
 - The browser announces each toast to assistive technologies, and showing one never moves the focus.
 - The browser decides how long a toast stays, from the length of its text and the user's own settings. The clock stops
   while the user points at a toast, focuses it, or is in another window.
-- A toast with a button or a link in it stays until it is closed.
+- Every toast goes away. One with a button or a link in it stays longer, and one place in the stack is kept free for
+  messages without any.
 - The text of a toast that timed out can still be read afterwards, in the browser's own interface.
 - In a browser without this feature, the message still appears, and stays until the page hides it.
 

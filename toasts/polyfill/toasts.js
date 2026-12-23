@@ -19,12 +19,14 @@
   for (const name of ['showPopover', 'hidePopover', 'togglePopover']) native[name] = HTMLElement.prototype[name];
 
   // In spec terms: the document's toast list, in the order shown. Each entry is { toast, displayed, text, timer }.
+  // displayed is 0 while the toast waits, and then says which came first.
   let list = [];
   const pastToasts = []; // { text, time }
 
   const isToast = (el) => el instanceof HTMLElement && el.matches(TOAST);
   const entryOf = (el) => list.find((entry) => entry.toast === el);
-  const displayed = () => list.filter((entry) => entry.displayed);
+  const displayed = () => list.filter((entry) => entry.displayed).sort((a, b) => a.displayed - b.displayed);
+  let count = 0;
   const toastAround = (node) => (node instanceof Node ? displayed().find(({ toast }) => toast.contains(node))?.toast : null) ?? null;
 
   // ---- The keyword ----
@@ -121,7 +123,7 @@
     const entry = entryOf(toast);
     const showing = isToast(toast) && toast.isConnected && toast.matches(':popover-open');
     if (showing && !entry) {
-      list.push({ toast, displayed: false, text: '', timer: 0 });
+      list.push({ toast, displayed: 0, text: '', timer: 0 });
       toast.setAttribute(WAITING, '');
       watcher.observe(toast, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['popover', 'disabled', 'tabindex', 'href', 'hidden'] });
       schedule();
@@ -188,20 +190,34 @@
 
   const heightOf = (toast) => toast.getBoundingClientRect().height; // Fractions matter; offsetHeight rounds.
 
+  // The height of a toast in the same style with one line of text.
+  function oneLine(toast) {
+    const style = getComputedStyle(toast);
+    const sum = (...names) => names.reduce((total, name) => total + (parseFloat(style[name]) || 0), 0);
+    const line = parseFloat(style.lineHeight) || 1.2 * parseFloat(style.fontSize); // "normal" is no number.
+    return line + sum('paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth');
+  }
+
   function update() {
     for (const { toast } of [...list]) settle(toast);
     const room = innerHeight - 2 * EDGE;
     let used = displayed().reduce((sum, { toast }) => sum + heightOf(toast) + GAP, 0);
+    let blocked = false; // A toast with controls is waiting, and so must the others like it.
     for (const entry of list) {
       if (entry.displayed) continue;
       entry.toast.removeAttribute(WAITING);
       const height = heightOf(entry.toast);
-      if (used && used + height > room) {
+      const hasControls = controls(entry.toast).length > 0;
+      // One place is kept free for a message without controls.
+      const kept = hasControls ? GAP + oneLine(entry.toast) : 0;
+      if (used && (used + height + kept > room || (hasControls && blocked))) {
         entry.toast.setAttribute(WAITING, '');
-        break; // The ones after it wait too.
+        if (!hasControls) break; // The ones after it wait too.
+        blocked = true; // Only the ones with controls wait for this one.
+        continue;
       }
       used += height + GAP;
-      entry.displayed = true;
+      entry.displayed = ++count;
       sizes.observe(entry.toast);
       if (topModal()) lift();
       announce(entry);
@@ -311,9 +327,10 @@
   // ---- The clock ----
 
   // The spec leaves the time to the browser. This is 5 seconds to notice the toast, and 0.6 seconds a word to read it,
-  // which is 100 words a minute. userSettings stands in for the browser's setting.
+  // which is 100 words a minute. A toast with controls gets 20 seconds more, the least the spec asks for. userSettings stands in for the browser's setting.
   const userSettings = { timeScale: 1 }; // Infinity: toasts stay until closed.
-  const displayTime = (text) => (5000 + 600 * text.split(' ').length) * userSettings.timeScale;
+  const displayTime = ({ text, toast }) =>
+    (5000 + 600 * text.split(' ').length + (controls(toast).length ? 20_000 : 0)) * userSettings.timeScale;
 
   let pointed = null; // The toast under the pointer.
   addEventListener('pointerover', (event) => {
@@ -347,8 +364,8 @@
   function runClocks() {
     const all = pointed || toastAround(document.activeElement) || away();
     for (const entry of displayed()) {
-      const time = displayTime(entry.text);
-      if (all || controls(entry.toast).length || time === Infinity) stopClock(entry);
+      const time = displayTime(entry);
+      if (all || time === Infinity) stopClock(entry);
       else entry.timer ||= setTimeout(() => timeOut(entry), time);
     }
   }

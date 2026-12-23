@@ -29,12 +29,13 @@ A browser keeps some of this in its own interface, where a page can't reach it. 
 | <kbd>Shift</kbd>+<kbd>F8</kbd> | Lists the toasts that timed out. `toastsPolyfill.showPastToasts()` does the same. |
 | `toastsPolyfill.userSettings.timeScale` | Stands in for the user's setting: `2` keeps toasts twice as long, `Infinity` until they are closed. Call `toastsPolyfill.refresh()` after changing it. |
 
-A toast stays for 5 seconds and another 0.6 seconds for each word. The spec leaves these numbers to the browser.
+A toast stays for 5 seconds and another 0.6 seconds for each word, and 20 seconds more if it has a button, a link, or
+another control. The spec gives the 20 as a least time, and leaves the rest to the browser.
 
 ## Run the tests
 
-Open `test.html` in a browser. All 13 tests pass in Chrome 159. The conformance tests in [../tests/](../tests/) run with
-the polyfill too: `node tools/run-tests.mjs --polyfill toasts` passes 18 of 20, and the 2 that fail are the expected
+Open `test.html` in a browser. All 14 tests pass in Chrome 159. The conformance tests in [../tests/](../tests/) run with
+the polyfill too: `node tools/run-tests.mjs --polyfill toasts` passes 19 of 21, and the 2 that fail are the expected
 failures in [expected-failures.json](expected-failures.json), explained below.
 
 ## How it works

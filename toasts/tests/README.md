@@ -11,8 +11,9 @@ to read it.
 | Test | What it checks |
 | --- | --- |
 | [showing.html](https://github.com/arronei/HTML-Additions/blob/main/toasts/tests/showing.html) | The keyword; toasts and other popovers leave each other open; no light dismiss; showing never moves focus, even with `autofocus`; the events; changing the attribute hides the toast; the default role. |
-| [stack.html](https://github.com/arronei/HTML-Additions/blob/main/toasts/tests/stack.html) | One stack at the block-end, inline-end corner, newest nearest the edge, that closes its gaps; toasts that don't fit wait, in order; a toast alone never waits. |
-| [time.html](https://github.com/arronei/HTML-Additions/blob/main/toasts/tests/time.html) | A toast with only text goes by itself; one with a button or a link stays; a longer text stays longer; focus or the pointer in one toast holds them all. Takes about 40 seconds, because the time is the browser's. |
+| [stack.html](https://github.com/arronei/HTML-Additions/blob/main/toasts/tests/stack.html) | One stack at the block-end, inline-end corner, newest nearest the edge, that closes its gaps; toasts that don't fit wait, in order; toasts with controls leave one place free for a message without any; a toast alone never waits. |
+| [time.html](https://github.com/arronei/HTML-Additions/blob/main/toasts/tests/time.html) | A longer text stays longer; focus or the pointer in one toast holds them all. Takes about 30 seconds, because the time is the browser's. |
+| [controls.html](https://github.com/arronei/HTML-Additions/blob/main/toasts/tests/controls.html) | A toast with only text goes by itself, and one with a button or a link goes too, at least 20 seconds later. Takes about 30 seconds. |
 | [modal.html](https://github.com/arronei/HTML-Additions/blob/main/toasts/tests/modal.html) | Toasts are above a modal dialog and usable, don't light dismiss it, and don't move in the document; the `inert` attribute still applies. |
 | [keyboard.html](https://github.com/arronei/HTML-Additions/blob/main/toasts/tests/keyboard.html) | <kbd>Escape</kbd> hides only the toast that has the focus, and not the dialog under it; focus goes to the next toast with a control, and then back to where the user was. |
 

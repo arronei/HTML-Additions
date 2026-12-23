@@ -30,21 +30,19 @@ them cover yet.
 
 ## What the patch implements
 
-Adds the placeholder content and IDL attribute to img and video (a reflected DOMString), mapped as a presentational hint to a new image-placeholder CSS property: keywords none, spinner and shimmer (ASCII case-insensitive), then a CSS color, then a URL resolved against the document, with whitespace stripped and empty or unparsable values ignored. The image-placeholder property parses none | spinner | shimmer | <color> | <image>, is not inherited, and computes colors to rgb() and url() to an absolute URL (getComputedStyle, CSS.supports, author rules win over the hint). New :loading and :failed pseudo-classes: :loading matches an img that selected a source whose image is not yet loaded or broken (lazy images included), and a video whose poster is loading or, without a poster, whose media is loading with no error and readyState below HAVE_CURRENT_DATA; :failed matches an img whose request is broken (a failed image, or a source with no URL to fetch such as src="") and a video with an error or networkState NETWORK_NO_SOURCE; image and media state changes invalidate both. :placeholder-shown is unchanged. ::image-placeholder is a new style-only pseudo-element (selector, getComputedStyle and author rules), with the user agent styles color: GrayText, an opacity 0.2s transition (none under prefers-reduced-motion) and opacity 0 on img and video that no longer match :loading. Everything is gated on the PlaceholderAttribute runtime feature, implied by HTMLAdditions.
+Adds the placeholder content and IDL attribute to img and video (a reflected DOMString), mapped as a presentational hint to a new image-placeholder CSS property: keywords none, spinner and shimmer (ASCII case-insensitive), then a CSS color, then a URL resolved against the document. The image-placeholder property parses none | spinner | shimmer | <color> | <image>, is not inherited, computes colors to rgb(), url() to an absolute URL and gradients with computed colors, and a url() is fetched as a CSS image when the element is rendered (the same request, CSP and lazy-loading rules as background-image). New :loading and :failed pseudo-classes for img and video, and :stalled extended to an img that is fetching and has received no data for 3 seconds. An img that had loaded keeps its image while a new src loads, so it doesn't wait again. ::image-placeholder is now a real pseudo-element with no box, generated for every element whose image-placeholder isn't none; only color, opacity, filter, mix-blend-mode, border-radius and the transition and animation properties apply to it. Its user agent styles (color: GrayText, an opacity 0.2s transition, none under prefers-reduced-motion, and opacity 0 for every element that is not showing its placeholder, through an internal UA-only pseudo-class) load only when the pseudo-element is styled. The placeholder is painted while the element is showing it and while it fades out: over the content box of an img or video, above the content and below the outline, or over the padding box directly above the backgrounds of any other element with a loading background image. A color fills the box, an image is placed by object-fit and object-position (or covers the padding box, centered) once it has loaded, a spinner is a ring with a gap about 2em across, centered and never larger than the box, and a shimmer is the color at low opacity with a lighter band moving in the inline direction; both are drawn still under prefers-reduced-motion. The pseudo-element's opacity, filter, mix-blend-mode and border-radius apply. A video with spinner or shimmer, no poster and no fetch in progress doesn't show its placeholder. Everything is gated on the PlaceholderAttribute runtime feature, implied by HTMLAdditions.
 
 ### Not implemented yet
 
-- Nothing is painted: the spinner, shimmer, color and image placeholders, and the ::image-placeholder box above the content, are not drawn. ::image-placeholder generates no pseudo-element or layout box, so its transitions never run and it only exists for getComputedStyle and the cascade.
-- Placeholder images given as url() are not fetched.
-- Backgrounds: no element is ever waiting for its background images, and image-placeholder has no effect on backgrounds.
-- ::image-placeholder accepts every property in the cascade, not only the spec's list (color, opacity, filter, mix-blend-mode, border-radius, transition, animation).
-- Gradients and image-set() in image-placeholder keep their specified value: colors and lengths inside them are not computed.
-- An img that already loaded and gets a new src drops its old image (Blink replaces the current request), so it waits again, while the spec keeps it complete until the new image arrives.
-- A relative URL in the attribute is resolved when the hint is built, so a later change of the document base URL doesn't update it (as with the background attribute).
-- The DevTools protocol gains a DOM.PseudoType value, image-placeholder, which the DevTools front end doesn't know.
-- Not verified by a build: the image-placeholder computed style field (pointer template with the new StyleImagePlaceholder class), the converter's handling of every color value form, and that no test in webexposed/ needs a baseline for the new property, pseudo-element or IDL attribute.
-- :stalled isn't extended to images: it never matches an img, even one that has received no data for the stall timeout.
-- DevTools can't force :loading or :failed.
+- First pass: an img doesn't stop showing its placeholder at the first pass of a progressive JPEG or interlaced PNG; the placeholder shows until the whole image has loaded (the decoders don't report a first pass). showing-held.https.html's first-pass test fails.
+- The spinner and shimmer move by repainting the element about every 16 ms from a timer while they show, not from the animation clock or the compositor.
+- url() filters on ::image-placeholder are skipped (the SVG filter isn't observed); the other filter functions apply.
+- Background placeholders are painted for block-level boxes only: not for inline boxes, nor for a scroller whose background is painted in its scrolling contents. In a box split across fragments (columns, pages) each fragment uses the whole box's padding box.
+- An img that had loaded and gets a new src doesn't match :loading until the new image completes, even once the new image has partly arrived (see the open question in the report on loading-held.https.html).
+- :stalled on img checks for new data every 500 ms, so it can match up to half a second after the 3-second timeout.
+- The DevTools protocol has a DOM.PseudoType value, image-placeholder, that the DevTools front end doesn't know, and DevTools can't force :loading or :failed.
+- A relative URL in the attribute is resolved when the hint is built, so a later change of the document base URL doesn't update it.
+- Not verified by a build: the new valid_for_image_placeholder property flag (code generation), moving kPseudoIdImagePlaceholder into the public pseudo-element range, the new DisplayItem type, the universal-rule count of the new pseudo-element UA sheet in VerifyUniversalRuleCount (DCHECK builds), and the painter's FilterEffectBuilder and PathBuilder calls.
 
 ## Before you start
 
@@ -88,6 +86,9 @@ The patch changes these files:
 - `chrome/browser/flag_descriptions.h`
 - `third_party/blink/public/devtools_protocol/domains/DOM.pdl`
 - `third_party/blink/public/mojom/use_counter/metrics/css_property_id.mojom`
+- `third_party/blink/renderer/build/scripts/core/css/properties/templates/css_properties.h.tmpl`
+- `third_party/blink/renderer/core/css/css_default_style_sheets.cc`
+- `third_party/blink/renderer/core/css/css_default_style_sheets.h`
 - `third_party/blink/renderer/core/css/css_properties.json5`
 - `third_party/blink/renderer/core/css/css_property_equality.cc`
 - `third_party/blink/renderer/core/css/css_selector.cc`
@@ -95,38 +96,100 @@ The patch changes these files:
 - `third_party/blink/renderer/core/css/css_test_helpers.cc`
 - `third_party/blink/renderer/core/css/css_value_keywords.json5`
 - `third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc`
+- `third_party/blink/renderer/core/css/properties/css_property.h`
 - `third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc`
+- `third_party/blink/renderer/core/css/resolver/element_style_resources.cc`
 - `third_party/blink/renderer/core/css/resolver/style_builder_converter.cc`
 - `third_party/blink/renderer/core/css/resolver/style_builder_converter.h`
+- `third_party/blink/renderer/core/css/resolver/style_resolver.cc`
+- `third_party/blink/renderer/core/css/resolver/style_resolver_state.cc`
 - `third_party/blink/renderer/core/css/rule_set.cc`
 - `third_party/blink/renderer/core/css/selector_checker.cc`
+- `third_party/blink/renderer/core/dom/element.cc`
 - `third_party/blink/renderer/core/dom/presentation_attribute_style.cc`
+- `third_party/blink/renderer/core/dom/pseudo_element.cc`
+- `third_party/blink/renderer/core/dom/pseudo_element_data.h`
+- `third_party/blink/renderer/core/html/build.gni`
 - `third_party/blink/renderer/core/html/html_element.cc`
 - `third_party/blink/renderer/core/html/html_element.h`
 - `third_party/blink/renderer/core/html/html_image_element.cc`
 - `third_party/blink/renderer/core/html/html_image_element.h`
 - `third_party/blink/renderer/core/html/html_image_element.idl`
+- `third_party/blink/renderer/core/html/image_placeholder_pseudo_element.cc`
+- `third_party/blink/renderer/core/html/image_placeholder_pseudo_element.h`
 - `third_party/blink/renderer/core/html/media/html_media_element.cc`
 - `third_party/blink/renderer/core/html/media/html_media_element.h`
 - `third_party/blink/renderer/core/html/media/html_video_element.cc`
 - `third_party/blink/renderer/core/html/media/html_video_element.h`
 - `third_party/blink/renderer/core/html/media/html_video_element.idl`
-- `third_party/blink/renderer/core/html/resources/html.css`
 - `third_party/blink/renderer/core/inspector/inspector_dom_agent.cc`
+- `third_party/blink/renderer/core/layout/layout_object.cc`
+- `third_party/blink/renderer/core/layout/layout_object_hot.cc`
 - `third_party/blink/renderer/core/loader/image_loader.cc`
 - `third_party/blink/renderer/core/loader/image_loader.h`
+- `third_party/blink/renderer/core/paint/box_fragment_painter.cc`
+- `third_party/blink/renderer/core/paint/build.gni`
+- `third_party/blink/renderer/core/paint/image_placeholder_painter.cc`
+- `third_party/blink/renderer/core/paint/image_placeholder_painter.h`
+- `third_party/blink/renderer/core/paint/replaced_painter.cc`
 - `third_party/blink/renderer/core/style/build.gni`
+- `third_party/blink/renderer/core/style/computed_style.cc`
+- `third_party/blink/renderer/core/style/computed_style.h`
 - `third_party/blink/renderer/core/style/computed_style_constants.h`
 - `third_party/blink/renderer/core/style/style_image_placeholder.h`
+- `third_party/blink/renderer/platform/graphics/paint/display_item.cc`
+- `third_party/blink/renderer/platform/graphics/paint/display_item.h`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
 - `third_party/blink/web_tests/wpt_internal/placeholder-attribute/README.md`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/REQUIREMENTS.md`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/accessibility.html`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/baseline-passes.json`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/csp.html`
 - `third_party/blink/web_tests/wpt_internal/placeholder-attribute/edge-cases.html`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/fetching-held.https.html`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/fetching.html`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/held-worker.js`
 - `third_party/blink/web_tests/wpt_internal/placeholder-attribute/idl.html`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/loading-held.https.html`
 - `third_party/blink/web_tests/wpt_internal/placeholder-attribute/loading-state.html`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/manual/assistive-technology-manual.https.html`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/manual/fade-manual.https.html`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/manual/forced-colors-manual.https.html`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/manual/indicators-manual.https.html`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/manual/manual.css`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/manual/manual.js`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/manual/reduced-motion-manual.https.html`
 - `third_party/blink/web_tests/wpt_internal/placeholder-attribute/presentational-hint.html`
 - `third_party/blink/web_tests/wpt_internal/placeholder-attribute/property.html`
 - `third_party/blink/web_tests/wpt_internal/placeholder-attribute/pseudo-element.html`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/above-content-ref.html`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/above-content.https.html`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/background-placeholder-ref.html`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/background-placeholder.https.html`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/color-fills-content-box-ref.html`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/color-fills-content-box.html`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/gone-when-loaded-or-failed-ref.html`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/gone-when-loaded-or-failed.html`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/held.js`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/image-not-loaded-ref.html`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/image-not-loaded.https.html`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/image-object-fit-ref.html`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/image-object-fit.html`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/indicator-blank-ref.html`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/shimmer-painted.https.html`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/spinner-centered-ref.html`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/spinner-centered.https.html`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/spinner-painted.https.html`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/spinner-pseudo-color-ref.html`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/spinner-pseudo-color.https.html`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/resources/baseline.jpg`
 - `third_party/blink/web_tests/wpt_internal/placeholder-attribute/resources/fixture.js`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/resources/frame.webm`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/resources/preview.png`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/resources/progressive.jpg`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/resources/windows-1252.html`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/security.html`
+- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/showing-held.https.html`
 - `tools/metrics/histograms/enums.xml`
 
 ## Build
@@ -176,7 +239,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Follows the spec's switch from :placeholder-shown to new :loading and :failed pseudo-classes: :placeholder-shown no longer matches images or video, the UA fade rule uses :not(:loading), and the wpt_internal copy replaces placeholder-shown.html with loading-state.html, with new :failed edge cases.
+Brings the patch up to the reviewed spec and tests (45 to 166 subtests). ::image-placeholder is now a real PseudoElement (ImagePlaceholderPseudoElement, no box) instead of a style-only selector, with a cascade filter for the properties that apply. The user agent rules moved out of html.css (they were keyed on :loading) into a pseudo-element UA sheet keyed on 'showing its placeholder' through a new UA-only :-internal-image-placeholder-hidden pseudo-class, so they cover every element, video's no-fetch rule and backgrounds. New ImagePlaceholderPainter paints color, image, spinner and shimmer placeholders over the content box of img and video and over the padding box of elements whose background images are loading. image-placeholder url() and gradients are now StyleImages: url() is fetched when the element is rendered, and gradients compute their colors. ImageLoader gains :stalled for img and keeps a loaded img from waiting again while a new src loads. The wpt_internal copy is resynced from the proposal's tests (reftests, manual tests, held-worker.js and resources added), and edge-cases.html now expects opacity 0 on a div's placeholder (the spec's second UA rule) and covers the internal pseudo-class, the cascade filter, removing and re-adding image-placeholder, a failed new src on a loaded img, and backgrounds.
 
 ## Feedback
 

@@ -30,18 +30,22 @@ them cover yet.
 
 ## What the patch implements
 
-Adds the `interaction` keyword to the iframe `loading` attribute. While an iframe with `loading="interaction"` waits, `HTMLFrameOwnerElement` holds back the frame's navigation (the frame keeps its initial about:blank document, sends no request and fires no load event) and keeps the frame's view detached, so the frame isn't painted or hit tested and events go to the iframe element. A click on the iframe, Enter or Space while it's focused, or `iframe.click()` loads the frame unless a listener cancels the click; a trusted click within the transient activation duration passes its activation into the first document the frame commits, only for features the `allow` attribute names with a non-empty allowlist: fullscreen, through the fullscreen capability token of Capability Delegation, so the document can't open a popup and `navigator.userActivation.isActive` stays false (same-process frames only). Setting `loading` to anything else, or removing it, loads the frame at once, or lazily for `lazy`; later `src` changes load at once, and an iframe that's removed and inserted again waits again. `iframe.loading` returns `interaction`, `iframe.poster` reflects the `poster` attribute as a URL, `:waiting-for-interaction` matches a waiting iframe, `::poster-button` parses (as a UA shadow part), and the UA style sheet sets `object-fit: cover`, `cursor: pointer` and a focus ring while it waits. The waiting iframe is focused itself (sequentially and from script) instead of its frame, and is exposed to accessibility as a button named by its title, or by the host it will load from. Gated on the IframePoster runtime feature.
+Adds the `interaction` keyword to the `loading` attribute of `iframe`, and a `loading` attribute (`eager` or `interaction`) and a `poster` attribute to `embed` and `object`. While an element waits for interaction it loads nothing: an iframe's navigation is held back in `HTMLFrameOwnerElement` (the frame keeps its initial about:blank document and its view stays detached), and an embed or object stops in `HTMLPlugInElement::UpdatePlugin()` before any fetch, plugin or content frame, with an object's fallback content not rendered. The element is drawn as a facade by a new `LayoutInteractionFacade` (a `LayoutImage` with children, like `LayoutImageReplacement`): it keeps the iframe's size (300 by 150 by default), draws the poster in the content box with `object-fit` and `object-position` (nothing if the poster isn't available), and lays out a container from a user agent shadow tree with the caption (the `title`, in the element's font and color) and the play button, an element-backed `::poster-button` pseudo-element (new `kPseudoIdPosterButton`, so author rules and `getComputedStyle(el, '::poster-button')` work). The poster is fetched like a lazy image, only near the viewport and without delaying the load event, and only while the element waits. A click, Enter or Space, or `click()` loads the element unless a listener cancels the click; a trusted click with transient activation records a pending activation for the iframe's named features (features `allow` names with a non-empty allowlist), which the first document the frame commits gets within the transient activation duration through Capability Delegation tokens for fullscreen, payment and display-capture, so it can't open a popup and `navigator.userActivation` stays false. Autoplay needs no token: with `allow="autoplay"` the frame may play because the page has sticky activation. The element remembers the origin the user agreed to (the activated origin); a later `src`/`data` of that origin loads at once, another origin waits again, a `data:` URL always waits again, and removal forgets everything. A navigation by name, `window.open()` or `location` that targets a waiting iframe ends the wait, sets the activated origin to the navigation's origin, and passes the activation only for a trusted click on a link or form. Changing `loading` away from `interaction` loads at once (lazily for `lazy`) without passing activation. `embed.loading` and `object.loading` reflect `eager`/`interaction`, `poster` reflects as a URL on all three, `:waiting-for-interaction` matches waiting iframes, embeds and objects, and the UA style sheet (behind `@supports blink-feature(IframePoster) or blink-feature(HTMLAdditions)`) sets `object-fit: cover`, `cursor: pointer`, a focus ring and the button's default look. A waiting element is focused itself and is exposed as a button named by its title, or by the host it will load from. Gated on the IframePoster runtime feature, implied by HTMLAdditions.
 
 ### Not implemented yet
 
-- The facade isn't drawn: a waiting iframe shows only its own background and border. The poster image isn't fetched or painted, there's no title caption, and `::poster-button` parses but matches nothing, because the iframe has no user agent shadow tree for it yet. `object-fit` and `object-position` therefore have no visible effect.
-- Of the named features, only fullscreen gets the click's activation: `autoplay` and every other policy-controlled feature are not passed (the spec's "has poster activation" check isn't wired into those APIs). The container policy used to find the named features also includes what `allowfullscreen` and similar attributes add, though only when an `allow` attribute is present.
-- The activation is passed only to a frame in the same renderer process: a cross-site frame loads out of process, where the owner element isn't local. The new document is activated when it commits, not at the time of the click, so its activation can last up to the commit delay longer than the spec says. The browser process hears of it after the commit.
+- Activation reaches only a frame in the same renderer process: a cross-site iframe that loads out of process gets no poster activation (activation-features.html "a frame on another origin gets the activation for a named feature" fails). Passing it needs a browser-side change to send the tokens with the navigation.
+- Only fullscreen, payment and display-capture have Capability Delegation tokens; other named features that need activation get nothing. The tokens start at the commit, not at the click, so they can last up to the commit delay longer than the spec says, and the pending timestamp is the time of the click handler, not the window's last activation timestamp.
+- A navigation by name to a waiting `object` isn't implemented: the object has no content frame while it waits, so the name lookup doesn't find it (target.html "a link that targets a waiting object by name..."). A navigation by name that targets a waiting iframe whose frame is out of process (a remote frame re-waiting for another origin) doesn't reach the renderer hook either.
+- An `object` whose `data` is an image is loaded by its image loader and doesn't wait.
+- An iframe whose `src` is set to `about:blank` after insertion stops waiting instead of waiting for it (REQUIREMENTS.md ambiguity 6).
+- The poster is fetched within a fixed 1250px of the viewport, not the connection-dependent lazy image distance from Settings.
+- The caption's legibility over the poster is a text shadow in the page's Canvas color; the play button and caption look are the UA's own (the spec leaves them open).
 - The accessible name without a title (`Load content from <host>` / `Load embedded content`) is hard-coded English, not localized.
-- A navigation by name (a link with `target` set to the iframe's name) or through `contentWindow.location` while the iframe waits loads into the hidden frame (spec open issue); the facade stays, and activating it loads `src` again.
-- The fallback resource timing entry for a frame that loads after waiting starts at the time the iframe was inserted, not when it was activated.
-- Not verified by a build: that the generated bindings pass an `AtomicString` to `HTMLIFrameElement::setLoading()` (the `loading` IDL attribute moved from `[Reflect, ReflectOnly]` to a hand-written getter and setter, modeled on `HTMLInputElement::setType()`), and that detaching and reattaching the frame's view from attribute changes and the click handler raises no lifecycle DCHECK.
-- No server-side check that nothing is requested while waiting (the tests only observe that no document runs and no resource timing entry appears).
+- The fallback resource timing entry for a frame that loads after waiting starts when the iframe was inserted, not when it was activated.
+- The commit message still describes the first patch (iframes only), since the commit is amended with --no-edit.
+- Not verified by a build: the new `LayoutInteractionFacade` (a `LayoutImage` subclass with a child list, laid out by `ReplacedLayoutAlgorithm::LayoutInteractionFacadeChildren()`), the new `kPseudoIdPosterButton` and DevTools `poster-button` pseudo type, `SetInlineStyleProperty` string values for shorthands in `InteractionFacade`, the `IntersectionObserver::Params` used for the poster, the `ReflectOnly` bindings for `embed`/`object` `loading`, and that reattaching from the click handler and attribute changes raises no lifecycle DCHECK.
+- No server-side check that a waiting embed or object requests nothing (the tests see only that no document runs and no resource timing entry appears).
 
 ## Before you start
 
@@ -83,32 +87,96 @@ The patch changes these files:
 - `chrome/browser/about_flags.cc`
 - `chrome/browser/flag-metadata.json`
 - `chrome/browser/flag_descriptions.h`
+- `third_party/blink/public/devtools_protocol/domains/DOM.pdl`
 - `third_party/blink/renderer/core/css/css_selector.cc`
 - `third_party/blink/renderer/core/css/css_selector.h`
+- `third_party/blink/renderer/core/css/css_test_helpers.cc`
 - `third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc`
 - `third_party/blink/renderer/core/css/parser/css_selector_parser.cc`
+- `third_party/blink/renderer/core/css/rule_set.cc`
 - `third_party/blink/renderer/core/css/selector_checker.cc`
+- `third_party/blink/renderer/core/dom/element.cc`
+- `third_party/blink/renderer/core/frame/local_frame.cc`
+- `third_party/blink/renderer/core/html/build.gni`
+- `third_party/blink/renderer/core/html/html_embed_element.idl`
 - `third_party/blink/renderer/core/html/html_frame_element_base.cc`
 - `third_party/blink/renderer/core/html/html_frame_owner_element.cc`
 - `third_party/blink/renderer/core/html/html_frame_owner_element.h`
 - `third_party/blink/renderer/core/html/html_iframe_element.cc`
 - `third_party/blink/renderer/core/html/html_iframe_element.h`
 - `third_party/blink/renderer/core/html/html_iframe_element.idl`
+- `third_party/blink/renderer/core/html/html_object_element.h`
+- `third_party/blink/renderer/core/html/html_object_element.idl`
+- `third_party/blink/renderer/core/html/html_plugin_element.cc`
+- `third_party/blink/renderer/core/html/html_plugin_element.h`
+- `third_party/blink/renderer/core/html/interaction_facade.cc`
+- `third_party/blink/renderer/core/html/interaction_facade.h`
+- `third_party/blink/renderer/core/html/keywords.json5`
 - `third_party/blink/renderer/core/html/resources/html.css`
+- `third_party/blink/renderer/core/html/shadow/shadow_element_names.json5`
+- `third_party/blink/renderer/core/html/shadow/shadow_element_utils.cc`
+- `third_party/blink/renderer/core/inspector/inspector_dom_agent.cc`
+- `third_party/blink/renderer/core/layout/build.gni`
+- `third_party/blink/renderer/core/layout/layout_input_node.h`
+- `third_party/blink/renderer/core/layout/layout_interaction_facade.cc`
+- `third_party/blink/renderer/core/layout/layout_interaction_facade.h`
+- `third_party/blink/renderer/core/layout/layout_object.h`
+- `third_party/blink/renderer/core/layout/replaced_layout_algorithm.cc`
+- `third_party/blink/renderer/core/layout/replaced_layout_algorithm.h`
 - `third_party/blink/renderer/core/loader/document_loader.cc`
 - `third_party/blink/renderer/core/page/focus_controller.cc`
+- `third_party/blink/renderer/core/style/computed_style_constants.h`
 - `third_party/blink/renderer/modules/accessibility/ax_node_object.cc`
 - `third_party/blink/renderer/modules/accessibility/ax_object.cc`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
 - `third_party/blink/web_tests/wpt_internal/iframe-poster/README.md`
+- `third_party/blink/web_tests/wpt_internal/iframe-poster/REQUIREMENTS.md`
 - `third_party/blink/web_tests/wpt_internal/iframe-poster/accessibility.html`
+- `third_party/blink/web_tests/wpt_internal/iframe-poster/activation-expiry.https.html`
+- `third_party/blink/web_tests/wpt_internal/iframe-poster/activation-features.html`
 - `third_party/blink/web_tests/wpt_internal/iframe-poster/activation.html`
+- `third_party/blink/web_tests/wpt_internal/iframe-poster/baseline-passes.json`
 - `third_party/blink/web_tests/wpt_internal/iframe-poster/edge-cases.html`
+- `third_party/blink/web_tests/wpt_internal/iframe-poster/embed-object-activation.html`
+- `third_party/blink/web_tests/wpt_internal/iframe-poster/embed-object.html`
+- `third_party/blink/web_tests/wpt_internal/iframe-poster/focus.html`
 - `third_party/blink/web_tests/wpt_internal/iframe-poster/idl.html`
+- `third_party/blink/web_tests/wpt_internal/iframe-poster/manual/assistive-technology-manual.html`
+- `third_party/blink/web_tests/wpt_internal/iframe-poster/manual/facade-manual.html`
+- `third_party/blink/web_tests/wpt_internal/iframe-poster/manual/manual.js`
+- `third_party/blink/web_tests/wpt_internal/iframe-poster/manual/network-manual.html`
+- `third_party/blink/web_tests/wpt_internal/iframe-poster/manual/tone.html`
+- `third_party/blink/web_tests/wpt_internal/iframe-poster/origin.html`
+- `third_party/blink/web_tests/wpt_internal/iframe-poster/reftests/button-ref.html`
+- `third_party/blink/web_tests/wpt_internal/iframe-poster/reftests/button-style-ref.html`
+- `third_party/blink/web_tests/wpt_internal/iframe-poster/reftests/button-style.html`
+- `third_party/blink/web_tests/wpt_internal/iframe-poster/reftests/button.html`
+- `third_party/blink/web_tests/wpt_internal/iframe-poster/reftests/caption-color-ref.html`
+- `third_party/blink/web_tests/wpt_internal/iframe-poster/reftests/caption-color.html`
+- `third_party/blink/web_tests/wpt_internal/iframe-poster/reftests/caption-font-ref.html`
+- `third_party/blink/web_tests/wpt_internal/iframe-poster/reftests/caption-font.html`
+- `third_party/blink/web_tests/wpt_internal/iframe-poster/reftests/caption-ref.html`
+- `third_party/blink/web_tests/wpt_internal/iframe-poster/reftests/caption.html`
+- `third_party/blink/web_tests/wpt_internal/iframe-poster/reftests/embed-object-ref.html`
+- `third_party/blink/web_tests/wpt_internal/iframe-poster/reftests/embed-object.html`
+- `third_party/blink/web_tests/wpt_internal/iframe-poster/reftests/no-poster-ref.html`
+- `third_party/blink/web_tests/wpt_internal/iframe-poster/reftests/no-poster.html`
+- `third_party/blink/web_tests/wpt_internal/iframe-poster/reftests/poster-broken.html`
+- `third_party/blink/web_tests/wpt_internal/iframe-poster/reftests/poster-contain-ref.html`
+- `third_party/blink/web_tests/wpt_internal/iframe-poster/reftests/poster-contain.html`
+- `third_party/blink/web_tests/wpt_internal/iframe-poster/reftests/poster-cover-ref.html`
+- `third_party/blink/web_tests/wpt_internal/iframe-poster/reftests/poster-cover.html`
 - `third_party/blink/web_tests/wpt_internal/iframe-poster/rendering.html`
+- `third_party/blink/web_tests/wpt_internal/iframe-poster/requests.https.html`
 - `third_party/blink/web_tests/wpt_internal/iframe-poster/resources/frame.html`
 - `third_party/blink/web_tests/wpt_internal/iframe-poster/resources/helpers.js`
+- `third_party/blink/web_tests/wpt_internal/iframe-poster/resources/poster.png`
+- `third_party/blink/web_tests/wpt_internal/iframe-poster/resources/sw/control.js`
+- `third_party/blink/web_tests/wpt_internal/iframe-poster/resources/sw/host.html`
+- `third_party/blink/web_tests/wpt_internal/iframe-poster/resources/sw/worker.js`
 - `third_party/blink/web_tests/wpt_internal/iframe-poster/script.html`
+- `third_party/blink/web_tests/wpt_internal/iframe-poster/target-activation.html`
+- `third_party/blink/web_tests/wpt_internal/iframe-poster/target.html`
 - `third_party/blink/web_tests/wpt_internal/iframe-poster/waiting.html`
 - `tools/metrics/histograms/enums.xml`
 
@@ -159,7 +227,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Second patch (2026-12-17): the proposal test run hung, which the runner reports when a page never fires its load event or its renderer stops answering. The patch passed the click's whole user activation into the frame (LocalFrame::NotifyUserActivation), and the updated tests' frame.html now tries window.open() and requestFullscreen() with it: the frame opened real popup windows in the headless runner, the most likely cause of the hang (not verified, since the browser wasn't run). Following the updated spec, the activation is now passed only for features the allow attribute names, and only fullscreen is passed, as a Capability Delegation fullscreen token, which can't open a popup. Resynced wpt_internal with the proposal's tests (activation.html, resources/frame.html, README.md) and added edge cases for allow without fullscreen, allowfullscreen alone, and popups.
+Third patch (2026-12-22): the proposal's tests grew from 66 to 213 subtests (a6adf95) and cover embed and object, waiting again by origin, navigation by name, the drawn facade and the activation rules. Added `loading`/`poster` on embed and object (waiting before any fetch, plugin or content frame, fallback content hidden); the activated origin, so a later src of another origin (or any data: URL) waits again; removal forgetting the pending activation; navigation by name, window.open() and location ending an iframe's wait, with activation passed only for a trusted link click or form submission; the facade drawing (new LayoutInteractionFacade with poster, caption and an element-backed, author-stylable ::poster-button), with a lazy, non-blocking poster fetch; pending activation for every named feature with a non-empty allowlist parsed from the allow attribute alone (fullscreen, payment and display-capture through Capability Delegation tokens), consumable and only for the first document within the transient activation duration. UA rules now sit behind `@supports blink-feature(IframePoster) or blink-feature(HTMLAdditions)` and cover embed and object. Resynced wpt_internal/iframe-poster with the proposal's tests (now with reftests, manual tests and the service worker resources) and extended edge-cases.html with embed/object waiting, fallback content, ::poster-button styling, poster and title changes, and an empty allowlist.
 
 ## Feedback
 

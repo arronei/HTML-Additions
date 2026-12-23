@@ -1,10 +1,12 @@
 <!doctype html>
 <meta charset="utf-8">
+<meta name="timeout" content="long">
 <title>richtext attribute: typing Markdown</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#typing-markdown">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
 <script src="/resources/testdriver-vendor.js"></script>
 <script src="resources/fixture.js"></script>
 <body>
@@ -12,7 +14,7 @@
   'use strict';
 
   const ENTER = '\uE007';
-  const CTRL = '\uE009';
+  const CTRL = KEY.Mod; // The Command key on macOS.
 
   async function typed(t, keys, attributes = 'richtext="html"') {
     const ta = await field(t, attributes);
@@ -118,4 +120,176 @@
     assert_equals(ta.value, 'a **b**', 'bold');
     assert_array_equals([...ta.formats], [], 'the caret is after the bold text');
   }, 'typing Markdown works in a Markdown field');
+
+  // The rest of the two tables.
+  for (const [keys, value] of [
+    ['* a', '<ul><li>a</li></ul>'],
+    ['+ a', '<ul><li>a</li></ul>'],
+    ['1. a', '<ol><li>a</li></ol>'],
+    ['0) a', '<ol start="0"><li>a</li></ol>'],
+    ['999999999) a', '<ol start="999999999"><li>a</li></ol>'],
+    ['## a', '<h2>a</h2>'], ['#### a', '<h4>a</h4>'], ['##### a', '<h5>a</h5>'], ['###### a', '<h6>a</h6>'],
+    ['**a b**', '<p><strong>a b</strong></p>'],
+    ['*a b*', '<p><em>a b</em></p>'],
+    ['(_a_', '<p>(<em>a</em></p>'],
+    ['a*b*', '<p>a<em>b</em></p>'],
+    ['a**b**c', '<p>a<strong>b</strong>c</p>'],
+    ['[a b](https://a.test/x)', '<p><a href="https://a.test/x">a b</a></p>'],
+    ['[a](mailto:a@a.test)', '<p><a href="mailto:a@a.test">a</a></p>'],
+    ['# *a* **b**', '<h1><em>a</em> <strong>b</strong></h1>'],
+    ['> - a', '<blockquote><ul><li>a</li></ul></blockquote>'],
+    ['- **a**', '<ul><li><strong>a</strong></li></ul>'],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await typed(t, keys);
+      assert_equals(ta.value, value, 'the typed markers become the format (#typing-markdown)');
+    }, `typing ${JSON.stringify(keys)}`);
+  }
+
+  // What stays as typed. A marker that works comes first, on a line of its own.
+  for (const [keys, value, why] of [
+    ['####### a', '<p>####### a</p>', 'seven number signs'],
+    ['1234567890. a', '<p>1234567890. a</p>', 'ten digits'],
+    ['#a', '<p>#a</p>', 'no space after the marker'],
+    ['1.a', '<p>1.a</p>', 'no space after the number'],
+    ['-- a', '<p>-- a</p>', 'two hyphens'],
+    ['****', '<p>****</p>', 'nothing between the markers'],
+    ['__a__', '<p>__a__</p>', 'an underscore next to another'],
+    ['a_b_', '<p>a_b_</p>', 'an underscore after a letter'],
+    ['1_b_', '<p>1_b_</p>', 'an underscore after a digit'],
+    ['a*', '<p>a*</p>', 'no opening marker'],
+    ['[a](/b c)', '<p>[a](/b c)</p>', 'a space in the address'],
+    ['[a](data:b)', '<p>[a](data:b)</p>', 'an address that a link may not have'],
+    ['[a] (/b)', '<p>[a] (/b)</p>', 'a space before the address'],
+    ['~~a~~', '<p>~~a~~</p>', 'strikethrough, which is not in the tables'],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await typed(t, `# a${ENTER}${keys}`);
+      assert_equals(ta.value, `<h1>a</h1>${value}`, `the first line is formatted, and the second stays as typed: ${why} (#typing-markdown)`);
+    }, `typing ${JSON.stringify(keys)} changes nothing: ${why}`);
+  }
+
+  // Where markers apply. The caret is at an offset of visible text.
+  for (const [what, content, at, keys, expected] of [
+    ['an inline marker in a heading', '<h2>a</h2>', 1, ' *b*', '<h2>a <em>b</em></h2>'],
+    ['an inline marker in a table cell', '<table><thead><tr><th>a</th></tr></thead></table>', 1, ' *b*', '<table><thead><tr><th>a <em>b</em></th></tr></thead></table>'],
+    ['an inline marker in the middle of text', '<p>ab</p>', 1, '**x**', '<p>a<strong>x</strong>b</p>'],
+    ['an inline marker whose opening was there before', '<p>*ab</p>', 3, '*', '<p><em>ab</em></p>'],
+    ['a block marker in a list item', '<ul><li>a</li><li></li></ul>', 2, '# b', '<ul><li>a</li><li># b</li></ul>'],
+    ['a block marker in a table cell', '<table><thead><tr><th></th></tr></thead></table>', 0, '- b', '<table><thead><tr><th>- b</th></tr></thead></table>'],
+    ['a block marker after a line break', '<p>a<br>b</p>', 2, '# ', '<p>a<br># b</p>'],
+    ['an inline marker with formatted text between', '<p>*<strong>a</strong></p>', 2, '*', null],
+    ['an inline marker in inline code', '<p><code>ab</code></p>', 1, '*x*', '<p><code>a*x*b</code></p>'],
+    ['an inline marker around a locked piece', '<p>*<img src="/x"></p>', 2, '*', '<p>*<img src="/x">*</p>'],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, content, at);
+      const seen = record(ta);
+      await test_driver.send_keys(ta, keys);
+      if (expected) assert_equals(ta.value, expected, `${what} (#typing-markdown)`);
+      else assert_false(names(seen).includes('formatItalic') || ta.value.includes('<em>'), `there is more than text between the markers, so they stay (#typing-markdown): ${ta.value}`);
+    }, `typing Markdown: ${what}`);
+  }
+
+  // The events of every row.
+  for (const [content, at, keys, type, data] of [
+    ['', 0, ['#', ' '], 'formatHeading', null], ['', 0, ['-', ' '], 'insertUnorderedList', null], ['', 0, ['2.', ' '], 'insertOrderedList', null], ['', 0, ['>', ' '], 'formatQuote', null],
+    ['<p>a</p>', 1, [' **b*', '*'], 'formatBold', null], ['<p>a</p>', 1, [' _b', '_'], 'formatItalic', null], ['<p>a</p>', 1, [' `b', '`'], 'formatCode', null],
+    ['<p>a</p>', 1, [' [b](/c', ')'], 'insertLink', '/c'],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, content, at);
+      await test_driver.send_keys(ta, keys[0]);
+      const before = ta.value;
+      const seen = [];
+      ta.addEventListener('beforeinput', (event) => seen.push(['beforeinput', event.inputType, event.data, event.cancelable]));
+      ta.addEventListener('input', (event) => seen.push(['input', event.inputType, event.data, event.cancelable]));
+      await test_driver.send_keys(ta, keys[1]);
+      assert_equals(JSON.stringify(seen), JSON.stringify([['beforeinput', 'insertText', keys[1], true], ['input', 'insertText', keys[1], false], ['beforeinput', type, data, true], ['input', type, data, false]]),
+        'the typed character\'s own events, then a cancelable beforeinput and an input for the format (#typing-markdown)');
+      assert_not_equals(ta.value, before);
+
+      const canceled = await editing(t, content, at);
+      canceled.addEventListener('beforeinput', (event) => { if (event.inputType === type) event.preventDefault(); });
+      const inputs = [];
+      canceled.addEventListener('input', (event) => inputs.push(event.inputType));
+      await test_driver.send_keys(canceled, keys.join('') + 'x');
+      assert_equals(canceled.valueText, `${content ? 'a' : ''}${keys.join('')}x`, 'canceled, the characters stay as text (#typing-markdown)');
+      assert_false(inputs.includes(type), 'and no input event fires for the format');
+    }, `typing ${JSON.stringify(keys.join(''))} fires ${type}, which can be canceled`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.focus();
+    await test_driver.send_keys(ta, '```');
+    const seen = record(ta);
+    await test_driver.send_keys(ta, ENTER);
+    assert_equals(ta.value, '<pre><code></code></pre>', 'an empty code block (#typing-markdown)');
+    assert_equals(names(seen.slice(-2)), 'beforeinput formatCode, input formatCode', 'with formatCode, after the events of the Enter key (#typing-markdown)');
+    assert_equals(seen[0][1], 'insertParagraph', 'which come first (#typing-markdown)');
+  }, 'typing three backticks and Enter fires formatCode');
+
+  // Each token of richtext-allow. The same keys make the format when it is allowed.
+  for (const [token, keys, allowed, not] of [
+    ['bold', '**a**', '<p><strong>a</strong></p>', '<p>**a**</p>'], ['italic', '_a_', '<p><em>a</em></p>', '<p>_a_</p>'],
+    ['code', '`a`', '<p><code>a</code></p>', '<p>`a`</p>'], ['link', '[a](/b)', '<p><a href="/b">a</a></p>', '<p>[a](/b)</p>'],
+    ['heading', '# a', '<h1>a</h1>', '<p># a</p>'], ['list', '- a', '<ul><li>a</li></ul>', '<p>- a</p>'], ['list', '1. a', '<ol><li>a</li></ol>', '<p>1. a</p>'],
+    ['quote', '> a', '<blockquote><p>a</p></blockquote>', '<p>&gt; a</p>'],
+  ]) {
+    promise_test(async (t) => {
+      const yes = await typed(t, keys, `richtext="html" richtext-allow="${token}"`);
+      assert_equals(yes.value, allowed, `with ${token} allowed (#typing-markdown)`);
+      const rest = ['bold', 'italic', 'code', 'link', 'heading', 'list', 'quote', 'table', 'locked'].filter((name) => name !== token).join(' ');
+      const no = await typed(t, keys, `richtext="html" richtext-allow="${rest}"`);
+      assert_equals(no.value, not, `with every other format allowed (#typing-markdown)`);
+    }, `typing ${JSON.stringify(keys)} needs ${token} to be allowed`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await typed(t, '**a*');
+    ta.setRangeText('*', 4, 4, 'end');
+    assert_equals(ta.value, '<p>**a**</p>', 'script made the closing marker, not the user, so nothing is replaced (#typing-markdown)');
+    ta.value = '';
+    ta.focus();
+    await test_driver.send_keys(ta, '**a**');
+    assert_equals(ta.value, '<p><strong>a</strong></p>', 'typing it does');
+  }, 'only a character that the user types makes a format');
+
+  promise_test(async (t) => {
+    const ta = await typed(t, 'x **a**');
+    const seen = record(ta);
+    await undo();
+    assert_equals(ta.value, '<p>x **a**</p>', 'one undo brings the markers back as text (#typing-markdown)');
+    assert_equals(names(seen), 'beforeinput historyUndo, input historyUndo');
+    assert_array_equals(range(ta), [7, 7], 'with the caret after them (#typing-markdown)');
+    await redo();
+    assert_equals(ta.value, '<p>x <strong>a</strong></p>', 'redo makes the format again (#undo)');
+    await undo();
+    await undo();
+    assert_equals(ta.value.includes('**a**'), false, 'the typing before it is a step apart from it (#typing-markdown)');
+  }, 'the replacement is one undo step, apart from the typing');
+
+  promise_test(async (t) => {
+    const ta = await typed(t, '## ');
+    assert_equals(ta.formats.join(), 'heading', 'precondition: a heading, with the caret in it (#format-method)');
+    await undo();
+    await test_driver.send_keys(ta, 'a');
+    assert_equals(ta.value, '<p>## a</p>', 'undo gives the marker back, and it isn\'t replaced again (#typing-markdown)');
+  }, 'undo after a block marker gives the marker back');
+
+  // The example in #typing-markdown.
+  promise_test(async (t) => {
+    const ta = await typed(t, '# News');
+    assert_equals(ta.value, '<h1>News</h1>', 'a level 1 heading (#example-typing-markdown)');
+    await test_driver.send_keys(ta, `${ENTER}Use **care**`);
+    assert_equals(ta.value, '<h1>News</h1><p>Use <strong>care</strong></p>', 'the second block has the bold word');
+    await undo();
+    assert_equals(ta.value, '<h1>News</h1><p>Use **care**</p>', 'undo straight after that asterisk gives the characters back');
+    await redo();
+    await test_driver.send_keys(ta, ' here');
+    assert_equals(ta.valueText, 'News\nUse care here', 'and more text can follow');
+    const plain = await typed(t, `# News${ENTER}Use **care** here`, 'richtext="html" richtext-allow="bold italic link"');
+    assert_equals(plain.value, '<p># News</p><p>Use <strong>care</strong> here</p>', 'without the heading format, the number sign and the space stay as typed');
+  }, 'the example of typed Markdown');
 </script>

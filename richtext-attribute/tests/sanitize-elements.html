@@ -1,0 +1,136 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>richtext attribute: what each element becomes</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#sanitizing">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#content-model">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // The first table in #sanitizing, a row at a time: [what, the value that is set, what reads back, and what reads back
+  // when no format is allowed]. The last is null where the table's last column says nothing.
+  const rows = [
+    ['strong', '<p>x<strong>a</strong></p>', '<p>x<strong>a</strong></p>', '<p>xa</p>'],
+    ['b', '<p>x<b>a</b></p>', '<p>x<strong>a</strong></p>', '<p>xa</p>'],
+    ['em', '<p>x<em>a</em></p>', '<p>x<em>a</em></p>', '<p>xa</p>'],
+    ['i', '<p>x<i>a</i></p>', '<p>x<em>a</em></p>', '<p>xa</p>'],
+    ['code, holding its text', '<p>x<code>a<b>b</b><u>c</u></code></p>', '<p>x<code>abc</code></p>', '<p>xabc</p>'],
+    ['a with an href', '<p>x<a href="/y">a</a></p>', '<p>x<a href="/y">a</a></p>', '<p>xa</p>'],
+    ['a without an href', '<p>x<a name="y">a</a></p>', '<p>xa</p>', '<p>xa</p>'],
+    ['ul, with an item for each li', '<ul><li>a</li><li>b</li></ul>', '<ul><li>a</li><li>b</li></ul>', '<p>a</p><p>b</p>'],
+    ['ol, with an item for each li', '<ol start="4"><li>a</li><li>b</li></ol>', '<ol start="4"><li>a</li><li>b</li></ol>', '<p>a</p><p>b</p>'],
+    ['blockquote', '<blockquote><p>a</p><h2>b</h2></blockquote>', '<blockquote><p>a</p><h2>b</h2></blockquote>', '<p>a</p><p>b</p>'],
+    ['pre, without its final newline', '<pre>a\n  <b>b</b>\n</pre>', '<pre><code>a\n  b</code></pre>', null],
+    ['table', '<table><tr><td>a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr></table>',
+      '<table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>c</td><td>d</td></tr></tbody></table>', '<p>a</p><p>b</p><p>c</p><p>d</p>'],
+    ['br', '<p>a<br>b</p>', '<p>a<br>b</p>', '<p>a<br>b</p>'],
+    ['hr', '<p>a</p><hr><p>b</p>', '<p>a</p><hr><p>b</p>', '<p>a</p><p>b</p>'],
+    ['figure', '<figure><p>a</p><figcaption>b</figcaption></figure>', '<figure><p>a</p><figcaption>b</figcaption></figure>', '<p>a</p><p>b</p>'],
+    ['details', '<details><summary>a</summary><p>b</p></details>', '<details><summary>a</summary><p>b</p></details>', '<p>a</p><p>b</p>'],
+    ['dl', '<dl><dt>a</dt><dd>b</dd></dl>', '<dl><dt>a</dt><dd><p>b</p></dd></dl>', '<p>a</p><p>b</p>'],
+    ['span, font, and unknown elements', '<p>a<span>b</span><font color="red">c</font><x-y>d</x-y><blink>e</blink></p>', '<p>abcde</p>', '<p>abcde</p>'],
+  ];
+  for (const level of [1, 2, 3, 4, 5, 6]) rows.push([`h${level}`, `<h${level}>a</h${level}>`, `<h${level}>a</h${level}>`, '<p>a</p>']);
+  for (const name of ['del', 'ins', 's', 'strike', 'u', 'sub', 'sup', 'mark', 'small', 'kbd', 'samp', 'var', 'abbr', 'cite', 'q', 'dfn', 'time', 'bdi', 'bdo']) {
+    rows.push([name, `<p>x<${name}><b>a</b></${name}></p>`, `<p>x<${name}><strong>a</strong></${name}></p>`, '<p>xa</p>']);
+  }
+  rows.push(['img', '<p>a<img src="/x.png">b</p>', '<p>a<img src="/x.png">b</p>', '<p>ab</p>']);
+  for (const name of ['video', 'audio']) {
+    rows.push([`${name}, without its content`, `<p>a<${name} src="/x.mp4"><track src="/x.vtt">text</${name}>b</p>`, `<p>a<${name} src="/x.mp4"></${name}>b</p>`, '<p>ab</p>']);
+  }
+
+  for (const [what, source, value, without] of rows) {
+    promise_test(async (t) => {
+      const ta = await field(t);
+      assert_equals(roundTrip(ta, source), value, 'when the format is allowed (#sanitizing)');
+      assert_equals(roundTrip(ta, value), value, 'the canonical form reads back as itself (#serialization)');
+      if (without === null) return;
+      const none = await field(t, 'richtext="html" richtext-allow=""');
+      assert_equals(roundTrip(none, source), without, 'when no format is allowed: the last column of the table (#sanitizing)');
+    }, `${what}`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html" richtext-allow=""');
+    assert_equals(roundTrip(ta, '<pre>a\n\nb\n</pre>'), '<p>a<br><br>b</p>', 'a paragraph, with a line break for each newline (#sanitizing)');
+  }, 'pre, when code is not allowed');
+
+  // "p, and other elements that HTML renders as blocks" become paragraphs.
+  for (const name of ['p', 'div', 'section', 'article', 'header', 'footer', 'main', 'nav', 'aside', 'address', 'hgroup', 'center', 'form', 'search']) {
+    promise_test(async (t) => {
+      const ta = await field(t);
+      assert_equals(roundTrip(ta, `a<${name}>b</${name}>c`), '<p>a</p><p>b</p><p>c</p>', 'a paragraph of its own (#sanitizing)');
+    }, `${name} becomes a paragraph`);
+  }
+  for (const name of ['li', 'dd', 'dt', 'figcaption', 'summary']) {
+    promise_test(async (t) => {
+      const ta = await field(t);
+      assert_equals(roundTrip(ta, `<p>a</p><${name}>b</${name}><p>c</p>`), '<p>a</p><p>b</p><p>c</p>', 'a paragraph (#sanitizing)');
+    }, `${name} outside of its list or block becomes a paragraph`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    assert_equals(roundTrip(ta, '<div><div>a</div>b<section><h2>c</h2><p>d</p></section></div>'), '<p>a</p><p>b</p><h2>c</h2><p>d</p>');
+  }, 'blocks inside wrappers stay blocks');
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    assert_equals(roundTrip(ta, '<span><p>a</p><p>b</p></span>'), '<p>a</p><p>b</p>', 'a span becomes its content, which is two paragraphs (#sanitizing)');
+  }, 'an element that becomes its content keeps the blocks in it');
+
+  // Removed with their content.
+  for (const [name, source] of [
+    ['script', '<script>x<\/script>'], ['style', '<style>x</style>'], ['template', '<template><p>x</p></template>'], ['title', '<title>x</title>'],
+    ['noscript', '<noscript>x</noscript>'], ['iframe', '<iframe src="about:blank">x</iframe>'], ['object', '<object data="about:blank">x<p>y</p></object>'],
+    ['embed', '<embed src="about:blank">'], ['svg', '<svg><text>x</text><foreignObject><p>y</p></foreignObject></svg>'],
+    ['math', '<math><mtext>x</mtext><annotation-xml encoding="text/html"><p>y</p></annotation-xml></math>'], ['canvas', '<canvas>x</canvas>'],
+    ['input', '<input value="x">'], ['button', '<button>x</button>'], ['select', '<select><option>x</option></select>'], ['textarea', '<textarea>x</textarea>'],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await field(t);
+      assert_equals(roundTrip(ta, `<p>a</p>${source}<p>b</p>`), '<p>a</p><p>b</p>', 'between blocks, the element and its content are removed (#sanitizing)');
+      assert_equals(roundTrip(ta, `<p>a<b>b${source}</b>c</p>`), '<p>a<strong>b</strong>c</p>', 'in a paragraph too');
+    }, `${name} is removed with its content`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    assert_equals(roundTrip(ta, '<!doctype html><html lang="en"><head><title>x</title><meta charset="utf-8"><link rel="stylesheet" href="/x.css"><base href="https://a.test/"></head><body class="y"><p>a</p><!-- b --></body></html>'),
+      '<p>a</p>', 'only the body\'s content is left (#sanitizing)');
+  }, 'a whole document: head, title, and comments are removed');
+
+  // Attributes: "Every attribute is removed, except ..."
+  promise_test(async (t) => {
+    const ta = await field(t);
+    const junk = 'id="i" class="c" name="n" style="color: red" data-x="d" onclick="x" contenteditable tabindex="0" slot="s" part="p" is="x" nonce="n" itemscope hidden popover autofocus aria-label="l" role="none"';
+    const formats = '<h2>a</h2><p><strong>b</strong><em>c</em><code>d</code><a href="/e">e</a><br>f</p><ol start="2"><li>g</li></ol><ul><li>h</li></ul><blockquote><p>i</p></blockquote>' +
+      '<pre><code>j</code></pre><table><thead><tr><th>k</th></tr></thead><tbody><tr><td>l</td></tr></tbody></table><hr>';
+    const blocks = '<figure><p>m</p><figcaption>n</figcaption></figure><details open=""><summary>o</summary><p>p</p></details><dl><dt>q</dt><dd><p>r</p></dd></dl>';
+    const dirty = (source, attributes) => source.replace(/<([a-z]+\d?)/g, `<$1 ${attributes}`);
+    assert_equals(roundTrip(ta, dirty(formats, `${junk} title="t" lang="en" dir="rtl"`)), formats, 'no format\'s element keeps an attribute other than href and start (#sanitizing)');
+    assert_equals(roundTrip(ta, dirty(blocks, `${junk} title="t" lang="en" dir="rtl"`)), blocks, 'nor does a locked block or one of its parts, other than open (#locked-pieces)');
+  }, 'every other attribute is removed from every format\'s element');
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    assert_equals(roundTrip(ta, '<table border="1"><thead><tr><th scope="col" colspan="1">a</th></tr></thead><tbody><tr><td rowspan="1" align="right" width="5">b</td></tr></tbody></table>'),
+      '<table><thead><tr><th>a</th></tr></thead><tbody><tr><td>b</td></tr></tbody></table>', 'table attributes go (#sanitizing)');
+    assert_equals(roundTrip(ta, '<ol type="a" reversed compact><li value="7">a</li></ol>'), '<ol><li>a</li></ol>', 'list attributes other than start go (#sanitizing)');
+    assert_equals(roundTrip(ta, '<p><a href="/x" title="t" download ping="/p" target="_blank" rel="opener" referrerpolicy="unsafe-url">a</a></p>'), '<p><a href="/x">a</a></p>', 'link attributes other than href go (#sanitizing)');
+    assert_equals(roundTrip(ta, '<pre class="language-js"><code class="language-js" data-x="y">a</code></pre>'), '<pre><code>a</code></pre>', 'a code block has no language (#serialization)');
+  }, 'attributes that belong to an element are removed too');
+
+  // Start numbers: "a valid integer from 0 to 999,999,999".
+  for (const [start, expected] of [['999999999', '999999999'], ['007', '7'], ['-0', '0'], ['2.5', null], ['+3', null], ['', null], ['1e3', null], ['-1', null]]) {
+    promise_test(async (t) => {
+      const ta = await field(t);
+      assert_equals(roundTrip(ta, `<ol start="4"><li>a</li></ol>`), '<ol start="4"><li>a</li></ol>', 'precondition: a start number is kept (#sanitizing)');
+      assert_equals(roundTrip(ta, `<ol start="${start}"><li>a</li></ol>`), expected === null ? '<ol><li>a</li></ol>' : `<ol start="${expected}"><li>a</li></ol>`,
+        expected === null ? 'not a valid integer in the range, so the list starts at 1 (#sanitizing)' : 'the start number, written as a number (#serialization)');
+    }, `ol start="${start}"`);
+  }
+</script>

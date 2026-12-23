@@ -1,0 +1,220 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="timeout" content="long">
+<title>richtext attribute: hostile content, through every way in</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#sanitizing">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#security-privacy">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // Counts the scripts that ran. Each subtest starts it again, so one that fails doesn't fail those after it.
+  window.pwned = 0;
+
+  // Content written to get past a sanitizer: broken markup, markup that changes meaning when it is parsed a second time,
+  // and elements that load or run something.
+  const hostile = [
+    '<img src=x onerror=pwned++>',
+    '<img src="x" onerror="pwned++" onload="pwned++" srcset="x 1x" sizes="1px" loading="eager" usemap="#m">',
+    '<svg onload="pwned++"><a href="javascript:pwned++"><text>x</text></a></svg>',
+    '<svg><style><img src=x onerror=pwned++></style></svg>',
+    '<svg></p><style><a title="</style><img src=x onerror=pwned++>">',
+    '<svg><foreignObject><iframe srcdoc="<script>parent.pwned++<\/script>"></iframe></foreignObject></svg>',
+    '<math><mtext><table><mglyph><style><\!--</style><img title="--&gt;&lt;img src=1 onerror=pwned++&gt;">',
+    '<math><mi xlink:href="javascript:pwned++">x</mi></math>',
+    '<noscript><p title="</noscript><img src=x onerror=pwned++>"></noscript>',
+    '<xmp><img src=x onerror=pwned++></xmp>',
+    '<template><img src=x onerror=pwned++></template>',
+    '<textarea><\/textarea><img src=x onerror=pwned++>',
+    '<title><\/title><img src=x onerror=pwned++>',
+    '<iframe src="javascript:parent.pwned++"></iframe><iframe srcdoc="<script>parent.pwned++<\/script>"></iframe>',
+    '<object data="javascript:parent.pwned++"><param name="x" value="y"></object><embed src="javascript:parent.pwned++">',
+    '<details open ontoggle="pwned++"><summary onclick="pwned++">x</summary>y</details>',
+    '<video src="x" poster="javascript:pwned++" autoplay onerror="pwned++"><source src="x" onerror="pwned++"></video>',
+    '<audio src="x" autoplay onerror="pwned++" onloadstart="pwned++"></audio>',
+    '<input autofocus onfocus="pwned++"><select autofocus onfocus="pwned++"></select>',
+    '<p autofocus tabindex="0" onfocus="pwned++" style="animation: x 1s" onanimationstart="pwned++">x</p>',
+    '<form action="javascript:pwned++"><button formaction="javascript:pwned++">x</button><p>y</p></form>',
+    '<a href="javascript:pwned++" onclick="pwned++"><b onmouseover="pwned++">x</b></a>',
+    '<a href="/x" target="_blank" ping="/y" onclick="pwned++">x</a>',
+    '<base href="https://evil.test/"><link rel="stylesheet" href="/x.css"><meta http-equiv="refresh" content="0;url=javascript:pwned++">',
+    '<style>@import "/x.css"; * { background: url(/x.png) }</style><p style="background: url(/x.png)">x</p>',
+    '<script>pwned++<\/script><script src="data:text/javascript,pwned++"><\/script>',
+    '<del onclick="pwned++" style="position: fixed" id="body" name="body" class="y">x</del>',
+    '<q cite="javascript:pwned++" onclick="pwned++">x</q><bdo dir="rtl" onclick="pwned++">y</bdo>',
+    '<table background="javascript:pwned++"><tr onclick="pwned++"><td onclick="pwned++"><img src=x onerror=pwned++></td></tr></table>',
+    '<ol start="1&quot; onclick=&quot;pwned++"><li onclick="pwned++" value="3">x</li></ol>',
+    '<img alt="&quot; onerror=&quot;pwned++" src="x"><img src="x&quot; onerror=&quot;pwned++">',
+    '<img alt="</p><script>pwned++<\/script>" src="x" title="--><img src=x onerror=pwned++>">',
+    '<pre><code></code></pre><script>pwned++<\/script>',
+    '<pre>&lt;/code>&lt;/pre>&lt;img src=x onerror=pwned++></pre>',
+    '<\!--><img src=x onerror=pwned++>--><\!-- --!><img src=x onerror=pwned++> -->',
+    '<![CDATA[<img src=x onerror=pwned++>]]><?php <img src=x onerror=pwned++> ?>',
+    '<x-y is="z" onclick="pwned++"><slot name="a">x</slot></x-y>',
+    '<img \x00src=x onerror\x00=pwned++ onerror=pwned++>',
+    '<div><template shadowrootmode="open"><img src=x onerror=pwned++><slot></slot></template><b onclick="pwned++">x</b></div>',
+    '<noembed><img src=x onerror=pwned++></noembed><noframes><img src=x onerror=pwned++></noframes>',
+    '<video><img src=x onerror=pwned++></video><audio><img src=x onerror=pwned++></audio>',
+    '<plaintext><img src=x onerror=pwned++>',
+  ];
+
+  // The same inside the locked blocks, whose content is blocks of its own (#content-model).
+  const inLockedBlocks = [
+    '<figure onclick="pwned++"><img src=x onerror=pwned++><figcaption onclick="pwned++"><svg onload="pwned++"></svg>x</figcaption></figure>',
+    '<figure><p>x</p><figcaption><img src=x onerror=pwned++></figcaption></figure>',
+    '<figure><video src="x" autoplay onerror="pwned++"><source src="x" onerror="pwned++"></video></figure>',
+    '<details open ontoggle="pwned++"><summary><img src=x onerror=pwned++>x</summary><p><img src=x onerror=pwned++></p></details>',
+    '<dl><div><dt onclick="pwned++">x</dt></div><dd><script>pwned++<\/script><iframe src="javascript:parent.pwned++"></iframe>y<img src=x onerror=pwned++></dd></dl>',
+  ];
+
+  // A sanitizer that walks the tree through properties can be misled by controls with the names of those properties.
+  const clobbering = '<form onclick="pwned++"><input name="attributes"><input name="childNodes"><input name="parentNode"><input name="nodeName"><p onclick="pwned++">x<img src=x onerror=pwned++></p></form>';
+
+  // The elements and attributes that a value may have, from #serialization, and the addresses, from #sanitizing.
+  const KEPT = ['alt', 'cite', 'controls', 'datetime', 'dir', 'height', 'lang', 'src', 'title', 'width'];
+  const FORMATS = ['p', 'br', 'strong', 'em', 'a', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'blockquote', 'code', 'pre',
+    'table', 'thead', 'tbody', 'tr', 'th', 'td', 'hr', 'figure', 'figcaption', 'details', 'summary', 'dl', 'dt', 'dd'];
+  const LOCKED = ['del', 'ins', 's', 'strike', 'u', 'sub', 'sup', 'mark', 'small', 'kbd', 'samp', 'var', 'abbr', 'cite', 'q', 'dfn', 'time', 'bdi', 'bdo', 'img', 'video', 'audio'];
+  const OWN = { a: ['href'], ol: ['start'], details: ['open'] };
+  // Whether locked blocks keep the kept attributes isn't clear (see REQUIREMENTS.md), so they are let through here.
+  const BLOCKS = ['figure', 'details', 'dl'];
+  function assert_clean(value, message) {
+    const body = new DOMParser().parseFromString(value, 'text/html').body;
+    for (const e of body.querySelectorAll('*')) {
+      assert_in_array(e.localName, [...FORMATS, ...LOCKED], `${message}: an element of the content model (#serialization), in ${value}`);
+      const allowed = [...(OWN[e.localName] ?? []), ...(LOCKED.includes(e.localName) || BLOCKS.includes(e.localName) ? KEPT : [])];
+      for (const { name, value: address } of e.attributes) {
+        assert_in_array(name, allowed, `${message}: ${e.localName} has only its own attributes (#sanitizing), in ${value}`);
+        if (!['href', 'src', 'cite'].includes(name)) continue;
+        const scheme = /^([a-z][a-z\d+.-]*):/i.exec(address.replace(/[\0-\x20\x7F-\x9F]/g, ''))?.[1].toLowerCase();
+        assert_in_array(scheme, [undefined, 'https', 'http', ...(name === 'href' ? ['mailto', 'tel'] : [])], `${message}: ${name} (#sanitizing), in ${value}`);
+      }
+    }
+    assert_equals(body.querySelector('a a'), null, `${message}: a link holds no link (#content-model), in ${value}`);
+    assert_equals(body.innerHTML, value, `${message}: the value is the same when a page parses it, so nothing in it changes meaning (#serialization)`);
+  }
+
+  // Time for a handler that was let in to run, such as an image's error event.
+  const later = (t) => new Promise((resolve) => t.step_timeout(resolve, 100));
+  async function assert_safe(t, ta, message) {
+    const state = ta.richText;
+    ta.richText = 'html';
+    await settle();
+    assert_clean(ta.value, message);
+    const value = ta.value;
+    assert_equals(roundTrip(ta, value), value, `${message}: the canonical value reads back unchanged (#value)`);
+    ta.richText = state;
+    await settle();
+  }
+
+  // Each way in, for all of the content. A marker proves that the content got in at all.
+  const MARKER = '<p>in <b>it</b></p>';
+  const GOT_IN = '<p>in <strong>it</strong></p>';
+
+  for (const source of [...hostile, ...inLockedBlocks, clobbering]) {
+    promise_test(async (t) => {
+      window.pwned = 0;
+      const ta = await field(t);
+      ta.value = MARKER + source;
+      assert_true(ta.value.startsWith(GOT_IN), `precondition: the value was parsed: ${ta.value}`);
+      ta.focus(); // The content is shown and edited, not only stored.
+      await later(t);
+      await assert_safe(t, ta, 'value');
+      assert_equals(window.pwned, 0, 'nothing ran (#security-privacy)');
+    }, `setting value to ${JSON.stringify(source)}`);
+  }
+
+  // The HTML parser lets a link nest in a link when a marquee is between them, and the marquee is not kept.
+  promise_test(async (t) => {
+    window.pwned = 0;
+    const ta = await field(t);
+    ta.value = `${MARKER}<a href="/x">a<marquee onstart="pwned++"><a href="/y">b</a></marquee></a>`;
+    assert_true(ta.value.startsWith(GOT_IN), `precondition: the value was parsed: ${ta.value}`);
+    assert_equals(ta.valueText, 'in it\nab', 'the text of both links is kept (#sanitizing)');
+    await assert_safe(t, ta, 'value');
+    assert_equals(window.pwned, 0, 'nothing ran (#security-privacy)');
+  }, 'a link inside a link does not stay one');
+
+  // Each of the other ways in sets every one of them in turn.
+  async function each(t, sources, setUp, enter) {
+    window.pwned = 0;
+    let ta = await setUp();
+    for (const source of sources) {
+      ta = await enter(ta, source) ?? ta;
+      await settle();
+      const start = ta.richText === 'html' ? GOT_IN : 'in **it**';
+      assert_true(ta.value.startsWith(start), `precondition: ${source} was parsed: ${ta.value}`);
+      await assert_safe(t, ta, source);
+    }
+    await later(t);
+    assert_equals(window.pwned, 0, 'nothing ran (#security-privacy)');
+  }
+
+  for (const [sources, where] of [[hostile, ''], [inLockedBlocks, ', in locked blocks']]) {
+    promise_test((t) => each(t, sources, () => field(t), (ta, source) => { ta.defaultValue = MARKER + source; ta.form.reset(); }),
+      `the default value, through defaultValue and a form reset${where}`);
+
+    promise_test((t) => each(t, sources, () => field(t), (ta, source) => field(t, 'richtext="html"', text(MARKER + source))),
+      `the default value, from markup${where}`);
+
+    promise_test((t) => each(t, sources, () => field(t), async (ta, source) => {
+      ta.removeAttribute('richtext');
+      await settle();
+      ta.value = MARKER + source;
+      ta.setAttribute('richtext', 'html');
+    }), `adding richtext to a plain textarea${where}`);
+
+    promise_test((t) => each(t, sources, () => field(t, 'richtext="markdown"'), (ta, source) => { ta.value = `in **it**\n\n${source}`; }),
+      `raw HTML in Markdown, as a block${where}`);
+
+    promise_test((t) => each(t, sources, () => field(t, 'richtext="markdown"'), (ta, source) => { ta.value = `in **it** ${source}`; }),
+      `raw HTML in Markdown, in a line of text${where}`);
+  }
+
+  promise_test(async (t) => {
+    window.pwned = 0;
+    const ta = await field(t);
+    for (const source of [...hostile, ...inLockedBlocks, clobbering].filter((markup) => !markup.includes('\0'))) {
+      ta.value = '<p>ab</p>';
+      ta.setRangeText(source, 1, 1);
+      assert_equals(ta.valueText, `a${source}b`.replace(/ +/g, ' '), 'the text is text (#selection-offsets)');
+      assert_equals(new DOMParser().parseFromString(ta.value, 'text/html').querySelector('body > :not(p), p *'), null, `no element comes from it: ${ta.value} (#selection-offsets)`);
+    }
+    await later(t);
+    assert_equals(window.pwned, 0, 'nothing ran (#security-privacy)');
+  }, 'setRangeText() inserts markup as text');
+
+  promise_test(async (t) => {
+    window.pwned = 0;
+    const ta = await field(t);
+    ta.focus();
+    const typed = '<img src=x onerror=pwned++><b>c</b>';
+    await test_driver.send_keys(ta, typed);
+    assert_equals(ta.value, `<p>${typed.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</p>`, 'typed markup is text (#sanitizing)');
+    ta.richText = 'markdown';
+    await settle();
+    const value = ta.value;
+    ta.value = value;
+    ta.richText = 'html';
+    await settle();
+    assert_equals(ta.value, `<p>${typed.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</p>`, 'and it is still text after a round trip through Markdown (#serialization)');
+    assert_equals(window.pwned, 0, 'nothing ran (#security-privacy)');
+  }, 'typing markup');
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = `<p>a <b>b</b> <a href="/x">c</a> <del>d</del><img src="x"></p><h2>e</h2><figure><p>f</p></figure>`;
+    ta.setAttribute('richtext-allow', 'italic');
+    await settle();
+    assert_equals(ta.value, '<p>a b c d</p><p>e</p><p>f</p>', 'the content is sanitized again (#changing-state)');
+    ta.removeAttribute('richtext-allow');
+    await settle();
+    assert_equals(ta.value, '<p>a b c d</p><p>e</p><p>f</p>', 'and what was removed does not come back (#changing-state)');
+  }, 'narrowing richtext-allow removes what is already in the field');
+</script>

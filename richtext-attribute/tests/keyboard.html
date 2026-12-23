@@ -1,0 +1,172 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>richtext attribute: the keyboard</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#keyboard">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#editing">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // Enter and Shift+Enter. A letter is typed after them, so that the new block or item isn't empty.
+  for (const [what, content, at, keys, expected, types] of [
+    ['Enter in a paragraph starts a new one', '<p>ab</p>', 2, [KEY.Enter], '<p>ab</p><p>x</p>', ['insertParagraph']],
+    ['Enter in the middle of a paragraph splits it', '<p>ab</p>', 1, [KEY.Enter], '<p>a</p><p>xb</p>', ['insertParagraph']],
+    ['Enter at the end of a heading starts a paragraph', '<h2>ab</h2>', 2, [KEY.Enter], '<h2>ab</h2><p>x</p>', ['insertParagraph']],
+    ['Enter in a list item starts a new item', '<ul><li>ab</li><li>c</li></ul>', 2, [KEY.Enter], '<ul><li>ab</li><li>x</li><li>c</li></ul>', ['insertParagraph']],
+    ['Enter in an ordered list starts a new item', '<ol start="4"><li>ab</li></ol>', 2, [KEY.Enter], '<ol start="4"><li>ab</li><li>x</li></ol>', ['insertParagraph']],
+    ['Enter in an empty list item ends the list', '<ul><li>ab</li></ul>', 2, [KEY.Enter, KEY.Enter], '<ul><li>ab</li></ul><p>x</p>', ['insertParagraph', 'insertParagraph']],
+    ['Enter in a paragraph in a quote starts a new one there', '<blockquote><p>ab</p></blockquote>', 2, [KEY.Enter], '<blockquote><p>ab</p><p>x</p></blockquote>', ['insertParagraph']],
+    ['Enter in a code block inserts a newline', '<pre><code>ab</code></pre>', 1, [KEY.Enter], '<pre><code>a\nxb</code></pre>', null],
+    ['Enter in a table cell inserts a line break', '<table><thead><tr><th>ab</th><th>c</th></tr></thead></table>', 2, [KEY.Enter], '<table><thead><tr><th>ab<br>x</th><th>c</th></tr></thead></table>', null],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, content, at);
+      const seen = record(ta);
+      for (const key of keys) await test_driver.send_keys(ta, key);
+      const pressed = seen.slice();
+      await test_driver.send_keys(ta, 'x');
+      assert_equals(ta.value, expected, `${what} (#keyboard)`);
+      if (types) assert_equals(names(pressed), types.map((type) => `beforeinput ${type}, input ${type}`).join(', '), 'each key press fires beforeinput and input, with the inputType of Input Events (#editing)');
+      else assert_equals(pressed.map(([type]) => type).join(), 'beforeinput,input', 'the key press fires beforeinput and input (#editing)');
+    }, what);
+  }
+
+  for (const [what, content, at, expected] of [
+    ['a paragraph', '<p>ab</p>', 1, '<p>a<br>xb</p>'],
+    ['a heading', '<h2>ab</h2>', 1, '<h2>a<br>xb</h2>'],
+    ['a list item', '<ul><li>ab</li></ul>', 1, '<ul><li>a<br>xb</li></ul>'],
+    ['a table cell', '<table><thead><tr><th>ab</th></tr></thead></table>', 1, '<table><thead><tr><th>a<br>xb</th></tr></thead></table>'],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, content, at);
+      const seen = record(ta);
+      await chord([KEY.Shift], KEY.Enter);
+      assert_equals(names(seen), 'beforeinput insertLineBreak, input insertLineBreak', 'insertLineBreak, from Input Events (#editing)');
+      await test_driver.send_keys(ta, 'x');
+      assert_equals(ta.value, expected, 'a line break (#keyboard)');
+    }, `Shift+Enter in ${what} inserts a line break`);
+  }
+
+  // Deleting
+  for (const [key, name, type, at, expected] of [[KEY.Backspace, 'Backspace', 'deleteContentBackward', 2, '<p>ac</p><p>de</p>'], [KEY.Delete, 'Delete', 'deleteContentForward', 1, '<p>ac</p><p>de</p>'],
+    [KEY.Backspace, 'Backspace', 'deleteContentBackward', 4, '<p>abcde</p>'], [KEY.Delete, 'Delete', 'deleteContentForward', 3, '<p>abcde</p>']]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, '<p>abc</p><p>de</p>', at);
+      const seen = record(ta);
+      await test_driver.send_keys(ta, key);
+      assert_equals(ta.value, expected, 'the change');
+      assert_equals(names(seen), `beforeinput ${type}, input ${type}`, 'and its events (#editing)');
+      ta.addEventListener('beforeinput', (event) => event.preventDefault());
+      await test_driver.send_keys(ta, key);
+      assert_equals(ta.value, expected, 'canceling beforeinput stops it (#editing)');
+    }, `${name} at ${at} fires ${type}`);
+  }
+
+  // The arrow keys: "in reading order, including from one table cell to the next".
+  for (const [what, content, length] of [
+    ['paragraphs and a heading', '<p>ab</p><h2>c</h2><p>d</p>', 6],
+    ['a nested list', '<ul><li>a<ul><li>b</li></ul></li><li>c</li></ul>', 5],
+    ['table cells', '<table><thead><tr><th>ab</th><th>c</th></tr></thead><tbody><tr><td>d</td><td>ef</td></tr></tbody></table>', 9],
+    ['a quote and a code block', '<blockquote><p>a</p></blockquote><pre><code>b\nc</code></pre>', 5],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, content, 0);
+      assert_equals(ta.textLength, length, 'precondition: the content');
+      for (let n = 1; n <= length; n++) {
+        await test_driver.send_keys(ta, KEY.Right);
+        assert_array_equals(range(ta), [n, n], `Right moves the caret to offset ${n} (#keyboard)`);
+      }
+      for (let n = length - 1; n >= 0; n--) {
+        await test_driver.send_keys(ta, KEY.Left);
+        assert_array_equals(range(ta), [n, n], `Left moves the caret back to offset ${n} (#keyboard)`);
+      }
+    }, `the arrow keys move the caret through ${what}`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<ul><li>a</li><li>b</li></ul>', 3);
+    const before = document.createElement('input'); // A text input is a tab stop on every platform. A button isn't on macOS.
+    ta.form.prepend(before);
+    ta.focus();
+    const seen = record(ta);
+    await chord([KEY.Shift], KEY.Tab);
+    assert_equals(document.activeElement, before, 'Shift+Tab leaves the field, to what is before it (#keyboard)');
+    assert_equals(ta.value, '<ul><li>a</li><li>b</li></ul>', 'and doesn\'t un-nest the item');
+    assert_array_equals(seen, [], 'nor fire an editing event');
+    await test_driver.send_keys(before, KEY.Tab);
+    assert_equals(document.activeElement, ta, 'Tab comes back: the field is one tab stop (#keyboard)');
+  }, 'Shift+Tab moves focus out of the field, and Tab into it');
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<p><a href="/x">a</a> <img src="/y"> <video controls></video></p><details><summary>b</summary><p>c</p></details>', 0);
+    const after = ta.form.appendChild(document.createElement('input'));
+    ta.setSelectionRange(0, 0);
+    await test_driver.send_keys(ta, KEY.Tab);
+    assert_equals(document.activeElement, after, 'one Tab leaves the field: its links, media, and disclosures aren\'t tab stops (#keyboard, #editing-locked)');
+  }, 'nothing in the field is a tab stop');
+
+  // Shortcuts
+  for (const [key, type, tag] of [['b', 'formatBold', 'strong'], ['i', 'formatItalic', 'em']]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, '<p>abc</p>', 1, 2, 'richtext="markdown"');
+      const seen = record(ta);
+      await chord([KEY.Mod], key);
+      ta.richText = 'html';
+      await settle();
+      assert_equals(ta.value, `<p>a<${tag}>b</${tag}>c</p>`, 'the shortcut applies the format (#keyboard)');
+      ta.setSelectionRange(1, 2);
+      await chord([KEY.Mod], key);
+      assert_equals(ta.value, '<p>abc</p>', 'and removes it');
+      assert_equals(names(seen), `beforeinput ${type}, input ${type}, beforeinput ${type}, input ${type}`, `with ${type} (#keyboard)`);
+    }, `the shortcut for ${type} toggles it, and fires its events`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<ul><li>a</li><li>b</li></ul>', 3);
+    await chord([KEY.Mod], ']');
+    assert_equals(ta.value, '<ul><li>a<ul><li>b</li></ul></li></ul>', 'precondition: the shortcut nests an item (#keyboard)');
+    const plain = await editing(t, '<p>a</p>', 1, 1, 'richtext="html" richtext-allow="bold"');
+    const seen = record(plain);
+    await chord([KEY.Mod], ']');
+    await chord([KEY.Mod], '[');
+    assert_equals(plain.value, '<p>a</p>', 'nothing changes');
+    assert_array_equals(seen, [], 'without the list format, they aren\'t editing actions (#restricting-formats)');
+  }, 'the indent and outdent shortcuts need list to be allowed');
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<p>abc</p>', 1, 2, 'richtext="html" readonly');
+    const seen = record(ta);
+    await test_driver.send_keys(ta, 'x');
+    await chord([KEY.Mod], 'b');
+    await test_driver.send_keys(ta, KEY.Backspace);
+    assert_equals(ta.value, '<p>abc</p>', 'a field that isn\'t mutable can\'t be edited (#editing)');
+    assert_array_equals(seen, [], 'and no editing event fires');
+    ta.setSelectionRange(0, 3);
+    assert_array_equals(range(ta), [0, 3], 'its content can still be selected (#editing)');
+    ta.readOnly = false;
+    await settle();
+    ta.focus();
+    ta.setSelectionRange(1, 2);
+    await test_driver.send_keys(ta, 'x');
+    assert_equals(ta.value, '<p>axc</p>', 'and edited once it is mutable');
+  }, 'a readonly field can be selected but not edited');
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<p>abc</p>', 3, 3, 'richtext="html" maxlength="5"');
+    await chord([KEY.Mod], 'a');
+    assert_array_equals(range(ta), [0, 3], 'the shortcut to select all selects the content');
+    await test_driver.send_keys(ta, 'vwxyz');
+    assert_equals(ta.value, '<p>vwxyz</p>', 'typing replaces a selection, up to maxlength (#visible-text-section)');
+    ta.setSelectionRange(2, 3);
+    await test_driver.send_keys(ta, 'a');
+    assert_equals(ta.value, '<p>vwayz</p>', 'a full field takes a letter in place of another');
+    await test_driver.send_keys(ta, KEY.Enter);
+    assert_equals(ta.textLength, 5, 'a new paragraph would be one more, so it isn\'t made (#visible-text-section)');
+  }, 'maxlength and a selection');
+</script>

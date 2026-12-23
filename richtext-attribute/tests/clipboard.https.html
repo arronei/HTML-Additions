@@ -1,0 +1,357 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="timeout" content="long">
+<title>richtext attribute: copy, cut, and paste</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#clipboard">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#sanitizing">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#lost-content">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  window.pwned = 0;
+
+  // The clipboard is written and read through copy and paste events, with real key presses. A page's own copy listener
+  // can put any markup on it, which navigator.clipboard.write() would clean up first, so what a field does with hostile
+  // markup is tested here and not hidden.
+  // Puts data on the clipboard with a copy from a plain input.
+  async function putOnClipboard(t, data) {
+    const source = document.createElement('input');
+    source.value = 'x';
+    document.body.append(source);
+    source.focus();
+    source.select();
+    source.addEventListener('copy', (event) => {
+      for (const [type, value] of Object.entries(data)) event.clipboardData.setData(type, value);
+      event.preventDefault();
+    });
+    await chord([KEY.Mod], 'c');
+    source.remove();
+  }
+
+  // Reads the clipboard with a paste into a plain input, which is canceled.
+  async function readClipboard(t) {
+    const target = document.createElement('input');
+    document.body.append(target);
+    target.focus();
+    const read = new Promise((resolve, reject) => {
+      t.step_timeout(() => reject(new Error('precondition: a paste event fires')), 2000);
+      target.addEventListener('paste', (event) => {
+        event.preventDefault();
+        const read = (type) => event.clipboardData.getData(type);
+        resolve({ html: read('text/html'), plain: read('text/plain').replace(/\r\n/g, '\n') });
+      });
+    });
+    await chord([KEY.Mod], 'v');
+    const data = await read;
+    target.remove();
+    // A platform's clipboard can add a wrapper, a meta element, or comments around the markup.
+    const body = new DOMParser().parseFromString(data.html, 'text/html').body;
+    for (const node of [...body.childNodes]) if (node.nodeType === Node.COMMENT_NODE) node.remove();
+    return { html: body.innerHTML.trim(), plain: data.plain };
+  }
+
+  async function paste(t, ta, data) {
+    await putOnClipboard(t, data);
+    ta.focus();
+    await chord([KEY.Mod], 'v');
+    await tasks(t);
+  }
+
+  // Copying: [state, content, [start, end], text/html, text/plain]
+  const RICH = '<h2>ab</h2><p>c <strong>d</strong> <a href="/x">e</a></p><ul><li>f</li><li>g</li></ul>';
+  for (const [what, state, content, at, html, plain] of [
+    ['everything', 'html', RICH, [0, 12], RICH, 'ab\nc d e\nf\ng'],
+    ['everything', 'markdown', RICH, [0, 12], RICH, '## ab\n\nc **d** [e](/x)\n\n- f\n- g'],
+    ['two whole paragraphs', 'html', '<p>ab</p><p>c<br>d</p>', [0, 6], '<p>ab</p><p>c<br>d</p>', 'ab\nc\nd'],
+    ['a locked piece', 'html', '<p>a<del>b</del>c</p>', [0, 3], '<p>a<del>b</del>c</p>', 'abc'],
+    ['a locked piece', 'markdown', '<p>a<del>b</del>c</p>', [0, 3], '<p>a<del>b</del>c</p>', 'a~~b~~c'],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, content, ...at, `richtext="${state}"`);
+      assert_equals(ta.selectionEnd, ta.textLength, 'precondition: all of it is selected');
+      await chord([KEY.Mod], 'c');
+      const data = await readClipboard(t);
+      assert_equals(data.html, html, 'text/html is the canonical HTML of the selection (#clipboard)');
+      assert_equals(data.plain, plain, state === 'html' ? 'text/plain is its visible text (#clipboard)' : 'text/plain is its canonical Markdown (#clipboard)');
+      assert_equals(ta.valueText.length, ta.textLength, 'and the field is as it was');
+    }, `${state}: copying ${what}`);
+  }
+
+  // Part of a block. Whether the piece is in its block's element isn't specified, so only its text and formats are checked.
+  for (const [state, plain] of [['html', 'ell'], ['markdown', 'e**ll**']]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, '<p>he<strong>llo</strong></p>', 1, 4, `richtext="${state}"`);
+      await chord([KEY.Mod], 'c');
+      const data = await readClipboard(t);
+      assert_true(/^(<p>)?e<strong>ll<\/strong>(<\/p>)?$/.test(data.html), `text/html has the selected part, in canonical HTML (#clipboard): ${data.html}`);
+      assert_equals(data.plain, plain, 'and so has text/plain (#clipboard)');
+    }, `${state}: copying part of a paragraph`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<p>a <strong>b</strong></p>', 0, 3, 'richtext="html" readonly');
+    await putOnClipboard(t, { 'text/plain': 'old' });
+    ta.focus();
+    ta.select();
+    await chord([KEY.Mod], 'c');
+    const data = await readClipboard(t);
+    assert_equals(data.html, '<p>a <strong>b</strong></p>', 'copying works in a field that isn\'t mutable (#clipboard)');
+    assert_equals(data.plain, 'a b');
+  }, 'copying from a readonly field');
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<p>a<strong>bc</strong>d</p>', 1, 3);
+    const seen = record(ta);
+    await chord([KEY.Mod], 'x');
+    assert_equals(ta.value, '<p>ad</p>', 'the selection is removed');
+    assert_equals(names(seen), 'beforeinput deleteByCut, input deleteByCut', 'with deleteByCut (#clipboard)');
+    const data = await readClipboard(t);
+    assert_equals(data.plain, 'bc', 'and it is on the clipboard (#clipboard)');
+    assert_true(data.html.includes('<strong>bc</strong>'), 'in both types');
+    ta.focus();
+    await undo();
+    assert_equals(ta.value, '<p>a<strong>bc</strong>d</p>', 'a cut can be undone (#undo)');
+  }, 'cutting');
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<p>a<strong>bc</strong>d</p>', 1, 3);
+    await putOnClipboard(t, { 'text/plain': 'old' });
+    ta.focus();
+    ta.setSelectionRange(1, 3);
+    const seen = record(ta);
+    ta.addEventListener('beforeinput', (event) => event.preventDefault());
+    await chord([KEY.Mod], 'x');
+    assert_equals(names(seen), 'beforeinput deleteByCut', 'beforeinput fired (#clipboard)');
+    assert_equals(ta.value, '<p>a<strong>bc</strong>d</p>', 'canceling it keeps the content (#clipboard)');
+    assert_equals((await readClipboard(t)).plain, 'bc', 'but it was copied before that (#clipboard)');
+  }, 'canceling deleteByCut');
+
+  // Pasting: sanitized (#clipboard, #sanitizing).
+  for (const [what, attributes, content, at, data, expected] of [
+    ['formatted text', '', '', 0, { 'text/html': '<div style="color: red">a <b>b</b></div><h2 class="x">c</h2>', 'text/plain': 'no' }, '<p>a <strong>b</strong></p><h2>c</h2>'],
+    ['inline text in a paragraph', '', '<p>ab</p>', 1, { 'text/html': 'x<b>y</b>z', 'text/plain': 'no' }, '<p>ax<strong>y</strong>zb</p>'],
+    ['formats that aren\'t allowed', 'richtext-allow="bold"', '', 0, { 'text/html': '<h2><b>a</b> <i>b</i></h2><ul><li>c</li></ul><p><u>d</u></p>', 'text/plain': 'no' }, '<p><strong>a</strong> b</p><p>c</p><p>d</p>'],
+    ['plain text only', '', '<p>ab</p>', 1, { 'text/plain': '<b>x</b>' }, '<p>a&lt;b&gt;x&lt;/b&gt;b</p>'],
+    ['text pieces and a rule', '', '', 0, { 'text/html': '<p>a <del>b</del><sup>2</sup></p><hr><p>c</p>', 'text/plain': 'no' }, '<p>a <del>b</del><sup>2</sup></p><hr><p>c</p>'],
+    ['a figure, whose image goes', '', '', 0, { 'text/html': '<figure><img src="resources/none.png"><figcaption>a</figcaption></figure>', 'text/plain': 'no' }, '<figure><figcaption>a</figcaption></figure>'],
+    ['a link with a bad address', '', '', 0, { 'text/html': '<p><a href="java\nscript:pwned++">a</a> <a href="/x" onclick="pwned++">b</a></p>', 'text/plain': 'no' }, '<p>a <a href="/x">b</a></p>'],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, content, at, at, `richtext="html" ${attributes}`);
+      const seen = record(ta);
+      await paste(t, ta, data);
+      assert_equals(ta.value, expected, 'the pasted content is sanitized (#clipboard)');
+      assert_equals(names(seen), 'beforeinput insertFromPaste, input insertFromPaste', 'with insertFromPaste, from Input Events (#editing)');
+      assert_equals(window.pwned, 0, 'nothing ran');
+      await undo();
+      assert_equals(ta.value, content, 'and a paste is an undo step (#undo)');
+    }, `pasting ${what}`);
+  }
+
+  const HOSTILE = [
+    '<img src=x onerror=pwned++>',
+    '<svg><style><img src=x onerror=pwned++></style></svg>',
+    '<svg></p><style><a title="</style><img src=x onerror=pwned++>">',
+    '<math><mtext><table><mglyph><style><\!--</style><img title="--&gt;&lt;img src=1 onerror=pwned++&gt;">',
+    '<noscript><p title="</noscript><img src=x onerror=pwned++>"></noscript>',
+    '<iframe srcdoc="<script>parent.pwned++<\/script>"></iframe>',
+    '<video src=x onerror=pwned++><source src=x onerror=pwned++></video><audio src=x onerror=pwned++></audio>',
+    '<p style="background: url(x)" onclick="pwned++" id="a" class="b"><a href="javascript:pwned++">c</a></p>',
+    '<form action="javascript:pwned++"><button autofocus onfocus="pwned++">x</button><input autofocus onfocus="pwned++"></form>',
+    '<del onclick="pwned++" style="position: fixed" id="a" name="b" class="c">d</del>',
+    '<details open ontoggle="pwned++"><summary>a</summary><img src=x onerror=pwned++>b</details>',
+    '<script>pwned++<\/script><style>@import "x.css";</style>',
+    '<xmp><img src=x onerror=pwned++></xmp>',
+  ];
+  for (const state of ['html', 'markdown']) {
+    promise_test(async (t) => {
+      const ta = await field(t, `richtext="${state}"`);
+      for (const markup of HOSTILE) {
+        ta.value = '';
+        ta.focus();
+        await paste(t, ta, { 'text/html': `<p>in <b>it</b></p>${markup}`, 'text/plain': 'no' });
+        assert_true(ta.valueText.startsWith('in it'), `precondition: ${markup} was pasted: ${ta.value}`);
+        ta.richText = 'html';
+        await settle();
+        const body = new DOMParser().parseFromString(ta.value, 'text/html').body;
+        assert_equals(body.querySelector('img, video, audio, iframe, svg, math, script, style, form, button, input, noscript, xmp'), null, `none of it survives (#clipboard): ${ta.value}`);
+        for (const element of body.querySelectorAll('*')) {
+          assert_array_equals(element.getAttributeNames().filter((name) => !(name === 'open' && element.localName === 'details')), [], `no attribute survives (#sanitizing): ${ta.value}`);
+        }
+        assert_equals(body.innerHTML, ta.value, 'and the value means the same when it is parsed again');
+        ta.richText = state;
+        await settle();
+      }
+      assert_equals(window.pwned, 0, 'nothing ran (#security-privacy)');
+    }, `${state}: pasting hostile markup`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.addEventListener('beforeinput', (event) => { if (event.inputType === 'insertFromPaste') event.preventDefault(); });
+    const seen = record(ta);
+    await paste(t, ta, { 'text/html': '<b>a</b>', 'text/plain': 'a' });
+    assert_equals(names(seen), 'beforeinput insertFromPaste', 'beforeinput fired (#editing)');
+    assert_equals(ta.value, '', 'canceling it stops the paste (#editing)');
+  }, 'canceling insertFromPaste');
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<p>a</p>', 1, 1, 'richtext="html" readonly');
+    const seen = record(ta);
+    await paste(t, ta, { 'text/html': '<b>b</b>', 'text/plain': 'b' });
+    await chord([KEY.Mod], 'x');
+    assert_equals(ta.value, '<p>a</p>', 'a field that isn\'t mutable can\'t be edited (#editing)');
+    assert_array_equals(seen, [], 'and no editing event fires');
+  }, 'pasting into a readonly field');
+
+  // Lost content (#lost-content)
+  promise_test(async (t) => {
+    const ta = await field(t);
+    const seen = losses(ta);
+    await paste(t, ta, { 'text/html': '<p>a <del>b</del> <a href="javascript:x">c</a></p><script>x<\/script>', 'text/plain': 'no' });
+    assert_equals(ta.value, '<p>a <del>b</del> c</p>', 'precondition: the paste');
+    assert_array_equals(seen, [], 'nothing was lost (#lost-content)');
+    for (const [html, value] of [['<p>d<img src="x"></p>', '<p>d</p>'], ['<p>e</p><svg></svg>', '<p>e</p>']]) {
+      ta.value = '';
+      ta.focus();
+      seen.length = 0;
+      await paste(t, ta, { 'text/html': html, 'text/plain': 'no' });
+      assert_equals(ta.value, value, 'precondition: the paste');
+      assert_array_equals(seen, ['paste'], `contentloss with the source "paste", for ${html} (#lost-content)`);
+      assert_false(ta.lossy, 'lossy is about the whole value, so an edit doesn\'t change it (#lost-content)');
+    }
+  }, 'contentloss for a paste');
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html" richtext-allow="bold"');
+    const seen = losses(ta);
+    await paste(t, ta, { 'text/html': '<p>a <b>b</b></p>', 'text/plain': 'no' });
+    assert_equals(ta.value, '<p>a <strong>b</strong></p>', 'precondition: the paste');
+    assert_array_equals(seen, [], 'nothing was lost (#lost-content)');
+    for (const [html, value] of [['<h2>c</h2>', '<p>c</p>'], ['<p><i>d</i></p>', '<p>d</p>'], ['<p><del>e</del></p>', '<p>e</p>']]) {
+      ta.value = '';
+      ta.focus();
+      seen.length = 0;
+      await paste(t, ta, { 'text/html': html, 'text/plain': 'no' });
+      assert_equals(ta.value, value, 'precondition: a format that isn\'t allowed is removed (#restricting-formats)');
+      assert_array_equals(seen, ['paste'], `a format that isn't allowed is lost content, for ${html} (#lost-content)`);
+    }
+  }, 'contentloss for a paste with formats that aren\'t allowed');
+
+  promise_test(async (t) => {
+    const fetched = (name) => performance.getEntriesByType('resource').filter((entry) => entry.name.includes(name)).length;
+    const ta = await field(t);
+    ta.value = '<p><img alt="" src="resources/box.png?set"></p>';
+    await t.step_wait(() => fetched('box.png?set') === 1, 'precondition: the field fetches an image that the page set (#security-privacy)');
+    ta.value = '';
+    ta.focus();
+    await paste(t, ta, {
+      'text/html': '<p>a<img src="resources/box.png?paste"><video poster="resources/box.png?paste" src="resources/box.png?paste"></video><b style="background: url(resources/box.png?paste)">b</b></p>',
+      'text/plain': 'no',
+    });
+    assert_equals(ta.value, '<p>a<strong>b</strong></p>', 'precondition: the paste');
+    await new Promise((resolve) => t.step_timeout(resolve, 300));
+    assert_equals(fetched('box.png?paste'), 0, 'a paste never makes a field fetch a resource (#clipboard)');
+  }, 'a paste fetches nothing');
+
+  // Images and media: only from the same field.
+  for (const [what, piece] of [['an image', '<img alt="a" src="resources/none.png">'], ['a video', '<video src="resources/none.mp4"></video>'], ['an audio', '<audio src="resources/none.mp3"></audio>']]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, `<p>a${piece}b</p>`, 1, 2);
+      assert_equals(ta.value, `<p>a${piece}b</p>`, 'precondition: the piece');
+      await chord([KEY.Mod], 'c');
+      ta.setSelectionRange(3, 3);
+      await chord([KEY.Mod], 'v');
+      await tasks(t);
+      assert_equals(ta.value, `<p>a${piece}b${piece}</p>`, 'copied and pasted in the same field, it stays (#clipboard)');
+      const other = await field(t);
+      const seen = losses(other);
+      other.value = '<p>c</p>';
+      other.focus();
+      other.setSelectionRange(1, 1);
+      await chord([KEY.Mod], 'v');
+      await tasks(t);
+      assert_equals(other.value, '<p>c</p>', 'pasted in another field, it doesn\'t (#clipboard)');
+      assert_array_equals(seen, ['paste'], 'and that is lost content (#lost-content)');
+    }, `${what} can be pasted only in the field it came from`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<p>a<u>bc</u></p><p>d</p>', 1, 3);
+    await chord([KEY.Mod], 'x');
+    assert_equals(ta.value, '<p>a</p><p>d</p>', 'the whole piece is cut (#editing-locked)');
+    const other = await field(t);
+    other.focus();
+    await chord([KEY.Mod], 'v');
+    await tasks(t);
+    assert_equals(other.value, '<p><u>bc</u></p>', 'it arrives as the same piece in another field (#editing-locked)');
+    const none = await field(t, 'richtext="html" richtext-allow="bold"');
+    none.focus();
+    await chord([KEY.Mod], 'v');
+    await tasks(t);
+    assert_equals(none.value, '<p>bc</p>', 'unless that field doesn\'t allow locked (#editing-locked)');
+  }, 'a text piece can be cut and pasted in another field');
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    await paste(t, ta, { 'text/plain': '# a **b**' });
+    assert_equals(ta.value, '<p># a **b**</p>', 'only typed characters become a format (#typing-markdown)');
+  }, 'pasted Markdown markers stay text in an HTML field');
+
+  // The first and the last of these three were in locked.html. They use navigator.clipboard, which needs a secure context.
+  async function pasteHTML(html) {
+    assert_true(isSecureContext, 'precondition: navigator.clipboard is only in secure contexts');
+    await test_driver.set_permission({ name: 'clipboard-write' }, 'granted');
+    await navigator.clipboard.write([new ClipboardItem({
+      'text/html': new Blob([html], { type: 'text/html' }),
+      'text/plain': new Blob(['plain'], { type: 'text/plain' }),
+    })]);
+    await chord([KEY.Mod], 'v');
+  }
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.focus();
+    await pasteHTML('<p>Was <del>$40</del> <img src="resources/none.png" alt="photo" onerror="pwned++"> now <u>$30</u><video src="resources/none.mp4"></video><audio src="resources/none.mp3"></audio></p>');
+    await t.step_wait(() => ta.value !== '', 'the paste arrives');
+    assert_equals(ta.value, '<p>Was <del>$40</del> now <u>$30</u></p>');
+    assert_equals(window.pwned, 0, 'nothing ran');
+  }, 'a paste keeps text pieces as locked pieces and drops images, video, and audio');
+
+  // A clipboard can hold an image itself, not markup. An editing engine may make an img element with a blob: or data: address of it.
+  promise_test(async (t) => {
+    assert_true(isSecureContext, 'precondition: navigator.clipboard is only in secure contexts');
+    const ta = await field(t);
+    ta.value = '<p>ab</p>';
+    ta.focus();
+    ta.setSelectionRange(1, 1);
+    await test_driver.set_permission({ name: 'clipboard-write' }, 'granted');
+    const image = await (await fetch('resources/box.png')).blob();
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': image })]);
+    await chord([KEY.Mod], 'v');
+    await new Promise((resolve) => t.step_timeout(resolve, 300));
+    assert_equals(ta.value, '<p>ab</p>', 'a paste adds no image, though the field allows locked pieces (#clipboard)');
+    await paste(t, ta, { 'text/html': '<b>c</b>', 'text/plain': 'c' });
+    assert_equals(ta.value.replace(/<[^>]+>/g, '').length, 3, 'and a paste of text works');
+  }, 'pasting an image that is not markup adds nothing');
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = '<p>a<img alt="pic" src="resources/none.png">b</p>';
+    ta.focus();
+    ta.setSelectionRange(1, 2);
+    await chord([KEY.Mod], 'x');
+    await t.step_wait(() => ta.value === '<p>ab</p>', 'the image is cut');
+    ta.setSelectionRange(2, 2);
+    await chord([KEY.Mod], 'v');
+    await t.step_wait(() => ta.value !== '<p>ab</p>', 'the paste arrives');
+    assert_equals(ta.value, '<p>ab<img alt="pic" src="resources/none.png"></p>');
+  }, 'an image cut from a field can be pasted back into the same field');
+</script>

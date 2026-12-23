@@ -68,4 +68,46 @@
     ta.value = '';
     assert_false(ta.checkValidity(), 'invalid again');
   }, 'the validity follows the value as it changes');
+
+  // The whole definition of visible text (#visible-text-section), as [source, visible text].
+  for (const [source, visible] of [
+    ['', ''],
+    ['<p>a</p><p>b</p><h2>c</h2>', 'a\nb\nc'],
+    ['<p>a<br><br>b</p>', 'a\n\nb'],
+    ['<p>a <b>b</b> <i>c</i> <code>d</code> <a href="/x">e</a></p>', 'a b c d e'],
+    ['<pre>a\n\n  b</pre>', 'a\n\n  b'],
+    ['<ol start="5"><li>a</li><li>b<ul><li>c</li><li>d</li></ul></li></ol>', 'a\nb\nc\nd'],
+    ['<ul><li>a<blockquote><p>b</p><p>c</p></blockquote><pre>d</pre><hr></li></ul>', 'a\nb\nc\nd\n\uFFFC'],
+    ['<ul><li></li><li>a</li><li></li></ul>', '\na\n'],
+    ['<blockquote><blockquote><p>a</p></blockquote><p>b</p></blockquote>', 'a\nb'],
+    ['<table><tr><td>a</td><td>b</td></tr><tr><td>c<br>d</td><td></td></tr></table>', 'a\nb\nc\nd\n'],
+    ['<p>a<u>b<mark>c</mark></u></p>', 'abc'],
+    ['<details><summary>a</summary><p>b</p><hr></details>', 'a\nb\n\uFFFC'],
+    ['<figure><figcaption>a</figcaption><p><img src="/x"></p></figure><p>b</p>', 'a\n\uFFFC\nb'],
+    ['<p>😀é&amp;</p>', '😀é&'],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await field(t);
+      ta.value = source;
+      assert_equals(ta.valueText, visible, 'valueText (#visible-text-section)');
+      assert_equals(ta.textLength, visible.length, 'textLength counts its code units (#visible-text-section)');
+      ta.richText = 'markdown';
+      await settle();
+      assert_equals(ta.valueText, visible, 'the same in the Markdown state');
+    }, `the visible text of ${JSON.stringify(source)}`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html" required');
+    for (const source of ['<pre>\n\n</pre>', '<blockquote><ul><li></li></ul></blockquote>', '<ol><li></li><li></li></ol>']) {
+      ta.value = '<p>a</p>';
+      assert_true(ta.checkValidity(), 'precondition: text isn\'t empty');
+      ta.value = source;
+      assert_false(ta.checkValidity(), `${source} has no visible text but newlines, so it is empty (#visible-text-section)`);
+    }
+    for (const source of ['<pre> </pre>', '<ul><li><img src="/x"></li></ul>', '<figure><hr></figure>', '<p>\u200B</p>']) {
+      ta.value = source;
+      assert_true(ta.checkValidity(), `${source} isn't empty (#visible-text-section)`);
+    }
+  }, 'required: which values are empty');
 </script>

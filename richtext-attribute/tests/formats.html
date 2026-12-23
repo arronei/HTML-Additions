@@ -1,0 +1,131 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>richtext attribute: formats and formatOptions()</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#format-method">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // [content, [start, end], formats, { name: options }], for where the selection starts.
+  const cases = [
+    ['<p>ab</p>', [0, 1], [], {}],
+    ['<p><strong>ab</strong></p>', [0, 1], ['bold'], { bold: {} }],
+    ['<p><em>ab</em></p>', [1, 2], ['italic'], { italic: {} }],
+    ['<p><strong><em>ab</em></strong></p>', [1, 2], ['bold', 'italic'], { bold: {}, italic: {} }],
+    ['<p>a<a href="/x?a=b&amp;c">bcd</a></p>', [2, 3], ['link'], { link: { href: '/x?a=b&c' } }],
+    ['<h4>ab</h4>', [0, 1], ['heading'], { heading: { level: 4 } }],
+    ['<ul><li>ab</li></ul>', [0, 1], ['list'], { list: { ordered: false } }],
+    ['<ol start="7"><li>ab</li><li>cd</li></ol>', [3, 4], ['list'], { list: { ordered: true, start: 7 } }],
+    ['<ol><li>a<ul><li>bc</li></ul></li></ol>', [2, 3], ['list'], { list: { ordered: false } }],
+    ['<ul><li>ab<ol start="0"><li>c</li></ol></li></ul>', [0, 1], ['list'], { list: { ordered: false } }],
+    ['<blockquote><p>ab</p></blockquote>', [0, 1], ['quote'], { quote: {} }],
+    ['<p>a<code>bcd</code></p>', [2, 3], ['code'], { code: { block: false } }],
+    ['<pre><code>ab</code></pre>', [0, 1], ['code'], { code: { block: true } }],
+    ['<table><thead><tr><th>ab</th></tr></thead></table>', [0, 1], ['table'], { table: {} }],
+    ['<blockquote><h2><a href="/y"><strong>ab</strong></a></h2></blockquote>', [0, 1], ['bold', 'link', 'heading', 'quote'], { heading: { level: 2 }, link: { href: '/y' } }],
+    ['<blockquote><ul><li>x<pre><code>ab</code></pre></li></ul></blockquote>', [3, 4], ['list', 'quote', 'code'], { code: { block: true }, list: { ordered: false } }],
+    ['<table><thead><tr><th><em><code>abc</code></em></th></tr></thead></table>', [1, 2], ['italic', 'code', 'table'], { code: { block: false } }],
+    // Only where the selection starts matters.
+    ['<p>ab<strong>cd</strong></p>', [0, 4], [], {}],
+    ['<p><strong>ab</strong>cd</p>', [1, 4], ['bold'], { bold: {} }],
+    ['<p>ab<strong>cd</strong></p>', [2, 3], ['bold'], { bold: {} }],
+    ['<p><strong>ab</strong>cd</p>', [2, 3], [], {}],
+    ['<p>a<a href="/x">b</a>c</p>', [1, 2], ['link'], { link: { href: '/x' } }],
+    ['<p>a<em>b</em><strong>c</strong></p>', [2, 3], ['bold'], { bold: {} }],
+    ['<h2>ab</h2><ul><li>cd</li></ul>', [1, 5], ['heading'], { heading: { level: 2 } }],
+  ];
+  const ALL = ['bold', 'italic', 'link', 'heading', 'list', 'quote', 'code', 'table'];
+  for (const [content, at, formats, options] of cases) {
+    promise_test(async (t) => {
+      const ta = await editing(t, content, ...at);
+      assert_equals(ta.value, content, 'precondition: the content');
+      assert_array_equals(ta.formats, formats, 'the formats where the selection starts, in the spec\'s order (#format-method)');
+      for (const name of ALL.filter((name) => !formats.includes(name))) assert_equals(ta.formatOptions(name), null, `formatOptions("${name}") is null for a format not in formats`);
+      for (const [name, expected] of Object.entries(options)) {
+        assert_equals(JSON.stringify(ta.formatOptions(name)), JSON.stringify(expected), `formatOptions("${name}") has only the members of that format (#format-method)`);
+      }
+    }, `formats at ${at} in ${JSON.stringify(content)}`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<p>ab</p><h2><strong>cd</strong></h2>', 4, 4);
+    assert_array_equals(ta.formats, ['bold', 'heading'], 'with a caret, at the caret (#format-method)');
+    assert_equals(ta.formatOptions('heading').level, 2);
+    ta.setSelectionRange(1, 1);
+    assert_array_equals(ta.formats, [], 'and it follows the caret');
+  }, 'formats with a caret');
+
+  // "With a collapsed selection, bold and italic are in the list when the text the user types next would have them."
+  for (const [content, at] of [['<p>ab<strong>cd</strong></p>', 2], ['<p><strong>ab</strong>cd</p>', 2], ['<p>a<em>b</em><strong>c</strong></p>', 2], ['<p>a<strong>b</strong></p>', 2]]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, content, at);
+      const formats = ta.formats;
+      await test_driver.send_keys(ta, 'x');
+      const typed = new DOMParser().parseFromString(ta.value, 'text/html').body;
+      const walker = document.createTreeWalker(typed, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode() && !walker.currentNode.data.includes('x'));
+      const has = (selector) => !!walker.currentNode?.parentElement.closest(selector);
+      assert_equals(ta.valueText.replace('x', ''), typed.textContent.replace('x', ''), 'precondition: the letter was typed');
+      assert_array_equals(formats, [...has('strong') ? ['bold'] : [], ...has('em') ? ['italic'] : []], `the formats that the typed letter got, in ${ta.value} (#format-method)`);
+    }, `formats with a caret between two runs, at ${at} in ${JSON.stringify(content)}`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<p>ab</p>', 1);
+    assert_true(ta.format('bold'), 'precondition: format() works');
+    assert_array_equals(ta.formats, ['bold'], 'the text typed next is bold (#format-method)');
+    ta.format('italic');
+    assert_array_equals(ta.formats, ['bold', 'italic'], 'and italic');
+    ta.format('bold');
+    assert_array_equals(ta.formats, ['italic'], 'and then not bold');
+  }, 'formats with a caret, after format() turned a format on for what is typed next');
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<p>ab</p><h2><strong>cd</strong></h2>', 4, 5);
+    ta.blur();
+    assert_not_equals(document.activeElement, ta, 'the field has lost focus');
+    assert_array_equals(ta.formats, ['bold', 'heading'], 'the field keeps its selection, so a toolbar button that takes focus can read formats (#format-method)');
+    assert_equals(ta.formatOptions('heading')?.level, 2, 'and formatOptions()');
+  }, 'formats after the field lost focus');
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = '<p>ab</p><h2><strong>cd</strong></h2>';
+    ta.setSelectionRange(4, 5);
+    assert_array_equals(ta.formats, ['bold', 'heading'], 'the selection is where script set it (#selection-offsets, #format-method)');
+  }, 'formats in a field that never had focus');
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<p>ab</p>', 0, 2);
+    for (const name of ['', 'BOLD', 'formatBold', 'locked', 'indent', 'toString']) {
+      assert_equals(ta.formatOptions(name), null, `formatOptions(${JSON.stringify(name)}) is null`);
+    }
+    assert_array_equals(ta.formats, [], 'nothing applies');
+    ta.format('list', { ordered: true, start: 4 });
+    assert_equals(JSON.stringify(ta.formatOptions('list')), '{"ordered":true,"start":4}', 'and what format() took comes back (#format-method)');
+    ta.readOnly = true;
+    await settle();
+    ta.setSelectionRange(0, 1);
+    assert_array_equals(ta.formats, ['list'], 'a field that isn\'t mutable has formats too');
+  }, 'formatOptions() for other names, and after format()');
+
+  // "Inside a piece, formats lists the formats of where the piece sits."
+  for (const [content, at, formats] of [
+    ['<p><strong>a <del>bc</del></strong></p>', [3, 3], ['bold']],
+    ['<h2>a<u><em>bc</em></u></h2>', [2, 2], ['heading']],
+    ['<ul><li>a<mark><a href="/x"><strong>bcd</strong></a></mark></li></ul>', [2, 3], ['list']],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, content, ...at);
+      assert_equals(ta.value, content, 'precondition: the content');
+      assert_equals(ta.selectionStart, 1 + (content.includes('a <') ? 1 : 0), 'precondition: the selection starts just before the piece (#selection-offsets)');
+      assert_array_equals(ta.formats, formats, 'the formats around the piece, not the ones in it (#editing-locked)');
+    }, `formats at a locked piece in ${JSON.stringify(content)}`);
+  }
+</script>

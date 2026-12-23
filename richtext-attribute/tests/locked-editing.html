@@ -1,0 +1,174 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>richtext attribute: editing around locked pieces</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#editing-locked">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // The arrow keys. [content, the caret's offsets from start to end], where each step is one press of the Right key.
+  for (const [what, content, stops] of [
+    ['text pieces', '<p>a<del>bcd</del>e</p>', [0, 1, 4, 5]],
+    ['an image and media', '<p>a<img src="/x">b<audio controls="" src="/y"></audio>c</p>', [0, 1, 2, 3, 4, 5]],
+    ['a piece in a piece, with formats', '<p>a<u>b<strong>c</strong><mark>d</mark></u>e</p>', [0, 1, 4, 5]],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, content, 0);
+      assert_equals(ta.value, content, 'precondition: the content');
+      for (const stop of stops.slice(1)) {
+        await test_driver.send_keys(ta, KEY.Right);
+        assert_array_equals(range(ta), [stop, stop], `Right moves the caret to ${stop}: over a piece in one step, and never into it (#editing-locked)`);
+      }
+      for (const stop of stops.slice(0, -1).reverse()) {
+        await test_driver.send_keys(ta, KEY.Left);
+        assert_array_equals(range(ta), [stop, stop], `Left moves the caret back to ${stop} (#editing-locked)`);
+      }
+    }, `the arrow keys move over ${what} in one step`);
+  }
+
+  // The caret is never inside a locked block. How many steps it takes to get past a block isn't specified.
+  for (const [what, block, length] of [
+    ['a figure', '<figure><p>bcd</p><figcaption>ef</figcaption></figure>', 6],
+    ['a disclosure', '<details open=""><summary>bcd</summary><p>ef</p></details>', 6],
+    ['a description list', '<dl><dt>bcd</dt><dd><p>ef</p></dd></dl>', 6],
+    ['a rule', '<hr>', 1],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, `<p>a</p>${block}<p>g</p>`, 0);
+      assert_equals(ta.value, `<p>a</p>${block}<p>g</p>`, 'precondition: the content');
+      const [start, end] = [2, 2 + length];
+      const last = ta.textLength;
+      for (const [key, goal] of [[KEY.Right, last], [KEY.Left, 0]]) {
+        for (let i = 0; i < 12 && ta.selectionStart !== goal; i++) {
+          await test_driver.send_keys(ta, key);
+          const [from, to] = range(ta);
+          assert_false([from, to].some((n) => n > start && n < end), `${from} to ${to}: the caret is never inside the block, from ${start} to ${end} (#editing-locked)`);
+        }
+        assert_equals(ta.selectionStart, goal, 'and it gets past the block');
+      }
+    }, `the caret is never inside ${what}`);
+
+    promise_test(async (t) => {
+      const ta = await editing(t, `<p>a</p>${block}<p>g</p>`, 2, 2 + length);
+      const seen = record(ta);
+      await test_driver.send_keys(ta, KEY.Backspace);
+      assert_equals(ta.value, '<p>a</p><p>g</p>', 'deleting a selection that holds the block removes all of it (#editing-locked)');
+      assert_equals(names(seen), 'beforeinput deleteContentBackward, input deleteContentBackward', 'as one editing action');
+      await undo();
+      assert_equals(ta.value, `<p>a</p>${block}<p>g</p>`, 'and undo brings it back whole (#undo)');
+    }, `deleting a selected block: ${what}`);
+  }
+
+  // Selections
+  promise_test(async (t) => {
+    const ta = await editing(t, '<p>ab<del>cde</del>fg</p>', 1);
+    await chord([KEY.Shift], KEY.Right, KEY.Right);
+    assert_array_equals(range(ta), [1, 5], 'extending over one edge of a piece extends over the whole piece (#editing-locked)');
+    ta.setSelectionRange(6, 6);
+    await chord([KEY.Shift], KEY.Left, KEY.Left);
+    assert_array_equals(range(ta), [2, 6], 'from the other side too');
+  }, 'a selection holds all of a piece or none of it');
+
+  // Deleting
+  for (const [what, content, at, keys, expected] of [
+    ['Delete just before a piece', '<p>ab<del>cde</del>f</p>', 2, [KEY.Delete], '<p>abf</p>'],
+    ['Backspace just after an image', '<p>ab<img src="/x">c</p>', 3, [KEY.Backspace], '<p>abc</p>'],
+    ['Delete just before an image', '<p>ab<img src="/x">c</p>', 2, [KEY.Delete], '<p>abc</p>'],
+    ['Backspace after a piece with formats and a piece in it', '<p>a<u>b<strong>c</strong><mark>d</mark></u></p>', 4, [KEY.Backspace], '<p>a</p>'],
+    ['Backspace after a piece in bold', '<p><strong>a<del>bc</del></strong></p>', 3, [KEY.Backspace], '<p><strong>a</strong></p>'],
+    ['Backspace twice', '<p>ab<del>cde</del></p>', 5, [KEY.Backspace, KEY.Backspace], '<p>a</p>'],
+    ['Backspace with a selection that holds a piece', '<p>ab<del>cde</del>fg</p>', [1, 6], [KEY.Backspace], '<p>ag</p>'],
+    ['typing over a selection that holds a piece', '<p>ab<del>cde</del>fg</p>', [1, 6], ['x'], '<p>axg</p>'],
+    ['typing over a selected image', '<p>ab<img src="/x">c</p>', [2, 3], ['x'], '<p>abxc</p>'],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, content, ...[at].flat());
+      assert_equals(ta.value, content, 'precondition: the content');
+      for (const key of keys) await test_driver.send_keys(ta, key);
+      assert_equals(ta.value, expected, 'the whole piece goes (#editing-locked)');
+    }, what);
+  }
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<p>ab<del>cde</del></p>', 5);
+    ta.addEventListener('beforeinput', (event) => event.preventDefault());
+    await test_driver.send_keys(ta, KEY.Backspace);
+    assert_equals(ta.value, '<p>ab<del>cde</del></p>', 'canceling beforeinput keeps the piece (#editing)');
+  }, 'canceling the deletion of a piece');
+
+  // Typing
+  for (const [what, content, at, expected] of [
+    ['before a piece', '<p><del>bc</del></p>', 0, '<p>x<del>bc</del></p>'],
+    ['between two pieces', '<p><del>ab</del><u>cd</u></p>', 2, '<p><del>ab</del>x<u>cd</u></p>'],
+    ['after an image', '<p><img src="/x"></p>', 1, '<p><img src="/x">x</p>'],
+    ['before an image', '<p><img src="/x"></p>', 0, '<p>x<img src="/x"></p>'],
+    ['after a piece in bold', '<p><strong><del>ab</del></strong> c</p>', 2, null],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, content, at);
+      assert_equals(ta.value, content, 'precondition: the content');
+      await test_driver.send_keys(ta, 'x');
+      if (expected) assert_equals(ta.value, expected, 'the text is beside the piece (#editing-locked)');
+      else assert_true(/<del>ab<\/del>(<\/strong>)?x/.test(ta.value), `the text is after the piece, not in it (#editing-locked): ${ta.value}`);
+    }, `typing ${what} inserts text beside it`);
+  }
+
+  // Formats
+  for (const [name, options, content, expected] of [
+    ['italic', {}, '<p>a<del>b</del>c</p>', '<p><em>a</em><del>b</del><em>c</em></p>'],
+    ['bold', {}, '<p>a<img src="/x">b</p>', '<p><strong>a</strong><img src="/x"><strong>b</strong></p>'],
+    ['bold', {}, '<p>a<u>b<em>c</em></u></p>', '<p><strong>a</strong><u>b<em>c</em></u></p>'],
+    ['heading', { level: 2 }, '<p>a<del>b</del></p>', '<h2>a<del>b</del></h2>'],
+    ['list', {}, '<p>a<img src="/x"></p>', '<ul><li>a<img src="/x"></li></ul>'],
+    ['quote', {}, '<p>a</p><hr><p>b</p>', '<blockquote><p>a</p><hr><p>b</p></blockquote>'],
+    ['quote', {}, '<figure><p>a</p></figure>', '<blockquote><figure><p>a</p></figure></blockquote>'],
+    ['heading', { level: 2 }, '<p>a</p><figure><p>b</p></figure>', '<h2>a</h2><figure><p>b</p></figure>'],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, content);
+      assert_equals(ta.value, content, 'precondition: the content');
+      ta.select();
+      assert_true(ta.format(name, options));
+      assert_equals(ta.value, expected, 'the format applies around the piece, which is as it was (#editing-locked)');
+    }, `format("${name}") over ${content}`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<p>a<del>bc</del>d</p>', 2, 2);
+    assert_array_equals(range(ta), [1, 3], 'the piece is selected (#selection-offsets)');
+    ta.format('bold');
+    assert_equals(ta.value, '<p>a<del>bc</del>d</p>', 'bold over only a piece changes nothing in it or around it (#editing-locked)');
+  }, 'format("bold") with only a piece selected');
+
+  // Clicking, with the pointer. Fields are drawn at the top of the page.
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = '<details><summary>ab</summary><p>cd</p></details><p>e</p>';
+    assert_equals(ta.value, '<details><summary>ab</summary><p>cd</p></details><p>e</p>', 'precondition: the disclosure is closed in the value');
+    const { left, top } = ta.getBoundingClientRect();
+    for (const y of [8, 14, 20, 26]) {
+      for (const x of [8, 20, 32]) {
+        await new test_driver.Actions().pointerMove(Math.round(left + x), Math.round(top + y)).pointerDown().pointerUp().send();
+      }
+    }
+    assert_equals(ta.value, '<details><summary>ab</summary><p>cd</p></details><p>e</p>', 'a click on its summary doesn\'t change its open attribute (#editing-locked)');
+    assert_equals(document.activeElement, ta, 'and the field has focus');
+  }, 'a disclosure\'s summary doesn\'t toggle it');
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = '<p><a href="#clicked">ab cd ef gh</a></p>';
+    assert_equals(ta.value, '<p><a href="#clicked">ab cd ef gh</a></p>', 'precondition: the link');
+    const { left, top } = ta.getBoundingClientRect();
+    for (const y of [8, 14, 20, 26]) await new test_driver.Actions().pointerMove(Math.round(left + 15), Math.round(top + y)).pointerDown().pointerUp().send();
+    await tasks(t);
+    assert_equals(document.activeElement, ta, 'the clicks reached the field');
+    assert_not_equals(location.hash, '#clicked', 'a click in the content edits it, and doesn\'t navigate');
+  }, 'a click on a link in the field edits it');
+</script>

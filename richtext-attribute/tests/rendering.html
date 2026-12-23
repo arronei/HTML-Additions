@@ -1,0 +1,139 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>richtext attribute: rendering</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#rendering">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#editing-locked">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#other-attributes">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<style>
+  /* Proportional, so that a monospace font can be told apart. field-sizing lets the field's box show what its content needs. */
+  textarea { font: 20px/1.5 serif; }
+  .grow { field-sizing: content; padding: 0; border: 0; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  const frames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  const near = (actual, expected, message) => assert_approx_equals(actual, expected, 1, message);
+
+  // The size of a field that grows with its content, for each of these values.
+  async function sizes(t, ...values) {
+    const ta = await field(t, 'richtext="html" class="grow"');
+    assert_equals(getComputedStyle(ta).fieldSizing, 'content', 'precondition: field-sizing is supported');
+    const all = [];
+    for (const value of values) {
+      ta.value = value;
+      assert_equals(ta.value, value, 'precondition: the value');
+      await frames();
+      const { width, height } = ta.getBoundingClientRect();
+      all.push({ width, height });
+    }
+    assert_greater_than(all[0].height, 20, 'precondition: the field is drawn, with a line of text in it');
+    return all;
+  }
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html" rows="4" cols="30"');
+    ta.value = '<h1>a</h1><ul><li>b</li></ul>';
+    const plain = document.createElement('textarea');
+    plain.rows = 4;
+    plain.cols = 30;
+    ta.form.append(plain);
+    for (const [rows, cols] of [[4, 30], [8, 12]]) {
+      ta.rows = plain.rows = rows;
+      ta.cols = plain.cols = cols;
+      await frames();
+      near(ta.offsetWidth, plain.offsetWidth, `the width comes from cols, ${cols} (#rendering)`);
+      near(ta.offsetHeight, plain.offsetHeight, `the height comes from rows, ${rows} (#rendering)`);
+    }
+    for (const property of ['borderTopWidth', 'borderTopStyle', 'borderTopColor', 'paddingLeft', 'resize', 'overflowY', 'display', 'backgroundColor']) {
+      assert_equals(getComputedStyle(ta)[property], getComputedStyle(plain)[property], `${property}, as for any textarea (#rendering)`);
+    }
+  }, 'the box is that of a plain textarea');
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html" rows="3" cols="30"');
+    ta.value = '<p>a</p>';
+    await frames();
+    const { offsetWidth, offsetHeight } = ta;
+    assert_less_than_equal(ta.scrollHeight, ta.clientHeight, 'precondition: one line fits');
+    ta.value = '<p>a</p>'.repeat(20);
+    await frames();
+    assert_equals(ta.offsetHeight, offsetHeight, 'content that doesn\'t fit doesn\'t grow the field (#rendering)');
+    assert_equals(ta.offsetWidth, offsetWidth);
+    assert_greater_than_equal(ta.scrollHeight, 20 * 30, 'it scrolls (#rendering)');
+    ta.scrollTop = 100;
+    near(ta.scrollTop, 100, 'to where script says');
+  }, 'content that doesn\'t fit scrolls');
+
+  promise_test(async (t) => {
+    const [one, six] = await sizes(t, '<p>a</p>', '<p>a</p>'.repeat(6));
+    assert_greater_than_equal(six.height, one.height + 5 * 30, 'field-sizing: content makes the field grow with its content (#rendering)');
+  }, 'field-sizing: content');
+
+  promise_test(async (t) => {
+    const [paragraph, heading, breaks, blocks] = await sizes(t, '<p>mmmmm</p>', '<h1>mmmmm</h1>', '<p>a<br>b<br>c</p>', '<p>a</p><p>b</p><p>c</p>');
+    assert_greater_than(heading.width, paragraph.width, 'a heading is larger (#rendering)');
+    assert_greater_than(heading.height, paragraph.height, 'and higher');
+    assert_greater_than(blocks.height, breaks.height, 'there is space between blocks, and not between the lines of one (#rendering)');
+  }, 'headings are larger, and there is space between blocks');
+
+  promise_test(async (t) => {
+    const [, i, m, codeI, codeM, preI, preM] = await sizes(t, '<p>a</p>', '<p>iiiiiiiiii</p>', '<p>mmmmmmmmmm</p>',
+      '<p><code>iiiiiiiiii</code></p>', '<p><code>mmmmmmmmmm</code></p>', '<pre><code>iiiiiiiiii</code></pre>', '<pre><code>mmmmmmmmmm</code></pre>');
+    assert_greater_than(m.width, i.width * 1.5, 'precondition: the field\'s own font is proportional');
+    near(codeM.width, codeI.width, 'inline code is in a monospace font (#rendering)');
+    near(preM.width, preI.width, 'and so is a code block (#rendering)');
+  }, 'code is in a monospace font');
+
+  promise_test(async (t) => {
+    const [plain, quote] = await sizes(t, '<p>mmmmm</p>', '<blockquote><p>mmmmm</p></blockquote>');
+    assert_greater_than(quote.width, plain.width + 5, 'a quote is indented (#rendering)');
+  }, 'a quote is indented');
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html" class="grow"');
+    ta.value = '<h2>a</h2><p>b</p><ul><li>c</li></ul><blockquote><p>d</p></blockquote>';
+    const heightAt = async (font) => { ta.style.font = font; await frames(); return ta.getBoundingClientRect().height; };
+    const small = await heightAt('20px/1.5 serif');
+    assert_greater_than(small, 4 * 30, 'precondition: the content is drawn');
+    assert_approx_equals(await heightAt('40px/1.5 serif'), 2 * small, small / 20, 'the content inherits the font size, and its own styles are relative to it (#rendering)');
+    assert_greater_than_equal(await heightAt('20px/3 serif'), small + 4 * 25, 'it inherits line-height (#rendering)');
+  }, 'the content\'s styles follow the field\'s font');
+
+  promise_test(async (t) => {
+    const heights = {};
+    const code = 'mmmm '.repeat(30).trim();
+    for (const wrap of ['off', 'soft']) {
+      const ta = await field(t, `richtext="html" wrap="${wrap}" style="width: 200px; padding: 0"`);
+      ta.value = `<p>${code}</p>`;
+      await frames();
+      heights[wrap] = ta.scrollHeight;
+      assert_less_than_equal(ta.scrollWidth, ta.clientWidth, `wrap="${wrap}": a paragraph wraps (#other-attributes)`);
+      assert_greater_than_equal(ta.scrollHeight, 10 * 30, `wrap="${wrap}": into many lines`);
+      ta.value = `<pre><code>${code}</code></pre>`;
+      await frames();
+      assert_less_than(ta.scrollHeight, 5 * 30, `wrap="${wrap}": the lines of a code block don't wrap (#other-attributes)`);
+    }
+    near(heights.off, heights.soft, 'wrap has no effect (#other-attributes)');
+  }, 'paragraphs wrap and code blocks don\'t, whatever wrap says');
+
+  promise_test(async (t) => {
+    const closed = '<details><summary>a</summary><p>b</p><p>c</p><p>d</p></details>';
+    const [one, shut, open] = await sizes(t, '<p>a</p>', closed, closed.replace('<details>', '<details open="">'));
+    assert_greater_than_equal(shut.height, one.height + 3 * 30, 'a disclosure is shown open in a mutable field, whatever its open attribute says (#editing-locked)');
+    near(shut.height, open.height, 'as one with open is');
+  }, 'a disclosure is shown open');
+
+  promise_test(async (t) => {
+    // box.png is 120 pixels high.
+    const [text] = await sizes(t, '<p>a</p>');
+    assert_less_than(text.height, 120, 'precondition: a line of text is lower than the image');
+    const ta = await field(t, 'richtext="html" class="grow" style="width: 300px"');
+    ta.value = '<p>a<img alt="" src="resources/box.png"></p>';
+    await t.step_wait(() => ta.getBoundingClientRect().height >= 120, 'the image is shown (#editing-locked)');
+  }, 'an image piece shows its image');
+</script>

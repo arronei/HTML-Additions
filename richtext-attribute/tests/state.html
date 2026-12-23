@@ -77,4 +77,63 @@
     await settle();
     assert_equals(ta.value, '<p>T</p><p><strong>a</strong> b c</p>', 'allowing more does not bring formats back');
   }, 'changing richtext-allow sanitizes the content again');
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    // A line break in a cell can't be written in Markdown.
+    const html = '<table><thead><tr><th>a<br>b</th></tr></thead></table><p><a href="/a (b)">c</a></p>';
+    ta.value = html;
+    ta.setAttribute('richtext', 'markdown');
+    await settle();
+    assert_equals(ta.value, '| a b |\n| --- |\n\n[c](/a%20%28b%29)', 'the Markdown');
+    assert_equals(ta.valueText, 'a\nb\nc', 'the content is kept, not parsed again from the Markdown (#changing-state)');
+    ta.setAttribute('richtext', 'html');
+    await settle();
+    assert_equals(ta.value, html, 'so it comes back whole (#changing-state)');
+  }, 'changing the state keeps the content, whatever the other format can write');
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html"', text('<p><b>a</b> **b**</p>'));
+    assert_equals(ta.value, '<p><strong>a</strong> **b**</p>', 'the default value, as HTML');
+    ta.setAttribute('richtext', 'markdown');
+    await settle();
+    assert_equals(ta.value, '**a** \\*\\*b\\*\\*', 'the same content, as Markdown (#changing-state)');
+    ta.form.reset();
+    await settle();
+    assert_equals(ta.value, '**a** **b**', 'a reset parses the child text in the field\'s format now (#value)');
+  }, 'a reset after a change of state parses the default value in the new state\'s format');
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = '<p>a <b>b</b></p>';
+    assert_equals(ta.value, '<p>a <strong>b</strong></p>', 'rich');
+    ta.setAttribute('richtext', 'rtf');
+    await settle();
+    assert_equals(ta.richText, '', 'no state');
+    assert_equals(ta.value, '<p>a <strong>b</strong></p>', 'an invalid value leaves the last value as plain text (#changing-state)');
+    assert_equals(ta.valueText, ta.value, 'which is all of the visible text');
+    assert_equals(ta.textLength, ta.value.length, 'and what textLength counts');
+    ta.setSelectionRange(1, 2);
+    assert_equals(ta.value.slice(ta.selectionStart, ta.selectionEnd), 'p', 'the offsets count the value again');
+    ta.value = '<i>c</i>';
+    assert_equals(ta.value, '<i>c</i>', 'and a new value isn\'t parsed');
+    ta.setAttribute('richtext', 'markdown');
+    await settle();
+    assert_equals(ta.value, '_c_', 'until there is a state again (#changing-state)');
+  }, 'an invalid richtext value makes the field a plain text field');
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = '<h2>a</h2>';
+    ta.setAttribute('richtext', 'HTML');
+    await settle();
+    assert_equals(ta.value, '<h2>a</h2>', 'the same state in another case changes nothing');
+    ta.setAttribute('richtext-allow', '');
+    await settle();
+    assert_equals(ta.value, '<p>a</p>', 'an empty richtext-allow allows no format');
+    ta.removeAttribute('richtext-allow');
+    await settle();
+    assert_equals(ta.value, '<p>a</p>', 'a format that is allowed again doesn\'t come back (#changing-state)');
+    assert_equals(roundTrip(ta, '<h2>a</h2>'), '<h2>a</h2>', 'but a new value can have it');
+  }, 'removing richtext-allow allows every format in new values');
 </script>

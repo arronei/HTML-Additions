@@ -6,7 +6,7 @@ behavior can be built and is useful. It isn't meant as a production library.
 | File | What it is |
 | --- | --- |
 | [richtext-attribute.js](richtext-attribute.js) | The polyfill. One script, no dependencies, no build step. It does nothing when the browser supports `richText` natively. |
-| [demo.html](demo.html) | The spec's examples, running live: a Markdown field in a form, an HTML field with a toolbar built on `format()` and `formatOptions()`, and a field limited by `richtext-allow`. |
+| [demo.html](demo.html) | The polyfill demo: the spec's examples, running live: a Markdown field in a form, an HTML field with a toolbar built on `format()` and `formatOptions()`, and a field limited by `richtext-allow`. |
 | [test.html](test.html) | Self-checking tests for the behavior. Open the page and it prints `PASS`/`FAIL` lines. |
 
 ## Use it
@@ -34,7 +34,8 @@ defined on each rich textarea, and are removed when `richtext` is.
 Open `test.html` in a browser, from a web server or from a file. All 20 tests pass in Chrome.
 
 The [conformance tests](../tests/) run against the polyfill with `node tools/run-tests.mjs --polyfill richtext-attribute`
-from the repository root. 337 of 339 pass in Chrome.
+from the repository root. 1250 of 1317 pass in Chrome. The other 67 are 47 gaps and 20 bugs of the polyfill, and none is a limit of
+script: see [the list](../tests/REQUIREMENTS.md#polyfill-expected-failures).
 
 ## Spec-to-code map
 
@@ -63,13 +64,12 @@ from the repository root. 337 of 339 pass in Chrome.
 
 1. **Sanitizer.** The polyfill walks the DOM itself instead of using the Sanitizer API, which isn't in every browser.
 2. **Markdown.** The parser handles the version 1 formats of GFM: headings, emphasis, code, links, lists, quotes, fenced
-   code, and pipe tables. It has no setext headings, indented code, reference links, autolinks, or task lists.
-   Strikethrough, images, and rules are parsed and become locked pieces. `---` under a line of text stays text. Nested lists work, but loose lists and lists inside quotes are
-   approximations. Emphasis uses a regular expression with CommonMark's flanking rules checked on each match, not
-   CommonMark's delimiter stack, so some unusual nestings of `*` and `_` read differently. Raw HTML is passed to the
-   sanitizer as inline tags only, not as HTML blocks.
-3. **Commands.** Bold, italic, links, and lists use `document.execCommand`, which is deprecated but is the only built-in
-   formatting API. Headings, quotes, code, and tables edit the DOM directly, so the browser's undo history can't
+   code, pipe tables, addresses in angle brackets, and task list items, which keep their text. It has no setext headings, indented code, reference links, or lazy lines in quotes.
+   Strikethrough, images, and rules are parsed and become locked pieces. `---` under a line of text stays text. Links and images take only a simple address and no link title. Emphasis uses a regular expression with CommonMark's flanking rules checked on each match, not
+   CommonMark's delimiter stack, so some nestings of `*` and `_`, such as bold inside `*…*`, read differently, and some of what the polyfill
+   writes for a GFM reader doesn't read back the same in the polyfill. Raw HTML is passed to the sanitizer as inline tags only, not as HTML blocks, except locked blocks.
+3. **Commands.** Bold, italic, and links use `document.execCommand`, which is deprecated but is the only built-in
+   formatting API. Headings, lists, quotes, code, and tables edit the DOM directly, so the browser's undo history can't
    undo them.
 4. **Typing limits.** `maxlength` stops typing, but isn't enforced on paste or drop, where it is only reported as a validity error.
 5. **Disallowed formats.** A shortcut for a disallowed format is blocked when the browser fires `beforeinput` for it.
@@ -79,10 +79,11 @@ from the repository root. 337 of 339 pass in Chrome.
 7. **Empty paragraphs.** Blank paragraphs the user types are kept in the editor, but aren't in `value`, which is what
    Markdown would do too. Setting `value` removes them.
 8. **Drag and drop.** Dropped content is sanitized, but dragging text inside the editor copies it instead of moving it.
-9. **Missing values.** The browser decides `valueMissing` from whether the value string is empty, and a script can't
-   change that. A table with only empty cells, or an empty list item, has visible text of nothing, so the spec calls it
+9. **Missing values.** The browser decides `valueMissing` and `:placeholder-shown` from whether the hidden `textarea`'s own string is empty, and the
+   polyfill keeps the source there. A table with only empty cells, or an empty list item, has visible text of nothing, so the spec calls it
    empty, but its value isn't an empty string. The polyfill sets a custom validity message, so `checkValidity()` is
-   right, but `validity.valueMissing` is `false`.
+   right, but `validity.valueMissing` is `false`. A gap, not a limit: it could keep an empty string there while the value is empty.
+   For the same reason `:dir()` goes by the markup. `maxlength` and `minlength` are reported before the user has edited, too.
 10. **Focus and selection.** `focus()`, `blur()`, `select()`, `selectionStart`, `selectionEnd`, `setSelectionRange()`, and
     `setRangeText()` are replaced on each rich textarea so that they act on the editor, counting visible text. A focus that
     reaches the hidden textarea some other way, such as a label click, is forwarded. `document.activeElement` is patched to
@@ -98,7 +99,7 @@ from the repository root. 337 of 339 pass in Chrome.
     moves the caret over it and deletes it as one unit. How it looks while selected, and how assistive technology
     reports it, are the browser's own behavior for such an element. The polyfill outlines a piece on hover only. To
     tell a paste from the same field, it compares the pasted HTML with what the field last put on the clipboard.
-14. **Typing Markdown.** The opening and closing markers have to be in the same text node, so a marker pair around
+14. **Typing Markdown.** A list marker typed in a new quote stays as typed. The opening and closing markers have to be in the same text node, so a marker pair around
     text that is already formatted isn't seen. The browser would put the next typed character inside the new span, so
     the polyfill inserts that one character itself. Text from an input method is checked like typed text, on each
     `insertText`, not when the composition ends.
@@ -107,7 +108,19 @@ from the repository root. 337 of 339 pass in Chrome.
 16. **Locked blocks.** A disclosure is shown as the browser draws a `<details>`, closed unless it has `open`, and its
     summary can still be toggled with the pointer.
 
-The conformance tests' two failures with `--polyfill` are item 9.
+17. **The box.** The `textarea` itself is a hidden box of 1 pixel, and the content is drawn in the element after it. So the `textarea`'s
+    own size, scroll position, and `getBoundingClientRect()` say nothing about the field. This is why all of rendering.html fails.
+18. **IDL.** There is no `oncontentloss`, and assigning to `richTextAllow` throws. `format()` and `formatOptions()` don't check their arguments as Web IDL does, and
+    neither does `setRangeText()` its `selectMode`. A `textarea` outside the document is a plain one.
+19. **Known bugs.** Each has a subtest that is expected to fail:
+    - Sanitizing: spaces around an `href` are trimmed.
+    - Editing: a readonly field can be pasted into, and `setSelectionRange()` doesn't work there after the user has selected text. Bold over two kinds of blocks leaves the
+      second plain. A selected rule or locked block isn't deleted as a unit, and positions in one don't move out of it. A video's controls and a summary are tab stops. Pasted
+      media starts a new paragraph.
+    - Script: `value = null` gives "null", the editor's own `input` event reaches the page next to the `textarea`'s, and `format()` ignores a selection that script set
+      before the first focus.
+
+The conformance tests' [list of expected failures](../tests/REQUIREMENTS.md#polyfill-expected-failures) has each one with its label.
 
 ## Notes for browser engines
 

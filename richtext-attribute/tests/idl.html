@@ -68,4 +68,164 @@
     ta.value = 'a\r\n<b>b</b>';
     assert_equals(ta.valueText, 'a\n<b>b</b>', 'valueText is the value, with newlines normalized');
   }, 'a textarea with no richtext state formats nothing');
+
+  // The IDL.
+  const proto = HTMLTextAreaElement.prototype;
+  const member = (name, object = proto) => {
+    const descriptor = Object.getOwnPropertyDescriptor(object, name);
+    assert_true(Boolean(descriptor), `${name} is a member (#the-idl-attributes)`);
+    return descriptor;
+  };
+
+  test(() => {
+    for (const name of ['formats', 'valueText', 'lossy']) {
+      assert_equals(member(name).set, undefined, `${name} is readonly (#the-idl-attributes)`);
+    }
+    for (const name of ['richText', 'oncontentloss']) {
+      assert_equals(typeof member(name).set, 'function', `${name} can be set (#the-idl-attributes)`);
+    }
+    for (const name of ['richText', 'richTextAllow', 'formats', 'valueText', 'lossy', 'oncontentloss', 'format', 'formatOptions']) {
+      assert_true(member(name).enumerable, `${name} is enumerable, as Web IDL has it`);
+    }
+    for (const name of ['richText', 'richTextAllow', 'formats', 'valueText', 'lossy']) {
+      assert_throws_js(TypeError, () => member(name).get.call({}), `the ${name} getter works only on a textarea, as Web IDL has it`);
+    }
+  }, 'the members are Web IDL members, readonly where the IDL says so');
+
+  test(() => {
+    assert_equals(member('format').value.length, 1, 'format() has one required argument (#the-idl-attributes)');
+    assert_equals(member('formatOptions').value.length, 1, 'formatOptions() has one required argument (#the-idl-attributes)');
+    const ta = document.createElement('textarea');
+    assert_throws_js(TypeError, () => ta.format(), 'format() with no arguments throws');
+    assert_throws_js(TypeError, () => ta.formatOptions(), 'formatOptions() with no arguments throws');
+    assert_throws_js(TypeError, () => ta.format('bold', 1), 'the options have to be an object');
+    assert_false(ta.format('bold', null), 'null is no options');
+  }, 'format() and formatOptions() check their arguments as Web IDL does');
+
+  test(() => {
+    assert_equals(typeof proto.format, 'function', 'precondition: format() is supported (#the-idl-attributes)');
+    const ta = document.createElement('textarea');
+    // The options are converted before the method's steps run, so this happens on a plain text field too.
+    for (const name of ['level', 'start', 'rows', 'columns']) {
+      for (const value of [-1, 2 ** 32, NaN, Infinity, 'x']) {
+        assert_throws_js(TypeError, () => ta.format('bold', { [name]: value }), `${name}: ${value} is out of the range of [EnforceRange] unsigned long (#the-idl-attributes)`);
+      }
+      assert_false(ta.format('bold', { [name]: '2' }), `${name}: "2" converts to a number`);
+      assert_false(ta.format('bold', { [name]: undefined }), `${name}: undefined is a missing member`);
+    }
+  }, 'format()\'s number options are [EnforceRange] unsigned long');
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = '<p>a</p>';
+    ta.focus();
+    ta.select();
+    assert_true(Array.isArray(ta.formats), 'formats is an array (#the-idl-attributes)');
+    assert_true(Object.isFrozen(ta.formats), 'and it is frozen, a FrozenArray (#the-idl-attributes)');
+    ta.value = '<h2>a</h2>';
+    ta.select();
+    const first = ta.formatOptions('heading');
+    first.level = 5;
+    assert_equals(ta.formatOptions('heading').level, 2, 'formatOptions() returns a new object each time (#format-method)');
+    assert_equals(ta.value, '<h2>a</h2>', 'and changing one changes nothing');
+  }, 'formats is a frozen array, and formatOptions() returns a new object');
+
+  // Neither letter below is an ASCII case match: a Kelvin sign, which lowercases to k, and a dotless i.
+  test(() => {
+    const ta = document.createElement('textarea');
+    ta.setAttribute('richtext', 'markdown');
+    assert_equals(ta.richText, 'markdown', 'precondition: the keyword matches');
+    for (const value of ['mar\u212Adown', 'markdown\n', 'html markdown', 'htm\u0131', 'gfm', 'true']) {
+      ta.setAttribute('richtext', value);
+      assert_equals(ta.richText, '', `${JSON.stringify(value)} is not a keyword, so there is no state (#the-richtext-attribute)`);
+    }
+  }, 'the richtext keywords match as an enumerated attribute\'s do: ASCII case-insensitively, and exactly otherwise');
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html" richtext-allow="bold"');
+    ta.value = '<p><b>a</b> <i>b</i></p>';
+    assert_equals(ta.value, '<p><strong>a</strong> b</p>', 'precondition: only bold is allowed');
+    ta.richTextAllow = 'italic link';
+    assert_equals(ta.getAttribute('richtext-allow'), 'italic link', 'assigning to richTextAllow sets the attribute, as [PutForwards=value] says (#the-idl-attributes)');
+    assert_array_equals([...ta.richTextAllow], ['italic', 'link'], 'and the list is still a DOMTokenList');
+  }, 'assigning a string to richTextAllow sets richtext-allow');
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = '<h2>a</h2><p><b>b</b></p>';
+    ta.richTextAllow.add('bold');
+    await settle();
+    await settle();
+    assert_equals(ta.value, '<p>a</p><p><strong>b</strong></p>', 'a change through the list limits the content too (#changing-state)');
+    ta.richTextAllow.remove('bold');
+    await settle();
+    await settle();
+    assert_equals(ta.getAttribute('richtext-allow'), '', 'an empty list leaves an empty attribute');
+    assert_equals(ta.value, '<p>a</p><p>b</p>', 'which allows no format (#the-richtext-allow-attribute)');
+  }, 'a change through richTextAllow sanitizes the content again');
+
+  promise_test(async (t) => {
+    const ta = await field(t, '');
+    assert_array_equals([...ta.richTextAllow], [], 'empty without the attribute');
+    ta.setAttribute('richtext-allow', 'bold bold table');
+    await settle();
+    assert_array_equals([...ta.richTextAllow], ['bold', 'table'], 'it reflects the attribute on a plain textarea as well (#the-richtext-allow-attribute)');
+    assert_equals(ta.richTextAllow.value, 'bold bold table');
+  }, 'richTextAllow reflects the attribute with no richtext state');
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    const names = [];
+    class Watched extends HTMLTextAreaElement {
+      static observedAttributes = ['richtext'];
+      attributeChangedCallback(name, from, to) { names.push(to); }
+    }
+    customElements.define('rich-text-watched', Watched, { extends: 'textarea' });
+    const custom = document.createElement('textarea', { is: 'rich-text-watched' });
+    assert_implements_optional(custom instanceof Watched, 'customized built-in elements are supported');
+    custom.richText = 'markdown';
+    assert_array_equals(names, ['markdown'], 'the reaction ran before the setter returned, as [CEReactions] says (#the-idl-attributes)');
+  }, 'the richText setter runs custom element reactions');
+
+  // The event handler IDL attribute.
+  promise_test(async (t) => {
+    const ta = await field(t);
+    assert_equals(ta.oncontentloss, null, 'null at first (#lost-content)');
+    const seen = [];
+    const handler = (event) => seen.push(event.type, event.source);
+    ta.oncontentloss = handler;
+    assert_equals(ta.oncontentloss, handler, 'it holds the handler');
+    ta.value = '<p>a</p><svg></svg>';
+    await tasks(t);
+    assert_array_equals(seen, ['contentloss', 'value'], 'and the handler gets the event (#lost-content)');
+    ta.oncontentloss = null;
+    ta.value = '<p>a</p><svg></svg>';
+    await tasks(t);
+    assert_equals(seen.length, 2, 'null removes it');
+  }, 'oncontentloss is an event handler IDL attribute for contentloss');
+
+  test(() => {
+    assert_equals(typeof ContentLossEvent, 'function', 'ContentLossEvent is an interface (#the-idl-attributes)');
+    assert_true(new ContentLossEvent('x') instanceof Event, 'it inherits from Event');
+    assert_equals(Object.getPrototypeOf(ContentLossEvent), Event, 'as does its constructor');
+    assert_equals(member('source', ContentLossEvent.prototype).set, undefined, 'source is readonly');
+    assert_throws_js(TypeError, () => new ContentLossEvent(), 'the type is required');
+    const plain = new ContentLossEvent('contentloss');
+    assert_false(plain.bubbles, 'bubbles is false by default, as for any event a page makes');
+    const event = new ContentLossEvent('contentloss', { bubbles: true, cancelable: true, source: 'drop' });
+    assert_true(event.bubbles && event.cancelable, 'it takes the members of EventInit');
+    assert_equals(event.source, 'drop', 'source is what it was initialized to (#lost-content)');
+  }, 'ContentLossEvent is an Event with a source');
+
+  // The spec changes the textarea, not only textareas in a document.
+  test(() => {
+    const ta = document.createElement('textarea');
+    ta.richText = 'html';
+    ta.value = '<b>a</b>';
+    assert_equals(ta.value, '<p><strong>a</strong></p>', 'its value is canonical (#value)');
+    assert_equals(ta.valueText, 'a', 'and it has visible text (#selection-offsets)');
+    ta.setSelectionRange(0, 1);
+    assert_true(ta.format('italic'), 'and it can be formatted (#format-method)');
+    assert_in_array(ta.value, ['<p><strong><em>a</em></strong></p>', '<p><em><strong>a</strong></em></p>'], 'both formats are in the value');
+  }, 'a textarea that is not in a document is a rich text field too');
 </script>

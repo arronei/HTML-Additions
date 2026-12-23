@@ -1,0 +1,126 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>richtext attribute: undo and redo</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#undo">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // "Each change the user makes, each successful call to format(), and each replacement of typed Markdown is an undo step.
+  // Undoing it restores the content and the selection from before the change."
+  const steps = [
+    ['Backspace', '<p>abc</p>', [1, 2], (ta) => test_driver.send_keys(ta, KEY.Backspace), '<p>ac</p>'],
+    ['Enter', '<p>abc</p>', [1, 1], (ta) => test_driver.send_keys(ta, KEY.Enter), '<p>a</p><p>bc</p>'],
+    ['typing over a selection', '<p>abc</p>', [1, 2], (ta) => test_driver.send_keys(ta, 'x'), '<p>axc</p>'],
+    ['the bold shortcut', '<p>abc</p>', [1, 2], () => chord([KEY.Mod], 'b'), '<p>a<strong>b</strong>c</p>'],
+    ['format("link")', '<p>abc</p>', [1, 2], (ta) => ta.format('link', { href: '/x' }), '<p>a<a href="/x">b</a>c</p>'],
+    ['format("list")', '<p>a</p><p>b</p>', [0, 3], (ta) => ta.format('list', { ordered: true, start: 3 }), '<ol start="3"><li>a</li><li>b</li></ol>'],
+    ['format("indent")', '<ul><li>a</li><li>b</li></ul>', [2, 3], (ta) => ta.format('indent'), '<ul><li>a<ul><li>b</li></ul></li></ul>'],
+    ['format("code")', '<p>a<strong>b</strong></p>', [0, 2], (ta) => ta.format('code'), '<p><code>ab</code></p>'],
+    ['format("code") for a block', '<p>a</p><h2>b</h2>', [0, 3], (ta) => ta.format('code', { block: true }), '<pre><code>a\nb</code></pre>'],
+    ['format("table")', '<p>a</p>', [1, 1], (ta) => ta.format('table', { rows: 1, columns: 1 }), '<p>a</p><table><thead><tr><th></th></tr></thead></table>'],
+  ];
+  for (const [what, before, at, change, after] of steps) {
+    promise_test(async (t) => {
+      const ta = await editing(t, before, ...at);
+      await change(ta);
+      assert_equals(ta.value, after, 'precondition: the change');
+      const seen = record(ta);
+      await undo();
+      assert_equals(ta.value, before, 'undo restores the content (#undo)');
+      assert_array_equals(range(ta), at, 'and the selection from before the change (#undo)');
+      assert_equals(names(seen), 'beforeinput historyUndo, input historyUndo', 'with historyUndo (#undo)');
+      seen.length = 0;
+      await redo();
+      assert_equals(ta.value, after, 'redo makes the change again (#undo)');
+      assert_equals(names(seen), 'beforeinput historyRedo, input historyRedo', 'with historyRedo (#undo)');
+      await undo();
+      assert_equals(ta.value, before, 'and it can be undone again');
+    }, `${what} is an undo step`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<p>abc</p>', 0, 3);
+    ta.format('bold');
+    ta.format('italic');
+    ta.format('quote');
+    const values = [];
+    for (let i = 0; i < 3; i++) { await undo(); values.push(ta.valueText === 'abc' ? ta.value : 'text lost'); }
+    assert_array_equals([values[0].includes('<blockquote>'), values[0].includes('<em>'), values[1].includes('<em>'), values[1].includes('<strong>')], [false, true, false, true],
+      'each call is a step of its own, undone in turn (#undo)');
+    assert_equals(values[2], '<p>abc</p>', 'back to the start');
+  }, 'three calls to format() are three steps');
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<p>abc</p>', 0, 3);
+    ta.format('bold');
+    ta.addEventListener('beforeinput', (event) => { if (event.inputType === 'historyUndo') event.preventDefault(); });
+    const seen = record(ta);
+    await undo();
+    assert_equals(names(seen), 'beforeinput historyUndo', 'beforeinput fired, and no input');
+    assert_equals(ta.value, '<p><strong>abc</strong></p>', 'canceling it stops the undo (#undo, #editing)');
+  }, 'canceling historyUndo');
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<p>abc</p>', 0, 3);
+    ta.addEventListener('beforeinput', (event) => { if (event.inputType === 'formatBold') event.preventDefault(); });
+    ta.format('italic');
+    assert_false(ta.format('bold'), 'canceled');
+    await undo();
+    assert_equals(ta.value, '<p>abc</p>', 'only a successful call is a step (#undo)');
+  }, 'a canceled format() is not an undo step');
+
+  // "... clear the undo history"
+  const clears = [
+    ['setting value', (ta) => { ta.value = '<p>new</p>'; }, '<p>new</p>'],
+    ['setting value to what it is', (ta) => { ta.value = ta.value; }, '<p>axb</p>'],
+    ['a form reset', (ta) => { ta.form.reset(); }, '<p>first</p>'],
+    ['a change of the richtext state', (ta) => { ta.setAttribute('richtext', 'markdown'); }, 'axb'],
+    ['a change of richtext-allow', (ta) => { ta.setAttribute('richtext-allow', 'bold'); }, '<p>axb</p>'],
+  ];
+  for (const [what, clear, value] of clears) {
+    promise_test(async (t) => {
+      const ta = await field(t, 'richtext="html"', text('<p>first</p>'));
+      ta.value = '<p>ab</p>';
+      ta.focus();
+      ta.setSelectionRange(1, 1);
+      await test_driver.send_keys(ta, 'x');
+      await undo();
+      assert_equals(ta.value, '<p>ab</p>', 'precondition: undo works');
+      await redo();
+      assert_equals(ta.value, '<p>axb</p>', 'precondition: and redo');
+      clear(ta);
+      await settle();
+      assert_equals(ta.value, value, 'precondition: the change');
+      ta.focus();
+      const seen = record(ta);
+      await undo();
+      await redo();
+      assert_equals(ta.value, value, 'there is nothing to undo or redo (#undo)');
+      assert_array_equals(seen.filter(([type]) => type === 'input'), [], 'and no input event');
+    }, `${what} clears the undo history`);
+  }
+
+  // The history can hold something while the dirty value flag is false only if a step was undone, or a reset came first.
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html"', text('<p>ab</p>'));
+    assert_equals(ta.value, '<p>ab</p>', 'the default value');
+    ta.defaultValue = '<p>cd</p>';
+    await settle();
+    ta.focus();
+    await undo();
+    assert_equals(ta.value, '<p>cd</p>', 'a new default value can\'t be undone (#undo)');
+    ta.setSelectionRange(2, 2);
+    await test_driver.send_keys(ta, 'x');
+    await undo();
+    assert_equals(ta.value, '<p>cd</p>', 'and is where the history starts (#undo)');
+    await undo();
+    assert_equals(ta.value, '<p>cd</p>');
+  }, 'setting defaultValue clears the undo history');
+</script>

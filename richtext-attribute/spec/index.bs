@@ -111,7 +111,7 @@ working.
     </form>
     </xmp>
 
-    The user types and formats text. The form submits <code>body=Hello **world**</code>. A browser
+    The user types and formats text. The form submits <code>body=Hello &#42;&#42;world&#42;&#42;</code>. A browser
     without support shows a plain <{textarea}> holding that same Markdown.
 </div>
 
@@ -287,7 +287,7 @@ The content of a [=rich text field=] is a sequence of blocks. A block is one of:
         zero or more lists, quotes, code blocks, and tables. An ordered list has a <dfn>start
         number</dfn>, an integer from 0 to 999,999,999, which is 1 unless something sets it. Its items
         are numbered from the start number. The upper limit is the largest number a Markdown list
-        marker can have.
+        marker can have. A list is never directly followed by another list of the same kind.
     <dt>Quote
     <dd>One or more blocks.
     <dt>Code block
@@ -335,8 +335,8 @@ A <dfn>void locked piece</dfn> is an <code>img</code>, <code>video</code>, <code
 The <dfn>kept attributes</dfn> of a locked piece are those of <code>alt</code>, <code>cite</code>,
 <code>controls</code>, <code>datetime</code>, <code>dir</code>, <code>height</code>, <code>lang</code>,
 <code>src</code>, <code>title</code>, and <code>width</code> that the source element had, except that
-a rule keeps none, and a <code>src</code> or <code>cite</code> is kept only if it is a relative URL or
-uses the <code>https:</code> or <code>http:</code> scheme, checked as a link's <code>href</code> is.
+a rule and a [=locked block=] keep none, and a <code>src</code> or <code>cite</code> is kept only if it
+is a relative URL or uses the <code>https:</code> or <code>http:</code> scheme, checked as a link's <code>href</code> is.
 Every other attribute is removed, so a locked piece carries no event handler, no style, and no
 <code>id</code>, <code>name</code>, or <code>class</code>.
 
@@ -359,7 +359,7 @@ There are three, and each is a sequence of parts:
                 source.
         <tr><td>Disclosure<td><code>details</code>
             <td>At most one summary (<code>summary</code>) holding [=inline content=], then zero or
-                more blocks. It keeps one attribute, <code>open</code>.
+                more blocks. The one attribute it keeps is <code>open</code>.
         <tr><td>Description list<td><code>dl</code>
             <td>Terms (<code>dt</code>), each holding [=inline content=], and descriptions
                 (<code>dd</code>), each holding zero or more blocks, in the order they had in the
@@ -457,60 +457,88 @@ No element has any attribute other than a link's <code>href</code>, an <code>ol<
 
 The [=richtext/Markdown=] state's canonical serialization is [[GFM]], with these fixed choices:
 
-* Blocks are separated by one empty line. No line has trailing whitespace, and the value has none at
-    its end.
-* A line break is a backslash at the end of the line.
-* A heading is ATX: one to six <code>#</code> and a space.
-* Bold is <code>**</code>, italic is <code>_</code>, and a link is <code>[text](href)</code>, with
+* Blocks are separated by one empty line. No line outside a code block has trailing whitespace, and the
+    value has none at its end.
+* A line break is a backslash at the end of the line. A heading and a cell are one line in [[GFM]], so
+    their content is written as if each line break in it were a space, and it were [=sanitized=] again.
+* A heading is ATX: one to six <code>#</code> and a space. If its text ends with <code>#</code>
+    characters that are all of it or that follow a space, the first of them is escaped, since a reader
+    would drop them.
+* Bold is <code>**</code>, italic is <code>_</code>, and a link is <code>&#91;text](href)</code>, with
     <code>(</code>, <code>)</code>, <code>&lt;</code>, <code>&gt;</code>, and whitespace in the
-    <code>href</code> percent-encoded. Italic is <code>*</code> instead when a letter or digit is next
-    to it outside, as inside a word, since [[GFM]] doesn't treat <code>_</code> there as emphasis.
+    <code>href</code> percent-encoded. Italic is <code>*</code> instead when a character that is neither
+    whitespace nor punctuation, such as a letter, is next to it outside, as inside a word, since [[GFM]]
+    doesn't treat <code>_</code> there as emphasis.
 * Bold or italic that [[GFM]] would not read back as emphasis is written as inline HTML instead:
     <code>&lt;strong></code> or <code>&lt;em></code> around its content. This happens when its content
-    begins with punctuation and a letter or digit is just before it, or ends with punctuation and a
-    letter or digit is just after it, as in <code>a&lt;strong>"b"&lt;/strong>c</code>.
+    begins or ends with a line break, when it begins with punctuation and a character that is neither
+    whitespace nor punctuation is just before it, or when it ends with punctuation and a character like
+    that is just after it, as in <code>a&lt;strong>"b"&lt;/strong>c</code>. <code>*</code> markers next to
+    each other are one run in GFM, so what counts is the character before or after the whole run.
 * Inline code is fenced with one more backtick than the longest run of backticks in it, with a space
-    inside each end if the code begins or ends with a backtick.
+    inside each end if the code begins or ends with a backtick, or if it begins and ends with a space and
+    has any other character, since a reader removes one space from each end.
 * An unordered list item begins with <code>- </code>. Ordered list items begin with the
     [=start number=] and a period, then the next number, and so on, such as <code>3. </code>,
-    <code>4. </code>. Each item is numbered in order, whatever numbers the source had after the first. A
-    list
-    item's lines after the first, and its nested blocks, are indented by the width of its marker.
+    <code>4. </code>. Each item is numbered in order, whatever numbers the source had after the first. A list
+    item's lines after the first, and its nested blocks, are indented by the width of its marker. An item
+    with no content is its marker alone, <code>-</code> or <code>1.</code>, and an item with only blocks is
+    its marker alone and then the blocks on the lines after it.
+* In a list item, one empty line separates two blocks. A block that follows the item's inline content is
+    on the next line, with an empty line before it only where a reader would otherwise take it for part of
+    that content: before a table, an ordered list whose [=start number=] isn't 1, and a list whose first item
+    has no inline content; and after inline content that is only the start tag of an <code>img</code>.
 * Each line of a quote begins with <code>&gt; </code>, or is <code>&gt;</code> if it is empty.
 * A code block is fenced with three backticks, or one more than the longest run of backticks in it,
     and has no info string.
 * A table is a pipe table: the header row, a delimiter row with <code>---</code> for each cell, then
-    the body rows. Each cell has one space on each side. A <code>|</code> in a cell is escaped, and a
-    line break in a cell is written as a space, since a GFM cell is one line.
+    the body rows. Each cell has one space on each side. A <code>|</code> in a cell is escaped.
 * A rule is <code>***</code>. It isn't <code>---</code>, which a reader would take for a heading
     underline when it follows a line of text in a list item.
 * A <code>del</code> [=locked piece=] with no attributes is <code>~~</code> around its content, which is
-    GFM strikethrough.
+    GFM strikethrough. Where bold would be written as inline HTML, and where it is in another
+    <code>del</code> or directly after a <code>~~</code>, it is <code>&lt;del></code> around its content
+    instead.
 * An <code>img</code> locked piece that has a <code>src</code> and an <code>alt</code>, and no
-    attribute other than those and <code>title</code>, is
-    <code>![alt](src)</code> or <code>![alt](src "title")</code>, with the <code>src</code> encoded as a
-    link's <code>href</code> is.
+    attribute other than those and a <code>title</code> that isn't empty, is
+    <code>!&#91;alt](src)</code> or <code>!&#91;alt](src "title")</code>, with the <code>src</code> encoded as a
+    link's <code>href</code> is, and the <code>alt</code> escaped as text is. In the <code>title</code>,
+    <code>"</code> and <code>\</code> are escaped with a backslash, and a <code>&amp;</code> that begins
+    something a reader would take for a character reference is <code>&amp;amp;</code>.
 * A [=locked block=] is an HTML block: its [=canonical serialization=] for the [=richtext/HTML=]
     state, on one line, with each U+000A LINE FEED in it written as <code>&amp;#10;</code>. An empty
     line would end the HTML block, so a code block inside a figure is written this way too.
 * Any other locked piece is inline HTML: its start tag with its [=kept attributes=] in alphabetical
-    order, each value in double quotes, then, unless it is a [=void locked piece=], its content as
-    Markdown and its end tag, as in <code>&lt;u>very **important**&lt;/u></code>.
+    order, each value in double quotes, then, unless it is an <code>img</code>, its content as
+    Markdown and its end tag, as in <code>&lt;u>very &#42;&#42;important&#42;&#42;&lt;/u></code>. A <code>video</code> or
+    <code>audio</code> has no content, and its end tag directly follows its start tag, since a reader would
+    otherwise take the text after it for its content.
+* A U+000A LINE FEED in an attribute's value, in an <code>alt</code>, or in a <code>title</code> is
+    <code>&amp;#10;</code>, since an empty line would end the paragraph.
 * In text, <code>\</code>, <code>`</code>, <code>*</code>, <code>_</code>, <code>[</code>,
     <code>]</code>, <code>&lt;</code>, and <code>~</code> are escaped with a backslash, and so is a
     <code>&amp;</code> that begins something a reader would take for a character reference, such as
-    <code>&amp;copy;</code> or <code>&amp;#169;</code>. At the start of
-    a paragraph, a <code>#</code>, <code>&gt;</code>, <code>-</code>, or <code>+</code>, or the
-    <code>.</code> or <code>)</code> after a number, that would start a block is escaped too.
+    <code>&amp;copy;</code> or <code>&amp;#169;</code>, and a <code>!</code> directly before a link.
+* At the start of each line of a paragraph or of a list item's inline content, a <code>#</code>,
+    <code>&gt;</code>, <code>-</code>, or <code>+</code>, or the <code>.</code> or <code>)</code> after a
+    number, that would start a block there is escaped too. So is the first character of a line that is
+    only <code>=</code> characters, only <code>-</code> characters, or a table's delimiter row, since it
+    would make the line before it a heading or a table.
 
 The Markdown dialect is [[GFM]], which extends [[COMMONMARK]] with tables, strikethrough, task lists,
-and autolinks. Version 1 can author none of the last three. It parses them. Strikethrough becomes a
-<code>del</code> [=locked piece=], and an image written as <code>![alt](src)</code> becomes an
-<code>img</code> one. Task lists and autolinks keep their visible text, since the content model has no
-state for them.
+and autolinks, except that its autolinks extension isn't used. Version 1 can't author strikethrough or
+task lists. It parses them. Strikethrough becomes a <code>del</code> [=locked piece=], and an image written
+as <code>!&#91;alt](src)</code> becomes an <code>img</code> one. A task list item becomes a list item with its
+text and no checkbox, since the content model has no state for it.
 
-Note: In version 1, only tables need GFM. A page whose Markdown goes to a strict [[COMMONMARK]] reader
-leaves <code>table</code> out of <{textarea/richtext-allow}>, and the value is then CommonMark as well.
+An address in angle brackets, such as <code>&lt;https://example.com/></code>, is a [[COMMONMARK]] autolink,
+and becomes a link. An address on its own, such as <code>https://example.com/</code>, stays text. If it
+became a link, the same text typed in the [=richtext/HTML=] state would turn into a link when the state
+changes to [=richtext/Markdown=] and the value is read back.
+
+Note: In version 1, only tables and strikethrough need GFM. A page whose Markdown goes to a strict
+[[COMMONMARK]] reader leaves <code>table</code> and <code>locked</code> out of
+<{textarea/richtext-allow}>, and the value is then CommonMark as well.
 
 <h3 id=visible-text-section>Visible text, length, and emptiness</h3>
 
@@ -560,9 +588,9 @@ is [=suffering from being missing=], so its <code>validity.valueMissing</code> i
 <h3 id=sanitizing>Sanitizing</h3>
 
 Everything that enters a [=rich text field=] is <dfn export>sanitized</dfn>: typing, input methods,
-paste, drop, setting <code>value</code>, a change to the default value, <code>format()</code>, and a
-change to <{textarea/richtext-allow}>. To sanitize a node tree, the user agent builds the content model
-from it with these rules, using only the [=allowed formats=].
+paste, drop, setting <code>value</code>, a change to the default value, <code>format()</code>,
+<code>setRangeText()</code>, adding <{textarea/richtext}>, and a change to
+<{textarea/richtext-allow}>. To sanitize a node tree, the user agent builds the content model from it with these rules, using only the [=allowed formats=].
 
 Elements become content as this table says. A format that isn't allowed is handled as the last column
 says.
@@ -573,13 +601,13 @@ says.
     <tbody>
         <tr><td><code>strong</code>, <code>b</code><td>Bold<td>Their content
         <tr><td><code>em</code>, <code>i</code><td>Italic<td>Their content
-        <tr><td><code>code</code>, except in <code>pre</code><td>Inline code, holding its text<td>Its text
+        <tr><td><code>code</code>, except in <code>pre</code><td>Inline code, holding its text, with a space for each <code>br</code><td>Its text
         <tr><td><code>a</code> with an allowed <code>href</code> (below)<td>A link<td>Its content
         <tr><td><code>a</code> with any other <code>href</code>, or none<td>Its content<td>Its content
         <tr><td><code>h1</code> to <code>h6</code><td>A heading of that level<td>A paragraph
-        <tr><td><code>ul</code>, <code>ol</code><td>A list, with an item for each <code>li</code> child<td>A paragraph for each item
+        <tr><td><code>ul</code>, <code>ol</code><td>A list, with an item for each <code>li</code> child. Anything else in it is removed.<td>A paragraph for each item
         <tr><td><code>blockquote</code><td>A quote<td>Its blocks
-        <tr><td><code>pre</code><td>A code block, holding its text without a final newline<td>A paragraph, with a line break for each newline
+        <tr><td><code>pre</code><td>A code block, holding its text, with a newline for each <code>br</code>, without a final newline<td>A paragraph, with a line break for each newline
         <tr><td><code>table</code><td>A table (below)<td>A paragraph for each cell
         <tr><td>An inline [=locked elements|locked element=] that isn't <code>img</code>, <code>video</code>, or
             <code>audio</code>, such as <code>del</code><td>A [=locked piece=] holding its content<td>Its content
@@ -600,12 +628,17 @@ says.
         <tr><td>Any other element, such as <code>span</code><td>Its content<td>
 </table>
 
+A bold, italic, or link element, or an inline [=locked elements|locked element=], can have a block in it, as in
+<code>&lt;b>&lt;p>a&lt;/p>&lt;p>b&lt;/p>&lt;/b></code>. It then becomes its content, and each run of
+[=inline content=] in that content is put in a span or locked piece of its kind instead.
+
 A [=locked block=] is built from its element like this. In a <code>figure</code>, the caption is the
 <code>figcaption</code> that is the element's first or last element child, if there is one, and
 everything else is the figure's blocks. In a <code>details</code>, the summary is the first
 <code>summary</code> child, and everything else is its blocks. In a <code>dl</code>, the parts are
 its <code>dt</code> and <code>dd</code> descendants that belong to no other <code>dl</code>, in tree
-order, so <code>div</code> groups are looked through. A caption, a summary, and a term are made
+order, so <code>div</code> groups are looked through, and anything else in it is removed. A caption, a
+summary, and a term are made
 [=inline content=] the way a table cell is. A locked block, or one of its parts, that ends up with no
 text, no line break, and no [=void locked piece=] in it is removed.
 
@@ -621,31 +654,41 @@ against the document's base URL.
 
 Then the structure is made to fit the content model:
 
-1. At the top level and in a quote, each run of [=inline content=] that isn't in a block becomes a
-    paragraph.
-1. In a list item, a paragraph or heading becomes [=inline content=] of the item. In a table cell, every
-    block does, and a code block's newlines become line breaks. When this puts content after other
-    content, a line break separates them. A rule in a table cell is removed, since a cell is one line
+1. Whitespace that is all there is between two blocks, or between a block and the edge of what holds it,
+    is removed. At the top level and in a quote, each run of [=inline content=] that isn't in a block
+    becomes a paragraph.
+1. In a list item, a paragraph or heading becomes [=inline content=] of the item, and inline content that
+    follows a block moves to the end of the item's inline content, before its blocks. In a table cell, every
+    block becomes inline content, and a code block's newlines become line breaks. When this puts content
+    after other content, a line break separates them. A rule in a table cell is removed, since a cell is one line
     of Markdown, and the content on each side of it joins.
 1. A table's rows are its <code>tr</code> elements in order, whether in <code>thead</code>,
     <code>tbody</code>, <code>tfoot</code>, or none. The first row is the header row. Each other row
-    gets empty cells added, or its last cells removed, so it has as many as the header row. A table
-    with no rows is removed.
+    gets empty cells added, or its last cells removed, so it has as many as the header row. A header
+    row with no cells gets one empty cell. A table with no rows is removed, and so is a table's
+    <code>caption</code>.
 1. Outside code blocks, each run of ASCII whitespace and U+00A0 NO-BREAK SPACE in text becomes one
     space.
-1. Spaces at the start and end of a paragraph, heading, list item, and cell are removed, and so are
-    line breaks at the end.
-1. Spaces at the start or end of a bold, italic, or link span move to just outside it.
-1. A bold span directly followed by another bold span becomes one span, and so does an italic span
-    directly followed by another.
+1. Spaces next to a line break, and at the start and end of a paragraph, heading, list item, and cell, are
+    removed, and so are line breaks at the end.
+1. Spaces at the start or end of a bold, italic, or link span, or of a <code>del</code> with no attributes,
+    move to just outside it.
 1. A bold, italic, inline code, or link span, or a [=locked piece=] that isn't void, is removed if it
     has no text, no line break, and no [=void locked piece=] in it. So is a paragraph or heading like
-    that.
+    that, a quote with no blocks, and a list with no items.
+1. A bold span directly followed by another bold span becomes one span, and so does an italic or inline
+    code span directly followed by another of its kind. A list directly followed by another of the same kind
+    becomes one list, with the first one's [=start number=].
+1. A bold span in a bold span becomes its content, and so does an italic span in an italic span, and a
+    link in a link. An italic span whose only content is a bold span becomes a bold span whose only
+    content is an italic span.
+
+The rules are repeated until they change nothing.
 
 Markdown is parsed with [[GFM]] into HTML, and that HTML is sanitized in the same way. Raw HTML in the
-Markdown is part of that HTML, so it is sanitized too, and only the version 1 elements and the [=locked elements=] survive. This is
-how bold and italic written as inline HTML read back. The tags that GFM's disallowed raw HTML extension
-filters, such as <code>&lt;script></code>, stay text, as GFM says.
+Markdown is part of that HTML, so it is sanitized too, and only the version 1 elements, the [=locked elements=], and the
+elements of [=locked blocks=] survive. This is how bold and italic written as inline HTML read back. The
+tags that GFM's disallowed raw HTML extension filters, such as <code>&lt;script></code>, stay text, as GFM says.
 
 Note: A user agent can use [[SANITIZER-API]] to remove elements and attributes. The URL check and the
 mapping to the content model are defined here, so that they don't depend on what a sanitizer
@@ -672,10 +715,15 @@ Sanitizing <dfn export>loses content</dfn> when it does any of these:
     when <code>link</code> is not, and a [=locked piece=] when <code>locked</code> is not.
 * It makes a list, quote, code block, table, heading, or [=locked block=] into the inline content
     of a table cell, or removes a rule there.
+* It removes a <code>source</code> or <code>track</code> element from a video or audio.
+* It removes text, a line break, or an element with either of them or a [=void locked piece=] in it, because
+    it is directly in a list, a description list, or a table, and not in one of its items, terms,
+    descriptions, or cells. This includes a list directly in a list, and a table's <code>caption</code>.
 * It removes an image, video, or audio from pasted or dropped content, as [[#clipboard]] says.
 
 Removing attributes, unwrapping elements such as <code>span</code> and <code>div</code>, a link
-whose <code>href</code> isn't allowed, and changes to whitespace don't count.
+whose <code>href</code> isn't allowed, the checkbox of a task list item in Markdown, and changes to
+whitespace don't count.
 
 The <dfn attribute for=HTMLTextAreaElement>lossy</dfn> getter steps are to return true if [=this=]
 is a [=rich text field=] and the last time its whole content was replaced by a parsed string, that
@@ -748,7 +796,9 @@ menus, and input methods. This specification adds no controls. A rich text field
 can't be edited, as for any <{textarea}>, but its content can still be selected and copied.
 
 Each change the user makes fires the cancelable <code>beforeinput</code> and <code>input</code>
-events defined by [[INPUT-EVENTS]], with an <code>inputType</code> that names the change. Formats that
+events defined by [[INPUT-EVENTS]], with an <code>inputType</code> that names the change. All
+of a field's <code>beforeinput</code> and <code>input</code> events, including the ones for typed Markdown and
+undo, have their {{Event/bubbles}} and {{Event/composed}} attributes initialized to true. Formats that
 [[INPUT-EVENTS]] names use its types: <code>formatBold</code>, <code>formatItalic</code>,
 <code>insertLink</code>, <code>insertOrderedList</code>, and <code>insertUnorderedList</code>. This
 specification adds the following types:
@@ -858,7 +908,7 @@ marker has to be earlier in the same block, with only text between the two:
         <tr><td><code>&#42;&#42;text&#42;&#42;</code><td>Bold<td><code>formatBold</code>
         <tr><td><code>&#42;text&#42;</code>, or <code>&#95;text&#95;</code><td>Italic<td><code>formatItalic</code>
         <tr><td><code>&#96;text&#96;</code><td>Inline code<td><code>formatCode</code>
-        <tr><td><code>[text](href)</code>, where the <code>href</code> is one a link may have
+        <tr><td><code>&#91;text](href)</code>, where the <code>href</code> is one a link may have
             ([[#sanitizing]]) and has no spaces or parentheses<td>A link<td><code>insertLink</code>, with <code>data</code> set to the <code>href</code>
 </table>
 
@@ -958,12 +1008,14 @@ items. The steps are:
     it is <code>formatIndent</code> and <code>formatOutdent</code>.
 1. Let |data| be |options|' <code>href</code> if |name| is <code>link</code> and |options| has
     <code>href</code>, and null otherwise.
-1. [=Fire an event=] named <code>beforeinput</code> at the element, using {{InputEvent}}, that is
-    cancelable, with <code>inputType</code> set to |type| and <code>data</code> set to |data|. If it is
-    canceled, return false.
+1. [=Fire an event=] named <code>beforeinput</code> at the element, using {{InputEvent}}, with its
+    {{Event/bubbles}}, {{Event/composed}}, and {{Event/cancelable}} attributes initialized to true,
+    <code>inputType</code> set to |type|, and <code>data</code> set to |data|. If it is canceled, return
+    false.
 1. Make the change that the table below gives for |name|, at the [=selected blocks=] and the selected
     text, [=sanitize=] the result, and fire an
-    <code>input</code> event, using {{InputEvent}}, with the same <code>inputType</code> and
+    <code>input</code> event, using {{InputEvent}}, with its {{Event/bubbles}} and
+    {{Event/composed}} attributes initialized to true, and the same <code>inputType</code> and
     <code>data</code>.
 1. Return true.
 
@@ -979,9 +1031,9 @@ items. The steps are:
                 being.
         <tr>
             <td><code>link</code>
-            <td colspan=2>With <code>href</code>: with a selection, the selected text becomes one link to
-                <code>href</code>, replacing any link in it. With a collapsed selection, a link to
-                <code>href</code>, whose text is the <code>href</code>, is inserted.<br>
+            <td colspan=2>With <code>href</code>: with a selection, the selected text in each block, list
+                item, or cell becomes one link to <code>href</code>, replacing any link in it. With a
+                collapsed selection, a link to <code>href</code>, whose text is the <code>href</code>, is inserted.<br>
                 Without <code>href</code>: every link the selection touches is removed, and its text
                 stays. With a collapsed selection, that is the link that holds the caret. The
                 <code>beforeinput</code> and <code>input</code> events have the <code>inputType</code>
@@ -993,23 +1045,28 @@ items. The steps are:
                 blocks don't change.
         <tr>
             <td><code>list</code>
-            <td>Every selected block is an item of a list of the kind <code>ordered</code> names (ordered
-                when it is true, unordered otherwise). If <code>ordered</code> is true and
-                <code>start</code> is given and differs from the list's [=start number=], the start number
-                changes to <code>start</code>. Otherwise, the items become paragraphs, out of the list.
-            <td>If the selected blocks are items of a list of the other kind, that list changes kind.
-                Otherwise, the selected paragraphs and headings become the items of one new list of that
-                kind, in their place. A list that is or becomes ordered gets <code>start</code> as its
-                [=start number=] when <code>start</code> is given.
+            <td>The selection is all in list items, and each of the [=selected items=] is in a list of the
+                kind <code>ordered</code> names (ordered when it is true, unordered otherwise). If
+                <code>ordered</code> is true and <code>start</code> is given and differs from the list's
+                [=start number=], the start number changes to <code>start</code>. Otherwise, each selected
+                item leaves its list: it moves out as <code>outdent</code> says until its list isn't nested,
+                and then becomes a paragraph, followed by its nested blocks. The items after it become a new
+                list of the same kind that keeps their numbers. Other items don't change.
+            <td>If the selection is all in list items, each selected item in a list of the other kind becomes
+                an item of a list of this kind, in its place. The items before it and after it don't change,
+                and the ones after it keep their numbers. Otherwise, the selected paragraphs and headings
+                become the items of one new list of that kind, in their place. A list that becomes ordered
+                gets <code>start</code> as its [=start number=] when <code>start</code> is given.
         <tr>
             <td><code>quote</code>
-            <td>The selection starts in a quote: the quote is replaced by its blocks.
+            <td>The selection starts in a quote: the innermost quote that holds the start is replaced by its
+                blocks.
             <td>The selected blocks are wrapped in one new quote.
         <tr>
             <td><code>code</code>
             <td>The selection starts in inline code: the code becomes plain text.
-            <td>The selected text becomes one inline code span. Formatting in it is removed. With a
-                collapsed selection, nothing changes.
+            <td>The selected text in each block, list item, or cell becomes one inline code span. Formatting
+                in it is removed. With a collapsed selection, nothing changes.
         <tr>
             <td><code>code</code> with <code>block</code> true
             <td>The first selected block is a code block: it becomes a paragraph, with a line break for
@@ -1053,7 +1110,9 @@ The <dfn attribute for=HTMLTextAreaElement>formats</dfn> IDL attribute returns t
 <code>heading</code> in a heading, <code>list</code> in a list item, <code>quote</code> in a quote,
 <code>code</code> in inline code or a code block, and <code>table</code> in a table. It never has
 <code>locked</code>. It is
-empty for a field that isn't a [=rich text field=], or that has no selection. A toolbar reads it after
+empty for a field that isn't a [=rich text field=], or that has no selection. A selection that starts between
+two runs of text starts in the one after it. With a collapsed selection, <code>bold</code> and
+<code>italic</code> are in the list when the text the user types next would have them. A toolbar reads it after
 each <code>selectionchange</code> event to show a pressed button.
 
 The <dfn method for=HTMLTextAreaElement>formatOptions(|name|)</dfn> method returns the details of a
@@ -1124,10 +1183,11 @@ after it.
 <code>setRangeText(|replacement|, <var ignore>start</var>, <var ignore>end</var>, |selectMode|)</code> acts as it does for any
 <{textarea}>, with these differences:
 
-* It removes the content between the two positions, joining the blocks at each end if the range
-    crosses a block boundary.
+* It removes the content between the two positions. If the range crosses a block boundary, it joins the
+    blocks at each end into one, which is of the kind that the first one was.
 * It inserts |replacement| as plain text where the removed content was, with the formatting at the
-    start position. Each newline in |replacement| becomes a line break.
+    start position. Each newline in |replacement| becomes a line break, or stays a newline in a code
+    block.
 * It [=sanitized|sanitizes=] the result, then sets the selection as |selectMode| says, counting the
     replacement's length in visible text.
 
@@ -1209,6 +1269,7 @@ To integrate this specification into the HTML Standard [[!HTML]], make these cha
     textarea element</a>, add <{textarea/richtext}> and <{textarea/richtext-allow}> to the content
     attributes, and the {{HTMLTextAreaElement/richText}}, {{HTMLTextAreaElement/richTextAllow}},
     {{HTMLTextAreaElement/formats}}, {{HTMLTextAreaElement/format()}},
+    {{HTMLTextAreaElement/formatOptions()}}, {{HTMLTextAreaElement/valueText}},
     {{HTMLTextAreaElement/lossy}}, and {{HTMLTextAreaElement/oncontentloss}} members to the
     <code>HTMLTextAreaElement</code> interface, and add the {{ContentLossEvent}} interface.
 1. Change the definitions of the textarea's [=API value=], [=raw value=], and [=default value=], and
@@ -1460,9 +1521,9 @@ proposed there before this specification relies on them.
 
 Issue: <strong>What a locked piece keeps.</strong> The lists of [=locked elements=],
 [=locked blocks=], and [=kept attributes=] are a first cut. Still lost: SVG and MathML, which are
-removed with their content; <code>ruby</code>, whose annotation becomes text; the
-<code>source</code> and <code>track</code> children of media; frames and form controls; and
-<code>class</code>, <code>style</code>, and <code>data-*</code> on anything. Which of these can be
+removed with their content; <code>ruby</code>, whose annotation becomes text; a table's
+<code>caption</code>; the <code>source</code> and <code>track</code> children of media; frames and form
+controls; and <code>class</code>, <code>style</code>, and <code>data-*</code> on anything. Which of these can be
 kept safely?
 
 Issue: <strong>What counts as lost.</strong> [[#lost-content]] reports removed elements and

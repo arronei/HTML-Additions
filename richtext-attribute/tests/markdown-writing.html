@@ -1,0 +1,164 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>richtext attribute: canonical Markdown</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#serialization">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // The fixed choices of canonical Markdown (#serialization). Each case is [what, content as HTML, the same content as
+  // Markdown]. The content is set as HTML and written as Markdown. Then a second field reads that Markdown, which has to
+  // give the same content: it is GFM, so a GFM reader reads it back.
+  const cases = [
+    // Blocks and lines
+    ['blocks of every kind are one empty line apart', '<h1>a</h1><p>b</p><p>c</p><ul><li>d</li></ul><blockquote><p>e</p></blockquote><pre><code>f</code></pre><table><thead><tr><th>g</th></tr></thead></table><hr><p>h</p>',
+      '# a\n\nb\n\nc\n\n- d\n\n> e\n\n```\nf\n```\n\n| g |\n| --- |\n\n***\n\nh'],
+    ['a line break is a backslash', '<p>a<br>b<br><br>c</p>', 'a\\\nb\\\n\\\nc'],
+    ['headings of every level', '<h1>a</h1><h2>b</h2><h3>c</h3><h4>d</h4><h5>e</h5><h6>f</h6>', '# a\n\n## b\n\n### c\n\n#### d\n\n##### e\n\n###### f'],
+    ['text that is a web address', '<p>https://a.test/ www.a.test a@a.test</p>', 'https://a.test/ www.a.test a@a.test'],
+    ['number signs at the end of a heading', '<h2>a #</h2><h2>b c ##</h2><h2>###</h2><h2>d#</h2>', '## a \\#\n\n## b c \\##\n\n## \\###\n\n## d#'],
+    // Emphasis
+    ['bold and italic', '<p><strong>a</strong> <em>b</em> <strong><em>c</em></strong></p>', '**a** _b_ **_c_**'],
+    ['italic before a letter', '<p><em>a</em>b</p>', '*a*b'],
+    ['italic after a digit', '<p>1<em>a</em></p>', '1*a*'],
+    ['italic after a letter that is not ASCII', '<p>é<em>a</em></p>', 'é*a*'],
+    ['italic next to punctuation', '<p>(<em>a</em>), "<em>b</em>"</p>', '(_a_), "_b_"'],
+    ['bold in a word', '<p>a<strong>b</strong>c</p>', 'a**b**c'],
+    ['bold that begins with punctuation, after a letter', '<p>a<strong>(b</strong></p>', 'a<strong>(b</strong>'],
+    ['bold that ends with punctuation, before a letter', '<p><strong>b)</strong>a</p>', '<strong>b)</strong>a'],
+    ['italic that ends with punctuation, before a digit', '<p><em>b!</em>1</p>', '<em>b!</em>1'],
+    ['italic after an emoji', '<p>😀<em>a</em></p>', '😀*a*'],
+    ['bold that begins with punctuation, after an emoji', '<p>😀<strong>(b</strong></p>', '😀<strong>(b</strong>'],
+    ['bold that begins or ends with a line break', '<p>a<strong><br>b</strong> <strong>c<br></strong>d</p>', 'a<strong>\\\nb</strong> <strong>c\\\n</strong>d'],
+    ['italic that ends with punctuation, before bold that begins with a letter', '<p>a<em>b)</em><strong>c</strong></p>', 'a<em>b)</em>**c**'],
+    ['bold that ends with punctuation, before a space', '<p><strong>b!</strong> a</p>', '**b!** a'],
+    ['bold that begins with punctuation, after punctuation', '<p>(<strong>"b"</strong>)</p>', '(**"b"**)'],
+    // Links
+    ['a link', '<p><a href="https://a.test/?b=c&amp;d=e#f">a <strong>b</strong></a></p>', '[a **b**](https://a.test/?b=c&d=e#f)'],
+    ['brackets in a link\'s text', '<p><a href="/x">a [b]</a></p>', '[a \\[b\\]](/x)'],
+    ['an exclamation mark before a link', '<p>Hi!<a href="/x">a</a></p>', 'Hi\\![a](/x)'],
+    // Code
+    ['inline code with a backtick', '<p><code>a`b</code></p>', '``a`b``'],
+    ['inline code with two backticks', '<p><code>a``b`c</code></p>', '```a``b`c```'],
+    ['inline code that begins with a backtick', '<p><code>`a</code></p>', '`` `a ``'],
+    ['inline code that ends with a backtick', '<p><code>a``</code></p>', '``` a`` ```'],
+    ['inline code with a space at both ends', '<p>a <code> b </code> c</p>', 'a `  b  ` c'],
+    ['inline code with a space at one end', '<p>a <code>b </code> c</p>', 'a `b ` c'],
+    ['inline code that is a space', '<p>a <code> </code> c</p>', 'a ` ` c'],
+    ['text that would be escaped isn\'t in inline code', '<p><code>*a* _b_ [c] &amp;amp; \\</code></p>', '`*a* _b_ [c] &amp; \\`'],
+    ['a code block', '<pre><code>a\n\n  *b*\n# c</code></pre>', '```\na\n\n  *b*\n# c\n```'],
+    ['a code block with three backticks', '<pre><code>```\na\n```</code></pre>', '````\n```\na\n```\n````'],
+    ['a code block with a run of five backticks', '<pre><code>a `````</code></pre>', '``````\na `````\n``````'],
+    ['a code block with spaces at the end of a line', '<pre><code>a  \n  \nb </code></pre>', '```\na  \n  \nb \n```'],
+    // Lists
+    ['an unordered list', '<ul><li>a</li><li>b</li></ul>', '- a\n- b'],
+    ['an ordered list from 9, whose markers grow', '<ol start="9"><li>a<br>b</li><li>c<br>d</li></ol>', '9. a\\\n   b\n10. c\\\n    d'],
+    ['an ordered list from 0', '<ol start="0"><li>a</li><li>b</li></ol>', '0. a\n1. b'],
+    ['nested lists', '<ul><li>a<ol><li>b<ul><li>c</li></ul></li></ol></li><li>d</li></ul>', '- a\n  1. b\n     - c\n- d'],
+    ['a quote after an item\'s text', '<ul><li>a<blockquote><p>b</p></blockquote></li></ul>', '- a\n  > b'],
+    ['a code block after an item\'s text', '<ol><li>a<pre><code>b\n\nc</code></pre></li><li>d</li></ol>', '1. a\n   ```\n   b\n\n   c\n   ```\n2. d'],
+    ['an empty item', '<ul><li>a</li><li></li><li>b</li></ul><ol><li></li><li>c</li></ol>', '- a\n-\n- b\n\n1.\n2. c'],
+    ['an item with only a quote', '<ul><li><blockquote><p>a</p></blockquote></li><li>b</li></ul>', '-\n  > a\n- b'],
+    ['a nested list that starts at 10', '<ul><li>a<ol start="10"><li>b</li></ol></li></ul>', '- a\n\n  10. b'],
+    ['a nested list whose first item is empty', '<ul><li>a<ul><li></li><li>b</li></ul></li></ul>', '- a\n\n  -\n  - b'],
+    ['a table after an item\'s text', '<ul><li>a<table><thead><tr><th>b</th></tr></thead></table></li></ul>', '- a\n\n  | b |\n  | --- |'],
+    ['a quote after an item\'s image', '<ul><li><img src="/x.png"><blockquote><p>a</p></blockquote></li></ul>', '- <img src="/x.png">\n\n  > a'],
+    ['two quotes in an item', '<ol><li>a<blockquote><p>b</p></blockquote><blockquote><p>c</p></blockquote></li></ol>', '1. a\n   > b\n\n   > c'],
+    ['a locked block, a rule, and a code block in an item', '<ul><li>a<figure><p>b</p></figure><hr><pre><code>c</code></pre></li></ul>', '- a\n  <figure><p>b</p></figure>\n\n  ***\n\n  ```\n  c\n  ```'],
+    // Quotes
+    ['each line of a quote', '<blockquote><p>a<br>b</p><p>c</p></blockquote>', '> a\\\n> b\n>\n> c'],
+    ['a quote in a quote, with a list', '<blockquote><p>a</p><blockquote><p>b</p></blockquote><ul><li>c</li><li>d</li></ul></blockquote>', '> a\n>\n> > b\n>\n> - c\n> - d'],
+    ['a code block in a quote', '<blockquote><pre><code>a\n\nb</code></pre></blockquote>', '> ```\n> a\n>\n> b\n> ```'],
+    // Tables
+    ['a table', '<table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td><strong>c</strong></td><td>d</td></tr></tbody></table>', '| a | b |\n| --- | --- |\n| **c** | d |'],
+    ['pipes in a cell', '<table><thead><tr><th>a|b</th><th><code>c|d</code></th></tr></thead></table>', '| a\\|b | `c\\|d` |\n| --- | --- |'],
+    // Locked pieces
+    ['a del', '<p><del>a <strong>b</strong></del></p>', '~~a **b**~~'],
+    ['a del with an attribute', '<p><del title="t">a</del></p>', '<del title="t">a</del>'],
+    ['a del that begins and ends with punctuation, next to letters', '<p>a<del>(b)</del>c</p>', 'a<del>(b)</del>c'],
+    ['a del directly after a del, and one in a del', '<p><del>a</del><del>b</del> <del>c <del>d</del></del></p>', '~~a~~<del>b</del> ~~c <del>d</del>~~'],
+    ['an s and a strike', '<p><s>a</s><strike>b</strike></p>', '<s>a</s><strike>b</strike>'],
+    ['an img with a src and an alt', '<p><img alt="a b" src="/x.png"></p>', '![a b](/x.png)'],
+    ['an img with a title', '<p><img alt="a" src="/x.png" title="b c"></p>', '![a](/x.png "b c")'],
+    ['quotes, a backslash, and a character reference in an img\'s title', '<p><img alt="a" src="/x.png" title="&quot;b&quot; \\ &amp;copy;"></p>', '![a](/x.png "\\"b\\" \\\\ &amp;copy;")'],
+    ['an img with an empty title', '<p><img alt="a" src="/x.png" title=""></p>', '<img alt="a" src="/x.png" title="">'],
+    ['brackets and an asterisk in an img\'s alt', '<p><img alt="a] [b *c*" src="/x.png"></p>', '![a\\] \\[b \\*c\\*](/x.png)'],
+    ['an empty line in an img\'s alt and title', '<p><img alt="a\n\nb" src="/x.png" title="c\n\nd"></p>', '![a&#10;&#10;b](/x.png "c&#10;&#10;d")'],
+    ['an img with no alt', '<p><img src="/x.png"></p>', '<img src="/x.png">'],
+    ['an img with no src', '<p><img alt="a"></p>', '<img alt="a">'],
+    ['an img with a width', '<p><img alt="a" src="/x.png" width="2"></p>', '<img alt="a" src="/x.png" width="2">'],
+    ['a video', '<p><video controls="" height="1" src="/x.mp4" width="2"></video></p>', '<video controls="" height="1" src="/x.mp4" width="2"></video>'],
+    ['text after a video, and after an audio', '<p>a<video src="/x.mp4"></video>b</p><p><audio src="/x.mp3"></audio></p><p>c</p>', 'a<video src="/x.mp4"></video>b\n\n<audio src="/x.mp3"></audio>\n\nc'],
+    ['an empty line in an abbr\'s title', '<p><abbr title="a\n\nb">c</abbr></p>', '<abbr title="a&#10;&#10;b">c</abbr>'],
+    ['an abbr with formatted content', '<p><abbr title="A &amp; &quot;B&quot;">a <em>b</em></abbr></p>', '<abbr title="A &amp; &quot;B&quot;">a _b_</abbr>'],
+    ['a rule in an item', '<ul><li>a<hr></li></ul>', '- a\n  ***'],
+    // Locked blocks
+    ['a figure', '<figure><p><img alt="a" src="/x.png"></p><figcaption>b <strong>c</strong></figcaption></figure>', '<figure><p><img alt="a" src="/x.png"></p><figcaption>b <strong>c</strong></figcaption></figure>'],
+    ['an open disclosure with a list', '<details open=""><summary>a</summary><ul><li>b</li></ul></details>', '<details open=""><summary>a</summary><ul><li>b</li></ul></details>'],
+    ['a code block in a figure', '<figure><pre><code>a\n\nb</code></pre></figure>', '<figure><pre><code>a&#10;&#10;b</code></pre></figure>'],
+    ['a locked block in a quote', '<blockquote><dl><dt>a</dt><dd><p>b</p></dd></dl></blockquote>', '> <dl><dt>a</dt><dd><p>b</p></dd></dl>'],
+    // Escapes
+    ['characters that are escaped anywhere', '<p>a \\ ` * _ [ ] &lt; ~ b</p>', 'a \\\\ \\` \\* \\_ \\[ \\] \\< \\~ b'],
+    ['characters that aren\'t', '<p>a ! " # $ % \' ( ) + , - . / : ; = &gt; ? @ ^ { | } b</p>', 'a ! " # $ % \' ( ) + , - . / : ; = > ? @ ^ { | } b'],
+    ['character references', '<p>&amp;copy; &amp;#169; &amp;#xA9; &amp; &amp;b &amp;c d;</p>', '\\&copy; \\&#169; \\&#xA9; & &b &c d;'],
+    ['a number sign that would start a heading', '<p># a</p><p>###### b</p>', '\\# a\n\n\\###### b'],
+    ['number signs that wouldn\'t', '<p>#a</p><p>####### b</p>', '#a\n\n####### b'],
+    ['a greater-than sign at the start', '<p>&gt; a</p><p>&gt;b</p>', '\\> a\n\n\\>b'],
+    ['a hyphen and a plus sign that would start a list', '<p>- a</p><p>+ b</p>', '\\- a\n\n\\+ b'],
+    ['a hyphen and a plus sign that wouldn\'t', '<p>-1 a</p><p>+1 b</p>', '-1 a\n\n+1 b'],
+    ['hyphens that would be a rule', '<p>---</p>', '\\---'],
+    ['a number that would start a list', '<p>1. a</p><p>2) b</p>', '1\\. a\n\n2\\) b'],
+    ['a number that wouldn\'t', '<p>1.5 a</p><p>1234567890. b</p>', '1.5 a\n\n1234567890. b'],
+    ['what would start a block, after a line break', '<p>a<br># b<br>&gt; c<br>- d<br>+ e<br>1. f</p>', 'a\\\n\\# b\\\n\\> c\\\n\\- d\\\n\\+ e\\\n1\\. f'],
+    ['what would start a block, in an item', '<ul><li># a</li><li>&gt; b<br>2) c</li><li>- d</li></ul>', '- \\# a\n- \\> b\\\n  2\\) c\n- \\- d'],
+    ['what would make the line before it a heading', '<p>a<br>===</p><p>b<br>--</p>', 'a\\\n\\===\n\nb\\\n\\--'],
+    ['what would make the line before it a table', '<p>a | b<br>- | -</p><p>c | d<br>| :-: | --- |</p>', 'a | b\\\n\\- | -\n\nc | d\\\n\\| :-: | --- |'],
+  ];
+  for (const [what, html, markdown] of cases) {
+    promise_test(async (t) => {
+      const ta = await field(t);
+      assert_equals(roundTrip(ta, html), html, 'precondition: the content, as canonical HTML');
+      ta.richText = 'markdown';
+      await settle();
+      const written = ta.value;
+      assert_equals(written, markdown, 'the canonical Markdown (#serialization)');
+      assert_false(/[ \t]$/m.test(written.replace(/^(`{3,})\n[^]*?\n\1$/gm, '')), 'no line outside a code block has trailing whitespace (#serialization)');
+      assert_false(/\n$/.test(written), 'and there is no newline at the end (#serialization)');
+      const other = await field(t, 'richtext="markdown"');
+      assert_equals(roundTrip(other, written), written, 'it reads back as itself (#value)');
+      other.richText = 'html';
+      await settle();
+      assert_equals(other.value, html, 'and as the same content (#serialization)');
+    }, `canonical Markdown: ${what}`);
+  }
+
+  // What Markdown writes in a way that can't give back the same HTML.
+  for (const [what, html, markdown, back] of [
+    ['parentheses, spaces, and angle brackets in an href', '<p><a href="/a (b)&lt;c>">d</a></p>', '[d](/a%20%28b%29%3Cc%3E)', null],
+    ['parentheses and spaces in an img\'s src', '<p><img alt="a" src="/a (b).png"></p>', '![a](/a%20%28b%29.png)', '<p><img alt="a" src="/a%20%28b%29.png"></p>'],
+    ['a line break in a cell is a space', '<table><thead><tr><th>a<br>b</th></tr></thead></table>', '| a b |\n| --- |', '<table><thead><tr><th>a b</th></tr></thead></table>'],
+    ['a line break at the end of bold in a cell is a space outside it', '<table><thead><tr><th><strong>a<br></strong>b</th></tr></thead></table>', '| **a** b |\n| --- |', '<table><thead><tr><th><strong>a</strong> b</th></tr></thead></table>'],
+    ['a line break in a heading is a space', '<h2>a<br>b <strong>c<br></strong>d</h2>', '## a b **c** d', '<h2>a b <strong>c</strong> d</h2>'],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await field(t);
+      ta.value = html;
+      const before = ta.value;
+      ta.richText = 'markdown';
+      await settle();
+      assert_equals(ta.value, markdown, 'the canonical Markdown (#serialization)');
+      ta.richText = 'html';
+      await settle();
+      assert_equals(ta.value, before, 'a change of state keeps the content, so nothing is lost by it (#changing-state)');
+      if (!back) return;
+      const other = await field(t, 'richtext="markdown"');
+      other.value = markdown;
+      other.richText = 'html';
+      await settle();
+      assert_equals(other.value, back, 'the Markdown read on its own');
+    }, `canonical Markdown: ${what}`);
+  }
+</script>

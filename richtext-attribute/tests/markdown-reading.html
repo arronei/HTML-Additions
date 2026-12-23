@@ -1,0 +1,114 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>richtext attribute: reading Markdown</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#serialization">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#sanitizing">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // "Markdown is parsed with GFM into HTML, and that HTML is sanitized in the same way." Each case is [what, Markdown,
+  // the content as HTML]. The section numbers are the GFM spec's.
+  const cases = [
+    ['ATX headings, with closing number signs (4.2)', '# a\n## b ##\n###### c', '<h1>a</h1><h2>b</h2><h6>c</h6>'],
+    ['what isn\'t an ATX heading (4.2)', '#a\n\n####### b', '<p>#a</p><p>####### b</p>'],
+    ['setext headings (4.3)', 'a\n===\n\nb\n---', '<h1>a</h1><h2>b</h2>'],
+    ['thematic breaks (4.1)', '***\n\n- - -\n\n_____', '<hr><hr><hr>'],
+    ['indented code (4.4)', 'a\n\n    b\n      c', '<p>a</p><pre><code>b\n  c</code></pre>'],
+    ['fenced code with tildes and an info string (4.5)', '~~~js\na\n~~~\n\n```js\nb\n```', '<pre><code>a</code></pre><pre><code>b</code></pre>'],
+    ['a fence that is never closed (4.5)', '```\na\n\nb', '<pre><code>a\n\nb</code></pre>'],
+    ['link reference definitions (4.7)', '[a][b] and [b]\n\n[b]: /x "t"', '<p><a href="/x">a</a> and <a href="/x">b</a></p>'],
+    ['a paragraph over two lines (4.8)', 'a\n  b', '<p>a b</p>'],
+    ['tables, with alignment and without outer pipes (4.10)', 'a | b\n:-: | --:\nc | d', '<table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>c</td><td>d</td></tr></tbody></table>'],
+    ['a table\'s short and long rows (4.10)', '| a | b |\n| - | - |\n| c |\n| d | e | f |', '<table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>c</td><td></td></tr><tr><td>d</td><td>e</td></tr></tbody></table>'],
+    ['lazy lines in a quote (5.1)', '> a\nb', '<blockquote><p>a b</p></blockquote>'],
+    ['lists with each marker (5.4)', '* a\n\n+ b\n\n1) c', '<ul><li>a</li><li>b</li></ul><ol><li>c</li></ol>'],
+    ['a loose list (5.4)', '- a\n\n- b', '<ul><li>a</li><li>b</li></ul>'],
+    ['two paragraphs in an item (5.2)', '- a\n\n  b', '<ul><li>a<br>b</li></ul>'],
+    ['a list in a quote (5.1)', '> - a\n>   - b', '<blockquote><ul><li>a<ul><li>b</li></ul></li></ul></blockquote>'],
+    ['the first number of an ordered list (5.4)', '7. a\n7. b', '<ol start="7"><li>a</li><li>b</li></ol>'],
+    ['a list can interrupt a paragraph only from 1 (5.4)', 'a\n14. b\n\nc\n1. d', '<p>a 14. b</p><p>c</p><ol><li>d</li></ol>'],
+    ['backslash escapes (6.1)', '\\*a\\* \\# \\a', '<p>*a* # \\a</p>'],
+    ['character references (6.2)', '&copy; &#35; &#x22; &nosuch;', '<p>© # " &amp;nosuch;</p>'],
+    ['code spans (6.3)', '`` a`b `` ` c ` `*d*`', '<p><code>a`b</code> <code>c</code> <code>*d*</code></p>'],
+    ['emphasis (6.4)', '*a* _b_ **c** __d__ ***e***', '<p><em>a</em> <em>b</em> <strong>c</strong> <strong>d</strong> <strong><em>e</em></strong></p>'],
+    ['what isn\'t emphasis (6.4)', 'a * b* a_b_c **d', '<p>a * b* a_b_c **d</p>'],
+    ['emphasis in emphasis (6.4)', '*a **b** c*', '<p><em>a <strong>b</strong> c</em></p>'],
+    ['strikethrough with one tilde and two (6.5)', '~a~ ~~b~~', '<p><del>a</del> <del>b</del></p>'],
+    ['links with a title and in angle brackets (6.6)', '[a](/x "t") [b](</y>) [c]()', '<p><a href="/x">a</a> <a href="/y">b</a> <a href="">c</a></p>'],
+    ['parentheses in a link\'s address (6.6)', '[a](/x(y))', '<p><a href="/x(y)">a</a></p>'],
+    ['a link in a link: the inner one wins (6.6)', '[a [b](/x) c](/y)', '<p>[a <a href="/x">b</a> c](/y)</p>'],
+    ['an image in a link (6.7)', '[![a](/x.png)](/y)', '<p><a href="/y"><img alt="a" src="/x.png"></a></p>'],
+    ['formatting in an image\'s alt (6.7)', '![a *b*](/x.png)', '<p><img alt="a b" src="/x.png"></p>'],
+    ['both kinds of hard line break (6.12)', 'a  \nb\\\nc', '<p>a<br>b<br>c</p>'],
+    ['a list item that is a task keeps its visible text (5.3)', '- [ ] a\n- [x] b', '<ul><li>a</li><li>b</li></ul>'],
+    ['a task keeps the formats in its text (5.3)', '1. [ ] a **b**\n   - [X] c', '<ol><li>a <strong>b</strong><ul><li>c</li></ul></li></ol>'],
+    ['an address in angle brackets is a link (6.8)', '<https://a.test/?b=c&d> and <a@a.test>', '<p><a href="https://a.test/?b=c&amp;d">https://a.test/?b=c&amp;d</a> and <a href="mailto:a@a.test">a@a.test</a></p>'],
+    ['an address in angle brackets with a scheme that isn\'t allowed (6.8)', 'a **b** <javascript:c>', '<p>a <strong>b</strong> javascript:c</p>'],
+    ['an address on its own isn\'t a link (6.9)', '**see** https://a.test/x, www.a.test, and a@a.test', '<p><strong>see</strong> https://a.test/x, www.a.test, and a@a.test</p>'],
+    // Raw HTML
+    ['inline HTML (6.10)', '<b>a</b> <i>b</i> <span class="x">c</span><!-- d -->', '<p><strong>a</strong> <em>b</em> c</p>'],
+    ['Markdown in inline HTML (6.10)', '<u>a **b**</u> <strong>c _d_</strong>', '<p><u>a <strong>b</strong></u> <strong>c <em>d</em></strong></p>'],
+    ['an HTML block, which ends at an empty line (4.6)', '<div>\na *b*\n</div>\n\n*c*', '<p>a *b*</p><p><em>c</em></p>'],
+    ['Markdown between HTML blocks (4.6)', '<blockquote>\n\n**a**\n\n</blockquote>', '<blockquote><p><strong>a</strong></p></blockquote>'],
+    ['HTML of the formats\' own elements', '<h2 id="x">a</h2>\n\n<ul><li>b</li></ul>\n\n<table><tr><td>c</td></tr></table>', '<h2>a</h2><ul><li>b</li></ul><table><thead><tr><th>c</th></tr></thead></table>'],
+    ['an element that is removed with its content', 'a <button>b</button> c', '<p>a c</p>'],
+  ];
+  for (const [what, markdown, html] of cases) {
+    promise_test(async (t) => {
+      const ta = await field(t, 'richtext="markdown"');
+      ta.value = markdown;
+      ta.richText = 'html';
+      await settle();
+      assert_equals(ta.value, html, 'the HTML that GFM gives, sanitized (#sanitizing)');
+    }, `reading Markdown: ${what}`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="markdown"');
+    ta.value = '**see** https://a.test/x, www.a.test, a@a.test, and <https://b.test/>';
+    assert_equals(ta.valueText, 'see https://a.test/x, www.a.test, a@a.test, and https://b.test/', 'a link\'s visible text is its address, and the others stay text (#serialization)');
+  }, 'reading Markdown: autolinks (6.8 and 6.9) keep their visible text');
+
+  // "An address on its own stays text," so that a change of state doesn't make a link of it.
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = '<p>https://a.test/ <a href="https://b.test/">https://b.test/</a></p>';
+    ta.richText = 'markdown';
+    await settle();
+    const markdown = ta.value;
+    assert_equals(markdown, 'https://a.test/ [https://b.test/](https://b.test/)', 'the address is text, and the link is a link (#serialization)');
+    ta.value = markdown;
+    ta.richText = 'html';
+    await settle();
+    assert_equals(ta.value, '<p>https://a.test/ <a href="https://b.test/">https://b.test/</a></p>', 'and each reads back as it was (#serialization)');
+  }, 'an address that is text in HTML is still text after Markdown');
+
+  // GFM 6.11: the tags of the disallowed raw HTML extension stay text.
+  for (const name of ['title', 'textarea', 'style', 'xmp', 'iframe', 'noembed', 'noframes', 'script', 'plaintext']) {
+    promise_test(async (t) => {
+      const ta = await field(t, 'richtext="markdown"');
+      ta.value = `**a** <${name} x="y">b</${name}> c`;
+      ta.richText = 'html';
+      await settle();
+      assert_equals(ta.value, `<p><strong>a</strong> &lt;${name} x="y"&gt;b&lt;/${name}&gt; c</p>`, 'the tags stay text (#sanitizing)');
+      assert_false(ta.lossy, 'so nothing is lost (#lost-content)');
+    }, `reading Markdown: ${name} tags stay text`);
+  }
+
+  // "Newlines in the value are U+000A LINE FEED."
+  for (const [name, newline] of [['CR LF', '\r\n'], ['CR', '\r']]) {
+    promise_test(async (t) => {
+      const ta = await field(t, 'richtext="markdown"');
+      const lines = ['**a**', '', '```', 'b', '', 'c', '```'];
+      assert_equals(roundTrip(ta, lines.join(newline)), lines.join('\n'), 'a Markdown value has line feeds (#value)');
+      ta.richText = 'html';
+      await settle();
+      assert_equals(ta.value, '<p><strong>a</strong></p><pre><code>b\n\nc</code></pre>', 'and so has the code block in HTML (#value)');
+      assert_equals(roundTrip(ta, `<pre>b${newline}c</pre>`), '<pre><code>b\nc</code></pre>', 'set as HTML too (#value)');
+    }, `newlines written as ${name} read back as line feeds`);
+  }
+</script>

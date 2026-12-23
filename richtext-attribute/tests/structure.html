@@ -1,0 +1,134 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>richtext attribute: making content fit the content model</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#sanitizing">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#content-model">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // "Then the structure is made to fit the content model": the numbered rules in #sanitizing. Each case is
+  // [what, the value that is set, what reads back].
+  const cases = {
+    'Rule 1, loose text': [
+      ['text before, between, and after blocks', 'a<h2>b</h2>c <b>d</b><ul><li>e</li></ul>f', '<p>a</p><h2>b</h2><p>c <strong>d</strong></p><ul><li>e</li></ul><p>f</p>'],
+      ['loose text in a quote', '<blockquote>a<p>b</p>c</blockquote>', '<blockquote><p>a</p><p>b</p><p>c</p></blockquote>'],
+      ['loose text with a line break', 'a<br>b', '<p>a<br>b</p>'],
+      ['a loose image', '<img src="/x">', '<p><img src="/x"></p>'],
+      ['loose text in a figure, a disclosure, and a description', '<figure>a</figure><details><summary>b</summary>c</details><dl><dt>d</dt><dd>e</dd></dl>',
+        '<figure><p>a</p></figure><details><summary>b</summary><p>c</p></details><dl><dt>d</dt><dd><p>e</p></dd></dl>'],
+      ['blocks on lines of their own', '<p>a</p>\n&nbsp;<h2>b</h2>\n<blockquote>\n<p>c</p>\n</blockquote>\n<details>\n<summary>d</summary>\n<p>e</p>\n</details>\n', '<p>a</p><h2>b</h2><blockquote><p>c</p></blockquote><details><summary>d</summary><p>e</p></details>'],
+    ],
+    'Rule 2, list items and cells': [
+      ['a paragraph in an item, before a nested list', '<ul><li><p>a</p><ul><li><p>b</p></li></ul></li></ul>', '<ul><li>a<ul><li>b</li></ul></li></ul>'],
+      ['text, a paragraph, and a heading in an item', '<ul><li>a<p>b</p><h3>c</h3></li></ul>', '<ul><li>a<br>b<br>c</li></ul>'],
+      ['paragraphs on lines of their own in an item and in a cell', '<ul>\n<li>\n<p>a</p>\n<p>b</p>\n</li>\n</ul>\n<table>\n<tr>\n<td>\n<p>c</p>\n<p>d</p>\n</td>\n</tr>\n</table>',
+        '<ul><li>a<br>b</li></ul><table><thead><tr><th>c<br>d</th></tr></thead></table>'],
+      ['text after a nested list', '<ul><li>a<ul><li>b</li></ul>c <b>d</b></li></ul>', '<ul><li>a<br>c <strong>d</strong><ul><li>b</li></ul></li></ul>'],
+      ['text after two blocks, and a paragraph after that', '<ul><li>a<blockquote><p>b</p></blockquote>c<pre>d</pre><p>e</p></li></ul>', '<ul><li>a<br>c<br>e<blockquote><p>b</p></blockquote><pre><code>d</code></pre></li></ul>'],
+      ['text after a block in an item that begins with one', '<ul><li><blockquote><p>a</p></blockquote>\nb</li></ul>', '<ul><li>b<blockquote><p>a</p></blockquote></li></ul>'],
+      ['whitespace next to a nested list', '<ul><li>a\n<ul>\n<li>b</li>\n</ul>\n</li></ul>', '<ul><li>a<ul><li>b</li></ul></li></ul>'],
+      ['a quote, a code block, a table, and a rule after an item\'s text stay blocks', '<ul><li>a<blockquote><p>b</p></blockquote><pre>c</pre><table><tr><td>d</td></tr></table><hr></li></ul>',
+        '<ul><li>a<blockquote><p>b</p></blockquote><pre><code>c</code></pre><table><thead><tr><th>d</th></tr></thead></table><hr></li></ul>'],
+      ['a locked block after an item\'s text stays a block', '<ol><li>a<figure><p>b</p></figure></li></ol>', '<ol><li>a<figure><p>b</p></figure></li></ol>'],
+      ['paragraphs, a heading, and a list in a cell', '<table><tr><td><p>a</p><p>b</p><h2>c</h2><ol><li>d</li><li>e</li></ol></td></tr></table>', '<table><thead><tr><th>a<br>b<br>c<br>d<br>e</th></tr></thead></table>'],
+      ['a quote and text in a cell', '<table><tr><td>a<blockquote><p>b</p></blockquote></td></tr></table>', '<table><thead><tr><th>a<br>b</th></tr></thead></table>'],
+      ['a code block\'s newlines in a cell', '<table><tr><td>x<pre>a\n\nb</pre></td></tr></table>', '<table><thead><tr><th>x<br>a<br><br>b</th></tr></thead></table>'],
+      ['a table in a cell', '<table><tr><td><table><tr><td>a</td><td>b</td></tr></table></td></tr></table>', '<table><thead><tr><th>a<br>b</th></tr></thead></table>'],
+      ['a rule in a cell', '<table><tr><td>a <hr> b</td></tr></table>', '<table><thead><tr><th>a b</th></tr></thead></table>'],
+      ['formats in an item and in a cell', '<ul><li><p><b>a</b></p></li></ul><table><tr><td><p><i>b</i></p></td></tr></table>', '<ul><li><strong>a</strong></li></ul><table><thead><tr><th><em>b</em></th></tr></thead></table>'],
+    ],
+    'Rule 3, table rows': [
+      ['the first row is the header row, in thead or not', '<table><tbody><tr><td>a</td></tr><tr><th>b</th></tr></tbody></table>', '<table><thead><tr><th>a</th></tr></thead><tbody><tr><td>b</td></tr></tbody></table>'],
+      ['rows in several sections, in order', '<table><thead><tr><th>a</th></tr><tr><th>b</th></tr></thead><tbody><tr><td>c</td></tr></tbody><tbody><tr><td>d</td></tr></tbody><tfoot><tr><td>e</td></tr></tfoot></table>',
+        '<table><thead><tr><th>a</th></tr></thead><tbody><tr><td>b</td></tr><tr><td>c</td></tr><tr><td>d</td></tr><tr><td>e</td></tr></tbody></table>'],
+      ['a short row and a long one', '<table><tr><td>a</td><td>b</td></tr><tr></tr><tr><td>c</td><td>d</td><td>e</td><td>f</td></tr></table>',
+        '<table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td></td><td></td></tr><tr><td>c</td><td>d</td></tr></tbody></table>'],
+      ['a table with only a body section and no rows', '<p>a</p><table><tbody></tbody></table>', '<p>a</p>'],
+      ['a header row with no cells', '<table><tr></tr><tr><td>a</td><td>b</td></tr></table>', '<table><thead><tr><th></th></tr></thead><tbody><tr><td>a</td></tr></tbody></table>'],
+      ['a caption is removed', '<table><caption>a</caption><tr><td>b</td></tr></table>', '<table><thead><tr><th>b</th></tr></thead></table>'],
+      ['empty cells stay', '<table><tr><td></td><td> </td></tr></table>', '<table><thead><tr><th></th><th></th></tr></thead></table>'],
+    ],
+    'Rule 4, runs of whitespace': [
+      ['tabs, newlines, and no-break spaces are one space', '<p>a\t\n\f\u00A0 b\u00A0c</p>', '<p>a b c</p>'],
+      ['whitespace that crosses an element', '<p>a <span> b</span></p>', '<p>a b</p>'],
+      ['whitespace in inline code', '<p><code>a  \n b\u00A0c</code></p>', '<p><code>a b c</code></p>'],
+      ['whitespace in a code block stays', '<pre>\ta  b\n\n   c\n d</pre>', '<pre><code>\ta  b\n\n   c\n d</code></pre>'],
+      ['a no-break space in a code block stays', '<pre>a&nbsp;b</pre>', '<pre><code>a&nbsp;b</code></pre>'],
+      ['other kinds of space stay', '<p>a\u2003b\u200Bc</p>', '<p>a\u2003b\u200Bc</p>'],
+      ['a code block that begins with an empty line', '<pre>\n\na</pre>', '<pre><code>\na</code></pre>'],
+    ],
+    'Rule 5, spaces and line breaks at the edges': [
+      ['spaces at the edges of each block', '<p> a </p><h2> b </h2><ul><li> c </li></ul><table><tr><td> d </td></tr></table>', '<p>a</p><h2>b</h2><ul><li>c</li></ul><table><thead><tr><th>d</th></tr></thead></table>'],
+      ['line breaks at the end of each block', '<h2>b<br></h2><ul><li>c<br><br></li></ul><table><tr><td>d<br></td></tr></table>', '<h2>b</h2><ul><li>c</li></ul><table><thead><tr><th>d</th></tr></thead></table>'],
+      ['spaces and line breaks at the end', '<p>a <br> </p>', '<p>a</p>'],
+      ['spaces next to a line break', '<p>a <br> b<b> <br> c</b></p><ul><li>d <br>\n e</li></ul>', '<p>a<br>b<strong><br>c</strong></p><ul><li>d<br>e</li></ul>'],
+      ['a line break at the start stays', '<p><br>a</p>', '<p><br>a</p>'],
+      ['spaces inside bold at the edges of a paragraph', '<p><b> a </b></p>', '<p><strong>a</strong></p>'],
+    ],
+    'Rule 6, spaces at the edges of spans': [
+      ['nested spans', '<p>a<b><i> b </i></b>c</p>', '<p>a <strong><em>b</em></strong> c</p>'],
+      ['spaces next to a space outside', '<p>a <b> b</b></p>', '<p>a <strong>b</strong></p>'],
+      ['a del with no attributes, and one with', '<p>a<del> b </del>c<del title="t"> d </del>e</p>', '<p>a <del>b</del> c<del title="t"> d </del>e</p>'],
+      ['other locked pieces keep theirs', '<p>a<u> b </u>c</p>', '<p>a<u> b </u>c</p>'],
+      ['a span of only spaces', '<p>a<b> </b>b</p>', '<p>a b</p>'],
+    ],
+    'Rule 7, what is left empty': [
+      ['empty spans of every kind', '<p>a<b></b><i></i><code></code><a href="/x"></a><u></u>b</p>', '<p>ab</p>'],
+      ['spans inside spans that are left empty', '<p>a<b><i><a href="/x"></a></i></b>b</p>', '<p>ab</p>'],
+      ['paragraphs and headings', '<p>a</p><p></p><h2></h2><p> </p><h3><b></b></h3><p>b</p>', '<p>a</p><p>b</p>'],
+      ['a quote with no blocks and a list with no items', '<p>a</p><blockquote></blockquote><blockquote> <p></p></blockquote><ul></ul><ol> </ol><ul><li>b<ul></ul></li></ul>', '<p>a</p><ul><li>b</li></ul>'],
+      ['an empty item stays', '<ul><li></li><li>a</li></ul>', '<ul><li></li><li>a</li></ul>'],
+      ['a span that holds only a line break stays', '<p>a<b><br></b>b</p>', '<p>a<strong><br></strong>b</p>'],
+      ['a span that holds only an image stays', '<p>a<b><img src="/x"></b><a href="/y"><img src="/x"></a><del><img src="/x"></del></p>', '<p>a<strong><img src="/x"></strong><a href="/y"><img src="/x"></a><del><img src="/x"></del></p>'],
+      ['a paragraph and a heading that hold only an image stay', '<p><img src="/x"></p><h2><img src="/x"></h2>', '<p><img src="/x"></p><h2><img src="/x"></h2>'],
+    ],
+    'Rule 8, spans and lists next to each other': [
+      ['three bold spans', '<p><b>a</b><strong>b</strong><b>c</b></p>', '<p><strong>abc</strong></p>'],
+      ['a space that moved out keeps two spans apart', '<p><b>a </b><b>b</b></p>', '<p><strong>a</strong> <strong>b</strong></p>'],
+      ['bold spans with an empty span between them', '<p><b>a</b><i></i><b>b</b><i> </i><b>c</b></p>', '<p><strong>ab</strong> <strong>c</strong></p>'],
+      ['two inline code spans', '<p><code>a</code><code>b</code></p>', '<p><code>ab</code></p>'],
+      ['two unordered lists, and two in a quote', '<ul><li>a</li></ul>\n<ul><li>b</li></ul><blockquote><ul><li>c</li></ul><ul><li>d</li></ul></blockquote>', '<ul><li>a</li><li>b</li></ul><blockquote><ul><li>c</li><li>d</li></ul></blockquote>'],
+      ['two ordered lists, with the first one\'s start number', '<ol start="3"><li>a</li></ol><ol start="7"><li>b</li></ol>', '<ol start="3"><li>a</li><li>b</li></ol>'],
+      ['two lists in an item', '<ul><li>a<ol><li>b</li></ol><ol><li>c</li></ol></li></ul>', '<ul><li>a<ol><li>b</li><li>c</li></ol></li></ul>'],
+      ['lists of two kinds, and lists with a paragraph between them, stay two', '<ul><li>a</li></ul><ol><li>b</li></ol><p>c</p><ol><li>d</li></ol>', '<ul><li>a</li></ul><ol><li>b</li></ol><p>c</p><ol><li>d</li></ol>'],
+      ['bold next to italic', '<p><b>a</b><i>b</i></p>', '<p><strong>a</strong><em>b</em></p>'],
+      ['two links stay two', '<p><a href="/x">a</a><a href="/x">b</a></p>', '<p><a href="/x">a</a><a href="/x">b</a></p>'],
+      ['two locked pieces stay two', '<p><del>a</del><del>b</del></p>', '<p><del>a</del><del>b</del></p>'],
+    ],
+    'Rule 9, spans in each other': [
+      ['bold in bold and italic in italic', '<p><b>a<strong>b</strong>c</b> <i>d<b>e<em>f</em></b></i></p>', '<p><strong>abc</strong> <em>d<strong>ef</strong></em></p>'],
+      ['bold and italic, in either order', '<p><b><i>a</i></b> <i><b>b</b></i></p>', '<p><strong><em>a</em></strong> <strong><em>b</em></strong></p>'],
+      ['italic that holds bold and more stays outside', '<p><i>a<b>b</b></i></p>', '<p><em>a<strong>b</strong></em></p>'],
+      ['the rules are repeated', '<p><i><b>a</b></i><b>b</b><i> </i></p>', '<p><strong><em>a</em>b</strong></p>'],
+    ],
+    'Blocks in spans': [
+      ['paragraphs in bold', '<b><p>a</p><p>b</p></b>', '<p><strong>a</strong></p><p><strong>b</strong></p>'],
+      ['a heading in a link, and text around it', '<a href="/x">a<h2>b <i>c</i></h2>d</a>', '<p><a href="/x">a</a></p><h2><a href="/x">b <em>c</em></a></h2><p><a href="/x">d</a></p>'],
+      ['a list and a table in a del in italic', '<i><del><ul><li>a</li><li>b</li></ul><table><tr><td>c</td></tr></table></del></i>',
+        '<ul><li><em><del>a</del></em></li><li><em><del>b</del></em></li></ul><table><thead><tr><th><em><del>c</del></em></th></tr></thead></table>'],
+      ['a paragraph in bold in a list item and in a cell', '<ul><li><b><p>a</p><p>b</p></b></li></ul><table><tr><td><b><p>c</p></b></td></tr></table>', '<ul><li><strong>a</strong><br><strong>b</strong></li></ul><table><thead><tr><th><strong>c</strong></th></tr></thead></table>'],
+      ['a code block in bold has no formatting', '<b><pre>a</pre><p>b</p></b>', '<pre><code>a</code></pre><p><strong>b</strong></p>'],
+    ],
+    'The content model': [
+      ['inline code holds only text', '<p><code>a<img src="/x">b<a href="/y">c</a></code></p>', '<p><code>abc</code></p>'],
+      ['a line break in inline code is a space, and in a code block a newline', '<p><code>a<br>b</code></p><pre>c<br>d<b>e<br></b></pre>', '<p><code>a b</code></p><pre><code>c\nde</code></pre>'],
+      ['every inline span can hold the others', '<p><b><i><a href="/x">a<code>b</code></a></i></b></p>', '<p><strong><em><a href="/x">a<code>b</code></a></em></strong></p>'],
+      ['a quote holds every kind of block', '<blockquote><h2>a</h2><ul><li>b</li></ul><blockquote><p>c</p></blockquote><pre><code>d</code></pre><table><thead><tr><th>e</th></tr></thead></table><hr></blockquote>',
+        '<blockquote><h2>a</h2><ul><li>b</li></ul><blockquote><p>c</p></blockquote><pre><code>d</code></pre><table><thead><tr><th>e</th></tr></thead></table><hr></blockquote>'],
+      ['text keeps its characters', '<p>a &amp; &lt;b&gt; "c" \'d\' é 😀 &amp;amp;</p>', '<p>a &amp; &lt;b&gt; "c" \'d\' é 😀 &amp;amp;</p>'],
+    ],
+  };
+  for (const [rule, list] of Object.entries(cases)) {
+    for (const [what, source, value] of list) {
+      promise_test(async (t) => {
+        const ta = await field(t);
+        assert_equals(roundTrip(ta, source), value, `${rule} (#sanitizing)`);
+        assert_equals(roundTrip(ta, value), value, 'the canonical value reads back unchanged (#value)');
+      }, `${rule}: ${what}`);
+    }
+  }
+</script>

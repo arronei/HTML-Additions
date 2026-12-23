@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Richtext attribute: native implementation demo</title>
+<!-- This page tests the browser's own implementation. It must never load the polyfill. -->
+<link rel="stylesheet" href="../../resources/native-demo.css">
+<script src="../../resources/native-demo.js"
+        data-feature="rich text fields (&lt;textarea richtext&gt;)"
+        data-native="'richText' in HTMLTextAreaElement.prototype"
+        data-flag="Enable HTML Additions"
+        data-polyfill-demo="../polyfill/demo.html"></script>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+  body { max-width: 56rem; margin: 0 auto; padding: 1rem; }
+  button { font: inherit; }
+  code, output { font-family: ui-monospace, monospace; }
+  main > section > h2 { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid light-dark(#d1d9e0, #3d444d); }
+  .spec { color: light-dark(#59636e, #9198a1); }
+  .nd-compare { grid-template-columns: 1fr; }
+  textarea { font: 16px/1.5 system-ui, sans-serif; width: 100%; height: 9rem; box-sizing: border-box; }
+  output { display: block; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8125rem; }
+  /* Fixtures for the automated checks: rendered, but not seen. */
+  .scratch { position: fixed; top: 0; left: 0; width: 300px; opacity: 0; pointer-events: none; }
+  .scratch textarea { width: auto; height: auto; }
+  .green::placeholder { color: light-dark(green, lightgreen); font-style: italic; opacity: 1; }
+</style>
+
+<div id="native-demo-banner"></div>
+
+<header>
+  <h1>Richtext attribute: native implementation demo</h1>
+  <p>
+    This page checks the browser’s own implementation of <code>&lt;textarea richtext&gt;</code> against the
+    <a href="../spec/index.html">Richtext Attribute spec</a>. It loads <strong>no polyfill</strong>. In a browser without the
+    feature, every check of the feature reads <strong>NOT SUPPORTED</strong>, the checks of behavior the feature must not
+    change read <strong>UNCHANGED</strong>, and the checks by eye are disabled. To see the behavior in any browser, use the
+    <a href="../polyfill/demo.html">polyfill demo</a>.
+  </p>
+  <p>
+    Most rows are checked by script when the page loads; <strong>Run the checks again</strong> repeats them. What script can’t
+    see is in rows marked <strong>CHECK BY EYE</strong>: follow the steps and press Pass or Fail. A row that reads
+    <strong>PASSES WITHOUT THE FEATURE</strong> is a broken check. Each row links to the part of the spec it checks.
+  </p>
+</header>
+
+<main id="main">
+  <section aria-labelledby="value-heading">
+    <h2 id="value-heading">The value</h2>
+    <p class="spec"><code>value</code> is the whole content, as HTML or Markdown. It is written in one canonical way, and always
+      sanitized. Length and <code>required</code> go by the visible text.</p>
+    <div id="value-checks"></div>
+  </section>
+  <section aria-labelledby="format-heading">
+    <h2 id="format-heading">Formats and script</h2>
+    <p class="spec"><code>format()</code> applies a format as if the user had, <code>formats</code> and <code>formatOptions()</code> say what
+      applies at the caret, and <code>richtext-allow</code> limits the formats.</p>
+    <div id="format-checks"></div>
+  </section>
+  <section aria-labelledby="locked-heading">
+    <h2 id="locked-heading">Locked pieces and lost content</h2>
+    <p class="spec">What the field has no format for, such as an image or struck text, is kept as a piece that can be moved and deleted
+      but not edited. What it can’t keep at all is reported.</p>
+    <div id="locked-checks"></div>
+  </section>
+  <section aria-labelledby="editing-heading">
+    <h2 id="editing-heading">Editing</h2>
+    <p class="spec">Use the field. The line below each one is its <code>value</code>.</p>
+    <div id="editing-checks"></div>
+  </section>
+  <section aria-labelledby="rendering-heading">
+    <h2 id="rendering-heading">How it looks</h2>
+    <p class="spec">The box is a text area’s. The browser gives the content default styles, which follow the field’s font and color.</p>
+    <div id="rendering-checks"></div>
+  </section>
+  <section aria-labelledby="unchanged-heading">
+    <h2 id="unchanged-heading">What doesn’t change</h2>
+    <p class="spec">A text area with no <code>richtext</code>, or with a value the browser doesn’t know, holds plain text.</p>
+    <div id="unchanged-checks"></div>
+  </section>
+</main>
+
+<div class="scratch" id="scratch"><textarea id="probe" richtext="html" aria-label="For a check" tabindex="-1"></textarea></div>
+
+<script>
+  'use strict';
+  const SPEC = '../spec/index.html';
+  const scratch = document.getElementById('scratch');
+  const wait = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
+  const show = (value) => JSON.stringify(value);
+
+  // Runs `fn` with a new text area in a form, and removes it afterward.
+  async function using(attributes, fn) {
+    const form = document.createElement('form');
+    form.innerHTML = `<textarea name="body" aria-label="For a check" ${attributes}></textarea>`;
+    scratch.append(form);
+    await wait();
+    try { return await fn(form.firstChild, form); } finally { form.remove(); }
+  }
+  // A check that sets a value and compares what it reads back.
+  const reads = (attributes, source, expected) => () => using(attributes, (field) => {
+    field.value = source;
+    return { pass: field.value === expected, actual: field.value };
+  });
+  const same = (expected, actual) => ({ pass: show(expected) === show(actual), expected: show(expected), actual: show(actual) });
+
+  // Whether the browser has rich text fields that work, so that one without them can't be marked Pass.
+  const isRich = (id) => () => {
+    if (!document.getElementById(id)?.richText) return 'This browser has no rich text fields.';
+    const probe = document.getElementById('probe');
+    probe.value = '<b>a</b>';
+    return probe.value === '<p><strong>a</strong></p>' || 'The field holds plain text, not rich text.';
+  };
+
+  // The value.
+  NativeDemo.check('HTML is written in one canonical form', `${SPEC}#serialization`,
+    reads('richtext="html"', '<div>a <b>b</b><i> c</i></div><H2 class="x">d</H2><ul><li>e</ul>', '<p>a <strong>b</strong> <em>c</em></p><h2>d</h2><ul><li>e</li></ul>'),
+    { in: '#value-checks', expected: '<p>a <strong>b</strong> <em>c</em></p><h2>d</h2><ul><li>e</li></ul>' });
+  NativeDemo.check('Markdown is written in one canonical form', `${SPEC}#serialization`,
+    reads('richtext="markdown"', '# a\n* b\n* __c__ *d*\n\n1) e', '# a\n\n- b\n- **c** _d_\n\n1. e'),
+    { in: '#value-checks', expected: '# a\n\n- b\n- **c** _d_\n\n1. e' });
+  NativeDemo.check('The value is sanitized, and nothing in it runs', `${SPEC}#sanitizing`, () => using('richtext="html"', async (field) => {
+    window.ran = false;
+    field.value = '<p onclick="ran = true" style="color: red" id="x">a<script>ran = true<\/script> <a href="java&#9;script:ran = true">b</a> <a href="/c" target="x">c</a></p><iframe src="about:blank"></iframe><img alt="" src="data:," onerror="ran = true">';
+    await wait(50);
+    return { pass: field.value === '<p>a b <a href="/c">c</a></p><p><img alt=""></p>' && !window.ran, actual: `${field.value}, and ${window.ran ? 'a script ran' : 'nothing ran'}` };
+  }), { in: '#value-checks', expected: '<p>a b <a href="/c">c</a></p><p><img alt=""></p>, and nothing ran' });
+  NativeDemo.check('valueText is the visible text, and textLength counts it', `${SPEC}#visible-text-section`, () => using('richtext="html"', (field) => {
+    field.value = '<h2>ab</h2><p>c <strong>d</strong><br>e</p>';
+    return same(['ab\nc d\ne', 8], [field.valueText, field.textLength]);
+  }), { in: '#value-checks' });
+  NativeDemo.check('A value with no visible text is missing', `${SPEC}#visible-text-section`, () => using('richtext="html" required', (field) => {
+    const states = ['<p>a</p>', '<ul><li></li></ul>', '<hr>'].map((value) => { field.value = value; return `${field.value}: ${field.validity.valueMissing}`; });
+    return same(['<p>a</p>: false', '<ul><li></li></ul>: true', '<hr>: false'], states);
+  }), { in: '#value-checks' });
+  NativeDemo.check('The form submits the value, and a reset brings back the default', `${SPEC}#value`, () => using('richtext="html"', async (field, form) => {
+    field.defaultValue = '<b>a</b>';
+    await wait();
+    const first = new FormData(form).get('body');
+    field.value = 'b';
+    const second = new FormData(form).get('body');
+    form.reset();
+    await wait(20);
+    return same(['<p><strong>a</strong></p>', '<p>b</p>', '<p><strong>a</strong></p>'], [first, second, field.value]);
+  }), { in: '#value-checks' });
+  NativeDemo.check('Changing the attribute converts the content', `${SPEC}#changing-state`, () => using('richtext="html"', async (field) => {
+    field.value = '<h2>a</h2><p><strong>b</strong></p>';
+    field.richText = 'markdown';
+    await wait();
+    const markdown = field.value;
+    field.removeAttribute('richtext');
+    await wait();
+    return same(['## a\n\n**b**', '## a\n\n**b**', ''], [markdown, field.value, field.richText]);
+  }), { in: '#value-checks' });
+
+  // Formats.
+  NativeDemo.check('format("bold") makes the selection bold, and plain again', `${SPEC}#format-method`, () => using('richtext="html"', (field) => {
+    field.value = '<p>abcd</p>';
+    field.focus();
+    field.setSelectionRange(1, 3);
+    const results = [field.format('bold'), field.value, field.formats.join(' '), field.format('bold'), field.value];
+    return same([true, '<p>a<strong>bc</strong>d</p>', 'bold', true, '<p>abcd</p>'], results);
+  }), { in: '#format-checks' });
+  NativeDemo.check('format() fires beforeinput, which can stop it, and then input', `${SPEC}#editing`, () => using('richtext="html"', (field) => {
+    field.value = '<p>a</p>';
+    field.focus();
+    const seen = [];
+    for (const type of ['beforeinput', 'input']) field.addEventListener(type, (event) => { if (event.target === field) seen.push(`${type} ${event.inputType}`); });
+    field.format('heading', { level: 2 });
+    field.addEventListener('beforeinput', (event) => event.preventDefault(), { once: true });
+    const canceled = field.format('quote');
+    return same([['beforeinput formatHeading', 'input formatHeading', 'beforeinput formatQuote'], false, '<h2>a</h2>'], [seen, canceled, field.value]);
+  }), { in: '#format-checks' });
+  NativeDemo.check('Each format makes its element', `${SPEC}#format-method`, () => using('richtext="html"', (field) => {
+    const made = [['link', { href: '/x' }], ['heading', { level: 3 }], ['list', { ordered: true, start: 4 }], ['quote'], ['code'], ['code', { block: true }]].map(([name, options]) => {
+      field.value = '<p>a</p>';
+      field.focus();
+      field.setSelectionRange(0, 1);
+      field.format(name, options);
+      return field.value;
+    });
+    return same(['<p><a href="/x">a</a></p>', '<h3>a</h3>', '<ol start="4"><li>a</li></ol>', '<blockquote><p>a</p></blockquote>', '<p><code>a</code></p>', '<pre><code>a</code></pre>'], made);
+  }), { in: '#format-checks' });
+  NativeDemo.check('formatOptions() gives the details at the caret', `${SPEC}#format-method`, () => using('richtext="html"', (field) => {
+    field.value = '<ol start="3"><li><a href="/x">ab</a></li></ol>';
+    field.focus();
+    field.setSelectionRange(1, 1);
+    return same([{ href: '/x' }, 3, true, null], [field.formatOptions('link'), field.formatOptions('list')?.start, field.formatOptions('list')?.ordered, field.formatOptions('bold')]);
+  }), { in: '#format-checks' });
+  NativeDemo.check('richtext-allow removes other formats, and format() refuses them', `${SPEC}#restricting-formats`, () => using('richtext="html" richtext-allow="bold link"', (field) => {
+    field.value = '<h2>a</h2><p><b>b</b> <i>c</i> <a href="/x">d</a> <del>e</del></p>';
+    field.focus();
+    return same(['<p>a</p><p><strong>b</strong> c <a href="/x">d</a> e</p>', false, ['bold', 'link']], [field.value, field.format('italic'), [...field.richTextAllow]]);
+  }), { in: '#format-checks' });
+  NativeDemo.check('Selection offsets count visible text', `${SPEC}#selection-offsets`, () => using('richtext="html"', (field) => {
+    field.value = '<p>Some <strong>bold</strong></p><p>text</p>';
+    field.focus();
+    field.setSelectionRange(6, 9);
+    const word = field.valueText.slice(field.selectionStart, field.selectionEnd);
+    field.setRangeText('new');
+    return same(['old', '<p>Some <strong>bnew</strong></p><p>text</p>'], [word, field.value]);
+  }), { in: '#format-checks' });
+
+  // Locked pieces.
+  NativeDemo.check('Locked pieces are kept, with a short list of attributes', `${SPEC}#sanitizing`,
+    reads('richtext="html"', '<p>Was <del class="x">$40</del> H<sub>2</sub>O <img src="../tests/resources/box.png" alt="A" width="9" onclick="x()"></p><hr id="y"><details open><summary>b</summary>c</details>',
+      '<p>Was <del>$40</del> H<sub>2</sub>O <img alt="A" src="../tests/resources/box.png" width="9"></p><hr><details open=""><summary>b</summary><p>c</p></details>'),
+    { in: '#locked-checks', expected: '<p>Was <del>$40</del> H<sub>2</sub>O <img alt="A" src="../tests/resources/box.png" width="9"></p><hr><details open=""><summary>b</summary><p>c</p></details>' });
+  NativeDemo.check('The selection can’t end inside one', `${SPEC}#selection-offsets`, () => using('richtext="html"', (field) => {
+    field.value = '<p>a <del>bcd</del> e</p>';
+    field.focus();
+    field.setSelectionRange(3, 3);
+    return same([2, 5], [field.selectionStart, field.selectionEnd]);
+  }), { in: '#locked-checks' });
+  NativeDemo.check('lossy says that a value lost something', `${SPEC}#lost-content`, () => using('richtext="html"', (field) => {
+    const states = ['<p>a <u>b</u></p>', '<p>a</p><svg></svg>', '<p>a</p><script><\/script>'].map((value) => { field.value = value; return field.lossy; });
+    return same([false, true, false], states);
+  }), { in: '#locked-checks' });
+  NativeDemo.check('A contentloss event says where from', `${SPEC}#lost-content`, () => using('richtext="html"', async (field) => {
+    const seen = [];
+    field.addEventListener('contentloss', (event) => seen.push(`${event.source}, bubbles: ${event.bubbles}, cancelable: ${event.cancelable}`));
+    field.value = '<p>a <i>b</i></p><iframe></iframe>';
+    await wait(50);
+    field.setAttribute('richtext-allow', 'bold');
+    await wait(50);
+    return same(['value, bubbles: true, cancelable: false', 'allow, bubbles: true, cancelable: false'], seen);
+  }), { in: '#locked-checks' });
+
+  // Editing, by hand. Each live field shows its value.
+  const live = (id, attributes, content, more = '') => `<textarea id="${id}" ${attributes}>${content.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</textarea>${more}<output id="${id}-value" for="${id}"></output>`;
+  const look = (section, label, anchor, id, instruction, html, extra = {}) => NativeDemo.look(label, `${SPEC}#${anchor}`,
+    { in: section, instruction: `<p>${instruction}</p>`, live: html, precondition: isRich(id), ...extra });
+  look('#editing-checks', 'Shortcuts format the text', 'editing', 'live-shortcuts',
+    'Type a few words, select one, and press Ctrl+B or Cmd+B, and then Ctrl+I or Cmd+I. It should look bold and then italic too, and <code>&lt;strong&gt;</code> and <code>&lt;em&gt;</code> should show in the value. Undo should take each change back.',
+    live('live-shortcuts', 'richtext="html" aria-label="Shortcuts"', '<p>Make a word bold.</p>'));
+  look('#editing-checks', 'Typed Markdown becomes a format', 'typing-markdown', 'live-typing',
+    'Type <code>**bold** and *italic* and `code`</code>. Each should change when you type its last sign. On a new line, type <code># </code> for a heading, and on another <code>- </code> for a list. One undo should bring the typed signs back.',
+    live('live-typing', 'richtext="html" aria-label="Typed Markdown"', ''));
+  look('#editing-checks', 'A Markdown field edits the same way', 'editing', 'live-markdown',
+    'The field should show formatted text and no signs. Add a word, and make it bold: the value should have it between <code>**</code>.',
+    live('live-markdown', 'richtext="markdown" aria-label="Markdown"', '## Plan\n\nBuy **two** [tickets](https://example.com/)\n\n- pack\n- leave'));
+  look('#editing-checks', 'Tab leaves the field, and Enter works by the block', 'keyboard', 'live-keyboard',
+    'Press Ctrl+] or Cmd+] in “two”: it should move into “one”, and Ctrl+[ or Cmd+[ should bring it back. Press Enter at the end of “two”: a new item should start. Press Enter again in the empty item: it should become a paragraph after the list. Press Tab: the focus should move to the button.',
+    live('live-keyboard', 'richtext="html" aria-label="Keyboard"', '<ul><li>one</li><li>two</li></ul>', '<button type="button">After the field</button>'));
+  look('#editing-checks', 'Locked pieces are single units', 'editing-locked', 'live-locked',
+    'Move the caret along the first line with the arrow keys: it should pass “$40” in one step, and the browser should show that the piece is locked, for example with an outline. Press Backspace just after it: all of it should go. The disclosure should be open, clicking “Why” shouldn’t close it, and the caret should never be inside it.',
+    live('live-locked', 'richtext="html" aria-label="Locked pieces"', '<p>Was <del>$40</del>, now $30.</p><details><summary>Why</summary><p>A sale</p></details><p>The end.</p>'));
+  look('#editing-checks', 'Pasting, copying, and dragging', 'clipboard', 'live-paste',
+    'Copy text with a heading, a link, and an image from another page, and paste it here. The heading and the link should stay, without the page’s colors and fonts, and the image should be gone; the line under the field should say that content was lost. Then select a word and drag it to another place in the field: it should move there.',
+    live('live-paste', 'richtext="html" aria-label="Paste here"', '', '<output id="live-paste-loss" aria-live="polite"></output>'));
+  look('#editing-checks', 'Only the allowed formats', 'restricting-formats', 'live-allow',
+    'Only bold is allowed here. Select a word: Ctrl+B or Cmd+B should work, and Ctrl+I or Cmd+I should do nothing. A pasted heading should become a paragraph. The browser’s menus shouldn’t offer italic for this field.',
+    live('live-allow', 'richtext="html" richtext-allow="bold" aria-label="Only bold"', '<p>Only <strong>bold</strong> here.</p>'));
+  look('#editing-checks', 'Code isn’t checked for spelling', 'other-attributes', 'live-spelling',
+    'With the spelling checker on, click in the field and add a space after “wrongg”. “Thiss” and “wrongg” in the text should be marked. “codde”, in inline code and in the code block, shouldn’t be.',
+    live('live-spelling', 'richtext="html" spellcheck="true" lang="en" aria-label="Spelling"', '<p>Thiss is wrongg <code>codde</code> text</p><pre><code>codde</code></pre>'));
+
+  // Rendering.
+  const CONTENT = '<h2>Trip</h2><p>Buy <strong>two</strong> <em>cheap</em> <a href="https://example.com/">tickets</a> with <code>card</code>.</p><ul><li>pack</li><li>leave</li></ul><blockquote><p>Bon voyage</p></blockquote><table><thead><tr><th>Day</th><th>City</th></tr></thead><tbody><tr><td>1</td><td>Rome</td></tr></tbody></table>';
+  NativeDemo.check('The box is a text area’s, sized by rows and cols', `${SPEC}#rendering`, () => using('richtext="html" rows="3" cols="20"', async (field, form) => {
+    field.value = '<h1>a</h1><p>b</p>'.repeat(5);
+    const plain = document.createElement('textarea');
+    plain.rows = 3;
+    plain.cols = 20;
+    plain.value = 'a\n'.repeat(20);
+    form.append(plain);
+    await wait(50);
+    const size = ({ offsetWidth, offsetHeight }) => `${offsetWidth} × ${offsetHeight}`;
+    const scrolls = field.scrollHeight > field.clientHeight;
+    return { pass: size(field) === size(plain) && scrolls && field.value === '<h1>a</h1><p>b</p>'.repeat(5) && field.valueText?.length === 19,
+      expected: `${size(plain)}, scrolls: true`, actual: `${size(field)}, scrolls: ${scrolls}` };
+  }), { in: '#rendering-checks' });
+  NativeDemo.check('field-sizing: content grows with the content, and an h1 is larger than text', `${SPEC}#rendering`, () => using('richtext="html" style="field-sizing: content"', async (field) => {
+    if (!CSS.supports('field-sizing: content')) return { skip: 'This browser doesn’t have field-sizing.' };
+    const heights = [];
+    for (const value of ['<p>a</p>', '<h1>a</h1>', '<p>a</p><p>b</p><p>c</p>']) { field.value = value; await wait(50); heights.push(field.offsetHeight); }
+    const [text, heading, three] = heights;
+    return { pass: field.valueText === 'a\nb\nc' && heading > text && three > heading, actual: `${text}, ${heading}, and ${three} pixels high` };
+  }), { in: '#rendering-checks', expected: 'one line of text, a higher h1, and three higher paragraphs' });
+  look('#rendering-checks', 'The content has default styles', 'rendering', 'live-styles',
+    'The field should look much like the reference: a larger heading, list markers, an indented quote, code in a monospace font, and borders on the table’s cells, with space between the blocks. The browser picks the exact sizes, so they may differ.',
+    live('live-styles', 'richtext="html" aria-label="Default styles" style="height: 25rem"', CONTENT),
+    { reference: `<style>div { font: 16px/1.5 system-ui, sans-serif; border: 1px solid; padding: 2px; } h2 { margin-top: 0; } code { font-family: monospace; } table { border-collapse: collapse; } th, td { border: 1px solid; padding: 0.25em 0.5em; }</style><div>${CONTENT}</div>` });
+  look('#rendering-checks', 'The styles follow the field’s font and color', 'rendering', 'live-font',
+    'Everything should be large and in the field’s purple, with the list marker and the borders of the cells too.',
+    live('live-font', 'richtext="html" aria-label="Large and purple" style="font: 32px/1.2 serif; color: rebeccapurple; background: white; height: 16rem"', '<h2>Big</h2><ul><li>item</li></ul><table><tr><th>a</th><th>b</th></tr></table>'));
+  look('#rendering-checks', 'The placeholder shows while the field is empty', 'rendering', 'live-placeholder',
+    '“Write something” should show, green and italic. It should go away when you type, and come back when you delete what you typed. Type <code>- </code>: an empty list item has no text either, so the placeholder should show with it.',
+    live('live-placeholder', 'class="green" richtext="html" aria-label="Placeholder" placeholder="Write something" style="height: 5rem"', ''));
+  look('#rendering-checks', 'Lines of code scroll instead of wrapping', 'other-attributes', 'live-code',
+    'The paragraph should wrap. The line of code shouldn’t: it should scroll sideways.',
+    live('live-code', 'richtext="html" aria-label="Long lines" style="width: 20rem"', `<p>${'A long line of text. '.repeat(4).trim()}</p><pre><code>${'a_long_line_of_code(); '.repeat(4).trim()}</code></pre>`));
+  look('#rendering-checks', 'Assistive technology gets the structure', 'a11y', 'live-a11y',
+    'With a screen reader, read the field. It should be a multi-line text box named “Trip notes”, with a heading, bold and italic text, a link, a list of two items, a quote, and a table. “$40” should be a deletion that can’t be edited.',
+    live('live-a11y', 'richtext="html" aria-label="Trip notes" style="height: 12rem"', `${CONTENT}<p>Was <del>$40</del></p>`));
+
+  // The rows are put in the page on DOMContentLoaded, by listeners added before this one.
+  addEventListener('DOMContentLoaded', () => {
+    for (const output of document.querySelectorAll('output[for]')) {
+      const field = document.getElementById(output.htmlFor.value);
+      const update = () => { output.textContent = `value: ${field.value}`; };
+      field.addEventListener('input', update);
+      setTimeout(update);
+    }
+    document.getElementById('live-paste').addEventListener('contentloss', (event) => {
+      document.getElementById('live-paste-loss').textContent = `Content was lost (source: ${event.source}).`;
+    });
+  });
+
+  // Unchanged behavior.
+  const plainly = (attributes) => () => using(attributes, (field) => {
+    field.value = '<b>a</b>\n**b**';
+    return { pass: field.value === '<b>a</b>\n**b**' && field.textLength === 14, actual: `${show(field.value)}, length ${field.textLength}` };
+  });
+  const PLAIN = { in: '#unchanged-checks', unchanged: true, expected: `${show('<b>a</b>\n**b**')}, length 14` };
+  NativeDemo.check('A text area with no richtext keeps its text as it is', `${SPEC}#the-richtext-attribute`, plainly(''), PLAIN);
+  NativeDemo.check('So does one with an unknown or empty richtext', `${SPEC}#the-richtext-attribute`, async () => {
+    const results = [await plainly('richtext="rtf"')(), await plainly('richtext=""')(), await plainly('richtext=" html"')()];
+    return results.find((result) => !result.pass) ?? results[0];
+  }, PLAIN);
+  NativeDemo.check('type is still “textarea”', `${SPEC}#alt-type`, () => using('richtext="html"', (field) => NativeDemo.same('textarea', field.type)), { in: '#unchanged-checks', unchanged: true });
+  NativeDemo.check('wrap="hard" doesn’t add newlines to a plain field’s value property', `${SPEC}#other-attributes`, () => using('wrap="hard" cols="5"', (field) => {
+    field.value = 'one two three';
+    return NativeDemo.same('one two three', field.value);
+  }), { in: '#unchanged-checks', unchanged: true });
+</script>

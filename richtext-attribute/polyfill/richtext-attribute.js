@@ -62,6 +62,7 @@
   function lockedPiece(n) {
     const e = el(n.localName);
     if (n.localName === 'hr') return e; // A rule keeps no attributes.
+    if (n.querySelector('source, track')) lost = true; // §3.5: a video's or audio's other addresses.
     for (const name of KEPT) {
       let v = n.getAttribute(name);
       if (v !== null && (name === 'src' || name === 'cite')) v = safeSrc(v);
@@ -78,8 +79,18 @@
     'math', 'textarea', 'select', 'option', 'canvas', 'input', 'button']);
   const SRC_BLOCK = new Set(['hr', 'p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'blockquote', 'pre',
     'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'section', 'article', 'header', 'footer', 'main', 'nav',
-    'aside', 'address', 'figure', 'figcaption', 'details', 'summary', 'dl', 'dt', 'dd', 'form', 'fieldset', 'center']);
+    'aside', 'address', 'hgroup', 'search', 'figure', 'figcaption', 'details', 'summary', 'dl', 'dt', 'dd', 'form', 'fieldset', 'center']);
+  const BLOCK_SELECTOR = [...SRC_BLOCK].join(', '), NO_CONTENT = [...DROP, ...VOID_LOCKED].join(', ');
+  const isSpace = (text) => !/[^ \t\n\f\r\u00a0]/.test(text.data);
+  const inert = () => document.implementation.createHTMLDocument('').body; // Content that isn't clean yet can't load or run in it.
   const INLINE = { strong: ['strong', 'bold'], b: ['strong', 'bold'], em: ['em', 'italic'], i: ['em', 'italic'], code: ['code', 'code'] };
+
+  // The text of inline code and code blocks: a line break is `br`, and what is removed with its content isn't text.
+  const codeText = (n, br) => [...nodesOf(n)].map((c) => {
+    if (c.nodeType !== 1) return c.nodeType === 3 ? c.data : '';
+    if (DROP.has(c.localName)) { dropped(c.localName); return ''; }
+    return c.localName === 'br' ? br : codeText(c, br);
+  }).join('');
 
   function inlineNode(n, allowed, out) {
     if (n.nodeType === 3) { out.append(n.data.replace(/[ \t\n\f\r\u00a0]+/g, ' ')); return; }
@@ -113,7 +124,7 @@
       }
       if (href != null) lost = true; // A link the field could have kept, but link isn't allowed.
     } else if (name === 'code') { // Inline code holds text only (§3.1).
-      const text = n.textContent.replace(/[ \t\n\f\r\u00a0]+/g, ' ');
+      const text = codeText(n, ' ').replace(/[ \t\n\f\r\u00a0]+/g, ' ');
       if (allowed.has('code')) out.appendChild(el('code')).textContent = text; else { lost = true; out.append(text); }
       return;
     } else if (name && allowed.has(token)) {
@@ -133,25 +144,54 @@
   const startOf = (ol) => { const v = ol.getAttribute('start') ?? ''; return /^-?\d+$/.test(v) && +v >= 0 && +v <= 999999999 ? +v : 1; };
   const setStart = (ol, n) => n === 1 ? ol.removeAttribute('start') : ol.setAttribute('start', n);
 
-  function cleanBlocks(src, allowed, out, mode = 'blocks') {
+  // §3.4: a format or a locked piece with blocks in it goes into each of them instead, around each run of its inline
+  // content. `n` is copied to `holder`, which is in an inert document, with `shells` around those runs, outermost first.
+  const holdsBlock = (n) => n.nodeType === 1 && !n.matches(NO_CONTENT) && [...n.querySelectorAll(BLOCK_SELECTOR)].some((b) => !b.parentElement.closest(NO_CONTENT));
+  function spread(n, holder, shells) {
+    let run = null;
+    for (const c of nodesOf(n)) {
+      if (c.nodeType === 1 && SRC_BLOCK.has(c.localName)) { run = null; spread(c, holder.appendChild(holder.ownerDocument.importNode(c)), shells); }
+      else if (holdsBlock(c)) { run = null; spread(c, holder, [...shells, c]); }
+      else if (run || c.nodeType === 1 || (c.nodeType === 3 && !isSpace(c))) {
+        run ??= shells.reduce((into, shell) => into.appendChild(holder.ownerDocument.importNode(shell)), holder);
+        run.append(holder.ownerDocument.importNode(c, true));
+      }
+    }
+    return holder;
+  }
+
+  // `nested` is true for a block whose content goes on in `out`, after what is there already.
+  function cleanBlocks(src, allowed, out, mode = 'blocks', nested = false) {
     let run = null; // The paragraph that collects the current run of inline content.
+    let apart = nested; // Whether the next inline content of an item or a cell comes after a block that became its content.
     const target = () => mode !== 'blocks' ? out : (run ??= out.appendChild(el('p')));
-    // A block that becomes inline content is set off from what is before it by a line break.
+    // A block that becomes inline content is set off from what is before and after it by a line break.
     const separate = () => {
+      while (out.lastChild?.nodeType === 3 && isSpace(out.lastChild)) out.lastChild.remove();
       const last = out.lastChild;
       if (last && !(last.nodeType === 1 && (last.localName === 'br' || BLOCKS.has(last.localName)))) out.append(el('br'));
+      apart = true;
     };
     const lines = (text, into) => text.split('\n').forEach((l, i) => into.append(...(i ? [el('br'), l] : [l])));
     for (const n of nodesOf(src)) {
       const t = n.nodeType === 1 ? n.localName : '';
       if (n.nodeType === 1 && DROP.has(t)) { dropped(t); continue; }
+      if (holdsBlock(n) && !SRC_BLOCK.has(t)) {
+        run = null;
+        cleanBlocks(spread(n, inert(), [n]), allowed, out, mode, true);
+        apart = true;
+        continue;
+      }
       if (!(n.nodeType === 1 && SRC_BLOCK.has(t))) { // Inline content joins the current run.
-        if (n.nodeType === 3 ? run || mode !== 'blocks' || /\S/.test(n.data) : n.nodeType === 1) inlineNode(n, allowed, target());
+        if (n.nodeType !== 1 && n.nodeType !== 3) continue;
+        if (n.nodeType === 3 && isSpace(n) && (mode === 'blocks' ? !run : apart)) continue; // Space next to a block isn't content.
+        if (mode !== 'blocks' && apart) { separate(); apart = false; }
+        inlineNode(n, allowed, target());
         continue;
       }
       run = null;
-      const blockKids = [...n.children].some((c) => SRC_BLOCK.has(c.localName));
-      const pre = t === 'pre' ? n.textContent.replace(/\n$/, '') : '';
+      const blockKids = [...n.children].some((c) => SRC_BLOCK.has(c.localName) || holdsBlock(c));
+      const pre = t === 'pre' ? codeText(n, '\n').replace(/\n$/, '') : '';
       if (t === 'hr') { // A rule: a locked block. Not in a cell, which is one line of Markdown.
         if (allowed.has('locked') && mode !== 'cell') out.append(el('hr')); else lost = true;
       } else if (LOCKED_BLOCK.has(t) && allowed.has('locked') && mode !== 'cell') {
@@ -160,16 +200,21 @@
       } else if (mode === 'cell') {
         if (LOCKED_BLOCK.has(t) || /^(ul|ol|blockquote|pre|table|h[1-6])$/.test(t)) lost = true; // Every block in a cell becomes inline content.
         if (t === 'pre') { separate(); lines(pre, out); }
-        else if (blockKids) cleanBlocks(n, allowed, out, mode);
+        else if (blockKids) { cleanBlocks(n, allowed, out, mode, true); apart = true; }
         else { separate(); cleanInline(n, allowed, out); }
       } else if (t === 'ul' || t === 'ol') {
-        if (!allowed.has('list')) { lost = true; cleanBlocks(n, allowed, out, mode); continue; }
+        if (!allowed.has('list')) { lost = true; cleanBlocks(n, allowed, out, mode, true); apart = true; continue; }
+        strays(n, 'li');
         const list = out.appendChild(el(t));
         if (t === 'ol') setStart(list, startOf(n));
-        for (const li of n.children) if (li.localName === 'li') cleanBlocks(li, allowed, list.appendChild(el('li')), 'item');
+        for (const li of n.children) if (li.localName === 'li') {
+          const item = list.appendChild(el('li'));
+          cleanBlocks(li, allowed, item, 'item');
+          gather(item);
+        }
       } else if (t === 'blockquote') {
         if (allowed.has('quote')) cleanBlocks(n, allowed, out.appendChild(el('blockquote')));
-        else { lost = true; cleanBlocks(n, allowed, out, mode); }
+        else { lost = true; cleanBlocks(n, allowed, out, mode, true); apart = true; }
       } else if (t === 'pre') {
         if (!allowed.has('code')) lost = true;
         if (allowed.has('code')) out.appendChild(el('pre')).appendChild(el('code')).textContent = pre;
@@ -177,6 +222,7 @@
         else lines(pre, out.appendChild(el('p')));
       } else if (t === 'table' && allowed.has('table')) {
         const rows = [...n.querySelectorAll('tr')].filter((r) => r.closest('table') === n);
+        strays(n, 'thead, tbody, tfoot, tr, colgroup, col');
         if (!rows.length) continue;
         const table = out.appendChild(el('table'));
         const cols = [...rows[0].children].filter((c) => /^t[hd]$/.test(c.localName)).length || 1;
@@ -189,9 +235,10 @@
             if (cells[c]) cleanBlocks(cells[c], allowed, cell, 'cell');
           }
         });
-      } else if (blockKids || /^(div|section|article|header|footer|main|nav|aside|address|figure|details|dl|form|fieldset|center|table|thead|tbody|tfoot|tr)$/.test(t)) {
+      } else if (blockKids || /^(div|section|article|header|footer|main|nav|aside|address|hgroup|search|figure|details|dl|form|fieldset|center|table|thead|tbody|tfoot|tr)$/.test(t)) {
         if (t === 'table' || LOCKED_BLOCK.has(t)) lost = true; // A table or a locked block that isn't allowed.
-        cleanBlocks(n, allowed, out, mode);
+        cleanBlocks(n, allowed, out, mode, true);
+        apart = true;
       } else if (mode === 'item') { // A paragraph or heading in a list item becomes its inline content.
         separate();
         cleanInline(n, allowed, out);
@@ -203,6 +250,29 @@
     }
   }
 
+  // §3.4, §3.5: what is directly in a list, a table, or a description list, and isn't one of its parts, is lost content.
+  function strays(n, parts) {
+    for (const c of nodesOf(n)) {
+      if (c.nodeType === 3 ? !isSpace(c) : c.nodeType === 1 && !c.matches(parts) && !DROP.has(c.localName)
+        && (!isSpace({ data: c.textContent }) || c.matches('br, ' + VOID_SELECTOR) || c.querySelector('br, ' + VOID_SELECTOR))) lost = true;
+      else if (c.nodeType === 1 && DROP.has(c.localName)) dropped(c.localName);
+    }
+  }
+  // §3.4: an item is its inline content and then its blocks, so inline content after a block joins the inline content.
+  function gather(item) {
+    const first = [...item.childNodes].find((n) => BLOCKS.has(n.localName));
+    if (!first) return;
+    let apart = true;
+    for (let n = first.nextSibling, next; n; n = next) {
+      next = n.nextSibling;
+      if (BLOCKS.has(n.localName)) { apart = true; continue; }
+      if (apart && n.nodeType === 3 && isSpace(n)) { n.remove(); continue; }
+      if (apart && first.previousSibling) first.before(el('br'));
+      apart = false;
+      first.before(n);
+    }
+  }
+
   // §3.1.1 A locked block. A figure is its blocks and at most one caption, first or last. A disclosure is its summary
   // and then its blocks, and keeps `open`. A description list is its terms and descriptions in order. A term, a
   // caption, and a summary hold inline content; everything else holds blocks.
@@ -210,7 +280,7 @@
     const t = n.localName, e = el(t);
     const inline = (src, name) => { const part = e.appendChild(el(name)); cleanBlocks(src, allowed, part, 'cell'); return part; };
     // The holder is in an inert document: these clones aren't clean yet, and in the page an <img onerror> would run.
-    const blocks = (nodes, into = e) => { const holder = document.implementation.createHTMLDocument('').body; holder.append(...nodes.map((c) => c.cloneNode(true))); cleanBlocks(holder, allowed, into); };
+    const blocks = (nodes, into = e) => { const holder = inert(); holder.append(...nodes.map((c) => c.cloneNode(true))); cleanBlocks(holder, allowed, into); };
     const kids = [...n.childNodes], elements = [...n.children];
     if (t === 'figure') {
       const caption = [elements[0], elements.at(-1)].find((c) => c?.localName === 'figcaption');
@@ -224,6 +294,7 @@
       if (summary) inline(summary, 'summary');
       blocks(kids.filter((c) => c !== summary));
     } else {
+      for (const group of [n, ...n.querySelectorAll('div')]) if (group === n || group.parentElement.closest('dt, dd, dl') === n) strays(group, 'dt, dd, div');
       for (const part of n.querySelectorAll('dt, dd')) {
         if (part.closest('dl') !== n) continue;
         if (part.localName === 'dt') inline(part, 'dt'); else blocks([...part.childNodes], e.appendChild(el('dd')));
@@ -232,52 +303,69 @@
     return e;
   }
 
-  // Trim the edges, drop empty paragraphs and headings, and drop empty inline elements.
+  // §3.4: the rules after the content is in place: spaces, what is left empty, and spans and lists next to each other.
+  // One can make work for another, so they are repeated until they change nothing.
   function tidy(root) {
-    // §3.4: spaces at the edges of bold, italic, and links move outside them, innermost first.
-    for (const e of [...root.querySelectorAll('strong, em, a')].reverse()) {
+    for (let before; before !== root.innerHTML;) { before = root.innerHTML; tidyOnce(root); }
+  }
+  const SPANS = ['strong', 'em', 'a', 'code', ...[...LOCKED].filter((t) => !VOID_LOCKED.has(t))].join(', ');
+  const isEmpty = (e) => !e.textContent && !e.querySelector('br, ' + VOID_SELECTOR);
+  function tidyOnce(root) {
+    // No spaces next to a line break, or next to a nested block in a list item.
+    for (const b of root.querySelectorAll('br, li > :is(ul, ol, blockquote, pre, table, hr, figure, details, dl)')) {
+      if (b.previousSibling?.nodeType === 3) b.previousSibling.data = b.previousSibling.data.replace(/ +$/, '');
+      if (b.nextSibling?.nodeType === 3) b.nextSibling.data = b.nextSibling.data.replace(/^ +/, '');
+    }
+    // Spaces at the edges of bold, italic, links, and plain dels move outside them, innermost first.
+    for (const e of [...root.querySelectorAll('strong, em, a, del:not([alt], [cite], [controls], [datetime], [dir], [height], [lang], [src], [title], [width])')].reverse()) {
       const head = e.firstChild, tail = e.lastChild;
       if (head?.nodeType === 3 && /^ /.test(head.data)) { head.data = head.data.replace(/^ +/, ''); e.before(' '); }
       if (tail?.nodeType === 3 && / $/.test(tail.data)) { tail.data = tail.data.replace(/ +$/, ''); e.after(' '); }
     }
-    // §3.4: a bold or italic span directly followed by another of the same kind becomes one.
-    for (const e of [...root.querySelectorAll('strong, em')]) {
+    for (const e of [...root.querySelectorAll(SPANS)].reverse()) if (!e.closest('pre') && isEmpty(e)) e.remove(); // Innermost first.
+    root.normalize();
+    for (const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); w.nextNode();) {
+      if (!w.currentNode.parentElement.closest('pre')) w.currentNode.data = w.currentNode.data.replace(/ {2,}/g, ' ');
+    }
+    for (const e of [...root.querySelectorAll('p, h1, h2, h3, h4, h5, h6, li, th, td, ' + LOCKED_PARTS)]) {
+      // The inline content: all of it, or in a list item what is before its first block.
+      const inline = [...e.childNodes], at = inline.findIndex((n) => BLOCKS.has(n.localName));
+      if (at >= 0) inline.length = at;
+      while (inline.at(-1)?.localName === 'br' || inline.at(-1)?.nodeType === 3 && !inline.at(-1).data) inline.pop().remove();
+      // The first and last text, unless a void locked piece is before or after it: a space next to an image stays.
+      let first, last, seen = false;
+      const walk = (nodes) => nodes.forEach((n) => {
+        if (n.nodeType === 3) { if (!seen) first ??= n; last = n; seen = true; }
+        else if (n.localName === 'br' || VOID_LOCKED.has(n.localName)) { seen = true; last = null; }
+        else walk(n.childNodes);
+      });
+      walk(inline);
+      if (first) first.data = first.data.replace(/^ +/, '');
+      if (last) last.data = last.data.replace(/ +$/, '');
+      if (/^(p|h[1-6])$/.test(e.localName) && isEmpty(e)) e.remove();
+    }
+    // A quote with no blocks, a list with no items, and a locked block, or a part of one, with nothing in it, innermost first.
+    for (const e of [...root.querySelectorAll('blockquote, ul, ol, figcaption, summary, dt, dd, figure, details, dl')].reverse()) {
+      if (/^(blockquote|ul|ol)$/.test(e.localName) ? !e.children.length : isEmpty(e)) e.remove();
+    }
+    // A bold, italic, or inline code span, or a list, directly followed by another of the same kind becomes one with it.
+    for (const e of [...root.querySelectorAll('strong, em, code, ul, ol')]) {
       while (e.parentNode && e.nextSibling?.nodeType === 1 && e.nextSibling.localName === e.localName) {
         const next = e.nextSibling;
         e.append(...next.childNodes);
         next.remove();
       }
     }
+    // Bold in bold, italic in italic, and a link in a link go, and bold is outside italic.
+    for (const e of [...root.querySelectorAll('strong strong, em em, a a')]) e.replaceWith(...e.childNodes);
+    for (const e of [...root.querySelectorAll('em > strong:only-child')]) {
+      const em = e.parentNode;
+      if (em.childNodes.length > 1) continue;
+      em.replaceWith(e);
+      em.replaceChildren(...e.childNodes);
+      e.append(em);
+    }
     root.normalize();
-    for (const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); w.nextNode();) {
-      if (!w.currentNode.parentElement.closest('pre, code')) w.currentNode.data = w.currentNode.data.replace(/ {2,}/g, ' ');
-    }
-    // In a list item, the inline run before or after a nested block has no spaces at that edge.
-    for (const b of root.querySelectorAll('li > :is(ul, ol, blockquote, pre, table, hr)')) {
-      if (b.previousSibling?.nodeType === 3) b.previousSibling.data = b.previousSibling.data.replace(/ +$/, '');
-      if (b.nextSibling?.nodeType === 3) b.nextSibling.data = b.nextSibling.data.replace(/^ +/, '');
-    }
-    const spans = ['strong', 'em', 'a', 'code', ...[...LOCKED].filter((t) => !VOID_LOCKED.has(t))].join(', ');
-    for (const e of [...root.querySelectorAll(spans)].reverse()) { // Innermost first, so a span left empty goes too.
-      if (!e.closest('pre') && !e.textContent && !e.querySelector('br, ' + VOID_SELECTOR)) e.remove();
-    }
-    for (const e of [...root.querySelectorAll('p, h1, h2, h3, h4, h5, h6, li, th, td, ' + LOCKED_PARTS)]) {
-      while (e.lastChild?.localName === 'br') e.lastChild.remove();
-      // The first and last text, unless a void locked piece is before or after it: a space next to an image stays.
-      const walker = document.createTreeWalker(e, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
-      let first, last, seen = false;
-      for (let n; (n = walker.nextNode());) {
-        if (n.nodeType === 3) { if (!seen) first ??= n; last = n; seen = true; }
-        else if (VOID_LOCKED.has(n.localName)) { seen = true; last = null; }
-      }
-      if (first) first.data = first.data.replace(/^ +/, '');
-      if (last) last.data = last.data.replace(/ +$/, '');
-      if (/^(p|h[1-6])$/.test(e.localName) && !e.textContent && !e.children.length) e.remove();
-    }
-    // A locked block, or one of its parts, that is left with nothing in it is removed, innermost first.
-    for (const e of [...root.querySelectorAll('figcaption, summary, dt, dd, figure, details, dl')].reverse()) {
-      if (!e.textContent && !e.querySelector('br, ' + VOID_SELECTOR)) e.remove();
-    }
   }
 
   function clean(root, allowed) {
@@ -306,56 +394,84 @@
   }
 
   // ---- Markdown: serializer (model to GFM) ---------------------------------------------------------------------
-  const lineStart = (t) => t.replace(/^(#{1,6})(?=\s|$)/, '\\$1').replace(/^>/, '\\>').replace(/^([+-])(?=\s|$)/, '\\$1')
-    .replace(/^(\d+)([.)])(?=\s|$)/, '$1\\$2');
+  // §3.2: at the start of each line of a paragraph or of a list item's text, what would start a block is escaped, and so
+  // is a line that would make the one before it a heading or a table, or the item a rule.
+  const lineStart = (t) => t.replace(/^(?=#{1,6}(?: |$)|>|[+-](?: |$)|(?:- *){3,}$|=+$|-+$|\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?$)/gm, '\\')
+    .replace(/^(\d{1,9})([.)])(?= |$)/gm, '$1\\$2');
   const hex = (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0');
 
-  const ALNUM = /[\p{L}\p{N}]/u, PUNCT = /[\p{P}\p{S}]/u;
+  // GFM's punctuation, and what is neither that nor whitespace, such as a letter.
+  const PUNCT = /[!-\/:-@\[-`{-~\p{P}]/u, WORD = /[^\s!-\/:-@\[-`{-~\p{P}]/u;
   // §3.2: a & that a reader would take for a character reference is escaped.
   const ENTITY = /&(?=#\d{1,7};|#[xX][\da-fA-F]{1,6};|[A-Za-z][A-Za-z\d]{0,31};)/g;
   const mdText = (t) => t.replace(/[\\`*_\[\]<~]/g, '\\$&').replace(ENTITY, '\\&');
+  const attribute = (v) => esc(v).replace(/\n/g, '&#10;'); // An empty line would end the paragraph.
+  // Emphasis markers that GFM wouldn't read back: whitespace or, next to a letter outside, punctuation inside them.
+  const stuck = (inner, before, after) => /^\s|\s$/.test(inner) || (PUNCT.test(inner[0]) && WORD.test(before)) || (PUNCT.test(inner.at(-1)) && WORD.test(after));
   // §3.2: a del with no attributes is ~~, a plain image is ![alt](src "title"), and any other locked piece is inline HTML.
-  function mdLocked(n) {
+  function mdLocked(n, before, after) {
     const t = n.localName, names = n.getAttributeNames();
-    if (t === 'del' && !names.length) return '~~' + mdInline(n.childNodes) + '~~';
+    if (t === 'del' && !names.length && !n.parentElement.closest('del') && before !== '~') {
+      const inner = mdInline(n.childNodes, '~', '~');
+      if (!stuck(inner, before, after)) return `~~${inner}~~`;
+    }
     if (t === 'img' && n.getAttribute('src') && n.hasAttribute('alt') && names.every((a) => a === 'src' || a === 'alt' || a === 'title')) {
       const title = n.getAttribute('title');
-      return `![${mdText(n.getAttribute('alt') ?? '')}](${n.getAttribute('src').replace(/[()\s<>]/g, hex)}${title === null ? '' : ` "${title.replace(/[\\"]/g, '\\$&').replace(/\s+/g, ' ')}"`})`;
+      if (title !== '') return `![${mdText(n.getAttribute('alt')).replace(/\n/g, '&#10;')}](${n.getAttribute('src').replace(/[()\s<>]/g, hex)}${title === null ? ''
+        : ` "${title.replace(/[\\"]/g, '\\$&').replace(ENTITY, '&amp;').replace(/\n/g, '&#10;')}"`})`;
     }
-    const tag = `<${t}${names.map((a) => ` ${a}="${esc(n.getAttribute(a)).replace(/\s+/g, ' ')}"`).join('')}>`;
-    return VOID_LOCKED.has(t) ? tag : `${tag}${mdInline(n.childNodes)}</${t}>`;
+    const tag = `<${t}${names.map((a) => ` ${a}="${attribute(n.getAttribute(a))}"`).join('')}>`;
+    return t === 'img' ? tag : `${tag}${mdInline(n.childNodes, '>', '<')}</${t}>`; // With no end tag, a video would take in what follows it.
   }
-  function mdInline(nodes) {
+  // The character after a node in the Markdown, if it has a next sibling; and the ones around a run of * markers.
+  const nextChar = (n) => n.nextSibling && (n.nextSibling.nodeType === 3 ? mdText(n.nextSibling.data)[0] : '*');
+  const afterRun = (n) => /^(strong|em)$/.test(n.nextSibling?.localName) && (n.nextSibling.localName === 'strong' || WORD.test(nextChar(n.nextSibling) ?? ''))
+    ? n.nextSibling.textContent[0] ?? '' : nextChar(n);
+  const beforeRun = (s) => { const [, text, slashes, run] = /^([^]*?)(\\*)(\**)$/.exec(s); return (text + slashes + (slashes.length % 2 ? run.slice(0, 1) : '')).at(-1); };
+  // `before` and `after` are the characters next to the nodes in the Markdown.
+  function mdInline(nodes, before = '', after = '') {
     let s = '';
     for (const n of nodes) {
+      const left = s.at(-1) ?? before, right = nextChar(n) ?? after;
       if (n.nodeType === 3) s += mdText(n.data);
-      else if (LOCKED.has(n.localName)) s += mdLocked(n);
+      else if (LOCKED.has(n.localName)) s += mdLocked(n, left, right);
       else if (n.localName === 'br') s += '\\\n';
       else if (n.localName === 'strong' || n.localName === 'em') {
         // §3.2: italic is * next to a letter or digit; emphasis GFM wouldn't read back is written as inline HTML.
-        const inner = mdInline(n.childNodes), before = s.slice(-1), after = (n.nextSibling?.textContent ?? '')[0] ?? '';
-        const word = ALNUM.test(before) || ALNUM.test(after);
-        const stuck = (PUNCT.test(inner[0]) && ALNUM.test(before)) || (PUNCT.test(inner.at(-1)) && ALNUM.test(after));
-        const d = n.localName === 'strong' ? '**' : word ? '*' : '_';
-        s += stuck ? `<${n.localName}>${inner}</${n.localName}>` : d + inner + d;
+        const inner = mdInline(n.childNodes, '*', '*');
+        const d = n.localName === 'strong' ? '**' : WORD.test(left) || WORD.test(right) ? '*' : '_';
+        // Markers next to each other are one run to GFM, so with * it is what is before and after the run that counts.
+        const outer = d === '_' ? [left, right] : [beforeRun(s) ?? before, afterRun(n) ?? after];
+        s += stuck(inner, ...outer) ? `<${n.localName}>${mdInline(n.childNodes, '>', '<')}</${n.localName}>` : d + inner + d;
       }
-      else if (n.localName === 'a') s += '[' + mdInline(n.childNodes) + '](' + n.getAttribute('href').replace(/[()\s<>]/g, hex) + ')';
+      else if (n.localName === 'a') s = s.replace(/!$/, '\\!') + '[' + mdInline(n.childNodes, '[', ']') + '](' + n.getAttribute('href').replace(/[()\s<>]/g, hex) + ')';
       else if (n.localName === 'code') {
         const t = n.textContent, f = '`'.repeat(Math.max(0, ...(t.match(/`+/g) ?? []).map((r) => r.length)) + 1);
-        s += f + (/^`|`$/.test(t) ? ` ${t} ` : t) + f;
+        s += f + (/^`|`$|^ .*[^ ].* $/.test(t) ? ` ${t} ` : t) + f;
       }
     }
-    return s.replace(/(\\\n)+$/, '');
+    return s;
+  }
+  // §3.2: a heading and a cell are one line, so they are written as they would be with a space for each line break.
+  function mdLine(e) {
+    const holder = inert();
+    holder.append(holder.ownerDocument.importNode(e, true));
+    holder.querySelectorAll('br').forEach((br) => br.replaceWith(' '));
+    tidy(holder);
+    return mdInline(holder.firstChild?.childNodes ?? []);
   }
 
   function mdList(list) {
     const ordered = list.localName === 'ol', start = ordered ? startOf(list) : 0;
     return [...list.children].map((li, i) => {
-      const marker = ordered ? `${start + i}. ` : '- ', pad = ' '.repeat(marker.length);
-      const kids = [...li.childNodes];
-      const text = mdInline(kids.filter((n) => !(n.nodeType === 1 && (/^(ul|ol)$/.test(n.localName) || BLOCKS.has(n.localName)))));
-      const rest = kids.filter((n) => n.nodeType === 1 && BLOCKS.has(n.localName)).map((n) => /^(ul|ol)$/.test(n.localName) ? mdList(n) : mdBlocks([n]).join('\n\n'));
-      return [marker + text.replace(/\n/g, '\n' + pad), ...rest.map((b) => b.replace(/^/gm, pad))].join('\n');
+      const marker = ordered ? `${start + i}.` : '-', pad = ' '.repeat(marker.length + 1);
+      const kids = [...li.childNodes], blocks = kids.filter((n) => BLOCKS.has(n.localName));
+      const text = lineStart(mdInline(kids.filter((n) => !blocks.includes(n))));
+      // Some blocks need an empty line to end the text before them.
+      const first = blocks[0], apart = text && first && (/^<img[^>]*>$/.test(text) || first.localName === 'table' || (first.localName === 'ol' && startOf(first) !== 1)
+        || (/^[uo]l$/.test(first.localName) && (!first.firstChild.firstChild || BLOCKS.has(first.firstChild.firstChild.localName))));
+      const body = [text, mdBlocks(blocks).join('\n\n')].filter(Boolean).join(apart ? '\n\n' : '\n').replace(/\n(?=.)/g, '\n' + pad);
+      return !body ? marker : text ? `${marker} ${body}` : `${marker}\n${pad}${body}`;
     }).join('\n');
   }
 
@@ -366,14 +482,20 @@
       if (t === 'p') out.push(lineStart(mdInline(n.childNodes)));
       else if (t === 'hr') out.push('***'); // Not ---, which after a line of text is a heading underline.
       else if (LOCKED_BLOCK.has(t)) out.push(n.outerHTML.replace(/\n/g, '&#10;')); // §3.2: an HTML block on one line.
-      else if (/^h[1-6]$/.test(t)) out.push('#'.repeat(+t[1]) + ' ' + mdInline(n.childNodes));
+      else if (/^h[1-6]$/.test(t)) { // Number signs at the end would be closing ones.
+        const text = mdLine(n).replace(/(^| )(#+)$/, '$1\\$2');
+        if (text) out.push('#'.repeat(+t[1]) + ' ' + text);
+      }
       else if (t === 'ul' || t === 'ol') out.push(mdList(n));
-      else if (t === 'blockquote') out.push(mdBlocks(n.children).join('\n\n').replace(/^(.*)$/gm, (l) => l ? '> ' + l : '>'));
+      else if (t === 'blockquote') {
+        const inner = mdBlocks(n.children).join('\n\n');
+        if (inner) out.push(inner.replace(/^(.*)$/gm, (l) => l ? '> ' + l : '>'));
+      }
       else if (t === 'pre') {
         const code = n.textContent, f = '`'.repeat(Math.max(2, ...(code.match(/`+/g) ?? []).map((r) => r.length)) + 1);
         out.push(`${f}\n${code}\n${f}`);
       } else if (t === 'table') {
-        const row = (tr) => '| ' + [...tr.children].map((c) => mdInline(c.childNodes).replace(/\\\n/g, ' ').replace(/\|/g, '\\|')).join(' | ') + ' |';
+        const row = (tr) => '| ' + [...tr.children].map((c) => mdLine(c).replace(/\|/g, '\\|')).join(' | ') + ' |';
         const rows = [...n.querySelectorAll('tr')];
         out.push([row(rows[0]), '| ' + [...rows[0].children].map(() => '---').join(' | ') + ' |', ...rows.slice(1).map(row)].join('\n'));
       }
@@ -381,11 +503,10 @@
     return out;
   }
   const toMarkdown = (model) => mdBlocks(model.children).join('\n\n');
-  // TODO: arronei: emphasis next to spaces (`**a **`) and `&amp;`-style text aren't escaped.
 
   // ---- Markdown: parser (GFM subset to HTML, which is then sanitized) ------------------------------------------
   // Raw inline HTML tags, except the ones GFM's tagfilter extension keeps as text.
-  const INLINE_RE = /(<(?!\/?(?:title|textarea|style|xmp|iframe|noembed|noframes|script|plaintext)\b)\/?[A-Za-z][A-Za-z\d-]*(?:\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:[^\s"'=<>`]+|'[^']*'|"[^"]*"))?)*\s*\/?>)|\\([!-\/:-@\[-`{-~])|(`+)([\s\S]*?[^`])\3(?!`)|\*\*(?=\S)([\s\S]+?)\*\*|__(?=\S)([\s\S]+?)__|~~([\s\S]+?)~~|\*(?=\S)([\s\S]+?)\*|(?<![A-Za-z0-9])_(?=\S)([\s\S]+?)_(?![A-Za-z0-9])|\[((?:[^\]\\]|\\.)*)\]\(([^)\s]*)\)|!\[((?:[^\]\\]|\\.)*)\]\(([^)\s]*)(?:\s+"((?:[^"\\]|\\.)*)")?\)|\\\n| {2,}\n|\n/g;
+  const INLINE_RE = /(<(?!\/?(?:title|textarea|style|xmp|iframe|noembed|noframes|script|plaintext)\b)\/?[A-Za-z][A-Za-z\d-]*(?:\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:[^\s"'=<>`]+|'[^']*'|"[^"]*"))?)*\s*\/?>)|\\([!-\/:-@\[-`{-~])|(`+)([\s\S]*?[^`])\3(?!`)|\*\*(?=\S)([\s\S]+?)\*\*|__(?=\S)([\s\S]+?)__|~~([\s\S]+?)~~|\*(?=\S)([\s\S]+?)\*|(?<![A-Za-z0-9])_(?=\S)([\s\S]+?)_(?![A-Za-z0-9])|\[((?:[^\]\\]|\\.)*)\]\(([^)\s]*)\)|!\[((?:[^\]\\]|\\.)*)\]\(([^)\s]*)(?:\s+"((?:[^"\\]|\\.)*)")?\)|\\\n| {2,}\n|\n|<(?<address>[A-Za-z][A-Za-z\d+.-]{1,31}:[^\s<>]*|[\w.!#$%&'*+\/=?^`{|}~-]+@[A-Za-z\d-]+(?:\.[A-Za-z\d-]+)*)>/g;
   // CommonMark's delimiter run rules: can this run of `len` characters at `i` open or close emphasis?
   function flanks(s, i, len) {
     const before = s[i - 1] ?? ' ', after = s[i + len] ?? ' ', ws = (c) => /\s/.test(c), p = (c) => PUNCT.test(c);
@@ -417,7 +538,7 @@
       last = m.index + m[0].length;
       if (m[1] !== undefined) out += m[1]; // Inline HTML: the sanitizer keeps only what it allows.
       else if (m[2] !== undefined) out += esc(m[2]);
-      else if (m[3]) out += `<code>${esc(m[4].replace(/^ (.*) $/s, '$1'))}</code>`;
+      else if (m[3]) out += `<code>${esc(m[4].replace(/^ (?=.*[^ ])(.*) $/s, '$1'))}</code>`;
       else if (bold) out += `<strong>${mdInlineHtml(m[5] ?? m[6])}</strong>`;
       else if (m[7] !== undefined) out += `<del>${mdInlineHtml(m[7])}</del>`; // Strikethrough: a locked piece.
       else if (italic) out += `<em>${mdInlineHtml(m[8] ?? m[9])}</em>`;
@@ -426,19 +547,24 @@
         const plain = (t) => esc(decode(t.replace(/\\([!-\/:-@\[-`{-~])/g, '$1')));
         out += `<img alt="${plain(m[12])}" src="${esc(m[13])}"${m[14] === undefined ? '' : ` title="${plain(m[14])}"`}>`;
       }
+      else if (m.groups.address) { // An address in angle brackets is a link. A bare one is text.
+        const address = esc(m.groups.address);
+        out += `<a href="${/^[A-Za-z][A-Za-z\d+.-]*:/.test(address) ? '' : 'mailto:'}${address}">${address}</a>`;
+      }
       else out += m[0] === '\n' ? ' ' : '<br>';
     }
     return out + esc(decode(s.slice(last)));
   }
 
-
-  const LIST_RE = /^( {0,3})([-*+]|\d{1,9}[.)])[ \t]+(.*)$/;
+  const LIST_RE = /^( {0,3})([-*+]|\d{1,9}[.)])(?:[ \t]+(.*))?$/;
   const TABLE_SEP = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
   const indent = (l) => /^ */.exec(l)[0].length;
   // A thematic break. After a line of text, only * and _ make one: --- there would be a heading underline.
   const RULE_RE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
   const startsBlock = (l, next) => (RULE_RE.test(l) && !/^ {0,3}-/.test(l)) || /^ {0,3}(`{3,}|~{3,})/.test(l) || /^ {0,3}#{1,6}(\s|$)/.test(l) || /^ {0,3}>/.test(l)
     || LIST_RE.test(l) || (l.includes('|') && next !== undefined && next.includes('-') && TABLE_SEP.test(next));
+  // An empty item, and an ordered list that doesn't start at 1, can't interrupt a paragraph.
+  const interrupts = (l, next) => { const m = LIST_RE.exec(l); return m && !RULE_RE.test(l) ? !!m[3] && !/^(?!1[.)])\d/.test(m[2]) : startsBlock(l, next); };
   const cellsOf = (row) => row.trim().replace(/^\|/, '').replace(/\|$/, '').split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|'));
 
   function mdBlocksHtml(lines) {
@@ -466,7 +592,7 @@
       } else if ((m = LIST_RE.exec(l))) {
         const ordered = /^\d/.test(m[2]), items = [];
         for (let mm; i < lines.length && (mm = LIST_RE.exec(lines[i])) && /^\d/.test(mm[2]) === ordered;) {
-          const width = mm[1].length + mm[2].length + 1, content = [mm[3]];
+          const width = mm[1].length + mm[2].length + 1, content = [(mm[3] ?? '').replace(/^\[[ xX]\][ \t]+(?=\S)/, '')]; // A task list item keeps its text.
           for (i++; i < lines.length;) {
             const x = lines[i];
             if (!x.trim()) {
@@ -491,14 +617,14 @@
         html += `<table><thead><tr>${head.map(cell('th')).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map(cell('td')).join('')}</tr>`).join('')}</tbody></table>`;
       } else {
         const para = [l.replace(/^\s+/, '')];
-        for (i++; i < lines.length && lines[i].trim() && !startsBlock(lines[i], lines[i + 1]); i++) para.push(lines[i].replace(/^\s+/, ''));
+        for (i++; i < lines.length && lines[i].trim() && !interrupts(lines[i], lines[i + 1]); i++) para.push(lines[i].replace(/^\s+/, ''));
         html += `<p>${mdInlineHtml(para.join('\n').replace(/\s+$/, ''))}</p>`;
       }
     }
     return html;
   }
   const mdToHtml = (md) => mdBlocksHtml(md.replace(/\r\n?/g, '\n').split('\n'));
-  // TODO: arronei: a subset of GFM. No setext headings (so --- under a line of text stays text), indented code, reference links, autolinks, or task lists.
+  // TODO: arronei: a subset of GFM. No setext headings (so --- under a line of text stays text), indented code, or reference links.
 
   // ---- The fields ----------------------------------------------------------------------------------------------
   const fields = new WeakMap();   // textarea to field state
@@ -642,9 +768,9 @@
   }
   // §4.5: the selection can't end inside a locked piece. A start moves to just before the outermost piece that holds
   // it, and an end to just after it.
-  const pieceOf = (editor, node) => {
+  const pieceOf = (editor, node, blocks = false) => {
     let found = null;
-    for (let e = node.nodeType === 1 ? node : node.parentElement; e && e !== editor; e = e.parentElement) if (LOCKED.has(e.localName)) found = e;
+    for (let e = node.nodeType === 1 ? node : node.parentElement; e && e !== editor; e = e.parentElement) if (LOCKED.has(e.localName) || (blocks && LOCKED_BLOCK.has(e.localName))) found = e;
     return found;
   };
   function outward(editor, r) {
@@ -696,7 +822,8 @@
     // deleteContents() can leave the range between blocks; put it back where the removed content started.
     if (node.isConnected) { r.setStart(node, Math.min(offset, node.nodeType === 3 ? node.length : node.childNodes.length)); r.collapse(true); }
     const insert = document.createDocumentFragment();
-    text.split('\n').forEach((line, i) => insert.append(...(i ? [el('br'), line] : [line])));
+    if (first?.localName === 'pre') insert.append(text);
+    else text.split('\n').forEach((line, i) => insert.append(...(i ? [el('br'), line] : [line])));
     r.insertNode(insert);
     render(f, clean(f.editor, allowedOf(f.ta)));
     f.dirty = true;
@@ -745,7 +872,7 @@
 
   // Engines blank an inputType they don't know, such as this spec's formatHeading, so set it on the event.
   const inputEvent = (name, inputType, data, cancelable = false) => {
-    const e = new InputEvent(name, { inputType, data, cancelable, bubbles: true });
+    const e = new InputEvent(name, { inputType, data, cancelable, bubbles: true, composed: true });
     if (e.inputType !== inputType) Object.defineProperty(e, 'inputType', { value: inputType });
     return e;
   };
@@ -774,20 +901,111 @@
     const x = (node?.nodeType === 1 ? node : node?.parentElement)?.closest(selector);
     return x && f.editor.contains(x) && x !== f.editor ? x : null;
   };
-  // A selection that starts at an element boundary, such as select-all, starts in the first thing inside it.
+  // A selection that starts at an element boundary, such as select-all, starts in the first thing inside it. §4.4: one
+  // that starts between two runs of text starts in the second. A caret there is where typed text would go: the first.
   const startNode = (range) => {
     let n = range.startContainer, o = range.startOffset;
     while (n.nodeType === 1 && n.childNodes[o]) { n = n.childNodes[o]; o = 0; }
+    if (range.collapsed || n.nodeType !== 3 || o < n.length) return n;
+    const block = n.parentElement.closest(BLOCK_SELECTOR), w = document.createTreeWalker(block, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+    w.currentNode = n;
+    while (w.nextNode()) {
+      const x = w.currentNode;
+      if (x.nodeType === 1 && SRC_BLOCK.has(x.localName)) break;
+      if (x.nodeType === 3 ? x.data : !x.firstChild) return x;
+    }
     return n;
   };
   const blocksOf = (f, range) => [...f.editor.children].filter((c) => range.intersectsNode(c));
-  // Moving nodes resets a selection that is inside them, so put it back.
+  // Moving nodes resets a selection that is inside them, so put it back. A block that was replaced has its successor in `now`.
+  const now = new WeakMap();
   function keep(fn) {
     const sel = getSelection(), r = sel.getRangeAt(0), s = [r.startContainer, r.startOffset, r.endContainer, r.endOffset];
     fn();
-    try { const n = new Range(); n.setStart(s[0], s[1]); n.setEnd(s[2], s[3]); sel.removeAllRanges(); sel.addRange(n); } catch { /* The boundary was removed. */ }
+    const at = (x) => { while (now.has(x)) x = now.get(x); return x; };
+    try { const n = new Range(); n.setStart(at(s[0]), s[1]); n.setEnd(at(s[2]), s[3]); sel.removeAllRanges(); sel.addRange(n); } catch { /* The boundary was removed. */ }
   }
-  const retag = (b, name) => { const n = el(name); n.append(...b.childNodes); b.replaceWith(n); };
+  const retag = (b, name) => { const n = el(name); n.append(...b.childNodes); b.replaceWith(n); now.set(b, n); return n; };
+
+  // §4.4: the selected items are the innermost list items that the selection touches, in document order.
+  const itemsOf = (f, range) => {
+    const all = [...f.editor.querySelectorAll('li')].filter((li) => range.intersectsNode(li) || li.contains(startNode(range)));
+    return all.filter((li) => !all.some((x) => x !== li && li.contains(x)));
+  };
+  const outdent = (li) => {
+    const list = li.parentElement, rest = [];
+    for (let x = li.nextElementSibling; x; x = x.nextElementSibling) rest.push(x);
+    if (rest.length) li.appendChild(el(list.localName)).append(...rest);
+    list.parentElement.after(li);
+    if (!list.children.length) list.remove();
+  };
+  // Splits an item's list around it, so that the item is alone in its own. The items after it keep their numbers.
+  function alone(li) {
+    const list = li.parentElement, items = [...list.children], i = items.indexOf(li);
+    const part = (from, to) => {
+      const n = el(list.localName);
+      if (n.localName === 'ol') setStart(n, startOf(list) + from);
+      n.append(...items.slice(from, to));
+      return n;
+    };
+    if (i + 1 < items.length) list.after(part(i + 1));
+    if (i) list.after(part(i, i + 1));
+    return li.parentElement;
+  }
+  // Neighboring lists of one kind are one list (§3.4).
+  function joinLists(list) {
+    if (list.previousElementSibling?.localName === list.localName) { const before = list.previousElementSibling; before.append(...list.childNodes); list.remove(); list = before; }
+    while (list.nextElementSibling?.localName === list.localName) { list.append(...list.nextElementSibling.childNodes); list.nextElementSibling.remove(); }
+    return list;
+  }
+  function formatList(f, name, start, range, paragraph) {
+    const items = paragraph ? [] : itemsOf(f, range), blocks = paragraph ? [paragraph] : blocksOf(f, range).filter((b) => /^(p|h[1-6])$/.test(b.localName));
+    if (items.length && !blocks.length) {
+      if (items.some((li) => li.parentElement.localName !== name)) { // The selected items change kind.
+        for (const li of items) if (li.parentElement.localName !== name) { const list = retag(alone(li), name); list.removeAttribute('start'); joinLists(list); }
+      } else if (name !== 'ol' || start === undefined || startOf(items[0].parentElement) === start) { // They leave the list.
+        for (const li of items) {
+          while (li.parentElement.parentElement.localName === 'li') outdent(li);
+          const list = alone(li), p = el('p'), kids = [...li.childNodes], at = kids.findIndex((n) => BLOCKS.has(n.localName));
+          p.append(...(at < 0 ? kids : kids.slice(0, at)));
+          if (!p.firstChild) p.append(el('br'));
+          list.replaceWith(p, ...li.childNodes);
+          now.set(li, p);
+        }
+        return;
+      }
+      if (start !== undefined && name === 'ol') setStart(items[0].parentElement, start);
+      return;
+    }
+    if (!blocks.length) return;
+    let list = el(name);
+    blocks[0].before(list);
+    if (name === 'ol') setStart(list, start ?? 1);
+    for (const b of blocks) list.append(retag(b, 'li'));
+    joinLists(list);
+  }
+  // §4.4: a span can't hold blocks, so there is one inline code span in each block, item, or cell.
+  function formatInlineCode(f, range) {
+    const w = document.createTreeWalker(f.editor, NodeFilter.SHOW_TEXT), runs = new Map();
+    while (w.nextNode()) {
+      const n = w.currentNode;
+      if (!range.intersectsNode(n) || n.parentElement.closest('pre') || pieceOf(f.editor, n, true)) continue;
+      const from = n === range.startContainer ? range.startOffset : 0, to = n === range.endContainer ? range.endOffset : n.length;
+      const block = n.parentElement.closest(BLOCK_SELECTOR);
+      if (from < to && f.editor.contains(block)) runs.set(block, [...(runs.get(block) ?? []), [n, from, to]]);
+    }
+    const made = [];
+    for (const [block, nodes] of runs) {
+      const r = new Range(), code = el('code');
+      r.setStart(nodes[0][0], nodes[0][1]);
+      r.setEnd(nodes.at(-1)[0], nodes.at(-1)[2]);
+      code.append(r.extractContents());
+      r.insertNode(code);
+      for (let span = code.parentElement; span !== block && !(span.textContent.length > code.textContent.length); span = code.parentElement) span.replaceWith(code);
+      made.push(code);
+    }
+    if (made.length) getSelection().setBaseAndExtent(made[0], 0, made.at(-1), made.at(-1).childNodes.length);
+  }
 
   // TODO: arronei: quotes, code, headings, and tables edit the DOM directly, so the browser's undo can't undo them.
   function run(f, type, o, range) {
@@ -795,17 +1013,9 @@
     switch (type) {
       case 'formatBold': document.execCommand('bold'); break;
       case 'formatItalic': document.execCommand('italic'); break;
-      case 'insertOrderedList': case 'insertUnorderedList': {
-        const ol = ancestor(f, startNode(range), 'ol');
-        if (type === 'insertOrderedList' && o.start !== undefined && ol && startOf(ol) !== o.start) { // Change the start only.
-          keep(() => setStart(ol, o.start));
-          break;
-        }
-        document.execCommand(type);
-        const made = type === 'insertOrderedList' && o.start !== undefined && ancestor(f, startNode(getSelection().getRangeAt(0)), 'ol');
-        if (made) setStart(made, o.start);
+      case 'insertOrderedList': case 'insertUnorderedList':
+        keep(() => formatList(f, type === 'insertOrderedList' ? 'ol' : 'ul', o.start, range, o.paragraph));
         break;
-      }
       case 'insertLink': {
         if (o.href === undefined) { // No href: remove every link the selection touches, keeping the text.
           const hit = [...f.editor.querySelectorAll('a')].filter((a) => range.intersectsNode(a));
@@ -837,14 +1047,12 @@
         } else {
           const c = ancestor(f, startNode(range), 'code');
           if (c && !c.closest('pre')) keep(() => c.replaceWith(...c.childNodes));
-          else if (!range.collapsed) { const code = el('code'); code.append(range.extractContents()); range.insertNode(code); }
+          else if (!range.collapsed) formatInlineCode(f, range);
         }
         break;
       }
       case 'formatIndent': case 'formatOutdent': {
-        // The selected items: the innermost list items the selection touches, in document order.
-        const all = [...f.editor.querySelectorAll('li')].filter((li) => range.intersectsNode(li));
-        const items = all.filter((li) => !all.some((x) => x !== li && li.contains(x)));
+        const items = itemsOf(f, range);
         keep(() => {
           for (const li of items) {
             const list = li.parentElement;
@@ -854,15 +1062,7 @@
               const last = prev.lastElementChild;
               const nested = last && /^(ul|ol)$/.test(last.localName) && !last.nextSibling ? last : prev.appendChild(el(list.localName));
               nested.append(li);
-            } else {
-              const holder = list.parentElement;
-              if (holder?.localName !== 'li' || !f.editor.contains(holder)) continue;
-              const rest = [];
-              for (let x = li.nextElementSibling; x; x = x.nextElementSibling) rest.push(x);
-              if (rest.length) li.appendChild(el(list.localName)).append(...rest);
-              holder.after(li);
-              if (!list.children.length) list.remove();
-            }
+            } else if (list.parentElement.localName === 'li') outdent(li);
           }
         });
         break;
@@ -918,7 +1118,7 @@
         node.deleteData(0, at);
         if (!block.textContent && !block.querySelector('br')) block.append(el('br'));
         sel.collapse(block, 0);
-        run(f, type, o, sel.getRangeAt(0));
+        run(f, type, { ...o, paragraph: block }, sel.getRangeAt(0));
       });
       return;
     }
@@ -1036,7 +1236,7 @@
         && visibleText(model(f)).length + (e.data?.length ?? 1) > ta.maxLength) return e.preventDefault();
       const outside = f.outside;
       f.outside = null;
-      if (!ta.dispatchEvent(new InputEvent('beforeinput', { inputType: e.inputType, data: e.data, cancelable: true, bubbles: true }))) return e.preventDefault();
+      if (!ta.dispatchEvent(new InputEvent('beforeinput', { inputType: e.inputType, data: e.data, cancelable: true, bubbles: true, composed: true }))) return e.preventDefault();
       record(f, e.inputType);
       // Text typed right after a span that typed Markdown just made goes after the span, not in it.
       const sel = getSelection();
@@ -1048,7 +1248,7 @@
         else { const t = document.createTextNode(data); outside.after(t); sel.collapse(t, data.length); }
         f.dirty = true;
         sync(f);
-        ta.dispatchEvent(new InputEvent('input', { inputType: e.inputType, data: e.data, bubbles: true }));
+        ta.dispatchEvent(new InputEvent('input', { inputType: e.inputType, data: e.data, bubbles: true, composed: true }));
         typedMarkdown(f, e.inputType);
       }
     });
@@ -1056,7 +1256,7 @@
       if (f.applying) return;
       f.dirty = true;
       sync(f);
-      ta.dispatchEvent(new InputEvent('input', { inputType: e.inputType, data: e.data, bubbles: true }));
+      ta.dispatchEvent(new InputEvent('input', { inputType: e.inputType, data: e.data, bubbles: true, composed: true }));
       if (e.inputType === 'insertText' || e.inputType === 'insertParagraph') typedMarkdown(f, e.inputType);
     });
     // §4.3: copy, cut, and drag out put sanitized HTML on the clipboard, and as plain text the visible text, or the
@@ -1167,6 +1367,11 @@
       'spellcheck', 'autocorrect', 'autocapitalize'] });
 
   // ---- The IDL members (§2.3, §4.4) ----------------------------------------------------------------------------
+  // Where the selection starts. In a locked piece, that is where the outermost piece sits.
+  const formatNode = (f) => {
+    const range = savedRange(f), n = range && startNode(range);
+    return n && (pieceOf(f.editor, n, true)?.parentNode ?? n);
+  };
   const formatNames = [['strong, b', 'bold'], ['em, i', 'italic'], ['a', 'link'], ['h1, h2, h3, h4, h5, h6', 'heading'],
     ['ol, ul', 'list'], ['blockquote', 'quote'], ['code', 'code'], ['table', 'table']];
   Object.defineProperties(HTMLTextAreaElement.prototype, {
@@ -1211,10 +1416,13 @@
     formats: {
       configurable: true, enumerable: true,
       get() {
-        const f = fields.get(this), sel = getSelection(), n = sel.rangeCount && sel.anchorNode && startNode(sel.getRangeAt(0));
-        if (!f || !n || !f.editor.contains(n)) return Object.freeze([]);
-        const allowed = allowedOf(this);
-        return Object.freeze(formatNames.filter(([selector, name]) => allowed.has(name) && ancestor(f, n, selector))
+        const f = fields.get(this), n = f && formatNode(f);
+        if (!n) return Object.freeze([]);
+        const allowed = allowedOf(this), sel = getSelection();
+        // With a caret, bold and italic are what the text typed next would have, which format() can have changed.
+        const typed = sel.isCollapsed && nativeActive.get.call(document) === f.editor && !f.outside;
+        return Object.freeze(formatNames.filter(([selector, name]) => allowed.has(name)
+          && (typed && /^(bold|italic)$/.test(name) && !/^h/.test(ancestor(f, n, 'h1, h2, h3, h4, h5, h6, th')?.localName ?? '') ? document.queryCommandState(name) : ancestor(f, n, selector)))
           .map(([, name]) => name));
       },
     },
@@ -1230,7 +1438,7 @@
       configurable: true, writable: true, enumerable: true,
       value(name) {
         if (!this.formats.includes(name)) return null;
-        const e = ancestor(fields.get(this), startNode(getSelection().getRangeAt(0)), formatNames.find(([, x]) => x === name)[0]);
+        const f = fields.get(this), e = ancestor(f, formatNode(f), formatNames.find(([, x]) => x === name)[0]);
         switch (name) {
           case 'link': return { href: e.getAttribute('href') };
           case 'heading': return { level: +e.localName[1] };

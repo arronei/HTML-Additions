@@ -1,0 +1,200 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>richtext attribute: the value as a form control's</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#value">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#visible-text-section">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#changing-state">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // The dirty value flag and the default value (#value).
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html"', text('<b>a</b>'));
+    assert_equals(ta.value, '<p><strong>a</strong></p>', 'the child text is the default value');
+    assert_equals(ta.defaultValue, '<b>a</b>', 'defaultValue is the child text as it is, not the canonical form (#value)');
+    ta.defaultValue = '<i>b</i>';
+    await settle();
+    assert_equals(ta.value, '<p><em>b</em></p>', 'setting defaultValue replaces the content while the dirty value flag is false (#value)');
+    ta.append(' c');
+    await settle();
+    assert_equals(ta.value, '<p><em>b</em> c</p>', 'so does a new child text node');
+    ta.firstChild.data = '<h2>d</h2>';
+    await settle();
+    assert_equals(ta.value, '<h2>d</h2><p>c</p>', 'and a change to one');
+  }, 'a change to the child text changes the value until something else sets it');
+
+  const dirtied = [
+    ['setting value', (ta) => { ta.value = '<p>x</p>'; }, '<p>x</p>'],
+    ['setting value to the same content', (ta) => { ta.value = ta.value; }, '<p>a</p>'],
+    ['typing', async (ta) => { ta.focus(); ta.setSelectionRange(1, 1); await test_driver.send_keys(ta, 'x'); }, '<p>ax</p>'],
+    ['format()', (ta) => { ta.focus(); ta.select(); assert_true(ta.format('bold')); }, '<p><strong>a</strong></p>'],
+    ['setRangeText()', (ta) => { ta.setRangeText('x', 0, 1); }, '<p>x</p>'],
+  ];
+  for (const [what, change, value] of dirtied) {
+    promise_test(async (t) => {
+      const ta = await field(t, 'richtext="html"', text('<p>a</p>'));
+      assert_equals(ta.value, '<p>a</p>', 'the default value');
+      await change(ta);
+      assert_equals(ta.value, value, 'changed');
+      ta.defaultValue = '<p>new</p>';
+      await settle();
+      assert_equals(ta.value, value, 'the dirty value flag is true, so the child text doesn\'t matter any more (#value)');
+      ta.form.reset();
+      await settle();
+      assert_equals(ta.value, '<p>new</p>', 'a reset parses the child text (#value)');
+      ta.defaultValue = '<p>newer</p>';
+      await settle();
+      assert_equals(ta.value, '<p>newer</p>', 'and sets the dirty value flag to false, so the child text matters again (#value)');
+    }, `after ${what}, only a reset brings the default value back`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = '<p>a</p>';
+    assert_equals(ta.value, '<p>a</p>', 'a value');
+    ta.value = null;
+    assert_equals(ta.value, '', 'null is the empty string, as for any textarea');
+    ta.value = 12;
+    assert_equals(ta.value, '<p>12</p>', 'a number is its text');
+  }, 'value converts what it is set to as any textarea\'s does');
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    const seen = record(ta, ['beforeinput', 'input', 'change']);
+    ta.value = '<b>a</b>';
+    ta.defaultValue = '<b>b</b>';
+    ta.form.reset();
+    await tasks(t);
+    assert_equals(ta.value, '<p><strong>b</strong></p>', 'the value changed');
+    assert_array_equals(seen, [], 'no editing event: the user made none of these changes (#editing)');
+  }, 'setting the value fires no editing events');
+
+  // Submission. The form navigates a frame, and its address has what was sent.
+  async function submitted(t, ta) {
+    const frame = document.createElement('iframe');
+    frame.name = `frame-${Math.random()}`;
+    document.body.append(frame);
+    t.add_cleanup(() => frame.remove());
+    ta.form.action = 'resources/submitted.html';
+    ta.form.target = frame.name;
+    const loaded = new Promise((resolve) => frame.addEventListener('load', () => { if (frame.contentWindow.location.search) resolve(); }));
+    ta.form.requestSubmit();
+    await loaded;
+    return frame.contentWindow.location.search.slice(1);
+  }
+  const encoded = (value) => String(new URLSearchParams({ body: value }));
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = '<b>a</b> &amp; b<pre>c\nd</pre>';
+    assert_equals(await submitted(t, ta), encoded('<p><strong>a</strong> &amp; b</p><pre><code>c\r\nd</code></pre>'), 'the canonical HTML, with its line feeds as CR LF (#value)');
+  }, 'the form submits the canonical HTML');
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="markdown"');
+    ta.value = '__a__\n\n* b\n* c';
+    assert_equals(ta.value, '**a**\n\n- b\n- c', 'the value has line feeds (#value)');
+    assert_equals(await submitted(t, ta), encoded('**a**\r\n\r\n- b\r\n- c'), 'the canonical Markdown, with its line feeds as CR LF (#value)');
+  }, 'the form submits the canonical Markdown');
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html" disabled');
+    ta.value = '<b>a</b>';
+    assert_equals(ta.value, '<p><strong>a</strong></p>', 'a disabled field still has a canonical value');
+    assert_false(new FormData(ta.form).has('body'), 'it isn\'t submitted, as for any textarea (#value)');
+    ta.disabled = false;
+    await settle();
+    assert_equals(new FormData(ta.form).get('body'), '<p><strong>a</strong></p>', 'and is once it is enabled');
+  }, 'a disabled field is not submitted');
+
+  // Constraint validation (#visible-text-section).
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html" required');
+    ta.value = '<p><br></p>';
+    assert_equals(ta.value, '', 'nothing');
+    assert_false(ta.checkValidity(), 'precondition: a required field with an empty value is invalid (#visible-text-section)');
+    ta.readOnly = true;
+    await settle();
+    assert_true(ta.checkValidity(), 'a field that isn\'t mutable isn\'t missing (#visible-text-section)');
+    ta.readOnly = false;
+    ta.disabled = true;
+    await settle();
+    assert_true(ta.checkValidity(), 'nor is a disabled one');
+    ta.disabled = false;
+    await settle();
+    assert_false(ta.checkValidity(), 'and it is again once it is mutable');
+    ta.required = false;
+    await settle();
+    assert_true(ta.checkValidity(), 'and not when it isn\'t required');
+  }, 'only a mutable, required field can be missing');
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html" required');
+    ta.value = '<table><tr><td></td><td></td></tr></table>';
+    assert_equals(ta.value, '<table><thead><tr><th></th><th></th></tr></thead></table>', 'precondition: a value of tags');
+    let invalid = 0;
+    ta.addEventListener('invalid', () => invalid++);
+    ta.form.addEventListener('submit', (event) => event.preventDefault());
+    ta.form.requestSubmit();
+    assert_equals(invalid, 1, 'the form isn\'t submitted: the value is empty, though it isn\'t the empty string (#visible-text-section)');
+    assert_true(ta.matches(':invalid'), 'it matches :invalid');
+  }, 'a value with no visible text stops the form');
+
+  for (const [what, attributes, value, key, expected] of [
+    ['a value that is too short', 'minlength="5"', '<p><strong>abcd</strong></p>', KEY.Backspace, { tooShort: true, tooLong: false }],
+    ['a value that is long enough', 'minlength="3"', '<p><strong>abcd</strong></p>', KEY.Backspace, { tooShort: false, tooLong: false }],
+    ['a value that is too long', 'maxlength="2"', '<p><strong>abcd</strong></p>', KEY.Backspace, { tooShort: false, tooLong: true }],
+    ['a value that is short enough, with a lot of markup', 'maxlength="3"', '<p><a href="https://a.test/a/long/address">abcd</a></p>', KEY.Backspace, { tooShort: false, tooLong: false }],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, value, 4, 4, `richtext="html" ${attributes}`);
+      assert_true(ta.validity.valid, 'valid while only script has set the value, as for any textarea (#visible-text-section)');
+      await test_driver.send_keys(ta, key);
+      assert_equals(ta.valueText, 'abc', 'the user edited it');
+      assert_equals(ta.validity.tooShort, expected.tooShort, 'tooShort counts visible text (#visible-text-section)');
+      assert_equals(ta.validity.tooLong, expected.tooLong, 'tooLong counts visible text (#visible-text-section)');
+      assert_equals(ta.checkValidity(), !(expected.tooShort || expected.tooLong), 'checkValidity()');
+    }, `after an edit, ${what}: ${attributes}`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html" minlength="5"');
+    ta.focus();
+    await test_driver.send_keys(ta, 'a');
+    assert_equals(ta.value, '<p>a</p>', 'typed');
+    assert_false(ta.checkValidity(), 'precondition: one letter is too short after an edit (#visible-text-section)');
+    await test_driver.send_keys(ta, KEY.Backspace);
+    assert_equals(ta.value, '', 'and removed');
+    assert_true(ta.checkValidity(), 'an empty value is never too short, as for any textarea');
+  }, 'minlength doesn\'t make a field required');
+
+  // :placeholder-shown (#visible-text-section, #rendering)
+  for (const [value, empty] of [['<p><br></p>', true], ['<ul><li></li></ul>', true], ['<table><tr><td></td></tr></table>', true], ['<pre>\n\n</pre>', true],
+    ['<p>a</p>', false], ['<p><img src="/x"></p>', false], ['<hr>', false], ['<pre> </pre>', false]]) {
+    promise_test(async (t) => {
+      const ta = await field(t, 'richtext="html" placeholder="Write"');
+      ta.value = empty ? '<p>a</p>' : '';
+      assert_equals(ta.matches(':placeholder-shown'), !empty, 'precondition: it changes');
+      ta.value = value;
+      assert_equals(ta.matches(':placeholder-shown'), empty, `:placeholder-shown matches ${empty ? 'an empty value' : 'only an empty value'} (#visible-text-section)`);
+    }, `:placeholder-shown with ${JSON.stringify(value)}`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    assert_equals(ta.type, 'textarea', 'type is still "textarea" (#alt-type)');
+    for (const [name, on] of [['readOnly', true], ['readOnly', false], ['disabled', true], ['disabled', false]]) {
+      ta[name] = on;
+      await settle();
+      assert_equals(ta.matches(':read-write'), !on, `:read-write with ${name} ${on} (#rendering)`);
+      assert_equals(ta.matches(':read-only'), on, `:read-only with ${name} ${on} (#rendering)`);
+    }
+  }, ':read-only and :read-write follow whether the field is mutable');
+</script>

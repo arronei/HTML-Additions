@@ -1,0 +1,88 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>richtext attribute: link and media addresses</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#sanitizing">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#locked-pieces">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  window.pwned = 0;
+
+  // An href is allowed "only if it is a relative URL or uses the https:, http:, mailto:, or tel: scheme, after ASCII
+  // whitespace and control characters are removed from it for the check". Each address is HTML source.
+  const blocked = [
+    'javascript:pwned++', 'JAVASCRIPT:pwned++', ' javascript:pwned++', '&#9;javascript:pwned++', '&#10;javascript:pwned++',
+    '&#1;javascript:pwned++', '&#31;javascript:pwned++', 'java&#10;script:pwned++', 'java&#13;script:pwned++', 'j&#9;a&#9;v&#9;ascript:pwned++',
+    'java&#1;script:pwned++', 'java script:pwned++', 'javascript&#9;:pwned++', 'javascript&colon;pwned++', '&#106;avascript:pwned++',
+    'javascript://https://a.test/%0Apwned++', 'vbscript:x', 'data:text/html,x', 'DATA:text/html;base64,eA==', 'blob:https://a.test/1', 'filesystem:https://a.test/x',
+    'file:///x', 'ftp://a.test/', 'ws://a.test/', 'about:blank', 'view-source:https://a.test/', 'sms:123', 'x-app:open', 'httpsx://a.test/',
+    'intent://a.test/#Intent;end', 'feed:https://a.test/', 'cid:1',
+  ];
+  for (const href of blocked) {
+    promise_test(async (t) => {
+      const ta = await field(t);
+      assert_equals(roundTrip(ta, `<p>a<a href="${href}">b</a>c</p>`), '<p>abc</p>', 'the link becomes its content (#sanitizing)');
+      assert_equals(window.pwned, 0, 'nothing ran');
+    }, `a link to ${href} becomes its text`);
+  }
+
+  // "A src or cite is kept only if it is a relative URL or uses the https: or http: scheme, checked as a link's href is."
+  promise_test(async (t) => {
+    const ta = await field(t);
+    for (const url of ['/x', 'x.png', '//a.test/x.png', '?x', '#x', 'https://a.test/x', 'HTTP://a.test/x']) {
+      for (const piece of [`<img src="${url}">`, `<video src="${url}"></video>`, `<audio src="${url}"></audio>`, `<q cite="${url}">b</q>`, `<del cite="${url}">b</del>`]) {
+        assert_equals(roundTrip(ta, `<p>a${piece}</p>`), `<p>a${piece}</p>`, `${url} is kept (#locked-pieces)`);
+      }
+    }
+    for (const url of [...blocked, 'mailto:a@a.test', 'tel:1']) {
+      assert_equals(roundTrip(ta, `<p>a<img src="${url}"></p>`), '<p>a<img></p>', `src: ${url} is removed and the image kept (#locked-pieces)`);
+      assert_equals(roundTrip(ta, `<p>a<video src="${url}"></video><audio src="${url}"></audio></p>`), '<p>a<video></video><audio></audio></p>', `media src: ${url} is removed (#locked-pieces)`);
+      assert_equals(roundTrip(ta, `<p>a<q cite="${url}">b</q></p>`), '<p>a<q>b</q></p>', `cite: ${url} is removed (#locked-pieces)`);
+    }
+    assert_equals(window.pwned, 0, 'nothing ran');
+  }, 'src and cite are kept only for relative, https:, and http: addresses');
+
+  // "An allowed href is kept exactly as written, and a relative URL is not resolved."
+  for (const href of ['//a.test/x', '', 'a/b?c=d&amp;e=f#g', '/a b', ' /x ', 'https://a.test/%7Eb/../c', 'https://BÜCHER.test/é', 'mailto:a@a.test?subject=a%20b', 'Tel:+1-555', './a:b', '/x?u=javascript:y', '#javascript:x', '/&quot;&#39;']) {
+    promise_test(async (t) => {
+      const ta = await field(t);
+      const value = `<p><a href="${href.replace('&#39;', "'")}">a</a></p>`;
+      assert_equals(roundTrip(ta, `<p><a href="${href}">a</a></p>`), value, 'kept exactly as written (#sanitizing)');
+      ta.select();
+      ta.focus();
+      const written = new DOMParser().parseFromString(value, 'text/html').querySelector('a').getAttribute('href');
+      assert_equals(ta.formatOptions('link')?.href, written, 'formatOptions() gives the href as written in the value (#format-method)');
+    }, `a link to ${JSON.stringify(href)} is kept exactly as written`);
+  }
+
+  // The same check in Markdown, for links and for images.
+  for (const href of ['javascript:pwned++', 'JaVaScRiPt:pwned++', 'javascript&colon;pwned++', '&#106;avascript:pwned++', '<javascript:pwned++>', 'data:text/html,x', 'vbscript:x']) {
+    promise_test(async (t) => {
+      const ta = await field(t, 'richtext="markdown"');
+      assert_equals(roundTrip(ta, `a [b](/ok) c`), 'a [b](/ok) c', 'precondition: a relative link is kept');
+      ta.value = `a [b](${href}) c ![d](${href})`;
+      ta.richText = 'html';
+      await settle();
+      assert_equals(ta.value, '<p>a b c <img alt="d"></p>', 'the link becomes its text, and the image has no src (#sanitizing)');
+      assert_equals(window.pwned, 0, 'nothing ran');
+    }, `markdown: a link and an image with ${href}`);
+  }
+
+  // format() sanitizes what it makes.
+  for (const href of ['javascript:pwned++', ' java\tscript:pwned++', 'data:text/html,x']) {
+    promise_test(async (t) => {
+      const ta = await editing(t, '<p>abc</p>', 1, 2);
+      assert_true(ta.format('link', { href: '/x' }), 'precondition: a link can be made');
+      assert_equals(ta.value, '<p>a<a href="/x">b</a>c</p>', 'precondition: a link to a relative URL');
+      ta.value = '<p>abc</p>';
+      ta.setSelectionRange(1, 2);
+      ta.format('link', { href });
+      assert_equals(ta.value, '<p>abc</p>', 'the result is sanitized, so there is no link (#format-method)');
+      assert_equals(window.pwned, 0, 'nothing ran');
+    }, `format("link") with the address ${JSON.stringify(href)} makes no link`);
+  }
+</script>

@@ -103,4 +103,139 @@
     ta.value = '# a\n\n**b** ~~c~~';
     assert_false(ta.lossy, 'Markdown the field holds');
   }, 'lossy works in a Markdown field');
+
+  // What counts as lost, one case at a time. Each value has something that isn't lost as well.
+  for (const [what, source, lost] of [
+    ['an object with fallback content', '<p>a</p><object data="about:blank">b</object>', true],
+    ['an embed', '<p>a</p><embed src="about:blank">', true],
+    ['a canvas', '<p>a</p><canvas>b</canvas>', true],
+    ['an input', '<p>a <input value="b"></p>', true],
+    ['a select', '<p>a <select><option>b</option></select></p>', true],
+    ['a textarea', '<p>a</p><textarea>b</textarea>', true],
+    ['a form control in a list item', '<ul><li>a<button>b</button></li></ul>', true],
+    ['an SVG image in a figure', '<figure><p>a</p><svg></svg></figure>', true],
+    ['a list in a table cell', '<table><tr><td>a<ul><li>b</li></ul></td></tr></table>', true],
+    ['a quote in a table cell', '<table><tr><td><blockquote>a</blockquote></td></tr></table>', true],
+    ['a code block in a table cell', '<table><tr><td><pre>a</pre></td></tr></table>', true],
+    ['a table in a table cell', '<table><tr><td><table><tr><td>a</td></tr></table></td></tr></table>', true],
+    ['a heading in a table cell', '<table><tr><td><h2>a</h2></td></tr></table>', true],
+    ['a figure in a table cell', '<table><tr><td><figure><p>a</p></figure></td></tr></table>', true],
+    ['a rule in a table cell', '<table><tr><td>a<hr>b</td></tr></table>', true],
+    ['a list directly in a list', '<ul><li>a</li><ul><li>b</li></ul></ul>', true],
+    ['text directly in a list', '<ol>a<li>b</li></ol>', true],
+    ['an image directly in a list', '<ul><li>a</li><img src="/x"></ul>', true],
+    ['text directly in a description list', '<dl><dt>a</dt><dd>b</dd>c</dl>', true],
+    ['a paragraph in a group of a description list', '<dl><div><dt>a</dt><p>b</p><dd>c</dd></div></dl>', true],
+    ['a table\'s caption', '<table><caption>a</caption><tr><td>b</td></tr></table>', true],
+    ['a video\'s source', '<p>a <video controls><source src="/x"></video></p>', true],
+    ['an audio\'s track', '<p>a <audio src="/x"><track src="/y"></audio></p>', true],
+    ['spaces and empty elements between items, terms, and rows', '<ul>\n <li>a</li>\n <p></p></ul><dl>\n <div>\n <dt>b</dt> </div>\n</dl><table>\n<caption> </caption><colgroup><col></colgroup><tr> <td>c</td></tr></table>', false],
+    ['a video\'s text for browsers without it', '<p>a <video src="/x">b</video></p>', false],
+    ['paragraphs in a table cell', '<table><tr><td><p>a</p><p>b</p></td></tr></table>', false],
+    ['a template, a title, and a noscript', '<title>x</title><p>a</p><template><p>b</p></template><noscript>c</noscript>', false],
+    ['a paragraph in a list item', '<ul><li><p>a</p></li></ul>', false],
+    ['an image\'s and a video\'s attributes', '<p><img src="javascript:x" onerror="x" class="y"><video src="/x" poster="/y" autoplay></video></p>', false],
+    ['empty blocks and spans', '<p></p><p>a<b></b></p><table></table>', false],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await field(t);
+      ta.value = lost ? '<p>a</p>' : '<svg></svg>';
+      assert_equals(ta.lossy, !lost, 'precondition: lossy changes');
+      await tasks(t);
+      const seen = losses(ta);
+      ta.value = source;
+      assert_equals(ta.lossy, lost, `lossy (#lost-content), for ${source}`);
+      await tasks(t);
+      assert_array_equals(seen, lost ? ['value'] : [], 'and one event, or none (#lost-content)');
+    }, `${lost ? 'lost' : 'not lost'}: ${what}`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="markdown"');
+    ta.value = '- <button>a</button>';
+    assert_true(ta.lossy, 'precondition: a form control in a list item is lost (#lost-content)');
+    ta.value = '- [ ] a\n- [x] b';
+    assert_equals(ta.value, '- a\n- b', 'a task becomes an item with its text (#serialization)');
+    assert_false(ta.lossy, 'and its checkbox doesn\'t count (#lost-content)');
+  }, 'not lost: the checkbox of a task in Markdown');
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html" richtext-allow="bold"');
+    ta.value = '<p><a href="/x">a</a></p>';
+    assert_true(ta.lossy, 'a link that the field could have kept (#lost-content)');
+    ta.value = '<p><a href="javascript:x">a</a> <a name="y">b</a></p>';
+    assert_false(ta.lossy, 'a link whose address is never allowed doesn\'t count (#lost-content)');
+    ta.value = '<div><span>a</span></div><p><b>b</b></p>';
+    assert_false(ta.lossy, 'nor do wrappers');
+  }, 'without the link format, only a link with an allowed address is lost');
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    const seen = [];
+    document.body.addEventListener('contentloss', (event) => seen.push([event.source, event.target === ta, ta.value]), { signal: t.get_signal() });
+    ta.value = '<svg></svg><p>1</p>';
+    assert_equals(seen.length, 0, 'the event is a task of its own, not fired by the setter (#lost-content)');
+    await Promise.resolve();
+    assert_equals(seen.length, 0, 'nor a microtask');
+    ta.value = '<svg></svg><p>2</p>';
+    await tasks(t);
+    assert_equals(JSON.stringify(seen), JSON.stringify([['value', true, '<p>2</p>'], ['value', true, '<p>2</p>']]),
+      'one event for each time content is lost, at the textarea, and it bubbles (#lost-content)');
+  }, 'contentloss is queued each time, and bubbles from the textarea');
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = '<svg></svg><p>ab</p>';
+    assert_true(ta.lossy, 'the value lost content');
+    ta.focus();
+    ta.select();
+    assert_true(ta.format('bold'));
+    ta.setRangeText('x', 0, 1);
+    ta.setAttribute('richtext-allow', 'italic');
+    await settle();
+    assert_equals(ta.value, '<p>xb</p>', 'the content changed in three ways');
+    assert_true(ta.lossy, 'none of which changes lossy (#lost-content)');
+    ta.value = '<p>c</p>';
+    assert_false(ta.lossy, 'only a whole value does');
+  }, 'lossy is about the last whole value');
+
+  promise_test(async (t) => {
+    const ta = await field(t, '', text('<svg></svg><p>a</p>'));
+    assert_false(ta.lossy, 'false for a plain textarea (#lost-content)');
+    const seen = losses(ta);
+    ta.setAttribute('richtext', 'html');
+    await tasks(t);
+    assert_true(ta.lossy, 'adding richtext replaces the whole content (#lost-content)');
+    assert_array_equals(seen, ['value'], 'and fires the event, with source "value" (#lost-content)');
+    ta.removeAttribute('richtext');
+    await settle();
+    assert_false(ta.lossy, 'false again when it isn\'t a rich text field (#lost-content)');
+  }, 'lossy and contentloss when richtext is added and removed');
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    const seen = losses(ta);
+    ta.defaultValue = '<svg></svg><p>a</p>';
+    await tasks(t);
+    assert_true(ta.lossy, 'a new default value replaced the content');
+    assert_array_equals(seen, ['value'], 'source "value" (#lost-content)');
+    ta.form.reset();
+    await tasks(t);
+    assert_array_equals(seen, ['value', 'value'], 'a reset uses the default value again (#lost-content)');
+  }, 'contentloss for the default value and a reset');
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = '<p><b>a</b> <i>b</i></p>';
+    const seen = losses(ta);
+    ta.setAttribute('richtext-allow', 'bold italic');
+    await tasks(t);
+    assert_array_equals(seen, [], 'nothing in the content was lost');
+    ta.setAttribute('richtext-allow', 'bold');
+    await tasks(t);
+    assert_array_equals(seen, ['allow'], 'source "allow" (#lost-content)');
+    ta.setAttribute('richtext-allow', 'bold italic');
+    await tasks(t);
+    assert_equals(seen.length, 1, 'and allowing more loses nothing');
+  }, 'a change to richtext-allow fires contentloss only when it loses something');
 </script>

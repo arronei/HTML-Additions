@@ -28,4 +28,41 @@
       assert_equals(new FormData(ta.form).get('body.dir'), expected);
     }, `dirname sends the direction for ${what}`);
   }
+
+  // In each value, the markup or the markers have strong left-to-right letters before the visible text's first letter.
+  for (const [what, state, source, visible, expected] of [
+    ['an image\'s alternative text', 'html', '<p><img alt="abc" src="abc.png">שלום</p>', '\uFFFCשלום', 'rtl'],
+    ['a link\'s address', 'html', '<p><a href="/abc">שלום</a></p>', 'שלום', 'rtl'],
+    ['the start of a value with no letters', 'html', '<p>123</p><p>שלום</p>', '123\nשלום', 'rtl'],
+    ['Markdown\'s inline HTML', 'markdown', '<sup>שלום</sup> abc', 'שלום abc', 'rtl'],
+    ['the language of a Markdown code block', 'markdown', '```js\nשלום\n```', 'שלום', 'rtl'],
+    ['an image in Markdown', 'markdown', '![abc](abc.png)שלום', '\uFFFCשלום', 'rtl'],
+    ['nothing, when no text is visible', 'html', '<p><img alt="שלום" src="a.png"></p>', '\uFFFC', 'ltr'],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await field(t, `richtext="${state}" dir="auto" dirname="body.dir"`);
+      ta.value = source;
+      assert_equals(ta.valueText, visible, 'precondition: the visible text (#visible-text-section)');
+      assert_equals(new FormData(ta.form).get('body.dir'), expected, 'the direction comes from the visible text, not from the markup or markers (#other-attributes)');
+    }, `${state}: dir="auto" ignores ${what}`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html" dir="auto"');
+    ta.value = '<p>abc</p>';
+    assert_true(ta.matches(':dir(ltr)'), 'left-to-right text');
+    ta.value = '<p><a href="/abc">שלום</a></p>';
+    assert_equals(ta.valueText, 'שלום', 'precondition: the visible text is right-to-left only');
+    assert_true(ta.matches(':dir(rtl)'), 'the direction comes from the visible text, not from the markup (#other-attributes)');
+  }, ':dir() follows the visible text of a field with dir="auto"');
+
+  promise_test(async (t) => {
+    for (const wrap of ['hard', 'soft', 'off']) {
+      const ta = await field(t, `richtext="html" wrap="${wrap}" cols="5"`);
+      ta.value = '<p>one two <strong>three four</strong> five</p><pre><code>a b c d e f g h</code></pre>';
+      assert_equals(new FormData(ta.form).get('body'), '<p>one two <strong>three four</strong> five</p><pre><code>a b c d e f g h</code></pre>', `wrap="${wrap}" has no effect on the submitted value (#other-attributes)`);
+      assert_equals(ta.valueText, 'one two three four five\na b c d e f g h', 'nor on the visible text');
+      assert_equals(ta.wrap, wrap, 'the attribute is still reflected');
+    }
+  }, 'wrap has no effect on the submitted value, whatever its value is');
 </script>

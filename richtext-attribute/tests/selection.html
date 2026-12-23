@@ -4,12 +4,13 @@
 <link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#selection-offsets">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
 <script src="resources/fixture.js"></script>
 <body>
 <script>
   'use strict';
-
-  const range = (ta) => [ta.selectionStart, ta.selectionEnd];
 
   promise_test(async (t) => {
     const ta = await field(t);
@@ -111,4 +112,145 @@
     assert_equals(inputs, 0, 'no events');
     assert_throws_dom('IndexSizeError', () => ta.setRangeText('x', 2, 1), 'a start after the end throws');
   }, 'setRangeText() fires no events, and throws when the start is after the end');
+
+  // "Every offset from 0 to the text length is a caret position, and the offsets are the same in both states."
+  const EVERY_BLOCK = '<h2>ab</h2><p>c<strong>d</strong><br>e<code>f</code></p><ul><li>g<ol><li>h</li></ol></li><li>i</li></ul><blockquote><p>j</p><p>k</p></blockquote>' +
+    '<pre><code>l\n\nm</code></pre><table><thead><tr><th>n</th><th>o</th></tr></thead><tbody><tr><td>p</td><td>q</td></tr></tbody></table><p>😀<a href="/x">r</a></p>';
+  for (const state of ['html', 'markdown']) {
+    promise_test(async (t) => {
+      const ta = await field(t);
+      ta.value = EVERY_BLOCK;
+      ta.richText = state;
+      await settle();
+      const visible = 'ab\ncd\nef\ng\nh\ni\nj\nk\nl\n\nm\nn\no\np\nq\n😀r';
+      assert_equals(ta.valueText, visible, 'precondition: the visible text (#visible-text-section)');
+      for (let n = 0; n <= visible.length; n++) {
+        ta.setSelectionRange(n, n);
+        assert_array_equals(range(ta), [n, n], `offset ${n} is a caret position (#selection-offsets)`);
+      }
+      ta.focus();
+      for (let n = 0; n <= visible.length; n++) {
+        ta.setSelectionRange(n, visible.length);
+        assert_array_equals(range(ta), [n, visible.length], `offset ${n} is a start, in the focused field`);
+      }
+    }, `${state}: every offset from 0 to the text length is a caret position`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = '<p>ab</p><p>cd</p>';
+    ta.setSelectionRange(1, 2);
+    ta.selectionStart = 4;
+    assert_array_equals(range(ta), [4, 4], 'a start after the end moves the end, as for any textarea (#selection-offsets)');
+    ta.selectionEnd = 1;
+    assert_array_equals(range(ta), [1, 1], 'an end before the start moves the start');
+    ta.selectionEnd = 99;
+    assert_array_equals(range(ta), [1, 5], 'an end past the end of the visible text is the text length');
+    ta.setSelectionRange(99, 99);
+    assert_array_equals(range(ta), [5, 5], 'and so is a start');
+  }, 'selectionStart and selectionEnd are clamped as in any textarea, in visible text');
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = '<p>a<b>b</b></p><ul><li>c</li><li>d</li></ul>';
+    ta.focus();
+    for (const [start, end, selected] of [[0, 2, 'ab'], [1, 4, 'b\nc'], [3, 6, 'c\nd'], [2, 3, '\n']]) {
+      ta.setSelectionRange(start, end);
+      assert_equals(ta.valueText.slice(ta.selectionStart, ta.selectionEnd), selected, 'the slice of valueText is the selected text (#selection-offsets)');
+    }
+    ta.setSelectionRange(1, 4);
+    await test_driver.send_keys(ta, 'x');
+    assert_equals(ta.valueText, 'ax\nd', 'and it is what typing replaces: the selection is the user\'s (#selection-offsets)');
+  }, 'the offsets name the user\'s own selection');
+
+  // Locked pieces: "The selection can't end at" an offset inside one.
+  for (const [content, set, expected] of [
+    ['<p>ab<del>cd<u>efg</u>h</del>i</p>', [5, 5], [2, 8]],
+    ['<p>ab<del>cd<u>efg</u>h</del>i</p>', [4, 7], [2, 8]],
+    ['<p>ab<del>cd<u>efg</u>h</del>i</p>', [0, 4], [0, 8]],
+    ['<p>ab<del>cd</del><del>ef</del></p>', [3, 5], [2, 6]],
+    ['<p>ab<del>cd</del><del>ef</del></p>', [4, 4], [4, 4]],
+    ['<p>a</p><hr><p>b</p>', [2, 3], [2, 3]],
+    ['<p>x</p><figure><p>ab</p><figcaption>cd</figcaption></figure><p>y</p>', [3, 3], [2, 7]],
+    ['<p>x</p><figure><p>ab</p><figcaption>cd</figcaption></figure><p>y</p>', [0, 6], [0, 7]],
+    ['<p>x</p><details><summary>ab</summary><p>cd</p></details><p>y</p>', [5, 8], [2, 8]],
+    ['<p>x</p><dl><dt>ab</dt><dd><p>cd</p></dd></dl><p>y</p>', [2, 7], [2, 7]],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await field(t);
+      ta.value = content;
+      assert_equals(ta.value, content, 'precondition: the content');
+      ta.setSelectionRange(...set);
+      assert_array_equals(range(ta), expected, 'a start moves to just before the outermost piece, and an end to just after it (#selection-offsets)');
+      ta.setSelectionRange(0, 0);
+      ta.focus();
+      ta.setSelectionRange(...set);
+      assert_array_equals(range(ta), expected, 'in a focused field too');
+    }, `setSelectionRange(${set}) in ${content}`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = '<p>a <del>bcd</del> e</p>';
+    ta.setSelectionRange(0, 7);
+    ta.selectionStart = 3;
+    assert_array_equals(range(ta), [2, 7], 'selectionStart moves to before the piece (#selection-offsets)');
+    ta.setSelectionRange(0, 7);
+    ta.selectionEnd = 3;
+    assert_array_equals(range(ta), [0, 5], 'selectionEnd moves to after it (#selection-offsets)');
+  }, 'selectionStart and selectionEnd set inside a locked piece');
+
+  // setRangeText()
+  for (const [what, content, args, expected] of [
+    ['the formatting at the start position', '<p><strong>ab</strong>cd</p>', ['X', 1, 3], '<p><strong>aX</strong>d</p>'],
+    ['plain text before bold', '<p>ab<strong>cd</strong></p>', ['X', 1, 3], '<p>aX<strong>d</strong></p>'],
+    ['inside inline code', '<p><code>abc</code></p>', ['X', 1, 2], '<p><code>aXc</code></p>'],
+    ['inside a link', '<p><a href="/x">abc</a></p>', ['X', 1, 2], '<p><a href="/x">aXc</a></p>'],
+    ['in a table cell', '<table><thead><tr><th>ab</th><th>c</th></tr></thead></table>', ['X', 1, 2], '<table><thead><tr><th>aX</th><th>c</th></tr></thead></table>'],
+    ['a heading joined to a paragraph', '<h2>ab</h2><p>cd</p><p>ef</p>', ['', 1, 4], '<h2>ad</h2><p>ef</p>'],
+    ['a paragraph joined to a heading', '<p>ab</p><h2>cd</h2>', ['', 1, 4], '<p>ad</p>'],
+    ['a code block joined to a paragraph', '<pre><code>ab</code></pre><p>cd</p>', ['X\nY', 1, 4], '<pre><code>aX\nYd</code></pre>'],
+    ['three paragraphs', '<p>ab</p><p>cd</p><p>ef</p>', ['X', 1, 7], '<p>aXf</p>'],
+    ['only a block boundary', '<p>ab</p><p>cd</p>', ['', 2, 3], '<p>abcd</p>'],
+    ['a line break', '<p>a<br>b</p>', ['', 1, 2], '<p>ab</p>'],
+    ['nothing, with nothing', '<p>ab</p>', ['', 1, 1], '<p>ab</p>'],
+    ['past the end', '<p>ab</p>', ['X', 1, 99], '<p>aX</p>'],
+    ['an empty field', '', ['X', 0, 0], '<p>X</p>'],
+    ['spaces, which are sanitized', '<p>ab</p>', ['  X  ', 1, 1], '<p>a X b</p>'],
+    ['CR LF', '<p>ab</p>', ['X\r\nY', 1, 1], '<p>aX<br>Yb</p>'],
+    ['newlines in a code block', '<pre><code>abc</code></pre>', ['X\nY', 1, 2], '<pre><code>aX\nYc</code></pre>'],
+    ['Markdown, which stays text', '<p>ab</p>', ['**X**', 1, 1], '<p>a**X**b</p>'],
+    ['a start inside a locked piece', '<p>a <del>bcd</del> e</p>', ['X', 3, 7], '<p>a X</p>'],
+    ['an end inside a locked piece', '<p>a <del>bcd</del> e</p>', ['X', 0, 3], '<p>X e</p>'],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await field(t);
+      ta.value = content;
+      assert_equals(ta.value, content, 'precondition: the content');
+      ta.setRangeText(...args);
+      assert_equals(ta.value, expected, 'the range is replaced as plain text (#selection-offsets)');
+    }, `setRangeText(): ${what}`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    const set = () => { ta.value = '<p>ab</p><p><b>cd</b></p>'; ta.setSelectionRange(1, 4); };
+    set();
+    assert_equals(ta.valueText, 'ab\ncd', 'precondition: the visible text');
+    for (const [args, expected] of [
+      [['XYZ', 0, 0], [4, 7]], // Before the selection: it moves by the difference.
+      [['XYZ', 0, 1], [0, 6]], // Right up to its start, which moves to the start of the range.
+      [['XYZ', 5, 5], [1, 4]], // After it: it stays.
+      [['XYZ', 2, 3], [1, 6]], // Inside it: the end moves.
+      [['', 0, 5], [0, 0]], // All around it.
+    ]) {
+      set();
+      ta.setRangeText(...args, 'preserve');
+      assert_array_equals(range(ta), expected, `"preserve" after setRangeText(${JSON.stringify(args)}), as for any textarea (#selection-offsets)`);
+      set();
+      ta.setRangeText(...args);
+      assert_array_equals(range(ta), expected, 'which is the default');
+    }
+    assert_throws_js(TypeError, () => ta.setRangeText('x', 0, 1, 'all'), 'an unknown mode throws, as for any textarea');
+  }, 'setRangeText() preserves the selection as in any textarea, in visible text');
 </script>

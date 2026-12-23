@@ -76,4 +76,46 @@
     assert_equals(ta.format('bold'), true, 'an allowed format works');
     assert_equals(events, 1, 'and fires beforeinput');
   }, 'format() returns false for a disallowed format, and fires no beforeinput');
+
+  promise_test(async (t) => {
+    for (const value of [' ', '\t\n', 'nonsense', 'BOLD Italic', 'bold,italic', 'formatBold']) {
+      const ta = await field(t, `richtext="html" richtext-allow="${value}"`);
+      assert_equals(roundTrip(ta, ALL), FORMATS.map(([, , without]) => without).join(''), `${JSON.stringify(value)} has no format token, so no format is allowed (#the-richtext-allow-attribute)`);
+    }
+  }, 'a richtext-allow with no tokens, or only unknown ones, allows no format');
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html" richtext-allow="\n bold\titalic\f bold "');
+    assert_equals(roundTrip(ta, '<p><b>a</b> <i>b</i> <code>c</code></p>'), '<p><strong>a</strong> <em>b</em> c</p>', 'the tokens are separated by any ASCII whitespace (#the-richtext-allow-attribute)');
+  }, 'the tokens can be separated by any whitespace, and repeated');
+
+  // Each token covers everything in its row of the table, at every level.
+  promise_test(async (t) => {
+    const all = [1, 2, 3, 4, 5, 6].map((level) => `<h${level}>a</h${level}>`).join('');
+    const ta = await field(t, 'richtext="html" richtext-allow="heading"');
+    assert_equals(roundTrip(ta, all), all, 'headings of every level (#the-richtext-allow-attribute)');
+  }, 'richtext-allow="heading" allows every level');
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html" richtext-allow="bold"');
+    const nested = '<blockquote><ul><li><a href="/x"><i><b>a</b></i></a><ol><li>b</li></ol></li></ul><pre>c</pre></blockquote>';
+    assert_equals(roundTrip(ta, nested), '<p><strong>a</strong></p><p>b</p><p>c</p>', 'only bold is left, and each block\'s text is a paragraph (#sanitizing)');
+  }, 'formats that are not allowed go at every depth');
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html" richtext-allow="locked"');
+    assert_equals(roundTrip(ta, '<figure><p><b>a</b> <del><i>b</i></del></p><figcaption><a href="/x">c</a></figcaption></figure><dl><dt>d</dt><dd><ul><li>e</li></ul></dd></dl>'),
+      '<figure><p>a <del>b</del></p><figcaption>c</figcaption></figure><dl><dt>d</dt><dd><p>e</p></dd></dl>', 'the content of a locked piece is limited too (#locked-blocks)');
+  }, 'richtext-allow limits the formats inside locked pieces');
+
+  promise_test(async (t) => {
+    const ta = await field(t, 'richtext="html" richtext-allow="bold list"');
+    ta.value = '<p>a</p>';
+    ta.focus();
+    ta.select();
+    assert_false(ta.format('locked'), 'locked is never an editing action (#restricting-formats)');
+    assert_true(ta.format('list'), 'an allowed format is');
+    assert_equals(ta.value, '<ul><li>a</li></ul>');
+    assert_array_equals([...ta.formats], ['list'], 'and formats has it');
+  }, 'format() accepts each allowed token but locked');
 </script>

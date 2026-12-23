@@ -1,0 +1,63 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>richtext attribute: the page's Content Security Policy applies to a locked image, video, or audio</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#security-privacy">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#restricting-formats">
+<meta http-equiv="Content-Security-Policy" content="img-src 'none'; media-src 'none'">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // Resolves with the violations that end with this file name, or an empty list after a while.
+  function violations(t, name) {
+    return new Promise((resolve) => {
+      const seen = [];
+      const listener = (event) => { if (event.blockedURI.includes(name)) { seen.push(event.effectiveDirective); resolve(seen); } };
+      document.addEventListener('securitypolicyviolation', listener);
+      t.add_cleanup(() => document.removeEventListener('securitypolicyviolation', listener));
+      t.step_timeout(() => resolve(seen), 1000);
+    });
+  }
+
+  for (const [what, name, directive, markup] of [
+    ['an image', 'csp-a.png', 'img-src', '<img alt="" src="resources/csp-a.png">'],
+    ['a video', 'csp-b.mp4', 'media-src', '<video src="resources/csp-b.mp4"></video>'],
+    ['an audio', 'csp-c.mp3', 'media-src', '<audio src="resources/csp-c.mp3"></audio>'],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await field(t);
+      const blocked = violations(t, name);
+      ta.value = `<p>a${markup}</p>`;
+      assert_equals(ta.value, `<p>a${markup}</p>`, 'precondition: it is in the value');
+      assert_array_equals(await blocked, [directive], 'the field shows it, and the page\'s policy applies to that fetch (#security-privacy)');
+    }, `the page's policy blocks ${what} that the field shows`);
+  }
+
+  promise_test(async (t) => {
+    const locked = await field(t);
+    let blocked = violations(t, 'csp-d.png');
+    locked.value = '<p>a<img alt="" src="resources/csp-d.png"></p>';
+    assert_equals((await blocked).length, 1, 'precondition: a field that allows locked fetches it');
+    const ta = await field(t, 'richtext="html" richtext-allow="bold link"');
+    blocked = violations(t, 'csp-e');
+    ta.value = '<p>a<img alt="" src="resources/csp-e.png"><video src="resources/csp-e.mp4"></video><audio src="resources/csp-e.mp3"></audio></p>';
+    assert_equals(ta.value, '<p>a</p>', 'they are removed (#sanitizing)');
+    assert_array_equals(await blocked, [], 'a page that wants no fetches leaves locked out of richtext-allow (#security-privacy)');
+  }, 'a field that doesn\'t allow locked fetches nothing');
+
+  promise_test(async (t) => {
+    const ta = await field(t);
+    let blocked = violations(t, 'csp-f.png');
+    ta.value = '<p>a<img alt="" src="resources/csp-f.png"></p>';
+    assert_equals((await blocked).length, 1, 'precondition: the field fetches an image piece');
+    blocked = violations(t, 'csp-g');
+    ta.value = `<p>a</p><svg><image href="resources/csp-g.svg"/></svg><p style="background: url(resources/csp-g.png)">b</p>
+      <video poster="resources/csp-g.png"><source src="resources/csp-g.mp4"></video><picture><source srcset="resources/csp-g.webp"></picture>
+      <input type="image" src="resources/csp-g.gif"><table background="resources/csp-g.jpg"><tr><td>c</td></tr></table>`;
+    assert_true(ta.value.startsWith('<p>a</p><p>b</p>'), `precondition: the value was set: ${ta.value}`);
+    assert_array_equals(await blocked, [], 'only the src of a kept piece is fetched, not what sanitizing removes (#security-privacy)');
+  }, 'nothing that sanitizing removes is fetched');
+</script>

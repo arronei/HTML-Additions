@@ -350,16 +350,11 @@ is given first.
     such an event, if it fires, has no entry for an unchecked checkbox.
 16. **Other proposals.** The subtests for the formatter attribute and the collector element are in an `.optional.`
     file and are PRECONDITION_FAILED where the other feature is missing. In the combined build they should pass.
-17. **An action that a `formdata` listener changes.** Step 3 of the patched form submission algorithm checks the
-    action before the entry list is built. HTML reads the submitter's action again after that ("Let action be
-    submitter's action", after "constructing the entry list"), and the patch leaves that step unchanged. So by the
-    steps as written, a `formdata` listener that sets the form's `action` to another origin gets the JSON body posted
-    there, with no preflight, which is what "JSON is only sent to a URL with the same origin as the form's document"
-    (#the-enctype-keyword) and the cross-site request forgery paragraph of #security-privacy rule out: any page could
-    do it to any site with a form of its own. The subtest "a formdata listener that moves the action to another origin
-    does not get the JSON sent there" follows the prose and only requires that no JSON arrives at the other origin; it
-    doesn't say whether nothing is sent or the URL that was checked is used. The algorithm needs one of those: use
-    the URL from step 3.1 for the rest of the algorithm, or check the parsed action again where HTML reads it.
+17. **Settled: an action that a `formdata` listener changes is checked again.** The patched form submission algorithm
+    now makes the origin check a second time, on the parsed action that the submission uses, after the entry list is
+    built (owner's decision, 2026-12-23). So a `formdata` listener that sets the form's `action` to another origin fails
+    the submission: nothing is sent. The subtest "a formdata listener that moves the action to another origin does not
+    get the JSON sent there" requires that no JSON arrives at the other origin.
 18. **"Other redirects".** #redirects says a 307 or 308 to another origin is a network error, and "Other redirects
     drop the body and change the method to `GET`, as they do today". Read word for word, "other redirects" includes a
     307 or 308 to the form's own origin, which keeps the method and the body today. The tests read it as "301, 302,

@@ -30,19 +30,19 @@ them cover yet.
 
 ## What the patch implements
 
-Adds the format attribute to <data> and <time>, behind the FormatAttribute runtime feature (implied by HTMLAdditions). The attribute value is parsed as a format token list; <data> formats its value attribute as a number, percent, currency, unit or compact number, and <time> formats its datetime value (the datetime attribute, or its own text) as a date, time, date and time, relative time or duration. Formatting uses ICU directly (number skeletons, DateTimePatternGenerator and SimpleDateFormat with a proleptic Gregorian calendar, RelativeDateTimeFormatter, and unit formatting joined with ListFormatter for durations), with the options the spec maps to Intl, so the output matches V8's Intl objects. Numbers are formatted as exact decimals with the precision of the value. The formatting locale is the element's language, with a missing region borrowed from a navigator.languages entry of the same language and script, falling back to navigator.languages[0]. The formatted text is rendered in place of the children from a user agent shadow root (a Text node plus a default slot hidden while formatted), so the DOM never changes; it updates when format, value, datetime, lang or a <time> element's text changes, when an ancestor's language changes, and once a minute for relative times. A presentational hint gives data[format] and time[format] unicode-bidi: isolate. format reflects the attribute and formattedValue returns the formatted value.
+Adds the displayformat attribute (displayFormat in IDL) to <data> and <time>, behind the FormatAttribute runtime feature (implied by HTMLAdditions). The attribute value is parsed as a format token list; <data> formats its value attribute as a number, percent, currency, unit or compact number, and <time> formats its datetime value (the datetime attribute, or its child text content) as a date, time, date and time, relative time or duration. Formatting uses ICU directly (number skeletons, DateTimePatternGenerator and SimpleDateFormat with a proleptic Gregorian calendar, RelativeDateTimeFormatter, and unit formatting joined with ListFormatter for durations), with the options the spec maps to Intl, so the output matches V8's Intl objects. Numbers are formatted as exact decimals with the precision of the value. The convert option shows a unit from the spec's conversion table in the reader's measurement system (US for the United States, Liberia and Myanmar, UK for the United Kingdom, metric elsewhere, from the region of the first preferred language), converted with exact decimal arithmetic and rounded to the significant digits the author wrote. Values are parsed with HTML's rules: any string of digits that isn't all zeros is a year, and durations follow HTML's duration parsing rules, so repeated units add up. A relative time less than 24 hours away counts seconds, minutes or hours; further away it counts calendar days in the reader's time zone. The formatting locale is the element's language, with a missing region borrowed from a navigator.languages entry of the same language and script, falling back to navigator.languages[0]. The formatted text is rendered in place of the children from a user agent shadow root (a Text node plus a default slot hidden while formatted), so the DOM never changes; innerText, outerText, Selection.toString(), copy and find work from that text, and it updates when displayformat, value, datetime, lang or a <time> element's text changes, when an ancestor's language changes, and for relative times whenever the text is due to change (at least once a minute). A formatted relative time has its absolute date and time as its tooltip and accessible description, unless the author gave it a title. A user agent style sheet rule, data[displayformat], time[displayformat] { unicode-bidi: isolate }, inside @supports blink-feature(FormatAttribute) or blink-feature(HTMLAdditions), isolates the elements. displayFormat reflects the attribute and formattedValue returns the formatted value.
 
 ### Not implemented yet
 
 - Not compiled or run before publishing: the code was checked by reading only, including every ICU call against ICU 78 headers.
-- Intl.DurationFormat is reproduced with ICU unit formatting and ListFormatter, not called; output for a zero duration is left unformatted (the element shows its fallback), and digital durations with days or large hours may differ slightly from V8.
+- The reader's regional settings in the operating system (a 24-hour clock, date order, separators, calendar, numbering system, measurement system) are not read: formatting uses the formatting locale's defaults, and convert uses the default measurement system for the region of the first preferred language.
+- The rendering doesn't update when navigator.languages, the regional settings or the system time zone change until something else triggers an update; an ancestor's lang change updates one task later.
+- Intl.DurationFormat is reproduced with ICU unit formatting and ListFormatter, not called; digital durations with days or large hours may differ slightly from V8.
 - The hour cycle keyword (-u-hc-) is applied by changing the hour skeleton character; V8 also rewrites the resolved pattern, so leading zeros on hours can differ for some locales.
-- Values with an exponent beyond +/-1000, years after 275760, and duration components of more than 9 digits are left unformatted.
-- Seconds with more than three fractional digits are treated as invalid, as in a valid time string, though HTML's parsing rules accept them.
-- The rendering doesn't update when navigator.languages or the system time zone changes until something else triggers an update; an ancestor's lang change updates one task later.
-- No tooltip or accessible description with the absolute date of a relative time.
-- innerText still returns the children's text, not the formatted value (an open issue in the spec).
-- A <data> or <time> element whose children carry a slot attribute shows only its unslotted children as fallback once it has had a format attribute.
+- Where Intl would throw and the spec doesn't say what happens, the element is left unformatted: values with an exponent beyond +/-1000, years after 275760, seconds with more than three fraction digits, and durations of 2^53 seconds or more. Fractions of a duration finer than a millisecond are dropped. A converted value with more than 21 significant digits is formatted, where Intl.NumberFormat would throw.
+- The tooltip and accessible description of a relative time show its value as the datetime keyword in the default medium style does; an author's title wins over both.
+- A <data> or <time> element whose children carry a slot attribute shows only its unslotted children as fallback once it has had a displayformat attribute.
+- The file uses base string helpers (base::ToLowerASCII, base::IsAsciiDigit and similar) that Blink's audit_non_blink_usage presubmit doesn't list for renderer/core; it builds, but would need WTF equivalents to land.
 
 ## Before you start
 
@@ -84,6 +84,8 @@ The patch changes these files:
 - `chrome/browser/about_flags.cc`
 - `chrome/browser/flag-metadata.json`
 - `chrome/browser/flag_descriptions.h`
+- `third_party/blink/renderer/core/editing/element_inner_text.cc`
+- `third_party/blink/renderer/core/editing/iterators/text_iterator.cc`
 - `third_party/blink/renderer/core/html/build.gni`
 - `third_party/blink/renderer/core/html/format_attribute.cc`
 - `third_party/blink/renderer/core/html/format_attribute.h`
@@ -94,14 +96,31 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/html_time_element.cc`
 - `third_party/blink/renderer/core/html/html_time_element.h`
 - `third_party/blink/renderer/core/html/html_time_element.idl`
+- `third_party/blink/renderer/core/html/resources/html.css`
+- `third_party/blink/renderer/core/layout/hit_test_result.cc`
+- `third_party/blink/renderer/modules/accessibility/ax_node_object.cc`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
 - `third_party/blink/web_tests/wpt_internal/format-attribute/README.md`
+- `third_party/blink/web_tests/wpt_internal/format-attribute/REQUIREMENTS.md`
+- `third_party/blink/web_tests/wpt_internal/format-attribute/accessibility.html`
+- `third_party/blink/web_tests/wpt_internal/format-attribute/baseline-passes.json`
+- `third_party/blink/web_tests/wpt_internal/format-attribute/convert.html`
+- `third_party/blink/web_tests/wpt_internal/format-attribute/copy.https.html`
 - `third_party/blink/web_tests/wpt_internal/format-attribute/dates.html`
 - `third_party/blink/web_tests/wpt_internal/format-attribute/durations.html`
 - `third_party/blink/web_tests/wpt_internal/format-attribute/edge-cases.html`
+- `third_party/blink/web_tests/wpt_internal/format-attribute/events.html`
+- `third_party/blink/web_tests/wpt_internal/format-attribute/find-in-page.tentative.html`
 - `third_party/blink/web_tests/wpt_internal/format-attribute/idl.html`
+- `third_party/blink/web_tests/wpt_internal/format-attribute/locale-pragma.html`
 - `third_party/blink/web_tests/wpt_internal/format-attribute/locale.html`
+- `third_party/blink/web_tests/wpt_internal/format-attribute/manual/reader-settings-manual.html`
+- `third_party/blink/web_tests/wpt_internal/format-attribute/manual/user-features-manual.html`
 - `third_party/blink/web_tests/wpt_internal/format-attribute/numbers.html`
+- `third_party/blink/web_tests/wpt_internal/format-attribute/parsing.html`
+- `third_party/blink/web_tests/wpt_internal/format-attribute/reftests/formatted-text-ref.html`
+- `third_party/blink/web_tests/wpt_internal/format-attribute/reftests/formatted-text.html`
+- `third_party/blink/web_tests/wpt_internal/format-attribute/relative-update.html`
 - `third_party/blink/web_tests/wpt_internal/format-attribute/relative.html`
 - `third_party/blink/web_tests/wpt_internal/format-attribute/rendering.html`
 - `third_party/blink/web_tests/wpt_internal/format-attribute/resources/format.js`
@@ -154,7 +173,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Dates and times now match Intl.DateTimeFormat's spacing: the ICU output's U+202F before AM/PM and U+2009 between date and time (zh) are replaced with a plain space, as V8 does (https://crbug.com/1414292). The spec changes since the first patch are open issues only, so nothing else changed.
+Brought up to the reviewed spec and its 186 subtests. The attribute is now displayformat (displayFormat in IDL), as the spec renamed it. Added the convert option for unit, with the reader's measurement system and exact decimal conversion. Relative times 24 hours or more away now count calendar days in the reader's time zone instead of 24-hour periods. innerText and outerText (and Selection.toString(), through the DOM-tree text iterator) now return the formatted text of a formatted element that is being rendered. Durations are parsed with HTML's duration parsing rules ("1h 2h" is 3 hours, a T without P, seconds starting with a decimal point, and so on), and a string of fewer than four digits is a year, as HTML's rules say. The bidi isolation moved from a presentational hint to a user agent style sheet rule, so author rules of any specificity and revert behave as the spec's style sheet rule says. A relative time now has its absolute date and time as a tooltip and accessible description, and it updates when its text is due to change rather than on a fixed minute. The wpt_internal copies were resynced from the proposal's tests, and edge-cases.html was updated for the new name and extended for the new code paths.
 
 ## Feedback
 

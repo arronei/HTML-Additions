@@ -1,4 +1,4 @@
-From b2960c5001ffea9d75dd8d2a31aa512fc772a1bc Mon Sep 17 00:00:00 2001
+From 26e9d9c6f8e9cc19e42c08b21699a92bd1d8e782 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 09:25:52 -0800
 Subject: [PATCH] [Project Incubator] The highlight attribute
@@ -43,11 +43,11 @@ Not upstreamed: an experiment published by Project Incubator.
  .../renderer/core/highlight/code_tokenizer.h  |  87 ++
  .../core/highlight/code_tokenizer_test.cc     | 238 +++++
  .../highlight/highlight_pseudo_element.cc     |   2 +
- .../core/highlight/highlight_style_utils.cc   |  13 +
+ .../core/highlight/highlight_style_utils.cc   |  17 +
  .../core/html/html_attribute_names.json5      |   1 +
  .../blink/renderer/core/html/html_element.cc  |   8 +
  .../blink/renderer/core/html/html_element.idl |   4 +
- .../core/inspector/inspector_dom_agent.cc     |   2 +
+ .../core/inspector/inspector_dom_agent.cc     |   3 +
  .../renderer/core/layout/layout_object.cc     |   8 +
  .../renderer/core/paint/highlight_overlay.cc  |  62 +-
  .../renderer/core/paint/highlight_overlay.h   |  10 +-
@@ -56,7 +56,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../paint/marker_range_mapping_context.cc     |  17 +-
  .../core/paint/marker_range_mapping_context.h |   3 +
  .../renderer/core/style/computed_style.h      |  17 +-
- .../core/style/computed_style_constants.h     |   7 +-
+ .../core/style/computed_style_constants.h     |   8 +-
  .../style/computed_style_extra_fields.json5   |  17 +-
  .../core/style/style_highlight_data.cc        |  77 +-
  .../core/style/style_highlight_data.h         |  30 +
@@ -197,7 +197,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../reftests/unknown-language.html            |  25 +
  .../token-pseudo-element.html                 | 263 +++++
  tools/metrics/histograms/enums.xml            |   2 +
- 184 files changed, 7305 insertions(+), 27 deletions(-)
+ 184 files changed, 7311 insertions(+), 27 deletions(-)
  create mode 100644 third_party/blink/renderer/core/highlight/code_highlighter.cc
  create mode 100644 third_party/blink/renderer/core/highlight/code_highlighter.h
  create mode 100644 third_party/blink/renderer/core/highlight/code_tokenizer.cc
@@ -2883,19 +2883,21 @@ index e531f7f4981dc..ce3acd74f00e6 100644
            (request.pseudo_argument != CSSSelector::UniversalSelectorAtom() &&
             IsRegistered(element, request.pseudo_argument)));
 diff --git a/third_party/blink/renderer/core/highlight/highlight_style_utils.cc b/third_party/blink/renderer/core/highlight/highlight_style_utils.cc
-index 343611e9e4725..c4dbbd58d96b0 100644
+index 343611e9e4725..5ad9ac6383f05 100644
 --- a/third_party/blink/renderer/core/highlight/highlight_style_utils.cc
 +++ b/third_party/blink/renderer/core/highlight/highlight_style_utils.cc
-@@ -61,6 +61,8 @@ Color ForcedForegroundColor(PseudoId pseudo, const ColorThemeInfo& theme_info) {
-       break;
-     case kPseudoIdSpellingError:
+@@ -63,6 +63,10 @@ Color ForcedForegroundColor(PseudoId pseudo, const ColorThemeInfo& theme_info) {
      case kPseudoIdGrammarError:
-+    // Project Incubator: in forced colors, code is in the user's text color.
-+    case kPseudoIdToken:
        keyword = CSSValueID::kCanvastext;
        break;
++    // Project Incubator: in forced colors, code is in the user's text color.
++    case kPseudoIdToken:
++      keyword = CSSValueID::kCanvastext;
++      break;
      default:
-@@ -86,6 +88,8 @@ Color ForcedBackgroundColor(PseudoId pseudo, const ColorThemeInfo& theme_info) {
+       NOTREACHED();
+   }
+@@ -86,6 +90,8 @@ Color ForcedBackgroundColor(PseudoId pseudo, const ColorThemeInfo& theme_info) {
      case kPseudoIdHighlight:
        keyword = CSSValueID::kHighlight;
        break;
@@ -2904,23 +2906,25 @@ index 343611e9e4725..c4dbbd58d96b0 100644
      case kPseudoIdSpellingError:
      case kPseudoIdGrammarError:
        keyword = CSSValueID::kCanvas;
-@@ -174,6 +178,7 @@ std::optional<Color> DefaultForegroundColor(
-     case kPseudoIdSpellingError:
+@@ -175,6 +181,8 @@ std::optional<Color> DefaultForegroundColor(
      case kPseudoIdGrammarError:
      case kPseudoIdHighlight:
-+    case kPseudoIdToken:
        return std::nullopt;
++    case kPseudoIdToken:
++      return std::nullopt;
      default:
        NOTREACHED();
-@@ -219,6 +224,7 @@ Color DefaultBackgroundColor(
-     case kPseudoIdSpellingError:
+   }
+@@ -220,6 +228,8 @@ Color DefaultBackgroundColor(
      case kPseudoIdGrammarError:
      case kPseudoIdHighlight:
-+    case kPseudoIdToken:
        return Color::kTransparent;
++    case kPseudoIdToken:
++      return Color::kTransparent;
      default:
        NOTREACHED();
-@@ -264,6 +270,11 @@ bool UseForcedColors(const Document& document,
+   }
+@@ -264,6 +274,11 @@ bool UseForcedColors(const Document& document,
  bool UseDefaultHighlightColors(const ComputedStyle* pseudo_style,
                                 PseudoId pseudo,
                                 const CSSProperty& property) {
@@ -2932,7 +2936,7 @@ index 343611e9e4725..c4dbbd58d96b0 100644
    switch (property.PropertyID()) {
      case CSSPropertyID::kColor:
      case CSSPropertyID::kBackgroundColor:
-@@ -357,6 +368,8 @@ const ComputedStyle* HighlightStyleUtils::HighlightPseudoStyle(
+@@ -357,6 +372,8 @@ const ComputedStyle* HighlightStyleUtils::HighlightPseudoStyle(
        return style.HighlightData().GrammarError();
      case kPseudoIdHighlight:
        return style.HighlightData().CustomHighlightOrUniversal(pseudo_argument);
@@ -2995,18 +2999,19 @@ index c3fe7ca919235..068e333e2487c 100644
      // https://w3c.github.io/container-timing/
      [RuntimeEnabled=ContainerTiming, CEReactions, Reflect=containertiming, Measure] attribute DOMString containerTiming;
 diff --git a/third_party/blink/renderer/core/inspector/inspector_dom_agent.cc b/third_party/blink/renderer/core/inspector/inspector_dom_agent.cc
-index 7ac2c1b74cc27..2a957e2e2d39e 100644
+index 7ac2c1b74cc27..b6521f4bca9ce 100644
 --- a/third_party/blink/renderer/core/inspector/inspector_dom_agent.cc
 +++ b/third_party/blink/renderer/core/inspector/inspector_dom_agent.cc
-@@ -277,6 +277,8 @@ protocol::DOM::PseudoType InspectorDOMAgent::ProtocolPseudoElementType(
-     case kPseudoIdGrammarError:
+@@ -278,6 +278,9 @@ protocol::DOM::PseudoType InspectorDOMAgent::ProtocolPseudoElementType(
        return protocol::DOM::PseudoTypeEnum::GrammarError;
      case kPseudoIdHighlight:
+       return protocol::DOM::PseudoTypeEnum::Highlight;
 +    // Project Incubator: the protocol has no ::token() type yet.
 +    case kPseudoIdToken:
-       return protocol::DOM::PseudoTypeEnum::Highlight;
++      return protocol::DOM::PseudoTypeEnum::Highlight;
      case kPseudoIdFirstLineInherited:
        return protocol::DOM::PseudoTypeEnum::FirstLineInherited;
+     case kPseudoIdScrollbar:
 diff --git a/third_party/blink/renderer/core/layout/layout_object.cc b/third_party/blink/renderer/core/layout/layout_object.cc
 index 9a3789486d8e9..b3b6107919f8a 100644
 --- a/third_party/blink/renderer/core/layout/layout_object.cc
@@ -3397,7 +3402,7 @@ index 3adc84a9a8927..c83101cee7e37 100644
    void AddPaintImage(StyleImage* image) {
      if (!PaintImagesInternal()) {
 diff --git a/third_party/blink/renderer/core/style/computed_style_constants.h b/third_party/blink/renderer/core/style/computed_style_constants.h
-index 446626defb278..495b33425795d 100644
+index 446626defb278..05eeb5b43c363 100644
 --- a/third_party/blink/renderer/core/style/computed_style_constants.h
 +++ b/third_party/blink/renderer/core/style/computed_style_constants.h
 @@ -88,6 +88,9 @@ enum PseudoId : uint8_t {
@@ -3419,15 +3424,16 @@ index 446626defb278..495b33425795d 100644
    kLastPublicPseudoId = kPseudoIdOverscrollAreaParent,
    kFirstInternalPseudoId = kPseudoIdFirstLineInherited,
  };
-@@ -198,6 +201,7 @@ inline bool IsHighlightPseudoElement(PseudoId pseudo_id) {
-     case kPseudoIdHighlight:
+@@ -199,6 +202,8 @@ inline bool IsHighlightPseudoElement(PseudoId pseudo_id) {
      case kPseudoIdSpellingError:
      case kPseudoIdGrammarError:
-+    case kPseudoIdToken:
        return true;
++    case kPseudoIdToken:
++      return true;
      default:
        return false;
-@@ -234,6 +238,7 @@ inline bool IsTransitionPseudoElement(PseudoId pseudo_id) {
+   }
+@@ -234,6 +239,7 @@ inline bool IsTransitionPseudoElement(PseudoId pseudo_id) {
  inline bool PseudoElementHasArguments(PseudoId pseudo_id) {
    switch (pseudo_id) {
      case kPseudoIdHighlight:

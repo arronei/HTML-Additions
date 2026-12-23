@@ -1,0 +1,120 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Rating input: which attributes and IDL members apply</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/rating-input/spec/#idl">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/rating-input/spec/#fallback-hint">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/rating-input/spec/#the-clearable-attribute">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <input type="rating" id="r" list="words"><input type="rating" id="none" list="missing">
+      <datalist id="words"><option value="1" label="Poor"></datalist>`);
+    assert_rating($('#r'));
+    assert_equals($('#r').list, $('#words'), 'list applies, so it should return the datalist (#idl)');
+    assert_rating($('#none'));
+    assert_equals($('#none').list, null, 'list should be null when no datalist has the ID (HTML, list)');
+  }, 'the list IDL attribute applies');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="r" value="3">');
+    const input = $('#r');
+    assert_rating(input);
+    assert_equals(input.selectionStart, null, 'selectionStart isn\'t in the list of members that apply, so it should be null (#idl)');
+    assert_equals(input.selectionEnd, null, 'selectionEnd (#idl)');
+    assert_equals(input.selectionDirection, null, 'selectionDirection (#idl)');
+    assert_throws_dom('InvalidStateError', () => { input.selectionStart = 0; }, 'setting selectionStart should throw (#idl)');
+    assert_throws_dom('InvalidStateError', () => input.setSelectionRange(0, 1), 'setSelectionRange() should throw (#idl)');
+    assert_throws_dom('InvalidStateError', () => input.setRangeText('4'), 'setRangeText() should throw (#idl)');
+    assert_equals(input.value, '3', 'and the value should be unchanged');
+  }, 'the text selection members don\'t apply');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="r" value="3" checked>');
+    const input = $('#r');
+    assert_rating(input);
+    assert_equals(input.valueAsDate, null, 'valueAsDate isn\'t in the list of members that apply, so it should be null (#idl)');
+    assert_throws_dom('InvalidStateError', () => { input.valueAsDate = new Date(0); }, 'setting valueAsDate should throw (#idl)');
+    assert_equals(input.files, null, 'files should be null (#idl)');
+    assert_equals(input.value, '3', 'and the value should be unchanged');
+  }, 'valueAsDate and files don\'t apply');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="r" max="10" value="10" pattern="[1-5]" minlength="3" maxlength="1" title="A number from 1 to 5">');
+    const input = $('#r');
+    assert_rating(input);
+    assert_equals(input.value, '10', 'precondition: the value should be 10');
+    for (const flag of ['patternMismatch', 'tooLong', 'tooShort']) {
+      assert_false(input.validity[flag], `${flag} should be false: pattern, minlength, and maxlength don't apply, and a user agent that supports ratings ignores them (#fallback-hint, #idl)`);
+    }
+    assert_true(input.checkValidity(), 'and the rating should be valid (#fallback-hint)');
+  }, 'pattern, minlength, and maxlength are ignored');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <input type="rating" id="r"><input type="rating" id="sized" size="60">
+      <input type="rating" id="hinted" placeholder="A number from 1 to 5" inputmode="numeric" pattern="[1-5]">`);
+    assert_rating($('#r'));
+    const width = (id) => $(id).getBoundingClientRect().width;
+    assert_equals(width('#sized'), width('#r'), 'size doesn\'t apply, so it shouldn\'t change the width (#idl)');
+    assert_equals(width('#hinted'), width('#r'), 'the hints for user agents without support should change nothing (#fallback-hint)');
+  }, 'size, placeholder, inputmode, and pattern don\'t change the control\'s size');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="r" placeholder="1 to 5">');
+    assert_rating($('#r'));
+    assert_equals($('#r').placeholder, '1 to 5', 'the placeholder IDL attribute should reflect the attribute as usual (#fallback-hint)');
+    $('#r').placeholder = '1 to 10';
+    assert_equals($('#r').getAttribute('placeholder'), '1 to 10', 'and setting it should set the attribute (#fallback-hint)');
+    assert_false($('#r').matches(':placeholder-shown'), 'a user agent that supports ratings must not show the placeholder, so :placeholder-shown shouldn\'t match (#fallback-hint)');
+  }, 'a placeholder is reflected, but not shown');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<form id="f"><input type="rating" name="stars" dirname="direction" value="4"></form>');
+    assert_rating($('#f').elements[0]);
+    assert_array_equals([...new FormData($('#f'))].map(String), ['stars,4'],
+      'dirname isn\'t in the list of attributes that apply, so only the rating should be submitted (#idl)');
+  }, 'dirname doesn\'t apply');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="r"><input type="rating" id="ro" readonly><input type="rating" id="d" disabled>');
+    assert_rating($('#r'));
+    assert_true($('#r').matches(':read-write'), 'a mutable rating should match :read-write, because readonly applies (#idl)');
+    assert_true($('#ro').matches(':read-only'), 'a read-only rating should match :read-only (#idl)');
+    assert_true($('#d').matches(':read-only'), 'a disabled rating isn\'t mutable, so it should match :read-only (HTML, :read-only)');
+    assert_true($('#d').matches(':disabled'), 'a disabled rating should match :disabled (#idl)');
+  }, 'readonly and disabled apply, for the pseudo-classes too');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="text" id="t"><input type="rating" id="r" clearable="false">');
+    assert_rating($('#r'));
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'clearable');
+    assert_equals(typeof descriptor?.get, 'function', 'clearable should be an attribute of HTMLInputElement (#idl)');
+    assert_equals(typeof descriptor?.set, 'function', 'and be settable (#idl)');
+    assert_true($('#r').clearable, 'clearable="false" is present, so a boolean attribute is true (#the-clearable-attribute)');
+    $('#r').clearable = 0;
+    assert_false($('#r').hasAttribute('clearable'), 'a falsy value should remove the attribute (#the-clearable-attribute)');
+    $('#t').clearable = 'yes';
+    assert_equals($('#t').getAttribute('clearable'), '', 'it reflects on every input, whatever its type (#the-clearable-attribute)');
+  }, 'clearable is a boolean IDL attribute of every input');
+
+  promise_test(async (t) => {
+    const changes = [];
+    customElements.define('rating-clearable-log', class extends HTMLInputElement {
+      static observedAttributes = ['clearable'];
+      attributeChangedCallback(name, before, after) { changes.push(after); }
+    }, { extends: 'input' });
+    const input = document.createElement('input', { is: 'rating-clearable-log' });
+    input.type = 'rating';
+    assert_rating(input);
+    input.setAttribute('clearable', '');
+    assert_implements_optional(changes.length === 1, 'the browser supports customized built-in elements');
+    input.clearable = false;
+    assert_array_equals(changes, ['', null], 'clearable has [CEReactions], so attributeChangedCallback should have run when the setter returns (#idl)');
+  }, 'setting clearable runs custom element reactions');
+</script>

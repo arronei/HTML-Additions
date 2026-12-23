@@ -19,8 +19,10 @@ touch, or keyboard.
   to clear, never on a read-only or disabled rating, and `::clear-icon` styles it. A click on it first fires a cancelable `beforeinput`, as every clear button does. The [clearable attribute](../clearable-attribute/)
   proposal gives the same attribute to text, date, file, and other inputs.
 - `min`, `max`, and `step` default to 1, 5, and 1. `max` is the number of symbols, and `step="0.5"` gives half stars. Whole numbers are recommended but not required: for a finer scale, more symbols (`max="10"`) are easier to see, hit, and hear than halves. There is no limit on `max`, but every symbol is drawn in one row, so a long scale such as 1 to 100 belongs in `type="range"`.
-- A browser without support shows a text box. `placeholder="1 to 5"` is allowed as a hint for those browsers; a browser that draws the symbols ignores it.
-- While a mouse or pen is over the symbols, the control draws the rating a click would pick. The value, events, and what assistive technology reports do not change until the click. A browser may also let the user drag across the symbols and pick the rating where the drag ends, but pages can't count on it.
+- A browser without support shows a text box. `placeholder="1 to 5"`, `inputmode="numeric"`, and `pattern="[1-5]"` are allowed as hints for those browsers; a browser that draws the symbols ignores them.
+- While a mouse or pen is over the symbols, the control draws the rating a click would pick, lighter than a picked one. The value, events, and what assistive technology reports do not change until the click. The `:preview` pseudo-class styles the preview, and `rating-preview: none` turns it off.
+- A browser may also let the user drag across the symbols and pick the rating where the drag ends, but pages can't count on it. One that supports dragging with a finger claims movement along the row, with `touch-action: pan-y`, and leaves the rest to scrolling.
+- `autocomplete` takes `on` or `off`. With `off`, the browser doesn't put back an earlier rating when the page is reloaded.
 - A form submits `stars=4`, or nothing when there is no rating, like a radio group. `required` fails until the user
   picks a rating.
 - It's exposed as a radio group with one radio per rating, named "3 of 5" or by a `<datalist>` option's label.
@@ -30,8 +32,14 @@ touch, or keyboard.
 | Folder | Contents |
 | --- | --- |
 | [spec/](spec/) | The specification. [index.bs](spec/index.bs) is the Bikeshed source, and [index.html](spec/index.html) is the rendered spec. |
-| [polyfill/](polyfill/) | A working JavaScript implementation, a live demo, tests, and notes for browser engines. |
-| [tests/](tests/) | Conformance tests for implementations, in [web-platform-tests](https://web-platform-tests.org/) format. See [Tests](../#tests). |
+| [demo/](demo/) | The [native demo (no polyfill)](demo/): checks the browser's own implementation, with a pass or fail for each behavior and checks by eye for what script can't see. |
+| [polyfill/](polyfill/) | A working JavaScript implementation, the [polyfill demo](polyfill/demo.html), tests, and notes for browser engines. |
+| [tests/](tests/) | Conformance tests for implementations, in [web-platform-tests](https://web-platform-tests.org/) format, and [REQUIREMENTS.md](tests/REQUIREMENTS.md), which maps each requirement in the spec to its tests. See [Tests](../#tests). |
+
+| Demo | Use it to |
+| --- | --- |
+| [Native demo (no polyfill)](demo/) | Check whether a browser build implements the spec. It loads no polyfill. In stock Chromium a red banner says the feature isn't supported; 22 automated checks read NOT SUPPORTED, the 1 check of behavior the feature mustn't change reads UNCHANGED, and the 24 checks by eye are disabled. |
+| [Polyfill demo](polyfill/demo.html) | Try the feature in any browser. It runs the polyfill, so it doesn't say whether the browser implements the spec. |
 
 To rebuild the spec after editing `index.bs`, run this from this folder:
 

@@ -19,49 +19,119 @@
 
   promise_test(async (t) => {
     const $ = await fixture(t, FORM);
+    assert_rating($('#r'));
     $('#r').value = '4';
-    assert_array_equals(entries($('#f')).map(String), ['before,a', 'stars,4', 'after,b']);
+    assert_array_equals(entries($('#f')).map(String), ['before,a', 'stars,4', 'after,b'], 'a rating of 4 should add the entry stars=4, in tree order (#forms)');
   }, 'a rated rating submits its value');
 
   promise_test(async (t) => {
     const $ = await fixture(t, FORM);
-    assert_array_equals(entries($('#f')).map(String), ['before,a', 'after,b']);
+    assert_array_equals(entries($('#f')).map(String), ['before,a', 'after,b'], 'with no rating there should be no stars entry at all (#forms, #changes-to-html)');
   }, 'a rating with no rating adds no entry, like a radio group with none checked');
 
   promise_test(async (t) => {
     const $ = await fixture(t, FORM.replace('id="r"', 'id="r" disabled value="4"'));
-    assert_array_equals(entries($('#f')).map(String), ['before,a', 'after,b']);
+    assert_rating($('#r'));
+    assert_equals($('#r').value, '4', 'precondition: the disabled rating should have a value');
+    assert_array_equals(entries($('#f')).map(String), ['before,a', 'after,b'], 'a disabled rating shouldn\'t be submitted (#idl)');
   }, 'a disabled rating adds no entry');
 
   promise_test(async (t) => {
     const $ = await fixture(t, '<input type="rating" id="r" required>');
-    assert_true($('#r').validity.valueMissing, 'valueMissing with no rating');
-    assert_false($('#r').checkValidity(), 'checkValidity()');
+    assert_rating($('#r'));
+    assert_true($('#r').validity.valueMissing, 'a required rating with no rating should suffer from being missing (#forms)');
+    assert_false($('#r').checkValidity(), 'so checkValidity() should be false (#forms)');
     $('#r').value = '1';
-    assert_false($('#r').validity.valueMissing, 'not missing once rated');
-    assert_true($('#r').checkValidity(), 'valid once rated');
+    assert_false($('#r').validity.valueMissing, 'it shouldn\'t be missing once it is rated (#forms)');
+    assert_true($('#r').checkValidity(), 'and should be valid (#forms)');
   }, 'required makes a rating with no rating suffer from being missing');
 
   promise_test(async (t) => {
     const $ = await fixture(t, '<input type="rating" id="r" required readonly>');
-    assert_false($('#r').willValidate, 'willValidate');
-    assert_false($('#r').validity.valueMissing, 'valueMissing');
+    assert_rating($('#r'));
+    assert_false($('#r').willValidate, 'a read-only rating should be barred from constraint validation (#forms)');
+    assert_false($('#r').validity.valueMissing, 'and isn\'t mutable, so it can\'t suffer from being missing (#forms)');
   }, 'a read-only rating is barred from constraint validation');
 
   promise_test(async (t) => {
     const $ = await fixture(t, '<input type="rating" id="r" max="10" step="0.5">');
+    assert_rating($('#r'));
     $('#r').value = '7.5';
     for (const flag of ['rangeUnderflow', 'rangeOverflow', 'stepMismatch', 'typeMismatch', 'badInput']) {
-      assert_false($('#r').validity[flag], flag);
+      assert_false($('#r').validity[flag], `${flag} should be false: a rating is never out of range or off its step (#values)`);
     }
   }, 'a rating\'s value is always in range and on the step');
 
   promise_test(async (t) => {
     const $ = await fixture(t, '<form id="f"><input type="rating" id="r" value="2"><input type="rating" id="e"></form>');
+    assert_rating($('#r'));
     $('#r').value = '5';
     $('#e').value = '3';
     $('#f').reset();
-    assert_equals($('#r').value, '2', 'back to the value attribute');
-    assert_equals($('#e').value, '', 'back to no rating');
+    assert_equals($('#r').value, '2', 'reset should set the value back to the value attribute (#forms)');
+    assert_equals($('#e').value, '', 'and to no rating when there is no value attribute (#forms)');
   }, 'a form reset restores the value attribute');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<form id="f"><input type="rating" id="r" value="7.4"><input type="rating" id="bad" value="great"></form>');
+    $('#r').value = '2';
+    $('#bad').value = '3';
+    assert_equals($('#r').value, '2', 'precondition: the rating should change');
+    $('#f').reset();
+    await Promise.resolve();
+    assert_equals($('#r').value, '5', 'reset should sanitize value="7.4" to 5 (#forms)');
+    assert_equals($('#bad').value, '', 'and value="great" to no rating (#forms, #values)');
+    $('#r').setAttribute('value', '3');
+    await Promise.resolve();
+    assert_equals($('#r').value, '3', 'after a reset the value should follow the attribute again (HTML, the reset algorithm)');
+  }, 'a form reset sanitizes the value attribute');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="f">
+        <input name="same" value=""><input type="rating" name="same"><input type="rating" name="same" value="2">
+        <input type="rating" name="same" value="3" readonly><input type="rating" name="same" readonly>
+        <input type="rating" value="4"><input type="rating" name="" value="4">
+      </form>`);
+    assert_array_equals(entries($('#f')).map(String), ['same,', 'same,2', 'same,3'],
+      'only an unrated rating is skipped: a text field\'s empty string and a read-only rating\'s value should be submitted, and nothing without a name (#forms, #changes-to-html)');
+  }, 'only unrated ratings are skipped, also when other fields have the same name');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<form id="f"><input type="rating" name="stars" min="0" value="0" required id="r"></form>');
+    assert_rating($('#r'));
+    assert_equals($('#r').value, '0', 'with min="0", 0 is a rating value (#values)');
+    assert_array_equals(entries($('#f')).map(String), ['stars,0'], 'a value of 0 isn\'t the empty string, so it should be submitted (#forms)');
+    assert_true($('#r').checkValidity(), 'and isn\'t missing (#forms)');
+  }, 'a rating of 0 is a rating, not "no rating"');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="f"><input type="rating" id="r" required><input type="rating" id="d" required disabled>
+      <input type="rating" id="o"></form>`);
+    assert_rating($('#r'));
+    assert_true($('#r').matches(':required:invalid'), 'an unrated required rating should match :required and :invalid (#forms)');
+    assert_false($('#d').validity.valueMissing, 'a disabled rating isn\'t mutable, so it shouldn\'t suffer from being missing (#forms)');
+    assert_true($('#o').matches(':optional:valid'), 'a rating without required should be valid with no rating (#forms)');
+    $('#r').readOnly = true;
+    assert_false($('#r').validity.valueMissing, 'made read-only, it shouldn\'t be missing (#forms)');
+    $('#r').readOnly = false;
+    assert_true($('#r').validity.valueMissing, 'and should be again when it can be changed (#forms)');
+  }, 'only a mutable rating can suffer from being missing');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <iframe name="rating-submission" id="frame"></iframe>
+      <form id="f" action="resources/blank.html" target="rating-submission">
+        <input type="rating" name="food" id="food"><input type="rating" name="service" id="service">
+      </form>`);
+    assert_rating($('#food'));
+    $('#food').value = '4';
+    const search = new Promise((resolve) => $('#frame').addEventListener('load', () => {
+      const { pathname, search: query } = $('#frame').contentWindow.location;
+      if (pathname.endsWith('/blank.html')) resolve(query);
+    }));
+    $('#f').submit();
+    assert_equals(await search, '?food=4', 'the form in the example should submit food=4 and nothing for service (#example-submission)');
+  }, 'the submission example, in a real form submission');
 </script>

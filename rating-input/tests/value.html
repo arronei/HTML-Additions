@@ -15,20 +15,21 @@
     const input = document.createElement('input');
     input.type = 'rating';
     for (const [name, value] of Object.entries(attributes)) input.setAttribute(name, value);
+    assert_rating(input);
     return input;
   }
 
   test(() => {
-    assert_equals(rating().type, 'rating', 'set as "rating"');
+    assert_equals(rating().type, 'rating', 'type should return "rating" when set to "rating" (#idl)');
     const upper = document.createElement('input');
     upper.setAttribute('type', 'RATING');
-    assert_equals(upper.type, 'rating', 'set as "RATING"');
+    assert_equals(upper.type, 'rating', 'type should return "rating" for type="RATING": the keywords are ASCII case-insensitive (#the-rating-state)');
   }, 'the type IDL attribute returns "rating"');
 
   test(() => {
     const input = rating();
-    assert_equals(input.value, '', 'value');
-    assert_true(Number.isNaN(input.valueAsNumber), 'valueAsNumber');
+    assert_equals(input.value, '', 'with no value attribute the value should be the empty string, no rating (#the-rating-state)');
+    assert_true(Number.isNaN(input.valueAsNumber), 'valueAsNumber should be NaN when there is no rating (#example-idl)');
   }, 'a rating with no value attribute has no rating');
 
   // [attributes, value set, value read back]
@@ -55,54 +56,205 @@
     [{ step: '0' }, '2.5', '3'],
     [{ step: 'any' }, '3.7', '3.7'],
     [{ step: 'ANY' }, '9', '5'],
+    // Valid floating-point numbers, and strings that aren't.
+    [{}, '.4e1', '4'],
+    [{}, '3 ', ''],
+    [{}, '+3', ''],
+    [{}, '3.', ''],
+    [{}, '3abc', ''],
+    [{}, '0x3', ''],
+    [{}, 'Infinity', ''],
+    // The nearest step, counted from the minimum; the greater of two equally near ones, unless it passes the maximum.
+    [{}, '4.5', '5'],
+    [{}, '1.49', '1'],
+    [{ step: '3' }, '5', '4'],
+    [{ step: '3', max: '6' }, '6', '4'],
+    [{ step: '3', max: '10' }, '5.5', '7'],
+    [{ step: '10' }, '5', '1'],
+    [{ min: '2', step: '2', max: '10' }, '5', '6'],
+    [{ min: '1.5' }, '3', '3.5'],
+    [{ min: '0.1', max: '1', step: '0.1' }, '0.3', '0.3'],
+    [{ min: '0.1', max: '1', step: '0.1' }, '0.68', '0.7'],
+    // Without a step, the value is only clamped.
+    [{ step: 'any' }, '3.14159', '3.14159'],
+    [{ step: 'any', min: '0.5' }, '0.1', '0.5'],
+    [{ step: 'any', max: '4.5' }, '4.7', '4.5'],
+    // Odd minimums, maximums, and steps.
+    [{ min: '6' }, '9', '6'],
+    [{ min: '6' }, '3', '6'],
+    [{ max: '0' }, '3', '1'],
+    [{ min: '0' }, '0', '0'],
+    [{ min: '-3' }, '-2', '-2'],
+    [{ min: 'low', max: 'high', step: 'some' }, '9.9', '5'],
+    [{ step: '-1' }, '2.5', '3'],
+    [{ max: '1000' }, '1e2', '100'],
   ];
   for (const [attributes, value, expected] of cases) {
     test(() => {
       const input = rating(attributes);
       input.value = value;
-      assert_equals(input.value, expected);
+      assert_equals(input.value, expected, `the value sanitization algorithm should turn "${value}" into "${expected}" (#values, #snap-a-rating)`);
     }, `with ${JSON.stringify(attributes)}, setting value to "${value}" gives "${expected}"`);
   }
 
   test(() => {
-    assert_equals(document.getElementById('parsed').value, '5');
+    const parsed = document.getElementById('parsed');
+    assert_equals(parsed.value, '5', 'value="9" in the markup should be snapped to the maximum, 5 (#values)');
   }, 'a parsed value attribute is sanitized');
 
   promise_test(async (t) => {
     const $ = await fixture(t, '<input type="rating" id="r" value="5">');
     $('#r').max = '3';
     await Promise.resolve();
-    assert_equals($('#r').value, '3', 'max lowered');
+    assert_equals($('#r').value, '3', 'with max lowered to 3, the value 5 should become 3 (#values)');
     $('#r').step = '2';
     await Promise.resolve();
-    assert_equals($('#r').value, '3', 'on the new step');
+    assert_equals($('#r').value, '3', 'with step 2, 3 is still on a step from the minimum 1 (#values)');
     $('#r').min = '2';
     await Promise.resolve();
-    assert_equals($('#r').value, '2', 'snapped to the step from the new min');
+    assert_equals($('#r').value, '2', 'with min 2, 3 is between the steps 2 and 4, and 4 is over the maximum, so it should become 2 (#snap-a-rating)');
   }, 'changing min, max, or step snaps the value again, as for type=range');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="r" min="0.5" max="10" step="0.5" value="7.5">');
+    assert_equals($('#r').value, '7.5', 'precondition: 7.5 should be a rating value with step="0.5" max="10"');
+    $('#r').removeAttribute('max');
+    await Promise.resolve();
+    assert_equals($('#r').value, '5', 'without max, the maximum is the default, 5 (#values)');
+    $('#r').value = '2.5';
+    $('#r').removeAttribute('min');
+    await Promise.resolve();
+    assert_equals($('#r').value, '2.5', 'without min, the minimum is 1, and 2.5 is still on a step of 0.5 (#values)');
+    $('#r').removeAttribute('step');
+    await Promise.resolve();
+    assert_equals($('#r').value, '3', 'without step, the step is 1, so 2.5 should round up to 3 (#values)');
+  }, 'removing min, max, or step brings back the defaults and snaps the value again');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="r" min="6" value="9"><input type="rating" id="b" max="10" value="8">');
+    assert_equals($('#r').value, '6', 'with min="6" and the default maximum of 5, the maximum should be the minimum, 6 (#values)');
+    $('#b').max = '0';
+    await Promise.resolve();
+    assert_equals($('#b').value, '1', 'with max="0", the maximum should be the minimum, 1 (#values)');
+  }, 'a maximum below the minimum is the minimum');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="a" max="3abc"><input type="rating" id="b" min=" 2"><input type="rating" id="c" step="+0.5">');
+    for (const [id, value, expected, why] of [
+      ['#a', '9', '3', 'max="3abc" should parse as 3'],
+      ['#b', '1', '2', 'min=" 2" should parse as 2'],
+      ['#c', '2.5', '2.5', 'step="+0.5" should parse as 0.5'],
+    ]) {
+      assert_rating($(id));
+      $(id).value = value;
+      assert_equals($(id).value, expected, `${why}: like the Range state, it uses the rules for parsing floating-point number values (#values)`);
+    }
+  }, 'min, max, and step are parsed with the rules for parsing floating-point number values');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="r" value="2">');
+    $('#r').setAttribute('value', '9');
+    await Promise.resolve();
+    assert_equals($('#r').value, '5', 'the value should follow the value attribute, sanitized (#values)');
+    $('#r').setAttribute('value', '3');
+    await Promise.resolve();
+    assert_equals($('#r').value, '3', 'and follow it again: sanitizing "9" doesn\'t set the dirty value flag (#values)');
+    $('#r').value = '4';
+    $('#r').setAttribute('value', '1');
+    await Promise.resolve();
+    assert_equals($('#r').value, '4', 'once script has set the value, the attribute no longer changes it');
+  }, 'the value follows the value attribute, also after the attribute was sanitized, until it is changed');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="r" value="5">');
+    $('#r').max = '3';
+    await Promise.resolve();
+    assert_equals($('#r').value, '3', 'precondition: the value should be snapped to the new maximum (#values)');
+    $('#r').setAttribute('value', '2');
+    await Promise.resolve();
+    assert_equals($('#r').value, '2', 'the user agent snapped the value, which isn\'t a change by the user or script, so the value should still follow the attribute (#values, #set-the-rating)');
+  }, 'snapping the value after min, max, or step changes doesn\'t make it dirty');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input id="r">');
+    $('#r').value = '7.2';
+    $('#r').type = 'rating';
+    await Promise.resolve();
+    assert_equals($('#r').type, 'rating', 'type (#idl)');
+    assert_equals($('#r').value, '5', 'a text field\'s "7.2" should be snapped to 5 when it becomes a rating (#values)');
+    $('#r').type = 'text';
+    await Promise.resolve();
+    assert_equals($('#r').value, '5', 'and it should keep the rating as text');
+    $('#r').value = 'four';
+    $('#r').type = 'rating';
+    await Promise.resolve();
+    assert_equals($('#r').value, '', '"four" isn\'t a number, so there should be no rating (#values)');
+  }, 'changing the type to rating sanitizes the value');
 
   test(() => {
     const input = rating({ step: '0.5' });
     input.valueAsNumber = 3.5;
-    assert_equals(input.value, '3.5', 'set');
-    assert_equals(input.valueAsNumber, 3.5, 'get');
+    assert_equals(input.value, '3.5', 'setting valueAsNumber to 3.5 should set the value to "3.5" (#idl)');
+    assert_equals(input.valueAsNumber, 3.5, 'valueAsNumber should read the value as a number (#idl)');
     input.valueAsNumber = 9;
-    assert_equals(input.value, '5', 'clamped');
+    assert_equals(input.value, '5', 'valueAsNumber = 9 should be sanitized to the maximum (#values)');
     input.valueAsNumber = NaN;
-    assert_equals(input.value, '', 'NaN clears it');
-    assert_throws_js(TypeError, () => { input.valueAsNumber = Infinity; }, 'Infinity');
+    assert_equals(input.value, '', 'valueAsNumber = NaN should clear the rating (HTML, valueAsNumber)');
+    assert_throws_js(TypeError, () => { input.valueAsNumber = Infinity; }, 'an infinite number should throw a TypeError (HTML, valueAsNumber)');
   }, 'valueAsNumber applies');
 
   test(() => {
     const input = rating();
     input.stepUp();
-    assert_equals(input.value, '1', 'from no rating, stepUp gives the minimum');
+    assert_equals(input.value, '1', 'from no rating, stepUp() should pick the minimum (#example-idl)');
     input.stepUp(2);
-    assert_equals(input.value, '3', 'stepUp(2)');
+    assert_equals(input.value, '3', 'stepUp(2) from 1 (#idl)');
     input.stepDown();
-    assert_equals(input.value, '2', 'stepDown()');
+    assert_equals(input.value, '2', 'stepDown() from 3 (#idl)');
     input.stepUp(10);
-    assert_equals(input.value, '5', 'clamped to the maximum');
-    assert_throws_dom('InvalidStateError', () => rating({ step: 'any' }).stepUp(), 'step="any"');
+    assert_equals(input.value, '5', 'stepUp(10) should stop at the maximum (#idl)');
+    assert_throws_dom('InvalidStateError', () => rating({ step: 'any' }).stepUp(), 'with step="any" there is no allowed value step, so stepUp() should throw (HTML, stepUp())');
   }, 'stepUp() and stepDown() apply');
+
+  test(() => {
+    const input = rating({ step: '0.5', value: '2.5' });
+    const events = recordEvents(input);
+    input.stepUp();
+    assert_equals(input.value, '3', 'stepUp() should move by the step, 0.5 (#idl)');
+    input.stepDown(3);
+    assert_equals(input.value, '1.5', 'stepDown(3) should move by three steps (#idl)');
+    input.stepDown(10);
+    assert_equals(input.value, '1', 'stepDown(10) should stop at the minimum (#idl)');
+    assert_array_equals(events, [], 'stepping from script isn\'t a change by the user, so no events should fire (#set-the-rating)');
+    assert_throws_dom('InvalidStateError', () => rating({ step: 'any', value: '3' }).stepDown(), 'stepDown() with step="any" (HTML, stepDown())');
+  }, 'stepUp() and stepDown() move by the step, stop at the ends, and fire no events');
+
+  test(() => {
+    const half = rating({ min: '0.5' });
+    half.stepUp();
+    assert_equals(half.value, '0.5', 'from no rating, stepUp() "picks the minimum" (#example-idl), 0.5 here');
+    const two = rating({ min: '2', max: '10' });
+    two.stepUp();
+    assert_equals(two.value, '2', 'from no rating with min="2", stepUp() should pick 2 (#example-idl)');
+  }, 'stepUp() from no rating picks a minimum other than 1');
+
+  test(() => {
+    const input = rating();
+    input.stepDown();
+    assert_equals(input.value, '', 'stepDown() from no rating starts at 0 and would go up to the minimum, so HTML\'s steps return without a change (#idl; HTML, stepDown())');
+    input.stepUp();
+    assert_equals(input.value, '1', 'and stepUp() then picks the minimum (#example-idl)');
+  }, 'stepDown() from no rating leaves no rating');
+
+  test(() => {
+    // #example-sanitize
+    const input = document.createElement('input');
+    input.type = 'rating';
+    const got = [input.value];
+    for (const value of ['4', '7', '2.5', 'nice']) {
+      input.value = value;
+      got.push(input.value);
+    }
+    assert_array_equals(got, ['', '4', '5', '3', ''], 'the values in the sanitization example (#example-sanitize)');
+  }, 'the sanitization example');
 </script>

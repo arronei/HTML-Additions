@@ -1,0 +1,184 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Rating input: rating-preview, the pseudo-elements, and the user agent style sheet</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/rating-input/spec/#rendering-and-styling">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/rating-input/spec/#rendering">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/rating-input/spec/#the-rating-symbol-pseudo-element">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/rating-input/spec/#styling-the-preview">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/rating-input/spec/#the-clear-icon-pseudo-element">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const parses = (selector) => CSS.supports(`selector(${selector})`);
+  function sheet(t, text) {
+    const style = document.createElement('style');
+    style.textContent = text;
+    document.head.append(style);
+    t.add_cleanup(() => style.remove());
+    return style.sheet;
+  }
+
+  test(() => {
+    for (const selector of ['::rating-symbol', 'input::rating-symbol', '.love::rating-symbol', '::RATING-SYMBOL']) {
+      assert_true(parses(selector), `${selector} should parse (#the-rating-symbol-pseudo-element)`);
+    }
+    for (const selector of [':rating-symbol', '::rating-symbol(1)', '::rating-symbol span']) {
+      assert_false(parses(selector), `${selector} shouldn't: ::rating-symbol takes no argument and has no descendants (#the-rating-symbol-pseudo-element)`);
+    }
+  }, '::rating-symbol parses');
+
+  test(() => {
+    for (const selector of [':preview', 'input:preview', ':PREVIEW', ':not(:preview)', ':preview::rating-symbol', ':preview::clear-icon']) {
+      assert_true(parses(selector), `${selector} should parse (#styling-the-preview)`);
+    }
+    for (const selector of ['::preview', ':preview(1)']) assert_false(parses(selector), `${selector} shouldn't (#styling-the-preview)`);
+  }, ':preview parses');
+
+  test(() => {
+    assert_true(parses('::clear-icon'), '::clear-icon should parse (#the-clear-icon-pseudo-element)');
+    assert_true(parses('input[type=rating]::clear-icon'), 'and after a compound selector (#example-clear-icon)');
+  }, '::clear-icon parses');
+
+  test((t) => {
+    const rules = sheet(t, `
+      .love { accent-color: crimson; color: #ccc; font-size: 2rem; }
+      .love::rating-symbol { content: "♥"; }
+      .love:preview { accent-color: hotpink; }
+      .love:preview::rating-symbol { opacity: 1; }
+      .plain { rating-preview: none; }
+      input[type=rating]::clear-icon { content: "Clear"; font-size: 0.5em; color: LinkText; }`).cssRules;
+    assert_equals(rules.length, 6, 'no rule in the styling examples should be dropped (#example-hearts, #example-preview-style, #example-clear-icon)');
+    assert_equals(rules[4].style.getPropertyValue('rating-preview'), 'none', 'nor the rating-preview declaration (#example-preview-style)');
+  }, 'the styling examples\' rules are kept');
+
+  test(() => {
+    for (const value of ['auto', 'none', 'NONE', 'inherit', 'initial', 'unset', 'revert']) {
+      assert_true(CSS.supports('rating-preview', value), `rating-preview: ${value} should be valid (#styling-the-preview)`);
+    }
+    for (const value of ['', 'hover', 'auto none', '0', 'normal', '"none"']) {
+      assert_false(CSS.supports('rating-preview', value), `rating-preview: ${value || '(empty)'} should be invalid (#styling-the-preview)`);
+    }
+    const { style } = document.createElement('input');
+    style.setProperty('rating-preview', 'NONE');
+    assert_equals(style.getPropertyValue('rating-preview'), 'none', 'a keyword serializes in lowercase (CSSOM)');
+    assert_equals(style.ratingPreview, 'none', 'and the property has an IDL attribute, ratingPreview (CSSOM)');
+  }, 'rating-preview takes auto or none');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <div id="parent" style="rating-preview: none"><input type="rating" id="child"><input type="rating" id="inherits" style="rating-preview: inherit"></div>
+      <input type="rating" id="r">`);
+    const computed = (id) => getComputedStyle($(id)).getPropertyValue('rating-preview');
+    assert_equals(computed('#r'), 'auto', 'the initial value should be auto (#styling-the-preview)');
+    assert_equals(computed('#parent'), 'none', 'the computed value should be the specified keyword (#styling-the-preview)');
+    assert_equals(computed('#child'), 'auto', 'it isn\'t inherited (#styling-the-preview)');
+    assert_equals(computed('#inherits'), 'none', 'except with the inherit keyword (#styling-the-preview)');
+  }, 'rating-preview has the initial value auto and isn\'t inherited');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="r">');
+    assert_true(CSS.supports('rating-preview', 'none'), 'precondition: the property should be supported (#styling-the-preview)');
+    const animation = $('#r').animate({ ratingPreview: ['auto', 'none'] }, { duration: 1000, fill: 'both' });
+    animation.pause();
+    t.add_cleanup(() => animation.cancel());
+    const at = (time) => {
+      animation.currentTime = time;
+      return getComputedStyle($('#r')).getPropertyValue('rating-preview');
+    };
+    assert_array_equals([at(490), at(510)], ['auto', 'none'], 'the animation type is discrete, so the value should change halfway (#styling-the-preview)');
+  }, 'rating-preview animates discretely');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <div style="font-size: 20px"><input type="rating" id="r"><input type="rating" id="ro" readonly><input type="rating" id="d" disabled>
+      <span id="gray" style="color: GrayText">Gray</span></div>`);
+    assert_rating($('#r'));
+    const style = getComputedStyle($('#r'));
+    assert_equals(style.fontSize, '30px', 'font-size: 1.5em (#rendering)');
+    assert_equals(style.color, getComputedStyle($('#gray')).color, 'color: GrayText (#rendering)');
+    assert_equals(style.cursor, 'pointer', 'cursor: pointer (#rendering)');
+    assert_equals(getComputedStyle($('#ro')).cursor, 'default', 'cursor: default on a read-only rating (#rendering)');
+    assert_equals(getComputedStyle($('#d')).cursor, 'default', 'cursor: default on a disabled rating (#rendering)');
+    assert_equals(style.display, 'inline-block', 'a rating should be an inline-block box (#rendering)');
+  }, 'the user agent style sheet for a rating');
+
+  promise_test(async (t) => {
+    sheet(t, 'input { color: rgb(1, 2, 3); font-size: 40px; cursor: help; }');
+    const $ = await fixture(t, '<input type="rating" id="r"><input type="rating" id="ro" readonly>');
+    assert_rating($('#r'));
+    const style = getComputedStyle($('#r'));
+    assert_array_equals([style.color, style.fontSize, style.cursor, getComputedStyle($('#ro')).cursor], ['rgb(1, 2, 3)', '40px', 'help', 'help'],
+      'the rules are in the user agent style sheet, so any author rule should win, however low its specificity (#rendering)');
+  }, 'author rules win over the user agent style sheet');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <div style="font-size: 20px"><input type="rating" id="r"><input type="rating" id="c" clearable value="3"><input type="rating" id="ten" max="10"></div>`);
+    assert_rating($('#r'));
+    // "About 1.25em each": 1.25em is 37.5px here. The spec says "about", so allow a fifth either way. The content box is
+    // measured, because the style sheet says nothing about a border or padding.
+    const box = (id) => {
+      const style = getComputedStyle($(id));
+      const sum = (...names) => names.reduce((total, name) => total + parseFloat(style[name]), 0);
+      const { width, height } = $(id).getBoundingClientRect();
+      return {
+        width: width - sum('paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth'),
+        height: height - sum('paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth'),
+      };
+    };
+    assert_approx_equals(box('#r').width, 5 * 37.5, 37.5, 'five symbols should be about 1.25em wide each (#rendering)');
+    assert_approx_equals(box('#r').height, 37.5, 7.5, 'the default block size should be about 1.25em (#rendering)');
+    assert_approx_equals(box('#c').width, 6 * 37.5, 45, 'and the clear button\'s slot should add the size of one symbol (#rendering)');
+    assert_approx_equals(box('#ten').width, 10 * 37.5, 75, 'ten symbols (#rendering)');
+  }, 'the default size is about 1.25em for each symbol and the slot');
+
+  promise_test(async (t) => {
+    // The pointer may be left here by another test; it must not start a preview.
+    const $ = await fixture(t, '<div style="font-size: 20px; pointer-events: none"><input type="rating" id="r" value="3" clearable></div>');
+    assert_rating($('#r'));
+    const symbol = getComputedStyle($('#r'), '::rating-symbol');
+    assert_equals(symbol.content, '"★"', '::rating-symbol { content: "\\2605" } (#rendering)');
+    assert_equals(symbol.opacity, '1', 'and full opacity without a preview (#rendering)');
+    assert_equals(symbol.fontSize, '30px', 'the font size is inherited from the input (#the-rating-symbol-pseudo-element)');
+  }, 'the user agent style sheet for ::rating-symbol');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<div style="font-size: 20px"><input type="rating" id="r" value="3" clearable></div>');
+    assert_rating($('#r'));
+    const icon = getComputedStyle($('#r'), '::clear-icon');
+    assert_equals(icon.content, '"✕"', '::clear-icon { content: "\\2715" } (#rendering)');
+    assert_equals(icon.fontSize, '18px', 'and font-size: 0.6em of the input\'s 30px (#rendering)');
+  }, 'the user agent style sheet for ::clear-icon');
+
+  promise_test(async (t) => {
+    sheet(t, `
+      .love { accent-color: crimson; color: #ccc; font-size: 32px; }
+      .love::rating-symbol { content: "♥"; }
+      .own::rating-symbol { color: rgb(1, 2, 3); accent-color: rgb(4, 5, 6); opacity: 0.5; font-size: 50px; }
+      .own::clear-icon { content: "Clear"; font-size: 0.5em; color: rgb(7, 8, 9); }`);
+    const $ = await fixture(t, '<input type="rating" id="love" class="love" max="10" value="7"><input type="rating" id="own" class="own" clearable value="3" style="font-size: 20px">');
+    assert_rating($('#love'));
+    const love = getComputedStyle($('#love'), '::rating-symbol');
+    assert_array_equals([love.content, love.color, love.accentColor, love.fontSize], ['"♥"', 'rgb(204, 204, 204)', 'rgb(220, 20, 60)', '32px'],
+      '::rating-symbol should take its content from its rule and inherit the rest from the input (#example-hearts, #the-rating-symbol-pseudo-element)');
+    const own = getComputedStyle($('#own'), '::rating-symbol');
+    assert_array_equals([own.color, own.accentColor, own.opacity, own.fontSize], ['rgb(1, 2, 3)', 'rgb(4, 5, 6)', '0.5', '50px'],
+      'color, accent-color, opacity, and the font apply to it (#the-rating-symbol-pseudo-element)');
+    const icon = getComputedStyle($('#own'), '::clear-icon');
+    assert_array_equals([icon.content, icon.fontSize, icon.color], ['"Clear"', '10px', 'rgb(7, 8, 9)'], 'and ::clear-icon can be styled the same way (#example-clear-icon)');
+  }, '::rating-symbol and ::clear-icon take author styles and inherit from the input');
+
+  promise_test(async (t) => {
+    sheet(t, '#styled::rating-symbol { content: "WWWW"; } #small::rating-symbol { content: "."; }');
+    const $ = await fixture(t, '<input type="rating" id="r"><input type="rating" id="styled"><input type="rating" id="small">');
+    assert_rating($('#r'));
+    assert_true(CSS.supports('selector(::rating-symbol)'), 'precondition: ::rating-symbol should parse (#the-rating-symbol-pseudo-element)');
+    const width = (id) => $(id).getBoundingClientRect().width;
+    assert_equals(width('#styled'), width('#r'), 'a wide symbol shouldn\'t change the size of the box: each symbol has the same place whatever it is (#rendering)');
+    assert_equals(width('#small'), width('#r'), 'nor a narrow one (#rendering)');
+  }, 'the symbol doesn\'t change the size of the control');
+</script>

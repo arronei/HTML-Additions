@@ -1,0 +1,206 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Rating input: the preview rating</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/rating-input/spec/#pointer">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/rating-input/spec/#example-preview">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/rating-input/spec/#styling-the-preview">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/fixture.js"></script>
+<script src="resources/pointer.js"></script>
+<style>
+  /* The symbols share the content box equally, so with no padding or border each one is a fifth of the box. */
+  input { padding: 0; border: 0; margin: 0; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  // While the pointer is over the symbols an element has a preview rating, and :preview matches it: that is all script
+  // can see. What is drawn is in reftests/preview-*.html.
+  const previewed = (input) => input.matches(':preview');
+
+  promise_test(async (t) => {
+    await moveAway();
+    const $ = await fixture(t, '<form id="f"><input type="rating" id="r" name="stars" value="2" clearable></form><form id="g"><input type="rating" id="e" name="stars" required></form>');
+    const events = [];
+    for (const id of ['#r', '#e']) {
+      for (const type of ['beforeinput', 'input', 'change']) $(id).addEventListener(type, () => events.push(`${type} ${id}`));
+    }
+    await hoverAt($('#r'), 3.5 / 6);
+    assert_true(previewed($('#r')), 'precondition: with the pointer over the fourth symbol, there should be a preview rating (#pointer)');
+    assert_equals($('#r').value, '2', 'the value should be unchanged during a preview (#pointer)');
+    assert_equals($('#r').valueAsNumber, 2, 'and valueAsNumber (#pointer)');
+    assert_equals($('#r').getAttribute('value'), '2', 'and the value attribute (#pointer)');
+    assert_array_equals([...new FormData($('#f'))].map(String), ['stars,2'], 'and what the form submits (#pointer)');
+    await hoverAt($('#e'), 0.7);
+    assert_true(previewed($('#e')), 'precondition: an unrated rating should have a preview rating too (#pointer)');
+    assert_equals($('#e').value, '', 'it should still have no rating (#pointer)');
+    assert_true($('#e').validity.valueMissing, 'and still be missing (#pointer, #forms)');
+    assert_array_equals([...new FormData($('#g'))], [], 'and submit nothing (#pointer, #forms)');
+    assert_array_equals(events, [], 'and no events should fire (#pointer)');
+  }, 'a preview changes no value, validity, or submitted entry, and fires no events');
+
+  promise_test(async (t) => {
+    await moveAway();
+    const $ = await fixture(t, '<input type="rating" id="r" value="2"><br><input type="rating" id="d" value="2" disabled><br><input type="rating" id="ro" value="2" readonly>');
+    await hoverAt($('#r'), 0.7);
+    assert_true(previewed($('#r')), 'precondition: a mutable rating should have a preview rating (#pointer)');
+    await hoverAt($('#d'), 0.7);
+    assert_false(previewed($('#d')), 'a disabled rating should have none (#pointer)');
+    assert_false(previewed($('#r')), 'and the first one should have lost its own when the pointer left (#pointer)');
+    await hoverAt($('#ro'), 0.7);
+    assert_false(previewed($('#ro')), 'nor should a read-only rating (#pointer)');
+  }, 'a disabled or read-only rating has no preview');
+
+  promise_test(async (t) => {
+    await moveAway();
+    const $ = await fixture(t, '<input type="rating" id="r" value="2">');
+    for (const property of ['readOnly', 'disabled']) {
+      await hoverAt($('#r'), 0.7);
+      assert_true(previewed($('#r')), `precondition: there should be a preview before ${property} is set (#pointer)`);
+      $('#r')[property] = true;
+      await rendered();
+      assert_false(previewed($('#r')), `once ${property} is set the element isn't mutable, so it should have no preview, although the pointer didn't move (#pointer)`);
+      $('#r')[property] = false;
+      await moveAway();
+    }
+  }, 'a rating that becomes read-only or disabled under the pointer loses its preview');
+
+  promise_test(async (t) => {
+    await moveAway();
+    const $ = await fixture(t, `
+      <input type="rating" id="r" value="2" clearable style="font-size: 40px"><br><input type="rating" id="e" clearable style="font-size: 40px"><br>
+      <input type="rating" id="p" value="2" style="padding: 0 100px">`);
+    for (const id of ['#r', '#e']) {
+      await hoverAt($(id), 4.5 / 6);
+      assert_true(previewed($(id)), `precondition: over the fifth symbol of ${id} there should be a preview (#pointer)`);
+      await hoverAt($(id), 5.5 / 6);
+      assert_false(previewed($(id)), `over the clear button's slot of ${id} there should be none (#pointer)`);
+    }
+    await hoverAt($('#p'), 0.5);
+    assert_true(previewed($('#p')), 'precondition: over the third symbol there should be a preview (#pointer)');
+    await hoverAt($('#p'), 0.05);
+    assert_false(previewed($('#p')), 'over the padding, outside the row of symbols, there should be none (#pointer, #rendering)');
+  }, 'there is no preview over the clear button\'s slot or the padding');
+
+  promise_test(async (t) => {
+    await moveAway();
+    const $ = await fixture(t, '<input type="rating" id="r" value="2" style="font-size: 40px">');
+    await hoverAt($('#r'), 0.65);
+    assert_true(previewed($('#r')), 'precondition: there should be a preview before the click (#pointer)');
+    assert_equals(await clickAt($('#r'), 0.65), '4', 'the click should pick 4 (#pointer)');
+    await rendered();
+    assert_false(previewed($('#r')), 'after a click there should be no preview (#pointer)');
+    await hoverAt($('#r'), 0.75);
+    assert_false(previewed($('#r')), 'nor after the pointer moves to a point that picks the same rating, 4 (#pointer)');
+    await hoverAt($('#r'), 0.9);
+    assert_true(previewed($('#r')), 'moving to a point that picks 5 should start a preview again (#pointer)');
+    await hoverAt($('#r'), 0.7);
+    assert_true(previewed($('#r')), 'and so should coming back to the fourth symbol after that (#pointer)');
+  }, 'after a click there is no preview until the pointer moves to another rating');
+
+  promise_test(async (t) => {
+    await moveAway();
+    const $ = await fixture(t, '<input type="rating" id="r" value="2">');
+    assert_equals(await clickAt($('#r'), 0.7), '4', 'precondition: the click should pick 4 (#pointer)');
+    await rendered();
+    assert_false(previewed($('#r')), 'after a click there should be no preview (#pointer)');
+    await moveAway();
+    await hoverAt($('#r'), 0.7);
+    assert_true(previewed($('#r')), 'when the pointer leaves the row and comes back, there should be a preview, also of the same rating (#pointer)');
+  }, 'after a click, leaving the symbols and coming back starts a preview again');
+
+  promise_test(async (t) => {
+    // #example-preview
+    await moveAway();
+    const $ = await fixture(t, '<input type="rating" id="r" value="2">');
+    await hoverAt($('#r'), 0.7);
+    assert_true(previewed($('#r')), 'over the fourth star there should be a preview (#example-preview)');
+    await moveAway();
+    assert_false(previewed($('#r')), 'and none when the pointer moves off the control (#example-preview)');
+    assert_equals($('#r').value, '2', 'with the value still 2 (#example-preview)');
+    assert_equals(await clickAt($('#r'), 0.7), '4', 'a click on the fourth star should pick 4 (#example-preview)');
+    assert_equals(await clickAt($('#r'), 0.7), '', 'a second click should clear it (#example-preview)');
+    await rendered();
+    assert_false(previewed($('#r')), 'and the stars should not be drawn as a preview of 4 (#example-preview)');
+  }, 'the preview example');
+
+  promise_test(async (t) => {
+    await moveAway();
+    const $ = await fixture(t, '<input type="rating" id="r" value="2">');
+    await hoverAt($('#r'), 0.7);
+    assert_true(previewed($('#r')), 'precondition: there should be a preview (#pointer)');
+    $('#r').style.setProperty('rating-preview', 'none');
+    await rendered();
+    assert_false(previewed($('#r')), 'with rating-preview: none the element never has a preview rating (#styling-the-preview)');
+    $('#r').style.setProperty('rating-preview', 'auto');
+    await moveAway();
+    await hoverAt($('#r'), 0.7);
+    assert_true(previewed($('#r')), 'and with auto it has one again (#styling-the-preview)');
+  }, 'setting rating-preview while the pointer is over the symbols takes the preview away');
+
+  promise_test(async (t) => {
+    await moveAway();
+    const $ = await fixture(t, '<div style="rating-preview: none"><input type="rating" id="r" value="2"></div>');
+    await hoverAt($('#r'), 0.7);
+    assert_true(CSS.supports('rating-preview', 'none'), 'precondition: the rating-preview property should be supported (#styling-the-preview)');
+    assert_true(previewed($('#r')), 'rating-preview isn\'t inherited, so none on a parent shouldn\'t turn the preview off (#styling-the-preview)');
+  }, 'rating-preview: none on a parent doesn\'t turn the preview off');
+
+  promise_test(async (t) => {
+    await moveAway();
+    const $ = await fixture(t, '<input type="rating" id="r" value="2"><br><input type="range" id="range" min="1" max="5" value="2"><br><input id="text" value="2">');
+    await hoverAt($('#r'), 0.7);
+    assert_true(previewed($('#r')), 'precondition: a rating should match :preview (#styling-the-preview)');
+    for (const id of ['#range', '#text']) {
+      await hoverAt($(id), 0.7);
+      assert_false(previewed($(id)), `:preview should match only ratings, not ${id} (#styling-the-preview)`);
+    }
+  }, ':preview doesn\'t match other inputs under the pointer');
+
+  promise_test(async (t) => {
+    await moveAway();
+    const $ = await fixture(t, '<input type="rating" id="r" value="2">');
+    const { width } = $('#r').getBoundingClientRect();
+    await new test_driver.Actions().addPointer('stylus', 'pen').pointerMove(Math.round(0.2 * width), 0, { origin: $('#r') }).send();
+    await rendered();
+    assert_true(previewed($('#r')), 'a pen that hovers over the symbols is a pointer that can hover, so there should be a preview (#pointer)');
+    assert_equals($('#r').value, '2', 'and the value should be unchanged (#pointer)');
+    // Take the pen away, so that it doesn't hover over the next subtest's rating.
+    await new test_driver.Actions().addPointer('stylus', 'pen').pointerMove(780, 580).send();
+  }, 'a pen that hovers over the symbols previews a rating');
+
+  promise_test(async (t) => {
+    await moveAway();
+    const $ = await fixture(t, '<input type="rating" id="r" value="2"><br><br><br><input type="rating" id="m" value="2">');
+    await hoverAt($('#m'), 0.7);
+    assert_true(previewed($('#m')), 'precondition: the mouse should preview a rating (#pointer)');
+    await moveAway();
+    assert_equals(await tapAt(t, $('#r'), 0.7), '4', 'precondition: the tap should pick 4 (#pointer)');
+    assert_false(previewed($('#r')), 'a finger can\'t hover, so a tap should leave no preview (#pointer)');
+  }, 'a tap leaves no preview');
+
+  promise_test(async (t) => {
+    // #example-preview-style
+    const style = document.createElement('style');
+    style.textContent = `
+      .love:preview { accent-color: hotpink; }
+      .love:preview::rating-symbol { opacity: 1; }
+      .plain { rating-preview: none; }`;
+    document.head.append(style);
+    t.add_cleanup(() => style.remove());
+    await moveAway();
+    const $ = await fixture(t, '<input type="rating" id="love" class="love" value="2"><br><input type="rating" id="plain" class="plain" value="2">');
+    assert_not_equals(getComputedStyle($('#love')).accentColor, 'rgb(255, 105, 180)', 'without a preview the :preview rule shouldn\'t apply (#example-preview-style)');
+    await hoverAt($('#love'), 0.7);
+    assert_equals(getComputedStyle($('#love')).accentColor, 'rgb(255, 105, 180)', 'during a preview it should (#example-preview-style)');
+    assert_equals(getComputedStyle($('#love'), '::rating-symbol').opacity, '1', 'and the author\'s opacity should win over the user agent\'s 0.6 (#example-preview-style)');
+    await hoverAt($('#plain'), 0.7);
+    assert_false(previewed($('#plain')), 'rating-preview: none should turn the preview off (#example-preview-style)');
+  }, 'the preview styling example');
+</script>

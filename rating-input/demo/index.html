@@ -1,0 +1,579 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rating input: native implementation demo</title>
+<!-- This page tests the browser's own implementation. It must never load the polyfill. -->
+<link rel="stylesheet" href="../../resources/native-demo.css">
+<script src="../../resources/native-demo.js"
+        data-feature="the rating input type (&lt;input type=&quot;rating&quot;&gt;)"
+        data-native="(i => (i.setAttribute('type', 'rating'), i.type === 'rating'))(document.createElement('input'))"
+        data-flag="Enable HTML Additions"
+        data-polyfill-demo="../polyfill/demo.html"></script>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+  body { max-width: 56rem; margin: 0 auto; padding: 1rem; }
+  button { font: inherit; }
+  code, output { font-family: ui-monospace, monospace; }
+  h2 { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid light-dark(#d1d9e0, #3d444d); }
+  .spec { color: light-dark(#59636e, #9198a1); }
+  .example { padding: 0.75rem 1rem; border: 1px solid light-dark(#d1d9e0, #3d444d); border-radius: 0.375rem; }
+  .example > :first-child { margin-top: 0; }
+  .example > :last-child { margin-bottom: 0; }
+  output { display: block; white-space: pre-wrap; }
+  .big { font-size: 2.25rem; }
+  /* Fixtures for the automated checks: rendered, but not seen. */
+  .scratch { position: fixed; top: 0; left: 0; opacity: 0; pointer-events: none; font-size: 20px; }
+  /* The spec's styling examples (#example-hearts, #example-preview-style, #example-clear-icon), on ratings of their own so
+     the other rows show the browser's default look. */
+  .love { accent-color: crimson; color: #ccc; font-size: 2rem; }
+  .love::rating-symbol { content: "♥"; }
+  .love:preview { accent-color: hotpink; }
+  .love:preview::rating-symbol { opacity: 1; }
+  .plain { rating-preview: none; }
+  .clear-text::clear-icon { content: "Clear"; font-size: 0.5em; color: LinkText; }
+</style>
+
+<div id="native-demo-banner"></div>
+
+<header>
+  <h1>Rating input: native implementation demo</h1>
+  <p>
+    This page checks the browser’s own implementation of <code>&lt;input type="rating"&gt;</code> against the
+    <a href="../spec/index.html">Rating Input Type spec</a>. It loads <strong>no polyfill</strong>. In a browser without
+    the feature, every check of the feature reads <strong>NOT SUPPORTED</strong>, the checks of behavior the feature must
+    not change read <strong>UNCHANGED</strong>, and the checks by eye are disabled. To see the behavior in any browser, use
+    the <a href="../polyfill/demo.html">polyfill demo</a>.
+  </p>
+  <p>
+    Rows marked <strong>PASS</strong>, <strong>FAIL</strong>, <strong>NOT SUPPORTED</strong>, or
+    <strong>UNCHANGED</strong> are checked by script when the page loads, on ratings of their own, so using the examples
+    doesn’t change them; <strong>Run the checks again</strong> repeats them. A row that reads
+    <strong>PASSES WITHOUT THE FEATURE</strong> is a broken check. Rows marked <strong>CHECK BY EYE</strong> are for you:
+    script can’t press keys, move the pointer, or see what is drawn. Follow the instruction, compare with the reference, and
+    press Pass or Fail. Each row links to the part of the spec it checks.
+  </p>
+</header>
+
+<main id="main">
+  <section aria-labelledby="picking-heading">
+    <h2 id="picking-heading">Picking a rating</h2>
+    <p class="spec">A click on a symbol picks the rating that fills it, and a click on the current rating clears it. Each change
+      fires <code>input</code>, then <code>change</code>. There is no rating until the user picks one.</p>
+    <div class="example">
+      <form id="review" action="#">
+        <label id="stars-label" for="stars">Your rating</label>
+        <input type="rating" id="stars" name="stars" class="big" required>
+        <button>Send review</button> <button type="reset">Reset</button>
+      </form>
+      <output id="stars-state" aria-live="polite"></output>
+      <output id="stars-events"></output>
+    </div>
+    <div id="picking-checks"></div>
+  </section>
+
+  <section aria-labelledby="preview-heading">
+    <h2 id="preview-heading">The preview</h2>
+    <p class="spec">While the mouse is over the symbols, they are drawn for the rating a click would pick, lighter than a picked
+      rating. The value doesn’t change. <code>:preview</code> matches meanwhile, and <code>rating-preview: none</code> turns the
+      preview off.</p>
+    <div id="preview-checks"></div>
+  </section>
+
+  <section aria-labelledby="dragging-heading">
+    <h2 id="dragging-heading">Dragging and touch</h2>
+    <p class="spec">A tap is a click. Dragging across the symbols is optional; a browser that supports it with a finger claims
+      movement along the row, and leaves the rest to scrolling.</p>
+    <div id="dragging-checks"></div>
+  </section>
+
+  <section aria-labelledby="keyboard-heading">
+    <h2 id="keyboard-heading">The keyboard</h2>
+    <p class="spec">A rating is one tab stop. The arrow keys go to the next and the previous rating without wrapping, Home and End to
+      the first and the last, and Delete and Backspace clear it.</p>
+    <div id="keyboard-checks"></div>
+  </section>
+
+  <section aria-labelledby="value-heading">
+    <h2 id="value-heading">The value, min, max, and step</h2>
+    <p class="spec">The value is a number, or the empty string when there is no rating. It is snapped to the nearest step from the
+      minimum, within the minimum and the maximum, also when they change.</p>
+    <div id="value-checks"></div>
+  </section>
+
+  <section aria-labelledby="clearable-heading">
+    <h2 id="clearable-heading">The clear button</h2>
+    <p class="spec">With <code>clearable</code> there is a slot after the last symbol, with a button in it while there is a rating
+      that can be cleared. A click on it fires a cancelable <code>beforeinput</code> first.</p>
+    <div id="clearable-checks"></div>
+  </section>
+
+  <section aria-labelledby="forms-heading">
+    <h2 id="forms-heading">Forms</h2>
+    <p class="spec">A form submits the rating, or nothing when there is none, like a radio group. <code>required</code> applies, and
+      reset goes back to the <code>value</code> attribute.</p>
+    <div id="forms-checks"></div>
+  </section>
+
+  <section aria-labelledby="attributes-heading">
+    <h2 id="attributes-heading">Which attributes and members apply</h2>
+    <p class="spec"><code>placeholder</code>, <code>pattern</code>, and <code>inputmode</code> are hints for browsers without support,
+      and do nothing here. The text selection members don’t apply.</p>
+    <div id="attributes-checks"></div>
+  </section>
+
+  <section aria-labelledby="rendering-heading">
+    <h2 id="rendering-heading">Rendering and styling</h2>
+    <p class="spec">Each symbol is drawn in <code>color</code>, with its filled part over it in <code>accent-color</code>.
+      <code>::rating-symbol</code> sets the symbol, and <code>::clear-icon</code> the clear button.</p>
+    <div id="rendering-checks"></div>
+  </section>
+
+  <section aria-labelledby="a11y-heading">
+    <h2 id="a11y-heading">Assistive technology</h2>
+    <p class="spec">A rating is a radio group with one radio for each rating value.</p>
+    <div id="a11y-checks"></div>
+  </section>
+</main>
+
+<script>
+  'use strict';
+  const D = NativeDemo;
+  const spec = (anchor) => `../spec/index.html#${anchor}`;
+  const $ = (id) => document.getElementById(id);
+
+  // The first example: what it says now, and the events it fired.
+  const stars = $('stars');
+  const shown = () => {
+    $('stars-state').value = `type: ${JSON.stringify(stars.type)}   value: ${JSON.stringify(stars.value)}   valueAsNumber: ${stars.valueAsNumber}\n` +
+      `the form would submit: ${String(new URLSearchParams(new FormData($('review')))) || '(nothing)'}   valid: ${stars.validity.valid}`;
+  };
+  const log = [];
+  for (const type of ['beforeinput', 'input', 'change']) {
+    stars.addEventListener(type, (event) => {
+      log.push(`${type}${event.isTrusted ? '' : ' (untrusted)'} → ${JSON.stringify(stars.value)}`);
+      $('stars-events').value = `events: ${log.slice(-6).join(';  ')}`;
+      shown();
+    });
+  }
+  $('review').addEventListener('submit', (event) => {
+    event.preventDefault();
+    $('stars-events').value = `sent: ?${new URLSearchParams(new FormData($('review')))}`;
+  });
+  $('review').addEventListener('reset', () => setTimeout(shown));
+  shown();
+  $('stars-events').value = 'events: (none yet)';
+
+  // Each automated check builds its own controls in a box at the end of the page and removes them before it returns.
+  function scratch(html, fn, tag = 'div') {
+    const box = document.createElement(tag);
+    box.className = 'scratch';
+    box.setAttribute('aria-hidden', 'true');
+    box.innerHTML = html;
+    document.body.append(box);
+    try {
+      return fn((id) => box.querySelector(`#${id}`), box);
+    } finally {
+      box.remove();
+    }
+  }
+  const rating = (attributes = '') => `<input type="rating" id="x" ${attributes}>`;
+  const threw = (fn) => { try { fn(); return 'no error'; } catch (e) { return e.name; } };
+  const parses = (selector) => CSS.supports(`selector(${selector})`);
+  // The value a rating with these attributes has after `value` is set.
+  const valueOf = (attributes, value) => scratch(rating(attributes), (x) => { x('x').value = value; return x('x').value; });
+  // Every check of something that is ignored or unchanged starts with this, so it can't pass on a text field.
+  const typeOf = (el) => `type ${el.type}`;
+
+  // What the checks by eye need: the control works here.
+  const works = () => valueOf('', '7') === '5' ||
+    `A rating set to "7" has the value ${JSON.stringify(valueOf('', '7'))}, not "5", so the browser doesn’t implement the feature.`;
+  const worksAndParses = (...selectors) => () => {
+    const ok = works();
+    if (ok !== true) return ok;
+    const missing = selectors.filter((s) => !parses(s));
+    return !missing.length || `${missing.join(', ')} doesn’t parse here, so the page’s rules for it are dropped.`;
+  };
+
+  // A row of symbols drawn with plain HTML and CSS, for the references: `value` of `count` filled.
+  function drawn(value, { count = 5, symbol = '★', fill = '#c98a00', empty = 'GrayText', size = '2.25rem', opacity = 1, dir = 'ltr', clear = '' } = {}) {
+    const cell = 'display:inline-block;position:relative;width:1.25em;height:1.25em;line-height:1.25em;text-align:center';
+    let out = '';
+    for (let i = 0; i < count; i++) {
+      const part = Math.min(Math.max(value - i, 0), 1) * 100;
+      const inset = dir === 'rtl' ? `inset(0 0 0 ${100 - part}%)` : `inset(0 ${100 - part}% 0 0)`;
+      out += `<span style="${cell};color:${empty}">${symbol}<span style="position:absolute;inset:0;color:${fill};clip-path:${inset}">${symbol}</span></span>`;
+    }
+    if (clear) out += `<span style="${cell};color:${empty}"><span style="font-size:0.6em">${clear}</span></span>`;
+    return `<div dir="${dir}" style="font-size:${size};line-height:1.25;opacity:${opacity};white-space:nowrap">${out}</div>`;
+  }
+
+  // Picking a rating.
+  D.check('The type attribute’s rating keyword gives a rating, with no rating at first', spec('the-rating-state'), () => scratch(`${rating()}<input type="RATING" id="y">`, (x) =>
+    D.same('type rating and rating, value "", valueAsNumber NaN',
+      `type ${x('x').type} and ${x('y').type}, value ${JSON.stringify(x('x').value)}, valueAsNumber ${x('x').valueAsNumber}`)),
+  { in: '#picking-checks' });
+  D.check('click(), and a click event from script, don’t pick a rating', spec('user-interaction'), () => scratch(rating('value="2"'), (x) => {
+    const el = x('x');
+    const { left, top, width, height } = el.getBoundingClientRect();
+    el.click();
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: left + width * 0.7, clientY: top + height / 2 }));
+    return D.same('type rating, value 2', `${typeOf(el)}, value ${el.value}`);
+  }), { in: '#picking-checks' });
+  D.look('A click on a star fills the stars up to it, and a click on the current rating clears it', spec('pointer'), {
+    in: '#picking-checks',
+    precondition: works,
+    instruction: '<p>Press Reset in the form above: five empty stars, and the form would submit nothing. Click the <strong>fourth</strong> star: ' +
+      'four stars fill, the value is <code>"4"</code>, and the form would submit <code>stars=4</code>, with <code>input</code> and ' +
+      '<code>change</code> logged once each, in that order and with no “(untrusted)”. Click the second star: two. Click the second star ' +
+      'again: the rating is cleared, and the value is <code>""</code>.</p>',
+    reference: drawn(4) + '<p style="margin:0.25rem 0">then</p>' + drawn(2) + '<p style="margin:0.25rem 0">then</p>' + drawn(0),
+    referenceCaption: 'Reference, with the pointer moved away: the browser picks its own fill color',
+  });
+  D.look('With step="0.5", each half of a star is a rating', spec('pointer'), {
+    in: '#picking-checks',
+    precondition: works,
+    live: '<label>Half stars <input type="rating" class="big" id="half" step="0.5" min="0.5"></label><output id="half-value">value: ""</output>',
+    instruction: '<p>Click the left half of the third star: two and a half stars, <code>2.5</code>. Click its right half: three, <code>3</code>. ' +
+      'Click the left half of the first star: <code>0.5</code>.</p>',
+    reference: drawn(2.5),
+    referenceCaption: 'Reference: after the first click',
+  });
+  D.look('Clicking the label focuses the rating without picking one', spec('user-interaction'), {
+    in: '#picking-checks',
+    precondition: works,
+    instruction: '<p>Press Reset in the form above, then click the words “Your rating”: no star fills, and the value stays <code>""</code>. The ' +
+      'rating may get the focus. If the fourth star was picked first, clicking the words doesn’t clear it.</p>',
+  });
+
+  // The preview.
+  D.check(':preview parses, and doesn’t match a rating the pointer isn’t over', spec('styling-the-preview'), () => scratch(rating('value="2"'), (x) =>
+    D.same(':preview parses: true, ::preview: false; type rating, matches :preview: false',
+      `:preview parses: ${parses(':preview')}, ::preview: ${parses('::preview')}; ${typeOf(x('x'))}, matches :preview: ${parses(':preview') && x('x').matches(':preview')}`)),
+  { in: '#preview-checks' });
+  D.check('rating-preview takes auto or none, starts as auto, and isn’t inherited', spec('styling-the-preview'),
+    () => scratch(`<div id="p" style="rating-preview: none">${rating()}</div>`, (x) => {
+      const computed = (id) => getComputedStyle(x(id)).getPropertyValue('rating-preview') || '(no such property)';
+      return D.same('auto: valid, none: valid, hover: invalid; computed none on a parent, auto on the rating in it',
+        `${['auto', 'none', 'hover'].map((v) => `${v}: ${CSS.supports('rating-preview', v) ? 'valid' : 'invalid'}`).join(', ')}; computed ${computed('p')} on a parent, ${computed('x')} on the rating in it`);
+    }), { in: '#preview-checks' });
+  D.look('Moving the mouse over the stars previews a rating, lighter than a picked one', spec('pointer'), {
+    in: '#preview-checks',
+    precondition: worksAndParses(':preview'),
+    live: '<p style="margin:0"><input type="rating" class="big" id="hover" value="2" aria-label="Preview"></p><output id="hover-value">value: "2"</output>',
+    instruction: '<p>Move the mouse over the <strong>fourth</strong> star without pressing: four stars fill, and all five are lighter (at 60%) than when ' +
+      'the mouse is elsewhere. The value stays <code>"2"</code> and no events are logged. Move off the stars: two stars at full strength.</p>',
+    reference: drawn(4, { opacity: 0.6 }) + '<p style="margin:0.25rem 0">and with the mouse elsewhere</p>' + drawn(2),
+    referenceCaption: 'Reference: with the mouse over the fourth star',
+  });
+  D.look('After a click there is no preview until the mouse moves to another rating', spec('example-preview'), {
+    in: '#preview-checks',
+    precondition: worksAndParses(':preview'),
+    instruction: '<p>In the row above, click the fourth star and keep the mouse still: four stars at <strong>full strength</strong>, value ' +
+      '<code>"4"</code>. Click again without moving: five empty stars, not a preview of four. Move a little within the fourth star: still empty. ' +
+      'Move to the third star: a preview of three, lighter.</p>',
+    reference: drawn(4) + '<p style="margin:0.25rem 0">then</p>' + drawn(0) + '<p style="margin:0.25rem 0">then</p>' + drawn(3, { opacity: 0.6 }),
+  });
+  D.look(':preview restyles the preview, and rating-preview: none turns it off', spec('example-preview-style'), {
+    in: '#preview-checks',
+    precondition: () => (CSS.supports('rating-preview', 'none') ? worksAndParses(':preview', '::rating-symbol')() : 'The rating-preview property isn’t supported here.'),
+    live: '<p style="margin:0"><input type="rating" class="love" value="2" max="5" aria-label="Hot pink preview"></p>' +
+      '<p style="margin:0"><input type="rating" class="plain big" value="2" aria-label="No preview"></p>',
+    instruction: '<p>The first rating’s hearts are crimson when picked. Hover the fourth: four <strong>hot pink</strong> hearts at full strength. The ' +
+      'second has <code>rating-preview: none</code>: hovering the fourth star changes nothing, and clicking it still picks 4.</p>',
+    reference: drawn(4, { symbol: '♥', fill: 'hotpink', empty: '#ccc', size: '2rem' }) + drawn(2),
+    referenceCaption: 'Reference: while the mouse is over the fourth symbol of each',
+  });
+  D.look('There is no preview on a read-only or disabled rating, or over the clear button’s slot', spec('pointer'), {
+    in: '#preview-checks',
+    precondition: worksAndParses(':preview'),
+    live: '<p style="margin:0"><label>Read-only <input type="rating" class="big" readonly value="2"></label></p>' +
+      '<p style="margin:0"><label>Disabled <input type="rating" class="big" disabled value="2"></label></p>' +
+      '<p style="margin:0"><label>Clearable <input type="rating" class="big" clearable value="2"></label></p>',
+    instruction: '<p>Move the mouse over the stars of the first two: nothing changes, and the cursor is the default arrow. In the third, a star is ' +
+      'previewed, and moving on to the × puts the two stars back.</p>',
+  });
+
+  // Dragging and touch.
+  D.check('touch-action is pan-y (movement along the row is claimed) or auto (nothing is), and an author can override it', spec('dragging'),
+    () => scratch(`${rating()}<input type="rating" id="y" style="touch-action: auto">`, (x) => {
+      const action = getComputedStyle(x('x')).touchAction;
+      return { pass: x('x').type === 'rating' && ['pan-y', 'auto'].includes(action) && getComputedStyle(x('y')).touchAction === 'auto',
+        expected: 'type rating, touch-action pan-y or auto; with touch-action: auto, auto',
+        actual: `${typeOf(x('x'))}, touch-action ${action}; with touch-action: auto, ${getComputedStyle(x('y')).touchAction}` };
+    }), { in: '#dragging-checks' });
+  D.look('A press picks nothing until it is released, and nothing when it is released elsewhere', spec('dragging'), {
+    in: '#dragging-checks',
+    precondition: works,
+    live: '<p style="margin:0"><input type="rating" class="big" id="drag" value="2" aria-label="Press and drag"></p><output id="drag-value">value: "2"</output>',
+    instruction: '<p>Press on the <strong>fourth</strong> star and hold: the value stays <code>"2"</code>. Move off the control and let go: still ' +
+      '<code>"2"</code>. Press on the first star, move to the fourth, and let go there: the value becomes <code>"4"</code> with one ' +
+      '<code>input</code> and one <code>change</code>, or stays <code>"2"</code> in a browser without dragging. It is never <code>"1"</code>.</p>',
+  });
+  D.look('On a touch screen a tap picks without a preview, and a swipe across the row scrolls', spec('dragging'), {
+    in: '#dragging-checks',
+    precondition: works,
+    instruction: '<p>This needs a touch screen or touch emulation. In the row above, tap the fourth star: four stars at full strength. Put a finger ' +
+      'on the first star and swipe up: the page scrolls, and the rating stays 4. If the check above says <code>pan-y</code>, slide along the ' +
+      'stars: they fill up to the finger, the page doesn’t scroll, and lifting the finger picks the rating.</p>',
+  });
+
+  // The keyboard.
+  D.check('A read-only rating can be focused, and a disabled one can’t', spec('user-interaction'), () => scratch(`${rating('readonly')}<input type="rating" id="y" disabled>`, (x) => {
+    const got = ['x', 'y'].map((id) => { x(id).focus(); return document.activeElement === x(id); });
+    return D.same('type rating; read-only focused: true, disabled focused: false', `${typeOf(x('x'))}; read-only focused: ${got[0]}, disabled focused: ${got[1]}`);
+  }), { in: '#keyboard-checks' });
+  D.look('The keys move by one rating, stop at the ends, and clear', spec('keyboard'), {
+    in: '#keyboard-checks',
+    precondition: works,
+    instruction: '<p>In the form at the top, press Reset, then Tab until the rating has the focus indicator. Press Right arrow twice: 1, then 2. Up arrow: ' +
+      '3. Left or Down arrow: 2. End: 5, and Right arrow again changes nothing. Home: 1, and Left arrow changes nothing. Delete or Backspace: ' +
+      'no rating. Typing <kbd>4</kbd> changes nothing. One more Tab goes to “Send review”.</p>',
+  });
+  D.look('In a right-to-left rating the first star, and Left arrow’s direction, are reversed', spec('keyboard'), {
+    in: '#keyboard-checks',
+    precondition: works,
+    live: '<p dir="rtl" lang="ar" style="margin:0"><label>تقييمك <input type="rating" class="big" value="2"></label></p>',
+    instruction: '<p>The two filled stars are the <strong>rightmost</strong>. Click the leftmost star: five. Press Home, then <strong>Left</strong> ' +
+      'arrow: two stars; Right arrow: one.</p>',
+    reference: drawn(2, { dir: 'rtl' }),
+    referenceCaption: 'Reference: before the first click',
+  });
+
+  // The value.
+  D.check('The sanitization example, and more', spec('example-sanitize'), () => {
+    const rows = [['', '4', '4'], ['', '7', '5'], ['', '2.5', '3'], ['', 'nice', ''], ['', '0', '1'], ['', '+3', ''], ['step="0.5"', '2.25', '2.5'],
+      ['step="0.5"', '0.5', '1'], ['step="0.5" min="0.5"', '0.5', '0.5'], ['step="any"', '3.7', '3.7'], ['max="4.5"', '4.5', '4'],
+      ['min="4" max="2"', '3', '4'], ['step="3" max="6"', '6', '4']];
+    const label = (a, v) => `${a ? `${a} ` : ''}"${v}"`;
+    return D.same(rows.map(([a, v, r]) => `${label(a, v)} → "${r}"`).join('; '), rows.map(([a, v]) => `${label(a, v)} → "${valueOf(a, v)}"`).join('; '));
+  }, { in: '#value-checks' });
+  D.check('Changing min, max, or step snaps the value again', spec('values'), () => scratch(rating('value="5"'), (x) => {
+    const el = x('x');
+    const got = [];
+    el.max = '3'; got.push(`max=3: ${el.value}`);
+    el.step = '2'; got.push(`step=2: ${el.value}`);
+    el.min = '2'; got.push(`min=2: ${el.value}`);
+    return D.same('max=3: 3; step=2: 3; min=2: 2', got.join('; '));
+  }), { in: '#value-checks' });
+  D.check('min, max, and step parse as for a range, with a leading space or trailing letters', spec('values'), () =>
+    D.same('max="3abc": 3; min=" 2": 2', `max="3abc": ${valueOf('max="3abc"', '9')}; min=" 2": ${valueOf('min=" 2"', '1')}`), { in: '#value-checks' });
+  D.check('valueAsNumber reads and sets the rating, and NaN clears it', spec('idl'), () => scratch(rating('step="0.5"'), (x) => {
+    const el = x('x');
+    const got = [];
+    el.valueAsNumber = 3.5; got.push(`3.5: "${el.value}" ${el.valueAsNumber}`);
+    el.valueAsNumber = 9; got.push(`9: "${el.value}"`);
+    el.valueAsNumber = NaN; got.push(`NaN: "${el.value}"`);
+    got.push(`Infinity: ${threw(() => { el.valueAsNumber = Infinity; })}`);
+    return D.same('3.5: "3.5" 3.5; 9: "5"; NaN: ""; Infinity: TypeError', got.join('; '));
+  }), { in: '#value-checks' });
+  D.check('stepUp() picks the minimum from no rating and stops at the maximum; stepDown() from no rating does nothing', spec('example-idl'), () => scratch(rating(), (x) => {
+    const el = x('x');
+    const got = [];
+    el.stepDown(); got.push(`stepDown() "${el.value}"`);
+    el.stepUp(); got.push(`stepUp() "${el.value}"`);
+    el.stepUp(9); got.push(`stepUp(9) "${el.value}"`);
+    el.stepDown(); got.push(`stepDown() "${el.value}"`);
+    el.step = 'any';
+    got.push(`step=any: ${threw(() => el.stepUp())}`);
+    return D.same('stepDown() ""; stepUp() "1"; stepUp(9) "5"; stepDown() "4"; step=any: InvalidStateError', got.join('; '));
+  }), { in: '#value-checks' });
+  D.check('The value follows the value attribute until it is changed', spec('values'), () => scratch(rating('value="9"'), (x) => {
+    const el = x('x');
+    const got = [el.value];
+    el.setAttribute('value', '2'); got.push(el.value);
+    el.value = '3';
+    el.setAttribute('value', '4'); got.push(el.value);
+    return D.same('value="9": 5, then value="2": 2, then set to 3: 3', `value="9": ${got[0]}, then value="2": ${got[1]}, then set to 3: ${got[2]}`);
+  }), { in: '#value-checks' });
+  D.check('A range and a number input are unchanged', spec('changes-to-html'), () => scratch('<input type="range" id="r" min="1" max="5"><input type="number" id="n" max="5" value="7.5">', (x) =>
+    D.same('range "3"; number "7.5", rangeOverflow true', `range "${x('r').value}"; number "${x('n').value}", rangeOverflow ${x('n').validity.rangeOverflow}`)),
+  { in: '#value-checks', unchanged: true });
+
+  // The clear button.
+  D.check('clearable reflects the attribute', spec('the-clearable-attribute'), () => scratch(rating('clearable'), (x) => {
+    const el = x('x');
+    const got = [`present: ${el.clearable}`];
+    el.clearable = false; got.push(`set to false: ${el.hasAttribute('clearable')}`);
+    el.clearable = true; got.push(`set to true: ${JSON.stringify(el.getAttribute('clearable'))}`);
+    return D.same('type rating; present: true; set to false: false; set to true: ""', `${typeOf(el)}; ${got.join('; ')}`);
+  }), { in: '#clearable-checks' });
+  D.check('The clear button’s slot is as wide as a star, whether or not the button is shown', spec('rendering'),
+    () => scratch(`${rating()}<input type="rating" id="c" clearable><input type="rating" id="v" clearable value="3">`, (x) => {
+      const width = (id) => {
+        const style = getComputedStyle(x(id));
+        return x(id).getBoundingClientRect().width - ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth'].reduce((sum, p) => sum + parseFloat(style[p]), 0);
+      };
+      const slots = Math.round(width('c') / width('x') * 50) / 10;
+      return { pass: slots === 6 && Math.abs(width('c') - width('v')) < 0.5,
+        expected: '6 slots instead of 5, the same with and without a rating',
+        actual: `${slots} slots instead of 5, ${Math.abs(width('c') - width('v')) < 0.5 ? 'the same' : 'not the same'} with and without a rating` };
+    }), { in: '#clearable-checks' });
+  D.look('An × appears after the last star while there is a rating to clear, and clears it', spec('the-clearable-attribute'), {
+    in: '#clearable-checks',
+    precondition: works,
+    live: '<label>Clearable <input type="rating" class="big" id="clearable" clearable required value="4"></label><output id="clearable-value">value: "4"</output>',
+    instruction: '<p>There is an × after the fifth star, although the rating is required. Click it: the rating is cleared, the × goes, and nothing around ' +
+      'the control moves; <code>beforeinput</code>, <code>input</code>, <code>change</code> are logged. Click the empty slot: nothing. Click the ' +
+      'third star: the × is back, and no <code>beforeinput</code> is logged for the star.</p>',
+    reference: drawn(4, { clear: '✕' }) + '<p style="margin:0.25rem 0">then</p>' + drawn(0, { clear: '&nbsp;' }),
+  });
+  D.look('A canceled beforeinput stops the clear button and nothing else', spec('pointer'), {
+    in: '#clearable-checks',
+    precondition: works,
+    live: '<label>Guarded <input type="rating" class="big" id="guarded" clearable value="4"></label><output id="guarded-value">value: "4"</output>',
+    instruction: '<p>This page cancels <code>beforeinput</code> on this rating. Click the ×: the rating stays 4. Click the fourth star, or press Delete: ' +
+      'it is cleared.</p>',
+  });
+  D.look('A read-only or disabled rating shows no ×', spec('the-clearable-attribute'), {
+    in: '#clearable-checks',
+    precondition: works,
+    live: '<p style="margin:0"><label>Read-only <input type="rating" class="big" clearable readonly value="4"></label></p>' +
+      '<p style="margin:0"><label>Disabled <input type="rating" class="big" clearable disabled value="4"></label></p>',
+    instruction: '<p>Both have a slot for the button and nothing in it.</p>',
+    reference: drawn(4, { clear: '&nbsp;' }) + drawn(4, { clear: '&nbsp;' }),
+    referenceCaption: 'Reference: the browser may draw a disabled control fainter',
+  });
+
+  // Forms.
+  D.check('A rating submits its value, and an unrated one submits nothing', spec('example-submission'),
+    () => scratch('<input type="rating" name="food" id="x"><input type="rating" name="service"><input name="text">', (x, form) => {
+      const before = new URLSearchParams(new FormData(form)).toString();
+      x('x').value = '4';
+      return D.same('unrated: text=; rated: food=4&text=', `unrated: ${before}; rated: ${new URLSearchParams(new FormData(form))}`);
+    }, 'form'), { in: '#forms-checks' });
+  D.check('required fails until there is a rating, and a read-only rating is barred from validation', spec('forms'),
+    () => scratch(`${rating('required')}<input type="rating" id="y" required readonly>`, (x) => {
+      const missing = x('x').validity.valueMissing;
+      x('x').value = '1';
+      return D.same('type rating; missing: true, rated 1: false; read-only willValidate: false',
+        `${typeOf(x('x'))}; missing: ${missing}, rated 1: ${x('x').validity.valueMissing}; read-only willValidate: ${x('y').willValidate}`);
+    }), { in: '#forms-checks' });
+  D.check('Reset goes back to the value attribute, sanitized', spec('forms'), () => scratch(rating('value="7.4"'), (x, form) => {
+    x('x').value = '2';
+    const before = x('x').value;
+    form.reset();
+    return D.same('2, then 5', `${before}, then ${x('x').value}`);
+  }, 'form'), { in: '#forms-checks' });
+  D.look('Sending the form without a rating is blocked', spec('example-intro'), {
+    in: '#forms-checks',
+    precondition: works,
+    instruction: '<p>In the form at the top, press Reset, then “Send review”: the browser says the rating is missing, and nothing is sent. Pick four stars ' +
+      'and send again: the page says <code>sent: ?stars=4</code>.</p>',
+  });
+  D.look('With autocomplete="off", reloading doesn’t bring back a rating', spec('autocomplete'), {
+    in: '#forms-checks',
+    precondition: works,
+    live: '<label>autocomplete="off" <input type="rating" class="big" autocomplete="off"></label>',
+    instruction: '<p>Pick a rating and reload the page (not a forced reload), then follow a link and come back: five empty stars both times.</p>',
+    reference: drawn(0),
+  });
+
+  // Attributes.
+  D.check('pattern, minlength, maxlength, and dirname are ignored', spec('fallback-hint'),
+    () => scratch('<input type="rating" id="x" name="x" max="10" value="10" pattern="[1-5]" maxlength="1" minlength="3" dirname="dir">', (x, form) =>
+      D.same('type rating, valid: true, submits x=10', `${typeOf(x('x'))}, valid: ${x('x').validity.valid}, submits ${new URLSearchParams(new FormData(form))}`), 'form'),
+    { in: '#attributes-checks' });
+  D.check('The placeholder is reflected, but not shown', spec('fallback-hint'), () => scratch(rating('placeholder="1 to 5"'), (x) =>
+    D.same('type rating, placeholder "1 to 5", :placeholder-shown false',
+      `${typeOf(x('x'))}, placeholder ${JSON.stringify(x('x').placeholder)}, :placeholder-shown ${x('x').matches(':placeholder-shown')}`)), { in: '#attributes-checks' });
+  D.check('The text selection members don’t apply, and list does', spec('idl'), () => scratch(`${rating('value="3" list="words"')}<datalist id="words"></datalist>`, (x) =>
+    D.same('selectionStart null, setSelectionRange(): InvalidStateError, list #words',
+      `selectionStart ${x('x').selectionStart}, setSelectionRange(): ${threw(() => x('x').setSelectionRange(0, 1))}, list #${x('x').list?.id}`)), { in: '#attributes-checks' });
+  D.look('No placeholder and no list of suggestions', spec('fallback-hint'), {
+    in: '#attributes-checks',
+    precondition: works,
+    live: '<label>Service <input type="rating" class="big" list="service-words" placeholder="1 to 5"></label>' +
+      '<datalist id="service-words"><option value="1" label="Poor"><option value="2" label="Fair"><option value="3" label="Good">' +
+      '<option value="4" label="Very good"><option value="5" label="Excellent"></datalist>',
+    instruction: '<p>Five empty stars with no “1 to 5” anywhere. Click a star and press Down arrow: no list with “Poor” to “Excellent” opens.</p>',
+    reference: drawn(0),
+  });
+
+  // Rendering.
+  D.check('The user agent style sheet: size, color, cursor, and the default size', spec('rendering'),
+    () => scratch(`${rating()}<input type="rating" id="y" readonly><span id="gray" style="color: GrayText"></span>`, (x) => {
+      const style = getComputedStyle(x('x'));
+      const size = parseFloat(style.width) / parseFloat(style.fontSize) / 5;
+      return { pass: style.fontSize === '30px' && style.color === getComputedStyle(x('gray')).color && style.cursor === 'pointer' &&
+          getComputedStyle(x('y')).cursor === 'default' && style.display === 'inline-block' && Math.abs(size - 1.25) < 0.25,
+        expected: 'font-size 1.5em, GrayText, cursor pointer (default when read-only), inline-block, about 1.25em a star',
+        actual: `font-size ${parseFloat(style.fontSize) / 20}em, ${style.color === getComputedStyle(x('gray')).color ? 'GrayText' : style.color}, cursor ${style.cursor} ` +
+          `(${getComputedStyle(x('y')).cursor} when read-only), ${style.display}, ${Math.round(size * 100) / 100}em a star` };
+    }), { in: '#rendering-checks' });
+  D.check('::rating-symbol and ::clear-icon parse, and have the default symbols', spec('the-rating-symbol-pseudo-element'), () => scratch(rating('clearable value="3"'), (x) =>
+    D.same('::rating-symbol: true, content "★"; ::clear-icon: true, content "✕"',
+      ['::rating-symbol', '::clear-icon'].map((p) => `${p}: ${parses(p)}, content ${getComputedStyle(x('x'), p).content || '(none)'}`).join('; '))),
+  { in: '#rendering-checks' });
+  D.look('A fraction is drawn exactly', spec('rendering'), {
+    in: '#rendering-checks',
+    precondition: works,
+    live: '<label>Average rating <input type="rating" class="big" readonly step="any" value="3.7"></label>',
+    instruction: '<p>Three full stars, a fourth filled for 70% of its width from the left, and an empty one. It can be focused with Tab, but neither ' +
+      'clicks nor keys change it.</p>',
+    reference: drawn(3.7),
+  });
+  D.look('accent-color, color, and ::rating-symbol style the symbols', spec('example-hearts'), {
+    in: '#rendering-checks',
+    precondition: worksAndParses('::rating-symbol'),
+    live: '<label>How much do you like it? <input type="rating" class="love" style="font-size: 1.25rem" max="10" value="7"></label>',
+    instruction: '<p>Ten hearts, seven of them crimson and three light grey.</p>',
+    reference: drawn(7, { count: 10, symbol: '♥', fill: 'crimson', empty: '#ccc', size: '1.25rem' }),
+  });
+  D.look('::clear-icon styles the clear button', spec('example-clear-icon'), {
+    in: '#rendering-checks',
+    precondition: worksAndParses('::clear-icon'),
+    live: '<input type="rating" class="big clear-text" clearable value="3" aria-label="Clear icon styled">',
+    instruction: '<p>The word “Clear”, in the color of a link, takes the place of the × in the slot after the last star.</p>',
+    reference: `<div style="font-size:2.25rem;display:flex;align-items:center">${drawn(3)}<span style="font-size:0.5em;color:LinkText;margin-inline-start:0.25em">Clear</span></div>`,
+  });
+  D.look('In a vertical writing mode the stars run down the page', spec('rendering'), {
+    in: '#rendering-checks',
+    precondition: works,
+    live: '<input type="rating" class="big" value="2" aria-label="Vertical" style="writing-mode: vertical-rl">',
+    instruction: '<p>Five stars in a column, the top two filled. Click the fourth from the top: four are filled.</p>',
+    reference: `<div style="font-size:2.25rem;line-height:1.25;width:1.25em;text-align:center"><span style="color:#c98a00">★<br>★</span><br><span style="color:GrayText">★<br>★<br>★</span></div>`,
+  });
+  D.look('Forced colors draw the filled part in Highlight and the rest in GrayText', spec('rendering'), {
+    in: '#rendering-checks',
+    precondition: works,
+    live: '<div style="background: Canvas"><input type="rating" class="big" value="3" aria-label="Forced colors" style="color: pink; accent-color: lime"></div>',
+    instruction: '<p>Turn on forced colors (a Windows contrast theme, or Chrome DevTools: Rendering, Emulate CSS media feature forced-colors). The lime and pink ' +
+      'stars become three in Highlight and two in GrayText.</p>',
+    reference: `<div style="forced-color-adjust:none;background:Canvas">${drawn(3, { fill: 'Highlight' })}</div>`,
+    referenceCaption: 'Reference: the system’s Highlight and GrayText',
+  });
+
+  // Assistive technology.
+  D.look('A radio group with one radio for each rating, named by the list', spec('accessibility-mapping'), {
+    in: '#a11y-checks',
+    precondition: works,
+    instruction: '<p>Open the accessibility inspector (Chrome DevTools: Elements, Accessibility, full tree) or use a screen reader. The first form’s rating, at ' +
+      '4, is a <code>radiogroup</code> named “Your rating”, required, with five radios “1 of 5” to “5 of 5” and the fourth checked. The “Service” rating ' +
+      'above has the radios “Poor”, “Fair”, “Good”, “Very good”, “Excellent”. With focus, the checked radio is exposed as focused, or the first when ' +
+      'there is no rating.</p>',
+    reference: '<pre style="margin:0">radiogroup "Your rating" (required)\n  radio "1 of 5"\n  radio "2 of 5"\n  radio "3 of 5"\n  radio "4 of 5" (checked)\n  radio "5 of 5"</pre>',
+  });
+  D.look('The clear button and a read-only value are exposed', spec('accessibility-mapping'), {
+    in: '#a11y-checks',
+    precondition: works,
+    instruction: '<p>The “Clearable” rating has a button “Clear rating” after its radios while there is a rating, and none otherwise. “Average rating” has the ' +
+      'read-only state and the description “3.7 of 5”, and no radio is checked.</p>',
+    reference: '<pre style="margin:0">radiogroup "Clearable"\n  radio … (five)\n  button "Clear rating"\n\nradiogroup "Average rating" (read-only)\n  description: "3.7 of 5"</pre>',
+  });
+
+  // The value and events of the ratings used by the checks by eye, beside each. The rows are added to the page at
+  // DOMContentLoaded, by listeners registered before this one.
+  document.addEventListener('DOMContentLoaded', () => {
+    $('guarded').addEventListener('beforeinput', (event) => event.preventDefault());
+    for (const id of ['half', 'hover', 'drag', 'clearable', 'guarded']) {
+      const events = [];
+      for (const type of ['beforeinput', 'input', 'change']) {
+        $(id).addEventListener(type, () => {
+          events.push(type);
+          $(`${id}-value`).value = `value: ${JSON.stringify($(id).value)}   events: ${events.slice(-6).join(', ')}`;
+        });
+      }
+    }
+  });
+</script>

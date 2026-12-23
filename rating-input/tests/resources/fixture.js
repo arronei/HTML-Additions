@@ -18,3 +18,12 @@ function recordEvents(element) {
   for (const type of ['input', 'change']) element.addEventListener(type, () => events.push(type));
   return events;
 }
+
+// The precondition of every subtest that checks that something is ignored or doesn't change: in a browser without the
+// feature the input is in the Text state, and most of those subtests would pass for the wrong reason.
+function assert_rating(input) {
+  assert_equals(input.type, 'rating', 'precondition: the input should be in the Rating state (#the-rating-state, #idl)');
+}
+
+// Two rendering updates, after which a browser that updates hover states, styles, or layout later has done so.
+const rendered = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));

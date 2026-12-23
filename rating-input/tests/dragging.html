@@ -1,0 +1,132 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Rating input: pressing and dragging</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/rating-input/spec/#dragging">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/rating-input/spec/#pointer">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/fixture.js"></script>
+<script src="resources/pointer.js"></script>
+<style>
+  /* The symbols share the content box equally, so with no padding or border each one is a fifth of the box. */
+  input { padding: 0; border: 0; margin: 0; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  // Dragging is optional (#dragging), so these check only what holds with or without it: a press picks nothing until it
+  // ends, a press released on another symbol picks that symbol's rating or nothing, and one released outside changes
+  // nothing. What a drag that is supported looks like is in the manual tests.
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="r" value="2" style="font-size: 40px">');
+    const events = recordEvents($('#r'));
+    const held = await pressAndMove($('#r'), [0.7], () => `${$('#r').value} ${events.length}`);
+    assert_greater_than(held.length, 0, 'precondition: the button should have been held for at least a frame');
+    assert_array_equals([...new Set(held)], ['2 0'], 'a press isn\'t a click yet, so the value shouldn\'t change and no events should fire while the button is down (#pointer, #dragging)');
+    assert_equals($('#r').value, '4', 'the release completes the click, which should pick 4 (#pointer)');
+    assert_array_equals(events, ['input', 'change'], 'with one input and one change (#set-the-rating)');
+  }, 'a press picks a rating only when it is released');
+
+  promise_test(async (t) => {
+    // #example-dragging
+    const $ = await fixture(t, '<input type="rating" id="r" style="font-size: 40px">');
+    const events = recordEvents($('#r'));
+    const during = await pressAndMove($('#r'), [0.3, 0.5, 0.7], () => `"${$('#r').value}" ${events.length}`);
+    assert_rating($('#r'));
+    assert_greater_than(during.length, 0, 'precondition: the button should have been held for at least a frame');
+    assert_array_equals([...new Set(during)], ['"" 0'], 'whether or not the user agent supports dragging, the value shouldn\'t change and no events should fire until the release (#dragging)');
+    assert_in_array($('#r').value, ['4', ''], 'pressed on 2 and released on 4, the rating should be 4, or unchanged when the user agent treats it as nothing (#dragging)');
+    assert_array_equals(events, $('#r').value ? ['input', 'change'] : [], 'and it should be set once (#dragging)');
+    $('#r').value = '';
+    assert_equals(await clickAt($('#r'), 0.3), '2', 'a click should still pick (#pointer)');
+  }, 'a press released on another symbol picks that symbol\'s rating, once, or nothing');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="r" value="2" style="font-size: 40px"><p>Below</p>');
+    const events = recordEvents($('#r'));
+    const { width } = $('#r').getBoundingClientRect();
+    await new test_driver.Actions().pointerMove(Math.round(0.2 * width), 0, { origin: $('#r') }).pointerDown()
+      .pointerMove(Math.round(0.3 * width), 0, { origin: $('#r') }).pointerMove(0, 150, { origin: $('#r') }).pointerUp().send();
+    await rendered();
+    assert_equals($('#r').value, '2', 'a press on a symbol released outside the row of symbols should change nothing (#dragging)');
+    assert_array_equals(events, [], 'and fire no events (#dragging)');
+    assert_equals(await clickAt($('#r'), 0.7), '4', 'and the next click should pick as usual (#pointer)');
+  }, 'a press released outside the symbols changes nothing');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<p id="start">Start here</p><input type="rating" id="r" value="2" style="font-size: 40px">');
+    const events = recordEvents($('#r'));
+    const { width } = $('#r').getBoundingClientRect();
+    await new test_driver.Actions().pointerMove(0, 0, { origin: $('#start') }).pointerDown()
+      .pointerMove(Math.round(0.2 * width), 0, { origin: $('#r') }).pointerUp().send();
+    await rendered();
+    assert_equals($('#r').value, '2', 'a press that started elsewhere is neither a click on the symbols nor a drag across them (#pointer, #dragging)');
+    assert_array_equals(events, [], 'so it should fire no events (#set-the-rating)');
+    assert_equals(await clickAt($('#r'), 0.7), '4', 'and the next click should pick as usual (#pointer)');
+  }, 'a press that starts outside and is released on a symbol changes nothing');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="ro" readonly value="2" style="font-size: 40px"><br><input type="rating" id="r" value="2" style="font-size: 40px">');
+    const events = recordEvents($('#ro'));
+    await pressAndMove($('#ro'), [0.3, 0.5, 0.7]);
+    assert_equals($('#ro').value, '2', 'a read-only rating can\'t be dragged (#set-the-rating step 1)');
+    assert_array_equals(events, [], 'and no events should fire (#set-the-rating step 1)');
+    assert_equals(await clickAt($('#r'), 0.7), '4', 'a mutable rating changes (#pointer)');
+  }, 'dragging across a read-only rating changes nothing');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="r" value="4" style="font-size: 40px">');
+    assert_rating($('#r'));
+    // Only touch-action tells script whether the user agent supports dragging, and only with a finger.
+    const drags = getComputedStyle($('#r')).touchAction !== 'auto';
+    const events = recordEvents($('#r'));
+    await new test_driver.Actions().addPointer('finger', 'touch')
+      .pointerMove(offsetTo($('#r'), 0.3), 0, { origin: $('#r') }).pointerDown()
+      .pointerMove(offsetTo($('#r'), 0.5), 0, { origin: $('#r') }).pointerMove(offsetTo($('#r'), 0.7), 0, { origin: $('#r') })
+      .pointerUp().send();
+    await rendered();
+    if (drags) {
+      assert_equals($('#r').value, '4', 'touch-action claims the row, so the finger drags the rating, and a drag that ends on the current rating, 4, should never clear it (#dragging)');
+      assert_array_equals(events, [], 'and as the rating is still 4, no events should fire (#set-the-rating step 3)');
+    } else {
+      assert_in_array($('#r').value, ['4', ''], 'without dragging, a press released on another symbol is a click there, which clears the current rating, or nothing (#dragging)');
+      assert_array_equals(events, $('#r').value ? [] : ['input', 'change'], 'with one input and one change if it cleared it (#set-the-rating)');
+    }
+  }, 'a finger that is dragged to the current rating never clears it');
+
+  promise_test(async (t) => {
+    await moveAway();
+    const $ = await fixture(t, '<input type="rating" id="r" value="2" style="font-size: 40px">');
+    const during = await pressAndMove($('#r'), [0.3, 0.7], () => $('#r').matches(':preview'));
+    assert_greater_than(during.length, 0, 'precondition: the button should have been held for at least a frame');
+    assert_true(during.at(-1), 'with the mouse held down over another symbol, that rating is previewed: as a drag where dragging is supported (#dragging), and as a hover otherwise (#pointer)');
+    assert_equals($('#r').value === '4' || $('#r').value === '2', true, 'then the release picks 4, or nothing (#dragging)');
+  }, 'the rating under a mouse that is dragged is previewed');
+
+  promise_test(async (t) => {
+    await moveAway();
+    const $ = await fixture(t, '<input type="rating" id="r" value="2" style="font-size: 40px; rating-preview: none"><br><input type="rating" id="p" value="2" style="font-size: 40px">');
+    const during = await pressAndMove($('#r'), [0.3, 0.7], () => $('#r').matches(':preview'));
+    assert_false(during.includes(true), 'rating-preview: none should turn the preview off during a drag too (#styling-the-preview)');
+    assert_in_array($('#r').value, ['4', '2'], 'and the drag should still pick the rating where it ends, 4, where dragging is supported (#styling-the-preview, #dragging)');
+    await hoverAt($('#p'), 0.7);
+    assert_true($('#p').matches(':preview'), 'another rating is previewed (#pointer)');
+  }, 'rating-preview: none turns the preview off during a drag');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <input type="rating" id="h"><input type="rating" id="v" style="writing-mode: vertical-rl"><input type="rating" id="a" style="touch-action: auto">`);
+    assert_rating($('#h'));
+    const action = (id) => getComputedStyle($(id)).touchAction;
+    assert_in_array(action('#h'), ['pan-y', 'auto'],
+      'a user agent that supports dragging with a finger sets touch-action: pan-y on a horizontal rating, and any other claims nothing (#dragging, #rendering)');
+    assert_equals(action('#v'), action('#h') === 'auto' ? 'auto' : 'pan-x', 'or its equivalent for the writing mode, pan-x when the row is vertical (#rendering)');
+    assert_equals(action('#a'), 'auto', 'and an author can give the movement back with touch-action: auto (#dragging)');
+  }, 'touch-action claims movement along the row, or nothing');
+</script>

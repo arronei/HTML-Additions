@@ -9,6 +9,7 @@
 <script src="/resources/testdriver-actions.js"></script>
 <script src="/resources/testdriver-vendor.js"></script>
 <script src="resources/fixture.js"></script>
+<script src="resources/pointer.js"></script>
 <style>
   /* The symbols and the clear button's slot share the content box equally: with five symbols, six equal slots. */
   input { padding: 0; border: 0; margin: 0; }
@@ -19,44 +20,40 @@
 
   // Clicks the rating in the middle of a slot, counted from 1 at its left edge, and returns its value.
   async function clickSlot(input, slot, slots = 6) {
-    const { width } = input.getBoundingClientRect();
-    await new test_driver.Actions()
-      .pointerMove(Math.round(((slot - 0.5) / slots - 0.5) * width), 0, { origin: input })
-      .pointerDown().pointerUp().send();
-    return input.value;
+    return clickAt(input, (slot - 0.5) / slots);
   }
 
   promise_test(async (t) => {
     const $ = await fixture(t, '<input type="rating" id="r"><input type="rating" id="c" clearable>');
-    assert_false($('#r').clearable, 'missing');
-    assert_true($('#c').clearable, 'present');
+    assert_false($('#r').clearable, 'clearable should be false without the attribute (#the-clearable-attribute)');
+    assert_true($('#c').clearable, 'and true with it (#the-clearable-attribute)');
     $('#r').clearable = true;
-    assert_equals($('#r').getAttribute('clearable'), '', 'setter adds the attribute');
+    assert_equals($('#r').getAttribute('clearable'), '', 'setting it to true should add the attribute with an empty value (#the-clearable-attribute)');
     $('#r').clearable = false;
-    assert_false($('#r').hasAttribute('clearable'), 'setter removes the attribute');
+    assert_false($('#r').hasAttribute('clearable'), 'and setting it to false should remove it (#the-clearable-attribute)');
   }, 'clearable reflects the clearable content attribute');
 
   promise_test(async (t) => {
     const $ = await fixture(t, '<input type="rating" id="r"><input type="rating" id="c" clearable><input type="rating" id="v" clearable value="3">');
     const width = (id) => $(id).getBoundingClientRect().width;
-    assert_approx_equals(width('#c') / width('#r'), 6 / 5, 0.02, 'one more slot than five symbols');
-    assert_equals(width('#v'), width('#c'), 'the same size with and without a rating');
+    assert_approx_equals(width('#c') / width('#r'), 6 / 5, 0.02, 'the box should have one more slot than its five symbols (#rendering)');
+    assert_equals(width('#v'), width('#c'), 'and be the same size whether or not the button is shown (#rendering)');
   }, 'the clear button has a slot the size of one symbol, whether or not it is shown');
 
   promise_test(async (t) => {
     const $ = await fixture(t, '<input type="rating" id="r" clearable>');
-    assert_equals(await clickSlot($('#r'), 3), '3', 'the third symbol');
-    assert_equals(await clickSlot($('#r'), 5), '5', 'the fifth symbol');
-    assert_equals(await clickSlot($('#r'), 1), '1', 'the first symbol');
+    assert_equals(await clickSlot($('#r'), 3), '3', 'the third of six slots should pick 3 (#rendering, #pointer)');
+    assert_equals(await clickSlot($('#r'), 5), '5', 'the fifth should pick 5 (#rendering, #pointer)');
+    assert_equals(await clickSlot($('#r'), 1), '1', 'the first should pick 1 (#rendering, #pointer)');
   }, 'with clearable, the symbols share the box with the slot');
 
   promise_test(async (t) => {
     const $ = await fixture(t, '<input type="rating" id="r" clearable value="4">');
     const events = recordEvents($('#r'));
-    assert_equals(await clickSlot($('#r'), 6), '', 'cleared');
-    assert_array_equals(events, ['input', 'change'], 'events');
-    assert_equals(await clickSlot($('#r'), 6), '', 'a second click does nothing');
-    assert_array_equals(events, ['input', 'change'], 'no more events');
+    assert_equals(await clickSlot($('#r'), 6), '', 'clicking the shown clear button should clear the rating (#pointer)');
+    assert_array_equals(events, ['input', 'change'], 'and fire input, then change (#set-the-rating)');
+    assert_equals(await clickSlot($('#r'), 6), '', 'a click on the slot while the button isn\'t shown should do nothing (#pointer)');
+    assert_array_equals(events, ['input', 'change'], 'and fire nothing (#pointer)');
   }, 'clicking the clear button clears the rating and fires input, then change');
 
   promise_test(async (t) => {
@@ -66,50 +63,159 @@
       $('#r').addEventListener(type, (event) => seen.push([type, event.inputType, event.cancelable]));
     }
     await clickSlot($('#r'), 6);
-    assert_array_equals(seen.map(([type]) => type), ['beforeinput', 'input', 'change'], 'the order');
-    assert_array_equals(seen[0], ['beforeinput', 'deleteContent', true], 'beforeinput');
+    assert_array_equals(seen.map(([type]) => type), ['beforeinput', 'input', 'change'], 'beforeinput should fire before input and change (#pointer)');
+    assert_array_equals(seen[0], ['beforeinput', 'deleteContent', true], 'beforeinput should have the inputType "deleteContent" and be cancelable (#pointer)');
   }, 'the clear button fires a cancelable beforeinput first');
 
   promise_test(async (t) => {
     const $ = await fixture(t, '<input type="rating" id="r" clearable value="4">');
     const events = recordEvents($('#r'));
     $('#r').addEventListener('beforeinput', (event) => event.preventDefault());
-    assert_equals(await clickSlot($('#r'), 6), '4', 'the rating is kept');
-    assert_array_equals(events, [], 'no input or change');
-    assert_equals(await clickSlot($('#r'), 2), '2', 'picking a rating is not stopped');
-    assert_equals(await clickSlot($('#r'), 2), '', 'nor is clicking the current rating again');
+    assert_equals(await clickSlot($('#r'), 6), '4', 'a canceled beforeinput should keep the rating (#pointer)');
+    assert_array_equals(events, [], 'and fire no input or change (#pointer)');
+    assert_equals(await clickSlot($('#r'), 2), '2', 'picking a rating isn\'t the clear button, so the listener shouldn\'t stop it (#pointer)');
+    assert_equals(await clickSlot($('#r'), 2), '', 'nor clicking the current rating again (#pointer)');
   }, 'canceling beforeinput stops the clear button, and nothing else');
 
   promise_test(async (t) => {
     const $ = await fixture(t, `
       <input type="rating" id="readonly" clearable readonly value="4">
       <input type="rating" id="disabled" clearable disabled value="4">`);
-    for (const id of ['#readonly', '#disabled']) assert_equals(await clickSlot($(id), 6), '4', id);
+    for (const id of ['#readonly', '#disabled']) assert_rating($(id));
+    for (const id of ['#readonly', '#disabled']) assert_equals(await clickSlot($(id), 6), '4', `the clear button of ${id} shouldn't be shown, so a click on its slot should do nothing (#the-clearable-attribute, #pointer)`);
   }, 'the clear button is not shown on a read-only or disabled rating');
 
   promise_test(async (t) => {
     const $ = await fixture(t, '<input type="rating" id="r" clearable required value="4">');
-    assert_equals(await clickSlot($('#r'), 6), '', 'cleared');
-    assert_true($('#r').validity.valueMissing, 'and now missing its value');
+    assert_equals(await clickSlot($('#r'), 6), '', 'a required rating should show its clear button, which clears it (#the-clearable-attribute)');
+    assert_true($('#r').validity.valueMissing, 'and it should then suffer from being missing (#the-clearable-attribute, #forms)');
   }, 'a required rating keeps its clear button');
 
   promise_test(async (t) => {
     const $ = await fixture(t, '<input type="rating" id="r" clearable value="2">');
-    assert_equals(await clickSlot($('#r'), 2), '', 'clicking the current rating');
-    assert_equals(await clickSlot($('#r'), 2), '2', 'and once more');
+    assert_equals(await clickSlot($('#r'), 2), '', 'clicking the current rating should clear it, with or without clearable (#the-clearable-attribute)');
+    assert_equals(await clickSlot($('#r'), 2), '2', 'and clicking once more should pick it (#pointer)');
     $('#r').focus();
     await new test_driver.Actions().keyDown('\uE017').keyUp('\uE017').send();
-    assert_equals($('#r').value, '', 'Delete');
+    assert_equals($('#r').value, '', 'Delete should clear it too (#the-clearable-attribute, #keyboard)');
   }, 'with clearable, clicking the current rating and Delete still clear it');
 
   promise_test(async (t) => {
     const $ = await fixture(t, '<input type="rating" id="r" clearable dir="rtl" value="2">');
-    assert_equals(await clickSlot($('#r'), 6), '1', 'the rightmost slot is the first symbol');
-    assert_equals(await clickSlot($('#r'), 1), '', 'the leftmost slot is the clear button');
+    assert_equals(await clickSlot($('#r'), 6), '1', 'right to left, the rightmost slot should be the first symbol (#rendering)');
+    assert_equals(await clickSlot($('#r'), 1), '', 'and the leftmost the clear button, after the last symbol (#rendering)');
   }, 'in a right-to-left rating the clear button is on the left');
 
   promise_test(async (t) => {
     const $ = await fixture(t, '<input type="rating" id="r" value="4">');
-    assert_equals(await clickSlot($('#r'), 5, 5), '5', 'the fifth of five slots is the fifth symbol');
+    assert_equals(await clickSlot($('#r'), 5, 5), '5', 'without clearable the fifth of five slots should be the fifth symbol (#rendering)');
   }, 'without clearable there is no slot');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="r" clearable value="4">');
+    const seen = [];
+    const log = (event) => seen.push({ event, value: event.target.value });
+    document.addEventListener('beforeinput', log);
+    t.add_cleanup(() => document.removeEventListener('beforeinput', log));
+    assert_equals(await clickSlot($('#r'), 6), '', 'precondition: the clear button should clear the rating (#pointer)');
+    assert_equals(seen.length, 1, 'one beforeinput should reach the document (#pointer)');
+    const [{ event, value }] = seen;
+    assert_true(event instanceof InputEvent, 'it should be an InputEvent (#pointer)');
+    assert_equals(event.target, $('#r'), 'fired at the rating (#pointer)');
+    assert_true(event.bubbles, 'and bubble (#pointer)');
+    assert_true(event.composed, 'and be composed (#pointer)');
+    assert_equals(value, '4', 'and the rating shouldn\'t be cleared yet (#pointer)');
+  }, 'the clear button\'s beforeinput is a composed, bubbling InputEvent, fired before the rating is cleared');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="r" clearable value="4">');
+    const trusted = [];
+    for (const type of ['beforeinput', 'input', 'change']) $('#r').addEventListener(type, (event) => trusted.push(`${type} ${event.isTrusted}`));
+    assert_equals(await clickSlot($('#r'), 6), '', 'precondition: the clear button should clear the rating (#pointer)');
+    assert_array_equals(trusted, ['beforeinput true', 'input true', 'change true'], 'the user agent fires all three, so they should be trusted (#pointer; DOM, fire an event)');
+  }, 'the clear button\'s events are trusted');
+
+  for (const [what, change, value] of [
+    ['clears the rating', (r) => { r.value = ''; }, ''],
+    ['makes the rating read-only', (r) => { r.readOnly = true; }, '4'],
+    ['disables the rating', (r) => { r.disabled = true; }, '4'],
+    ['removes clearable', (r) => { r.clearable = false; }, '4'],
+  ]) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, '<input type="rating" id="r" clearable value="4">');
+      const events = recordEvents($('#r'));
+      let fired = 0;
+      $('#r').addEventListener('beforeinput', () => { fired++; change($('#r')); });
+      assert_equals(await clickSlot($('#r'), 6), value, 'after beforeinput the button is no longer shown, so the user agent shouldn\'t set the rating (#pointer)');
+      assert_equals(fired, 1, 'the click should fire one beforeinput (#pointer)');
+      assert_array_equals(events, [], 'and no input or change (#pointer)');
+    }, `the clear button does nothing more when a beforeinput listener ${what}`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="r" clearable value="4">');
+    $('#r').addEventListener('beforeinput', () => { $('#r').value = '2'; });
+    const events = recordEvents($('#r'));
+    assert_equals(await clickSlot($('#r'), 6), '', 'when the listener only changes the rating, the button is still shown, so the rating should be cleared (#pointer)');
+    assert_array_equals(events, ['input', 'change'], 'with one input and one change (#set-the-rating)');
+  }, 'the clear button clears a rating that a beforeinput listener changed');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <input type="rating" id="e" clearable><br><input type="rating" id="readonly" clearable readonly value="4"><br>
+      <input type="rating" id="disabled" clearable disabled value="4"><br><input type="rating" id="r" clearable value="4">`);
+    const events = [];
+    for (const type of ['beforeinput', 'input', 'change']) {
+      const log = (event) => events.push(`${event.type} ${event.target.id}`);
+      document.addEventListener(type, log);
+      t.add_cleanup(() => document.removeEventListener(type, log));
+    }
+    for (const id of ['#e', '#readonly', '#disabled']) await clickSlot($(id), 6);
+    assert_array_equals(events, [], 'a click on the slot while the button isn\'t shown does nothing, so it shouldn\'t fire beforeinput either (#pointer)');
+    assert_equals($('#e').value, '', 'and shouldn\'t pick the greatest rating (#pointer)');
+    await clickSlot($('#r'), 6);
+    assert_array_equals(events, ['beforeinput r', 'input r', 'change r'], 'the shown button should fire all three (#pointer)');
+  }, 'a click on the slot of a button that isn\'t shown does nothing and fires nothing');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="r" value="3">');
+    const plain = $('#r').getBoundingClientRect().width;
+    $('#r').clearable = true;
+    await Promise.resolve();
+    assert_approx_equals($('#r').getBoundingClientRect().width / plain, 6 / 5, 0.02, 'adding clearable should add a slot (#rendering)');
+    assert_equals(await clickSlot($('#r'), 6), '', 'with a working clear button (#the-clearable-attribute)');
+    $('#r').value = '3';
+    $('#r').clearable = false;
+    await Promise.resolve();
+    assert_approx_equals($('#r').getBoundingClientRect().width, plain, 0.5, 'removing it should remove the slot (#rendering)');
+    assert_equals(await clickSlot($('#r'), 5, 5), '5', 'so the last fifth is the fifth symbol again (#pointer)');
+  }, 'adding and removing clearable adds and removes the clear button');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="r" clearable value="3" readonly>');
+    assert_equals(await clickSlot($('#r'), 6), '3', 'the button shouldn\'t be shown on a read-only rating (#the-clearable-attribute)');
+    $('#r').readOnly = false;
+    assert_equals(await clickSlot($('#r'), 6), '', 'and should be once the rating can be changed (#the-clearable-attribute)');
+    $('#r').value = '2';
+    assert_equals(await clickSlot($('#r'), 6), '', 'and again when script sets a rating (#the-clearable-attribute)');
+  }, 'the clear button follows readonly and the value as they change');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="r" clearable max="3" value="2">');
+    assert_equals(await clickSlot($('#r'), 4, 4), '', 'with three symbols the fourth slot should be the clear button (#rendering)');
+    $('#r').max = '10';
+    $('#r').value = '7';
+    await Promise.resolve();
+    assert_equals(await clickSlot($('#r'), 10, 11), '10', 'with ten symbols, the tenth of eleven slots should pick 10 (#rendering)');
+    assert_equals(await clickSlot($('#r'), 11, 11), '', 'and the eleventh clear it (#rendering)');
+  }, 'the clear button\'s slot comes after the last symbol, however many there are');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="r" clearable value="4">');
+    await clickSlot($('#r'), 6);
+    assert_equals($('#r').value, '', 'precondition: the clear button should clear the rating (#pointer)');
+    $('#r').setAttribute('value', '1');
+    await Promise.resolve();
+    assert_equals($('#r').value, '', 'clearing sets the dirty value flag, so the value attribute no longer changes the value (#set-the-rating step 4)');
+  }, 'a cleared rating stays cleared when the value attribute changes');
 </script>

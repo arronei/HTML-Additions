@@ -1,0 +1,55 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Rating input: autocomplete</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/rating-input/spec/#autocomplete">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <input type="rating" id="none"><input type="rating" id="on" autocomplete="on"><input type="rating" id="off" autocomplete="off">
+      <form autocomplete="off"><input type="rating" id="form"></form>`);
+    for (const id of ['#none', '#on', '#off', '#form']) assert_rating($(id));
+    assert_array_equals(['#none', '#on', '#off', '#form'].map((id) => $(id).autocomplete), ['', 'on', 'off', ''],
+      'autocomplete applies as it does to a range, and takes on and off (#autocomplete)');
+  }, 'the autocomplete IDL attribute works on a rating');
+
+  promise_test(async (t) => {
+    const frame = document.createElement('iframe');
+    t.add_cleanup(() => frame.remove());
+    // Waits until the frame shows a page whose address ends in `name`, fully loaded.
+    const shown = (name) => t.step_wait(() => {
+      try {
+        return frame.contentWindow.location.pathname.endsWith(name) && frame.contentDocument.readyState === 'complete';
+      } catch {
+        return false; // Between documents.
+      }
+    }, `the frame should show ${name}`);
+    frame.src = `resources/autofill-form.html${location.search}`;
+    document.body.append(frame);
+    await shown('/autofill-form.html');
+    await Promise.resolve();
+    const before = frame.contentDocument;
+    for (const input of before.querySelectorAll('input')) {
+      assert_equals(input.type, 'rating', `precondition: ${input.name} should be in the Rating state (#idl)`);
+      input.value = '4';
+    }
+    before.querySelector('#leave').submit();
+    await shown('/blank.html');
+    frame.contentWindow.history.back();
+    await shown('/autofill-form.html');
+    // Restoring form control state takes a moment after the load event.
+    await new Promise((resolve) => { t.step_timeout(resolve, 200); });
+    const value = (name) => frame.contentDocument.querySelector(`[name=${name}]`).value;
+    assert_equals(frame.contentDocument.querySelector('input').type, 'rating', 'precondition: the page should be back, with its ratings (#idl)');
+    assert_equals(value('off'), '', 'with autocomplete="off", the user agent must not put back the earlier rating when the page is reached again (#autocomplete)');
+    assert_equals(value('formoff'), '', 'nor when the form has autocomplete="off" (#autocomplete; HTML, the autocomplete attribute)');
+    // With autocomplete on, the user agent may put the rating back or not.
+    assert_in_array(value('on'), ['4', ''], 'with autocomplete="on" the value should be the earlier rating, or none (#autocomplete)');
+  }, 'with autocomplete="off", going back to a page doesn\'t put back a rating');
+</script>

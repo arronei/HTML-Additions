@@ -10,6 +10,7 @@
 <script src="/resources/testdriver-actions.js"></script>
 <script src="/resources/testdriver-vendor.js"></script>
 <script src="resources/fixture.js"></script>
+<script src="resources/pointer.js"></script>
 <style>
   /* The symbols share the content box equally, so with no padding or border each one is a fifth of the box. */
   input { padding: 0; border: 0; margin: 0; }
@@ -18,28 +19,19 @@
 <script>
   'use strict';
 
-  // Clicks the rating at a fraction of its width from its left edge, and returns its value.
-  async function clickAt(input, fraction) {
-    const { width } = input.getBoundingClientRect();
-    await new test_driver.Actions()
-      .pointerMove(Math.round((fraction - 0.5) * width), 0, { origin: input })
-      .pointerDown().pointerUp().send();
-    return input.value;
-  }
-
   promise_test(async (t) => {
     const $ = await fixture(t, '<input type="rating" id="r">');
-    assert_equals(await clickAt($('#r'), 0.5), '3', 'the third symbol');
-    assert_equals(await clickAt($('#r'), 0.05), '1', 'the first symbol');
-    assert_equals(await clickAt($('#r'), 0.95), '5', 'the fifth symbol');
-    assert_equals(await clickAt($('#r'), 0.35), '2', 'the second symbol');
-    assert_equals(document.activeElement, $('#r'), 'focused');
+    assert_equals(await clickAt($('#r'), 0.5), '3', 'clicking the third symbol should pick 3 (#pointer)');
+    assert_equals(await clickAt($('#r'), 0.05), '1', 'the first symbol, 1 (#pointer)');
+    assert_equals(await clickAt($('#r'), 0.95), '5', 'the fifth symbol, 5 (#pointer)');
+    assert_equals(await clickAt($('#r'), 0.35), '2', 'the second symbol, 2 (#pointer)');
+    assert_equals(document.activeElement, $('#r'), 'the click should focus the rating (#user-interaction)');
   }, 'clicking a symbol selects its rating');
 
   promise_test(async (t) => {
     const $ = await fixture(t, '<input type="rating" id="r" value="2">');
-    assert_equals(await clickAt($('#r'), 0.3), '', 'clicked again');
-    assert_equals(await clickAt($('#r'), 0.3), '2', 'and once more');
+    assert_equals(await clickAt($('#r'), 0.3), '', 'clicking the current rating should clear it (#pointer step 4)');
+    assert_equals(await clickAt($('#r'), 0.3), '2', 'and clicking once more should pick it again (#pointer step 4)');
   }, 'clicking the current rating clears it');
 
   promise_test(async (t) => {
@@ -51,76 +43,231 @@
       .pointerMove(Math.round(0.3 * width), 0, { origin: $('#r') })
       .pointerMove(Math.round(0.4 * width), 0, { origin: $('#r') })
       .send();
-    assert_equals($('#r').value, '2', 'the value while the pointer is over the fifth symbol');
-    assert_array_equals(fired, [], 'no events');
-    assert_equals(await clickAt($('#r'), 0.9), '5', 'a click there still picks it');
-    assert_array_equals(fired, ['input', 'change'], 'the click fires the events');
+    assert_equals($('#r').value, '2', 'the value should stay 2 while the pointer is over the fifth symbol (#pointer, preview a rating)');
+    assert_array_equals(fired, [], 'and no events should fire (#pointer, preview a rating)');
+    assert_equals(await clickAt($('#r'), 0.9), '5', 'a click there should still pick 5 (#pointer)');
+    assert_array_equals(fired, ['input', 'change'], 'and the click should fire the events (#set-the-rating)');
   }, 'moving the pointer over the symbols previews a rating without changing the value');
 
   promise_test(async (t) => {
+    // The last subtest left the pointer where this rating appears, and a correct browser may preview it at once.
+    await moveAway();
     const $ = await fixture(t, '<input type="rating" id="r" value="2"><p id="away">Away</p>');
-    assert_false($('#r').matches(':preview'), 'before the pointer arrives');
+    assert_false($('#r').matches(':preview'), ':preview shouldn\'t match before the pointer arrives (#styling-the-preview)');
     const { width } = $('#r').getBoundingClientRect();
     await new test_driver.Actions().pointerMove(Math.round(0.4 * width), 0, { origin: $('#r') }).send();
-    assert_true($('#r').matches(':preview'), 'while the pointer is over the symbols');
-    assert_equals(getComputedStyle($('#r'), '::rating-symbol').opacity, '0.6', 'a preview is drawn lighter');
+    await rendered();
+    assert_true($('#r').matches(':preview'), ':preview should match while the pointer is over the symbols (#styling-the-preview)');
+    assert_equals(getComputedStyle($('#r'), '::rating-symbol').opacity, '0.6', 'the user agent style sheet should draw a preview lighter, at opacity: 0.6 (#rendering)');
     await new test_driver.Actions().pointerMove(0, 0, { origin: $('#away') }).send();
-    assert_false($('#r').matches(':preview'), 'after the pointer leaves');
-    assert_equals(getComputedStyle($('#r'), '::rating-symbol').opacity, '1', 'a rating is drawn at full strength');
+    await rendered();
+    assert_false($('#r').matches(':preview'), ':preview shouldn\'t match after the pointer leaves (#styling-the-preview)');
+    assert_equals(getComputedStyle($('#r'), '::rating-symbol').opacity, '1', 'a rating that isn\'t a preview should be drawn at full strength (#rendering)');
   }, ':preview matches while a rating is previewed, and a preview is drawn lighter');
 
   promise_test(async (t) => {
     const $ = await fixture(t, '<input type="rating" id="r" value="2" style="rating-preview: none">');
-    assert_true(CSS.supports('rating-preview', 'none'), 'the property is supported');
-    assert_equals(getComputedStyle($('#r')).getPropertyValue('rating-preview'), 'none');
+    assert_true(CSS.supports('rating-preview', 'none'), 'the rating-preview property should be supported (#styling-the-preview)');
+    assert_equals(getComputedStyle($('#r')).getPropertyValue('rating-preview'), 'none', 'its computed value should be the specified keyword (#styling-the-preview)');
     const { width } = $('#r').getBoundingClientRect();
     await new test_driver.Actions().pointerMove(Math.round(0.4 * width), 0, { origin: $('#r') }).send();
-    assert_false($('#r').matches(':preview'), 'no preview while the pointer is over the symbols');
-    assert_equals(await clickAt($('#r'), 0.9), '5', 'a click still picks');
+    assert_false($('#r').matches(':preview'), 'with rating-preview: none, :preview should never match (#styling-the-preview)');
+    assert_equals(await clickAt($('#r'), 0.9), '5', 'and a click should still pick (#pointer)');
   }, 'rating-preview: none turns the preview off');
 
   promise_test(async (t) => {
     const $ = await fixture(t, '<input type="rating" id="r" step="0.5">');
-    assert_equals(await clickAt($('#r'), 0.45), '2.5', 'the first half of the third symbol');
-    assert_equals(await clickAt($('#r'), 0.55), '3', 'the second half');
+    assert_equals(await clickAt($('#r'), 0.45), '2.5', 'the first half of the third symbol should pick 2.5 (#pointer)');
+    assert_equals(await clickAt($('#r'), 0.55), '3', 'and its second half 3 (#pointer)');
   }, 'with a step of 0.5, each half of a symbol is a rating');
 
   promise_test(async (t) => {
     const $ = await fixture(t, '<input type="rating" id="r" max="10">');
-    assert_equals(await clickAt($('#r'), 0.75), '8');
+    assert_equals(await clickAt($('#r'), 0.75), '8', 'with max="10" there are ten symbols, so three quarters along is the eighth (#symbol-count)');
   }, 'max sets the number of symbols');
 
   promise_test(async (t) => {
     const $ = await fixture(t, '<input type="rating" id="r" dir="rtl">');
-    assert_equals(await clickAt($('#r'), 0.05), '5', 'the leftmost symbol');
-    assert_equals(await clickAt($('#r'), 0.95), '1', 'the rightmost symbol');
+    assert_equals(await clickAt($('#r'), 0.05), '5', 'the leftmost symbol should be the fifth (#pointer step 1)');
+    assert_equals(await clickAt($('#r'), 0.95), '1', 'and the rightmost the first (#pointer step 1)');
   }, 'a right-to-left rating starts on the right');
 
   promise_test(async (t) => {
     const $ = await fixture(t, '<input type="rating" id="r" readonly value="3">');
-    assert_equals(await clickAt($('#r'), 0.95), '3');
+    assert_rating($('#r'));
+    assert_equals(await clickAt($('#r'), 0.95), '3', 'a read-only rating isn\'t mutable, so a click shouldn\'t change it (#set-the-rating step 1)');
   }, 'clicking a read-only rating doesn\'t change it');
 
   promise_test(async (t) => {
     const $ = await fixture(t, '<label id="l">Your rating <input type="rating" id="r"></label>');
+    assert_rating($('#r'));
     const { left, top } = $('#l').getBoundingClientRect();
     await new test_driver.Actions().pointerMove(Math.round(left + 5), Math.round(top + 5)).pointerDown().pointerUp().send();
-    assert_equals(document.activeElement, $('#r'), 'focused');
-    assert_equals($('#r').value, '', 'value');
+    assert_equals(document.activeElement, $('#r'), 'clicking the label should focus the rating (#user-interaction)');
+    assert_equals($('#r').value, '', 'and shouldn\'t pick a rating (#user-interaction)');
   }, 'clicking the label focuses the rating without rating');
 
   promise_test(async (t) => {
     const $ = await fixture(t, '<input type="rating" id="r">');
+    assert_rating($('#r'));
     $('#r').click();
-    assert_equals($('#r').value, '');
+    assert_equals($('#r').value, '', 'a rating has no activation behavior, so click() shouldn\'t pick one (#user-interaction)');
   }, 'click() from script doesn\'t rate');
 
   promise_test(async (t) => {
     const $ = await fixture(t, '<input type="rating" id="r" value="1">');
     const events = recordEvents($('#r'));
     await clickAt($('#r'), 0.5);
-    assert_array_equals(events, ['input', 'change'], 'rated');
+    assert_array_equals(events, ['input', 'change'], 'picking a rating should fire input, then change (#set-the-rating)');
     await clickAt($('#r'), 0.5);
-    assert_array_equals(events, ['input', 'change', 'input', 'change'], 'cleared');
+    assert_array_equals(events, ['input', 'change', 'input', 'change'], 'and so should clearing it (#set-the-rating)');
   }, 'a change from the pointer fires input, then change');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="r" style="font-size: 80px">');
+    const got = [];
+    for (const fraction of [0.194, 0.206, 0.394, 0.406, 0.794, 0.806]) got.push(await clickAt($('#r'), fraction));
+    assert_array_equals(got, ['1', '2', '', '3', '4', '5'],
+      'each symbol is a fifth of the row: 0.194 is in the first, 0.206 and 0.394 in the second (the second click clears it), and so on (#pointer steps 1 to 4, #rendering)');
+  }, 'the symbols meet at equal parts of the row');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <input type="rating" id="wide" style="width: 500px; height: 40px"><br>
+      <input type="rating" id="narrow" style="width: 60px; height: 60px">`);
+    assert_equals($('#wide').getBoundingClientRect().width, 500, 'precondition: the author sets the width');
+    const got = [];
+    for (const x of [97, 103, 197, 203, 397, 403]) got.push(await clickAt($('#wide'), x / 500));
+    assert_array_equals(got, ['1', '2', '', '3', '4', '5'],
+      'the symbols share the content box equally, so in a box made wider each is 100px wide (#rendering)');
+    assert_equals(await clickAt($('#narrow'), 42 / 60), '4', 'and in a narrow, tall one each is 12px wide (#rendering)');
+  }, 'the symbols share the content box equally, whatever its size');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <input type="rating" id="a" min="2" step="2" max="7" style="font-size: 40px">
+      <input type="rating" id="b" max="4.5" style="font-size: 40px">`);
+    const a = [];
+    for (const x of [25, 75, 125, 225, 325]) {
+      $('#a').value = '';
+      a.push(await clickAt($('#a'), x / 350));
+    }
+    assert_array_equals(a, ['2', '2', '4', '6', '6'],
+      'with rating values 2, 4, 6 and seven symbols, a click should pick the least rating value at or past the point, or the greatest if none is (#pointer step 3)');
+    assert_equals(await clickAt($('#b'), 0.9), '4', 'max="4.5" rounds up to five symbols, and a click on the fifth should pick the greatest rating value, 4 (#symbol-count, #pointer step 3)');
+    assert_equals(await clickAt($('#b'), 0.5), '3', 'and the third symbol 3 (#pointer)');
+  }, 'a click picks the least rating value at or past the point, or the greatest one');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="r" min="0.5" step="any" style="font-size: 80px"><input type="rating" id="v" step="any" value="3.7" style="font-size: 80px">');
+    const got = [];
+    for (const x of [30, 70, 130, 170, 470]) {
+      $('#r').value = '';
+      got.push(await clickAt($('#r'), x / 500));
+    }
+    assert_array_equals(got, ['0.5', '1.5', '1.5', '2.5', '4.5'], 'with min="0.5" step="any" the rating values are 0.5, 1.5, 2.5, 3.5, 4.5 (#example-rating-values, #pointer step 3)');
+    assert_equals(await clickAt($('#v'), 0.74), '4', '3.7 isn\'t the 4 a click on the fourth symbol picks, so the click should pick 4 and not clear the rating (#pointer step 4)');
+  }, 'with step="any", a click picks a rating value, never the exact point');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <input type="rating" id="one" min="0.5" max="0.5"><input type="rating" id="five"><input type="rating" id="eight" max="7.1">`);
+    const width = (id) => $(id).getBoundingClientRect().width;
+    assert_approx_equals(width('#one') / width('#five'), 1 / 5, 0.02, 'max="0.5" should give one symbol, a fifth as wide as five (#symbol-count, #rendering)');
+    assert_approx_equals(width('#eight') / width('#five'), 8 / 5, 0.02, 'max="7.1" should round up to eight symbols (#symbol-count, #rendering)');
+    assert_equals(await clickAt($('#one'), 0.8), '0.5', 'and a click on the one symbol should pick 0.5 (#pointer)');
+  }, 'the symbol count is the maximum rounded up, and at least 1');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="r" max="150" style="width: 750px">');
+    assert_equals(await clickAt($('#r'), 72.5 / 150), '73', 'every one of 150 symbols is drawn, each 5px wide here, and there is no limit (#many-symbols)');
+    assert_equals(await clickAt($('#r'), 139.5 / 150), '140', 'the 140th symbol should pick 140 (#many-symbols)');
+  }, 'there is no limit on the symbol count');
+
+  for (const mode of ['vertical-rl', 'vertical-lr', 'sideways-lr']) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, `<input type="rating" id="r" style="writing-mode: ${mode}; block-size: 40px; inline-size: 250px">`);
+      assert_rating($('#r'));
+      assert_implements_optional(CSS.supports('writing-mode', mode), `the browser supports writing-mode: ${mode}`);
+      const { height } = $('#r').getBoundingClientRect();
+      assert_equals(height, 250, 'precondition: the inline axis should be vertical');
+      const click = async (symbol) => {
+        const fraction = (symbol - 0.5) / 5;
+        const y = mode === 'sideways-lr' ? 1 - fraction : fraction;
+        await new test_driver.Actions().pointerMove(0, Math.round((y - 0.5) * height), { origin: $('#r') }).pointerDown().pointerUp().send();
+        return $('#r').value;
+      };
+      assert_equals(await click(2), '2', 'the point should be measured from the inline-start edge along the inline axis (#pointer step 1)');
+      assert_equals(await click(5), '5', 'and the last symbol is at the inline-end edge (#pointer step 1, #rendering)');
+    }, `in writing-mode: ${mode}, the symbols run along the inline axis`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="r" style="font-size: 40px; padding: 0 100px; border: solid; border-width: 0 25px">');
+    const { width } = $('#r').getBoundingClientRect(); // 125px of border and padding on each side of the symbols.
+    assert_equals(await clickAt($('#r'), 0.5), '3', 'the middle of the content box is the third symbol (#pointer)');
+    assert_equals(await clickAt($('#r'), 145 / width), '1', 'the first symbol should start after the border and padding (#rendering)');
+    assert_equals(await clickAt($('#r'), 60 / width), '1', 'a click in the padding isn\'t in the row of symbols, so it should change nothing (#pointer, #rendering)');
+    assert_equals(await clickAt($('#r'), 1 - 60 / width), '1', 'nor should one in the padding after the last symbol (#pointer, #rendering)');
+  }, 'a click in the padding, outside the row of symbols, changes nothing');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<label id="l">Your rating <input type="rating" id="r" value="4"></label>');
+    assert_rating($('#r'));
+    const events = recordEvents($('#r'));
+    const { left, top } = $('#l').getBoundingClientRect();
+    await new test_driver.Actions().pointerMove(Math.round(left + 5), Math.round(top + 5)).pointerDown().pointerUp().send();
+    $('#r').click();
+    const { left: x, top: y, width, height } = $('#r').getBoundingClientRect();
+    $('#r').dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, clientX: x + width * 0.3, clientY: y + height / 2 }));
+    assert_equals($('#r').value, '4', 'only the user\'s own click on the symbols picks a rating: a label, click(), and an event from script shouldn\'t pick or clear one (#user-interaction)');
+    assert_array_equals(events, [], 'or fire events (#user-interaction)');
+    assert_equals(await clickAt($('#r'), 0.3), '2', 'and a real click should (#pointer)');
+  }, 'a label click, click(), and a synthetic click don\'t change or clear a rating');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="d" disabled value="3"><br><input type="rating" id="ro" readonly value="3"><br><input type="rating" id="r" value="3">');
+    const events = [...['#d', '#ro'].map($)].map(recordEvents);
+    for (const id of ['#d', '#ro']) {
+      assert_equals(await clickAt($(id), 0.1), '3', `${id} isn't mutable, so a click shouldn't change it (#set-the-rating step 1)`);
+      assert_equals(await clickAt($(id), 0.5), '3', `and a click on its current rating shouldn't clear it (#set-the-rating step 1)`);
+    }
+    assert_array_equals(events.flat(), [], 'and no events should fire (#set-the-rating step 1)');
+    assert_equals(await clickAt($('#r'), 0.1), '1', 'a mutable rating changes (#pointer)');
+  }, 'clicking a disabled or read-only rating neither picks nor clears');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="r" value="2" clearable>');
+    const events = [];
+    for (const type of ['beforeinput', 'input']) $('#r').addEventListener(type, () => events.push(type));
+    assert_equals(await clickAt($('#r'), 3.5 / 6), '4', 'precondition: a click on the fourth symbol should pick 4 (#pointer)');
+    assert_equals(await clickAt($('#r'), 3.5 / 6), '', 'precondition: and clicking it again should clear it (#pointer)');
+    assert_array_equals(events, ['input', 'input'], 'only the clear button fires beforeinput, not picking a rating or clicking the current one again (#pointer)');
+  }, 'picking a rating, and clicking it again, don\'t fire beforeinput');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="r">');
+    const seen = [];
+    const log = (event) => seen.push(`${event.type} target=${event.target.id} bubbles=${event.bubbles} composed=${event.composed}`);
+    for (const type of ['input', 'change']) {
+      document.addEventListener(type, log);
+      t.add_cleanup(() => document.removeEventListener(type, log));
+    }
+    await clickAt($('#r'), 0.5);
+    assert_array_equals(seen, ['input target=r bubbles=true composed=true', 'change target=r bubbles=true composed=false'],
+      'input should bubble and be composed, and change should only bubble (#set-the-rating)');
+  }, 'input and change from a click bubble');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="r" value="3">');
+    assert_equals(await clickAt($('#r'), 0.7), '4', 'precondition: the click should pick 4 (#pointer)');
+    $('#r').setAttribute('value', '1');
+    await Promise.resolve();
+    assert_equals($('#r').value, '4', 'the user\'s pick should set the dirty value flag (#set-the-rating step 4)');
+  }, 'after a click, the value attribute no longer changes the value');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="rating" id="r">');
+    assert_equals(await tapAt(t, $('#r'), 0.7), '4', 'a tap on the fourth symbol should pick 4, as a click does (#pointer)');
+  }, 'a tap picks a rating');
 </script>

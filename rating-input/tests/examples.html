@@ -1,0 +1,141 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Rating input: the spec's examples</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/rating-input/spec/#example-intro">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/rating-input/spec/#example-intro-half">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/rating-input/spec/#example-clearable">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/rating-input/spec/#example-idl">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/rating-input/spec/#example-fallback-checks">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/rating-input/spec/#example-review">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/rating-input/spec/#example-survey">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/fixture.js"></script>
+<script src="resources/pointer.js"></script>
+<style>
+  input { padding: 0; border: 0; margin: 0; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form action="/review" method="post" id="f">
+        <label>Your rating <input type="rating" name="stars" required></label>
+        <button>Send review</button>
+      </form>`);
+    const stars = $('#f').elements.stars;
+    let submits = 0;
+    $('#f').addEventListener('submit', (event) => { submits++; event.preventDefault(); });
+    assert_rating(stars);
+    $('#f').requestSubmit();
+    assert_equals(submits, 0, 'until the user picks a rating, the form can\'t be submitted (#example-intro)');
+    assert_equals(await clickAt(stars, 0.7), '4', 'clicking the fourth star should pick 4 (#example-intro)');
+    assert_array_equals([...new FormData($('#f'))].map(String), ['stars,4'], 'and the form should submit stars=4 (#example-intro)');
+    $('#f').requestSubmit();
+    assert_equals(submits, 1, 'now that there is a rating, the form can be submitted (#example-intro)');
+    assert_equals(await clickAt(stars, 0.7), '', 'clicking the fourth star again should clear it (#example-intro)');
+    $('#f').requestSubmit();
+    assert_equals(submits, 1, 'and the form can\'t be submitted again (#example-intro)');
+  }, 'the first example: four stars out of five, required');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <input type="rating" name="stars" step="0.5" min="0.5" id="half">
+      <input type="rating" aria-label="Average rating" readonly step="any" value="3.7" id="average">`);
+    assert_equals(await clickAt($('#half'), 0.05), '0.5', 'the first takes half stars, from half a star (#example-intro-half)');
+    assert_equals(await clickAt($('#half'), 0.95), '5', 'to five (#example-intro-half)');
+    assert_equals($('#average').value, '3.7', 'the average should keep its fraction (#example-intro-half)');
+    $('#average').focus();
+    assert_equals(document.activeElement, $('#average'), 'it can be focused (#example-intro-half)');
+    assert_equals(await clickAt($('#average'), 0.95), '3.7', 'but not changed (#example-intro-half)');
+  }, 'the second example: half stars, and an average');
+
+  promise_test(async (t) => {
+    // Every row of the table: the symbols, by the width compared with five symbols, and the rating values, by the arrow keys.
+    const rows = [
+      ['', 5, ['1', '2', '3', '4', '5']],
+      ['max="10"', 10, ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']],
+      ['step="0.5"', 5, ['1', '1.5', '2', '2.5', '3', '3.5', '4', '4.5', '5']],
+      ['step="0.5" min="0.5"', 5, ['0.5', '1', '1.5', '2', '2.5', '3', '3.5', '4', '4.5', '5']],
+      ['min="0.5" step="any"', 5, ['0.5', '1.5', '2.5', '3.5', '4.5']],
+    ];
+    for (const [attributes, symbols, expected] of rows) {
+      const $ = await fixture(t, `<input type="rating" id="five"><input type="rating" id="r" ${attributes}>`);
+      const width = (id) => $(id).getBoundingClientRect().width;
+      assert_approx_equals(width('#r') / width('#five') * 5, symbols, 0.1, `<input type="rating" ${attributes}> should have ${symbols} symbols (#example-rating-values)`);
+      $('#r').focus();
+      const got = [];
+      for (let i = 0; i <= expected.length; i++) {
+        const before = $('#r').value;
+        await new test_driver.Actions().keyDown('\uE014').keyUp('\uE014').send();
+        if ($('#r').value === before) break;
+        got.push($('#r').value);
+      }
+      assert_array_equals(got, expected, `the rating values of <input type="rating" ${attributes}> (#example-rating-values)`);
+    }
+  }, 'the table of symbols and rating values');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<label>Your rating <input type="rating" name="stars" clearable id="r"></label>');
+    const { width } = $('#r').getBoundingClientRect();
+    assert_equals(await clickAt($('#r'), 3.5 / 6), '4', 'a click on the fourth star should pick 4 (#example-clearable)');
+    assert_equals($('#r').getBoundingClientRect().width, width, 'the space for the × is always there, so nothing around the control moves (#example-clearable)');
+    assert_equals(await clickAt($('#r'), 5.5 / 6), '', 'clicking the × should remove the rating (#example-clearable)');
+    assert_equals($('#r').getBoundingClientRect().width, width, 'and nothing moves (#example-clearable)');
+  }, 'the clearable example');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<form id="f"><input type="rating" name="stars"></form>');
+    const { stars } = $('#f').elements;
+    assert_true(Number.isNaN(stars.valueAsNumber), 'valueAsNumber should be NaN when there is no rating (#example-idl)');
+    stars.stepUp();
+    assert_equals(stars.value, '1', 'from no rating, stepUp() picks the minimum (#example-idl)');
+    stars.value = '';
+    assert_equals(stars.value, '', 'value = "" goes back to no rating (#example-idl)');
+    const input = document.createElement('input');
+    input.setAttribute('type', 'rating');
+    assert_equals(input.type, 'rating', 'the feature detection should say it is supported (#example-idl)');
+  }, 'the IDL example');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <form id="f"><label>Your rating
+        <input type="rating" name="stars" max="5" placeholder="1 to 5" inputmode="numeric" pattern="[1-5]" title="A number from 1 to 5" id="r">
+      </label></form>`);
+    assert_equals(await clickAt($('#r'), 0.7), '4', 'the fallback hints should change nothing about picking a rating (#example-fallback-checks)');
+    assert_true($('#f').checkValidity(), 'or its validity (#example-fallback-checks)');
+    assert_array_equals([...new FormData($('#f'))].map(String), ['stars,4'], 'or what is submitted (#example-fallback-checks)');
+  }, 'the example with hints for user agents without support');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <label>Average rating <input type="rating" readonly step="any" value="4.3" id="average"></label>
+      <form id="f">
+        <label>Your rating <input type="rating" name="stars" step="0.5" min="0.5" required id="stars"></label>
+        <label>Your review <textarea name="review"></textarea></label>
+      </form>`);
+    assert_equals($('#average').value, '4.3', 'the average (#example-review)');
+    assert_false($('#f').checkValidity(), 'the user has to pick a rating (#example-review)');
+    assert_equals(await clickAt($('#stars'), 0.65), '3.5', 'the first half of the fourth star should pick 3.5 (#example-review)');
+    assert_true($('#f').checkValidity(), 'and then the form is valid (#example-review)');
+    assert_array_equals([...new FormData($('#f'))].map(String), ['stars,3.5', 'review,'], 'the form should submit the user\'s rating only (#example-review)');
+  }, 'the review example');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<label>Ease of use <input type="rating" name="ease" max="10" id="ease"></label><output for="ease"></output>');
+    const ease = $('#ease');
+    ease.addEventListener('input', () => {
+      $('output').value = ease.value ? `${ease.value} of 10` : '';
+    });
+    assert_equals(await clickAt(ease, 0.65), '7', 'a click on the seventh star should pick 7 (#example-survey)');
+    assert_equals($('output').value, '7 of 10', 'and the page should show it (#example-survey)');
+    await clickAt(ease, 0.65);
+    assert_equals($('output').value, '', 'and nothing once it is cleared (#example-survey)');
+  }, 'the survey example');
+</script>

@@ -1,0 +1,120 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Fielderror element polyfill: tests</title>
+<script src="fielderror-element.js"></script>
+<style>
+  @supports not selector(:reported) { fielderror { display: none; } }
+  .styled:reported { color: rgb(1, 2, 3); }
+</style>
+<pre id="log"></pre>
+<script>
+  'use strict';
+  // What only the polyfill does, or only it can be asked about. The conformance tests in ../tests/ check the spec.
+  const log = document.getElementById('log');
+  let failed = 0;
+  const tests = [];
+  const test = (name, body) => tests.push([name, body]);
+  const frames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+  function assertEqual(actual, expected, label) {
+    const a = JSON.stringify(actual);
+    const e = JSON.stringify(expected);
+    if (a !== e) throw new Error(`${label}: expected ${e}, got ${a}`);
+  }
+
+  async function fixture(html) {
+    const container = document.createElement('div');
+    container.id = 'fixture';
+    container.innerHTML = html;
+    document.body.append(container);
+    await frames();
+    return (id) => document.getElementById(id);
+  }
+
+  // The IDs of the controls whose bubble the polyfill stopped during a call.
+  function stopped(call) {
+    const events = [];
+    const listener = (event) => events.push(event);
+    window.addEventListener('invalid', listener, true);
+    call();
+    window.removeEventListener('invalid', listener, true);
+    return events.filter((event) => event.defaultPrevented).map((event) => event.target.id);
+  }
+
+  test('bubble: stopped for a control whose message shows', async () => {
+    const $ = await fixture('<form id="f"><input id="a" required><fielderror for="a"></fielderror><input id="b" required></form>');
+    assertEqual(stopped(() => $('f').reportValidity()), ['a', 'b'], 'the first has a message, so there is no bubble at all');
+    assertEqual(document.activeElement.id, 'a', 'focus');
+  });
+
+  test('bubble: kept for a control with no message, or with a hidden one', async () => {
+    const $ = await fixture('<form id="f"><input id="a" required><input id="b" required><fielderror for="b"></fielderror></form>' +
+      '<input id="c" required><div hidden><fielderror for="c"></fielderror></div>');
+    assertEqual(stopped(() => $('f').reportValidity()), [], 'the first has no message');
+    assertEqual(stopped(() => $('c').reportValidity()), [], 'its message is hidden');
+  });
+
+  test('bubble: checkValidity() events are left alone', async () => {
+    const $ = await fixture('<form id="f"><input id="a" required><fielderror for="a"></fielderror></form>');
+    assertEqual(stopped(() => $('f').checkValidity()), [], 'form');
+    assertEqual(stopped(() => $('a').checkValidity()), [], 'control');
+  });
+
+  test('message: the browser\'s words are generated content', async () => {
+    const $ = await fixture('<input id="a" required><fielderror id="e" for="a"></fielderror>');
+    $('a').reportValidity();
+    assertEqual(getComputedStyle($('e'), '::before').content, JSON.stringify($('a').validationMessage), 'content');
+    $('e').textContent = 'Mine.';
+    await frames();
+    assertEqual(getComputedStyle($('e'), '::before').content, 'none', 'none with its own message');
+  });
+
+  test('description: added after the author\'s, and removed again', async () => {
+    const $ = await fixture('<input id="a" required aria-describedby="hint"><span id="hint">Hint</span><fielderror for="a"></fielderror>' +
+      '<input id="b" required aria-invalid="false"><fielderror id="e" for="b"></fielderror>');
+    $('a').reportValidity();
+    $('b').reportValidity();
+    const generated = document.querySelector('fielderror').id;
+    assertEqual($('a').getAttribute('aria-describedby'), `hint ${generated}`, 'after the hint');
+    assertEqual($('a').getAttribute('aria-invalid'), 'true', 'invalid');
+    assertEqual($('b').getAttribute('aria-invalid'), 'false', 'the author\'s aria-invalid wins');
+    $('a').value = $('b').value = 'x';
+    assertEqual($('a').getAttribute('aria-describedby'), 'hint', 'the hint alone');
+    assertEqual($('a').hasAttribute('aria-invalid'), false, 'not invalid');
+    assertEqual($('b').hasAttribute('aria-describedby'), false, 'no empty attribute is left');
+    assertEqual($('b').getAttribute('aria-invalid'), 'false', 'the author\'s is still there');
+  });
+
+  test('description: removed when the element is', async () => {
+    const $ = await fixture('<input id="a" required><fielderror id="e" for="a"></fielderror>');
+    $('a').reportValidity();
+    $('e').remove();
+    await frames();
+    assertEqual($('a').getAttributeNames(), ['id', 'required'], 'attributes');
+  });
+
+  test('styles: :reported works in style elements, scripts, and CSS.supports()', async () => {
+    const $ = await fixture('<input id="a" required><fielderror class="styled" id="e" for="a">m</fielderror>');
+    $('a').reportValidity();
+    assertEqual(getComputedStyle($('e')).color, 'rgb(1, 2, 3)', 'style element');
+    assertEqual(getComputedStyle($('e')).display, 'block', 'the @supports rule for other browsers does not apply');
+    assertEqual(document.querySelectorAll('fielderror:reported').length, 1, 'querySelectorAll()');
+    assertEqual(CSS.supports('selector(:reported)'), true, 'CSS.supports()');
+  });
+
+  (async () => {
+    for (const [name, body] of tests) {
+      document.getElementById('fixture')?.remove();
+      try {
+        await body();
+        log.textContent += `PASS  ${name}\n`;
+      } catch (error) {
+        failed++;
+        log.textContent += `FAIL  ${name}\n      ${error.message}\n`;
+      }
+    }
+    document.getElementById('fixture')?.remove();
+    log.textContent += failed ? `\n${failed} FAILED\n` : '\nALL PASSED\n';
+    document.title = failed ? 'FAIL' : 'PASS';
+  })();
+</script>

@@ -1,0 +1,72 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>fielderror element: which element shows</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/fielderror-element/spec/#which">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+  const shown = ($, ids) => ids.filter((id) => $(id).matches(':reported')).join(' ');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<input id="i" required minlength="6" pattern="[A-Z0-9]+">
+      <fielderror id="missing" for="i" match="valueMissing">m</fielderror>
+      <fielderror id="pattern" for="i" match="patternMismatch">p</fielderror>
+      <fielderror id="any" for="i"></fielderror>`);
+    const ids = ['missing', 'pattern', 'any'];
+    $('i').reportValidity();
+    assert_equals(shown($, ids), 'missing', 'an empty value');
+    await type($('i'), 'ab-1');
+    assert_true($('i').validity.tooShort && $('i').validity.patternMismatch, 'precondition: two problems');
+    assert_equals(shown($, ids), 'pattern', 'two problems: the first that matches');
+    $('i').value = '';
+    await type($('i'), 'AB1');
+    assert_equals(shown($, ids), 'any', 'a problem that no match names');
+  }, 'the first element that matches a problem shows, and only that one');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<input id="i" required>
+      <fielderror id="any" for="i">a</fielderror><fielderror id="missing" for="i" match="valueMissing">m</fielderror>`);
+    $('i').reportValidity();
+    assert_equals(shown($, ['any', 'missing']), 'any', 'document order decides, not how exact the match is');
+    $('any').remove();
+    assert_equals(shown($, ['missing']), 'missing', 'the next one takes over');
+  }, 'the order in the document is the order of importance');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input id="i" required><fielderror id="e" for="i">m</fielderror>');
+    $('i').reportValidity();
+    for (const [match, expected] of [
+      ['valueMissing', true], ['VALUEmissing', true], ['tooShort\n valueMissing', true], ['', true], [' ', true],
+      ['tooShort', false], ['valid', false], ['value-missing', false], ['nonsense', false], ['valueMissing,tooShort', false],
+    ]) {
+      $('e').match = match;
+      assert_equals($('e').matches(':reported'), expected, JSON.stringify(match));
+    }
+    $('e').removeAttribute('match');
+    assert_true($('e').matches(':reported'), 'no attribute');
+  }, 'match is a set of ValidityState names, compared ASCII case-insensitively');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<input id="i" required><fielderror id="c" for="i" match="customError"></fielderror>
+      <fielderror id="any" for="i"></fielderror>`);
+    $('i').reportValidity();
+    assert_equals(shown($, ['c', 'any']), 'any', 'no custom error');
+    $('i').setCustomValidity('Taken.');
+    assert_equals(shown($, ['c', 'any']), 'c', 'a custom error');
+  }, 'match="customError" is for setCustomValidity()');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<input id="a" required><input id="b" required><fielderror id="e" for="a">m</fielderror>`);
+    $('a').reportValidity();
+    assert_reported($('e'), 'for a');
+    $('e').htmlFor = 'b';
+    assert_not_reported($('e'), 'for b, which was not reported');
+    $('b').reportValidity();
+    assert_reported($('e'), 'for b, once reported');
+  }, 'the element follows its for attribute');
+</script>

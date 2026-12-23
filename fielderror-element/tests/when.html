@@ -1,0 +1,162 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>fielderror element: when a message shows</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/fielderror-element/spec/#showing">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+  const EMAIL = '<form id="f"><input id="i" type="email" required><fielderror id="e" for="i"></fielderror><button id="b">Go</button></form>';
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, EMAIL);
+    assert_not_reported($('e'), 'on load');
+    $('i').focus();
+    $('b').focus();
+    await frames();
+    assert_not_reported($('e'), 'after moving through the empty field');
+  }, 'nothing shows on load, or when an untouched field loses focus');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, EMAIL);
+    await test_driver.click($('i'));
+    await test_driver.send_keys($('i'), 'sam');
+    assert_not_reported($('e'), 'while typing');
+    $('i').blur();
+    await frames();
+    assert_reported($('e'), 'after leaving the field');
+    await test_driver.send_keys($('i'), '@example.com');
+    await frames();
+    assert_true($('i').checkValidity(), 'precondition: the value is valid now');
+    assert_not_reported($('e'), 'as soon as the value is valid');
+  }, 'a message shows when the user leaves the field, and goes when the value is valid');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<form id="f">
+      <input id="i1" required><fielderror id="e1" for="i1"></fielderror>
+      <input id="i2" required value="x"><fielderror id="e2" for="i2"></fielderror>
+      <input id="i3" required><fielderror id="e3" for="i3"></fielderror><button id="b">Go</button></form>`);
+    let submitted = false;
+    $('f').addEventListener('submit', (event) => { event.preventDefault(); submitted = true; });
+    await test_driver.click($('b'));
+    await frames();
+    assert_false(submitted, 'the submission is still blocked');
+    assert_reported($('e1'), 'the first');
+    assert_not_reported($('e2'), 'the valid one');
+    assert_reported($('e3'), 'the third, at the same time');
+    assert_equals(document.activeElement, $('i1'), 'focus moves to the first control with a problem');
+  }, 'a submission shows every message at once and moves focus to the first');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<input id="i" type="email"><fielderror id="e" for="i" style="height: 200px">m</fielderror>
+      <button id="b" type="button">Go</button>`);
+    let clicks = 0;
+    $('b').addEventListener('click', () => { clicks++; });
+    await test_driver.click($('i'));
+    await test_driver.send_keys($('i'), 'sam');
+    const { left, top, width, height } = $('b').getBoundingClientRect();
+    let duringPress;
+    $('b').addEventListener('mouseup', () => { duringPress = $('e').matches(':reported'); });
+    await new test_driver.Actions().pointerMove(Math.round(left + width / 2), Math.round(top + height / 2))
+      .pointerDown().pause(100).pointerUp().send();
+    await frames();
+    assert_equals(clicks, 1, 'the button is still under the pointer, so it is clicked');
+    assert_false(duringPress, 'the message waits while the pointer is pressed');
+    assert_reported($('e'), 'after the click');
+  }, 'a message does not move a button out from under the pointer');
+
+  for (const [name, call] of [
+    ['reportValidity() on the control', ($) => $('i').reportValidity()],
+    ['reportValidity() on the form', ($) => $('f').reportValidity()],
+    ['requestSubmit()', ($) => $('f').requestSubmit()],
+  ]) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, EMAIL);
+      call($);
+      assert_reported($('e'), 'at once');
+      assert_equals(document.activeElement, $('i'), 'the control has focus');
+    }, `${name} shows the message`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, EMAIL);
+    assert_false($('i').checkValidity());
+    assert_false($('f').checkValidity());
+    await frames();
+    assert_not_reported($('e'), 'after checkValidity()');
+    assert_not_equals(document.activeElement, $('i'), 'focus does not move');
+  }, 'checkValidity() shows nothing');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, EMAIL);
+    $('i').addEventListener('invalid', (event) => event.preventDefault());
+    $('i').reportValidity();
+    await frames();
+    assert_not_reported($('e'), 'reportValidity() with the event canceled');
+    await test_driver.click($('b'));
+    await frames();
+    assert_reported($('e'), 'a submission, which makes :user-invalid match');
+    assert_not_equals(document.activeElement, $('i'), 'but focus does not move');
+  }, 'canceling the invalid event stops the report of reportValidity(), not of a submission');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, EMAIL);
+    $('f').reportValidity();
+    assert_reported($('e'), 'precondition');
+    $('f').reset();
+    assert_not_reported($('e'), 'after a reset');
+    await type($('i'), 'sam');
+    assert_reported($('e'), 'precondition, from the user');
+    $('f').addEventListener('reset', (event) => event.preventDefault(), { once: true });
+    $('f').reset();
+    assert_reported($('e'), 'after a canceled reset');
+    $('f').reset();
+    assert_not_reported($('e'), 'after a reset');
+  }, 'a form reset hides the message');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, EMAIL);
+    for (const [property, off] of [['disabled', true], ['readOnly', true], ['required', false]]) {
+      $('i').reportValidity();
+      assert_reported($('e'), `before ${property}`);
+      $('i')[property] = off;
+      assert_not_reported($('e'), `${property} = ${off}`);
+      $('i')[property] = !off;
+      assert_reported($('e'), `${property} = ${!off}`);
+    }
+    $('i').value = 'a@b.c';
+    assert_not_reported($('e'), 'script sets a valid value');
+  }, 'the message follows the control: disabled, read-only, constraints, and value');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<form id="f"><input type="radio" name="r" id="r1" required><input type="radio" name="r" id="r2">
+      <fielderror id="e" for="r1">Choose one.</fielderror><button id="b">Go</button></form>`);
+    await test_driver.click($('b'));
+    await frames();
+    assert_reported($('e'), 'after a submission');
+    await test_driver.click($('r2'));
+    await frames();
+    assert_not_reported($('e'), 'after choosing the other button');
+  }, 'one message works for a group of radio buttons');
+
+  promise_test(async (t) => {
+    class Field extends HTMLElement {
+      static formAssociated = true;
+      internals = this.attachInternals();
+    }
+    customElements.define('test-field', Field);
+    const $ = await fixture(t, '<form id="f"><test-field id="i" tabindex="0"></test-field><fielderror id="e" for="i"></fielderror></form>');
+    $('i').internals.setValidity({ badInput: true }, 'Not good.');
+    assert_equals($('e').control, $('i'));
+    assert_not_reported($('e'), 'before a report');
+    $('i').internals.reportValidity();
+    assert_reported($('e'), 'after a report');
+    $('i').internals.setValidity({});
+    assert_not_reported($('e'), 'once valid');
+  }, 'a form-associated custom element can have a message');
+</script>

@@ -1,35 +1,36 @@
-# Error element
+# Fielderror element
 
 **Stage 0: Proposal.** [What the stages mean](../process/)
 
-An `<error>` element that shows a form control's validation message in the page, next to the field, in place of the
+A `<fielderror>` element that shows a form control's validation message in the page, next to the field, in place of the
 browser's bubble and without script:
 
 ```html
 <label for="email">Email</label>
 <input id="email" name="email" type="email" required>
-<error for="email" match="valueMissing">Enter your email address so we can send the receipt.</error>
-<error for="email"></error>
+<fielderror for="email" match="valueMissing">Enter your email address so we can send the receipt.</fielderror>
+<fielderror for="email"></fielderror>
 ```
 
 - `for` names the control, as on `<label>`. The element is hidden until that control has a problem to report: after
   the user changes the field and leaves it, after a submission, or after `reportValidity()`. It hides again as soon as the
   value is valid.
-- An empty `<error>` shows the browser's own message, in the browser's language, including one set with
-  `setCustomValidity()`. An `<error>` with contents shows those.
+- An empty `<fielderror>` shows the browser's own message, in the browser's language, including one set with
+  `setCustomValidity()`. A `<fielderror>` with contents shows those.
 - `match` limits an element to some kinds of problem, named as in `ValidityState`: `valueMissing`, `typeMismatch`,
   `tooShort`, and so on. The first element that matches is the one that shows.
-- The browser shows no bubble for a control whose `<error>` is showing. If the `<error>` is hidden by the author, the bubble
+- The browser shows no bubble for a control whose `<fielderror>` is showing. If the `<fielderror>` is hidden by the author, the bubble
   comes back.
 - The message becomes part of the control's accessible description, and the control is exposed as invalid.
 - `:reported` matches the elements that are showing.
 
-This is a first draft. The spec comes first; the polyfill, demo, and tests follow once its open design choices are
-settled.
+Errors that only the server can find, and a list of all of a form's problems, are ideas for later in the spec.
 
 | Folder | Contents |
 | --- | --- |
 | [spec/](spec/) | The specification. [index.bs](spec/index.bs) is the Bikeshed source, and [index.html](spec/index.html) is the rendered spec. |
+| [polyfill/](polyfill/) | A JavaScript implementation, with a [demo](polyfill/demo.html) and its own tests. |
+| [tests/](tests/) | Conformance tests in web-platform-tests format. |
 
 To rebuild the spec after editing `index.bs`, run this from this folder:
 

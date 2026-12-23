@@ -1,0 +1,174 @@
+<!doctype html>
+<title>tree element: type-ahead</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tree-element/spec/#type-ahead">
+<meta charset="utf-8">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/tree.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // Each test has its own tree, so its type-ahead buffer starts empty. The keys of one string are pressed one right after
+  // the other.
+  const items = (...rows) => `<tree id="tree">${rows.map((row, i) => `<leaf id="i${i}"><label>${row}</label></leaf>`).join('')}</tree>`;
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, items('start', 'read', 'rest', 'real', 'result'));
+    $('#i0').focus();
+    await press('res');
+    assert_equals(focusedId(), 'i2', 'the first item that starts with all three letters (#type-ahead)');
+  }, 'several letters typed quickly narrow to the item that starts with all of them');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, items('start', 'read', 'real', 'reap'));
+    $('#i0').focus();
+    await press('rea');
+    assert_equals(focusedId(), 'i1', 'with more than one letter the search starts at the focused item, so focus stays while it matches (#type-ahead, step 2)');
+  }, 'the focused item is kept while it still matches');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, items('red', 'blue', 'rose', 'ruby'));
+    $('#i0').focus();
+    await press('r');
+    assert_equals(focusedId(), 'i2', 'one letter starts the search after the focused item, although that matches too (#type-ahead, step 2)');
+    await new Promise((resolve) => t.step_timeout(resolve, 2000));
+    await press('r');
+    assert_equals(focusedId(), 'i3', 'the same letter after a pause goes on to the next');
+    await new Promise((resolve) => t.step_timeout(resolve, 2000));
+    await press('r');
+    assert_equals(focusedId(), 'i0', 'and around to the first');
+  }, 'the same letter after a pause steps through the items that start with it');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, items('red', 'blue', 'rose', 'ruby'));
+    $('#i0').focus();
+    await press('rr');
+    assert_equals(focusedId(), 'i3', 'the same letter twice, quickly, goes on two matches (#type-ahead: "if the buffer is the same character several times over, that character once")');
+    await press('r');
+    assert_equals(focusedId(), 'i0', 'and a third time around to the first');
+  }, 'the same letter typed quickly steps through the items that start with it');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, items('red', 'blue', 'green'));
+    $('#i0').focus();
+    await press('b');
+    assert_equals(focusedId(), 'i1', 'precondition: type-ahead works');
+    await new Promise((resolve) => t.step_timeout(resolve, 2000));
+    await press('b');
+    assert_equals(focusedId(), 'i1', 'the only match is the focused item');
+    // One string, so that a pause between the keys can't empty the buffer and leave "g" alone, which matches "green".
+    await press('xg');
+    assert_equals(focusedId(), 'i1', 'no item starts with what was typed, "bxg", so nothing happens (#type-ahead, step 3)');
+  }, 'with no other match, focus stays');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, items('start', 'README', 'index', '.env', '7 files'));
+    $('#i0').focus();
+    await press('re');
+    assert_equals(focusedId(), 'i1', 'lowercase letters match an uppercase row (#type-ahead, step 3)');
+  }, 'type-ahead ignores case');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, items('start', 'readme'));
+    $('#i0').focus();
+    await press('RE');
+    assert_equals(focusedId(), 'i1', 'uppercase letters match a lowercase row (#type-ahead, step 3)');
+  }, 'type-ahead ignores the case of what is typed');
+
+  for (const [character, id] of [['.', 'i1'], ['7', 'i2']]) {
+    promise_test(async (t) => {
+      assert_supported();
+      const $ = await fixture(t, items('start', '.env', '7 files'));
+      $('#i0').focus();
+      await press(character);
+      assert_equals(focusedId(), id, 'any printable character is typed, not just letters (#type-ahead)');
+    }, `typing "${character}" moves to an item that starts with it`);
+  }
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `<tree id="tree"><leaf id="a"><label>a</label></leaf>
+      <branch id="b"><label>
+          <span></span> <b>be</b>ta <small>new</small></label><leaf id="c"><label>gamma</label></leaf></branch>
+      <leaf id="d"><label>g <button>zeta</button></label></leaf></tree>`);
+    $('#a').focus();
+    await press('beta');
+    assert_equals(focusedId(), 'b', 'the row\'s text without its leading whitespace, through its elements (#rows)');
+    await press('n');
+    assert_equals(focusedId(), 'b', 'only the start of the text counts');
+  }, 'type-ahead uses the row\'s text');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `<tree id="tree"><leaf id="a"><label>start</label></leaf>
+      <leaf id="b" aria-label="zulu"><label title="zulu">alpha</label></leaf>
+      <leaf id="c"><label><button aria-label="zulu">edit</button> zebra</label></leaf>
+      <leaf id="d"><label>zoo</label></leaf></tree>`);
+    $('#a').focus();
+    await press('z');
+    assert_equals(focusedId(), 'd', 'the row text is the text in the row, not an accessible name from aria-label (#rows, #type-ahead)');
+    $('#a').focus();
+    await new Promise((resolve) => t.step_timeout(resolve, 2000));
+    await press('e');
+    assert_equals(focusedId(), 'c', 'and it includes the text of a control in the row (#rows)');
+  }, 'type-ahead goes by the text in the row, not by names from ARIA');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `<tree id="tree"><leaf id="a"><label>a</label></leaf>
+      <branch id="b"><label>b</label><leaf id="c"><label>gamma</label></leaf></branch>
+      <branch id="d" open><label>d</label><leaf id="e" disabled><label>go</label></leaf></branch></tree>`);
+    $('#a').focus();
+    await press('g');
+    assert_equals(focusedId(), 'e', 'an item in a closed branch is skipped, and a disabled one in an open branch isn\'t (#type-ahead, #states)');
+  }, 'type-ahead looks at the visible items, disabled or not');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, items('start', 'r two', 'r', '*star'));
+    const log = record($('#tree'), ['activate']);
+    $('#i0').focus();
+    await press('r t');
+    assert_array_equals(log, ['activate i1'], 'a space activates the item, also while a name is being typed (#keyboard, #type-ahead)');
+    assert_equals(focusedId(), 'i1', '"rt" matches nothing: the space isn\'t part of what was typed');
+    $('#i0').focus();
+    await press('*');
+    assert_equals(focusedId(), 'i0', '* is not typed either: it opens branches');
+  }, 'a space and * are not type-ahead');
+
+  for (const [name, modifier] of [['Control', KEY.Control], ['Alt', '\uE00A']]) {
+    promise_test(async (t) => {
+      assert_supported();
+      const $ = await fixture(t, items('start', 'zip', 'quit'));
+      $('#i0').focus();
+      await chord([modifier], 'z');
+      assert_equals(focusedId(), 'i0', `a character typed with ${name} isn't type-ahead (#type-ahead)`);
+      await press('z');
+      assert_equals(focusedId(), 'i1', 'and without it, is; the first one was not kept in the buffer');
+    }, `${name} with a letter is not type-ahead`);
+  }
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `${items('start', 'red')}<tree id="other"><leaf id="o0"><label>x</label></leaf>
+      <leaf id="o1"><label>echo</label></leaf><leaf id="o2"><label>red</label></leaf></tree>`);
+    $('#i0').focus();
+    await press('r');
+    assert_equals(focusedId(), 'i1', 'precondition: type-ahead works');
+    $('#o0').focus();
+    await press('e');
+    assert_equals(focusedId(), 'o1', 'the second tree\'s buffer holds only what was typed there (#type-ahead)');
+  }, 'each tree has a type-ahead buffer of its own');
+</script>

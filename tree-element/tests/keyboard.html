@@ -2,6 +2,7 @@
 <title>tree element: focus and keyboard</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/tree-element/spec/#keyboard">
 <meta charset="utf-8">
+<meta name="timeout" content="long">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="/resources/testdriver.js"></script>
@@ -12,14 +13,6 @@
 <script>
   'use strict';
 
-  const press = (key) => test_driver.send_keys(document.activeElement, key);
-  const chord = (modifiers, key) => {
-    const actions = new test_driver.Actions();
-    for (const modifier of modifiers) actions.keyDown(modifier);
-    actions.keyDown(key).keyUp(key);
-    for (const modifier of modifiers) actions.keyUp(modifier);
-    return actions.send();
-  };
   const focused = () => document.activeElement.id;
 
   // Focuses the tree by tabbing from a button before it.
@@ -101,10 +94,10 @@
     await focusTree($);
     await press('r');
     assert_equals(focused(), 'readme', 'the next item that starts with r');
-    await new Promise((resolve) => t.step_timeout(resolve, 700));
+    await new Promise((resolve) => t.step_timeout(resolve, 2000));
     await press('i');
     assert_equals(focused(), 'index', 'wraps around');
-    await new Promise((resolve) => t.step_timeout(resolve, 700));
+    await new Promise((resolve) => t.step_timeout(resolve, 2000));
     await press('a');
     assert_equals(focused(), 'index', 'items in closed branches aren\'t matched');
   }, 'typing a letter moves to the next visible item that starts with it');
@@ -175,4 +168,172 @@
     await press(KEY.Tab);
     assert_equals(focused(), 'lib', 'coming back returns to the item that had focus');
   }, 'focus enters at the first item, and returns to the last focused item');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `<tree id="tree"><branch id="a"><label>a</label></branch><leaf id="b"><label>b</label></leaf></tree>`);
+    $('#a').focus();
+    await press(KEY.Left);
+    assert_equals(focused(), 'a', 'Left on a closed branch with no parent item does nothing (#keyboard)');
+    assert_false($('#a').open, 'and doesn\'t open it');
+    await press(KEY.Up);
+    assert_equals(focused(), 'a', 'Up on the first item does nothing');
+    await press(KEY.Right);
+    assert_true($('#a').open, 'Right opens an empty branch (#branches)');
+    await press(KEY.Right);
+    assert_equals(focused(), 'a', 'and then has no child item to move to');
+    assert_true($('#a').open, 'so the branch stays open');
+    await press(KEY.Down);
+    assert_equals(focused(), 'b', 'Down moves past an open branch with no items');
+    await press(KEY.Left);
+    assert_equals(focused(), 'b', 'Left on a leaf with no parent item does nothing');
+    await press(KEY.Right);
+    assert_equals(focused(), 'b', 'and so does Right');
+  }, 'the arrow keys where there is nowhere to go');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES);
+    $('#docs').open = true;
+    $('#readme').remove();
+    await rendered();
+    $('#index').focus();
+    await press(KEY.Down);
+    assert_equals(focused(), 'docs', 'Down goes from the last item of a branch to the item after the branch (#keyboard)');
+    await press(KEY.Up);
+    assert_equals(focused(), 'index', 'and Up goes back into it, to its last visible item');
+    await press(KEY.End);
+    assert_equals(focused(), 'guide', 'End goes to the last visible item, which can be in a branch');
+  }, 'Up, Down, and End go in and out of open branches');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES.replace('id="docs"', 'id="docs" disabled'));
+    const log = record($('#tree'), ['activate']);
+    $('#index').focus();
+    await press(KEY.Down);
+    assert_equals(focused(), 'docs', 'the arrow keys reach a disabled item (#states)');
+    await press(KEY.Enter);
+    await press(KEY.Space);
+    assert_false($('#docs').open, 'Enter and Space don\'t open a disabled branch (#states)');
+    assert_array_equals(log, [], 'or fire activate');
+    await press(KEY.Right);
+    assert_true($('#docs').open, 'Right opens it (#states)');
+    await press(KEY.Left);
+    assert_false($('#docs').open, 'and Left closes it');
+    $('#docs').disabled = false;
+    await press(KEY.Enter);
+    assert_true($('#docs').open, 'once it isn\'t disabled, Enter opens it');
+  }, 'the keys on a disabled branch');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `<tree id="tree">
+      <branch id="a" open><label>a</label>
+        <branch id="a1"><label>a1</label><branch id="a11"><label>a11</label></branch></branch>
+        <leaf id="a2"><label>a2</label></leaf>
+        <branch id="a3" disabled><label>a3</label></branch>
+        <branch id="a4" open="kept"><label>a4</label></branch>
+      </branch><branch id="b"><label>b</label></branch></tree>`);
+    const open = () => ['a', 'a1', 'a11', 'a2', 'a3', 'a4', 'b'].filter((id) => $(`#${id}`).hasAttribute('open'));
+    $('#a2').focus();
+    await press('*');
+    assert_array_equals(open(), ['a', 'a1', 'a3', 'a4'], 'on a leaf, * opens each of its siblings that is a branch, and nothing at other levels (#keyboard)');
+    assert_equals(focused(), 'a2', 'focus stays');
+    $('#a11').focus();
+    await press('*');
+    assert_true($('#a11').open, 'on a branch with no siblings it opens the branch itself');
+    await press('*');
+    assert_true($('#a11').open, 'and doesn\'t close it again');
+  }, '* from a leaf, on disabled branches, and on open ones');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `<tree id="tree"><branch id="a"><label>a</label></branch><leaf id="b"><label>b</label></leaf>
+      <branch id="c" open><label>c</label></branch><branch id="d"><label>d</label></branch><branch id="e"><label>e</label></branch></tree>`);
+    const log = [];
+    $('#tree').addEventListener('beforetoggle', (event) => {
+      log.push(`${event.target.id} ${event.oldState}>${event.newState}`);
+      if (event.target.id === 'd') event.preventDefault();
+    }, { capture: true });
+    $('#b').focus();
+    await press('*');
+    assert_array_equals(log, ['a closed>open', 'd closed>open', 'e closed>open'], 'beforetoggle fires at each closed branch, in tree order (#keyboard, #beforetoggle-event)');
+    assert_array_equals(['a', 'c', 'd', 'e'].filter((id) => $(`#${id}`).open), ['a', 'c', 'e'], 'and the one whose event was canceled stays closed');
+  }, '* fires beforetoggle at each branch it opens, and a page can refuse one');
+
+  const CONTROLS = FILES.replace('<label>index.js</label>',
+    '<label>index.js <input id="name" value="ab" size="4"> <button id="more">More</button></label>');
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, CONTROLS);
+    const log = record($('#tree'), ['activate']);
+    let clicks = 0;
+    $('#more').addEventListener('click', () => clicks++);
+    $('#index').focus();
+    await press(KEY.Tab);
+    assert_equals(focused(), 'name', 'precondition: Tab reaches the row\'s text field (#focus)');
+    await press(KEY.End);
+    await press('r');
+    await press(KEY.Space);
+    await press('*');
+    await press(KEY.Home);
+    await press('x');
+    await press(KEY.Right);
+    await press('y');
+    await press(KEY.Down);
+    await press(KEY.Enter);
+    assert_equals(focused(), 'name', 'no key moves focus out of the field (#keyboard)');
+    assert_equals($('#name').value, 'xaybr *', 'they all edit it');
+    await press(KEY.Tab);
+    await press(KEY.Enter);
+    await press(KEY.Space);
+    assert_equals(clicks, 2, 'Enter and Space press the row\'s button (#keyboard)');
+    await press(KEY.Up);
+    assert_equals(focused(), 'more', 'and the arrow keys don\'t leave it');
+    assert_array_equals(log, [], 'the item isn\'t activated');
+    assert_false($('#lib').open, 'and * opened nothing');
+  }, 'keys pressed in a control in a row are left to the control');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `<div dir="rtl">${FILES}</div>`);
+    $('#src').focus();
+    await press(KEY.Left);
+    assert_equals(focused(), 'lib', 'Left moves in: the tree inherits its directionality (#keyboard)');
+    await press(KEY.Left);
+    assert_true($('#lib').open, 'Left opens a closed branch');
+    await press(KEY.Right);
+    assert_false($('#lib').open, 'and Right closes it');
+    $('#tree').dir = 'ltr';
+    await press(KEY.Right);
+    assert_true($('#lib').open, 'a left-to-right tree in right-to-left content doesn\'t swap the keys');
+  }, 'the arrow keys follow the directionality that the tree inherits');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES.replace('<tree', '<tree style="direction: rtl"'));
+    $('#src').focus();
+    await press(KEY.Right);
+    assert_equals(focused(), 'lib', 'Right still moves in: the keys follow the element\'s directionality, not the CSS direction property (#keyboard)');
+    $('#tree').dir = 'rtl';
+    await press(KEY.Right);
+    assert_equals(focused(), 'src', 'and swap when its directionality is right-to-left');
+  }, 'the CSS direction property doesn\'t swap the arrow keys');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES);
+    const log = record($('#tree'), ['activate']);
+    $('#lib').focus();
+    for (const key of ['ArrowDown', 'ArrowRight', 'Enter', 'End', '*', 'r']) {
+      $('#lib').dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      $('#lib').dispatchEvent(new KeyboardEvent('keyup', { key, bubbles: true, cancelable: true }));
+    }
+    assert_equals(focused(), 'lib', 'focus stays: only the user presses keys (#keyboard)');
+    assert_false($('#lib').open, 'the branch stays closed');
+    assert_array_equals(log, [], 'and nothing is activated');
+    await press(KEY.Down);
+    assert_equals(focused(), 'index', 'a real key press moves focus');
+  }, 'a key event that script dispatches does nothing');
 </script>

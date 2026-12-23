@@ -90,4 +90,187 @@
     assert_equals($('#readme').open, undefined, 'a leaf has no open');
     assert_equals($('#readme').items, undefined, 'nor items');
   }, 'open and disabled reflect, and only a branch has open');
+
+  const INTERFACES = ['HTMLTreeElement', 'HTMLTreeItemElement', 'HTMLBranchElement', 'HTMLLeafElement'];
+
+  test(() => {
+    for (const name of INTERFACES) {
+      const descriptor = Object.getOwnPropertyDescriptor(window, name);
+      assert_not_equals(descriptor, undefined, `${name} is exposed on Window (#the-tree-idl, #the-item-idl)`);
+      assert_array_equals([typeof descriptor.value, descriptor.enumerable], ['function', false], `${name} is an interface object`);
+      assert_equals(descriptor.value.name, name, 'with its name');
+    }
+    const bases = [[HTMLTreeElement, HTMLElement], [HTMLTreeItemElement, HTMLElement],
+      [HTMLBranchElement, HTMLTreeItemElement], [HTMLLeafElement, HTMLTreeItemElement]];
+    for (const [derived, base] of bases) {
+      assert_equals(Object.getPrototypeOf(derived), base, `${derived.name} inherits from ${base.name}`);
+      assert_equals(Object.getPrototypeOf(derived.prototype), base.prototype, `${derived.name}.prototype inherits from ${base.name}.prototype`);
+    }
+    for (const [tag, name] of [['tree', 'HTMLTreeElement'], ['branch', 'HTMLBranchElement'], ['leaf', 'HTMLLeafElement']]) {
+      assert_equals(Object.getPrototypeOf(document.createElement(tag)), window[name].prototype, `the interface of <${tag}>`);
+      assert_class_string(document.createElement(tag), name, `<${tag}>`);
+    }
+  }, 'the four interfaces, and what each inherits from');
+
+  test(() => {
+    assert_supported();
+    for (const [name, tag] of [['HTMLTreeElement', 'tree'], ['HTMLBranchElement', 'branch'], ['HTMLLeafElement', 'leaf']]) {
+      const element = new window[name]();
+      assert_equals(element.localName, tag, `new ${name}() makes a <${tag}> ([HTMLConstructor])`);
+      assert_true(element instanceof window[name], 'with the interface');
+      assert_equals(element.namespaceURI, 'http://www.w3.org/1999/xhtml', 'an HTML element');
+      assert_equals(element.ownerDocument, document, 'in this document');
+      assert_equals(element.attributes.length, 0, 'with no attributes');
+      assert_throws_js(TypeError, () => window[name](), `${name}() without new`);
+    }
+    assert_throws_js(TypeError, () => new HTMLTreeItemElement(), 'HTMLTreeItemElement has no constructor (#the-item-idl)');
+  }, 'tree, branch, and leaf elements can be made with new, and HTMLTreeItemElement can\'t');
+
+  test(() => {
+    assert_supported();
+    const members = {
+      HTMLTreeElement: ['activeItem', 'collapseAll', 'expandAll', 'items'],
+      HTMLTreeItemElement: ['disabled', 'level', 'parentItem'],
+      HTMLBranchElement: ['items', 'open'],
+      HTMLLeafElement: [],
+    };
+    const all = [...new Set(Object.values(members).flat())];
+    for (const [name, own] of Object.entries(members)) {
+      assert_array_equals(all.filter((member) => Object.hasOwn(window[name].prototype, member)).sort(), own, `${name}'s own members`);
+    }
+    const leaf = document.createElement('leaf');
+    assert_false('open' in leaf || 'items' in leaf, 'a leaf has neither open nor items (#the-item-idl)');
+    const tree = document.createElement('tree');
+    assert_false('open' in tree || 'disabled' in tree || 'level' in tree, 'a tree is not an item (#the-tree-idl)');
+    assert_false('expandAll' in document.createElement('branch'), 'expandAll() is a tree\'s');
+    assert_false('open' in document.createElement('unknown'), 'elements with other names are unchanged');
+  }, 'each member is on the interface that the IDL puts it on');
+
+  test(() => {
+    assert_supported();
+    const check = (name, member, writable) => {
+      const descriptor = Object.getOwnPropertyDescriptor(window[name].prototype, member);
+      assert_not_equals(descriptor, undefined, `${name}.prototype.${member} exists`);
+      assert_array_equals([typeof descriptor.get, typeof descriptor.set, descriptor.enumerable, descriptor.configurable],
+        ['function', writable ? 'function' : 'undefined', true, true], `${name}.${member} is ${writable ? 'an' : 'a readonly'} attribute`);
+      assert_throws_js(TypeError, () => descriptor.get.call(document.createElement('div')), `${name}.${member} throws for another element`);
+    };
+    check('HTMLTreeElement', 'items', false);
+    check('HTMLTreeElement', 'activeItem', false);
+    check('HTMLTreeItemElement', 'disabled', true);
+    check('HTMLTreeItemElement', 'parentItem', false);
+    check('HTMLTreeItemElement', 'level', false);
+    check('HTMLBranchElement', 'open', true);
+    check('HTMLBranchElement', 'items', false);
+    for (const method of ['expandAll', 'collapseAll']) {
+      assert_throws_js(TypeError, () => HTMLTreeElement.prototype[method].call(document.createElement('div')), `${method}() throws for another element`);
+    }
+  }, 'the attributes and methods are Web IDL members, readonly where the IDL says so');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `<tree id="tree"><script></${'script'}><branch id="a"><label>a</label><template></template>
+      <leaf id="a1"><label>a1</label></leaf><div><leaf id="in-div"><label>x</label></leaf></div></branch>
+      <div><leaf id="in-div-2"><label>y</label></leaf></div><leaf id="b"><label>b</label></leaf></tree>`);
+    for (const [owner, expected] of [[$('#tree'), ['a', 'b']], [$('#a'), ['a1']]]) {
+      const { items } = owner;
+      assert_true(items instanceof HTMLCollection, `${owner.id}: items is an HTMLCollection (#the-tree-idl, #the-item-idl)`);
+      assert_array_equals(ids(items), expected, `${owner.id}: only its child branches and leaves, in tree order (#the-tree-element)`);
+      assert_equals(items[0].id, expected[0], 'by index');
+      assert_equals(items.item(0), items[0], 'item()');
+      assert_equals(items.namedItem(expected.at(-1)), items[expected.length - 1], 'namedItem()');
+      assert_equals(items[expected.length], undefined, 'nothing past the end');
+      assert_equals(items.item(expected.length), null, 'item() past the end');
+      assert_equals(owner.items, items, `${owner.id}: the same object each time ([SameObject])`);
+    }
+  }, 'items is an HTMLCollection that holds only child branches and leaves');
+
+  test(() => {
+    assert_supported();
+    const tree = document.createElement('tree');
+    assert_equals(tree.items.length, 0, 'no items');
+    assert_equals(tree.activeItem, null, 'activeItem is null (#the-tree-idl)');
+    const { items } = tree;
+    const [branch, leaf] = [document.createElement('branch'), document.createElement('leaf')];
+    tree.append(branch);
+    branch.append(leaf);
+    assert_array_equals([...items], [branch], 'items is live');
+    assert_array_equals([branch.level, leaf.level], [1, 2], 'levels, in a tree outside the document (#items)');
+    assert_equals(leaf.parentItem, branch, 'the parent item');
+    assert_equals(tree.activeItem, branch, 'the first of the visible items (#focus)');
+    tree.append(leaf);
+    assert_equals(leaf.level, 1, 'level follows a move');
+    assert_equals(leaf.parentItem, null, 'and so does parentItem');
+    leaf.remove();
+    assert_equals(leaf.level, 0, 'level is 0 again out of the tree');
+  }, 'the members of an empty tree, and of a tree outside the document');
+
+  test(() => {
+    assert_supported();
+    for (const [tag, name] of [['branch', 'open'], ['branch', 'disabled'], ['leaf', 'disabled']]) {
+      const tree = document.createElement('tree');
+      const item = document.createElement(tag);
+      tree.append(item);
+      for (const [value, expected] of [['no', true], [0, false], [1, true], ['', false], [{}, true], [null, false]]) {
+        item[name] = value;
+        assert_equals(item[name], expected, `${tag}.${name} set to ${JSON.stringify(value)}, converted to a boolean`);
+        assert_equals(item.getAttribute(name), expected ? '' : null, 'and the content attribute, the empty string or none');
+      }
+      item.setAttribute(name.toUpperCase(), 'false');
+      assert_true(item[name], `${tag} ${name}="false" is present, so it is true (a boolean attribute)`);
+    }
+    const branch = document.createElement('branch');
+    document.createElement('tree').append(branch);
+    branch.setAttribute('open', 'x');
+    branch.open = true;
+    assert_equals(branch.getAttribute('open'), 'x', 'setting open to what it is changes nothing (#branches, step 3)');
+  }, 'open and disabled convert to a boolean, and any value of the content attribute counts');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `<tree id="tree">
+      <branch id="a" open="kept"><label>a</label><branch id="a1" disabled><label>a1</label><branch id="a11"><label>a11</label></branch></branch></branch>
+      <leaf id="b" open><label>b</label><branch id="stray"><label>stray</label></branch></leaf></tree>`);
+    const tree = $('#tree');
+    assert_equals(tree.expandAll(), undefined, 'expandAll() returns nothing');
+    assert_array_equals(['a', 'a1', 'a11'].map((id) => $(`#${id}`).getAttribute('open')), ['kept', '', ''],
+      'every branch that was closed gets the empty string, disabled ones too, and an open one is left alone (#the-tree-idl)');
+    assert_false($('#stray').hasAttribute('open'), 'a branch in a leaf is not one of the tree\'s items (#items)');
+    $('#stray').setAttribute('open', '');
+    assert_equals(tree.collapseAll(), undefined, 'collapseAll() returns nothing');
+    assert_array_equals(['a', 'a1', 'a11', 'b'].map((id) => $(`#${id}`).hasAttribute('open')), [false, false, false, false],
+      'the attribute goes from each item that has it, also from a leaf (#the-tree-idl)');
+    assert_true($('#stray').hasAttribute('open'), 'and stays on a stray branch');
+  }, 'expandAll() and collapseAll() change exactly the tree\'s items');
+
+  test(() => {
+    assert_supported();
+    const seen = [];
+    class Folder extends HTMLBranchElement {
+      static observedAttributes = ['open', 'disabled'];
+      attributeChangedCallback(name, before, after) { seen.push(`${name}:${before}>${after}`); }
+    }
+    customElements.define('x-tree-folder', Folder, { extends: 'branch' });
+    const folder = document.createElement('branch', { is: 'x-tree-folder' });
+    assert_implements_optional(folder instanceof Folder, 'customized built-in elements');
+    document.createElement('tree').append(folder);
+    folder.open = true;
+    assert_array_equals(seen, ['open:null>'], 'the reaction runs before the open setter returns ([CEReactions])');
+    folder.open = false;
+    folder.disabled = true;
+    folder.disabled = false;
+    assert_array_equals(seen.slice(1), ['open:>null', 'disabled:null>', 'disabled:>null'], 'and for each other change');
+  }, 'setting open and disabled runs custom element reactions');
+
+  test(() => {
+    assert_supported();
+    const parsed = document.createElement('div');
+    parsed.innerHTML = '<p id="p">text<TREE id="tree"><branch id="a"><label>a</label><leaf id="b"><label>b</label></leaf></branch></TREE></p><p id="q"></p>';
+    assert_true(parsed.querySelector('#tree') instanceof HTMLTreeElement, 'the parser makes a tree element, in any case');
+    assert_equals(parsed.querySelector('#tree').parentNode.id, 'p', 'it doesn\'t close a p element: it parses as an unknown element does (#changes-to-html)');
+    assert_equals(parsed.querySelector('#b').parentNode.id, 'a', 'and items nest as written');
+    parsed.innerHTML = '<tree><leaf id="one"><label>1</label><leaf id="two"><label>2</label></leaf></leaf></tree>';
+    assert_equals(parsed.querySelector('#two').parentNode.id, 'one', 'a leaf start tag doesn\'t close the leaf before it (#changes-to-html)');
+    assert_false(document.createElementNS('http://www.w3.org/2000/svg', 'tree') instanceof HTMLTreeElement, 'the same name in SVG is another element');
+  }, 'the elements parse as unknown elements do');
 </script>

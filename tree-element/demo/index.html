@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tree element: native implementation demo</title>
+<!-- This page tests the browser's own implementation. It must never load the polyfill. -->
+<link rel="stylesheet" href="../../resources/native-demo.css">
+<script src="../../resources/native-demo.js"
+        data-feature="the tree element"
+        data-native="'HTMLTreeElement' in window"
+        data-flag="Enable HTML Additions"
+        data-polyfill-demo="../polyfill/demo.html"></script>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+  body { max-width: 56rem; margin: 0 auto; padding: 1rem; }
+  code, kbd { font-family: ui-monospace, monospace; }
+  h2 { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid light-dark(#d1d9e0, #3d444d); }
+  .spec { color: light-dark(#59636e, #9198a1); }
+  .example { padding: 0.75rem 1rem; border: 1px solid light-dark(#d1d9e0, #3d444d); border-radius: 0.375rem; }
+  .badge { font-size: 0.75em; padding: 0 0.5em; border-radius: 1em; background: #8884; }
+
+  /* The spec's fallback: without support, each row is on its own line, with every branch open. */
+  @supports not selector(::tree-toggle) {
+    tree, branch, leaf { display: block; }
+    branch > :is(branch, leaf) { margin-inline-start: 1.25em; }
+  }
+
+  /* The spec's styling example, on a tree of its own, and a line beside each group. */
+  #styled label { display: flex; gap: .5rem; align-items: center; padding-inline-start: calc(tree-level() * 1rem); }
+  #styled branch::tree-toggle { transition: rotate .15s; content: "›"; }
+  #styled branch:open::tree-toggle { rotate: 90deg; }
+  #styled leaf > label { font-style: italic; }
+  #lines branch::tree-group { margin-inline-start: 0.6em; border-inline-start: 2px solid seagreen; }
+
+  /* Fixtures for the automated checks: laid out, but not seen and out of the way. */
+  .scratch { position: fixed; top: 0; left: 0; width: 400px; font: 16px/20px sans-serif; opacity: 0; pointer-events: none; }
+  .wide-toggle ::tree-toggle { inline-size: 60px; }
+  .group ::tree-group { padding-block-start: 30px; }
+  .open-color branch:open { --state: open; }
+</style>
+
+<div id="native-demo-banner"></div>
+
+<header>
+  <h1>Tree element: native implementation demo</h1>
+  <p>
+    This page checks the browser’s own implementation of <code>&lt;tree&gt;</code>, <code>&lt;branch&gt;</code>, and
+    <code>&lt;leaf&gt;</code> against the <a href="../spec/index.html">Tree Element spec</a>. It loads
+    <strong>no polyfill</strong>. In a browser without the feature, every check of the feature reads
+    <strong>NOT SUPPORTED</strong>, the check of behavior the feature must not change reads <strong>UNCHANGED</strong>, and
+    the checks by eye are disabled. To see the behavior in any browser, use the
+    <a href="../polyfill/demo.html">polyfill demo</a>.
+  </p>
+  <p>
+    Only you can click a row or press a key. The checks named “When you…” read <strong>CAN’T RUN HERE</strong> in a
+    browser with the feature until you do what they say, and then turn to PASS or FAIL by themselves. Rows marked
+    <strong>CHECK BY EYE</strong> are for you to judge: follow the instruction and press Pass or Fail. Reload the page to
+    start again.
+  </p>
+</header>
+
+<main id="main">
+  <section aria-labelledby="files-heading">
+    <h2 id="files-heading">Project files</h2>
+    <p class="spec">Each item is a row, indented by its depth, and each branch has a toggle that opens and closes it. An empty
+      branch is still a branch.</p>
+    <div class="example">
+      <tree id="files" aria-label="Project files">
+        <branch id="src" open>
+          <label>📁 src <span class="badge">3 changes</span></label>
+          <branch open>
+            <label>📁 components</label>
+            <leaf>
+              <label>
+                📄 <strong>Tree.js</strong> <small>Modified 2 min ago</small>
+                <button type="button" aria-label="More actions for Tree.js">⋯</button>
+              </label>
+            </leaf>
+            <leaf><label>📄 Tabs.js</label></leaf>
+          </branch>
+          <leaf><label>📄 index.js</label></leaf>
+        </branch>
+        <branch id="docs"><label>docs</label><leaf id="guide"><label>guide.md</label></leaf><leaf><label>changelog.md</label></leaf></branch>
+        <branch id="drafts"><label>drafts</label></branch>
+        <leaf disabled><label>.env</label></leaf>
+        <leaf id="readme"><label>readme.md</label></leaf>
+      </tree>
+    </div>
+    <div id="files-checks"></div>
+  </section>
+
+  <section aria-labelledby="events-heading">
+    <h2 id="events-heading">Opening, closing, and events</h2>
+    <p class="spec">A cancelable <code>beforetoggle</code> fires before the user, or script through <code>branch.open</code>, opens or closes
+      a branch, and <code>toggle</code> fires a task after it changed. <code>activate</code> fires on a click on a row, Enter, and
+      Space. This branch asks before it opens:</p>
+    <div class="example">
+      <tree id="guarded" aria-label="Guarded">
+        <branch id="private"><label>private</label><leaf><label>diary.txt</label></leaf></branch>
+      </tree>
+      <p><label><input type="checkbox" id="signed-in"> Signed in</label></p>
+    </div>
+    <div id="events-checks"></div>
+  </section>
+
+  <section aria-labelledby="focus-heading">
+    <h2 id="focus-heading">Focus and the keyboard</h2>
+    <p class="spec">The tree is one stop in the tab order. The arrow keys, Home, End, <kbd>*</kbd>, and type-ahead move and open.</p>
+    <div class="example">
+      <p><button type="button">Before the tree</button></p>
+      <tree id="keys" aria-label="Fruit">
+        <branch open><label>Citrus</label>
+          <leaf><label>Lemon <button type="button">Rename</button> <button type="button">Delete</button></label></leaf>
+          <leaf><label>Lime <button type="button">Rename</button></label></leaf></branch>
+        <branch><label>Berries</label><leaf><label>Currant</label></leaf></branch>
+        <branch disabled><label>Melons (disabled)</label><leaf><label>Galia</label></leaf></branch>
+        <leaf><label>Fig</label></leaf>
+      </tree>
+      <p><button type="button">After the tree</button></p>
+      <tree id="rtl" aria-label="Right to left" dir="rtl">
+        <branch open><label>فواكه</label><leaf><label>ليمون</label></leaf></branch>
+        <branch><label>خضار</label><leaf><label>جزر</label></leaf></branch>
+      </tree>
+    </div>
+    <div id="focus-checks"></div>
+  </section>
+
+  <section aria-labelledby="links-heading">
+    <h2 id="links-heading">Links, find-in-page, and rows</h2>
+    <p class="spec">A row with a link in it is one large link. Find-in-page and fragment links open the branches around their
+      target. A label that is a row has no labeled control.</p>
+    <div class="example">
+      <nav>
+        <tree id="nav" aria-label="Documentation">
+          <branch open><label>Guides</label>
+            <leaf><label><a href="#getting-started">Getting started</a></label></leaf>
+            <leaf><label><a href="#deploying">Deploying</a></label></leaf></branch>
+          <branch><label>Reference</label><branch><label>Tools</label><leaf id="cli"><label id="cli-row"></label></leaf></branch></branch>
+        </tree>
+      </nav>
+      <p><a href="#cli">Go to the item in Reference, Tools</a></p>
+    </div>
+    <div id="links-checks"></div>
+  </section>
+
+  <section aria-labelledby="style-heading">
+    <h2 id="style-heading">Styling</h2>
+    <p class="spec"><code>::tree-toggle</code> is the toggle, <code>::tree-group</code> is the box around a branch’s items,
+      <code>tree-level()</code> is an item’s depth, and <code>:open</code> matches an open branch.</p>
+    <div class="example">
+      <tree id="styled" aria-label="Styled">
+        <branch open><label>src</label><branch><label>lib</label><leaf><label>alpha.js</label></leaf></branch><leaf><label>index.js</label></leaf></branch>
+        <leaf><label>readme.md</label></leaf>
+      </tree>
+      <hr>
+      <tree id="lines" aria-label="With lines">
+        <branch open><label>src</label><branch open><label>lib</label><leaf><label>alpha.js</label></leaf></branch></branch>
+        <leaf><label>readme.md</label></leaf>
+      </tree>
+    </div>
+    <div id="style-checks"></div>
+  </section>
+
+  <section aria-labelledby="stray-heading">
+    <h2 id="stray-heading">A misplaced item</h2>
+    <p class="spec">A leaf holds only its label. An item written inside one is no part of the tree, and shows as plain text.</p>
+    <div class="example">
+      <tree id="stray-tree" aria-label="Files">
+        <leaf><label>notes.txt</label><leaf id="stray"><label>stray.txt</label></leaf></leaf>
+        <leaf><label>last.txt</label></leaf>
+      </tree>
+    </div>
+    <div id="stray-checks"></div>
+  </section>
+
+  <section aria-labelledby="a11y-heading">
+    <h2 id="a11y-heading">Assistive technology</h2>
+    <p class="spec">The roles, levels, positions, and states come from the nesting, with no ARIA attributes.</p>
+    <div id="a11y-checks"></div>
+  </section>
+</main>
+
+<script>
+  'use strict';
+  const D = NativeDemo;
+  const spec = (anchor) => `../spec/index.html#${anchor}`;
+  const $ = (id) => document.getElementById(id);
+  const row = (item) => item.querySelector(':scope > label');
+  const near = (a, b) => Math.abs(a - b) <= 1;
+  document.getElementById('cli-row').textContent = ['Kommand', 'ozeile'].join(''); // Found only in the tree.
+
+  // Each automated check puts its tree in a box and removes it before it returns.
+  async function scratch(html, fn, className = '') {
+    const box = document.createElement('div');
+    box.className = `scratch ${className}`;
+    box.setAttribute('aria-hidden', 'true');
+    box.innerHTML = html;
+    document.body.append(box);
+    await later();
+    try { return await fn((id) => box.querySelector(`#${id}`)); } finally { box.remove(); }
+  }
+  // After a rendering update, and the toggle events that were queued before it.
+  const later = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(() => setTimeout(resolve))));
+  const TREE = '<tree id="t"><branch id="a" open><label>a</label><branch id="b"><label>b</label><leaf id="c"><label>c</label></leaf></branch></branch>' +
+    '<leaf id="d"><label>d</label></leaf></tree>';
+  const shown = (item) => row(item).checkVisibility({ contentVisibilityAuto: true }) && row(item).getBoundingClientRect().height > 0;
+  const textStart = (item) => {
+    const range = document.createRange();
+    range.selectNodeContents(row(item).lastChild);
+    return range.getBoundingClientRect().left - row(item).getBoundingClientRect().left;
+  };
+
+  // One row per check: what the spec expects, and what the browser gave, as text.
+  const check = (section, label, anchor, expected, fn, options) =>
+    D.check(label, spec(anchor), async () => D.same(expected, await fn()), { in: `#${section}-checks`, expected, ...options });
+
+  // A check by eye needs trees that are trees.
+  const works = (...ids) => () => ids.every((id) => 'HTMLTreeElement' in window && $(id) instanceof HTMLTreeElement) || 'This browser has no tree element.';
+  const styles = (...selectors) => () => {
+    const missing = selectors.find((selector) => !CSS.supports(`selector(${selector})`));
+    if (missing) return `${missing} isn’t a valid selector here.`;
+    return CSS.supports('z-index', 'tree-level()') || 'tree-level() isn’t supported here.';
+  };
+  const look = (section, label, anchor, precondition, instruction, options) =>
+    D.look(label, spec(anchor), { in: `#${section}-checks`, precondition, instruction: `<p>${instruction}</p>`, ...options });
+
+  // Project files.
+  check('files', 'The elements have their interfaces', 'the-item-idl', 'HTMLTreeElement, HTMLBranchElement, HTMLLeafElement; a branch is an item: true',
+    () => `${['tree', 'branch', 'leaf'].map((tag) => Object.prototype.toString.call(document.createElement(tag)).slice(8, -1)).join(', ')}; ` +
+      `a branch is an item: ${document.createElement('branch') instanceof HTMLTreeItemElement}`);
+  check('files', 'items, level, and parentItem come from the nesting', 'the-tree-element', 'items: a, d; items of a: b; levels: 1, 2, 3, 1; parent of c: b',
+    () => scratch(TREE, ($) => {
+      const list = (items) => [...items ?? []].map((item) => item.id).join(', ');
+      return `items: ${list($('t').items)}; items of a: ${list($('a').items)}; levels: ${['a', 'b', 'c', 'd'].map((id) => $(id).level).join(', ')}; parent of c: ${$('c').parentItem?.id}`;
+    }));
+  check('files', 'Only the items of open branches show', 'branches', 'at first: a, b, d; with b open: a, b, c, d; with a closed: a, d',
+    () => scratch(TREE, async ($) => {
+      const list = async () => {
+        await later();
+        return ['a', 'b', 'c', 'd'].filter((id) => shown($(id))).join(', ');
+      };
+      const first = await list();
+      $('b').open = true;
+      const second = await list();
+      $('a').open = false;
+      return `at first: ${first}; with b open: ${second}; with a closed: ${await list()}`;
+    }));
+  check('files', 'Each level is indented by 1.25em, and every row is as wide as the tree', 'layout', 'room for a toggle: true; a leaf lines up: true; one level: true; full width: true',
+    () => scratch(TREE, ($) => `room for a toggle: ${textStart($('a')) > 5}; a leaf lines up: ${near(textStart($('a')), textStart($('d')))}; ` +
+      `one level: ${near(textStart($('b')) - textStart($('a')), 20)}; full width: ${near(row($('b')).getBoundingClientRect().width, 400)}`));
+  check('files', 'An item without a label gets a row from the browser', 'rows', 'the item has a row: true',
+    () => scratch('<tree><leaf id="x"></leaf></tree>', ($) => `the item has a row: ${$('x').getBoundingClientRect().height > 5}`));
+  look('files', 'The rows, the toggles, and the disabled file', 'layout', works('files'),
+    '“src” and “components” should have a toggle that says they are open, and “docs” and “drafts”, which is empty, one that says ' +
+    'they are closed. The files should have none, and line up with the branches beside them. “.env” should be gray. The pointer ' +
+    'should be an arrow over a row, and dragging over rows should not select their text.',
+    { reference: '<div style="font:16px/1.5 system-ui,sans-serif">▾ src<br><span style="margin-left:1.25em">▾ components</span><br><span style="margin-left:3.75em">Tabs.js</span><br>▸ drafts<br><span style="margin-left:1.25em;color:GrayText">.env</span></div>' });
+  look('files', 'The toggle opens a branch, and so does the rest of its row', 'pointer', works('files'),
+    'Click the toggle of “drafts” and then its text: it should open, showing nothing, and close. Click “.env”: it should only get focus. ' +
+    'Click the ⋯ button: no branch should open or close.');
+
+  // Opening, closing, and events.
+  {
+    const log = [];
+    let result = null;
+    for (const type of ['activate', 'beforetoggle', 'toggle']) {
+      $('docs').addEventListener(type, (event) => {
+        if (event.target !== $('docs')) return;
+        if (type === 'activate') log.length = 0;
+        if (type === 'activate' || log[0]?.startsWith('activate')) log.push(`${type}, trusted: ${event.isTrusted}, open: ${$('docs').open}`);
+        if (type === 'toggle' && log.length === 3 && !result) result = `${log.join('; ')}; it had focus: ${document.activeElement === $('docs')}`;
+      });
+    }
+    const expected = 'activate, trusted: true, open: false; beforetoggle, trusted: true, open: false; toggle, trusted: true, open: true; it had focus: true';
+    D.check('When you open “docs” with a click on its name', spec('activate-event'), () => {
+      if (!D.supported) return { pass: false, expected, actual: 'no tree element, so nothing to click' };
+      if (!result) return { skip: 'Click the word “docs” in the first tree, while that branch is closed.' };
+      return D.same(expected, result);
+    }, { in: '#events-checks', expected, rerunOn: [[$('docs'), 'toggle']] });
+  }
+  check('events', 'Setting open fires a cancelable beforetoggle first, and setAttribute() doesn’t', 'the-item-idl',
+    'closed>open, cancelable: true, open yet: false; canceled: stays closed; setAttribute(): opens, events: 1',
+    () => scratch(TREE, async ($) => {
+      const log = [];
+      $('b').addEventListener('beforetoggle', (event) => {
+        log.push(`${event.oldState}>${event.newState}, cancelable: ${event.cancelable}, open yet: ${$('b').hasAttribute('open')}`);
+        event.preventDefault();
+      });
+      $('b').open = true;
+      const canceled = $('b').hasAttribute('open') ? 'opens anyway' : 'stays closed';
+      $('b').setAttribute('open', '');
+      await later();
+      return `${log[0] ?? 'no beforetoggle'}; canceled: ${canceled}; setAttribute(): ${shown($('c')) ? 'opens' : 'doesn’t open'}, events: ${log.length}`;
+    }));
+  check('events', 'toggle fires a task later, once for the changes of one task, and doesn’t bubble', 'toggle-event', 'at once: 0; later: closed>open; at the tree: 0',
+    () => scratch(TREE, async ($) => {
+      const log = [];
+      let bubbled = 0;
+      $('b').addEventListener('toggle', (event) => log.push(`${event.oldState}>${event.newState}`));
+      $('t').addEventListener('toggle', () => bubbled++);
+      $('b').open = true;
+      $('b').open = false;
+      $('b').open = true;
+      const atOnce = log.length;
+      await later();
+      return `at once: ${atOnce}; later: ${log.join() || 'none'}; at the tree: ${bubbled}`;
+    }));
+  check('events', 'expandAll() and collapseAll()', 'the-tree-idl', 'expanded: a, b; collapsed: none',
+    () => scratch(TREE, ($) => {
+      const open = () => ['a', 'b', 'c', 'd'].filter((id) => $(id).hasAttribute('open')).join(', ') || 'none';
+      $('t').expandAll();
+      const expanded = open();
+      $('t').collapseAll();
+      return `expanded: ${expanded}; collapsed: ${open()}`;
+    }));
+  $('guarded').addEventListener('beforetoggle', (event) => {
+    if (event.newState === 'open' && !$('signed-in').checked) event.preventDefault();
+  }, { capture: true });
+  look('events', 'A page can keep a branch closed', 'beforetoggle-event', works('guarded'),
+    'With “Signed in” off, “private” should stay closed when you click its toggle, click its name, or press the right arrow or Enter on it. ' +
+    'With “Signed in” on, each should open it.');
+
+  // Focus and the keyboard.
+  check('focus', 'Closing a branch around the focused item moves focus to that branch', 'focus', 'focused: c; after closing a: a; activeItem: a',
+    () => scratch(TREE, async ($) => {
+      $('b').open = true;
+      await later();
+      $('c').focus();
+      const before = document.activeElement.id;
+      $('a').open = false;
+      await later();
+      return `focused: ${before}; after closing a: ${document.activeElement.id || 'nothing'}; activeItem: ${$('t').activeItem?.id}`;
+    }));
+  check('focus', 'activeItem is the first item, then the last one focused', 'focus', 'at first: a; after focusing d: d; after removing d: a',
+    () => scratch(TREE, ($) => {
+      const first = $('t').activeItem?.id;
+      $('d').focus();
+      const second = $('t').activeItem?.id;
+      $('d').remove();
+      return `at first: ${first}; after focusing d: ${second}; after removing d: ${$('t').activeItem?.id}`;
+    }));
+  check('focus', 'The focus indicator is around the row, and not around the items under it', 'focus', 'row: outlined; item: none',
+    () => scratch(TREE, ($) => {
+      $('a').focus({ focusVisible: true });
+      if (!$('a').matches(':focus-visible')) return 'the item has no visible focus';
+      const outline = (element) => (getComputedStyle(element).outlineStyle === 'none' ? 'none' : 'outlined');
+      return `row: ${outline(row($('a')))}; item: ${outline($('a'))}`;
+    }));
+  look('focus', 'Tab goes to one item, then its buttons, then out of the tree', 'focus', works('keys'),
+    'Click “Before the tree” and press Tab: “Citrus” should get focus, or the item you used last. Move to “Lemon” with the arrow keys. Tab should ' +
+    'go to its two buttons, skip the button of “Lime”, and leave the tree. Shift+Tab should come back the same way.');
+  look('focus', 'The keys move between rows, and open and close branches', 'keyboard', works('keys'),
+    'In the Fruit tree, up and down should go from row to row, and stop at the ends. On “Berries”, right should open it, right again move to “Currant”, ' +
+    'left go back, and left again close it. Home and End should go to the first and last rows. <kbd>*</kbd> on “Citrus” should open “Berries” ' +
+    'and “Melons” too. Enter and Space should open and close “Berries”, and do nothing on “Melons”, which the arrow keys do open.');
+  look('focus', 'Typing goes to a name', 'type-ahead', works('keys'),
+    'With focus on “Citrus”, type <kbd>f</kbd>: “Fig” should get focus. Wait two seconds and type <kbd>l</kbd>: “Lemon”. Wait, and type <kbd>li</kbd> quickly: ' +
+    '“Lime”.');
+  look('focus', 'In the right-to-left tree the left and right arrow keys swap', 'keyboard', works('rtl'),
+    'The toggles should be on the right. On the second, closed branch, the left arrow should open it, and the right arrow close it.');
+
+  // Links, find-in-page, and rows.
+  check('links', 'A fragment link opens the branches around its target, and can’t be refused', 'revealing', 'open: a, b; beforetoggle: 0',
+    () => scratch(TREE.replace('id="c"', 'id="nd-fragment"'), async ($) => {
+      $('a').removeAttribute('open');
+      let fired = 0;
+      $('t').addEventListener('beforetoggle', (event) => { fired++; event.preventDefault(); }, { capture: true });
+      D.fragment('nd-fragment');
+      await later();
+      return `open: ${['a', 'b'].filter((id) => $(id).hasAttribute('open')).join(', ') || 'none'}; beforetoggle: ${fired}`;
+    }));
+  check('links', 'A row has no labeled control', 'rows', 'control of the row: null; labels of the button in it: 0',
+    () => scratch('<tree><leaf id="x"><label>x <button id="y">y</button></label></leaf></tree>', ($) =>
+      `control of the row: ${row($('x')).control?.localName ?? null}; labels of the button in it: ${$('y').labels.length}`));
+  check('links', 'A label anywhere else keeps its labeled control', 'rows', 'control: input; labels: 1',
+    () => scratch('<label id="x">x <input id="y"></label>', ($) => `control: ${$('x').control?.localName ?? null}; labels: ${$('y').labels.length}`), { unchanged: true });
+  look('links', 'A row with a link is one large link', 'activate-event', works('nav'),
+    'Click at the far right end of the “Deploying” row: the address of this page should end with <code>#deploying</code>. Move to “Getting started” ' +
+    'with the arrow keys and press Enter: it should end with <code>#getting-started</code>.');
+  look('links', 'Find-in-page opens the branches around a match', 'revealing', works('nav'),
+    'With “Reference” closed, open the browser’s find bar and search for <kbd>Kommando</kbd> followed directly by <kbd>zeile</kbd>. “Reference” and “Tools” ' +
+    'should open, and the match should be highlighted.');
+
+  // Styling.
+  check('style', 'The pseudo-elements and tree-level() are supported', 'layout', '::tree-toggle ::tree-group tree-level()',
+    () => [...['::tree-toggle', '::tree-group'].filter((selector) => CSS.supports(`selector(branch${selector})`)),
+      ...CSS.supports('z-index', 'tree-level()') ? ['tree-level()'] : []].join(' ') || 'none');
+  check('style', ':open matches an open branch, and never a leaf', 'selectors', 'open branch: true; closed branch: false; leaf: false; in a style sheet: open',
+    () => scratch(TREE, ($) => {
+      $('d').setAttribute('open', '');
+      return `open branch: ${$('a').matches(':open')}; closed branch: ${$('b').matches(':open')}; leaf: ${$('d').matches(':open')}; ` +
+        `in a style sheet: ${getComputedStyle($('a')).getPropertyValue('--state') || 'nothing'}`;
+    }, 'open-color'));
+  check('style', '::tree-toggle is a box before the row’s text, and ::tree-group one around the items', 'layout', 'text after a 60px toggle: true; leaf too: true; 30px above the items: true',
+    async () => {
+      const toggle = await scratch(TREE, ($) => `text after a 60px toggle: ${near(textStart($('a')), 60)}; leaf too: ${near(textStart($('d')), 60)}`, 'wide-toggle');
+      return `${toggle}; ${await scratch(TREE, ($) => `30px above the items: ${near(row($('b')).getBoundingClientRect().top - row($('a')).getBoundingClientRect().bottom, 30)}`, 'group')}`;
+    });
+  check('style', 'tree-level() is the level of the item, and 0 outside a tree', 'layout', 'a: 1; row of b: 2; c: 3; outside: 0',
+    () => scratch(`<style>.scratch * { z-index: tree-level(); }</style>${TREE}<p id="p"></p>`, ($) => {
+      const level = (element) => getComputedStyle(element).zIndex;
+      return `a: ${level($('a'))}; row of b: ${level(row($('b')))}; c: ${level($('c'))}; outside: ${level($('p'))}`;
+    }));
+  look('style', 'The spec’s styling example', 'example-styling', () => [works('styled')(), styles('::tree-toggle', 'branch:open')()].find((result) => result !== true) ?? true,
+    'In the first tree each branch should have a “›” that turns to point down as the branch opens, and back as it closes. Its files should be in italics.');
+  look('style', 'A line beside the items of each branch', 'layout', () => [works('lines')(), styles('::tree-group')()].find((result) => result !== true) ?? true,
+    'In the second tree a green line should run beside the items of “src”, and another beside those of “lib”. “readme.md” should have none.');
+
+  // A misplaced item.
+  check('stray', 'An item inside a leaf is not in the tree, but shows', 'items', 'items: 2; level: 0; shows: true; takes focus: false',
+    () => {
+      $('stray').focus();
+      return `items: ${$('stray-tree').items?.length}; level: ${$('stray').level}; shows: ${shown($('stray'))}; takes focus: ${document.activeElement === $('stray')}`;
+    });
+  look('stray', 'It is plain text', 'items', works('stray-tree'),
+    '“stray.txt” should show under “notes.txt” as plain text, at the start of the line, with no room for a toggle. The down arrow should go from ' +
+    '“notes.txt” to “last.txt”.');
+
+  // Assistive technology.
+  look('a11y', 'Roles, levels, positions, and states', 'a11y', works('files'),
+    'With a screen reader or the accessibility inspector, the first tree should be a <code>tree</code> named “Project files”, and its items ' +
+    '<code>treeitem</code>s named by their rows. “components” should be at level 2, 1 of 2, and expanded; “drafts” at level 1, 3 of 5, and collapsed; ' +
+    '“.env” 4 of 5 and disabled, neither expanded nor collapsed. The items in a branch should be in a <code>group</code>.');
+  look('a11y', 'A branch can be expanded without the keyboard', 'a11y', works('files'),
+    'With a screen reader on a touch screen, or with its cursor, “docs” should offer an action that expands it. The toggle should not be an object ' +
+    'of its own.');
+</script>
+</html>

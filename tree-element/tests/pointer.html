@@ -51,4 +51,101 @@
     assert_array_equals(log, [], 'the item was not activated');
     assert_equals($('#tree').activeItem, $('#readme'), 'but it became the active item');
   }, 'clicking a control in a row is left to the control');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES);
+    await settled(t);
+    const log = record($('#tree'), ['activate', 'beforetoggle', 'toggle']);
+    await clickRow($('#docs'), { start: TOGGLE });
+    await clickRow($('#docs'), { start: TOGGLE });
+    await settled(t);
+    assert_false($('#docs').open, 'a second click on the toggle closes the branch again (#pointer, step 3)');
+    assert_array_equals(log.filter((entry) => !entry.startsWith('toggle')), ['beforetoggle docs', 'beforetoggle docs'], 'each click fires beforetoggle, and none activates (#branches)');
+    $('#docs').addEventListener('beforetoggle', (event) => event.preventDefault());
+    await clickRow($('#docs'), { start: TOGGLE });
+    assert_false($('#docs').open, 'canceling beforetoggle keeps the toggle from opening it (#beforetoggle-event)');
+  }, 'the toggle closes a branch too, and fires beforetoggle');
+
+  promise_test(async (t) => {
+    assert_supported();
+    keepAddress(t);
+    const $ = await fixture(t, `<tree id="tree"><branch id="off" disabled><label>off</label></branch>
+      <branch id="link"><label>link <a href="#followed">there</a></label></branch></tree>`);
+    history.replaceState(null, '', '#start');
+    await clickRow($('#off'), { start: TOGGLE });
+    assert_true($('#off').open, 'the toggle opens a disabled branch: step 3 comes before step 4 (#pointer, #states)');
+    await clickRow($('#link'), { start: TOGGLE });
+    assert_true($('#link').open, 'and a branch with a link in its row');
+    assert_equals(location.hash, '#start', 'without following the link (#pointer, step 3)');
+  }, 'the toggle opens a disabled branch, and one whose row has a link');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, files('dir="rtl"'));
+    const log = record($('#tree'), ['activate']);
+    await clickRow($('#docs'), { start: TOGGLE });
+    assert_true($('#docs').open, 'the toggle is at the start of the row, on the right (#pointer)');
+    assert_array_equals(log, [], 'and doesn\'t activate the item');
+    await clickRow($('#docs'), { end: TOGGLE });
+    assert_array_equals(log, ['activate docs'], 'the left end of the row does');
+  }, 'in a right-to-left tree the toggle is on the right');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES);
+    const log = record($('#tree'), ['activate', 'beforetoggle']);
+    await clickRow($('#lib'), { start: 20 + TOGGLE });
+    assert_true($('#lib').open, 'the toggle of a level 2 branch, after 1.25em of indentation, opens it (#layout)');
+    assert_array_equals(log, ['beforetoggle lib'], 'without activating it');
+  }, 'the toggle of a nested branch is after its indentation');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES.replace('<label>readme.md</label>', '<label><b><i id="name">readme</i></b> <small id="size">2 KB</small></label>'));
+    const log = record($('#tree'), ['activate']);
+    await test_driver.click($('#name'));
+    await test_driver.click($('#size'));
+    await clickRow($('#readme'), { end: 5 });
+    assert_array_equals(log, ['activate readme', 'activate readme', 'activate readme'], 'the text, an element in the row, and the empty end of the row all activate the item, once each (#pointer)');
+    assert_equals(document.activeElement, $('#readme'), 'and focus it');
+  }, 'a click anywhere in a row activates its item');
+
+  for (const [name, control] of [
+    ['a link', '<a class="control" href="#link">open</a>'],
+    ['a text field', '<input class="control" size="4">'],
+    ['a checkbox', '<input class="control" type="checkbox">'],
+    ['a select', '<select class="control" size="2"><option>1<option>2</select>'],
+    ['an element with a tabindex', '<span class="control" tabindex="0">x</span>'],
+    ['an element inside a button', '<button><b class="control">x</b></button>'],
+  ]) {
+    promise_test(async (t) => {
+      assert_supported();
+      keepAddress(t);
+      const $ = await fixture(t, `<tree id="tree"><leaf id="a"><label>a</label></leaf><branch id="b"><label>b ${control}</label></branch></tree>`);
+      const log = record($('#tree'), ['activate', 'beforetoggle']);
+      const clicks = record($('.control'), ['click'], (event) => event.type);
+      await test_driver.click($('.control'));
+      assert_array_equals(clicks, ['click'], 'the control gets the click, once (#pointer, step 1)');
+      assert_array_equals(log, [], 'the item is neither activated nor toggled');
+      assert_not_equals(document.activeElement, $('#b'), 'and isn\'t focused');
+      assert_equals($('#tree').activeItem, $('#b'), 'but is the last focused item, so the active one');
+      await clickRow($('#b'), { end: 5 });
+      assert_equals(log[0], 'activate b', 'a click beside the control activates the item');
+    }, `a click on ${name} in a row is left to it`);
+  }
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, withButtons(FILES.replace('<label>readme.md</label>',
+      '<label>readme.md <button id="one">1</button> <button id="two">2</button></label>')));
+    $('#src').focus();
+    await test_driver.click($('#one'));
+    $('#one').focus(); // Some platforms don't focus a button that is clicked.
+    await press(KEY.Tab);
+    assert_equals(focusedId(), 'two', 'the row\'s other controls are in the tab order after a click on one of them (#pointer, step 1, and #focus)');
+    await chord([KEY.Shift], KEY.Tab);
+    await chord([KEY.Shift], KEY.Tab);
+    assert_equals(focusedId(), 'readme', 'and so is the item');
+  }, 'after a click on a control its row is the active one');
 </script>

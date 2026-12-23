@@ -1,0 +1,108 @@
+<!doctype html>
+<title>tree element: rows and labels</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tree-element/spec/#rows">
+<meta charset="utf-8">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/tree.js"></script>
+<body>
+<script>
+  'use strict';
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `<input id="outside"><tree id="tree">
+      <leaf id="a"><label id="row">a <button id="button">x</button> <input id="input"></label></leaf>
+      <leaf id="b"><label id="row-for" for="outside">b</label></leaf></tree>
+      <label id="plain">p <input id="inside"></label><label id="plain-for" for="outside">q</label>`);
+    assert_equals($('#row').control, null, 'a row has no labeled control, although it holds a button (#rows)');
+    assert_equals($('#row-for').control, null, 'and although it has a for attribute (#rows)');
+    assert_equals($('#button').labels.length, 0, 'the row is not a label of the button in it (#rows)');
+    assert_equals($('#input').labels.length, 0, 'or of the text field in it');
+    assert_equals($('#plain').control, $('#inside'), 'a label elsewhere is unchanged (#changes-to-html)');
+    assert_array_equals([...$('#outside').labels], [$('#plain-for')], 'and only that one labels the control outside');
+  }, 'a row has no labeled control');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `<input type="checkbox" id="outside"><tree id="tree">
+      <leaf id="a"><label>a <input type="checkbox" id="inside"></label></leaf>
+      <leaf id="b"><label for="outside">b</label></leaf></tree>`);
+    const log = record($('#tree'), ['activate']);
+    const clicks = [];
+    for (const id of ['inside', 'outside']) $(`#${id}`).addEventListener('click', () => clicks.push(id));
+    await clickRow($('#a'), { end: 5 });
+    assert_equals(focusedId(), 'a', 'a click on a row focuses its item, not a control (#rows)');
+    await clickRow($('#b'), { end: 5 });
+    assert_equals(focusedId(), 'b', 'also with a for attribute');
+    assert_array_equals(log, ['activate a', 'activate b'], 'and activates the items');
+    assert_array_equals(clicks, [], 'the click is not passed on to the control in the row, or to the one that for names');
+    assert_array_equals([$('#inside').checked, $('#outside').checked], [false, false], 'so neither is checked');
+  }, 'a click on a row is not passed on to a control');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `<tree id="tree"><leaf id="a"><label id="first">first <input id="i1"></label><label id="second">second <input id="i2"></label></leaf></tree>`);
+    assert_equals($('#first').control, null, 'the first label child is the row (#rows)');
+    assert_equals($('#second').control, $('#i2'), 'a second one is an ordinary label');
+    $('#first').remove();
+    assert_equals($('#second').control, null, 'and becomes the row when the first goes');
+    const label = $('#second');
+    document.body.append(label);
+    t.add_cleanup(() => label.remove());
+    assert_equals(label.control, label.querySelector('input'), 'a label that leaves the item is an ordinary label again');
+    const nested = document.createElement('div');
+    nested.append(label);
+    $('#a').append(nested);
+    assert_equals(label.control, label.querySelector('input'), 'and one that isn\'t a child of the item is not its row');
+  }, 'only an item\'s first label child is its row');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `<tree id="tree"><leaf id="a"><script></${'script'}><b>bold</b><label id="row">a <input id="input"></label></leaf></tree>`);
+    assert_equals($('#row').control, null, 'the first label child is the row whatever comes before it (#rows)');
+    const log = record($('#tree'), ['activate']);
+    await clickRow($('#a'), { end: 5 });
+    assert_array_equals(log, ['activate a'], 'and a click on it activates the item');
+  }, 'the row need not be the item\'s first child');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `<tree id="tree"><leaf id="a"><label>a</label></leaf><branch id="b"></branch><leaf id="c"></leaf></tree>`);
+    const box = () => $('#b').getBoundingClientRect();
+    assert_greater_than(box().height, 5, 'the user agent provides a row (#rows)');
+    assert_greater_than($('#c').getBoundingClientRect().height, 5, 'for a leaf too');
+    assert_greater_than_equal($('#c').getBoundingClientRect().top, box().bottom - 1, 'each on its own line');
+    const log = record($('#tree'), ['activate']);
+    await clickPoint(box().right - 5, box().top + box().height / 2);
+    assert_equals(focusedId(), 'b', 'a click on the provided row focuses the item (#pointer)');
+    assert_array_equals(log, ['activate b'], 'and activates it');
+    assert_true($('#b').open, 'so the branch opens');
+    await press(KEY.Down);
+    assert_equals(focusedId(), 'c', 'and the arrow keys reach the next');
+  }, 'an item without a label is a usable row');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, '<tree id="tree"><branch id="b"></branch><leaf id="c"><label>c</label></leaf></tree>');
+    assert_greater_than($('#b').getBoundingClientRect().height, 5, 'precondition: the user agent provides a row (#rows)');
+    assert_equals($('#b').childNodes.length, 0, 'which isn\'t a node of the page');
+    assert_equals(rowOf($('#c')).childNodes.length, 1, 'and neither is a row\'s toggle, a pseudo-element (#layout)');
+  }, 'the row and the toggles that the user agent makes are not in the document');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `<label id="outer">outer text <input type="checkbox" id="check"><tree id="tree"><leaf id="a"><label>a</label></leaf></tree></label>`);
+    const log = record($('#tree'), ['activate']);
+    await clickRow($('#a'), { end: 5 });
+    assert_array_equals(log, ['activate a'], 'the item is activated');
+    assert_equals(focusedId(), 'a', 'and focused');
+    assert_false($('#check').checked, 'a tree is interactive content, so a click in it does nothing to a label around it (#the-tree-element, #changes-to-html, and HTML for label)');
+    const { left, top } = $('#outer').getClientRects()[0];
+    await clickPoint(left + 5, top + 8);
+    assert_true($('#check').checked, 'while a click on that label\'s own text checks its control');
+  }, 'a tree inside a label keeps its clicks');
+</script>

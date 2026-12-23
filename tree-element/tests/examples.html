@@ -1,0 +1,258 @@
+<!doctype html>
+<title>tree element: the spec's examples</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tree-element/spec/#intro">
+<meta charset="utf-8">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/tree.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // An item by the start of its row's text.
+  const named = (tree, text) => [...tree.querySelectorAll('branch, leaf')].find((item) => rowOf(item).textContent.includes(text));
+
+  const INTRO = `
+    <tree aria-label="Project files">
+      <branch open>
+        <label>📁 src <span class="badge">3 changes</span></label>
+        <branch open>
+          <label>📁 components</label>
+          <leaf>
+            <label>
+              📄 <strong>Tree.js</strong> <small>Modified 2 min ago</small>
+              <button aria-label="More actions for Tree.js">⋯</button>
+            </label>
+          </leaf>
+          <leaf><label>📄 Tabs.js</label></leaf>
+        </branch>
+        <leaf><label>📄 index.js</label></leaf>
+      </branch>
+      <branch><label>📁 drafts</label></branch>
+      <leaf disabled><label>🔒 .env</label></leaf>
+    </tree>`;
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, withButtons(INTRO));
+    const tree = $('tree');
+    const item = (text) => named(tree, text);
+    const rows = [...tree.querySelectorAll('label')];
+    assert_true(rows.every(isShown), 'every row shows (#example-intro)');
+    assert_array_equals(['src', 'components', 'Tree.js', 'Tabs.js', 'index.js', 'drafts', '.env'].map((text) => item(text).level), [1, 2, 3, 3, 2, 1, 1], 'indented by depth');
+    $('#before').focus();
+    await press(KEY.Tab);
+    assert_equals(document.activeElement, item('src'), 'Tab moves into the tree');
+    await press(KEY.Tab);
+    assert_equals(focusedId(), 'after', 'and Tab again leaves it');
+    item('src').focus();
+    await press(KEY.Down);
+    assert_equals(document.activeElement, item('components'), 'the arrow keys move between rows');
+    await press(KEY.Left);
+    assert_false(item('components').open, 'and open and close branches');
+    item('drafts').focus();
+    await press(KEY.Right);
+    assert_true(item('drafts').open, 'also the empty one');
+    const log = record(tree, ['activate'], (event) => event.type);
+    await test_driver.click(rowOf(item('.env')));
+    assert_array_equals(log, [], 'the disabled leaf isn\'t activated');
+  }, 'the introduction\'s example: project files');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, withButtons(`<tree aria-label="Files">
+      <leaf>
+        <label>
+          📄 Tree.js
+          <button aria-label="Rename Tree.js">✎</button>
+          <button aria-label="Delete Tree.js">🗑</button>
+        </label>
+      </leaf>
+      <leaf><label>📄 Tabs.js <button aria-label="Rename Tabs.js">✎</button></label></leaf></tree>`));
+    const focused = () => document.activeElement.getAttribute('aria-label') ?? document.activeElement.id;
+    named($('tree'), 'Tree.js').focus();
+    const seen = [];
+    for (let i = 0; i < 3; i++) {
+      await press(KEY.Tab);
+      seen.push(focused());
+    }
+    assert_array_equals(seen, ['Rename Tree.js', 'Delete Tree.js', 'after'], 'Tab goes to each button of the row, and then leaves the tree (#example-row-actions)');
+    for (let i = 0; i < 3; i++) await chord([KEY.Shift], KEY.Tab);
+    assert_equals(document.activeElement, named($('tree'), 'Tree.js'), 'Shift+Tab goes back the same way');
+  }, 'the row actions example');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `<tree aria-label="Files">
+      <leaf>
+        <label>notes.txt</label>
+        <leaf><label>stray.txt</label></leaf>     <!-- a mistake: a leaf holds only its label -->
+      </leaf>
+    </tree>`);
+    const [notes, stray] = $('tree').querySelectorAll('leaf');
+    assert_array_equals([...$('tree').items], [notes], 'the tree has one item (#example-stray)');
+    assert_true(isShown(rowOf(stray)), 'the text of the other shows');
+    assert_greater_than_equal(rowOf(stray).getBoundingClientRect().top, rowOf(notes).getBoundingClientRect().bottom - 1, 'under it');
+    notes.focus();
+    await press(KEY.Down);
+    assert_equals(document.activeElement, notes, 'and Down doesn\'t move to it');
+  }, 'the stray item example');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `<tree aria-label="To do"><leaf id="milk"><label>Buy milk</label></leaf><leaf id="errands" class="list" disabled><label>Errands</label></leaf></tree>`);
+    function toBranch(leaf) {
+      const branch = document.createElement('branch');
+      for (const { name, value } of leaf.attributes) branch.setAttribute(name, value);
+      const hadFocus = leaf.contains(document.activeElement);
+      branch.append(...leaf.childNodes);     // the label moves across
+      leaf.replaceWith(branch);
+      if (hadFocus) branch.focus();
+      return branch;                          // listeners on the old leaf are not carried over
+    }
+    $('#errands').focus();
+    const errands = toBranch($('#errands'));
+    errands.append($('#milk'));
+    errands.open = true;
+    await rendered();
+    assert_true(errands instanceof HTMLBranchElement, 'the leaf was replaced with a branch (#example-leaf-to-branch)');
+    assert_array_equals([errands.id, errands.className, errands.disabled], ['errands', 'list', true], 'with its attributes');
+    assert_equals(rowOf(errands).textContent, 'Errands', 'and its row');
+    assert_equals(document.activeElement, errands, 'and focus');
+    assert_array_equals([...errands.items], [$('#milk')], 'it holds the item');
+    assert_equals($('#milk').level, 2, 'a level down');
+    assert_true(isShown(rowOf($('#milk'))), 'which shows, since the branch is open');
+  }, 'the example that turns a leaf into a branch');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES.replace('id="docs"', 'id="docs" class="private"'));
+    const tree = $('#tree');
+    let signedIn = false;
+    let asked = 0;
+    const showSignIn = () => asked++;
+    tree.addEventListener('beforetoggle', (event) => {
+      if (event.newState === 'open' && event.target.matches('.private') && !signedIn) {
+        event.preventDefault();
+        showSignIn();
+      }
+    }, { capture: true });   // the event doesn't bubble, so listen in the capture phase
+    await test_driver.click(rowOf($('#docs')));
+    assert_array_equals([$('#docs').open, asked], [false, 1], 'the private branch stays closed, and the page asks (#example-beforetoggle)');
+    await test_driver.click(rowOf($('#lib')));
+    assert_true($('#lib').open, 'another branch opens');
+    signedIn = true;
+    await test_driver.click(rowOf($('#docs')));
+    assert_array_equals([$('#docs').open, asked], [true, 1], 'and the private one too once the user has signed in');
+  }, 'the beforetoggle example: a branch that needs a sign-in');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES);
+    await settled(t);
+    const tree = $('#tree');
+    const opened = [];
+    const states = [];
+    const openFile = (item) => opened.push(item.id);
+    tree.addEventListener('toggle', (event) => states.push(event.target.open), { capture: true });
+    tree.addEventListener('activate', (event) => {
+      if (event.target instanceof HTMLBranchElement) return;   // let branches open and close
+      openFile(event.target);
+    });
+    await test_driver.click(rowOf($('#docs')));
+    await settled(t);
+    await test_driver.click(rowOf($('#guide')));
+    assert_array_equals(states, [true], 'the branch opened (#example-events)');
+    assert_array_equals(opened, ['guide'], 'and the file is opened by the page');
+  }, 'the events example');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES);
+    const branch = $('#docs');
+    const signedIn = false;
+    branch.addEventListener('beforetoggle', (event) => {
+      if (event.newState === 'open' && !signedIn) event.preventDefault();
+    });
+    branch.open = true;   // fires beforetoggle; the listener cancels it
+    assert_false(branch.open, 'the branch stayed closed (#example-open-setter)');
+    branch.setAttribute('open', '');  // no beforetoggle; the branch opens
+    assert_true(branch.open, 'the branch opens');
+    await rendered();
+    assert_true(isShown(rowOf($('#guide'))), 'and shows its items');
+  }, 'the open setter example');
+
+  promise_test(async (t) => {
+    assert_supported();
+    keepAddress(t);
+    const $ = await fixture(t, `<a href="#install">Installing</a>
+      <tree aria-label="Contents">
+        <branch>
+          <label>Getting started</label>
+          <leaf id="install"><label><a href="/docs/install">Installing</a></label></leaf>
+        </branch>
+      </tree>`);
+    await test_driver.click($('a'));
+    await rendered();
+    assert_true($('branch').open, 'following the link opens "Getting started" (#example-fragment)');
+    assert_true(isShown(rowOf($('#install'))), 'and the item shows');
+  }, 'the fragment link example');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `<style>
+      tree label {
+        display: flex; gap: .5rem; align-items: center;
+        padding-inline-start: calc(tree-level() * 1rem);
+      }
+      branch::tree-toggle { transition: rotate .15s; content: "›"; }
+      branch:open::tree-toggle { rotate: 90deg; }
+      leaf > label { font-style: italic; }       /* leaves can be styled apart from branches */
+    </style>${FILES}`);
+    const style = (id) => getComputedStyle(rowOf($(id)));
+    assert_equals(style('#src').display, 'flex', 'the row is a flex container (#example-styling)');
+    assert_array_equals([style('#src').paddingInlineStart, style('#lib').paddingInlineStart], ['16px', '32px'], 'indented by its level');
+    assert_array_equals([style('#index').fontStyle, style('#lib').fontStyle], ['italic', 'normal'], 'leaves are styled apart from branches');
+    assert_approx_equals(textStart($('#src')), 16 + 20 + 8, 1, 'the toggle is the first item of the row: the padding, the toggle, and the gap');
+  }, 'the styling example');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `<style>
+      @supports not selector(::tree-toggle) {
+        tree, branch, leaf { display: block; }
+        branch > :is(branch, leaf) { margin-inline-start: 1.25em; }
+      }
+    </style>${FILES}`);
+    assert_true(CSS.supports('selector(::tree-toggle)'), '::tree-toggle is supported (#layout)');
+    assert_equals(getComputedStyle($('#lib')).marginInlineStart, '0px', 'so the fallback styles don\'t apply (#fallback)');
+  }, 'the fallback styles don\'t apply where the elements are supported');
+
+  promise_test(async (t) => {
+    assert_supported();
+    keepAddress(t);
+    // The links are fragments here, so that following one stays on this page.
+    const $ = await fixture(t, `<nav>
+      <tree aria-label="Documentation">
+        <branch open>
+          <label>Guides</label>
+          <leaf aria-current="page"><label><a href="#guides/start">Getting started</a></label></leaf>
+          <leaf><label><a href="#guides/deploy">Deploying</a></label></leaf>
+        </branch>
+        <branch>
+          <label>Reference</label>
+          <leaf><label><a href="#ref/cli">Command line</a></label></leaf>
+        </branch>
+      </tree>
+    </nav>`);
+    const tree = $('tree');
+    await clickRow(named(tree, 'Deploying'), { end: 5 });
+    assert_equals(location.hash, '#guides/deploy', 'a click anywhere in a row follows its link (#example-nav-level-1)');
+    await clickRow(named(tree, 'Reference'), { end: 5 });
+    assert_true(named(tree, 'Reference').open, 'and opens a section');
+    assert_equals(tree.querySelector('[aria-current]'), named(tree, 'Getting started'), 'the author\'s aria-current is left alone');
+  }, 'the navigation example');
+</script>

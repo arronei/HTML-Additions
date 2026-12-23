@@ -1,0 +1,214 @@
+<!doctype html>
+<title>tree element: focus and the active item</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tree-element/spec/#focus">
+<meta charset="utf-8">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/tree.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const active = ($) => $('#tree').activeItem?.id ?? null;
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES.replace('id="docs"', 'id="docs" disabled'));
+    for (const id of ['readme', 'lib', 'docs', 'src', 'index']) {
+      $(`#${id}`).focus();
+      assert_equals(focusedId(), id, `${id} can be focused from script (#focus)`);
+      assert_equals(active($), id, 'and is then the active item');
+    }
+    document.activeElement.blur();
+    assert_equals(active($), 'index', 'it stays the active item when focus leaves the tree');
+  }, 'every visible item can be focused from script, and becomes the active item');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES);
+    assert_equals(active($), 'src', 'the first of the visible items (#focus)');
+    $('#lib').open = true;
+    await rendered();
+    $('#alpha').focus();
+    document.activeElement.blur();
+    $('#lib').open = false;
+    assert_equals(active($), 'lib', 'its nearest ancestor item that is visible, once the last focused item isn\'t');
+    $('#src').open = false;
+    assert_equals(active($), 'src', 'however many branches closed');
+    $('#src').open = true;
+    $('#lib').open = true;
+    assert_equals(active($), 'alpha', 'and the last focused item again once it is visible');
+    assert_equals(document.activeElement, document.body, 'focus was not in the tree, and doesn\'t move into it');
+  }, 'the active item when the branches around the last focused item close');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, withButtons(`<tree id="tree">
+      <branch id="a" disabled><label>a <button id="in-a">x</button></label><leaf id="a1"><label>a1</label></leaf></branch>
+      <leaf id="b" disabled><label>b</label></leaf>
+      <leaf id="c"><label>c</label></leaf>
+      <leaf id="d"><label>d</label></leaf></tree>`));
+    const tab = async (key, expected, why) => {
+      if (key === 'Tab') await press(KEY.Tab);
+      else await chord(KEY.Shift, KEY.Tab);
+      await rendered();
+      assert_equals(focusedId(), expected, why);
+    };
+    assert_equals(active($), 'a', 'the active item is still the first visible item, disabled or not (#focus)');
+    $('#before').focus();
+    await tab('Tab', 'c', 'Tab skips the disabled items on the way into the tree (#focus, stop item)');
+    await tab('Tab', 'after', 'the tree is one stop');
+    await tab('Shift', 'c', 'Shift+Tab lands on the same item');
+    await press(KEY.Up);
+    assert_equals(focusedId(), 'b', 'the arrow keys reach a disabled item (#states)');
+    await tab('Tab', 'after', 'while a disabled item has focus it is the stop, so Tab leaves the tree from it');
+    await tab('Shift', 'c', 'and coming back doesn\'t land on it');
+    $('#a').focus();
+    await tab('Tab', 'in-a', 'a control in the row of a disabled item that has focus is the next stop');
+    await tab('Tab', 'after', 'and then Tab leaves');
+    $('#c').disabled = $('#d').disabled = true;
+    $('#before').focus();
+    await rendered();
+    await tab('Tab', 'a', 'with every visible item disabled, the active item is the stop, so that its branch can be opened');
+  }, 'Tab enters the tree at an item that is not disabled');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES);
+    const tree = $('#tree');
+    $('#lib').open = true;
+    await rendered();
+    $('#alpha').focus();
+    $('#alpha').remove();
+    assert_equals(document.activeElement, document.body, 'focus is lost, as for any removed element (#focus)');
+    assert_equals(active($), 'src', 'the active item is worked out again: the first visible item');
+    $('#index').focus();
+    $('#src').remove();
+    assert_equals(tree.activeItem.id, 'docs', 'the same when a branch around the focused item is removed');
+    $('#docs').remove();
+    $('#readme').remove();
+    assert_equals(tree.activeItem, null, 'null when the tree has no items');
+  }, 'the active item when items are removed');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `${FILES}<tree id="other"><leaf id="o1"><label>o1</label></leaf></tree>`);
+    $('#readme').focus();
+    $('#other').append($('#readme'));
+    assert_equals(active($), 'src', 'the last focused item is no longer one of the first tree\'s items (#focus)');
+    assert_equals($('#other').activeItem.id, 'o1', 'and has not been focused in the other tree');
+    $('#readme').focus();
+    assert_equals($('#other').activeItem.id, 'readme', 'until it is');
+    assert_equals(active($), 'src', 'each tree has its own');
+  }, 'an item that moves to another tree');
+
+  for (const [how, close] of [
+    ['the open IDL attribute', ($) => { $('#src').open = false; }],
+    ['removeAttribute()', ($) => $('#src').removeAttribute('open')],
+    ['collapseAll()', ($) => $('#tree').collapseAll()],
+  ]) {
+    promise_test(async (t) => {
+      assert_supported();
+      const $ = await fixture(t, FILES);
+      $('#lib').open = true;
+      await rendered();
+      $('#beta').focus();
+      close($);
+      await rendered();
+      assert_equals(focusedId(), 'src', 'the focusing steps run for the active item, the nearest visible ancestor (#focus)');
+      assert_equals(active($), 'src', 'which is the last focused item from then on');
+      $('#src').open = true;
+      await rendered();
+      assert_equals(focusedId(), 'src', 'so opening the branch again doesn\'t move focus back');
+    }, `closing a branch around the focused item with ${how} moves focus`);
+  }
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES);
+    $('#readme').focus();
+    const log = record($('#tree'), ['focusin']);
+    $('#src').open = false;
+    await rendered();
+    assert_equals(focusedId(), 'readme', 'the focused item is still visible, so it keeps focus (#focus)');
+    $('#src').open = true;
+    await rendered();
+    $('#src').open = false;
+    $('#docs').open = true;
+    await rendered();
+    assert_array_equals(log, [], 'and nothing else is focused');
+    assert_false(isShown(rowOf($('#lib'))), 'although the branch closed');
+  }, 'closing a branch elsewhere leaves focus where it is');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, withButtons(FILES.replace('<label>index.js</label>',
+      '<label>index.js <button id="rename">Rename</button> <button id="delete">Delete</button></label>')));
+    $('#index').focus();
+    $('#after').focus();
+    await chord([KEY.Shift], KEY.Tab);
+    assert_equals(focusedId(), 'delete', 'Shift+Tab goes back through the active row\'s controls (#focus)');
+    await chord([KEY.Shift], KEY.Tab);
+    assert_equals(focusedId(), 'rename', 'in reverse order');
+    await chord([KEY.Shift], KEY.Tab);
+    assert_equals(focusedId(), 'index', 'to the item the user left');
+    await chord([KEY.Shift], KEY.Tab);
+    assert_equals(focusedId(), 'before', 'and then out of the tree');
+  }, 'Shift+Tab goes back through the tree the same way');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, withButtons(`${FILES}<tree id="other"><leaf id="o1"><label>o1</label></leaf><leaf id="o2"><label>o2</label></leaf></tree>
+      <tree id="empty"></tree>`));
+    const stops = async () => {
+      const seen = [];
+      $('#before').focus();
+      do {
+        await press(KEY.Tab);
+        seen.push(focusedId());
+      } while (seen.at(-1) !== 'after' && seen.length < 12);
+      return seen;
+    };
+    assert_array_equals(await stops(), ['src', 'o1', 'after'], 'one stop for each tree that has items (#focus)');
+    $('#o2').focus();
+    $('#readme').focus();
+    $('#empty').innerHTML = '<leaf id="e1"><label>e1</label></leaf>';
+    await rendered();
+    assert_array_equals(await stops(), ['readme', 'o2', 'e1', 'after'], 'each at its own active item, and a tree that gets an item becomes a stop');
+  }, 'each tree is a tab stop of its own, and an empty tree is none');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, withButtons(FILES.replace('<label>src</label>',
+      '<label>src <button id="one" tabindex="-1">1</button> <button id="two">2</button></label>')));
+    $('#before').focus();
+    await press(KEY.Tab);
+    assert_equals(focusedId(), 'src', 'the active item');
+    await press(KEY.Tab);
+    assert_equals(focusedId(), 'two', 'a control that the author took out of the tab order stays out (#focus, and HTML for tabindex)');
+    await press(KEY.Tab);
+    assert_equals(focusedId(), 'after', 'and then out of the tree');
+    $('#readme').focus();
+    await rendered();
+    $('#two').focus();
+    assert_equals(focusedId(), 'two', 'the controls of other rows can still be focused from script (#focus)');
+  }, 'a row control with a negative tabindex is no tab stop, and any control can be focused from script');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, withButtons(FILES));
+    $('#readme').focus();
+    const button = document.createElement('button');
+    button.id = 'added';
+    rowOf($('#index')).append(button);
+    await rendered();
+    await press(KEY.Tab);
+    assert_equals(focusedId(), 'after', 'a control added to another row isn\'t a tab stop (#focus)');
+    $('#index').focus();
+    await press(KEY.Tab);
+    assert_equals(focusedId(), 'added', 'and is one from its own row');
+  }, 'a control that is added to a row later');
+</script>

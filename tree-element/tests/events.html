@@ -94,7 +94,8 @@
     watch($('#tree'), 'toggle', log, (event) => `${event.target.id} ${event.oldState}>${event.newState}`);
     $('#lib').focus();
     await test_driver.send_keys(document.activeElement, KEY.Right);
-    assert_array_equals(log, ['lib before closed>open false'], 'synchronously, before it opens');
+    // The toggle event, a task later, may have fired by now.
+    assert_equals(log[0], 'lib before closed>open false', 'synchronously, before it opens');
     assert_true($('#lib').open, 'then it opens');
     await nextTask(t);
     await nextTask(t);
@@ -203,4 +204,222 @@
     await test_driver.click(rowOf($('#docs')));
     assert_false($('#docs').open, 'and closes');
   }, 'clicking a row fires activate, which toggles a branch');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES);
+    await settled(t);
+    const seen = {};
+    for (const type of ['beforetoggle', 'toggle', 'activate']) $('#lib').addEventListener(type, (event) => { seen[type] = event; });
+    await test_driver.click(rowOf($('#lib')));
+    await settled(t);
+    const flags = (event) => [event.constructor.name, event.bubbles, event.cancelable, event.composed];
+    assert_array_equals(flags(seen.activate), ['Event', true, true, false], 'activate is an Event that bubbles and can be canceled (#activate-event)');
+    assert_array_equals(flags(seen.beforetoggle), ['ToggleEvent', false, true, false], 'beforetoggle is a ToggleEvent that can be canceled (#branches)');
+    assert_array_equals(flags(seen.toggle), ['ToggleEvent', false, false, false], 'toggle is a ToggleEvent that can\'t be (#toggle-event, #events-summary)');
+    assert_array_equals([seen.toggle.oldState, seen.toggle.newState], ['closed', 'open'], 'its states');
+  }, 'the interfaces and attributes of the three events');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES);
+    await settled(t);
+    const log = record($('#tree'), ['activate', 'beforetoggle', 'toggle'], (event) => `${event.type} ${event.isTrusted}`);
+    await test_driver.click(rowOf($('#lib')));
+    await settled(t);
+    assert_array_equals(log, ['activate true', 'beforetoggle true', 'toggle true'], 'events that the user agent fires are trusted (DOM, "fire an event")');
+  }, 'the events of a click are trusted');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES);
+    await settled(t);
+    const log = record($('#tree'), ['activate', 'beforetoggle', 'toggle'], (event) => `${event.type} ${event.target.id} open=${event.target.open}`);
+    const expected = ['activate lib open=false', 'beforetoggle lib open=false', 'toggle lib open=true'];
+    await test_driver.click(rowOf($('#lib')));
+    await settled(t);
+    assert_array_equals(log, expected, 'a click: activate, then beforetoggle, both before the branch opens, then toggle (#activate-event, #branches)');
+    log.length = 0;
+    await press(KEY.Enter);
+    await settled(t);
+    assert_array_equals(log, ['activate lib open=true', 'beforetoggle lib open=true', 'toggle lib open=false'], 'Enter: the same, closing it');
+  }, 'activating a branch fires activate, beforetoggle, and toggle in that order');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES);
+    await settled(t);
+    const log = record($('#tree'), ['toggle', 'beforetoggle'], (event) => `${event.type} ${event.target.id} ${event.oldState}>${event.newState}`);
+    const branch = document.createElement('branch');
+    branch.id = 'made';
+    branch.setAttribute('open', '');
+    branch.innerHTML = '<label>made</label>';
+    const closed = document.createElement('branch');
+    closed.id = 'closed';
+    const leaf = document.createElement('leaf');
+    leaf.id = 'leaf';
+    leaf.setAttribute('open', '');
+    $('#tree').append(branch, closed, leaf);
+    await settled(t);
+    assert_array_equals(log, ['toggle made closed>open'], 'one toggle for the branch that is inserted open, none for a closed branch or a leaf (#toggle-event)');
+    $('#docs').insertAdjacentHTML('beforeend', '<branch id="parsed" open><label>parsed</label></branch>');
+    await settled(t);
+    assert_array_equals(log.slice(1), ['toggle parsed closed>open'], 'and the parser opens one the same way, with no beforetoggle (#branches)');
+  }, 'a branch that is inserted open fires toggle');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES);
+    await settled(t);
+    const log = record($('#tree'), ['toggle'], (event) => `${event.target.id} ${event.oldState}>${event.newState}`);
+    $('#lib').setAttribute('open', '');
+    await settled(t);
+    assert_array_equals(log, ['lib closed>open'], 'setAttribute() (#toggle-event)');
+    $('#lib').setAttribute('open', 'again');
+    await settled(t);
+    assert_equals(log.length, 1, 'another value doesn\'t change the open state');
+    $('#tree').expandAll();
+    await settled(t);
+    assert_array_equals(log.slice(1), ['docs closed>open'], 'expandAll() fires it only at the branch that was closed');
+    log.length = 0;
+    $('#tree').collapseAll();
+    await settled(t);
+    assert_array_equals(log.sort(), ['docs open>closed', 'lib open>closed', 'src open>closed'], 'collapseAll()');
+  }, 'toggle fires for changes by script too');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES);
+    await settled(t);
+    const log = record($('#tree'), ['toggle'], (event) => `${event.target.id} ${event.oldState}>${event.newState}`);
+    $('#lib').open = true;
+    $('#lib').open = false;
+    $('#docs').open = true;
+    await settled(t);
+    assert_array_equals(log.sort(), ['docs closed>open', 'lib closed>closed'], 'one event for each branch, from the state before the task to the one after it, as for details (#toggle-event)');
+  }, 'a branch opened and closed again in one task fires one toggle');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES);
+    await settled(t);
+    const log = record($('#tree'), ['toggle'], (event) => `${event.target.id} ${event.oldState}>${event.newState}`);
+    $('#lib').setAttribute('open', '');
+    $('#lib').removeAttribute('open');
+    await settled(t);
+    assert_array_equals(log, ['lib closed>closed'], 'one event, as for details: each change of the attribute queues a task, and the second replaces the first (#toggle-event)');
+  }, 'the content attribute added and removed again in one task fires one toggle');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES);
+    await settled(t);
+    const log = record($('#tree'), ['beforetoggle', 'toggle'], (event) => `${event.type} ${event.oldState}>${event.newState}`);
+    $('#lib').addEventListener('beforetoggle', (event) => event.target.toggleAttribute('open'));
+    $('#lib').focus();
+    await press(KEY.Right);
+    assert_true($('#lib').open, 'the listener opened the branch, and the user agent doesn\'t close it again (#branches, step 6)');
+    await settled(t);
+    assert_array_equals(log, ['beforetoggle closed>open', 'toggle closed>open'], 'one of each event');
+    await press(KEY.Enter);
+    assert_false($('#lib').open, 'the same when the listener closes it');
+    $('#lib').open = true;
+    assert_true($('#lib').open, 'and for the IDL attribute');
+  }, 'a beforetoggle listener can open or close the branch itself');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES);
+    await settled(t);
+    let calls = 0;
+    $('#lib').addEventListener('beforetoggle', (event) => {
+      calls++;
+      event.target.setAttribute('open', '');
+      event.target.removeAttribute('open');
+    });
+    $('#lib').open = true;
+    assert_equals(calls, 1, 'beforetoggle fired');
+    assert_true($('#lib').open, 'the branch is as it was before the event, so it opens (#branches, step 6)');
+  }, 'a beforetoggle listener that leaves the branch as it was doesn\'t stop it');
+
+  // A row with links. The row is wide, so a click at its end is away from them.
+  const LINKS = `<tree id="tree">
+    <leaf id="leaf"><label><a id="plain">no address</a> <b><a id="one" href="#one">one</a></b> <a id="two" href="#two">two</a></label></leaf>
+    <branch id="branch"><label>branch <a href="#branch-link">link</a></label><leaf id="child"><label>child</label></leaf></branch>
+    <leaf id="off" disabled><label>off <a id="off-link" href="#off">link</a></label></leaf></tree>`;
+
+  promise_test(async (t) => {
+    assert_supported();
+    keepAddress(t);
+    const $ = await fixture(t, LINKS);
+    await clickRow($('#leaf'), { end: 5 });
+    assert_equals(location.hash, '#one', 'the first a element in the row that has an href attribute, at any depth (#activate-event)');
+    await clickRow($('#branch'), { end: 5 });
+    assert_equals(location.hash, '#branch-link', 'a branch with a link in its row follows it');
+    assert_false($('#branch').open, 'and doesn\'t open (#activate-event, step 4)');
+    history.replaceState(null, '', '#');
+    await press(KEY.Enter);
+    assert_equals(location.hash, '#branch-link', 'Enter follows it too');
+    assert_false($('#branch').open, 'and doesn\'t open the branch either');
+    history.replaceState(null, '', '#');
+    $('#leaf').focus();
+    await press(KEY.Space);
+    assert_equals(location.hash, '#one', 'and so does Space (#keyboard)');
+  }, 'activating an item follows the first link in its row, and leaves a branch closed');
+
+  promise_test(async (t) => {
+    assert_supported();
+    keepAddress(t);
+    const $ = await fixture(t, LINKS);
+    const log = record($('#tree'), ['activate']);
+    $('#leaf').addEventListener('activate', (event) => event.preventDefault());
+    history.replaceState(null, '', '#start');
+    await clickRow($('#leaf'), { end: 5 });
+    assert_array_equals(log, ['activate leaf'], 'activate fired');
+    assert_equals(location.hash, '#start', 'and canceling it keeps the link from being followed (#activate-event, step 3)');
+  }, 'canceling activate stops the link in the row too');
+
+  promise_test(async (t) => {
+    assert_supported();
+    keepAddress(t);
+    const $ = await fixture(t, LINKS);
+    history.replaceState(null, '', '#start');
+    const log = record($('#tree'), ['activate']);
+    await clickRow($('#off'), { end: 5 });
+    assert_equals(location.hash, '#start', 'a click on the row of a disabled item doesn\'t follow its link (#states)');
+    assert_equals(document.activeElement, $('#off'), 'but focuses the item (#pointer, step 2)');
+    await press(KEY.Enter);
+    await press(KEY.Space);
+    assert_equals(location.hash, '#start', 'nor do Enter and Space');
+    assert_array_equals(log, [], 'and activate doesn\'t fire (#activate-event, step 1)');
+    await test_driver.click($('#off-link'));
+    assert_equals(location.hash, '#off', 'a click on the link itself is left to the link (#pointer, step 1)');
+  }, 'a disabled item with a link');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES.replace('id="src"', 'id="src" disabled'));
+    const log = record($('#tree'), ['activate']);
+    await test_driver.click(rowOf($('#src')));
+    assert_array_equals(log, [], 'the disabled branch isn\'t activated (#states)');
+    await test_driver.click(rowOf($('#index')));
+    await test_driver.click(rowOf($('#lib')));
+    assert_array_equals(log, ['activate index', 'activate lib'], 'the items in it are (#states)');
+    assert_true($('#lib').open, 'and a branch in it opens');
+  }, 'disabled doesn\'t apply to the items in a branch');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES);
+    const log = [];
+    $('#tree').addEventListener('activate', (event) => log.push(event.target.id));
+    $('#docs').open = true;
+    await rendered();
+    await test_driver.click(rowOf($('#guide')));
+    assert_array_equals(log, ['guide'], 'one event, at the item whose row was clicked, that bubbles to the tree (#activate-event)');
+    assert_true($('#docs').open, 'and the branch around it is left alone');
+    $('#tree').addEventListener('activate', (event) => event.preventDefault());
+    await test_driver.click(rowOf($('#docs')));
+    assert_true($('#docs').open, 'a listener on the tree can cancel it');
+  }, 'activate fires at the innermost item only, and bubbles');
 </script>

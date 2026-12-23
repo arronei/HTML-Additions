@@ -103,7 +103,7 @@
     if (selectable(tree) === 'single') keepLast('selected');
   }
 
-  // 4.1 The active item: the one item in the tab order. The map holds each tree's last focused item.
+  // 4.1 The active item. The map holds each tree's last focused item.
   const active = new WeakMap();
   function activeItem(tree) {
     let item = active.get(tree);
@@ -115,6 +115,15 @@
     const visible = visibleItems(tree);
     return visible.find(isCurrent) ??
       visible.find((candidate) => isSelected(candidate, tree)) ?? visible[0] ?? null;
+  }
+
+  // 4.1 The stop item: the one item in the tab order. Tab doesn't enter the tree at a disabled item.
+  function stopItem(tree) {
+    const item = activeItem(tree);
+    if (!item || !item.hasAttribute('disabled')) return item;
+    const focused = document.activeElement;
+    if (focused === item || rowOf(item)?.contains(focused)) return item;
+    return visibleItems(tree).find((candidate) => !candidate.hasAttribute('disabled')) ?? item;
   }
 
   // 3.5 Events: toggle events are queued and coalesced per item, like details' toggle events.
@@ -155,7 +164,7 @@
     const focused = document.activeElement;
     const hadFocus = isItem(focused) && treeOf(focused) === tree;
     renderItems(tree, tree, 1, mode, true);
-    const target = activeItem(tree);
+    const target = stopItem(tree);
     for (const item of allItems(tree)) {
       item.tabIndex = item === target ? 0 : -1;
       // Controls in a row are in the tab order only while their item is the active one.
@@ -171,7 +180,7 @@
         }
       }
     }
-    if (hadFocus && target && !isVisible(focused)) target.focus();
+    if (hadFocus && !isVisible(focused)) activeItem(tree)?.focus();
   }
 
   function renderItems(parent, tree, level, mode, shown) {
@@ -451,10 +460,16 @@
   document.addEventListener('focusin', (event) => {
     const item = event.target;
     const tree = isItem(item) ? treeOf(item) : null;
-    if (!tree || active.get(tree) === item) return;
+    if (!tree || active.get(tree) === item && item.tabIndex === 0) return;
     flush();
     active.set(tree, item);
     render(tree);
+  });
+  // When focus leaves a disabled item, the tree's tab stop moves on to one that isn't disabled.
+  document.addEventListener('focusout', (event) => {
+    const tree = event.target.closest?.('tree');
+    if (!tree || !isTree(tree) || !activeItem(tree)?.hasAttribute('disabled')) return;
+    if (!tree.contains(event.relatedTarget)) setTimeout(() => { if (tree.isConnected) render(tree); });
   });
 
   const typed = new WeakMap();
@@ -466,10 +481,11 @@
     typed.set(tree, state);
     const visible = visibleItems(tree);
     const index = visible.indexOf(item);
-    // One character moves on to the next match; more characters keep the focused item while it still matches.
-    const start = state.text.length === 1 ? index + 1 : index;
+    // One character, also typed again and again, moves on to the next match; more characters keep the focused item
+    // while it still matches.
+    const text = (new Set(state.text).size === 1 ? [...state.text][0] : state.text).toLowerCase();
+    const start = [...text].length === 1 ? index + 1 : index;
     const ordered = [...visible.slice(start), ...visible.slice(0, start)];
-    const text = state.text.toLowerCase();
     const match = ordered.find((candidate) => rowText(candidate).toLowerCase().startsWith(text));
     if (match) focusItem(tree, match);
   }
@@ -527,8 +543,7 @@
         else toggleSelection(tree, item);
         break;
       case '*':
-        for (const sibling of childItems(item.parentNode)) if (isFolder(sibling)) sibling.setAttribute('open', '');
-        flush();
+        for (const sibling of childItems(item.parentNode).filter(isFolder)) setOpen(sibling, true);
         break;
       default:
         if (key.length !== 1 && [...key].length !== 1) return;
@@ -543,7 +558,7 @@
     flush();
     let found = false;
     for (let current = node.parentNode; current; current = current.parentNode) {
-      if (isItem(current) && isFolder(current) && !current.hasAttribute('open')) {
+      if (isItem(current) && isFolder(current) && !current.hasAttribute('open') && !rowOf(current)?.contains(node)) {
         current.setAttribute('open', '');
         found = true;
       }

@@ -64,3 +64,55 @@ const FILES = `
 
 const files = (attributes = '') => FILES.replace('<tree id="tree"', `<tree id="tree" ${attributes}`);
 const withButtons = (html) => `<button id="before">Before</button>${html}<button id="after">After</button>`;
+
+// Waits until the toggle events for everything that has happened so far have fired.
+async function settled(t) {
+  await rendered();
+  await nextTask(t);
+  await nextTask(t);
+}
+
+// A key press on the focused element, with the modifiers held. Needs testdriver-actions.js.
+const press = (key) => test_driver.send_keys(document.activeElement, key);
+function chord(modifiers, key) {
+  const actions = new test_driver.Actions();
+  for (const modifier of modifiers) actions.keyDown(modifier);
+  actions.keyDown(key).keyUp(key);
+  for (const modifier of modifiers) actions.keyUp(modifier);
+  return actions.send();
+}
+const focusedId = () => document.activeElement.id;
+
+// Clicks a point of the viewport, and an item's row at a distance in pixels from its start edge or its end edge. The
+// tests' rows are at the font size of the page, so a toggle 1.25em wide is the first 20 pixels after the indentation.
+const clickPoint = (x, y) => new test_driver.Actions().pointerMove(Math.round(x), Math.round(y)).pointerDown().pointerUp().send();
+function clickRow(item, { start, end }) {
+  const { left, right, top, height } = rowOf(item).getBoundingClientRect();
+  const fromLeft = (start !== undefined) === item.matches(':dir(ltr)');
+  return clickPoint(fromLeft ? left + (start ?? end) : right - (start ?? end), top + height / 2);
+}
+const TOGGLE = 10; // The middle of a level 1 item's toggle, from the start of its row.
+
+// Where the last text of an item's row starts, as a distance from the row's start edge.
+function textStart(item) {
+  const row = rowOf(item);
+  const range = document.createRange();
+  range.selectNodeContents(row.lastChild);
+  const text = range.getBoundingClientRect();
+  const box = row.getBoundingClientRect();
+  return item.matches(':dir(rtl)') ? box.right - text.right : text.left - box.left;
+}
+
+const isShown = (element) => element.checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true }) &&
+  element.getBoundingClientRect().height > 0;
+
+// Puts back the page's address after a test that follows fragment links.
+const keepAddress = (t) => t.add_cleanup(() => history.replaceState(null, '', location.pathname + location.search));
+
+// Records events at an element and everything in it. toggle and beforetoggle don't bubble, so it listens in the
+// capture phase.
+function record(target, types, describe = (event) => `${event.type} ${event.target.id}`) {
+  const log = [];
+  for (const type of types) target.addEventListener(type, (event) => log.push(describe(event)), { capture: true });
+  return log;
+}

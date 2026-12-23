@@ -87,7 +87,10 @@
     assert_true(CSS.supports('selector(branch::tree-toggle)'), '::tree-toggle');
     assert_true(CSS.supports('selector(branch::tree-group)'), '::tree-group');
     assert_equals(getComputedStyle($('#src'), '::tree-group').display, 'block', 'an open branch\'s group');
-    assert_equals(getComputedStyle($('#lib'), '::tree-group').display, 'none', 'a closed branch\'s group');
+    // The style sheet hides it with both. A browser may use "ones that look and behave alike", as details does with
+    // content-visibility alone.
+    const closed = getComputedStyle($('#lib'), '::tree-group');
+    assert_true(closed.display === 'none' || closed.contentVisibility === 'hidden', 'a closed branch\'s group is hidden (#layout)');
   }, '::tree-toggle and ::tree-group are supported');
 
   promise_test(async (t) => {
@@ -98,4 +101,132 @@
     $('#readme').setAttribute('open', '');
     assert_false($('#readme').matches(':open'), 'nor on a leaf with the attribute');
   }, ':open matches open branches');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `${FILES}<unknown id="unknown">x</unknown>`);
+    assert_equals(getComputedStyle($('#unknown')).display, 'inline', 'precondition: an unknown element is inline');
+    for (const selector of ['#tree', '#src', '#index']) assert_equals(getComputedStyle($(selector)).display, 'block', `${selector} is a block (#layout)`);
+    const row = getComputedStyle(rowOf($('#index')));
+    assert_equals(row.display, 'block', 'and so is a row');
+    assert_equals(row.cursor, 'default', 'a row has the default cursor');
+    assert_equals(row.userSelect, 'none', 'and its text isn\'t selected by clicking');
+    const outside = document.createElement('label');
+    document.body.append(outside);
+    t.add_cleanup(() => outside.remove());
+    assert_equals(getComputedStyle(outside).display, 'inline', 'a label elsewhere is unchanged');
+  }, 'the tree, its items, and their rows are blocks');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES);
+    $('#lib').open = true;
+    $('#docs').open = true;
+    await rendered();
+    for (const id of ['#lib', '#index', '#docs', '#guide', '#readme', '#alpha']) {
+      assert_equals(box(rowOf($(id))).width, box($('#tree')).width, `the row of ${id} is as wide as the tree (#layout)`);
+    }
+    const base = textStart($('#src'));
+    assert_greater_than(base, 5, 'the toggle is before the text of a level 1 row (#pointer, #layout)');
+    assert_approx_equals(textStart($('#readme')), base, 1, 'a leaf\'s text lines up with a branch\'s: its toggle is empty, and keeps its place (#layout)');
+    for (const [id, level] of [['#lib', 2], ['#index', 2], ['#guide', 2], ['#alpha', 3]]) {
+      assert_approx_equals(textStart($(id)) - base, (level - 1) * 20, 1, `${id} is indented by 1.25em for each level above it (#layout)`);
+    }
+  }, 'each level is indented by 1.25em, and a leaf lines up with a branch');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, files('dir="rtl"'));
+    const base = textStart($('#src'));
+    assert_greater_than(base, 5, 'the toggle is to the right of the text (#layout)');
+    assert_approx_equals(textStart($('#lib')) - base, 20, 1, 'and the indentation is on the right');
+    assert_equals(box(rowOf($('#lib'))).width, box($('#tree')).width, 'the row is still as wide as the tree');
+  }, 'a right-to-left tree is indented from the right');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `<tree id="tree"><branch id="full"><label>full</label><leaf id="in"><label>in</label></leaf></branch>
+      <branch id="empty"><label>empty</label></branch><leaf id="end"><label>end</label></leaf></tree>`);
+    const gap = (above, below) => box(rowOf($(below))).top - box(rowOf($(above))).bottom;
+    assert_approx_equals(gap('#full', '#empty'), 0, 1, 'the items of a closed branch take no space (#layout)');
+    $('#full').open = true;
+    $('#empty').open = true;
+    await rendered();
+    assert_greater_than(gap('#full', '#empty'), 5, 'and take their space once it is open');
+    assert_approx_equals(gap('#in', '#empty'), 0, 1, 'the next row follows them');
+    assert_approx_equals(gap('#empty', '#end'), 0, 1, 'a branch with no items opens to show nothing (#branches)');
+    $('#full').removeAttribute('open');
+    await rendered();
+    assert_approx_equals(gap('#full', '#empty'), 0, 1, 'and closing the branch takes the space back');
+  }, 'a closed branch, and an open one with no items, is one row high');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `${FILES.replace('id="src"', 'id="src" disabled').replace('id="readme"', 'id="readme" disabled')}<p id="gray" style="color: GrayText">x</p>`);
+    const color = (element) => getComputedStyle(element).color;
+    const gray = color($('#gray'));
+    assert_not_equals(gray, color($('#tree')), 'precondition: GrayText differs from the color of the page');
+    assert_equals(color(rowOf($('#src'))), gray, 'the row of a disabled branch is GrayText (#layout)');
+    assert_equals(color(rowOf($('#readme'))), gray, 'and a disabled leaf\'s');
+    assert_equals(color(rowOf($('#index'))), color($('#tree')), 'the items in a disabled branch are not disabled (#states)');
+    $('#readme').disabled = false;
+    assert_equals(color(rowOf($('#readme'))), color($('#tree')), 'and the color goes with the attribute');
+  }, 'the row of a disabled item is gray');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, FILES);
+    const outline = (element) => getComputedStyle(element).outlineStyle;
+    $('#src').focus({ focusVisible: true });
+    assert_true($('#src').matches(':focus-visible'), 'precondition: focus is visible');
+    assert_not_equals(outline(rowOf($('#src'))), 'none', 'the focus indicator is drawn around the row (#focus, #layout)');
+    assert_equals(outline($('#src')), 'none', 'and not around the item with its nested items (#focus)');
+    assert_equals(outline(rowOf($('#lib'))), 'none', 'or around another row');
+  }, 'the focus indicator is around the row');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `<style>
+        #tree branch:open > label { letter-spacing: 3px; }
+        #tree branch:not(:open) > label { letter-spacing: 1px; }
+      </style>${FILES}`);
+    const spacing = (id) => getComputedStyle(rowOf($(id))).letterSpacing;
+    assert_array_equals([spacing('#src'), spacing('#lib')], ['3px', '1px'], ':open and :not(:open) in a style sheet (#selectors)');
+    $('#lib').open = true;
+    $('#src').removeAttribute('open');
+    assert_array_equals([spacing('#src'), spacing('#lib')], ['1px', '3px'], 'follow the attribute, however it changes');
+    assert_array_equals([...$('#tree').querySelectorAll(':open')], [$('#lib')], 'also for a branch that isn\'t visible');
+    $('#docs').disabled = true;
+    $('#docs').setAttribute('open', 'x');
+    assert_true($('#docs').matches(':open'), 'and a disabled branch');
+  }, ':open styles a branch as it opens and closes');
+
+  promise_test(async (t) => {
+    assert_supported();
+    assert_true(CSS.supports('z-index', 'tree-level()'), 'tree-level() is supported (#layout)');
+    assert_true(CSS.supports('width', 'calc(tree-level() * 1rem)'), 'in calc() too');
+    assert_true(CSS.supports('z-index: tree-level( )'), 'with white space between the parentheses');
+    assert_false(CSS.supports('z-index', 'tree-level(1)'), 'it takes no arguments (#layout)');
+    assert_false(CSS.supports('width', 'tree-level()'), 'it is an integer, not a length');
+    const $ = await fixture(t, `<style>
+        #tree, #tree * { z-index: tree-level(); }
+        #tree label::after { content: "x"; z-index: tree-level(); position: relative; }
+        #index { width: calc(tree-level() * 100px); }
+      </style>${FILES.replace('<label>index.js</label>', '<label>index.js <small><b id="deep">2 KB</b></small></label>')}`);
+    const level = (element, pseudo) => getComputedStyle(element, pseudo).zIndex;
+    assert_equals(level($('#tree')), '0', 'the tree element itself is in no item');
+    assert_equals(level($('#deep')), '2', 'an element deep in a row has the level of its nearest ancestor item');
+    assert_equals(level(rowOf($('#index')), '::after'), '2', 'a pseudo-element has its originating element\'s');
+    assert_equals(getComputedStyle($('#index')).width, '200px', 'a length worked out from the level');
+    $('#docs').before($('#index'));
+    assert_equals(getComputedStyle($('#index')).width, '100px', 'which follows the item to another level');
+  }, 'tree-level() in calc(), on the tree, on descendants of a row, and on pseudo-elements');
+
+  promise_test(async (t) => {
+    assert_supported();
+    assert_true(CSS.supports('z-index', 'tree-level()'), 'tree-level() is supported (#layout)');
+    const $ = await fixture(t, FILES.replace('<label>index.js</label>', '<label>index.js <span id="host"></span></label>'));
+    $('#host').attachShadow({ mode: 'open' }).innerHTML = '<style>b { z-index: tree-level(); }</style><b>x</b>';
+    assert_equals(getComputedStyle($('#host').shadowRoot.querySelector('b')).zIndex, '2', 'the nearest ancestor item in the flat tree (#layout)');
+  }, 'tree-level() looks through a shadow root');
 </script>

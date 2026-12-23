@@ -1,0 +1,97 @@
+<!doctype html>
+<title>tree element: ::tree-toggle and ::tree-group</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tree-element/spec/#layout">
+<meta charset="utf-8">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/tree.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const styled = (css, html = FILES) => `<style>${css}</style>${html}`;
+  const rowTop = (item) => rowOf(item).getBoundingClientRect().top;
+  const rowBottom = (item) => rowOf(item).getBoundingClientRect().bottom;
+
+  test(() => {
+    for (const selector of ['::tree-toggle', '::tree-group', 'branch:open::tree-toggle', 'branch:not(:open)::tree-toggle', 'leaf::tree-toggle', '#a > branch::tree-group']) {
+      assert_true(CSS.supports(`selector(${selector})`), `${selector} (#layout)`);
+    }
+    assert_false(CSS.supports('selector(::tree-row)'), 'a made-up name isn\'t supported');
+  }, 'the pseudo-elements parse in selectors');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, styled('#tree ::tree-toggle { inline-size: 50px; }'));
+    assert_approx_equals(textStart($('#src')), 50, 1, 'the toggle is a box at the start of the row, before its text (#layout)');
+    assert_approx_equals(textStart($('#readme')), 50, 1, 'a leaf has one too');
+    assert_approx_equals(textStart($('#lib')), 70, 1, 'after the indentation');
+    $('#tree').dir = 'rtl';
+    assert_approx_equals(textStart($('#src')), 50, 1, 'and on the right in right-to-left text');
+  }, '::tree-toggle has the inline size the author gives it');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, styled('#tree ::tree-toggle { inline-size: 30px; } #tree branch:not(:open)::tree-toggle { inline-size: 60px; } #docs::tree-toggle { display: none; }'));
+    assert_approx_equals(textStart($('#src')), 30, 1, 'an open branch');
+    assert_approx_equals(textStart($('#lib')), 80, 1, 'a closed one');
+    assert_equals(textStart($('#docs')), 0, 'display: none takes the toggle away');
+    $('#lib').open = true;
+    assert_approx_equals(textStart($('#lib')), 50, 1, 'and the style follows :open (#selectors)');
+  }, '::tree-toggle can be styled by the state of its branch');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, styled('#tree ::tree-toggle { content: "x"; inline-size: 100px; }'));
+    const log = record($('#tree'), ['activate']);
+    await clickRow($('#docs'), { start: 90 });
+    assert_true($('#docs').open, 'a click on the wider toggle opens the branch (#pointer, step 3)');
+    assert_array_equals(log, [], 'and doesn\'t activate it');
+    await clickRow($('#docs'), { start: 110 });
+    assert_array_equals(log, ['activate docs'], 'a click past its end does');
+  }, 'a click on a restyled ::tree-toggle');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, styled('#tree leaf::tree-toggle { content: "x"; inline-size: 40px; }'));
+    const log = record($('#tree'), ['activate']);
+    await clickRow($('#readme'), { start: 20 });
+    assert_array_equals(log, [], 'a click on a leaf\'s toggle does nothing more: step 3 returns before the item is activated (#pointer)');
+    assert_equals(focusedId(), 'readme', 'than focus the item (#pointer, step 2)');
+    await clickRow($('#readme'), { start: 60 });
+    assert_array_equals(log, ['activate readme'], 'a click past it activates the leaf');
+  }, 'a click on a leaf\'s ::tree-toggle does not activate it');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, styled('#tree branch::tree-group { padding-block: 30px 10px; margin-inline-start: 40px; }'));
+    assert_approx_equals(rowTop($('#lib')) - rowBottom($('#src')), 30, 1, 'the group is a box after the row that holds the branch\'s items (#layout)');
+    assert_approx_equals(rowTop($('#docs')) - rowBottom($('#index')), 10, 1, 'and ends after the last of them');
+    const inset = (item) => item.getBoundingClientRect().left - $('#tree').getBoundingClientRect().left;
+    assert_approx_equals(inset($('#lib')), 40, 1, 'its margin moves the items in it');
+    assert_approx_equals(inset($('#docs')), 0, 1, 'and no others');
+  }, '::tree-group is a box around the items of a branch');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, styled('#tree ::tree-group { padding-block: 30px; }', `<tree id="tree"><leaf id="a"><label>a</label></leaf>
+      <leaf id="b"><label>b</label></leaf><branch id="c" open><label>c</label><leaf id="d"><label>d</label></leaf></branch></tree>`));
+    assert_approx_equals(rowTop($('#d')) - rowBottom($('#c')), 30, 1, 'precondition: a branch has a group');
+    assert_approx_equals(rowTop($('#b')) - rowBottom($('#a')), 0, 1, 'a leaf has none (#layout)');
+  }, '::tree-group is generated only for a branch');
+
+  promise_test(async (t) => {
+    assert_supported();
+    assert_true(CSS.supports('z-index', 'tree-level()'), 'tree-level() is supported');
+    const $ = await fixture(t, styled('#tree ::tree-toggle { margin-inline-end: calc(tree-level() * 10px); } #tree ::tree-group { padding-block-start: calc(tree-level() * 10px); }'));
+    $('#lib').open = true;
+    await rendered();
+    const plain = textStart($('#src'));
+    assert_approx_equals(textStart($('#lib')) - plain, 30, 1, 'the toggle of a level 2 item: 1.25em of indentation, and 10px more of margin than at level 1 (#layout)');
+    assert_approx_equals(rowTop($('#lib')) - rowBottom($('#src')), 10, 1, 'the group of a level 1 branch has that branch\'s level, not its items\' (#layout)');
+    assert_approx_equals(rowTop($('#alpha')) - rowBottom($('#lib')), 20, 1, 'and of a level 2 branch');
+  }, 'tree-level() on ::tree-toggle and ::tree-group is the item\'s');
+</script>

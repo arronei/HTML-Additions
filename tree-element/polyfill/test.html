@@ -1,6 +1,8 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>tree element polyfill: tests</title>
+<!-- Loading a branch's items is an idea for later (../spec/#alt-lazy). The polyfill has it behind this switch. -->
+<script>window.treeLoadingPolyfill = true;</script>
 <script src="tree-element.js"></script>
 <pre id="log"></pre>
 <script>
@@ -152,6 +154,53 @@
     await new Promise((resolve) => addEventListener('hashchange', resolve, { once: true }));
     history.replaceState(null, '', location.pathname);
     assertEqual([$('src').open, $('lib').open, $('docs').open], [true, true, false], 'opened');
+  });
+
+  // These three fetch files, so the page needs a web server.
+  const LAZY = `
+    <tree id="tree" aria-label="Files">
+      <branch id="lazy" src="fragments/items.html"><label>lazy</label></branch>
+      <branch id="missing" src="fragments/no-such-file.html"><label>missing</label></branch>
+      <branch id="plain"><label>plain</label></branch>
+    </tree>`;
+  const once = (target, type) => new Promise((resolve) => target.addEventListener(type, resolve, { once: true }));
+  const rejection = (promise) => promise.then(() => 'no error', (error) => error.name);
+
+  test('a branch with src loads its items the first time it opens', async () => {
+    const $ = fixture(LAZY);
+    await settle();
+    const lazy = $('lazy');
+    assertEqual([lazy instanceof HTMLBranchElement, lazy.loadState], [true, 'idle'], 'a branch before it has items, idle while closed');
+    assertEqual(lazy.src, new URL('fragments/items.html', location.href).href, 'src reflects as a URL');
+    const loaded = once(lazy, 'load');
+    lazy.open = true;
+    assertEqual(lazy.loadState, 'loading', 'loading once open');
+    await loaded;
+    assertEqual(lazy.loadState, 'loaded', 'loaded');
+    assertEqual(ids(lazy.items), ['loaded-1', 'loaded-2'], 'the fragment\'s items, in order');
+    assertEqual(document.getElementById('not-an-item'), null, 'other elements are dropped');
+    assertEqual(window.treeFragmentScriptRan === undefined, true, 'scripts don\'t run');
+    assertEqual($('loaded-2').level, 2, 'loaded items take their place in the tree');
+  });
+
+  test('a failed load fires error', async () => {
+    const $ = fixture(LAZY);
+    await settle();
+    const missing = $('missing');
+    const failed = once(missing, 'error');
+    missing.open = true;
+    await failed;
+    assertEqual([missing.loadState, missing.items.length], ['error', 0], 'error, and no items');
+    assertEqual(await rejection(missing.load()), 'TypeError', 'load() rejects');
+  });
+
+  test('load() loads a closed branch, and rejects without src', async () => {
+    const $ = fixture(LAZY);
+    await settle();
+    await $('lazy').load();
+    assertEqual([$('lazy').open, $('lazy').items.length], [false, 2], 'still closed, and its items loaded');
+    assertEqual(await rejection($('plain').load()), 'InvalidStateError', 'a branch with no src');
+    assertEqual($('loaded-1').load === undefined, true, 'a leaf has no load()');
   });
 
   (async () => {

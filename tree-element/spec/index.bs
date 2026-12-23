@@ -153,7 +153,7 @@ This specification adds one container, two kinds of item, and reuses the <{label
     </tree>
     </xmp>
 
-    The tree shows six rows, indented by depth, with a disclosure toggle on "src", "components", and
+    The tree shows seven rows, indented by depth, with a disclosure toggle on "src", "components", and
     the empty "drafts". Pressing Tab moves into the tree and pressing Tab again leaves it.
     The arrow keys move between rows and open and close branches.
 </div>
@@ -341,8 +341,8 @@ Authors must not specify a <a href="https://html.spec.whatwg.org/multipage/forms
 
 <div class=note>
     Everywhere else, a <{label}> names a form control. Here it names an item, which is the same
-    job for a different kind of thing, and it is what the tabs proposal does for a tab. The row is
-    not a button and doesn't toggle its branch when clicked.
+    job for a different kind of thing, and it is what the tabs proposal does for a tab. What a click
+    on the row does is in [[#pointer]].
 
     A row can hold links and buttons, such as rename and delete buttons. They are reached with the
     Tab key from the row, one after another in tree order, and are not tab stops while another
@@ -437,7 +437,7 @@ An item is <dfn export for=item>visible</dfn> if the [=item/open state=] of each
 
 Note: <code>beforetoggle</code> is the event popovers and <{dialog}> elements fire before they open
 or close, whether the user or script asked. Here it fires when the user opens or closes a branch,
-with the toggle, the arrow keys, a double-click, or by activating it, and when script sets the
+with the toggle, the arrow keys, <kbd>*</kbd>, or by activating it, and when script sets the
 {{HTMLBranchElement/open}} IDL attribute. Canceling it leaves the branch as it was. It does not
 fire when the <{branch/open}> content attribute is changed directly, with
 <code>setAttribute()</code> or by the parser, by {{HTMLTreeElement/expandAll()}} or
@@ -450,9 +450,9 @@ Note: A disabled branch can still be opened and closed, so that the user can see
 <h3 id=states>Disabled items</h3>
 
 The <dfn element-attr for="branch, leaf">disabled</dfn> attribute is a [=boolean attribute=]. The user can't
-activate an item that has it. The item can still be focused, so that
+activate an item that has it. The item can still be focused, with the arrow keys for example, so that
 keyboard and screen reader users learn that it exists, and a disabled branch can still be opened
-and closed. The attribute doesn't apply to the item's [=item/descendant items=].
+and closed. The Tab key doesn't stop at it on the way into the tree; see [[#focus]]. The attribute doesn't apply to the item's [=item/descendant items=].
 
 <h3 id=events>Events</h3>
 
@@ -609,11 +609,16 @@ A tree's <dfn export for=tree>active item</dfn> is the first of these that exist
     is no longer [=item/visible=], its nearest ancestor item that is.
 1. The first of its [=tree/visible items=].
 
-Only the [=tree/active item=] is in the [=sequential focus navigation order=], so the whole tree is
+A tree's <dfn export for=tree>stop item</dfn> is its [=tree/active item=], unless that has a
+<{branch/disabled}> attribute and neither it nor any of its [=item/row controls=] has focus. Then it is the
+first of the tree's [=tree/visible items=] that doesn't have a <{branch/disabled}> attribute, or, if there is
+none, the [=tree/active item=] after all, so that the user can open a disabled branch.
+
+Only the [=tree/stop item=] is in the [=sequential focus navigation order=], so the whole tree is
 one stop when tabbing through the page, and coming back to the tree returns to the item the user
-left. The other items can be focused by clicking them or from script. An item's [=item/row controls=]
+left, if it isn't disabled. The other items can be focused by clicking them or from script. An item's [=item/row controls=]
 are in the [=sequential focus navigation order=] only while that item is the
-[=tree/active item=], however many there are. They can still be clicked, and focused from script.
+[=tree/stop item=], however many there are. They can still be clicked, and focused from script.
 
 If the item that has focus stops being [=item/visible=], because an ancestor branch closed, the
 user agent must run the [=focusing steps=] for the tree's [=tree/active item=]. If it is removed
@@ -641,12 +646,12 @@ a control inside a row are left to that control.
         <tr><td>End<td>Move to the last of the [=tree/visible items=].
         <tr><td>Enter<td>[=Activate an item|Activate=] |item|.
         <tr><td>Space<td>[=Activate an item|Activate=] |item|.
-        <tr><td><kbd>*</kbd><td>Set the <{branch/open}> attribute on |item| and each of its siblings that is a <{branch}>.
+        <tr><td><kbd>*</kbd><td>Let |branches| be |item| and its siblings that are [=items=], in [=tree order=], leaving out each that is not a <{branch}>. For each of |branches|, [=toggle a branch|open it=].
         <tr><td>A printable character<td>Run [[#type-ahead]].
 </table>
 
 When the <{tree}> element's [=directionality=] is right-to-left, the left and right arrow keys
-swap. On platforms where the Command key takes the place of Control, it does here too.
+swap.
 
 Note: Movement doesn't wrap from the last item to the first.
 
@@ -662,11 +667,14 @@ user agent empties it when the user hasn't typed a character into it for a short
 
     1. Append |c| to |tree|'s [=tree/type-ahead buffer=].
 
+    1. Let |text| be the buffer, or, if the buffer is the same character several times over, that
+        character once.
+
     1. Let |candidates| be |tree|'s [=tree/visible items=], reordered to start with the item
-        after |item| if the buffer is one character long, or with |item| itself otherwise, and to
+        after |item| if |text| is one character long, or with |item| itself otherwise, and to
         wrap around to end just before that item.
 
-    1. Move to the first of |candidates| whose [=item/row text=] starts with the buffer, compared
+    1. Move to the first of |candidates| whose [=item/row text=] starts with |text|, compared
         case-insensitively in a way suited to the row's language. If there is none, do nothing.
 </div>
 
@@ -696,12 +704,15 @@ The items of a closed branch are hidden the way <code>hidden="until-found"</code
 [=find-in-page=] can find their text, and a fragment link can point at them. When that happens, the
 branches around the match open.
 
-Extend the [=ancestor revealing algorithm=] with this step, which runs for each ancestor it
-visits:
+Extend the [=ancestor revealing algorithm=], given |target|, to open the closed branches that
+|target| is hidden in, the way it opens closed <{details}> elements:
 
-* If the ancestor is an [=item=] that is a <{branch}>, whose [=item/tree=] is not
-    null, and that doesn't have an <{branch/open}> attribute, then set its <{branch/open}> attribute
-    to the empty string.
+* For each ancestor of |target|, not |target| itself, that is a <{branch}> whose [=item/tree=] is not
+    null, that doesn't have an <{branch/open}> attribute, and whose [=item/row=] doesn't contain
+    |target|, set its <{branch/open}> attribute to the empty string.
+
+Note: So a link to a closed branch, or to something in its row, scrolls to the row and leaves the
+branch closed.
 
 <div class=example id=example-fragment>
     <xmp highlight=html>
@@ -743,7 +754,9 @@ Note: This is a tree-counting function, like
 function and not a custom property set by the user agent because names that start with
 <code>--</code> belong to authors. See [[#alt-tree-level]].
 
-User agents are [=expected to=] use these styles, or ones that look and behave alike:
+User agents are [=expected to=] use these styles, or ones that look and behave alike. The rules for
+<{branch}> and <{leaf}> are for [=items=] whose [=item/tree=] is not null; a [=stray item=] gets
+<code>display: block</code> only:
 
 <xmp highlight=css>
 tree, branch, leaf { display: block; }
@@ -762,14 +775,14 @@ branch:not(:open)::tree-toggle { content: "▸"; }
 branch:not(:open):dir(rtl)::tree-toggle { content: "◂"; }
 branch:open::tree-toggle { content: "▾"; }
 branch::tree-group { display: block; }
-branch:not(:open)::tree-group { content-visibility: hidden; display: none; }
+branch:not(:open)::tree-group { content-visibility: hidden; }
 :is(branch, leaf)[disabled] > label:first-of-type { color: GrayText; }
 :is(branch, leaf):focus-visible { outline: none; }
 :is(branch, leaf):focus-visible > label:first-of-type { outline: auto; }
 </xmp>
 
 The <code>content</code> rules above apply only to branches, since a leaf's toggle is empty. The
-<code>display: none</code> is only for the group's box: items in a closed branch are still found
+group of a closed branch is hidden with <code>content-visibility</code> and not <code>display: none</code>, so that its items are still found
 by [=find-in-page=], as [[#revealing]] says, the same way <{details}> content is.
 
 A user agent may render the toggle in the platform's style. Authors can change
@@ -822,7 +835,7 @@ The elements map to the ARIA [=tree view pattern=], with no ARIA attributes need
     <thead><tr><th>Part<th>Role<th>States and properties
     <tbody>
         <tr><td>The <{tree}> element<td><code>tree</code><td><code>aria-orientation</code> is vertical. Its name comes from the author.
-        <tr><td>An [=item=]<td><code>treeitem</code><td>Named by its [=item/row text=]. <code>aria-level</code> from its [=item/level=]; <code>aria-setsize</code> and <code>aria-posinset</code> from its place among its parent's [=child items=]; <code>aria-expanded</code> from its [=item/open state=], on a <{branch}> only; <code>aria-disabled</code> from <{branch/disabled}>; <code>aria-busy</code> while loading.
+        <tr><td>An [=item=]<td><code>treeitem</code><td>Named by its [=item/row text=]. <code>aria-level</code> from its [=item/level=]; <code>aria-setsize</code> and <code>aria-posinset</code> from its place among its parent's [=child items=]; <code>aria-expanded</code> from its [=item/open state=], on a <{branch}> only; <code>aria-disabled</code> from <{branch/disabled}>.
         <tr><td><a selector>::tree-group</a><td><code>group</code><td>Holds the branch's child items.
         <tr><td>The [=item/row=]<td>None<td>It gives the item its name. The controls inside it, if any, keep their own roles.
         <tr><td><a selector>::tree-toggle</a><td>None<td>Not a separate object or tab stop. The item exposes expand and collapse as actions, so touch and switch users can open a branch without the keyboard.
@@ -850,7 +863,7 @@ To integrate this specification into the HTML Standard [[!HTML]], make these cha
     elements</a>, add [[#the-tree-element]] and [[#the-item-elements]] after the <{details}> and
     <{summary}> elements.
 1. In <a href="https://html.spec.whatwg.org/multipage/forms.html#the-label-element">the
-    <code>label</code> element</a>, add "as the first child of an [=item=]" to its
+    <code>label</code> element</a>, add "as the first <{label}> child of an [=item=]" to its
     contexts, with the content model in [[#rows]], and say that such a <{label}> has no
     <a href="https://html.spec.whatwg.org/multipage/forms.html#labeled-control">labeled control</a> and no activation behavior of its own. Nothing changes for a <{label}>
     anywhere else, and the <{summary}> element is not changed.

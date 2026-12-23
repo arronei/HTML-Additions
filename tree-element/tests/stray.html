@@ -1,0 +1,154 @@
+<!doctype html>
+<title>tree element: stray items</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tree-element/spec/#items">
+<meta charset="utf-8">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/tree.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // "stray" is a leaf in a leaf, and "stray-branch" is a closed branch in it. "alone" is a branch with no tree above it.
+  const STRAY = `<tree id="tree">
+      <leaf id="notes"><label>notes</label>
+        <leaf id="stray"><label id="stray-label">stray <input type="checkbox" id="check"></label></leaf>
+        <branch id="stray-branch"><label>sbranch</label><leaf id="deep"><label id="deep-label">deep</label></leaf></branch>
+      </leaf>
+      <branch id="last"><label>last</label></branch>
+    </tree>
+    <branch id="alone"><label id="alone-label">alone <input type="checkbox" id="alone-check"></label>
+      <leaf id="alone-leaf"><label id="alone-leaf-label">inner</label></leaf></branch>`;
+  const STRAYS = ['stray', 'stray-branch', 'deep', 'alone', 'alone-leaf'];
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, STRAY);
+    assert_equals($('#last').level, 1, 'precondition: an item in the tree has a level');
+    for (const id of STRAYS) assert_equals($(`#${id}`).level, 0, `${id} is in no tree, so its level is 0 (#the-item-idl)`);
+    assert_array_equals(ids($('#tree').items), ['notes', 'last'], 'the tree\'s items');
+    assert_equals($('#notes').items, undefined, 'a leaf has no items');
+  }, 'a stray item is not one of the tree\'s items');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, STRAY);
+    for (const id of ['stray-label', 'deep-label', 'alone-label', 'alone-leaf-label']) {
+      assert_true(isShown($(`#${id}`)), `${id} shows, also in a branch without the open attribute (#items)`);
+    }
+    const bottom = rowOf($('#last')).getBoundingClientRect().bottom;
+    $('#last').open = true;
+    $('#last').innerHTML += '<leaf id="hidden"><label>hidden</label></leaf>';
+    $('#last').open = false;
+    await rendered();
+    assert_false(isShown(rowOf($('#hidden'))), 'while the items of a closed branch of the tree don\'t show');
+    assert_greater_than_equal($('#alone').getBoundingClientRect().top, bottom - 1, 'a stray branch is a block of its own, where it was written (#items)');
+    assert_equals(getComputedStyle($('#alone')).display, 'block', 'an ordinary block');
+  }, 'a stray branch shows all of its content');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `<tree id="tree"><leaf id="a"><label>a</label></leaf></tree><branch id="alone"><label>a</label></branch>
+      <div id="plain"><label>a</label></div>`);
+    const left = (element) => {
+      const range = document.createRange();
+      range.selectNodeContents(rowOf(element).lastChild);
+      return range.getBoundingClientRect().left;
+    };
+    assert_greater_than(left($('#a')), left($('#plain')) + 5, 'precondition: a row in a tree has room for a toggle before its text (#layout)');
+    assert_approx_equals(left($('#alone')), left($('#plain')), 1, 'a stray branch has no toggle and no indentation (#items)');
+  }, 'a stray branch has no toggle');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, STRAY);
+    $('#notes').focus();
+    assert_equals(focusedId(), 'notes', 'precondition: an item can be focused');
+    for (const id of STRAYS) {
+      $(`#${id}`).focus();
+      assert_equals(focusedId(), 'notes', `${id} can't be focused (#items)`);
+    }
+    await press(KEY.Down);
+    assert_equals(focusedId(), 'last', 'Down skips the stray items');
+    await press(KEY.Up);
+    assert_equals(focusedId(), 'notes', 'and so does Up');
+    await press('s');
+    assert_equals(focusedId(), 'notes', 'and type-ahead');
+  }, 'a stray item can\'t be focused, and the keys skip it');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, STRAY);
+    const log = record($('#tree').parentNode, ['activate', 'beforetoggle']);
+    assert_equals($('#stray-label').control, $('#check'), 'a label in a stray item is not a row, so it has its labeled control (#items)');
+    assert_equals($('#alone-label').control, $('#alone-check'), 'also with no tree above');
+    const click = (id) => {
+      const { left, top, height } = $(`#${id}`).getClientRects()[0];
+      return clickPoint(left + 5, top + height / 2);
+    };
+    await click('stray-label');
+    assert_true($('#check').checked, 'and a click on its text is passed on to the control, as for any label');
+    await click('alone-label');
+    assert_true($('#alone-check').checked, 'also with no tree above');
+    await click('deep-label');
+    await click('alone-leaf-label');
+    assert_array_equals(log, [], 'no stray item is activated or toggled (#items)');
+    assert_false($('#alone').hasAttribute('open'), 'or opened');
+    await test_driver.click(rowOf($('#last')));
+    assert_array_equals(log, ['activate last', 'beforetoggle last'], 'while an item of the tree is');
+  }, 'a label in a stray item is an ordinary label');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, STRAY);
+    const role = (id) => test_driver.get_computed_role($(`#${id}`));
+    assert_equals(await role('last'), 'treeitem', 'precondition: an item is a treeitem');
+    for (const id of STRAYS) assert_not_equals(await role(id), 'treeitem', `${id} has no role (#items)`);
+  }, 'a stray item is not a treeitem');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, STRAY);
+    const alone = $('#alone');
+    $('#tree').append(alone);
+    await rendered();
+    assert_array_equals([alone.level, $('#alone-leaf').level], [1, 2], 'a stray branch that moves into the tree is an item, with its items (#items)');
+    assert_equals($('#alone-label').control, null, 'its label is a row');
+    assert_false(isShown($('#alone-leaf-label')), 'it is closed, so its items don\'t show');
+    alone.focus();
+    assert_equals(focusedId(), 'alone', 'and it can be focused');
+    $('#stray').append(alone);
+    await rendered();
+    assert_equals(alone.level, 0, 'moved into a leaf it is a stray item again');
+    assert_equals($('#alone-label').control, $('#alone-check'), 'its label is an ordinary label');
+    assert_true(isShown($('#alone-leaf-label')), 'and its content shows');
+    alone.focus();
+    assert_not_equals(focusedId(), 'alone', 'and it can\'t be focused');
+  }, 'an item becomes stray, and stops being stray, when it moves');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `<tree id="tree"><branch id="a" open><label>a</label><div><leaf id="wrapped"><label>w</label></leaf></div></branch>
+      <leaf id="b"><label>b</label></leaf></tree>`);
+    assert_equals($('#wrapped').level, 0, 'an item inside a div is in no tree (#the-tree-element)');
+    $('#a').focus();
+    await press(KEY.Down);
+    assert_equals(focusedId(), 'b', 'and the keys skip it');
+    assert_equals($('#a').items.length, 0, 'it is not one of the branch\'s items');
+    $('#a').append($('#wrapped'));
+    assert_equals($('#wrapped').level, 2, 'as a child of the branch it is');
+  }, 'an item inside another element is not one of the tree\'s items');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, withButtons(STRAY.replace('<label id="stray-label">', '<label id="stray-label"><button id="link">x</button>')));
+    $('#last').focus();
+    await rendered();
+    $('#before').focus();
+    await press(KEY.Tab);
+    assert_equals(focusedId(), 'link', 'a control in a stray item is not a row control, so it keeps its place in the tab order (#items, #focus)');
+  }, 'a control in a stray item stays in the tab order');
+</script>

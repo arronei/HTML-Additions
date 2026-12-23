@@ -42,4 +42,58 @@
       'hidden items are hidden until found, not removed from find-in-page');
     assert_true(getComputedStyle($('#guide-text')).display !== 'none', 'the content isn\'t display: none');
   }, 'items in a closed branch stay findable');
+
+  promise_test(async (t) => {
+    assert_supported();
+    keepAddress(t);
+    const $ = await fixture(t, FILES.replace('id="docs"', 'id="docs" disabled'));
+    $('#src').removeAttribute('open');
+    await settled(t);
+    const log = record($('#tree'), ['beforetoggle', 'toggle', 'activate']);
+    $('#tree').addEventListener('beforetoggle', (event) => event.preventDefault(), { capture: true });
+    await go('beta');
+    await settled(t);
+    assert_array_equals([$('#src').open, $('#lib').open], [true, true], 'the branches opened, and could not be refused (#branches)');
+    assert_array_equals(log.sort(), ['toggle lib', 'toggle src'], 'each fired toggle, and no beforetoggle or activate (#branches, #toggle-event)');
+    await go('guide');
+    assert_true($('#docs').open, 'a disabled branch opens too (#states)');
+  }, 'a fragment link fires toggle but no beforetoggle at the branches it opens');
+
+  promise_test(async (t) => {
+    assert_supported();
+    keepAddress(t);
+    const $ = await fixture(t, `<div style="height: 3000px"></div>${FILES}<div style="height: 3000px"></div>`);
+    t.add_cleanup(() => scrollTo(0, 0));
+    assert_greater_than($('#tree').getBoundingClientRect().top, innerHeight, 'precondition: the tree is out of view');
+    await go('guide');
+    assert_true($('#docs').open, 'the branch opened');
+    const { top, bottom } = rowOf($('#guide')).getBoundingClientRect();
+    // Up to a pixel off, since a browser can snap the scroll position to the screen's pixels.
+    assert_true(top >= -1 && bottom <= innerHeight + 1, 'and the page scrolled to the item in it (#revealing)');
+  }, 'a fragment link scrolls to an item in a closed branch');
+
+  promise_test(async (t) => {
+    assert_supported();
+    keepAddress(t);
+    const $ = await fixture(t, FILES.replace('<label>lib</label>', '<label><span id="lib-text">lib</span></label>'));
+    $('#src').removeAttribute('open');
+    await settled(t);
+    await go('lib');
+    await settled(t);
+    assert_true($('#src').open, 'the closed branch around the target opens');
+    assert_false($('#lib').open, 'the target itself, a closed branch, stays closed (#revealing: "not target itself")');
+    await go('lib-text');
+    await settled(t);
+    assert_false($('#lib').open, 'and so does a branch whose row holds the target');
+  }, 'a fragment link to a closed branch, or into its row, does not open it');
+
+  promise_test(async (t) => {
+    assert_supported();
+    keepAddress(t);
+    const $ = await fixture(t, `${FILES}<branch id="stray"><label>stray</label><leaf id="inner"><label>inner</label></leaf></branch>`);
+    await go('guide');
+    assert_true($('#docs').open, 'precondition: a branch in a tree opens');
+    await go('inner');
+    assert_false($('#stray').hasAttribute('open'), 'a branch in no tree is left alone: its content shows already (#revealing, #items)');
+  }, 'a fragment link doesn\'t open a stray branch');
 </script>

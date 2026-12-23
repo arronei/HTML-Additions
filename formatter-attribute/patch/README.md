@@ -38,7 +38,6 @@ Adds the `formatter` attribute behind the FormatterAttribute runtime feature (im
 - A `pad` length above 1024 is treated as an unknown placeholder, which the spec allows; the number is ours (`TODO: arronei:` in formatter_template.cc).
 - The console warning is deduplicated by remembering, per element, the last template that was formatted. A template set to A, then B, then A again with no formatting in between is not reported again for the second A. The warning is only checked by the manual test.
 - The browser-side form data that autofill and the password manager see (`WebFormControlElement` and form extraction) still carries the plain value, as the spec's form history section requires. Nothing there was changed or checked; the manual autofill test covers it.
-- Known test problem (confirmed): `form-submission.html`'s multipart subtest registers a service worker, which needs a secure context, from a plain `.html` file that wpt_internal serves over HTTP, so it fails for that reason, not the patch. The fix is renaming the test to `.https.html`, waiting on approval; the test isn't changed until then.
 - No use counter.
 - Not compiled or run while writing: the code was checked by reading only.
 
@@ -110,6 +109,7 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/formatter-attribute/baseline-passes.json`
 - `third_party/blink/web_tests/wpt_internal/formatter-attribute/edge-cases.html`
 - `third_party/blink/web_tests/wpt_internal/formatter-attribute/form-submission.html`
+- `third_party/blink/web_tests/wpt_internal/formatter-attribute/form-submission.https.html`
 - `third_party/blink/web_tests/wpt_internal/formatter-attribute/idl.html`
 - `third_party/blink/web_tests/wpt_internal/formatter-attribute/manual/assistive-technology-manual.html`
 - `third_party/blink/web_tests/wpt_internal/formatter-attribute/manual/autofill-manual.html`
@@ -169,7 +169,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Brought up to the reviewed spec and tests (240 subtests): hidden inputs, `<textarea>` and form-associated custom elements that opt in with static `formattable` are now formattable; the `upper`, `lower`, `trim` and `pad(n[,fill])` transformations; `formattedValue` on input, select and textarea; `formatter` on HTMLTextAreaElement; a console warning for each unknown placeholder, once per attribute value. The template code moved from HTMLFormControlElement into the new formatter_template.{h,cc} so custom elements share it. The wpt_internal copies were resynced from the proposal's tests (now with other-features.html, resources/, manual/ and the README, REQUIREMENTS and baseline files), and edge-cases.html was updated (hidden is now formatted, the textarea test removed) and extended for pad limits, repeated unknown placeholders, define() exceptions, upgrades, non-form-associated classes and textarea.formattedValue.
+Tests resynced from the proposal: the multipart submission subtest moved to form-submission.https.html, so its service worker runs in a secure context (the known test problem is gone). Brought up to the reviewed spec and tests (240 subtests): hidden inputs, `<textarea>` and form-associated custom elements that opt in with static `formattable` are now formattable; the `upper`, `lower`, `trim` and `pad(n[,fill])` transformations; `formattedValue` on input, select and textarea; `formatter` on HTMLTextAreaElement; a console warning for each unknown placeholder, once per attribute value. The template code moved from HTMLFormControlElement into the new formatter_template.{h,cc} so custom elements share it. The wpt_internal copies were resynced from the proposal's tests (now with other-features.html, resources/, manual/ and the README, REQUIREMENTS and baseline files), and edge-cases.html was updated (hidden is now formatted, the textarea test removed) and extended for pad limits, repeated unknown placeholders, define() exceptions, upgrades, non-form-associated classes and textarea.formattedValue.
 
 ## Feedback
 

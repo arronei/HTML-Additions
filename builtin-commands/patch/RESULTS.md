@@ -329,8 +329,6 @@ The patch writer's review against Chromium's security guidelines.
 
 After a test failed, these tests were changed instead of the code. Each says why, and quotes the spec where the old test disagreed with it.
 
-- `wpt_internal/builtin-commands/copy.https.html`: Renamed from copy.html so it runs over HTTPS. Content byte-identical. resources/commands.js reads and writes the clipboard through navigator.clipboard, which exists only in secure contexts; wpt_internal serves .html over plain HTTP. Spec: Clipboard API: [SecureContext] interface Clipboard.
-- `wpt_internal/builtin-commands/share.optional.https.html`: Renamed from share.optional.html so it runs over HTTPS. Content byte-identical. Same as copy.https.html: the test reads the copied link through navigator.clipboard. Spec: Clipboard API: [SecureContext] interface Clipboard.
 - `wpt_internal/builtin-commands/idl.html`: No change. The patch's tests run with --disable-blink-features=HTMLCommandActionsV2 (patch.json driver_flags). The web test runner turns on HTMLCommandActionsV2, a Chromium test-only feature that Chrome doesn't ship; it makes show-picker, toggle-fullscreen and toggle-muted commands, which idl.html expects to read as "". Spec: builtin-commands spec #keywords and #alt-names: Open UI's longer names are only an alternative.
 
 Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)

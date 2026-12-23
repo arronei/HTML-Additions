@@ -41,7 +41,6 @@ Adds `copy`, `share`, `print`, `fullscreen` and `mute` to the `command` attribut
 - The media and details steps are Blink's existing HTMLCommandActionsV2 code, unchanged: for example `play-pause` and `play` log a console warning and do nothing without user activation.
 - The disconnected-target check after the command event applies only to this proposal's commands; the existing popover and dialog commands keep Blink's current behavior.
 - Not built or run yet: checked by reading only.
-- Known test problem (confirmed): the proposal's own `tests/copy.html` (21 clipboard calls) and `tests/share.optional.html` use navigator.clipboard, which needs a secure context, from plain `.html` files, so they fail over HTTP for that reason, not the patch. Renaming them to `.https.html` is waiting on approval; this patch's wpt_internal copies are already renamed (see test_changes).
 
 ## Before you start
 
@@ -158,7 +157,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Second patch, for proposal commit 1935b86: keywords renamed to `copy`, `fullscreen` and `mute` (old names unknown); print and share with no commandfor target the document element; a `copied` event queued at the button after a successful clipboard write (copy, and share's fallback); exit-fullscreen and fullscreen use "shown fullscreen" (shadow-including descendants), and fullscreen requests are made without activation so they fail with fullscreenerror; activation returns when the listener disconnected the target; print on a same-process cross-origin iframe now prints it. Tests resynced from the proposal; edge-cases extended for old names, the no-target path, and copied ordering. Previously: First patch.
+Tests resynced from the proposal, which now names copy.https.html and share.optional.https.html itself, so the patch no longer renames them. Second patch, for proposal commit 1935b86: keywords renamed to `copy`, `fullscreen` and `mute` (old names unknown); print and share with no commandfor target the document element; a `copied` event queued at the button after a successful clipboard write (copy, and share's fallback); exit-fullscreen and fullscreen use "shown fullscreen" (shadow-including descendants), and fullscreen requests are made without activation so they fail with fullscreenerror; activation returns when the listener disconnected the target; print on a same-process cross-origin iframe now prints it. Tests resynced from the proposal; edge-cases extended for old names, the no-target path, and copied ordering. Previously: First patch.
 
 ## Feedback
 

@@ -30,17 +30,18 @@ them cover yet.
 
 ## What the patch implements
 
-Adds the multiple attribute on <input type=range> behind the RangeMultiple runtime feature (implied by HTMLAdditions). A multiple range's value is "low,high": the value sanitization algorithm strictly splits on the comma, strips whitespace, fills a missing or invalid number with the minimum or maximum, clamps and snaps each number to the step (the step base is the minimum), and sorts them. Changing min, max, or step re-sanitizes; gaining multiple re-sanitizes (an unchanged value comes from the value attribute again), and losing it keeps the low value. A new values IDL attribute (FrozenArray<double>) returns the low and high numbers, or the one number of a single range, as a frozen array that stays the same object while the numbers don't change; setting it sets the value as the value setter would, and it throws InvalidStateError on non-range inputs. valueAsNumber returns NaN and its setter, stepUp() and stepDown() throw InvalidStateError on a multiple range. The keyboard moves one active thumb at a time: focus() and Tab start on the low thumb, Tab from the low thumb moves to the high thumb and Shift+Tab back, Shift+Tab into the control starts on the high thumb; the arrow, Page, Home and End keys move the active thumb and stop at the other thumb (Home on the high thumb goes to the low value, End on the low thumb to the high value), firing input then change. A pointer press picks and moves the nearer thumb, and dragging moves it up to the other thumb. Form submission and reset need no change.
+Adds the multiple attribute on <input type=range> behind the RangeMultiple runtime feature (implied by HTMLAdditions). A multiple range's value is "low,high": the value sanitization algorithm strictly splits on the comma, strips ASCII whitespace, fills a missing or invalid number with the minimum or maximum, clamps each number as the spec's "clamp a range number" does (up to the minimum; down to the maximum only when the maximum isn't below the minimum; to the nearest step from the minimum, ties to the greater), sorts them, and writes each as ToString(n) (so -0 is "0"). Changing min, max, or step re-sanitizes; gaining multiple re-sanitizes (an unchanged value comes from the value attribute again), and losing it keeps the low value. A new values IDL attribute (FrozenArray<double>) returns the low and high numbers, or the one number of a single range, as a frozen array that stays the same object while the numbers don't change; setting it sets the value as the value setter would, and it throws InvalidStateError on non-range inputs. valueAsNumber returns NaN and its setter throws InvalidStateError on a multiple range. stepUp(n, thumb) and stepDown(n, thumb) take a thumb, "low" or "high" (any other string is a TypeError on every input while the feature is on): on a multiple range they move that thumb by n steps, clamped and stopped at the other thumb, set the dirty value flag and fire no events, and throw InvalidStateError with no thumb or no allowed step; on other inputs the thumb is ignored. The keyboard moves one active thumb at a time: focus(), a label, and Tab start on the low thumb, Tab from the low thumb moves to the high thumb and Shift+Tab back, Shift+Tab into the control starts on the high thumb; the arrow, Page, Home and End keys move the active thumb as on a single range, a key that would carry it past the other thumb leaves it where it is (Home on the high thumb goes to the low value, End on the low thumb to the high value), firing input then change. A pointer press picks and moves the nearer thumb (before or after two thumbs that meet picks the low or high one; on them, the drag direction picks), and dragging moves it up to the other thumb. The accessibility tree exposes a multiple range as a group named by its label, and as a slider again without multiple. Form submission and reset need no change.
 
 ### Not implemented yet
 
 - Only one thumb is drawn: the slider's existing thumb shows the active thumb's number; the second thumb, and the fill between the thumbs, aren't rendered.
-- The thumbs aren't separate focusable areas: the active thumb is tracked on the one focusable input, and Tab/Shift+Tab are intercepted to switch thumbs.
+- The thumbs aren't separate focusable areas: the active thumb is tracked on the one focusable input, and Tab/Shift+Tab are intercepted to switch thumbs. The UA focus ring is drawn around the whole control, not on the active thumb.
 - A press on the drawn thumb of a multiple range picks a thumb by moving to the pressed point (as a press on the track does), so a press slightly off the thumb's center can move it by a step.
-- Touch input moves the last active thumb; it doesn't pick the nearer one.
-- Accessibility is unchanged: the control is still one slider (with no value while multiple); there's no group with two sliders named "minimum" and "maximum".
-- `::slider-thumb(low)`, `::slider-thumb(high)` and `::slider-fill` aren't implemented.
-- With max less than min, both numbers are pinned to the minimum (StepRange::ClampValue), where the spec only clamps up to the minimum.
+- Touch input moves the active thumb (the low one when the touch focuses the control); it doesn't pick the nearer one.
+- Accessibility: the input is a group named by its label, but the two thumbs aren't exposed inside it as sliders named "low" and "high" with their values and limits, so assistive technology sees no value at all while multiple is set.
+- `::slider-thumb`, `::slider-thumb(low)`, `::slider-thumb(high)`, `::slider-fill` and the thumb states after them aren't implemented: Chromium has no CSS Form Control Styling pseudo-elements yet, so styling.html fails.
+- The `thumb` argument of stepUp()/stepDown() is a DOMString in the IDL, converted to the spec's RangeThumb enum in C++, so that the argument changes nothing while the feature is off; the TypeError's message is Blink's enum message, written by hand.
+- The "For later" and alternate designs (`mingap`, `maxgap`, more than two thumbs, words for each thumb's value) aren't implemented; mingap.html isn't copied into wpt_internal.
 - Not verified by building: the bindings for a settable `FrozenArray<double>` attribute (getter returns `const FrozenArray<IDLDouble>&`, setter takes `const Vector<double>&`) follow the existing generator code but no other settable FrozenArray of a primitive type exists in Blink.
 
 ## Before you start
@@ -91,13 +92,23 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/forms/range_input_type.h`
 - `third_party/blink/renderer/core/html/forms/slider_thumb_element.cc`
 - `third_party/blink/renderer/core/html/forms/slider_thumb_element.h`
+- `third_party/blink/renderer/modules/accessibility/ax_object_cache_impl.cc`
+- `third_party/blink/renderer/modules/accessibility/ax_slider.cc`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
 - `third_party/blink/web_tests/wpt_internal/range-multiple/README.md`
+- `third_party/blink/web_tests/wpt_internal/range-multiple/REQUIREMENTS.md`
+- `third_party/blink/web_tests/wpt_internal/range-multiple/accessibility.html`
+- `third_party/blink/web_tests/wpt_internal/range-multiple/baseline-passes.json`
 - `third_party/blink/web_tests/wpt_internal/range-multiple/edge-cases.html`
+- `third_party/blink/web_tests/wpt_internal/range-multiple/examples.html`
 - `third_party/blink/web_tests/wpt_internal/range-multiple/form-submission.html`
 - `third_party/blink/web_tests/wpt_internal/range-multiple/idl.html`
 - `third_party/blink/web_tests/wpt_internal/range-multiple/keyboard.html`
+- `third_party/blink/web_tests/wpt_internal/range-multiple/manual/assistive-technology-manual.html`
+- `third_party/blink/web_tests/wpt_internal/range-multiple/manual/rendering-manual.html`
 - `third_party/blink/web_tests/wpt_internal/range-multiple/pointer.html`
+- `third_party/blink/web_tests/wpt_internal/range-multiple/resources/blank.html`
+- `third_party/blink/web_tests/wpt_internal/range-multiple/styling.html`
 - `third_party/blink/web_tests/wpt_internal/range-multiple/value.html`
 - `tools/metrics/histograms/enums.xml`
 
@@ -148,7 +159,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-A press on two thumbs that meet now waits and picks the thumb by the drag direction, as the spec says, and a press on the drawn thumb itself picks a thumb too (it used to drag the last active one).
+Brought up to the spec and tests at 9104e99 (the patch was written against an older spec where stepUp()/stepDown() threw on a multiple range): stepUp(n, thumb) and stepDown(n, thumb) now step the named thumb; sanitization and stepping clamp as "clamp a range number" says, so a maximum below the minimum no longer pins both numbers to the minimum; -0 is written "0"; focusing through a label (a mouse focus with no drag) now focuses the low thumb; the accessibility role is group for a multiple range, updated when multiple changes. The wpt_internal tests are resynced from the proposal (mingap.html left out), and edge-cases.html covers reversed ranges, large and negative step counts, the thumb argument on other inputs, focus() after Shift+Tab, and the role across type changes.
 
 ## Feedback
 

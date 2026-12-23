@@ -1,4 +1,4 @@
-From 4c73470d2c5c0616bdc637b0b7dfce20c767c55f Mon Sep 17 00:00:00 2001
+From 785534fc3f2e6ae9b62de976697e1bed9da14d30 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 09:26:54 -0800
 Subject: [PATCH] [Project Incubator] Range inputs with two thumbs, <input
@@ -16,30 +16,48 @@ Not upstreamed: an experiment published by Project Incubator.
  chrome/browser/about_flags.cc                 |   3 +
  chrome/browser/flag-metadata.json             |   7 +
  chrome/browser/flag_descriptions.h            |   6 +
- .../core/html/forms/html_input_element.cc     |  44 +++-
- .../core/html/forms/html_input_element.h      |  11 +
- .../core/html/forms/html_input_element.idl    |   3 +
- .../renderer/core/html/forms/input_type.cc    |  13 +
- .../core/html/forms/range_input_type.cc       | 240 +++++++++++++++++-
- .../core/html/forms/range_input_type.h        |  27 ++
+ .../core/html/forms/html_input_element.cc     |  81 ++++-
+ .../core/html/forms/html_input_element.h      |  20 ++
+ .../core/html/forms/html_input_element.idl    |  12 +-
+ .../renderer/core/html/forms/input_type.cc    |  14 +
+ .../core/html/forms/range_input_type.cc       | 302 +++++++++++++++++-
+ .../core/html/forms/range_input_type.h        |  33 ++
  .../core/html/forms/slider_thumb_element.cc   |  40 +++
- .../core/html/forms/slider_thumb_element.h    |  13 +
+ .../core/html/forms/slider_thumb_element.h    |  15 +
+ .../accessibility/ax_object_cache_impl.cc     |   7 +
+ .../modules/accessibility/ax_slider.cc        |   6 +
  .../platform/runtime_enabled_features.json5   |  14 +
- .../wpt_internal/range-multiple/README.md     |  27 ++
- .../range-multiple/edge-cases.html            | 144 +++++++++++
- .../range-multiple/form-submission.html       |  71 ++++++
- .../wpt_internal/range-multiple/idl.html      |  91 +++++++
- .../wpt_internal/range-multiple/keyboard.html | 120 +++++++++
- .../wpt_internal/range-multiple/pointer.html  |  73 ++++++
- .../wpt_internal/range-multiple/value.html    | 111 ++++++++
+ .../wpt_internal/range-multiple/README.md     |  65 ++++
+ .../range-multiple/REQUIREMENTS.md            | 234 ++++++++++++++
+ .../range-multiple/accessibility.html         |  41 +++
+ .../range-multiple/baseline-passes.json       |   5 +
+ .../range-multiple/edge-cases.html            | 193 +++++++++++
+ .../wpt_internal/range-multiple/examples.html | 149 +++++++++
+ .../range-multiple/form-submission.html       | 114 +++++++
+ .../wpt_internal/range-multiple/idl.html      | 286 +++++++++++++++++
+ .../wpt_internal/range-multiple/keyboard.html | 287 +++++++++++++++++
+ .../manual/assistive-technology-manual.html   | 103 ++++++
+ .../manual/rendering-manual.html              | 124 +++++++
+ .../wpt_internal/range-multiple/pointer.html  | 121 +++++++
+ .../range-multiple/resources/blank.html       |   4 +
+ .../wpt_internal/range-multiple/styling.html  |  86 +++++
+ .../wpt_internal/range-multiple/value.html    | 212 ++++++++++++
  tools/metrics/histograms/enums.xml            |   2 +
- 20 files changed, 1054 insertions(+), 6 deletions(-)
+ 30 files changed, 2578 insertions(+), 8 deletions(-)
  create mode 100644 third_party/blink/web_tests/wpt_internal/range-multiple/README.md
+ create mode 100644 third_party/blink/web_tests/wpt_internal/range-multiple/REQUIREMENTS.md
+ create mode 100644 third_party/blink/web_tests/wpt_internal/range-multiple/accessibility.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/range-multiple/baseline-passes.json
  create mode 100644 third_party/blink/web_tests/wpt_internal/range-multiple/edge-cases.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/range-multiple/examples.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/range-multiple/form-submission.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/range-multiple/idl.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/range-multiple/keyboard.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/range-multiple/manual/assistive-technology-manual.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/range-multiple/manual/rendering-manual.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/range-multiple/pointer.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/range-multiple/resources/blank.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/range-multiple/styling.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/range-multiple/value.html
 
 diff --git a/chrome/browser/about_flags.cc b/chrome/browser/about_flags.cc
@@ -92,7 +110,7 @@ index 9d7bff4c1477c..fe9c881d4f9b3 100644
      kSafeBrowsingHashPrefixRealTimeLookupsOnIncognitoAndGuestName[] =
          "Safe Browsing Hash Prefix Real Time Lookups on Incognito and Guest";
 diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.cc b/third_party/blink/renderer/core/html/forms/html_input_element.cc
-index bd4e89cd4c321..dcfaff947a04a 100644
+index bd4e89cd4c321..d47b9bdc39165 100644
 --- a/third_party/blink/renderer/core/html/forms/html_input_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/html_input_element.cc
 @@ -39,6 +39,7 @@
@@ -119,7 +137,51 @@ index bd4e89cd4c321..dcfaff947a04a 100644
    TextControlElement::Trace(visitor);
  }
  
-@@ -1551,11 +1554,50 @@ void HTMLInputElement::setValueAsNumber(double new_value,
+@@ -317,6 +320,43 @@ void HTMLInputElement::stepDown(int n, ExceptionState& exception_state) {
+   input_type_->StepUp(-1.0 * n, exception_state);
+ }
+ 
++// Project Incubator: range inputs with two thumbs.
++// https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping
++void HTMLInputElement::StepUpWithThumb(double n,
++                                       const String& thumb,
++                                       ExceptionState& exception_state) {
++  if (RuntimeEnabledFeatures::RangeMultipleEnabled()) {
++    // The thumb is a RangeThumb { "low", "high" } on every input. The IDL
++    // takes a DOMString so that the argument changes nothing while the feature
++    // is off, and the enum conversion is done here.
++    if (thumb != "low" && thumb != "high") {
++      exception_state.ThrowTypeError("The provided value '" + thumb +
++                                     "' is not a valid enum value of type "
++                                     "RangeThumb.");
++      return;
++    }
++    if (IsMultipleRange()) {
++      To<RangeInputType>(*input_type_)
++          .StepThumb(n, thumb == "high", exception_state);
++      return;
++    }
++  }
++  // On any other input the thumb argument is ignored.
++  input_type_->StepUp(n, exception_state);
++}
++
++void HTMLInputElement::stepUp(int n,
++                              const String& thumb,
++                              ExceptionState& exception_state) {
++  StepUpWithThumb(n, thumb, exception_state);
++}
++
++void HTMLInputElement::stepDown(int n,
++                                const String& thumb,
++                                ExceptionState& exception_state) {
++  StepUpWithThumb(-1.0 * n, thumb, exception_state);
++}
++
+ void HTMLInputElement::blur() {
+   input_type_view_->Blur();
+ }
+@@ -1551,11 +1591,50 @@ void HTMLInputElement::setValueAsNumber(double new_value,
  Decimal HTMLInputElement::RatioValue() const {
    DCHECK_EQ(FormControlType(), FormControlType::kInputRange);
    const StepRange step_range(CreateStepRange(kRejectAny));
@@ -172,7 +234,7 @@ index bd4e89cd4c321..dcfaff947a04a 100644
    // File upload controls will never use this.
    DCHECK_NE(FormControlType(), FormControlType::kInputFile);
 diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.h b/third_party/blink/renderer/core/html/forms/html_input_element.h
-index fde816b895617..f74a4aab7b33c 100644
+index fde816b895617..31df6877dc10b 100644
 --- a/third_party/blink/renderer/core/html/forms/html_input_element.h
 +++ b/third_party/blink/renderer/core/html/forms/html_input_element.h
 @@ -29,6 +29,7 @@
@@ -183,7 +245,19 @@ index fde816b895617..f74a4aab7b33c 100644
  #include "third_party/blink/renderer/core/core_export.h"
  #include "third_party/blink/renderer/core/dom/create_element_flags.h"
  #include "third_party/blink/renderer/core/dom/events/simulated_click_options.h"
-@@ -207,6 +208,14 @@ class CORE_EXPORT HTMLInputElement
+@@ -111,6 +112,11 @@ class CORE_EXPORT HTMLInputElement
+   // Implementations of HTMLInputElement::stepUp() and stepDown().
+   void stepUp(int, ExceptionState&);
+   void stepDown(int, ExceptionState&);
++  // Project Incubator: stepUp(n, thumb) and stepDown(n, thumb), which step one
++  // thumb of a range with two thumbs.
++  // https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping
++  void stepUp(int, const String& thumb, ExceptionState&);
++  void stepDown(int, const String& thumb, ExceptionState&);
+   // stepUp()/stepDown() for user-interaction.
+   bool IsSteppable() const;
+ 
+@@ -207,6 +213,14 @@ class CORE_EXPORT HTMLInputElement
        ExceptionState&,
        TextFieldEventBehavior = TextFieldEventBehavior::kDispatchNoEvent);
  
@@ -198,7 +272,18 @@ index fde816b895617..f74a4aab7b33c 100644
    // For type=range, returns a ratio of the current value in the range between
    // min and max.  i.e. (value - min) / (max - min)
    // For other types, this function fails with DCHECK().
-@@ -599,6 +608,8 @@ class CORE_EXPORT HTMLInputElement
+@@ -447,6 +461,10 @@ class CORE_EXPORT HTMLInputElement
+   bool SupportsBaseAppearanceInternal(BaseAppearanceValue) const override;
+ 
+  private:
++  // Project Incubator: stepUp() and stepDown() with a thumb argument; `n` is
++  // negative for stepDown().
++  void StepUpWithThumb(double n, const String& thumb, ExceptionState&);
++
+   enum AutoCompleteSetting { kUninitialized, kOn, kOff };
+ 
+   // Element:
+@@ -599,6 +617,8 @@ class CORE_EXPORT HTMLInputElement
    // also updated in HTMLInputElement::InsertedInto. See
    // HTMLSelectElement::WalkAncestorsForRelatedParts.
    Member<ContainerNode> nearest_ancestor_select_child_;
@@ -208,10 +293,10 @@ index fde816b895617..f74a4aab7b33c 100644
    FRIEND_TEST_ALL_PREFIXES(HTMLInputElementTest, RadioKeyDownDCHECKFailure);
  };
 diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.idl b/third_party/blink/renderer/core/html/forms/html_input_element.idl
-index aed36b56fff9a..7577047d71dfd 100644
+index aed36b56fff9a..96b4a64f243a5 100644
 --- a/third_party/blink/renderer/core/html/forms/html_input_element.idl
 +++ b/third_party/blink/renderer/core/html/forms/html_input_element.idl
-@@ -71,6 +71,9 @@ enum SelectionMode { "select", "start", "end", "preserve" };
+@@ -71,12 +71,20 @@ enum SelectionMode { "select", "start", "end", "preserve" };
      [LogActivity=GetterOnly, CEReactions, ImplementedAs=valueForBinding, RaisesException=Setter] attribute [LegacyNullToEmptyString] DOMString value;
      [CEReactions, RaisesException=Setter, CallWith=ScriptState] attribute object? valueAsDate;
      [RaisesException=Setter] attribute unrestricted double valueAsNumber;
@@ -221,27 +306,41 @@ index aed36b56fff9a..7577047d71dfd 100644
      // Note: The spec has valueLow and valueHigh for two-valued range controls.
      // https://www.w3.org/Bugs/Public/show_bug.cgi?id=13154
      [CEReactions] attribute unsigned long width;
+ 
+-    [RaisesException] void stepUp(optional long n = 1);
+-    [RaisesException] void stepDown(optional long n = 1);
++    // Project Incubator: the thumb argument names a thumb of a range with two
++    // thumbs. The spec's type is enum RangeThumb { "low", "high" }; it is a
++    // DOMString here so that it changes nothing while RangeMultiple is off,
++    // and HTMLInputElement converts it.
++    // https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping
++    [RaisesException] void stepUp(optional long n = 1, optional DOMString thumb);
++    [RaisesException] void stepDown(optional long n = 1, optional DOMString thumb);
+ 
+     readonly attribute boolean willValidate;
+     readonly attribute ValidityState validity;
 diff --git a/third_party/blink/renderer/core/html/forms/input_type.cc b/third_party/blink/renderer/core/html/forms/input_type.cc
-index 3b227717c6e68..f881885d5acec 100644
+index 3b227717c6e68..6b372d2036c8c 100644
 --- a/third_party/blink/renderer/core/html/forms/input_type.cc
 +++ b/third_party/blink/renderer/core/html/forms/input_type.cc
-@@ -1172,6 +1172,15 @@ void InputType::StepUp(double n, ExceptionState& exception_state) {
+@@ -1172,6 +1172,16 @@ void InputType::StepUp(double n, ExceptionState& exception_state) {
                                        "This form element is not steppable.");
      return;
    }
-+  // Project Incubator: stepUp() and stepDown() don't apply to a range with
-+  // two thumbs.
-+  // https://arronei.github.io/HTML-Additions/range-multiple/spec/#other-idl
++  // Project Incubator: on a range with two thumbs, stepUp() and stepDown()
++  // need a thumb argument; HTMLInputElement steps the thumb when it is given.
++  // https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping
 +  if (GetElement().IsMultipleRange()) {
 +    exception_state.ThrowDOMException(
 +        DOMExceptionCode::kInvalidStateError,
-+        "stepUp() and stepDown() don't apply to a range with two thumbs.");
++        "stepUp() and stepDown() need a thumb, \"low\" or \"high\", on a "
++        "range with two thumbs.");
 +    return;
 +  }
  
    // 5. If applying the algorithm to convert a string to a number to the string
    // given by the element's value does not result in an error, then let value be
-@@ -1221,6 +1230,10 @@ void InputType::StepUpFromLayoutObject(int n) {
+@@ -1221,6 +1231,10 @@ void InputType::StepUpFromLayoutObject(int n) {
    DCHECK(IsSteppable());
    if (!IsSteppable())
      return;
@@ -253,7 +352,7 @@ index 3b227717c6e68..f881885d5acec 100644
    if (!n)
      return;
 diff --git a/third_party/blink/renderer/core/html/forms/range_input_type.cc b/third_party/blink/renderer/core/html/forms/range_input_type.cc
-index 148a1841f0071..2dac5c6e3c4ea 100644
+index 148a1841f0071..1ac09f6484d6c 100644
 --- a/third_party/blink/renderer/core/html/forms/range_input_type.cc
 +++ b/third_party/blink/renderer/core/html/forms/range_input_type.cc
 @@ -33,8 +33,10 @@
@@ -395,7 +494,7 @@ index 148a1841f0071..2dac5c6e3c4ea 100644
    StepRange step_range(CreateStepRange(kRejectAny));
    const Decimal proposed_numeric_value =
        ParseToNumber(proposed_value, step_range.DefaultValue());
-@@ -503,4 +559,178 @@ bool RangeInputType::IsDraggedSlider() const {
+@@ -503,4 +559,240 @@ bool RangeInputType::IsDraggedSlider() const {
    return GetSliderThumbElement()->IsActive();
  }
  
@@ -424,9 +523,10 @@ index 148a1841f0071..2dac5c6e3c4ea 100644
 +String RangeInputType::SerializeMultipleRangeValue(const Decimal& low,
 +                                                   const Decimal& high) {
 +  StringBuilder builder;
-+  builder.Append(SerializeForNumberType(low));
++  // The best representation of each number, ToString(n), so -0 is "0".
++  builder.Append(SerializeForNumberType(low.ToDouble()));
 +  builder.Append(',');
-+  builder.Append(SerializeForNumberType(high));
++  builder.Append(SerializeForNumberType(high.ToDouble()));
 +  return builder.ReleaseString();
 +}
 +
@@ -452,14 +552,69 @@ index 148a1841f0071..2dac5c6e3c4ea 100644
 +      high = number;
 +    }
 +  }
-+  // Clamp each number to the minimum, maximum, and step, as a single range
-+  // does, then sort them.
-+  low = step_range.ClampValue(low);
-+  high = step_range.ClampValue(high);
++  // Clamp each number to the minimum, maximum, and step, then sort them.
++  low = ClampRangeNumber(step_range, low);
++  high = ClampRangeNumber(step_range, high);
 +  if (low > high) {
 +    std::swap(low, high);
 +  }
 +  return SerializeMultipleRangeValue(low, high);
++}
++
++// static
++// https://arronei.github.io/HTML-Additions/range-multiple/spec/#clamp-a-range-number
++Decimal RangeInputType::ClampRangeNumber(const StepRange& step_range,
++                                         Decimal n) {
++  const Decimal minimum = step_range.Minimum();
++  const Decimal maximum = step_range.Maximum();
++  // Unlike StepRange::ClampValue, a maximum less than the minimum doesn't
++  // pin the number to the minimum: it only stops clamping down to the maximum.
++  const bool has_upper_limit = maximum >= minimum;
++  if (n < minimum) {
++    n = minimum;
++  } else if (has_upper_limit && n > maximum) {
++    n = maximum;
++  }
++  if (!step_range.HasStep()) {
++    return n;
++  }
++  // The nearest number that is the minimum plus a multiple of the step; n
++  // isn't below the minimum, so Round() picks the greater of two equally near
++  // numbers.
++  const Decimal step = step_range.Step();
++  Decimal rounded = minimum + ((n - minimum) / step).Round() * step;
++  if (has_upper_limit && rounded > maximum) {
++    rounded = rounded - step;
++  }
++  return rounded;
++}
++
++// https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping
++void RangeInputType::StepThumb(double n,
++                               bool high_thumb,
++                               ExceptionState& exception_state) {
++  const StepRange step_range(CreateStepRange(kRejectAny));
++  if (!step_range.HasStep()) {
++    exception_state.ThrowDOMException(
++        DOMExceptionCode::kInvalidStateError,
++        "This form element does not have an allowed value step.");
++    return;
++  }
++  Decimal low;
++  Decimal high;
++  if (!ParseMultipleRangeValue(GetElement().Value(), low, high)) {
++    return;
++  }
++  const Decimal delta = Decimal::FromDouble(n) * step_range.Step();
++  if (high_thumb) {
++    high = std::max(ClampRangeNumber(step_range, high + delta), low);
++  } else {
++    low = std::min(ClampRangeNumber(step_range, low + delta), high);
++  }
++  // Set the value and its dirty value flag, as the methods do on a single
++  // range, without events.
++  GetElement().SetValue(SerializeMultipleRangeValue(low, high),
++                        TextFieldEventBehavior::kDispatchNoEvent);
 +}
 +
 +Vector<double> RangeInputType::Values() const {
@@ -564,10 +719,16 @@ index 148a1841f0071..2dac5c6e3c4ea 100644
 +
 +void RangeInputType::HandleFocusInEvent(Element*,
 +                                        mojom::blink::FocusType type) {
-+  // Focusing a multiple range focuses its low thumb, except Shift+Tab, which
-+  // reaches the high thumb first. A pointer press picks its own thumb.
++  // Focusing a multiple range focuses its low thumb, with focus() and through
++  // its label too, except Shift+Tab, which reaches the high thumb first. A
++  // press on the control has already picked its own thumb and started a drag
++  // when the mouse focuses the element.
 +  // https://arronei.github.io/HTML-Additions/range-multiple/spec/#focus
-+  if (!IsMultiple() || type == mojom::blink::FocusType::kMouse) {
++  if (!IsMultiple()) {
++    return;
++  }
++  if (type == mojom::blink::FocusType::kMouse && HasCreatedShadowSubtree() &&
++      GetSliderThumbElement()->InDragMode()) {
 +    return;
 +  }
 +  SetHighThumbActive(type == mojom::blink::FocusType::kBackward);
@@ -575,10 +736,10 @@ index 148a1841f0071..2dac5c6e3c4ea 100644
 +
  }  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/forms/range_input_type.h b/third_party/blink/renderer/core/html/forms/range_input_type.h
-index ffd8883001572..4c88ead79f9b8 100644
+index ffd8883001572..d5fc77f7c36c5 100644
 --- a/third_party/blink/renderer/core/html/forms/range_input_type.h
 +++ b/third_party/blink/renderer/core/html/forms/range_input_type.h
-@@ -48,6 +48,24 @@ class RangeInputType final : public InputType, public InputTypeView {
+@@ -48,6 +48,30 @@ class RangeInputType final : public InputType, public InputTypeView {
    using InputType::GetElement;
    bool TypeMismatchFor(const String&) const;
  
@@ -599,11 +760,17 @@ index ffd8883001572..4c88ead79f9b8 100644
 +  // The number of the thumb that the slider thumb element draws: the active
 +  // thumb's for a multiple range.
 +  Decimal ThumbValue() const;
++  // stepUp(n, thumb) and stepDown(n, thumb) on a multiple range; `n` is
++  // negative for stepDown().
++  void StepThumb(double n, bool high_thumb, ExceptionState&);
++  // Clamps a number to the minimum, the maximum (unless it is less than the
++  // minimum), and a step from the minimum.
++  static Decimal ClampRangeNumber(const StepRange&, Decimal n);
 +
   private:
    InputTypeView* CreateView() override;
    ValueMode GetValueMode() const override;
-@@ -90,6 +108,15 @@ class RangeInputType final : public InputType, public InputTypeView {
+@@ -90,6 +114,15 @@ class RangeInputType final : public InputType, public InputTypeView {
    void UpdateView() override;
    void ValueAttributeChanged() override;
    bool IsDraggedSlider() const override;
@@ -700,10 +867,10 @@ index ed43352704eab..b097ebf46804d 100644
      return;
    }
 diff --git a/third_party/blink/renderer/core/html/forms/slider_thumb_element.h b/third_party/blink/renderer/core/html/forms/slider_thumb_element.h
-index 1b8a94364f82b..3fc9888987eab 100644
+index 1b8a94364f82b..850faaada822c 100644
 --- a/third_party/blink/renderer/core/html/forms/slider_thumb_element.h
 +++ b/third_party/blink/renderer/core/html/forms/slider_thumb_element.h
-@@ -66,6 +66,12 @@ class SliderThumbElement final : public HTMLDivElement {
+@@ -66,6 +66,14 @@ class SliderThumbElement final : public HTMLDivElement {
    void StopDragging(EventDispatch = kEventDispatchAllowed);
    bool IsSliderThumbElement() const override { return true; }
  
@@ -712,11 +879,13 @@ index 1b8a94364f82b..3fc9888987eab 100644
 +  // https://arronei.github.io/HTML-Additions/range-multiple/
 +  bool IsHighThumbActive() const { return high_thumb_active_; }
 +  void SetHighThumbActive(bool high) { high_thumb_active_ = high; }
++  // True while a mouse press on the control drags this thumb.
++  bool InDragMode() const { return in_drag_mode_; }
 +
   private:
    LayoutObject* CreateLayoutObject(const ComputedStyle&) override;
    void AdjustStyle(ComputedStyleBuilder&) final;
-@@ -78,6 +84,13 @@ class SliderThumbElement final : public HTMLDivElement {
+@@ -78,6 +86,13 @@ class SliderThumbElement final : public HTMLDivElement {
  
    // Mouse only. Touch is handled by SliderContainerElement.
    bool in_drag_mode_;
@@ -730,6 +899,41 @@ index 1b8a94364f82b..3fc9888987eab 100644
  };
  
  inline Element& SliderThumbElement::CloneWithoutAttributesAndChildren(
+diff --git a/third_party/blink/renderer/modules/accessibility/ax_object_cache_impl.cc b/third_party/blink/renderer/modules/accessibility/ax_object_cache_impl.cc
+index 5da51e2fc61dc..3c027ae561b37 100644
+--- a/third_party/blink/renderer/modules/accessibility/ax_object_cache_impl.cc
++++ b/third_party/blink/renderer/modules/accessibility/ax_object_cache_impl.cc
+@@ -5440,6 +5440,13 @@ void AXObjectCacheImpl::HandleAttributeChanged(const QualifiedName& attr_name,
+              attr_name == html_names::kMultipleAttr) {
+     if (IsA<HTMLSelectElement>(element)) {
+       DeferTreeUpdate(TreeUpdateReason::kRoleMaybeChangedOnSelect, element);
++    } else if (auto* input = DynamicTo<HTMLInputElement>(element);
++               input && attr_name == html_names::kMultipleAttr &&
++               input->FormControlType() == FormControlType::kInputRange) {
++      // Project Incubator: a range with two thumbs is a group, and a single
++      // range a slider.
++      // https://arronei.github.io/HTML-Additions/range-multiple/spec/#a11y
++      DeferTreeUpdate(TreeUpdateReason::kRoleChangeFromRoleOrType, element);
+     }
+   } else if (attr_name == html_names::kContenteditableAttr &&
+              AXObject::HasARIAOwns(element)) {
+diff --git a/third_party/blink/renderer/modules/accessibility/ax_slider.cc b/third_party/blink/renderer/modules/accessibility/ax_slider.cc
+index 5a2f2f6afb1ac..dd8c223bcf34e 100644
+--- a/third_party/blink/renderer/modules/accessibility/ax_slider.cc
++++ b/third_party/blink/renderer/modules/accessibility/ax_slider.cc
+@@ -40,6 +40,12 @@ AXSlider::AXSlider(LayoutObject* layout_object,
+     : AXNodeObject(layout_object, ax_object_cache) {}
+ 
+ ax::mojom::blink::Role AXSlider::NativeRoleIgnoringAria() const {
++  // Project Incubator: a range with two thumbs is exposed as a group.
++  // https://arronei.github.io/HTML-Additions/range-multiple/spec/#a11y
++  if (const auto* input = DynamicTo<HTMLInputElement>(GetNode());
++      input && input->IsMultipleRange()) {
++    return ax::mojom::blink::Role::kGroup;
++  }
+   return ax::mojom::blink::Role::kSlider;
+ }
+ 
 diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
 index 89014c92ad338..2633e4880614c 100644
 --- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
@@ -764,43 +968,379 @@ index 89014c92ad338..2633e4880614c 100644
        status: "stable",
 diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple/README.md b/third_party/blink/web_tests/wpt_internal/range-multiple/README.md
 new file mode 100644
-index 0000000000000..79feaf24d22ee
+index 0000000000000..c87835e4c6a6e
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/range-multiple/README.md
-@@ -0,0 +1,27 @@
+@@ -0,0 +1,65 @@
 +# Range inputs with two thumbs: tests
 +
 +Conformance tests for the [Range inputs with two thumbs spec](../spec/), for browsers that implement it. They test the
 +spec, not the polyfill, and load no polyfill unless the URL has `?polyfill`. The polyfill has its own self-checking
 +tests: see [the polyfill](../polyfill/).
 +
++- [REQUIREMENTS.md](REQUIREMENTS.md) lists every testable requirement in the spec, the subtests that check it, and
++  what is still manual or untestable.
++- [baseline-passes.json](baseline-passes.json) lists the only subtest that passes in a browser without the feature, a
++  deliberate no-regression guard. Every other subtest fails without the feature, so a pass means the browser does what
++  the spec says. If another subtest passes in a browser without the feature, that subtest is broken:
++  `node tools/run-tests.mjs --baseline range-multiple`, in a stock Chrome, fails and names it ("passes without the
++  feature").
++- To see the behavior by hand, open the demos:
++
++| Demo | What it shows |
++| --- | --- |
++| [Native demo (no polyfill)](../demo/) | The browser's own implementation only. A banner says whether the browser supports the feature, each behavior has a PASS, FAIL, or NOT SUPPORTED check where script can see it (UNCHANGED for behavior the feature mustn't change, and a loud PASSES WITHOUT THE FEATURE if a check is broken), and a check by eye with a reference where it can't (the keyboard, the pointer, how the thumbs are drawn and styled, assistive technology). Checks by eye are disabled, reading NOT SUPPORTED, where the feature isn't there. |
++| [Polyfill demo](../polyfill/demo.html) | The spec's examples running on the polyfill, in any browser. It doesn't check a native implementation. |
++
 +## Automated tests
 +
 +These use [testharness.js](https://web-platform-tests.org/writing-tests/testharness.html), so they run from this
 +repository's test runner or a web-platform-tests server, not from this site. [Tests](../../#tests) says how. Select a
-+test to read it.
++test to read it. Each assertion message says what the spec expects and which section says so. Every subtest that
++checks that something is ignored or unchanged first shows, in the same subtest, that the feature is there.
 +
 +| Test | What it checks |
 +| --- | --- |
-+| [form-submission.html](https://github.com/arronei/HTML-Additions/blob/main/range-multiple/tests/form-submission.html) | A multiple range submits its value as one entry, in tree order, and form reset restores the sanitized `value` attribute. |
-+| [idl.html](https://github.com/arronei/HTML-Additions/blob/main/range-multiple/tests/idl.html) | `values` reads and sets the numbers, is frozen and cached, has one number on a single range, and throws on other inputs. `valueAsNumber`, `stepUp()`, and `stepDown()` don't apply. |
-+| [keyboard.html](https://github.com/arronei/HTML-Additions/blob/main/range-multiple/tests/keyboard.html) | Uses `testdriver.js`. The thumbs are two tab stops, low then high; the arrow keys, `Home`, and `End` move only the focused thumb and stop at the other; `input` and `change` fire at the input, and not when nothing changes. |
-+| [pointer.html](https://github.com/arronei/HTML-Additions/blob/main/range-multiple/tests/pointer.html) | Uses `testdriver.js`. Pressing moves and focuses the nearer thumb, a drag stops at the other thumb, the drag direction picks a thumb when they meet, and dragging fires `input` then `change`. |
-+| [value.html](https://github.com/arronei/HTML-Additions/blob/main/range-multiple/tests/value.html) | The value sanitization algorithm: sorting, clamping, steps, missing and extra numbers, whitespace, and invalid numbers. Changes to `min`, `max`, `step`, the `value` attribute, and `multiple`. |
++| [value.html](https://github.com/arronei/HTML-Additions/blob/main/range-multiple/tests/value.html) | The value sanitization algorithm: sorting, clamping (also with a maximum below the minimum), steps whose base is the minimum, ties rounding up, missing, empty, extra, and invalid numbers, only ASCII whitespace stripped, the best representation, and two equal numbers, with a `mingap` attribute changing nothing. A `multiple` attribute of any value, in any case of `type`. Changes to `min`, `max`, `step`, the `value` attribute, `multiple` (also through `setAttribute()`, `toggleAttribute()`, and `removeAttribute()`), and `type`, both ways. |
++| [idl.html](https://github.com/arronei/HTML-Additions/blob/main/range-multiple/tests/idl.html) | `values` is a Web IDL attribute (the spec's feature detection, brand checks), reads and sets the numbers, is frozen and cached (also on a single range, and when the same numbers are set), has one number on a single range, is empty on other inputs (also with `multiple`), converts its argument as a sequence of doubles before it checks the state, writes the best representation, and sets the dirty value flag. `valueAsNumber` doesn't apply. `stepUp()` and `stepDown()` move the thumb named in their second argument, throw without one (also for `undefined`), take only `"low"` and `"high"` on every input, take a negative or fractional count, stop at the last step and at the other thumb without an error, set the dirty value flag, fire no events, and ignore the thumb elsewhere. Setting `values` or `value` from script fires no events. |
++| [form-submission.html](https://github.com/arronei/HTML-Additions/blob/main/range-multiple/tests/form-submission.html) | A multiple range submits its value as one entry, in tree order, as `price=20%2C120` in a real submission; only with a name, and not when disabled; form reset restores the sanitized `value` attribute. |
++| [keyboard.html](https://github.com/arronei/HTML-Additions/blob/main/range-multiple/tests/keyboard.html) | Uses `testdriver.js`. The thumbs are two tab stops, low then high, and the input is the focused element (and matches `:focus` and `:focus-visible`) while either has focus; `focus()` and its label focus the low thumb, also after the high thumb had focus. The arrow keys, `Page Up`, `Page Down`, `Home`, and `End` move only the focused thumb, as on a single range (also right to left); `Home` and `End` stop at the other thumb, and any other key that would carry a thumb past the other leaves it where it is; `input` and `change` fire at the input, and nowhere else, trusted and bubbling, and not when nothing changes. |
++| [pointer.html](https://github.com/arronei/HTML-Additions/blob/main/range-multiple/tests/pointer.html) | Uses `testdriver.js`. Pressing moves and focuses the nearer thumb (also between the thumbs; the input is then the focused element), a drag of either thumb stops at the other thumb, when the thumbs meet the side of the press or the drag direction picks a thumb, the low thumb is on the right in a right-to-left context, and dragging fires `input` then `change`. |
++| [accessibility.html](https://github.com/arronei/HTML-Additions/blob/main/range-multiple/tests/accessibility.html) | Uses `testdriver.js`. A multiple range is a `group` named by its label, and a slider again without `multiple`. The thumbs aren't elements, so their names and values are in the manual test. |
++| [styling.html](https://github.com/arronei/HTML-Additions/blob/main/range-multiple/tests/styling.html) | `::slider-thumb(low)` and `::slider-thumb(high)` parse, in any ASCII case, and nothing else does, `:focus`, `:focus-visible`, `:hover`, and `:active` can follow the thumb pseudo-elements, and the spec's styling examples are kept. What the rules style is in the manual test. |
++| [examples.html](https://github.com/arronei/HTML-Additions/blob/main/range-multiple/tests/examples.html) | The spec's examples: the price filter, `values`, stepping, the page that tells the server it sent two numbers, ages with a list, the output (with the keyboard), two fields from a `formdata` listener, and the "For later" values that change nothing. |
++| [mingap.html](https://github.com/arronei/HTML-Additions/blob/main/range-multiple/tests/mingap.html) | For later, not part of the spec yet: the `mingap` design kept under Alternate proposals. Sanitization with a gap, `minGap`, the number that changed giving way, and the keys and `stepUp()` stopping a gap apart. It sets `window.rangeGapPolyfill` so the polyfill runs it. Uses `testdriver.js`. |
 +
-+## Not covered
++## Manual tests
 +
-+- **Accessibility.** testdriver.js reads the computed role and label of elements, but each thumb is a part of the
-+  input, not an element, so the thumbs' names and values can't be checked.
-+- **Styling.** `::slider-thumb()` belongs to CSS Form Control Styling, which no browser ships yet.
-+- **Focus.** `document.activeElement` should be the input while either thumb is focused. The tests don't check it,
-+  because the polyfill's high thumb is a separate element.
++Some requirements have no web-exposed API. These pages are in WPT's manual test format: open them in the browser and
++press Pass or Fail for each step. The test runner doesn't run them. Each step first checks by script that its range is
++a multiple range (and, for styling, that the selectors parse); where it isn't, as in a browser without the feature, the
++step fails at once and its buttons are disabled.
++
++| Test | What it checks |
++| --- | --- |
++| [manual/assistive-technology-manual.html](https://github.com/arronei/HTML-Additions/blob/main/range-multiple/tests/manual/assistive-technology-manual.html) | With a screen reader or the accessibility inspector: a group named by the label with two sliders, low then high, named after the label plus "low" and "high", their values, minimums, and maximums as the thumbs move, and their orientation. |
++| [manual/rendering-manual.html](https://github.com/arronei/HTML-Additions/blob/main/range-multiple/tests/manual/rendering-manual.html) | Two thumbs with the part between them selected, right to left, a vertical writing mode, `::slider-thumb`, `::slider-thumb(high)`, and `::slider-fill`, the focus indicator on the active thumb, and `:hover` and `:active` on a thumb. |
++
++## With the polyfill
++
++`node tools/run-tests.mjs --polyfill range-multiple` runs these tests against the polyfill. The 17 subtests in
++[expected-failures.json](../polyfill/expected-failures.json) fail for three reasons, each explained in the polyfill's
++[expected failures](../polyfill/README.md#expected-failures-in-the-conformance-tests):
++
++- **Limit of script** (6): the events for the high thumb aren't trusted, and the thumb pseudo-elements can't be added
++  to the selector parser (all 5 styling.html subtests).
++- **Polyfill gaps** (9): the input isn't exposed as a group; the high thumb is a separate element, so it is the
++  focused element and its events are seen at it by a capturing listener on `window`; no Web IDL brand check on
++  `values`, and the thumb argument isn't checked on other inputs; and type changes are seen only after the browser
++  has sanitized the value.
++- **Polyfill bugs** (2): with a maximum below the minimum, the `value` attribute is ignored; and a key whose step
++  would carry a thumb past the other stops it at the other thumb, where the spec leaves it where it is.
+diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple/REQUIREMENTS.md b/third_party/blink/web_tests/wpt_internal/range-multiple/REQUIREMENTS.md
+new file mode 100644
+index 0000000000000..bca5352b0e3dc
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/range-multiple/REQUIREMENTS.md
+@@ -0,0 +1,234 @@
++# Range inputs with two thumbs: requirements and tests
++
++Every testable requirement in the [Range Inputs with Two Thumbs spec](https://arronei.github.io/HTML-Additions/range-multiple/spec/),
++section by section, with the subtests that check it. It covers explicit "must" statements and the requirements the spec
++states as plain declaratives: definitions, algorithm steps, the IDL, the user interaction, the pseudo-elements, the
++accessibility mapping, and the notes and examples that follow from them. The form submission section is marked
++non-normative; its statements follow from HTML and are rows here. The alternate proposals, "For later" sections, and
++open issues describe other designs and aren't rows, except where an example says what this document does with markup
++meant for later; [mingap.html](mingap.html) tests the `mingap` design kept under Alternate proposals and is not counted.
++
++How it's checked: **automated** (testharness.js, no input), **testdriver** (testdriver.js keyboard, pointer, or
++accessibility, run by `tools/run-tests.mjs`), **proxy** (an automated test of something else that only works if the
++requirement holds), **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/)).
++
++Summary: 96 requirements. **76 covered**, **1 covered by a proxy** (right to left, through where a press lands and what
++the keys do; the vertical writing mode is manual), **11 partly** (manual only: how the thumbs are drawn, which thumb a
++pseudo-element or state styles, and the thumbs in the accessibility tree have no web-exposed or WebDriver API, because
++the thumbs aren't elements), **0 gaps**, **7 untestable** (an authoring requirement, requirements on servers, optional
++tick marks, authoring advice, a design claim, editorial integration), **1 n/a** (`::slider-track` is unchanged).
++
++Before this work the tests had 79 subtests in 6 files (66 outside mingap.html), and 4 of them passed in stock Chromium.
++Now there are 150 subtests in 9 files (137 outside mingap.html) and two manual tests with 11 steps, and only the one
++no-regression guard in [baseline-passes.json](baseline-passes.json) passes without the feature.
++
++Subtest names are quoted exactly; "…" shortens a long one. "(guard)" marks the subtest in baseline-passes.json.
++
++| ID | Section | Requirement | Test and subtest | How | Status |
++| --- | --- | --- | --- | --- | --- |
++| RM-1 | [#definitions](https://arronei.github.io/HTML-Additions/range-multiple/spec/#definitions) | A multiple range is an `input` in the Range state with a `multiple` attribute: any value of `multiple` (`""`, `"false"`), any ASCII case of `type`. | value.html: "a multiple attribute with any value makes a range input a multiple range"; every subtest that builds a multiple range | automated | covered |
++| RM-2 | [#definitions](https://arronei.github.io/HTML-Additions/range-multiple/spec/#definitions) | Only the Range state: `multiple` on a text, email, number, or other input doesn't make a multiple range. | idl.html: "values on inputs that aren't in the Range state is an empty frozen array, also with multiple" | automated | covered |
++| RM-3 | [#definitions](https://arronei.github.io/HTML-Additions/range-multiple/spec/#definitions) | A multiple range has two thumbs, the low thumb and the high thumb. | manual/rendering-manual.html step 1; native demo "Two thumbs on one track, …"; keyboard.html and pointer.html (two thumbs that move apart) | manual + testdriver | partly: how a control is drawn has no web-exposed API |
++| RM-4 | [#definitions](https://arronei.github.io/HTML-Additions/range-multiple/spec/#definitions) | The value is always two numbers separated by a comma, the low value then the high value, and the low value is never greater than the high value. | value.html: every `… gives the value "…"` subtest, "a parsed multiple range sorts its value", "setting value sanitizes it" | automated | covered |
++| RM-5 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Authoring: the `value` attribute, if specified, must be two valid floating-point numbers separated by one comma, the first not greater than the second. | — | — | untestable: an authoring requirement, for conformance checkers |
++| RM-6 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Sanitization step 1: strictly split the value on U+002C; empty tokens are kept, and numbers after the second are ignored. | value.html: `{"value":",30"}`, `{"value":"20,80,90"}`, `{"value":"20;80"}`, and (more cases) `{"value":"20,,80"}`, `{"value":",,"}`, `{"value":"20 80"}` | automated | covered |
++| RM-7 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Step 2: strip leading and trailing ASCII whitespace from each token, and only ASCII whitespace (not U+00A0 or U+3000). | value.html: `{"value":" 20 , 80 "}`, and (more cases) `{"value":"\t20\n,\f80\r"}`, `{"value":"\u00A020,80"}`, `{"value":"20,80\u3000"}` | automated | covered |
++| RM-8 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Steps 3–4: the low value is the minimum unless the first token is a valid floating-point number, parsed with the rules for parsing floating-point number values (`+20`, `5.`, `Infinity`, `0x10` aren't; `.5`, `1e1`, `8E1` are). | value.html: `{"value":"a,b"}`, `{"value":"+20,80"}`, `{"value":"1e1,5e1"}`, and (more cases) `{"step":"any","value":".5,5."}`, `{"value":"Infinity,1"}`, `{"value":"0x10,20"}`, `{"value":"2e1,8E1"}`, `{"value":"\u00A020,80"}` | automated | covered |
++| RM-9 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Steps 5–6: the high value is the maximum unless there is a second token that is a valid floating-point number. | value.html: `{}`, `{"value":"30"}`, `{"min":"10","max":"50"}`, and (more cases) `{"value":"20,,80"}`, `{"value":"20,80\u3000"}`, `{"step":"any","value":".5,5."}` | automated | covered |
++| RM-10 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Steps 7–8: each number is clamped as a range number (rows below). | see RM-13 to RM-18 | automated | covered |
++| RM-11 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Step 9: if low is greater than high, swap them. | value.html: "a parsed multiple range sorts its value", `{"value":"80,20"}`, "setting value sanitizes it"; idl.html: `setting values to [90,10] gives the value "10,90"` | automated | covered |
++| RM-12 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Step 10: the value is the best representation of each number as a floating-point number (ToString), joined with a comma: no trailing zeros, no exponent below 1e21, `-0` is `0`. | value.html: `{"step":"any","value":"20.0,80.50"}`, `{"value":"1e1,5e1"}`, (more cases) `{"min":"-10","value":"-0,5"}`; idl.html: "the values setter writes the best representation of each number" | automated | covered |
++| RM-13 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Clamp: a number below the minimum is the minimum. | value.html: `{"value":"-5,107"}`, `{"min":"50","max":"10"}`, (more cases) `{"min":"50","max":"10","value":"20,30"}` | automated | covered |
++| RM-14 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Clamp: a number above the maximum is the maximum, but only if the maximum is not less than the minimum. | value.html: `{"value":"-5,107"}`, (more cases) `{"min":"50","max":"10","value":"60,70"}`, `{"min":"50","max":"10","value":"20,30"}` | automated | covered |
++| RM-15 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Clamp: with an allowed value step, a number off a step becomes the nearest number that is the minimum plus a multiple of the step, not below the minimum and not above the maximum (if the maximum isn't less than the minimum). | value.html: `{"step":"10","value":"14,15"}`, `{"min":"0","max":"7","step":"5"}`, `{"min":"3","step":"5","value":"9,100"}`, `{"step":"0.1","value":"0.3,0.7"}`, `{"step":"0","value":"2.5,3.5"}` (an invalid step is the default, 1), `{"step":"5","value":"-5,7"}` | automated | covered |
++| RM-16 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Clamp: two numbers equally near: the greater one (also below zero). | value.html: `{"value":"20.4,80.5"}`, `{"step":"0","value":"2.5,3.5"}`, (more cases) `{"step":"10","value":"5,15"}`, `{"min":"-10","step":"10","value":"-5,5"}` | automated | covered |
++| RM-17 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Clamp: with no allowed value step (`step="any"`), numbers aren't rounded. | value.html: `{"step":"any","value":"20.0,80.50"}`, `{"step":"any","value":"0.25,0.5"}`, "removing step, and min or max past both numbers, re-sanitize the value" | automated | covered |
++| RM-18 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | "the step base of a multiple range is always its minimum, since its value attribute isn't a number" (a single range uses the `value` attribute when there is no `min`). | value.html (more cases): `{"step":"5","value":"3,13"}`, `{"min":"1","step":"5","value":"3,13"}` | automated | covered |
++| RM-19 | [#example-sanitization](https://arronei.github.io/HTML-Additions/range-multiple/spec/#example-sanitization) | Every row of the sanitization example table. | value.html: one subtest per row (`{}`, `{"value":"20,80"}`, `{"value":"80,20"}`, `{"value":"30"}`, `{"value":",30"}`, `{"value":" 20 , 80 "}`, `{"value":"20,80,90"}`, `{"value":"-5,107"}`, `{"value":"a,b"}`, `{"step":"10","value":"14,15"}`, `{"value":"50,50"}`); native demo "Every row of the spec's sanitization table" | automated | covered |
++| RM-20 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Note: the two numbers may be equal; `50,50` is a valid value. | value.html: `{"value":"50,50"}`, `{"value":"50,50","mingap":"10"}` | automated | covered |
++| RM-21 | [#attribute-changes](https://arronei.github.io/HTML-Additions/range-multiple/spec/#attribute-changes) | Setting, changing, or removing `min`, `max`, or `step` runs the value sanitization algorithm (on the current value). | value.html: "changing min and max clamps the value", "changing step rounds the value to a step", "removing step, and min or max past both numbers, re-sanitize the value" | automated | covered |
++| RM-22 | [#attribute-changes](https://arronei.github.io/HTML-Additions/range-multiple/spec/#attribute-changes) | Gaining `multiple` first sets the value from the `value` attribute if the dirty value flag is false, then runs the multiple range sanitization: a range whose value was `30` has the value `30,100` (through the IDL attribute and `setAttribute()`). | value.html: "a range that gains multiple keeps its number as the low value", "gaining and losing the multiple attribute through setAttribute() and toggleAttribute()" | automated | covered (a changed value here; an unchanged range re-reads the `value` attribute first, owner decision 2026-12-18, covered by the existing value.html cases that build the range attribute by attribute) |
++| RM-23 | [#attribute-changes](https://arronei.github.io/HTML-Additions/range-multiple/spec/#attribute-changes) | Losing `multiple` sets the value to the low value, then runs the Range state's sanitization (through the IDL attribute, `removeAttribute()`, and `toggleAttribute()`, also while the `value` attribute isn't a number). | value.html: "a range that loses multiple keeps its low value", "a range that loses multiple through removeAttribute() keeps its low value, though its value attribute isn't a number", "gaining and losing the multiple attribute through setAttribute() and toggleAttribute()" | automated | covered |
++| RM-24 | [#attribute-changes](https://arronei.github.io/HTML-Additions/range-multiple/spec/#attribute-changes) | Note: changing `type` runs the new state's sanitization, so a text field with `multiple` and the value `80,20` becomes a multiple range with the value `20,80` (a changed value, and one from the attribute). | value.html: "a text field with multiple whose type changes to range becomes a multiple range with a sorted value" | automated | covered |
++| RM-25 | [#attribute-changes](https://arronei.github.io/HTML-Additions/range-multiple/spec/#attribute-changes) | Derived: leaving the Range state isn't losing `multiple`, so a multiple range whose type changes to text keeps `20,80`, and is a multiple range again when it changes back. | value.html: "a multiple range whose type changes to text keeps both numbers" | automated | covered |
++| RM-26 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Derived (HTML, unchanged): the value follows the `value` attribute while the dirty value flag is false; `defaultValue` reflects the attribute as written. | value.html: "the value follows the value attribute until it is changed", "a parsed multiple range sorts its value" | automated | covered |
++| RM-27 | [#the-values-attribute](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-values-attribute) | `values` is an attribute of `HTMLInputElement` (`FrozenArray<double>`), with a getter and a setter, enumerable and configurable, whose getter and setter throw a `TypeError` for an object that isn't an `HTMLInputElement`. | idl.html: "HTMLInputElement.prototype has a values attribute", "values is a Web IDL attribute of HTMLInputElement: enumerable, configurable, and only for input elements" | automated | covered |
++| RM-28 | [#intro](https://arronei.github.io/HTML-Additions/range-multiple/spec/#intro) | Feature detection: `"values" in HTMLInputElement.prototype`. | idl.html: "values is a Web IDL attribute of HTMLInputElement: …"; examples.html: "the example for user agents without support: …" | automated | covered |
++| RM-29 | [#the-values-attribute](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-values-attribute) | Getter step 1: not in the Range state, an empty frozen array (also with `multiple`). | idl.html: "values on other inputs is empty and can't be set", "values on inputs that aren't in the Range state is an empty frozen array, also with multiple" | automated | covered |
++| RM-30 | [#the-values-attribute](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-values-attribute) | Getter step 2: a multiple range gives « low value, high value ». | idl.html: "values on a multiple range is a frozen array of the low and high values"; examples.html: "the first example: the price filter", "the values example" | automated | covered |
++| RM-31 | [#the-values-attribute](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-values-attribute) | Getter step 3: a single range gives « its value parsed as a number ». | idl.html: "values on a single range has one number", "values stays the same object while the numbers stay the same, …" | automated | covered |
++| RM-32 | [#the-values-attribute](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-values-attribute) | Getter steps 4–5: the cached frozen array is returned while its items equal the numbers (also after setting the same numbers, or a value that sanitizes to them, and on a single range); a new frozen array once they change. | idl.html: "values on a multiple range is a frozen array of the low and high values", "values stays the same object while the numbers stay the same, on a multiple and a single range" | automated | covered |
++| RM-33 | [#the-values-attribute](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-values-attribute) | Setter: the argument is converted to `FrozenArray<double>` first: non-finite numbers, items that convert to NaN, non-objects (numbers, strings, null), and objects that aren't iterable throw a `TypeError`; any iterable works, items convert with `valueOf()`. | idl.html: "setting values to something other than finite numbers throws a TypeError", "values converts its argument to a sequence of doubles, as Web IDL does", "the values setter converts its argument before it checks the state"; examples.html: "the values example" | automated | covered |
++| RM-34 | [#the-values-attribute](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-values-attribute) | Setter step 1: not in the Range state, throw an `InvalidStateError` (after the conversion). | idl.html: "values on other inputs is empty and can't be set", "the values setter converts its argument before it checks the state" | automated | covered |
++| RM-35 | [#the-values-attribute](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-values-attribute) | Setter step 3: a multiple range takes the best representations of the first two numbers, if there are that many, joined with a comma (missing numbers are the ends). | idl.html: the 7 `setting values to … gives the value "…"` subtests, "the values setter writes the best representation of each number"; examples.html: "the values example" | automated | covered |
++| RM-36 | [#the-values-attribute](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-values-attribute) | Setter step 4: a single range takes the best representation of the first number, or the empty string for an empty list. | idl.html: "values on a single range has one number", "setting values on a single range marks the value as changed" | automated | covered |
++| RM-37 | [#the-values-attribute](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-values-attribute) | Setter step 5: set the value as the `value` setter would (which fires no events): set the dirty value flag and run the value sanitization algorithm. | idl.html: "setting values marks the value as changed", "setting values on a single range marks the value as changed", `setting values to [90,10] gives the value "10,90"`, "setting values or value from script fires no events" | automated | covered |
++| RM-38 | [#example-values](https://arronei.github.io/HTML-Additions/range-multiple/spec/#example-values) | The `values` example. | examples.html: "the values example" | automated | covered |
++| RM-39 | [#other-idl](https://arronei.github.io/HTML-Additions/range-multiple/spec/#other-idl) | `valueAsNumber` doesn't apply: the getter returns NaN, the setter throws an `InvalidStateError`. | idl.html: "valueAsNumber doesn't apply to a multiple range, and stepUp() and stepDown() need a thumb" | automated | covered |
++| RM-40 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | IDL: the thumb is an optional `RangeThumb` (`"low"`, `"high"`, case-sensitive); any other string throws a `TypeError`, on every input (the argument is converted before the steps run). | idl.html: "stepUp() and stepDown() move the named thumb by steps" (`middle`), "only "low" and "high" are thumbs", "the thumb argument is converted to a RangeThumb on every input" | automated | covered |
++| RM-41 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | IDL: `n` is an optional `long` (default 1): fractional numbers truncate, strings convert, negative counts step the other way. | idl.html: "the count is a long, and may be negative" | automated | covered |
++| RM-42 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | Step 1: no thumb given (also `undefined`): throw an `InvalidStateError`. | idl.html: "valueAsNumber doesn't apply …, and stepUp() and stepDown() need a thumb", "a thumb argument of undefined counts as not given"; examples.html: "the stepping example" | automated | covered |
++| RM-43 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | Step 2: no allowed value step: throw an `InvalidStateError`. | idl.html: "stepUp() and stepDown() move the named thumb by steps" | automated | covered |
++| RM-44 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | Step 3: delta is n times the allowed value step, negated for `stepDown()`. | idl.html: "stepUp() and stepDown() move the named thumb by steps", "the count is a long, and may be negative" | automated | covered |
++| RM-45 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | Step 5: the low value plus delta is clamped, then set to the high value if greater. | idl.html: "stepUp() and stepDown() move the named thumb by steps", "a thumb that steps past an end stops at the last step, …"; examples.html: "the stepping example" | automated | covered |
++| RM-46 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | Step 6: the high value plus delta is clamped (to the last step not above the maximum), then set to the low value if less. | idl.html: "stepUp() and stepDown() move the named thumb by steps", "a thumb that steps past an end stops at the last step, …" | automated | covered |
++| RM-47 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | Step 7: the value is set and the dirty value flag set to true. | idl.html: "stepping a thumb marks the value as changed" | automated | covered |
++| RM-48 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | On any other `input` the thumb argument is ignored. | idl.html: "a single range is unchanged" (guard), "the thumb argument is ignored on a single range and on other inputs, and picks the thumb on a multiple range" | automated | covered (for a valid thumb; an invalid one throws, per the IDL: [Ambiguity 5](#ambiguities)) |
++| RM-49 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | The methods fire no events. | idl.html: "stepping a thumb fires no events" | automated | covered |
++| RM-50 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | A thumb already at its limit (an end, or the other thumb) stays there without an error. | idl.html: "a thumb that steps past an end stops at the last step, and a thumb at its limit stays there" | automated | covered |
++| RM-51 | [#example-stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#example-stepping) | The stepping example. | examples.html: "the stepping example" | automated | covered |
++| RM-52 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | The `value` IDL attribute is unchanged, in the value mode: it returns the value, and setting it sets the value (dirty) and sanitizes. | value.html: "setting value sanitizes it", "the value follows the value attribute until it is changed" | automated | covered |
++| RM-53 | [#focus](https://arronei.github.io/HTML-Additions/range-multiple/spec/#focus) | Each thumb is a focusable area; in the sequential focus navigation order the low thumb comes first, the high thumb right after it, then the next control (and Shift+Tab back). | keyboard.html: "Tab moves from the low thumb to the high thumb, and Shift+Tab back", "the thumbs sit in the sequential focus order, low then high" | testdriver | covered |
++| RM-54 | [#focus](https://arronei.github.io/HTML-Additions/range-multiple/spec/#focus) | When either thumb is focused, the input is the focused element (`document.activeElement`). | keyboard.html: "while the high thumb has focus, the input is the focused element and matches :focus and :focus-visible"; pointer.html: "after a press moves the high thumb, the input is the focused element" | testdriver | covered |
++| RM-55 | [#focus](https://arronei.github.io/HTML-Additions/range-multiple/spec/#focus) | `focus()`, and focusing through the label, focus the low thumb. | keyboard.html: "focus() focuses the low thumb, and the arrow keys move it by a step", "focusing a multiple range through its label focuses the low thumb", and after the high thumb had focus, "focus() focuses the low thumb after the high thumb had focus", "focusing a multiple range through its label focuses the low thumb after the high thumb had focus" | testdriver | covered |
++| RM-56 | [#keyboard](https://arronei.github.io/HTML-Additions/range-multiple/spec/#keyboard) | The keys of a single range (arrows, Page Up, Page Down, Home, End) move only the active thumb, as if the element were a single range at that thumb's number (also right to left). | keyboard.html: "focus() focuses the low thumb, …", "Tab moves from the low thumb to the high thumb, …", "Page Up and Page Down move the focused thumb as they move a single range", "in a right-to-left context the arrow keys move each thumb as on a single right-to-left range" | testdriver | covered |
++| RM-57 | [#keyboard](https://arronei.github.io/HTML-Additions/range-multiple/spec/#keyboard) | The low thumb never moves above the high value, the high thumb never below the low value: they can meet and can't cross. | keyboard.html: "Home and End stop at the other thumb, and the thumbs never cross" | testdriver | covered |
++| RM-58 | [#keyboard](https://arronei.github.io/HTML-Additions/range-multiple/spec/#keyboard) | Home moves the high thumb to the low value; End moves the low thumb to the high value (and, as on a single range, Home on the low thumb goes to the minimum, End on the high thumb to the maximum). | keyboard.html: "Home and End stop at the other thumb, and the thumbs never cross", "Home on the high thumb moves it to the low value when the low thumb is above the minimum" | testdriver | covered |
++| RM-59 | [#keyboard](https://arronei.github.io/HTML-Additions/range-multiple/spec/#keyboard) | A key that would move a thumb past the other leaves it where it is and changes nothing (no events), also when its step would carry the thumb past the other from a gap smaller than the step: the thumb stays, it doesn't stop at the other. Home and End are the exceptions (RM-58). | keyboard.html: "a key that would move a thumb past the other fires no events" (a thumb already at the other), "a key whose step would carry a thumb past the other leaves it where it is" (Page Up on the low thumb at `75,80`, Page Down on the high thumb at `20,25`, each first shown to cross on a single range) | testdriver | covered |
++| RM-60 | [#pointer](https://arronei.github.io/HTML-Additions/range-multiple/spec/#pointer) | A press picks the thumb nearest to it, moves it there, and makes it the active thumb, focusing it. | pointer.html: "pressing nearer the high thumb moves and focuses it", "pressing nearer the low thumb moves it", "after a press moves the high thumb, the input is the focused element", and between the thumbs "a press between the thumbs, nearer the low one, moves the low thumb", "a press between the thumbs, nearer the high one, moves the high thumb" | testdriver | covered |
++| RM-61 | [#pointer](https://arronei.github.io/HTML-Additions/range-multiple/spec/#pointer) | Thumbs at the same position: a press before them picks the low thumb, after them the high thumb. | pointer.html: "when the thumbs meet, a press before them moves the low thumb, and a press after them the high thumb" | testdriver | covered |
++| RM-62 | [#pointer](https://arronei.github.io/HTML-Additions/range-multiple/spec/#pointer) | A press on them waits and picks by the direction of the first drag. | pointer.html: "when the thumbs meet, the drag direction picks the thumb" | testdriver | covered |
++| RM-63 | [#pointer](https://arronei.github.io/HTML-Additions/range-multiple/spec/#pointer) | While dragging, the picked thumb follows the pointer and stops at the other thumb. | pointer.html: "a dragged thumb stops at the other thumb" (the low thumb), "a dragged high thumb stops at the low thumb", "dragging fires input as the thumb moves and change on release" | testdriver | covered |
++| RM-64 | [#events](https://arronei.github.io/HTML-Additions/range-multiple/spec/#events) | `input` fires at the element whenever the user changes either thumb, `change` when the user commits (on release), both at the `input` element whichever thumb moved, and at no other element. | keyboard.html: "moving either thumb fires input and change at the input", "events from either thumb are dispatched at the input element and nowhere else"; pointer.html: "dragging fires input as the thumb moves and change on release"; examples.html: "the output example shows the range as the user moves either thumb"; not when script sets the value: idl.html "setting values or value from script fires no events" | testdriver + automated | covered |
++| RM-65 | [#events](https://arronei.github.io/HTML-Additions/range-multiple/spec/#events) | "as a single range does": the events are trusted and bubble. | keyboard.html: "input and change for the high thumb are trusted and bubble, as for a single range" | testdriver | covered |
++| RM-66 | [#list-ticks](https://arronei.github.io/HTML-Additions/range-multiple/spec/#list-ticks) | A `list` applies to both thumbs (the `list` IDL attribute returns the datalist). | examples.html: "the ages example: a list of tick marks, and steps of one year" | automated | covered |
++| RM-67 | [#list-ticks](https://arronei.github.io/HTML-Additions/range-multiple/spec/#list-ticks) | User agents may draw the suggestions as tick marks and may snap either thumb to them. | native demo, the informational block "Tick marks from a list" (neither Pass nor Fail) | manual | untestable: optional ("may") |
++| RM-68 | [#form-submission](https://arronei.github.io/HTML-Additions/range-multiple/spec/#form-submission) | A multiple range submits its value as one entry (`FormData` gives `"20,80"`), in tree order; ranges sharing a name each submit their own; `formdata` listeners see the current value. | form-submission.html: "a multiple range submits its value as one entry, in tree order", "ranges sharing a name each submit their own value", "formdata listeners see the current value"; examples.html: "the first example: the price filter" | automated | covered |
++| RM-69 | [#example-intro-price](https://arronei.github.io/HTML-Additions/range-multiple/spec/#example-intro-price) | Submitting the form sends `price=20%2C120` (the comma percent-encoded). | form-submission.html: "submitting a form sends price=20%2C120, as in the first example" | automated | covered |
++| RM-70 | [#form-submission](https://arronei.github.io/HTML-Additions/range-multiple/spec/#form-submission) | "Constructing the entry list doesn't change": a disabled range, or one without a name, submits nothing. | form-submission.html: "a disabled multiple range submits nothing", "only a multiple range with a name submits an entry" | automated | covered |
++| RM-71 | [#form-submission](https://arronei.github.io/HTML-Additions/range-multiple/spec/#form-submission) | Resetting the form sets the value back to the sanitized `value` attribute, and clears the dirty value flag. | form-submission.html: "resetting the form restores the sanitized value attribute" | automated | covered |
++| RM-72 | [#without-support](https://arronei.github.io/HTML-Additions/range-multiple/spec/#without-support) | Servers should accept a single number, and must check both numbers. | — | — | untestable: requirements on servers |
++| RM-73 | [#example-without-support](https://arronei.github.io/HTML-Additions/range-multiple/spec/#example-without-support) | The page can test for support and tell the server (`price=20%2C80&price-is-range=yes`). | examples.html: "the example for user agents without support: the page tells the server it sent two numbers" | automated | covered |
++| RM-74 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple/spec/#rendering) | Two thumbs on one track, the part between them drawn as the selected range. | manual/rendering-manual.html step 1; native demo "Two thumbs on one track, …" | manual | partly: how a control is drawn has no web-exposed API |
++| RM-75 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple/spec/#rendering) | It follows the writing mode and direction: the low thumb is on the right in a right-to-left context, and a vertical range is drawn vertically. | pointer.html: "in a right-to-left context the low thumb is on the right" (a press at the right end moves the low thumb); keyboard.html: "in a right-to-left context the arrow keys …"; manual/rendering-manual.html steps 2–3; native demo | proxy + manual | proxy: right to left is checked through where a press lands and what the keys do; vertical is manual only |
++| RM-76 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple/spec/#rendering) | `::slider-thumb` matches both thumbs of a multiple range. | manual/rendering-manual.html step 4; native demo; styling.html: "the styling examples' rules are all kept" (parsing only) | manual | partly: which part a pseudo-element styles has no web-exposed API (`getComputedStyle()` doesn't take these pseudo-elements) |
++| RM-77 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple/spec/#rendering) | `::slider-thumb()` takes one keyword; its grammar is `::slider-thumb( [ low | high ] )`. | styling.html: "::slider-thumb(low) and ::slider-thumb(high) parse", "::slider-thumb() takes only the keyword low or high", "the keyword of ::slider-thumb() is ASCII case-insensitive" (as every CSS keyword is) | automated | covered |
++| RM-78 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple/spec/#rendering) | `::slider-thumb(low)` matches the low thumb and `::slider-thumb(high)` the high thumb; on a single range neither matches. | manual/rendering-manual.html step 4; native demo | manual | partly: as above |
++| RM-79 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple/spec/#rendering) | `::slider-fill` spans from the low thumb to the high thumb. | manual/rendering-manual.html step 4; native demo | manual | partly: as above |
++| RM-80 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple/spec/#rendering) | `::slider-track` is unchanged. | — | — | n/a: no requirement beyond CSS Form Control Styling |
++| RM-81 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple/spec/#rendering) | `:focus`, `:focus-visible`, `:hover`, and `:active` can follow `::slider-thumb`, `::slider-thumb(low)`, and `::slider-thumb(high)`, on every range. | styling.html: ":focus, :focus-visible, :hover, and :active can follow …", "the styling examples' rules are all kept" | automated | covered (parsing) |
++| RM-82 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple/spec/#rendering) | …and then match only a thumb in that state: the active thumb while the element has focus, the thumb under the pointer, the thumb being pressed; on a single range only the thumb, not the track. | manual/rendering-manual.html steps 5–6; native demo | manual | partly: as above |
++| RM-83 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple/spec/#rendering) | The input matches `:focus` and `:focus-visible` when either thumb has focus. | keyboard.html: "while the high thumb has focus, the input is the focused element and matches :focus and :focus-visible" | testdriver | covered |
++| RM-84 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple/spec/#rendering) | The user agent's own focus indicator is drawn on the active thumb, not around the whole control. | manual/rendering-manual.html step 5; native demo "Tab reaches the low thumb, …" | manual | partly: manual only |
++| RM-85 | [#example-thumb-states](https://arronei.github.io/HTML-Additions/range-multiple/spec/#example-thumb-states) | The styling examples (#example-thumb-states, #example-thumb-states-single, #example-styling) are valid style sheets. | styling.html: "the styling examples' rules are all kept" | automated | covered |
++| RM-86 | [#a11y](https://arronei.github.io/HTML-Additions/range-multiple/spec/#a11y) | The `input` is exposed as a `group`, named by its label (and as a slider again without `multiple`). | accessibility.html: "a multiple range is exposed as a group, named by its label", "the role follows the multiple attribute" | testdriver | covered |
++| RM-87 | [#a11y](https://arronei.github.io/HTML-Additions/range-multiple/spec/#a11y) | Each thumb is its own `slider` inside the group, low then high. | manual/assistive-technology-manual.html step 1; native demo | manual | partly: the thumbs aren't elements, so testdriver.js can't read them |
++| RM-88 | [#a11y](https://arronei.github.io/HTML-Additions/range-multiple/spec/#a11y) | Each slider is named the element's name followed by a localized "low" or "high". | manual/assistive-technology-manual.html step 2; native demo | manual | partly: as above |
++| RM-89 | [#a11y](https://arronei.github.io/HTML-Additions/range-multiple/spec/#a11y) | The low slider's `aria-valuenow`/`aria-valuemin`/`aria-valuemax` are the low value, the minimum, and the high value; the high slider's are the high value, the low value, and the maximum; they follow the thumbs. | manual/assistive-technology-manual.html steps 3–4; native demo | manual | partly: as above |
++| RM-90 | [#a11y](https://arronei.github.io/HTML-Additions/range-multiple/spec/#a11y) | The orientation is the same as for a single range. | manual/assistive-technology-manual.html step 5 | manual | partly: as above |
++| RM-91 | [#a11y](https://arronei.github.io/HTML-Additions/range-multiple/spec/#a11y) | Authors should word the label so that "low" and "high" fit it. | — | — | untestable: advice for authors |
++| RM-92 | [#security-privacy](https://arronei.github.io/HTML-Additions/range-multiple/spec/#security-privacy) | "This specification exposes no new information." | — | — | untestable: a claim about the design |
++| RM-93 | [#security-privacy](https://arronei.github.io/HTML-Additions/range-multiple/spec/#security-privacy) | Servers must not rely on the value being sorted or clamped. | — | — | untestable: a requirement on servers |
++| RM-94 | [#changes-to-html](https://arronei.github.io/HTML-Additions/range-multiple/spec/#changes-to-html) | The integration steps into HTML, CSS Form Control Styling, and HTML-AAM. | — | — | untestable: editorial; the behavior they carry is in the rows above |
++| RM-95 | [#more-examples](https://arronei.github.io/HTML-Additions/range-multiple/spec/#more-examples) | The ages, output, and two-fields examples. | examples.html: "the ages example: …", "the output example shows the range as the user moves either thumb", "the two-fields example" | automated + testdriver | covered |
++| RM-96 | [#later](https://arronei.github.io/HTML-Additions/range-multiple/spec/#later) | The "For later" examples: a third number is ignored, and `mingap` and `maxgap` do nothing in this document. | examples.html: "the For later examples: a third number, mingap, and maxgap change nothing"; value.html: `{"value":"50,50","mingap":"10"}` | automated | covered |
++
++## Subtests that pass in a browser without the feature
++
++`node tools/run-tests.mjs --baseline range-multiple`, run in a stock Chromium, fails if any subtest passes that isn't
++in [baseline-passes.json](baseline-passes.json), or a listed one fails. Before this work, 4 of 79 subtests passed in
++stock Chromium, and the proposal had no baseline-passes.json:
++
++| Subtest | Why it passed without the feature | Now |
++| --- | --- | --- |
++| idl.html: "a single range is unchanged" | A deliberate no-regression guard: a range without `multiple` behaves as before, and the thumb argument is ignored. | Kept as a guard, the only entry in baseline-passes.json. The new "the thumb argument is ignored on a single range and on other inputs, and picks the thumb on a multiple range" checks the same with a positive precondition. |
++| idl.html: "stepping a thumb fires no events" | Vacuous: on a single range `stepUp(1, "high")` steps without events too. | Fails without the feature: it first checks that the high thumb moved to `20,81`. |
++| form-submission.html: "a disabled multiple range submits nothing" | Vacuous: a disabled single range submits nothing too. | Fails without the feature: the form also has an enabled multiple range, which must submit `20,80`. |
++| pointer.html: "dragging fires input as the thumb moves and change on release" | Vacuous: a single range fires the same events on a drag. | Fails without the feature: it first checks that only the high thumb moved, and the low value stayed 20. |
++
++Now 1 of 150 passes in stock Chromium, the guard, and `--baseline` exits 0.
++
++## Changes to existing subtests (needs owner approval)
++
++These subtests existed before this work. None was renamed, no assertion was removed or weakened, and new cases went
++into new subtests or new files.
++
++| Subtest | Old behavior | New behavior | Why |
++| --- | --- | --- | --- |
++| idl.html: "stepping a thumb fires no events" | Counted events after `stepUp(1, "high")`. | First asserts the value became `20,81`. | Vacuous on stock: a single range steps without events too (#stepping). |
++| form-submission.html: "a disabled multiple range submits nothing" | Two disabled multiple ranges; the entry list was empty. | Adds an enabled multiple range with `value="80,20"`; the entry list must be exactly `c=20,80`. | Vacuous on stock: a disabled single range submits nothing either (#form-submission). The disabled ones are still checked: any entry from them fails it. |
++| pointer.html: "dragging fires input as the thumb moves and change on release" | Checked the order of the events only. | First asserts the low value is still 20 and the high thumb followed the pointer (near 80). | Vacuous on stock: a single range fires input and change on a drag too (#pointer, #events). |
++| Every other existing subtest in value.html, idl.html, form-submission.html, keyboard.html, and pointer.html | Short messages ("sorted", "getter", "ArrowRight") or none. | Messages only: each says what the spec expects and which section says so. The comparisons are the same. | Brief, item 2. |
++| mingap.html | — | Unchanged. | It tests a design the spec keeps under Alternate proposals. |
++
++## Polyfill results
++
++Before this work all 79 subtests passed with the polyfill, and there was no expected-failures.json. Now 133 of 150
++pass, and [expected-failures.json](../polyfill/expected-failures.json), written with `--update-expectations` after every
++failure was triaged, lists 17. Each is in the polyfill README's
++[expected failures](../polyfill/README.md#expected-failures-in-the-conformance-tests), with its kind; differences 10–13
++are new there:
++
++- Limit of script (6): keyboard.html "input and change for the high thumb are trusted and bubble, as for a single range"
++  (the polyfill's events for the high thumb are made by script; difference 2), and all 5 styling.html subtests (script
++  can't add pseudo-elements to the selector parser; difference 4).
++- Polyfill gaps (9): accessibility.html, both subtests (the input stays a slider; difference 3); keyboard.html "while the
++  high thumb has focus, the input is the focused element …" and pointer.html "after a press moves the high thumb, the
++  input is the focused element" (the high thumb is a separate element; difference 1); keyboard.html "events from either
++  thumb are dispatched at the input element and nowhere else" (a capturing listener on `window` sees the high thumb's
++  own events; difference 1); idl.html "values is a Web IDL attribute of HTMLInputElement: …" and "the thumb argument is
++  converted to a RangeThumb on every input" (no brand check, and the thumb is checked only on a multiple range;
++  difference 10); value.html "a text field with multiple whose type changes to range …" and "a multiple range whose
++  type changes to text keeps both numbers" (type changes are seen after the browser sanitizes; difference 11).
++- Polyfill bugs (2): value.html `{"min":"50","max":"10","value":"60,70"} gives the value "60,70" (more cases)`: with a
++  maximum below the minimum the polyfill misreads the dirty value flag and ignores the `value` attribute
++  (difference 12); keyboard.html "a key whose step would carry a thumb past the other leaves it where it is": the
++  polyfill stops the thumb at the other one (`75,80` becomes `80,80` on Page Up) instead of leaving it where it is
++  (difference 13).
++
++## Mutation check
++
++Eighteen wrong implementations, each a copy of the polyfill changed in one plausible way, were run against the tests
++(the polyfill file swapped in and restored, checked with `cmp`). Every one fails at least one subtest that the real
++polyfill passes:
++
++| Wrong implementation | Caught by |
++| --- | --- |
++| Ties round to the lower step | value.html `{"value":"20.4,80.5"}`, `{"step":"10","value":"14,15"}`, `{"step":"0","value":"2.5,3.5"}`, (more cases) `{"step":"10","value":"5,15"}`, `{"min":"-10","step":"10","value":"-5,5"}`, "removing step, and min or max past both numbers, re-sanitize the value" |
++| The step base is the first number of the `value` attribute, as for a single range | 10 value.html subtests, among them (more cases) `{"step":"5","value":"3,13"}` |
++| Whitespace stripped with JavaScript `trim()` (all Unicode whitespace) | value.html (more cases) `{"value":"\u00A020,80"}`, `{"value":"20,80\u3000"}` |
++| Numbers above the maximum are clamped to it even when the maximum is below the minimum | value.html `{"min":"50","max":"10"}`, (more cases) `{"min":"50","max":"10","value":"20,30"}` |
++| Empty tokens are dropped when splitting | value.html `{"value":",30"}`, (more cases) `{"value":"20,,80"}` |
++| The value isn't sanitized again when `min`, `max`, or `step` changes | 54 subtests |
++| Losing `multiple` keeps no low value (the browser sanitizes `20,80` as one number) | value.html "a range that loses multiple keeps its low value", "a range that loses multiple through removeAttribute() …" |
++| `values` returns a new array on every read | idl.html "values on a multiple range is a frozen array …", "values stays the same object while the numbers stay the same, …" |
++| The `values` setter doesn't set the dirty value flag | idl.html "setting values marks the value as changed" |
++| A missing thumb argument means the high thumb | idl.html "valueAsNumber doesn't apply …, and stepUp() and stepDown() need a thumb", "a thumb argument of undefined counts as not given"; examples.html "the stepping example" |
++| Stepping lets a thumb pass the other, then sorts | idl.html "stepUp() and stepDown() move the named thumb by steps"; examples.html "the stepping example" |
++| Stepping fires `input` | idl.html "stepping a thumb fires no events" |
++| The keys let a thumb pass the other, then sort | keyboard.html "Home and End stop at the other thumb, …", "a key that would move a thumb past the other fires no events" |
++| A press on two thumbs that meet always picks the low thumb | pointer.html "when the thumbs meet, the drag direction picks the thumb", "when the thumbs meet, a press before them moves the low thumb, …" |
++| A press picks the low thumb whenever it is below the high thumb, not the nearer thumb | pointer.html "a press between the thumbs, nearer the high one, moves the high thumb" |
++| A dragged high thumb passes the low one, then the numbers are sorted | pointer.html "a dragged high thumb stops at the low thumb" |
++| `focus()` focuses the thumb that last had focus | keyboard.html "focus() focuses the low thumb after the high thumb had focus" |
++| Home on the high thumb sends both thumbs to the minimum | keyboard.html "Home on the high thumb moves it to the low value when the low thumb is above the minimum" |
++
++A key whose step would carry a thumb past the other and stops it at the other thumb is the polyfill's own behavior,
++caught by keyboard.html "a key whose step would carry a thumb past the other leaves it where it is" (an expected
++failure, difference 13). The four mutants above survived the tests before the subtests that catch them were added.
++
++## Ambiguities
++
++The spec was changed only for gaining `multiple` (owner decision 2026-12-18: an unchanged range re-reads the `value` attribute first); these are for the owner.
++
++1. **Normative or not?** #changes-to-html asks HTML to add "the focus, keyboard, pointer, and event behavior in
++   #interaction as non-normative guidance for the control's user interface", while #interaction itself isn't marked
++   non-normative and is written as plain declaratives (the focus order, `document.activeElement`, which thumb a key
++   moves, where events fire). The tests treat #interaction as requirements. Likewise #a11y is titled "Accessibility
++   considerations" but is what #changes-to-html asks HTML-AAM to map.
++2. **Focus events between thumbs.** Moving focus from the low thumb to the high thumb keeps the same focused element.
++   Whether `blur`/`focus`/`focusout`/`focusin` fire at the input then isn't said (HTML's focus update steps run for the
++   two focusable areas, with the same DOM anchor). Not tested.
++3. **Constraint validation.** The spec doesn't say whether a multiple range can suffer from underflow, overflow, or a
++   step mismatch. Its value is always sanitized, and HTML's checks convert the value as one number, which fails for
++   `20,80`, so presumably never, and `validity.valid` is true. Not tested.
++4. **Vertical ranges and the pointer.** #pointer picks "the thumb whose position is nearest", and #rendering says the
++   control follows the writing mode, but the pointer tests cover horizontal ranges only (left to right, right to left);
++   a vertical range is in the manual test.
++5. **"The thumb argument is ignored" on other inputs, or a `TypeError`?** #stepping's prose says "On any other
++   `input` element the thumb argument is ignored", but its IDL makes the argument an optional `RangeThumb`, and Web IDL
++   converts arguments before the method's steps run, on every input: so `single.stepUp(1, "middle")` on a single range,
++   or `number.stepDown(1, "LOW")` on a number input, throws a `TypeError` instead of ignoring the argument. The tests
++   follow the IDL (idl.html "the thumb argument is converted to a RangeThumb on every input"), and read "ignored" as
++   applying to valid thumbs (idl.html "the thumb argument is ignored on a single range and on other inputs, …"). A
++   sentence such as "On any other `input` element a valid thumb argument is ignored" would settle it.
+diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple/accessibility.html b/third_party/blink/web_tests/wpt_internal/range-multiple/accessibility.html
+new file mode 100644
+index 0000000000000..9833772cd8a07
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/range-multiple/accessibility.html
+@@ -0,0 +1,41 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Range inputs with two thumbs: the role and name of the input</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple/spec/#a11y">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<body>
++<!-- Each thumb is a part of the input, not an element, so testdriver.js can't read the thumbs' roles, names, or values.
++     manual/assistive-technology-manual.html checks those. -->
++<script>
++  'use strict';
++
++  function fixture(t, html) {
++    const container = document.createElement('div');
++    container.innerHTML = html;
++    document.body.append(container);
++    t.add_cleanup(() => container.remove());
++    return (id) => container.querySelector(`#${id}`);
++  }
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <label>Price <input type="range" id="price" min="0" max="200" value="20,80" multiple></label>
++      <label>Volume <input type="range" id="volume"></label>`);
++    assert_equals(await test_driver.get_computed_role($('volume')), 'slider', 'precondition: a single range is a slider');
++    assert_equals(await test_driver.get_computed_role($('price')), 'group', 'a multiple range is exposed as a group (#a11y)');
++    assert_equals(await test_driver.get_computed_label($('price')), 'Price', 'the group is named by its label (#a11y)');
++  }, 'a multiple range is exposed as a group, named by its label');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <label>Price <input type="range" id="price" min="0" max="200" value="20,80" multiple></label>`);
++    assert_equals(await test_driver.get_computed_role($('price')), 'group', 'precondition: a multiple range is a group (#a11y)');
++    $('price').multiple = false;
++    assert_equals(await test_driver.get_computed_role($('price')), 'slider', 'without multiple the input is a single range, exposed as a slider again (#definitions, #a11y)');
++    $('price').multiple = true;
++    assert_equals(await test_driver.get_computed_role($('price')), 'group', 'with multiple again it is a group (#definitions, #a11y)');
++  }, 'the role follows the multiple attribute');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple/baseline-passes.json b/third_party/blink/web_tests/wpt_internal/range-multiple/baseline-passes.json
+new file mode 100644
+index 0000000000000..20ee63c31933b
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/range-multiple/baseline-passes.json
+@@ -0,0 +1,5 @@
++{
++  "idl.html": {
++    "a single range is unchanged": "No-regression guard: on a range without multiple, valueAsNumber, stepUp(), and stepDown() behave as before, and a thumb argument is ignored (#stepping), as it is in a browser without the feature."
++  }
++}
 diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple/edge-cases.html b/third_party/blink/web_tests/wpt_internal/range-multiple/edge-cases.html
 new file mode 100644
-index 0000000000000..9482f1c156a3c
+index 0000000000000..9e12dba515304
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/range-multiple/edge-cases.html
-@@ -0,0 +1,144 @@
+@@ -0,0 +1,193 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>Range inputs with two thumbs: edge cases</title>
@@ -815,7 +1355,7 @@ index 0000000000000..9482f1c156a3c
 +<script>
 +  'use strict';
 +
-+  const [TAB, LEFT, RIGHT] = ['', '', ''];
++  const [TAB, SHIFT, LEFT, RIGHT] = ['', '', '', ''];
 +  const press = (key) => new test_driver.Actions().keyDown(key).keyUp(key).send();
 +
 +  function range(attributes = {}) {
@@ -893,10 +1433,59 @@ index 0000000000000..9482f1c156a3c
 +
 +  test(() => {
 +    const input = range({ multiple: '', min: '50', max: '10' });
-+    assert_equals(input.value, '50,50', 'min greater than max');
++    assert_equals(input.value, '50,50', 'min greater than max: the missing numbers are the ends, clamped up to the minimum');
 +    input.values = [0, 1000];
-+    assert_equals(input.value, '50,50', 'still pinned to min');
-+  }, 'a reversed range pins both thumbs to the minimum');
++    assert_equals(input.value, '50,1000', 'a number is clamped up to the minimum, but not down to a maximum below it');
++    input.values = [70, 60];
++    assert_equals(input.value, '60,70', 'numbers above the minimum are kept, and sorted');
++    input.setAttribute('step', '5');
++    input.stepUp(1, 'high');
++    assert_equals(input.value, '60,75', 'a thumb steps past a maximum below the minimum');
++  }, 'a reversed range clamps only to the minimum');
++
++  test(() => {
++    const input = range({ multiple: '', min: '-10', max: '10', step: '5', value: '-5,5' });
++    input.stepUp(1, 'low');
++    assert_equals(input.value, '0,5', 'a thumb that steps to zero is written 0, not -0');
++    input.stepUp(2147483647, 'high');
++    assert_equals(input.value, '0,10', 'the largest count stops at the maximum');
++    input.stepDown(2147483647, 'low');
++    assert_equals(input.value, '-10,10', 'and at the minimum');
++    input.stepUp(-2147483648, 'high');
++    assert_equals(input.value, '-10,-10', 'the most negative count stops at the low thumb');
++  }, 'stepping a thumb by large counts and through zero');
++
++  test(() => {
++    const text = document.createElement('input');
++    assert_throws_js(TypeError, () => text.stepUp(1, 'mid'), 'an invalid thumb is a TypeError on a text field too');
++    assert_throws_dom('InvalidStateError', () => text.stepUp(1, 'low'), 'a valid thumb is ignored, and a text field can\'t step');
++    const input = range({ multiple: '', value: '20,80' });
++    input.removeAttribute('multiple');
++    input.stepUp(1, 'high');
++    assert_equals(input.value, '21', 'once single, the thumb argument is ignored');
++    input.multiple = true;
++    assert_throws_dom('InvalidStateError', () => input.stepDown(), 'with multiple again, a thumb is needed');
++  }, 'the thumb argument on other inputs and after multiple changes');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<button id="before">Before</button><input type="range" id="r" multiple value="20,80" step="10"><button id="after">After</button>');
++    $('after').focus();
++    await new test_driver.Actions().keyDown(SHIFT).keyDown(TAB).keyUp(TAB).keyUp(SHIFT).send();
++    assert_equals(document.activeElement, $('r'), 'precondition: Shift+Tab focused the range');
++    $('r').blur();
++    $('r').focus();
++    await press(RIGHT);
++    assert_equals($('r').value, '30,80', 'focus() after Shift+Tab reached the high thumb focuses the low thumb');
++  }, 'focus() after Shift+Tab focuses the low thumb');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<label>Price <input type="range" id="r" multiple value="20,80"></label>');
++    assert_equals(await test_driver.get_computed_role($('r')), 'group', 'precondition: a multiple range is a group');
++    $('r').type = 'text';
++    assert_equals(await test_driver.get_computed_role($('r')), 'textbox', 'a text field with multiple is a text box');
++    $('r').type = 'range';
++    assert_equals(await test_driver.get_computed_role($('r')), 'group', 'a range with multiple again is a group');
++  }, 'the role follows the type of an input with multiple');
 +
 +  test(() => {
 +    const input = range({ multiple: '', min: '0', max: '1', step: 'any' });
@@ -945,12 +1534,167 @@ index 0000000000000..9482f1c156a3c
 +    assert_equals($('r').value, '30', 'the keys move the one thumb');
 +  }, 'removing multiple while the high thumb is active');
 +</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple/examples.html b/third_party/blink/web_tests/wpt_internal/range-multiple/examples.html
+new file mode 100644
+index 0000000000000..06663556a1468
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/range-multiple/examples.html
+@@ -0,0 +1,149 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Range inputs with two thumbs: the spec's examples</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple/spec/#example-intro-price">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple/spec/#example-values">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple/spec/#example-stepping">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple/spec/#example-without-support">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple/spec/#more-examples">
++<meta name="timeout" content="long">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-actions.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<body>
++<!-- The sanitization example (#example-sanitization) is in value.html, one subtest per row. -->
++<script>
++  'use strict';
++
++  function fixture(t, html) {
++    const container = document.createElement('div');
++    container.innerHTML = html;
++    document.body.append(container);
++    t.add_cleanup(() => container.remove());
++    return (id) => container.querySelector(`#${id}`);
++  }
++  const press = (key) => new test_driver.Actions().keyDown(key).keyUp(key).send();
++  const [TAB, LEFT, RIGHT] = ['\uE004', '\uE012', '\uE014'];
++
++  const PRICE_FORM = `
++    <form id="form" action="/search">
++      <label>Price
++        <input type="range" name="price" min="0" max="200" step="5"
++               value="20,80" multiple>
++      </label>
++      <button>Search</button>
++    </form>`;
++
++  test((t) => {
++    const $ = fixture(t, PRICE_FORM);
++    const price = $('form').elements.price;
++    assert_equals(price.value, '20,80', 'the control starts at 20 and 80 (#example-intro-price)');
++    price.values = [20, 120];
++    assert_equals(price.value, '20,120', 'value returns "20,120" (#example-intro-price)');
++    assert_array_equals(price.values, [20, 120], 'values returns [20, 120] (#example-intro-price)');
++    assert_array_equals([...new FormData($('form'))].flat(), ['price', '20,120'], 'the form has one entry, price=20,120 (#example-intro-price)');
++  }, 'the first example: the price filter');
++
++  test((t) => {
++    const $ = fixture(t, PRICE_FORM.replace(' step="5"', ''));
++    const price = $('form').elements.price;
++    assert_array_equals(price.values, [20, 80], 'price.values is [20, 80] (#example-values)');
++    price.values = [120, 40];
++    assert_equals(price.value, '40,120', 'sorted when set (#example-values)');
++    price.values = [60];
++    assert_equals(price.value, '60,200', 'a missing number means the end of the range (#example-values)');
++    assert_throws_js(TypeError, () => { price.values = [NaN]; }, 'throws a TypeError, as for any double (#example-values)');
++    const [low, high] = price.values;
++    assert_array_equals([low, high], [60, 200], 'destructuring gives the low and the high value (#example-values)');
++  }, 'the values example');
++
++  test((t) => {
++    const $ = fixture(t, PRICE_FORM);
++    const price = $('form').elements.price;
++    assert_equals(price.value, '20,80', '"20,80", with step="5" (#example-stepping)');
++    price.stepUp(2, 'high');
++    assert_equals(price.value, '20,90', 'stepUp(2, "high") gives "20,90" (#example-stepping)');
++    price.stepDown(1, 'low');
++    assert_equals(price.value, '15,90', 'stepDown(1, "low") gives "15,90" (#example-stepping)');
++    price.stepUp(40, 'low');
++    assert_equals(price.value, '90,90', 'stepUp(40, "low") gives "90,90": the low thumb stops at the high one (#example-stepping)');
++    assert_throws_dom('InvalidStateError', () => price.stepUp(), 'stepUp() throws InvalidStateError: which thumb? (#example-stepping)');
++  }, 'the stepping example');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <form id="form" action="/search">
++        <label>Price <input type="range" name="price" multiple min="0" max="200" value="20,80"></label>
++        <input type="hidden" name="price-is-range" value="no">
++        <button>Search</button>
++      </form>`);
++    if ('values' in HTMLInputElement.prototype) {
++      $('form').querySelector('[name="price-is-range"]').value = 'yes';
++    }
++    assert_equals(new URLSearchParams(new FormData($('form'))).toString(), 'price=20%2C80&price-is-range=yes',
++      'a user agent with support sends price=20%2C80&price-is-range=yes (#example-without-support)');
++  }, 'the example for user agents without support: the page tells the server it sent two numbers');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <label>Ages
++        <input type="range" id="ages" name="ages" min="18" max="88" value="25,40"
++               multiple list="decades">
++      </label>
++      <datalist id="decades">
++        <option value="20"><option value="30"><option value="40"><option value="50">
++        <option value="60"><option value="70"><option value="80">
++      </datalist>`);
++    assert_array_equals($('ages').values, [25, 40], 'the thumbs start at 25 and 40, which a list doesn\'t change (#example-ages, #list-ticks)');
++    assert_equals($('ages').list, $('decades'), 'the list attribute applies to a multiple range, as to a single range (#list-ticks)');
++    $('ages').stepUp(1, 'low');
++    assert_equals($('ages').value, '26,40', 'the thumbs move one year at a time (#example-ages)');
++  }, 'the ages example: a list of tick marks, and steps of one year');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `
++      <label>Year
++        <input type="range" id="years" min="1950" max="2025" value="1970,1999" multiple>
++      </label>
++      <output for="years" id="shown">1970 to 1999</output>`);
++    const years = $('years');
++    const shown = $('shown');
++    // step_func: in a browser without the feature, values is undefined and the listener throws; that fails this subtest.
++    years.addEventListener('input', t.step_func(() => {
++      const [from, to] = years.values;
++      shown.value = `${from} to ${to}`;
++    }));
++    years.focus();
++    await press(RIGHT);
++    assert_equals(shown.value, '1971 to 1999', 'moving the low thumb fires input, and the output shows the range (#example-output)');
++    await press(TAB);
++    await press(LEFT);
++    assert_equals(shown.value, '1971 to 1998', 'moving the high thumb does too (#example-output)');
++  }, 'the output example shows the range as the user moves either thumb');
++
++  test((t) => {
++    const $ = fixture(t, PRICE_FORM);
++    const form = $('form');
++    // step_func: in a browser without the feature the listener throws, and that fails this subtest.
++    form.addEventListener('formdata', t.step_func(({ formData }) => {
++      const [min, max] = form.elements.price.values;
++      formData.delete('price');
++      formData.set('minPrice', min);
++      formData.set('maxPrice', max);
++    }));
++    assert_array_equals([...new FormData(form)].flat(), ['minPrice', '20', 'maxPrice', '80'],
++      'a formdata listener can split the value into two fields (#example-two-fields)');
++  }, 'the two-fields example');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <input type="range" id="split" name="split" min="0" max="100" value="10,40,70" multiple>
++      <input type="range" id="nights" name="nights" min="1" max="60" value="5,50" mingap="10" maxgap="30" multiple>
++      <input type="range" id="close" min="1" max="60" value="5,5" mingap="1" multiple>`);
++    assert_equals($('split').value, '10,40', 'numbers after the second are ignored (#example-later-thumbs)');
++    assert_equals($('nights').value, '5,50', 'mingap and maxgap do nothing in this document: 45 apart is kept (#example-later-gap)');
++    assert_equals($('close').value, '5,5', 'mingap does nothing: the thumbs can meet (#example-later-gap)');
++  }, 'the For later examples: a third number, mingap, and maxgap change nothing');
++</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple/form-submission.html b/third_party/blink/web_tests/wpt_internal/range-multiple/form-submission.html
 new file mode 100644
-index 0000000000000..a72cf92ac6256
+index 0000000000000..c981b2fdaa266
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/range-multiple/form-submission.html
-@@ -0,0 +1,71 @@
+@@ -0,0 +1,114 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>Range inputs with two thumbs: form submission and reset</title>
@@ -976,7 +1720,8 @@ index 0000000000000..a72cf92ac6256
 +        <input type="range" name="price" min="0" max="200" value="80,20" multiple>
 +        <input name="sort" value="new">
 +      </form>`);
-+    assert_array_equals([...new FormData($('form'))].flat(), ['q', 'shoes', 'price', '20,80', 'sort', 'new']);
++    assert_array_equals([...new FormData($('form'))].flat(), ['q', 'shoes', 'price', '20,80', 'sort', 'new'],
++      'a multiple range submits its value as one entry, in tree order; constructing the entry list doesn\'t change (#form-submission)');
 +  }, 'a multiple range submits its value as one entry, in tree order');
 +
 +  test((t) => {
@@ -986,7 +1731,8 @@ index 0000000000000..a72cf92ac6256
 +        <input type="range" name="a" value="30,40" multiple>
 +        <input type="range" name="a" value="50">
 +      </form>`);
-+    assert_array_equals(new FormData($('form')).getAll('a'), ['10,20', '30,40', '50']);
++    assert_array_equals(new FormData($('form')).getAll('a'), ['10,20', '30,40', '50'],
++      'each range submits its own value as one entry (#form-submission)');
 +  }, 'ranges sharing a name each submit their own value');
 +
 +  test((t) => {
@@ -998,7 +1744,7 @@ index 0000000000000..a72cf92ac6256
 +    let seen;
 +    $('form').addEventListener('formdata', (event) => { seen = event.formData.get('price'); });
 +    new FormData($('form'));
-+    assert_equals(seen, '30,60');
++    assert_equals(seen, '30,60', 'the entry list holds the current value, so a formdata listener sees it (#form-submission)');
 +  }, 'formdata listeners see the current value');
 +
 +  test((t) => {
@@ -1006,8 +1752,10 @@ index 0000000000000..a72cf92ac6256
 +      <form id="form">
 +        <input type="range" name="a" value="20,80" multiple disabled>
 +        <fieldset disabled><input type="range" name="b" value="20,80" multiple></fieldset>
++        <input type="range" name="c" value="80,20" multiple>
 +      </form>`);
-+    assert_array_equals([...new FormData($('form'))], []);
++    assert_array_equals([...new FormData($('form'))].flat(), ['c', '20,80'],
++      'only the enabled multiple range submits, as one entry with its value; the disabled ones submit nothing, as for any control (#form-submission)');
 +  }, 'a disabled multiple range submits nothing');
 +
 +  test((t) => {
@@ -1017,20 +1765,60 @@ index 0000000000000..a72cf92ac6256
 +      </form>`);
 +    $('price').values = [10, 30];
 +    $('form').reset();
-+    assert_equals($('price').value, '20,50', 'after reset');
++    assert_equals($('price').value, '20,50', 'resetting sets the value back to the sanitized value attribute (#form-submission)');
 +    $('price').setAttribute('value', '5,15');
-+    assert_equals($('price').value, '5,15', 'follows the value attribute again');
++    assert_equals($('price').value, '5,15', 'resetting clears the dirty value flag, so the value follows the value attribute again (#form-submission)');
 +  }, 'resetting the form restores the sanitized value attribute');
++  // Subtests added with REQUIREMENTS.md.
++  promise_test(async (t) => {
++    // Each load is told apart by a unique token, so a stray load event of the reused iframe can't resolve the wrong
++    // wait. A GET submission replaces the action's query but keeps its fragment, so the token rides in the fragment.
++    const token = `run-${Date.now()}-${Math.random().toString(36).slice(2)}`;
++    const $ = fixture(t, `
++      <iframe id="target" name="range-multiple-target"></iframe>
++      <form id="form" action="resources/blank.html#${token}" target="range-multiple-target">
++        <input name="q" value="shoes">
++        <input type="range" id="price" name="price" min="0" max="200" step="5" value="20,80" multiple>
++      </form>`);
++    const loadedWhere = (check) => new Promise((resolve) => {
++      $('target').onload = () => {
++        const location = $('target').contentWindow.location;
++        if (check(location)) resolve();
++      };
++    });
++    const started = loadedWhere((location) => location.search === `?start-${token}`);
++    $('target').src = `resources/blank.html?start-${token}`;
++    await started;
++    $('price').values = [20, 120];
++    assert_equals($('price').value, '20,120', 'precondition: the value is the two numbers with a comma (#the-values-attribute)');
++    const submitted = loadedWhere((location) => location.hash === `#${token}` && location.search !== `?start-${token}`);
++    $('form').submit();
++    await submitted;
++    assert_equals($('target').contentWindow.location.search, '?q=shoes&price=20%2C120',
++      'the form submits the value as one entry, and the comma is percent-encoded as %2C (#example-intro-price, #form-submission)');
++  }, 'submitting a form sends price=20%2C120, as in the first example');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <form id="form">
++        <input type="range" id="price" name="price" min="0" max="200" value="20,80" multiple>
++        <input type="range" id="other" min="0" max="200" value="20,80" multiple>
++      </form>`);
++    assert_array_equals($('other').values, [20, 80], 'precondition: a multiple range without a name has two numbers (#the-values-attribute)');
++    assert_array_equals([...new FormData($('form'))].flat(), ['price', '20,80'],
++      'a multiple range with a name submits one entry; one without a name submits nothing, as for any control (#form-submission)');
++  }, 'only a multiple range with a name submits an entry');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple/idl.html b/third_party/blink/web_tests/wpt_internal/range-multiple/idl.html
 new file mode 100644
-index 0000000000000..3650068e84386
+index 0000000000000..dd8826bb1fa59
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/range-multiple/idl.html
-@@ -0,0 +1,91 @@
+@@ -0,0 +1,286 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>Range inputs with two thumbs: values, valueAsNumber, stepUp(), and stepDown()</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping">
 +<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-values-attribute">
 +<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple/spec/#other-idl">
 +<script src="/resources/testharness.js"></script>
@@ -1048,34 +1836,34 @@ index 0000000000000..3650068e84386
 +
 +  test(() => {
 +    const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'values');
-+    assert_equals(typeof descriptor?.get, 'function', 'getter');
-+    assert_equals(typeof descriptor.set, 'function', 'setter');
++    assert_equals(typeof descriptor?.get, 'function', 'HTMLInputElement has a values attribute with a getter (#the-values-attribute)');
++    assert_equals(typeof descriptor.set, 'function', 'values isn\'t readonly, so it has a setter (#the-values-attribute)');
 +  }, 'HTMLInputElement.prototype has a values attribute');
 +
 +  test(() => {
 +    const el = multiple();
-+    assert_array_equals(el.values, [20, 80]);
-+    assert_true(Object.isFrozen(el.values), 'frozen');
-+    assert_equals(el.values, el.values, 'the same object while the numbers stay the same');
++    assert_array_equals(el.values, [20, 80], 'the getter returns « low value, high value » (#the-values-attribute)');
++    assert_true(Object.isFrozen(el.values), 'the getter returns a frozen array (#the-values-attribute)');
++    assert_equals(el.values, el.values, 'the getter returns the cached values while the numbers stay the same (#the-values-attribute)');
 +    const before = el.values;
 +    el.value = '30,80';
-+    assert_not_equals(el.values, before, 'a new object after a change');
-+    assert_array_equals(el.values, [30, 80]);
++    assert_not_equals(el.values, before, 'the getter returns a new frozen array once the numbers change (#the-values-attribute)');
++    assert_array_equals(el.values, [30, 80], 'the new array has the new numbers (#the-values-attribute)');
 +  }, 'values on a multiple range is a frozen array of the low and high values');
 +
 +  test(() => {
 +    const el = input('range', { value: '30' });
-+    assert_array_equals(el.values, [30], 'one number');
++    assert_array_equals(el.values, [30], 'on a single range the getter returns « the value parsed as a number » (#the-values-attribute)');
 +    el.values = [40, 70];
-+    assert_equals(el.value, '40', 'setting uses the first number');
++    assert_equals(el.value, '40', 'on a single range the setter uses the first number only (#the-values-attribute)');
 +    el.values = [];
-+    assert_equals(el.value, '50', 'an empty list gives the default value');
++    assert_equals(el.value, '50', 'on a single range an empty list sets the empty string, which sanitizes to the default value (#the-values-attribute)');
 +  }, 'values on a single range has one number');
 +
 +  test(() => {
 +    const el = input('number', { value: '5' });
-+    assert_array_equals(el.values, [], 'getter');
-+    assert_throws_dom('InvalidStateError', () => { el.values = [1]; }, 'setter');
++    assert_array_equals(el.values, [], 'not in the Range state: the getter returns an empty frozen array (#the-values-attribute)');
++    assert_throws_dom('InvalidStateError', () => { el.values = [1]; }, 'not in the Range state: the setter throws an InvalidStateError (#the-values-attribute)');
 +  }, 'values on other inputs is empty and can\'t be set');
 +
 +  const sets = [[[10, 90], '10,90'], [[90, 10], '10,90'], [[30], '30,100'], [[], '0,100'],
@@ -1084,47 +1872,241 @@ index 0000000000000..3650068e84386
 +    test(() => {
 +      const el = multiple();
 +      el.values = numbers;
-+      assert_equals(el.value, expected);
++      assert_equals(el.value, expected, `the setter joins the first two numbers with a comma and runs the value sanitization algorithm, giving "${expected}" (#the-values-attribute, #the-value)`);
 +    }, `setting values to ${JSON.stringify(numbers)} gives the value "${expected}"`);
 +  }
 +
 +  test(() => {
 +    const el = multiple();
-+    assert_throws_js(TypeError, () => { el.values = [NaN, 50]; }, 'NaN');
-+    assert_throws_js(TypeError, () => { el.values = [Infinity]; }, 'Infinity');
-+    assert_throws_js(TypeError, () => { el.values = 5; }, 'not a sequence');
-+    assert_equals(el.value, '20,80', 'unchanged');
++    assert_throws_js(TypeError, () => { el.values = [NaN, 50]; }, 'NaN isn\'t a double, so converting to FrozenArray<double> throws a TypeError (#the-values-attribute)');
++    assert_throws_js(TypeError, () => { el.values = [Infinity]; }, 'Infinity isn\'t a double, so converting throws a TypeError (#the-values-attribute)');
++    assert_throws_js(TypeError, () => { el.values = 5; }, 'a number isn\'t a sequence, so converting throws a TypeError (#the-values-attribute)');
++    assert_equals(el.value, '20,80', 'a setter that throws while converting its argument changes nothing (#the-values-attribute)');
 +  }, 'setting values to something other than finite numbers throws a TypeError');
 +
 +  test(() => {
 +    const el = multiple();
 +    el.values = [30, 70];
 +    el.setAttribute('value', '10,90');
-+    assert_equals(el.value, '30,70');
++    assert_equals(el.value, '30,70', 'the setter sets the dirty value flag, so the value no longer follows the value attribute (#the-values-attribute)');
 +  }, 'setting values marks the value as changed');
 +
 +  test(() => {
 +    const el = multiple();
-+    assert_equals(el.valueAsNumber, NaN, 'getter');
-+    assert_throws_dom('InvalidStateError', () => { el.valueAsNumber = 50; }, 'setter');
-+    assert_throws_dom('InvalidStateError', () => el.stepUp(), 'stepUp');
-+    assert_throws_dom('InvalidStateError', () => el.stepDown(), 'stepDown');
-+    assert_equals(el.value, '20,80', 'unchanged');
-+  }, 'valueAsNumber, stepUp(), and stepDown() don\'t apply to a multiple range');
++    assert_equals(el.valueAsNumber, NaN, 'valueAsNumber doesn\'t apply to a multiple range: the getter returns NaN (#other-idl)');
++    assert_throws_dom('InvalidStateError', () => { el.valueAsNumber = 50; }, 'valueAsNumber doesn\'t apply: the setter throws an InvalidStateError (#other-idl)');
++    assert_throws_dom('InvalidStateError', () => el.stepUp(), 'stepUp() without a thumb throws an InvalidStateError (#stepping)');
++    assert_throws_dom('InvalidStateError', () => el.stepDown(), 'stepDown() without a thumb throws an InvalidStateError (#stepping)');
++    assert_throws_dom('InvalidStateError', () => el.stepUp(2), 'stepUp(n) without a thumb throws an InvalidStateError (#stepping)');
++    assert_equals(el.value, '20,80', 'methods that throw change nothing (#stepping)');
++  }, 'valueAsNumber doesn\'t apply to a multiple range, and stepUp() and stepDown() need a thumb');
++
++  test(() => {
++    const el = multiple();
++    el.setAttribute('step', '5');
++    el.stepUp(2, 'high');
++    assert_equals(el.value, '20,90', 'stepUp(2, "high") adds two steps to the high value (#stepping)');
++    el.stepDown(1, 'low');
++    assert_equals(el.value, '15,90', 'stepDown(1, "low") takes one step from the low value (#stepping)');
++    el.stepUp(40, 'low');
++    assert_equals(el.value, '90,90', 'a low value greater than the high value is set to the high value: the low thumb stops at the high one (#stepping)');
++    el.stepDown(1, 'high');
++    assert_equals(el.value, '90,90', 'a high value less than the low value is set to the low value: the high thumb can\'t pass the low one (#stepping)');
++    el.stepUp(40, 'high');
++    assert_equals(el.value, '90,100', 'clamping a range number stops the high thumb at the maximum (#stepping)');
++    assert_throws_js(TypeError, () => el.stepUp(1, 'middle'), '"middle" isn\'t a RangeThumb, so converting the argument throws a TypeError (#stepping)');
++    el.setAttribute('step', 'any');
++    assert_throws_dom('InvalidStateError', () => el.stepUp(1, 'high'), 'with no allowed value step the method throws an InvalidStateError (#stepping)');
++  }, 'stepUp() and stepDown() move the named thumb by steps');
++
++  test(() => {
++    const el = multiple();
++    let events = 0;
++    el.addEventListener('input', () => events++);
++    el.addEventListener('change', () => events++);
++    el.stepUp(1, 'high');
++    assert_equals(el.value, '20,81', 'precondition: stepUp(1, "high") moved the high thumb by a step (#stepping)');
++    assert_equals(events, 0, 'the methods fire no events, as with a single range (#stepping)');
++  }, 'stepping a thumb fires no events');
 +
 +  test(() => {
 +    const el = input('range', { value: '30' });
-+    assert_equals(el.valueAsNumber, 30, 'valueAsNumber');
++    assert_equals(el.valueAsNumber, 30, 'valueAsNumber applies to a single range as before (#other-idl)');
 +    el.stepUp();
-+    assert_equals(el.value, '31', 'stepUp');
++    assert_equals(el.value, '31', 'stepUp() works on a single range as before (#stepping)');
++    el.stepDown(2, 'high');
++    assert_equals(el.value, '29', 'on any other input element the thumb argument is ignored (#stepping)');
 +  }, 'a single range is unchanged');
++  // Subtests added with REQUIREMENTS.md.
++  test(() => {
++    assert_true('values' in HTMLInputElement.prototype, 'the spec\'s feature detection, "values" in HTMLInputElement.prototype, is true (#intro)');
++    const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'values');
++    assert_true(descriptor.enumerable, 'a Web IDL attribute is enumerable (#the-values-attribute)');
++    assert_true(descriptor.configurable, 'a Web IDL attribute is configurable (#the-values-attribute)');
++    assert_throws_js(TypeError, () => descriptor.get.call(document.createElement('div')),
++      'the getter of an HTMLInputElement attribute throws a TypeError for an object that isn\'t one (#the-values-attribute)');
++    assert_throws_js(TypeError, () => descriptor.set.call({}, [1]),
++      'the setter throws a TypeError for an object that isn\'t an HTMLInputElement (#the-values-attribute)');
++  }, 'values is a Web IDL attribute of HTMLInputElement: enumerable, configurable, and only for input elements');
++
++  test(() => {
++    const range = multiple();
++    assert_array_equals(range.values, [20, 80], 'precondition: values on a multiple range is its two numbers (#the-values-attribute)');
++    for (const [type, attributes] of [['text', { multiple: '', value: '20,80' }], ['email', { multiple: '', value: 'a@example.com' }],
++      ['number', { value: '5' }], ['hidden', { value: '20,80' }], ['checkbox', {}]]) {
++      const el = input(type, attributes);
++      assert_array_equals(el.values, [], `type=${type}${'multiple' in attributes ? ' with multiple' : ''} isn't in the Range state, so values is empty (#the-values-attribute)`);
++      assert_true(Object.isFrozen(el.values), `type=${type}: the empty array is frozen (#the-values-attribute)`);
++    }
++  }, 'values on inputs that aren\'t in the Range state is an empty frozen array, also with multiple');
++
++  test(() => {
++    const el = multiple();
++    const before = el.values;
++    el.values = [20, 80];
++    assert_equals(el.value, '20,80', 'precondition: setting the same numbers leaves the value as it was (#the-values-attribute)');
++    assert_equals(el.values, before, 'the getter returns the cached frozen array while its items equal the numbers (#the-values-attribute)');
++    el.value = '80,20';
++    assert_equals(el.values, before, 'a value that sanitizes to the same numbers keeps the cached array (#the-values-attribute)');
++    const single = input('range', { value: '30' });
++    assert_array_equals(single.values, [30], 'precondition: values on a single range is its number (#the-values-attribute)');
++    assert_equals(single.values, single.values, 'the getter caches on a single range too (#the-values-attribute)');
++    assert_true(Object.isFrozen(single.values), 'and the array is frozen (#the-values-attribute)');
++  }, 'values stays the same object while the numbers stay the same, on a multiple and a single range');
++
++  test(() => {
++    const el = input('range', { value: '30', step: 'any' });
++    el.values = [40.5];
++    assert_equals(el.value, '40.5', 'the setter on a single range uses the best representation of the first number (#the-values-attribute)');
++    el.setAttribute('value', '10');
++    assert_equals(el.value, '40.5', 'the setter sets the dirty value flag on a single range too (#the-values-attribute)');
++  }, 'setting values on a single range marks the value as changed');
++
++  test(() => {
++    const el = multiple();
++    assert_throws_js(TypeError, () => { el.values = '20,80'; }, 'a string isn\'t an object, so it isn\'t a sequence (#the-values-attribute)');
++    assert_throws_js(TypeError, () => { el.values = null; }, 'null isn\'t a sequence (#the-values-attribute)');
++    assert_throws_js(TypeError, () => { el.values = { length: 2, 0: 10, 1: 20 }; }, 'an object that isn\'t iterable isn\'t a sequence (#the-values-attribute)');
++    assert_throws_js(TypeError, () => { el.values = [-Infinity, 50]; }, '-Infinity isn\'t a double (#the-values-attribute)');
++    assert_throws_js(TypeError, () => { el.values = ['abc']; }, '"abc" converts to NaN, which isn\'t a double (#the-values-attribute)');
++    assert_equals(el.value, '20,80', 'nothing changed while the conversions threw (#the-values-attribute)');
++    el.values = new Set([90, 10]);
++    assert_equals(el.value, '10,90', 'any iterable is a sequence: a Set (#the-values-attribute)');
++    el.values = [{ valueOf: () => 30 }];
++    assert_equals(el.value, '30,100', 'each item is converted to a double with valueOf() (#the-values-attribute)');
++  }, 'values converts its argument to a sequence of doubles, as Web IDL does');
++
++  test(() => {
++    const el = input('number', { value: '5' });
++    assert_throws_js(TypeError, () => { el.values = 5; }, 'the argument is converted before the setter steps run, so a non-sequence throws a TypeError, not an InvalidStateError (#the-values-attribute)');
++    assert_throws_js(TypeError, () => { el.values = [NaN]; }, 'NaN throws a TypeError before the state is checked (#the-values-attribute)');
++    assert_throws_dom('InvalidStateError', () => { el.values = [1]; }, 'a valid argument then throws an InvalidStateError on an input that isn\'t a range (#the-values-attribute)');
++  }, 'the values setter converts its argument before it checks the state');
++
++  test(() => {
++    const el = multiple('20,80', { min: '0', max: '1e22', step: 'any' });
++    el.values = [1e21, 0.1];
++    assert_equals(el.value, '0.1,1e+21', 'each number is written as its best representation as a floating-point number, which is ToString(n) (#the-values-attribute)');
++    el.values = [2.50, 7];
++    assert_equals(el.value, '2.5,7', 'the best representation has no trailing zeros (#the-values-attribute)');
++  }, 'the values setter writes the best representation of each number');
++
++  test(() => {
++    const el = multiple();
++    assert_throws_dom('InvalidStateError', () => el.stepUp(1, undefined), 'an undefined optional argument is not given, so there is no thumb (#stepping)');
++    assert_throws_dom('InvalidStateError', () => el.stepDown(undefined, undefined), 'stepDown(undefined, undefined) has no thumb either (#stepping)');
++    assert_equals(el.value, '20,80', 'the methods that threw changed nothing (#stepping)');
++  }, 'a thumb argument of undefined counts as not given');
++
++  test(() => {
++    const el = multiple('20,80', { step: '5' });
++    for (const thumb of ['LOW', 'High', '', 'middle']) {
++      assert_throws_js(TypeError, () => el.stepUp(1, thumb), `"${thumb}" isn't a RangeThumb (enum values are case-sensitive), so stepUp() throws a TypeError (#stepping)`);
++      assert_throws_js(TypeError, () => el.stepDown(1, thumb), `"${thumb}" isn't a RangeThumb, so stepDown() throws a TypeError (#stepping)`);
++    }
++    assert_equals(el.value, '20,80', 'the methods that threw changed nothing (#stepping)');
++    el.stepUp(1, 'high');
++    assert_equals(el.value, '20,85', 'and "high" is a RangeThumb (#stepping)');
++  }, 'only "low" and "high" are thumbs');
++
++  test(() => {
++    const el = multiple('20,80', { step: '5' });
++    el.stepUp(1, 'high');
++    assert_equals(el.value, '20,85', 'precondition: "high" moves the high thumb of a multiple range (#stepping)');
++    const single = input('range', { value: '30' });
++    assert_throws_js(TypeError, () => single.stepUp(1, 'middle'), 'the argument is a RangeThumb on every input, so an unknown value throws a TypeError before the steps run (#stepping)');
++    const number = input('number', { value: '5' });
++    assert_throws_js(TypeError, () => number.stepDown(1, 'LOW'), 'and on a number input (#stepping)');
++    assert_equals(single.value, '30', 'the single range is unchanged after the TypeError');
++    assert_equals(number.value, '5', 'the number input is unchanged after the TypeError');
++  }, 'the thumb argument is converted to a RangeThumb on every input');
++
++  test(() => {
++    const el = multiple('20,80', { step: '5' });
++    el.stepUp(-2, 'high');
++    assert_equals(el.value, '20,70', 'a negative count steps the other way: delta is n times the step (#stepping)');
++    el.stepDown(-1, 'low');
++    assert_equals(el.value, '25,70', 'stepDown with a negative count steps up (#stepping)');
++    el.stepUp(1.9, 'low');
++    assert_equals(el.value, '30,70', 'n is a long, so 1.9 is converted to 1 (#stepping)');
++    el.stepUp('2', 'high');
++    assert_equals(el.value, '30,80', 'n is a long, so "2" is converted to 2 (#stepping)');
++  }, 'the count is a long, and may be negative');
++
++  test(() => {
++    const el = multiple('8,93', { min: '3', step: '5' });
++    assert_equals(el.value, '8,93', 'precondition: a multiple range whose numbers are on steps from 3 (#the-value)');
++    el.stepUp(40, 'high');
++    assert_equals(el.value, '8,98', 'clamping a range number stops the high thumb at the greatest step not above the maximum, 98 (#stepping, #the-value)');
++    el.stepUp(1, 'high');
++    assert_equals(el.value, '8,98', 'a thumb already at its limit stays there, without an error (#stepping)');
++    el.stepDown(40, 'low');
++    assert_equals(el.value, '3,98', 'clamping stops the low thumb at the minimum (#stepping)');
++    el.stepDown(1, 'low');
++    assert_equals(el.value, '3,98', 'and it stays there, without an error (#stepping)');
++    el.value = '50,50';
++    el.stepUp(1, 'low');
++    el.stepDown(1, 'high');
++    assert_equals(el.value, '48,48', 'thumbs that meet stay where they are without an error; 50,50 sanitizes to 48,48 with steps from 3 (#stepping)');
++  }, 'a thumb that steps past an end stops at the last step, and a thumb at its limit stays there');
++
++  test(() => {
++    const el = multiple();
++    el.stepUp(1, 'high');
++    assert_equals(el.value, '20,81', 'precondition: the high thumb moved (#stepping)');
++    el.setAttribute('value', '10,90');
++    assert_equals(el.value, '20,81', 'stepping sets the dirty value flag, so the value no longer follows the value attribute (#stepping)');
++  }, 'stepping a thumb marks the value as changed');
++
++  test(() => {
++    const el = multiple('20,80', { step: '5' });
++    el.stepDown(1, 'low');
++    assert_equals(el.value, '15,80', 'precondition: on a multiple range the thumb argument picks the thumb (#stepping)');
++    const single = input('range', { value: '30' });
++    single.stepUp(2, 'low');
++    assert_equals(single.value, '32', 'on a single range the thumb argument is ignored (#stepping)');
++    const number = input('number', { value: '5' });
++    number.stepDown(1, 'high');
++    assert_equals(number.value, '4', 'on a number input the thumb argument is ignored (#stepping)');
++  }, 'the thumb argument is ignored on a single range and on other inputs, and picks the thumb on a multiple range');
++
++  test(() => {
++    const el = multiple();
++    const seen = [];
++    for (const type of ['input', 'change']) el.addEventListener(type, () => seen.push(type));
++    el.values = [70, 30];
++    assert_equals(el.value, '30,70', 'precondition: the values setter set the value and sanitized it (#the-values-attribute)');
++    el.value = '90,10';
++    assert_equals(el.value, '10,90', 'precondition: the value setter set the value and sanitized it (#the-values-attribute, #the-value)');
++    assert_array_equals(seen, [], 'the values and value setters set the value as the value setter does, which fires no events: input and change fire only when the user changes a thumb (#the-values-attribute step 5, #events)');
++  }, 'setting values or value from script fires no events');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple/keyboard.html b/third_party/blink/web_tests/wpt_internal/range-multiple/keyboard.html
 new file mode 100644
-index 0000000000000..68960b394a1ea
+index 0000000000000..0fe70cf32226d
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/range-multiple/keyboard.html
-@@ -0,0 +1,120 @@
+@@ -0,0 +1,287 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>Range inputs with two thumbs: focus and keyboard</title>
@@ -1167,12 +2149,12 @@ index 0000000000000..68960b394a1ea
 +    const $ = fixture(t, PRICE);
 +    $('price').focus();
 +    await press(RIGHT);
-+    assert_equals($('price').value, '25,80', 'ArrowRight');
++    assert_equals($('price').value, '25,80', 'focus() focuses the low thumb, and ArrowRight moves it up a step (#focus, #keyboard)');
 +    await press(UP);
-+    assert_equals($('price').value, '30,80', 'ArrowUp');
++    assert_equals($('price').value, '30,80', 'ArrowUp moves the low thumb up a step (#keyboard)');
 +    await press(DOWN);
 +    await press(LEFT);
-+    assert_equals($('price').value, '20,80', 'ArrowDown and ArrowLeft');
++    assert_equals($('price').value, '20,80', 'ArrowDown and ArrowLeft move the low thumb down a step each (#keyboard)');
 +  }, 'focus() focuses the low thumb, and the arrow keys move it by a step');
 +
 +  promise_test(async (t) => {
@@ -1180,10 +2162,10 @@ index 0000000000000..68960b394a1ea
 +    $('price').focus();
 +    await press(TAB);
 +    await press(RIGHT);
-+    assert_equals($('price').value, '20,85', 'ArrowRight on the high thumb');
++    assert_equals($('price').value, '20,85', 'Tab moves from the low thumb to the high thumb, and ArrowRight moves only it (#focus, #keyboard)');
 +    await press(TAB, SHIFT);
 +    await press(RIGHT);
-+    assert_equals($('price').value, '25,85', 'ArrowRight back on the low thumb');
++    assert_equals($('price').value, '25,85', 'Shift+Tab moves back to the low thumb (#focus)');
 +  }, 'Tab moves from the low thumb to the high thumb, and Shift+Tab back');
 +
 +  promise_test(async (t) => {
@@ -1191,32 +2173,32 @@ index 0000000000000..68960b394a1ea
 +    $('price').focus();
 +    await press(TAB);
 +    await press(TAB);
-+    assert_equals(document.activeElement, $('after'), 'Tab from the high thumb');
++    assert_equals(document.activeElement, $('after'), 'Tab from the high thumb moves on to the next control (#focus)');
 +    await press(TAB, SHIFT);
 +    await press(LEFT);
-+    assert_equals($('price').value, '20,75', 'Shift+Tab from the next control reaches the high thumb');
++    assert_equals($('price').value, '20,75', 'Shift+Tab from the next control reaches the high thumb (#focus)');
 +    $('before').focus();
 +    await press(TAB);
 +    await press(LEFT);
-+    assert_equals($('price').value, '15,75', 'Tab from the previous control reaches the low thumb');
++    assert_equals($('price').value, '15,75', 'Tab from the previous control reaches the low thumb (#focus)');
 +  }, 'the thumbs sit in the sequential focus order, low then high');
 +
 +  promise_test(async (t) => {
 +    const $ = fixture(t, PRICE);
 +    $('price').focus();
 +    await press(END);
-+    assert_equals($('price').value, '80,80', 'End on the low thumb goes to the high value');
++    assert_equals($('price').value, '80,80', 'End moves the low thumb to the high value (#keyboard)');
 +    await press(RIGHT);
-+    assert_equals($('price').value, '80,80', 'ArrowRight can\'t pass the high thumb');
++    assert_equals($('price').value, '80,80', 'the low thumb never moves above the high value (#keyboard)');
 +    await press(HOME);
-+    assert_equals($('price').value, '0,80', 'Home on the low thumb goes to the minimum');
++    assert_equals($('price').value, '0,80', 'Home on the low thumb goes to the minimum, as on a single range (#keyboard)');
 +    await press(TAB);
 +    await press(HOME);
-+    assert_equals($('price').value, '0,0', 'Home on the high thumb goes to the low value');
++    assert_equals($('price').value, '0,0', 'Home moves the high thumb to the low value (#keyboard)');
 +    await press(LEFT);
-+    assert_equals($('price').value, '0,0', 'ArrowLeft can\'t pass the low thumb');
++    assert_equals($('price').value, '0,0', 'the high thumb never moves below the low value (#keyboard)');
 +    await press(END);
-+    assert_equals($('price').value, '0,100', 'End on the high thumb goes to the maximum');
++    assert_equals($('price').value, '0,100', 'End on the high thumb goes to the maximum, as on a single range (#keyboard)');
 +  }, 'Home and End stop at the other thumb, and the thumbs never cross');
 +
 +  promise_test(async (t) => {
@@ -1229,7 +2211,8 @@ index 0000000000000..68960b394a1ea
 +    await press(RIGHT);
 +    await press(TAB);
 +    await press(LEFT);
-+    assert_array_equals(seen, ['input price 25,80', 'change price 25,80', 'input price 25,75', 'change price 25,75']);
++    assert_array_equals(seen, ['input price 25,80', 'change price 25,80', 'input price 25,75', 'change price 25,75'],
++      'input and change fire at the input element whichever thumb moved, as for a single range (#events)');
 +  }, 'moving either thumb fires input and change at the input');
 +
 +  promise_test(async (t) => {
@@ -1241,16 +2224,421 @@ index 0000000000000..68960b394a1ea
 +    await press(RIGHT);
 +    await press(TAB);
 +    await press(LEFT);
-+    assert_equals($('price').value, '50,50');
-+    assert_array_equals(seen, []);
++    assert_equals($('price').value, '50,50', 'a key that would move a thumb past the other leaves it where it is (#keyboard)');
++    assert_array_equals(seen, [], 'and changes nothing, so no input or change event fires (#keyboard, #events)');
 +  }, 'a key that would move a thumb past the other fires no events');
++  // Subtests added with REQUIREMENTS.md.
++  const [PAGE_UP, PAGE_DOWN] = ['\uE00E', '\uE00F'];
++
++  // What a key does to a single range with the same attributes whose value is `value`: the keyboard section says a key
++  // moves the active thumb "as if the element were a single range whose value were that thumb's number".
++  async function onSingleRange(t, attributes, value, key) {
++    const container = document.createElement('div');
++    container.innerHTML = `<input type="range" ${attributes} value="${value}">`;
++    document.body.append(container);
++    t.add_cleanup(() => container.remove());
++    const single = container.firstElementChild;
++    single.focus();
++    await press(key);
++    const result = single.value;
++    single.blur();
++    return result;
++  }
++
++  promise_test(async (t) => {
++    const $ = fixture(t, PRICE);
++    $('price').focus();
++    await press(TAB);
++    await press(RIGHT);
++    assert_equals($('price').value, '20,85', 'precondition: Tab moved to the high thumb, and ArrowRight moved it (#focus, #keyboard)');
++    assert_equals(document.activeElement, $('price'), 'when either thumb is focused, the input is the focused element (#focus)');
++    assert_true($('price').matches(':focus'), 'the input matches :focus while its high thumb has focus (#focus, #rendering)');
++    assert_true($('price').matches(':focus-visible'), 'the input matches :focus-visible when either thumb has focus from the keyboard (#rendering)');
++    await press(TAB);
++    assert_equals(document.activeElement, $('after'), 'Tab from the high thumb moves on to the next control (#focus)');
++  }, 'while the high thumb has focus, the input is the focused element and matches :focus and :focus-visible');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `${PRICE}<label for="price" id="label">Price</label>`);
++    $('before').focus();
++    await test_driver.click($('label'));
++    assert_equals(document.activeElement, $('price'), 'precondition: clicking the label focuses the input (HTML)');
++    await press(RIGHT);
++    assert_equals($('price').value, '25,80', 'focusing the element through its label focuses the low thumb, which ArrowRight moves (#focus)');
++  }, 'focusing a multiple range through its label focuses the low thumb');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, PRICE);
++    const attributes = 'min="0" max="100" step="5"';
++    const up = await onSingleRange(t, attributes, '20', PAGE_UP);
++    const down = await onSingleRange(t, attributes, '80', PAGE_DOWN);
++    assert_not_equals(up, '20', 'precondition: Page Up moves a single range');
++    assert_not_equals(down, '80', 'precondition: Page Down moves a single range');
++    assert_true(Number(up) <= Number(down), 'precondition: the two moves don\'t cross, so the limits don\'t apply');
++    $('price').focus();
++    await press(PAGE_UP);
++    assert_equals($('price').value, `${up},80`, 'Page Up moves the low thumb as it moves a single range at the low value (#keyboard)');
++    await press(TAB);
++    await press(PAGE_DOWN);
++    assert_equals($('price').value, `${up},${down}`, 'Page Down moves the high thumb as it moves a single range at the high value (#keyboard)');
++  }, 'Page Up and Page Down move the focused thumb as they move a single range');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<div dir="rtl">${PRICE}</div>`);
++    const attributes = 'min="0" max="100" step="5" dir="rtl"';
++    const right = await onSingleRange(t, attributes, '20', RIGHT);
++    const left = await onSingleRange(t, attributes, '80', LEFT);
++    assert_not_equals(right, '20', 'precondition: ArrowRight moves a single right-to-left range');
++    assert_not_equals(left, '80', 'precondition: ArrowLeft moves a single right-to-left range');
++    $('price').focus();
++    await press(RIGHT);
++    assert_equals($('price').value, `${right},80`, 'ArrowRight moves the low thumb as it moves a single right-to-left range (#keyboard, #rendering)');
++    await press(TAB);
++    await press(LEFT);
++    assert_equals($('price').value, `${right},${left}`, 'ArrowLeft moves the high thumb as it moves a single right-to-left range (#keyboard, #rendering)');
++  }, 'in a right-to-left context the arrow keys move each thumb as on a single right-to-left range');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, PRICE);
++    const seen = [];
++    const record = (event) => seen.push(`${event.type} at ${event.target.id || event.target.localName}`);
++    for (const type of ['input', 'change']) {
++      window.addEventListener(type, record, true);
++      t.add_cleanup(() => window.removeEventListener(type, record, true));
++    }
++    $('price').focus();
++    await press(RIGHT);
++    await press(TAB);
++    await press(LEFT);
++    assert_equals($('price').value, '25,75', 'precondition: both thumbs moved (#keyboard)');
++    assert_array_equals(seen, ['input at price', 'change at price', 'input at price', 'change at price'],
++      'input and change fire at the input element, whichever thumb moved, and at no other element, even as seen by a capturing listener on the window (#events)');
++  }, 'events from either thumb are dispatched at the input element and nowhere else');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, PRICE);
++    const seen = [];
++    const record = (event) => seen.push(`${event.type} ${event.isTrusted} ${event.bubbles}`);
++    for (const type of ['input', 'change']) {
++      document.body.addEventListener(type, record);
++      t.add_cleanup(() => document.body.removeEventListener(type, record));
++    }
++    $('price').focus();
++    await press(TAB);
++    await press(LEFT);
++    assert_equals($('price').value, '20,75', 'precondition: the high thumb moved (#keyboard)');
++    assert_array_equals(seen, ['input true true', 'change true true'],
++      'the user agent fires input and change for the high thumb as for a single range: trusted, and bubbling (#events)');
++  }, 'input and change for the high thumb are trusted and bubble, as for a single range');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, PRICE);
++    $('price').focus();
++    await press(TAB);
++    await press(HOME);
++    assert_equals($('price').value, '20,20', 'Home on the high thumb moves it to the low value, also when the low thumb isn\'t at the minimum (#keyboard)');
++  }, 'Home on the high thumb moves it to the low value when the low thumb is above the minimum');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, PRICE);
++    $('price').focus();
++    await press(TAB);
++    await press(RIGHT);
++    assert_equals($('price').value, '20,85', 'precondition: Tab moved to the high thumb, and ArrowRight moved it (#focus, #keyboard)');
++    await press(TAB);
++    assert_equals(document.activeElement, $('after'), 'precondition: Tab from the high thumb moved on to the next control (#focus)');
++    $('price').focus();
++    await press(RIGHT);
++    assert_equals($('price').value, '25,85', 'focus() focuses the low thumb, even after the high thumb last had focus, so ArrowRight moves the low thumb (#focus)');
++  }, 'focus() focuses the low thumb after the high thumb had focus');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `${PRICE}<label for="price" id="label">Price</label>`);
++    $('price').focus();
++    await press(TAB);
++    await press(RIGHT);
++    assert_equals($('price').value, '20,85', 'precondition: Tab moved to the high thumb, and ArrowRight moved it (#focus, #keyboard)');
++    await press(TAB);
++    assert_equals(document.activeElement, $('after'), 'precondition: Tab from the high thumb moved on to the next control (#focus)');
++    await test_driver.click($('label'));
++    assert_equals(document.activeElement, $('price'), 'precondition: clicking the label focuses the input (HTML)');
++    await press(RIGHT);
++    assert_equals($('price').value, '25,85', 'focusing the element through its label focuses the low thumb, even after the high thumb last had focus (#focus)');
++  }, 'focusing a multiple range through its label focuses the low thumb after the high thumb had focus');
++
++  promise_test(async (t) => {
++    const attributes = 'min="0" max="100" step="5"';
++    const up = await onSingleRange(t, attributes, '75', PAGE_UP);
++    const down = await onSingleRange(t, attributes, '25', PAGE_DOWN);
++    assert_greater_than(Number(up), 80, 'precondition: Page Up moves a single range at 75 above 80');
++    assert_less_than(Number(down), 20, 'precondition: Page Down moves a single range at 25 below 20');
++
++    const $ = fixture(t, PRICE.replace('20,80', '75,80'));
++    const seen = [];
++    $('price').addEventListener('input', () => seen.push('input'));
++    $('price').addEventListener('change', () => seen.push('change'));
++    $('price').focus();
++    await press(PAGE_UP);
++    assert_equals($('price').value, '75,80', 'a key that would move the low thumb past the high one leaves it where it is, and doesn\'t stop it at the high value (#keyboard)');
++    assert_array_equals(seen, [], 'and changes nothing, so no input or change event fires (#keyboard, #events)');
++    await press(RIGHT);
++    assert_equals($('price').value, '80,80', 'precondition: the low thumb has focus, and ArrowRight moves it to the high value (#keyboard)');
++    $('price').value = '20,25';
++    seen.length = 0;
++    await press(TAB);
++    await press(PAGE_DOWN);
++    assert_equals($('price').value, '20,25', 'a key that would move the high thumb past the low one leaves it where it is, and doesn\'t stop it at the low value (#keyboard)');
++    assert_array_equals(seen, [], 'and changes nothing, so no input or change event fires (#keyboard, #events)');
++    await press(LEFT);
++    assert_equals($('price').value, '20,20', 'precondition: the high thumb has focus, and ArrowLeft moves it to the low value (#keyboard)');
++    assert_array_equals(seen, ['input', 'change'], 'ArrowLeft, which moved the thumb, fired input and change (#events)');
++  }, 'a key whose step would carry a thumb past the other leaves it where it is');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple/manual/assistive-technology-manual.html b/third_party/blink/web_tests/wpt_internal/range-multiple/manual/assistive-technology-manual.html
+new file mode 100644
+index 0000000000000..94d469cc85889
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/range-multiple/manual/assistive-technology-manual.html
+@@ -0,0 +1,103 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Range inputs with two thumbs: the group and its two sliders in the accessibility tree (manual)</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple/spec/#a11y">
++<script src="/resources/testharness.js"></script>
++<script>setup({ explicit_timeout: true });</script>
++<script src="/resources/testharnessreport.js"></script>
++<style>
++  .step { border: 1px solid; padding: 0 1em 1em; margin-block: 1em; }
++  .step button { font: inherit; margin-inline-end: 0.5em; }
++  .precondition { font-weight: bold; color: #a40e26; }
++  input[type=range] { width: 300px; }
++</style>
++<body>
++<h1>The group and its two sliders in the accessibility tree</h1>
++<p>
++  "The input element is exposed as a group, named by its label. Each thumb is exposed as its own slider, inside the
++  group, in the order low then high" (#a11y). Each thumb is a part of the input, not an element, so testdriver.js can't
++  read its role, name, or values; a person runs this test. Turn on a screen reader, or open the browser's accessibility
++  inspector (in Chrome DevTools, the Elements panel's Accessibility pane, with the full accessibility tree), and press
++  Pass or Fail for each step. Each step first checks by script that its range is a multiple range with the value the step
++  expects; in a browser without the feature it isn't, and the step fails at once with its buttons disabled.
++</p>
++
++<div class="step" data-step="group" data-range="price" data-values="20,80">
++  <h2>1. The input is a group named by its label, with two sliders, low then high</h2>
++  <p><label>Price <input type="range" id="price" min="0" max="200" value="20,80" multiple></label></p>
++  <p>Inspect the range: it should be a <code>group</code> named "Price", and its children should be two sliders, the
++    low one first. A screen reader moving into it should say something like "Price, group", and Tab should reach the
++    low slider, then the high one.</p>
++</div>
++
++<div class="step" data-step="names" data-range="stay" data-values="3,10">
++  <h2>2. The sliders are named after the label, plus "low" and "high"</h2>
++  <p><label>Stay, in nights <input type="range" id="stay" min="1" max="31" value="3,10" multiple></label></p>
++  <p>The first slider should be named "Stay, in nights low" and the second "Stay, in nights high", with the two words in
++    the browser's language. Neither name may be just the label.</p>
++</div>
++
++<div class="step" data-step="values" data-range="budget" data-values="20,80">
++  <h2>3. Each slider's value, minimum, and maximum tell how far it can move</h2>
++  <p><label>Budget <input type="range" id="budget" min="0" max="200" value="20,80" multiple></label></p>
++  <p>The low slider should have <code>aria-valuenow</code> 20, <code>aria-valuemin</code> 0 (the minimum), and
++    <code>aria-valuemax</code> 80 (the high value). The high slider should have <code>aria-valuenow</code> 80,
++    <code>aria-valuemin</code> 20 (the low value), and <code>aria-valuemax</code> 200 (the maximum). A screen reader
++    reads the low slider as "Budget low, 20" and the high one as "Budget high, 80".</p>
++</div>
++
++<div class="step" data-step="live" data-range="years" data-values="1970,1999">
++  <h2>4. The values follow the thumbs</h2>
++  <p><label>Years <input type="range" id="years" min="1950" max="2025" value="1970,1999" multiple></label></p>
++  <p>Tab to the low thumb and press the Right arrow key three times. The low slider should now report 1973, and the high
++    slider's <code>aria-valuemin</code> should be 1973 too. Tab to the high thumb and press the Left arrow key: it should
++    report 1998, and the low slider's <code>aria-valuemax</code> 1998. Each change should be announced.</p>
++</div>
++
++<div class="step" data-step="orientation" data-range="vertical" data-values="20,80">
++  <h2>5. The orientation is the same as for a single range</h2>
++  <p>
++    <label>Level <input type="range" id="vertical" value="20,80" multiple style="writing-mode: vertical-lr; height: 150px; width: auto"></label>
++    <label>Single <input type="range" id="vertical-single" value="50" style="writing-mode: vertical-lr; height: 150px; width: auto"></label>
++  </p>
++  <p>Inspect the single range: note its orientation (vertical in a browser that lays a vertical range out vertically).
++    Both sliders of "Level" should have the same orientation as it.</p>
++</div>
++<script>
++  'use strict';
++  // Every step gets its buttons now, so the steps can be done in any order; the subtests (which run one at a time) wait
++  // for the answers. First, script checks each step's precondition: its range is a multiple range with the expected
++  // value. In a browser without the feature it isn't, and what the inspector shows (one slider) could be mistaken for a
++  // pass or a fail of the step itself, so there the step fails at once and its Pass and Fail buttons are disabled.
++  for (const step of document.querySelectorAll('[data-step]')) {
++    const title = step.querySelector('h2').textContent.replace(/^\d+\.\s*/, '');
++    let precondition = null;
++    try {
++      assert_true('values' in HTMLInputElement.prototype, 'precondition: the browser supports values, the spec\'s feature detection (#intro)');
++      const range = document.getElementById(step.dataset.range);
++      assert_equals(range.value, step.dataset.values, `precondition: #${range.id} is a multiple range whose value is "${step.dataset.values}" (#the-value)`);
++      assert_array_equals(range.values, step.dataset.values.split(',').map(Number), `precondition: #${range.id}.values is its two numbers (#the-values-attribute)`);
++    } catch (error) {
++      precondition = error;
++    }
++    const answer = new Promise((resolve, reject) => {
++      const pass = document.createElement('button');
++      const fail = document.createElement('button');
++      pass.textContent = 'Pass';
++      fail.textContent = 'Fail';
++      pass.onclick = () => { step.dataset.result = 'pass'; resolve(); };
++      fail.onclick = () => { step.dataset.result = 'fail'; reject(new Error('the tester heard or saw a different result than the step describes')); };
++      step.append(pass, fail);
++      if (precondition) {
++        pass.disabled = fail.disabled = true;
++        step.dataset.result = 'fail';
++        const note = document.createElement('p');
++        note.className = 'precondition';
++        note.textContent = `Failed before you could check it: ${precondition.message}`;
++        step.append(note);
++      }
++    });
++    answer.catch(() => {});
++    promise_test(() => (precondition ? Promise.reject(precondition) : answer), title);
++  }
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple/manual/rendering-manual.html b/third_party/blink/web_tests/wpt_internal/range-multiple/manual/rendering-manual.html
+new file mode 100644
+index 0000000000000..f9f8f5c9f50b9
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/range-multiple/manual/rendering-manual.html
+@@ -0,0 +1,124 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Range inputs with two thumbs: drawing and styling the thumbs (manual)</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple/spec/#rendering">
++<script src="/resources/testharness.js"></script>
++<script>setup({ explicit_timeout: true });</script>
++<script src="/resources/testharnessreport.js"></script>
++<style>
++  .step { border: 1px solid; padding: 0 1em 1em; margin-block: 1em; }
++  .step button { font: inherit; margin-inline-end: 0.5em; }
++  .precondition { font-weight: bold; color: #a40e26; }
++  input[type=range] { width: 300px; }
++  /* Step 4: #example-styling. */
++  #styled::slider-thumb { background: navy; }
++  #styled::slider-thumb(high) { background: teal; }
++  #styled::slider-fill { background: skyblue; }
++  #styled-single::slider-thumb(low), #styled-single::slider-thumb(high) { background: red; }
++  /* Step 5: #example-thumb-states. */
++  #focused::slider-thumb:focus-visible { outline: 2px solid navy; outline-offset: 2px; }
++  #focused::slider-thumb(high):active { scale: 1.2; }
++  /* Step 6: #example-thumb-states-single. */
++  #single::slider-thumb:hover, #two::slider-thumb:hover { scale: 1.5; }
++  #single::slider-thumb:active, #two::slider-thumb:active { scale: 2; }
++</style>
++<body>
++<h1>Drawing and styling the thumbs</h1>
++<p>
++  How a range is drawn, and which thumb a rule styles, can't be read by script, so a person runs this test. Press Pass or
++  Fail for each step. Each step first checks by script that its range is a multiple range, and, for the styling steps,
++  that the pseudo-elements parse; in a browser without the feature they aren't, and the step fails at once with its
++  buttons disabled.
++</p>
++
++<div class="step" data-step="two-thumbs" data-range="price" data-values="20,80">
++  <h2>1. Two thumbs on one track, with the part between them highlighted</h2>
++  <p><input type="range" id="price" min="0" max="100" value="20,80" multiple aria-label="Price"></p>
++  <p>The range should show two thumbs, one a fifth of the way along the track and one four fifths, and the track between
++    them should be drawn as selected (the way a single range draws the part from its start to its thumb). Nothing else of
++    the track is drawn as selected.</p>
++</div>
++
++<div class="step" data-step="rtl" data-range="rtl" data-values="20,80">
++  <h2>2. In a right-to-left context the low thumb is on the right</h2>
++  <p dir="rtl"><input type="range" id="rtl" min="0" max="100" value="20,80" multiple aria-label="Price"></p>
++  <p>The thumbs should be a fifth of the way from the <strong>right</strong> end (20) and four fifths (80). Press the
++    low thumb's Right arrow key (Tab to it first): it should move the way a single right-to-left range's thumb moves for
++    the same key.</p>
++</div>
++
++<div class="step" data-step="vertical" data-range="vertical" data-values="20,80">
++  <h2>3. In a vertical writing mode the thumbs are drawn along the vertical track</h2>
++  <p>
++    <input type="range" id="vertical" value="20,80" multiple aria-label="Level" style="writing-mode: vertical-lr; width: auto; height: 150px">
++    <input type="range" value="20" aria-label="Single" style="writing-mode: vertical-lr; width: auto; height: 150px">
++  </p>
++  <p>The first range should be drawn like the second, a single range at 20, but with a second thumb at 80 and the part
++    between the thumbs drawn as selected.</p>
++</div>
++
++<div class="step" data-step="styling" data-range="styled" data-values="20,80" data-selectors="::slider-thumb(high) ::slider-thumb(low) ::slider-fill">
++  <h2>4. ::slider-thumb styles both thumbs, ::slider-thumb(high) one, ::slider-fill the part between them, and neither argument matches on a single range</h2>
++  <p><input type="range" id="styled" min="0" max="100" value="20,80" multiple aria-label="Price"></p>
++  <p><input type="range" id="styled-single" min="0" max="100" value="50" aria-label="Single"></p>
++  <p>The page styles <code>::slider-thumb { background: navy }</code>, <code>::slider-thumb(high) { background: teal
++    }</code>, and <code>::slider-fill { background: skyblue }</code> on the first range. The low thumb should be navy,
++    the high thumb teal, and the track between them sky blue, from one thumb to the other. The second range, a single
++    range, is styled red by <code>::slider-thumb(low)</code> and <code>::slider-thumb(high)</code>, neither of which
++    matches on a single range: its thumb should not be red.</p>
++</div>
++
++<div class="step" data-step="focus" data-range="focused" data-values="20,80" data-selectors="::slider-thumb:focus-visible ::slider-thumb(high):active">
++  <h2>5. The focus indicator is on the active thumb, and ::slider-thumb:focus-visible matches only it</h2>
++  <p><button type="button">Start here</button> <input type="range" id="focused" min="0" max="100" value="20,80" multiple aria-label="Price"></p>
++  <p>Click "Start here" and press Tab: a navy outline should appear around the <strong>low</strong> thumb only, not
++    around the high thumb and not around the whole control. Press Tab again: the outline should move to the high
++    thumb. Press and hold the high thumb: it should grow while it is pressed, and the low thumb shouldn't.</p>
++</div>
++
++<div class="step" data-step="hover" data-range="two" data-values="20,80" data-selectors="::slider-thumb:hover ::slider-thumb:active">
++  <h2>6. ::slider-thumb:hover and :active match only the thumb under the pointer, on a single range too</h2>
++  <p>
++    <input type="range" id="single" min="0" max="100" value="50" aria-label="Single">
++    <input type="range" id="two" min="0" max="100" value="20,80" multiple aria-label="Two">
++  </p>
++  <p>Move the pointer over the track of the first range, away from its thumb: the thumb shouldn't grow. Move it over the
++    thumb: the thumb should grow to one and a half times its size, and press it: twice. On the second range, hovering
++    over one thumb grows only that thumb.</p>
++</div>
++<script>
++  'use strict';
++  for (const step of document.querySelectorAll('[data-step]')) {
++    const title = step.querySelector('h2').textContent.replace(/^\d+\.\s*/, '');
++    let precondition = null;
++    try {
++      assert_true('values' in HTMLInputElement.prototype, 'precondition: the browser supports values, the spec\'s feature detection (#intro)');
++      const range = document.getElementById(step.dataset.range);
++      assert_equals(range.value, step.dataset.values, `precondition: #${range.id} is a multiple range whose value is "${step.dataset.values}" (#the-value)`);
++      for (const selector of (step.dataset.selectors ?? '').split(' ').filter(Boolean)) {
++        assert_true(CSS.supports(`selector(${selector})`), `precondition: ${selector} parses (#rendering)`);
++      }
++    } catch (error) {
++      precondition = error;
++    }
++    const answer = new Promise((resolve, reject) => {
++      const pass = document.createElement('button');
++      const fail = document.createElement('button');
++      pass.textContent = 'Pass';
++      fail.textContent = 'Fail';
++      pass.onclick = () => { step.dataset.result = 'pass'; resolve(); };
++      fail.onclick = () => { step.dataset.result = 'fail'; reject(new Error('the tester saw a different result than the step describes')); };
++      step.append(pass, fail);
++      if (precondition) {
++        pass.disabled = fail.disabled = true;
++        step.dataset.result = 'fail';
++        const note = document.createElement('p');
++        note.className = 'precondition';
++        note.textContent = `Failed before you could check it: ${precondition.message}`;
++        step.append(note);
++      }
++    });
++    answer.catch(() => {});
++    promise_test(() => (precondition ? Promise.reject(precondition) : answer), title);
++  }
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple/pointer.html b/third_party/blink/web_tests/wpt_internal/range-multiple/pointer.html
 new file mode 100644
-index 0000000000000..5989b8e50b9e9
+index 0000000000000..4229807905502
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/range-multiple/pointer.html
-@@ -0,0 +1,73 @@
+@@ -0,0 +1,121 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>Range inputs with two thumbs: pointer</title>
@@ -1283,34 +2671,34 @@ index 0000000000000..5989b8e50b9e9
 +  promise_test(async (t) => {
 +    const input = fixture(t, '20,50');
 +    await at(input, 80).pointerDown().pointerUp().send();
-+    assert_equals(input.values[0], 20, 'low');
-+    near(input.values[1], 90, 'high');
++    assert_equals(input.values[0], 20, 'the low thumb, farther from the press, stays (#pointer)');
++    near(input.values[1], 90, 'the nearest thumb, the high one, moves to where the user pressed (#pointer)');
 +    const high = input.values[1];
 +    await new test_driver.Actions().keyDown(RIGHT).keyUp(RIGHT).send();
-+    assert_array_equals(input.values, [20, high + 10], 'the high thumb has focus');
++    assert_array_equals(input.values, [20, high + 10], 'the picked thumb becomes the active thumb and has focus, so ArrowRight moves it (#pointer)');
 +  }, 'pressing nearer the high thumb moves and focuses it');
 +
 +  promise_test(async (t) => {
 +    const input = fixture(t, '20,50');
 +    await at(input, -100).pointerDown().pointerUp().send();
-+    assert_array_equals(input.values, [0, 50]);
++    assert_array_equals(input.values, [0, 50], 'the nearest thumb, the low one, moves to where the user pressed (#pointer)');
 +  }, 'pressing nearer the low thumb moves it');
 +
 +  promise_test(async (t) => {
 +    const input = fixture(t, '20,50');
 +    await at(input, -60).pointerDown().pointerMove(80, 0, { origin: input }).pointerUp().send();
-+    assert_array_equals(input.values, [50, 50]);
++    assert_array_equals(input.values, [50, 50], 'while the user drags, the picked thumb follows the pointer and stops at the other thumb (#pointer)');
 +  }, 'a dragged thumb stops at the other thumb');
 +
 +  promise_test(async (t) => {
 +    const input = fixture(t, '50,50');
 +    await at(input, 0).pointerDown().pointerMove(-80, 0, { origin: input }).pointerUp().send();
-+    assert_equals(input.values[1], 50, 'dragging down from both thumbs keeps the high thumb');
-+    near(input.values[0], 10, 'and moves the low one');
++    assert_equals(input.values[1], 50, 'a press on two thumbs that meet, then a drag down, picks the low thumb, so the high one stays (#pointer)');
++    near(input.values[0], 10, 'and the low thumb follows the pointer (#pointer)');
 +    input.value = '50,50';
 +    await at(input, 0).pointerDown().pointerMove(80, 0, { origin: input }).pointerUp().send();
-+    assert_equals(input.values[0], 50, 'dragging up from both thumbs keeps the low thumb');
-+    near(input.values[1], 90, 'and moves the high one');
++    assert_equals(input.values[0], 50, 'a press on two thumbs that meet, then a drag up, picks the high thumb, so the low one stays (#pointer)');
++    near(input.values[1], 90, 'and the high thumb follows the pointer (#pointer)');
 +  }, 'when the thumbs meet, the drag direction picks the thumb');
 +
 +  promise_test(async (t) => {
@@ -1319,17 +2707,167 @@ index 0000000000000..5989b8e50b9e9
 +    input.addEventListener('input', () => seen.push('input'));
 +    input.addEventListener('change', () => seen.push(`change ${input.value}`));
 +    await at(input, 80).pointerDown().pointerMove(60, 0, { origin: input }).pointerUp().send();
-+    assert_true(seen.length >= 2, 'events fired');
-+    assert_equals(seen.at(-1), `change ${input.value}`, 'change comes last');
-+    assert_array_equals(seen.slice(0, -1).filter((e) => e !== 'input'), [], 'only input events before it');
++    assert_equals(input.values[0], 20, 'precondition: the drag moved only the high thumb, and the low value stayed (#pointer)');
++    near(input.values[1], 80, 'precondition: the high thumb followed the pointer (#pointer)');
++    assert_true(seen.length >= 2, 'input fires as the thumb moves, and change when the user commits (#events)');
++    assert_equals(seen.at(-1), `change ${input.value}`, 'change fires last, on releasing the pointer (#events)');
++    assert_array_equals(seen.slice(0, -1).filter((e) => e !== 'input'), [], 'only input events fire before change (#events)');
 +  }, 'dragging fires input as the thumb moves and change on release');
++  // Subtests added with REQUIREMENTS.md.
++  promise_test(async (t) => {
++    const input = fixture(t, '50,50');
++    await at(input, -80).pointerDown().pointerUp().send();
++    assert_equals(input.values[1], 50, 'thumbs at the same position: a press before them picks the low thumb, so the high one stays (#pointer)');
++    near(input.values[0], 10, 'and the low thumb moves to where the user pressed (#pointer)');
++    input.value = '50,50';
++    await at(input, 80).pointerDown().pointerUp().send();
++    assert_equals(input.values[0], 50, 'a press after them picks the high thumb, so the low one stays (#pointer)');
++    near(input.values[1], 90, 'and the high thumb moves to where the user pressed (#pointer)');
++  }, 'when the thumbs meet, a press before them moves the low thumb, and a press after them the high thumb');
++
++  promise_test(async (t) => {
++    const input = fixture(t, '20,50');
++    input.dir = 'rtl';
++    await at(input, 80).pointerDown().pointerUp().send();
++    assert_equals(input.values[1], 50, 'in a right-to-left context the right end is the minimum, so a press there is nearer the low thumb and the high one stays (#rendering, #pointer)');
++    near(input.values[0], 10, 'and the low thumb moves to it (#rendering, #pointer)');
++  }, 'in a right-to-left context the low thumb is on the right');
++
++  promise_test(async (t) => {
++    const input = fixture(t, '20,50');
++    await at(input, 80).pointerDown().pointerUp().send();
++    near(input.values[1], 90, 'precondition: the press moved the high thumb (#pointer)');
++    assert_equals(document.activeElement, input, 'the picked thumb is focused, and when either thumb is focused the input is the focused element (#pointer, #focus)');
++  }, 'after a press moves the high thumb, the input is the focused element');
++
++  promise_test(async (t) => {
++    const input = fixture(t, '20,80');
++    await at(input, -20).pointerDown().pointerUp().send();
++    near(input.values[0], 40, 'a press between the thumbs at about 40 is nearest the low thumb (20), so the low thumb moves there (#pointer)');
++    assert_equals(input.values[1], 80, 'and the high thumb, farther from the press, stays (#pointer)');
++  }, 'a press between the thumbs, nearer the low one, moves the low thumb');
++
++  promise_test(async (t) => {
++    const input = fixture(t, '20,80');
++    await at(input, 20).pointerDown().pointerUp().send();
++    near(input.values[1], 60, 'a press between the thumbs at about 60 is nearest the high thumb (80), so the high thumb moves there (#pointer)');
++    assert_equals(input.values[0], 20, 'and the low thumb, farther from the press, stays (#pointer)');
++  }, 'a press between the thumbs, nearer the high one, moves the high thumb');
++
++  promise_test(async (t) => {
++    const input = fixture(t, '20,50');
++    await at(input, 0).pointerDown().pointerMove(-100, 0, { origin: input }).pointerUp().send();
++    assert_array_equals(input.values, [20, 20], 'while the user drags, the picked high thumb follows the pointer and stops at the low thumb (#pointer)');
++  }, 'a dragged high thumb stops at the low thumb');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple/resources/blank.html b/third_party/blink/web_tests/wpt_internal/range-multiple/resources/blank.html
+new file mode 100644
+index 0000000000000..0a299359da62e
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/range-multiple/resources/blank.html
+@@ -0,0 +1,4 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Form submission target</title>
++<!-- form-submission.html submits forms here, in an iframe, and reads the query string. -->
+diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple/styling.html b/third_party/blink/web_tests/wpt_internal/range-multiple/styling.html
+new file mode 100644
+index 0000000000000..61950879d67d7
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/range-multiple/styling.html
+@@ -0,0 +1,86 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Range inputs with two thumbs: the thumb pseudo-elements and their states parse</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple/spec/#rendering">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<body>
++<!-- Which thumb a rule styles, and whether a state matches, can't be read by script: getComputedStyle() doesn't take
++     these pseudo-elements. manual/rendering-manual.html and the native demo check those by eye. -->
++<script>
++  'use strict';
++
++  const parses = (selector) => CSS.supports(`selector(${selector})`);
++
++  // A rule with the selector is kept in a style sheet, and its selectorText serializes to the same selector.
++  function kept(t, selector) {
++    const style = document.createElement('style');
++    document.head.append(style);
++    t.add_cleanup(() => style.remove());
++    try {
++      style.sheet.insertRule(`${selector} { color: red }`);
++    } catch {
++      return null;
++    }
++    return style.sheet.cssRules[0].selectorText;
++  }
++
++  test((t) => {
++    // CSSOM serializes attribute values as quoted strings, so the third selector comes back with "range".
++    for (const [selector, serialized] of [['::slider-thumb(low)', '::slider-thumb(low)'], ['::slider-thumb(high)', '::slider-thumb(high)'],
++      ['input[type=range][multiple]::slider-thumb(high)', 'input[type="range"][multiple]::slider-thumb(high)']]) {
++      assert_true(parses(selector), `${selector} is a valid selector: ::slider-thumb() takes low or high (#rendering)`);
++      assert_equals(kept(t, selector), serialized, `a style sheet keeps a rule with ${selector} (#rendering)`);
++    }
++  }, '::slider-thumb(low) and ::slider-thumb(high) parse');
++
++  test(() => {
++    assert_true(parses('::slider-thumb(low)'), 'precondition: ::slider-thumb(low) parses (#rendering)');
++    for (const selector of ['::slider-thumb(middle)', '::slider-thumb(low high)', '::slider-thumb(low, high)',
++      '::slider-thumb()', '::slider-thumb(1)']) {
++      assert_false(parses(selector), `${selector} isn't valid: the grammar is ::slider-thumb( [ low | high ] ) (#rendering)`);
++    }
++  }, '::slider-thumb() takes only the keyword low or high');
++
++  test((t) => {
++    assert_true(parses('::slider-thumb(low)'), 'precondition: ::slider-thumb(low) parses (#rendering)');
++    for (const selector of ['::slider-thumb:focus', '::slider-thumb:focus-visible', '::slider-thumb:hover', '::slider-thumb:active',
++      '::slider-thumb(low):focus-visible', '::slider-thumb(high):active', '::slider-thumb(high):hover', '::slider-thumb(low):focus']) {
++      assert_true(parses(selector), `${selector} is valid: :focus, :focus-visible, :hover, and :active can follow the thumb pseudo-elements (#rendering)`);
++      assert_equals(kept(t, `input[type=range]${selector}`), `input[type="range"]${selector}`, `a style sheet keeps a rule with ${selector} (#rendering)`);
++    }
++  }, ':focus, :focus-visible, :hover, and :active can follow ::slider-thumb, ::slider-thumb(low), and ::slider-thumb(high)');
++
++  test((t) => {
++    assert_true(parses('::slider-thumb(low)'), 'precondition: ::slider-thumb(low) parses (#rendering)');
++    // The examples in #example-thumb-states, #example-thumb-states-single, and #example-styling.
++    const style = document.createElement('style');
++    style.textContent = `
++      input[type=range][multiple]::slider-thumb:focus-visible { outline: 2px solid navy; outline-offset: 2px; }
++      input[type=range][multiple]::slider-thumb(high):active { scale: 1.2; }
++      input[type=range]::slider-thumb:hover { scale: 1.1; }
++      input[type=range]::slider-thumb:active { scale: 1.25; }
++      input[type=range][multiple]::slider-thumb { background: navy; }
++      input[type=range][multiple]::slider-thumb(high) { background: teal; }
++      input[type=range][multiple]::slider-fill { background: skyblue; }`;
++    document.head.append(style);
++    t.add_cleanup(() => style.remove());
++    assert_array_equals([...style.sheet.cssRules].map((rule) => rule.selectorText), [
++      'input[type="range"][multiple]::slider-thumb:focus-visible',
++      'input[type="range"][multiple]::slider-thumb(high):active',
++      'input[type="range"]::slider-thumb:hover',
++      'input[type="range"]::slider-thumb:active',
++      'input[type="range"][multiple]::slider-thumb',
++      'input[type="range"][multiple]::slider-thumb(high)',
++      'input[type="range"][multiple]::slider-fill',
++    ], 'every rule of the spec\'s styling examples is kept (#example-thumb-states, #example-thumb-states-single, #example-styling)');
++  }, 'the styling examples\' rules are all kept');
++
++  test(() => {
++    assert_true(parses('::slider-thumb(low)'), 'precondition: ::slider-thumb(low) parses (#rendering)');
++    // CSS keywords, like the names of pseudo-elements, are ASCII case-insensitive (CSS Values 4 §3.1, Selectors 4 §4.4).
++    for (const selector of ['::slider-thumb(LOW)', '::slider-thumb(High)', '::SLIDER-THUMB(high)']) {
++      assert_true(parses(selector), `${selector} is valid: the keywords of ::slider-thumb( [ low | high ] ) are ASCII case-insensitive (#rendering)`);
++    }
++  }, 'the keyword of ::slider-thumb() is ASCII case-insensitive');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple/value.html b/third_party/blink/web_tests/wpt_internal/range-multiple/value.html
 new file mode 100644
-index 0000000000000..27dc8e8841455
+index 0000000000000..944331f659300
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/range-multiple/value.html
-@@ -0,0 +1,111 @@
+@@ -0,0 +1,212 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>Range inputs with two thumbs: the value and its sanitization</title>
@@ -1354,8 +2892,8 @@ index 0000000000000..27dc8e8841455
 +
 +  test(() => {
 +    const input = document.getElementById('parsed');
-+    assert_equals(input.value, '20,80');
-+    assert_equals(input.defaultValue, '80,20', 'the value attribute is left as written');
++    assert_equals(input.value, '20,80', 'the value sanitization algorithm swaps a low number greater than the high one (#the-value)');
++    assert_equals(input.defaultValue, '80,20', 'the value attribute is left as written (sanitization changes the value, not the attribute; #the-value)');
 +  }, 'a parsed multiple range sorts its value');
 +
 +  const cases = [
@@ -1383,48 +2921,51 @@ index 0000000000000..27dc8e8841455
 +    [{ step: '0.1', value: '0.3,0.7' }, '0.3,0.7'],
 +    [{ step: '0', value: '2.5,3.5' }, '3,4'],
 +    [{ min: '50', max: '10' }, '50,50'],
++    [{ value: '50,50' }, '50,50'],
++    [{ value: '50,50', mingap: '10' }, '50,50'],
 +  ];
 +  for (const [attributes, expected] of cases) {
 +    test((t) => {
-+      assert_equals(range(t, attributes).value, expected);
++      assert_equals(range(t, attributes).value, expected,
++        `the value sanitization algorithm and clamping a range number should give "${expected}" (#the-value)`);
 +    }, `${JSON.stringify(attributes)} gives the value "${expected}"`);
 +  }
 +
 +  test((t) => {
 +    const input = range(t);
 +    input.value = '80,20';
-+    assert_equals(input.value, '20,80', 'sorted');
++    assert_equals(input.value, '20,80', 'setting value runs the value sanitization algorithm, which sorts the numbers (#stepping, #the-value)');
 +    input.value = '';
-+    assert_equals(input.value, '0,100', 'empty');
++    assert_equals(input.value, '0,100', 'an empty value gives the minimum and the maximum (#the-value)');
 +    input.value = null;
-+    assert_equals(input.value, '0,100', 'null');
++    assert_equals(input.value, '0,100', 'null is the empty string for the value setter, so the minimum and the maximum (#the-value)');
 +  }, 'setting value sanitizes it');
 +
 +  test((t) => {
 +    const input = range(t, { value: '20,80' });
 +    input.max = '50';
-+    assert_equals(input.value, '20,50', 'max lowered');
++    assert_equals(input.value, '20,50', 'lowering max runs the value sanitization algorithm, clamping the high number (#attribute-changes)');
 +    input.min = '30';
-+    assert_equals(input.value, '30,50', 'min raised');
++    assert_equals(input.value, '30,50', 'raising min runs the value sanitization algorithm, clamping the low number (#attribute-changes)');
 +    input.removeAttribute('min');
 +    input.removeAttribute('max');
-+    assert_equals(input.value, '30,50', 'removing them clamps nothing back');
++    assert_equals(input.value, '30,50', 'removing min and max sanitizes the current value, which brings nothing back (#attribute-changes)');
 +  }, 'changing min and max clamps the value');
 +
 +  test((t) => {
 +    const input = range(t, { value: '21,79' });
 +    input.step = '10';
-+    assert_equals(input.value, '20,80');
++    assert_equals(input.value, '20,80', 'changing step runs the value sanitization algorithm, which rounds each number to a step (#attribute-changes)');
 +  }, 'changing step rounds the value to a step');
 +
 +  test((t) => {
 +    const input = range(t, { value: '20,80' });
 +    input.setAttribute('value', '10,90');
-+    assert_equals(input.value, '10,90', 'before the value is changed');
++    assert_equals(input.value, '10,90', 'while the dirty value flag is false, the value follows the value attribute (#the-value)');
 +    input.value = '30,70';
 +    input.setAttribute('value', '40,60');
-+    assert_equals(input.value, '30,70', 'after');
-+    assert_equals(input.defaultValue, '40,60', 'defaultValue');
++    assert_equals(input.value, '30,70', 'the value setter sets the dirty value flag, so the value no longer follows the attribute (#stepping)');
++    assert_equals(input.defaultValue, '40,60', 'defaultValue still reflects the value attribute');
 +  }, 'the value follows the value attribute until it is changed');
 +
 +  test((t) => {
@@ -1432,14 +2973,112 @@ index 0000000000000..27dc8e8841455
 +    input.multiple = false;
 +    input.value = '30';
 +    input.multiple = true;
-+    assert_equals(input.value, '30,100');
++    assert_equals(input.value, '30,100', 'gaining multiple runs the multiple range sanitization: the number is the low value and the high value is the maximum (#attribute-changes)');
 +  }, 'a range that gains multiple keeps its number as the low value');
 +
 +  test((t) => {
 +    const input = range(t, { value: '20,80' });
 +    input.multiple = false;
-+    assert_equals(input.value, '20');
++    assert_equals(input.value, '20', 'losing multiple sets the value to the low value (#attribute-changes)');
 +  }, 'a range that loses multiple keeps its low value');
++  // Cases added with REQUIREMENTS.md. Each one gives a value that a browser without the feature never gives (it has one
++  // number), so none passes there.
++  function parsed(t, html) {
++    const container = document.createElement('div');
++    container.innerHTML = html;
++    document.body.append(container);
++    t.add_cleanup(() => container.remove());
++    return container.firstElementChild;
++  }
++
++  // Subtest names spell non-ASCII characters as \uXXXX, so they can be read and matched.
++  const ascii = (text) => text.replace(/[^\x20-\x7E]/g, (c) => `\\u${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}`);
++  const moreCases = [
++    // Only ASCII whitespace is stripped (#the-value: "strip leading and trailing ASCII whitespace").
++    [{ value: '\t20\n,\f80\r' }, '20,80', 'tab, line feed, form feed, and carriage return are ASCII whitespace and are stripped'],
++    [{ value: '\u00A020,80' }, '0,80', 'U+00A0 isn\'t ASCII whitespace, so the first number isn\'t valid and is the minimum'],
++    [{ value: '20,80\u3000' }, '20,100', 'U+3000 isn\'t ASCII whitespace, so the second number isn\'t valid and is the maximum'],
++    // Strictly splitting keeps empty tokens, and only the first two count.
++    [{ value: '20,,80' }, '20,100', 'the second token is empty, so the high value is the maximum; the third is ignored'],
++    [{ value: ',,' }, '0,100', 'empty tokens are the minimum and the maximum'],
++    [{ value: '20 80' }, '0,100', 'a space doesn\'t separate numbers: "20 80" is one token that isn\'t a valid floating-point number'],
++    // Valid floating-point numbers only.
++    [{ step: 'any', value: '.5,5.' }, '0.5,100', '".5" is a valid floating-point number; "5." isn\'t'],
++    [{ value: 'Infinity,1' }, '0,1', '"Infinity" isn\'t a valid floating-point number'],
++    [{ value: '0x10,20' }, '0,20', 'hexadecimal isn\'t a valid floating-point number'],
++    [{ value: '2e1,8E1' }, '20,80', 'an exponent with either e or E is valid, and the best representation has none'],
++    [{ min: '-10', value: '-0,5' }, '0,5', 'the best representation of negative zero is "0"'],
++    // Clamping a range number.
++    [{ min: '50', max: '10', value: '60,70' }, '60,70', 'when the maximum is less than the minimum, numbers are only clamped up to the minimum'],
++    [{ min: '50', max: '10', value: '20,30' }, '50,50', 'numbers below the minimum are clamped to it even when the maximum is less than the minimum'],
++    [{ min: '-10', step: '10', value: '-5,5' }, '0,10', 'two equally near steps: the greater one, also below zero'],
++    [{ step: '10', value: '5,15' }, '10,20', 'two equally near steps: the greater one'],
++    // The step base of a multiple range is always its minimum.
++    [{ step: '5', value: '3,13' }, '5,15', 'the step base is the minimum (0), not the value attribute: 3 rounds to 5'],
++    [{ min: '1', step: '5', value: '3,13' }, '1,11', 'the step base is the minimum (1): 3 rounds to 1 and 13 to 11'],
++  ];
++  for (const [attributes, expected, why] of moreCases) {
++    test((t) => {
++      assert_equals(range(t, attributes).value, expected, `${why} (#the-value)`);
++    }, `${ascii(JSON.stringify(attributes))} gives the value "${expected}" (more cases)`);
++  }
++
++  test((t) => {
++    const input = range(t, { step: 'any', value: '20.5,80.5' });
++    assert_equals(input.value, '20.5,80.5', 'precondition: with step="any" the numbers aren\'t rounded (#the-value)');
++    input.removeAttribute('step');
++    assert_equals(input.value, '21,81', 'removing step runs the value sanitization algorithm with the default step of 1; 20.5 and 80.5 round up (#attribute-changes)');
++    input.setAttribute('max', '10');
++    assert_equals(input.value, '10,10', 'a maximum below both numbers clamps both to it (#attribute-changes)');
++    input.removeAttribute('max');
++    input.setAttribute('min', '90');
++    assert_equals(input.value, '90,90', 'a minimum above both numbers clamps both to it (#attribute-changes)');
++  }, 'removing step, and min or max past both numbers, re-sanitize the value');
++
++  test((t) => {
++    const input = parsed(t, '<input type="RANGE" multiple="false" value="80,20">');
++    assert_equals(input.value, '20,80', 'type="RANGE" is the Range state, and a multiple attribute of any value makes a multiple range (#definitions)');
++    assert_array_equals(input.values, [20, 80], 'values is the low and high value (#the-values-attribute)');
++    const empty = parsed(t, '<input type="range" multiple="" value="80,20">');
++    assert_equals(empty.value, '20,80', 'an empty multiple attribute makes a multiple range (#definitions)');
++  }, 'a multiple attribute with any value makes a range input a multiple range');
++
++  test((t) => {
++    const input = range(t);
++    input.removeAttribute('multiple');
++    input.value = '30';
++    assert_equals(input.value, '30', 'precondition: a single range');
++    input.setAttribute('multiple', '');
++    assert_equals(input.value, '30,100', 'gaining a multiple attribute through setAttribute() runs the multiple range sanitization (#attribute-changes)');
++    input.toggleAttribute('multiple');
++    assert_equals(input.value, '30', 'losing it through toggleAttribute() keeps the low value (#attribute-changes)');
++  }, 'gaining and losing the multiple attribute through setAttribute() and toggleAttribute()');
++
++  test((t) => {
++    const input = parsed(t, '<input type="range" value="20,80" multiple>');
++    assert_equals(input.value, '20,80', 'precondition: a multiple range with the value 20,80 (#the-value)');
++    input.removeAttribute('multiple');
++    assert_equals(input.value, '20', 'losing multiple sets the value to the low value, even while the value attribute, which isn\'t a number, still says "20,80" (#attribute-changes)');
++  }, 'a range that loses multiple through removeAttribute() keeps its low value, though its value attribute isn\'t a number');
++
++  test((t) => {
++    const dirty = parsed(t, '<input type="text" multiple>');
++    dirty.value = '80,20';
++    dirty.type = 'range';
++    assert_equals(dirty.value, '20,80', 'changing the type to range runs the multiple range sanitization on the changed value (#attribute-changes, note)');
++    const clean = parsed(t, '<input type="text" value="80,20" multiple>');
++    clean.type = 'range';
++    assert_equals(clean.value, '20,80', 'and on a value that comes from the value attribute (#attribute-changes, note)');
++  }, 'a text field with multiple whose type changes to range becomes a multiple range with a sorted value');
++
++  test((t) => {
++    const input = parsed(t, '<input type="range" value="80,20" multiple>');
++    assert_equals(input.value, '20,80', 'precondition: a multiple range with the value 20,80 (#the-value)');
++    input.type = 'text';
++    assert_equals(input.value, '20,80', 'changing the type runs only the new state\'s sanitization; the rule for losing multiple doesn\'t apply, since the attribute stays (#attribute-changes, note)');
++    input.type = 'range';
++    assert_equals(input.value, '20,80', 'back in the Range state it is a multiple range again (#attribute-changes, note)');
++  }, 'a multiple range whose type changes to text keeps both numbers');
 +</script>
 diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
 index 97a01b03286e6..339c4337a7270 100644

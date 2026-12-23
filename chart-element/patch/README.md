@@ -30,17 +30,21 @@ them cover yet.
 
 ## What the patch implements
 
-A first patch for the chart element. It adds the <chart>, <series>, and <axis> HTML elements behind the ChartElement runtime feature (implied by HTMLAdditions): with the feature on, the parser and createElement make HTMLChartElement, HTMLSeriesElement, and HTMLAxisElement objects (HTMLUnknownElement with it off), and the interfaces are exposed on Window and can't be constructed directly. chart.type reflects the type attribute limited to pie, line, bar, and area (missing and invalid default bar), axis.type is limited to category and value (default category), and chart.stacked, chart.horizontal, and series.name reflect their attributes. The spec's user agent style sheet is added to html.css inside @supports blink-feature(ChartElement): the chart's block size and gaps, square pie charts, caption, legend, and axis title styles, the eight-color palette for series and pie points, stroke and fill for lines and areas, hidden point text, mark backgrounds, line markers, and focus rings. The chart layout itself is not implemented yet, so the chart renders as a block containing its children's text.
+The chart element, level 1. Adds the <chart>, <series>, and <axis> elements behind the ChartElement runtime feature (implied by HTMLAdditions), with their interfaces and reflected attributes, and implements the spec's rendering, interaction, and accessibility. HTMLChartElement computes the chart's data from the DOM and computed styles: its caption, legend, and axis titles, the series list (with the implied series and a pie's first series only), the categories, and the drawn points, leaving out series and points that are display: none. A new LayoutChart box and ChartLayoutAlgorithm lay out the caption, the legend at the side its caption-side names (with the new logical values block-start, block-end, inline-start, and inline-end), the axis titles, and a mark for each drawn point: bars with row-gap and column-gap, positive and negative stacks, and horizontal bars; line markers sized by the point's own inline-size and block-size; area bands, stacked with one running stack or sharing the plot area by nearest value; and pie wedges, clockwise from the top and clipped by ClipPathClipper. Other children get no box. ChartPainter paints the gridlines, the axes, and each series' region and line (SVG stroke and fill properties) below the marks, and the tick labels, category labels, and legend entries above them. Hit testing gives a series' line or region to the series. Visible point text is placed at its label anchor. The chart is one tab stop: drawn points are focusable, click and focus() set the active point, the arrow keys, Home, and End move by category and series (swapped for horizontal bars and right-to-left text, ignored with a modifier), and focus follows the active point when it stops being drawn. Charts, series, and drawn points are graphics-document, graphics-object, and graphics-symbol, named by the caption, the name attribute, and "series, name, value". The user agent style sheet now matches the spec, with the dark palette, caption-side: bottom on the legend, and the right-to-left transform origin for horizontal bars.
 
 ### Not implemented yet
 
-- Chart layout: the plot area, axes, tick labels, category bands, bar, line, area, and pie marks (positions and sizes of `<data>` boxes), `row-gap`/`column-gap` handling, `stacked` and `horizontal` layout, and hiding children other than the caption, legend, and axis titles. Most of `layout.html` and part of `ua-styles.html` (the line marker's used width and height) fail until then.
-- Painting series lines and filled areas with `stroke`/`fill`, pie wedge clipping, label anchors for visible point text, and the legend's entries.
-- Hit testing of marks, series lines, and areas (`hit-testing.html`).
-- Keyboard: the chart as one tab stop, the active point, and arrow/Home/End navigation (`keyboard.html`), and moving focus when the focused point stops being drawn (`dynamic.html`).
-- Accessibility mappings: graphics-document, graphics-object, and graphics-symbol roles and the combined accessible names (`accessibility.html`).
-- The series list, categories, point values, and drawn-point model are not computed anywhere yet.
-- Not verified by a build: the new elements are added to the exhaustive `ElementType` switch in `style_adjuster.cc`; no other exhaustive switch over `ElementType` or `HTMLTag` was found. `webexposed/` interface listing baselines aren't updated for the three new interfaces.
+- Not built: the code was checked against the worktree's headers but never compiled.
+- A chart whose block-size is auto gets a plot area 150px tall, and a chart that shrinks to fit is 300px wide, like a replaced element, whatever its parts' sizes.
+- The value axis has about five ticks at 1, 2, 2.5, or 5 times a power of ten, whatever the plot's size; labels that don't fit overlap.
+- Axis and legend labels are always drawn horizontally, also in vertical writing modes. A point with a writing mode of its own gets its label anchor in the chart's writing mode.
+- Visible point text with out-of-flow descendants that the mark doesn't contain stays where the flex layout puts it.
+- A line's hit area is its stroke-width, without its dashes. A series' line and region are drawn and hit only when its stroke or fill is a color.
+- `display: contents` on a chart computes to `none` (the spec doesn't say). An inline-level chart has no baseline, so it sits on its bottom margin edge.
+- A chart doesn't fragment across columns or pages (it is monolithic), and a chart that is a scroll container paints its gridlines and series in its border box.
+- Table captions with caption-side: inline-start or inline-end are placed at the top.
+- Every DOM change in a document with a chart walks up from the changed node to find the chart. A per-node flag would avoid it.
+- `webexposed/` interface listing baselines aren't updated for the three new interfaces.
 
 ## Before you start
 
@@ -84,8 +88,11 @@ The patch changes these files:
 - `chrome/browser/flag_descriptions.h`
 - `third_party/blink/renderer/bindings/generated_in_core.gni`
 - `third_party/blink/renderer/bindings/idl_in_core.gni`
+- `third_party/blink/renderer/core/css/css_properties.json5`
 - `third_party/blink/renderer/core/css/resolver/style_adjuster.cc`
+- `third_party/blink/renderer/core/dom/container_node.cc`
 - `third_party/blink/renderer/core/html/build.gni`
+- `third_party/blink/renderer/core/html/forms/html_legend_element.cc`
 - `third_party/blink/renderer/core/html/html_attribute_names.json5`
 - `third_party/blink/renderer/core/html/html_axis_element.cc`
 - `third_party/blink/renderer/core/html/html_axis_element.h`
@@ -93,21 +100,96 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/html_chart_element.cc`
 - `third_party/blink/renderer/core/html/html_chart_element.h`
 - `third_party/blink/renderer/core/html/html_chart_element.idl`
+- `third_party/blink/renderer/core/html/html_data_element.cc`
+- `third_party/blink/renderer/core/html/html_data_element.h`
 - `third_party/blink/renderer/core/html/html_series_element.cc`
 - `third_party/blink/renderer/core/html/html_series_element.h`
 - `third_party/blink/renderer/core/html/html_series_element.idl`
 - `third_party/blink/renderer/core/html/html_tag_names.json5`
 - `third_party/blink/renderer/core/html/keywords.json5`
 - `third_party/blink/renderer/core/html/resources/html.css`
+- `third_party/blink/renderer/core/layout/block_node.cc`
+- `third_party/blink/renderer/core/layout/build.gni`
+- `third_party/blink/renderer/core/layout/chart_layout_algorithm.cc`
+- `third_party/blink/renderer/core/layout/chart_layout_algorithm.h`
+- `third_party/blink/renderer/core/layout/flex/flex_layout_algorithm.cc`
+- `third_party/blink/renderer/core/layout/layout_box.cc`
+- `third_party/blink/renderer/core/layout/layout_chart.cc`
+- `third_party/blink/renderer/core/layout/layout_chart.h`
+- `third_party/blink/renderer/core/layout/layout_object.h`
+- `third_party/blink/renderer/core/layout/table/table_child_iterator.cc`
+- `third_party/blink/renderer/core/layout/table/table_layout_algorithm.cc`
+- `third_party/blink/renderer/core/paint/box_fragment_painter.cc`
+- `third_party/blink/renderer/core/paint/build.gni`
+- `third_party/blink/renderer/core/paint/chart_painter.cc`
+- `third_party/blink/renderer/core/paint/chart_painter.h`
+- `third_party/blink/renderer/core/paint/clip_path_clipper.cc`
+- `third_party/blink/renderer/core/style/computed_style.h`
+- `third_party/blink/renderer/modules/accessibility/ax_node_object.cc`
+- `third_party/blink/renderer/modules/accessibility/ax_object.cc`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
+- `third_party/blink/web_tests/wpt_internal/chart-element/README.md`
+- `third_party/blink/web_tests/wpt_internal/chart-element/REQUIREMENTS.md`
 - `third_party/blink/web_tests/wpt_internal/chart-element/accessibility.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/baseline-passes.json`
+- `third_party/blink/web_tests/wpt_internal/chart-element/chart-areas.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/data-model.html`
 - `third_party/blink/web_tests/wpt_internal/chart-element/dynamic.html`
 - `third_party/blink/web_tests/wpt_internal/chart-element/edge-cases.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/hidden.html`
 - `third_party/blink/web_tests/wpt_internal/chart-element/hit-testing.html`
 - `third_party/blink/web_tests/wpt_internal/chart-element/interface.html`
 - `third_party/blink/web_tests/wpt_internal/chart-element/keyboard.html`
 - `third_party/blink/web_tests/wpt_internal/chart-element/layout.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/legend.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/manual/assistive-technology-manual.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/manual/drawing-manual.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/manual/tooltip-manual.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/marks.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/point-text.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/pointer.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/reftests/category-labels-ref.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/reftests/category-labels.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/reftests/dynamic-ref.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/reftests/dynamic.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/reftests/fallback-styles-ref.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/reftests/fallback-styles.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/reftests/hidden-ref.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/reftests/hidden.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/reftests/ignored-attributes-ref.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/reftests/ignored-attributes.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/reftests/ignored-content-ref.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/reftests/ignored-content.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/reftests/implied-series-ref.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/reftests/implied-series.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/reftests/labels-color-ref.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/reftests/labels-color.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/reftests/legend-names-ref.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/reftests/legend-names.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/reftests/legend-order-ref.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/reftests/legend-order.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/reftests/legend-pie-ref.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/reftests/legend-pie-swatches-ref.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/reftests/legend-pie-swatches.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/reftests/legend-pie.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/reftests/legend-swatches-ref.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/reftests/legend-swatches.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/reftests/painting-areas-ref.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/reftests/painting-areas.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/reftests/painting-gridlines-ref.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/reftests/painting-gridlines.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/reftests/painting-line-joins-ref.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/reftests/painting-line-joins.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/reftests/painting-lines-ref.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/reftests/painting-lines.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/reftests/painting-marks-ref.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/reftests/painting-marks.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/reftests/value-labels-ref.html`
+- `third_party/blink/web_tests/wpt_internal/chart-element/reftests/value-labels.html`
 - `third_party/blink/web_tests/wpt_internal/chart-element/resources/fixture.js`
+- `third_party/blink/web_tests/wpt_internal/chart-element/resources/manual.js`
+- `third_party/blink/web_tests/wpt_internal/chart-element/resources/peek.css`
+- `third_party/blink/web_tests/wpt_internal/chart-element/resources/reftest.js`
 - `third_party/blink/web_tests/wpt_internal/chart-element/ua-styles.html`
 - `tools/metrics/histograms/enums.xml`
 
@@ -158,7 +240,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Fixed two of the patch's own edge-case tests (no code change). The spec changes since the first patch are open issues only (forced colors, values only in attributes, arrow keys with screen readers, printing).
+Brought the patch up to the reviewed level 1 spec: the data model, the chart layout of every chart type, series painting, pie wedge clipping, hit testing, point text anchors, the legend, keyboard navigation and the active point, focus moves on dynamic changes, and the accessibility roles and names. Hidden series and points are left out of layout, painting, scales, accessibility, and keys. Added the logical caption-side values (table captions map them to top or bottom). The user agent style sheet gets the dark palette, caption-side: bottom, and the right-to-left horizontal bar rule, and its spec links now include /spec/. Resynced wpt_internal/chart-element from the proposal's tests, including reftests, manual tests, and resources, and added edge cases for table captions, empty pies, negative bars, vertical writing modes, out-of-flow and display: contents parts, value changes, and removing a chart that has focus.
 
 ## Feedback
 

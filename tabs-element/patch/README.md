@@ -30,19 +30,24 @@ them cover yet.
 
 ## What the patch implements
 
-Adds the tabs and tab elements behind the TabsElement runtime feature (implied by HTMLAdditions). HTMLTabsElement has orientation (reflected, limited to horizontal/vertical), a live tabs collection of its tab children, selectedTab and selectedIndex; HTMLTabElement has open (the open state, with a setter that selects the tab or removes the attribute) and a reflected disabled. The selected tab is worked out from the markup (first marked open, else first not disabled, else first), with the exclusivity steps on attribute changes and insertions, and a coalesced async toggle event at each tab whose open state changes. Clicking a tab label, or Enter/Space on it, selects the tab and fires change at the tabs element; arrow keys (by orientation, swapped in RTL), Home and End move focus to another label and select its tab, skipping disabled tabs. Tab labels are focusable, only the open tab's label is in the sequential focus order (roving tabIndex), and a tab label has no labeled control. :open matches the open tab, fragment navigation opens the closed tabs around the target (through the ancestor revealing algorithm), the accessibility tree gives tab labels the tab role and the open tab the tabpanel role, and UA styles lay out the labels in a row (or a column for vertical tabs) with only the open tab's panel content shown. Added in the second patch: the activation attribute (auto or manual, reflected limited to known values), where manual makes the arrow keys, Home and End only move focus; the keys now stop on disabled tabs without opening them; and a user's choice fires a cancelable beforetoggle at the open tab and then at the chosen tab before the switch and its change event.
+Adds the tabs and tab elements behind the TabsElement runtime feature (implied by HTMLAdditions). HTMLTabsElement has orientation and activation (reflected, limited to known values), a live tabs collection of its tab children, selectedTab and selectedIndex; HTMLTabElement has open (the open state, with a setter that selects the tab or removes the attribute) and a reflected disabled. The selected tab is worked out from the markup (first marked open, else first not disabled, else first), with the exclusivity steps on attribute changes and insertions, and a coalesced async toggle event at each tab whose open state changes. Clicking a tab label, or Enter/Space on it, selects the tab after a cancelable beforetoggle at the open tab and the chosen tab, then fires change; arrow keys (by orientation, swapped in RTL), Home and End move focus to another label, stopping on disabled tabs, and select its tab unless activation is manual. The ::tab-list and ::tab-panel pseudo-elements are element-backed, like ::details-content: the tabs element has a UA shadow root with a ::tab-list div and a slot for its children, and each tab has one with a slot for its tab label and a ::tab-panel slot for its panel content. The label slot's content is laid out in ::tab-list: LayoutTreeBuilderTraversal gives it ::tab-list as its layout parent and the next tab's label as its next sibling, Element::AttachLayoutTree attaches it there, and the tabs element reattaches whenever its ::tab-list does. A tab outside a tabs element puts all its children in the panel slot, which is display: contents there. UA styles follow the spec's style sheet (a flex ::tab-list, a block ::tab-panel hidden with display: none and content-visibility: hidden when closed). Focus: tab labels are focusable and the selected tab's label holds the strip's place in the sequential order; FocusController replaces it with the strip stop (the first tab that isn't disabled when the open one is, or none), starts from it when any label of the same tabs element has focus (leaving the strip, with no focus events at that label), and puts the panel stop (the open tab when nothing in its panel is in the Tab order) directly after the strip. A panel stop is focusable by script and the keyboard but not by a click, keeps focus until focus moves, matches :focus-visible, and draws its ring on ::tab-panel. A tab label has no labeled control; :open matches the open tab; fragment links open the closed tabs around their target; the accessibility tree gives tab labels the tab role and the open tab the tabpanel role.
 
 ### Not implemented yet
 
-- No ::tab-list or ::tab-panel pseudo-elements. Instead the UA styles make each tab display: contents and lay out its children directly in the tabs element (a wrapping flex row, or a two-column grid when vertical), so author styles for those pseudo-elements, and the rendering tests and CSS.supports('selector(::tab-list)') check that use them, don't work.
-- Text directly inside a tab (not wrapped in an element) isn't hidden when the tab is closed, because the UA styles hide the panel's child elements, not a panel box.
-- Find-in-page doesn't search or open closed tabs: their content is display: none, not hidden until found. Fragment links do open them.
-- Accessibility: no tablist role for the strip (there is no ::tab-list to carry it), no aria-selected, aria-controls, aria-orientation, position-in-set or set-size, the open tabpanel isn't named by its label, and a tab without a label gets no "Tab N" name or user-agent-provided label.
-- A disabled tab's label is only shown in GrayText; it isn't exposed to accessibility as disabled, though the arrow keys now stop on it.
+- Not built: everything was checked against the worktree's headers by reading only. The riskiest parts are the layout reparenting of tab labels into ::tab-list (layout_tree_builder_traversal.cc, Element::AttachLayoutTree, the ::tab-list reattach in Node::SetNeedsReattachLayoutTree), which no Blink code does for slotted elements yet, and the new PseudoType and PseudoId values in the exhaustive switches (css_selector.cc, rule_set.cc, selector_checker.cc, rule_invalidation_data_visitor.cc, inspector_dom_agent.cc with new DOM.pdl values tab-list and tab-panel, css_test_helpers.cc).
+- When the tabs element is detached or reattached, the ::tab-list box is destroyed before the labels are detached, so the labels' boxes go through LayoutObjectChildList::DestroyLeftoverChildren rather than their own DetachLayoutTree.
+- ::tab-list is a UA shadow child, so it comes after ::before, not before it (pseudo-elements.html: "::tab-list comes before ::before" fails).
+- No user agent provided label for a tab without a label child: nothing shows in the strip for it, the arrow keys still select it but can't focus it, and the accessibility tests for its "Tab N" name fail. A strip stop with no label is skipped.
+- A display: contents tab label has no box of its own, so its children's boxes are placed at the end of ::tab-list rather than in tree order when they are reattached alone.
+- Labels are blockified as flex items of ::tab-list when their style is computed, but a change to the ::tab-list's display type doesn't recompute their style.
+- The panel stop borrows FocusableState::kKeyboardFocusableScroller (the one state that is focusable but not mouse focusable). Focusing a display: contents tab needs DisplayContentsFocusable, which is experimental (on in web tests).
+- Whether a panel holds anything in the Tab order is a flat-tree walk of the panel slot on each focus check.
+- Only Tab and Shift+Tab (FocusController::AdvanceFocusInDocumentOrder) know the strip stop, leaving the strip and the panel stop; other sequential searches (IME next/previous, FindAdjacentFocusableElementFrom) see the selected tab's label in its place even when it is disabled.
+- Find-in-page doesn't search or open closed tabs: their ::tab-panel is display: none, not hidden until found. Fragment links do open them.
+- Accessibility: ::tab-list isn't a tablist (the labels are its children only in the layout tree; the accessibility tree follows the DOM), and there is no aria-selected, aria-controls, aria-orientation, position-in-set or set-size; the open tabpanel isn't named by its label; a disabled tab's label is only shown in GrayText and isn't exposed as disabled.
 - Toggle events queued while parsing don't set the document's toggle-during-parsing flag as details does.
 - Uses a new HTMLCollection type (kTabsTabs). The collection type bitfield in LiveNodeListBase is 5 bits wide and this makes the enum exactly 32 values, so a stacked patch that adds another collection type would overflow it.
-- Not verified by a build: the generated bindings for the new interfaces, the ElementType and HTMLTag enum values from html_tag_names.json5 (the json5 generators were run and produce kHTMLTabElement, kHTMLTabsElement, kTabTag, kTabsTag and kOrientationAttr), and the focus overrides on HTMLLabelElement were checked by reading only.
-- With the arrow keys, a canceled switch leaves focus on the label the user moved to (an open issue in the spec).
+- With the arrow keys, a canceled switch leaves focus on the label the user moved to (as the spec says).
 
 ## Before you start
 
@@ -86,16 +91,26 @@ The patch changes these files:
 - `chrome/browser/flag_descriptions.h`
 - `third_party/blink/public/BUILD.gn`
 - `third_party/blink/public/blink_resources.grd`
+- `third_party/blink/public/devtools_protocol/domains/DOM.pdl`
 - `third_party/blink/renderer/bindings/generated_in_core.gni`
 - `third_party/blink/renderer/bindings/idl_in_core.gni`
 - `third_party/blink/renderer/core/css/css_default_style_sheets.cc`
 - `third_party/blink/renderer/core/css/css_default_style_sheets.h`
+- `third_party/blink/renderer/core/css/css_selector.cc`
+- `third_party/blink/renderer/core/css/css_selector.h`
+- `third_party/blink/renderer/core/css/css_test_helpers.cc`
+- `third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc`
+- `third_party/blink/renderer/core/css/parser/css_selector_parser.cc`
 - `third_party/blink/renderer/core/css/resolver/style_adjuster.cc`
 - `third_party/blink/renderer/core/css/resolver/style_resolver.cc`
 - `third_party/blink/renderer/core/css/resolver/style_resolver.h`
+- `third_party/blink/renderer/core/css/rule_set.cc`
 - `third_party/blink/renderer/core/css/selector_checker.cc`
 - `third_party/blink/renderer/core/display_lock/display_lock_utilities.cc`
+- `third_party/blink/renderer/core/dom/element.cc`
+- `third_party/blink/renderer/core/dom/layout_tree_builder_traversal.cc`
 - `third_party/blink/renderer/core/dom/live_node_list_base.h`
+- `third_party/blink/renderer/core/dom/node.cc`
 - `third_party/blink/renderer/core/html/build.gni`
 - `third_party/blink/renderer/core/html/collection_type.h`
 - `third_party/blink/renderer/core/html/forms/html_label_element.cc`
@@ -111,15 +126,38 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/html_tag_names.json5`
 - `third_party/blink/renderer/core/html/keywords.json5`
 - `third_party/blink/renderer/core/html/resources/tabs.css`
+- `third_party/blink/renderer/core/html/shadow/shadow_element_names.json5`
+- `third_party/blink/renderer/core/html/shadow/shadow_element_utils.cc`
+- `third_party/blink/renderer/core/inspector/inspector_dom_agent.cc`
+- `third_party/blink/renderer/core/page/focus_controller.cc`
+- `third_party/blink/renderer/core/style/computed_style_constants.h`
 - `third_party/blink/renderer/modules/accessibility/ax_node_object.cc`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
 - `third_party/blink/web_tests/wpt_internal/tabs-element/README.md`
+- `third_party/blink/web_tests/wpt_internal/tabs-element/REQUIREMENTS.md`
 - `third_party/blink/web_tests/wpt_internal/tabs-element/accessibility.html`
+- `third_party/blink/web_tests/wpt_internal/tabs-element/baseline-passes.json`
 - `third_party/blink/web_tests/wpt_internal/tabs-element/edge-cases.html`
 - `third_party/blink/web_tests/wpt_internal/tabs-element/events.html`
+- `third_party/blink/web_tests/wpt_internal/tabs-element/examples.html`
+- `third_party/blink/web_tests/wpt_internal/tabs-element/focus.html`
 - `third_party/blink/web_tests/wpt_internal/tabs-element/idl.html`
 - `third_party/blink/web_tests/wpt_internal/tabs-element/keyboard.html`
+- `third_party/blink/web_tests/wpt_internal/tabs-element/label.html`
+- `third_party/blink/web_tests/wpt_internal/tabs-element/manual/assistive-technology-manual.html`
+- `third_party/blink/web_tests/wpt_internal/tabs-element/manual/drawing-manual.html`
+- `third_party/blink/web_tests/wpt_internal/tabs-element/manual/find-in-page-manual.html`
+- `third_party/blink/web_tests/wpt_internal/tabs-element/manual/steps.js`
+- `third_party/blink/web_tests/wpt_internal/tabs-element/parsing.html`
+- `third_party/blink/web_tests/wpt_internal/tabs-element/pseudo-elements.html`
+- `third_party/blink/web_tests/wpt_internal/tabs-element/reftests/styled-strip-ref.html`
+- `third_party/blink/web_tests/wpt_internal/tabs-element/reftests/styled-strip.html`
+- `third_party/blink/web_tests/wpt_internal/tabs-element/reftests/styled-vertical-ref.html`
+- `third_party/blink/web_tests/wpt_internal/tabs-element/reftests/styled-vertical.html`
 - `third_party/blink/web_tests/wpt_internal/tabs-element/rendering.html`
+- `third_party/blink/web_tests/wpt_internal/tabs-element/resources/fragment-page.html`
+- `third_party/blink/web_tests/wpt_internal/tabs-element/resources/input.js`
+- `third_party/blink/web_tests/wpt_internal/tabs-element/resources/parsed-page.html`
 - `third_party/blink/web_tests/wpt_internal/tabs-element/resources/tabs.js`
 - `third_party/blink/web_tests/wpt_internal/tabs-element/revealing.html`
 - `third_party/blink/web_tests/wpt_internal/tabs-element/selection.html`
@@ -172,7 +210,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Second patch (2026-12-17): fixed the renderer crash in every wpt_internal test (a tab label has the native tab role, and ax_node_object.cc's CanHaveChildren DCHECKs that a tab has no children; tab labels are now exempted, like checkable menu items, so their name comes from their content). Earlier the same day the tabs UA rules moved from html.css into their own sheet, tabs.css, loaded only when a tabs or tab element appears (universal-rule DCHECK). Implemented the spec's new activation attribute, cancelable beforetoggle on user choices, and arrow keys that stop on disabled tabs. Resynced wpt_internal with the proposal's tests (events.html, idl.html, keyboard.html, README.md) and added edge cases for activation values and beforetoggle listeners that move or open tabs.
+Third patch (2026-12-23), synced to the proposal's requirement-by-requirement tests (198 subtests) and the spec change that Tab never lands on a disabled tab's label: when the open tab is disabled, the strip's one stop is the first tab that isn't (or none if all are), in the open tab's place, so the open panel comes next both ways, and focusing it opens nothing. Implemented the ::tab-list and ::tab-panel pseudo-elements as the spec defines them (element-backed UA shadow parts, with the labels' boxes generated in ::tab-list) and replaced the display: contents flex/grid stand-in in tabs.css with the spec's style sheet, which has no universal-bucket rules any more. Implemented the spec's new focus rules: leaving the strip from any label starts from the open tab's label, and the open tab is a panel stop, focusable after the strip, when nothing in its panel is in the Tab order. Resynced wpt_internal byte for byte from the proposal's tests/ (new: examples, focus, label, parsing, pseudo-elements, reftests, manual, REQUIREMENTS.md, resources/input.js and pages; this includes the approved changes to the default label's name and to nextTask()) and extended edge-cases.html: ::tab-list hidden and restyled, labels added, restyled and removed, a tab moved into and out of a tabs element, the strip stop as disabled changes, the focused panel stop removed, and a tab with a tabindex attribute. Second patch (2026-12-17): fixed the renderer crash in every wpt_internal test (tab labels exempted from the accessibility DCHECK that a tab has no children), moved the UA rules into tabs.css, and implemented activation, cancelable beforetoggle on user choices, and arrow keys that stop on disabled tabs.
 
 ## Feedback
 

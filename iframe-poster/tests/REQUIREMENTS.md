@@ -408,11 +408,7 @@ Questions only the spec's owner can settle. The spec was not edited. Where a tes
     (`moveBefore()`) counts as removal is not said.
 13. **User settings** ([#user-settings](https://arronei.github.io/HTML-Additions/iframe-poster/spec/#user-settings)) have
     no test hook. If they are to be tested, WebDriver needs a way to set them.
-14. **How does a link find a waiting `object` by name?** [#embed-and-object](https://arronei.github.io/HTML-Additions/iframe-poster/spec/#embed-and-object)
-    says that while an `object` waits "no plugin or content navigable is created", and also that
-    #navigating-a-waiting-frame "applies to an `object` element with a `name` attribute". In HTML a `target` finds a
-    navigable by its name, and a waiting `object` has none, so by HTML's rules the link opens a new window. The tests
-    follow both sentences: embed-object.html "a waiting object has no content navigable until it loads" and
-    target.html "a link that targets a waiting object by name loads there and ends the wait". An implementation can
-    pass both only if choosing a navigable by name also looks at waiting `object` elements and creates the navigable
-    then. The spec should say so, or drop one of the two.
+14. **Settled: a link finds a waiting `object` by name.** [#embed-and-object](https://arronei.github.io/HTML-Additions/iframe-poster/spec/#embed-and-object)
+   now says that name lookup also considers a waiting `object` as if it had a content navigable with that name, and
+   that its navigable is created when it is chosen (owner's decision, 2026-12-22). So embed-object.html "a waiting object
+   has no content navigable until it loads" and target.html "a link that targets a waiting object by name…" both hold.

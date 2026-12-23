@@ -105,7 +105,10 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/resources/html.css`
 - `third_party/blink/renderer/core/page/page_animator.cc`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
+- `third_party/blink/web_tests/wpt_internal/enabledby-attribute/README.md`
+- `third_party/blink/web_tests/wpt_internal/enabledby-attribute/REQUIREMENTS.md`
 - `third_party/blink/web_tests/wpt_internal/enabledby-attribute/accessibility.html`
+- `third_party/blink/web_tests/wpt_internal/enabledby-attribute/baseline-passes.json`
 - `third_party/blink/web_tests/wpt_internal/enabledby-attribute/conditions.html`
 - `third_party/blink/web_tests/wpt_internal/enabledby-attribute/edge-cases.html`
 - `third_party/blink/web_tests/wpt_internal/enabledby-attribute/events.html`
@@ -168,7 +171,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Brought up to the proposal's current spec and tests (8568f40). Added the `dormantchange` event (a ToggleEvent built from its init dictionary, so ToggleEvent's open/closed DCHECK isn't hit), the `ondormantchange` handler (GlobalEventHandlers IDL, gated, and the content attribute), and the reported dormancy it needs. Moved the focus step from the focus-clearing timer into update the rendering after animation frame callbacks, for every rendered document (frames included), with the focus fixup rule when no controlling element can take focus; the timer now leaves focus in a dormant subtree to that step. Dormancy changes found in the middle of an insertion or removal (ID observer) or while script is forbidden are now applied at once instead of at the next microtask, so `:disabled` and computed style are current when script next runs (live-updates.html); only changes during a lifecycle update still wait. Controls in a tree that isn't connected are disabled in a dormant subtree too (trees.html). Resynced the proposal's tests (new: accessibility, events, live-updates, rendering, trees, user-input, resources/helpers.js, manual/) and added edge cases for dormantchange (reinsertion, a listener removing a later element, the content attribute, attribute removal before the frame), disconnected trees, and ID changes and removals taking effect at once.
+Resynced the proposal's tests to 8a53317 (22 new dormantchange subtests in events.html, plus new subtests in conditions.html, forms.html and user-input.html, and the tests' README, REQUIREMENTS and baseline files). No code change: the patch already does what they check. In particular, removing the `enabledby` attribute (also through `enabledByElement = null`) forgets the element's reported dormancy at once, so removing it and adding it again before the next frame records the new state without an event, while changing the value without removing it keeps the reported state. Earlier today: brought up to 8568f40 (the dormantchange event, the ondormantchange handler, the focus step in update the rendering, live updates during insertion and removal, disconnected trees).
 
 ## Feedback
 

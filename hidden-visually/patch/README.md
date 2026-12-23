@@ -30,12 +30,12 @@ them cover yet.
 
 ## What the patch implements
 
-Adds the `visually` and `visually-until-focus` keywords to the `hidden` attribute. With the feature on, they no longer map to `display: none`. A user agent style rule clips the element to a 1px box out of the flow, so it takes up no space and paints nothing but stays in the accessibility tree. `visually-until-focus` is shown while it, or something inside it, has focus, while it is or contains the fragment target, and while a popover it, or something inside it, opened is showing. Setting a visually keyword doesn't take focus away. `element.hidden` returns and stores the keywords, lowercased.
+Adds the `visual` and `until-focus` keywords to the `hidden` attribute. With the feature on, they no longer map to `display: none`. A user agent style rule (behind `@supports blink-feature(HiddenVisually) or blink-feature(HTMLAdditions)`) clips the element to a 1px box out of the flow, so it takes up no space and paints nothing but stays in the accessibility tree. `until-focus` is shown while it is revealed: while it, or something inside it, has focus, while it is or contains the fragment target, and while it is or contains the trigger of a showing popover (each showing popover's own trigger, so a trigger of two popovers stays shown until both close). The `:revealed` pseudo-class matches a revealed `until-focus` element, in author style sheets too. Find-in-page (and `window.find()`) skips text in visually hidden elements. The earlier names `visually` and `visually-until-focus` are plain hidden values. Setting a visually hidden keyword doesn't take focus away. `element.hidden` returns and stores the keywords, lowercased.
 
 ### Not implemented yet
 
-- **Behind the spec since 2026-12-17.** The 16/16 result predates tests/revealed.html, so it doesn't cover the :revealed pseudo-class, which the patch doesn't implement (it only uses an internal pseudo-class). The patch gets updated in the next round.
-- Find-in-page still matches visually hidden text.
+- `:revealed` is shared with the reveal-attribute proposal, whose patch also adds a `:revealed`. This patch looks the name up before the pseudo-class table so the two stack and build together, but with both features on (the Enable HTML Additions switch) this patch's `:revealed` wins, so `input:revealed` for a shown password doesn't match. One shared implementation is needed once both patches land together.
+- An author `:revealed` rule isn't restyled when the fragment target, or a popover's trigger, is removed from inside the element (the user agent rule is, through `:has()`).
 
 ## Before you start
 
@@ -81,15 +81,30 @@ The patch changes these files:
 - `third_party/blink/renderer/core/css/css_selector.h`
 - `third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc`
 - `third_party/blink/renderer/core/css/selector_checker.cc`
+- `third_party/blink/renderer/core/dom/document.cc`
+- `third_party/blink/renderer/core/dom/element.cc`
+- `third_party/blink/renderer/core/editing/finder/find_buffer.cc`
 - `third_party/blink/renderer/core/html/html_element.cc`
+- `third_party/blink/renderer/core/html/html_element.h`
 - `third_party/blink/renderer/core/html/keywords.json5`
 - `third_party/blink/renderer/core/html/resources/html.css`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
+- `third_party/blink/web_tests/wpt_internal/hidden-visually/README.md`
+- `third_party/blink/web_tests/wpt_internal/hidden-visually/REQUIREMENTS.md`
 - `third_party/blink/web_tests/wpt_internal/hidden-visually/accessibility.html`
-- `third_party/blink/web_tests/wpt_internal/hidden-visually/dynamic.html`
+- `third_party/blink/web_tests/wpt_internal/hidden-visually/baseline-passes.json`
+- `third_party/blink/web_tests/wpt_internal/hidden-visually/copy.https.html`
+- `third_party/blink/web_tests/wpt_internal/hidden-visually/edge-cases.html`
+- `third_party/blink/web_tests/wpt_internal/hidden-visually/find-in-page.tentative.html`
 - `third_party/blink/web_tests/wpt_internal/hidden-visually/focus.html`
 - `third_party/blink/web_tests/wpt_internal/hidden-visually/idl.html`
+- `third_party/blink/web_tests/wpt_internal/hidden-visually/manual/assistive-technology-manual.html`
+- `third_party/blink/web_tests/wpt_internal/hidden-visually/manual/find-in-page-manual.html`
+- `third_party/blink/web_tests/wpt_internal/hidden-visually/reftests/not-painted-ref.html`
+- `third_party/blink/web_tests/wpt_internal/hidden-visually/reftests/not-painted.html`
 - `third_party/blink/web_tests/wpt_internal/hidden-visually/rendering.html`
+- `third_party/blink/web_tests/wpt_internal/hidden-visually/resources/helpers.js`
+- `third_party/blink/web_tests/wpt_internal/hidden-visually/revealed.html`
 - `third_party/blink/web_tests/wpt_internal/hidden-visually/text.html`
 - `tools/metrics/histograms/enums.xml`
 
@@ -140,7 +155,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-First patch.
+Renamed the keywords to `visual` and `until-focus` (the earlier names now fall through to plain hidden), added the `:revealed` pseudo-class and the find-in-page exclusion, put the user agent rule behind `@supports`, and made the popover case use each showing popover's trigger, so a trigger of two showing popovers stays revealed until both close. Tests resynced from the proposal (now with revealed.html, find-in-page.tentative.html, copy.https.html, reftests and manual pages); the patch's own dynamic.html is now edge-cases.html, with cases for the earlier keywords, author `:revealed` invalidation and find.
 
 ## Feedback
 

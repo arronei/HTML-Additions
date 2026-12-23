@@ -103,6 +103,7 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/matchvalue-attribute/no-filling.html`
 - `third_party/blink/web_tests/wpt_internal/matchvalue-attribute/resources/helpers.js`
 - `third_party/blink/web_tests/wpt_internal/matchvalue-attribute/trees.html`
+- `third_party/blink/web_tests/wpt_internal/matchvalue-attribute/validation-message.optional.html`
 - `third_party/blink/web_tests/wpt_internal/matchvalue-attribute/validity.html`
 - `tools/metrics/histograms/enums.xml`
 
@@ -153,7 +154,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Synced with the rewritten tests (43 to 112 subtests, now checking that `:valid`/`:invalid` and the applied style are right at once). The matching control is now restyled at once when the matched control changes type (the matched control now notifies its matching controls from `UpdateType`), when the matching control itself is inserted or removed (its ID is looked up in its new tree), and when an element set through `matchValueElement` is inserted again. A matching control now registers with an element set through `matchValueElement` while that element is out of the tree, and with an input that isn't matchable yet, so a later insertion or type change reaches it. Tests resynced (new: trees.html, no-filling.html, resources/helpers.js, manual pages); edge-cases.html gained tests for those three paths. The spec change in ee1b07c (the message may name the field, the type-to-confirm example) needs no code change: naming is optional, and disabled and read-only matched controls were already compared.
+Resynced the proposal's tests to a80a40a: new subtests for the type-to-confirm example (a read-only or disabled first field is still compared), for the message falling back to one without a name (never the ID or name attribute), and for a read-only or disabled matched control compared at every moment, plus validation-message.optional.html, which checks the optional naming of the matched control and is expected to fail (the patch's message never names it). No code change: the message is one fixed text, and disabled and read-only matched controls were already compared. Before that: Synced with the rewritten tests (43 to 112 subtests, now checking that `:valid`/`:invalid` and the applied style are right at once). The matching control is now restyled at once when the matched control changes type (the matched control now notifies its matching controls from `UpdateType`), when the matching control itself is inserted or removed (its ID is looked up in its new tree), and when an element set through `matchValueElement` is inserted again. A matching control now registers with an element set through `matchValueElement` while that element is out of the tree, and with an input that isn't matchable yet, so a later insertion or type change reaches it. Tests resynced (new: trees.html, no-filling.html, resources/helpers.js, manual pages); edge-cases.html gained tests for those three paths. The spec change in ee1b07c (the message may name the field, the type-to-confirm example) needs no code change: naming is optional, and disabled and read-only matched controls were already compared.
 
 ## Feedback
 

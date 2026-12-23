@@ -24,6 +24,8 @@
   const nativeValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
   const el = (name) => document.createElement(name);
   const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  // Not node.childNodes: a form's control named "childNodes" would hide it.
+  const nodesOf = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(Node.prototype, 'childNodes').get);
   const parse = (html) => new DOMParser().parseFromString(html, 'text/html').body; // Inert: no script, no loads.
 
   // §2.1 The richtext attribute: an enumerated attribute with no default.
@@ -123,7 +125,7 @@
     if (name) lost = true; // Bold or italic that isn't allowed.
     cleanInline(n, allowed, out); // Unwrap: keep the visible text.
   }
-  const cleanInline = (src, allowed, out) => { for (const n of src.childNodes) inlineNode(n, allowed, out); };
+  const cleanInline = (src, allowed, out) => { for (const n of nodesOf(src)) inlineNode(n, allowed, out); };
 
   // §3.4: `mode` says where the content goes: 'blocks' (the top level or a quote), 'item' (a list item, which holds
   // inline content and then nested blocks), or 'cell' (a table cell, which holds inline content only).
@@ -140,7 +142,7 @@
       if (last && !(last.nodeType === 1 && (last.localName === 'br' || BLOCKS.has(last.localName)))) out.append(el('br'));
     };
     const lines = (text, into) => text.split('\n').forEach((l, i) => into.append(...(i ? [el('br'), l] : [l])));
-    for (const n of src.childNodes) {
+    for (const n of nodesOf(src)) {
       const t = n.nodeType === 1 ? n.localName : '';
       if (n.nodeType === 1 && DROP.has(t)) { dropped(t); continue; }
       if (!(n.nodeType === 1 && SRC_BLOCK.has(t))) { // Inline content joins the current run.
@@ -207,7 +209,8 @@
   function lockedBlock(n, allowed) {
     const t = n.localName, e = el(t);
     const inline = (src, name) => { const part = e.appendChild(el(name)); cleanBlocks(src, allowed, part, 'cell'); return part; };
-    const blocks = (nodes, into = e) => { const holder = el('div'); holder.append(...nodes.map((c) => c.cloneNode(true))); cleanBlocks(holder, allowed, into); };
+    // The holder is in an inert document: these clones aren't clean yet, and in the page an <img onerror> would run.
+    const blocks = (nodes, into = e) => { const holder = document.implementation.createHTMLDocument('').body; holder.append(...nodes.map((c) => c.cloneNode(true))); cleanBlocks(holder, allowed, into); };
     const kids = [...n.childNodes], elements = [...n.children];
     if (t === 'figure') {
       const caption = [elements[0], elements.at(-1)].find((c) => c?.localName === 'figcaption');

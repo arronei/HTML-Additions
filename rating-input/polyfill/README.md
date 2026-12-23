@@ -33,7 +33,7 @@ chrome --headless=new --virtual-time-budget=5000 --dump-dom rating-input/polyfil
 ```
 
 All 14 tests pass in Chrome. Without the script tag, all 14 fail. The conformance tests in [tests/](../tests/) run
-with the polyfill: `node tools/run-tests.mjs --polyfill rating-input`, from the repository root. 174 of 233 pass; see
+with the polyfill: `node tools/run-tests.mjs --polyfill rating-input`, from the repository root. 175 of 234 pass; see
 [Expected failures in the conformance tests](#expected-failures-in-the-conformance-tests).
 
 ## Spec-to-code map
@@ -97,7 +97,7 @@ labels, `required`, `readonly`, `disabled`, and reset keep working, and changes 
 
 ### Expected failures in the conformance tests
 
-`node tools/run-tests.mjs --polyfill rating-input`: 174 of 233 subtests pass, and the 59 in
+`node tools/run-tests.mjs --polyfill rating-input`: 175 of 234 subtests pass, and the 59 in
 [expected-failures.json](expected-failures.json) fail for these reasons (the polyfill was not changed):
 
 - **Limit of script** (1): clearable.html "the clear button's events are trusted". Only the browser can fire a trusted `beforeinput`, and no

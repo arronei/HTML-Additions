@@ -9,12 +9,12 @@ How it's checked: **automated** (testharness.js, no input), **testdriver** (test
 **reftest** (a page in [reftests/](reftests/) compared with a reference), **manual** (a person, with a page in
 [manual/](manual/) or the [native demo](../demo/)).
 
-Summary: 127 requirements. **106 covered**, **1 covered by a proxy** (when `::clear-icon` exists),
+Summary: 128 requirements. **107 covered**, **1 covered by a proxy** (when `::clear-icon` exists),
 **14 partly** (the reason is in the row; 12 are manual only, 8 of them because the radios, states, and descriptions in
 the accessibility tree are out of testdriver.js's reach), **0 gaps**, and **6 untestable** (authoring advice, requirements on
 authors and servers, and edits to other documents).
 
-The tests had 71 subtests in 6 files, and 20 of them passed in stock Chromium. Now there are 233 subtests in 30 files (215 in 12
+The tests had 71 subtests in 6 files, and 20 of them passed in stock Chromium. Now there are 234 subtests in 30 files (216 in 12
 testharness.js files and 18 reftests) and two manual tests with 17 steps. **None passes without the feature**, so
 [baseline-passes.json](baseline-passes.json) is empty.
 
@@ -53,7 +53,7 @@ Subtest names are quoted exactly; "…" shortens a long one.
 | RI-26 | [#set-the-rating](https://arronei.github.io/HTML-Additions/rating-input/spec/#set-the-rating) | Steps 5–6: `input` (bubbles, composed), then `change` (bubbles), once each, fired by the user agent. | keyboard.html: "a change from the keyboard fires input, then change", "input bubbles and is composed, and change bubbles", "input and change are trusted"; pointer.html: "a change from the pointer fires input, then change", "input and change from a click bubble" | testdriver | covered |
 | RI-27 | [#user-interaction](https://arronei.github.io/HTML-Additions/rating-input/spec/#user-interaction) | The element is focusable and is one stop in the tab order, unless it is disabled. | keyboard.html: "a rating is one stop in the tab order", "the clear button isn't a tab stop, a disabled rating isn't one, and a read-only rating is", "a disabled rating can't be focused or changed" | testdriver | covered |
 | RI-28 | [#user-interaction](https://arronei.github.io/HTML-Additions/rating-input/spec/#user-interaction) | A read-only element can be focused, but not changed. | keyboard.html: "a read-only rating can be focused but not changed"; examples.html: "the second example: half stars, and an average" | testdriver | covered |
-| RI-29 | [#user-interaction](https://arronei.github.io/HTML-Additions/rating-input/spec/#user-interaction) | No activation behavior: clicking the label or calling `click()` focuses it at most, and picks nothing. | pointer.html: "clicking the label focuses the rating without rating", "click() from script doesn't rate", "a label click, click(), and a synthetic click don't change or clear a rating" | testdriver | covered |
+| RI-29 | [#user-interaction](https://arronei.github.io/HTML-Additions/rating-input/spec/#user-interaction) | No activation behavior: clicking the label or calling `click()` picks nothing. | pointer.html: "clicking the label focuses the rating without rating", "click() from script doesn't rate", "a label click, click(), and a synthetic click don't change or clear a rating" | testdriver | covered |
 | RI-30 | [#pointer](https://arronei.github.io/HTML-Additions/rating-input/spec/#pointer) | Steps 1–3: a click picks the least rating value at or past the point's fraction of the row times the symbol count, or the greatest one. | pointer.html: "clicking a symbol selects its rating", "a click picks the least rating value at or past the point, or the greatest one", "the symbols meet at equal parts of the row", "with a step of 0.5, each half of a symbol is a rating", "with step="any", a click picks a rating value, never the exact point" | testdriver | covered |
 | RI-31 | [#pointer](https://arronei.github.io/HTML-Additions/rating-input/spec/#pointer) | A tap does the same. | pointer.html: "a tap picks a rating"; [manual/drawing-and-dragging-manual.html](manual/drawing-and-dragging-manual.html) step 4 | testdriver (the local runner sends it as a mouse) + manual | covered |
 | RI-32 | [#pointer](https://arronei.github.io/HTML-Additions/rating-input/spec/#pointer) | The fraction is measured from the inline-start edge: right to left, and in vertical writing modes. | pointer.html: "a right-to-left rating starts on the right", "in writing-mode: vertical-rl, the symbols run along the inline axis", "in writing-mode: vertical-lr, …", "in writing-mode: sideways-lr, …" | testdriver | covered |
@@ -152,6 +152,7 @@ Subtest names are quoted exactly; "…" shortens a long one.
 | RI-125 | [#security-privacy](https://arronei.github.io/HTML-Additions/rating-input/spec/#security-privacy) | A `::rating-symbol` image loads like any other CSS image. | reftests/symbol-image.html (an image is used) | reftest | partly: that it follows the same fetch rules (CSP, CORS) isn't tested |
 | RI-126 | [#security-privacy](https://arronei.github.io/HTML-Additions/rating-input/spec/#security-privacy) | Servers must not assume the submitted value is a valid rating. | — | — | untestable: a requirement on servers |
 | RI-127 | [#more-examples](https://arronei.github.io/HTML-Additions/rating-input/spec/#more-examples) | The review and survey examples. | examples.html: "the first example: four stars out of five, required", "the review example", "the survey example" | testdriver | covered |
+| RI-128 | [#user-interaction](https://arronei.github.io/HTML-Additions/rating-input/spec/#user-interaction) | A click or tap on the symbols, or on the label, focuses the element unless it is disabled, on every platform. | pointer.html: "clicking a symbol selects its rating", "clicking the label focuses the rating without rating", "a click focuses a read-only rating, and not a disabled one" | testdriver | covered |
 
 ## Changes to existing subtests (needs owner approval)
 
@@ -172,7 +173,7 @@ what the spec expects, with the section.
 
 ## Polyfill results
 
-`node tools/run-tests.mjs --polyfill rating-input`: 174 of 233 subtests pass, and the 59 in
+`node tools/run-tests.mjs --polyfill rating-input`: 175 of 234 subtests pass, and the 59 in
 [expected-failures.json](../polyfill/expected-failures.json) fail for these reasons (the polyfill was not changed):
 
 - **Limit of script** (1): clearable.html "the clear button's events are trusted". Only the browser can fire a trusted `beforeinput`, and no
@@ -204,7 +205,7 @@ what the spec expects, with the section.
 ## Mutation check
 
 The polyfill fails too many subtests to catch mutants, so a reference model was built in a scratch folder: the polyfill with its gaps and bugs
-fixed and the pseudo-classes, pseudo-elements, and property emulated. It passes 229 of the 233 subtests, at 1024x768 and at
+fixed and the pseudo-classes, pseudo-elements, and property emulated. It passed 229 of the 233 subtests there were then, at 1024x768 and at
 Chromium's 800x600; it can't pass the two trusted-event subtests, "the styling examples' rules are kept", and the placeholder's
 accessible name. The last one passed in the Chromium build with the patch on 2026-12-18 ([results](../patch/RESULTS.md): accessibility.html 3 of 3).
 The other three have never passed as written. "input and change are trusted" passes with a native `type=range` in place of the rating, and the styling
@@ -251,9 +252,8 @@ against every test. Each one fails at least one subtest that the model passes:
 
 Where the spec leaves a question open, the tests take the reading noted, or stay out of it.
 
-1. **Focus from a click.** Clicking the label "focuses it at most", but the existing pointer.html subtest "clicking the label focuses the rating without rating" requires focus after a label click. The spec doesn't
-   say either that a click on a symbol focuses the rating, which "clicking a symbol selects its rating" asserts. A platform that doesn't focus
-   controls on click would fail both. Left as they were.
+1. **Settled: a click focuses the rating.** #user-interaction now says that a click or tap on the symbols or the label focuses the
+   element, unless it is disabled, on every platform (owner's decision, 2026-12-23). See RI-128.
 2. **Outside the row.** A click in the padding or border is read as not "in the row of symbols", so it does nothing. A click above or below the
    glyph, but inside a tall content box, isn't tested.
 3. **Arrow keys in a vertical writing mode.** The table of keys depends only on the direction, so ArrowDown goes to the previous rating, although later

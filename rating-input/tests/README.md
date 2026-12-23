@@ -54,7 +54,7 @@ browser without the feature, the step fails at once and its buttons are disabled
 
 ## With the polyfill
 
-`node tools/run-tests.mjs --polyfill rating-input`: 174 of 233 subtests pass, and the 59 in
+`node tools/run-tests.mjs --polyfill rating-input`: 175 of 234 subtests pass, and the 59 in
 [expected-failures.json](../polyfill/expected-failures.json) fail for these reasons (the polyfill was not changed):
 
 - **Limit of script** (1): clearable.html "the clear button's events are trusted". Only the browser can fire a trusted `beforeinput`, and no

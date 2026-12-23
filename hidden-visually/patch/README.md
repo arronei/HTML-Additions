@@ -11,7 +11,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`1e0e8cc03e61c0029281d3878fa1d25c2400d044`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044) |
 | Status | Verified 2026-12-16: it applied, built, and passed 16 of 16 tests |
-| Runtime flag | `HiddenVisually` |
+| Runtime flag | `HiddenVisually,CSSRevealedPseudoClass` |
 
 ## Checks
 
@@ -34,7 +34,6 @@ Adds the `visual` and `until-focus` keywords to the `hidden` attribute. With the
 
 ### Not implemented yet
 
-- `:revealed` is shared with the reveal-attribute proposal, whose patch also adds a `:revealed`. This patch looks the name up before the pseudo-class table so the two stack and build together, but with both features on (the Enable HTML Additions switch) this patch's `:revealed` wins, so `input:revealed` for a shown password doesn't match. One shared implementation is needed once both patches land together.
 - An author `:revealed` rule isn't restyled when the fragment target, or a popover's trigger, is removed from inside the element (the user agent rule is, through `:has()`).
 
 ## Before you start
@@ -83,6 +82,7 @@ The patch changes these files:
 - `third_party/blink/renderer/core/css/selector_checker.cc`
 - `third_party/blink/renderer/core/dom/document.cc`
 - `third_party/blink/renderer/core/dom/element.cc`
+- `third_party/blink/renderer/core/dom/element.h`
 - `third_party/blink/renderer/core/editing/finder/find_buffer.cc`
 - `third_party/blink/renderer/core/html/html_element.cc`
 - `third_party/blink/renderer/core/html/html_element.h`
@@ -126,7 +126,7 @@ To turn on only this proposal, or in `content_shell`, which has no flags page, u
 line:
 
 ```sh
-out/Default/chrome --enable-blink-features=HiddenVisually
+out/Default/chrome --enable-blink-features=HiddenVisually,CSSRevealedPseudoClass
 ```
 
 On Windows the browser is `out\Default\chrome.exe`, and on macOS it is
@@ -144,18 +144,18 @@ On Windows the browser is `out\Default\chrome.exe`, and on macOS it is
 Run the proposal's [tests](../tests/) against your build:
 
 ```sh
-CHROME=/path/to/chromium/src/out/Default/chrome CHROME_ARGS=--enable-blink-features=HiddenVisually node tools/run-tests.mjs hidden-visually
+CHROME=/path/to/chromium/src/out/Default/chrome CHROME_ARGS=--enable-blink-features=HiddenVisually,CSSRevealedPseudoClass node tools/run-tests.mjs hidden-visually
 ```
 
 To run them with Chromium's own runner, copy them into `third_party/blink/web_tests/wpt_internal/hidden-visually/` and run:
 
 ```sh
-vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver-flag=--enable-blink-features=HiddenVisually wpt_internal/hidden-visually
+vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver-flag=--enable-blink-features=HiddenVisually,CSSRevealedPseudoClass wpt_internal/hidden-visually
 ```
 
 ## Changes since the last patch
 
-Renamed the keywords to `visual` and `until-focus` (the earlier names now fall through to plain hidden), added the `:revealed` pseudo-class and the find-in-page exclusion, put the user agent rule behind `@supports`, and made the popover case use each showing popover's trigger, so a trigger of two showing popovers stays revealed until both close. Tests resynced from the proposal (now with revealed.html, find-in-page.tentative.html, copy.https.html, reftests and manual pages); the patch's own dynamic.html is now edge-cases.html, with cases for the earlier keywords, author `:revealed` invalidation and find.
+Made `:revealed` the one pseudo-class shared with reveal-attribute. `:revealed` is one pseudo-class shared with hidden-visually, as both specs say: it matches an input whose value is revealed or an element with hidden="until-focus" while it shows (either is enough). Both patches carry the same shared code (a `CSSRevealedPseudoClass` runtime feature implied by HTML Additions, and `Element::MatchesRevealedPseudoClass()`), so they stack cleanly; with one patch alone it covers that patch's case. The flag now lists `CSSRevealedPseudoClass` too. Renamed the keywords to `visual` and `until-focus` (the earlier names now fall through to plain hidden), added the `:revealed` pseudo-class and the find-in-page exclusion, put the user agent rule behind `@supports`, and made the popover case use each showing popover's trigger, so a trigger of two showing popovers stays revealed until both close. Tests resynced from the proposal (now with revealed.html, find-in-page.tentative.html, copy.https.html, reftests and manual pages); the patch's own dynamic.html is now edge-cases.html, with cases for the earlier keywords, author `:revealed` invalidation and find.
 
 ## Feedback
 

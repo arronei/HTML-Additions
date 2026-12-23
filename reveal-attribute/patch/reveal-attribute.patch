@@ -1,4 +1,4 @@
-From b7d2ffdfcf526bc3b4c3819e7a8390e76b70f593 Mon Sep 17 00:00:00 2001
+From e331f6abb5c1babdba422103383a3c21e3d27513 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Wed, 16 Dec 2026 17:34:21 -0800
 Subject: [PATCH] [Project Incubator] The reveal attribute on password and text
@@ -18,8 +18,8 @@ Not upstreamed: an experiment published by Project Incubator.
  .../use_counter/metrics/css_property_id.mojom |   2 +
  .../renderer/core/css/css_properties.json5    |  19 +
  .../core/css/css_property_equality.cc         |   3 +
- .../blink/renderer/core/css/css_selector.cc   |  20 +
- .../blink/renderer/core/css/css_selector.h    |   5 +
+ .../blink/renderer/core/css/css_selector.cc   |  28 +
+ .../blink/renderer/core/css/css_selector.h    |   8 +
  .../core/css/css_value_keywords.json5         |   5 +
  .../rule_invalidation_data_visitor.cc         |   2 +
  .../core/css/parser/css_selector_parser.cc    |   2 +
@@ -27,9 +27,10 @@ Not upstreamed: an experiment published by Project Incubator.
  .../css/resolver/style_builder_converter.cc   |  17 +
  .../css/resolver/style_builder_converter.h    |   3 +
  .../blink/renderer/core/css/rule_set.cc       |   7 +
- .../renderer/core/css/selector_checker.cc     |  13 +
+ .../renderer/core/css/selector_checker.cc     |  11 +
  .../blink/renderer/core/dom/document.cc       |   6 +
  .../blink/renderer/core/dom/element.cc        |   7 +
+ third_party/blink/renderer/core/dom/element.h |   3 +
  .../renderer/core/dom/events/event_target.h   |   3 +
  .../core/dom/global_event_handlers.idl        |   2 +
  .../core/editing/editing_utilities.cc         |   8 +-
@@ -41,8 +42,8 @@ Not upstreamed: an experiment published by Project Incubator.
  .../core/html/forms/base_text_input_type.h    |  19 +
  .../core/html/forms/html_form_element.cc      |  30 ++
  .../core/html/forms/html_form_element.h       |   3 +
- .../core/html/forms/html_input_element.cc     | 390 ++++++++++++++
- .../core/html/forms/html_input_element.h      |  42 ++
+ .../core/html/forms/html_input_element.cc     | 397 ++++++++++++++
+ .../core/html/forms/html_input_element.h      |  44 ++
  .../core/html/forms/html_input_element.idl    |   2 +
  .../core/html/forms/password_input_type.cc    |  59 ++-
  .../core/html/forms/password_input_type.h     |   7 +
@@ -56,7 +57,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../blink/renderer/core/layout/layout_text.cc |  79 ++-
  .../blink/renderer/core/layout/layout_text.h  |   3 +-
  .../modules/accessibility/ax_object.cc        |   6 +-
- .../platform/runtime_enabled_features.json5   |  14 +
+ .../platform/runtime_enabled_features.json5   |  21 +
  .../wpt_internal/reveal-attribute/README.md   |  81 +++
  .../reveal-attribute/REQUIREMENTS.md          | 410 +++++++++++++++
  .../reveal-attribute/baseline-passes.json     |   8 +
@@ -80,7 +81,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../wpt_internal/reveal-attribute/type.html   |  64 +++
  tools/metrics/histograms/enums.xml            |   2 +
  .../histograms/metadata/blink/enums.xml       |   1 +
- 68 files changed, 4454 insertions(+), 31 deletions(-)
+ 69 files changed, 4482 insertions(+), 31 deletions(-)
  create mode 100644 third_party/blink/web_tests/wpt_internal/reveal-attribute/README.md
  create mode 100644 third_party/blink/web_tests/wpt_internal/reveal-attribute/REQUIREMENTS.md
  create mode 100644 third_party/blink/web_tests/wpt_internal/reveal-attribute/baseline-passes.json
@@ -210,45 +211,63 @@ index 1bcbb14bda6f1..8c076cde9fc1e 100644
        return ValueEquals(a.MaskType(), b.MaskType());
      case CSSPropertyID::kMaxLines:
 diff --git a/third_party/blink/renderer/core/css/css_selector.cc b/third_party/blink/renderer/core/css/css_selector.cc
-index 79f07052f9900..986e23e9b05e7 100644
+index 79f07052f9900..eb9ba31cd2830 100644
 --- a/third_party/blink/renderer/core/css/css_selector.cc
 +++ b/third_party/blink/renderer/core/css/css_selector.cc
-@@ -572,6 +572,10 @@ PseudoId CSSSelector::GetPseudoId(PseudoType type) {
+@@ -572,9 +572,13 @@ PseudoId CSSSelector::GetPseudoId(PseudoType type) {
      case kPseudoPopoverOpen:
      case kPseudoReadOnly:
      case kPseudoReadWrite:
 +    case kPseudoRevealed:
-+    // Project Incubator: ::reveal matches a UA shadow element, like
-+    // ::-webkit-* pseudo-elements, and has no PseudoId of its own.
-+    case kPseudoReveal:
      case kPseudoRelativeAnchor:
      case kPseudoRequired:
      case kPseudoRightPage:
-@@ -778,6 +782,8 @@ constexpr static NameToPseudoStruct kPseudoTypeWithoutArgumentsMap[] = {
++    // Project Incubator: ::reveal matches a UA shadow element, like
++    // ::-webkit-* pseudo-elements, and has no PseudoId of its own.
++    case kPseudoReveal:
+     case kPseudoRoot:
+     case kPseudoScope:
+     case kPseudoSeeking:
+@@ -778,6 +782,7 @@ constexpr static NameToPseudoStruct kPseudoTypeWithoutArgumentsMap[] = {
      {"read-only", CSSSelector::kPseudoReadOnly},
      {"read-write", CSSSelector::kPseudoReadWrite},
      {"required", CSSSelector::kPseudoRequired},
-+    {"reveal", CSSSelector::kPseudoReveal},
 +    {"revealed", CSSSelector::kPseudoRevealed},
      {"right", CSSSelector::kPseudoRightPage},
      {"root", CSSSelector::kPseudoRoot},
      {"scope", CSSSelector::kPseudoScope},
-@@ -939,6 +945,14 @@ CSSSelector::PseudoType CSSSelector::NameToPseudoType(
+@@ -877,6 +882,16 @@ CSSSelector::PseudoType CSSSelector::NameToPseudoType(
+   }
+   DCHECK(name.Is8Bit());
+   std::string_view latin1_name = base::as_string_view(name.Span8());
++
++  // Project Incubator: the reveal attribute's ::reveal pseudo-element. It is
++  // looked up here, not in kPseudoTypeWithoutArgumentsMap, so that the map
++  // entry for :revealed (shared with hidden-visually) stacks cleanly.
++  // https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#the-reveal-pseudo-element
++  if (!has_arguments && latin1_name == "reveal") {
++    return RuntimeEnabledFeatures::RevealAttributeEnabled()
++               ? CSSSelector::kPseudoReveal
++               : CSSSelector::kPseudoUnknown;
++  }
+   const NameToPseudoStruct* match =
+       std::lower_bound(pseudo_type_map, pseudo_type_map_end, latin1_name,
+                        [](const NameToPseudoStruct& entry,
+@@ -939,6 +954,13 @@ CSSSelector::PseudoType CSSSelector::NameToPseudoType(
      return CSSSelector::kPseudoUnknown;
    }
  
-+  // Project Incubator: the reveal attribute's :revealed pseudo-class and
-+  // ::reveal pseudo-element.
-+  if ((match->type == CSSSelector::kPseudoRevealed ||
-+       match->type == CSSSelector::kPseudoReveal) &&
-+      !RuntimeEnabledFeatures::RevealAttributeEnabled()) {
++  // Project Incubator: :revealed, shared by the reveal-attribute and
++  // hidden-visually patches.
++  if (match->type == CSSSelector::kPseudoRevealed &&
++      !RuntimeEnabledFeatures::CSSRevealedPseudoClassEnabled()) {
 +    return CSSSelector::kPseudoUnknown;
 +  }
 +
    if (match->type == CSSSelector::kPseudoHasSlotted &&
        !RuntimeEnabledFeatures::CSSPseudoHasSlottedEnabled()) {
      return CSSSelector::kPseudoUnknown;
-@@ -1084,6 +1098,7 @@ void CSSSelector::UpdatePseudoType(AtomicString value,
+@@ -1084,6 +1106,7 @@ void CSSSelector::UpdatePseudoType(AtomicString value,
      case kPseudoViewTransitionOld:
      case kPseudoViewTransitionNew:
      case kPseudoDetailsContent:
@@ -256,7 +275,7 @@ index 79f07052f9900..986e23e9b05e7 100644
        if (Match() != kPseudoElement) {
          bits_.set<PseudoTypeField>(kPseudoUnknown);
        }
-@@ -1200,6 +1215,7 @@ void CSSSelector::UpdatePseudoType(AtomicString value,
+@@ -1200,6 +1223,7 @@ void CSSSelector::UpdatePseudoType(AtomicString value,
      case kPseudoPopoverOpen:
      case kPseudoReadOnly:
      case kPseudoReadWrite:
@@ -264,7 +283,7 @@ index 79f07052f9900..986e23e9b05e7 100644
      case kPseudoRelativeAnchor:
      case kPseudoRequired:
      case kPseudoRoot:
-@@ -1862,6 +1878,7 @@ bool CSSSelector::IsTreeAbidingPseudoElement() const {
+@@ -1862,6 +1886,7 @@ bool CSSSelector::IsTreeAbidingPseudoElement() const {
            GetPseudoType() == kPseudoMarker ||
            GetPseudoType() == kPseudoPlaceholder ||
            GetPseudoType() == kPseudoFileSelectorButton ||
@@ -272,7 +291,7 @@ index 79f07052f9900..986e23e9b05e7 100644
            GetPseudoType() == kPseudoBackdrop ||
            GetPseudoType() == kPseudoViewTransition ||
            GetPseudoType() == kPseudoViewTransitionGroup ||
-@@ -1906,6 +1923,7 @@ bool CSSSelector::IsAllowedAfterPart() const {
+@@ -1906,6 +1931,7 @@ bool CSSSelector::IsAllowedAfterPart() const {
      case kPseudoInterestButton:
      case kPseudoPlaceholder:
      case kPseudoFileSelectorButton:
@@ -280,7 +299,7 @@ index 79f07052f9900..986e23e9b05e7 100644
      case kPseudoFirstLine:
      case kPseudoFirstLetter:
      case kPseudoPicker:
-@@ -1999,6 +2017,7 @@ bool CSSSelector::IsAllowedAfterPart() const {
+@@ -1999,6 +2025,7 @@ bool CSSSelector::IsAllowedAfterPart() const {
      case kPseudoPlaceholderShown:
      case kPseudoReadOnly:
      case kPseudoReadWrite:
@@ -288,7 +307,7 @@ index 79f07052f9900..986e23e9b05e7 100644
      case kPseudoRequired:
      case kPseudoSeeking:
      case kPseudoSelectContainsInput:
-@@ -2368,6 +2387,7 @@ bool CSSSelector::SupportsPseudoStateChange(PseudoType type) {
+@@ -2368,6 +2395,7 @@ bool CSSSelector::SupportsPseudoStateChange(PseudoType type) {
      case CSSSelector::kPseudoPopoverOpen:
      case CSSSelector::kPseudoReadOnly:
      case CSSSelector::kPseudoReadWrite:
@@ -297,21 +316,27 @@ index 79f07052f9900..986e23e9b05e7 100644
      case CSSSelector::kPseudoSeeking:
      case CSSSelector::kPseudoSelectContainsInput:
 diff --git a/third_party/blink/renderer/core/css/css_selector.h b/third_party/blink/renderer/core/css/css_selector.h
-index 3390bef3e9234..c6b27e7e318db 100644
+index 3390bef3e9234..033317185d2da 100644
 --- a/third_party/blink/renderer/core/css/css_selector.h
 +++ b/third_party/blink/renderer/core/css/css_selector.h
-@@ -313,6 +313,11 @@ class CORE_EXPORT CSSSelector {
+@@ -313,9 +313,17 @@ class CORE_EXPORT CSSSelector {
      kPseudoPlaceholderShown,
      kPseudoReadOnly,
      kPseudoReadWrite,
-+    // Project Incubator: the reveal attribute.
++    // Project Incubator: :revealed, shared by the reveal-attribute and
++    // hidden-visually patches.
 +    // https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#the-revealed-pseudo-class
++    // https://arronei.github.io/HTML-Additions/hidden-visually/spec/#selectordef-revealed
 +    kPseudoRevealed,
-+    // https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#the-reveal-pseudo-element
-+    kPseudoReveal,
      kPseudoRequired,
      kPseudoResizer,
      kPseudoRightPage,
++    // Project Incubator: the reveal attribute.
++    // https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#the-reveal-pseudo-element
++    kPseudoReveal,
+     kPseudoRoot,
+     kPseudoScope,
+     kPseudoScrollbar,
 diff --git a/third_party/blink/renderer/core/css/css_value_keywords.json5 b/third_party/blink/renderer/core/css/css_value_keywords.json5
 index 48c5f467d22d4..28a50e7a25a76 100644
 --- a/third_party/blink/renderer/core/css/css_value_keywords.json5
@@ -491,32 +516,33 @@ index e38820b414b23..05d7a186485ed 100644
            values.part_name = selector->Value();
            break;
 diff --git a/third_party/blink/renderer/core/css/selector_checker.cc b/third_party/blink/renderer/core/css/selector_checker.cc
-index 500caedb2719f..46f32b8021c79 100644
+index 500caedb2719f..5ee2d78d96dbc 100644
 --- a/third_party/blink/renderer/core/css/selector_checker.cc
 +++ b/third_party/blink/renderer/core/css/selector_checker.cc
-@@ -757,6 +757,8 @@ SelectorChecker::FeaturelessMatch SelectorChecker::MatchShadowHost(
+@@ -757,9 +757,11 @@ SelectorChecker::FeaturelessMatch SelectorChecker::MatchShadowHost(
      case CSSSelector::kPseudoPlaceholderShown:
      case CSSSelector::kPseudoReadOnly:
      case CSSSelector::kPseudoReadWrite:
 +    case CSSSelector::kPseudoRevealed:
-+    case CSSSelector::kPseudoReveal:
      case CSSSelector::kPseudoRequired:
      case CSSSelector::kPseudoResizer:
      case CSSSelector::kPseudoRightPage:
-@@ -2767,6 +2769,12 @@ bool SelectorChecker::CheckPseudoClass(const SelectorCheckingContext& context,
++    case CSSSelector::kPseudoReveal:
+     case CSSSelector::kPseudoRoot:
+     case CSSSelector::kPseudoLinkTo:
+     case CSSSelector::kPseudoScrollbar:
+@@ -2767,6 +2769,10 @@ bool SelectorChecker::CheckPseudoClass(const SelectorCheckingContext& context,
        }
        return element.MatchesReadWritePseudoClass();
      }
-+    case CSSSelector::kPseudoRevealed: {
-+      // Project Incubator: the reveal attribute.
-+      // https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#the-revealed-pseudo-class
-+      auto* input = DynamicTo<HTMLInputElement>(element);
-+      return input && input->revealed();
-+    }
++    case CSSSelector::kPseudoRevealed:
++      // Project Incubator: :revealed, shared by the reveal-attribute and
++      // hidden-visually patches. Each element type says when it matches.
++      return element.MatchesRevealedPseudoClass();
      case CSSSelector::kPseudoOptional: {
        probe::ForcePseudoState(&element, CSSSelector::kPseudoOptional,
                                &force_pseudo_state);
-@@ -3383,6 +3391,11 @@ bool SelectorChecker::CheckPseudoElement(const SelectorCheckingContext& context,
+@@ -3383,6 +3389,11 @@ bool SelectorChecker::CheckPseudoElement(const SelectorCheckingContext& context,
      case CSSSelector::kPseudoFileSelectorButton:
        return MatchesUAShadowElement(
            element, shadow_element_names::kPseudoFileUploadButton);
@@ -563,6 +589,20 @@ index 491bd638917d8..1e3e39c584d3f 100644
      switch (element->GetSpellcheckAttributeState()) {
        case kSpellcheckAttributeTrue:
          return true;
+diff --git a/third_party/blink/renderer/core/dom/element.h b/third_party/blink/renderer/core/dom/element.h
+index 456be7e0d8087..6107f019f1709 100644
+--- a/third_party/blink/renderer/core/dom/element.h
++++ b/third_party/blink/renderer/core/dom/element.h
+@@ -1733,6 +1733,9 @@ class CORE_EXPORT Element : public ContainerNode {
+   virtual bool MatchesDisabledPseudoClass() const { return false; }
+   virtual bool MatchesReadOnlyPseudoClass() const { return false; }
+   virtual bool MatchesReadWritePseudoClass() const { return false; }
++  // Project Incubator: whether the element matches :revealed, shared by
++  // the reveal-attribute and hidden-visually patches.
++  virtual bool MatchesRevealedPseudoClass() const { return false; }
+   virtual bool MatchesValidityPseudoClasses() const { return false; }
+   bool MatchesOverscrollOpen() const;
+   // Unlike !MatchesOverscrollOpen(), only true for valid overscroll areas.
 diff --git a/third_party/blink/renderer/core/dom/events/event_target.h b/third_party/blink/renderer/core/dom/events/event_target.h
 index bb6ece39d911e..4e2e3939ec51b 100644
 --- a/third_party/blink/renderer/core/dom/events/event_target.h
@@ -979,7 +1019,7 @@ index 7146b3929b134..78119a34feb48 100644
    void requestSubmit(ExceptionState& exception_state);
    void requestSubmit(HTMLElement* submitter, ExceptionState& exception_state);
 diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.cc b/third_party/blink/renderer/core/html/forms/html_input_element.cc
-index bd4e89cd4c321..99087fbe1a074 100644
+index bd4e89cd4c321..5a8f49a6f391a 100644
 --- a/third_party/blink/renderer/core/html/forms/html_input_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/html_input_element.cc
 @@ -65,10 +65,12 @@
@@ -1177,7 +1217,21 @@ index bd4e89cd4c321..99087fbe1a074 100644
    if (keyboard_event && evt.type() == event_type_names::kKeydown) {
      input_type_view_->HandleKeydownEvent(*keyboard_event);
      if (evt.DefaultHandled())
-@@ -2048,6 +2147,8 @@ void HTMLInputElement::RemovedFrom(ContainerNode& insertion_point) {
+@@ -1943,6 +2042,13 @@ bool HTMLInputElement::MatchesReadWritePseudoClass() const {
+   return input_type_->SupportsReadOnly() && !IsDisabledOrReadOnly();
+ }
+ 
++// Project Incubator: the reveal attribute. :revealed also matches whatever
++// HTMLElement matches it for (hidden-visually's hidden="until-focus").
++// https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#the-revealed-pseudo-class
++bool HTMLInputElement::MatchesRevealedPseudoClass() const {
++  return revealed() || HTMLElement::MatchesRevealedPseudoClass();
++}
++
+ AppearanceValue HTMLInputElement::AutoAppearance() const {
+   return input_type_view_->AutoAppearance();
+ }
+@@ -2048,6 +2154,8 @@ void HTMLInputElement::RemovedFrom(ContainerNode& insertion_point) {
    TextControlElement::RemovedFrom(insertion_point);
    DCHECK(!isConnected());
    SetListAttributeTargetObserver(nullptr);
@@ -1186,7 +1240,7 @@ index bd4e89cd4c321..99087fbe1a074 100644
  
    if (RuntimeEnabledFeatures::FilterableSelectEnabled()) {
      HTMLSelectElement::SelectOptgroupDatalist result =
-@@ -2099,6 +2200,8 @@ void HTMLInputElement::DisabledAttributeChanged(DisabledChangedReason reason) {
+@@ -2099,6 +2207,8 @@ void HTMLInputElement::DisabledAttributeChanged(DisabledChangedReason reason) {
          *this, reason);
    }
    input_type_view_->DisabledAttributeChanged(reason);
@@ -1195,7 +1249,7 @@ index bd4e89cd4c321..99087fbe1a074 100644
  }
  
  void HTMLInputElement::SelectColorInColorChooser(const Color& color) {
-@@ -2584,6 +2687,293 @@ void HTMLInputElement::SetShouldRevealPassword(
+@@ -2584,6 +2694,293 @@ void HTMLInputElement::SetShouldRevealPassword(
    }
  }
  
@@ -1490,7 +1544,7 @@ index bd4e89cd4c321..99087fbe1a074 100644
    if (!RuntimeEnabledFeatures::AriaNotifyEnabled(GetExecutionContext())) {
      return;
 diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.h b/third_party/blink/renderer/core/html/forms/html_input_element.h
-index fde816b895617..049fe9e34390e 100644
+index fde816b895617..5f65943a23698 100644
 --- a/third_party/blink/renderer/core/html/forms/html_input_element.h
 +++ b/third_party/blink/renderer/core/html/forms/html_input_element.h
 @@ -49,10 +49,13 @@ class HTMLDataListElement;
@@ -1507,7 +1561,16 @@ index fde816b895617..049fe9e34390e 100644
  class UIEvent;
  struct DateTimeChooserParameters;
  
-@@ -368,6 +371,30 @@ class CORE_EXPORT HTMLInputElement
+@@ -341,6 +344,8 @@ class CORE_EXPORT HTMLInputElement
+ 
+   bool MatchesReadOnlyPseudoClass() const final;
+   bool MatchesReadWritePseudoClass() const final;
++  // Project Incubator: :revealed matches while the value is revealed.
++  bool MatchesRevealedPseudoClass() const final;
+   AppearanceValue AutoAppearance() const;
+ 
+   void setRangeText(const String& replacement, ExceptionState&) final;
+@@ -368,6 +373,30 @@ class CORE_EXPORT HTMLInputElement
                                 PasswordVisibilityAnnouncement announcement);
    bool ShouldRevealPassword() const { return should_reveal_password_; }
  
@@ -1538,7 +1601,7 @@ index fde816b895617..049fe9e34390e 100644
    void DispatchSimulatedEnter();
    AXObject* PopupRootAXObject();
    void DidNotifySubtreeInsertionsToDocument() override;
-@@ -539,6 +566,18 @@ class CORE_EXPORT HTMLInputElement
+@@ -539,6 +568,18 @@ class CORE_EXPORT HTMLInputElement
    void UpdateHasBeenPasswordField(const AtomicString& new_type_name);
  
    void AnnouncePasswordVisibility();
@@ -1557,7 +1620,7 @@ index fde816b895617..049fe9e34390e 100644
  
    void SubtreeHasChanged() final;
  
-@@ -599,6 +638,9 @@ class CORE_EXPORT HTMLInputElement
+@@ -599,6 +640,9 @@ class CORE_EXPORT HTMLInputElement
    // also updated in HTMLInputElement::InsertedInto. See
    // HTMLSelectElement::WalkAncestorsForRelatedParts.
    Member<ContainerNode> nearest_ancestor_select_child_;
@@ -2122,10 +2185,24 @@ index c36c7f95ba53c..ea7f314f9fa3d 100644
  
  bool AXObject::IsPasswordFieldAndShouldHideValue() const {
 diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
-index 89014c92ad338..e10cdff43b4a1 100644
+index 89014c92ad338..7811dd8b5fefe 100644
 --- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
 +++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
-@@ -4090,6 +4090,13 @@
+@@ -2274,6 +2274,13 @@
+       name: "CSSResizeAuto",
+       status: "stable",
+     },
++    // Project Incubator: :revealed, shared by the reveal-attribute and
++    // hidden-visually patches; each patch's flag lists it too.
++    {
++      name: "CSSRevealedPseudoClass",
++      status: "experimental",
++      implied_by: ["HTMLAdditions"],
++    },
+     {
+       name: "CSSRevertRule",
+       status: "stable",
+@@ -4090,6 +4097,13 @@
        status: "experimental",
        base_feature: "none",
      },
@@ -2139,7 +2216,7 @@ index 89014c92ad338..e10cdff43b4a1 100644
      // Extra steps in HTML Agency Adoption algorithm to remove elements from the
      // formatting list when the internal loop reached the maximum number of
      // iterations. This shipped in M148 and the flag can be removed in M150.
-@@ -6280,6 +6287,13 @@
+@@ -6280,6 +6294,13 @@
        name: "RetargetTouchEventLists",
        status: "stable",
      },

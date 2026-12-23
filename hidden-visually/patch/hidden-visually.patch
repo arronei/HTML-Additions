@@ -1,4 +1,4 @@
-From 91e6c5d0323bd6a791e8bad6f9b42358ff90883c Mon Sep 17 00:00:00 2001
+From 0c4a473482f72f221c8929030b5da99b3d0bf9c7 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Tue, 15 Dec 2026 18:50:01 -0800
 Subject: [PATCH] [Project Incubator] hidden="visual" and hidden="until-focus"
@@ -26,18 +26,19 @@ Not upstreamed: an experiment published by Project Incubator.
  chrome/browser/about_flags.cc                 |   3 +
  chrome/browser/flag-metadata.json             |   7 +
  chrome/browser/flag_descriptions.h            |   6 +
- .../blink/renderer/core/css/css_selector.cc   |  20 ++
- .../blink/renderer/core/css/css_selector.h    |   4 +
+ .../blink/renderer/core/css/css_selector.cc   |  17 ++
+ .../blink/renderer/core/css/css_selector.h    |   6 +
  .../rule_invalidation_data_visitor.cc         |   2 +
- .../renderer/core/css/selector_checker.cc     |  13 +
+ .../renderer/core/css/selector_checker.cc     |  10 +
  .../blink/renderer/core/dom/document.cc       |   4 +
  .../blink/renderer/core/dom/element.cc        |   7 +
+ third_party/blink/renderer/core/dom/element.h |   3 +
  .../core/editing/finder/find_buffer.cc        |   8 +
- .../blink/renderer/core/html/html_element.cc  | 120 +++++++-
- .../blink/renderer/core/html/html_element.h   |  14 +
+ .../blink/renderer/core/html/html_element.cc  | 124 +++++++-
+ .../blink/renderer/core/html/html_element.h   |  16 +
  .../blink/renderer/core/html/keywords.json5   |   4 +
  .../renderer/core/html/resources/html.css     |  20 ++
- .../platform/runtime_enabled_features.json5   |  14 +
+ .../platform/runtime_enabled_features.json5   |  21 ++
  .../wpt_internal/hidden-visually/README.md    |  64 ++++
  .../hidden-visually/REQUIREMENTS.md           | 268 +++++++++++++++++
  .../hidden-visually/accessibility.html        | 101 +++++++
@@ -56,7 +57,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../hidden-visually/revealed.html             | 191 ++++++++++++
  .../wpt_internal/hidden-visually/text.html    |  42 +++
  tools/metrics/histograms/enums.xml            |   2 +
- 33 files changed, 2337 insertions(+), 3 deletions(-)
+ 34 files changed, 2349 insertions(+), 3 deletions(-)
  create mode 100644 third_party/blink/web_tests/wpt_internal/hidden-visually/README.md
  create mode 100644 third_party/blink/web_tests/wpt_internal/hidden-visually/REQUIREMENTS.md
  create mode 100644 third_party/blink/web_tests/wpt_internal/hidden-visually/accessibility.html
@@ -125,18 +126,21 @@ index 9d7bff4c1477c..fe9c881d4f9b3 100644
      kSafeBrowsingHashPrefixRealTimeLookupsOnIncognitoAndGuestName[] =
          "Safe Browsing Hash Prefix Real Time Lookups on Incognito and Guest";
 diff --git a/third_party/blink/renderer/core/css/css_selector.cc b/third_party/blink/renderer/core/css/css_selector.cc
-index 79f07052f9900..18956a5b8a85f 100644
+index 79f07052f9900..db888ad6f0bae 100644
 --- a/third_party/blink/renderer/core/css/css_selector.cc
 +++ b/third_party/blink/renderer/core/css/css_selector.cc
-@@ -569,6 +569,8 @@ PseudoId CSSSelector::GetPseudoId(PseudoType type) {
+@@ -569,9 +569,11 @@ PseudoId CSSSelector::GetPseudoId(PseudoType type) {
      case kPseudoPlaceholderShown:
      case kPseudoPlaying:
      case kPseudoPopoverInTopLayer:
 +    case kPseudoPopoverInvokerOpen:
-+    case kPseudoRevealedUntilFocus:
      case kPseudoPopoverOpen:
      case kPseudoReadOnly:
      case kPseudoReadWrite:
++    case kPseudoRevealed:
+     case kPseudoRelativeAnchor:
+     case kPseudoRequired:
+     case kPseudoRightPage:
 @@ -673,6 +675,7 @@ constexpr static NameToPseudoStruct kPseudoTypeWithoutArgumentsMap[] = {
       CSSSelector::kPseudoMenulistPopoverWithMenulistAnchor},
      {"-internal-multi-select-focus", CSSSelector::kPseudoMultiSelectFocus},
@@ -145,93 +149,144 @@ index 79f07052f9900..18956a5b8a85f 100644
      {"-internal-relative-anchor", CSSSelector::kPseudoRelativeAnchor},
      {"-internal-select-contains-input",
       CSSSelector::kPseudoSelectContainsInput},
-@@ -877,6 +880,17 @@ CSSSelector::PseudoType CSSSelector::NameToPseudoType(
+@@ -778,6 +781,7 @@ constexpr static NameToPseudoStruct kPseudoTypeWithoutArgumentsMap[] = {
+     {"read-only", CSSSelector::kPseudoReadOnly},
+     {"read-write", CSSSelector::kPseudoReadWrite},
+     {"required", CSSSelector::kPseudoRequired},
++    {"revealed", CSSSelector::kPseudoRevealed},
+     {"right", CSSSelector::kPseudoRightPage},
+     {"root", CSSSelector::kPseudoRoot},
+     {"scope", CSSSelector::kPseudoScope},
+@@ -939,6 +943,13 @@ CSSSelector::PseudoType CSSSelector::NameToPseudoType(
+     return CSSSelector::kPseudoUnknown;
    }
-   DCHECK(name.Is8Bit());
-   std::string_view latin1_name = base::as_string_view(name.Span8());
-+
-+  // Project Incubator: hidden-visually's :revealed. It is looked up here, not
-+  // in kPseudoTypeWithoutArgumentsMap, so that it stacks with the
-+  // reveal-attribute patch, whose :revealed has an entry there.
-+  // https://arronei.github.io/HTML-Additions/hidden-visually/spec/#selectordef-revealed
-+  // TODO: arronei: one shared :revealed once both proposals' patches land
-+  // together; with both features on, this one wins for every element.
-+  if (!has_arguments && latin1_name == "revealed" &&
-+      RuntimeEnabledFeatures::HiddenVisuallyEnabled()) {
-+    return CSSSelector::kPseudoRevealedUntilFocus;
+ 
++  // Project Incubator: :revealed, shared by the reveal-attribute and
++  // hidden-visually patches.
++  if (match->type == CSSSelector::kPseudoRevealed &&
++      !RuntimeEnabledFeatures::CSSRevealedPseudoClassEnabled()) {
++    return CSSSelector::kPseudoUnknown;
 +  }
-   const NameToPseudoStruct* match =
-       std::lower_bound(pseudo_type_map, pseudo_type_map_end, latin1_name,
-                        [](const NameToPseudoStruct& entry,
-@@ -1197,6 +1211,8 @@ void CSSSelector::UpdatePseudoType(AtomicString value,
++
+   if (match->type == CSSSelector::kPseudoHasSlotted &&
+       !RuntimeEnabledFeatures::CSSPseudoHasSlottedEnabled()) {
+     return CSSSelector::kPseudoUnknown;
+@@ -1197,9 +1208,11 @@ void CSSSelector::UpdatePseudoType(AtomicString value,
      case kPseudoPlaceholderShown:
      case kPseudoPlaying:
      case kPseudoPopoverInTopLayer:
 +    case kPseudoPopoverInvokerOpen:
-+    case kPseudoRevealedUntilFocus:
      case kPseudoPopoverOpen:
      case kPseudoReadOnly:
      case kPseudoReadWrite:
-@@ -2032,6 +2048,8 @@ bool CSSSelector::IsAllowedAfterPart() const {
++    case kPseudoRevealed:
+     case kPseudoRelativeAnchor:
+     case kPseudoRequired:
+     case kPseudoRoot:
+@@ -1999,6 +2012,7 @@ bool CSSSelector::IsAllowedAfterPart() const {
+     case kPseudoPlaceholderShown:
+     case kPseudoReadOnly:
+     case kPseudoReadWrite:
++    case kPseudoRevealed:
+     case kPseudoRequired:
+     case kPseudoSeeking:
+     case kPseudoSelectContainsInput:
+@@ -2032,6 +2046,7 @@ bool CSSSelector::IsAllowedAfterPart() const {
      case kPseudoOpen:
      case kPseudoPastCue:
      case kPseudoPopoverInTopLayer:
 +    case kPseudoPopoverInvokerOpen:
-+    case kPseudoRevealedUntilFocus:
      case kPseudoPopoverOpen:
      case kPseudoRelativeAnchor:
      case kPseudoSpatialNavigationFocus:
-@@ -2365,6 +2383,8 @@ bool CSSSelector::SupportsPseudoStateChange(PseudoType type) {
+@@ -2365,9 +2380,11 @@ bool CSSSelector::SupportsPseudoStateChange(PseudoType type) {
      case CSSSelector::kPseudoPlaceholderShown:
      case CSSSelector::kPseudoPlaying:
      case CSSSelector::kPseudoPopoverInTopLayer:
 +    case CSSSelector::kPseudoPopoverInvokerOpen:
-+    case CSSSelector::kPseudoRevealedUntilFocus:
      case CSSSelector::kPseudoPopoverOpen:
      case CSSSelector::kPseudoReadOnly:
      case CSSSelector::kPseudoReadWrite:
++    case CSSSelector::kPseudoRevealed:
+     case CSSSelector::kPseudoRequired:
+     case CSSSelector::kPseudoSeeking:
+     case CSSSelector::kPseudoSelectContainsInput:
 diff --git a/third_party/blink/renderer/core/css/css_selector.h b/third_party/blink/renderer/core/css/css_selector.h
-index 3390bef3e9234..715f0707ae1fd 100644
+index 3390bef3e9234..e69a52c1a35a4 100644
 --- a/third_party/blink/renderer/core/css/css_selector.h
 +++ b/third_party/blink/renderer/core/css/css_selector.h
-@@ -387,6 +387,10 @@ class CORE_EXPORT CSSSelector {
+@@ -313,6 +313,11 @@ class CORE_EXPORT CSSSelector {
+     kPseudoPlaceholderShown,
+     kPseudoReadOnly,
+     kPseudoReadWrite,
++    // Project Incubator: :revealed, shared by the reveal-attribute and
++    // hidden-visually patches.
++    // https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#the-revealed-pseudo-class
++    // https://arronei.github.io/HTML-Additions/hidden-visually/spec/#selectordef-revealed
++    kPseudoRevealed,
+     kPseudoRequired,
+     kPseudoResizer,
+     kPseudoRightPage,
+@@ -387,6 +392,7 @@ class CORE_EXPORT CSSSelector {
      kPseudoOpen,
      kPseudoPastCue,
      kPseudoPopoverInTopLayer,
 +    kPseudoPopoverInvokerOpen,
-+    // Project Incubator: hidden-visually's :revealed.
-+    // https://arronei.github.io/HTML-Additions/hidden-visually/spec/#selectordef-revealed
-+    kPseudoRevealedUntilFocus,
      kPseudoPopoverOpen,
      kPseudoRelativeAnchor,
      kPseudoSlotted,
 diff --git a/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc b/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc
-index e363eba9e8107..bd34248a2ed59 100644
+index e363eba9e8107..76a868b41c469 100644
 --- a/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc
 +++ b/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc
-@@ -165,6 +165,8 @@ bool SupportsInvalidation(CSSSelector::PseudoType type) {
+@@ -86,6 +86,7 @@ bool SupportsInvalidation(CSSSelector::PseudoType type) {
+     case CSSSelector::kPseudoRequired:
+     case CSSSelector::kPseudoReadOnly:
+     case CSSSelector::kPseudoReadWrite:
++    case CSSSelector::kPseudoRevealed:
+     case CSSSelector::kPseudoUserInvalid:
+     case CSSSelector::kPseudoUserValid:
+     case CSSSelector::kPseudoValid:
+@@ -165,6 +166,7 @@ bool SupportsInvalidation(CSSSelector::PseudoType type) {
      case CSSSelector::kPseudoPicker:
      case CSSSelector::kPseudoSelectListbox:
      case CSSSelector::kPseudoPopoverInTopLayer:
 +    case CSSSelector::kPseudoPopoverInvokerOpen:
-+    case CSSSelector::kPseudoRevealedUntilFocus:
      case CSSSelector::kPseudoPopoverOpen:
      case CSSSelector::kPseudoMenulistPopoverWithMenulistAnchor:
      case CSSSelector::kPseudoSelectContainsInput:
 diff --git a/third_party/blink/renderer/core/css/selector_checker.cc b/third_party/blink/renderer/core/css/selector_checker.cc
-index 500caedb2719f..5499184b178f5 100644
+index 500caedb2719f..8675c2f105614 100644
 --- a/third_party/blink/renderer/core/css/selector_checker.cc
 +++ b/third_party/blink/renderer/core/css/selector_checker.cc
-@@ -815,6 +815,8 @@ SelectorChecker::FeaturelessMatch SelectorChecker::MatchShadowHost(
+@@ -757,6 +757,7 @@ SelectorChecker::FeaturelessMatch SelectorChecker::MatchShadowHost(
+     case CSSSelector::kPseudoPlaceholderShown:
+     case CSSSelector::kPseudoReadOnly:
+     case CSSSelector::kPseudoReadWrite:
++    case CSSSelector::kPseudoRevealed:
+     case CSSSelector::kPseudoRequired:
+     case CSSSelector::kPseudoResizer:
+     case CSSSelector::kPseudoRightPage:
+@@ -815,6 +816,7 @@ SelectorChecker::FeaturelessMatch SelectorChecker::MatchShadowHost(
      case CSSSelector::kPseudoOpen:
      case CSSSelector::kPseudoPastCue:
      case CSSSelector::kPseudoPopoverInTopLayer:
 +    case CSSSelector::kPseudoPopoverInvokerOpen:
-+    case CSSSelector::kPseudoRevealedUntilFocus:
      case CSSSelector::kPseudoPopoverOpen:
      case CSSSelector::kPseudoRelativeAnchor:
      case CSSSelector::kPseudoSeeking:
-@@ -3019,6 +3021,17 @@ bool SelectorChecker::CheckPseudoClass(const SelectorCheckingContext& context,
+@@ -2767,6 +2769,10 @@ bool SelectorChecker::CheckPseudoClass(const SelectorCheckingContext& context,
+       }
+       return element.MatchesReadWritePseudoClass();
+     }
++    case CSSSelector::kPseudoRevealed:
++      // Project Incubator: :revealed, shared by the reveal-attribute and
++      // hidden-visually patches. Each element type says when it matches.
++      return element.MatchesRevealedPseudoClass();
+     case CSSSelector::kPseudoOptional: {
+       probe::ForcePseudoState(&element, CSSSelector::kPseudoOptional,
+                               &force_pseudo_state);
+@@ -3019,6 +3025,10 @@ bool SelectorChecker::CheckPseudoClass(const SelectorCheckingContext& context,
        return element.IsDialogInTopLayer();
      case CSSSelector::kPseudoPopoverInTopLayer:
        return element.IsPopoverInTopLayer();
@@ -239,13 +294,6 @@ index 500caedb2719f..5499184b178f5 100644
 +      // The element is the trigger of a popover that is showing (Project
 +      // Incubator: hidden="until-focus" stays shown meanwhile).
 +      return HTMLElement::IsShowingPopoverTrigger(element);
-+    case CSSSelector::kPseudoRevealedUntilFocus:
-+      // Project Incubator: hidden-visually's :revealed.
-+      // https://arronei.github.io/HTML-Additions/hidden-visually/spec/#selectordef-revealed
-+      if (auto* html_element = DynamicTo<HTMLElement>(element)) {
-+        return html_element->IsHiddenUntilFocusRevealed();
-+      }
-+      return false;
      case CSSSelector::kPseudoPopoverOpen:
        if (auto* html_element = DynamicTo<HTMLElement>(element);
            html_element && html_element->IsPopover()) {
@@ -270,7 +318,7 @@ index f56ef9d5e2dc8..00ca4fa13b0e2 100644
  }
  
 diff --git a/third_party/blink/renderer/core/dom/element.cc b/third_party/blink/renderer/core/dom/element.cc
-index 491bd638917d8..4dfe9f46bb5b2 100644
+index 491bd638917d8..2320d80e9a806 100644
 --- a/third_party/blink/renderer/core/dom/element.cc
 +++ b/third_party/blink/renderer/core/dom/element.cc
 @@ -9573,6 +9573,13 @@ void Element::FocusWithinStateChanged() {
@@ -282,11 +330,25 @@ index 491bd638917d8..4dfe9f46bb5b2 100644
 +  // https://arronei.github.io/HTML-Additions/hidden-visually/spec/#revealed
 +  if (RuntimeEnabledFeatures::HiddenVisuallyEnabled() &&
 +      FastHasAttribute(html_names::kHiddenAttr)) {
-+    PseudoStateChanged(CSSSelector::kPseudoRevealedUntilFocus);
++    PseudoStateChanged(CSSSelector::kPseudoRevealed);
 +  }
  }
  
  void Element::SetHasFocusWithinUpToAncestor(bool has_focus_within,
+diff --git a/third_party/blink/renderer/core/dom/element.h b/third_party/blink/renderer/core/dom/element.h
+index 456be7e0d8087..6107f019f1709 100644
+--- a/third_party/blink/renderer/core/dom/element.h
++++ b/third_party/blink/renderer/core/dom/element.h
+@@ -1733,6 +1733,9 @@ class CORE_EXPORT Element : public ContainerNode {
+   virtual bool MatchesDisabledPseudoClass() const { return false; }
+   virtual bool MatchesReadOnlyPseudoClass() const { return false; }
+   virtual bool MatchesReadWritePseudoClass() const { return false; }
++  // Project Incubator: whether the element matches :revealed, shared by
++  // the reveal-attribute and hidden-visually patches.
++  virtual bool MatchesRevealedPseudoClass() const { return false; }
+   virtual bool MatchesValidityPseudoClasses() const { return false; }
+   bool MatchesOverscrollOpen() const;
+   // Unlike !MatchesOverscrollOpen(), only true for valid overscroll areas.
 diff --git a/third_party/blink/renderer/core/editing/finder/find_buffer.cc b/third_party/blink/renderer/core/editing/finder/find_buffer.cc
 index 035e67566b0bf..c6b27460ee2fd 100644
 --- a/third_party/blink/renderer/core/editing/finder/find_buffer.cc
@@ -307,7 +369,7 @@ index 035e67566b0bf..c6b27460ee2fd 100644
    if (IsA<TextControlElement>(*element) &&
        !To<TextControlElement>(*element).SuggestedValue().empty()) {
 diff --git a/third_party/blink/renderer/core/html/html_element.cc b/third_party/blink/renderer/core/html/html_element.cc
-index 2175e7788cf3e..a1ef1c7da8c73 100644
+index 2175e7788cf3e..4d74c32c9f513 100644
 --- a/third_party/blink/renderer/core/html/html_element.cc
 +++ b/third_party/blink/renderer/core/html/html_element.cc
 @@ -187,6 +187,43 @@ struct AttributeTriggers {
@@ -371,7 +433,7 @@ index 2175e7788cf3e..a1ef1c7da8c73 100644
 +  if (params.name == html_names::kHiddenAttr &&
 +      RuntimeEnabledFeatures::HiddenVisuallyEnabled()) {
 +    // Project Incubator: :revealed depends on the hidden attribute's state.
-+    PseudoStateChanged(CSSSelector::kPseudoRevealedUntilFocus);
++    PseudoStateChanged(CSSSelector::kPseudoRevealed);
 +  }
 +
    // adjustedFocusedElementInTreeScope() is not trivial. We should check
@@ -405,7 +467,7 @@ index 2175e7788cf3e..a1ef1c7da8c73 100644
        } else if (value->GetAsString() == "") {
          removeAttribute(html_names::kHiddenAttr);
        } else {
-@@ -2506,14 +2561,73 @@ void HTMLElement::ShowPopoverInternal(Element* invoker,
+@@ -2506,14 +2561,77 @@ void HTMLElement::ShowPopoverInternal(Element* invoker,
  
  void HTMLElement::SetPopoverInvoker(Element* invoker,
                                      PopoverInvokedVia invoked_via) {
@@ -436,6 +498,10 @@ index 2175e7788cf3e..a1ef1c7da8c73 100644
 +
 +// Project Incubator: hidden="until-focus" and :revealed.
 +// https://arronei.github.io/HTML-Additions/hidden-visually/spec/#selectordef-revealed
++bool HTMLElement::MatchesRevealedPseudoClass() const {
++  return IsHiddenUntilFocusRevealed();
++}
++
 +bool HTMLElement::IsHiddenUntilFocusRevealed() const {
 +  return RuntimeEnabledFeatures::HiddenVisuallyEnabled() &&
 +         EqualIgnoringAsciiCase(FastGetAttribute(html_names::kHiddenAttr),
@@ -475,17 +541,26 @@ index 2175e7788cf3e..a1ef1c7da8c73 100644
 +  }
 +  for (; element; element = element->ParentOrShadowHostElement()) {
 +    if (element->FastHasAttribute(html_names::kHiddenAttr)) {
-+      element->PseudoStateChanged(CSSSelector::kPseudoRevealedUntilFocus);
++      element->PseudoStateChanged(CSSSelector::kPseudoRevealed);
 +    }
 +  }
  }
  
  // static
 diff --git a/third_party/blink/renderer/core/html/html_element.h b/third_party/blink/renderer/core/html/html_element.h
-index 1d4210240fb76..21b4e65017c83 100644
+index 1d4210240fb76..c096e46f43c2e 100644
 --- a/third_party/blink/renderer/core/html/html_element.h
 +++ b/third_party/blink/renderer/core/html/html_element.h
-@@ -289,6 +289,20 @@ class CORE_EXPORT HTMLElement : public Element {
+@@ -256,6 +256,8 @@ class CORE_EXPORT HTMLElement : public Element {
+   bool MatchesDisabledPseudoClass() const override;
+   bool MatchesReadOnlyPseudoClass() const override;
+   bool MatchesReadWritePseudoClass() const override;
++  // Project Incubator: hidden="until-focus" matches :revealed while shown.
++  bool MatchesRevealedPseudoClass() const override;
+   bool MatchesValidityPseudoClasses() const override;
+   bool MatchesDefaultPseudoClass() const override;
+   bool willValidate() const override;
+@@ -289,6 +291,20 @@ class CORE_EXPORT HTMLElement : public Element {
    V8UnionBooleanOrStringOrUnrestrictedDouble::Ret hidden(ScriptState*) const;
    void setHidden(const V8UnionBooleanOrStringOrUnrestrictedDouble*);
  
@@ -553,10 +628,24 @@ index 777cfb66242b4..add6b90b5120c 100644
  
  :focus-visible {
 diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
-index 89014c92ad338..caceb4db2ac4e 100644
+index 89014c92ad338..efbac4aa959c3 100644
 --- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
 +++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
-@@ -4018,6 +4018,13 @@
+@@ -2274,6 +2274,13 @@
+       name: "CSSResizeAuto",
+       status: "stable",
+     },
++    // Project Incubator: :revealed, shared by the reveal-attribute and
++    // hidden-visually patches; each patch's flag lists it too.
++    {
++      name: "CSSRevealedPseudoClass",
++      status: "experimental",
++      implied_by: ["HTMLAdditions"],
++    },
+     {
+       name: "CSSRevertRule",
+       status: "stable",
+@@ -4018,6 +4025,13 @@
        name: "HeadingOffset",
        status: "experimental",
      },
@@ -570,7 +659,7 @@ index 89014c92ad338..caceb4db2ac4e 100644
      {
        // Kill switch for hiding the selection of a readonly text control
        // once the control is no longer focused, matching editable controls.
-@@ -4090,6 +4097,13 @@
+@@ -4090,6 +4104,13 @@
        status: "experimental",
        base_feature: "none",
      },

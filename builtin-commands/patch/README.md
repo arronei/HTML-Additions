@@ -41,6 +41,7 @@ Adds `copy`, `share`, `print`, `fullscreen` and `mute` to the `command` attribut
 - The media and details steps are Blink's existing HTMLCommandActionsV2 code, unchanged: for example `play-pause` and `play` log a console warning and do nothing without user activation.
 - The disconnected-target check after the command event applies only to this proposal's commands; the existing popover and dialog commands keep Blink's current behavior.
 - Not built or run yet: checked by reading only.
+- Known test problem (confirmed): the proposal's own `tests/copy.html` (21 clipboard calls) and `tests/share.optional.html` use navigator.clipboard, which needs a secure context, from plain `.html` files, so they fail over HTTP for that reason, not the patch. Renaming them to `.https.html` is waiting on approval; this patch's wpt_internal copies are already renamed (see test_changes).
 
 ## Before you start
 

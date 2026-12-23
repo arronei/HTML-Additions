@@ -11,7 +11,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`1e0e8cc03e61c0029281d3878fa1d25c2400d044`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044) |
 | Status | Verified 2026-12-18: it applied, built, and passed 35 of 35 tests |
-| Runtime flag | `RevealAttribute` |
+| Runtime flag | `RevealAttribute,CSSRevealedPseudoClass` |
 
 ## Checks
 
@@ -49,7 +49,6 @@ Adds the `reveal` attribute to `<input>`. On a password field it gives the field
 - masked.html "a masked text field is drawn with the masking character of a password field" will likely fail: it compares `scrollWidth` of a text field with `reveal` against a password field without it, and Blink's `HTMLInputElement::scrollWidth()` adds the width of everything beside the inner editor (here the reveal button) to the text's width. The characters are the same; the test isn't changed.
 - `webexposed` global interface listings and the CSS property listings will need new baselines for `reveal`, `revealed`, `onbeforereveal`, `onreveal` and `masked-character`.
 - Not built or run while writing: compiles and behavior are verified by reading only.
-- Known clash: hidden-visually also defines `:revealed` (an until-focus element that is shown). Each patch works alone, but with Enable HTML Additions on, hidden-visually's `:revealed` wins and `input:revealed` stops matching a shown field. Waiting on a spec decision (one shared `:revealed` or a rename).
 
 ## Before you start
 
@@ -106,6 +105,7 @@ The patch changes these files:
 - `third_party/blink/renderer/core/css/selector_checker.cc`
 - `third_party/blink/renderer/core/dom/document.cc`
 - `third_party/blink/renderer/core/dom/element.cc`
+- `third_party/blink/renderer/core/dom/element.h`
 - `third_party/blink/renderer/core/dom/events/event_target.h`
 - `third_party/blink/renderer/core/dom/global_event_handlers.idl`
 - `third_party/blink/renderer/core/editing/editing_utilities.cc`
@@ -175,7 +175,7 @@ To turn on only this proposal, or in `content_shell`, which has no flags page, u
 line:
 
 ```sh
-out/Default/chrome --enable-blink-features=RevealAttribute
+out/Default/chrome --enable-blink-features=RevealAttribute,CSSRevealedPseudoClass
 ```
 
 On Windows the browser is `out\Default\chrome.exe`, and on macOS it is
@@ -193,18 +193,18 @@ On Windows the browser is `out\Default\chrome.exe`, and on macOS it is
 Run the proposal's [tests](../tests/) against your build:
 
 ```sh
-CHROME=/path/to/chromium/src/out/Default/chrome CHROME_ARGS=--enable-blink-features=RevealAttribute node tools/run-tests.mjs reveal-attribute
+CHROME=/path/to/chromium/src/out/Default/chrome CHROME_ARGS=--enable-blink-features=RevealAttribute,CSSRevealedPseudoClass node tools/run-tests.mjs reveal-attribute
 ```
 
 To run them with Chromium's own runner, copy them into `third_party/blink/web_tests/wpt_internal/reveal-attribute/` and run:
 
 ```sh
-vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver-flag=--enable-blink-features=RevealAttribute wpt_internal/reveal-attribute
+vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver-flag=--enable-blink-features=RevealAttribute,CSSRevealedPseudoClass wpt_internal/reveal-attribute
 ```
 
 ## Changes since the last patch
 
-Third patch (2026-12-22), for the spec change "masked text fields, masked-character, tab stop, console warning" and the rewritten tests (proposal 541559a): `reveal` now also applies to text, search, tel, url and email fields, which it masks by element state (the inner editor's text security, set after the cascade) and gives the reveal button (moved from PasswordInputType to BaseTextInputType, with SearchInputType creating it too); masked text fields block copy, cut and drag, turn spell checking, autocorrection and autocapitalization off, aren't restored in session history and are protected for accessibility; new `masked-character` property (CSSSampleId 1020, keywords `star` and `heart`), drawn by LayoutText's secure text, which now takes a mask string; the reveal button is a tab stop while `activeElement` stays the input (keydown handling in HTMLInputElement, with a UA focus ring), and Alt+F8 moved there too; a refused `revealed = true` warns in the console; revealing stops if a `beforereveal` listener changed the type's state; hiding now always fires `beforereveal`: at once for submission (now after the password manager is told, just before the `submit` event), form reset (new), the value setter (only when the value changes) and blur, and late, with the reveal event, where script can't run; the `value` attribute and `setRangeText()` now hide the value, moved from PasswordInputType::DidSetValue to HTMLInputElement::SetValue; `onbeforereveal` and `onreveal` content attributes are now event handlers; UA styles for the button on any field with `reveal`, behind `@supports blink-feature(RevealAttribute) or blink-feature(HTMLAdditions)`. Resynced wpt_internal with the proposal's tests (new: examples.html, listener-exceptions.html, masked.html, rendering.html, type-clipboard.https.html, manual/, resources/blank.html and manual.js, REQUIREMENTS.md, baseline-passes.json). edge-cases.html: the first test now uses types that are neither password nor text-like, with a control field revealed by the same click; new tests for Shift+Tab, Space and Enter on the focused button, typing while it is focused, a synthetic Tab, removing reveal while the button is focused, Alt+F8 in a masked text field, attribute changes on a masked text field, setting the same value, the late beforereveal, changing masked-character, masked-character outside obscured fields, and copying a masked text field.
+Made `:revealed` the one pseudo-class shared with hidden-visually. `:revealed` is one pseudo-class shared with hidden-visually, as both specs say: it matches an input whose value is revealed or an element with hidden="until-focus" while it shows (either is enough). Both patches carry the same shared code (a `CSSRevealedPseudoClass` runtime feature implied by HTML Additions, and `Element::MatchesRevealedPseudoClass()`), so they stack cleanly; with one patch alone it covers that patch's case. The flag now lists `CSSRevealedPseudoClass` too, so turning on this proposal alone also turns on `:revealed`. ::reveal is now looked up before the pseudo-class table. Third patch (2026-12-22), for the spec change "masked text fields, masked-character, tab stop, console warning" and the rewritten tests (proposal 541559a): `reveal` now also applies to text, search, tel, url and email fields, which it masks by element state (the inner editor's text security, set after the cascade) and gives the reveal button (moved from PasswordInputType to BaseTextInputType, with SearchInputType creating it too); masked text fields block copy, cut and drag, turn spell checking, autocorrection and autocapitalization off, aren't restored in session history and are protected for accessibility; new `masked-character` property (CSSSampleId 1020, keywords `star` and `heart`), drawn by LayoutText's secure text, which now takes a mask string; the reveal button is a tab stop while `activeElement` stays the input (keydown handling in HTMLInputElement, with a UA focus ring), and Alt+F8 moved there too; a refused `revealed = true` warns in the console; revealing stops if a `beforereveal` listener changed the type's state; hiding now always fires `beforereveal`: at once for submission (now after the password manager is told, just before the `submit` event), form reset (new), the value setter (only when the value changes) and blur, and late, with the reveal event, where script can't run; the `value` attribute and `setRangeText()` now hide the value, moved from PasswordInputType::DidSetValue to HTMLInputElement::SetValue; `onbeforereveal` and `onreveal` content attributes are now event handlers; UA styles for the button on any field with `reveal`, behind `@supports blink-feature(RevealAttribute) or blink-feature(HTMLAdditions)`. Resynced wpt_internal with the proposal's tests (new: examples.html, listener-exceptions.html, masked.html, rendering.html, type-clipboard.https.html, manual/, resources/blank.html and manual.js, REQUIREMENTS.md, baseline-passes.json). edge-cases.html: the first test now uses types that are neither password nor text-like, with a control field revealed by the same click; new tests for Shift+Tab, Space and Enter on the focused button, typing while it is focused, a synthetic Tab, removing reveal while the button is focused, Alt+F8 in a masked text field, attribute changes on a masked text field, setting the same value, the late beforereveal, changing masked-character, masked-character outside obscured fields, and copying a masked text field.
 
 ## Feedback
 

@@ -38,7 +38,7 @@ Adds the `formatter` attribute behind the FormatterAttribute runtime feature (im
 - A `pad` length above 1024 is treated as an unknown placeholder, which the spec allows; the number is ours (`TODO: arronei:` in formatter_template.cc).
 - The console warning is deduplicated by remembering, per element, the last template that was formatted. A template set to A, then B, then A again with no formatting in between is not reported again for the second A. The warning is only checked by the manual test.
 - The browser-side form data that autofill and the password manager see (`WebFormControlElement` and form extraction) still carries the plain value, as the spec's form history section requires. Nothing there was changed or checked; the manual autofill test covers it.
-- `form-submission.html`'s multipart subtest registers a service worker from a non-`.https` test file. If content_shell's wpt_internal origin isn't a secure context, that subtest fails for an environment reason, not the patch; it wasn't changed.
+- Known test problem (confirmed): `form-submission.html`'s multipart subtest registers a service worker, which needs a secure context, from a plain `.html` file that wpt_internal serves over HTTP, so it fails for that reason, not the patch. The fix is renaming the test to `.https.html`, waiting on approval; the test isn't changed until then.
 - No use counter.
 - Not compiled or run while writing: the code was checked by reading only.
 

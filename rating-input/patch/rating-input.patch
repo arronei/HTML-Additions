@@ -1,4 +1,4 @@
-From 099b527f2f1a52c83a2e598c7553b34d00b32f87 Mon Sep 17 00:00:00 2001
+From ad7b3880cb3154f08d7668f92e040bfa6f06d1db Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 09:14:32 -0800
 Subject: [PATCH] [Project Incubator] The rating input type, <input
@@ -23,23 +23,23 @@ Not upstreamed: an experiment published by Project Incubator.
  .../mojom/forms/form_control_type.mojom       |   3 +
  .../use_counter/metrics/css_property_id.mojom |   3 +
  .../blink/public/strings/blink_strings.grd    |   6 +
- .../accessibility/blink_ax_event_intent.cc    |   3 +
+ .../accessibility/blink_ax_event_intent.cc    |   4 +
  .../renderer/core/css/css_properties.json5    |  12 +
  .../core/css/css_property_equality.cc         |   2 +
- .../blink/renderer/core/css/css_selector.cc   |  26 +
- .../blink/renderer/core/css/css_selector.h    |   7 +
+ .../blink/renderer/core/css/css_selector.cc   |  33 +
+ .../blink/renderer/core/css/css_selector.h    |   9 +
  .../renderer/core/css/css_test_helpers.cc     |   4 +
  .../rule_invalidation_data_visitor.cc         |   3 +
  .../core/css/parser/css_selector_parser.cc    |   4 +
  .../properties/longhands/longhands_custom.cc  |   8 +
  .../blink/renderer/core/css/rule_set.cc       |   4 +
- .../renderer/core/css/selector_checker.cc     |  18 +
+ .../renderer/core/css/selector_checker.cc     |  20 +
  .../blink/renderer/core/events/input_event.cc |   1 +
- .../blink/renderer/core/events/input_event.h  |   3 +
+ .../blink/renderer/core/events/input_event.h  |   4 +
  .../blink/renderer/core/html/build.gni        |   2 +
  .../core/html/forms/html_input_element.cc     |   6 +
  .../core/html/forms/html_input_element.h      |   3 +
- .../core/html/forms/html_input_element.idl    |   2 +
+ .../core/html/forms/html_input_element.idl    |   3 +
  .../renderer/core/html/forms/input_type.cc    |  32 +-
  .../renderer/core/html/forms/input_type.h     |   4 +
  .../core/html/forms/input_type_names.json5    |   1 +
@@ -47,12 +47,12 @@ Not upstreamed: an experiment published by Project Incubator.
  .../core/html/forms/rating_input_type.h       | 132 +++
  .../core/html/html_attribute_names.json5      |   1 +
  .../renderer/core/html/resources/html.css     | 103 ++
- .../html/shadow/shadow_element_names.json5    |  10 +
+ .../html/shadow/shadow_element_names.json5    |  12 +
  .../core/html/shadow/shadow_element_utils.cc  |  10 +
  .../core/inspector/inspector_dom_agent.cc     |  10 +
- .../core/style/computed_style_constants.h     |   5 +
+ .../core/style/computed_style_constants.h     |   6 +
  .../modules/accessibility/ax_node_object.cc   |   4 +
- .../platform/runtime_enabled_features.json5   |  14 +
+ .../platform/runtime_enabled_features.json5   |  21 +
  .../wpt_internal/rating-input/README.md       |  85 ++
  .../wpt_internal/rating-input/REQUIREMENTS.md | 273 ++++++
  .../rating-input/accessibility.html           |  63 ++
@@ -114,7 +114,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../wpt_internal/rating-input/value.html      | 260 ++++++
  tools/metrics/histograms/enums.xml            |   2 +
  .../histograms/metadata/blink/enums.xml       |   1 +
- 101 files changed, 5177 insertions(+), 2 deletions(-)
+ 101 files changed, 5201 insertions(+), 2 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/forms/rating_input_type.cc
  create mode 100644 third_party/blink/renderer/core/html/forms/rating_input_type.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/rating-input/README.md
@@ -265,15 +265,17 @@ index 12eddb06c74c9..933ed9321cb61 100644
        return optimization_guide::proto::FORM_CONTROL_TYPE_INPUT_RESET;
      case blink::mojom::FormControlType::kInputSearch:
 diff --git a/third_party/blink/public/devtools_protocol/domains/DOM.pdl b/third_party/blink/public/devtools_protocol/domains/DOM.pdl
-index 90e370172ce08..f05b8b3db7146 100644
+index 90e370172ce08..1aa4b888a40c6 100644
 --- a/third_party/blink/public/devtools_protocol/domains/DOM.pdl
 +++ b/third_party/blink/public/devtools_protocol/domains/DOM.pdl
-@@ -78,6 +78,8 @@ domain DOM
+@@ -76,8 +76,10 @@ domain DOM
+       file-selector-button
+       details-content
        picker
++      clear-icon
        select-listbox
        permission-icon
 +      rating-symbol
-+      clear-icon
        overscroll-area-parent
        skeleton
  
@@ -321,15 +323,16 @@ index 4bb7db336a1d7..e0607689c29f4 100644
          No file chosen
        </message>
 diff --git a/third_party/blink/renderer/core/accessibility/blink_ax_event_intent.cc b/third_party/blink/renderer/core/accessibility/blink_ax_event_intent.cc
-index 596b4599100f6..8cbdeed008968 100644
+index 596b4599100f6..a23e4eb9a1e6b 100644
 --- a/third_party/blink/renderer/core/accessibility/blink_ax_event_intent.cc
 +++ b/third_party/blink/renderer/core/accessibility/blink_ax_event_intent.cc
-@@ -19,6 +19,9 @@ BlinkAXEventIntent BlinkAXEventIntent::FromEditCommand(
+@@ -19,6 +19,10 @@ BlinkAXEventIntent BlinkAXEventIntent::FromEditCommand(
    ax::mojom::blink::InputEventType input_event_type;
    switch (edit_command.GetInputType()) {
      case InputEvent::InputType::kNone:
-+    // Project Incubator: only the clear button of <input type=rating> fires
-+    // deleteContent, and it isn't an edit command.
++    // Project Incubator: only a clear button fires deleteContent, and it isn't
++    // an edit command. Shared by the clearable-attribute and rating-input
++    // patches.
 +    case InputEvent::InputType::kDeleteContent:
        return BlinkAXEventIntent();  // An empty intent.
  
@@ -371,17 +374,21 @@ index 1bcbb14bda6f1..b51a4f647955b 100644
        return ValueEquals(a.Resize(), b.Resize());
      case CSSPropertyID::kRight:
 diff --git a/third_party/blink/renderer/core/css/css_selector.cc b/third_party/blink/renderer/core/css/css_selector.cc
-index 79f07052f9900..b201c9ecf5625 100644
+index 79f07052f9900..61f9d6fabf929 100644
 --- a/third_party/blink/renderer/core/css/css_selector.cc
 +++ b/third_party/blink/renderer/core/css/css_selector.cc
-@@ -457,6 +457,10 @@ PseudoId CSSSelector::GetPseudoId(PseudoType type) {
+@@ -453,10 +453,14 @@ PseudoId CSSSelector::GetPseudoId(PseudoType type) {
+       return kPseudoIdPlaceholder;
+     case kPseudoFileSelectorButton:
+       return kPseudoIdFileSelectorButton;
++    case kPseudoClearIcon:
++      return kPseudoIdClearIcon;
+     case kPseudoDetailsContent:
        return kPseudoIdDetailsContent;
      case kPseudoPermissionIcon:
        return kPseudoIdPermissionIcon;
 +    case kPseudoRatingSymbol:
 +      return kPseudoIdRatingSymbol;
-+    case kPseudoClearIcon:
-+      return kPseudoIdClearIcon;
      case kPseudoPicker:
        // NOTE: When we support more than one argument to ::picker() we will
        // need to refactor something here (possibly the callers of this method)
@@ -410,15 +417,14 @@ index 79f07052f9900..b201c9ecf5625 100644
      {"read-only", CSSSelector::kPseudoReadOnly},
      {"read-write", CSSSelector::kPseudoReadWrite},
      {"required", CSSSelector::kPseudoRequired},
-@@ -939,6 +947,15 @@ CSSSelector::PseudoType CSSSelector::NameToPseudoType(
+@@ -939,11 +947,27 @@ CSSSelector::PseudoType CSSSelector::NameToPseudoType(
      return CSSSelector::kPseudoUnknown;
    }
  
 +  // Project Incubator: <input type=rating>.
 +  // https://arronei.github.io/HTML-Additions/rating-input/spec/#rendering-and-styling
 +  if ((match->type == CSSSelector::kPseudoPreview ||
-+       match->type == CSSSelector::kPseudoRatingSymbol ||
-+       match->type == CSSSelector::kPseudoClearIcon) &&
++       match->type == CSSSelector::kPseudoRatingSymbol) &&
 +      !RuntimeEnabledFeatures::RatingInputEnabled()) {
 +    return CSSSelector::kPseudoUnknown;
 +  }
@@ -426,16 +432,36 @@ index 79f07052f9900..b201c9ecf5625 100644
    if (match->type == CSSSelector::kPseudoHasSlotted &&
        !RuntimeEnabledFeatures::CSSPseudoHasSlottedEnabled()) {
      return CSSSelector::kPseudoUnknown;
-@@ -1089,6 +1106,8 @@ void CSSSelector::UpdatePseudoType(AtomicString value,
+   }
+ 
++  // Project Incubator: ::clear-icon, shared by the clearable-attribute and
++  // rating-input patches.
++  // https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#the-clear-icon-pseudo-element
++  if (match->type == CSSSelector::kPseudoClearIcon &&
++      !RuntimeEnabledFeatures::ClearableAttributeEnabled()) {
++    return CSSSelector::kPseudoUnknown;
++  }
++
+   if ((match->type == CSSSelector::kPseudoActiveOption ||
+        match->type == CSSSelector::kPseudoFiltered) &&
+       !RuntimeEnabledFeatures::CustomizableComboboxEnabled() &&
+@@ -1056,6 +1080,7 @@ void CSSSelector::UpdatePseudoType(AtomicString value,
+     case kPseudoPart:
+     case kPseudoPlaceholder:
+     case kPseudoFileSelectorButton:
++    case kPseudoClearIcon:
+     case kPseudoResizer:
+     case kPseudoScrollbar:
+     case kPseudoScrollbarCorner:
+@@ -1089,6 +1114,7 @@ void CSSSelector::UpdatePseudoType(AtomicString value,
        }
        break;
      case kPseudoPermissionIcon:
 +    case kPseudoRatingSymbol:
-+    case kPseudoClearIcon:
        if (Match() != kPseudoElement) {
          bits_.set<PseudoTypeField>(kPseudoUnknown);
        }
-@@ -1198,6 +1217,7 @@ void CSSSelector::UpdatePseudoType(AtomicString value,
+@@ -1198,6 +1224,7 @@ void CSSSelector::UpdatePseudoType(AtomicString value,
      case kPseudoPlaying:
      case kPseudoPopoverInTopLayer:
      case kPseudoPopoverOpen:
@@ -443,25 +469,34 @@ index 79f07052f9900..b201c9ecf5625 100644
      case kPseudoReadOnly:
      case kPseudoReadWrite:
      case kPseudoRelativeAnchor:
-@@ -1862,6 +1882,8 @@ bool CSSSelector::IsTreeAbidingPseudoElement() const {
+@@ -1860,8 +1887,10 @@ bool CSSSelector::IsTreeAbidingPseudoElement() const {
+           GetPseudoType() == kPseudoPickerIcon ||
+           GetPseudoType() == kPseudoInterestButton ||
            GetPseudoType() == kPseudoMarker ||
++          GetPseudoType() == kPseudoClearIcon ||
            GetPseudoType() == kPseudoPlaceholder ||
            GetPseudoType() == kPseudoFileSelectorButton ||
 +          GetPseudoType() == kPseudoRatingSymbol ||
-+          GetPseudoType() == kPseudoClearIcon ||
            GetPseudoType() == kPseudoBackdrop ||
            GetPseudoType() == kPseudoViewTransition ||
            GetPseudoType() == kPseudoViewTransitionGroup ||
-@@ -1934,6 +1956,8 @@ bool CSSSelector::IsAllowedAfterPart() const {
+@@ -1906,6 +1935,7 @@ bool CSSSelector::IsAllowedAfterPart() const {
+     case kPseudoInterestButton:
+     case kPseudoPlaceholder:
+     case kPseudoFileSelectorButton:
++    case kPseudoClearIcon:
+     case kPseudoFirstLine:
+     case kPseudoFirstLetter:
+     case kPseudoPicker:
+@@ -1934,6 +1964,7 @@ bool CSSSelector::IsAllowedAfterPart() const {
      case kPseudoBlinkInternalElement:
      case kPseudoDetailsContent:
      case kPseudoPermissionIcon:
 +    case kPseudoRatingSymbol:
-+    case kPseudoClearIcon:
      case kPseudoViewTransition:
      case kPseudoViewTransitionGroup:
      case kPseudoViewTransitionGroupChildren:
-@@ -1997,6 +2021,7 @@ bool CSSSelector::IsAllowedAfterPart() const {
+@@ -1997,6 +2028,7 @@ bool CSSSelector::IsAllowedAfterPart() const {
      case kPseudoOverscrollOpen:
      case kPseudoPermissionGranted:
      case kPseudoPlaceholderShown:
@@ -469,7 +504,7 @@ index 79f07052f9900..b201c9ecf5625 100644
      case kPseudoReadOnly:
      case kPseudoReadWrite:
      case kPseudoRequired:
-@@ -2366,6 +2391,7 @@ bool CSSSelector::SupportsPseudoStateChange(PseudoType type) {
+@@ -2366,6 +2398,7 @@ bool CSSSelector::SupportsPseudoStateChange(PseudoType type) {
      case CSSSelector::kPseudoPlaying:
      case CSSSelector::kPseudoPopoverInTopLayer:
      case CSSSelector::kPseudoPopoverOpen:
@@ -478,10 +513,21 @@ index 79f07052f9900..b201c9ecf5625 100644
      case CSSSelector::kPseudoReadWrite:
      case CSSSelector::kPseudoRequired:
 diff --git a/third_party/blink/renderer/core/css/css_selector.h b/third_party/blink/renderer/core/css/css_selector.h
-index 3390bef3e9234..4a68cbd55ecf9 100644
+index 3390bef3e9234..f342f7b724c6d 100644
 --- a/third_party/blink/renderer/core/css/css_selector.h
 +++ b/third_party/blink/renderer/core/css/css_selector.h
-@@ -389,6 +389,13 @@ class CORE_EXPORT CSSSelector {
+@@ -309,6 +309,10 @@ class CORE_EXPORT CSSSelector {
+     kPseudoPart,
+     kPseudoPermissionGranted,
+     kPseudoPermissionIcon,
++    // Project Incubator: ::clear-icon, shared by the clearable-attribute and
++    // rating-input patches.
++    // https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#the-clear-icon-pseudo-element
++    kPseudoClearIcon,
+     kPseudoPlaceholder,
+     kPseudoPlaceholderShown,
+     kPseudoReadOnly,
+@@ -389,6 +393,11 @@ class CORE_EXPORT CSSSelector {
      kPseudoPopoverInTopLayer,
      kPseudoPopoverOpen,
      kPseudoRelativeAnchor,
@@ -490,59 +536,70 @@ index 3390bef3e9234..4a68cbd55ecf9 100644
 +    kPseudoPreview,
 +    // https://arronei.github.io/HTML-Additions/rating-input/spec/#the-rating-symbol-pseudo-element
 +    kPseudoRatingSymbol,
-+    // https://arronei.github.io/HTML-Additions/rating-input/spec/#the-clear-icon-pseudo-element
-+    kPseudoClearIcon,
      kPseudoSlotted,
      kPseudoSpatialNavigationFocus,
      kPseudoSpellingError,
 diff --git a/third_party/blink/renderer/core/css/css_test_helpers.cc b/third_party/blink/renderer/core/css/css_test_helpers.cc
-index 7a1d01a4e2591..78eaa957b39f1 100644
+index 7a1d01a4e2591..2543568f6f405 100644
 --- a/third_party/blink/renderer/core/css/css_test_helpers.cc
 +++ b/third_party/blink/renderer/core/css/css_test_helpers.cc
-@@ -366,6 +366,10 @@ String ToString(PseudoId pseudo_id) {
+@@ -358,6 +358,8 @@ String ToString(PseudoId pseudo_id) {
+       return "kPseudoIdPlaceholder";
+     case kPseudoIdFileSelectorButton:
+       return "kPseudoIdFileSelectorButton";
++    case kPseudoIdClearIcon:
++      return "kPseudoIdClearIcon";
+     case kPseudoIdDetailsContent:
+       return "kPseudoIdDetailsContent";
+     case kPseudoIdPickerSelect:
+@@ -366,6 +368,8 @@ String ToString(PseudoId pseudo_id) {
        return "kPseudoIdSelectListbox";
      case kPseudoIdPermissionIcon:
        return "kPseudoIdPermissionIcon";
 +    case kPseudoIdRatingSymbol:
 +      return "kPseudoIdRatingSymbol";
-+    case kPseudoIdClearIcon:
-+      return "kPseudoIdClearIcon";
      case kAfterLastInternalPseudoId:
        return "kAfterLastInternalPseudoId";
      case kPseudoIdOverscrollAreaParent:
 diff --git a/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc b/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc
-index e363eba9e8107..495ddec12740a 100644
+index e363eba9e8107..1dcb1ca82c371 100644
 --- a/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc
 +++ b/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc
-@@ -113,6 +113,9 @@ bool SupportsInvalidation(CSSSelector::PseudoType type) {
+@@ -111,8 +111,11 @@ bool SupportsInvalidation(CSSSelector::PseudoType type) {
+     case CSSSelector::kPseudoOverscrollAreaParent:
+     case CSSSelector::kPseudoPlaceholder:
      case CSSSelector::kPseudoDetailsContent:
++    case CSSSelector::kPseudoClearIcon:
      case CSSSelector::kPseudoPermissionIcon:
      case CSSSelector::kPseudoFileSelectorButton:
 +    case CSSSelector::kPseudoRatingSymbol:
-+    case CSSSelector::kPseudoClearIcon:
 +    case CSSSelector::kPseudoPreview:
      case CSSSelector::kPseudoResizer:
      case CSSSelector::kPseudoRoot:
      case CSSSelector::kPseudoScope:
 diff --git a/third_party/blink/renderer/core/css/parser/css_selector_parser.cc b/third_party/blink/renderer/core/css/parser/css_selector_parser.cc
-index 360de6c415ae8..9c7a61f975aad 100644
+index 360de6c415ae8..111062bda3322 100644
 --- a/third_party/blink/renderer/core/css/parser/css_selector_parser.cc
 +++ b/third_party/blink/renderer/core/css/parser/css_selector_parser.cc
-@@ -76,6 +76,8 @@ CSSSelector::RelationType GetImplicitCombinatorForMatching(
+@@ -74,8 +74,10 @@ CSSSelector::RelationType GetImplicitCombinatorForMatching(
+     case CSSSelector::PseudoType::kPseudoPlaceholder:
+     case CSSSelector::PseudoType::kPseudoFileSelectorButton:
      case CSSSelector::PseudoType::kPseudoPicker:
++    case CSSSelector::PseudoType::kPseudoClearIcon:
      case CSSSelector::PseudoType::kPseudoPermissionIcon:
      case CSSSelector::PseudoType::kPseudoSelectListbox:
 +    case CSSSelector::PseudoType::kPseudoRatingSymbol:
-+    case CSSSelector::PseudoType::kPseudoClearIcon:
        return CSSSelector::RelationType::kUAShadow;
      case CSSSelector::PseudoType::kPseudoPart:
        return CSSSelector::RelationType::kShadowPart;
-@@ -1180,6 +1182,8 @@ bool IsPseudoClassValidAfterPseudoElement(
+@@ -1178,8 +1180,10 @@ bool IsPseudoClassValidAfterPseudoElement(
+     case CSSSelector::kPseudoSelection:
+       return pseudo_class == CSSSelector::kPseudoWindowInactive;
      case CSSSelector::kPseudoWebKitCustomElement:
++    case CSSSelector::kPseudoClearIcon:
      case CSSSelector::kPseudoBlinkInternalElement:
      case CSSSelector::kPseudoFileSelectorButton:
 +    case CSSSelector::kPseudoRatingSymbol:
-+    case CSSSelector::kPseudoClearIcon:
        return IsUserActionPseudoClass(pseudo_class);
      case CSSSelector::kPseudoViewTransitionGroup:
      case CSSSelector::kPseudoViewTransitionGroupChildren:
@@ -566,38 +623,44 @@ index d9e80a994ea67..13095a4881691 100644
      const ComputedStyle& style,
      const LayoutObject*,
 diff --git a/third_party/blink/renderer/core/css/rule_set.cc b/third_party/blink/renderer/core/css/rule_set.cc
-index e38820b414b23..aebce188a6c98 100644
+index e38820b414b23..9d3fc0f413c8b 100644
 --- a/third_party/blink/renderer/core/css/rule_set.cc
 +++ b/third_party/blink/renderer/core/css/rule_set.cc
-@@ -315,6 +315,8 @@ bool ShouldStopExtractingAtPseudoElement(
+@@ -313,8 +313,10 @@ bool ShouldStopExtractingAtPseudoElement(
+     case CSSSelector::kPseudoHighlight:
+     case CSSSelector::kPseudoSpellingError:
      case CSSSelector::kPseudoGrammarError:
++    case CSSSelector::kPseudoClearIcon:
      case CSSSelector::kPseudoPlaceholder:
      case CSSSelector::kPseudoFileSelectorButton:
 +    case CSSSelector::kPseudoRatingSymbol:
-+    case CSSSelector::kPseudoClearIcon:
      case CSSSelector::kPseudoDetailsContent:
      case CSSSelector::kPseudoPermissionIcon:
      case CSSSelector::kPseudoPicker:
-@@ -407,6 +409,8 @@ static bool ExtractBucketingValues(const CSSSelector* selector,
+@@ -405,8 +407,10 @@ static bool ExtractBucketingValues(const CSSSelector* selector,
+           [[fallthrough]];
+         case CSSSelector::kPseudoPlaceholder:
          case CSSSelector::kPseudoDetailsContent:
++        case CSSSelector::kPseudoClearIcon:
          case CSSSelector::kPseudoPermissionIcon:
          case CSSSelector::kPseudoFileSelectorButton:
 +        case CSSSelector::kPseudoRatingSymbol:
-+        case CSSSelector::kPseudoClearIcon:
          case CSSSelector::kPseudoSelectListbox:
          case CSSSelector::kPseudoScrollbarButton:
          case CSSSelector::kPseudoScrollbarCorner:
 diff --git a/third_party/blink/renderer/core/css/selector_checker.cc b/third_party/blink/renderer/core/css/selector_checker.cc
-index 500caedb2719f..e354ca78d64a0 100644
+index 500caedb2719f..57a9d56699874 100644
 --- a/third_party/blink/renderer/core/css/selector_checker.cc
 +++ b/third_party/blink/renderer/core/css/selector_checker.cc
-@@ -816,6 +816,9 @@ SelectorChecker::FeaturelessMatch SelectorChecker::MatchShadowHost(
+@@ -814,8 +814,11 @@ SelectorChecker::FeaturelessMatch SelectorChecker::MatchShadowHost(
+     case CSSSelector::kPseudoMultiSelectFocus:
+     case CSSSelector::kPseudoOpen:
      case CSSSelector::kPseudoPastCue:
++    case CSSSelector::kPseudoClearIcon:
      case CSSSelector::kPseudoPopoverInTopLayer:
      case CSSSelector::kPseudoPopoverOpen:
 +    case CSSSelector::kPseudoPreview:
 +    case CSSSelector::kPseudoRatingSymbol:
-+    case CSSSelector::kPseudoClearIcon:
      case CSSSelector::kPseudoRelativeAnchor:
      case CSSSelector::kPseudoSeeking:
      case CSSSelector::kPseudoSlotted:
@@ -614,7 +677,16 @@ index 500caedb2719f..e354ca78d64a0 100644
      case CSSSelector::kPseudoMuted: {
        auto* media_element = DynamicTo<HTMLMediaElement>(element);
        return media_element && media_element->muted();
-@@ -3383,6 +3392,15 @@ bool SelectorChecker::CheckPseudoElement(const SelectorCheckingContext& context,
+@@ -3380,9 +3389,20 @@ bool SelectorChecker::CheckPseudoElement(const SelectorCheckingContext& context,
+         }
+       }
+       return true;
++    case CSSSelector::kPseudoClearIcon:
++      // Project Incubator: ::clear-icon, shared by the clearable-attribute
++      // and rating-input patches.
++      // https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#the-clear-icon-pseudo-element
++      return MatchesUAShadowElement(element,
++                                    shadow_element_names::kPseudoClearIcon);
      case CSSSelector::kPseudoFileSelectorButton:
        return MatchesUAShadowElement(
            element, shadow_element_names::kPseudoFileUploadButton);
@@ -623,10 +695,6 @@ index 500caedb2719f..e354ca78d64a0 100644
 +      // https://arronei.github.io/HTML-Additions/rating-input/spec/#the-rating-symbol-pseudo-element
 +      return MatchesUAShadowElement(element,
 +                                    shadow_element_names::kPseudoRatingSymbol);
-+    case CSSSelector::kPseudoClearIcon:
-+      // https://arronei.github.io/HTML-Additions/rating-input/spec/#the-clear-icon-pseudo-element
-+      return MatchesUAShadowElement(element,
-+                                    shadow_element_names::kPseudoClearIcon);
      case CSSSelector::kPseudoPicker:
        if (selector.Argument() == "select") {
          return MatchesUAShadowElement(element,
@@ -643,15 +711,16 @@ index 9ee8ee3a06790..713ac132bd3d5 100644
  
  static_assert(
 diff --git a/third_party/blink/renderer/core/events/input_event.h b/third_party/blink/renderer/core/events/input_event.h
-index 27213c4d0ad6f..1e2cacb2a0db3 100644
+index 27213c4d0ad6f..7fcc0ecfe8f98 100644
 --- a/third_party/blink/renderer/core/events/input_event.h
 +++ b/third_party/blink/renderer/core/events/input_event.h
-@@ -68,6 +68,9 @@ class CORE_EXPORT InputEvent final : public UIEvent {
+@@ -68,6 +68,10 @@ class CORE_EXPORT InputEvent final : public UIEvent {
      kFormatOutdent,
      kFormatRemove,
      kFormatSetBlockTextDirection,
-+    // Project Incubator: the clear button of <input type=rating>.
-+    // https://arronei.github.io/HTML-Additions/rating-input/spec/#pointer
++    // Project Incubator: a clear button, shared by the clearable-attribute and
++    // rating-input patches.
++    // https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#clearing
 +    kDeleteContent,
  
      // Add new input types immediately above this line.
@@ -708,15 +777,16 @@ index fde816b895617..bcb23d45cc961 100644
    // Associated <datalist> options which match to the current INPUT value.
    HeapVector<Member<HTMLOptionElement>> FilteredDataListOptions() const;
 diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.idl b/third_party/blink/renderer/core/html/forms/html_input_element.idl
-index aed36b56fff9a..37dd859d036e7 100644
+index aed36b56fff9a..e73e44a182025 100644
 --- a/third_party/blink/renderer/core/html/forms/html_input_element.idl
 +++ b/third_party/blink/renderer/core/html/forms/html_input_element.idl
-@@ -33,6 +33,8 @@ enum SelectionMode { "select", "start", "end", "preserve" };
+@@ -33,6 +33,9 @@ enum SelectionMode { "select", "start", "end", "preserve" };
      [CEReactions, Reflect] attribute DOMString alt;
      [RuntimeEnabled=InputTypeColorEnhancements, CEReactions, Reflect, ReflectOnly=("limited-srgb","display-p3"), ReflectMissing="limited-srgb", ReflectInvalid="limited-srgb"] attribute DOMString colorSpace;
      [CEReactions, ImplementedAs=IDLExposedAutofillValue] attribute DOMString autocomplete;
-+    // Project Incubator: https://arronei.github.io/HTML-Additions/rating-input/spec/#the-clearable-attribute
-+    [RuntimeEnabled=RatingInput, CEReactions, Reflect] attribute boolean clearable;
++    // Project Incubator: shared by the clearable-attribute and rating-input
++    // patches. https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#idl
++    [RuntimeEnabled=ClearableAttribute, CEReactions, Reflect] attribute boolean clearable;
      [CEReactions, Reflect=checked] attribute boolean defaultChecked;
      [ImplementedAs=checkedForBinding] attribute boolean checked;
      [CEReactions, Reflect] attribute DOMString dirName;
@@ -2020,95 +2090,122 @@ index 777cfb66242b4..17b95e6607fd9 100644
  input[type="submit" i]:disabled,
  input[type="reset" i]:disabled,
 diff --git a/third_party/blink/renderer/core/html/shadow/shadow_element_names.json5 b/third_party/blink/renderer/core/html/shadow/shadow_element_names.json5
-index 56c4bd5841dba..aef901a467ff8 100644
+index 56c4bd5841dba..e41438b3452fb 100644
 --- a/third_party/blink/renderer/core/html/shadow/shadow_element_names.json5
 +++ b/third_party/blink/renderer/core/html/shadow/shadow_element_names.json5
-@@ -110,6 +110,16 @@
+@@ -106,10 +106,22 @@
+       name: "-webkit-input-placeholder",
+       Symbol: "kPseudoInputPlaceholder",
+     },
++    {
++      // Project Incubator: ::clear-icon, shared by the clearable-attribute
++      // and rating-input patches.
++      name: "-internal-clear-icon",
++      Symbol: "kPseudoClearIcon",
++    },
+     {
        name: "-webkit-file-upload-button",
        Symbol: "kPseudoFileUploadButton",
      },
 +    {
-+      // Project Incubator: the ::rating-symbol and ::clear-icon
-+      // pseudo-elements of <input type=rating>.
++      // Project Incubator: the ::rating-symbol pseudo-element of
++      // <input type=rating>.
 +      name: "-internal-rating-symbol",
 +      Symbol: "kPseudoRatingSymbol",
-+    },
-+    {
-+      name: "-internal-clear-icon",
-+      Symbol: "kPseudoClearIcon",
 +    },
      {
        name: "-internal-input-suggested",
        Symbol: "kPseudoInternalInputSuggested",
 diff --git a/third_party/blink/renderer/core/html/shadow/shadow_element_utils.cc b/third_party/blink/renderer/core/html/shadow/shadow_element_utils.cc
-index 9947cee43b56f..cff3b0f7e977e 100644
+index 9947cee43b56f..0c55e81f48b1d 100644
 --- a/third_party/blink/renderer/core/html/shadow/shadow_element_utils.cc
 +++ b/third_party/blink/renderer/core/html/shadow/shadow_element_utils.cc
-@@ -59,6 +59,10 @@ const AtomicString& StringForUAShadowPseudoId(PseudoId pseudo_id) {
+@@ -57,8 +57,12 @@ const AtomicString& StringForUAShadowPseudoId(PseudoId pseudo_id) {
+       return shadow_element_names::kPseudoFileUploadButton;
+     case kPseudoIdDetailsContent:
        return shadow_element_names::kIdDetailsContent;
++    case kPseudoIdClearIcon:
++      return shadow_element_names::kPseudoClearIcon;
      case kPseudoIdPermissionIcon:
        return shadow_element_names::kIdPermissionIcon;
 +    case kPseudoIdRatingSymbol:
 +      return shadow_element_names::kPseudoRatingSymbol;
-+    case kPseudoIdClearIcon:
-+      return shadow_element_names::kPseudoClearIcon;
      case kPseudoIdPickerSelect:
        return shadow_element_names::kPickerSelect;
      case kPseudoIdSelectListbox:
-@@ -84,6 +88,12 @@ PseudoId PseudoIdForShadowElementName(const AtomicString& shadow_element_name) {
+@@ -78,12 +82,18 @@ PseudoId PseudoIdForShadowElementName(const AtomicString& shadow_element_name) {
+   if (shadow_element_name == shadow_element_names::kPseudoFileUploadButton) {
+     return kPseudoIdFileSelectorButton;
+   }
++  if (shadow_element_name == shadow_element_names::kPseudoClearIcon) {
++    return kPseudoIdClearIcon;
++  }
+   if (shadow_element_name == shadow_element_names::kIdDetailsContent) {
+     return kPseudoIdDetailsContent;
+   }
    if (shadow_element_name == shadow_element_names::kIdPermissionIcon) {
      return kPseudoIdPermissionIcon;
    }
 +  if (shadow_element_name == shadow_element_names::kPseudoRatingSymbol) {
 +    return kPseudoIdRatingSymbol;
 +  }
-+  if (shadow_element_name == shadow_element_names::kPseudoClearIcon) {
-+    return kPseudoIdClearIcon;
-+  }
    if (shadow_element_name == shadow_element_names::kPickerSelect) {
      return kPseudoIdPickerSelect;
    }
 diff --git a/third_party/blink/renderer/core/inspector/inspector_dom_agent.cc b/third_party/blink/renderer/core/inspector/inspector_dom_agent.cc
-index 7ac2c1b74cc27..e3faec3b582fa 100644
+index 7ac2c1b74cc27..43d6537f4d8a9 100644
 --- a/third_party/blink/renderer/core/inspector/inspector_dom_agent.cc
 +++ b/third_party/blink/renderer/core/inspector/inspector_dom_agent.cc
-@@ -318,6 +318,10 @@ protocol::DOM::PseudoType InspectorDOMAgent::ProtocolPseudoElementType(
+@@ -316,8 +316,12 @@ protocol::DOM::PseudoType InspectorDOMAgent::ProtocolPseudoElementType(
+       return protocol::DOM::PseudoTypeEnum::FileSelectorButton;
+     case kPseudoIdDetailsContent:
        return protocol::DOM::PseudoTypeEnum::DetailsContent;
++    case kPseudoIdClearIcon:
++      return protocol::DOM::PseudoTypeEnum::ClearIcon;
      case kPseudoIdPermissionIcon:
        return protocol::DOM::PseudoTypeEnum::PermissionIcon;
 +    case kPseudoIdRatingSymbol:
 +      return protocol::DOM::PseudoTypeEnum::RatingSymbol;
-+    case kPseudoIdClearIcon:
-+      return protocol::DOM::PseudoTypeEnum::ClearIcon;
      case kPseudoIdPickerSelect:
        return protocol::DOM::PseudoTypeEnum::Picker;
      case kPseudoIdSelectListbox:
-@@ -456,6 +460,12 @@ PseudoId InspectorDOMAgent::ProtocolPseudoTypeToPseudoId(
+@@ -450,12 +454,18 @@ PseudoId InspectorDOMAgent::ProtocolPseudoTypeToPseudoId(
+   if (type == protocol::DOM::PseudoTypeEnum::FileSelectorButton) {
+     return kPseudoIdFileSelectorButton;
+   }
++  if (type == protocol::DOM::PseudoTypeEnum::ClearIcon) {
++    return kPseudoIdClearIcon;
++  }
+   if (type == protocol::DOM::PseudoTypeEnum::DetailsContent) {
+     return kPseudoIdDetailsContent;
+   }
    if (type == protocol::DOM::PseudoTypeEnum::PermissionIcon) {
      return kPseudoIdPermissionIcon;
    }
 +  if (type == protocol::DOM::PseudoTypeEnum::RatingSymbol) {
 +    return kPseudoIdRatingSymbol;
 +  }
-+  if (type == protocol::DOM::PseudoTypeEnum::ClearIcon) {
-+    return kPseudoIdClearIcon;
-+  }
    if (type == protocol::DOM::PseudoTypeEnum::Picker) {
      return kPseudoIdPickerSelect;
    }
 diff --git a/third_party/blink/renderer/core/style/computed_style_constants.h b/third_party/blink/renderer/core/style/computed_style_constants.h
-index 446626defb278..3182b285e37ec 100644
+index 446626defb278..f7a8d098100b1 100644
 --- a/third_party/blink/renderer/core/style/computed_style_constants.h
 +++ b/third_party/blink/renderer/core/style/computed_style_constants.h
-@@ -123,6 +123,11 @@ enum PseudoId : uint8_t {
+@@ -119,10 +119,16 @@ enum PseudoId : uint8_t {
+   kPseudoIdInputListButton,
+   kPseudoIdPlaceholder,
+   kPseudoIdFileSelectorButton,
++  // Project Incubator: ::clear-icon, shared by the clearable-attribute and
++  // rating-input patches.
++  kPseudoIdClearIcon,
+   kPseudoIdDetailsContent,
    kPseudoIdPickerSelect,
    kPseudoIdSelectListbox,
    kPseudoIdPermissionIcon,
-+  // Project Incubator: the symbols and the clear button of
-+  // <input type=rating>.
++  // Project Incubator: the symbols of <input type=rating>.
 +  // https://arronei.github.io/HTML-Additions/rating-input/spec/#the-rating-symbol-pseudo-element
 +  kPseudoIdRatingSymbol,
-+  kPseudoIdClearIcon,
  
    // Special values follow:
    kAfterLastInternalPseudoId,
@@ -2128,10 +2225,24 @@ index 970236cdaa320..c81cad30a0c01 100644
          return ax::mojom::blink::Role::kSearchBox;
        case FormControlType::kInputColor:
 diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
-index 89014c92ad338..9d903e2e331c5 100644
+index 89014c92ad338..efe4b02239d62 100644
 --- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
 +++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
-@@ -4090,6 +4090,13 @@
+@@ -1407,6 +1407,13 @@
+       name: "CleanUpActivationBehavior",
+       status: "stable",
+     },
++    // Project Incubator: The clearable attribute, shared with rating-input.
++    // https://arronei.github.io/HTML-Additions/clearable-attribute/
++    {
++      name: "ClearableAttribute",
++      status: "experimental",
++      implied_by: ["HTMLAdditions"],
++    },
+     {
+       // Killswitch for preventing cross-document relatedTarget on boundary
+       // events.
+@@ -4090,6 +4097,13 @@
        status: "experimental",
        base_feature: "none",
      },
@@ -2145,7 +2256,7 @@ index 89014c92ad338..9d903e2e331c5 100644
      // Extra steps in HTML Agency Adoption algorithm to remove elements from the
      // formatting list when the internal loop reached the maximum number of
      // iterations. This shipped in M148 and the flag can be removed in M150.
-@@ -6031,6 +6038,13 @@
+@@ -6031,6 +6045,13 @@
        name: "RateLimitPointerLockRequests",
        status: "stable",
      },

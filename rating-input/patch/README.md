@@ -11,7 +11,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`1e0e8cc03e61c0029281d3878fa1d25c2400d044`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044) |
 | Status | **Builds; not tested yet.** It applied and built with every other patch on the revision above. Test results show here as they come in. |
-| Runtime flag | `RatingInput` |
+| Runtime flag | `RatingInput,ClearableAttribute` |
 
 ## Checks
 
@@ -201,7 +201,7 @@ To turn on only this proposal, or in `content_shell`, which has no flags page, u
 line:
 
 ```sh
-out/Default/chrome --enable-blink-features=RatingInput
+out/Default/chrome --enable-blink-features=RatingInput,ClearableAttribute
 ```
 
 On Windows the browser is `out\Default\chrome.exe`, and on macOS it is
@@ -219,18 +219,18 @@ On Windows the browser is `out\Default\chrome.exe`, and on macOS it is
 Run the proposal's [tests](../tests/) against your build:
 
 ```sh
-CHROME=/path/to/chromium/src/out/Default/chrome CHROME_ARGS=--enable-blink-features=RatingInput node tools/run-tests.mjs rating-input
+CHROME=/path/to/chromium/src/out/Default/chrome CHROME_ARGS=--enable-blink-features=RatingInput,ClearableAttribute node tools/run-tests.mjs rating-input
 ```
 
 To run them with Chromium's own runner, copy them into `third_party/blink/web_tests/wpt_internal/rating-input/` and run:
 
 ```sh
-vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver-flag=--enable-blink-features=RatingInput wpt_internal/rating-input
+vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver-flag=--enable-blink-features=RatingInput,ClearableAttribute wpt_internal/rating-input
 ```
 
 ## Changes since the last patch
 
-Third patch (2026-12-23), for the proposal's new tests (71 to 234 subtests) after review merge a2d05d3 and the focus rule (d3d7438): picking moved from mousedown to the click (the user's own, in the content box; the slot fires the clear button's beforeinput deleteContent, a new InputEvent type); a hover preview with :preview and the rating-preview property, which ends on readonly, disabled and rating-preview: none; ::rating-symbol and ::clear-icon (new pseudo-element and PseudoId plumbing, element-backed in the shadow tree, drawn by a ::before from a shadow-tree style sheet, content normalized in AdjustStyle); the fill color from accent-color; no 100-symbol cap; required no longer hides the clear button; arrow keys depend only on direction, not the writing mode; radios and a clear button for assistive technologies (list attribute now respected); stepDown() from no rating leaves no rating. The spec's focus rule (a click on the symbols or the label focuses the rating unless it is disabled, on every platform) needs no code: Blink focuses a mouse-focusable input on mousedown on every platform, read-only included, never a disabled one, and a label click focuses its control. Resynced wpt_internal byte for byte with the proposal's tests (now with reftests/, resources/, manual/) and extended edge-cases.html (no cap, the beforeinput, required with the clear button, content fallback).
+Third patch (2026-12-23), for the proposal's new tests (71 to 234 subtests) after review merge a2d05d3 and the focus rule (d3d7438): picking moved from mousedown to the click (the user's own, in the content box; the slot fires the clear button's beforeinput deleteContent, a new InputEvent type); a hover preview with :preview and the rating-preview property, which ends on readonly, disabled and rating-preview: none; ::rating-symbol and ::clear-icon (new pseudo-element and PseudoId plumbing, element-backed in the shadow tree, drawn by a ::before from a shadow-tree style sheet, content normalized in AdjustStyle); the fill color from accent-color; no 100-symbol cap; required no longer hides the clear button; arrow keys depend only on direction, not the writing mode; radios and a clear button for assistive technologies (list attribute now respected); stepDown() from no rating leaves no rating. The spec's focus rule (a click on the symbols or the label focuses the rating unless it is disabled, on every platform) needs no code: Blink focuses a mouse-focusable input on mousedown on every platform, read-only included, never a disabled one, and a label click focuses its control. Resynced wpt_internal byte for byte with the proposal's tests (now with reftests/, resources/, manual/) and extended edge-cases.html (no cap, the beforeinput, required with the clear button, content fallback). Stacking fix (2026-12-23): the clearable IDL attribute, the ::clear-icon plumbing (kPseudoClearIcon, kPseudoIdClearIcon, -internal-clear-icon, DOM.pdl, the selector parser and its gate), deleteContent and its AX intent are now byte-identical hunks shared with the clearable-attribute patch, gated on the shared ClearableAttribute feature, which the flag lists too; rating-only behavior stays on RatingInput.
 
 ## Feedback
 

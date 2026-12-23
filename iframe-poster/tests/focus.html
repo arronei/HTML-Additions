@@ -1,0 +1,127 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Click-to-load iframes: focus and the keyboard</title>
+<meta name="timeout" content="long">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/iframe-poster/spec/#activation">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/iframe-poster/spec/#a11y">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<style>
+  iframe { inline-size: 320px; block-size: 180px; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  const TAB = '\uE004';
+  const SHIFT = '\uE008';
+  const ENTER = '\uE007';
+  const SPACE = '\uE00D';
+  const press = (key) => new test_driver.Actions().keyDown(key).keyUp(key).send();
+  const shiftTab = () => new test_driver.Actions().keyDown(SHIFT).keyDown(TAB).keyUp(TAB).keyUp(SHIFT).send();
+
+  let count = 0;
+  // A waiting iframe between two buttons. In a browser without the feature the frame has loaded, and the subtest
+  // fails at the precondition.
+  async function waitingFrame(t, attributes = '') {
+    const $ = fixture(t, `<button id="before">Before</button>
+      <iframe id="f" src="${FRAME}?focus-${++count}" loading="interaction" title="Video" ${attributes}></iframe>
+      <button id="after">After</button>`);
+    const record = watch($('f'));
+    await settle(t);
+    assert_waiting($('f'), record);
+    return [$('f'), record, $];
+  }
+
+  promise_test(async (t) => {
+    const [frame] = await waitingFrame(t);
+    const focused = [];
+    frame.addEventListener('focus', () => focused.push('focus'));
+    frame.focus();
+    assert_equals(document.activeElement, frame,
+      'focus() should focus a waiting iframe (#activation: "it is a focusable area")');
+    assert_array_equals(focused, ['focus'], 'a focus event should fire at the iframe element (#activation)');
+    // Whether the focused element matches :focus is not checked: the HTML Standard says a navigable container never
+    // does, and the spec doesn't say whether a waiting iframe is an exception (see REQUIREMENTS.md, Ambiguities).
+    assert_false(frame.contentDocument.hasFocus(),
+      'the element itself is the focusable area, so focus should not be inside the frame\'s about:blank document (#activation: "Its content navigable has nothing to focus")');
+  }, 'the waiting iframe element itself takes focus, and its about:blank document does not');
+
+  promise_test(async (t) => {
+    const [frame, , $] = await waitingFrame(t);
+    $('before').focus();
+    await press(TAB);
+    assert_equals(document.activeElement, frame,
+      'Tab from the element before should reach the waiting iframe (#activation: "is sequentially focusable, as if its tabindex attribute were 0")');
+    await press(TAB);
+    assert_equals(document.activeElement, $('after'),
+      'a second Tab should leave the iframe for the next element: the facade is one tab stop (#a11y: "The iframe is a single tab stop"; #the-pseudo-element: the button "is not focusable on its own")');
+    await shiftTab();
+    assert_equals(document.activeElement, frame, 'Shift+Tab should come back to the iframe (#activation)');
+    await shiftTab();
+    assert_equals(document.activeElement, $('before'), 'and Shift+Tab again should leave it for the element before (#a11y)');
+  }, 'a waiting iframe is exactly one tab stop, forward and backward');
+
+  promise_test(async (t) => {
+    const [frame, , $] = await waitingFrame(t, 'tabindex="-1"');
+    $('before').focus();
+    await press(TAB);
+    assert_equals(document.activeElement, $('after'),
+      'Tab should skip a waiting iframe with tabindex="-1" (#activation: sequentially focusable "unless that attribute says otherwise")');
+    frame.focus();
+    assert_equals(document.activeElement, frame, 'focus() should still focus it (#activation: "it is a focusable area")');
+    const ran = frameRan(frame);
+    await press(ENTER);
+    assert_equals((await ran).href, frame.src, 'and Enter should still activate it while it has focus (#activation)');
+  }, 'tabindex="-1" takes a waiting iframe out of the tab order, and it stays focusable and activatable');
+
+  for (const [name, key] of [['Enter', ENTER], ['Space', SPACE]]) {
+    promise_test(async (t) => {
+      const [frame, record] = await waitingFrame(t);
+      const clicks = [];
+      frame.addEventListener('click', (event) => clicks.push(event.target));
+      const ran = frameRan(frame);
+      frame.focus();
+      await press(key);
+      assert_equals((await ran).href, frame.src, `${name} should load the frame (#activation)`);
+      assert_array_equals(clicks, [frame],
+        `${name} should activate the iframe by firing one click event at it (#activation: "by firing a click event at it")`);
+    }, `${name} on the focused iframe fires a click event at it`);
+
+    promise_test(async (t) => {
+      const [frame, record] = await waitingFrame(t);
+      let canceled = 0;
+      const cancel = (event) => { canceled++; event.preventDefault(); };
+      frame.addEventListener('click', cancel);
+      frame.focus();
+      await press(key);
+      await settle(t);
+      assert_equals(canceled, 1, `precondition: ${name} should fire one click event at the iframe (#activation)`);
+      assert_unloaded(frame, record);
+      frame.removeEventListener('click', cancel);
+      const ran = frameRan(frame);
+      frame.focus();
+      await press(key);
+      assert_equals((await ran).href, frame.src,
+        `the iframe should still be waiting after the canceled click, so ${name} loads it now (#activation: "If a click event listener cancels the event, the element keeps waiting")`);
+    }, `canceling the click that ${name} fires keeps the iframe waiting`);
+  }
+
+  promise_test(async (t) => {
+    const [frame, record, $] = await waitingFrame(t);
+    $('before').focus();
+    await press(ENTER); // Activates the button before the iframe, not the iframe.
+    await press(SPACE);
+    await settle(t);
+    assert_unloaded(frame, record);
+    const ran = frameRan(frame);
+    await press(TAB);
+    assert_equals(document.activeElement, frame, 'precondition: Tab moved focus to the iframe');
+    await press(ENTER);
+    assert_equals((await ran).href, frame.src, 'Enter should load the frame once the iframe has focus (#activation)');
+  }, 'Enter and Space load the frame only while the iframe has focus');
+</script>

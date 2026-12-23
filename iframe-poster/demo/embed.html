@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Stand-in for an embedded player</title>
+<style>
+  html { block-size: 100%; }
+  body { margin: 0; block-size: 100%; display: grid; place-content: center; text-align: center; gap: 0.25rem;
+         font: 0.875rem/1.4 system-ui, sans-serif; color: white; background: #135; }
+  strong { font-size: 1.125rem; }
+</style>
+<strong>The embedded page loaded</strong>
+<span id="what"></span>
+<script>
+  // Stands in for a third-party player, map, or post in the native demo. It tells the page that embeds it that it
+  // ran, and what it could do with the activation it was given. ?try= names one thing to try, because each try uses
+  // the activation up: fullscreen (it leaves fullscreen at once), popup (it closes the popup at once), or sound (it
+  // plays a quiet tone for a quarter of a second).
+  (async () => {
+    const params = new URLSearchParams(location.search);
+    const message = { type: 'frame-ran', href: location.href, active: navigator.userActivation.isActive,
+      hasBeenActive: navigator.userActivation.hasBeenActive, origin: self.origin };
+    const attempt = params.get('try');
+    const say = [];
+    if (attempt === 'fullscreen') {
+      message.fullscreen = await document.documentElement.requestFullscreen().then(() => true, () => false);
+      if (message.fullscreen) await document.exitFullscreen().catch(() => {});
+      say.push(message.fullscreen ? 'It could go fullscreen.' : 'It could not go fullscreen.');
+    } else if (attempt === 'popup') {
+      const popup = window.open('about:blank', '_blank', 'popup,width=100,height=100');
+      message.popup = popup !== null;
+      popup?.close();
+      say.push(message.popup ? 'It could open a popup.' : 'It could not open a popup.');
+    } else if (attempt === 'sound') {
+      // A 440 Hz tone, generated here so the demo needs no media file.
+      const rate = 8000;
+      const view = new DataView(new ArrayBuffer(44 + rate));
+      const text = (offset, s) => [...s].forEach((c, i) => view.setUint8(offset + i, c.charCodeAt(0)));
+      text(0, 'RIFF'); view.setUint32(4, 36 + rate, true); text(8, 'WAVEfmt ');
+      view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+      view.setUint32(24, rate, true); view.setUint32(28, rate, true); view.setUint16(32, 1, true); view.setUint16(34, 8, true);
+      text(36, 'data'); view.setUint32(40, rate, true);
+      for (let i = 0; i < rate; i++) view.setUint8(44 + i, 128 + Math.round(12 * Math.sin(2 * Math.PI * 440 * i / rate)));
+      const audio = new Audio(URL.createObjectURL(new Blob([view], { type: 'audio/wav' })));
+      message.sound = await audio.play().then(() => true, () => false);
+      setTimeout(() => audio.pause(), 250);
+      say.push(message.sound ? 'It could play with sound.' : 'It could not play with sound.');
+    }
+    say.push(`userActivation.isActive was ${message.active}.`);
+    document.getElementById('what').textContent = say.join(' ');
+    parent.postMessage(message, '*');
+  })();
+</script>

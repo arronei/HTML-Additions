@@ -1,0 +1,826 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Click-to-load iframes: native implementation demo</title>
+<!-- This page tests the browser's own implementation. It must never load the polyfill. -->
+<link rel="stylesheet" href="../../resources/native-demo.css">
+<script src="../../resources/native-demo.js"
+        data-feature="loading=&quot;interaction&quot; and poster on iframes"
+        data-native="'poster' in HTMLIFrameElement.prototype"
+        data-flag="Enable HTML Additions"
+        data-polyfill-demo="../polyfill/demo.html"
+        data-banner-note="The accessible-name check reads Element.computedRole and Element.computedName, which Chromium exposes only with chrome://flags &#x2018;Experimental Web Platform features&#x2019; turned on. Without it that check reads CAN&#x2019;T RUN HERE. Checks that begin &#x201C;After your click&#x201D; read CAN&#x2019;T RUN HERE until you have clicked."></script>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+  body { max-width: 56rem; margin: 0 auto; padding: 1rem; }
+  button, input { font: inherit; }
+  code { font-family: ui-monospace, monospace; }
+  h2 { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid light-dark(#d1d9e0, #3d444d); }
+  .spec { color: light-dark(#59636e, #9198a1); }
+  .example { padding: 0.75rem 1rem; border: 1px solid light-dark(#d1d9e0, #3d444d); border-radius: 0.375rem; }
+  .example > :first-child { margin-top: 0; }
+  .example > :last-child { margin-bottom: 0; }
+  /* The example frames have whole-pixel sizes, so zooming the page gives no fractional boxes. No author rule here
+     sets object-fit or cursor on them: an author rule would win over the user agent rule that the checks look for. */
+  .example iframe, .example embed, .example object { display: block; inline-size: 320px; block-size: 180px; border: 0; }
+  output.log { display: block; margin-top: 0.5rem; padding: 0.4rem 0.75rem; border-radius: 0.375rem; background: #8881;
+               font: 0.875rem/1.4 ui-monospace, monospace; white-space: pre-wrap; }
+  #map { background: #e8eef4; color: #123; }
+  /* The spec's styling example. */
+  #branded:waiting-for-interaction { background: black; color: white; font: 600 1.25rem system-ui, sans-serif; }
+  #branded::poster-button { background: crimson; border-radius: 12px; }
+  #contained { object-fit: contain; object-position: left center; background: #e8eef4; }
+  /* Where the automated checks build their own elements. It is on screen, so its frames count as near the viewport,
+     and nothing in it can be seen, clicked, or reached by Tab or a screen reader. */
+  .scratch { position: fixed; inset: auto 0 0 auto; inline-size: 400px; block-size: 300px; overflow: hidden; opacity: 0;
+             pointer-events: none; z-index: -1; }
+</style>
+
+<div id="native-demo-banner"></div>
+
+<header>
+  <h1>Click-to-load iframes: native implementation demo</h1>
+  <p>
+    This page checks the browser’s own implementation of <code>loading="interaction"</code> and <code>poster</code>
+    on <code>&lt;iframe&gt;</code>, <code>&lt;embed&gt;</code>, and <code>&lt;object&gt;</code> against the
+    <a href="../spec/index.html">Click-to-Load Iframes spec</a>. It loads <strong>no polyfill</strong>. In a browser
+    without the feature, every frame below loads at once, every check of the feature reads <strong>NOT
+    SUPPORTED</strong> (or <strong>CAN’T RUN HERE</strong>), the checks of behavior the feature must not change read
+    <strong>UNCHANGED</strong>, and the checks by eye are disabled. To see the behavior in any browser, use the
+    <a href="../polyfill/demo.html">polyfill demo</a>.
+  </p>
+  <p>
+    Rows marked <strong>PASS</strong>, <strong>FAIL</strong>, <strong>NOT SUPPORTED</strong>, or
+    <strong>UNCHANGED</strong> are checked by script when the page loads, on frames the script makes for itself;
+    <strong>Run the checks again</strong> repeats them. A row that reads <strong>PASSES WITHOUT THE FEATURE</strong> is
+    a broken check. Script can’t click for you: a real click is the only thing that passes user activation into a
+    frame. So the rows that begin “After your click” wait until you have clicked the example, and then say what the
+    frame could do. Rows marked <strong>CHECK BY EYE</strong> are for you: follow the instruction, compare with the
+    reference, and press Pass or Fail. Each frame here loads <a href="embed.html">embed.html</a>, a stand-in for a
+    third-party player that reports what it could do. Reload the page to get the facades back.
+  </p>
+</header>
+
+<main id="main">
+  <section aria-labelledby="video-heading">
+    <h2 id="video-heading">A video: nothing loads until you click</h2>
+    <p class="spec">An iframe with <code>loading="interaction"</code> loads nothing and shows a facade: the poster,
+      the title as a caption, and a play button. One click loads the frame and passes the click’s user activation into
+      it for the features that <code>allow</code> names, here <code>autoplay</code> and <code>fullscreen</code>.</p>
+    <div class="example">
+      <iframe id="video" src="embed.html?video&amp;try=fullscreen" title="Launch day keynote" poster="poster.svg"
+              loading="interaction" allow="autoplay; fullscreen" width="320" height="180"></iframe>
+      <output class="log" for="video"></output>
+    </div>
+    <div id="video-checks"></div>
+  </section>
+
+  <section aria-labelledby="sound-heading">
+    <h2 id="sound-heading">Play with sound, and nothing else</h2>
+    <p class="spec">With <code>allow="autoplay"</code>, the frame may start playing with sound after one click. It
+      gets the activation for that feature only: it can’t open a popup.</p>
+    <div class="example">
+      <iframe id="sound" src="embed.html?sound&amp;try=sound" title="Morning radio (plays a short tone)" poster="poster.svg"
+              loading="interaction" allow="autoplay" width="320" height="180"></iframe>
+      <output class="log" for="sound"></output>
+      <iframe id="popup" src="embed.html?popup&amp;try=popup" title="A frame that tries to open a popup" poster="poster.svg"
+              loading="interaction" allow="autoplay; fullscreen" width="320" height="180" style="margin-top: 0.75rem"></iframe>
+      <output class="log" for="popup"></output>
+    </div>
+    <div id="sound-checks"></div>
+  </section>
+
+  <section aria-labelledby="map-heading">
+    <h2 id="map-heading">A map without a poster or <code>allow</code></h2>
+    <p class="spec">Without a poster, the facade shows the title on the iframe’s own background, in its color and
+      font. Without an <code>allow</code> attribute, no activation is passed into the frame.</p>
+    <div class="example">
+      <iframe id="map" src="embed.html?map&amp;try=fullscreen" title="Map of Pike Place Market" loading="interaction"
+              width="320" height="180"></iframe>
+      <output class="log" for="map"></output>
+    </div>
+    <div id="map-checks"></div>
+  </section>
+
+  <section aria-labelledby="keyboard-heading">
+    <h2 id="keyboard-heading">Keyboard and assistive technology: one button</h2>
+    <p class="spec">A waiting iframe is one tab stop and one button, named by its <code>title</code>, or by the host
+      it will load from. Enter or Space activates it.</p>
+    <div class="example">
+      <p><button id="before-keyboard">A button before the frame</button></p>
+      <iframe id="keyboard" src="embed.html?keyboard" title="Weather radar" poster="poster.svg" loading="interaction"
+              width="320" height="180"></iframe>
+      <output class="log" for="keyboard"></output>
+      <p><button id="after-keyboard">A button after the frame</button></p>
+    </div>
+    <div id="keyboard-checks"></div>
+  </section>
+
+  <section aria-labelledby="consent-heading">
+    <h2 id="consent-heading">Ask first: canceling the click</h2>
+    <p class="spec">If a <code>click</code> listener cancels the event, the iframe keeps waiting. Here a listener
+      cancels the click until the box is checked.</p>
+    <div class="example">
+      <p><label><input type="checkbox" id="agree"> I agree to load content from social.example</label></p>
+      <iframe id="post" src="embed.html?post" title="Post by @city on social.example" poster="poster.svg"
+              loading="interaction" width="320" height="180"></iframe>
+      <output class="log" for="post"></output>
+    </div>
+    <div id="consent-checks"></div>
+  </section>
+
+  <section aria-labelledby="target-heading">
+    <h2 id="target-heading">A link that loads into the frame</h2>
+    <p class="spec">A link, a form, or <code>window.open()</code> that targets a waiting frame by name ends the wait
+      and loads its own URL there. When the user follows the link, its activation is passed like a click on the
+      facade.</p>
+    <div class="example">
+      <p><a id="chapter" href="embed.html?chapter-2&amp;try=fullscreen" target="player">Skip to chapter 2</a></p>
+      <iframe id="player" name="player" src="embed.html?chapter-1" title="Launch day keynote" poster="poster.svg"
+              loading="interaction" allow="fullscreen" width="320" height="180"></iframe>
+      <output class="log" for="player"></output>
+    </div>
+    <div id="target-checks"></div>
+  </section>
+
+  <section aria-labelledby="plugin-heading">
+    <h2 id="plugin-heading"><code>object</code> and <code>embed</code></h2>
+    <p class="spec">Both take the same <code>loading="interaction"</code> and <code>poster</code>, show the same
+      facade, and fetch nothing until activated. An <code>object</code>’s fallback content isn’t rendered while it
+      waits.</p>
+    <div class="example">
+      <object id="report" data="embed.html?object" title="Annual report" poster="poster.svg" loading="interaction" width="320" height="180">
+        <a href="embed.html?object">Open the annual report</a>
+      </object>
+      <embed id="chess" src="embed.html?embed" title="Play chess" poster="poster.svg" loading="interaction" width="320" height="180" style="margin-top: 0.75rem">
+      <output class="log" id="plugin-log"></output>
+    </div>
+    <div id="plugin-checks"></div>
+  </section>
+
+  <section aria-labelledby="style-heading">
+    <h2 id="style-heading">Styling the facade</h2>
+    <p class="spec"><code>:waiting-for-interaction</code> matches while the element waits, <code>::poster-button</code>
+      is the play button, <code>object-fit</code> and <code>object-position</code> place the poster, and the caption
+      takes the element’s <code>font</code> and <code>color</code>. The user agent style sheet sets
+      <code>object-fit: cover</code> and <code>cursor: pointer</code>.</p>
+    <div class="example">
+      <iframe id="branded" src="embed.html?branded" title="Launch day keynote" loading="interaction" width="320" height="180"></iframe>
+      <iframe id="contained" src="embed.html?contained" title="Whole poster" poster="poster.svg" loading="interaction"
+              width="320" height="240" style="block-size: 240px; margin-top: 0.75rem"></iframe>
+    </div>
+    <div id="style-checks"></div>
+  </section>
+
+  <section aria-labelledby="script-heading">
+    <h2 id="script-heading">Loading from script, and what happens afterwards</h2>
+    <p class="spec"><code>iframe.loading = "eager"</code>, removing the attribute, or <code>iframe.click()</code> loads
+      the frame without passing activation. Afterwards a <code>src</code> of the same origin loads at once, and one of
+      another origin waits again. An iframe that is removed and inserted again waits again.</p>
+    <div id="script-checks"></div>
+  </section>
+
+  <section aria-labelledby="idl-heading">
+    <h2 id="idl-heading">The <code>poster</code> and <code>loading</code> properties</h2>
+    <p class="spec"><code>poster</code> reflects the attribute as a URL on all three elements. <code>loading</code>
+      returns <code>"interaction"</code>, and <code>embed</code> and <code>object</code> have it too.</p>
+    <div id="idl-checks"></div>
+  </section>
+
+  <section aria-labelledby="poster-heading">
+    <h2 id="poster-heading">When the poster is fetched</h2>
+    <p class="spec">The poster is fetched like a lazy image, only while the element waits and is close to the
+      viewport. The frame’s own URL is not requested at all until activation.</p>
+    <div id="poster-checks"></div>
+  </section>
+
+  <section aria-labelledby="all-heading">
+    <h2 id="all-heading">Load everything</h2>
+    <p class="spec">The spec’s “load all embeds” example: <code>frame.loading = "eager"</code> for every
+      <code>iframe:waiting-for-interaction</code>.</p>
+    <div class="example">
+      <p><button id="load-all">Load all iframes on this page</button> <output id="load-all-result"></output></p>
+    </div>
+    <div id="all-checks"></div>
+  </section>
+</main>
+
+<script>
+  'use strict';
+  const D = NativeDemo;
+  const spec = (anchor) => `../spec/index.html#${anchor}`;
+  const $ = (id) => document.getElementById(id);
+  const EMBED = new URL('embed.html', location.href).href;
+  const POSTER = new URL('poster.svg', location.href).href;
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  // Every document that runs in a frame of this page says so. Messages are kept with the window that sent them.
+  const ran = [];
+  const listeners = new Set();
+  window.addEventListener('message', (event) => {
+    if (event.data?.type !== 'frame-ran') return;
+    ran.push({ source: event.source, data: event.data });
+    for (const listener of listeners) listener();
+  });
+  const ranIn = (frame) => ran.filter((entry) => entry.source === frame.contentWindow).map((entry) => entry.data);
+  const ranURL = (url) => ran.map((entry) => entry.data).filter((data) => data.href === url);
+  // Resolves with true once condition() holds, or false after ms.
+  function until(condition, ms = 2000) {
+    return new Promise((resolve) => {
+      const start = performance.now();
+      (function poll() {
+        let ok = false;
+        try { ok = condition(); } catch {}
+        if (ok) resolve(true);
+        else if (performance.now() - start > ms) resolve(false);
+        else setTimeout(poll, 15);
+      })();
+    });
+  }
+
+  // Each automated check builds its own elements in a box in the corner of the window, and removes them when done.
+  let scratchCount = 0;
+  async function scratch(html, fn, { exposed = false } = {}) {
+    const box = document.createElement('div');
+    box.className = 'scratch';
+    // Kept away from the keyboard and from assistive technology, except for the checks of focus and of the
+    // accessibility tree, which need the element to be reachable.
+    if (!exposed) {
+      box.setAttribute('aria-hidden', 'true');
+      box.inert = true;
+    }
+    box.innerHTML = html;
+    document.body.append(box);
+    try {
+      return await fn((id) => box.querySelector(`#${id}`), box);
+    } finally {
+      box.remove();
+    }
+  }
+  const unique = (label) => `${EMBED}?scratch-${label}-${++scratchCount}`;
+  // A frame that was going to load by itself has done so once an ordinary iframe, added now, has run its document.
+  async function settled(box) {
+    const control = document.createElement('iframe');
+    control.src = unique('control');
+    box.append(control);
+    await until(() => ranIn(control).length > 0);
+    await sleep(60);
+    control.remove();
+  }
+  const matchesWaiting = (el) => { try { return el.matches(':waiting-for-interaction'); } catch { return null; } };
+  // Whether an iframe is waiting, by everything a page can see, and the same as text.
+  function waitingState(frame) {
+    const parts = [];
+    let url = null;
+    try { url = frame.contentDocument?.URL ?? null; } catch {}
+    const count = ranIn(frame).length;
+    parts.push(count ? `${count} document${count > 1 ? 's' : ''} ran in it` : 'no document ran in it');
+    parts.push(url === 'about:blank' ? 'it holds about:blank' : `it holds ${url ?? 'a document this page can’t read'}`);
+    const matches = matchesWaiting(frame);
+    parts.push(matches === null ? ':waiting-for-interaction is not a valid selector here' : matches ? 'it matches :waiting-for-interaction' : 'it doesn’t match :waiting-for-interaction');
+    return { waiting: count === 0 && url === 'about:blank' && matches === true, text: parts.join('; ') };
+  }
+  const WAITING = 'no document ran in it; it holds about:blank; it matches :waiting-for-interaction';
+  // For the checks by eye: the example is still a facade. In a browser without the feature it has already loaded, and
+  // after you activate it there is nothing left to look at until the page is reloaded.
+  const stillWaiting = (id) => () => {
+    const el = $(id);
+    if (matchesWaiting(el) === true) return true;
+    return matchesWaiting(el) === null ? `This browser doesn’t know :waiting-for-interaction, so <${el.localName} id="${id}"> isn’t a facade here.`
+      : `<${el.localName} id="${id}"> isn’t waiting any more. Reload the page to get its facade back.`;
+  };
+
+  // For the checks by eye that ask you to activate examples: each one is still a facade, or you have activated it.
+  const facadeOrActivated = (...ids) => () => {
+    for (const id of ids) {
+      if (userActivated.has(id)) continue;
+      const waiting = stillWaiting(id)();
+      if (waiting !== true) return waiting;
+    }
+    return true;
+  };
+
+  // The logs under the examples, and which examples you have really clicked. Only a trusted click counts: script
+  // can make an iframe load, but it can't pass user activation.
+  const userActivated = new Map();
+  for (const id of ['video', 'sound', 'popup', 'map']) {
+    $(id).addEventListener('click', (event) => { if (event.isTrusted && !event.defaultPrevented) userActivated.set(id, 'the facade'); });
+  }
+  $('chapter').addEventListener('click', (event) => { if (event.isTrusted) userActivated.set('player', 'the link'); });
+  function describe(data) {
+    const parts = [`Loaded ${new URL(data.href).search}.`];
+    if ('fullscreen' in data) parts.push(data.fullscreen ? 'It could go fullscreen.' : 'It could not go fullscreen.');
+    if ('popup' in data) parts.push(data.popup ? 'It could open a popup.' : 'It could not open a popup.');
+    if ('sound' in data) parts.push(data.sound ? 'It could play with sound.' : 'It could not play with sound.');
+    parts.push(`userActivation.isActive was ${data.active}.`);
+    return parts.join(' ');
+  }
+  function updateLogs() {
+    for (const output of document.querySelectorAll('output.log[for]')) {
+      const messages = ranIn($(output.htmlFor.value));
+      output.value = messages.length ? messages.map(describe).join('\n') : 'Waiting: nothing has run in this frame.';
+    }
+    const plugins = ['object', 'embed'].map((kind) => ranURL(`${EMBED}?${kind}`).length ? `The ${kind} loaded.` : `The ${kind} is waiting: nothing has run in it.`);
+    $('plugin-log').value = plugins.join(' ');
+  }
+  listeners.add(updateLogs);
+  updateLogs();
+
+  $('post').addEventListener('click', (event) => { if (!$('agree').checked) event.preventDefault(); });
+  $('load-all').addEventListener('click', () => {
+    let count = 0;
+    try {
+      for (const frame of document.querySelectorAll('iframe:waiting-for-interaction')) { frame.loading = 'eager'; count++; }
+      $('load-all-result').value = `Loaded ${count} waiting iframe${count === 1 ? '' : 's'}.`;
+    } catch (error) {
+      $('load-all-result').value = `${error.name}: this browser doesn’t know :waiting-for-interaction.`;
+    }
+  });
+
+  // A check that needs your click first. It reads CAN'T RUN HERE until then.
+  function afterYourClick(id, label, anchor, container, expected, judge) {
+    D.check(label, spec(anchor), () => {
+      if (!userActivated.has(id)) return { skip: `Click ${id === 'player' ? 'the link “Skip to chapter 2”' : 'the facade'} in the example above, with the mouse or by touch. This row then says what the frame could do.` };
+      const messages = ranIn($(id));
+      if (!messages.length) return { pass: false, expected, actual: 'You clicked, but no document ran in the frame.' };
+      return { pass: messages.length === 1 && judge(messages[0]), expected, actual: messages.map(describe).join(' Then: ') };
+    }, { in: container, expected, rerunOn: [[window, 'message']] });
+  }
+
+  const facadeReference = (title, { poster = true, background = '#135', color = 'CanvasText', band = 'rgb(255 255 255 / 0.7)', font = '', button = 'rgb(0 0 0 / 0.7)', radius = '12px', height = 180, fit = 'cover', position = 'center' } = {}) => `
+    <div style="position: relative; inline-size: 320px; block-size: ${height}px; overflow: hidden; background: ${background}; color: ${color}; font: ${font || '1rem system-ui, sans-serif'}">
+      ${poster ? `<img src="${POSTER}" alt="" style="position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: ${fit}; object-position: ${position}">` : ''}
+      <div style="position: absolute; inset: 0 0 auto; padding: 0.4em 0.75em; background: ${band}">${title}</div>
+      <div style="position: absolute; inset: 50% auto auto 50%; translate: -50% -50%; inline-size: 68px; block-size: 48px; border-radius: ${radius}; background: ${button}">
+        <div style="position: absolute; inset: 14px 24px 14px 28px; background: white; clip-path: polygon(0 0, 100% 50%, 0 100%)"></div>
+      </div>
+    </div>`;
+  const LOOK_NOTE = ' The exact look of the caption’s band and of the button is up to the browser; the reference shows one possible look.';
+
+  // ---- A video: nothing loads until you click ----
+
+  D.check('An iframe with loading="interaction" loads nothing: it waits', spec('waiting-for-interaction'), () =>
+    scratch(`<iframe id="f" loading="interaction" title="Video"></iframe>`, async ($$, box) => {
+      const frame = $$('f');
+      let loads = 0;
+      frame.addEventListener('load', () => loads++);
+      const url = unique('waits');
+      frame.src = url;
+      await settled(box);
+      const state = waitingState(frame);
+      const entries = performance.getEntriesByName(url).length;
+      return { pass: state.waiting && loads === 0 && entries === 0, expected: `${WAITING}; no load event; no resource timing entry for its URL`,
+        actual: `${state.text}; ${loads} load event${loads === 1 ? '' : 's'}; ${entries} resource timing entr${entries === 1 ? 'y' : 'ies'} for its URL` };
+    }), { in: '#video-checks', expected: `${WAITING}; no load event; no resource timing entry for its URL` });
+
+  D.check('An iframe without loading="interaction" still loads at once', spec('waiting-for-interaction'), () =>
+    scratch('<iframe id="f"></iframe><iframe id="g" loading="eager"></iframe>', async ($$) => {
+      $$('f').src = unique('plain');
+      $$('g').src = unique('eager');
+      const loaded = await until(() => ranIn($$('f')).length === 1 && ranIn($$('g')).length === 1);
+      return { pass: loaded, expected: 'both frames load without a click', actual: loaded ? 'both frames loaded without a click' : 'a frame did not load within 2 seconds' };
+    }), { in: '#video-checks', unchanged: true, expected: 'both frames load without a click' });
+
+  afterYourClick('video', 'After your click on the video’s facade: the player loads once, can go fullscreen, and has no ordinary activation',
+    'passing-activation', '#video-checks', 'one document ran; it could go fullscreen; userActivation.isActive was false',
+    (data) => data.fullscreen === true && data.active === false);
+
+  D.look('The facade shows the poster, the title as a caption, and a play button', spec('the-facade'), {
+    in: '#video-checks',
+    precondition: stillWaiting('video'),
+    instruction: '<p>Look at the first example, before you click it. It should show the sunset poster filling the box, the caption ' +
+      '“Launch day keynote” along the top edge, readable over the image, and a play button in the center. The embedded ' +
+      'page (dark blue, “The embedded page loaded”) must not show.' + LOOK_NOTE + '</p>',
+    reference: facadeReference('Launch day keynote'),
+  });
+  D.look('One click loads the player, and it goes fullscreen at once', spec('passing-activation'), {
+    in: '#video-checks',
+    precondition: facadeOrActivated('video'),
+    instruction: '<p>Click the first example’s facade, anywhere on it, not only on the button. The facade should go away and the dark ' +
+      'blue embedded page should load in its place. The page asks to go fullscreen as soon as it runs, and leaves ' +
+      'fullscreen at once, so the window should flash to fullscreen and back. The log under the frame should read ' +
+      '“It could go fullscreen. userActivation.isActive was false.”</p>',
+  });
+
+  // ---- Play with sound, and nothing else ----
+
+  afterYourClick('sound', 'After your click on the radio’s facade: with allow="autoplay" the frame can play with sound',
+    'passing-activation', '#sound-checks', 'one document ran; it could play with sound; userActivation.isActive was false',
+    (data) => data.sound === true && data.active === false);
+  afterYourClick('popup', 'After your click on the second facade: the frame can’t open a popup, although allow names two features',
+    'passing-activation', '#sound-checks', 'one document ran; it could not open a popup; userActivation.isActive was false',
+    (data) => data.popup === false && data.active === false);
+  D.look('One click plays sound; a click never opens a popup', spec('passing-activation'), {
+    in: '#sound-checks',
+    precondition: facadeOrActivated('sound', 'popup'),
+    instruction: '<p>Turn the sound on. Click the facade “Morning radio”: you should hear a short quiet tone at once, without a ' +
+      'second click, and its log should read “It could play with sound.” Then click the second facade: no popup ' +
+      'window should open, and its log should read “It could not open a popup.”</p>',
+  });
+
+  // ---- A map without a poster or allow ----
+
+  afterYourClick('map', 'After your click on the map’s facade: without allow, the frame gets no activation',
+    'passing-activation', '#map-checks', 'one document ran; it could not go fullscreen; userActivation.isActive was false',
+    (data) => data.fullscreen === false && data.active === false);
+  D.look('Without a poster, the title shows on the iframe’s own background', spec('the-facade'), {
+    in: '#map-checks',
+    precondition: stillWaiting('map'),
+    instruction: '<p>Look at the map example before you click it. It should show a pale blue box (the iframe’s own ' +
+      '<code>background: #e8eef4</code>), the caption “Map of Pike Place Market” in dark blue (<code>color: #123</code>) ' +
+      'along the top edge, and the play button in the center.' + LOOK_NOTE + '</p>',
+    reference: facadeReference('Map of Pike Place Market', { poster: false, background: '#e8eef4', color: '#123', band: 'transparent' }),
+  });
+
+  // ---- Keyboard and assistive technology ----
+
+  D.check('A waiting iframe takes focus itself, as a button does', spec('activation'), () =>
+    scratch('<iframe id="f" loading="interaction" title="Video"></iframe>', async ($$, box) => {
+      const frame = $$('f');
+      frame.src = unique('focus');
+      await settled(box);
+      const state = waitingState(frame);
+      frame.focus();
+      const active = document.activeElement === frame;
+      let inner = null;
+      try { inner = frame.contentDocument.hasFocus(); } catch {}
+      return { pass: state.waiting && active && inner === false,
+        expected: `${WAITING}; after focus() it is the active element, and its about:blank document doesn’t have focus`,
+        actual: `${state.text}; after focus() it ${active ? 'is' : 'isn’t'} the active element, and its document ${inner ? 'has' : inner === false ? 'doesn’t have' : 'can’t be asked whether it has'} focus` };
+    }, { exposed: true }), { in: '#keyboard-checks', expected: `${WAITING}; after focus() it is the active element, and its about:blank document doesn’t have focus` });
+
+  D.check('A waiting iframe is exposed as a button named by its title, or by the host it will load from', spec('a11y'), () => {
+    if (!('computedRole' in Element.prototype) || !('computedName' in Element.prototype)) {
+      return { skip: 'This browser doesn’t let pages read accessible roles and names (Element.computedRole and computedName are missing). In Chromium, turn on chrome://flags/#enable-experimental-web-platform-features, or use the screen reader check below.' };
+    }
+    return scratch('<iframe id="t" loading="interaction" title="Launch day keynote"></iframe><iframe id="n" loading="interaction"></iframe>', async ($$, box) => {
+      $$('t').src = unique('named');
+      $$('n').src = unique('unnamed');
+      await settled(box);
+      const waiting = waitingState($$('t')).waiting && waitingState($$('n')).waiting;
+      const seen = [$$('t').computedRole, $$('t').computedName, $$('n').computedRole, $$('n').computedName];
+      $$('t').loading = 'eager';
+      await until(() => ranIn($$('t')).length === 1);
+      const after = $$('t').computedRole;
+      return { pass: waiting && seen[0] === 'button' && seen[1] === 'Launch day keynote' && seen[2] === 'button' && seen[3].includes(location.hostname) && after !== 'button',
+        expected: `with a title: role button, name “Launch day keynote”; without one: role button, a name that includes ${location.hostname}; once loaded: not a button`,
+        actual: `${waiting ? '' : 'the frames are not waiting; '}with a title: role ${seen[0]}, name “${seen[1]}”; without one: role ${seen[2]}, name “${seen[3]}”; once loaded: role ${after}` };
+    }, { exposed: true });
+  }, { in: '#keyboard-checks', expected: 'with a title: role button, name “Launch day keynote”; without one: role button, a name that includes the host; once loaded: not a button' });
+
+  D.look('Tab reaches the facade as one stop, and Enter or Space loads it', spec('activation'), {
+    in: '#keyboard-checks',
+    precondition: stillWaiting('keyboard'),
+    instruction: '<p>Click “A button before the frame”, then press Tab once. Focus should move to the facade “Weather radar”. ' +
+      'Press Tab again: focus should move to “A button after the frame”, so the facade is ' +
+      'exactly one stop. Press Shift+Tab to go back to the facade and press Enter or Space. The frame should load.</p>',
+  });
+  D.look('A screen reader announces the facade as a button named by its title', spec('a11y'), {
+    in: '#keyboard-checks',
+    precondition: stillWaiting('keyboard'),
+    instruction: '<p>With a screen reader running, move to the facade “Weather radar”. It should be announced as a button ' +
+      'named “Weather radar”, not as a frame, and the poster should not be announced. Activate it. Once the frame has ' +
+      'loaded, it should be announced as a frame.</p>',
+  });
+
+  // ---- Ask first ----
+
+  D.check('Canceling the click keeps the iframe waiting; a click that isn’t canceled loads it', spec('activation'), () =>
+    scratch('<iframe id="f" loading="interaction" title="Post"></iframe>', async ($$, box) => {
+      const frame = $$('f');
+      frame.src = unique('consent');
+      await settled(box);
+      const before = waitingState(frame);
+      const cancel = (event) => event.preventDefault();
+      frame.addEventListener('click', cancel);
+      frame.click();
+      await settled(box);
+      const canceled = waitingState(frame);
+      frame.removeEventListener('click', cancel);
+      frame.click();
+      const loaded = await until(() => ranIn(frame).length === 1);
+      return { pass: before.waiting && canceled.waiting && loaded, expected: 'after a canceled click: still waiting; after a click that isn’t canceled: the frame loads',
+        actual: `${before.waiting ? '' : `before any click: ${before.text}; `}after a canceled click: ${canceled.waiting ? 'still waiting' : canceled.text}; after a click that isn’t canceled: ${loaded ? 'the frame loaded' : 'the frame did not load'}` };
+    }), { in: '#consent-checks', expected: 'after a canceled click: still waiting; after a click that isn’t canceled: the frame loads' });
+  D.look('A click loads the post only after you agree', spec('activation'), {
+    in: '#consent-checks',
+    precondition: stillWaiting('post'),
+    instruction: '<p>Leave the box unchecked and click the facade. Nothing should load: the facade stays, and the log still ' +
+      'reads “Waiting”. Check the box and click the facade again. The frame should load.</p>',
+  });
+
+  // ---- A link that loads into the frame ----
+
+  D.check('A link that targets a waiting frame loads there and ends the wait; the frame’s own URL never loads', spec('navigating-a-waiting-frame'), () =>
+    scratch('<a id="a" target="scratch-player">link</a><iframe id="f" name="scratch-player" loading="interaction"></iframe>', async ($$, box) => {
+      const frame = $$('f');
+      const own = unique('own');
+      const link = unique('link');
+      frame.src = own;
+      $$('a').href = link;
+      await settled(box);
+      const before = waitingState(frame);
+      $$('a').click();
+      await until(() => ranIn(frame).length > 0);
+      frame.click(); // The wait is over, so this must load nothing.
+      await settled(box);
+      const hrefs = ranIn(frame).map((data) => new URL(data.href).search);
+      const still = matchesWaiting(frame);
+      return { pass: before.waiting && hrefs.length === 1 && hrefs[0] === new URL(link).search && still === false,
+        expected: `before the link: waiting; afterwards: only ${new URL(link).search} ran in the frame, and it no longer matches :waiting-for-interaction`,
+        actual: `before the link: ${before.waiting ? 'waiting' : before.text}; afterwards: ${hrefs.length ? hrefs.join(' and ') : 'nothing'} ran in the frame, and it ${still ? 'still matches' : 'no longer matches'} :waiting-for-interaction` };
+    }), { in: '#target-checks', expected: 'before the link: waiting; afterwards: only the link’s URL ran in the frame, and it no longer matches :waiting-for-interaction' });
+  afterYourClick('player', 'After your click on the link: its page loads in the frame, with the click’s activation for fullscreen',
+    'navigating-a-waiting-frame', '#target-checks', 'one document ran, ?chapter-2; it could go fullscreen; userActivation.isActive was false',
+    (data) => data.href.includes('chapter-2') && data.fullscreen === true && data.active === false);
+  D.look('Following the link replaces the facade with the link’s page', spec('navigating-a-waiting-frame'), {
+    in: '#target-checks',
+    precondition: facadeOrActivated('player'),
+    instruction: '<p>Click the link “Skip to chapter 2”, not the facade. The facade should go away and the frame should load ' +
+      'the link’s page, which flashes to fullscreen and back. The log should read “Loaded ?chapter-2&amp;try=fullscreen. It ' +
+      'could go fullscreen.” Chapter 1, the frame’s own <code>src</code>, should never load.</p>',
+  });
+
+  // ---- object and embed ----
+
+  D.check('A waiting embed and object load nothing, keep their size, and load when activated', spec('embed-and-object'), () =>
+    scratch('<div id="holder"></div>', async ($$, box) => {
+      const urls = { embed: unique('embed'), object: unique('object'), small: unique('unsized') };
+      $$('holder').innerHTML = `<embed id="e" src="${urls.embed}" loading="interaction" width="200" height="100">
+        <object id="o" data="${urls.object}" loading="interaction" width="200" height="100"><span id="fallback">fallback</span></object>
+        <embed id="s" src="${urls.small}" loading="interaction">`;
+      await settled(box);
+      const quiet = !ranURL(urls.embed).length && !ranURL(urls.object).length && !ranURL(urls.small).length;
+      const matches = [matchesWaiting($$('e')), matchesWaiting($$('o'))];
+      const size = (el) => { const r = el.getBoundingClientRect(); return `${Math.round(r.width)}×${Math.round(r.height)}`; };
+      const sizes = [size($$('e')), size($$('o')), size($$('s'))];
+      const fallback = $$('fallback').getClientRects().length;
+      $$('e').click();
+      $$('o').loading = 'eager';
+      const loaded = await until(() => ranURL(urls.embed).length === 1 && ranURL(urls.object).length === 1);
+      return { pass: quiet && matches[0] === true && matches[1] === true && sizes.join() === '200×100,200×100,300×150' && fallback === 0 && loaded,
+        expected: 'while waiting: nothing ran; both match :waiting-for-interaction; sizes 200×100, 200×100, and 300×150 without width and height; the object’s fallback isn’t rendered. Then click() loads the embed and loading = "eager" loads the object',
+        actual: `while waiting: ${quiet ? 'nothing ran' : 'a document ran'}; ${matches.every((m) => m === true) ? 'both match' : 'they don’t both match'} :waiting-for-interaction; sizes ${sizes.join(', ')}; the object’s fallback ${fallback ? 'is' : 'isn’t'} rendered. Then ${loaded ? 'both loaded' : 'they did not both load'}` };
+    }), { in: '#plugin-checks', expected: 'while waiting: nothing ran; both match :waiting-for-interaction; sizes 200×100, 200×100, and 300×150 without width and height; the object’s fallback isn’t rendered. Then both load' });
+  D.look('The object and the embed show the same facade, and a click loads each', spec('embed-and-object'), {
+    in: '#plugin-checks',
+    precondition: () => { const first = stillWaiting('report')(); return first === true ? stillWaiting('chess')() : first; },
+    instruction: '<p>Before you click: the object should show the poster, the caption “Annual report”, and a play button, and its ' +
+      'fallback link “Open the annual report” should not show. The embed should show the poster, “Play chess”, and a play ' +
+      'button. Click each one: the embedded page should load in its place.' + LOOK_NOTE + '</p>',
+    reference: facadeReference('Annual report') + '<div style="block-size: 0.75rem"></div>' + facadeReference('Play chess'),
+  });
+
+  // ---- Styling ----
+
+  D.check('The user agent style sheet sets object-fit: cover and cursor: pointer while the element waits', spec('ua-style-sheet'), () =>
+    scratch('<iframe id="f" loading="interaction"></iframe>', async ($$, box) => {
+      const frame = $$('f');
+      frame.src = unique('ua-style');
+      await settled(box);
+      const state = waitingState(frame);
+      const style = getComputedStyle(frame);
+      const during = `object-fit: ${style.objectFit}; cursor: ${style.cursor}`;
+      frame.loading = 'eager';
+      await until(() => ranIn(frame).length === 1);
+      const after = `object-fit: ${getComputedStyle(frame).objectFit}; cursor: ${getComputedStyle(frame).cursor}`;
+      return { pass: state.waiting && during === 'object-fit: cover; cursor: pointer' && after === 'object-fit: fill; cursor: auto',
+        expected: 'while waiting: object-fit: cover; cursor: pointer. Once loaded: object-fit: fill; cursor: auto',
+        actual: `${state.waiting ? '' : `${state.text}. `}while waiting: ${during}. Once loaded: ${after}` };
+    }), { in: '#style-checks', expected: 'while waiting: object-fit: cover; cursor: pointer. Once loaded: object-fit: fill; cursor: auto' });
+  D.check('Author rules reach ::poster-button and :waiting-for-interaction', spec('the-pseudo-element'), () => {
+    const waiting = matchesWaiting($('branded'));
+    if (waiting !== true && ranIn($('branded')).length && D.supported) return { skip: 'The styled example has loaded. Reload the page to check its facade.' };
+    const button = getComputedStyle($('branded'), '::poster-button');
+    const own = getComputedStyle($('branded'));
+    const actual = `::poster-button background ${button.backgroundColor || 'none'}, border-radius ${button.borderTopLeftRadius || 'none'}; the iframe’s background ${own.backgroundColor}, color ${own.color}`;
+    return { pass: waiting === true && button.backgroundColor === 'rgb(220, 20, 60)' && button.borderTopLeftRadius === '12px' && own.backgroundColor === 'rgb(0, 0, 0)' && own.color === 'rgb(255, 255, 255)',
+      expected: '::poster-button background rgb(220, 20, 60), border-radius 12px; the iframe’s background rgb(0, 0, 0), color rgb(255, 255, 255)', actual };
+  }, { in: '#style-checks', expected: '::poster-button background rgb(220, 20, 60), border-radius 12px; the iframe’s background rgb(0, 0, 0), color rgb(255, 255, 255)' });
+  D.look('The page’s styles restyle the facade', spec('example-styling'), {
+    in: '#style-checks',
+    precondition: stillWaiting('branded'),
+    instruction: '<p>The first frame in this section has the spec’s styling example. It should be black, with the caption “Launch ' +
+      'day keynote” in white, bold, larger text, and a crimson play button with rounded corners. Move the pointer over ' +
+      'it: the pointer should become a hand.</p>',
+    reference: facadeReference('Launch day keynote', { poster: false, background: 'black', color: 'white', band: 'transparent', font: '600 1.25rem system-ui, sans-serif', button: 'crimson' }),
+  });
+  D.look('object-fit and object-position place the poster', spec('the-facade'), {
+    in: '#style-checks',
+    precondition: stillWaiting('contained'),
+    instruction: '<p>The second frame in this section has <code>object-fit: contain; object-position: left center</code> and a pale ' +
+      'blue background. The whole poster should show, not cropped, across the middle of the box, with the pale blue ' +
+      'background above and below it.' + LOOK_NOTE + '</p>',
+    reference: facadeReference('Whole poster', { background: '#e8eef4', height: 240, fit: 'contain', position: 'left center' }),
+  });
+
+  // ---- Loading from script, and afterwards ----
+
+  D.check('loading = "eager", removing the attribute, and click() each load the frame, and pass no activation', spec('changing-the-loading-attribute'), () =>
+    scratch('<iframe id="a" loading="interaction" allow="fullscreen"></iframe><iframe id="b" loading="interaction" allow="fullscreen"></iframe><iframe id="c" loading="interaction" allow="fullscreen"></iframe>', async ($$, box) => {
+      const frames = ['a', 'b', 'c'].map($$);
+      for (const frame of frames) frame.src = `${unique('script')}&try=fullscreen`;
+      await settled(box);
+      const before = frames.every((frame) => waitingState(frame).waiting);
+      frames[0].loading = 'eager';
+      frames[1].removeAttribute('loading');
+      frames[2].click();
+      await until(() => frames.every((frame) => ranIn(frame).length === 1));
+      const results = frames.map((frame) => ranIn(frame)[0]);
+      const names = ['loading = "eager"', 'removing loading', 'click()'];
+      return { pass: before && results.every((data) => data && data.fullscreen === false && data.active === false),
+        expected: names.map((name) => `${name}: loaded, could not go fullscreen, isActive false`).join('; '),
+        actual: `${before ? '' : 'the frames were not all waiting first; '}` + results.map((data, i) => `${names[i]}: ${data ? `loaded, ${data.fullscreen ? 'could' : 'could not'} go fullscreen, isActive ${data.active}` : 'did not load'}`).join('; ') };
+    }), { in: '#script-checks', expected: 'each one loads the frame; the frame could not go fullscreen; isActive false' });
+  D.check('After activation, the same origin loads at once and another origin waits again', spec('waiting-for-interaction'), () =>
+    scratch('<iframe id="f" loading="interaction"></iframe>', async ($$, box) => {
+      const frame = $$('f');
+      frame.src = unique('origin-1');
+      await settled(box);
+      const before = waitingState(frame).waiting;
+      frame.click();
+      await until(() => ranIn(frame).length === 1);
+      frame.src = unique('origin-2');
+      const same = await until(() => ranIn(frame).length === 2);
+      frame.src = 'data:text/html,<script>parent.postMessage({type:"frame-ran",href:"data:other",active:false},"*")<\/script>';
+      const matchedAtOnce = matchesWaiting(frame);
+      await settled(box);
+      const waitedAgain = ranIn(frame).length === 2;
+      frame.click();
+      const other = await until(() => ranIn(frame).length === 3);
+      return { pass: before && same && waitedAgain && matchedAtOnce === true && other,
+        expected: 'a src of the same origin loads at once; a data: URL, another origin, waits and matches :waiting-for-interaction again; a click then loads it',
+        actual: `${before ? '' : 'the frame was not waiting first; '}a src of the same origin ${same ? 'loaded at once' : 'did not load'}; a data: URL ${waitedAgain ? 'waited' : 'loaded at once'} and ${matchedAtOnce ? 'matched' : 'did not match'} :waiting-for-interaction again; a click then ${other ? 'loaded it' : 'did not load it'}` };
+    }), { in: '#script-checks', expected: 'a src of the same origin loads at once; a data: URL, another origin, waits and matches :waiting-for-interaction again; a click then loads it' });
+  D.check('Changing src while it waits keeps it waiting, and activation loads only the new URL', spec('patch-process-iframe-attributes'), () =>
+    scratch('<iframe id="f" loading="interaction"></iframe>', async ($$, box) => {
+      const frame = $$('f');
+      frame.src = unique('first');
+      await settled(box);
+      const before = waitingState(frame).waiting;
+      const second = unique('second');
+      frame.src = second;
+      await settled(box);
+      const still = waitingState(frame).waiting;
+      frame.click();
+      await until(() => ranIn(frame).length > 0);
+      await settled(box);
+      const hrefs = ranIn(frame).map((data) => data.href);
+      return { pass: before && still && hrefs.length === 1 && hrefs[0] === second, expected: 'still waiting after src changes; a click then loads the new URL, and the first never loads',
+        actual: `${before ? '' : 'the frame was not waiting first; '}${still ? 'still waiting' : 'not waiting'} after src changes; a click then loaded ${hrefs.map((href) => new URL(href).search).join(' and ') || 'nothing'}` };
+    }), { in: '#script-checks', expected: 'still waiting after src changes; a click then loads the new URL, and the first never loads' });
+  D.check('An iframe that is removed and inserted again waits again', spec('waiting-for-interaction'), () =>
+    scratch('<iframe id="f" loading="interaction"></iframe>', async ($$, box) => {
+      const frame = $$('f');
+      frame.src = unique('moved');
+      await settled(box);
+      const before = waitingState(frame).waiting;
+      frame.click();
+      const loaded = await until(() => ranIn(frame).length === 1);
+      frame.remove();
+      const detached = matchesWaiting(frame);
+      const mark = ran.length;
+      box.append(frame);
+      await settled(box);
+      const again = ran.slice(mark).every((entry) => entry.source !== frame.contentWindow) && frame.contentDocument?.URL === 'about:blank' && matchesWaiting(frame) === true;
+      return { pass: before && loaded && detached === false && again, expected: 'it loads on click; removed, it doesn’t match :waiting-for-interaction; inserted again, it waits again',
+        actual: `${before ? '' : 'the frame was not waiting first; '}it ${loaded ? 'loaded' : 'did not load'} on click; removed, it ${detached ? 'matches' : 'doesn’t match'} :waiting-for-interaction; inserted again, it ${again ? 'waits again' : 'does not wait'}` };
+    }), { in: '#script-checks', expected: 'it loads on click; removed, it doesn’t match :waiting-for-interaction; inserted again, it waits again' });
+  D.check('An iframe with nothing to load never waits', spec('patch-process-iframe-attributes'), () =>
+    scratch('<iframe id="control" loading="interaction"></iframe>', async ($$, box) => {
+      $$('control').src = unique('nothing-control');
+      const frame = document.createElement('iframe');
+      frame.setAttribute('loading', 'interaction');
+      let loads = 0;
+      frame.addEventListener('load', () => loads++);
+      box.append(frame);
+      await settled(box);
+      const control = waitingState($$('control')).waiting;
+      const matches = matchesWaiting(frame);
+      return { pass: control && loads === 1 && matches === false, expected: 'an iframe with a src waits; one with no src fires its load event and doesn’t match :waiting-for-interaction',
+        actual: `an iframe with a src ${control ? 'waits' : 'doesn’t wait'}; one with no src fired ${loads} load event${loads === 1 ? '' : 's'} and ${matches ? 'matches' : 'doesn’t match'} :waiting-for-interaction` };
+    }), { in: '#script-checks', expected: 'an iframe with a src waits; one with no src fires its load event and doesn’t match :waiting-for-interaction' });
+
+  // ---- The properties ----
+
+  D.check('poster reflects the attribute as a URL on iframe, embed, and object', spec('the-idl-attributes'), () => {
+    const expected = new URL('images/thumb.jpg', document.baseURI).href;
+    const seen = ['iframe', 'embed', 'object'].map((tag) => {
+      const el = document.createElement(tag);
+      const empty = el.poster;
+      el.setAttribute('poster', 'images/thumb.jpg');
+      const resolved = el.poster;
+      el.poster = 'other.png';
+      return empty === '' && resolved === expected && el.getAttribute('poster') === 'other.png' ? `${tag}: reflects` : `${tag}: ${JSON.stringify(resolved)}`;
+    });
+    return D.same('iframe: reflects, embed: reflects, object: reflects', seen.join(', '));
+  }, { in: '#idl-checks', expected: 'iframe: reflects, embed: reflects, object: reflects' });
+  D.check('loading returns "interaction" for the keyword, on iframe, embed, and object', spec('the-idl-attributes'), () => {
+    const seen = ['iframe', 'embed', 'object'].map((tag) => {
+      const el = document.createElement(tag);
+      el.setAttribute('loading', 'INTERACTION');
+      const keyword = el.loading;
+      el.setAttribute('loading', 'interactions');
+      return `${tag}: ${JSON.stringify(keyword)}, and ${el.loading === 'interaction' ? '"interaction" for a near miss' : 'not for "interactions"'}`;
+    });
+    const expected = ['iframe', 'embed', 'object'].map((tag) => `${tag}: "interaction", and not for "interactions"`).join('; ');
+    return D.same(expected, seen.join('; '));
+  }, { in: '#idl-checks' });
+  D.check('embed.loading and object.loading are "eager" by default and for "lazy", which they don’t have', spec('embed-and-object'), () => {
+    const seen = ['embed', 'object'].map((tag) => {
+      const el = document.createElement(tag);
+      const missing = el.loading;
+      el.setAttribute('loading', 'lazy');
+      return `${tag}: ${JSON.stringify(missing)} and ${JSON.stringify(el.loading)}`;
+    });
+    return D.same('embed: "eager" and "eager"; object: "eager" and "eager"', seen.join('; '));
+  }, { in: '#idl-checks' });
+  D.check('On an img, loading="interaction" is still not a keyword', spec('the-interaction-keyword'), () => {
+    const img = document.createElement('img');
+    img.setAttribute('loading', 'interaction');
+    return { pass: img.loading !== 'interaction' && img.loading !== 'lazy', expected: 'img.loading is not "interaction" and not "lazy"', actual: `img.loading is ${JSON.stringify(img.loading)}` };
+  }, { in: '#idl-checks', unchanged: true, expected: 'img.loading is not "interaction" and not "lazy"' });
+
+  // ---- When the poster is fetched ----
+
+  const fetched = (url) => performance.getEntriesByName(url).length > 0;
+  D.check('The poster is fetched for an iframe that waits, and not for one that doesn’t', spec('the-poster-attribute'), () =>
+    scratch('<iframe id="w" loading="interaction" width="200" height="100"></iframe><iframe id="e" width="200" height="100"></iframe>', async ($$, box) => {
+      const posters = [`${POSTER}?waiting-${++scratchCount}`, `${POSTER}?eager-${++scratchCount}`];
+      $$('w').poster = posters[0];
+      $$('e').setAttribute('poster', posters[1]);
+      $$('w').src = unique('poster-w');
+      $$('e').src = unique('poster-e');
+      const got = await until(() => fetched(posters[0]), 1500);
+      await settled(box);
+      const waiting = waitingState($$('w')).waiting;
+      return { pass: waiting && got && !fetched(posters[1]), expected: 'this page fetched the poster of the waiting iframe, and not the poster of the iframe that loaded',
+        actual: `${waiting ? '' : 'the first iframe is not waiting; '}this page ${got ? 'fetched' : 'did not fetch'} the poster of the waiting iframe, and ${fetched(posters[1]) ? 'fetched' : 'did not fetch'} the poster of the iframe that loaded` };
+    }), { in: '#poster-checks', expected: 'this page fetched the poster of the waiting iframe, and not the poster of the iframe that loaded' });
+  D.check('The poster is fetched lazily: not while the iframe is far out of view', spec('the-poster-attribute'), () =>
+    scratch('<div id="scroller" style="block-size: 200px; overflow: hidden"><iframe id="near" loading="interaction" width="200" height="100"></iframe><div style="block-size: 20000px"></div><iframe id="far" loading="interaction" width="200" height="100"></iframe></div>', async ($$, box) => {
+      const posters = [`${POSTER}?near-${++scratchCount}`, `${POSTER}?far-${++scratchCount}`];
+      $$('near').poster = posters[0];
+      $$('far').poster = posters[1];
+      $$('near').src = unique('poster-near');
+      $$('far').src = unique('poster-far');
+      const near = await until(() => fetched(posters[0]), 1500);
+      await settled(box);
+      const waiting = waitingState($$('far')).waiting;
+      const early = fetched(posters[1]);
+      $$('scroller').scrollTop = $$('scroller').scrollHeight;
+      const late = await until(() => fetched(posters[1]), 1500);
+      return { pass: waiting && near && !early && late, expected: 'the poster in view was fetched; the one far out of view was not, until it was scrolled into view',
+        actual: `${waiting ? '' : 'the far iframe is not waiting; '}the poster in view ${near ? 'was' : 'was not'} fetched; the one far out of view ${early ? 'was fetched at once' : 'was not'}${early ? '' : late ? ', until it was scrolled into view' : ', and still was not after it was scrolled into view'}` };
+    }), { in: '#poster-checks', expected: 'the poster in view was fetched; the one far out of view was not, until it was scrolled into view' });
+  D.look('Nothing is requested from the frame’s address until you activate it', spec('security-privacy'), {
+    in: '#poster-checks',
+    precondition: stillWaiting('video'),
+    instruction: '<p>Open the browser’s developer tools on the Network panel and reload this page. Before you click anything, the ' +
+      'list should have <code>poster.svg</code> but no request for <code>embed.html?video</code>, <code>?map</code>, or any ' +
+      'other example frame. Move the pointer over the first facade: still no request. Click it: the request for ' +
+      '<code>embed.html?video&amp;try=fullscreen</code> should appear only now.</p>',
+  });
+  D.look('If the browser shows where a frame will load from, it shows the host', spec('the-facade'), {
+    in: '#poster-checks',
+    precondition: stillWaiting('map'),
+    instruction: `<p>This one is optional for a browser. Move the pointer over the map’s facade, and Tab to it. The browser may show ` +
+      `where the frame will load from, for example where it shows a link’s address, in a tooltip, or in a label over the ` +
+      `facade. If it shows anything, it must be the host, <strong>${location.host || 'this page’s host'}</strong>, not text the page ` +
+      `supplies. Press Pass if it shows that host or shows nothing; Fail if it shows other text as the destination.</p>`,
+  });
+  D.look('The facade prints in place of the frame', spec('other-features'), {
+    in: '#poster-checks',
+    precondition: stillWaiting('map'),
+    instruction: '<p>Open the browser’s print preview. Each example that is still waiting should print as its facade: the poster, ' +
+      'the caption, and the button, where the frame would be.</p>',
+  });
+
+  // ---- Load everything ----
+
+  D.check('The “load all embeds” example loads every waiting iframe', spec('example-load-all'), () =>
+    scratch('<div id="holder"><iframe loading="interaction"></iframe><iframe loading="interaction"></iframe><iframe></iframe></div>', async ($$, box) => {
+      const frames = [...$$('holder').children];
+      frames.forEach((frame, i) => { frame.src = unique(`all-${i}`); });
+      await settled(box);
+      let found;
+      try { found = [...$$('holder').querySelectorAll('iframe:waiting-for-interaction')]; } catch { found = null; }
+      if (!found) return { pass: false, expected: 'the selector finds the 2 waiting iframes, and loading = "eager" loads both', actual: 'iframe:waiting-for-interaction is not a valid selector here' };
+      for (const frame of found) frame.loading = 'eager';
+      const loaded = await until(() => frames.every((frame) => ranIn(frame).length === 1));
+      const left = $$('holder').querySelectorAll('iframe:waiting-for-interaction').length;
+      return { pass: found.length === 2 && found[0] === frames[0] && found[1] === frames[1] && loaded && left === 0,
+        expected: 'the selector finds the 2 waiting iframes, and loading = "eager" loads both',
+        actual: `the selector found ${found.length} waiting iframe${found.length === 1 ? '' : 's'}, and loading = "eager" ${loaded ? 'loaded them' : 'did not load them'}${left ? `; ${left} still match` : ''}` };
+    }), { in: '#all-checks', expected: 'the selector finds the 2 waiting iframes, and loading = "eager" loads both' });
+  D.look('“Load all iframes” loads every facade that is left, without activation', spec('example-load-all'), {
+    in: '#all-checks',
+    precondition: () => { try { return document.querySelector('iframe:waiting-for-interaction') ? true : 'No iframe on this page is waiting any more. Reload the page to get the facades back.'; } catch { return 'This browser doesn’t know :waiting-for-interaction.'; } },
+    instruction: '<p>Do this last. Press “Load all iframes on this page”. Every iframe that still showed a facade should load, and ' +
+      'each log should say that it could not go fullscreen, play with sound, or open a popup, with ' +
+      '“userActivation.isActive was false”: loading from script passes no activation. The object and the embed are not ' +
+      'iframes, so they keep their facades.</p>',
+  });
+</script>
+</html>

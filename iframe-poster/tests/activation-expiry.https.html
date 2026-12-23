@@ -1,0 +1,95 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Click-to-load iframes: the activation lasts only for the transient activation duration</title>
+<meta name="timeout" content="long">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/iframe-poster/spec/#passing-activation">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<script src="resources/sw/control.js"></script>
+<style>
+  iframe { inline-size: 320px; block-size: 180px; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  // The frame's page comes from a service worker, which holds the response back for as long as the test wants. The
+  // test's own page is not controlled by the worker; only navigations to resources/sw/ go through it.
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+
+    // First, the same frame without the delay: the positive control.
+    let $ = fixture(t, `<iframe id="f" src="${SW_SCOPE}frame.html?try=fullscreen&prompt" loading="interaction" allow="fullscreen" title="Video"></iframe>`);
+    let record = watch($('f'));
+    await settle(t);
+    assert_waiting($('f'), record);
+    let ran = frameRan($('f'));
+    await test_driver.click($('f'));
+    assert_true((await ran).fullscreen,
+      'precondition: a document created right after the click should be able to go fullscreen (#passing-activation)');
+    $('f').remove();
+
+    // Then a response that arrives 7 seconds after the click. Chromium's transient activation duration is 5 seconds;
+    // the HTML Standard says "at most a few seconds".
+    $ = fixture(t, `<iframe id="f" src="${SW_SCOPE}frame.html?try=fullscreen&late&hold" loading="interaction" allow="fullscreen" title="Video"></iframe>`);
+    record = watch($('f'));
+    await settle(t);
+    assert_waiting($('f'), record);
+    ran = frameRan($('f'), 15000);
+    await test_driver.click($('f'));
+    const clicked = performance.now();
+    await pause(t, 7000);
+    assert_equals(record.ran.length, 0, 'precondition: the frame\'s document has not been created yet, 7 seconds after the click');
+    await worker.release();
+    const message = await ran;
+    assert_greater_than(performance.now() - clicked, 7000, 'precondition: the document was created more than 7 seconds after the click');
+    assert_false(message.fullscreen,
+      'a document created after the transient activation duration should have no poster activation (#passing-activation: "the new document can use it only if it is created within the transient activation duration of that click")');
+  }, 'a document created long after the click gets no activation');
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+
+    // The positive control: a click passes its activation to the document it creates.
+    let $ = fixture(t, `<iframe id="f" src="${SW_SCOPE}frame.html?try=fullscreen&control" loading="interaction" allow="fullscreen" title="Video"></iframe>`);
+    let record = watch($('f'));
+    await settle(t);
+    assert_waiting($('f'), record);
+    let ran = frameRan($('f'));
+    await test_driver.click($('f'));
+    assert_true((await ran).fullscreen,
+      'precondition: a document created right after the click should be able to go fullscreen (#passing-activation)');
+    $('f').remove();
+
+    // A click whose document is never created: the worker holds the response back, and the iframe is removed from
+    // the document before it arrives. Inserted again, the iframe waits again, and script loads it.
+    $ = fixture(t, `<iframe id="f" src="${SW_SCOPE}frame.html?try=fullscreen&removed&hold" loading="interaction" allow="fullscreen" title="Video"></iframe>`);
+    const frame = $('f');
+    record = watch(frame);
+    await settle(t);
+    assert_waiting(frame, record);
+    await test_driver.click(frame);
+    const clicked = performance.now();
+    let sent = false;
+    for (const start = performance.now(); !sent && performance.now() - start < 3000; await pause(t, 30)) {
+      sent = await worker.requested('removed&hold');
+    }
+    assert_true(sent, 'precondition: the click should start the frame\'s load, so its request reaches the worker (#activation)');
+    assert_equals(record.ran.length, 0, 'precondition: the frame\'s document has not been created: its response is held back');
+    const parent = frame.parentNode;
+    frame.remove();
+    parent.append(frame);
+    assert_equals(frame.contentDocument?.URL, 'about:blank', 'precondition: inserted again, the iframe waits again (#waiting-for-interaction)');
+    frame.loading = 'eager';
+    // The new load's response is held back too. Release whatever is held until the document has run.
+    await eventually(t, () => { worker.release(); return record.ran.length > 0; }, 'the frame should load once script sets loading to eager (#changing-the-loading-attribute)');
+    assert_less_than(performance.now() - clicked, 4000,
+      'precondition: the document was created within the transient activation duration of the click, so only the removal can have taken the activation away');
+    assert_false(record.ran[0].fullscreen,
+      'removing the iframe forgets the activation that the click left for a document that was never created (#waiting-for-interaction: "When an iframe element is removed from a document, set ... its pending activation timestamp to null, and empty its pending activation features")');
+  }, 'removing the iframe forgets the activation of a click whose document was never created');
+</script>

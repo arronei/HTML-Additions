@@ -1,0 +1,251 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Click-to-load iframes: no request until activation, and when the poster is fetched</title>
+<meta name="timeout" content="long">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/iframe-poster/spec/#security-privacy">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/iframe-poster/spec/#the-poster-attribute">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/iframe-poster/spec/#patch-process-iframe-attributes">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<script src="resources/sw/control.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // These tests put the iframes in a page that a service worker controls (resources/sw/host.html). The worker stands
+  // in for the server: it sees every request the page makes and every navigation of a frame to resources/sw/, so
+  // "no request" is checked where the request would arrive, not by whether a document ran. A page needs a secure
+  // context to have a service worker, which is why this file's name has .https.
+
+  const NO_REQUEST = '(#security-privacy: "Until the user activates the iframe, the user agent must not send any request to the frame\'s origin for it")';
+  let count = 0;
+  const token = (label) => `${label}-${++count}-${Math.random().toString(36).slice(2, 8)}`;
+
+  // A frame in the host page is waiting when its document is still about:blank. In a browser without the feature it
+  // has loaded by the time the host page's load event fires, so each subtest fails here.
+  function assert_frame_waiting(frame, what = 'the iframe') {
+    assert_equals(frame.contentDocument?.URL, 'about:blank',
+      `precondition: ${what} should be waiting for interaction, with its initial about:blank document (#patch-process-iframe-attributes)`);
+  }
+  const loadedURL = (frame) => { try { return frame.contentDocument?.URL; } catch { return null; } };
+
+  // Whether an async condition becomes true within the time. The assertion on the result gives the message.
+  async function poll(t, condition, ms = 3000) {
+    for (const start = performance.now(); performance.now() - start < ms; await pause(t, 30)) {
+      if (await condition()) return true;
+    }
+    return false;
+  }
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const own = token('frame.html?parsed');
+    const host = await hostPage(t, `<iframe id="f" src="${own}" loading="interaction" title="Video" width="200" height="100"></iframe>`);
+    await settle(t);
+    const frame = host.contentDocument.getElementById('f');
+    assert_frame_waiting(frame);
+    assert_false(await worker.requested(own), `no request should be sent for the URL of an iframe that waits ${NO_REQUEST}`);
+    frame.click();
+    await eventually(t, () => loadedURL(frame)?.endsWith(own), 'activation should load the frame (#activation)');
+    assert_true(await worker.requested(own), 'the request for the frame\'s URL should be sent when the frame is activated (#activation)');
+  }, 'a parsed iframe that waits sends no request for its URL until it is activated');
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const host = await hostPage(t, '<p>No frames yet.</p>');
+    const own = token('frame.html?inserted');
+    const doc = host.contentDocument;
+    const frame = doc.createElement('iframe');
+    frame.setAttribute('loading', 'interaction');
+    frame.src = own;
+    doc.body.append(frame);
+    const srcdoc = doc.createElement('iframe');
+    srcdoc.setAttribute('loading', 'interaction');
+    const inSrcdoc = token('poster.png?from-srcdoc');
+    srcdoc.srcdoc = `<img src="${SW_SCOPE}${inSrcdoc}">`;
+    doc.body.append(srcdoc);
+    await settle(t);
+    assert_frame_waiting(frame);
+    assert_frame_waiting(srcdoc, 'the srcdoc iframe');
+    assert_false(await worker.requested(own), `no request should be sent for the URL of an iframe that script inserted and that waits ${NO_REQUEST}`);
+    assert_false(await worker.requested(inSrcdoc),
+      'a waiting srcdoc iframe should not create its document, so nothing in it is fetched (#other-features: "the inline document isn\'t created")');
+    frame.setAttribute('loading', 'eager');
+    srcdoc.click();
+    await eventually(t, () => loadedURL(frame)?.endsWith(own), 'setting loading to eager should load the frame (#changing-the-loading-attribute)');
+    assert_true(await worker.requested(own), 'the request for the frame\'s URL should be sent once the frame loads (#changing-the-loading-attribute)');
+    await eventually(t, () => srcdoc.contentDocument?.images.length === 1, 'activation should create the srcdoc document (#activation)');
+  }, 'iframes that script inserts send no request, and create no srcdoc document, while they wait');
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const first = token('frame.html?first');
+    const second = token('frame.html?second');
+    const host = await hostPage(t, `<iframe id="f" src="${first}" loading="interaction" width="200" height="100"></iframe>`);
+    await settle(t);
+    const frame = host.contentDocument.getElementById('f');
+    assert_frame_waiting(frame);
+    frame.src = second;
+    await settle(t);
+    assert_frame_waiting(frame, 'the iframe, after its src changed,');
+    assert_false(await worker.requested(first), `changing src while the iframe waits should not send a request for the first URL ${NO_REQUEST}`);
+    assert_false(await worker.requested(second), `changing src while the iframe waits should not send a request for the new URL ${NO_REQUEST}`);
+    frame.click();
+    await eventually(t, () => loadedURL(frame)?.endsWith(second), 'activation should load the new src (#patch-process-iframe-attributes)');
+    assert_false(await worker.requested(first), 'the first URL should never be requested (#patch-process-iframe-attributes: "the element keeps waiting, now for the new resource")');
+  }, 'changing src while the iframe waits sends no request, and the first URL is never requested');
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const own = token('frame.html?own');
+    const link = token('frame.html?link');
+    const host = await hostPage(t, `<a id="a" target="player" href="${link}">Chapter 2</a>
+      <iframe id="f" name="player" src="${own}" loading="interaction" width="200" height="100"></iframe>`);
+    await settle(t);
+    const frame = host.contentDocument.getElementById('f');
+    assert_frame_waiting(frame);
+    host.contentDocument.getElementById('a').click();
+    await eventually(t, () => loadedURL(frame)?.endsWith(link), 'the link should load in the waiting frame it targets (#navigating-a-waiting-frame)');
+    await settle(t);
+    assert_true(await worker.requested(link), 'precondition: the link\'s URL was requested');
+    assert_false(await worker.requested(own),
+      'the URL the element was waiting for should never be requested when a link navigates the frame (#navigating-a-waiting-frame: "The resource the element was waiting for is not loaded")');
+  }, 'when a link navigates a waiting frame, the frame\'s own URL is never requested');
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const own = token('frame.html?hover');
+    const host = await hostPage(t, `<iframe id="f" src="${own}" loading="interaction" title="Video" width="200" height="100"></iframe>`);
+    await settle(t);
+    const frame = host.contentDocument.getElementById('f');
+    assert_frame_waiting(frame);
+    // The middle of the facade, in this page's viewport: the facade is in the host page, which is in an iframe here.
+    host.scrollIntoView();
+    const outer = host.getBoundingClientRect();
+    const inner = frame.getBoundingClientRect();
+    const x = outer.left + host.clientLeft + inner.left + inner.width / 2;
+    const y = outer.top + host.clientTop + inner.top + inner.height / 2;
+    await new test_driver.Actions().pointerMove(Math.round(x), Math.round(y)).pause(100).send();
+    assert_true(frame.matches(':hover'), 'precondition: the pointer is over the facade');
+    await pause(t, 300);
+    frame.focus();
+    assert_equals(host.contentDocument.activeElement, frame, 'precondition: the facade has focus (#activation)');
+    await pause(t, 300);
+    await new test_driver.Actions().pointerMove(0, 0).send();
+    assert_frame_waiting(frame, 'the iframe, after the pointer was over it and it had focus,');
+    assert_false(await worker.requested(own),
+      `hovering over a facade and focusing it should send no request for the frame's URL ${NO_REQUEST} (#security-privacy: "Some script facades preconnect when the pointer hovers over them; a user agent must not")`);
+    frame.click();
+    await eventually(t, () => loadedURL(frame)?.endsWith(own), 'activation should load the frame (#activation)');
+    assert_true(await worker.requested(own), 'the request should be sent only once the frame is activated (#activation)');
+  }, 'hovering over a waiting facade and focusing it send no request for its URL');
+
+  // An embed's or object's own request can't be checked this way: a service worker never sees requests whose
+  // destination is "embed" or "object" (Service Workers, "Handle Fetch"). embed-object.html checks that no document
+  // runs in a waiting embed or object and that it has no resource timing entry; a server-side check needs a server.
+
+  // The poster.
+
+  const POSTER_FETCHED = 'the poster of a waiting iframe near the viewport should be fetched (#the-poster-attribute: "The user agent fetches the poster image as if it were an img element whose lazy loading attribute is in the Lazy state")';
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const [waiting, eager, lazy, after, changed] = ['waiting', 'eager', 'lazy', 'after', 'changed'].map((label) => token(`poster.png?${label}`));
+    const host = await hostPage(t, `
+      <iframe id="w" src="${token('frame.html?w')}" loading="interaction" poster="${waiting}" width="200" height="100"></iframe>
+      <iframe id="e" src="${token('frame.html?e')}" poster="${eager}" width="200" height="100"></iframe>
+      <iframe id="l" src="${token('frame.html?l')}" loading="lazy" poster="${lazy}" width="200" height="100"></iframe>`);
+    const frame = host.contentDocument.getElementById('w');
+    assert_frame_waiting(frame);
+    assert_true(await poll(t, () => worker.requested(waiting)), POSTER_FETCHED);
+    await pause(t, 300);
+    assert_false(await worker.requested(eager),
+      'the poster of an iframe without loading="interaction" should not be fetched (#the-poster-attribute: "The attribute only has an effect while the element is waiting for interaction")');
+    assert_false(await worker.requested(lazy),
+      'the poster of an iframe with loading="lazy" should not be fetched (#the-poster-attribute: "only has an effect while the element is waiting for interaction")');
+
+    frame.setAttribute('poster', changed);
+    assert_true(await poll(t, () => worker.requested(changed)),
+      'a waiting iframe whose poster attribute changes should fetch the new poster (#the-poster-attribute: the attribute "gives the address of an image that the facade shows")');
+
+    frame.click();
+    await eventually(t, () => loadedURL(frame) !== 'about:blank', 'activation should load the frame (#activation)');
+    frame.setAttribute('poster', after);
+    await pause(t, 300);
+    assert_false(await worker.requested(after),
+      'a poster set after the frame has loaded should not be fetched (#the-poster-attribute: "only has an effect while the element is waiting for interaction")');
+  }, 'the poster is fetched while the iframe waits, and not for an iframe that does not wait or has loaded');
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const [near, far] = ['near', 'far'].map((label) => token(`poster.png?${label}`));
+    const host = await hostPage(t, `
+      <iframe id="near" src="${token('frame.html?near')}" loading="interaction" poster="${near}" width="200" height="100"></iframe>
+      <div style="block-size: 20000px"></div>
+      <iframe id="far" src="${token('frame.html?far')}" loading="interaction" poster="${far}" width="200" height="100"></iframe>`);
+    const frame = host.contentDocument.getElementById('far');
+    assert_frame_waiting(frame, 'the iframe far below the viewport');
+    assert_true(await poll(t, () => worker.requested(near)), POSTER_FETCHED);
+    await pause(t, 300);
+    assert_false(await worker.requested(far),
+      'the poster of a waiting iframe far from the viewport should not be fetched yet (#the-poster-attribute: "only when the element is close to the viewport")');
+    frame.scrollIntoView();
+    assert_true(await poll(t, () => worker.requested(far)),
+      'the poster should be fetched once the iframe is scrolled into the viewport (#the-poster-attribute)');
+    assert_frame_waiting(frame, 'the iframe, after it was scrolled into view,');
+  }, 'the poster is fetched lazily: not for an iframe far from the viewport until it is scrolled near');
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const slow = token('poster.png?hold&slow');
+    const gate = token('poster.png?hold&gate');
+    const NO_DELAY = '(#the-poster-attribute: "The poster doesn\'t delay the document\'s load event")';
+    // The worker answers neither image until the test says so. The ordinary image keeps the page's load event
+    // waiting, so that the poster's request starts while the event is still to come: a poster that is only requested
+    // after the load event has fired could not delay it, and the subtest would say nothing. Then the test lets the
+    // ordinary image load, and the poster stays unanswered: the load event must fire now, without waiting for it.
+    let loaded = false;
+    const hostLoaded = hostPage(t, `<img src="${gate}" width="40" height="20" alt="">
+      <iframe id="f" src="${token('frame.html?slow-poster')}" loading="interaction" poster="${slow}" width="200" height="100"></iframe>`, { ms: 10000 });
+    hostLoaded.then(() => { loaded = true; }, () => {});
+    assert_true(await poll(t, () => worker.requested(slow)), POSTER_FETCHED);
+    assert_true(await worker.requested(gate), 'precondition: the page requested its ordinary image');
+    assert_false(loaded, 'precondition: the page\'s load event waits for its ordinary image, which is still loading');
+    await worker.release(gate);
+    const host = await hostLoaded
+      .catch(() => assert_unreached(`the document's load event should fire while the poster is still loading ${NO_DELAY}`));
+    assert_frame_waiting(host.contentDocument.getElementById('f'));
+    assert_equals(host.contentDocument.readyState, 'complete',
+      `the document should be completely loaded while the poster's request is still unanswered ${NO_DELAY}`);
+  }, 'a poster that is slow to load does not delay the document\'s load event');
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const posters = Object.fromEntries(['embed', 'object', 'embed-eager', 'object-eager', 'embed-empty', 'object-empty'].map((label) => [label, token(`poster.png?${label}`)]));
+    const frameURL = new URL('../frame.html', SW_SCOPE).href;
+    const host = await hostPage(t, `
+      <embed id="embed" src="${frameURL}?poster-embed" loading="interaction" poster="${posters.embed}" width="200" height="100">
+      <object id="object" data="${frameURL}?poster-object" loading="interaction" poster="${posters.object}" width="200" height="100"></object>
+      <embed src="${frameURL}?poster-embed-eager" poster="${posters['embed-eager']}" width="200" height="100">
+      <object data="${frameURL}?poster-object-eager" poster="${posters['object-eager']}" width="200" height="100"></object>
+      <embed loading="interaction" poster="${posters['embed-empty']}" width="200" height="100">
+      <object loading="interaction" poster="${posters['object-empty']}" width="200" height="100"></object>`);
+    assert_true(await poll(t, () => worker.requested(posters.embed)),
+      'the poster of a waiting embed near the viewport should be fetched (#embed-and-object: "A poster content attribute, with the same requirements and processing")');
+    assert_true(await poll(t, () => worker.requested(posters.object)),
+      'the poster of a waiting object near the viewport should be fetched (#embed-and-object)');
+    await pause(t, 300);
+    for (const label of ['embed-eager', 'object-eager']) {
+      assert_false(await worker.requested(posters[label]),
+        `the poster of an ${label.split('-')[0]} without loading="interaction" should not be fetched (#the-poster-attribute: "only has an effect while the element is waiting for interaction")`);
+    }
+    for (const label of ['embed-empty', 'object-empty']) {
+      assert_false(await worker.requested(posters[label]),
+        `an ${label.split('-')[0]} with nothing to load never waits, so its poster should not be fetched (#embed-and-object: "has nothing to load, and never waits")`);
+    }
+  }, 'the poster of a waiting embed or object is fetched, and not when the element does not wait');
+</script>

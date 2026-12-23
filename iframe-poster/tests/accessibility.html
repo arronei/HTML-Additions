@@ -1,6 +1,7 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>Click-to-load iframes: accessibility and focus</title>
+<meta name="timeout" content="long">
 <link rel="help" href="https://arronei.github.io/HTML-Additions/iframe-poster/spec/#a11y">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
@@ -16,21 +17,28 @@
 
   promise_test(async (t) => {
     const $ = fixture(t, `<iframe id="f" src="${FRAME}?a" loading="interaction" title="Launch day keynote"></iframe>`);
+    const record = watch($('f'));
     await settle(t);
+    assert_waiting($('f'), record);
     assert_equals(await test_driver.get_computed_role($('f')), 'button', 'role');
     assert_equals(await test_driver.get_computed_label($('f')), 'Launch day keynote', 'label');
   }, 'a waiting iframe is a button named by its title');
 
   promise_test(async (t) => {
     const $ = fixture(t, `<iframe id="f" src="${FRAME}?b" loading="interaction"></iframe>`);
+    const record = watch($('f'));
     await settle(t);
+    assert_waiting($('f'), record);
     assert_equals(await test_driver.get_computed_role($('f')), 'button', 'role');
-    assert_true((await test_driver.get_computed_label($('f'))).includes(location.host), 'the label names the host');
+    // The host of a URL is its domain or address, without the port (#a11y: "Load content from video.example").
+    assert_true((await test_driver.get_computed_label($('f'))).includes(location.hostname), 'the label names the host');
   }, 'a waiting iframe without a title is named with the host it will load from');
 
   promise_test(async (t) => {
     const $ = fixture(t, `<iframe id="f" src="${FRAME}?c" loading="interaction" title="Map"></iframe>`);
+    const record = watch($('f'));
     await settle(t);
+    assert_waiting($('f'), record);
     const ran = frameRan($('f'));
     $('f').loading = 'eager';
     await ran;
@@ -40,9 +48,101 @@
   promise_test(async (t) => {
     const $ = fixture(t, `<button id="before">Before</button>
       <iframe id="f" src="${FRAME}?d" loading="interaction" title="Map"></iframe>`);
+    const record = watch($('f'));
     await settle(t);
+    assert_waiting($('f'), record);
     $('before').focus();
     await new test_driver.Actions().keyDown(TAB).keyUp(TAB).send();
     assert_equals(document.activeElement, $('f'));
   }, 'a waiting iframe is in the sequential focus order');
+
+  // New subtests.
+
+  const BUTTON = '(#a11y: "user agents must expose it to accessibility APIs as a button, not as a frame")';
+  let count = 0;
+  async function waitingFrame(t, attributes = '', url = `${FRAME}?a11y-${++count}`) {
+    const $ = fixture(t, `<iframe id="f" src="${url}" loading="interaction" ${attributes}></iframe>`);
+    const record = watch($('f'));
+    await settle(t);
+    assert_waiting($('f'), record);
+    return [$('f'), record];
+  }
+  const role = (element) => test_driver.get_computed_role(element);
+  const label = (element) => test_driver.get_computed_label(element);
+
+  promise_test(async (t) => {
+    const [frame] = await waitingFrame(t, `title="Launch day keynote" poster="${POSTER}"`);
+    assert_equals(await role(frame), 'button', `a waiting iframe with a poster should be a button ${BUTTON}`);
+    assert_equals(await label(frame), 'Launch day keynote',
+      'the accessible name should be exactly the title: the poster adds nothing to it (#a11y: "Its accessible name is its title attribute"; "The poster is decoration ... so it has no alternative text")');
+  }, 'the poster adds nothing to the accessible name');
+
+  promise_test(async (t) => {
+    const [frame] = await waitingFrame(t, 'title="Map of Pike Place Market"');
+    assert_equals(await label(frame), 'Map of Pike Place Market', 'precondition: the name is the title (#a11y)');
+    frame.title = 'Map of the Space Needle';
+    assert_equals(await label(frame), 'Map of the Space Needle',
+      'when the title changes while the iframe waits, the accessible name should follow it (#a11y: "Its accessible name is its title attribute")');
+    frame.removeAttribute('title');
+    const name = await label(frame);
+    assert_true(name.includes(location.hostname),
+      `when the title is removed, the name should include the host of the frame's URL, ${location.hostname}, but it is ${JSON.stringify(name)} (#a11y: "If it has no title, the user agent supplies a name that includes the host of the frame's URL")`);
+    assert_equals(await role(frame), 'button', `and it should still be a button ${BUTTON}`);
+  }, 'the accessible name follows the title while the iframe waits');
+
+  promise_test(async (t) => {
+    const url = `${onHost('www1')}?other-host`;
+    const [frame] = await waitingFrame(t, '', url);
+    const name = await label(frame);
+    assert_true(name.includes(new URL(url).hostname),
+      `the name should include the host of the frame's URL, ${new URL(url).hostname}, not the page's own host; it is ${JSON.stringify(name)} (#a11y: "a name that includes the host of the frame's URL")`);
+  }, 'a waiting iframe without a title is named with the host of its own URL, which is not the page\'s');
+
+  promise_test(async (t) => {
+    const [frame] = await waitingFrame(t, 'title="Video"');
+    assert_equals(await role(frame), 'button', `precondition: a waiting iframe is a button ${BUTTON}`);
+    const $ = fixture(t, '<iframe id="none" loading="interaction" title="Nothing to load"></iframe><iframe id="blank" src="about:blank" loading="interaction" title="Blank"></iframe>');
+    await settle(t);
+    for (const id of ['none', 'blank']) {
+      assert_not_equals(await role($(id)), 'button',
+        `an iframe with loading="interaction" and ${id === 'none' ? 'no src' : 'src="about:blank"'} has nothing to load and never waits, so it should not be a button (#patch-process-iframe-attributes: "has nothing to load, so it never waits")`);
+    }
+  }, 'an iframe with loading="interaction" and nothing to load is not a button');
+
+  promise_test(async (t) => {
+    const [frame, record] = await waitingFrame(t, 'title="Video"');
+    const ran = frameRan(frame);
+    frame.click();
+    await ran;
+    assert_not_equals(await role(frame), 'button', 'precondition: once loaded, the iframe is not a button (#a11y)');
+    frame.src = `data:text/html,<script>parent.postMessage({type:'frame-ran',href:'a11y-other'},'*')<\/script>`;
+    await settle(t);
+    assert_false(record.ran.some((message) => message.href === 'a11y-other'), 'precondition: the frame waits again for another origin (#waiting-for-interaction)');
+    assert_equals(await role(frame), 'button',
+      `an iframe that waits again should be a button again ${BUTTON}`);
+    assert_equals(await label(frame), 'Video', 'named by its title (#a11y)');
+  }, 'an iframe that waits again for another origin is a button again');
+
+  promise_test(async (t) => {
+    const [frame] = await waitingFrame(t, 'title="Video" name="a11y-target"');
+    assert_equals(await role(frame), 'button', `precondition: a waiting iframe is a button ${BUTTON}`);
+    const ran = frameRan(frame);
+    window.open(`${FRAME}?a11y-opened`, 'a11y-target');
+    await ran;
+    assert_not_equals(await role(frame), 'button',
+      'after a navigation by name ended the wait, the iframe should no longer be a button (#navigating-a-waiting-frame: "Set element\'s waiting for interaction to false"; #a11y)');
+  }, 'an iframe whose wait a navigation by name ended is no longer a button');
+
+  promise_test(async (t) => {
+    const [frame] = await waitingFrame(t, 'title="Video"');
+    assert_equals(await role(frame), 'button', `precondition: a waiting iframe is a button ${BUTTON}`);
+    const $ = fixture(t, `<iframe id="plain" src="${FRAME}?a11y-plain" title="Video"></iframe>`);
+    const plain = frameRan($('plain'));
+    const ran = frameRan(frame);
+    frame.click();
+    await Promise.all([ran, plain]);
+    assert_equals(await role(frame), await role($('plain')),
+      'once it has loaded, the iframe should have the role of an iframe that never waited (#a11y: "Once the frame loads, the element is exposed as a frame again, as it is today")');
+    assert_equals(await label(frame), await label($('plain')), 'and the same accessible name, from its title (#a11y)');
+  }, 'once loaded, the iframe has the same role and name as an iframe without loading="interaction"');
 </script>

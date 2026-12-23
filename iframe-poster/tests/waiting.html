@@ -1,6 +1,7 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>Click-to-load iframes: nothing loads until activation</title>
+<meta name="timeout" content="long">
 <link rel="help" href="https://arronei.github.io/HTML-Additions/iframe-poster/spec/#waiting-for-interaction">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
@@ -15,6 +16,12 @@
   const parsed = document.getElementById('parsed');
   const parsedSrcdoc = document.getElementById('parsed-srcdoc');
   const records = new Map([parsed, parsedSrcdoc].map((frame) => [frame, watch(frame)]));
+
+  // What the parsed frames held when this document's load event fired, for the subtest about that event below.
+  let atLoad = null;
+  window.addEventListener('load', () => {
+    atLoad = [parsed, parsedSrcdoc].map((frame) => ({ url: frame.contentDocument?.URL, ran: records.get(frame).ran.length }));
+  });
 
   promise_test(async (t) => {
     await settle(t);
@@ -51,4 +58,140 @@
     const ran = frameRan($('f'));
     assert_equals((await ran).href, $('f').src);
   }, 'an iframe without loading=interaction loads as usual');
+
+  // New subtests. Each one that says something did not happen first shows, in the same subtest, that the browser
+  // makes iframes wait at all, so none of them passes in a browser without the feature.
+
+  promise_test(async (t) => {
+    await eventually(t, () => atLoad, 'the document\'s load event should fire while its parsed iframes wait (#other-features: a waiting iframe "doesn\'t delay its document\'s load event")');
+    for (const [i, name] of ['the parsed iframe', 'the parsed srcdoc iframe'].entries()) {
+      assert_equals(atLoad[i].url, 'about:blank',
+        `${name} should still hold its initial about:blank document when the document's load event fires (#patch-process-iframe-attributes, #other-features: The load event)`);
+      assert_equals(atLoad[i].ran, 0,
+        `no document should have run in ${name} when the document's load event fires (#other-features: The load event)`);
+    }
+  }, 'the document\'s load event fires while its parsed iframes still wait');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<iframe id="f" src="${FRAME}?about-blank" loading="interaction"></iframe>`);
+    const record = watch($('f'));
+    await settle(t);
+    assert_waiting($('f'), record);
+    assert_not_equals($('f').contentWindow, null, 'a waiting iframe should have a contentWindow (#other-features: contentWindow and contentDocument "return the initial about:blank document while the iframe waits")');
+    assert_equals($('f').contentWindow.location.href, 'about:blank',
+      'contentWindow of a waiting iframe should be the window of the initial about:blank document (#other-features)');
+    assert_equals($('f').contentDocument, $('f').contentWindow.document,
+      'contentDocument of a waiting iframe should be that window\'s document (#other-features)');
+    assert_equals($('f').contentDocument.readyState, 'complete',
+      'the initial about:blank document of a waiting iframe is not a document that is still loading (#patch-process-iframe-attributes)');
+  }, 'contentWindow and contentDocument are the initial about:blank document while the iframe waits');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<iframe id="f" src="${FRAME}?first-url" loading="interaction"></iframe>`);
+    const record = watch($('f'));
+    await settle(t);
+    assert_waiting($('f'), record);
+    const first = $('f').src;
+    $('f').src = `${FRAME}?second-url`;
+    await settle(t);
+    assert_waiting($('f'), record, 'the iframe, after its src changed,');
+    const ran = frameRan($('f'));
+    $('f').click();
+    assert_equals((await ran).href, `${FRAME}?second-url`,
+      'activation should load the new src (#patch-process-iframe-attributes: "the element keeps waiting, now for the new resource")');
+    await settle(t);
+    assert_array_equals(record.ran.map((message) => message.href), [`${FRAME}?second-url`],
+      'only the new resource should load; the first src should never load (#patch-process-iframe-attributes)');
+    assert_equals(performance.getEntriesByName(first).length, 0,
+      'there should be no resource timing entry for the first src, which was never loaded (#patch-process-iframe-attributes)');
+  }, 'after src changes while the iframe waits, activation loads the new URL and never the first one');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<iframe id="f" src="${FRAME}?under-srcdoc" loading="interaction"></iframe>`);
+    const record = watch($('f'));
+    await settle(t);
+    assert_waiting($('f'), record);
+    $('f').srcdoc = '<script>parent.postMessage({ type: "frame-ran", href: "srcdoc-set-while-waiting" }, "*")<\/script>';
+    await settle(t);
+    assert_waiting($('f'), record, 'the iframe, after srcdoc was set,');
+    const ran = frameRan($('f'));
+    $('f').click();
+    assert_equals((await ran).href, 'srcdoc-set-while-waiting',
+      'activation should run the srcdoc document, which takes the place of src (#patch-process-iframe-attributes: changing srcdoc while the element waits "runs these steps again")');
+    await settle(t);
+    assert_equals(record.ran.length, 1, 'the src that srcdoc replaced should never load (#patch-process-iframe-attributes)');
+  }, 'setting srcdoc while the iframe waits for its src keeps it waiting, and activation runs the srcdoc document');
+
+  promise_test(async (t) => {
+    // The spec's consent gate example: the markup has no src, and script adds it where the browser will wait.
+    const $ = fixture(t, '<iframe id="f" loading="interaction" title="Post"></iframe>');
+    const record = watch($('f'));
+    $('f').src = `${FRAME}?consent-gate`;
+    await settle(t);
+    assert_unloaded($('f'), record, $('f').src);
+    const ran = frameRan($('f'));
+    $('f').click();
+    assert_equals((await ran).href, $('f').src,
+      'activation should load the src that script added (#example-consent-gate: "Waits for the user; nothing is sent yet")');
+  }, 'an iframe that gets its src from script after it is inserted waits, as in the consent gate example');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<iframe id="control" src="${FRAME}?nothing-control" loading="interaction"></iframe>`);
+    const control = watch($('control'));
+    const made = [];
+    for (const src of [null, 'about:blank']) {
+      const frame = document.createElement('iframe');
+      frame.setAttribute('loading', 'interaction');
+      if (src !== null) frame.setAttribute('src', src);
+      const record = watch(frame);
+      $('control').after(frame); // The load event listener is in place before the frame is inserted.
+      made.push([src === null ? 'an iframe with no src and no srcdoc' : 'an iframe with src="about:blank"', record]);
+    }
+    await settle(t);
+    assert_waiting($('control'), control, 'the control iframe, which has a src,');
+    for (const [name, record] of made) {
+      assert_equals(record.loads, 1,
+        `${name} has nothing to load, so it should never wait: it should fire its load event when it is inserted, as it does without loading="interaction" (#patch-process-iframe-attributes: "has nothing to load, so it never waits")`);
+    }
+  }, 'an iframe with nothing to load never waits: it fires its load event when inserted');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<iframe id="lower" src="${FRAME}?keyword-lower" loading="interaction"></iframe>
+      <iframe id="mixed" src="${FRAME}?keyword-mixed" loading="InterAction"></iframe>`);
+    const records = [watch($('lower')), watch($('mixed'))];
+    await settle(t);
+    assert_waiting($('lower'), records[0], 'the iframe with loading="interaction"');
+    assert_waiting($('mixed'), records[1], 'the iframe with loading="InterAction" (the keyword is ASCII case-insensitive)');
+    // U+0131 is a dotless i, U+0130 a dotted capital I, U+212A the Kelvin sign: none is an ASCII case-insensitive match.
+    const nearMisses = ['interaction ', ' interaction', 'interactions', 'interactive', 'interact', 'inter-action',
+      '\u0131nteract\u0131on', '\u0130NTERACT\u0130ON', 'click', 'manual', 'activation'];
+    for (const [i, value] of nearMisses.entries()) {
+      const frame = document.createElement('iframe');
+      frame.setAttribute('loading', value);
+      frame.src = `${FRAME}?near-miss-${i}`;
+      const ran = frameRan(frame);
+      $('lower').after(frame);
+      const message = await ran.catch(() => null);
+      assert_not_equals(message, null,
+        `loading=${JSON.stringify(value)} is not the interaction keyword, so the attribute is in the Eager state and the frame should load at once (#the-interaction-keyword)`);
+      assert_not_equals(frame.loading, 'interaction',
+        `iframe.loading should not return "interaction" for the invalid value ${JSON.stringify(value)} (#the-idl-attributes: "limited to only known values")`);
+      frame.remove();
+    }
+  }, 'near misses of the interaction keyword are not keywords: the frame loads at once');
+
+  promise_test(async (t) => {
+    // A document whose scripting is disabled: a sandboxed frame without allow-scripts.
+    const $ = fixture(t, `<iframe id="host" sandbox="allow-same-origin" width="300" height="200"
+      srcdoc="<iframe id='inner' loading='interaction' src='${FRAME}?no-script'></iframe>"></iframe>`);
+    await new Promise((resolve) => $('host').addEventListener('load', resolve, { once: true }));
+    await settle(t);
+    const inner = $('host').contentDocument.getElementById('inner');
+    assert_not_equals(inner, null, 'precondition: the sandboxed document should hold the iframe');
+    assert_equals(inner.contentDocument?.URL, 'about:blank',
+      'an iframe in a document whose scripting is disabled should wait too (#waiting-for-interaction: "these steps don\'t check whether scripting is disabled")');
+    inner.click();
+    await eventually(t, () => inner.contentDocument?.URL === `${FRAME}?no-script`,
+      'activation should load a waiting iframe in a document whose scripting is disabled (#activation)');
+  }, 'an iframe in a document whose scripting is disabled waits too');
 </script>

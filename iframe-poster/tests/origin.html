@@ -1,6 +1,7 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>Click-to-load iframes: a resource from another origin waits again</title>
+<meta name="timeout" content="long">
 <link rel="help" href="https://arronei.github.io/HTML-Additions/iframe-poster/spec/#waiting-for-interaction">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
@@ -66,4 +67,122 @@
     frame.src = OTHER('d');
     assert_equals((await ran).href, 'other-d');
   }, 'without loading="interaction", another origin loads at once');
+
+  // New subtests. They use real origins as well as data: URLs: www1 and www2 are two origins of one site, and both
+  // are another origin than this page's (see onHost() in resources/helpers.js).
+
+  async function waitingAt(t, url) {
+    const $ = fixture(t, `<iframe id="f" src="${url}" loading="interaction"></iframe>`);
+    const record = watch($('f'));
+    await settle(t);
+    assert_waiting($('f'), record);
+    return [$('f'), record];
+  }
+  function activate(frame) {
+    const ran = frameRan(frame);
+    frame.click();
+    return ran;
+  }
+  const hrefs = (record) => record.ran.map((message) => message.href);
+  const WAITS_AGAIN = '(#waiting-for-interaction: the will wait for interaction steps return true unless the resource origin "is same origin with element\'s activated origin")';
+
+  // Loads a frame that waited for this page's origin, points it at url on another origin, and activates it there.
+  // (The frame starts on this page's origin so that every wait in these subtests is a wait-again.)
+  async function activatedAt(t, url) {
+    const [frame, record] = await waitingAt(t, `${FRAME}?start-${Math.random()}`);
+    await activate(frame);
+    frame.src = url;
+    await settle(t);
+    assert_false(hrefs(record).includes(url), `precondition: a src on another origin should wait again ${WAITS_AGAIN}`);
+    assert_equals((await activate(frame)).href, url, 'precondition: activation loaded the other origin');
+    return [frame, record];
+  }
+
+  promise_test(async (t) => {
+    const a = `${onHost('www1')}?site-a`;
+    const b = `${onHost('www2')}?site-b`;
+    const [frame, record] = await activatedAt(t, a);
+    assert_not_equals(new URL(a).origin, new URL(b).origin, 'precondition: the two URLs have different origins');
+    frame.src = b;
+    await settle(t);
+    assert_false(hrefs(record).includes(b),
+      `a src on another origin should wait again, even when it is the same site as the origin the user activated ${WAITS_AGAIN}`);
+    assert_equals((await activate(frame)).href, b, 'and activation should load it (#activation)');
+  }, 'after activation, a src on another origin of the same site waits again');
+
+  promise_test(async (t) => {
+    const other = `${onHost('www1')}?chain-1`;
+    const [frame, record] = await waitingAt(t, `${FRAME}?chain-0`);
+    await activate(frame);
+    frame.src = other;
+    await settle(t);
+    assert_false(hrefs(record).includes(other), `a src on another origin should wait again ${WAITS_AGAIN}`);
+    assert_equals((await activate(frame)).href, other, 'precondition: activation loaded the other origin');
+    // The user has now agreed to the other origin, and no longer to the first.
+    const next = frameRan(frame);
+    frame.src = `${onHost('www1')}?chain-2`;
+    assert_equals((await next).href, frame.src,
+      'the origin of the second activation is now the activated origin, so another URL of it should load at once (#activation: load an iframe waiting for interaction sets "its activated origin to its resource origin")');
+    frame.src = `${FRAME}?chain-3`;
+    await settle(t);
+    assert_false(hrefs(record).includes(`${FRAME}?chain-3`),
+      `the first origin is no longer the activated origin, so going back to it should wait again ${WAITS_AGAIN}`);
+  }, 'the activated origin is the origin of the latest activation');
+
+  promise_test(async (t) => {
+    const [frame, record] = await waitingAt(t, `${FRAME}?before-srcdoc`);
+    await activate(frame);
+    const ran = frameRan(frame);
+    frame.srcdoc = '<script>parent.postMessage({ type: "frame-ran", href: "srcdoc-same-origin" }, "*")<\/script>';
+    assert_equals((await ran).href, 'srcdoc-same-origin',
+      'a srcdoc document has the origin of the iframe\'s document, which is the activated origin here, so it should load at once (#waiting-for-interaction: "The resource origin of an iframe element is its node document\'s origin if the element has a srcdoc attribute")');
+    assert_equals(record.ran.length, 2, 'precondition: the src document and then the srcdoc document ran');
+  }, 'after activating a same-origin src, a srcdoc loads at once: its origin is the document\'s');
+
+  promise_test(async (t) => {
+    const [frame, record] = await activatedAt(t, `${onHost('www1')}?before-srcdoc`);
+    frame.srcdoc = '<script>parent.postMessage({ type: "frame-ran", href: "srcdoc-other-origin" }, "*")<\/script>';
+    await settle(t);
+    assert_false(hrefs(record).includes('srcdoc-other-origin'),
+      `the user activated another origin, and a srcdoc document has the origin of the iframe's document, so it should wait ${WAITS_AGAIN}`);
+    assert_equals((await activate(frame)).href, 'srcdoc-other-origin', 'and activation should run it (#activation)');
+  }, 'after activating a src on another origin, a srcdoc waits again');
+
+  promise_test(async (t) => {
+    const [frame, record] = await waitingAt(t, OTHER('opaque-1'));
+    assert_equals((await activate(frame)).href, 'other-opaque-1', 'precondition: activation loaded the data: URL');
+    frame.src = OTHER('opaque-2');
+    await settle(t);
+    assert_false(hrefs(record).includes('other-opaque-2'),
+      'a data: URL has a new opaque origin each time, so another data: URL should wait again (#waiting-for-interaction: "it is never the same origin as the activated origin")');
+    assert_equals((await activate(frame)).href, 'other-opaque-2', 'and activation should load it (#activation)');
+  }, 'after activating a data: URL, another data: URL waits again: an opaque origin is never the activated origin');
+
+  promise_test(async (t) => {
+    // The frame's first document navigates itself to another origin, as when the user follows a link in it.
+    const away = `${onHost('www1')}?own-navigation`;
+    const [frame, record] = await waitingAt(t, `${FRAME}?then=${encodeURIComponent(away)}`);
+    frame.click();
+    await eventually(t, () => hrefs(record).includes(away),
+      'a navigation that the frame makes itself should load, whatever its origin (#other-features: navigations inside the frame "are the frame\'s own and never bring the facade back")');
+    await settle(t);
+    assert_equals(record.ran.length, 2, 'precondition: the first document and the one it navigated to ran');
+    const next = frameRan(frame);
+    frame.src = `${FRAME}?after-own-navigation`;
+    assert_equals((await next).href, frame.src,
+      'the activated origin is still the one the user activated, so a src of that origin should load at once, although the frame now shows another origin (#waiting-for-interaction)');
+  }, 'a navigation the frame makes itself never brings the facade back, and does not change the activated origin');
+
+  promise_test(async (t) => {
+    const [frame, record] = await waitingAt(t, `${FRAME}?eager-then-other`);
+    const ran = frameRan(frame);
+    frame.loading = 'eager';
+    await ran;
+    frame.loading = 'interaction';
+    frame.src = OTHER('after-eager');
+    await settle(t);
+    assert_false(hrefs(record).includes('other-after-eager'),
+      `a frame that script loaded by setting loading to eager, and that is in the Interaction state again, should wait for another origin ${WAITS_AGAIN}`);
+    assert_equals((await activate(frame)).href, 'other-after-eager', 'and activation should load it (#activation)');
+  }, 'a frame that script loaded with loading = "eager", set back to interaction, waits again for another origin');
 </script>

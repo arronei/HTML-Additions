@@ -1,0 +1,102 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Click-to-load iframes: activation passed by a link or form that targets a waiting frame</title>
+<meta name="timeout" content="long">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/iframe-poster/spec/#navigating-a-waiting-frame">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/iframe-poster/spec/#passing-activation">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<style>
+  iframe { inline-size: 320px; block-size: 180px; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  let count = 0;
+  // A waiting iframe with a name, and what navigates it: a link, a form with a submit button, and a plain button.
+  // Each loads frame.html?try=fullscreen there, which reports whether it could go fullscreen.
+  async function waitingFrame(t, attributes = 'allow="fullscreen"') {
+    const name = `named-${++count}`;
+    const $ = fixture(t, `<iframe id="f" name="${name}" src="${FRAME}?own-${count}" loading="interaction" title="Video" ${attributes}></iframe>
+      <p><a id="a" target="${name}" href="${FRAME}?try=fullscreen&link-${count}">Skip to chapter 2</a></p>
+      <form id="form" target="${name}" action="${FRAME}"><input type="hidden" name="try" value="fullscreen"><input type="hidden" name="form" value="${count}"><button id="submit">Go</button></form>
+      <p><button id="open">Open</button></p>`);
+    const record = watch($('f'));
+    await settle(t);
+    assert_waiting($('f'), record);
+    return [$('f'), record, $, name];
+  }
+
+  // The positive control for the subtests that say no activation is passed.
+  async function assert_link_passes_activation(t) {
+    const [frame, , $] = await waitingFrame(t);
+    const ran = frameRan(frame);
+    await test_driver.click($('a'));
+    assert_true((await ran).fullscreen,
+      'precondition: a real click on a link that targets a waiting frame with allow="fullscreen" should let the new document go fullscreen (#navigating-a-waiting-frame)');
+  }
+
+  promise_test(async (t) => {
+    const [frame, record, $] = await waitingFrame(t);
+    const ran = frameRan(frame);
+    await test_driver.click($('a'));
+    const message = await ran;
+    assert_equals(message.href, $('a').href, 'the link should load in the frame it targets (#navigating-a-waiting-frame)');
+    assert_true(message.fullscreen,
+      'the user activated the link, so the new document should get the click\'s activation for the feature that allow names (#navigating-a-waiting-frame: "set element\'s pending activation timestamp and pending activation features as the activation behavior in #activation does"; #example-target)');
+    assert_false(message.active, 'userActivation.isActive should be false in the new document (#passing-activation)');
+    assert_equals(record.ran.length, 1, 'the frame\'s own resource should not load (#navigating-a-waiting-frame)');
+  }, 'a real click on a link that targets a waiting frame passes its activation for a feature that allow names');
+
+  promise_test(async (t) => {
+    const [frame, record, $] = await waitingFrame(t);
+    const ran = frameRan(frame);
+    await test_driver.click($('submit'));
+    const message = await ran;
+    assert_true(message.href.includes('form='), 'the form should load its result in the frame it targets (#navigating-a-waiting-frame)');
+    assert_true(message.fullscreen,
+      'the user submitted the form, so the new document should get the click\'s activation for the feature that allow names (#navigating-a-waiting-frame: "started by the user activating a hyperlink or submitting a form")');
+  }, 'a form that the user submits into a waiting frame passes the activation for a feature that allow names');
+
+  promise_test(async (t) => {
+    await assert_link_passes_activation(t);
+    const [frame, , $] = await waitingFrame(t);
+    const ran = frameRan(frame);
+    $('a').click();
+    const message = await ran;
+    assert_equals(message.href, $('a').href, 'precondition: the link loaded in the frame');
+    assert_false(message.fullscreen,
+      'a link that script clicks is not a navigation "started by the user activating a hyperlink", so it should pass no activation into the frame, even while the page still has transient activation from an earlier real click (#navigating-a-waiting-frame, step 2)');
+  }, 'a link that script clicks passes no activation into the waiting frame it targets');
+
+  promise_test(async (t) => {
+    await assert_link_passes_activation(t);
+    // The URL is on another origin, and allow lets every origin use fullscreen in the frame, so that nothing but a
+    // poster activation could let the new document go fullscreen.
+    const [frame, , $, name] = await waitingFrame(t, 'allow="fullscreen *"');
+    const opened = `${onHost('www1')}?try=fullscreen&opened`;
+    const ran = frameRan(frame);
+    $('open').addEventListener('click', () => window.open(opened, name));
+    await test_driver.click($('open'));
+    const message = await ran;
+    assert_equals(message.href, opened, 'precondition: window.open() loaded the URL in the frame');
+    assert_false(message.fullscreen,
+      'window.open() is not the user activating a hyperlink or submitting a form, so it should pass no activation, even from a click handler (#navigating-a-waiting-frame)');
+  }, 'window.open() with a waiting frame\'s name passes no activation, even from a real click');
+
+  promise_test(async (t) => {
+    await assert_link_passes_activation(t);
+    const [frame, , $] = await waitingFrame(t, '');
+    const ran = frameRan(frame);
+    await test_driver.click($('a'));
+    const message = await ran;
+    assert_equals(message.href, $('a').href, 'precondition: the link loaded in the frame');
+    assert_false(message.fullscreen,
+      'without an allow attribute the iframe has no named features, so a link passes no activation (#passing-activation: "If element has no allow attribute, then return features")');
+  }, 'without an allow attribute, a real click on a link passes no activation into the frame');
+</script>

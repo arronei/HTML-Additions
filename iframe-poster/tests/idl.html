@@ -4,6 +4,7 @@
 <link rel="help" href="https://arronei.github.io/HTML-Additions/iframe-poster/spec/#the-idl-attributes">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="resources/helpers.js"></script>
 <body>
 <script>
   'use strict';
@@ -34,8 +35,139 @@
   }, 'iframe loading knows the interaction keyword');
 
   test(() => {
+    const frame = document.createElement('iframe');
+    frame.setAttribute('loading', 'interaction');
+    assert_equals(frame.loading, 'interaction',
+      'precondition: on an iframe, the same value is the interaction keyword (#the-idl-attributes)');
     const img = document.createElement('img');
     img.setAttribute('loading', 'interaction');
     assert_not_equals(img.loading, 'interaction');
   }, 'the interaction keyword is not valid on img');
+
+  // New subtests.
+
+  test(() => {
+    for (const [Interface, names] of [[HTMLIFrameElement, ['poster']], [HTMLEmbedElement, ['poster', 'loading']], [HTMLObjectElement, ['poster', 'loading']]]) {
+      for (const name of names) {
+        const descriptor = Object.getOwnPropertyDescriptor(Interface.prototype, name);
+        assert_not_equals(descriptor, undefined, `${Interface.name}.prototype should have its own ${name} property (#the-idl-attributes)`);
+        assert_equals(typeof descriptor.get, 'function', `${Interface.name}.prototype.${name} should have a getter (#the-idl-attributes)`);
+        assert_equals(typeof descriptor.set, 'function', `${Interface.name}.prototype.${name} should have a setter: the attribute is not readonly (#the-idl-attributes)`);
+        assert_true(descriptor.enumerable, `${Interface.name}.prototype.${name} should be enumerable, as every IDL attribute is`);
+        assert_true(descriptor.configurable, `${Interface.name}.prototype.${name} should be configurable, as every IDL attribute is`);
+        assert_false(Object.hasOwn(document.createElement(Interface === HTMLIFrameElement ? 'iframe' : Interface === HTMLEmbedElement ? 'embed' : 'object'), name),
+          `${name} should be on the prototype, not on each element`);
+      }
+    }
+    // The spec's feature detection.
+    assert_true('poster' in HTMLIFrameElement.prototype, '"poster" in HTMLIFrameElement.prototype should be true (#example-idl: "Feature detection")');
+  }, 'poster and loading are accessor properties on the interface prototypes');
+
+  test(() => {
+    for (const tag of ['iframe', 'embed', 'object']) {
+      const el = document.createElement(tag);
+      el.setAttribute('poster', '  images/thumb.jpg \n');
+      assert_equals(el.poster, new URL('images/thumb.jpg', document.baseURI).href,
+        `${tag}.poster should resolve the URL without the spaces around it (#the-poster-attribute: "a valid non-empty URL potentially surrounded by spaces"; #the-idl-attributes: reflect "as a URL")`);
+      el.setAttribute('poster', 'https://exa mple.test:port/');
+      assert_equals(el.poster, 'https://exa mple.test:port/', `${tag}.poster should return a value that can't be parsed as a URL as it is (#the-idl-attributes: reflect "as a URL")`);
+      el.poster = 'a b.png';
+      assert_equals(el.getAttribute('poster'), 'a b.png', `the ${tag}.poster setter should store the given value as it is (#the-idl-attributes)`);
+      assert_equals(el.poster, new URL('a b.png', document.baseURI).href, `and the getter should return it resolved (#the-idl-attributes)`);
+      el.removeAttribute('poster');
+      assert_equals(el.poster, '', `${tag}.poster should be the empty string without the attribute (#the-idl-attributes)`);
+    }
+  }, 'poster on iframe, embed, and object strips spaces, resolves relative URLs, and returns an unparseable value as it is');
+
+  test(() => {
+    const frame = document.createElement('iframe');
+    frame.loading = 'interaction';
+    assert_equals(frame.getAttribute('loading'), 'interaction', 'the iframe.loading setter should store "interaction" (#the-idl-attributes)');
+    assert_equals(frame.loading, 'interaction', 'and the getter should return it (#the-idl-attributes: "it returns "interaction" when the attribute is in the Interaction state")');
+    frame.loading = 'INTERACTION';
+    assert_equals(frame.getAttribute('loading'), 'INTERACTION', 'the setter should store the value as given');
+    assert_equals(frame.loading, 'interaction', 'and the getter should return the keyword in lowercase (#the-idl-attributes: "limited to only known values")');
+    for (const value of ['interaction ', ' interaction', 'interactions', 'interactive', '\u0131nteract\u0131on', 'click', 'manual']) {
+      frame.setAttribute('loading', value);
+      assert_not_equals(frame.loading, 'interaction',
+        `iframe.loading should not return "interaction" for ${JSON.stringify(value)}, which is not the keyword (#the-interaction-keyword, #the-idl-attributes)`);
+    }
+    frame.setAttribute('loading', 'lazy');
+    assert_equals(frame.loading, 'lazy', 'the lazy keyword is unchanged (#the-interaction-keyword: the attribute "gets one more keyword")');
+  }, 'iframe.loading returns interaction only for the keyword, in lowercase');
+
+  test(() => {
+    for (const tag of ['embed', 'object']) {
+      const el = document.createElement(tag);
+      for (const value of ['interaction ', ' interaction', 'interactions', '\u0131nteract\u0131on', 'lazy', 'LAZY', 'auto', '']) {
+        el.setAttribute('loading', value);
+        assert_equals(el.loading, 'eager',
+          `${tag}.loading should return "eager", the invalid value default, for ${JSON.stringify(value)} (#embed-and-object: "eager, which is also the missing value default and the invalid value default")`);
+      }
+      el.setAttribute('loading', 'EAGER');
+      assert_equals(el.loading, 'eager', `${tag}.loading should return the eager keyword in lowercase (#the-idl-attributes: "limited to only known values")`);
+      el.loading = 'Interaction';
+      assert_equals(el.getAttribute('loading'), 'Interaction', `the ${tag}.loading setter should store the value as given (#the-idl-attributes)`);
+      assert_equals(el.loading, 'interaction', `and the getter should return the keyword in lowercase (#the-idl-attributes)`);
+    }
+  }, 'embed.loading and object.loading return eager for every value but the interaction keyword');
+
+  test(() => {
+    // [CEReactions]: a customized built-in element's attributeChangedCallback runs before the setter returns.
+    for (const [tag, Interface, names] of [['iframe', HTMLIFrameElement, ['poster']], ['embed', HTMLEmbedElement, ['poster', 'loading']], ['object', HTMLObjectElement, ['poster', 'loading']]]) {
+      const log = [];
+      class Custom extends Interface {
+        static get observedAttributes() { return names; }
+        attributeChangedCallback(name, oldValue, value) { log.push(`${name}: ${oldValue} to ${value}`); }
+      }
+      customElements.define(`idl-test-${tag}`, Custom, { extends: tag });
+      const el = document.createElement(tag, { is: `idl-test-${tag}` });
+      assert_true(el instanceof Custom, `precondition: this browser supports customized built-in ${tag} elements`);
+      for (const name of names) {
+        const value = name === 'poster' ? 'thumb.png' : 'interaction';
+        el[name] = value;
+        assert_array_equals(log, [`${name}: null to ${value}`],
+          `setting ${tag}.${name} should set the content attribute and run the custom element reaction before the setter returns (#the-idl-attributes: "[CEReactions] attribute")`);
+        log.length = 0;
+      }
+    }
+  }, 'the poster and loading setters run custom element reactions before they return');
+
+  test(() => {
+    for (const tag of ['iframe', 'embed', 'object']) {
+      const el = document.createElement(tag);
+      el.poster = 'a\uD800b.png';
+      assert_true(el.hasAttribute('poster'), `precondition: the ${tag}.poster setter sets the content attribute (#the-idl-attributes)`);
+      assert_equals(el.getAttribute('poster'), 'a\uFFFDb.png',
+        `${tag}.poster is a USVString, so the setter should replace a lone surrogate with U+FFFD (#the-idl-attributes: "attribute USVString poster")`);
+    }
+  }, 'the poster setter converts its value to a USVString');
+
+  test(() => {
+    for (const tag of ['embed', 'object']) {
+      const el = document.createElement(tag);
+      el.loading = null;
+      assert_equals(el.getAttribute('loading'), 'null', `${tag}.loading is a DOMString with no special handling of null, so null should be stored as "null" (#the-idl-attributes: "attribute DOMString loading")`);
+      assert_equals(el.loading, 'eager', 'which is an invalid value, so the getter returns "eager" (#embed-and-object)');
+      el.loading = 'a\uD800b';
+      assert_equals(el.getAttribute('loading'), 'a\uD800b', `${tag}.loading is a DOMString, so the setter should store a lone surrogate as it is (#the-idl-attributes)`);
+    }
+    const frame = document.createElement('iframe');
+    frame.poster = null;
+    assert_equals(frame.getAttribute('poster'), 'null', 'iframe.poster has no special handling of null either: it is stored as "null" (#the-idl-attributes)');
+  }, 'embed.loading and object.loading are DOMStrings, and null is stored as the string "null"');
+
+  promise_test(async (t) => {
+    // Unchanged behavior: this passes in a browser without the feature too (see baseline-passes.json).
+    const $ = fixture(t, `<div style="block-size: 20000px"></div><img id="img" loading="interaction" src="${POSTER}?img-eager-${Math.random()}" width="40" height="20">`);
+    assert_not_equals($('img').loading, 'interaction', 'img.loading should not return "interaction": on an img it is an invalid value (#the-interaction-keyword)');
+    assert_not_equals($('img').loading, 'lazy', 'and the attribute is in the Eager state, not the Lazy state (#the-interaction-keyword: "the attribute is in the Eager state, its invalid value default, as it is today")');
+    await new Promise((resolve, reject) => {
+      $('img').addEventListener('load', resolve);
+      $('img').addEventListener('error', () => reject(new Error('the image failed to load')));
+      if ($('img').complete && $('img').naturalWidth) resolve();
+      t.step_timeout(() => reject(new Error('an img with loading="interaction" far from the viewport should load at once, as an eager image does, but it did not within 5 seconds (#the-interaction-keyword)')), 5000);
+    });
+    assert_equals($('img').naturalWidth, 40, 'the image loaded although it is far from the viewport: it is eager, and it does not wait for interaction');
+  }, 'an img with loading="interaction" loads at once, as an eager image does');
 </script>

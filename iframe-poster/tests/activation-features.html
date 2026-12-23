@@ -1,0 +1,169 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Click-to-load iframes: which features the click's activation is passed for</title>
+<meta name="timeout" content="long">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/iframe-poster/spec/#passing-activation">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/iframe-poster/spec/#activation">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<style>
+  iframe { inline-size: 320px; block-size: 180px; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  const ENTER = '\uE007';
+  let count = 0;
+
+  // An iframe that waits for interaction. url is what it loads; by default frame.html, which tries `attempt`
+  // ("popup", "fullscreen", "fullscreen-twice", or nothing) when it runs and reports the result.
+  async function waitingFrame(t, attributes = '', attempt = '', url = null) {
+    url ??= `${FRAME}?try=${attempt}&n=${++count}`;
+    const $ = fixture(t, `<iframe id="f" src="${url}" loading="interaction" title="Video" ${attributes}></iframe>`);
+    const record = watch($('f'));
+    await settle(t);
+    assert_waiting($('f'), record);
+    return [$('f'), record];
+  }
+
+  // Clicks the facade with a real pointer click and resolves with what the frame's new document reports.
+  async function clickAndReport(t, attributes, attempt, url) {
+    const [frame] = await waitingFrame(t, attributes, attempt, url);
+    const ran = frameRan(frame);
+    await test_driver.click(frame);
+    return ran;
+  }
+
+  // The positive control for the subtests that say the frame can't do something: with allow="fullscreen", one click
+  // lets the new document go fullscreen. A browser that passes no activation at all fails here.
+  async function assert_passes_activation(t) {
+    assert_true((await clickAndReport(t, 'allow="fullscreen"', 'fullscreen')).fullscreen,
+      'precondition: with allow="fullscreen", one click on the facade should let the new document go fullscreen (#passing-activation)');
+  }
+
+  promise_test(async (t) => {
+    assert_true((await clickAndReport(t, 'allow="autoplay; fullscreen"', 'fullscreen')).fullscreen,
+      'allow="autoplay; fullscreen" names both features, so the new document should be able to go fullscreen (#passing-activation, #example-named-features)');
+  }, 'allow can name several features: with "autoplay; fullscreen" the new document can go fullscreen');
+
+  promise_test(async (t) => {
+    await assert_passes_activation(t);
+    assert_false((await clickAndReport(t, 'allow="autoplay"', 'fullscreen')).fullscreen,
+      'allow="autoplay" does not name fullscreen, so the new document should not be able to go fullscreen, although a same-origin frame may use fullscreen by default (#passing-activation: "Only features that the attribute names count")');
+  }, 'a feature that allow does not name gets no activation, even when another feature is named');
+
+  for (const allowlist of ["'self'", '*', "'src'"]) {
+    promise_test(async (t) => {
+      assert_true((await clickAndReport(t, `allow="fullscreen ${allowlist}"`, 'fullscreen')).fullscreen,
+        `allow="fullscreen ${allowlist}" names fullscreen with an allowlist that is not empty, so the new document should be able to go fullscreen (#passing-activation: "if allowlist is not empty")`);
+    }, `allow="fullscreen ${allowlist}" names the feature`);
+  }
+
+  promise_test(async (t) => {
+    const message = await clickAndReport(t, 'allow="fullscreen"', 'fullscreen', `${onHost('www1')}?try=fullscreen&cross-origin`);
+    assert_not_equals(message.origin, location.origin, 'precondition: the frame is on another origin');
+    assert_true(message.fullscreen,
+      'a frame on another origin should get the activation for a feature that allow names (#passing-activation; #example-intro-video)');
+    assert_false(message.active, 'and userActivation.isActive should be false there (#passing-activation)');
+  }, 'a frame on another origin gets the activation for a named feature');
+
+  promise_test(async (t) => {
+    await assert_passes_activation(t);
+    const message = await clickAndReport(t, `allow="fullscreen 'self'"`, 'fullscreen', `${onHost('www1')}?try=fullscreen&self-only`);
+    assert_not_equals(message.origin, location.origin, 'precondition: the frame is on another origin');
+    assert_false(message.fullscreen,
+      `allow="fullscreen 'self'" names fullscreen, but does not enable it in a frame on another origin, so the document there should not be able to go fullscreen (#passing-activation: a window has poster activation for a feature only if the "feature is enabled in window's associated Document for that document's origin")`);
+  }, 'a named feature that Permissions Policy does not enable in the frame gets no activation');
+
+  promise_test(async (t) => {
+    const message = await clickAndReport(t, 'allow="fullscreen"', 'fullscreen');
+    assert_true(message.fullscreen, 'precondition: the new document can go fullscreen, so it has a poster activation (#passing-activation)');
+    assert_false(message.active, 'userActivation.isActive should not report a poster activation (#passing-activation: "isActive and hasBeenActive don\'t report it")');
+    assert_false(message.hasBeenActive, 'userActivation.hasBeenActive should not report a poster activation (#passing-activation)');
+  }, 'userActivation.isActive and hasBeenActive are false in a document that has a poster activation');
+
+  promise_test(async (t) => {
+    const message = await clickAndReport(t, 'allow="fullscreen"', 'fullscreen-twice');
+    assert_true(message.fullscreen, 'precondition: the first fullscreen request should succeed (#passing-activation)');
+    assert_false(message.fullscreenAgain,
+      'requestFullscreen() consumes user activation, so it uses up the poster activation and a second request should fail (#passing-activation: "it also sets the window\'s poster activation timestamp to null")');
+  }, 'an API that consumes user activation uses up the poster activation');
+
+  promise_test(async (t) => {
+    await assert_passes_activation(t);
+    // The first document reports and at once navigates itself to a second one, which tries to go fullscreen.
+    const second = `${FRAME}?try=fullscreen&second-document=${++count}`;
+    const [frame, record] = await waitingFrame(t, 'allow="fullscreen"', '', `${FRAME}?then=${encodeURIComponent(second)}&n=${++count}`);
+    await test_driver.click(frame);
+    await eventually(t, () => record.ran.length === 2, 'precondition: the frame\'s first document should run and navigate to a second one');
+    assert_equals(record.ran[1].href, second, 'precondition: the second document ran');
+    assert_false(record.ran[1].fullscreen,
+      'the second document created in the frame should have no poster activation (#passing-activation: "only the first document created in the frame gets it")');
+  }, 'only the first document created in the frame gets the activation');
+
+  promise_test(async (t) => {
+    const [frame] = await waitingFrame(t, 'allow="fullscreen"', 'fullscreen');
+    const ran = frameRan(frame);
+    frame.focus();
+    await new test_driver.Actions().keyDown(ENTER).keyUp(ENTER).send();
+    assert_true((await ran).fullscreen,
+      'a key press is user activation too, so Enter on the facade should let the new document go fullscreen (#activation; #the-interaction-keyword: "interaction covers a click, a tap, a key press")');
+  }, 'Enter on the facade passes its activation for a feature that allow names');
+
+  promise_test(async (t) => {
+    await assert_passes_activation(t);
+    // The frame is on another origin, so that nothing but a poster activation could let its document go fullscreen.
+    const [frame, record] = await waitingFrame(t, 'allow="fullscreen"', '', `${onHost('www1')}?try=fullscreen&canceled`);
+    let canceled = 0;
+    frame.addEventListener('click', (event) => { canceled++; event.preventDefault(); });
+    await test_driver.click(frame);
+    assert_equals(canceled, 1, 'precondition: the click reached the listener, which canceled it');
+    const ran = frameRan(frame);
+    frame.loading = 'eager';
+    const message = await ran;
+    assert_false(message.fullscreen,
+      'a canceled click does not run the activation behavior, so it leaves no activation behind for a later load from script (#activation, #changing-the-loading-attribute)');
+    assert_equals(record.ran.length, 1, 'the frame should load once, when script loads it');
+  }, 'a canceled click passes no activation to a load that script starts afterwards');
+
+  promise_test(async (t) => {
+    await assert_passes_activation(t);
+    // The frame is on another origin, so that nothing but a poster activation could let its document go fullscreen.
+    const [frame] = await waitingFrame(t, 'allow="fullscreen"', '', `${onHost('www1')}?try=fullscreen&load-all`);
+    const $ = fixture(t, '<button id="b">Load all</button>');
+    const ran = frameRan(frame);
+    $('b').addEventListener('click', () => { frame.loading = 'eager'; });
+    await test_driver.click($('b'));
+    const message = await ran;
+    assert_false(message.fullscreen,
+      'setting loading to eager is not activation of the iframe, so it should pass no activation, even from a click handler on another element (#changing-the-loading-attribute, #example-load-all)');
+  }, 'loading = "eager" set from a real click on another element passes no activation');
+
+  for (const [how, fire] of [
+    ['click()', (frame) => frame.click()],
+    ['a click event that script dispatches', (frame) => frame.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))],
+  ]) {
+    promise_test(async (t) => {
+      await assert_passes_activation(t);
+      // The frame is on another origin, so that nothing but a poster activation could let its document go fullscreen.
+      const [frame] = await waitingFrame(t, 'allow="fullscreen"', '', `${onHost('www1')}?try=fullscreen&script-click=${++count}`);
+      const $ = fixture(t, '<button id="b">Play</button>');
+      const ran = frameRan(frame);
+      let active = null;
+      let trusted = null;
+      frame.addEventListener('click', (event) => { trusted = event.isTrusted; });
+      $('b').addEventListener('click', () => { active = navigator.userActivation.isActive; fire(frame); });
+      await test_driver.click($('b'));
+      const message = await ran;
+      assert_true(active, 'precondition: the page had transient activation when script fired the click at the iframe');
+      assert_false(trusted, 'precondition: the click that script fired at the iframe is not trusted');
+      assert_false(message.fullscreen,
+        'the activation is passed only when the click event is trusted, so a click that script fires passes none, even while the page has transient activation from a real click on another element (#activation: "If event\'s isTrusted attribute is true, and …"; #security-privacy: "only for trusted events")');
+    }, `${how} on the iframe from a real click on another element passes no activation`);
+  }
+</script>

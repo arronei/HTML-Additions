@@ -1,6 +1,7 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>Click-to-load iframes: loading from script and later changes</title>
+<meta name="timeout" content="long">
 <link rel="help" href="https://arronei.github.io/HTML-Additions/iframe-poster/spec/#changing-the-loading-attribute">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
@@ -71,8 +72,138 @@
     const loaded = new Promise((resolve) => $('f').addEventListener('load', resolve, { once: true }));
     $('f').srcdoc = '<p>hi';
     await settle(t);
+    assert_not_equals($('f').contentDocument?.body?.textContent, 'hi',
+      'precondition: the iframe should be waiting for interaction once it has a srcdoc, so the srcdoc document has not been created (#patch-process-iframe-attributes)');
     $('f').loading = 'eager';
     await loaded;
     assert_equals($('f').contentDocument.body.textContent, 'hi');
   }, 'setting loading to eager loads a srcdoc set while waiting');
+
+  // New subtests.
+
+  for (const value of ['auto', '', 'interactions', 'click']) {
+    promise_test(async (t) => {
+      const [frame] = await waitingFrame(t);
+      const ran = frameRan(frame);
+      frame.setAttribute('loading', value);
+      assert_equals((await ran).href, frame.src,
+        `loading=${JSON.stringify(value)} is not a keyword, so the attribute leaves the Interaction state for Eager, its invalid value default, and the frame should load (#changing-the-loading-attribute: "changes from the Interaction state to another state")`);
+    }, `setting loading to the invalid value ${JSON.stringify(value)} loads the frame`);
+  }
+
+  promise_test(async (t) => {
+    const [frame, record] = await waitingFrame(t);
+    for (const value of ['INTERACTION', 'Interaction', 'interaction']) {
+      frame.setAttribute('loading', value);
+      await settle(t);
+      assert_unloaded(frame, record);
+    }
+    const ran = frameRan(frame);
+    frame.click();
+    assert_equals((await ran).href, frame.src, 'precondition: the iframe was still waiting, and activation loads it');
+  }, 'setting loading to the interaction keyword again, in any case, keeps the iframe waiting');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div style="block-size: 20000px"></div><iframe id="f" src="${FRAME}?lazy-far" loading="interaction"></iframe>`);
+    t.add_cleanup(() => window.scrollTo(0, 0));
+    const record = watch($('f'));
+    await settle(t);
+    assert_waiting($('f'), record);
+    $('f').loading = 'lazy';
+    await settle(t);
+    assert_equals(record.ran.length, 0,
+      'a frame far from the viewport whose loading changes from interaction to lazy should not load yet: it is lazy loading now (#changing-the-loading-attribute: "Start intersection-observing a lazy loading element")');
+    $('f').click();
+    await settle(t);
+    assert_equals(record.ran.length, 0,
+      'it no longer waits for interaction, so a click should load nothing (#changing-the-loading-attribute: "Set the element\'s waiting for interaction to false")');
+    const ran = frameRan($('f'));
+    $('f').scrollIntoView();
+    assert_equals((await ran).href, $('f').src,
+      'it should load when it comes near the viewport, as a lazy loading iframe does (#changing-the-loading-attribute: "Set the element\'s lazy load resumption steps to its interaction resumption steps")');
+  }, 'setting loading to lazy on a waiting iframe far from the viewport makes it a lazy loading iframe');
+
+  promise_test(async (t) => {
+    const [frame, record] = await waitingFrame(t);
+    const ran = frameRan(frame);
+    frame.click();
+    await ran;
+    const parent = frame.parentNode;
+    const sibling = document.createElement('p');
+    parent.prepend(sibling);
+    record.ran.length = 0;
+    record.loads = 0;
+    sibling.before(frame); // Moves the iframe: it is removed and inserted.
+    await settle(t);
+    assert_unloaded(frame, record);
+    const again = frameRan(frame);
+    frame.click();
+    assert_equals((await again).href, frame.src,
+      'the moved iframe waits again, and activation should load it again (#waiting-for-interaction: "An iframe that is inserted again waits again")');
+  }, 'an activated iframe that is moved to another place in the document waits again');
+
+  promise_test(async (t) => {
+    const [frame, record] = await waitingFrame(t);
+    frame.style.display = 'none';
+    await settle(t);
+    assert_unloaded(frame, record);
+    const ran = frameRan(frame);
+    frame.loading = 'eager';
+    assert_equals((await ran).href, frame.src,
+      'script should be able to load a waiting iframe that is not rendered (#other-features: display: none, "it stays unloaded until script loads it")');
+  }, 'a display: none iframe stays unloaded until script loads it');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<iframe id="f" src="${FRAME}?parsed-hidden" loading="interaction" style="display: none"></iframe>`);
+    const record = watch($('f'));
+    await settle(t);
+    assert_unloaded($('f'), record, $('f').src);
+    const ran = frameRan($('f'));
+    $('f').click();
+    assert_equals((await ran).href, $('f').src, 'click() should load a waiting iframe that is not rendered (#other-features)');
+  }, 'an iframe that is display: none when inserted waits, and click() loads it');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<iframe id="g" src="${FRAME}?no-referrer" loading="interaction" referrerpolicy="no-referrer"></iframe>
+      <iframe id="h" src="${FRAME}?referrer" loading="interaction"></iframe>`);
+    const records = ['g', 'h'].map((id) => watch($(id)));
+    await settle(t);
+    ['g', 'h'].forEach((id, i) => assert_waiting($(id), records[i], `iframe #${id}`));
+    const ran = ['g', 'h'].map((id) => frameRan($(id)));
+    for (const id of ['g', 'h']) $(id).click();
+    const [noReferrer, referrer] = await Promise.all(ran);
+    assert_equals(referrer.referrer, location.href, 'precondition: without referrerpolicy the frame gets this page as its referrer');
+    assert_equals(noReferrer.referrer, '',
+      'the referrerpolicy attribute should apply to the load after activation (#other-features: "They apply when the frame loads")');
+  }, 'referrerpolicy applies when a waiting frame loads');
+
+  promise_test(async (t) => {
+    assert_implements_optional('credentialless' in HTMLIFrameElement.prototype, 'this browser has no credentialless attribute on iframes');
+    const $ = fixture(t, `<iframe id="g" src="${FRAME}?credentialless" loading="interaction" credentialless></iframe>
+      <iframe id="h" src="${FRAME}?not-credentialless" loading="interaction"></iframe>`);
+    const records = ['g', 'h'].map((id) => watch($(id)));
+    await settle(t);
+    ['g', 'h'].forEach((id, i) => assert_waiting($(id), records[i], `iframe #${id}`));
+    const ran = ['g', 'h'].map((id) => frameRan($(id)));
+    for (const id of ['g', 'h']) $(id).click();
+    const [credentialless, plain] = await Promise.all(ran);
+    assert_equals(plain.credentialless, false, 'precondition: a frame without the credentialless attribute reports window.credentialless as false');
+    assert_equals(credentialless.credentialless, true,
+      'the credentialless attribute should apply to the load after activation (#other-features: "They apply when the frame loads")');
+  }, 'credentialless applies when a waiting frame loads');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<iframe id="f" src="${FRAME}?sandboxed" loading="interaction" sandbox="allow-scripts"></iframe>`);
+    const messages = [];
+    const listener = (event) => { if (event.source === $('f').contentWindow && event.data?.type === 'frame-ran') messages.push(event); };
+    window.addEventListener('message', listener);
+    t.add_cleanup(() => window.removeEventListener('message', listener));
+    await settle(t);
+    assert_equals(messages.length, 0,
+      'a sandboxed iframe with loading="interaction" should wait: no document should have run in it (#waiting-for-interaction; #other-features: the facade is "outside the frame, so sandbox doesn\'t restrict it")');
+    $('f').click();
+    await eventually(t, () => messages.length === 1, 'activation should load a sandboxed waiting iframe (#activation)');
+    assert_equals(messages[0].origin, 'null',
+      'the sandbox attribute should apply to the document that loads after activation: without allow-same-origin it has an opaque origin (#other-features: "They apply when the frame loads")');
+  }, 'a sandboxed iframe waits, can be activated, and its sandbox applies when it loads');
 </script>

@@ -5,18 +5,35 @@
 <script>
   // Tells the parent that this document ran, and whether it started with transient activation.
   // With ?try=popup or ?try=fullscreen in the URL, it first tries that, and reports whether it worked. Each one
-  // uses up the activation, so a document tries only one.
+  // uses up the activation, so a document tries only one. ?try=fullscreen-twice goes fullscreen, leaves, and tries
+  // again, and reports the second try as fullscreenAgain.
+  // With ?then=<URL>, it navigates itself to that URL once it has reported.
+  // When the user clicks in it, it tells the parent so, and whether it has transient activation then.
+  addEventListener('click', (event) => {
+    parent.postMessage({ type: 'frame-clicked', href: location.href, trusted: event.isTrusted, active: navigator.userActivation.isActive }, '*');
+  });
   (async () => {
-    const message = { type: 'frame-ran', href: location.href, active: navigator.userActivation.isActive };
-    const attempt = new URLSearchParams(location.search).get('try');
+    const params = new URLSearchParams(location.search);
+    const message = {
+      type: 'frame-ran', href: location.href, active: navigator.userActivation.isActive,
+      hasBeenActive: navigator.userActivation.hasBeenActive, referrer: document.referrer, origin: self.origin,
+      credentialless: window.credentialless,
+    };
+    const attempt = params.get('try');
+    const fullscreen = () => document.documentElement.requestFullscreen().then(() => true, () => false);
     if (attempt === 'popup') {
       const popup = window.open('about:blank', '_blank', 'popup,width=100,height=100');
       message.popup = popup !== null;
       popup?.close();
-    } else if (attempt === 'fullscreen') {
-      message.fullscreen = await document.documentElement.requestFullscreen().then(() => true, () => false);
+    } else if (attempt === 'fullscreen' || attempt === 'fullscreen-twice') {
+      message.fullscreen = await fullscreen();
       if (message.fullscreen) await document.exitFullscreen().catch(() => {});
+      if (attempt === 'fullscreen-twice') {
+        message.fullscreenAgain = await fullscreen();
+        if (message.fullscreenAgain) await document.exitFullscreen().catch(() => {});
+      }
     }
     parent.postMessage(message, '*');
+    if (params.get('then')) location.href = params.get('then');
   })();
 </script>

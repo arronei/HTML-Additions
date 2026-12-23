@@ -1,6 +1,7 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>Click-to-load iframes: :waiting-for-interaction and ::poster-button</title>
+<meta name="timeout" content="long">
 <link rel="help" href="https://arronei.github.io/HTML-Additions/iframe-poster/spec/#rendering">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
@@ -34,4 +35,201 @@
     await ran;
     assert_equals(getComputedStyle($('f')).objectFit, 'fill', 'loaded');
   }, 'the user agent style sheet sets object-fit: cover while the iframe waits');
+
+  // New subtests.
+
+  const MATCHES = '(#the-pseudo-class: ":waiting-for-interaction ... matches an iframe, embed, or object element whose waiting for interaction is true")';
+  const waits = (element) => element.matches(':waiting-for-interaction');
+  let count = 0;
+  async function waitingFrame(t, attributes = '', url = `${FRAME}?rendering-${++count}`) {
+    const $ = fixture(t, `<iframe id="f" src="${url}" loading="interaction" ${attributes}></iframe>`);
+    const record = watch($('f'));
+    await settle(t);
+    assert_waiting($('f'), record);
+    assert_true(waits($('f')), `precondition: a waiting iframe should match :waiting-for-interaction ${MATCHES}`);
+    return [$('f'), record];
+  }
+
+  test(() => {
+    for (const selector of ['iframe:waiting-for-interaction', 'embed:waiting-for-interaction', 'object:waiting-for-interaction',
+      ':is(iframe, embed, object):waiting-for-interaction', 'embed::poster-button', 'object::poster-button',
+      'iframe:waiting-for-interaction::poster-button', 'iframe:not(:waiting-for-interaction)']) {
+      assert_true(CSS.supports(`selector(${selector})`), `${selector} should be a valid selector (#the-pseudo-class, #the-pseudo-element, #ua-style-sheet)`);
+      document.querySelector(selector); // Must not throw.
+    }
+    assert_equals(document.querySelectorAll(':waiting-for-interaction::poster-button').length, 0, 'a pseudo-element selector matches no element');
+  }, 'the pseudo-class and the pseudo-element parse on iframe, embed, and object, alone and together');
+
+  promise_test(async (t) => {
+    const urls = [`${FRAME}?pseudo-embed`, `${FRAME}?pseudo-object`];
+    const ran = new Set();
+    const listener = (event) => { if (event.data?.type === 'frame-ran') ran.add(event.data.href); };
+    window.addEventListener('message', listener);
+    t.add_cleanup(() => window.removeEventListener('message', listener));
+    const $ = fixture(t, `<embed id="e" src="${urls[0]}" loading="interaction" width="200" height="100">
+      <object id="o" data="${urls[1]}" loading="interaction" width="200" height="100"></object>
+      <embed id="e2" src="${FRAME}?pseudo-embed-eager" width="200" height="100">
+      <object id="o2" data="${FRAME}?pseudo-object-eager" width="200" height="100"></object>
+      <embed id="e3" loading="interaction" width="200" height="100"><object id="o3" loading="interaction" width="200" height="100"></object>`);
+    await settle(t);
+    assert_true(waits($('e')), `a waiting embed should match ${MATCHES}`);
+    assert_true(waits($('o')), `a waiting object should match ${MATCHES}`);
+    assert_false(waits($('e2')), 'an embed without loading="interaction" should not match');
+    assert_false(waits($('o2')), 'an object without loading="interaction" should not match');
+    assert_false(waits($('e3')), 'an embed with nothing to load never waits, so it should not match (#embed-and-object: "has nothing to load, and never waits")');
+    assert_false(waits($('o3')), 'an object with nothing to load never waits, so it should not match (#embed-and-object)');
+    $('e').click();
+    $('o').loading = 'eager';
+    assert_false(waits($('e')), `an embed should stop matching as soon as it is activated ${MATCHES}`);
+    assert_false(waits($('o')), `an object should stop matching as soon as loading changes from interaction ${MATCHES}`);
+    await eventually(t, () => urls.every((url) => ran.has(url)), 'both should load (#embed-and-object)');
+  }, ':waiting-for-interaction matches a waiting embed and object, and only while they wait');
+
+  promise_test(async (t) => {
+    const [frame] = await waitingFrame(t);
+    const $ = fixture(t, `<iframe id="none" loading="interaction"></iframe><iframe id="blank" src="about:blank" loading="interaction"></iframe>
+      <iframe id="lazy" src="${FRAME}?pseudo-lazy" loading="lazy"></iframe><iframe id="near" src="${FRAME}?pseudo-near" loading="interactions"></iframe>
+      <img id="img" src="${POSTER}" loading="interaction"><video id="video" poster="${POSTER}"></video><div id="div" loading="interaction"></div>`);
+    await settle(t);
+    for (const [id, why] of [
+      ['none', 'an iframe with no src has nothing to load and never waits (#patch-process-iframe-attributes)'],
+      ['blank', 'an iframe whose src is about:blank when it is inserted has nothing to load and never waits (#patch-process-iframe-attributes)'],
+      ['lazy', 'an iframe with loading="lazy" is not in the Interaction state (#waiting-for-interaction)'],
+      ['near', 'loading="interactions" is not the keyword (#the-interaction-keyword)'],
+      ['img', 'on an img, loading="interaction" is an invalid value (#the-interaction-keyword), and the pseudo-class is for iframe, embed, and object (#the-pseudo-class)'],
+      ['video', 'the pseudo-class is for iframe, embed, and object (#the-pseudo-class)'],
+      ['div', 'the pseudo-class is for iframe, embed, and object (#the-pseudo-class)'],
+    ]) assert_false(waits($(id)), `#${id} should not match :waiting-for-interaction: ${why}`);
+    assert_array_equals([...document.querySelectorAll(':waiting-for-interaction')], [frame], 'only the waiting iframe should match in the whole document');
+  }, ':waiting-for-interaction never matches an element that is not waiting');
+
+  promise_test(async (t) => {
+    const [frame] = await waitingFrame(t);
+    frame.addEventListener('click', (event) => event.preventDefault(), { once: true });
+    frame.click();
+    assert_true(waits(frame), 'a canceled click keeps the iframe waiting, so it should still match (#activation)');
+    frame.click();
+    assert_false(waits(frame),
+      'the activation behavior sets waiting for interaction to false before the frame loads, so the iframe should stop matching as soon as click() returns (#activation: "Set element\'s waiting for interaction to false")');
+  }, ':waiting-for-interaction stops matching as soon as the iframe is activated, before the frame loads');
+
+  promise_test(async (t) => {
+    const [frame] = await waitingFrame(t);
+    frame.loading = 'eager';
+    assert_false(waits(frame), 'the iframe should stop matching as soon as loading changes from interaction (#changing-the-loading-attribute: "Load an iframe waiting for interaction")');
+    const [far] = await waitingFrame(t, 'style="margin-block-start: 20000px"');
+    far.loading = 'lazy';
+    assert_false(waits(far),
+      'an iframe whose loading changes to lazy stops waiting for interaction at once, although it has not loaded (#changing-the-loading-attribute: "Set the element\'s waiting for interaction to false")');
+  }, ':waiting-for-interaction stops matching as soon as loading changes to eager or lazy');
+
+  promise_test(async (t) => {
+    const [frame, record] = await waitingFrame(t);
+    const ran = frameRan(frame);
+    frame.click();
+    await ran;
+    assert_false(waits(frame), 'precondition: a loaded iframe does not match');
+    frame.src = `${FRAME}?same-origin-again`;
+    assert_false(waits(frame), 'a src of the activated origin loads at once, so the iframe should not match (#waiting-for-interaction)');
+    await frameRan(frame);
+    frame.src = `data:text/html,<script>parent.postMessage({type:'frame-ran',href:'pseudo-other'},'*')<\/script>`;
+    assert_true(waits(frame),
+      `an iframe pointed at another origin waits again, so it should match again, as soon as src is set ${MATCHES} (#waiting-for-interaction)`);
+    await settle(t);
+    assert_false(record.ran.some((message) => message.href === 'pseudo-other'), 'and the other origin should not load (#waiting-for-interaction)');
+  }, ':waiting-for-interaction matches again when a loaded iframe is pointed at another origin');
+
+  promise_test(async (t) => {
+    const [frame] = await waitingFrame(t, 'name="pseudo-target"');
+    const ran = frameRan(frame);
+    window.open(`${FRAME}?pseudo-opened`, 'pseudo-target');
+    await ran;
+    assert_false(waits(frame),
+      'a navigation by name ends the wait, so the iframe should no longer match (#navigating-a-waiting-frame: "Set element\'s waiting for interaction to false")');
+  }, ':waiting-for-interaction stops matching when a navigation by name ends the wait');
+
+  promise_test(async (t) => {
+    const [frame] = await waitingFrame(t);
+    const parent = frame.parentNode;
+    frame.remove();
+    assert_false(waits(frame),
+      'an iframe that is removed from its document is no longer waiting, so it should not match (#waiting-for-interaction: "When an iframe element is removed from a document, set its waiting for interaction ... to false")');
+    parent.append(frame);
+    assert_true(waits(frame), `inserted again, it waits again and should match ${MATCHES}`);
+  }, ':waiting-for-interaction does not match an iframe that is removed from the document, and matches when it is inserted again');
+
+  promise_test(async (t) => {
+    const frames = [];
+    for (let i = 0; i < 3; i++) frames.push((await waitingFrame(t))[0]);
+    const ran = frames.map((frame) => frameRan(frame));
+    // The spec's "load all embeds" example.
+    for (const frame of document.querySelectorAll('iframe:waiting-for-interaction')) frame.loading = 'eager';
+    const messages = await Promise.all(ran);
+    assert_array_equals(messages.map((message) => message.href), frames.map((frame) => frame.src), 'every waiting iframe should load (#example-load-all)');
+    assert_equals(document.querySelectorAll('iframe:waiting-for-interaction').length, 0, 'and none should match afterwards');
+  }, 'the "load all embeds" example loads every waiting iframe');
+
+  promise_test(async (t) => {
+    const [frame] = await waitingFrame(t);
+    assert_equals(getComputedStyle(frame).cursor, 'pointer',
+      'a waiting iframe should have cursor: pointer from the user agent style sheet (#ua-style-sheet)');
+    assert_equals(getComputedStyle(frame).objectFit, 'cover', 'and object-fit: cover (#ua-style-sheet)');
+    const ran = frameRan(frame);
+    frame.loading = 'eager';
+    await ran;
+    assert_equals(getComputedStyle(frame).cursor, 'auto', 'once loaded, the rule no longer applies: cursor should be auto again (#ua-style-sheet)');
+    assert_equals(getComputedStyle(frame).objectFit, 'fill', 'and object-fit should be fill again (#ua-style-sheet)');
+  }, 'the user agent style sheet sets cursor: pointer while the iframe waits');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<embed id="e" src="${FRAME}?ua-embed" loading="interaction" width="200" height="100">
+      <object id="o" data="${FRAME}?ua-object" loading="interaction" width="200" height="100"></object>
+      <embed id="e2" src="${FRAME}?ua-embed-eager" width="200" height="100">`);
+    await settle(t);
+    for (const id of ['e', 'o']) {
+      assert_true(waits($(id)), `precondition: the ${$(id).localName} should be waiting ${MATCHES}`);
+      assert_equals(getComputedStyle($(id)).objectFit, 'cover', `a waiting ${$(id).localName} should have object-fit: cover from the user agent style sheet (#ua-style-sheet)`);
+      assert_equals(getComputedStyle($(id)).cursor, 'pointer', `a waiting ${$(id).localName} should have cursor: pointer from the user agent style sheet (#ua-style-sheet)`);
+    }
+    assert_equals(getComputedStyle($('e2')).objectFit, 'fill', 'an embed that does not wait keeps object-fit: fill');
+    assert_equals(getComputedStyle($('e2')).cursor, 'auto', 'an embed that does not wait keeps cursor: auto');
+  }, 'the user agent style sheet rule applies to a waiting embed and object');
+
+  promise_test(async (t) => {
+    const style = document.createElement('style');
+    style.textContent = `
+      .author-fit { object-fit: contain; cursor: help; }
+      :where(.author-zero) { object-fit: scale-down; }
+      .author-revert { object-fit: revert; cursor: revert; }`;
+    document.head.append(style);
+    t.add_cleanup(() => style.remove());
+    const [frame] = await waitingFrame(t, 'class="author-fit"');
+    assert_equals(getComputedStyle(frame).objectFit, 'contain', 'an author rule should win over the user agent rule for object-fit (#ua-style-sheet: the rule is in the user agent style sheet; #the-facade: the poster is placed "using the element\'s object-fit and object-position properties")');
+    assert_equals(getComputedStyle(frame).cursor, 'help', 'and for cursor (#ua-style-sheet)');
+    frame.className = 'author-zero';
+    assert_equals(getComputedStyle(frame).objectFit, 'scale-down', 'an author rule with zero specificity should win too: the rule is in the user agent origin (#ua-style-sheet)');
+    frame.className = 'author-revert';
+    assert_equals(getComputedStyle(frame).objectFit, 'cover', 'revert in an author rule should return to the user agent rule\'s object-fit: cover (#ua-style-sheet)');
+    assert_equals(getComputedStyle(frame).cursor, 'pointer', 'and to its cursor: pointer (#ua-style-sheet)');
+  }, 'the rule is in the user agent style sheet: author rules win over it, and revert returns to it');
+
+  promise_test(async (t) => {
+    const style = document.createElement('style');
+    style.textContent = `
+      iframe.branded::poster-button { background-color: rgb(220, 20, 60); border-radius: 12px; inline-size: 77px; opacity: 0.5; }
+      iframe.branded:waiting-for-interaction { background-color: rgb(1, 2, 3); color: rgb(4, 5, 6); }`;
+    document.head.append(style);
+    t.add_cleanup(() => style.remove());
+    const [frame] = await waitingFrame(t, 'class="branded" title="Video"');
+    const button = getComputedStyle(frame, '::poster-button');
+    assert_equals(button.backgroundColor, 'rgb(220, 20, 60)', 'an author rule should style the background of ::poster-button (#the-pseudo-element: "authors can style with any property"; #example-styling)');
+    assert_equals(button.borderTopLeftRadius, '12px', 'and its border-radius (#the-pseudo-element)');
+    assert_equals(button.width, '77px', 'and its size (#the-pseudo-element)');
+    assert_equals(button.opacity, '0.5', 'and any other property, such as opacity (#the-pseudo-element)');
+    assert_equals(getComputedStyle(frame).backgroundColor, 'rgb(1, 2, 3)', 'a rule with :waiting-for-interaction should style the iframe while it waits (#example-styling)');
+    const ran = frameRan(frame);
+    frame.click();
+    await ran;
+    assert_not_equals(getComputedStyle(frame).backgroundColor, 'rgb(1, 2, 3)', 'and should stop applying once the frame has loaded (#the-pseudo-class)');
+  }, 'authors can style ::poster-button, and the iframe with :waiting-for-interaction');
 </script>

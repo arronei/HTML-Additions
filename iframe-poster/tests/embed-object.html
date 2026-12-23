@@ -1,6 +1,7 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>Click-to-load iframes: embed and object</title>
+<meta name="timeout" content="long">
 <link rel="help" href="https://arronei.github.io/HTML-Additions/iframe-poster/spec/#embed-and-object">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
@@ -129,15 +130,129 @@
       const url = unique('attribute');
       const $ = fixture(t, markup(url, 'loading="interaction"'));
       await settle(t);
+      assert_false(didRun(url), `precondition: the ${kind} should be waiting for interaction, so nothing has loaded in it (#embed-and-object: "What waits")`);
       assert_equals($('e').getAttribute(resource), url, 'content attribute');
       assert_equals($('e')[resource], url, 'IDL attribute');
     }, `a waiting ${kind} keeps the ${resource} the author wrote`);
   }
 
   promise_test(async (t) => {
-    const $ = fixture(t, '<embed id="e" loading="interaction" width="200" height="100"><object id="o" loading="interaction" width="200" height="100">fallback</object>');
+    const control = unique('nothing-control');
+    const $ = fixture(t, `<embed id="e" loading="interaction" width="200" height="100"><object id="o" loading="interaction" width="200" height="100">fallback</object>
+      <object id="c" data="${control}" loading="interaction" width="200" height="100"><span id="cf">fallback</span></object>`);
     await settle(t);
+    assert_false(didRun(control), 'precondition: an object with data and loading="interaction" should be waiting, so nothing has loaded in it (#embed-and-object: "What waits")');
+    assert_equals($('cf').getClientRects().length, 0, 'precondition: the fallback of the waiting object should not be rendered (#embed-and-object: "an object element\'s fallback content is not rendered")');
     assert_equals($('o').innerText.trim(), 'fallback', 'an object with no data renders its fallback');
     assert_false($('o').matches('[role=button]'));
   }, 'an embed or object with nothing to load does not wait');
+
+  // New subtests.
+
+  const AS_IFRAME = '#embed-and-object: "Everything this specification says about an iframe element applies to an embed or object element whose loading attribute is in the Interaction state"';
+
+  for (const [kind, resource, markup] of KINDS) {
+    promise_test(async (t) => {
+      const url = unique('first-origin');
+      const next = unique('same-origin');
+      const $ = fixture(t, markup(url, 'loading="interaction"'));
+      await settle(t);
+      assert_false(didRun(url), `precondition: the ${kind} should be waiting`);
+      $('e').click();
+      await whenRan(t, url);
+      $('e').setAttribute(resource, next);
+      await eventually(t, () => didRun(next),
+        `after activation, a ${resource} of the same origin should load at once (#embed-and-object: only "changing it to another origin after activation makes it wait again"; #waiting-for-interaction)`);
+    }, `after activation, a ${kind} pointed at the same origin loads at once`);
+
+    promise_test(async (t) => {
+      const url = unique('default-size');
+      const styled = unique('css-size');
+      const tag = kind === 'embed' ? [`<embed id="e" src="${url}" loading="interaction">`, `<embed id="s" src="${styled}" loading="interaction" style="inline-size: 240px; block-size: 120px">`]
+        : [`<object id="e" data="${url}" loading="interaction"></object>`, `<object id="s" data="${styled}" loading="interaction" style="inline-size: 240px; block-size: 120px"></object>`];
+      const $ = fixture(t, tag.join(' '));
+      await settle(t);
+      assert_false(didRun(url) || didRun(styled), `precondition: both ${kind} elements should be waiting`);
+      const box = $('e').getBoundingClientRect();
+      assert_equals(box.width, 300, `a waiting ${kind} without width and height should be 300 CSS pixels wide (#embed-and-object: Size, "the default size of a replaced element, 300 by 150 CSS pixels")`);
+      assert_equals(box.height, 150, `a waiting ${kind} without width and height should be 150 CSS pixels high (#embed-and-object: Size)`);
+      const cssBox = $('s').getBoundingClientRect();
+      assert_equals(cssBox.width, 240, `the facade of a ${kind} sized by CSS should have that width (#embed-and-object: Size, "from its width and height attributes or from CSS")`);
+      assert_equals(cssBox.height, 120, `the facade of a ${kind} sized by CSS should have that height (#embed-and-object: Size)`);
+    }, `a waiting ${kind} is 300 by 150 without a size, and takes its size from CSS`);
+
+    promise_test(async (t) => {
+      const url = unique('navigable');
+      const $ = fixture(t, markup(url, 'loading="interaction"'));
+      await settle(t);
+      assert_false(didRun(url), `precondition: the ${kind} should be waiting`);
+      const during = window.length;
+      $('e').click();
+      await whenRan(t, url);
+      assert_equals(window.length, during + 1,
+        `the page should gain one child navigable when the ${kind} loads its document: while it waited it had none (#embed-and-object: "no plugin or content navigable is created")`);
+    }, `a waiting ${kind} has no content navigable until it loads`);
+
+    for (const [name, change] of [
+      ['setting loading to lazy, which is not a keyword for it,', (el) => el.setAttribute('loading', 'lazy')],
+      ['removing the loading attribute', (el) => el.removeAttribute('loading')],
+      ['setting loading to an invalid value', (el) => { el.loading = 'interactions'; }],
+    ]) {
+      promise_test(async (t) => {
+        const url = unique('leaves-interaction');
+        const $ = fixture(t, markup(url, 'loading="interaction"'));
+        await settle(t);
+        assert_false(didRun(url), `precondition: the ${kind} should be waiting`);
+        change($('e'));
+        await eventually(t, () => didRun(url),
+          `the ${kind}'s loading attribute left the Interaction state, so it should load at once (#embed-and-object: Changing loading; "The elements have no lazy keyword")`);
+      }, `${name} loads a waiting ${kind}`);
+    }
+
+    promise_test(async (t) => {
+      const waits = unique('keyword');
+      const loads = [unique('lazy'), unique('near-miss'), unique('upper-eager')];
+      const $ = fixture(t, markup(waits, 'loading="InterAction"')
+        + markup(loads[0], 'loading="lazy"').replace('id="e"', '') + markup(loads[1], 'loading="interaction "').replace('id="e"', '')
+        + markup(loads[2], 'loading="EAGER"').replace('id="e"', ''));
+      for (const url of loads) {
+        await eventually(t, () => didRun(url),
+          `a ${kind} whose loading attribute is not the interaction keyword is in the Eager state and should load at once (#embed-and-object: "eager, which is also the missing value default and the invalid value default")`);
+      }
+      await settle(t);
+      assert_false(didRun(waits), `a ${kind} with loading="InterAction" should wait: the keyword is ASCII case-insensitive (#embed-and-object: "an enumerated attribute")`);
+    }, `only the interaction keyword, in any case, makes a ${kind} wait`);
+
+    promise_test(async (t) => {
+      const url = unique('moved');
+      const $ = fixture(t, markup(url, 'loading="interaction"'));
+      await settle(t);
+      assert_false(didRun(url), `precondition: the ${kind} should be waiting`);
+      $('e').click();
+      await whenRan(t, url);
+      const el = $('e');
+      const parent = el.parentNode;
+      el.remove();
+      ran.length = 0;
+      parent.append(el);
+      await settle(t);
+      assert_false(didRun(url),
+        `an activated ${kind} that is removed and inserted again should wait again (#waiting-for-interaction: "An iframe that is inserted again waits again"; ${AS_IFRAME})`);
+      el.click();
+      await eventually(t, () => didRun(url), `and activation should load it again (#activation)`);
+    }, `an activated ${kind} that is removed and inserted again waits again`);
+  }
+
+  promise_test(async (t) => {
+    const missing = new URL(`missing.html?${++count}`, FRAME).href; // No such file: the object can't show it.
+    const $ = fixture(t, `<object id="e" data="${missing}" loading="interaction" width="200" height="100"><span id="f">fallback</span></object>
+      <object id="c" width="200" height="100"><span id="cf">fallback</span></object>`);
+    await settle(t);
+    assert_greater_than($('cf').getClientRects().length, 0, 'precondition: an object with no data renders its fallback content');
+    assert_equals($('f').getClientRects().length, 0,
+      'the fallback content of a waiting object should not be rendered (#embed-and-object: "an object element\'s fallback content is not rendered")');
+    $('e').click();
+    await eventually(t, () => $('f').getClientRects().length > 0,
+      'after activation, an object that can\'t show its resource should render its fallback content (#example-embed-object: the fallback "shows in a browser that can\'t display the PDF, after activation")');
+  }, 'a waiting object does not render its fallback content; after activation it does when the resource can\'t be shown');
 </script>

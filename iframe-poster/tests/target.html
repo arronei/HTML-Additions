@@ -1,6 +1,7 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>Click-to-load iframes: navigating a waiting frame by name</title>
+<meta name="timeout" content="long">
 <link rel="help" href="https://arronei.github.io/HTML-Additions/iframe-poster/spec/#navigating-a-waiting-frame">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
@@ -60,4 +61,82 @@
     frame.src = `${FRAME}?same-origin-after`;
     assert_equals((await next).href, frame.src, 'the same origin as the link loads at once');
   }, 'after a link ends the wait, a src of the same origin as the link loads at once');
+
+  // New subtests.
+
+  promise_test(async (t) => {
+    const [frame, record] = await waitingFrame(t);
+    const ran = frameRan(frame);
+    frame.contentWindow.location = `${FRAME}?location`;
+    await ran;
+    await assert_wait_ended(t, frame, record, `${FRAME}?location`);
+  }, 'a script that sets a waiting frame\'s location loads the URL there and ends the wait');
+
+  promise_test(async (t) => {
+    const [frame, record, $] = await waitingFrame(t, `<a id="a" target="NAME" href="${FRAME}?link-then-other">link</a>`);
+    const ran = frameRan(frame);
+    $('a').click();
+    await ran;
+    const other = `data:text/html,<script>parent.postMessage({type:'frame-ran',href:'other-after-link'},'*')<\/script>`;
+    frame.src = other;
+    await settle(t);
+    assert_false(record.ran.some((message) => message.href === 'other-after-link'),
+      'after a link ended the wait, a src of another origin than the link\'s should wait again (#navigating-a-waiting-frame: the steps set "its activated origin to the origin of the navigation\'s URL"; #waiting-for-interaction)');
+    const next = frameRan(frame);
+    frame.click();
+    assert_equals((await next).href, 'other-after-link', 'and activation should load it (#activation)');
+  }, 'after a link ends the wait, a src of another origin waits again');
+
+  promise_test(async (t) => {
+    const link = `${onHost('www1')}?cross-origin-link`;
+    const [frame, record, $] = await waitingFrame(t, `<a id="a" target="NAME" href="${link}">link</a>`);
+    const ran = frameRan(frame);
+    $('a').click();
+    assert_equals((await ran).href, link, 'precondition: the link on another origin loaded in the frame');
+    const next = frameRan(frame);
+    frame.src = `${onHost('www1')}?same-origin-as-link`;
+    assert_equals((await next).href, frame.src,
+      'the activated origin is the origin of the link\'s URL, so a src of that origin should load at once (#navigating-a-waiting-frame: "its activated origin to the origin of the navigation\'s URL")');
+  }, 'after a link to another origin ends the wait, a src of the link\'s origin loads at once');
+
+  promise_test(async (t) => {
+    const link = `${onHost('www1')}?cross-origin-link-2`;
+    const [frame, record, $] = await waitingFrame(t, `<a id="a" target="NAME" href="${link}">link</a>`);
+    const own = frame.src;
+    const ran = frameRan(frame);
+    $('a').click();
+    assert_equals((await ran).href, link, 'precondition: the link on another origin loaded in the frame');
+    frame.src = `${own}&again`;
+    await settle(t);
+    assert_equals(record.ran.length, 1,
+      'the activated origin is the link\'s, not the origin of the element\'s own src, so a src of the element\'s first origin should wait (#navigating-a-waiting-frame; #waiting-for-interaction)');
+    const next = frameRan(frame);
+    frame.click();
+    assert_equals((await next).href, frame.src, 'and activation should load it (#activation)');
+  }, 'after a link to another origin ends the wait, a src of the element\'s own first origin waits');
+
+  promise_test(async (t) => {
+    const name = `target-object-${++count}`;
+    const own = `${FRAME}?object-own-${count}`;
+    const link = `${FRAME}?object-link-${count}`;
+    const $ = fixture(t, `<object id="o" name="${name}" data="${own}" loading="interaction" width="200" height="100"></object>
+      <a id="a" target="${name}" href="${link}">link</a>`);
+    // An object has no load record of its own here, so documents are told apart by their URL. Other frames on the page,
+    // such as the one settle() loads, are not counted.
+    const ran = [];
+    const listener = (event) => { if (event.data?.type === 'frame-ran' && [own, link].includes(event.data.href)) ran.push([event.data.href, event.source]); };
+    window.addEventListener('message', listener);
+    t.add_cleanup(() => window.removeEventListener('message', listener));
+    await settle(t);
+    assert_equals(ran.length, 0, 'precondition: the object should be waiting for interaction, so nothing has loaded in it (#embed-and-object)');
+    $('a').click();
+    await eventually(t, () => ran.length > 0,
+      'a link that targets a waiting object by its name should load (#embed-and-object: "#navigating-a-waiting-frame applies to an object element with a name attribute")');
+    assert_equals(ran[0][0], link, 'the link\'s URL should load, not the object\'s own data (#navigating-a-waiting-frame)');
+    assert_equals(ran[0][1], $('o').contentWindow, 'it should load in the object, not in a new window (#embed-and-object: Navigation by name)');
+    $('o').click();
+    await settle(t);
+    assert_array_equals(ran.map(([href]) => href), [link],
+      'the wait is over, so a click loads nothing, and the object\'s own data never loads (#navigating-a-waiting-frame: "The resource the element was waiting for is not loaded")');
+  }, 'a link that targets a waiting object by name loads there and ends the wait');
 </script>

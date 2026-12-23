@@ -1,6 +1,7 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>Click-to-load iframes: activation</title>
+<meta name="timeout" content="long">
 <link rel="help" href="https://arronei.github.io/HTML-Additions/iframe-poster/spec/#activation">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
@@ -25,6 +26,9 @@
     const $ = fixture(t, `<iframe id="f" src="${FRAME}?try=${attempt}&${Math.random()}" loading="interaction" title="Video" ${attributes}></iframe>`);
     const record = watch($('f'));
     await settle(t);
+    // In a browser without the feature the frame has loaded by now. Every subtest fails here, and none waits for a
+    // frame that will never load again.
+    assert_waiting($('f'), record);
     return [$('f'), record];
   }
 
@@ -113,4 +117,122 @@
     await test_driver.click(frame);
     assert_equals((await ran).href, 'srcdoc');
   }, 'clicking a srcdoc facade runs the inline document');
+
+  // New subtests.
+
+  promise_test(async (t) => {
+    const [frame, record] = await waitingFrame(t);
+    const clicks = [];
+    frame.addEventListener('click', (event) => clicks.push(event.target));
+    const ran = frameRan(frame);
+    // The corner of the facade, far from the play button in its center. The frame is 320 by 180.
+    await new test_driver.Actions().pointerMove(-150, -80, { origin: frame }).pointerDown().pointerUp().send();
+    assert_equals((await ran).href, frame.src,
+      'a click on the facade away from its button should load the frame (#activation: "A click anywhere on the facade, not only on its button, activates it")');
+    assert_array_equals(clicks, [frame], 'one click event should fire at the iframe element (#activation)');
+    assert_equals(record.ran.length, 1, 'the frame should load once');
+  }, 'a click in the corner of the facade, away from the play button, loads the frame');
+
+  promise_test(async (t) => {
+    const [frame] = await waitingFrame(t);
+    const clicks = [];
+    frame.addEventListener('click', (event) => clicks.push([event.isTrusted, event instanceof PointerEvent || event instanceof MouseEvent, event.bubbles, event.cancelable]));
+    const ran = frameRan(frame);
+    await test_driver.click(frame);
+    await ran;
+    assert_equals(clicks.length, 1, 'precondition: one click event fired at the iframe (#activation)');
+    const [trusted, mouse, bubbles, cancelable] = clicks[0];
+    assert_true(trusted, 'the click event that the user\'s click fires at the facade should be trusted (#activation: "by firing a click event at it"; the activation behavior passes activation only when "event\'s isTrusted attribute is true")');
+    assert_true(mouse, 'it should be a MouseEvent, as for a button');
+    assert_true(bubbles, 'it should bubble, as a click does');
+    assert_true(cancelable, 'it should be cancelable, so a page can ask for consent first (#activation)');
+  }, 'the click event that a real click fires at the facade is a trusted, cancelable click');
+
+  promise_test(async (t) => {
+    const [frame, record] = await waitingFrame(t, 'allow="fullscreen"', 'fullscreen');
+    const ran = frameRan(frame);
+    assert_true(frame.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })), 'precondition: the event was not canceled');
+    const message = await ran;
+    assert_equals(message.href, frame.src,
+      'a click event that script dispatches should run the activation behavior and load the frame (#activation: "its activation behavior")');
+    assert_false(message.fullscreen,
+      'an untrusted click passes no activation, so the new document should not be able to go fullscreen (#activation: "If event\'s isTrusted attribute is true")');
+    assert_false(message.active, 'userActivation.isActive should be false in the new document (#passing-activation)');
+  }, 'a click event dispatched by script loads the frame without passing activation');
+
+  promise_test(async (t) => {
+    const [frame, record] = await waitingFrame(t);
+    frame.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    await frameRan(frame);
+    assert_equals(record.ran.length, 1, 'precondition: the first click loaded the frame');
+    frame.click();
+    frame.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    await settle(t);
+    assert_equals(record.ran.length, 1,
+      'a click on an iframe that no longer waits should load nothing (#activation: "If element\'s waiting for interaction is false, then return")');
+    assert_equals(record.loads, 1, 'and no second load event should fire');
+  }, 'once the frame has loaded, further clicks on the iframe load nothing');
+
+  promise_test(async (t) => {
+    const [frame, record] = await waitingFrame(t);
+    let canceled = 0;
+    const cancel = (event) => { canceled++; event.preventDefault(); };
+    frame.addEventListener('click', cancel);
+    frame.click();
+    frame.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    await settle(t);
+    assert_equals(canceled, 2, 'precondition: both clicks reached the listener');
+    assert_unloaded(frame, record);
+    frame.removeEventListener('click', cancel);
+    const ran = frameRan(frame);
+    frame.click();
+    assert_equals((await ran).href, frame.src,
+      'after canceled clicks the iframe should still be waiting, so the next click loads it (#activation: "If a click event listener cancels the event, the element keeps waiting")');
+  }, 'canceled clicks from script keep the iframe waiting, and a later click loads it');
+
+  promise_test(async (t) => {
+    const [frame, record] = await waitingFrame(t);
+    let canceled = 0;
+    const cancel = (event) => { canceled++; event.preventDefault(); };
+    frame.addEventListener('click', cancel);
+    await test_driver.click(frame);
+    frame.click();
+    await settle(t);
+    assert_equals(canceled, 2, 'precondition: the real click and the script click both reached the listener, which canceled them');
+    assert_unloaded(frame, record);
+    // The user has not agreed to anything yet, so the frame's own origin is not an activated origin.
+    const next = `${FRAME}?after-canceled-click&${Math.random()}`;
+    frame.src = next;
+    await settle(t);
+    assert_equals(record.ran.length, 0,
+      'a canceled click is not an activation, so the iframe is still waiting and a src of the same origin set afterwards should not load (#activation: "If a click event listener cancels the event, the element keeps waiting"; #patch-process-iframe-attributes: "the element keeps waiting, now for the new resource")');
+    assert_equals(frame.contentDocument?.URL, 'about:blank', 'and the iframe should keep its initial about:blank document (#patch-process-iframe-attributes)');
+    frame.removeEventListener('click', cancel);
+    const ran = frameRan(frame);
+    frame.click();
+    assert_equals((await ran).href, next, 'activation should then load the new src (#activation)');
+  }, 'a canceled click is not an activation: a src set afterwards still waits');
+
+  promise_test(async (t) => {
+    const [frame] = await waitingFrame(t);
+    const ran = frameRan(frame);
+    await test_driver.click(frame);
+    await ran;
+    // The frame's page reports each click it gets.
+    const clicked = new Promise((resolve) => window.addEventListener('message', function listener(event) {
+      if (event.source !== frame.contentWindow || event.data?.type !== 'frame-clicked') return;
+      window.removeEventListener('message', listener);
+      resolve(event.data);
+    }));
+    const elementClicks = [];
+    frame.addEventListener('click', (event) => elementClicks.push(event));
+    await test_driver.click(frame);
+    const message = await Promise.race([clicked, pause(t, 3000).then(() => null)]);
+    assert_not_equals(message, null,
+      'once the frame has loaded, the facade is gone, so a click on the iframe should reach the frame\'s document (#the-facade: the facade is rendered only "While an iframe element is waiting for interaction")');
+    assert_true(message.trusted, 'the click in the frame\'s document should be the user\'s click');
+    assert_true(message.active,
+      'the frame\'s document should have transient activation after the user clicks in it (#passing-activation: "Once the user interacts with the loaded frame itself, the frame has ordinary user activation")');
+    assert_equals(elementClicks.length, 0, 'the click goes to the frame\'s document, not to the iframe element: it is no longer a button (#activation: only "While an iframe element is waiting for interaction")');
+  }, 'once the frame has loaded, a click goes to the frame\'s document, which then has ordinary user activation');
 </script>

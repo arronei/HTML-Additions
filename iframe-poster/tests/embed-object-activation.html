@@ -1,0 +1,115 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Click-to-load iframes: activating, focusing, and naming a waiting embed or object</title>
+<meta name="timeout" content="long">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/iframe-poster/spec/#embed-and-object">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/iframe-poster/spec/#activation">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/iframe-poster/spec/#a11y">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const TAB = '\uE004';
+  const ENTER = '\uE007';
+  const SPACE = '\uE00D';
+  const press = (key) => new test_driver.Actions().keyDown(key).keyUp(key).send();
+  // A real pointer click in the middle of the element's box.
+  const pointerClick = (el) => new test_driver.Actions().pointerMove(0, 0, { origin: el }).pointerDown().pointerUp().send();
+  const AS_IFRAME = '#embed-and-object: "Everything this specification says about an iframe element applies to an embed or object element whose loading attribute is in the Interaction state"';
+
+  // An embed has no contentWindow to compare a message's source with, so documents are told apart by their URL.
+  const ran = new Map();
+  window.addEventListener('message', (event) => { if (event.data?.type === 'frame-ran') ran.set(event.data.href, event.data); });
+  let count = 0;
+  const unique = (label, attempt = '') => `${FRAME}?try=${attempt}&${label}-${++count}`;
+  const KINDS = [
+    ['embed', (url, attrs = '') => `<embed id="e" src="${url}" width="200" height="100" ${attrs}>`],
+    ['object', (url, attrs = '') => `<object id="e" data="${url}" width="200" height="100" ${attrs}>fallback</object>`],
+  ];
+
+  for (const [kind, markup] of KINDS) {
+    // The element between two buttons, waiting. In a browser without the feature it has loaded, and the subtest
+    // fails at the precondition.
+    async function waiting(t, attrs = 'title="Annual report"', attempt = '') {
+      const url = unique(kind, attempt);
+      const $ = fixture(t, `<button id="before">Before</button>${markup(url, `loading="interaction" ${attrs}`)}<button id="after">After</button>`);
+      await settle(t);
+      assert_false(ran.has(url), `precondition: the ${kind} should be waiting for interaction, so nothing has loaded in it (#embed-and-object: "What waits")`);
+      return [$('e'), url, $];
+    }
+    const loaded = (t, url, why) => eventually(t, () => ran.get(url), why);
+
+    promise_test(async (t) => {
+      const [el, url] = await waiting(t, 'title="Annual report"', 'popup');
+      const clicks = [];
+      el.addEventListener('click', (event) => clicks.push(event.target));
+      await pointerClick(el);
+      const message = await loaded(t, url, `a click on the facade of a waiting ${kind} should load it (#embed-and-object: Activation, "The user activates the element as #activation describes")`);
+      assert_array_equals(clicks, [el], `one click event should fire at the ${kind} (#activation)`);
+      assert_false(message.active, `no activation is passed into what a ${kind} loads, so userActivation.isActive should be false there (#embed-and-object: "they have no named features, and no activation is passed into what they load")`);
+      assert_false(message.popup, `and the document should not be able to open a popup (#embed-and-object: Activation)`);
+    }, `a real click loads a waiting ${kind} and passes no activation into it`);
+
+    promise_test(async (t) => {
+      const [el, url] = await waiting(t);
+      el.addEventListener('click', (event) => event.preventDefault(), { once: true });
+      await pointerClick(el);
+      await settle(t);
+      assert_false(ran.has(url), `a canceled click should keep the ${kind} waiting (#activation: "If a click event listener cancels the event, the element keeps waiting")`);
+      await pointerClick(el);
+      await loaded(t, url, `the ${kind} should still be waiting, so the next click loads it (#activation)`);
+    }, `canceling a real click keeps a waiting ${kind} waiting`);
+
+    promise_test(async (t) => {
+      const [el, url, $] = await waiting(t);
+      $('before').focus();
+      await press(TAB);
+      assert_equals(document.activeElement, el,
+        `Tab should reach a waiting ${kind} (#activation: "is sequentially focusable, as if its tabindex attribute were 0"; ${AS_IFRAME})`);
+      await press(TAB);
+      assert_equals(document.activeElement, $('after'), `and a second Tab should leave it: the facade is one tab stop (#a11y)`);
+    }, `a waiting ${kind} is one tab stop`);
+
+    for (const [name, key] of [['Enter', ENTER], ['Space', SPACE]]) {
+      promise_test(async (t) => {
+        const [el, url] = await waiting(t);
+        const clicks = [];
+        el.addEventListener('click', (event) => clicks.push(event.target));
+        el.focus();
+        assert_equals(document.activeElement, el, `focus() should focus a waiting ${kind} (#activation: "it is a focusable area")`);
+        await press(key);
+        await loaded(t, url, `${name} on the focused ${kind} should load it (#activation: "as it would a button element")`);
+        assert_array_equals(clicks, [el], `${name} should fire one click event at the ${kind} (#activation)`);
+      }, `${name} on a focused waiting ${kind} loads it`);
+    }
+
+    promise_test(async (t) => {
+      const [el, url] = await waiting(t, 'title="Annual report (PDF)" poster="resources/poster.png"');
+      assert_equals(await test_driver.get_computed_role(el), 'button',
+        `a waiting ${kind} should be exposed as a button (#a11y: "user agents must expose it to accessibility APIs as a button"; ${AS_IFRAME})`);
+      assert_equals(await test_driver.get_computed_label(el), 'Annual report (PDF)',
+        `its accessible name should be its title, and the poster adds nothing to it (#a11y: "Its accessible name is its title attribute"; "The poster is decoration")`);
+      el.click();
+      await loaded(t, url, `click() should load the ${kind}`);
+      assert_not_equals(await test_driver.get_computed_role(el), 'button',
+        `once it has loaded, the ${kind} should no longer be exposed as a button (#a11y: "Once the frame loads, the element is exposed as a frame again")`);
+    }, `a waiting ${kind} is a button named by its title, and not a button once it has loaded`);
+
+    promise_test(async (t) => {
+      const url = `${onHost('www1')}?${kind}-host-${++count}`;
+      const $ = fixture(t, markup(url, 'loading="interaction"'));
+      await settle(t);
+      assert_false(ran.has(url), `precondition: the ${kind} should be waiting`);
+      assert_equals(await test_driver.get_computed_role($('e')), 'button', `a waiting ${kind} should be exposed as a button (#a11y)`);
+      const label = await test_driver.get_computed_label($('e'));
+      assert_true(label.includes(new URL(url).hostname),
+        `without a title, the name of a waiting ${kind} should include the host it will load from, ${new URL(url).hostname}, but it is ${JSON.stringify(label)} (#a11y: "the user agent supplies a name that includes the host of the frame's URL")`);
+    }, `a waiting ${kind} without a title is named with the host it will load from`);
+  }
+</script>

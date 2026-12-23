@@ -59,8 +59,7 @@
   }
 
   // §3 Rendering. The slot is padding that is always there; the cross is a background that is there while the button
-  // is shown. A drop-down select draws its arrow in its own end padding, which script can't move, so the
-  // polyfill's slot is before the arrow, where the spec puts it after.
+  // is shown. A drop-down select draws its arrow in its own end padding, so its slot is before that.
   const INPUT = 'input[clearable]:is([type=text i], [type=search i], [type=tel i], [type=url i], [type=email i], ' +
     '[type=password i], [type=date i], [type=month i], [type=week i], [type=time i], [type=datetime-local i], ' +
     '[type=number i], [type=file i], :not([type]))';

@@ -80,8 +80,7 @@ A form control can't have a button as a child, so the polyfill can't put a real 
    the control has its default action prevented.
 7. **Timing.** Controls added to the page and attribute changes are seen a microtask late, a form reset a task late.
    A control disabled or enabled through a `<fieldset>` is seen when the fieldset's `disabled` attribute changes.
-8. **Selects.** A drop-down select's cross is before its arrow, where the spec puts it after: script can't move the
-   arrow a browser draws. A list box gets no cross: its options cover its box. Delete and Backspace clear it. Setting an
+8. **Selects.** A list box gets no cross: its options cover its box. Delete and Backspace clear it. Setting an
    option's `selected` from script isn't seen until the next event on the select.
 9. **The file list.** It is an element after the control, not part of its box, so it takes part in the page's
    layout and selectors (`input + *`, `:last-child`), and the control still shows "3 files" beside it. It isn't

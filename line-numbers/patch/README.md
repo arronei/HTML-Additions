@@ -88,6 +88,7 @@ The patch changes these files:
 - `chrome/browser/flag_descriptions.h`
 - `third_party/blink/renderer/core/css/css_selector.cc`
 - `third_party/blink/renderer/core/css/css_selector.h`
+- `third_party/blink/renderer/core/css/css_test_helpers.cc`
 - `third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc`
 - `third_party/blink/renderer/core/css/parser/css_selector_parser.cc`
 - `third_party/blink/renderer/core/css/rule_set.cc`

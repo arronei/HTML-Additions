@@ -90,6 +90,7 @@ The patch changes these files:
 - `third_party/blink/renderer/bindings/idl_in_core.gni`
 - `third_party/blink/renderer/core/css/css_properties.json5`
 - `third_party/blink/renderer/core/css/resolver/style_adjuster.cc`
+- `third_party/blink/renderer/core/css/style_engine.cc`
 - `third_party/blink/renderer/core/dom/container_node.cc`
 - `third_party/blink/renderer/core/html/build.gni`
 - `third_party/blink/renderer/core/html/forms/html_legend_element.cc`

@@ -1,4 +1,4 @@
-From 14bd15a96c565fa36d592720ffcac46ca781c55d Mon Sep 17 00:00:00 2001
+From 5ab72e5af64b9d103502b46f08f7fb1d12fcc8f0 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 09:35:27 -0800
 Subject: [PATCH] [Project Incubator] The chart element
@@ -19,6 +19,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../blink/renderer/bindings/idl_in_core.gni   |   3 +
  .../renderer/core/css/css_properties.json5    |   5 +
  .../core/css/resolver/style_adjuster.cc       |  80 +-
+ .../blink/renderer/core/css/style_engine.cc   |   6 +-
  .../blink/renderer/core/dom/container_node.cc |   7 +
  .../blink/renderer/core/html/build.gni        |   6 +
  .../core/html/forms/html_legend_element.cc    |   9 +
@@ -26,7 +27,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../renderer/core/html/html_axis_element.cc   |  36 +
  .../renderer/core/html/html_axis_element.h    |  35 +
  .../renderer/core/html/html_axis_element.idl  |  14 +
- .../renderer/core/html/html_chart_element.cc  | 700 ++++++++++++
+ .../renderer/core/html/html_chart_element.cc  | 707 +++++++++++++
  .../renderer/core/html/html_chart_element.h   | 157 +++
  .../renderer/core/html/html_chart_element.idl |  16 +
  .../renderer/core/html/html_data_element.cc   |  41 +
@@ -48,7 +49,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../renderer/core/layout/layout_object.h      |   5 +
  .../core/layout/table/table_child_iterator.cc |  22 +-
  .../layout/table/table_layout_algorithm.cc    |   8 +-
- .../core/paint/box_fragment_painter.cc        |  27 +-
+ .../core/paint/box_fragment_painter.cc        |  39 +-
  .../blink/renderer/core/paint/build.gni       |   2 +
  .../renderer/core/paint/chart_painter.cc      | 198 ++++
  .../blink/renderer/core/paint/chart_painter.h |  40 +
@@ -121,7 +122,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../chart-element/resources/reftest.js        |  39 +
  .../wpt_internal/chart-element/ua-styles.html | 187 ++++
  tools/metrics/histograms/enums.xml            |   2 +
- 109 files changed, 8232 insertions(+), 20 deletions(-)
+ 110 files changed, 8256 insertions(+), 21 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/html_axis_element.cc
  create mode 100644 third_party/blink/renderer/core/html/html_axis_element.h
  create mode 100644 third_party/blink/renderer/core/html/html_axis_element.idl
@@ -464,6 +465,30 @@ index 2f5e232ab8214..c7ceb0da5a290 100644
      case ElementType::kHTMLSlotElement:
      case ElementType::kHTMLSourceElement:
      case ElementType::kHTMLSpanElement:
+diff --git a/third_party/blink/renderer/core/css/style_engine.cc b/third_party/blink/renderer/core/css/style_engine.cc
+index dc7d137b41bb8..4f38558f4171d 100644
+--- a/third_party/blink/renderer/core/css/style_engine.cc
++++ b/third_party/blink/renderer/core/css/style_engine.cc
+@@ -106,6 +106,7 @@
+ #include "third_party/blink/renderer/core/html/forms/html_select_element.h"
+ #include "third_party/blink/renderer/core/html/html_anchor_element.h"
+ #include "third_party/blink/renderer/core/html/html_body_element.h"
++#include "third_party/blink/renderer/core/html/html_chart_element.h"
+ #include "third_party/blink/renderer/core/html/html_html_element.h"
+ #include "third_party/blink/renderer/core/html/html_slot_element.h"
+ #include "third_party/blink/renderer/core/html/track/text_track.h"
+@@ -4350,7 +4351,10 @@ void StyleEngine::ReattachContainerSubtree(Element& container) {
+   // be sufficient.
+ 
+   DCHECK(container.NeedsReattachLayoutTree());
+-  DCHECK(CountersChanged() || DynamicTo<HTMLFieldSetElement>(container));
++  // Project Incubator: a chart that is a size container is marked in
++  // HTMLChartElement::DidRecalcStyle when its parts change, as a fieldset is.
++  DCHECK(CountersChanged() || DynamicTo<HTMLFieldSetElement>(container) ||
++         IsA<HTMLChartElement>(container));
+ 
+   ScriptForbiddenScope forbid_script;
+   SlotAssignmentRecalcForbiddenScope forbid_slot_recalc;
 diff --git a/third_party/blink/renderer/core/dom/container_node.cc b/third_party/blink/renderer/core/dom/container_node.cc
 index 74d1341d5f26b..72ace0c667753 100644
 --- a/third_party/blink/renderer/core/dom/container_node.cc
@@ -673,10 +698,10 @@ index 0000000000000..53b7ac1108a65
 +};
 diff --git a/third_party/blink/renderer/core/html/html_chart_element.cc b/third_party/blink/renderer/core/html/html_chart_element.cc
 new file mode 100644
-index 0000000000000..d5c9f033bb074
+index 0000000000000..d38b0171b61b7
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/html_chart_element.cc
-@@ -0,0 +1,700 @@
+@@ -0,0 +1,707 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1086,8 +1111,15 @@ index 0000000000000..d5c9f033bb074
 +  if (!layout_object) {
 +    return;
 +  }
-+  if (!NeedsReattachLayoutTree() && !(Model().Parts() == attached_parts_)) {
-+    SetNeedsReattachLayoutTree();
++  // When the chart is the root of a container query recalc, only its children
++  // are reattached (StyleEngine::ReattachContainerSubtree), and
++  // AttachLayoutTree() isn't called on it, so record the new parts here.
++  if (HeapVector<Member<Element>> parts = Model().Parts();
++      !(parts == attached_parts_)) {
++    attached_parts_ = std::move(parts);
++    if (!NeedsReattachLayoutTree()) {
++      SetNeedsReattachLayoutTree();
++    }
 +  }
 +  // Series have no boxes: the chart paints their lines and regions, and the
 +  // legend's swatches, from their styles.
@@ -3491,7 +3523,7 @@ index 6235c186708e9..0f497c95790fd 100644
      }
    }
 diff --git a/third_party/blink/renderer/core/paint/box_fragment_painter.cc b/third_party/blink/renderer/core/paint/box_fragment_painter.cc
-index 20776dac2be5a..13ba5ca8293bd 100644
+index 20776dac2be5a..452a159190b86 100644
 --- a/third_party/blink/renderer/core/paint/box_fragment_painter.cc
 +++ b/third_party/blink/renderer/core/paint/box_fragment_painter.cc
 @@ -32,6 +32,7 @@
@@ -3510,7 +3542,7 @@ index 20776dac2be5a..13ba5ca8293bd 100644
  #include "third_party/blink/renderer/core/paint/contoured_border_geometry.h"
  #include "third_party/blink/renderer/core/paint/fieldset_painter.h"
  #include "third_party/blink/renderer/core/paint/fragment_painter.h"
-@@ -1063,10 +1065,17 @@ void BoxFragmentPainter::PaintObject(const PaintInfo& paint_info,
+@@ -1063,10 +1065,29 @@ void BoxFragmentPainter::PaintObject(const PaintInfo& paint_info,
    }
    const ComputedStyle& style = fragment.Style();
    const bool is_visible = IsVisibleToPaint(fragment, style);
@@ -3520,15 +3552,27 @@ index 20776dac2be5a..13ba5ca8293bd 100644
        PaintBoxDecorationBackground(paint_info, paint_offset,
                                     suppress_box_decoration_background);
 +      // Project Incubator: a chart's gridlines and series paint below its
-+      // marks.
++      // marks, once, in the space its marks paint in. A scroll container gets
++      // this call twice (border box space, then contents space), and one
++      // display item can't be recorded twice.
 +      if (chart) [[unlikely]] {
-+        ChartPainter(fragment, *chart).PaintBackground(paint_info,
-+                                                       paint_offset);
++        if (!chart->ScrollsOverflow()) {
++          if (!paint_info.IsPaintingBackgroundInContentsSpace()) {
++            ChartPainter(fragment, *chart).PaintBackground(paint_info,
++                                                           paint_offset);
++          }
++        } else if (paint_info.IsPaintingBackgroundInContentsSpace()) {
++          ScopedBoxContentsPaintState contents_paint_state(
++              paint_info, paint_offset, *chart, fragment.GetFragmentData());
++          ChartPainter(fragment, *chart).PaintBackground(
++              contents_paint_state.GetPaintInfo(),
++              contents_paint_state.PaintOffset());
++        }
 +      }
      }
      // We're done. We don't bother painting any children.
      if (paint_phase == PaintPhase::kSelfBlockBackgroundOnly) {
-@@ -1092,6 +1101,9 @@ void BoxFragmentPainter::PaintObject(const PaintInfo& paint_info,
+@@ -1092,6 +1113,9 @@ void BoxFragmentPainter::PaintObject(const PaintInfo& paint_info,
      if (is_visible && fragment.HasExtraMathMLPainting()) {
        MathMLPainter(fragment).Paint(paint_info, paint_offset);
      }
@@ -3538,7 +3582,7 @@ index 20776dac2be5a..13ba5ca8293bd 100644
    }
  
    // Paint children.
-@@ -2614,8 +2626,19 @@ bool BoxFragmentPainter::NodeAtPoint(const HitTestContext& hit_test,
+@@ -2614,8 +2638,19 @@ bool BoxFragmentPainter::NodeAtPoint(const HitTestContext& hit_test,
        } else {
          if (UpdateHitTestResultForView(bounds_rect, hit_test))
            return true;

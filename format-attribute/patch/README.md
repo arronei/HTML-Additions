@@ -1,6 +1,6 @@
-# Try The `format` attribute in Chromium
+# Try The `displayformat` attribute in Chromium
 
-This folder holds a Chromium patch that implements [The `format` attribute](../) natively, behind a runtime flag. Build Chromium
+This folder holds a Chromium patch that implements [The `displayformat` attribute](../) natively, behind a runtime flag. Build Chromium
 with it to try the proposal without its polyfill and to run its conformance tests against a real implementation.
 Project Incubator updates the patch every day so that it still applies to the latest Chromium.
 
@@ -8,6 +8,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | --- | --- |
 | Patch | [`format-attribute.patch`](format-attribute.patch) · <a href="format-attribute.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=format-attribute), with the changed files listed on the left |
+| Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`1e0e8cc03e61c0029281d3878fa1d25c2400d044`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044) |
 | Status | Verified 2026-12-18: it applied, built, and passed 50 of 50 tests |
 | Runtime flag | `FormatAttribute` |

@@ -30,17 +30,20 @@ them cover yet.
 
 ## What the patch implements
 
-Adds the `link` content attribute and its reflecting `link` IDL attribute on `<input>` and `<select>`, behind the LinkedFormControls runtime feature (implied by the Enable HTML Additions switch). Link groups are computed as the spec defines them: the linkable controls (text, search, tel and password inputs, and selects without `multiple`) in the same tree with the same `link` value and form owner, in tree order. Linked controls that share a name submit one joined entry at the first member (with at most one `dirname` entry), which `FormData` and the `formdata` event also see. While the user types, a linked text control that becomes full with the caret at the end moves focus to the next available control and selects its contents; text the user inserts (typing, pasting, dropping) that doesn't fit is spread across the following controls, stopping at a select and at a password/non-password boundary, with `input` events at each changed control and `change` at the controls focus skipped over. Backspace at the start of a control deletes from the end of the previous available control, and ArrowLeft/ArrowRight cross between text controls (reversed in right-to-left controls). The core lives in `core/html/forms/linked_form_controls.{h,cc}`, hooked from `HTMLFormElement::ConstructEntryList`, `HTMLInputElement::DefaultEventHandler` and `TextFieldInputType::FilterBeforeTextInserted`. Pasted or dropped text into a numeric link group (every linked text control has inputmode=numeric) keeps only its decimal digits (Unicode Nd) before it is inserted or distributed.
+Adds the `link` content attribute and its reflecting `link` IDL attribute on `<input>` and `<select>`, behind the LinkedFormControls runtime feature (implied by the Enable HTML Additions switch). Link groups are computed as the spec defines them: the linkable controls (text, search, tel and password inputs, and selects without `multiple`) in the same tree with the same `link` value and form owner, in tree order. Linked controls that share a name submit one joined entry at the first member (with at most one `dirname` entry), which `FormData` and the `formdata` event also see. A linked text control that the user fills, with the caret at the end, moves focus to the next available control and selects its contents, and so does picking an option of a linked select from its drop-down box (in a task after its input and change events). Text the user inserts (typing, pasting, dropping, a replacement suggestion, but not `execCommand()`) that doesn't fit is spread across the following controls at once, stopping at a select and at a password/non-password boundary: the editing command then inserts and deletes nothing and fires no input event of its own; the changed values count as user edits (dirty flag, minlength), each changed control gets a queued `input` event followed by the check for automatic advance, the controls in between get `change` with their user validity set, and the starting control and the last target get `change` when they lose focus. Pasted or dropped text into a numeric link group (every linked text control has inputmode=numeric) keeps only its decimal digits (Unicode Nd) first. Backspace or word Backspace at the start of a control deletes from the end of the previous available control; Delete or word Delete at the end removes the start of the next one as an undoable edit there, firing `beforeinput` and `input` at it, without moving focus; ArrowLeft/ArrowRight cross between text controls (reversed in right-to-left controls). The keys are read with the editor's own key bindings, and keydown events that script dispatches do nothing. The core lives in `core/html/forms/linked_form_controls.{h,cc}`, hooked from `HTMLFormElement::ConstructEntryList`, `HTMLInputElement::DefaultEventHandler`, `TextFieldInputType::FilterBeforeTextInserted` (through a `ScopedTextInsertion` set up by `TypingCommand::InsertText` and `ReplaceSelectionCommand::DoApply`), `CompositeEditCommand::AppliedEditing`, and the select pickers (`InternalPopupMenu`, `ExternalPopupMenu`, `HTMLOptionElement::ChooseOption`).
 
 ### Not implemented yet
 
-- Picking an option from a linked `<select>`'s drop-down box doesn't advance focus yet.
-- Autofill doesn't distribute a long value across the group (the spec's `move focus` = false path is not implemented), and isn't filtered to digits in a numeric link group.
+- Step 1 of the link group (the collected controls of a linked `collector` element) isn't implemented: it needs the collector element proposal.
+- Autofill doesn't distribute a long value across the group (the spec's `move focus` = false path), and isn't filtered to digits in a numeric link group.
 - No user setting to turn off automatic focus advancement, and link groups aren't exposed to accessibility APIs.
-- Distribution runs in a task posted from the editing command's text filter, which then inserts nothing. When the selection isn't collapsed, the editing command still deletes it first. A paste or drop command that hands its text to distribution (or whose text a numeric group filters to nothing) doesn't fire its own `input` event (a flag that CompositeEditCommand::AppliedEditing reads); a typing command still does.
-- Values set by distribution use `SetValue()`, so they don't count as user edits for undo, and the change event the spec expects on blur for the starting control may not fire (or may fire early when focus moves during distribution).
-- Drag-and-drop into a control that isn't focused is truncated as usual instead of distributed.
+- Values set by distribution use `SetValue()`, so they aren't on the undo stack. A paste or drop whose text is handed to distribution (or that a numeric group filters to nothing) still registers an undo step that changes nothing.
+- Delete into the next control runs a small editing command with the frame selection moved into the next control without focusing it, and leaves the selection there so that `AppliedEditing()` doesn't move focus; the selection then goes back to the starting control. This relies on the selection canonicalizing to itself, and it fires `selectionchange` at the next control; not verified by a build.
 - The Backspace path relies on the editor carrying out the deletion at the frame selection after focus moves during the keydown default handler; not verified by a build.
+- Deleting to the start or end of the line (for example Command+Backspace on macOS) stays inside the control. On macOS, keys are recognized from Blink's key table, so custom Cocoa key bindings (such as Control+H) don't cross between controls.
+- Picking the option that is already selected advances focus too (the spec doesn't say; REQUIREMENTS.md, Ambiguities 7).
+- Every control a distribution fires `input` at is followed by the check for automatic advance, so a paste that ends exactly at the end of a control that isn't the group's last moves focus on (REQUIREMENTS.md, Ambiguities 1; the tests don't assert either reading).
+- Distribution for a committed input method composition, dropped text (now also into a control that isn't focused) and spelling replacements is untested here (manual tests only).
 - Link groups are found by walking the whole tree on each use (no group registry), which is slow for very large documents.
 - Nothing here was compiled or run: everything was checked by reading.
 
@@ -86,21 +89,39 @@ The patch changes these files:
 - `chrome/browser/flag_descriptions.h`
 - `third_party/blink/renderer/core/editing/commands/composite_edit_command.cc`
 - `third_party/blink/renderer/core/editing/commands/replace_selection_command.cc`
+- `third_party/blink/renderer/core/editing/commands/typing_command.cc`
 - `third_party/blink/renderer/core/html/build.gni`
+- `third_party/blink/renderer/core/html/forms/external_popup_menu.cc`
 - `third_party/blink/renderer/core/html/forms/html_form_element.cc`
 - `third_party/blink/renderer/core/html/forms/html_input_element.cc`
 - `third_party/blink/renderer/core/html/forms/html_input_element.idl`
+- `third_party/blink/renderer/core/html/forms/html_option_element.cc`
 - `third_party/blink/renderer/core/html/forms/html_select_element.idl`
+- `third_party/blink/renderer/core/html/forms/internal_popup_menu.cc`
 - `third_party/blink/renderer/core/html/forms/linked_form_controls.cc`
 - `third_party/blink/renderer/core/html/forms/linked_form_controls.h`
+- `third_party/blink/renderer/core/html/forms/text_control_element.h`
 - `third_party/blink/renderer/core/html/forms/text_field_input_type.cc`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
 - `third_party/blink/web_tests/wpt_internal/linked-form-controls/README.md`
+- `third_party/blink/web_tests/wpt_internal/linked-form-controls/REQUIREMENTS.md`
+- `third_party/blink/web_tests/wpt_internal/linked-form-controls/baseline-passes.json`
 - `third_party/blink/web_tests/wpt_internal/linked-form-controls/edge-cases.html`
+- `third_party/blink/web_tests/wpt_internal/linked-form-controls/examples.https.html`
 - `third_party/blink/web_tests/wpt_internal/linked-form-controls/form-submission.html`
 - `third_party/blink/web_tests/wpt_internal/linked-form-controls/idl.html`
 - `third_party/blink/web_tests/wpt_internal/linked-form-controls/keyboard-navigation.html`
+- `third_party/blink/web_tests/wpt_internal/linked-form-controls/link-groups.html`
+- `third_party/blink/web_tests/wpt_internal/linked-form-controls/manual/assistive-technology-manual.html`
+- `third_party/blink/web_tests/wpt_internal/linked-form-controls/manual/autofill-manual.html`
+- `third_party/blink/web_tests/wpt_internal/linked-form-controls/manual/input-methods-and-drop-manual.html`
+- `third_party/blink/web_tests/wpt_internal/linked-form-controls/manual/manual.css`
+- `third_party/blink/web_tests/wpt_internal/linked-form-controls/manual/manual.js`
+- `third_party/blink/web_tests/wpt_internal/linked-form-controls/manual/user-setting-manual.html`
 - `third_party/blink/web_tests/wpt_internal/linked-form-controls/paste.https.html`
+- `third_party/blink/web_tests/wpt_internal/linked-form-controls/resources/blank.html`
+- `third_party/blink/web_tests/wpt_internal/linked-form-controls/resources/helpers.js`
+- `third_party/blink/web_tests/wpt_internal/linked-form-controls/select.html`
 - `third_party/blink/web_tests/wpt_internal/linked-form-controls/typing.html`
 - `tools/metrics/histograms/enums.xml`
 
@@ -151,7 +172,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Numeric link groups: pasted or dropped text keeps only its Unicode Nd digits, and a paste filtered to nothing inserts nothing and fires no input event. A paste or drop whose text is distributed no longer fires an extra input event at the starting control. Added README.md to the wpt_internal copy, renamed paste.html to paste.https.html, and made edge-cases.html wait for the distribution task.
+Brought up to the reviewed tests (211 subtests). Delete and word Delete at the end of a control now remove the start of the next available control, as an undoable edit with its own beforeinput and input events, without moving focus. Backspace and the arrow keys are recognized from the editor's key bindings, so word Backspace (and Shift+Backspace) crosses too; untrusted keydown events do nothing. Picking an option from a linked select's drop-down box (or its base-appearance picker) advances focus in a task after its input and change events. Distribution now happens at once inside the insertion (through ScopedTextInsertion), not in a later task, so keys pressed before any task runs go where the previous one left the caret; the typing or paste command then inserts and deletes nothing (a selection is no longer deleted first) and fires no input event of its own, and text inserted by execCommand() isn't distributed. Distributed values count as user edits (minlength, dirty flag), the starting control and the last target get change when they lose focus, the controls in between get :user-invalid with their change event, and each changed control's input event is followed by the check for automatic advance. Resynced wpt_internal from the proposal's tests (README, REQUIREMENTS, baseline, manual pages, resources), and edge-cases.html now uses the shared helpers and covers Delete without focus events, beforeinput listeners, Shift+Backspace, execCommand, typing over an over-long control, fast typing, and select picks.
 
 ## Feedback
 

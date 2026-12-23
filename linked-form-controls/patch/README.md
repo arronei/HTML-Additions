@@ -34,7 +34,7 @@ Adds the `link` content attribute and its reflecting `link` IDL attribute on `<i
 
 ### Not implemented yet
 
-- Step 1 of the link group (the collected controls of a linked `collector` element) isn't implemented: it needs the collector element proposal.
+- Step 1 of the link group (the collected controls of a linked `collector` element) isn't in this patch: the collector-element patch, which applies on top of this one, adds it.
 - Autofill doesn't distribute a long value across the group (the spec's `move focus` = false path), and isn't filtered to digits in a numeric link group.
 - No user setting to turn off automatic focus advancement, and link groups aren't exposed to accessibility APIs.
 - Values set by distribution use `SetValue()`, so they aren't on the undo stack. A paste or drop whose text is handed to distribution (or that a numeric group filters to nothing) still registers an undo step that changes nothing.

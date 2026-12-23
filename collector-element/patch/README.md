@@ -30,16 +30,21 @@ them cover yet.
 
 ## What the patch implements
 
-Adds the `<collector>` element and its `HTMLCollectorElement` interface behind the CollectorElement runtime feature (implied by the Enable HTML Additions switch). The collector is a listed, labelable, submittable form control (modelled on `<output>` and `<rangegroup>`) with reflecting `disabled`, `name`, `formatter` and `required` attributes, `form`, `type` ("collector"), `value`, `labels` and the constraint validation API. Its collected controls are the collectable inputs (value mode "value") and single selects whose nearest collector ancestor it is and that share its form owner, filtered by the placeholders of its `formatter`, which is parsed leniently as the spec defines (doubled braces escape, unmatched braces are literal). Its value fills the formatter (or joins the values in tree order) and is the empty string when every piece is empty. Form submission appends the collector's entry and skips its collected controls; static validation checks the collector instead of its collected controls. A collector is barred when disabled, in a datalist, or without enabled collected controls; it suffers from being missing (required and empty), from bad input (partly filled in), from a custom error, and from every flag of its candidate collected controls. `validationMessage` gives the custom message, a user-agent message, or the first invalid piece's message. `reportValidity()` and interactive validation focus the problem control, and clicking a collector's label focuses its first focusable collected control. A `disabled` collector disables the controls inside it, like a fieldset. `:required`, `:optional`, `:valid`, `:invalid`, `:enabled`, `:disabled`, `:user-valid` and `:user-invalid` match collectors (a collector has user validity when one of its collected controls does and no collected control without it is focused), and the accessibility tree maps the element to the group role.
+Adds the `<collector>` element and its `HTMLCollectorElement` interface behind the CollectorElement runtime feature (implied by the Enable HTML Additions switch). **This patch depends on the linked-form-controls patch: it applies only on top of it** (it uses and extends that patch's link groups in `linked_form_controls.cc`, and its form-submission hunk sits on that patch's). The collector is a listed, labelable, submittable form control (modelled on `<output>` and `<rangegroup>`) with reflecting `disabled`, `name`, `formatter`, `required` and `linked` attributes, `form` (typed `HTMLFormElement?`), `type` ("collector"), `value`, `labels` and the constraint validation API. Its collected controls are the collectable inputs (value mode "value") and single selects whose nearest collector ancestor it is and that share its form owner, filtered by the placeholders of its `formatter`, which is parsed leniently as the spec defines (doubled braces escape, unmatched braces are literal). Its value fills the formatter (or joins the values in tree order) and is the empty string when every piece is empty; an unmatched placeholder adds nothing and gets one console warning that names it, until the formatter or the candidate controls change. Form submission appends the collector's entry and skips its collected controls; static validation checks the collector instead of its collected controls. A collector is barred when disabled, in a datalist, or without enabled collected controls; it suffers from being missing (required and empty), from bad input (partly filled in), from a custom error, and from every flag of its candidate collected controls. `validationMessage` gives the custom message, a new user-agent message for the whole value ("Please fill out all parts of this field.") when the collector's own constraints fail, or the first invalid piece's message. `reportValidity()` and interactive validation focus the problem control, and clicking a collector's label focuses its first focusable collected control. A `disabled` collector disables the controls inside it, like a fieldset. A `linked` collector makes its linkable collected controls one link group (step 1 of the link group in Linked Form Controls), so typing, pasting, Backspace, Delete and the arrow keys move across them, whatever their own `link` attributes say; this works with only CollectorElement enabled. `:required`, `:optional`, `:valid`, `:invalid`, `:enabled`, `:disabled`, `:user-valid` and `:user-invalid` match collectors, with the spec's user-validity rule (at least one collected control has user validity, and either none is focused or every one has it), and focus moving into or out of a collected control re-evaluates the collector's styles. The accessibility tree maps the element to the group role, named by its label.
 
 ### Not implemented yet
 
-- `:user-valid` / `:user-invalid` on a collector are re-evaluated for styling when a collected control's validity or user validity changes, but not when focus alone moves between its collected controls, so a style can lag until the next change (`matches()` is always current).
-- The user-agent message for an empty or partly filled collector reuses the localized "Please fill out this field." string instead of a new "Please fill out all parts of this field" string.
+- Depends on the linked-form-controls patch and applies only on top of it (`depends_on`). Its `linked_form_controls.cc` and `.h` are changed here: `LinkGroup()` gains the linked-collector step, `IsLinkedControl()` no longer requires a `link` attribute, and the editing entry points run when either LinkedFormControls or CollectorElement is enabled (the `link` attribute itself still needs LinkedFormControls).
+- A control outside a linked collector whose `link` value matches a piece's still lists that piece in its own link group, as Linked Form Controls step 3 says as written (REQUIREMENTS.md, Ambiguities 9); only the piece's side ignores its `link` attribute.
+- User validity counts disabled collected controls, as the spec says as written (REQUIREMENTS.md, Ambiguities 3), so a collector with a disabled piece has no user validity while a piece is focused.
+- The console warning for an unmatched placeholder is given when the collector's value is computed (the `value` getter, FormData and form submission), not when the attribute is set, so a page that never reads the value gets none (the spec doesn't say when; REQUIREMENTS.md, Ambiguities 4). A rename of a control doesn't reset the warnings, because the spec resets them only when the formatter or the candidate controls change.
+- The new `IDS_FORM_VALIDATION_VALUE_MISSING_COLLECTOR` string has no translations and no screenshot `.sha1` (presubmit asks for one), so every locale shows the English text.
+- `form` returns null for a form owner that is retargeted to a shadow host through a reference target, where other form controls (typed `HTMLElement?` in Blink) return the host.
 - `FormControlType()` returns the existing `kOutput` value rather than a new form control type, so autofill and other embedder code see a collector as an output element.
-- The accessible name from a `<label>` isn't verified: only the group role is mapped, and labels.html's name check may fail.
+- Accessibility: the invalid state is exposed from `:invalid`, as for other Blink form controls, not from `:user-invalid` as the spec asks; required is exposed. The name from `<label>` comes from Blink's generic labelable-element path and isn't verified by a build.
 - `collector.focus()` from script does nothing; only label activation, `reportValidity()` and interactive validation move focus into a collector.
-- The collected controls are recomputed by walking the collector's subtree on each query, and every validity change of a form control walks its ancestors to find a collector, when the feature is on. Cached `willValidate` / validity of the collector are invalidated from SetNeedsValidityCheck, insertion, removal, form owner changes and `name`/`type`/`multiple` changes of descendants; a change this misses would leave them stale (and could hit the cache DCHECKs in ListedElement in a DCHECK build).
+- Linked collectors inherit Linked Form Controls' own gaps: no user setting to turn off automatic advance, autofill isn't distributed, and dropped text is untested here.
+- The collected controls are recomputed by walking the collector's subtree on each query (also for every link group lookup of a piece), and every validity or focus change of a form control walks its ancestors to find a collector, when the feature is on. Cached `willValidate` / validity of the collector are invalidated from SetNeedsValidityCheck, insertion, removal, form owner changes and `name`/`type`/`multiple` changes of descendants; a change this misses would leave them stale (and could hit the cache DCHECKs in ListedElement in a DCHECK build).
 - Nothing here was compiled or run: everything was checked by reading.
 
 ## Before you start
@@ -79,9 +84,7 @@ revision above.
 
 The patch changes these files:
 
-- `chrome/browser/about_flags.cc`
-- `chrome/browser/flag-metadata.json`
-- `chrome/browser/flag_descriptions.h`
+- `third_party/blink/public/strings/blink_strings.grd`
 - `third_party/blink/renderer/bindings/generated_in_core.gni`
 - `third_party/blink/renderer/bindings/idl_in_core.gni`
 - `third_party/blink/renderer/core/css/resolver/style_adjuster.cc`
@@ -95,21 +98,38 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/forms/html_form_control_element_with_state.h`
 - `third_party/blink/renderer/core/html/forms/html_form_element.cc`
 - `third_party/blink/renderer/core/html/forms/html_label_element.cc`
+- `third_party/blink/renderer/core/html/forms/linked_form_controls.cc`
+- `third_party/blink/renderer/core/html/forms/linked_form_controls.h`
 - `third_party/blink/renderer/core/html/forms/listed_element.cc`
 - `third_party/blink/renderer/core/html/html_attribute_names.json5`
 - `third_party/blink/renderer/core/html/html_tag_names.json5`
 - `third_party/blink/renderer/modules/accessibility/ax_node_object.cc`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
+- `third_party/blink/web_tests/wpt_internal/collector-element/README.md`
+- `third_party/blink/web_tests/wpt_internal/collector-element/REQUIREMENTS.md`
+- `third_party/blink/web_tests/wpt_internal/collector-element/baseline-passes.json`
+- `third_party/blink/web_tests/wpt_internal/collector-element/collected-controls.html`
 - `third_party/blink/web_tests/wpt_internal/collector-element/disabled.html`
 - `third_party/blink/web_tests/wpt_internal/collector-element/edge-cases.html`
+- `third_party/blink/web_tests/wpt_internal/collector-element/events.html`
+- `third_party/blink/web_tests/wpt_internal/collector-element/examples.html`
 - `third_party/blink/web_tests/wpt_internal/collector-element/form-submission.html`
 - `third_party/blink/web_tests/wpt_internal/collector-element/interface.html`
 - `third_party/blink/web_tests/wpt_internal/collector-element/labels.html`
+- `third_party/blink/web_tests/wpt_internal/collector-element/linked-paste.https.html`
+- `third_party/blink/web_tests/wpt_internal/collector-element/linked.html`
+- `third_party/blink/web_tests/wpt_internal/collector-element/manual/assistive-technology-manual.html`
+- `third_party/blink/web_tests/wpt_internal/collector-element/manual/console-warning-manual.html`
+- `third_party/blink/web_tests/wpt_internal/collector-element/manual/linked-manual.html`
+- `third_party/blink/web_tests/wpt_internal/collector-element/manual/manual.css`
+- `third_party/blink/web_tests/wpt_internal/collector-element/manual/manual.js`
+- `third_party/blink/web_tests/wpt_internal/collector-element/manual/validation-message-manual.html`
 - `third_party/blink/web_tests/wpt_internal/collector-element/pseudo-classes.html`
+- `third_party/blink/web_tests/wpt_internal/collector-element/rendering.html`
+- `third_party/blink/web_tests/wpt_internal/collector-element/resources/blank.html`
 - `third_party/blink/web_tests/wpt_internal/collector-element/resources/fixture.js`
 - `third_party/blink/web_tests/wpt_internal/collector-element/validation.html`
 - `third_party/blink/web_tests/wpt_internal/collector-element/value.html`
-- `tools/metrics/histograms/enums.xml`
 
 ## Build
 
@@ -158,7 +178,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Follows the spec's renames: the `pattern` attribute and IDL attribute are now `formatter` (with a new `formatter` entry in html_attribute_names.json5, the same line the formatter-attribute patch adds), and a partly filled collector now reports `badInput` instead of `patternMismatch` (`patternMismatch` only rolls up from the pieces). Adds `:user-valid` / `:user-invalid` for collectors from the spec's user-validity rule, with the collector notified when a collected control's user validity changes. Resynced the wpt_internal copies with the proposal's tests and fixed two of the patch's own edge-case tests.
+Stacked on the linked-form-controls patch (rebased onto `incubator/linked-form-controls`; `depends_on` added), for the spec's `linked` attribute. Adds the `linked` content and IDL attribute and implements step 1 of the link group in `linked_form_controls.cc`: the linkable collected controls of a linked collector, in tree order, with the pieces' own `link` attributes ignored; the collected controls still submit nothing, so no joined entry. Adds the console warning for unmatched placeholders, once per collector and identifier until the formatter or the candidate controls change. Fixes the user-validity rule to the spec's ("at least one has it, and either none is focused or every one has it"; the old rule only looked at the focused piece). Invalidates `:user-valid` / `:user-invalid` on the collector when focus alone moves into or out of a collected control (a `SetFocused()` override in HTMLFormControlElementWithState), which closes the old styling-lag gap. Adds a new localized whole-value message, "Please fill out all parts of this field.", in place of the single-field string. Types `form` as `HTMLFormElement?`, as the spec's IDL does. Resynced every wpt_internal copy byte for byte with the proposal's tests (now 183 subtests in 13 files, plus the manual pages and README/REQUIREMENTS), and added edge-case tests for `form`, the whole-value message, focus-only user-validity styling with a select piece, nested linked collectors, and link groups that follow renames, disabled pieces and removals.
 
 ## Feedback
 

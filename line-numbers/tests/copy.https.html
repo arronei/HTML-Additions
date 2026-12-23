@@ -1,0 +1,35 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>line numbers: copying gives the text and no numbers</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/line-numbers/spec/#rendering-numbers">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+  // Reading what was copied needs the asynchronous clipboard API, and so a secure context: this file is .https.
+  promise_test(async (t) => {
+    assert_true(isSecureContext, 'precondition: navigator.clipboard needs a secure context (hence .https)');
+    await test_driver.set_permission({ name: 'clipboard-read' }, 'granted');
+    await test_driver.set_permission({ name: 'clipboard-write' }, 'granted');
+    await navigator.clipboard.writeText('clipboard before the test');
+    const $ = fixture(t, '<p>before</p><pre id="x" linenumbers linestart="7301" marklines="7302">one\n<b>two</b>\nthree</pre><p>after</p>');
+    t.add_cleanup(() => getSelection().removeAllRanges());
+    await frames();
+    assert_numbered($('x'), 'the pre element');
+    await test_driver.bless('copy the selection');
+    getSelection().selectAllChildren($.container);
+    assert_true(document.execCommand('copy'), 'precondition: execCommand("copy") copies the selection');
+    const [item] = await navigator.clipboard.read();
+    const plain = await (await item.getType('text/plain')).text();
+    const html = await (await item.getType('text/html')).text();
+    assert_true(plain.replaceAll('\r', '').includes('one\ntwo\nthree'), `the plain text has the lines; it is ${JSON.stringify(plain)} (#rendering-numbers)`);
+    assert_false(plain.includes('730'), 'and no numbers: "they are not in copied … data, in either format" (#rendering-numbers)');
+    const copied = new DOMParser().parseFromString(html, 'text/html').querySelector('pre');
+    assert_not_equals(copied, null, `precondition: the HTML has the pre element; it is ${html}`);
+    assert_equals(copied.textContent, 'one\ntwo\nthree', 'the copied HTML has the element\'s text and no numbers (#rendering-numbers)');
+  }, 'the numbers are not copied, as plain text or as HTML');
+</script>

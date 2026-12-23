@@ -137,14 +137,14 @@
   :where(code):where([linenumbers], [marklines]) { display: block; white-space: pre; }
   :where(:is(pre, code)[linenumbers], [data-ln-id])::before {
     float: inline-start; white-space: pre; text-align: end;
-    color: GrayText; font-variant-numeric: tabular-nums; padding-inline-end: 1ch;
+    color: color-mix(in srgb, currentcolor 70%, transparent); font-variant-numeric: tabular-nums; padding-inline-end: 1ch;
     -webkit-user-select: none; user-select: none; pointer-events: none;
     text-decoration: none; font-weight: normal; font-style: normal;
   }
   ::highlight(ln-mark) { background-color: color-mix(in srgb, Highlight 25%, transparent); }
   ::highlight(ln-mark-added) { background-color: color-mix(in srgb, green 20%, transparent); }
-  ::highlight(ln-mark-removed) { background-color: color-mix(in srgb, red 20%, transparent); }
-  ::highlight(ln-mark-target) { background-color: color-mix(in srgb, Mark 50%, transparent); }
+  ::highlight(ln-mark-removed) { background-color: color-mix(in srgb, red 15%, transparent); }
+  ::highlight(ln-mark-target) { background-color: color-mix(in srgb, Mark 25%, transparent); }
 }
 `;
   let sheetText = '';

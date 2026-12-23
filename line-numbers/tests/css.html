@@ -4,6 +4,7 @@
 <link rel="help" href="https://arronei.github.io/HTML-Additions/line-numbers/spec/#css">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="resources/helpers.js"></script>
 <style>
   #styled::line-number { color: rgb(1, 2, 3); }
   #styled::marked-line { background-color: rgb(4, 5, 6); }
@@ -29,6 +30,8 @@
   }, '::line-number, ::marked-line, and ::marked-line() with any identifier are valid selectors');
 
   test(() => {
+    assert_marks_supported();
+    assert_true(CSS.supports('selector(::line-number)'), 'precondition: ::line-number should be a valid selector (#css)');
     for (const selector of ['::marked-line()', '::marked-line(1)', '::marked-line(a b)', '::marked-line(a, b)',
       '::marked-line("added")', '::line-number()', '::line-number(1)', '::line-numbers', '::marked-lines']) {
       assert_false(CSS.supports(`selector(${selector})`), selector);
@@ -56,7 +59,100 @@
 
   test(() => {
     const color = getComputedStyle($('default'), '::line-number').color;
-    assert_true(color.startsWith('rgb'), 'a color');
+    assert_true(CSS.supports('color', color), 'a color');
     assert_not_equals(color, getComputedStyle($('default')).color);
   }, 'the default numbers are quieter than the text');
+
+  // ---- Added with the requirement-by-requirement pass (REQUIREMENTS.md). ----
+
+  test(() => {
+    // The syntax is ::marked-line( <ident> ), and an <ident> is any CSS identifier: the CSS-wide keywords, which a
+    // <custom-ident> can't be, are kinds that a marklines attribute can use.
+    for (const selector of ['::marked-line(inherit)', '::marked-line(initial)', '::marked-line(default)', '::marked-line(none)', '::marked-line(--x)',
+      '::marked-line(_x)', '::marked-line(\\61 dded)', '::marked-line(\u00E9)', '::marked-line(/**/added/**/)', '::MARKED-LINE(added)', '::Line-Number']) {
+      assert_true(CSS.supports(`selector(${selector})`), `${selector} should be valid: the function takes any identifier (#selectordef-marked-line-kind)`);
+    }
+    for (const selector of ['::marked-line(-1)', '::marked-line(.added)', '::marked-line(*)', '::marked-line(added step)', '::marked-line (added)', ':marked-line',
+      ':marked-line(added)', ':line-number']) {
+      assert_false(CSS.supports(`selector(${selector})`), `${selector} should be invalid (#css)`);
+    }
+  }, '::marked-line() takes any CSS identifier, CSS-wide keywords and escapes included');
+
+  test(() => {
+    assert_true(CSS.supports('selector(::slotted(li)::marker)') && CSS.supports('selector(::part(x)::before)'),
+      'precondition: a tree-abiding pseudo-element can follow ::slotted() and ::part() in this browser (CSS Shadow Parts, CSS Scoping)');
+    for (const selector of ['::slotted(pre)::line-number', '::part(code)::line-number']) {
+      assert_true(CSS.supports(`selector(${selector})`), `${selector} should be valid: ::line-number "is a tree-abiding pseudo-element" (#css)`);
+    }
+  }, '::line-number can follow ::slotted() and ::part(), as every tree-abiding pseudo-element can');
+
+  test((t) => {
+    const rules = ['pre::line-number { color: rgb(10, 11, 12); }', 'pre::marked-line { background-color: rgb(13, 14, 15); }',
+      'pre::marked-line(step) { background-color: rgb(16, 17, 18); }'];
+    const check = (how) => {
+      const $ = fixture(t, '<pre id="x" linenumbers marklines="1; step: 2">1\n2</pre>');
+      assert_equals(getComputedStyle($('x'), '::line-number').color, 'rgb(10, 11, 12)', `::line-number in ${how} (#css)`);
+      assert_equals(getComputedStyle($('x'), '::marked-line').backgroundColor, 'rgb(13, 14, 15)', `::marked-line in ${how} (#css)`);
+      assert_equals(getComputedStyle($('x'), '::marked-line(step)').backgroundColor, 'rgb(16, 17, 18)', `::marked-line() in ${how} (#css)`);
+    };
+    const adopted = new CSSStyleSheet();
+    adopted.replaceSync(rules.join('\n'));
+    assert_equals(adopted.cssRules.length, 3, 'a constructed style sheet keeps the three rules (#css)');
+    assert_equals([...adopted.cssRules].map((rule) => rule.selectorText).join(), 'pre::line-number,pre::marked-line,pre::marked-line(step)',
+      'the selectors are serialized as written (#css)');
+    document.adoptedStyleSheets = [adopted];
+    t.add_cleanup(() => { document.adoptedStyleSheets = document.adoptedStyleSheets.filter((sheet) => sheet !== adopted); });
+    check('an adopted style sheet');
+    document.adoptedStyleSheets = [];
+    const style = document.createElement('style');
+    document.head.append(style);
+    t.add_cleanup(() => style.remove());
+    for (const rule of rules) style.sheet.insertRule(rule, style.sheet.cssRules.length);
+    check('rules added with insertRule()');
+  }, 'the pseudo-elements work in every kind of style sheet');
+
+  promise_test(async (t) => {
+    // The default numbers may have a font size of their own, so an author rule asks for the inherited one.
+    const $ = fixture(t, '<style>#x::line-number { font: inherit; }</style><pre id="x" linenumbers style="font: italic 700 22px/33px serif">1\n2</pre>');
+    await frames();
+    const number = getComputedStyle($('x'), '::line-number');
+    assert_equals(number.fontSize, '22px', '::line-number should inherit from its element: it "is a tree-abiding pseudo-element" (#css)');
+    assert_equals(number.lineHeight, '33px', 'its line height too, so that numbers and lines keep in step (#css)');
+  }, '::line-number inherits from its element');
+
+  test(() => {
+    const element = $('default');
+    const canvas = 'rgb(255, 255, 255)';
+    const tint = (pseudo) => paint(canvas, getComputedStyle(element, pseudo).backgroundColor);
+    const [red, green, blue] = tint('::marked-line(added)');
+    assert_true(green > red && green > blue, `the default mark of added lines is a green tint, and not rgb(${[red, green, blue]}) (#well-known-kinds)`);
+    const [red2, green2, blue2] = tint('::marked-line(removed)');
+    assert_true(red2 > green2 && red2 > blue2, `the default mark of removed lines is a red tint, and not rgb(${[red2, green2, blue2]}) (#well-known-kinds)`);
+  }, 'by default added lines are green and removed lines are red');
+
+  test((t) => {
+    const $$ = fixture(t, '<mark id="mark">x</mark>');
+    const hue = ([red, green, blue]) => {
+      const [max, min] = [Math.max(red, green, blue), Math.min(red, green, blue)];
+      assert_greater_than(max, min, `rgb(${[red, green, blue]}) should have a hue (#well-known-kinds)`);
+      const [base, offset] = max === red ? [green - blue, 0] : max === green ? [blue - red, 2] : [red - green, 4];
+      return ((base / (max - min) + offset) * 60 + 360) % 360;
+    };
+    const canvas = 'rgb(255, 255, 255)';
+    const target = hue(paint(canvas, getComputedStyle($('default'), '::marked-line(target)').backgroundColor));
+    const mark = hue(paint(canvas, getComputedStyle($$('mark')).backgroundColor));
+    const distance = Math.min(Math.abs(target - mark), 360 - Math.abs(target - mark));
+    assert_less_than_equal(distance, 12, `the default mark of target lines (hue ${Math.round(target)}) has "The color of <mark>" (hue ${Math.round(mark)}) (#well-known-kinds)`);
+  }, 'by default target lines have the color of a mark element');
+
+  test((t) => {
+    const $$ = fixture(t, '<pre id="x" marklines="1; step: 2; Added: 3; REMOVED: 4; Target: 5">1\n2\n3\n4\n5</pre>');
+    assert_marks_supported();
+    const plain = getComputedStyle($$('x'), '::marked-line').backgroundColor;
+    assert_not_equals(plain, 'rgba(0, 0, 0, 0)', 'precondition: the plain mark has a default background (#well-known-kinds)');
+    for (const kind of ['step', 'Added', 'REMOVED', 'Target']) {
+      assert_equals(getComputedStyle($$('x'), `::marked-line(${kind})`).backgroundColor, plain,
+        `the kind ${kind} has no default style of its own, so it "gets the plain default mark"; kinds are case-sensitive (#well-known-kinds)`);
+    }
+  }, 'a kind with no default style has the plain default mark');
 </script>

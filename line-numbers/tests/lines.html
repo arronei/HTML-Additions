@@ -1,0 +1,105 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>line numbers: which text is a source line</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/line-numbers/spec/#lines">
+<meta name="assert" content="The source lines are the parts of the element's descendant text between line feeds and br elements, with no empty line after a final line break.">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+  // Each case counts the numbers an element gets from the width of its gutter: see countSourceLines(). Cases whose text
+  // is only line breaks have no character to measure; reftests/numbers-lines.html has them.
+  function lines(name, html, count, why) {
+    promise_test(async (t) => {
+      const $ = fixture(t, html);
+      assert_equals(await countSourceLines($('x')), count, why);
+    }, name);
+  }
+
+  lines('each line feed ends a source line', '<pre id="x" linenumbers>one\ntwo\nthree</pre>', 3,
+    'three source lines: "the parts of its line text between line breaks" (#lines)');
+  lines('there is no source line after a final line break', '<pre id="x" linenumbers>one\ntwo\n</pre>', 2,
+    '"If the line text ends with a line break, there is no empty source line after it" (#lines)');
+  lines('only one final line break is left out', '<pre id="x" linenumbers>one\n\n\n</pre>', 3,
+    'one, and two empty source lines: only the last line break has no line after it (#lines)');
+  lines('empty lines at the start and in the middle are source lines', '<pre id="x" linenumbers>\n\none\n\ntwo</pre>', 4,
+    'an empty line, one, an empty line, and two: the parser drops the first newline after <pre>, and no other (#lines)');
+  lines('a newline straight after the code start tag is kept', '<code id="x" linenumbers>\none\ntwo</code>', 3,
+    'an empty source line, one, and two: the parser "doesn\'t do that for <code>" (#lines)');
+  lines('a br element is a line break', '<pre id="x" linenumbers>one<br>two<br>three</pre>', 3,
+    '"A line break is U+000A LINE FEED, or a br element among the element\'s descendants" (#lines)');
+  lines('a final br element adds no source line', '<pre id="x" linenumbers>one<br>two<br></pre>', 2,
+    '"If the line text ends with a line break, there is no empty source line after it" (#lines)');
+  lines('a br element deeper in the tree is a line break', '<pre id="x" linenumbers><code>one<span><b>x<br></b></span>two</code></pre>', 2,
+    'a br element "among the element\'s descendants", not only its children (#lines)');
+  lines('a br element and a line feed after it are two line breaks', '<pre id="x" linenumbers>one<br>\ntwo</pre>', 3,
+    'one, an empty source line, and two (#lines)');
+  lines('child elements don\'t break lines, and a line can cross them',
+    '<pre id="x" linenumbers>a<b>b</b><span>c\nd</span><i>e<u>f\n</u></i>g</pre>', 3,
+    '"Child elements … don\'t break it, so a line can start in one text node and end in another" (#lines)');
+  lines('several text nodes make one text', '<pre id="x" linenumbers>a<!-- a comment,\nnot text -->b\nc</pre>', 2,
+    'the line text is "the text of all its descendant text nodes", and a comment isn\'t one (#lines)');
+  lines('a carriage return, a form feed, and U+2028 don\'t end a source line', '<pre id="x" linenumbers>a&#13;b&#12;c&#x2028;d&#x2029;f\ng</pre>', 2,
+    'only a line feed and a br element are line breaks (#lines; an open issue asks if others should be)');
+  lines('a wrapped line is one source line', '<pre id="x" linenumbers style="white-space: pre-wrap; width: 200px">one\nthis line is so long that it wraps two or three times\ntwo</pre>', 3,
+    '"When a long source line wraps, … it is still one source line" (#lines)');
+  lines('a code element\'s lines are its own', '<p>one\ntwo\n<code id="x" linenumbers>a\nb</code>\nthree</p>', 2,
+    'the text of the code element and nothing around it (#lines)');
+  lines('a code element inside pre is part of the pre element\'s text', '<pre id="x" linenumbers>one\n<code>two\nthree</code>\nfour</pre>', 4,
+    'the line text is the element\'s descendant text content (#lines)');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<pre id="x" linenumbers linestart="99999">one</pre>');
+    const element = $('x');
+    await frames();
+    const narrow = gutter(element);
+    assert_greater_than(narrow, 0, 'precondition: the element is numbered (#rendering-numbers)');
+    // One change at a time that adds or takes away the second line, whose number, 100000, has one more digit.
+    const wide = async (what) => {
+      await frames();
+      assert_greater_than(gutter(element), narrow + 2, `two source lines after ${what}: "when the line text … changes, the numbers follow" (#rendering-numbers)`);
+    };
+    const single = async (what) => {
+      await frames();
+      assert_approx_equals(gutter(element), narrow, 0.5, `one source line after ${what} (#rendering-numbers)`);
+    };
+    element.append('\ntwo');
+    await wide('a text node was added');
+    element.lastChild.remove();
+    await single('the text node was removed');
+    element.append(document.createElement('br'));
+    await single('a final br element was added');
+    element.append('two');
+    await wide('text was added after the br element');
+    element.querySelector('br').remove();
+    await single('the br element was removed');
+    element.innerHTML = 'one <span><b>two</b></span>';
+    await single('the contents were replaced');
+    element.querySelector('b').firstChild.data = 'two\nthree';
+    await wide('the data of a text node deeper in the tree changed');
+    element.querySelector('b').firstChild.deleteData(3, 1);
+    await single('the line feed was deleted from it');
+  }, 'the numbers follow every kind of change to the text');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<pre id="x" linenumbers>one</pre><pre id="six" linenumbers linestart="100000">one</pre>');
+    await frames();
+    const element = $('x');
+    const [one, six] = [gutter(element), gutter($('six'))];
+    assert_greater_than(six, one + 2, 'precondition: the gutter is wider for 100000 than for 1 (#rendering-numbers)');
+    for (const value of ['100000', '+100000', ' \t\n\f\r100000', '100000px', '100000.9', '100000-3', '0100000', '-10000']) {
+      element.setAttribute('linestart', value);
+      await frames();
+      assert_approx_equals(gutter(element), six, 1,
+        `linestart="${value}": the first number has six characters, by the rules for parsing integers (#the-linestart-attribute)`);
+    }
+    for (const value of ['', 'x100000', '#100000', '--100000', '- 100000', '\u00A0100000', '.100000', '\uFF11\uFF10\uFF10\uFF10\uFF10\uFF10']) {
+      element.setAttribute('linestart', value);
+      await frames();
+      assert_approx_equals(gutter(element), one, 0.5,
+        `linestart="${value}": parsing fails, so the first line number is 1 (#the-linestart-attribute)`);
+    }
+  }, 'the first line number is linestart, by the rules for parsing integers, or 1');
+</script>

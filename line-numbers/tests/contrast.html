@@ -1,0 +1,72 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>line numbers: the contrast of the default numbers and marks</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/line-numbers/spec/#a11y">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/line-numbers/spec/#well-known-kinds">
+<meta name="assert" content="The default numbers, and text on the default marks, have at least 4.5:1 contrast in the light and the dark color scheme.">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/helpers.js"></script>
+<style>
+  pre { background-color: Canvas; color: CanvasText; }
+  #light { color-scheme: only light; }
+  #dark { color-scheme: only dark; }
+</style>
+<body>
+<pre id="light" linenumbers marklines="1; added: 2; removed: 3; target: 4">1
+2
+3
+4</pre>
+<pre id="dark" linenumbers marklines="1; added: 2; removed: 3; target: 4">1
+2
+3
+4</pre>
+<script>
+  'use strict';
+  // The defaults are the user agent's choice (the style sheet in #default-style-sheet is non-normative), so these compare
+  // whatever colors it uses. A mark's color is painted over the element's background, which is Canvas here. A number's cell
+  // can have a background, and a cell and a mark can have an opacity (#css), so those count too. The computed colors are
+  // not the whole story when the default marks have a background image: that needs a check by eye (the native demo has one).
+  const element = (scheme) => document.getElementById(scheme);
+
+  for (const scheme of ['light', 'dark']) {
+    promise_test(async () => {
+      await frames();
+      const canvas = getComputedStyle(element(scheme)).backgroundColor;
+      const number = getComputedStyle(element(scheme), '::line-number');
+      const seen = (...colors) => fade(paint(canvas), paint(canvas, ...colors), number.opacity);
+      const ratio = contrast(seen(number.backgroundColor), seen(number.backgroundColor, number.color));
+      assert_greater_than_equal(ratio, 4.5,
+        `the contrast of the default number color, ${number.color}, with opacity ${number.opacity}, on ${number.backgroundColor} over ${canvas}: "the default number color needs at least 4.5:1 contrast too" (#a11y)`);
+    }, `the default numbers have at least 4.5:1 contrast in the ${scheme} color scheme`);
+
+    promise_test(async () => {
+      await frames();
+      const base = getComputedStyle(element(scheme));
+      const number = getComputedStyle(element(scheme), '::line-number');
+      for (const pseudo of ['::marked-line', '::marked-line(added)', '::marked-line(removed)', '::marked-line(target)']) {
+        const mark = getComputedStyle(element(scheme), pseudo);
+        const marked = `rgb(${fade(paint(base.backgroundColor), paint(base.backgroundColor, mark.backgroundColor), mark.opacity)})`;
+        assert_not_equals(paint(marked).join(), paint(base.backgroundColor).join(), `precondition: ${pseudo} has a background that shows (#well-known-kinds)`);
+        const seen = (...colors) => fade(paint(marked), paint(marked, ...colors), number.opacity);
+        assert_greater_than_equal(contrast(seen(number.backgroundColor), seen(number.backgroundColor, number.color)), 4.5,
+          `the contrast of the default number color, ${number.color}, on ${pseudo}: "at least 4.5:1 contrast too, also on lines with a default mark" (#a11y)`);
+      }
+    }, `the default numbers have at least 4.5:1 contrast on every default mark in the ${scheme} color scheme`);
+
+    for (const [name, pseudo] of [['plain mark', '::marked-line'], ['added mark', '::marked-line(added)'], ['removed mark', '::marked-line(removed)'],
+      ['target mark', '::marked-line(target)']]) {
+      promise_test(async () => {
+        await frames();
+        const base = getComputedStyle(element(scheme));
+        const mark = getComputedStyle(element(scheme), pseudo);
+        const background = fade(paint(base.backgroundColor), paint(base.backgroundColor, mark.backgroundColor), mark.opacity);
+        assert_not_equals(background.join(), paint(base.backgroundColor).join(), `precondition: the default ${name} has a background that shows (#well-known-kinds)`);
+        assert_true(CSS.supports('color', mark.color), `precondition: ${pseudo} has a computed color (#css)`);
+        const ratio = contrast(background, paint(`rgb(${background})`, mark.color));
+        assert_greater_than_equal(ratio, 4.5,
+          `the contrast of ${mark.color} text on ${mark.backgroundColor} over ${base.backgroundColor}: "The default marks must leave the text with at least 4.5:1 contrast in both color schemes" (#a11y)`);
+      }, `the default ${name} leaves text with at least 4.5:1 contrast in the ${scheme} color scheme`);
+    }
+  }
+</script>

@@ -4,6 +4,11 @@
 <link rel="help" href="https://arronei.github.io/HTML-Additions/line-numbers/spec/#line-links">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<!-- The syntax of a link to a line is an open issue in the spec (#open-issues) and may change, so every test that uses it is
+     in this file or in a reftest whose name starts with "target". -->
 <style>
   body { margin: 0; }
   pre, code, div { font: 16px/20px monospace; margin: 0; padding: 0; }
@@ -37,7 +42,6 @@ let c;</code></p>
   'use strict';
   const $ = (id) => document.getElementById(id);
   $('scroller').textContent = Array.from({ length: 30 }, (_, index) => `line ${index + 1}`).join('\n');
-  const frames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 
   // Goes to the top of the page, then follows a fragment.
   async function go(fragment) {
@@ -62,6 +66,12 @@ let c;</code></p>
     range.setEnd(text, offset + 1);
     const rect = range.getBoundingClientRect();
     return (rect.top + rect.bottom) / 2 - 10;
+  }
+
+  // A positive precondition for the subtests in which a fragment is not a link to a line.
+  async function assert_links_work() {
+    await go('#block:L3');
+    assert_approx_equals(lineTop($('block'), 2), 0, 1, 'precondition: #block:L3 should scroll line 3 of #block to the top (#line-links)');
   }
 
   promise_test(async () => {
@@ -92,6 +102,7 @@ let c;</code></p>
   }, 'a line fragment with a number no line has scrolls to the element');
 
   promise_test(async () => {
+    await assert_links_work();
     await go('#block:L2');
     assert_approx_equals($('block:L2').getBoundingClientRect().top, 0, 1);
   }, 'an element whose ID is the whole fragment wins');
@@ -102,6 +113,7 @@ let c;</code></p>
   }, 'a line fragment works on a code element');
 
   promise_test(async () => {
+    await assert_links_work();
     for (const fragment of ['#div:L2', '#block:L4-L2', '#block:L', '#block:l3', '#block:L2-4', '#block:L-2',
       '#block:L2x', '#:L2', '#missing:L2']) {
       await go(fragment);
@@ -118,4 +130,196 @@ let c;</code></p>
     assert_greater_than_equal(top, -1, 'in the viewport');
     assert_less_than(top, window.innerHeight, 'in the viewport');
   }, 'the element\'s own scroll box scrolls to the line');
+
+  // ---- Added with the requirement-by-requirement pass (REQUIREMENTS.md). ----
+
+  // Elements for one subtest, with enough space around them that any line can be scrolled to the top.
+  function place(t, html) {
+    const $$ = fixture(t, `<div style="height: 1000px"></div>${html}<div style="height: 1500px"></div>`);
+    return $$;
+  }
+  const at_top = (element, index, why) => assert_approx_equals(lineTop(element, index), 0, 1, why);
+  const target = () => document.querySelector(':target');
+
+  promise_test(async (t) => {
+    const $$ = place(t, '<pre id="padded" style="padding: 60px 0; border-top: 10px solid">one\ntwo\nthree</pre>');
+    await go('#padded:L1');
+    at_top($$('padded'), 0, '#padded:L1 should scroll "the first target line into view instead of the element, at the block start of the viewport" (#line-links)');
+    await go('#padded:L2');
+    at_top($$('padded'), 1, '#padded:L2 should scroll line 2 to the top (#line-links)');
+  }, 'the line is scrolled to the top, not the element');
+
+  promise_test(async (t) => {
+    const $$ = place(t, '<pre id="part" linestart="118">a\nb\nc</pre><pre id="long" style="white-space: pre-wrap; width: 200px">short\nthis line is so long that it wraps two or three times\nend</pre>');
+    await go('#part:L119-L500');
+    at_top($$('part'), 1, 'a range that ends after the last line scrolls to its first line (#line-links)');
+    $$('part').style.paddingTop = '50px';
+    await go('#part:L5-L119');
+    at_top($$('part'), 0, 'a range that starts before the first line scrolls to "the first target line", 118 (#line-links)');
+    await go('#long:L2');
+    at_top($$('long'), 1, 'a wrapped line is scrolled so that its first line box is at the top (#line-links)');
+    await go('#long:L3');
+    const range = document.createRange();
+    range.setStart($$('long').firstChild, $$('long').textContent.length - 3);
+    range.setEnd($$('long').firstChild, $$('long').textContent.length);
+    const rect = range.getBoundingClientRect();
+    assert_approx_equals((rect.top + rect.bottom) / 2 - 10, 0, 1, 'line 3 is the source line after the wrapped one, and not the third line box (#lines, #line-links)');
+  }, 'a range that only partly exists, and a wrapped line');
+
+  promise_test(async (t) => {
+    const $$ = place(t, '<pre id="x" linestart="-1">a\nb\nc\nd</pre>');
+    await go('#x:L0');
+    at_top($$('x'), 1, 'with linestart="-1", line 0 is the second line (#line-links)');
+    await go('#x:L002');
+    at_top($$('x'), 3, 'a valid non-negative integer can have leading zeros: L002 is line 2 (#line-links)');
+    await go('#x:L1-L01');
+    at_top($$('x'), 2, 'the last number can be the same as the first (#line-links)');
+  }, 'zero, leading zeros, and a range of one line');
+
+  promise_test(async (t) => {
+    const $$ = place(t, '<pre id="a:Lb">a\nb\nc</pre><pre id="c:L9">a\nb\nc</pre><pre id="a">x\ny</pre><pre id="s p">a\nb\nc</pre><pre id="caf\u00E9">a\nb\nc</pre><pre id=":x">a\nb\nc</pre>');
+    await go('#a:Lb:L2');
+    at_top($$('a:Lb'), 1, 'the ID is what comes before "the last occurrence of :L" (#line-links)');
+    await go('#c:L9:L3');
+    at_top($$('c:L9'), 2, 'also when the ID itself looks like a line fragment (#line-links)');
+    await go('#:x:L2');
+    at_top($$(':x'), 1, 'and when it starts with a colon (#line-links)');
+    await go('#s%20p:L2');
+    at_top($$('s p'), 1, 'the fragment is percent-decoded first: the algorithm is given decodedFragment (#line-links)');
+    await go('#caf\u00E9:L3');
+    at_top($$('caf\u00E9'), 2, 'also when the browser encoded it (#line-links)');
+    await go('#a%3AL2');
+    at_top($$('a'), 1, 'and when the colon is encoded (#line-links)');
+    await go('#a:%4C2');
+    at_top($$('a'), 1, 'or the L (#line-links)');
+  }, 'the ID is what comes before the last :L, after percent-decoding');
+
+  promise_test(async (t) => {
+    const $$ = place(t, '<pre id="e">a\nb\nc</pre><div style="height: 900px"></div><p id="e%3AL2">raw</p><div style="height: 900px"></div><p><a name="e:L3">a name</a></p>');
+    await go('#e:L2');
+    at_top($$('e'), 1, 'precondition: #e:L2 is line 2 of #e (#line-links)');
+    await go('#e%3AL2');
+    assert_equals(target(), $$('e%3AL2'), 'an element whose ID is the fragment before percent-decoding should win: "an element whose ID is the whole fragment always wins" (#line-links)');
+    await go('#e:L3');
+    assert_equals(target(), $$.container.querySelector('a'), 'an a element whose name is the whole fragment should win too: the HTML Standard looks for one first (#line-links)');
+  }, 'an element found by the whole fragment, encoded or by name, wins');
+
+  promise_test(async (t) => {
+    const $$ = place(t, '<p id="twice">a</p><pre id="twice">a\nb</pre><p><a name="named">a</a></p><pre id="only">a\nb</pre><samp id="samp">a\nb</samp>');
+    await go('#only:L2');
+    at_top($$('only'), 1, 'precondition: #only:L2 scrolls to line 2 of #only (#line-links)');
+    for (const [fragment, why] of [['#twice:L2', 'the first element with the ID is a p element, "not a line container"'],
+      ['#named:L1', 'the a element with this name is not a line container'], ['#samp:L2', 'a samp element is not a line container'],
+      ['#ONLY:L2', 'IDs are case-sensitive'], ['#only:L2:L', 'nothing follows the last :L'], ['#only:L+2', '"+2" is not a valid non-negative integer'],
+      ['#only:L2-', '"2-" is not a number or a range'], ['#only:L1-L', 'the last number is missing'], ['#only:L1-l2', 'the second L must be uppercase'],
+      ['#only:L1-L2-L3', 'a range has two numbers'], ['#only:L1,L2', 'there are no lists'], ['#only:L%202', 'there is no whitespace'], ['#only:L\uFF12', 'only ASCII digits are digits']]) {
+      await go(fragment);
+      assert_equals(target(), null, `${fragment} should have no target: ${why} (#line-links)`);
+      assert_equals(scrollY, 0, `${fragment} should not scroll: ${why} (#line-links)`);
+    }
+  }, 'more fragments that are not links to lines');
+
+  promise_test(async (t) => {
+    const $$ = place(t, '<pre id="x">a\nb</pre><pre id="y">a\nb</pre>');
+    await go('#x:L2');
+    assert_equals(target(), $$('x'), 'after #x:L2, #x should match :target: "The pre element is the document\'s target element" (#line-links)');
+    location.hash = '#y:L1';
+    await frames();
+    assert_equals(target(), $$('y'), 'after #y:L1, #y should (#line-links)');
+    location.hash = '#y:L77';
+    await frames();
+    assert_equals(target(), $$('y'), 'and after #y:L77 too, though no line has that number: the element is still the indicated part (#line-links)');
+    location.hash = '#nothing:L1';
+    await frames();
+    assert_equals(target(), null, 'and nothing should after a fragment with an ID that isn\'t there (#line-links)');
+  }, ':target follows the latest line fragment');
+
+  promise_test(async (t) => {
+    const $$ = place(t, '<button>before</button><pre id="x">a\nb</pre><button id="after">after</button><button id="last">last</button><pre id="focusable" tabindex="0">a\nb</pre>');
+    // The focus is further down the page, so Tab goes back to "after" only when the starting point moves to #x.
+    $$('last').focus();
+    await go('#x:L2');
+    await test_driver.send_keys(document.activeElement, '\uE004');
+    assert_equals(document.activeElement, $$('after'), 'Tab should go to the first control after #x: "sequential focus navigation start there" (#line-links)');
+    await go('#focusable:L2');
+    assert_equals(document.activeElement, $$('focusable'), 'a line container that can be focused should be focused, as for #focusable (#line-links)');
+  }, 'focus moves as for a link to the element');
+
+  promise_test(async (t) => {
+    const $$ = place(t, '<div id="outer" style="height: 100px; overflow: auto"><div style="height: 400px"></div><pre id="x">a\nb\nc\nd\ne\nf\ng\nh</pre><div style="height: 400px"></div></div>');
+    await go('#x:L8');
+    const top = lineTop($$('x'), 7);
+    const box = $$('outer').getBoundingClientRect();
+    assert_greater_than_equal(top, box.top - 1, 'the line should not be above the scroll box it is in: it is scrolled "into view" (#line-links)');
+    assert_less_than_equal(top + 20, box.bottom + 1, 'or below it (#line-links)');
+    assert_greater_than_equal(top, -1, 'and it should be in the viewport (#line-links)');
+    assert_less_than_equal(top + 20, innerHeight, 'and it should be in the viewport (#line-links)');
+  }, 'a scroll box around the element scrolls to the line');
+
+  promise_test(async (t) => {
+    const $$ = place(t, `<pre id="x" style="height: 60px; overflow: auto">${Array.from({ length: 30 }, (_, i) => i + 1).join('\n')}</pre>`);
+    for (const line of [25, 3, 1, 30]) {
+      await go(`#x:L${line}`);
+      const box = $$('x').getBoundingClientRect();
+      const top = lineTop($$('x'), line - 1);
+      assert_greater_than_equal(top, box.top - 1, `line ${line} should not be above the element's box: "must also scroll the element's own scroll box … so that the line is in view" (#line-links)`);
+      assert_less_than_equal(top + 20, box.bottom + 1, `line ${line} should not be below it (#line-links)`);
+      assert_true(top >= -1 && top + 20 <= innerHeight, `line ${line} should be in the viewport (#line-links)`);
+    }
+  }, 'the element\'s own scroll box scrolls both ways');
+
+  promise_test(async (t) => {
+    const $$ = place(t, '<p>before <code id="x">a\nb</code> after</p>');
+    await go('#x:L2');
+    assert_equals(target(), $$('x'), 'precondition: the code element is the target element (#line-links)');
+    assert_equals(getComputedStyle($$('x')).display, 'inline', 'a code element that a line fragment points at should stay inline: only linenumbers and marklines make it a block (#default-style-sheet, #rendering-marks)');
+    assert_equals($$('x').outerHTML, '<code id="x">a\nb</code>', 'and get no attributes: "The mark is paint only" (#rendering-marks)');
+  }, 'a link to a line changes neither the element nor its display');
+
+  promise_test(async (t) => {
+    const $$ = place(t, '<a id="link" href="#x:L3">line 3</a><pre id="x">a\nb\nc</pre>');
+    $$('link').click();
+    await frames();
+    at_top($$('x'), 2, 'following an a element\'s link to a line should scroll to it (#line-links)');
+    const length = history.length;
+    scrollTo(0, 0);
+    $$('link').click();
+    await frames();
+    at_top($$('x'), 2, 'also a second time, after the reader scrolled away (#line-links)');
+    assert_equals(history.length, length, 'with no new history entry for the same URL, as for any fragment (#line-links)');
+  }, 'following a link element, twice');
+
+  promise_test(async (t) => {
+    const $$ = place(t, '<details id="d"><summary>Code</summary><pre id="x">a\nb\nc</pre></details>');
+    await go('#x:L2');
+    assert_true($$('d').open, 'a closed details element around the target should open: "everything that follows from it is as for #greet" (#line-links; an open issue asks about it)');
+    at_top($$('x'), 1, 'and the line should be at the top (#line-links)');
+  }, 'a closed details element around the target opens');
+
+  promise_test(async (t) => {
+    const $$ = place(t, '<pre id="x">a\nb\nc</pre>');
+    await go('#x:L3:~:text=nothing%20has%20this%20text');
+    at_top($$('x'), 2, 'the fragment directive is "removed from the fragment before this runs", so the line fragment still works (#line-links)');
+  }, 'a fragment directive after a line fragment is not part of it');
+
+  for (const [fragment, index, name] of [['#code:L12', 2, 'to the line'], ['#code:L3', 0, 'to the element when no line has the number']]) {
+    promise_test(async (t) => {
+      const frame = document.createElement('iframe');
+      frame.style.cssText = 'width: 400px; height: 300px';
+      const loaded = new Promise((resolve) => { frame.onload = resolve; });
+      frame.src = `resources/links-frame.html${location.search.includes('polyfill') ? '?polyfill' : ''}${fragment}`;
+      document.body.prepend(frame);
+      t.add_cleanup(() => frame.remove());
+      await loaded;
+      // The browser may scroll a moment after the load event.
+      await t.step_wait(() => frame.contentWindow.scrollY > 0, `a page loaded with ${fragment} should scroll (#line-links)`);
+      await frames();
+      const element = frame.contentDocument.getElementById('code');
+      const range = frame.contentDocument.createRange();
+      range.setStart(element.firstChild, ['', 'ten\n', 'ten\neleven\n'][index].length);
+      range.setEnd(element.firstChild, range.startOffset + 1);
+      const rect = range.getBoundingClientRect();
+      assert_approx_equals((rect.top + rect.bottom) / 2 - 10, 0, 1, `a page loaded with ${fragment} should scroll ${name} (#line-links)`);
+    }, `a page loaded with a line fragment scrolls ${name}`);
+  }
 </script>

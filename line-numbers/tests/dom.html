@@ -4,6 +4,7 @@
 <link rel="help" href="https://arronei.github.io/HTML-Additions/line-numbers/spec/#rendering-numbers">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="resources/helpers.js"></script>
 <style>
   pre, code, div.block { font: 16px/20px monospace; margin: 0; padding: 0; }
   div.block { white-space: pre; }
@@ -39,7 +40,6 @@ three</pre>
   'use strict';
 
   const $ = (id) => document.getElementById(id);
-  const frames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   // Where the element's first character is drawn.
   function textLeft(element) {
     const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
@@ -52,6 +52,8 @@ three</pre>
   promise_test(async () => {
     await frames();
     const numbered = $('numbered');
+    assert_numbered(numbered, 'the pre element');
+    assert_marks_supported();
     assert_equals(numbered.childNodes.length, 1, 'child nodes');
     assert_equals(numbered.firstChild.nodeType, Node.TEXT_NODE, 'the child is a text node');
     assert_equals(numbered.children.length, 0, 'no elements are added');
@@ -61,6 +63,7 @@ three</pre>
 
   promise_test(async () => {
     await frames();
+    assert_numbered($('numbered'), 'the pre element');
     getSelection().selectAllChildren($('numbered'));
     assert_equals(getSelection().toString(), 'one\ntwo\nthree');
     getSelection().removeAllRanges();
@@ -82,6 +85,7 @@ three</pre>
 
   promise_test(async () => {
     await frames();
+    assert_numbered($('numbered'), 'a pre element with the same attributes');
     assert_equals(textLeft($('div')), $('div').getBoundingClientRect().left);
   }, 'the attributes do nothing on an element that is not pre or code');
 
@@ -124,7 +128,55 @@ three</pre>
 
   promise_test(async () => {
     await frames();
+    assert_numbered($('numbered'), 'a pre element with text');
     assert_equals($('empty').childNodes.length, 0);
     assert_equals($('empty').getBoundingClientRect().height, 0);
   }, 'an element with no text has no source lines and no numbers');
+
+  // ---- Added with the requirement-by-requirement pass (REQUIREMENTS.md). ----
+
+  promise_test(async (t) => {
+    const container = fixture(t, '').container;
+    const records = [];
+    const observer = new MutationObserver((list) => records.push(...list));
+    const html = '<pre id="observed" linenumbers marklines="1; added: 2">one\ntwo</pre>';
+    container.innerHTML = html;
+    observer.observe(container, { subtree: true, childList: true, attributes: true, characterData: true });
+    t.add_cleanup(() => observer.disconnect());
+    const element = container.firstChild;
+    await frames();
+    assert_numbered(element, 'the pre element');
+    assert_marks_supported();
+    records.push(...observer.takeRecords());
+    assert_equals(container.innerHTML, '<pre id="observed" linenumbers="" marklines="1; added: 2">one\ntwo</pre>',
+      'the markup is what the author wrote: "The mark is paint only. It doesn\'t change … the document" (#rendering-marks)');
+    assert_equals(records.length, 0, 'drawing the numbers and the marks changes no node and no attribute (#rendering-numbers, #rendering-marks)');
+  }, 'drawing the numbers and marks does not change the document');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="numbered-block">before<pre id="x" linenumbers linestart="7301">one\ntwo</pre>after</div><div id="block">before<pre>one\ntwo</pre>after</div>');
+    await frames();
+    assert_numbered($('x'), 'the pre element');
+    assert_equals($('numbered-block').innerText, $('block').innerText, 'innerText of an ancestor should have no numbers: "They are not in textContent or innerText" (#rendering-numbers)');
+    assert_equals($('numbered-block').textContent, 'beforeone\ntwoafter', 'nor should its textContent (#rendering-numbers)');
+    assert_false($('x').innerText.includes('730'), 'innerText of the element should have no numbers (#rendering-numbers)');
+    getSelection().selectAllChildren(document.body);
+    t.add_cleanup(() => getSelection().removeAllRanges());
+    const text = getSelection().toString();
+    assert_true(text.includes('one\ntwo'), 'precondition: everything on the page is selected (test setup)');
+    assert_false(text.includes('730'), 'selecting the whole page should not select the numbers: "They can\'t be selected" (#rendering-numbers)');
+  }, 'the numbers are not in the text of an ancestor, or in a selection of the whole page');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<style>#inline-block { display: inline-block; } #inline { display: inline; white-space: normal; }</style>
+      <p>a <code id="default" linenumbers>let a;\nlet b;</code> <code id="inline-block" linenumbers>let a;\nlet b;</code>
+      <code id="inline" marklines="1">let a;\nlet b;</code></p>`);
+    await frames();
+    const style = (id) => getComputedStyle($(id));
+    assert_equals(style('default').display, 'block', 'precondition: a numbered code element is a block (#default-style-sheet)');
+    assert_equals(style('default').textWrapMode, 'nowrap', 'and its long lines don\'t wrap: it is "a block of preformatted text" (#default-style-sheet)');
+    assert_equals(style('inline-block').display, 'inline-block', 'an author\'s rule should win over the default style sheet (#default-style-sheet)');
+    assert_equals(style('inline').display, 'inline', 'also when it makes the element inline (#default-style-sheet)');
+    assert_equals(style('inline').whiteSpaceCollapse, 'collapse', 'and also for white space (#default-style-sheet)');
+  }, 'that a code element is a block is a default that an author can override');
 </script>

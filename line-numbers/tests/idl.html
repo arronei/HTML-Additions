@@ -51,4 +51,78 @@
       assert_equals(element.markLines, ' x ', 'the value is not changed');
     }, `markLines reflects marklines on ${tag}`);
   }
+
+  // ---- Added with the requirement-by-requirement pass (REQUIREMENTS.md). ----
+
+  test(() => {
+    for (const name of ['lineNumbers', 'lineStart', 'markLines']) {
+      const attribute = Object.getOwnPropertyDescriptor(HTMLElement.prototype, name);
+      assert_not_equals(attribute, undefined, `${name} should be an attribute of HTMLElement itself (#the-idl-attributes)`);
+      assert_equals(typeof attribute.get, 'function', `${name} should have a getter (#the-idl-attributes)`);
+      assert_equals(typeof attribute.set, 'function', `${name} should have a setter: it isn't readonly (#the-idl-attributes)`);
+      assert_true(attribute.enumerable && attribute.configurable, `${name} should be enumerable and configurable (Web IDL)`);
+      assert_throws_js(TypeError, () => attribute.get.call(document.createElementNS('http://www.w3.org/2000/svg', 'g')),
+        `the ${name} getter should throw on an element that isn't an HTMLElement (Web IDL)`);
+      assert_false(name in Element.prototype, `${name} should not be on Element (#the-idl-attributes)`);
+    }
+  }, 'the IDL attributes are regular attributes of HTMLElement and of nothing above it');
+
+  test(() => {
+    const element = document.createElement('pre');
+    for (const [value, expected] of [[7.9, '7'], [-7.9, '-7'], ['12', '12'], ['x', '0'], [NaN, '0'], [Infinity, '0'], [null, '0'], [true, '1'],
+      [2147483647, '2147483647'], [-2147483648, '-2147483648'], [2147483648, '-2147483648'], [4294967297, '1']]) {
+      element.lineStart = value;
+      assert_equals(element.getAttribute('linestart'), expected, `lineStart = ${value}: the value is converted to a long and written as the shortest valid integer (#the-idl-attributes)`);
+    }
+    for (const value of ['2147483648', '-2147483649']) {
+      element.setAttribute('linestart', value);
+      assert_equals(element.lineStart, 1, `linestart="${value}" is out of the range of a long, so lineStart is its default (#the-idl-attributes)`);
+    }
+    for (const [value, expected] of [['+5', 5], ['\t\n 6', 6], ['1.9', 1], ['4-6', 4], ['-0', 0], ['007', 7]]) {
+      element.setAttribute('linestart', value);
+      assert_equals(element.lineStart, expected, `linestart="${value}": lineStart follows the rules for parsing integers (#the-idl-attributes)`);
+    }
+  }, 'lineStart is a long: what is written, what is out of range, and what is parsed');
+
+  test(() => {
+    const element = document.createElement('pre');
+    element.markLines = null;
+    assert_equals(element.getAttribute('marklines'), 'null', 'markLines is a DOMString, so null becomes "null" (#the-idl-attributes)');
+    element.markLines = '9-7; 1bad: x';
+    assert_equals(element.markLines, '9-7; 1bad: x', 'markLines reflects the attribute whether or not its value means anything (#the-idl-attributes)');
+    element.markLines = '';
+    assert_true(element.hasAttribute('marklines'), 'the empty string sets an empty attribute, and doesn\'t remove it (#the-idl-attributes)');
+    element.lineNumbers = 'false';
+    assert_equals(element.getAttribute('linenumbers'), '', 'lineNumbers is a boolean, and the string "false" converts to true (#the-idl-attributes)');
+    element.lineNumbers = 0;
+    assert_false(element.hasAttribute('linenumbers'), 'lineNumbers = 0 removes the attribute (#the-idl-attributes)');
+  }, 'markLines is a string and lineNumbers a boolean');
+
+  test(() => {
+    const seen = [];
+    class LineElement extends HTMLElement {
+      static observedAttributes = ['linenumbers', 'linestart', 'marklines'];
+      attributeChangedCallback(name, before, after) { seen.push([name, before, after].join()); }
+    }
+    customElements.define('line-element', LineElement);
+    const element = new LineElement();
+    element.lineNumbers = true;
+    assert_equals(seen.join(' '), 'linenumbers,,', 'the reaction runs before the lineNumbers setter returns: it is [CEReactions] (#the-idl-attributes)');
+    element.lineStart = 3;
+    assert_equals(seen.join(' '), 'linenumbers,, linestart,,3', 'and before the lineStart setter returns (#the-idl-attributes)');
+    element.markLines = '4';
+    assert_equals(seen.join(' '), 'linenumbers,, linestart,,3 marklines,,4', 'and before the markLines setter returns (#the-idl-attributes)');
+  }, 'the setters are [CEReactions]');
+
+  test(() => {
+    const element = document.createElement('div');
+    element.innerHTML = '<PRE LineNumbers LINESTART=4 MarkLines="4">x</PRE>';
+    const pre = element.firstChild;
+    assert_true(pre.lineNumbers, 'attribute names in HTML markup match in any case (#the-attributes)');
+    assert_equals(pre.lineStart, 4);
+    assert_equals(pre.markLines, '4');
+    const copy = pre.cloneNode(true);
+    assert_equals(copy.outerHTML, '<pre linenumbers="" linestart="4" marklines="4">x</pre>', 'a clone has the attributes, and they are serialized as written');
+    assert_equals([copy.lineNumbers, copy.lineStart, copy.markLines].join(), 'true,4,4', 'the IDL attributes work on the clone');
+  }, 'the attributes work in markup in any case, and on a clone');
 </script>

@@ -1,0 +1,163 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>line numbers: which elements have a gutter, and the room it takes</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/line-numbers/spec/#rendering-numbers">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/line-numbers/spec/#rendering-marks">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // ---- Which elements show line numbers ----
+
+  promise_test(async (t) => {
+    const names = ['listing', 'xmp', 'samp', 'kbd', 'div', 'p', 'span'];
+    const $ = fixture(t, `<pre id="pre" linenumbers>one\ntwo</pre><code id="code" linenumbers>one\ntwo</code>${
+      names.map((name) => `<${name} id="${name}" linenumbers marklines="1" style="display: block; white-space: pre; font: inherit; margin: 0">one\ntwo</${name}>`).join('')}`);
+    await frames();
+    assert_numbered($('pre'), 'a pre element');
+    assert_numbered($('code'), 'a code element');
+    for (const name of names) {
+      assert_not_numbered($(name), `<${name} linenumbers> should have no numbers: "A line container is a pre element or a code element" (#lines)`);
+    }
+  }, 'only pre and code are numbered, and not listing or xmp, which share an interface with pre');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<pre id="numbered" linenumbers>a\nb</pre><pre id="start" linestart="5">a\nb</pre>
+      <pre id="marked" marklines="1">a\nb</pre><pre id="false" linenumbers="false">a\nb</pre>`);
+    await frames();
+    assert_numbered($('numbered'), '<pre linenumbers>');
+    assert_numbered($('false'), '<pre linenumbers="false">, a boolean attribute that is present,');
+    assert_not_numbered($('start'), 'linestart alone should draw no numbers: an element shows them "while it has a linenumbers attribute" (#rendering-numbers)');
+    assert_not_numbered($('marked'), 'marklines alone should draw no numbers: it "works with or without linenumbers" (#the-marklines-attribute)');
+  }, 'linestart and marklines alone draw no numbers');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<pre id="outer" linenumbers>a\n<span><b><code id="inner" linenumbers style="display: inline">b\nc</code></b></span></pre>
+      <code id="outer2" linenumbers><pre id="inner2" linenumbers>a\nb</pre></code>
+      <code id="once" linenumbers><pre>a\nb</pre></code>
+      <pre marklines="1" linestart="3"><code id="in-marked" linenumbers>a\nb</code></pre>
+      <div linenumbers><pre id="in-div" linenumbers>a\nb</pre></div>`);
+    await frames();
+    assert_numbered($('outer'), 'the outer pre element');
+    const box = $('inner').getClientRects()[0];
+    assert_approx_equals(firstCharacter($('inner')).left, box.left, 0.5,
+      'a code element deeper inside a numbered pre element should not be numbered: it has an "ancestor line container with a linenumbers attribute" (#rendering-numbers)');
+    assert_numbered($('outer2'), 'an outer code element');
+    assert_approx_equals(gutter($('outer2')), gutter($('once')), 0.5,
+      'a pre element inside a numbered code element should not be numbered again: its text starts where it does without the inner linenumbers attribute (#rendering-numbers)');
+    assert_numbered($('in-marked'), 'a code element in a pre element that has the other attributes but not linenumbers');
+    assert_numbered($('in-div'), 'a pre element in a div, which is not a line container, with a linenumbers attribute');
+  }, 'only an ancestor line container with linenumbers takes the numbers from an element');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<pre id="outer" linenumbers><code id="inner" linenumbers>a\nb</code></pre><pre id="once" linenumbers><code>a\nb</code></pre>');
+    await frames();
+    assert_numbered($('outer'), 'the outer pre element');
+    const once = gutter($('once'));
+    assert_approx_equals(gutter($('outer')), once, 0.5, 'precondition: the code element is not numbered inside the numbered pre element (#rendering-numbers)');
+    $('outer').removeAttribute('linenumbers');
+    await frames();
+    assert_numbered($('inner'), 'the code element, once the pre element has no linenumbers attribute,');
+    assert_approx_equals($('inner').getBoundingClientRect().left, $('outer').getBoundingClientRect().left, 0.5,
+      'the pre element should have no gutter any more: "when … an attribute changes, the numbers follow" (#rendering-numbers)');
+    $('outer').setAttribute('linenumbers', '');
+    await frames();
+    assert_approx_equals(gutter($('outer')), once, 0.5, 'the pre element should be numbered again, and the code element should not be numbered again inside it (#rendering-numbers)');
+    $.container.append($('inner'));
+    await frames();
+    assert_numbered($('inner'), 'the code element, moved out of the pre element,');
+  }, 'an inner element is numbered as soon as its ancestor is not');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<pre id="light" linenumbers>one\ntwo</pre><div id="host"></div><pre id="numbered" linenumbers>one\n<span id="inner-host"></span></pre>');
+    const root = $('host').attachShadow({ mode: 'open' });
+    root.innerHTML = '<style>pre { font: 16px/20px monospace; margin: 0 }</style><pre linenumbers>one\ntwo</pre>';
+    const inner = $('inner-host').attachShadow({ mode: 'open' });
+    inner.innerHTML = '<style>code { font: 16px/20px monospace }</style><code linenumbers>one\ntwo</code>';
+    await frames();
+    assert_numbered($('light'), 'a pre element in the document');
+    assert_numbered(root.querySelector('pre'), 'a pre element in a shadow tree');
+    assert_numbered(inner.querySelector('code'), 'a code element in a shadow tree inside a numbered pre element, which has no ancestor that is a line container (a shadow root is where its tree ends),');
+  }, 'elements in a shadow tree are numbered');
+
+  // ---- The room the gutter takes ----
+
+  for (const [where, after] of [['', '\nend'], [', also in the last line', '']]) {
+    promise_test(async (t) => {
+      const long = 'a line that is long enough to wrap at least once in a block this narrow';
+      const $ = fixture(t, `<pre id="x" linenumbers style="white-space: pre-wrap; width: 200px">${long}${after}</pre>`);
+      await frames();
+      const element = $('x');
+      assert_numbered(element, 'the pre element');
+      const range = document.createRange();
+      range.setStart(element.firstChild, 0);
+      range.setEnd(element.firstChild, long.length);
+      const rects = [...range.getClientRects()].filter((rect) => rect.width > 1);
+      assert_greater_than(new Set(rects.map((rect) => Math.round(rect.top))).size, 1, 'precondition: the line wraps (test setup)');
+      const start = firstCharacter(element).left;
+      for (const rect of rects) {
+        assert_greater_than_equal(rect.left, start - 0.5, 'no part of a wrapped line should be further left than its start: "wrapped text doesn\'t run under the numbers" (#rendering-numbers)');
+        // The space at the end of a wrapped line box hangs outside the box, so allow one character.
+        assert_less_than_equal(rect.right, element.getBoundingClientRect().right + 10, 'and it wraps inside the element: "The gutter takes space from the element\'s content box" (#rendering-numbers)');
+      }
+    }, `wrapped text does not run under the numbers${where}`);
+  }
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<pre id="flush" linenumbers>one\ntwo</pre>
+      <pre id="padded" linenumbers style="padding: 7px 30px; border: 5px solid">one\ntwo</pre>`);
+    await frames();
+    assert_numbered($('flush'), 'a pre element without padding');
+    assert_approx_equals(gutter($('padded')), gutter($('flush')), 0.5,
+      'the gutter should take the same space inside the padding: it "takes space from the element\'s content box" (#rendering-numbers)');
+    assert_equals(getComputedStyle($('padded')).paddingLeft, '30px', 'the padding itself is not changed (#rendering-numbers)');
+  }, 'the gutter is inside the padding');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<pre id="plain" style="display: inline-block">one\nthree</pre><br>
+      <pre id="numbered" style="display: inline-block" linenumbers>one\nthree</pre>`);
+    await frames();
+    const [plain, numbered] = [$('plain').getBoundingClientRect(), $('numbered').getBoundingClientRect()];
+    assert_numbered($('numbered'), 'the inline-block pre element');
+    assert_approx_equals(numbered.width, plain.width + gutter($('numbered')), 1,
+      'an element as wide as its contents should be wider by the gutter, which "takes space from the element\'s content box" (#rendering-numbers)');
+    assert_approx_equals(numbered.height, plain.height, 0.5, 'and no taller: no line wraps because of the gutter (#rendering-numbers)');
+  }, 'an element sized by its contents makes room for the gutter');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<pre id="x" linenumbers dir="rtl">x\ny</pre><pre id="plain" dir="rtl">x\ny</pre>');
+    await frames();
+    assert_approx_equals(gutter($('plain'), 'right'), 0, 1, 'without numbers the text starts at the right edge (test setup)');
+    assert_greater_than(gutter($('x'), 'right'), 4,
+      'the gutter should be on the right in a right-to-left element: "at the inline-start side of the element\'s content" (#rendering-numbers)');
+  }, 'the gutter is on the right in a right-to-left element');
+
+  promise_test(async (t) => {
+    for (const mode of ['vertical-rl', 'vertical-lr']) {
+      const $ = fixture(t, `<pre id="x" linenumbers style="writing-mode: ${mode}; height: 200px">x\ny</pre>`);
+      await frames();
+      assert_greater_than(gutter($('x'), 'top'), 4,
+        `the gutter should be at the top in writing-mode: ${mode}: "at the inline-start side of the element's content" (#rendering-numbers)`);
+    }
+  }, 'the gutter is at the top in a vertical writing mode');
+
+  // ---- Marks take no room ----
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<style>
+      #styled::marked-line { background: yellow; border-inline-start: 20px solid red; outline: 5px solid; box-shadow: 0 0 9px; opacity: 0.5; }
+      </style>
+      <pre id="plain">one\ntwo\nthree</pre><pre id="marked" marklines="1; added: 2">one\ntwo\nthree</pre>
+      <pre id="styled" marklines="1; added: 2">one\ntwo\nthree</pre>`);
+    await frames();
+    assert_marks_supported();
+    for (const id of ['marked', 'styled']) {
+      assert_approx_equals(gutter($(id)), 0, 0.01, `${id}: the text of a marked line should start where it did: "The mark is paint only. It doesn't change layout" (#rendering-marks)`);
+      assert_equals($(id).getBoundingClientRect().height, $('plain').getBoundingClientRect().height, `${id}: the element should be as tall as without marks (#rendering-marks)`);
+      assert_equals($(id).scrollWidth, $('plain').scrollWidth, `${id}: marks should add nothing to scroll to (#rendering-marks)`);
+    }
+  }, 'marks don\'t change layout, whatever their border, outline, and shadow');
+</script>

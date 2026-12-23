@@ -1,0 +1,75 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>line numbers: clicking, selecting, and typing beside the numbers</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/line-numbers/spec/#rendering-numbers">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/line-numbers/spec/#interaction">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+  const ENTER = '\uE007';
+
+  // A numbered element at the top of the viewport, and the point in the middle of the gutter on a line. The first
+  // number is long, so that the middle of the gutter is on a digit.
+  async function numbered(t, attributes = '') {
+    const $ = fixture(t, `<pre id="x" linenumbers linestart="730100" ${attributes}>one\ntwo\nthree</pre>`);
+    document.body.prepend($.container);
+    scrollTo(0, 0);
+    await frames();
+    const element = $('x');
+    assert_numbered(element, 'the pre element');
+    const onNumber = (line) => {
+      const box = element.getBoundingClientRect();
+      return [Math.round(box.left + gutter(element) * 0.4), Math.round(box.top + 20 * line + 10)];
+    };
+    t.add_cleanup(() => getSelection().removeAllRanges());
+    return { element, onNumber };
+  }
+
+  promise_test(async (t) => {
+    const { element, onNumber } = await numbered(t, 'marklines="730102"');
+    const before = [location.href, history.length, scrollX, scrollY, element.outerHTML];
+    const events = [];
+    element.addEventListener('click', (event) => events.push(event));
+    await new test_driver.Actions().pointerMove(...onNumber(1)).pointerDown().pointerUp().send();
+    await frames();
+    assert_equals(events.length, 1, 'a click on a number is a click on the element: the number is drawn in its content box (#rendering-numbers)');
+    assert_equals(events[0].target, element, 'the click event\'s target is the element: a number is no node of its own (#rendering-numbers)');
+    assert_array_equals([location.href, history.length, scrollX, scrollY, element.outerHTML], before,
+      'nothing else should happen, with no navigation, scrolling, or change to the attributes: "A click on a number does nothing by default" (#rendering-numbers)');
+    assert_equals(getSelection().toString(), '', 'and nothing should be selected (#rendering-numbers)');
+  }, 'clicking a number does nothing');
+
+  promise_test(async (t) => {
+    const { element, onNumber } = await numbered(t);
+    const start = firstCharacter(element);
+    await new test_driver.Actions()
+      .pointerMove(Math.round(start.left + 1), Math.round(start.top + start.height / 2)).pointerDown()
+      .pointerMove(...onNumber(1)).pointerMove(...onNumber(2)).pointerUp().send();
+    await frames();
+    const text = getSelection().toString();
+    assert_true(text.startsWith('one\ntwo'), `dragging from the start of the first line to the number of the third should select the lines between, and not ${JSON.stringify(text)} (test setup)`);
+    assert_false(/\d/.test(text), `the selected text should have no numbers: "They can't be selected" (#rendering-numbers); it is ${JSON.stringify(text)}`);
+  }, 'dragging over the numbers selects text and no numbers');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<pre id="x" linenumbers linestart="99998" contenteditable="plaintext-only">one\ntwo</pre>');
+    const element = $('x');
+    await frames();
+    const narrow = gutter(element);
+    assert_numbered(element, 'the editable pre element');
+    element.focus();
+    getSelection().collapse(element.firstChild, 2);
+    await test_driver.send_keys(element, ENTER);
+    await frames();
+    // Enter adds a line feed or a br element, and either one is a line break (#lines).
+    assert_equals(element.innerHTML.replaceAll('<br>', '\n'), 'on\ne\ntwo', 'precondition: Enter types a line break in the text (test setup)');
+    assert_greater_than(gutter(element), narrow + 2,
+      'the third line should be numbered, 100000, which takes a wider gutter: "the numbers … follow the text as the user types" (#interaction)');
+  }, 'the numbers follow the text as the user types');
+</script>

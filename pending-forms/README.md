@@ -17,7 +17,10 @@ A form knows when it is being submitted, and can refuse to be submitted twice:
 ```
 
 - `singlesubmit` makes the form ignore new submissions until the current one is over, so a double click doesn't order
-  twice. It is opt-in: forms without it work as they do today.
+  twice. It is opt-in: forms without it work as they do today. `singlesubmit="10s"` lets the user try again after ten
+  seconds.
+- A user who waits and presses again sees a message from the browser, such as "This form is still being sent." A double
+  click shows nothing.
 - `:submitting` matches the form and the button that was pressed for as long as the submission lasts, on any form.
   `form.submitting` tells script the same.
 - The browser ends the state itself: when the next page arrives, the user presses Stop, the response is a download, or
@@ -26,12 +29,11 @@ A form knows when it is being submitted, and can refuse to be submitted twice:
 - A form that script submits takes part with `event.waitUntil(promise)` in its `submit` listener.
 - Servers still need their own check for repeated requests.
 
-This is a first draft: the spec is written, and its open issues are being decided. The polyfill, demo, and tests come
-after that.
-
 | Folder | Contents |
 | --- | --- |
 | [spec/](spec/) | The specification. [index.bs](spec/index.bs) is the Bikeshed source, and [index.html](spec/index.html) is the rendered spec. |
+| [polyfill/](polyfill/) | A JavaScript implementation, with a [demo](polyfill/demo.html) and its own tests. |
+| [tests/](tests/) | Conformance tests in web-platform-tests format. |
 
 To rebuild the spec after editing `index.bs`, run this from this folder:
 

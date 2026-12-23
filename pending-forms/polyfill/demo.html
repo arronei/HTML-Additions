@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pending forms demo</title>
+<script src="../../resources/demo-polyfill.js" data-polyfill="pending-forms.js"
+        data-native="/\[native code\]/.test(Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, 'singleSubmit')?.get ?? '')"></script>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+  body { max-width: 46rem; margin: 0 auto; padding: 1rem 1rem 5rem; }
+  input, button, textarea { font: inherit; }
+  code, output { font-family: ui-monospace, monospace; }
+  output { display: block; margin-top: 2.75rem; padding: 0.5rem 0.75rem; border-radius: 0.5rem;
+           background: #8881; white-space: pre-wrap; min-block-size: 1.5em; }
+  .try { color: GrayText; margin: 0.25rem 0 0.5rem; }
+  .busy { display: none; }
+</style>
+<style>
+  /* The page's own look for a form that is submitting. */
+  form { border-inline-start: 4px solid #8884; padding-inline-start: 1rem; transition: border-color 0.2s; }
+  form:submitting { border-color: orange; }
+  button:submitting { cursor: progress; }
+  button:submitting .idle { display: none; }
+  button:submitting .busy { display: inline; }
+  form:submitting button:not(:submitting) { opacity: 0.5; }
+</style>
+
+<h1>Pending forms</h1>
+<p>
+  Live versions of the examples in the <a href="../spec/index.html">Pending Forms spec</a>, running on
+  <code>pending-forms.js</code>. A pretend server takes four seconds to answer and counts what it gets. The orange bar
+  is <code>form:submitting</code>.
+</p>
+
+<h2>One order at a time</h2>
+<p class="try">Double-click the button: one order. Wait a moment and press it again: the browser says that the form is
+  still being sent. Press the browser's Stop button (or Esc), and it works again.</p>
+<form action="?order" method="post" singlesubmit>
+  <button><span class="idle">Place order</span><span class="busy">Placing order…</span></button>
+  <output></output>
+</form>
+
+<h2>Without the attribute</h2>
+<p class="try">Every click is another order. <code>:submitting</code> works here too.</p>
+<form action="?unprotected" method="post">
+  <button><span class="idle">Place order</span><span class="busy">Placing order…</span></button>
+  <output></output>
+</form>
+
+<h2>Two buttons</h2>
+<p class="try">Pressing one blocks the other. Only the pressed one matches <code>button:submitting</code>.</p>
+<form action="?post" method="post" singlesubmit>
+  <textarea name="body" rows="2" cols="40" aria-label="Text">Hello</textarea><br>
+  <button name="action" value="draft"><span class="idle">Save draft</span><span class="busy">Saving…</span></button>
+  <button name="action" value="publish"><span class="idle">Publish</span><span class="busy">Publishing…</span></button>
+  <output></output>
+</form>
+
+<h2>A time limit</h2>
+<p class="try"><code>singlesubmit="2s"</code>: after two seconds you can send it again, though the first answer hasn't come.</p>
+<form action="?limited" method="post" singlesubmit="2s">
+  <button>Post</button>
+  <output></output>
+</form>
+
+<h2>Sent with <code>fetch()</code></h2>
+<p class="try">Script sends this one and passes its promise to <code>event.waitUntil()</code>. The second button's request
+  fails after a second, and the form works again with no cleanup code.</p>
+<form id="comment" action="/comments" method="post" singlesubmit>
+  <input name="text" required value="Nice post" aria-label="Comment">
+  <button><span class="idle">Post</span><span class="busy">Posting…</span></button>
+  <button value="fail" name="fail"><span class="idle">Post, but fail</span><span class="busy">Posting…</span></button>
+  <p role="status" id="message"></p>
+  <output></output>
+</form>
+
+<script>
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const counts = new Map();
+  function received(form) {
+    counts.set(form, (counts.get(form) ?? 0) + 1);
+    form.querySelector('output').value = `The server received ${counts.get(form)} submission${counts.get(form) > 1 ? 's' : ''}.`;
+  }
+
+  // The pretend server. The page takes over the navigations its forms start, so it stays here.
+  if ('navigation' in window) {
+    navigation.addEventListener('navigate', (event) => {
+      const form = event.formData && [...document.forms].find((f) => f.action === event.destination.url);
+      if (!form) return;
+      received(form);
+      event.intercept({ handler: () => wait(4000), focusReset: 'manual', scroll: 'manual' });
+    });
+  } else {
+    document.addEventListener('submit', (event) => {
+      if (event.target.id === 'comment') return;
+      event.preventDefault();
+      received(event.target);
+      event.waitUntil(wait(4000));
+    });
+  }
+
+  // The fetch() form, as in the spec's example.
+  comment.addEventListener('submit', (event) => {
+    event.preventDefault();
+    event.waitUntil(send(new FormData(comment, event.submitter)));
+  });
+  async function send(body) {
+    message.textContent = '';
+    received(comment);
+    try {
+      await pretendFetch(body);
+      message.textContent = 'Posted.';
+    } catch {
+      message.textContent = 'You seem to be offline. Try again.';
+    }
+  }
+  async function pretendFetch(body) {
+    await wait(body.has('fail') ? 1000 : 4000);
+    if (body.has('fail')) throw new TypeError('Failed to fetch');
+  }
+</script>

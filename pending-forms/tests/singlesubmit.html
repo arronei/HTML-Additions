@@ -1,0 +1,142 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Pending forms: singlesubmit</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/pending-forms/spec/#the-singlesubmit-attribute">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+  promise_setup(() => page_loaded);
+
+  // Submits the form, leaves it submitting until the returned function is called, and counts its submit events.
+  function submitting_form(t, value = '', contents = '<button id="b">Save</button>') {
+    const $ = fixture(t, `<form id="f" ${value === null ? '' : `singlesubmit="${value}"`}>${contents}</form>`);
+    const submits = count_submits($('f'));
+    const finishers = [];
+    $('f').addEventListener('submit', (e) => {
+      e.preventDefault();
+      e.waitUntil(new Promise((resolve) => finishers.push(resolve)));
+    });
+    return { $, form: $('f'), submits, finish: () => finishers.splice(0).forEach((resolve) => resolve()) };
+  }
+
+  promise_test(async (t) => {
+    const { $, submits, form, finish } = submitting_form(t);
+    let clicks = 0;
+    $('b').addEventListener('click', () => clicks++);
+    await test_driver.click($('b'));
+    await test_driver.click($('b'));
+    assert_equals(clicks, 2, 'both clicks fire click');
+    assert_equals(submits.length, 1, 'only the first submits');
+    assert_equals(document.activeElement, $('b'), 'the button keeps focus');
+    assert_false($('b').matches(':disabled'), 'and isn\'t disabled');
+    finish();
+    await until(() => !form.submitting);
+    await test_driver.click($('b'));
+    assert_equals(submits.length, 2, 'the form can be submitted again once it is over');
+    finish();
+  }, 'a second press is ignored until the submission is over');
+
+  promise_test(async (t) => {
+    const { $, submits, form, finish } = submitting_form(t, '', '<input id="i"><button id="b">Save</button><button id="other">Publish</button>');
+    $('b').click();
+    $('other').click();
+    form.requestSubmit();
+    form.requestSubmit($('other'));
+    await test_driver.send_keys($('i'), '\uE007');
+    assert_equals(submits.length, 1, 'another button, requestSubmit(), and Enter in a field');
+    assert_throws_js(TypeError, () => form.requestSubmit($('i')), 'requestSubmit() still checks its argument');
+    finish();
+  }, 'every way to submit the form is blocked');
+
+  promise_test(async (t) => {
+    const { $, submits, finish } = submitting_form(t, null);
+    $('b').click();
+    $('b').click();
+    assert_equals(submits.length, 2);
+    assert_true($('f').submitting, 'though it is submitting');
+    finish();
+  }, 'without the attribute nothing is blocked');
+
+  promise_test(async (t) => {
+    const { $, submits, form, finish } = submitting_form(t, null);
+    $('b').click();
+    form.singleSubmit = '';
+    $('b').click();
+    assert_equals(submits.length, 1, 'adding it while submitting blocks the next one');
+    form.singleSubmit = null;
+    $('b').click();
+    assert_equals(submits.length, 2, 'removing it lets the next one through');
+    finish();
+  }, 'the attribute is checked at each submission');
+
+  promise_test(async (t) => {
+    const { $, finish } = submitting_form(t, '', '<input id="i"><button id="b">Save</button>');
+    const invalid = [];
+    $('i').addEventListener('invalid', () => invalid.push('invalid'));
+    $('b').click();
+    $('i').required = true;
+    $('b').click();
+    assert_array_equals(invalid, [], 'an ignored submission isn\'t validated');
+    finish();
+  }, 'the check comes before constraint validation');
+
+  promise_test(async (t) => {
+    const navigations = hold_navigations(t);
+    const $ = fixture(t, '<form id="f" method="post" singlesubmit><button id="b">Save</button></form>');
+    $('f').addEventListener('submit', (event) => {
+      event.preventDefault();
+      event.waitUntil((async () => { await wait(20); $('f').submit(); })());
+    });
+    $('b').click();
+    await until(() => navigations.length);
+    assert_equals($('f').submitting, true, 'and the form is still submitting');
+    navigations[0].finish();
+    await until(() => !$('f').submitting);
+  }, 'form.submit() isn\'t blocked');
+
+  promise_test(async (t) => {
+    for (const value of ['0.5s', ' 0.5 S ', 'PT0.5S']) {
+      const { $, submits, form, finish } = submitting_form(t, value);
+      $('b').click();
+      $('b').click();
+      assert_equals(submits.length, 1, `${value}: blocked at first`);
+      await wait(600);
+      assert_true(form.matches(':submitting'), `${value}: still submitting after the limit`);
+      $('b').click();
+      assert_equals(submits.length, 2, `${value}: accepted after the limit`);
+      $('b').click();
+      assert_equals(submits.length, 2, `${value}: the limit starts over`);
+      finish();
+      await until(() => !form.submitting);
+    }
+  }, 'a time limit lets the form be submitted again');
+
+  promise_test(async (t) => {
+    const forms = ['', '0s', 'soon', '-1s', '0.1', '0.1ms', '10s'].map((value) => [value, submitting_form(t, value)]);
+    for (const [, { $ }] of forms) $('b').click();
+    await wait(300);
+    for (const [value, { $, submits, finish }] of forms) {
+      $('b').click();
+      assert_equals(submits.length, 1, `singlesubmit="${value}"`);
+      finish();
+    }
+  }, 'no value, zero, and values that aren\'t durations mean no limit');
+
+  promise_test(async (t) => {
+    const { form, button } = await framed_form(t, 'trickle(d0.4)|status(204)');
+    const submits = count_submits(form);
+    button.click();
+    await wait(100);
+    button.click();
+    assert_equals(submits.length, 1, 'blocked while the browser waits');
+    await until(() => !form.submitting);
+    button.click();
+    assert_equals(submits.length, 2, 'and not after the 204 response');
+  }, 'a form that really navigates is blocked, and unblocked when the page stays');
+</script>

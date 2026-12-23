@@ -59,8 +59,17 @@ const server = createServer(async (request, response) => {
   if (body && reftest && url.searchParams.has('polyfill')) {
     body = Buffer.from(`<!doctype html><script src="../../polyfill/${polyfillFile(reftest[1])}"></script>${body}`);
   }
-  response.writeHead(body ? 200 : 404, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' });
-  response.end(body);
+  const headers = { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' };
+  let status = body ? 200 : 404;
+  // The part of web-platform-tests' ?pipe= that the tests use: trickle(d<seconds>) waits before it responds,
+  // status(<code>) and header(<name>,<value>) set those. Pipes are joined with "|".
+  for (const [, pipe, argument] of (url.searchParams.get('pipe') ?? '').matchAll(/(\w+)\(([^)]*)\)/g)) {
+    if (pipe === 'trickle') await sleep(Number(argument.replace('d', '')) * 1000);
+    if (pipe === 'status') status = Number(argument);
+    if (pipe === 'header') headers[argument.split(',')[0].toLowerCase()] = argument.split(',').slice(1).join(',');
+  }
+  response.writeHead(status, headers);
+  response.end(status === 204 ? undefined : body);
 });
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;

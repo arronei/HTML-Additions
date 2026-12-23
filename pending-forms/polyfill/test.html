@@ -1,0 +1,112 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Pending forms polyfill: tests</title>
+<script src="pending-forms.js"></script>
+<style>.early:submitting { color: rgb(1, 2, 3); }</style>
+<pre id="log"></pre>
+<script>
+  'use strict';
+  // What only the polyfill does, or only it can be asked about. The conformance tests in ../tests/ check the spec.
+  const log = document.getElementById('log');
+  let failed = 0;
+  const tests = [];
+  const test = (name, body) => tests.push([name, body]);
+
+  function assertEqual(actual, expected, label) {
+    const a = JSON.stringify(actual);
+    const e = JSON.stringify(expected);
+    if (a !== e) throw new Error(`${label}: expected ${e}, got ${a}`);
+  }
+
+  // A form that is submitting until finish() is called.
+  let finish;
+  function fixture(html) {
+    const container = document.createElement('div');
+    container.id = 'fixture';
+    container.innerHTML = html;
+    document.body.append(container);
+    const form = container.querySelector('form');
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      event.waitUntil(new Promise((resolve) => { finish = resolve; }));
+    });
+    return { form, button: container.querySelector('button') };
+  }
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+  test('data-submitting stands in for :submitting and is removed at the end', async () => {
+    const { form, button } = fixture('<form><button>Go</button></form>');
+    button.click();
+    assertEqual([form, button].map((el) => el.hasAttribute('data-submitting')), [true, true], 'while submitting');
+    finish();
+    await settled();
+    assertEqual([form, button].map((el) => el.hasAttribute('data-submitting')), [false, false], 'afterwards');
+  });
+
+  test('style elements are translated, whether they come before or after the polyfill runs', async () => {
+    const { form, button } = fixture('<style>#late:submitting { color: rgb(4, 5, 6); }</style><form class="early"><button id="late">Go</button></form>');
+    await settled();
+    button.click();
+    assertEqual([form, button].map((el) => getComputedStyle(el).color), ['rgb(1, 2, 3)', 'rgb(4, 5, 6)'], 'colors');
+    finish();
+  });
+
+  test('selectors passed by script are translated', async () => {
+    const { form, button } = fixture('<form><button>Go</button></form>');
+    button.click();
+    assertEqual(document.querySelector('form:submitting') === form, true, 'querySelector');
+    assertEqual(button.closest('form:not(:submitting)'), null, 'closest');
+    finish();
+  });
+
+  test('a form with controls named like its own properties works', async () => {
+    const { form, button } = fixture('<form singlesubmit><input name="method"><input name="target"><input name="submit"><button>Go</button></form>');
+    button.click();
+    assertEqual(form.matches(':submitting'), true, 'submitting');
+    finish();
+    await settled();
+    assertEqual(form.matches(':submitting'), false, 'over');
+  });
+
+  test('a click whose propagation is stopped is still blocked', async () => {
+    const { form, button } = fixture('<form singlesubmit><button>Go</button></form>');
+    let submits = 0;
+    form.addEventListener('submit', () => submits++);
+    button.addEventListener('click', (event) => event.stopPropagation());
+    button.click();
+    button.click();
+    assertEqual(submits, 1, 'submit events');
+    finish();
+  });
+
+  test('a press from script shows no message', async () => {
+    const { button } = fixture('<form singlesubmit><button>Go</button></form>');
+    button.click();
+    button.click();
+    assertEqual(document.querySelector('.singlesubmit-message'), null, 'message');
+    finish();
+  });
+
+  test('leaving the page ends every submission, for the back/forward cache', async () => {
+    const { form, button } = fixture('<form singlesubmit><button>Go</button></form>');
+    button.click();
+    dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+    assertEqual(form.submitting, false, 'submitting');
+    finish();
+  });
+
+  (async () => {
+    for (const [name, body] of tests) {
+      document.getElementById('fixture')?.remove();
+      try {
+        await body();
+        log.textContent += `PASS  ${name}\n`;
+      } catch (error) {
+        failed++;
+        log.textContent += `FAIL  ${name}\n      ${error.message}\n`;
+      }
+    }
+    log.textContent += failed ? `\n${failed} FAILED\n` : '\nALL PASSED\n';
+    document.title = failed ? 'FAIL' : 'PASS';
+  })();
+</script>

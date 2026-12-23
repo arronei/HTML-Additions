@@ -8,7 +8,8 @@ Repository: arronei/HTML-Additions
 Editor: Arron Eicholz
 Abstract: This specification extends HTML so that a form knows when it is being submitted. A
     <code>singlesubmit</code> attribute on <code>form</code> makes the form ignore further
-    submissions until the current one is over, so a double click doesn't order twice. A
+    submissions until the current one is over, so a double click doesn't order twice, and the
+    browser tells a user who keeps pressing that the form is still being sent. A
     <code>:submitting</code> pseudo-class matches the form, and the button that was pressed, for
     as long as the submission lasts. Pages that submit with <code>fetch()</code> can take part
     through <code>SubmitEvent.waitUntil()</code>.
@@ -22,6 +23,7 @@ spec:html; type:element; text:button
 spec:html; type:element; text:input
 spec:html; type:element; text:form
 spec:html; type:element; text:iframe
+spec:html; type:element; text:time
 spec:html; type:interface; text:SubmitEvent
 spec:html; type:event; text:submit
 spec:dom; type:dfn; for:Node; text:node document
@@ -43,12 +45,16 @@ spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
     urlPrefix: forms.html
         type: dfn
             text: submit button; url: #concept-submit-button
+    urlPrefix: browsing-the-web.html
+        type: dfn
+            text: user navigation involvement; url: #user-navigation-involvement
     urlPrefix: links.html
         type: dfn
             text: cannot navigate; url: #cannot-navigate
     urlPrefix: common-microsyntaxes.html
         type: dfn
-            text: boolean attribute; url: #boolean-attribute
+            text: valid duration string; url: #valid-duration-string
+            text: parse a duration string; url: #parse-a-duration-string
     urlPrefix: common-dom-interfaces.html
         type: dfn
             text: reflect; url: #reflect
@@ -61,6 +67,9 @@ spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
             text: sourceElement; for: NavigateEvent; url: #dom-navigateevent-sourceelement
         type: method
             text: intercept(); for: NavigateEvent; url: #dom-navigateevent-intercept
+    urlPrefix: rendering.html
+        type: dfn
+            text: being rendered; url: #being-rendered
 spec: css-navigation-1; urlPrefix: https://drafts.csswg.org/css-navigation-1/
     type: selector
         text: :navigation-source; url: #selectordef-navigation-source
@@ -106,11 +115,15 @@ and lets a form say that it wants one submission at a time.
 
     The user double-clicks "Place order". The first click submits the form. The form and the button
     match <code>:submitting</code> until the next page arrives, and the second click does nothing.
+
+    If the page still hasn't arrived a few seconds later and the user presses the button again, the
+    browser shows a message beside it, such as "This form is still being sent."
 </div>
 
 There are three parts, and each is useful without the others:
 
-* the <{form/singlesubmit}> attribute, which ignores a repeated submission;
+* the <{form/singlesubmit}> attribute, which ignores a repeated submission, for as long as the first
+    one lasts or for a time the author chooses;
 * the <a selector>:submitting</a> pseudo-class and the {{HTMLFormElement/submitting}} IDL attribute,
     which show the state of any form, with or without the attribute;
 * {{SubmitEvent/waitUntil()}}, for forms that script submits.
@@ -134,6 +147,8 @@ A <dfn>pending submission</dfn> is a [=struct=] with these [=struct/items=]:
 : <dfn for="pending submission">holds</dfn>
 :: A number: how many things the submission is still waiting for. These are its navigation, and
     each promise passed to {{SubmitEvent/waitUntil()}}.
+: <dfn for="pending submission">start</dfn>
+:: The moment the submission started.
 
 Each <{form}> element has <dfn for=form>pending submissions</dfn>, a [=list=] of
 [=pending submissions=], initially empty.
@@ -179,8 +194,9 @@ navigation is <dfn>over</dfn> as soon as one of these is true:
     nothing is left to update. If the form's <code>target</code> names another navigable, such as an
     <{iframe}> or a new tab, the form stops [=form/submitting=] and can be used again.
 
-There is no time limit. The form is [=form/submitting=] for as long as the browser is waiting for
-the response, and the user can end the wait with the browser's Stop command.
+The state itself has no time limit. The form is [=form/submitting=] for as long as the browser is
+waiting for the response, and the user can end the wait with the browser's Stop command. How long
+the form <em>ignores</em> new submissions is a separate question; see [[#time-limit]].
 
 <h3 id=patch-submit>Changes to form submission</h3>
 
@@ -188,7 +204,9 @@ The [=submit=] algorithm [[!HTML]], given a <{form}> element and the element tha
 changed as follows. Inserted text is <ins>marked like this</ins>.
 
 <div algorithm="form submission (patched)">
-    To [=submit=] a <{form}> element |form| from an element |submitter|:
+    To [=submit=] a <{form}> element |form| from an element |submitter|, given
+    <var ignore>submitted from <code>submit()</code> method</var> and a
+    [=user navigation involvement=] |userInvolvement|:
 
     1. If |form| [=cannot navigate=], if its [=constructing entry list=] is true, or if its document
         is sandboxed against submitting forms, then return, as today.
@@ -199,8 +217,8 @@ changed as follows. Inserted text is <ins>marked like this</ins>.
 
         1. If |form|'s [=firing submission events=] is true, then return.
 
-        1. <ins>If |form| has a <{form/singlesubmit}> attribute and is [=form/submitting=], then
-            return.</ins>
+        1. <ins>If |form| [=form/blocks new submissions=], then [=report an ignored submission=] given
+            |form|, |submitter|, and |userInvolvement|, and return.</ins>
 
         1. Set |form|'s [=firing submission events=] to true, set the user validity of its controls,
             and, unless |submitter|'s no-validate state is true, [=interactively validate the
@@ -218,8 +236,8 @@ changed as follows. Inserted text is <ins>marked like this</ins>.
         1. <ins>Increase |holds| by |promises|'s [=list/size=].</ins>
 
     1. <ins>Let |pending| be a new [=pending submission=] whose [=pending submission/submitter=] is
-        |submitter| if it is a [=submit button=], and null otherwise, and whose
-        [=pending submission/holds=] is |holds|.</ins>
+        |submitter| if it is a [=submit button=], and null otherwise, whose
+        [=pending submission/holds=] is |holds|, and whose [=pending submission/start=] is now.</ins>
 
     1. <ins>If |holds| is not 0, then [=list/append=] |pending| to |form|'s
         [=form/pending submissions=].</ins>
@@ -258,11 +276,21 @@ block its own submission. <code>form.requestSubmit()</code> acts like a button, 
 
 <h2 id=the-singlesubmit-attribute>The <code>singlesubmit</code> attribute</h2>
 
-The <dfn element-attr for=form>singlesubmit</dfn> content attribute is a [=boolean attribute=] on
-<{form}>. While a form that has it is [=form/submitting=], the form ignores every new submission,
-whichever of its [=submit buttons=] is used, and also [=implicit submission=] with
-<kbd>Enter</kbd> and calls to <code>requestSubmit()</code>. When the submission ends and the page is
-still there, the form can be submitted again.
+The <dfn element-attr for=form>singlesubmit</dfn> content attribute on <{form}> makes the form take
+one submission at a time. If specified, its value must be the empty string or a
+[=valid duration string=] for a duration longer than zero, which is the [=form/time limit=].
+
+A <{form}> element |form| <dfn for=form>blocks new submissions</dfn> if all of these are true:
+
+* it has a <{form/singlesubmit}> attribute;
+* it is [=form/submitting=];
+* its [=form/time limit=] is null, or less than that time has passed since the
+    [=pending submission/start=] of the last item in its [=form/pending submissions=].
+
+A form that [=form/blocks new submissions=] ignores every new one, whichever of its
+[=submit buttons=] is used, and also [=implicit submission=] with <kbd>Enter</kbd> and calls to
+<code>requestSubmit()</code>. When the submission ends and the page is still there, the form can be
+submitted again.
 
 The attribute is checked at the time of each submission. Adding it while the form is
 [=form/submitting=] blocks the next submission, and removing it lets the next one through.
@@ -297,7 +325,81 @@ edited; the submission already has its data, so later edits aren't part of it.
     </xmp>
 </div>
 
-Note: The attribute suits forms that change something, such as an order or a comment. On a search
+<h3 id=time-limit>The time limit</h3>
+
+A <{form}> element's <dfn for=form>time limit</dfn> is the result of running the rules to
+[=parse a duration string=] on the value of its <{form/singlesubmit}> attribute, if that gives a
+duration longer than zero, and null otherwise.
+
+So <code>singlesubmit</code> with no value has no limit. Neither does a value that isn't a duration:
+a typing mistake leaves the form protected. The value is written as in the <{time}> element's
+<code>datetime</code> attribute: <code>10s</code>, <code>1m 30s</code>, or <code>PT10S</code>. A number
+needs its unit.
+
+When the limit passes, the form accepts a new submission. Nothing else changes: the first submission
+isn't stopped, and the form still matches <a selector>:submitting</a>, because the browser is still
+waiting. If the user then submits again, the new navigation replaces the old one, as it does in any
+form, and the limit starts over.
+
+<div class=example id=example-time-limit>
+    <xmp highlight=html>
+    <form action="/comments" method="post" singlesubmit="10s">
+      <textarea name="text"></textarea>
+      <button>Post</button>
+    </form>
+    </xmp>
+
+    A press in the first ten seconds is ignored. If the server still hasn't answered after that, the
+    user can press "Post" again.
+</div>
+
+Note: After the limit the server can receive the same data twice, because the first request may have
+arrived. An order or a payment is better without a limit, or with a server that recognizes repeats.
+
+<h3 id=message>The browser's message</h3>
+
+<div algorithm>
+    To <dfn>report an ignored submission</dfn> given a <{form}> element |form|, an element
+    |submitter|, and a [=user navigation involvement=] |userInvolvement|:
+
+    1. If |userInvolvement| is "<code>none</code>", then return.
+
+    1. If the user's press continues an earlier one, then return. It does if it is a click whose
+        {{UIEvent/detail}} is greater than 1, as in a double click, or a repeat from a key that is
+        held down.
+
+    1. Show the user a message that says that |form| is still being sent. If |submitter| is a
+        [=submit button=] that is [=being rendered=], show the message beside it. Otherwise, show it beside the
+        focused control of |form|, if any, or beside |form|.
+</div>
+
+The message is the browser's own, in the browser's language, like the one it shows for a field that
+isn't valid. It isn't in the DOM, and the page can't read or style it. The user agent:
+
+* must not move focus to the message, or make the user close it;
+* must expose it to assistive technologies as a status message, so that it is announced without
+    interrupting;
+* must remove it when |form| no longer [=form/blocks new submissions=], and may remove it earlier,
+    for example when the user moves on or after a few seconds;
+* must show at most one for a form at a time.
+
+Note: The click is still ignored, and the message offers no way to send the form anyway. A press
+from script, with <code>click()</code> or <code>requestSubmit()</code>, is ignored without a message.
+
+<div class=example id=example-message>
+    The user presses "Place order", waits, and presses it again.
+
+    <figure>
+        <img src="images/message.png" width=466 height=110 alt="A button labelled Place order. Below it, a small box with the words: This form is still being sent.">
+        <figcaption>One possible rendering.</figcaption>
+    </figure>
+</div>
+
+<h3 id=when-to-use>When to use the attribute</h3>
+
+*This section is non-normative.*
+
+The attribute suits forms that change something, such as an order or a comment. On a search
 form it is rarely wanted: a user who corrects a typo and presses <kbd>Enter</kbd> again, before the
 results arrive, means the second search.
 
@@ -375,7 +477,7 @@ the document's navigation, not the form:
 
 <xmp class=idl>
 partial interface HTMLFormElement {
-  [CEReactions, Reflect] attribute boolean singleSubmit;
+  [CEReactions, Reflect] attribute DOMString? singleSubmit;
   readonly attribute boolean submitting;
 };
 
@@ -385,7 +487,8 @@ partial interface SubmitEvent {
 </xmp>
 
 The <dfn attribute for=HTMLFormElement>singleSubmit</dfn> IDL attribute must [=reflect=] the
-<{form/singlesubmit}> content attribute.
+<{form/singlesubmit}> content attribute. It is null when the attribute is absent, the empty string
+when there is no limit, and otherwise the value as written. Setting it to null removes the attribute.
 
 The <dfn attribute for=HTMLFormElement>submitting</dfn> getter steps are to return true if [=this=]
 is [=form/submitting=], and false otherwise.
@@ -482,18 +585,21 @@ To integrate this specification into the HTML Standard [[!HTML]], make these cha
     add <a selector>:submitting</a>, and define it in Selectors [[SELECTORS-4]].
 1. In the index of attributes, add a row: attribute <code>singlesubmit</code>; element
     <code>form</code>; description "Whether to ignore a new submission until the current one is
-    over"; value "Boolean attribute".
+    over, and for how long at most"; value "[=Valid duration string=], or the empty string".
 
 
 <h2 id=a11y>Accessibility considerations</h2>
 
 * A second press can be an accident of motor control, such as a tremor, or a repeat from a key held
-    down. The attribute protects these users without a time limit that they would have to beat.
+    down. The attribute protects these users however late the second press comes, unless the
+    author sets a limit; a short limit takes that protection away.
 * The [=submit buttons=] stay focusable, so the user's place isn't lost, as it is when script sets
     <code>disabled</code>.
-* While a form ignores submissions, user agents should expose its [=submit buttons=] to assistive
+* While a form [=form/blocks new submissions=], user agents should expose its [=submit buttons=] to assistive
     technologies as unavailable, as <code>aria-disabled="true"</code> does. Otherwise a screen reader
     user would press a button that does nothing and not know why.
+* The message in [[#message]] is announced as a status message, so a user who can't see it learns the
+    same thing.
 * User agents should not expose the form as <code>aria-busy="true"</code>. Assistive technologies may
     skip the contents of a busy element, and the user may want to read what they sent.
 * <a selector>:submitting</a> is only a visual state. A page that submits with script should report
@@ -510,6 +616,9 @@ To integrate this specification into the HTML Standard [[!HTML]], make these cha
     already tells the page something close to this. For a new tab opened without an opener, it is new: the
     page learns roughly how long a possibly cross-origin server took to respond to a top-level
     request, which can carry cookies that a <code>fetch()</code> would not. See [[#open-issues]].
+* The message is the browser's, but it appears in the page and says nothing the page couldn't say. It
+    must not look like a permission prompt or name the site as if vouching for it. Script can't make it
+    appear without the user pressing something.
 * A page can keep a form [=form/submitting=] forever with a promise that never settles. That affects
     only the page's own form, and script can already block submissions by canceling
     <code>submit</code>.
@@ -531,6 +640,12 @@ replace the button's text during the submission. An attribute could do the same:
 </xmp>
 
 <a href="#example-label">An example above</a> does this with two spans and CSS, for buttons that aren't an <{input}>.
+
+<h3 id=later-message class=no-num>The page's own message</h3>
+
+A page may want its own words, such as "Still sending your order", or its own place for them. The
+page could cancel an event before the message shows, as it does with <code>invalid</code> today. Until
+then it can write the words itself and show them with <a selector>:submitting</a>.
 
 <h3 id=later-end class=no-num>An event when the submission ends</h3>
 
@@ -568,22 +683,26 @@ A related <a href="https://github.com/whatwg/html/issues/11743">WHATWG proposal<
 <code>GET</code> navigations. It could be safe enough to be the default, but it depends on a number
 that has to be picked, and misses the user who presses again after five seconds of nothing.
 
-<h3 id=alt-validation>A validation message</h3>
+<h3 id=alt-validation>Sending the form on the second press</h3>
 
 In the WHATWG discussion, one idea was to treat a repeat as a validation failure: the browser shows
-a message, and pressing once more submits anyway. It never leaves the user stuck, but it interrupts
-people who only double-clicked.
+a message, and pressing once more submits anyway. It never leaves the user stuck, but users who press
+until something happens would send the form twice. Here the message only informs.
 
-<h3 id=alt-timeout>A time limit</h3>
+<h3 id=alt-timeout>Other time limits</h3>
 
-The browser, or a value on the attribute, could allow a new submission after some seconds. Any number
-is wrong for some server, and the slow submission is the one that most needs protecting. The user can
-press Stop, which ends the submission.
+* **No limit at all.** The slow submission is the one that most needs protecting, and the user can
+    press Stop. This is what the attribute does with no value, but some authors prefer that their
+    users can try again.
+* **A limit the browser picks.** Authors wouldn't have to think about it, but any number is wrong for
+    some server, and browsers could pick different ones.
 
-<h3 id=alt-blocked-event>An event for an ignored submission</h3>
+<h3 id=alt-blocked-event>Silence, or an event, for an ignored submission</h3>
 
-A <code>submitblocked</code> event could let a page say "Still sending…". The page can already show
-that with <a selector>:submitting</a> from the first press, before the user wonders.
+The browser could say nothing: most repeats are double clicks that need no answer, and those get no
+message here either. But a user who waited and pressed again would see a button that seems broken. Or
+a <code>submitblocked</code> event could let the page answer, which leaves every page that doesn't
+listen silent.
 
 <h3 id=alt-navigation-source>Using <code>:navigation-source</code></h3>
 
@@ -609,6 +728,11 @@ Script could set <code>form.submitting = true</code> and later <code>false</code
 a promise. It works with code that has no promise, but a missed error path leaves the form blocked,
 which is the bug this proposal is meant to remove.
 
+<h3 id=alt-browser-only>Only forms the browser submits</h3>
+
+{{SubmitEvent/waitUntil()}} could be left for later. Then forms sent with <code>fetch()</code>, which
+are many, would still need their own script for all of this.
+
 <h3 id=alt-button>An attribute on the button</h3>
 
 The attribute could go on each submit button. A form with two buttons would need it twice, and
@@ -617,25 +741,24 @@ The attribute could go on each submit button. A form with two buttons would need
 
 <h2 id=open-issues>Open issues</h2>
 
-Issue: <strong>Attribute name.</strong> Is <code>singlesubmit</code> right? See [[#alt-names]].
+Issue: <strong>Attribute name.</strong> <code>singlesubmit</code> is a working name. See
+[[#alt-names]].
 
-Issue: <strong>Overlap with <code>:navigation-source</code>.</strong> Is a separate
-<a selector>:submitting</a> worth it, or should <a selector>:navigation-source</a> grow to cover more
-forms? See [[#alt-navigation-source]].
+Issue: <strong>A label for the pending button.</strong> Should it be part of this version? See
+[[#later-label]].
 
-Issue: <strong>Forms that script submits.</strong> Is {{SubmitEvent/waitUntil()}} the right way to
-take part? A rejected promise ends the submission; should the rejection also still be reported as
-unhandled if nothing else handles it?
+Issue: <strong>Rejected promises.</strong> A rejected promise ends the submission. Should the
+rejection also still be reported as unhandled if nothing else handles it?
 
-Issue: <strong>Time limit.</strong> Should a form ever unblock while the browser is still waiting?
-See [[#alt-timeout]].
+Issue: <strong>Styling the time limit.</strong> When the limit passes, the form still matches
+<a selector>:submitting</a>, so a page that fades the button can't tell that it works again. Is
+another selector needed, for a form that [=form/blocks new submissions=]?
 
-Issue: <strong>Feedback for an ignored press.</strong> Should the page be told? See
-[[#alt-blocked-event]].
+Issue: <strong>The CSS that explains the message.</strong> The message is a box beside the button,
+and no CSS describes it, just as none describes the browser's validation message.
 
-Issue: <strong>The CSS that explains the blocked state.</strong> Should there be a default look, and
-what selector would it use? Buttons joined to a form with the <code>form</code> attribute aren't its
-descendants, so <code>form:submitting button</code> misses them. See [[#alt-default-look]].
+Issue: <strong>The message and the page's own field errors.</strong> A page that shows validation
+messages itself may want this one there too. See [[#later-message]].
 
 Issue: <strong>Submissions into a new tab.</strong> Does the end of the pending state reveal too much
 about a cross-origin response? The submission could count as [=over=] as soon as the new tab opens,

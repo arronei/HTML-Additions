@@ -1,0 +1,56 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Pending forms: waitUntil()</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/pending-forms/spec/#script">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+  promise_setup(() => page_loaded);
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<form id="f"><button id="b">Post</button></form>');
+    const finishers = [];
+    let reject;
+    $('f').addEventListener('submit', (event) => {
+      event.preventDefault();
+      event.waitUntil(new Promise((resolve) => finishers.push(resolve)));
+      event.waitUntil(new Promise((_, r) => { reject = r; }));
+    });
+    await test_driver.click($('b'));
+    await until(() => $('f').submitting);
+    assert_true($('b').matches(':submitting'), 'the pressed button matches');
+    finishers[0]();
+    await wait(20);
+    assert_true($('f').submitting, 'one promise is left');
+    reject(new Error('expected by the test'));
+    await until(() => !$('f').submitting);
+  }, 'a canceled submission lasts until every promise is fulfilled or rejected');
+
+  promise_test(async (t) => {
+    const navigations = hold_navigations(t);
+    const $ = fixture(t, '<form id="f" method="post"><button id="b">Post</button></form>');
+    let finish;
+    $('f').addEventListener('submit', (event) => event.waitUntil(new Promise((resolve) => { finish = resolve; })));
+    $('b').click();
+    await until(() => navigations.length);
+    navigations[0].finish();
+    await wait(50);
+    assert_true($('f').submitting, 'the navigation is over but the promise isn\'t settled');
+    finish();
+    await until(() => !$('f').submitting);
+  }, 'waitUntil() doesn\'t cancel the submission, and both must be over');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<form id="f"><button id="b">Post</button></form>');
+    $('f').addEventListener('submit', (event) => { event.preventDefault(); event.waitUntil('not a promise'); });
+    $('b').click();
+    assert_true($('f').submitting, 'at first');
+    await until(() => !$('f').submitting);
+  }, 'a value that isn\'t a promise is converted to one');
+</script>

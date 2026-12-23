@@ -1,0 +1,155 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Pending forms: the submitting state</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/pending-forms/spec/#submitting">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+  promise_setup(() => page_loaded);
+
+  promise_test(async (t) => {
+    const navigations = hold_navigations(t);
+    const $ = fixture(t, '<form id="f" method="post"><button id="b">Save</button><button id="other">Other</button></form>');
+    const seen = [];
+    $('f').addEventListener('submit', () => seen.push(['submit', $('f').submitting]));
+    $('f').addEventListener('formdata', () => { if (seen.length < 2) seen.push(['formdata', $('f').submitting]); });
+    assert_false($('f').matches(':submitting'), 'not before');
+    $('b').click();
+    assert_array_equals(seen.flat(), ['submit', false, 'formdata', true], 'it starts after the submit event and before formdata (#patch-submit)');
+    assert_true($('f').submitting, 'form.submitting');
+    assert_true($('f').matches(':submitting'), 'the form matches');
+    assert_true($('b').matches(':submitting'), 'the pressed button matches');
+    assert_false($('other').matches(':submitting'), 'another button doesn\'t');
+    await until(() => navigations.length);
+    await wait(50);
+    assert_true($('f').submitting, 'for as long as the navigation lasts');
+    navigations[0].finish();
+    await until(() => !$('f').submitting);
+    assert_false($('f').matches(':submitting') || $('b').matches(':submitting'), 'nothing matches afterwards');
+  }, 'a form without the attribute is submitting from its submission until the navigation is over');
+
+  promise_test(async (t) => {
+    const navigations = hold_navigations(t);
+    const $ = fixture(t, '<form id="f" method="post"><button id="b">Save</button></form>');
+    $('b').click();
+    await until(() => navigations.length);
+    navigations[0].fail(new Error('expected by the test'));
+    await until(() => !$('f').submitting);
+  }, 'a navigation whose handler fails is over');
+
+  promise_test(async (t) => {
+    const navigations = hold_navigations(t);
+    const $ = fixture(t, '<form id="f" method="post"><button id="b">Save</button></form>');
+    $('f').requestSubmit();
+    assert_true($('f').matches(':submitting'), 'requestSubmit(): the form matches');
+    assert_false($('b').matches(':submitting'), 'and no button does');
+    await until(() => navigations.length);
+    navigations[0].finish();
+    await until(() => !$('f').submitting);
+    $('f').submit();
+    assert_true($('f').matches(':submitting'), 'submit(): the form matches');
+    await until(() => navigations.length === 2);
+    navigations[1].finish();
+    await until(() => !$('f').submitting);
+  }, 'forms submitted by script are submitting too, with no button');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <form id="invalid"><input required><button id="b1">Go</button></form>
+      <form id="canceled"><button id="b2">Go</button></form>
+      <dialog open><form id="dialog" method="dialog"><button id="b3">Close</button></form></dialog>`);
+    $('canceled').addEventListener('submit', (e) => e.preventDefault());
+    for (const [button, form] of [['b1', 'invalid'], ['b2', 'canceled'], ['b3', 'dialog']]) {
+      $(button).click();
+      assert_equals($(form).submitting, false, form);
+    }
+  }, 'a form that is invalid, canceled, or method=dialog never starts submitting');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<form id="f" method="post"><button id="b">Save</button></form>');
+    const cancel = (event) => event.preventDefault();
+    navigation.addEventListener('navigate', cancel);
+    t.add_cleanup(() => navigation.removeEventListener('navigate', cancel));
+    $('b').click();
+    assert_equals($('f').submitting, true, 'submitting at first');
+    await until(() => !$('f').submitting);
+  }, 'a canceled navigate event ends the submission');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<form id="f" action="#there"><button id="b">Go</button></form>');
+    const address = location.href;
+    t.add_cleanup(() => history.replaceState(null, '', address));
+    history.replaceState(null, '', '?');
+    $('b').click();
+    assert_equals($('f').submitting, true, 'submitting at first');
+    await until(() => !$('f').submitting);
+    assert_equals(location.hash, '#there', 'the page moved to the fragment');
+  }, 'a submission that only moves to a fragment is over at once');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<iframe name="target-frame"></iframe>
+      <form id="f" action="resources/next.html" target="target-frame">
+      <input type="hidden" name="pipe" value="trickle(d0.3)"><button id="b">Go</button></form>`);
+    $('b').click();
+    await wait(100);
+    assert_equals($('f').submitting, true, 'while the frame loads');
+    await until(() => !$('f').submitting);
+  }, 'a form whose target is a frame is submitting until the frame has its new document');
+
+  promise_test(async (t) => {
+    const { form, button } = await framed_form(t, 'trickle(d0.3)|status(204)');
+    button.click();
+    await wait(100);
+    assert_equals(form.submitting, true, 'while waiting for the response');
+    await until(() => !form.submitting);
+    assert_false(form.matches(':submitting'), 'and the page is still there');
+  }, 'a 204 response ends the submission');
+
+  promise_test(async (t) => {
+    const { form, button } = await framed_form(t, 'trickle(d0.3)|header(Content-Disposition,attachment)');
+    button.click();
+    await wait(100);
+    assert_equals(form.submitting, true, 'while waiting for the response');
+    await until(() => !form.submitting);
+  }, 'a response that is a download ends the submission');
+
+  promise_test(async (t) => {
+    const { window: view, form, button } = await framed_form(t, 'trickle(d2)');
+    button.click();
+    await wait(100);
+    assert_equals(form.submitting, true, 'while waiting for the response');
+    view.stop();
+    await until(() => !form.submitting);
+    assert_equals(form.isConnected, true, 'the page is still there');
+  }, 'stopping the navigation ends the submission');
+
+  promise_test(async (t) => {
+    const { window: view, form, button } = await framed_form(t, 'trickle(d2)', '');
+    button.click();
+    await wait(100);
+    button.click();
+    await wait(100);
+    assert_equals(form.submitting, true, 'the second submission replaced the first, and is still going');
+    view.stop();
+    await until(() => !form.submitting);
+  }, 'without the attribute, a second submission replaces the first');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<style>#f { color: rgb(1, 2, 3); } #f:submitting { color: rgb(4, 5, 6); }</style>
+      <form id="f"><button id="b">Go</button></form>`);
+    let done;
+    $('f').addEventListener('submit', (e) => { e.preventDefault(); e.waitUntil(new Promise((resolve) => { done = resolve; })); });
+    await wait(0);
+    $('b').click();
+    assert_equals(getComputedStyle($('f')).color, 'rgb(4, 5, 6)', 'while submitting');
+    done();
+    await until(() => !$('f').submitting);
+    assert_equals(getComputedStyle($('f')).color, 'rgb(1, 2, 3)', 'afterwards');
+  }, 'style sheets can use :submitting');
+</script>

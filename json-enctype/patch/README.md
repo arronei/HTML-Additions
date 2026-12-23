@@ -30,17 +30,19 @@ them cover yet.
 
 ## What the patch implements
 
-Adds the application/json keyword to enctype and formenctype, and the submitunchecked attribute on <input> (reflected as submitUnchecked), behind the JsonEnctype runtime feature (implied by HTMLAdditions). The enctype, encoding and formEnctype IDL attributes return application/json for the keyword. FormSubmission sends JSON only for a POST to an HTTP(S) URL that is same origin with the form's document; then the entry list is built in UTF-8 and with the json flag, so an unchecked checkbox with submitunchecked adds an entry whose JSON value is unchecked. Entries carry an optional JSON value that FormData never shows: number and range inputs give a number (null when empty), and a checked checkbox without a value attribute gives true. A new encoder implements the spec's algorithm: names are parsed as bracket paths with indexes of any size, values are set with the list/map/repeat rules, lists keep only their set items, a list with a gap is written as an object keyed by index and one without as an array (both in index order), files become {type, name, body} with the bytes read synchronously and base64-encoded, and the result is serialized like JSON.stringify (iteratively, so deep names can't exhaust the stack). Every other case, including other origins, GET, new FormData(form) and the formdata event, is unchanged, and a JSON form to another origin submits application/x-www-form-urlencoded.
+Adds the application/json keyword to enctype and formenctype, behind the JsonEnctype runtime feature (implied by HTMLAdditions); the enctype, encoding and formEnctype IDL attributes return application/json for it, and no interface member is added. A JSON submission is a submitter enctype of JSON with the POST method. Right after the submit event, before the entry list is built, FormSubmission::Create fails it (a console warning, no request, no navigation, no formdata event, no new window) when the submitter's action, resolved against the document's base URL, is not a valid URL, not HTTP(S), or not same origin with the form's document (so a document with an opaque origin never submits JSON); the URL after upgrade-insecure-requests is checked as well. Otherwise the entry list is built once, in UTF-8, with the json flag: an unchecked checkbox without a value attribute makes an entry with an empty value whose JSON value is false (only during a JSON submission; FormData and the other encodings are unchanged), a checked one gets true, and Number and Range inputs get a number, or null when empty. FormData never shows these values. The encoder follows the spec's algorithm: bracket paths (a key runs up to the first ], indexes of any size kept as base-ten strings), the set-a-JSON-value rules (a plain value for a key that holds a map goes under its empty key, a file doesn't), lists that become maps keyed by index, every gap in an array written as null, files as {type, name, body} with forgiving-base64, and JSON.stringify's output (only quotes, backslashes and control characters escaped, no < or U+2028/U+2029 escaping, lone surrogates as U+FFFD), serialized iteratively and sent as exact UTF-8 bytes with Content-Type: application/json and no parameters. A body over 128 MiB of JSON text (for example a[4294967295]) is refused and fails the submission. The navigate event of a JSON submission reuses its entry list instead of building a second one. In content's NavigationRequest, a 307 or 308 redirect of a form submission that still carries an application/json POST body, to a URL not same origin with the navigation's initiator, is a network error (ERR_UNSAFE_REDIRECT) on every hop; other redirects are unchanged.
 
 ### Not implemented yet
 
-- Not compiled or run before publishing: the code was checked by reading only.
-- The redirect rule is not implemented: a 307 or 308 redirect of a JSON submission to another origin is followed with the body, not treated as a network error. Navigation redirects are handled in the browser process (a NavigationThrottle in content/chrome), outside this Blink patch.
-- Files are read synchronously on the main thread (as a synchronous drag-and-drop read is), so a large file blocks the page while it is encoded; a read error submits an empty body.
-- The empty file of a file input with no file selected is recognized as a backing File with an empty path, and gets the type application/octet-stream.
-- In the path parser, the step that advances past the closing bracket advances past any character, as the spec text says, so a name such as a[x[[y] is parsed as a path.
-- A list keeps only its set items and their indexes (as decimal strings, so any number of digits works), so memory stays in proportion to the entries; sorting by index happens once per list when it is written.
-- A formdata listener sees the entry list twice in the combined build (the proposal test 'entries that a formdata listener adds or replaces submit strings' saw a second, non-JSON entry list); the cause wasn't found by reading.
+- Not compiled or run: checked by reading against the worktree's headers only. The redirect rule is in content/browser/renderer_host/navigation_request.cc, outside the sparse checkout's usual third_party/blink, chrome/browser and tools/metrics (the worktree's sparse set now also has content/browser/renderer_host).
+- Pending a spec decision (Arron): the subtest "a formdata listener that moves the action to another origin does not get the JSON sent there" (REQUIREMENTS.md, Ambiguities 17). Nothing was added for it. Chromium's FormSubmission::Create already resolves the action before the formdata event and requests that URL, so a listener's change to action or formaction has no effect on the submission: that is the "use the URL from step 3.1" reading, and the action is not checked again after the formdata listeners.
+- The body limit is arbitrary (TODO: arronei in form_data_json_encoder.cc): 128 MiB of JSON text. An array of more than 64M items is refused before it is written, and a file whose base64 wouldn't fit before it is read. The formdata event has already fired when a body is refused (REQUIREMENTS.md, Ambiguities 7). Whether that is "no lower than the limit for other form submissions" is untested.
+- upgrade-insecure-requests: besides the spec's check of the resolved action, the upgraded URL is checked too (TODO: arronei in form_submission.cc), so a JSON form on an http: page with upgrade-insecure-requests that posts to its own http: origin fails, where the spec would send it.
+- The redirect rule keys on the navigation being a form submission with method POST, a body, and a Content-Type of application/json, which only this feature produces; it isn't gated on a base::Feature, since --enable-blink-features doesn't reach the browser process. Chromium's HSTS upgrade is an internal 307: a JSON form on an http: page posting to its own HSTS host would be upgraded to https:, another origin, and end in the network error.
+- Files are read synchronously on the main thread (as a synchronous drag-and-drop read is), so a large file blocks the page while it is encoded; a read error submits an empty body. The empty file of a file input with no file selected is recognized as a backing File with an empty path, and gets the type application/octet-stream.
+- Only JSON submissions pass their entry list to the navigate event. Other POST submissions still build a second entry list for it and fire formdata twice, as Chromium does today (unchanged with the feature off).
+- The console warnings (fail the JSON submission) are only checked by manual/console-warning-manual.html; run_web_tests skips -manual files.
+- other-proposals.optional.https.html is PRECONDITION_FAILED in content_shell with only JsonEnctype on (it needs the formatter attribute and the collector element); it should pass in the combined build.
 
 ## Before you start
 
@@ -82,6 +84,7 @@ The patch changes these files:
 - `chrome/browser/about_flags.cc`
 - `chrome/browser/flag-metadata.json`
 - `chrome/browser/flag_descriptions.h`
+- `content/browser/renderer_host/navigation_request.cc`
 - `third_party/blink/renderer/core/html/build.gni`
 - `third_party/blink/renderer/core/html/forms/base_checkable_input_type.cc`
 - `third_party/blink/renderer/core/html/forms/form_data.cc`
@@ -90,20 +93,40 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/forms/form_data_json_encoder.h`
 - `third_party/blink/renderer/core/html/forms/html_form_element.cc`
 - `third_party/blink/renderer/core/html/forms/html_form_element.h`
-- `third_party/blink/renderer/core/html/forms/html_input_element.idl`
 - `third_party/blink/renderer/core/html/forms/input_type.cc`
-- `third_party/blink/renderer/core/html/html_attribute_names.json5`
 - `third_party/blink/renderer/core/loader/form_submission.cc`
+- `third_party/blink/renderer/core/loader/form_submission.h`
+- `third_party/blink/renderer/core/loader/frame_load_request.h`
+- `third_party/blink/renderer/core/loader/frame_loader.cc`
+- `third_party/blink/renderer/core/navigation_api/navigate_event_dispatch_params.cc`
+- `third_party/blink/renderer/core/navigation_api/navigate_event_dispatch_params.h`
+- `third_party/blink/renderer/core/navigation_api/navigation_api.cc`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
 - `third_party/blink/web_tests/wpt_internal/json-enctype/README.md`
+- `third_party/blink/web_tests/wpt_internal/json-enctype/REQUIREMENTS.md`
+- `third_party/blink/web_tests/wpt_internal/json-enctype/baseline-passes.json`
+- `third_party/blink/web_tests/wpt_internal/json-enctype/body-size.https.html`
 - `third_party/blink/web_tests/wpt_internal/json-enctype/edge-cases.https.html`
 - `third_party/blink/web_tests/wpt_internal/json-enctype/encoding.https.html`
+- `third_party/blink/web_tests/wpt_internal/json-enctype/files-and-serialization.https.html`
 - `third_party/blink/web_tests/wpt_internal/json-enctype/idl.html`
+- `third_party/blink/web_tests/wpt_internal/json-enctype/json-values.https.html`
+- `third_party/blink/web_tests/wpt_internal/json-enctype/manual/console-warning-manual.html`
+- `third_party/blink/web_tests/wpt_internal/json-enctype/method-and-submitter.https.html`
+- `third_party/blink/web_tests/wpt_internal/json-enctype/other-origins.https.html`
+- `third_party/blink/web_tests/wpt_internal/json-enctype/other-proposals.optional.https.html`
+- `third_party/blink/web_tests/wpt_internal/json-enctype/paths.https.html`
+- `third_party/blink/web_tests/wpt_internal/json-enctype/redirects.https.html`
+- `third_party/blink/web_tests/wpt_internal/json-enctype/rendering.html`
 - `third_party/blink/web_tests/wpt_internal/json-enctype/resources/echo-sw.js`
 - `third_party/blink/web_tests/wpt_internal/json-enctype/resources/fixture.js`
+- `third_party/blink/web_tests/wpt_internal/json-enctype/resources/frame-csp.html`
+- `third_party/blink/web_tests/wpt_internal/json-enctype/resources/frame-windows-1252.html`
+- `third_party/blink/web_tests/wpt_internal/json-enctype/resources/frame-with.html`
 - `third_party/blink/web_tests/wpt_internal/json-enctype/resources/frame.html`
 - `third_party/blink/web_tests/wpt_internal/json-enctype/resources/register.html`
 - `third_party/blink/web_tests/wpt_internal/json-enctype/submission.https.html`
+- `third_party/blink/web_tests/wpt_internal/json-enctype/user-input.https.html`
 - `tools/metrics/histograms/enums.xml`
 
 ## Build
@@ -153,7 +176,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Follows the spec's new gap rule: indexes have no limit, gaps are never filled with null, and a list with a gap is submitted as an object keyed by index (in index order). Fixed a harness error in edge-cases.https.html (a test() after promise_setup) and updated its index cases to the new rule.
+Brought up to the reviewed spec and its 252 subtests (proposal 0b2b25c). Removed the submitunchecked attribute and submitUnchecked IDL attribute: an unchecked checkbox without a value attribute now submits false in every JSON submission. Gaps in arrays are filled with null again, and a body over the size limit is refused. A JSON submission to another origin, a non-HTTP(S) URL or an invalid URL now fails (console warning, no request, no navigation, no formdata event) instead of falling back to urlencoded. Added the redirect rule in content's NavigationRequest: a 307/308 to another origin is a network error on every hop. Keys now run up to the first ] (a[b[c] is key b[c), a plain value for a key that holds an object goes under its empty key, and lone surrogates are sent as U+FFFD (the body is converted to UTF-8 with replacement) instead of \ud800 escapes. The navigate event of a JSON submission reuses its entry list, which removes the second formdata event that failed the last run. Resynced wpt_internal byte for byte with the proposal's tests (now .https names upstream, so the rename entry is gone) and updated edge-cases.https.html.
 
 ## Feedback
 

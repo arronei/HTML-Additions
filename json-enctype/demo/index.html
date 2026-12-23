@@ -1,0 +1,592 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JSON form submission: native implementation demo</title>
+<!-- This page tests the browser's own implementation. It must never load the polyfill. -->
+<link rel="stylesheet" href="../../resources/native-demo.css">
+<script src="../../resources/native-demo.js"
+        data-feature="enctype=&quot;application/json&quot;"
+        data-native="(f => (f.enctype = 'application/json', f.enctype === 'application/json'))(document.createElement('form'))"
+        data-flag="Enable HTML Additions"
+        data-polyfill-demo="../polyfill/demo.html"></script>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+  body { max-width: 56rem; margin: 0 auto; padding: 1rem; }
+  button, input, select, textarea { font: inherit; }
+  code, output, pre { font-family: ui-monospace, monospace; }
+  h2 { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid light-dark(#d1d9e0, #3d444d); }
+  .spec { color: light-dark(#59636e, #9198a1); }
+  .example { padding: 0.75rem 1rem; border: 1px solid light-dark(#d1d9e0, #3d444d); border-radius: 0.375rem; }
+  .example > :first-child { margin-top: 0; }
+  .example > :last-child { margin-bottom: 0; }
+  .example form { display: grid; gap: 0.25rem; justify-items: start; }
+  fieldset { display: flex; gap: 0.75rem; flex-wrap: wrap; margin: 0; }
+  .example iframe { display: block; width: 100%; height: 5.5rem; margin-top: 0.5rem; border: 1px dashed GrayText; border-radius: 0.25rem; }
+  #server-status { padding: 0.5rem 0.75rem; border-radius: 0.375rem; background: light-dark(#f6f8fa, #151b23); }
+  #server-status[data-state="failed"] { border: 2px solid light-dark(#a40e26, #ff7b72); }
+  /* Fixtures for the automated checks: rendered, but not seen. */
+  .scratch { position: fixed; top: 0; left: 0; width: 20rem; opacity: 0; pointer-events: none; }
+  .scratch iframe { width: 10rem; height: 2rem; border: 0; }
+</style>
+
+<div id="native-demo-banner"></div>
+
+<header>
+  <h1>JSON form submission: native implementation demo</h1>
+  <p>
+    This page checks the browser’s own implementation of <code>enctype="application/json"</code> against the
+    <a href="../spec/index.html">JSON Form Submission spec</a>. It loads <strong>no polyfill</strong>. In a browser
+    without the feature, every check of the feature reads <strong>NOT SUPPORTED</strong>, the checks of behavior the
+    feature must not change read <strong>UNCHANGED</strong>, and the checks by eye are disabled. To see the behavior in
+    any browser, use the <a href="../polyfill/demo.html">polyfill demo</a>.
+  </p>
+  <p>
+    Rows marked <strong>PASS</strong>, <strong>FAIL</strong>, <strong>NOT SUPPORTED</strong>, or
+    <strong>UNCHANGED</strong> are checked by script when the page loads: each one submits a form of its own, for real,
+    and compares the request with what the spec says. <strong>Run the checks again</strong> repeats them. A row that
+    reads <strong>PASSES WITHOUT THE FEATURE</strong> is a broken check: it passed in a browser that doesn’t have the
+    feature, so it doesn’t test it. A row that reads <strong>CAN’T RUN HERE</strong> needs something this page doesn’t
+    have here, and says what. Rows marked <strong>CHECK BY EYE</strong> are for you: follow the instruction, compare
+    with the reference, and press Pass or Fail. Each row links to the part of the spec it checks.
+  </p>
+  <p id="server-status" role="status" data-state="starting">
+    Starting the stand-in server… The forms’ buttons work once it is ready.
+  </p>
+  <p class="spec">
+    This site has no server that takes a form’s POST, so a service worker (<a href="echo-sw.js">echo-sw.js</a>) answers
+    for one. It changes nothing in the request: it replies with a page that shows the method, the
+    <code>Content-Type</code> header, and the body that the browser sent.
+  </p>
+</header>
+
+<main id="main">
+  <section aria-labelledby="pets-heading">
+    <h2 id="pets-heading">A form that posts JSON</h2>
+    <p class="spec"><code>enctype="application/json"</code> on a <code>POST</code> form sends its controls as one JSON
+      object, with the header <code>Content-Type: application/json</code>. The form looks and works as it did: the
+      submit button, <kbd>Enter</kbd> in a text field, and the form’s target are the browser’s own.</p>
+    <div class="example">
+      <form id="pets-form" method="post" action="echo" enctype="application/json" target="pets-received">
+        <label>Name <input name="name" value="Bender"></label>
+        <label>Age <input type="number" name="age" value="7"></label>
+        <label>City <input name="address[city]" value="Paris"></label>
+        <label><input type="checkbox" name="vaccinated" checked> Vaccinated</label>
+        <label><input type="checkbox" name="chipped"> Microchipped</label>
+        <fieldset>
+          <legend>Toys</legend>
+          <label><input type="checkbox" name="toys[]" value="ball" checked> Ball</label>
+          <label><input type="checkbox" name="toys[]" value="rope"> Rope</label>
+        </fieldset>
+        <button data-needs-server disabled>Save</button>
+      </form>
+      <iframe name="pets-received" title="What the server received from the pets form" srcdoc="<p style='font:0.9rem ui-monospace,monospace;margin:0.5rem'>Nothing submitted yet.</p>"></iframe>
+    </div>
+    <div id="pets-checks"></div>
+  </section>
+
+  <section aria-labelledby="types-heading">
+    <h2 id="types-heading">Numbers, true and false, and strings</h2>
+    <p class="spec">A Number or Range input sends a number, and an empty Number input sends <code>null</code>. A checkbox
+      with no <code>value</code> attribute sends <code>true</code> when checked and <code>false</code> when not. A
+      checkbox with a <code>value</code> attribute sends that string when checked and nothing when not. Everything else
+      is a string. <code>FormData</code> still shows strings, and <code>new FormData(form)</code> has no entry for an
+      unchecked checkbox.</p>
+    <div id="types-checks"></div>
+  </section>
+
+  <section aria-labelledby="paths-heading">
+    <h2 id="paths-heading">Names are paths</h2>
+    <p class="spec"><code>a[b]</code> is the key <code>b</code> of the object <code>a</code>, <code>a[0]</code> is the first
+      item of the array <code>a</code>, and <code>a[]</code> adds an item to the array <code>a</code>. A key runs up to
+      the first <code>]</code>. Only ASCII digits make an index. A name that isn’t a valid path is one key, unchanged.</p>
+    <div id="paths-checks"></div>
+  </section>
+
+  <section aria-labelledby="repeats-heading">
+    <h2 id="repeats-heading">Repeated names, gaps, and names that clash</h2>
+    <p class="spec">A repeated key becomes an array. An index that nothing set is <code>null</code>. No entry is ever
+      dropped: a plain value and an object for one key put the plain value under the object’s empty key. The spec sets
+      no limit on an index; a browser may refuse a body that is too large for it, and then sends nothing, but it never
+      sends a shortened one.</p>
+    <div id="repeats-checks"></div>
+  </section>
+
+  <section aria-labelledby="file-heading">
+    <h2 id="file-heading">Files</h2>
+    <p class="spec">A file is an object with its type, its name, and its bytes in base64. A file input with no file
+      chosen sends an empty file.</p>
+    <div class="example">
+      <form id="file-form" method="post" action="echo" enctype="application/json" target="file-received">
+        <label>Avatar <input type="file" name="avatar"></label>
+        <button data-needs-server disabled>Upload</button>
+      </form>
+      <iframe name="file-received" title="What the server received from the file form" srcdoc="<p style='font:0.9rem ui-monospace,monospace;margin:0.5rem'>Nothing submitted yet.</p>"></iframe>
+    </div>
+    <div id="file-checks"></div>
+  </section>
+
+  <section aria-labelledby="when-heading">
+    <h2 id="when-heading">When JSON is sent</h2>
+    <p class="spec">Only with <code>POST</code>. A submit button’s <code>formenctype</code> and <code>formmethod</code>
+      decide for that button. The keyword matches in any letter case; a value with a parameter, such as
+      <code>application/json; charset=utf-8</code>, is not the keyword. The body is always UTF-8. The
+      <code>enctype</code>, <code>encoding</code>, and <code>formEnctype</code> properties return
+      <code>"application/json"</code>, which is how a page detects support.</p>
+    <div class="example">
+      <form id="both-form" method="post" action="echo" target="both-received">
+        <label>Title <input name="title" value="Draft"></label>
+        <div>
+          <button data-needs-server disabled>Save</button>
+          <button data-needs-server disabled formenctype="application/json">Save as JSON</button>
+        </div>
+      </form>
+      <iframe name="both-received" title="What the server received from the form with two buttons" srcdoc="<p style='font:0.9rem ui-monospace,monospace;margin:0.5rem'>Nothing submitted yet.</p>"></iframe>
+    </div>
+    <div id="when-checks"></div>
+  </section>
+
+  <section aria-labelledby="origins-heading">
+    <h2 id="origins-heading">Other origins, and redirects</h2>
+    <p class="spec">JSON is only sent to the origin of the form’s document. A JSON form that posts anywhere else, or to
+      a URL that isn’t HTTP(S), is not submitted at all: the browser sends nothing, stays on the page, and says why in
+      the console. The <code>submit</code> event still fires; the <code>formdata</code> event doesn’t. A
+      <code>307</code> or <code>308</code> redirect of a JSON submission to another origin is a network error, so a
+      redirect can’t forward the body either.</p>
+    <div class="example">
+      <form id="other-form" method="post" action="https://json-enctype.invalid/orders" enctype="application/json" target="other-received">
+        <label>Order <input name="order" value="A1"></label>
+        <button>Send to another site</button>
+        <output id="other-status" aria-live="polite"></output>
+      </form>
+      <iframe name="other-received" title="Where the form to another site would load" srcdoc="<p style='font:0.9rem ui-monospace,monospace;margin:0.5rem'>This frame should never change.</p>"></iframe>
+    </div>
+    <div id="origins-checks"></div>
+  </section>
+
+  <section aria-labelledby="unchanged-heading">
+    <h2 id="unchanged-heading">What stays the same</h2>
+    <p class="spec">A form without the JSON <code>enctype</code>, <code>GET</code> forms, validation, and what happens
+      to the server’s answer: the response is shown in the form’s target, like the response to any form submission.</p>
+    <div id="unchanged-checks"></div>
+  </section>
+</main>
+
+<script>
+  'use strict';
+  const D = NativeDemo;
+  const spec = (anchor) => `../spec/index.html#${anchor}`;
+  const $ = (id) => document.getElementById(id);
+  const JSON_FORM = '<form method="post" enctype="application/json">';
+  const GIF = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+
+  // The stand-in server: a service worker that answers demo/echo with what it received.
+  const server = (async () => {
+    if (!isSecureContext || !('serviceWorker' in navigator)) {
+      throw new Error('The stand-in server is a service worker, which needs a secure context: open this page over https, or from localhost.');
+    }
+    const registration = await navigator.serviceWorker.register('echo-sw.js');
+    const worker = registration.installing ?? registration.waiting ?? registration.active;
+    if (worker.state !== 'activated') {
+      await new Promise((resolve) => worker.addEventListener('statechange', () => worker.state === 'activated' && resolve()));
+    }
+  })();
+  server.then(() => {
+    $('server-status').textContent = 'The stand-in server is ready. Each form’s request is shown in the frame under it.';
+    $('server-status').dataset.state = 'ready';
+    for (const button of document.querySelectorAll('[data-needs-server]')) button.disabled = false;
+  }, (error) => {
+    $('server-status').textContent = `${error.message} Without it, the checks that submit a form can’t run here.`;
+    $('server-status').dataset.state = 'failed';
+  });
+  // A check that needs the stand-in server can't run without it: that is neither a pass nor a fail.
+  const withServer = (fn) => async () => {
+    try { await server; } catch (error) { return { skip: error.message }; }
+    return fn();
+  };
+
+  // Submits the one form in html for real, into a hidden frame of its own, and resolves with what the stand-in server
+  // received, {method, type, body, query}, or 'nothing' when no request arrives in time. Also resolves to 'nothing'
+  // at once when the caller knows nothing can arrive. The form and the frame are removed afterward.
+  let frames = 0;
+  async function received(html, { setup, how = (form) => form.requestSubmit(), wait = 2500, also } = {}) {
+    await server;
+    const box = document.createElement('div');
+    box.className = 'scratch';
+    box.setAttribute('aria-hidden', 'true');
+    box.innerHTML = html;
+    const frame = document.createElement('iframe');
+    frame.name = `check-frame-${++frames}`;
+    frame.tabIndex = -1;
+    box.append(frame);
+    document.body.append(box);
+    const form = box.querySelector('form');
+    if (!form.hasAttribute('action')) form.action = 'echo';
+    form.target = frame.name;
+    let listener;
+    let timer;
+    try {
+      await setup?.(form);
+      const arrived = new Promise((resolve) => {
+        listener = (event) => { if (event.source === frame.contentWindow) resolve(event.data); };
+        window.addEventListener('message', listener);
+        timer = setTimeout(() => resolve('nothing'), wait);
+      });
+      how(form);
+      const report = await arrived;
+      return also ? [report, await also(form, frame)] : report;
+    } finally {
+      clearTimeout(timer);
+      window.removeEventListener('message', listener);
+      box.remove();
+    }
+  }
+  // A request, as text.
+  const show = (report) => (report === 'nothing' ? 'nothing was sent'
+    : report.method === 'GET' ? `GET ${report.query || '(no query)'}` : `${report.type} ${report.body}`);
+  const json = (body) => `application/json ${body}`;
+  // What a JSON form with these controls sends.
+  const sent = async (controls, options) => show(await received(`${JSON_FORM}${controls}</form>`, options));
+  const hidden = (pairs) => pairs.map(([name, value]) => `<input type="hidden" name="${name}" value="${value}">`).join('');
+  const choose = (input, ...files) => {
+    const data = new DataTransfer();
+    for (const file of files) data.items.add(file);
+    input.files = data.files;
+  };
+
+  // Whether a JSON form is sent as JSON here, as found by the first check: what the checks by eye need. Without it the
+  // browser sends application/x-www-form-urlencoded, which those rows would show.
+  let worksHere = 'The automated checks haven’t run yet.';
+  const works = () => worksHere;
+
+  // A form that posts JSON.
+  const PETS = '{"name":"Bender","age":7,"address":{"city":"Paris"},"vaccinated":true,"chipped":false,"toys":["ball"]}';
+  D.checkAsync('The introduction’s form is sent as JSON, with Content-Type: application/json', spec('example-intro'), async () => {
+    try { await server; } catch (error) { worksHere = error.message; return { skip: error.message }; }
+    const result = D.same(json(PETS), await sent(`
+      <input name="name" value="Bender"><input type="number" name="age" value="7"><input name="address[city]" value="Paris">
+      <input type="checkbox" name="vaccinated" checked><input type="checkbox" name="chipped">
+      <input type="checkbox" name="toys[]" value="ball" checked><input type="checkbox" name="toys[]" value="rope">`));
+    worksHere = result.pass || `A form with enctype="application/json" was sent as ${result.actual} here, not as JSON, so the browser doesn’t implement the feature.`;
+    return result;
+  }, { in: '#pets-checks', expected: json(PETS) });
+  D.look('Pressing Save sends the form as JSON', spec('example-intro'), {
+    in: '#pets-checks',
+    precondition: works,
+    instruction: '<p>In the form above, press <strong>Save</strong>. The frame under the form should show the request ' +
+      'below. Then check <strong>Microchipped</strong>, uncheck <strong>Vaccinated</strong>, check <strong>Rope</strong>, ' +
+      'clear <strong>Age</strong>, and press Save again: the body should now have <code>"age":null</code>, ' +
+      '<code>"vaccinated":false</code>, <code>"chipped":true</code>, and <code>"toys":["ball","rope"]</code>. Uncheck ' +
+      'both toys and press Save: there should be no <code>"toys"</code> key at all.</p>',
+    reference: '<p style="margin:0 0 0.25rem;font:0.9rem/1.4 ui-monospace,monospace">The server received: <strong>POST · Content-Type: application/json</strong></p>' +
+      `<pre style="margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:0.9rem/1.4 ui-monospace,monospace">${PETS.replaceAll('"', '&quot;')}</pre>`,
+    referenceCaption: 'Reference: the frame after the first Save',
+  });
+  D.look('Enter in a text field submits the form too', spec('a11y'), {
+    in: '#pets-checks',
+    precondition: works,
+    instruction: '<p>Click in the <strong>Name</strong> field of the form above, type <code>Zoe</code> over the name, and ' +
+      'press <kbd>Enter</kbd>. The frame should show a new request whose body starts with <code>{"name":"Zoe"</code>, ' +
+      'still with <code>Content-Type: application/json</code>. Nothing else on the page should change.</p>',
+  });
+  D.check('The form is laid out the same with and without the JSON enctype', spec('a11y'), () => {
+    const controls = '<label>Name <input name="name" value="Bender"></label><label><input type="checkbox" name="c"> Vaccinated</label><button>Save</button>';
+    const size = (attributes) => {
+      const box = document.createElement('div');
+      box.className = 'scratch';
+      box.innerHTML = `<form ${attributes}>${controls}</form>`;
+      document.body.append(box);
+      const rect = box.firstChild.getBoundingClientRect();
+      const display = getComputedStyle(box.firstChild).display;
+      box.remove();
+      return `${display}, ${Math.round(rect.width)}×${Math.round(rect.height)}px`;
+    };
+    return D.same(size('method="post"'), size('method="post" enctype="application/json"'));
+  }, { in: '#pets-checks', unchanged: true });
+
+  // Numbers, true and false, and strings.
+  const T = { in: '#types-checks' };
+  D.checkAsync('Number and Range inputs send numbers; an empty Number input sends null', spec('example-json-values'), withServer(async () =>
+    D.same(json('{"age":7,"empty":null,"exp":1000,"neg":-0.5,"volume":3}'), await sent(
+      '<input type="number" name="age" value="7"><input type="number" name="empty"><input type="number" name="exp" value="1e3">' +
+      '<input type="number" name="neg" value="-0.5"><input type="range" name="volume" value="3">'))), T);
+  D.checkAsync('A checkbox with no value attribute sends true or false; one with a value sends it, or nothing', spec('example-unchecked'), withServer(async () =>
+    D.same(json('{"newsletter":false,"terms":true,"days":["sun"]}'), await sent(
+      '<input type="checkbox" name="newsletter"><input type="checkbox" name="terms" checked>' +
+      '<input type="checkbox" name="days[]" value="sat"><input type="checkbox" name="days[]" value="sun" checked>'))), T);
+  D.checkAsync('With neither day checked there is no "days" key, and a radio button never sends true or false', spec('unchecked-checkboxes'), withServer(async () =>
+    D.same(json('{"newsletter":false,"terms":true,"on":"on","picked":"on"}'), await sent(
+      '<input type="checkbox" name="newsletter"><input type="checkbox" name="terms" checked>' +
+      '<input type="checkbox" name="days[]" value="sat"><input type="checkbox" name="days[]" value="sun">' +
+      '<input type="checkbox" name="on" value="on" checked><input type="radio" name="picked" checked><input type="radio" name="unpicked">'))), T);
+  D.checkAsync('Everything else is a string: a text field holding 7, a postal code, a date, a select', spec('example-json-values'), withServer(async () =>
+    D.same(json('{"text":"7","zip":"02134","due":"2026-12-14","hidden":"7","size":"4","note":"5"}'), await sent(
+      '<input name="text" value="7"><input name="zip" value="02134"><input type="date" name="due" value="2026-12-14">' +
+      '<input type="hidden" name="hidden" value="7"><select name="size"><option>4</option></select><textarea name="note">5</textarea>'))), T);
+  D.checkAsync('During the submission the formdata event sees strings, and an empty entry for the unchecked box; what a listener adds is a string', spec('other-features'), withServer(async () => {
+    let seen = 'no formdata event';
+    const body = await sent('<input type="number" name="n" value="7"><input type="checkbox" name="on" checked><input type="checkbox" name="off">', {
+      setup: (form) => form.addEventListener('formdata', (event) => {
+        seen = [...event.formData].map(([name, value]) => `${name}=${JSON.stringify(value)}`).join(' ');
+        event.formData.append('extra', 5);
+      }),
+    });
+    return D.same(`the event saw n="7" on="on" off=""; sent ${json('{"n":7,"on":true,"off":false,"extra":"5"}')}`, `the event saw ${seen}; sent ${body}`);
+  }), T);
+  D.check('new FormData(form) still shows strings, and has no entry for an unchecked checkbox', spec('patch-construct-the-entry-list'), () => {
+    const form = document.createElement('form');
+    form.innerHTML = `<input type="number" name="n" value="7"><input type="checkbox" name="on" checked><input type="checkbox" name="off">`;
+    form.method = 'post';
+    form.setAttribute('enctype', 'application/json');
+    return D.same('n="7" on="on"', [...new FormData(form)].map(([name, value]) => `${name}=${JSON.stringify(value)}`).join(' '));
+  }, { ...T, unchanged: true });
+
+  // Names are paths.
+  const P = { in: '#paths-checks' };
+  D.checkAsync('The spec’s paths table: keys, an index, [], a key with a bracket in it, and leading zeros', spec('example-paths'), withServer(async () =>
+    D.same(json('{"name":"x","address":{"city":"x"},"pets":[{"name":"x"}],"tags":["x"],"a":{"b":["x"]},"c":{"b[c":"x"},"d":[null,null,null,null,null,null,null,"x"]}'),
+      await sent(hidden([['name', 'x'], ['address[city]', 'x'], ['pets[0][name]', 'x'], ['tags[]', 'x'], ['a[b][]', 'x'], ['c[b[c]', 'x'], ['d[007]', 'x']])))), P);
+  D.checkAsync('A name that isn’t a valid path is one key, unchanged', spec('example-paths'), withServer(async () =>
+    D.same(json('{"[a]":"x","a[b":"x","a[]b":"x","a[][b]":"x","a[b]c":"x"}'),
+      await sent(hidden([['[a]', 'x'], ['a[b', 'x'], ['a[]b', 'x'], ['a[][b]', 'x'], ['a[b]c', 'x']])))), P);
+  D.checkAsync('Only ASCII digits make an index; in an object an index is written without leading zeros', spec('paths'), withServer(async () =>
+    D.same(json('{"i":[null,"x"],"s":{"-1":"x"},"e":{"1e2":"x"},"z":{"b":"1","7":"2"}}'),
+      await sent(hidden([['i[1]', 'x'], ['s[-1]', 'x'], ['e[1e2]', 'x'], ['z[b]', '1'], ['z[007]', '2']])))), P);
+  D.checkAsync('Keys such as __proto__ are sent as written', spec('security-privacy'), withServer(async () =>
+    D.same(json('{"__proto__":{"admin":"1"},"a":{"constructor":"x"}}'), await sent(hidden([['__proto__[admin]', '1'], ['a[constructor]', 'x']])))), P);
+
+  // Repeated names, gaps, and names that clash.
+  const R = { in: '#repeats-checks' };
+  D.checkAsync('The spec’s table: a repeated name, [], indexes in any order, a gap, a list of objects', spec('example-repeats'), withServer(async () =>
+    D.same(json('{"color":["red","blue"],"size":["S"],"kids":["Ashley","Thelma"],"beat":["a",null,"b"],"late":[null,null,"b"],' +
+      '"pets":[{"species":"cat","name":"Felix"},{"species":"dog"}]}'),
+    await sent(hidden([['color', 'red'], ['color', 'blue'], ['size[]', 'S'], ['kids[1]', 'Thelma'], ['kids[0]', 'Ashley'], ['beat[0]', 'a'],
+      ['beat[2]', 'b'], ['late[2]', 'b'], ['pets[0][species]', 'cat'], ['pets[0][name]', 'Felix'], ['pets[1][species]', 'dog']])))), R);
+  D.checkAsync('Names that clash: the plain value goes under the empty key, in either order, and a list becomes an object', spec('example-repeats'), withServer(async () =>
+    D.same(json('{"mix":{"":"1","a":"2"},"xim":{"a":"2","":"1"},"all":{"":"scalar","0":"one","2":"two","key":"k"}}'),
+      await sent(hidden([['mix', '1'], ['mix[a]', '2'], ['xim[a]', '2'], ['xim', '1'], ['all', 'scalar'], ['all[0]', 'one'], ['all[2]', 'two'], ['all[key]', 'k']])))), R);
+  D.checkAsync('No entry is dropped: null from an empty Number input stays when a later name uses its key', spec('encoding'), withServer(async () =>
+    D.same(json('{"n":{"":null,"a":"x"},"m":[null,null]}'),
+      await sent('<input type="number" name="n"><input type="hidden" name="n[a]" value="x"><input type="number" name="m"><input type="number" name="m">'))), R);
+  D.checkAsync('An index of 100000 sends an array of 100001 items: nothing is left out', spec('body-size'), withServer(async () => {
+    const report = await received(`${JSON_FORM}${hidden([['n[100000]', 'x']])}</form>`);
+    let actual = show(report).slice(0, 80);
+    try {
+      const { n } = JSON.parse(report.body);
+      actual = `${report.type}, ${Array.isArray(n) ? 'an array' : typeof n} of ${n.length} items, ${n.filter((item) => item === null).length} of them null, the last one ${JSON.stringify(n.at(-1))}`;
+    } catch { /* Not JSON: show the start of what was sent. */ }
+    return D.same('application/json, an array of 100001 items, 100000 of them null, the last one "x"', actual);
+  }), R);
+  D.checkAsync('a[4294967295] asks for more than this browser can send: it sends nothing, and never a shortened body', spec('body-size'), withServer(async () => {
+    const report = await received(`${JSON_FORM}${hidden([['a[4294967295]', 'x']])}</form>`, { wait: 1500 });
+    return D.same('nothing was sent', report === 'nothing' ? show(report) : `${show(report).slice(0, 80)} (${report.body.length} characters)`);
+  }), R);
+
+  // Files.
+  const F = { in: '#file-checks' };
+  D.checkAsync('The spec’s example: hi.txt that holds “hi”, and a file input with no file', spec('example-file'), withServer(async () =>
+    D.same(json('{"avatar":{"type":"text/plain","name":"hi.txt","body":"aGk="},"none":{"type":"application/octet-stream","name":"","body":""}}'),
+      await sent('<input type="file" name="avatar"><input type="file" name="none">', {
+        setup: (form) => choose(form.elements.avatar, new File(['hi'], 'hi.txt', { type: 'text/plain' })),
+      }))), F);
+  D.checkAsync('Two files with one name make an array, and the base64 uses + and / with = padding', spec('encoding'), withServer(async () =>
+    D.same(json('{"two":[{"type":"","name":"a.bin","body":"+/8="},{"type":"","name":"b.bin","body":"////"}]}'),
+      await sent('<input type="file" name="two" multiple>', {
+        setup: (form) => choose(form.elements.two, new File([new Uint8Array([0xfb, 0xff])], 'a.bin'), new File([new Uint8Array([0xff, 0xff, 0xff])], 'b.bin')),
+      }))), F);
+  D.look('Choosing a file and pressing Upload sends it in base64', spec('example-file'), {
+    in: '#file-checks',
+    precondition: works,
+    instruction: '<p>In the file form above, press <strong>Upload</strong> with no file chosen: the frame should show the ' +
+      'body <code>{"avatar":{"type":"application/octet-stream","name":"","body":""}}</code>. Then choose a small text ' +
+      'file and press Upload again: the body should be one object named <code>avatar</code> with the file’s ' +
+      '<code>type</code>, its <code>name</code>, and a <code>body</code> of base64 text (letters, digits, ' +
+      '<code>+</code>, <code>/</code>, and <code>=</code>), as in the reference for a file named hi.txt that holds “hi”.</p>',
+    reference: '<p style="margin:0 0 0.25rem;font:0.9rem/1.4 ui-monospace,monospace">The server received: <strong>POST · Content-Type: application/json</strong></p>' +
+      '<pre style="margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:0.9rem/1.4 ui-monospace,monospace">{&quot;avatar&quot;:{&quot;type&quot;:&quot;text/plain&quot;,&quot;name&quot;:&quot;hi.txt&quot;,&quot;body&quot;:&quot;aGk=&quot;}}</pre>',
+    referenceCaption: 'Reference: the frame after uploading hi.txt',
+  });
+
+  // When JSON is sent.
+  const W = { in: '#when-checks' };
+  D.check('enctype, encoding, and formEnctype return "application/json", in any letter case of the attribute', spec('the-idl-attribute'), () => {
+    const form = document.createElement('form');
+    form.enctype = 'application/json';
+    const button = Object.assign(document.createElement('button'), { formEnctype: 'APPLICATION/JSON' });
+    const input = document.createElement('input');
+    input.setAttribute('formenctype', 'Application/Json');
+    const parameter = document.createElement('form');
+    parameter.setAttribute('enctype', 'application/json; charset=utf-8');
+    return D.same('form.enctype "application/json", form.encoding "application/json", button.formEnctype "application/json", ' +
+      'input.formEnctype "application/json"; with a parameter: "application/x-www-form-urlencoded"',
+    `form.enctype ${JSON.stringify(form.enctype)}, form.encoding ${JSON.stringify(form.encoding)}, button.formEnctype ` +
+      `${JSON.stringify(button.formEnctype)}, input.formEnctype ${JSON.stringify(input.formEnctype)}; with a parameter: ${JSON.stringify(parameter.enctype)}`);
+  }, W);
+  const TWO = '<form method="post"><input name="title" value="Draft"><button id="save">Save</button>' +
+    '<button id="as-json" formenctype="application/json">Save as JSON</button></form>';
+  D.checkAsync('One button sends JSON while another keeps the old format', spec('example-formenctype'), withServer(async () => {
+    const asJSON = show(await received(TWO, { how: (form) => form.requestSubmit(form.querySelector('#as-json')) }));
+    const save = show(await received(TWO, { how: (form) => form.requestSubmit(form.querySelector('#save')) }));
+    return D.same(`Save as JSON: ${json('{"title":"Draft"}')}; Save: application/x-www-form-urlencoded title=Draft`, `Save as JSON: ${asJSON}; Save: ${save}`);
+  }), W);
+  const NC = '<input type="number" name="n" value="1"><input type="checkbox" name="c">';
+  D.checkAsync('The keyword matches in any letter case; with a parameter it is not the keyword', spec('the-enctype-keyword'), withServer(async () => {
+    const upper = show(await received(`<form method="POST" enctype="APPLICATION/JSON">${NC}</form>`));
+    const parameter = show(await received(`<form method="post" enctype="application/json; charset=utf-8">${NC}</form>`));
+    return D.same(`APPLICATION/JSON: ${json('{"n":1,"c":false}')}; with a parameter: application/x-www-form-urlencoded n=1`,
+      `APPLICATION/JSON: ${upper}; with a parameter: ${parameter}`);
+  }), W);
+  D.checkAsync('JSON is for POST only: the same form with GET, or a button with formmethod="get", sends the usual query', spec('the-enctype-keyword'), withServer(async () => {
+    const post = show(await received(`<form method="post" enctype="application/json">${NC}<button formmethod="get"></button></form>`));
+    const get = show(await received(`<form method="get" enctype="application/json">${NC}</form>`));
+    const formmethod = show(await received(`<form method="post" enctype="application/json">${NC}<button formmethod="get"></button></form>`,
+      { how: (form) => form.requestSubmit(form.querySelector('button')) }));
+    return D.same(`post: ${json('{"n":1,"c":false}')}; get: GET ?n=1; formmethod="get": GET ?n=1`, `post: ${post}; get: ${get}; formmethod="get": ${formmethod}`);
+  }), W);
+  D.checkAsync('form.submit() sends JSON too', spec('patch-form-submission'), withServer(async () =>
+    D.same(json('{"n":1,"c":false}'), await sent(NC, { how: (form) => form.submit() }))), W);
+  D.checkAsync('The body is UTF-8 and a _charset_ field says so, whatever accept-charset says', spec('patch-form-submission'), withServer(async () =>
+    D.same(json('{"_charset_":"UTF-8","text":"é€😀"}'), show(await received(
+      '<form method="post" enctype="application/json" accept-charset="windows-1252"><input type="hidden" name="_charset_"><input name="text" value="é€😀"></form>')))), W);
+  D.look('The two buttons send two formats', spec('example-formenctype'), {
+    in: '#when-checks',
+    precondition: works,
+    instruction: '<p>In the form above, press <strong>Save</strong>: the frame should show ' +
+      '<code>POST · Content-Type: application/x-www-form-urlencoded</code> and the body <code>title=Draft</code>. Press ' +
+      '<strong>Save as JSON</strong>: it should show <code>POST · Content-Type: application/json</code> and the body ' +
+      '<code>{"title":"Draft"}</code>.</p>',
+  });
+
+  // Other origins, and redirects.
+  const O = { in: '#origins-checks' };
+  $('other-form').addEventListener('submit', () => {
+    $('other-status').value = `The submit event fired at ${new Date().toLocaleTimeString()}. Nothing else should happen; the console should say why.`;
+  });
+  // Submits a form whose action is not on this origin or is not HTTP(S), and reports which events fired. Nothing is
+  // sent anywhere, with or without the feature: when "cancel" is set, the frame the form targets is removed as soon as
+  // requestSubmit() returns, which drops a navigation that a browser without the feature has planned.
+  async function attempt(action, { cancel = false, wait = 0 } = {}) {
+    const box = document.createElement('div');
+    box.className = 'scratch';
+    box.innerHTML = `<form method="post" enctype="application/json" target="attempt-frame-${++frames}"><input name="a" value="1"><input type="checkbox" name="c"></form>` +
+      `<iframe name="attempt-frame-${frames}" tabindex="-1"></iframe>`;
+    document.body.append(box);
+    const [form, frame] = box.children;
+    form.setAttribute('action', action);
+    const events = { submit: 0, formdata: 0 };
+    for (const type of Object.keys(events)) form.addEventListener(type, () => events[type]++);
+    // A page or a script that the action loads or runs says so with a message.
+    let ran = false;
+    const listener = (event) => { if (event.data === 'attempt ran') ran = true; };
+    window.addEventListener('message', listener);
+    form.requestSubmit();
+    if (cancel) frame.remove();
+    else await new Promise((resolve) => { setTimeout(resolve, wait); });
+    let stayed = cancel;
+    try { stayed ||= frame.contentWindow.location.href === 'about:blank'; } catch { /* It navigated to another origin. */ }
+    window.removeEventListener('message', listener);
+    box.remove();
+    return `submit event: ${events.submit}, formdata event: ${events.formdata}${cancel ? '' : `, the frame ${stayed ? 'stayed' : 'navigated'}, script ran: ${ran}`}`;
+  }
+  D.checkAsync('A JSON form whose action is on another origin fires submit, but never builds its entry list', spec('other-origins'),
+    async () => D.same('submit event: 1, formdata event: 0', await attempt('https://json-enctype.invalid/orders', { cancel: true })), O);
+  D.checkAsync('A JSON form whose action is a data: or javascript: URL does nothing: no page loads and no script runs', spec('patch-form-submission'), async () => {
+    const expected = 'submit event: 1, formdata event: 0, the frame stayed, script ran: false';
+    const data = await attempt('data:text/html,<script>parent.postMessage("attempt ran", "*")<\/script>', { wait: 300 });
+    const script = await attempt('javascript:void parent.postMessage("attempt ran", "*")', { wait: 300 });
+    return D.same(`data: ${expected}; javascript: ${expected}`, `data: ${data}; javascript: ${script}`);
+  }, O);
+
+  // A second origin for the checks that need a request to be able to reach one: on a local server, localhost and
+  // 127.0.0.1 are two origins with the same files. On the published site there is none.
+  const OTHER_HOST = { localhost: '127.0.0.1', '127.0.0.1': 'localhost' }[location.hostname];
+  const NO_OTHER = 'This check needs a second origin that it can watch. Serve the repository from a local server and open ' +
+    'this page on localhost: the page then uses 127.0.0.1 as the other origin.';
+  const otherURL = (path) => Object.assign(new URL(path, location.href), { hostname: OTHER_HOST }).href;
+  let other = null;
+  const otherOrigin = () => (other ??= (async () => {
+    await server;
+    const frame = document.createElement('iframe');
+    frame.className = 'scratch';
+    frame.setAttribute('aria-hidden', 'true');
+    frame.tabIndex = -1;
+    frame.name = 'other-origin';
+    const ready = new Promise((resolve, reject) => {
+      window.addEventListener('message', function listener(event) {
+        if (event.source !== frame.contentWindow || typeof event.data !== 'string') return;
+        window.removeEventListener('message', listener);
+        if (event.data === 'other origin ready') resolve(); else reject(new Error(event.data));
+      });
+      setTimeout(() => reject(new Error('The other origin didn’t answer in 4 seconds.')), 4000);
+    });
+    frame.src = otherURL('other-origin.html');
+    document.body.append(frame);
+    await ready;
+    return frame;
+  })());
+  const withOtherOrigin = (fn) => withServer(async () => {
+    if (!OTHER_HOST) return { skip: NO_OTHER };
+    try { await otherOrigin(); } catch (error) { other = null; return { skip: `${NO_OTHER} (${error.message})` }; }
+    return fn();
+  });
+  // Submits the form in html, then a plain form to the other origin through the same route, and resolves with what
+  // the first form's frame reported once the plain form's request has arrived there: 'nothing was sent there', or the
+  // request. The plain form shows that the page would have seen a request.
+  async function reachedOther(html, control) {
+    const seen = [];
+    const first = received(html, { wait: 3500 }).then((report) => { seen.push(report); return report; });
+    const second = await received(control);
+    if (second === 'nothing') throw new Error('The form without the JSON enctype didn’t reach the other origin, so this check can’t tell.');
+    await new Promise((resolve) => { setTimeout(resolve, 300); });
+    return seen.length && seen[0] !== 'nothing' ? `the other origin received ${show(seen[0])}` : `nothing was sent there (a form without the JSON enctype arrived as ${show(second)})`;
+  }
+  const A1 = '<input name="a" value="1">';
+  D.checkAsync('A JSON form to another origin sends nothing there', spec('other-origins'), withOtherOrigin(async () =>
+    D.same('nothing was sent there (a form without the JSON enctype arrived as application/x-www-form-urlencoded a=1)',
+      await reachedOther(`<form method="post" enctype="application/json" action="${otherURL('echo')}">${A1}</form>`,
+        `<form method="post" action="${otherURL('echo')}">${A1}</form>`))), O);
+  const redirect = (status, to) => `redirect?${new URLSearchParams({ status, to })}`;
+  D.checkAsync('A 307 redirect to the form’s own origin sends the JSON on', spec('redirects'), withServer(async () =>
+    D.same(json('{"a":"1","n":2}'), show(await received(
+      `<form method="post" enctype="application/json" action="${redirect(307, new URL('echo', location.href).href)}">${A1}<input type="number" name="n" value="2"></form>`)))), O);
+  D.checkAsync('A 307 redirect to another origin doesn’t forward the JSON', spec('redirects'), withOtherOrigin(async () =>
+    D.same('nothing was sent there (a form without the JSON enctype arrived as application/x-www-form-urlencoded a=1)',
+      await reachedOther(`<form method="post" enctype="application/json" action="${redirect(307, otherURL('echo'))}">${A1}</form>`,
+        `<form method="post" action="${redirect(307, otherURL('echo'))}">${A1}</form>`))), O);
+  D.checkAsync('A 303 redirect to another origin is followed as a GET with no body, as it is today', spec('redirects'), withOtherOrigin(async () => {
+    const report = await received(`<form method="post" enctype="application/json" action="${redirect(303, otherURL('echo?after'))}">${A1}</form>`);
+    return D.same('GET ?after, with no body', report === 'nothing' ? show(report) : `${report.method} ${report.query}, with ${report.body ? `the body ${report.body}` : 'no body'}`);
+  }), { ...O, unchanged: true });
+  D.look('A form that posts JSON to another site does nothing, and the console says why', spec('fail-the-json-submission'), {
+    in: '#origins-checks',
+    precondition: works,
+    instruction: '<p>Open the developer tools’ console and clear it. In the form above, press <strong>Send to another ' +
+      'site</strong>. Its action is <code>https://json-enctype.invalid/orders</code>, which is not this page’s origin. ' +
+      'The line under the button should say that the submit event fired. The frame should keep saying “This frame ' +
+      'should never change”, the page should not navigate, and the console should show a warning that says the form ' +
+      'was not submitted and why (JSON is only sent to the form’s own origin). Fail if the frame changes or shows an ' +
+      'error page, or if the console stays empty.</p>',
+  });
+
+  // What stays the same.
+  const U = { in: '#unchanged-checks' };
+  D.checkAsync('A form without the JSON enctype is sent as it always was', spec('other-features'), withServer(async () =>
+    D.same('application/x-www-form-urlencoded n=1&a%5Bb%5D=x', show(await received(`<form method="post">${NC}<input name="a[b]" value="x"></form>`)))),
+  { ...U, unchanged: true });
+  D.checkAsync('A GET form without the JSON enctype puts its entries in the query', spec('other-features'), withServer(async () =>
+    D.same('GET ?n=1', show(await received(`<form method="get">${NC}</form>`)))), { ...U, unchanged: true });
+  D.checkAsync('Validation comes first: an invalid JSON form sends nothing, and once valid it sends JSON', spec('other-features'), withServer(async () => {
+    const invalid = show(await received(`${JSON_FORM}<input name="q" required></form>`, { wait: 500 }));
+    const valid = show(await received(`${JSON_FORM}<input name="q" required value="x"></form>`));
+    return D.same(`while invalid: nothing was sent; once valid: ${json('{"q":"x"}')}`, `while invalid: ${invalid}; once valid: ${valid}`);
+  }), U);
+  D.checkAsync('The response is shown in the form’s target, like the response to any form submission', spec('other-features'), withServer(async () => {
+    const [report, where] = await received(`${JSON_FORM}${A1}</form>`, {
+      also: (form, frame) => {
+        try { return new URL(frame.contentWindow.location.href).pathname.split('/').slice(-2).join('/'); } catch { return 'a page on another origin'; }
+      },
+    });
+    return D.same(`sent ${json('{"a":"1"}')}; the target frame is at demo/echo`, `sent ${show(report)}; the target frame is at ${where}`);
+  }), U);
+</script>
+</html>

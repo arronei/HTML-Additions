@@ -1,0 +1,247 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>application/json form submission: the keyword, the method, and the submitter</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#the-enctype-keyword">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#patch-form-submission">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#other-features">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#example-formenctype">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // In an .https file because every subtest reads the request through a service worker (resources/echo-sw.js), which
+  // needs a secure context. Each subtest checks isSecureContext first, in frame() in resources/fixture.js.
+  promise_setup(() => registerEcho());
+
+  const KEYWORD = '#the-enctype-keyword';
+  const SUBMISSION = '#patch-form-submission';
+  // A number and an unchecked checkbox, whose JSON values tell a JSON body from every other encoding.
+  const CONTROLS = '<input type="number" name="n" value="1"><input type="checkbox" name="c"><input name="a[b]" value="x">';
+  const JSON_BODY = '{"n":1,"c":false,"a":{"b":"x"}}';
+  const URLENCODED = 'n=1&a%5Bb%5D=x';
+
+  // The keyword.
+
+  for (const [enctype, method] of [['APPLICATION/JSON', 'post'], ['Application/Json', 'POST'], ['application/json', 'PoSt']]) {
+    promise_test(async (t) => {
+      const report = await submitted(t, `<form method="${method}" action="echo" enctype="${enctype}">${CONTROLS}</form>`);
+      assert_equals(assert_json_request(report, `a form with enctype="${enctype}" and method="${method}"`), JSON_BODY,
+        `the keywords of the enctype and method attributes match ASCII case-insensitively, so this form is in the JSON state and posts JSON (${KEYWORD})`);
+    }, `enctype="${enctype}" with method="${method}" submits JSON`);
+  }
+
+  promise_test(async (t) => {
+    await assert_json_supported(t);
+    const report = await submitted(t, `<form method="post" action="echo">${CONTROLS}</form>`);
+    // The last two have U+0131 LATIN SMALL LETTER DOTLESS I and U+017F LATIN SMALL LETTER LONG S, which only a
+    // Unicode case mapping, not an ASCII one, turns into "i" and "s".
+    for (const enctype of ['application/json; charset=utf-8', ' application/json', 'application/json ', 'application/jsonx',
+      'application/json5', 'application/ld+json', 'text/json', 'json', 'application\\json', 'appl\u0131cat\u0131on/json', 'application/j\u017Fon']) {
+      const form = `<form method="post" action="echo" enctype="${enctype}">${CONTROLS}</form>`;
+      const got = await submitted(t, form);
+      assert_equals(got.type, 'application/x-www-form-urlencoded',
+        `enctype=${JSON.stringify(enctype)} is not the application/json keyword, so it is an invalid value and the form ` +
+        `posts application/x-www-form-urlencoded (${KEYWORD}: the attribute gains one keyword)`);
+      assert_equals(got.body, report.body, `enctype=${JSON.stringify(enctype)} should submit the same body as a form with no enctype`);
+      assert_equals(got.body, URLENCODED, 'that body has strings, and no entry for the unchecked checkbox');
+    }
+  }, 'a value that is almost application/json is not the keyword: the form posts application/x-www-form-urlencoded');
+
+  // The submitter's enctype.
+
+  promise_test(async (t) => {
+    const FORM = `<form method="post" action="echo">${CONTROLS}
+      <input type="submit" id="submit" formenctype="application/json" value="s">
+      <input type="image" id="image" formenctype="APPLICATION/JSON" alt="i" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+      <button id="button" formenctype="Application/JSON">b</button>
+      <button id="none">n</button></form>`;
+    assert_equals(assert_json_request(await submitted(t, FORM, '#submit'), 'an input type=submit with formenctype'), JSON_BODY,
+      `the formenctype attribute of a submit input is the submitter's enctype (${KEYWORD}, ${SUBMISSION})`);
+    assert_equals(assert_json_request(await submitted(t, FORM, '#button'), 'a button with formenctype'), JSON_BODY,
+      `the formenctype attribute of a button is the submitter's enctype, in any ASCII case (${KEYWORD}, ${SUBMISSION})`);
+    const image = JSON.parse(assert_json_request(await submitted(t, FORM, '#image'), 'an image button with formenctype'));
+    assert_array_equals(Object.keys(image), ['n', 'c', 'a', 'x', 'y'],
+      `the formenctype attribute of an image button is the submitter's enctype; its coordinates are the keys x and y (${SUBMISSION}, #other-features)`);
+    assert_equals(image.n, 1, 'the image button\'s body has the number');
+    assert_equals(image.c, false, 'the image button\'s body has false for the unchecked checkbox');
+    const none = await submitted(t, FORM, '#none');
+    assert_equals(none.type, 'application/x-www-form-urlencoded', 'a button with no formenctype uses the form\'s enctype, which here is not JSON');
+    assert_equals(none.body, URLENCODED, 'that body has no entry for the unchecked checkbox: json is false for this submitter');
+  }, 'formenctype="application/json" on a submit input, an image button, or a button submits JSON; a button without it doesn\'t');
+
+  promise_test(async (t) => {
+    const FORM = `<form method="post" action="echo"><input name="title" value="Draft">
+      <button id="save">Save</button>
+      <button id="json" formenctype="application/json" formaction="echo?api">Save as JSON</button></form>`;
+    const json = await submitted(t, FORM, '#json');
+    assert_equals(assert_json_request(json, 'the example\'s "Save as JSON" button'), '{"title":"Draft"}',
+      'one button can submit JSON (#example-formenctype)');
+    assert_equals(json.query, '?api', 'the JSON goes to the button\'s formaction');
+    const save = await submitted(t, FORM, '#save');
+    assert_equals(save.type, 'application/x-www-form-urlencoded', 'the other button keeps the old format (#example-formenctype)');
+    assert_equals(save.body, 'title=Draft', 'the other button\'s body');
+  }, 'the formenctype example: one button submits JSON while another keeps the old format');
+
+  promise_test(async (t) => {
+    const FORM = `${JSON_FORM}${CONTROLS}
+      <button id="empty" formenctype="">e</button>
+      <button id="bogus" formenctype="bogus">b</button>
+      <button id="multi" formenctype="multipart/form-data">m</button>
+      <button id="plain" formenctype="text/plain">p</button></form>`;
+    assert_equals(assert_json_request(await submitted(t, FORM), 'the form, submitted without a button'), JSON_BODY,
+      'precondition: without a submitter the form\'s own enctype is used, and it is the JSON state');
+    for (const id of ['empty', 'bogus']) {
+      const report = await submitted(t, FORM, `#${id}`);
+      assert_equals(report.type, 'application/x-www-form-urlencoded',
+        `a submitter with a formenctype attribute has that attribute's state as its enctype, and for the value of #${id} ` +
+        `that is the invalid value default, application/x-www-form-urlencoded: json is false (${SUBMISSION})`);
+      assert_equals(report.body, URLENCODED, `#${id}: the body has strings and no entry for the unchecked checkbox`);
+    }
+    const multi = await submitted(t, FORM, '#multi');
+    assert_true(String(multi.type).startsWith('multipart/form-data; boundary='), `#multi: the submitter's enctype is multipart/form-data (${SUBMISSION})`);
+    assert_false(multi.body.includes('name="c"'), '#multi: no part for the unchecked checkbox, because json is false');
+    const plain = await submitted(t, FORM, '#plain');
+    assert_equals(plain.type, 'text/plain', `#plain: the submitter's enctype is text/plain (${SUBMISSION})`);
+    assert_equals(plain.body, 'n=1\r\na[b]=x\r\n', '#plain: no line for the unchecked checkbox, because json is false');
+  }, 'a submitter\'s formenctype, even an empty or invalid one, replaces the form\'s JSON enctype');
+
+  // The method.
+
+  promise_test(async (t) => {
+    const FORM = `${JSON_FORM}${CONTROLS}<button id="get" formmethod="get">g</button></form>`;
+    assert_equals(assert_json_request(await submitted(t, FORM), 'the form, submitted without the button'), JSON_BODY,
+      'precondition: submitted without the button, the form posts JSON');
+    const report = await submitted(t, FORM, '#get');
+    assert_equals(report.method, 'GET', `the submitter's method is GET, so json is false (${SUBMISSION})`);
+    assert_equals(report.query, `?${URLENCODED}`,
+      'with any method other than POST the enctype attribute is ignored: the entries go in the query, as strings, with ' +
+      `no entry for the unchecked checkbox, because the entry list is built with json false (${KEYWORD}, ${SUBMISSION})`);
+    assert_equals(report.body, '', 'a GET request has no body');
+  }, 'formmethod="get" on the submitter of a JSON form sends a GET with the usual query, and no entry for an unchecked checkbox');
+
+  promise_test(async (t) => {
+    const report = await submitted(t, `<form method="get" action="echo" enctype="application/json">${CONTROLS}
+      <button id="post" formmethod="post">p</button></form>`, '#post');
+    assert_equals(assert_json_request(report, 'a GET form whose submitter has formmethod="post"'), JSON_BODY,
+      `json is true when the submitter's enctype is the JSON state and the submitter's method is POST (${SUBMISSION})`);
+  }, 'formmethod="post" on the submitter of a GET form with the JSON enctype submits JSON');
+
+  promise_test(async (t) => {
+    const report = await submitted(t, `<form action="echo">${CONTROLS}
+      <button id="both" formmethod="post" formenctype="application/json">p</button></form>`, '#both');
+    assert_equals(assert_json_request(report, 'a form with no method or enctype whose submitter has both'), JSON_BODY,
+      `json is decided from the submitter's enctype and method alone (${SUBMISSION})`);
+  }, 'formmethod="post" and formenctype="application/json" on the submitter of a plain form submit JSON');
+
+  promise_test(async (t) => {
+    await assert_json_supported(t);
+    for (const method of ['get', '', 'bogus', 'put', 'delete', 'patch']) {
+      const report = await submitted(t, `<form method="${method}" action="echo" enctype="application/json">${CONTROLS}</form>`);
+      assert_equals(report.method, 'GET', `method="${method}" is the GET state: only POST uses the JSON state (${KEYWORD})`);
+      assert_equals(report.query, `?${URLENCODED}`,
+        `method="${method}": the query has strings and no entry for the unchecked checkbox, as it does today (#other-features)`);
+    }
+    const none = await submitted(t, `<form action="echo" enctype="application/json">${CONTROLS}</form>`);
+    assert_equals(none.method, 'GET', 'a form with no method attribute is a GET form');
+    assert_equals(none.query, `?${URLENCODED}`, 'a form with no method attribute ignores the enctype, as it does today');
+  }, 'a JSON form with a method other than POST submits a GET with the usual query, and no entry for an unchecked checkbox');
+
+  promise_test(async (t) => {
+    await assert_json_supported(t);
+    const win = await frame(t, `<dialog open><form method="dialog" action="echo" enctype="application/json">${CONTROLS}
+      <button id="ok" value="closed by ok">OK</button></form></dialog>
+      <dialog open id="second">${JSON_FORM}${CONTROLS}<button id="formmethod" formmethod="dialog" value="closed by formmethod">OK</button></form></dialog>`);
+    // HTML's form submission algorithm builds the entry list before it looks at the method, so a formdata event may
+    // fire for a dialog submission (Chromium fires none). If one does, json is false, so it has no entry for the
+    // unchecked checkbox.
+    const seen = [];
+    win.document.addEventListener('formdata', (event) => seen.push(...[...event.formData].map(([name, value]) => `${name}=${value}`)));
+    const report = echoed(win, 800);
+    win.document.querySelector('form').requestSubmit(win.document.getElementById('ok'));
+    win.document.querySelector('#second form').requestSubmit(win.document.getElementById('formmethod'));
+    assert_equals(await report, 'nothing', `method="dialog" sends no request, with or without the JSON enctype (#other-features: unchanged)`);
+    const [first, second] = win.document.querySelectorAll('dialog');
+    assert_false(first.open, 'the dialog of the method="dialog" form should close, as it does today');
+    assert_equals(first.returnValue, 'closed by ok', 'its returnValue is the button\'s value');
+    assert_false(second.open, 'the dialog of the formmethod="dialog" button should close');
+    assert_equals(second.returnValue, 'closed by formmethod', 'its returnValue is the button\'s value');
+    assert_false(seen.some((entry) => entry.startsWith('c=')),
+      `json is true only when the submitter's method is POST (${SUBMISSION}), so a formdata event that fires for a dialog ` +
+      `submission has no entry for the unchecked checkbox. It saw ${seen.join(', ') || 'no formdata event'}`);
+  }, 'method="dialog" and formmethod="dialog" close the dialog and send nothing, whatever the enctype');
+
+  // form.submit(), and the rest of form submission.
+
+  promise_test(async (t) => {
+    const win = await frame(t, `${JSON_FORM}${CONTROLS}<input type="number" name="invalid" min="5" value="1"></form>`);
+    let submit = 0;
+    win.document.addEventListener('submit', () => submit++);
+    const report = echoed(win);
+    win.document.querySelector('form').submit();
+    assert_equals(assert_json_request(await report, 'form.submit()'), '{"n":1,"c":false,"a":{"b":"x"},"invalid":1}',
+      `form.submit() submits JSON, with JSON values, without validation and without a submit event, as it does today (${SUBMISSION})`);
+    assert_equals(submit, 0, 'form.submit() fires no submit event');
+  }, 'form.submit() submits JSON with numbers and false, with no submit event and no validation');
+
+  promise_test(async (t) => {
+    const win = await frame(t, `${JSON_FORM}${CONTROLS}<input name="required" required></form>`);
+    const form = win.document.querySelector('form');
+    const events = [];
+    for (const type of ['invalid', 'submit', 'formdata']) win.document.addEventListener(type, () => events.push(type), true);
+    let report = echoed(win, 800);
+    form.requestSubmit();
+    assert_equals(await report, 'nothing', 'a form that is invalid is not submitted: a form is validated before its entry list is built (#other-features)');
+    assert_array_equals(events, ['invalid'], 'only the invalid event fires: no submit event and no formdata event');
+    form.elements.required.value = 'filled';
+    report = echoed(win);
+    form.requestSubmit();
+    assert_equals(assert_json_request(await report, 'the form, once it is valid'), '{"n":1,"c":false,"a":{"b":"x"},"required":"filled"}',
+      'once the form is valid it submits JSON');
+    assert_array_equals(events, ['invalid', 'submit', 'formdata'], 'the submit event fires before the formdata event (#other-origins, the note)');
+  }, 'an invalid JSON form is not submitted; once valid, it fires submit, then formdata, and sends JSON');
+
+  promise_test(async (t) => {
+    const win = await frame(t, `${JSON_FORM}${CONTROLS}<input type="number" name="invalid" min="5" value="1">
+      <button id="skip" formnovalidate>skip</button></form>`);
+    const report = echoed(win);
+    win.document.querySelector('form').requestSubmit(win.document.getElementById('skip'));
+    assert_equals(assert_json_request(await report, 'a formnovalidate button'), '{"n":1,"c":false,"a":{"b":"x"},"invalid":1}',
+      'validation is unchanged, so formnovalidate skips it, and the value is submitted as a number (#other-features)');
+  }, 'formnovalidate submits a JSON form with an invalid Number input, as a number');
+
+  promise_test(async (t) => {
+    const win = await frame(t, `${JSON_FORM}${CONTROLS}</form>`);
+    const report = echoed(win);
+    win.document.querySelector('form').requestSubmit();
+    assert_json_request(await report);
+    assert_true(win.location.href.endsWith('/resources/echo'),
+      'the response is handled like the response to any form submission: the form\'s navigable is navigated to the ' +
+      `action, here resources/echo, not left on the form's page (#other-features: the server's answer; ${SUBMISSION}: ` +
+      `the remaining steps are unchanged). The frame is at ${win.location.href}`);
+  }, 'a JSON submission navigates the form\'s frame to the response');
+
+  promise_test(async (t) => {
+    const win = await frame(t, `<form method="post" enctype="application/json">${CONTROLS}</form>`);
+    // The frame's document gets the echo's URL, so a form with no action posts to the echo.
+    win.history.replaceState(null, '', 'echo?own-url');
+    let report = echoed(win);
+    win.document.querySelector('form').requestSubmit();
+    report = await report;
+    assert_equals(assert_json_request(report, 'a form with no action attribute'), JSON_BODY,
+      `a form whose action is the empty string posts JSON to the URL of its document, which is its own origin (${SUBMISSION})`);
+    assert_equals(report.query, '?own-url', 'the request went to the document\'s URL');
+
+    const second = await frame(t, `<form method="post" action="${crossOrigin('resources/echo')}" enctype="application/json">${CONTROLS}
+      <button formaction="">b</button></form>`);
+    second.history.replaceState(null, '', 'echo?formaction');
+    report = echoed(second);
+    second.document.querySelector('form').requestSubmit(second.document.querySelector('button'));
+    report = await report;
+    assert_equals(assert_json_request(report, 'a button with an empty formaction, on a form whose own action is on another origin'), JSON_BODY,
+      `the submitter's action is the empty formaction, so the URL is the document's, whatever the form's action attribute says (${SUBMISSION})`);
+    assert_equals(report.query, '?formaction', 'the request went to the document\'s URL');
+  }, 'a JSON form with no action, or a submitter with an empty formaction, posts to its document\'s URL');
+</script>

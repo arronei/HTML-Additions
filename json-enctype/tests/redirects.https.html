@@ -1,0 +1,154 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>application/json form submission: redirects</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#redirects">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#security-privacy">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // In an .https file because every subtest reads the request through a service worker (resources/echo-sw.js), which
+  // needs a secure context. Each subtest checks isSecureContext first, in frame() and registerCrossOriginEcho() in
+  // resources/fixture.js.
+  //
+  // The service worker is the server that redirects: resources/redirect?status=…&to=… answers with that redirect, and
+  // tells this page what request it got, so a subtest can see that the JSON reached this origin before the redirect.
+  promise_setup(() => registerEcho());
+
+  const REDIRECTS = '#redirects';
+  const CONTROLS = '<input name="a" value="1"><input type="number" name="n" value="2"><input type="checkbox" name="c">';
+  const JSON_BODY = '{"a":"1","n":2,"c":false}';
+  const SAME = new URL('resources/echo', location.href).href;
+  const OTHER = crossOrigin('resources/echo');
+  let tokens = 0;
+
+  // Submits a form with these attributes to a URL on this origin that redirects to "to" with this status, from a frame
+  // on this origin that the form targets. Resolves, once the redirect endpoint has seen the request (or 3 seconds have
+  // passed), with what it saw; "arrived" is a promise for what the echo at the end of the redirect reports from the
+  // form's frame, and "messages" collects every such report.
+  async function redirected(t, status, to, attributes = 'enctype="application/json"') {
+    const token = `${status}-${++tokens}`;
+    const win = await frame(t, `<form method="post" action="${redirectURL(status, `${to}?after-${token}`, token)}" ${attributes}>${CONTROLS}</form>`);
+    const iframe = [...document.querySelectorAll('iframe')].find((candidate) => candidate.contentWindow === win);
+    const doc = win.document;
+    const messages = [];
+    const listener = (event) => { if (event.source === win) messages.push(event.data); };
+    window.addEventListener('message', listener);
+    t.add_cleanup(() => window.removeEventListener('message', listener));
+    const seen = redirectSeen(token);
+    const arrived = echoed(win, 2500);
+    doc.querySelector('form').requestSubmit();
+    return { seen: await seen, arrived, messages, win, doc, iframe };
+  }
+
+  function assert_json_reached_redirect(seen, status) {
+    assert_not_equals(seen, 'nothing', `precondition: the form's request should reach the URL on its own origin that answers with the ${status} redirect`);
+    assert_equals(seen.method, 'POST', 'precondition: that request is a POST');
+    assert_equals(seen.type, 'application/json',
+      'precondition: that request has Content-Type: application/json (#the-enctype-keyword); without it this subtest says nothing about JSON bodies');
+    assert_equals(seen.body, JSON_BODY, 'precondition: that request has the JSON body');
+  }
+
+  // A plain form's redirect to the other origin arrives there with its body: so when nothing arrives for a JSON form,
+  // it is not because this test can't see a request on the other origin. It is submitted after the JSON form, so by
+  // the time it has arrived the JSON form's request has had the same time to.
+  async function otherOriginSeesRedirects(t, status) {
+    const { seen, arrived } = await redirected(t, status, OTHER, '');
+    assert_equals(seen.type, 'application/x-www-form-urlencoded', `precondition: a form without the JSON enctype reaches the ${status} redirect`);
+    const report = await arrived;
+    assert_not_equals(report, 'nothing', `precondition: a ${status} redirect of a form without the JSON enctype to another origin should be followed, as it is today`);
+    assert_equals(report.method, 'POST', `precondition: a ${status} redirect keeps the method`);
+    assert_equals(report.body, 'a=1&n=2', `precondition: a ${status} redirect keeps the body`);
+    assert_not_equals(report.origin, location.origin, 'precondition: the echo that answered is on another origin');
+    await new Promise((resolve) => t.step_timeout(resolve, 150));
+  }
+
+  for (const status of [307, 308]) {
+    promise_test(async (t) => {
+      const { seen, arrived } = await redirected(t, status, SAME);
+      assert_json_reached_redirect(seen, status);
+      const report = await arrived;
+      assert_not_equals(report, 'nothing', `a ${status} redirect to the form's own origin should be followed (${REDIRECTS}: only a redirect to another origin is a network error)`);
+      assert_equals(report.method, 'POST', `a ${status} redirect keeps the method, as it does today`);
+      assert_equals(report.type, 'application/json', `a ${status} redirect to the same origin keeps the JSON content type`);
+      assert_equals(report.body, JSON_BODY, `a ${status} redirect to the same origin sends the JSON body again`);
+      assert_equals(report.origin, location.origin, 'the redirect stayed on the form\'s origin');
+    }, `a ${status} redirect to the form's own origin sends the JSON body on`);
+
+    promise_test(async (t) => {
+      await registerCrossOriginEcho(t);
+      const { seen, messages } = await redirected(t, status, OTHER);
+      assert_json_reached_redirect(seen, status);
+      await otherOriginSeesRedirects(t, status);
+      assert_array_equals(messages, [],
+        `when a JSON submission's response is a ${status} redirect to a URL whose origin is not the form's document's ` +
+        `origin, the user agent must treat the response as a network error: no request, and so no JSON body, reaches the other origin (${REDIRECTS})`);
+    }, `a ${status} redirect to another origin does not send the JSON body there`);
+
+    promise_test(async (t) => {
+      await registerCrossOriginEcho(t);
+      const { seen, messages, doc, iframe } = await redirected(t, status, OTHER);
+      assert_json_reached_redirect(seen, status);
+      await otherOriginSeesRedirects(t, status);
+      assert_array_equals(messages, [], `precondition: nothing reaches the other origin (${REDIRECTS})`);
+      // A network error is shown as an error page, which script on this origin can't reach.
+      let current = null;
+      try { current = iframe.contentDocument; } catch { /* Another origin. */ }
+      assert_not_equals(current, doc,
+        `the response is treated as a network error, so the navigation ends in an error and the frame no longer shows the form's page (${REDIRECTS})`);
+    }, `a ${status} redirect to another origin ends the navigation in a network error`);
+  }
+
+  for (const status of [307, 308]) {
+    promise_test(async (t) => {
+      await registerCrossOriginEcho(t);
+      // The first redirect goes to a second URL on the form's own origin, which redirects to the other origin.
+      const hopToken = `chain-${status}`;
+      const hop = new URL('resources/redirect', location.href);
+      hop.search = new URLSearchParams({ status, token: hopToken, to: OTHER });
+      const second = redirectSeen(hopToken);
+      const { seen, messages } = await redirected(t, status, hop.href);
+      assert_json_reached_redirect(seen, status);
+      const atHop = await second;
+      assert_not_equals(atHop, 'nothing', `precondition: the first ${status} redirect, to the form's own origin, should be followed (${REDIRECTS})`);
+      assert_equals(atHop.type, 'application/json', 'precondition: the second URL on the form\'s origin gets the JSON content type');
+      assert_equals(atHop.body, JSON_BODY, 'precondition: the second URL on the form\'s origin gets the JSON body');
+      await otherOriginSeesRedirects(t, status);
+      assert_array_equals(messages, [],
+        `the rule applies to every response of the navigation: a ${status} redirect to another origin is a network error ` +
+        `also when an earlier redirect stayed on the form's origin, so no JSON body reaches the other origin (${REDIRECTS})`);
+    }, `a ${status} redirect to the form's own origin and then a ${status} redirect to another origin does not send the JSON body there`);
+  }
+
+  for (const status of [301, 302, 303]) {
+    promise_test(async (t) => {
+      const { seen, arrived } = await redirected(t, status, SAME);
+      assert_json_reached_redirect(seen, status);
+      const report = await arrived;
+      assert_not_equals(report, 'nothing',
+        `a ${status} redirect of a JSON submission to the form's own origin should be followed, as it is today (${REDIRECTS})`);
+      assert_equals(report.method, 'GET', `after a ${status} redirect the method is GET: other redirects drop the body and change the method to GET, as they do today (${REDIRECTS})`);
+      assert_equals(report.body, '', `after a ${status} redirect the body is dropped (${REDIRECTS})`);
+      assert_equals(report.type, null, `after a ${status} redirect there is no Content-Type header`);
+      assert_true(report.query.startsWith(`?after-${status}-`), `the request went to the redirect's target; its query is ${report.query}`);
+      assert_equals(report.origin, location.origin, 'the redirect stayed on the form\'s origin');
+    }, `a ${status} redirect to the form's own origin is followed as a GET with no body`);
+
+    promise_test(async (t) => {
+      await registerCrossOriginEcho(t);
+      const { seen, arrived } = await redirected(t, status, OTHER);
+      assert_json_reached_redirect(seen, status);
+      const report = await arrived;
+      assert_not_equals(report, 'nothing',
+        `a ${status} redirect of a JSON submission to another origin should be followed: other redirects drop the body and change the method to GET, as they do today (${REDIRECTS})`);
+      assert_equals(report.method, 'GET', `after a ${status} redirect the method is GET (${REDIRECTS})`);
+      assert_equals(report.body, '', `after a ${status} redirect the body is dropped, so no JSON reaches the other origin (${REDIRECTS})`);
+      assert_equals(report.type, null, `after a ${status} redirect there is no Content-Type header`);
+      assert_not_equals(report.origin, location.origin, 'the echo that answered is on the other origin');
+    }, `a ${status} redirect to another origin is followed as a GET with no body`);
+  }
+</script>

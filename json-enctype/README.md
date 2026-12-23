@@ -37,8 +37,14 @@ arrays with gaps as objects, and a fallback for other origins are kept under the
 | Folder | Contents |
 | --- | --- |
 | [spec/](spec/) | The specification. [index.bs](spec/index.bs) is the Bikeshed source, and [index.html](spec/index.html) is the rendered spec. |
-| [polyfill/](polyfill/) | A working JavaScript implementation, a live demo, tests, and notes for browser engines. |
-| [tests/](tests/) | Conformance tests for implementations, in [web-platform-tests](https://web-platform-tests.org/) format. See [Tests](../#tests). |
+| [demo/](demo/) | The [native demo (no polyfill)](demo/): checks the browser's own implementation, with a pass or fail for each behavior and checks by eye for what script can't see. |
+| [polyfill/](polyfill/) | A working JavaScript implementation, the [polyfill demo](polyfill/demo.html), tests, and notes for browser engines. |
+| [tests/](tests/) | Conformance tests for implementations, in [web-platform-tests](https://web-platform-tests.org/) format, and [REQUIREMENTS.md](tests/REQUIREMENTS.md), which maps each requirement in the spec to its tests. See [Tests](../#tests). |
+
+| Demo | Use it to |
+| --- | --- |
+| [Native demo (no polyfill)](demo/) | Check whether a browser build implements the spec. It loads no polyfill: every check submits a form for real, and a service worker stands in for the server and shows the request. In stock Chromium a red banner says the feature isn't supported; 28 automated checks read NOT SUPPORTED, the 4 checks of behavior the feature mustn't change read UNCHANGED, 3 checks that need a second origin read CAN'T RUN HERE (they run when the page is opened from a local server on `localhost`), and the 5 checks by eye are disabled. |
+| [Polyfill demo](polyfill/demo.html) | See the examples working in any browser, on the polyfill. |
 
 To rebuild the spec after editing `index.bs`, run this from this folder:
 

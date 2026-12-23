@@ -1,0 +1,467 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>application/json form submission: the JSON values of entries</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#json-values">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#unchecked-checkboxes">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#patch-construct-the-entry-list">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#encoding">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#other-features">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // In an .https file because every subtest reads the request through a service worker (resources/echo-sw.js), which
+  // needs a secure context. Each subtest checks isSecureContext first, in frame() in resources/fixture.js.
+  promise_setup(() => registerEcho());
+
+  const ENTRY_LIST = '#patch-construct-the-entry-list';
+
+  // Submits the JSON form in win, after setup(document) has changed it, and returns the body as text.
+  async function bodyAfter(t, html, setup = () => {}, what) {
+    const win = await frame(t, `${JSON_FORM}${html}</form>`);
+    await setup(win.document, win);
+    const report = echoed(win);
+    win.document.querySelector('form').requestSubmit();
+    return assert_json_request(await report, what);
+  }
+
+  // Numbers.
+
+  // [the value attribute, the number in the JSON]. Each value is a valid floating-point number, so a Number input keeps it.
+  const NUMBERS = [['7', '7'], ['0', '0'], ['-0', '0'], ['1.0', '1'], ['1.50', '1.5'], ['.5', '0.5'], ['-.5', '-0.5'],
+    ['1E2', '100'], ['0.1', '0.1'], ['0.000001', '0.000001'], ['1e-7', '1e-7'], ['1e21', '1e+21'],
+    ['12345678901234567890', '12345678901234567000'], ['9007199254740993', '9007199254740992']];
+  for (const [value, expected] of NUMBERS) {
+    promise_test(async (t) => {
+      assert_equals(await jsonBody(t, `<input type="number" name="n" value="${value}">`), `{"n":${expected}}`,
+        `a Number input whose value is "${value}" should submit the number ${expected}: its JSON value is the result of ` +
+        `the rules for parsing floating-point number values (${ENTRY_LIST}), serialized as JSON (#encoding: serializing ` +
+        'an Infra value to JSON bytes)');
+    }, `a Number input with the value ${value} submits ${expected}`);
+  }
+
+  promise_test(async (t) => {
+    assert_equals(await jsonBody(t, `
+      <input type="number" name="plus" value="+5">
+      <input type="number" name="dot" value="1.">
+      <input type="number" name="hex" value="0x10">
+      <input type="number" name="space" value=" 7">
+      <input type="number" name="word" value="seven">
+      <input type="number" name="none">
+      <input type="number" name="ok" value="7">`),
+    '{"plus":null,"dot":null,"hex":null,"space":null,"word":null,"none":null,"ok":7}',
+    'a value that is not a valid floating-point number is sanitized to the empty string, and a Number input whose value ' +
+    `is the empty string has the JSON value null (${ENTRY_LIST}, #example-json-values)`);
+  }, 'a Number input whose value was sanitized to the empty string submits null');
+
+  promise_test(async (t) => {
+    assert_equals(await bodyAfter(t, `
+      <input type="number" name="set" value="7" step="any">
+      <input type="number" name="cleared" value="7">
+      <input type="number" name="asNumber" step="any">
+      <input type="range" name="range" min="0" max="10" value="3">`, (doc) => {
+      const [set, cleared, asNumber, range] = doc.querySelectorAll('input');
+      set.value = '8.25';
+      cleared.value = '';
+      asNumber.valueAsNumber = 2.5;
+      range.value = '9';
+    }), '{"set":8.25,"cleared":null,"asNumber":2.5,"range":9}',
+    `the JSON value comes from the control's value when the form is submitted, not from its value attribute (${ENTRY_LIST})`);
+  }, 'Number and Range inputs submit their current value, not their value attribute');
+
+  promise_test(async (t) => {
+    assert_equals(await jsonBody(t, `
+      <input type="range" name="volume" value="3">
+      <input type="range" name="over" min="0" max="10" value="700">
+      <input type="range" name="stepped" min="0" max="10" step="5" value="7">
+      <input type="range" name="fraction" min="0" max="1" step="0.1" value="0.3">
+      <input type="range" name="bad" value="abc">
+      <input type="range" name="r[]" value="1"><input type="range" name="r[]" value="2">`),
+    '{"volume":3,"over":10,"stepped":5,"fraction":0.3,"bad":50,"r":[1,2]}',
+    `a Range input should submit its value, as sanitized by the Range state, as a number (${ENTRY_LIST}, #example-json-values)`);
+  }, 'a Range input submits its sanitized value as a number');
+
+  promise_test(async (t) => {
+    assert_equals(await bodyAfter(t, `
+      <input type="NUMBER" name="upper" value="1">
+      <input type="number" name="becameText" value="2">
+      <input type="text" name="becameNumber" value="3">
+      <input type="hidden" name="becameRange" value="4">
+      <input type="range" name="becameHidden" value="5">`, (doc) => {
+      doc.querySelector('[name=becameText]').type = 'text';
+      doc.querySelector('[name=becameNumber]').type = 'number';
+      doc.querySelector('[name=becameRange]').type = 'range';
+      doc.querySelector('[name=becameHidden]').type = 'hidden';
+    }), '{"upper":1,"becameText":"2","becameNumber":3,"becameRange":4,"becameHidden":"5"}',
+    'the state of the type attribute when the form is submitted decides: an input in the Number or Range state then ' +
+    `has a number, and any other a string (${ENTRY_LIST})`);
+  }, 'the type when the form is submitted decides whether a value is a number');
+
+  promise_test(async (t) => {
+    assert_equals(await jsonBody(t, `
+      <input type="text" name="text" value="7">
+      <input type="search" name="search" value="7">
+      <input type="tel" name="tel" value="7">
+      <input type="url" name="url" value="https://example.com/7">
+      <input type="email" name="email" value="7@example.com">
+      <input type="password" name="password" value="7">
+      <input type="date" name="date" value="2026-12-14">
+      <input type="month" name="month" value="2026-12">
+      <input type="week" name="week" value="2026-W51">
+      <input type="time" name="time" value="13:45">
+      <input type="datetime-local" name="local" value="2026-12-14T13:45">
+      <input type="color" name="color" value="#00ff00">
+      <input type="hidden" name="hidden" value="7">
+      <input name="none" value="7">
+      <input type="bogus" name="bogus" value="7">`),
+    '{"text":"7","search":"7","tel":"7","url":"https://example.com/7","email":"7@example.com","password":"7","date":"2026-12-14","month":"2026-12",' +
+    '"week":"2026-W51","time":"13:45","local":"2026-12-14T13:45","color":"#00ff00","hidden":"7","none":"7","bogus":"7"}',
+    'only Number and Range inputs give a number: every other type submits its value as a string, and the Date, Month, ' +
+    `Week, Time, and Local Date and Time types submit the same strings they submit today (#json-values, ${ENTRY_LIST})`);
+  }, 'every other input type submits a string, also for a value that looks like a number');
+
+  promise_test(async (t) => {
+    assert_equals(await jsonBody(t, `
+      <select name="one"><option value="1" selected>One</option><option value="2">Two</option></select>
+      <select name="both" multiple><option selected>a</option><option selected>b</option><option>c</option></select>
+      <select name="single" multiple><option selected>a</option><option>b</option></select>
+      <select name="none" multiple><option>a</option></select>
+      <select name="tags[]" multiple><option selected>news</option><option>sports</option></select>
+      <select name="empty[]" multiple><option>a</option></select>
+      <textarea name="area">7</textarea>
+      <button name="go" value="1">Go</button>`, 'the form with selects, a textarea, and a button that isn\'t the submitter'),
+    '{"one":"1","both":["a","b"],"single":"a","tags":["news"],"area":"7"}',
+    'each selected option is its own entry with a string value, so two make an array, one makes a string unless the ' +
+    'name ends in [], and none makes no key; a textarea submits a string; a button that is not the submitter submits ' +
+    'nothing (#other-features, #example-select-multiple)');
+  }, 'select, select multiple, and textarea submit strings; two selected options make an array');
+
+  promise_test(async (t) => {
+    const report = await submitted(t, `${JSON_FORM}<input name="a" value="1">
+      <button id="go" name="go" value="7">Go</button><button name="other" value="8">Other</button></form>`, '#go');
+    assert_equals(assert_json_request(report), '{"a":"1","go":"7"}',
+      `the submitter's own entry is a string, and the other button makes none (${ENTRY_LIST}: the steps for buttons are unchanged)`);
+  }, 'the submit button\'s own name and value are submitted as a string');
+
+  promise_test(async (t) => {
+    const report = await submitted(t, `${JSON_FORM}<input name="a" value="1">
+      <input type="image" id="img" name="img" alt="Go" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></form>`, '#img');
+    const body = JSON.parse(assert_json_request(report));
+    assert_array_equals(Object.keys(body), ['a', 'img.x', 'img.y'],
+      'an image button\'s coordinates are entries named name.x and name.y, which become two keys: a dot is not a path (#other-features)');
+    assert_equals(typeof body['img.x'], 'string', 'img.x should be a string (#other-features: "two keys with string values")');
+    assert_equals(typeof body['img.y'], 'string', 'img.y should be a string (#other-features)');
+    assert_regexp_match(body['img.x'], /^-?[0-9]+$/, 'img.x should be the coordinate, as the digits it has in every other encoding');
+  }, 'an image button submits its coordinates as two keys with string values');
+
+  promise_test(async (t) => {
+    assert_equals(await bodyAfter(t, '<textarea name="t"></textarea><input type="hidden" name="h">', (doc) => {
+      doc.querySelector('textarea').value = 'a\nb';
+      doc.querySelector('input').value = 'c\nd';
+    }), '{"t":"a\\nb","h":"c\\nd"}',
+    'a line break in a value is the entry\'s value as FormData shows it, U+000A, escaped as \\n: the JSON encoding ' +
+    'algorithm takes the entry\'s value as it is, and does not turn it into CR LF as the other encodings do (#encoding: get the JSON value)');
+  }, 'a line break in a value is submitted as \\n, not \\r\\n');
+
+  // Checkboxes and radio buttons.
+
+  promise_test(async (t) => {
+    assert_equals(await jsonBody(t, `
+      <input type="checkbox" name="newsletter">
+      <input type="checkbox" name="terms" checked>
+      <input type="checkbox" name="days[]" value="sat">
+      <input type="checkbox" name="days[]" value="sun" checked>`),
+    '{"newsletter":false,"terms":true,"days":["sun"]}', 'the example\'s form should submit the body the example gives (#example-unchecked)');
+    assert_equals(await jsonBody(t, `
+      <input type="checkbox" name="newsletter">
+      <input type="checkbox" name="terms" checked>
+      <input type="checkbox" name="days[]" value="sat">
+      <input type="checkbox" name="days[]" value="sun">`),
+    '{"newsletter":false,"terms":true}', 'with neither day checked the form should submit no "days" key at all (#example-unchecked)');
+  }, 'the unchecked checkboxes example');
+
+  promise_test(async (t) => {
+    assert_equals(await jsonBody(t, `
+      <input type="checkbox" name="empty" value="" checked>
+      <input type="checkbox" name="t" value="true" checked>
+      <input type="checkbox" name="f" value="false" checked>
+      <input type="checkbox" name="one" value="1" checked>
+      <input type="checkbox" name="list[]" checked>
+      <input type="checkbox" name="list[]">
+      <input type="CHECKBOX" name="CHECKBOX" checked>`),
+    '{"empty":"","t":"true","f":"false","one":"1","list":[true,false],"CHECKBOX":true}',
+    'a checkbox that has a value attribute, even an empty one, submits that value as a string when checked; only one ' +
+    `with no value attribute submits true or false (#unchecked-checkboxes, ${ENTRY_LIST})`);
+  }, 'a checked checkbox with a value attribute submits that string, also when it is empty, "true", or "1"');
+
+  promise_test(async (t) => {
+    assert_equals(await jsonBody(t, `
+      <input type="checkbox" name="fruit" value="apple" checked>
+      <input type="checkbox" name="fruit" value="pear">
+      <input type="checkbox" name="fruit" value="plum">`),
+    '{"fruit":"apple"}', 'one checked box of a group that shares a name should submit a string (#encoding, the note after "store")');
+    assert_equals(await jsonBody(t, `
+      <input type="checkbox" name="fruit" value="apple" checked>
+      <input type="checkbox" name="fruit" value="pear" checked>
+      <input type="checkbox" name="fruit" value="plum">`),
+    '{"fruit":["apple","pear"]}', 'two checked boxes should submit an array (#encoding, the note after "store")');
+    assert_equals(await jsonBody(t, `
+      <input type="checkbox" name="fruit[]" value="apple" checked>
+      <input type="checkbox" name="fruit[]" value="pear">`),
+    '{"fruit":["apple"]}', 'a name that ends in [] should always submit an array (#encoding, the note after "store")');
+  }, 'a group of checkboxes that share a name submits a string for one checked box and an array for two');
+
+  promise_test(async (t) => {
+    assert_equals(await bodyAfter(t, `
+      <input type="checkbox" name="gained">
+      <input type="checkbox" name="gainedChecked" checked>
+      <input type="checkbox" name="lost" value="x">
+      <input type="checkbox" name="lostChecked" value="x" checked>
+      <input type="checkbox" name="script">
+      <input type="checkbox" name="mixed">`, (doc) => {
+      doc.querySelector('[name=gained]').setAttribute('value', 'x');
+      doc.querySelector('[name=gainedChecked]').value = 'y';
+      doc.querySelector('[name=lost]').removeAttribute('value');
+      doc.querySelector('[name=lostChecked]').removeAttribute('value');
+      doc.querySelector('[name=script]').checked = true;
+      doc.querySelector('[name=mixed]').indeterminate = true;
+    }), '{"gainedChecked":"y","lost":false,"lostChecked":true,"script":true,"mixed":false}',
+    'whether the checkbox has a value attribute, and its checkedness, when the form is submitted decide; an ' +
+    `indeterminate checkbox whose checkedness is false submits false (${ENTRY_LIST})`);
+  }, 'the value attribute and the checkedness when the form is submitted decide what a checkbox submits');
+
+  promise_test(async (t) => {
+    const win = await frame(t, `
+      <form id="f" method="post" action="echo" enctype="application/json">
+        <input type="checkbox" name="inside">
+        <fieldset disabled><input type="checkbox" name="inDisabledFieldset"><input type="checkbox" name="inDisabledChecked" checked></fieldset>
+        <input type="checkbox" name="disabled" disabled>
+        <input type="checkbox" name="">
+        <input type="checkbox">
+        <input type="checkbox" name="otherForm" form="g">
+      </form>
+      <input type="checkbox" name="outside" form="f">
+      <input type="checkbox" name="noForm">
+      <form id="g"></form>`);
+    const report = echoed(win);
+    win.document.getElementById('f').requestSubmit();
+    assert_equals(assert_json_request(await report), '{"inside":false,"outside":false}',
+      'the other conditions for skipping a control are unchanged: an unchecked checkbox that is disabled, in a disabled ' +
+      'fieldset, has no name or an empty one, or belongs to another form or none makes no entry, and one that the ' +
+      `form attribute associates with the form does (${ENTRY_LIST})`);
+  }, 'false is submitted only for an unchecked checkbox that would be submitted if it were checked');
+
+  promise_test(async (t) => {
+    assert_equals(await jsonBody(t, `
+      <input type="checkbox" name="yes">
+      <input type="radio" name="size" value="s">
+      <input type="radio" name="size" value="m" checked>
+      <input type="radio" name="size" value="l">
+      <input type="radio" name="plain" checked>
+      <input type="radio" name="off">
+      <input type="radio" name="offValue" value="x">`),
+    '{"yes":false,"size":"m","plain":"on"}',
+    'a radio button never has a JSON value: checked, it submits its value or "on" as a string; unchecked, it submits ' +
+    `nothing, with or without a value attribute (${ENTRY_LIST})`);
+  }, 'radio buttons submit strings when checked and nothing when unchecked');
+
+  promise_test(async (t) => {
+    assert_equals(await jsonBody(t, `
+      <input type="checkbox" name="plain">
+      <input type="checkbox" name="newsletter" submitunchecked>
+      <input type="checkbox" name="days[]" value="sat" submitunchecked>
+      <input type="checkbox" name="days[]" value="sun" submitunchecked>
+      <input type="checkbox" name="plan" value="pro" submitunchecked>
+      <input type="radio" name="radio" submitunchecked>`),
+    '{"plain":false,"newsletter":false}',
+    'the submitunchecked attribute of an earlier draft is not part of this specification (#alt-submitunchecked): an ' +
+    'unchecked checkbox with a value attribute submits nothing, and a group with nothing checked submits no key, ' +
+    'whatever other attributes it has (#unchecked-checkboxes)');
+  }, 'the earlier draft\'s submitunchecked attribute does nothing');
+
+  // What FormData and the formdata event see, and entries that script makes.
+
+  promise_test(async (t) => {
+    const win = await frame(t, `${JSON_FORM}
+      <input type="number" name="n" value="7"><input type="number" name="empty"><input type="range" name="r" value="3">
+      <input type="checkbox" name="on" checked><input type="checkbox" name="off"><input type="checkbox" name="v" value="x">
+      </form>`);
+    let seen = null;
+    let events = 0;
+    win.document.querySelector('form').addEventListener('formdata', (event) => {
+      events++;
+      seen = [...event.formData].map(([name, value]) => [name, typeof value, value]);
+    });
+    const report = echoed(win);
+    win.document.querySelector('form').requestSubmit();
+    assert_equals(assert_json_request(await report), '{"n":7,"empty":null,"r":3,"on":true,"off":false}', 'the body');
+    assert_equals(events, 1, 'the formdata event should fire once for the submission: the entry list is built once (#patch-form-submission)');
+    assert_array_equals(seen.map((entry) => entry.join(':')), ['n:string:7', 'empty:string:', 'r:string:3', 'on:string:on', 'off:string:'],
+      'the JSON value never changes what FormData shows: get() still returns the entry\'s value, which is a string ' +
+      '(#json-values); the entry for an unchecked checkbox with no value attribute has the empty string as its value, ' +
+      `and an unchecked checkbox with a value attribute has no entry (${ENTRY_LIST}, #other-features)`);
+  }, 'the formdata event sees strings: "7", "on", and an empty string for the unchecked checkbox');
+
+  promise_test(async (t) => {
+    assert_equals(await bodyAfter(t, `
+      <input type="number" name="n" value="7"><input type="number" name="m" value="8">
+      <input type="checkbox" name="on" checked><input type="checkbox" name="off">`, (doc) => {
+      doc.addEventListener('formdata', ({ formData }) => {
+        formData.append('number', 5);
+        formData.append('boolean', true);
+        formData.append('null', null);
+        formData.append('path[a][]', 'x');
+        formData.delete('off');
+        formData.delete('m');
+      });
+    }), '{"n":7,"on":true,"number":"5","boolean":"true","null":"null","path":{"a":["x"]}}',
+    'entries that scripts create, such as with append(), have no JSON value, so a number or a boolean that a listener ' +
+    'appends is the string FormData made of it; a name a listener gives is a path like any other; an entry a listener ' +
+    'deletes is not in the JSON (#json-values, #other-features)');
+  }, 'a formdata listener\'s entries are strings and their names are paths, and an entry it deletes is not sent');
+
+  promise_test(async (t) => {
+    // A control with an empty name is never submitted, so only a script can make an entry with one.
+    assert_equals(await bodyAfter(t, '<input name="a" value="1"><input name="" value="skipped">', (doc) => {
+      doc.addEventListener('formdata', ({ formData }) => {
+        formData.append('', 'x');
+        formData.append('', 'y');
+      });
+    }), '{"a":"1","":["x","y"]}',
+    'parsing a JSON path fails for the empty string (#paths step 4: the first key is empty), so the name is used as one ' +
+    'key, unchanged: the empty key (#encoding step 2.4); a second entry repeats it');
+  }, 'an entry whose name is the empty string, which only a script can add, is submitted under the empty key');
+
+  promise_test(async (t) => {
+    assert_equals(await bodyAfter(t, `
+      <input type="number" name="n" value="7"><input type="number" name="kept" value="8">
+      <input type="checkbox" name="on" checked><input type="checkbox" name="off">`, (doc) => {
+      doc.addEventListener('formdata', ({ formData }) => {
+        formData.set('n', formData.get('n'));
+        formData.set('on', 'on');
+        formData.set('off', '');
+      });
+    }), '{"n":"7","kept":8,"on":"on","off":""}',
+    'entries can\'t be changed in place, so a script that replaces an entry also replaces its JSON value: set() with ' +
+    'the very string the entry had makes an entry with no JSON value, which is a string (#json-values)');
+  }, 'an entry that a formdata listener replaces with the same string loses its JSON value');
+
+  promise_test(async (t) => {
+    assert_equals(await bodyAfter(t, '<input name="title" value="Draft">', (doc) => {
+      doc.querySelector('form').addEventListener('formdata', (event) => {
+        event.formData.set('sentAt', 1765700000000);
+      });
+    }), '{"title":"Draft","sentAt":"1765700000000"}',
+    'the example\'s listener adds an entry, which arrives as a string because script entries have no JSON value (#example-formdata-event)');
+  }, 'the formdata event example');
+
+  promise_test(async (t) => {
+    assert_equals(await jsonBody(t, `
+      <input type="hidden" name="customer[id]" value="c-42">
+      <fieldset><input name="items[0][sku]" value="A1"><input type="number" name="items[0][qty]" value="2"></fieldset>
+      <fieldset><input name="items[1][sku]" value="B7"><input type="number" name="items[1][qty]" value="1"></fieldset>
+      <textarea name="note"></textarea>
+      <button>Order</button>`),
+    '{"customer":{"id":"c-42"},"items":[{"sku":"A1","qty":2},{"sku":"B7","qty":1}],"note":""}',
+    'the order example\'s form should submit the body the example gives (#example-order)');
+  }, 'the order example');
+
+  // JSON values and paths together: null, false, and true are values like any other.
+
+  promise_test(async (t) => {
+    assert_equals(await jsonBody(t, '<input type="number" name="n"><input type="hidden" name="n[a]" value="x">'),
+      '{"n":{"":null,"a":"x"}}',
+      'null from an empty Number input is a value, not a missing item: it goes under the empty key of the object (#encoding: ' +
+      '"missing" is only an item that doesn\'t exist or is empty)');
+    assert_equals(await jsonBody(t, '<input type="number" name="n"><input type="number" name="n">'),
+      '{"n":[null,null]}', 'two empty Number inputs with one name should submit two nulls: no entry is ever dropped (#encoding)');
+    assert_equals(await jsonBody(t, '<input type="hidden" name="x[1]" value="b"><input type="number" name="x[0]"><input type="hidden" name="x[0]" value="c">'),
+      '{"x":[[null,"c"],"b"]}', 'an index that holds null from an entry is not empty, so a second value for it makes the list of both (#encoding)');
+    assert_equals(await jsonBody(t, '<input type="number" name="n"><input type="hidden" name="n[]" value="x">'),
+      '{"n":[null,"x"]}', 'a name that ends in [] after a null makes the list of both (#encoding step 8 of "set a JSON value")');
+  }, 'null from an empty Number input is a value: a later entry for the same key doesn\'t replace it');
+
+  promise_test(async (t) => {
+    assert_equals(await jsonBody(t, `
+      <input type="checkbox" name="c"><input type="hidden" name="c[k]" value="v">
+      <input type="checkbox" name="d" checked><input type="hidden" name="d[k]" value="v">
+      <input type="hidden" name="e[k]" value="v"><input type="checkbox" name="e">
+      <input type="number" name="q[]" value="1"><input type="number" name="q[]" value="2"><input type="number" name="q[]">
+      <input type="number" name="o[a][0]" value="1.5"><input type="checkbox" name="o[a][1]"><input type="checkbox" name="o[a][3]" checked>`),
+    '{"c":{"":false,"k":"v"},"d":{"":true,"k":"v"},"e":{"k":"v","":false},"q":[1,2,null],"o":{"a":[1.5,false,null,true]}}',
+    'false, true, numbers, and null are set by "set a JSON value" like strings: under the empty key of an object, ' +
+    'appended to a list, and at an index (#encoding)');
+  }, 'true, false, numbers, and null follow the same path rules as strings');
+
+  promise_test(async (t) => {
+    const win = await frame(t, `${JSON_FORM}<input type="number" name="n" value="1"><json-face name="face"></json-face><json-list name="list"></json-list></form>`);
+    for (const [name, value] of [['json-face', '5'], ['json-list', null]]) {
+      win.customElements.define(name, class extends win.HTMLElement {
+        static formAssociated = true;
+        connectedCallback() {
+          const internals = this.attachInternals();
+          if (value !== null) return internals.setFormValue(value);
+          const data = new win.FormData();
+          data.append('list[a]', '1');
+          data.append('list[b]', 'true');
+          internals.setFormValue(data);
+        }
+      });
+    }
+    const report = echoed(win);
+    win.document.querySelector('form').requestSubmit();
+    assert_equals(assert_json_request(await report), '{"n":1,"face":"5","list":{"a":"1","b":"true"}}',
+      'entries of a form-associated custom element have no JSON value, so they are strings, and their names are paths; ' +
+      `the Number input beside it still submits a number (${ENTRY_LIST}: only the Checkbox and the Number and Range steps give a JSON value)`);
+  }, 'a form-associated custom element submits strings, and a Number input beside it still submits a number');
+
+  // The same form in FormData and in the other encodings.
+
+  const UNCHANGED = `<input type="number" name="n" value="7"><input type="checkbox" name="on" checked><input type="checkbox" name="off">
+    <input type="checkbox" name="v" value="x"><input name="a[b]" value="1">`;
+
+  promise_test(async (t) => {
+    // Each submission is made from a new frame, because the response replaces the frame's document.
+    const send = (submitter) => submitted(t, `${JSON_FORM}${UNCHANGED}
+      <button id="url" formenctype="application/x-www-form-urlencoded">u</button>
+      <button id="multi" formenctype="multipart/form-data">m</button>
+      <button id="plain" formenctype="text/plain">p</button></form>`, submitter);
+    assert_equals(assert_json_request(await send(null)), '{"n":7,"on":true,"off":false,"a":{"b":"1"}}',
+      'precondition: submitted as JSON, the form should send a number, true, and false for the unchecked checkbox (#json-values)');
+    const url = await send('#url');
+    assert_equals(url.type, 'application/x-www-form-urlencoded', 'the urlencoded button\'s content type');
+    assert_equals(url.body, 'n=7&on=on&a%5Bb%5D=1',
+      'the false is only in JSON: in application/x-www-form-urlencoded an unchecked checkbox still makes no entry, and values are the same strings as today (#unchecked-checkboxes)');
+    const multi = await send('#multi');
+    assert_true(multi.type.startsWith('multipart/form-data; boundary='), 'the multipart button\'s content type');
+    assert_array_equals([...multi.body.matchAll(/name="([^"]*)"\r\n\r\n([^\r]*)\r\n/g)].map(([, name, value]) => `${name}=${value}`), ['n=7', 'on=on', 'a[b]=1'],
+      'in multipart/form-data an unchecked checkbox still makes no part (#unchecked-checkboxes)');
+    const plain = await send('#plain');
+    assert_equals(plain.type, 'text/plain', 'the text/plain button\'s content type');
+    assert_equals(plain.body, 'n=7\r\non=on\r\na[b]=1\r\n', 'in text/plain an unchecked checkbox still makes no line (#unchecked-checkboxes)');
+  }, 'the other encodings are unchanged for the same form: strings, and nothing for an unchecked checkbox');
+
+  promise_test(async (t) => {
+    const win = await frame(t, `${JSON_FORM}${UNCHANGED}<button id="b" name="b" value="s">b</button></form>`);
+    const form = win.document.querySelector('form');
+    const entries = (data) => [...data].map(([name, value]) => `${name}:${typeof value}:${value}`);
+    const expected = ['n:string:7', 'on:string:on', 'a[b]:string:1'];
+    assert_array_equals(entries(new win.FormData(form)), expected,
+      `new FormData(form) never has entries for unchecked checkboxes, and its values are strings (${ENTRY_LIST}, #json-values)`);
+    assert_array_equals(entries(new win.FormData(form, form.querySelector('#b'))), [...expected, 'b:string:s'],
+      `new FormData(form, submitter) is the same, with the submitter's entry (${ENTRY_LIST})`);
+    let seen = null;
+    form.addEventListener('formdata', (event) => { seen = entries(event.formData); });
+    new win.FormData(form);
+    assert_array_equals(seen, expected, 'the formdata event that new FormData(form) fires has no entry for the unchecked checkbox either (#other-features)');
+    const report = echoed(win);
+    form.requestSubmit();
+    assert_equals(assert_json_request(await report), '{"n":7,"on":true,"off":false,"a":{"b":"1"}}',
+      'precondition: submitted, the same form should send a number, true, and false for the unchecked checkbox (#json-values)');
+    assert_array_equals(seen, ['n:string:7', 'on:string:on', 'off:string:', 'a[b]:string:1'],
+      'during the JSON submission the formdata event also sees the entry for the unchecked checkbox, with an empty value (#other-features)');
+  }, 'new FormData(form), with or without a submitter, has no entry for an unchecked checkbox; the submission\'s formdata event has');
+</script>

@@ -1,0 +1,130 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>application/json form submission: a submission that fails is reported in the console (manual)</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#fail-the-json-submission">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#other-origins">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#body-size">
+<script src="/resources/testharness.js"></script>
+<script>setup({ explicit_timeout: true });</script>
+<script src="/resources/testharnessreport.js"></script>
+<style>
+  .step { border: 1px solid; padding: 0 1em 1em; margin-block: 1em; }
+  .step button { font: inherit; margin-inline-end: 0.5em; }
+  .precondition { font-weight: bold; color: #a40e26; }
+  form { margin-block: 0.5em; }
+  output { display: block; font-family: ui-monospace, monospace; }
+  iframe { display: block; width: 100%; height: 2.5em; border: 1px dashed; }
+  .scratch { position: fixed; top: 0; left: 0; opacity: 0; pointer-events: none; }
+</style>
+<body>
+<h1>A JSON submission that fails is reported in the console</h1>
+<p>
+  "To fail the JSON submission of a form element: report a warning to the console that says the form was not submitted
+  and why. The user agent sends no request and doesn't navigate" (#other-origins). Script can't read the console, so a
+  person runs this test. Open the developer tools' console before you start, and clear it before each step. Under each
+  form, a line says when its submit event fired, and a frame shows where the form would load: it should never change.
+</p>
+
+<div class="step" data-step="origin">
+  <h2>1. A JSON form whose action is on another origin</h2>
+  <form method="post" action="https://json-enctype.invalid/orders" enctype="application/json" target="origin-frame">
+    <input name="order" value="A1"> <button>Send to another origin</button>
+  </form>
+  <output></output>
+  <iframe name="origin-frame" title="Where the first form would load" srcdoc="<p style='margin:0.5em;font:0.9em monospace'>This frame should never change.</p>"></iframe>
+  <p>Press "Send to another origin". Pass if the line above says the submit event fired, the frame still says "This
+    frame should never change", and the console shows one warning that says the form was not submitted and why (its
+    action is not on the page's origin). Fail if there is no warning, if the warning doesn't say why, or if the frame
+    changes or shows an error page.</p>
+</div>
+<div class="step" data-step="scheme">
+  <h2>2. A JSON form whose action is not an HTTP(S) URL</h2>
+  <form method="post" action="data:text/html,<p>The data URL loaded: the form was submitted.</p>" enctype="application/json" target="scheme-frame">
+    <input name="order" value="A1"> <button>Send to a data: URL</button>
+  </form>
+  <output></output>
+  <iframe name="scheme-frame" title="Where the second form would load" srcdoc="<p style='margin:0.5em;font:0.9em monospace'>This frame should never change.</p>"></iframe>
+  <p>Press "Send to a data: URL". Pass if the line above says the submit event fired, the frame still says "This frame
+    should never change", and the console shows one warning that says the form was not submitted and why (JSON is only
+    sent to an HTTP(S) URL on the page's origin). Fail if there is no warning, or if the frame says "The data URL
+    loaded".</p>
+</div>
+<div class="step" data-step="size">
+  <h2>3. A JSON form that asks for a body too large to build</h2>
+  <form method="post" action="../resources/frame.html" enctype="application/json" target="size-frame">
+    <input name="a[4294967295]" value="x"> <button>Send four billion items</button>
+  </form>
+  <output></output>
+  <iframe name="size-frame" title="Where the third form would load" srcdoc="<p style='margin:0.5em;font:0.9em monospace'>This frame should never change.</p>"></iframe>
+  <p>The field is named <code>a[4294967295]</code>, which asks for an array of 4294967296 items, about 21 GB. "A user
+    agent may refuse to build a body that is larger than it is able or willing to send. It then fails the submission,
+    and sends nothing" (#body-size). Press "Send four billion items". Pass if the page stays responsive, the frame
+    still says "This frame should never change", and the console shows one warning that says the form was not
+    submitted and why (the body is too large). Fail if there is no warning, if the frame changes, or if the page
+    hangs.</p>
+</div>
+
+<script>
+  'use strict';
+  for (const step of document.querySelectorAll('[data-step]')) {
+    const output = step.querySelector('output');
+    step.querySelector('form').addEventListener('submit', () => {
+      output.value = `The submit event fired at ${new Date().toLocaleTimeString()}.`;
+    });
+  }
+
+  // Every step gets its buttons now, so the steps can be done in any order; the subtests (which run one at a time)
+  // wait for the answers. First, when the page loads, script checks on a form of its own that this browser fails the
+  // JSON submission of a form whose action is on another origin: the enctype IDL attribute knows the keyword, the
+  // submit event fires, and no formdata event does ("The check comes before the entry list is built", #other-origins).
+  // In a browser without the feature the form is submitted as application/x-www-form-urlencoded and nothing is
+  // reported, so an empty console would say nothing; there each step fails at once and its Pass and Fail buttons are
+  // disabled. The check's form targets a frame that is removed as soon as requestSubmit() returns, so no browser sends
+  // anything for it, and a browser that has the feature reports one warning for it before the steps start: clear the
+  // console before each step.
+  let precondition = null;
+  try {
+    const probe = document.createElement('form');
+    probe.enctype = 'application/json';
+    assert_equals(probe.enctype, 'application/json',
+      'precondition: form.enctype should return "application/json" after it is set to it (#the-idl-attribute); this browser doesn\'t implement JSON form submission');
+    const box = document.createElement('div');
+    box.className = 'scratch';
+    box.innerHTML = '<form method="post" action="https://json-enctype.invalid/probe" enctype="application/json" target="probe-frame"><input name="a" value="1"></form><iframe name="probe-frame"></iframe>';
+    document.body.append(box);
+    const [form, frame] = box.children;
+    const events = [];
+    for (const type of ['submit', 'formdata']) form.addEventListener(type, () => events.push(type));
+    form.requestSubmit();
+    frame.remove();
+    box.remove();
+    assert_array_equals(events, ['submit'],
+      'precondition: a JSON form whose action is on another origin should fire submit and no formdata event, because ' +
+      'its submission fails before the entry list is built (#other-origins)');
+  } catch (error) {
+    precondition = error;
+  }
+  for (const step of document.querySelectorAll('[data-step]')) {
+    const title = step.querySelector('h2').textContent.replace(/^\d+\.\s*/, '');
+    const answer = new Promise((resolve, reject) => {
+      const pass = document.createElement('button');
+      const fail = document.createElement('button');
+      pass.type = fail.type = 'button';
+      pass.textContent = 'Pass';
+      fail.textContent = 'Fail';
+      pass.onclick = () => { step.dataset.result = 'pass'; resolve(); };
+      fail.onclick = () => { step.dataset.result = 'fail'; reject(new Error('the tester saw a different result than the step describes')); };
+      step.append(pass, fail);
+      if (precondition) {
+        pass.disabled = fail.disabled = true;
+        step.dataset.result = 'fail';
+        const note = document.createElement('p');
+        note.className = 'precondition';
+        note.textContent = `Failed before you could check it: ${precondition.message}`;
+        step.append(note);
+      }
+    });
+    answer.catch(() => {});
+    promise_test(() => (precondition ? Promise.reject(precondition) : answer), title);
+  }
+</script>

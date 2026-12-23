@@ -2,6 +2,10 @@
 <meta charset="utf-8">
 <title>application/json form submission: the encoding</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#encoding">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#paths">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#json-values">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#unchecked-checkboxes">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#patch-construct-the-entry-list">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="resources/fixture.js"></script>
@@ -9,13 +13,15 @@
 <script>
   'use strict';
 
+  // In an .https file because every subtest reads the request through a service worker (resources/echo-sw.js), which
+  // needs a secure context. Each subtest checks isSecureContext first, in frame() in resources/fixture.js.
   promise_setup(() => registerEcho());
 
   const hidden = (pairs) => pairs.map(([name, value]) => `<input type="hidden" name="${name}" value="${value}">`).join('');
   async function body(t, html) {
     const report = await submitted(t, `<form method="post" action="echo" enctype="application/json">${html}</form>`);
-    assert_equals(report.method, 'POST', 'method');
-    assert_equals(report.type, 'application/json', 'content type');
+    assert_equals(report.method, 'POST', 'method: a JSON form is sent with POST (#the-enctype-keyword)');
+    assert_equals(report.type, 'application/json', 'content type: the request has Content-Type: application/json (#patch-form-submission)');
     return report.body;
   }
 
@@ -28,7 +34,8 @@
       <input type="checkbox" name="chipped">
       <input type="checkbox" name="toys[]" value="ball" checked>
       <input type="checkbox" name="toys[]" value="rope">`),
-    '{"name":"Bender","age":7,"address":{"city":"Paris"},"vaccinated":true,"chipped":false,"toys":["ball"]}');
+    '{"name":"Bender","age":7,"address":{"city":"Paris"},"vaccinated":true,"chipped":false,"toys":["ball"]}',
+    'the form of the introduction\'s example should submit the body the example gives (#example-intro)');
   }, 'the introduction example');
 
   const PATHS = [
@@ -66,23 +73,27 @@
   ];
   for (const [pairs, expected] of PATHS) {
     promise_test(async (t) => {
-      assert_equals(await body(t, hidden(pairs)), expected);
+      assert_equals(await body(t, hidden(pairs)), expected,
+        `the entries ${pairs.map((pair) => pair.join('=')).join(', ')} should submit ${expected} ` +
+        '(#paths: parse a JSON path; #encoding: set a JSON value, and null for an index that no entry set)');
     }, `paths: ${pairs.map((pair) => pair.join('=')).join(', ')}`);
   }
 
   promise_test(async (t) => {
     const names = ['[a]', 'a[]b', 'a[][b]', 'a[b]c', 'a[b', 'a]', 'a[[b]]', 'a[]]', 'ü[ß]'];
     assert_equals(await body(t, hidden(names.map((name) => [name, 'x']))),
-      '{"[a]":"x","a[]b":"x","a[][b]":"x","a[b]c":"x","a[b":"x","a]":"x","a[[b]]":"x","a[]]":"x","ü":{"ß":"x"}}');
+      '{"[a]":"x","a[]b":"x","a[][b]":"x","a[b]c":"x","a[b":"x","a]":"x","a[[b]]":"x","a[]]":"x","ü":{"ß":"x"}}',
+      'a name for which parse a JSON path returns failure should be used as one key, unchanged (#paths, #encoding step 2.4)');
   }, 'a name that is not a valid path is one key');
 
   promise_test(async (t) => {
-    assert_equals(await body(t, hidden([['n[1]', 'x']])), '{"n":[null,"x"]}', 'alone');
-    assert_equals(await body(t, hidden([['n[1]', 'x'], ['m', 'y'], ['o', 'z']])), '{"n":[null,"x"],"m":"y","o":"z"}', 'with other entries');
+    assert_equals(await body(t, hidden([['n[1]', 'x']])), '{"n":[null,"x"]}', 'alone: n[1] is index 1 of an array, whose index 0 is null (#encoding)');
+    assert_equals(await body(t, hidden([['n[1]', 'x'], ['m', 'y'], ['o', 'z']])), '{"n":[null,"x"],"m":"y","o":"z"}',
+      'with other entries: n[1] means the same however many entries the form has (#encoding)');
     const big = JSON.parse(await body(t, hidden([['n[1000]', 'x']]))).n;
-    assert_equals(big.length, 1001, 'length');
-    assert_true(big.slice(0, 1000).every((item) => item === null), 'the gap is null');
-    assert_equals(big[1000], 'x', 'the item');
+    assert_equals(big.length, 1001, 'length: n[1000] is submitted with every index up to 1000 (#paths, #body-size)');
+    assert_true(big.slice(0, 1000).every((item) => item === null), 'the gap is null: an index that no entry set is null (#encoding)');
+    assert_equals(big[1000], 'x', 'the item at index 1000');
   }, 'an index means the same whatever else the form submits, and a gap is filled with null');
 
   promise_test(async (t) => {
@@ -94,7 +105,9 @@
       <input type="number" name="bad" value="abc">
       <input type="range" name="volume" min="0" max="10" value="7">
       <input type="range" name="mid">`),
-    '{"age":42,"height":null,"exp":1000,"neg":-0.5,"bad":null,"volume":7,"mid":50}');
+    '{"age":42,"height":null,"exp":1000,"neg":-0.5,"bad":null,"volume":7,"mid":50}',
+    'Number and Range inputs should submit numbers, parsed with the rules for parsing floating-point number values, and ' +
+    'null for an empty value (#patch-construct-the-entry-list, #json-values)');
   }, 'number and range inputs submit numbers, and an empty number submits null');
 
   promise_test(async (t) => {
@@ -103,7 +116,9 @@
       <input type="checkbox" name="fruit" value="apple" checked>
       <input type="checkbox" name="on" value="on" checked>
       <input type="radio" name="r" checked>`),
-    '{"shiny":true,"fruit":"apple","on":"on","r":"on"}');
+    '{"shiny":true,"fruit":"apple","on":"on","r":"on"}',
+    'only a checked checkbox with no value attribute has the JSON value true; a checkbox with a value attribute, even ' +
+    'value="on", and a radio button submit strings (#patch-construct-the-entry-list, #unchecked-checkboxes)');
   }, 'a checked checkbox without a value attribute submits true; other checkboxes and radios submit strings');
 
   promise_test(async (t) => {
@@ -113,7 +128,8 @@
       <input type="hidden" name="h" value="3">
       <select name="s"><option>4</option></select>
       <textarea name="t">5</textarea>`),
-    '{"zip":"02134","d":"2026-12-14","h":"3","s":"4","t":"5"}');
+    '{"zip":"02134","d":"2026-12-14","h":"3","s":"4","t":"5"}',
+    'entries of controls other than Number, Range, and Checkbox inputs have no JSON value, so they submit strings (#json-values)');
   }, 'every other control submits a string');
 
   promise_test(async (t) => {
@@ -128,7 +144,9 @@
       <input type="checkbox">
       <input type="radio" name="radio">
       <input name="last" value="z">`),
-    '{"newsletter":false,"terms":true,"last":"z"}');
+    '{"newsletter":false,"terms":true,"last":"z"}',
+    'an unchecked checkbox with no value attribute should submit false; one with a value attribute, a disabled or ' +
+    'unnamed one, and an unchecked radio button should submit nothing (#unchecked-checkboxes, #patch-construct-the-entry-list)');
   }, 'an unchecked checkbox with no value attribute submits false; one with a value attribute submits nothing');
 
   promise_test(async (t) => {
@@ -140,7 +158,8 @@
       <input type="checkbox" name="d[]" value="1">
       <input type="checkbox" name="d[]" value="2" checked>
       <input type="checkbox" name="o[k]">`),
-    '{"b":[true,false],"flags":[false,true],"d":["2"],"o":{"k":false}}');
+    '{"b":[true,false],"flags":[false,true],"d":["2"],"o":{"k":false}}',
+    'the entry for an unchecked checkbox is made in tree order, and its name is a path like any other (#patch-construct-the-entry-list, #encoding)');
   }, 'false keeps its place in tree order and follows the name\'s path');
 
   promise_test(async (t) => {
@@ -152,7 +171,8 @@
     win.document.getElementById('u').click();
     const report = echoed(win);
     win.document.querySelector('form').requestSubmit();
-    assert_equals((await report).body, '{"c":false,"u":false}');
+    assert_equals((await report).body, '{"c":false,"u":false}',
+      'the checkedness when the form is submitted counts, not the checked attribute (#patch-construct-the-entry-list)');
   }, 'a checkbox that was checked and is now unchecked submits false too');
 
   promise_test(async (t) => {
@@ -172,14 +192,17 @@
     win.document.querySelector('form').requestSubmit();
     assert_equals((await report).body, '{"avatar":{"type":"text/plain","name":"hi.txt","body":"aGk="},' +
       '"none":{"type":"application/octet-stream","name":"","body":""},' +
-      '"two":[{"type":"","name":"a.bin","body":"YQ=="},{"type":"","name":"b.bin","body":"AP8="}]}');
+      '"two":[{"type":"","name":"a.bin","body":"YQ=="},{"type":"","name":"b.bin","body":"AP8="}]}',
+    'a file should submit {"type","name","body"} with the body in base64, an empty file input an empty file, and two ' +
+    'files with one name an array (#encoding: get the JSON value, set a JSON value with isFile)');
   }, 'a file submits an object with its type, name, and base64 body');
 
   promise_test(async (t) => {
     assert_equals(await body(t, `
       <input type="hidden" name="_charset_">
       <input name="text" value="é€😀 &quot;\\">`),
-    '{"_charset_":"UTF-8","text":"é€😀 \\"\\\\"}');
+    '{"_charset_":"UTF-8","text":"é€😀 \\"\\\\"}',
+    'the body should be UTF-8, a _charset_ field should submit "UTF-8", and strings should be escaped as JSON (#patch-form-submission, #encoding)');
   }, 'the body is UTF-8, and strings are escaped as JSON');
 
   promise_test(async (t) => {
@@ -187,7 +210,8 @@
       <form method="post" action="echo" enctype="application/json" accept-charset="windows-1252">
         <input type="hidden" name="_charset_"><input name="text" value="é€">
       </form>`);
-    assert_equals(report.body, '{"_charset_":"UTF-8","text":"é€"}');
+    assert_equals(report.body, '{"_charset_":"UTF-8","text":"é€"}',
+      'the accept-charset attribute should not affect a JSON body: the encoding is set to UTF-8 (#patch-form-submission)');
   }, 'accept-charset does not change the encoding');
 
   promise_test(async (t) => {
@@ -204,7 +228,8 @@
     });
     const report = echoed(win);
     win.document.querySelector('form').requestSubmit();
-    assert_equals((await report).body, '{"age":"7 years","n":1,"c":false,"extra":"5"}', 'body');
+    assert_equals((await report).body, '{"age":"7 years","n":1,"c":false,"extra":"5"}',
+      'body: entries that a listener adds or replaces have no JSON value, so they are strings (#json-values, #other-features)');
     assert_array_equals(seen.map((entry) => entry.join('=')), ['age=7', 'n=1', 'c='], 'the formdata event sees strings, and an empty entry for the unchecked checkbox with no value');
   }, 'entries that a formdata listener adds or replaces submit strings');
 </script>

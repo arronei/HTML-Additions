@@ -1,0 +1,129 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>application/json form submission: when JSON is sent</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#form-submission">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#the-enctype-keyword">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#patch-form-submission">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#other-origins">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#other-features">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // In an .https file because every subtest reads the request through a service worker (resources/echo-sw.js), which
+  // needs a secure context. Each subtest checks isSecureContext first, in frame() and registerCrossOriginEcho() in
+  // resources/fixture.js.
+  promise_setup(() => registerEcho());
+
+  promise_test(async (t) => {
+    const report = await submitted(t, `
+      <form method="post" action="echo"><input name="a" value="1">
+        <button id="json" formenctype="application/json">JSON</button><button id="plain">Plain</button>
+      </form>`, '#json');
+    assert_equals(report.type, 'application/json', 'content type: the submitter\'s enctype is the JSON state (#patch-form-submission)');
+    assert_equals(report.body, '{"a":"1"}', 'body');
+  }, 'formenctype on the submitter submits JSON');
+
+  promise_test(async (t) => {
+    const FORM = `
+      <form method="post" action="echo" enctype="application/json"><input name="a" value="1">
+        <button id="plain" formenctype="application/x-www-form-urlencoded">Plain</button>
+      </form>`;
+    // Precondition (added 2026-12-23): without it this subtest passed in a browser without the feature.
+    const json = await submitted(t, FORM);
+    assert_equals(json.type, 'application/json',
+      'precondition: submitted without the button, the same form should send JSON (#the-enctype-keyword)');
+    assert_equals(json.body, '{"a":"1"}', 'precondition: the JSON body');
+    const report = await submitted(t, FORM, '#plain');
+    assert_equals(report.type, 'application/x-www-form-urlencoded',
+      'content type: the submitter\'s formenctype is its enctype, so the form\'s JSON state is not used (#patch-form-submission)');
+    assert_equals(report.body, 'a=1', 'body');
+  }, 'formenctype on the submitter can turn JSON off');
+
+  promise_test(async (t) => {
+    const win = await frame(t, '<form method="post" action="echo" enctype="application/json"><input name="a" value="1"></form>');
+    const report = echoed(win);
+    win.document.querySelector('form').submit();
+    assert_equals((await report).body, '{"a":"1"}', 'form.submit() runs the same form submission algorithm, so it sends JSON (#patch-form-submission)');
+  }, 'form.submit() submits JSON');
+
+  promise_test(async (t) => {
+    const controls = '<input name="a" value="1"><input name="b[]" value="2">';
+    // Precondition (added 2026-12-23): without it this subtest passed in a browser without the feature.
+    const json = await submitted(t, `<form method="post" action="echo" enctype="application/json">${controls}</form>`);
+    assert_equals(json.type, 'application/json', 'precondition: with method="post", the same form should send JSON (#the-enctype-keyword)');
+    assert_equals(json.body, '{"a":"1","b":["2"]}', 'precondition: the JSON body');
+    const report = await submitted(t, `<form method="get" action="echo" enctype="application/json">${controls}</form>`);
+    assert_equals(report.method, 'GET', 'method: the JSON state is used with POST only (#the-enctype-keyword)');
+    assert_equals(report.query, '?a=1&b%5B%5D=2', 'query: a GET form puts its entries in the URL\'s query, as it does today (#other-features)');
+  }, 'a GET form ignores application/json');
+
+  // Submits a form from this page to the echo on another origin, in the frame named "other".
+  async function toAnotherOrigin(t, attributes) {
+    const other = await registerCrossOriginEcho(t);
+    const form = document.createElement('form');
+    form.innerHTML = '<input name="a" value="1"><input type="number" name="n" value="2"><input type="checkbox" name="c">';
+    Object.assign(form, { method: 'post', action: crossOrigin('resources/echo'), target: 'other', ...attributes });
+    document.body.append(form);
+    t.add_cleanup(() => form.remove());
+    let formdata = 0;
+    form.addEventListener('formdata', () => formdata++);
+    const report = echoed(other, 1500);
+    form.requestSubmit();
+    return { report: await report, formdata };
+  }
+
+  promise_test(async (t) => {
+    const { report, formdata } = await toAnotherOrigin(t, { enctype: 'application/json' });
+    assert_equals(report, 'nothing', 'no request: a form in the JSON state whose action is on another origin is not submitted (#other-origins)');
+    assert_equals(formdata, 0, 'no formdata event: the check comes before the entry list is built (#other-origins)');
+  }, 'a JSON form whose action is on another origin is not submitted');
+
+  promise_test(async (t) => {
+    const { report } = await toAnotherOrigin(t, {});
+    assert_equals(report.type, 'application/x-www-form-urlencoded', 'content type: a form without the JSON enctype posts to another origin as it does today (#example-other-origin)');
+    assert_equals(report.body, 'a=1&n=2', 'body');
+  }, 'the same form without the JSON enctype is submitted to the other origin as usual');
+
+  promise_test(async (t) => {
+    const win = await frame(t, '<form method="post" action="data:text/html,x" enctype="application/json"><input name="a" value="1"></form>');
+    let formdata = 0;
+    win.document.addEventListener('formdata', () => formdata++);
+    win.document.querySelector('form').requestSubmit();
+    await new Promise((resolve) => t.step_timeout(resolve, 300));
+    assert_equals(formdata, 0, 'no formdata event: a JSON form whose action\'s scheme is not an HTTP(S) scheme fails before the entry list is built (#patch-form-submission)');
+  }, 'a JSON form whose action is not an HTTP(S) URL is not submitted');
+
+  promise_test(async (t) => {
+    const FORM = '<form method="post" action="echo" enctype="application/json"><input name="a" value="1"></form>';
+    // Precondition (added 2026-12-23): without it this subtest passed in a browser without the feature.
+    const json = await submitted(t, FORM);
+    assert_equals(json.type, 'application/json', 'precondition: when the submit event is not canceled, the same form should send JSON (#the-enctype-keyword)');
+    const win = await frame(t, FORM);
+    win.document.addEventListener('submit', (event) => event.preventDefault());
+    const report = echoed(win, 1000);
+    win.document.querySelector('form').requestSubmit();
+    assert_equals(await report, 'nothing', 'a canceled submit event stops the submission before anything of this specification runs (#patch-form-submission: the steps before the entry list are unchanged)');
+  }, 'a canceled submit event submits nothing');
+
+  promise_test(async (t) => {
+    const win = await frame(t, `
+      <form method="post" action="echo" enctype="application/json">
+        <input type="number" name="n" value="1"><input type="checkbox" name="c"><input type="checkbox" name="d" value="x">
+      </form>`);
+    assert_array_equals([...new win.FormData(win.document.querySelector('form'))].map((entry) => entry.join('=')), ['n=1'],
+      'FormData\'s constructor doesn\'t pass json, so new FormData(form) never has entries for unchecked checkboxes, and its values are strings (#patch-construct-the-entry-list)');
+    // Precondition (added 2026-12-23): without it this subtest passed in a browser without the feature. Submitted, the
+    // same form does make an entry for the unchecked checkbox.
+    const report = echoed(win);
+    win.document.querySelector('form').requestSubmit();
+    assert_equals((await report).body, '{"n":1,"c":false}',
+      'precondition: submitted, the same form should send a number, and false for the unchecked checkbox with no value attribute (#json-values)');
+  }, 'new FormData(form) is unchanged: strings, and no entries for unchecked checkboxes');
+
+  // A 307 or 308 redirect to another origin is tested in redirects.https.html, with the service worker as the server
+  // that redirects.
+</script>

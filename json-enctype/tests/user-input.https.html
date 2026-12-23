@@ -1,0 +1,87 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>application/json form submission: submitting with the keyboard and the mouse</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#a11y">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#patch-form-submission">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#other-features">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/fixture.js"></script>
+<style>
+  iframe { width: 600px; height: 120px; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  // In an .https file because every subtest reads the request through a service worker (resources/echo-sw.js), which
+  // needs a secure context. Each subtest checks isSecureContext first, in frame() in resources/fixture.js.
+  //
+  // The other tests submit with requestSubmit() and submit(). These submit the way a user does, with real input from
+  // testdriver.js: "With this specification, those forms can use plain form submission, which works with every input
+  // method" (#a11y).
+  promise_setup(() => registerEcho());
+
+  const frameOf = (win) => [...document.querySelectorAll('iframe')].find((candidate) => candidate.contentWindow === win);
+
+  // A real click in the middle of an element in a frame, or at an offset from its top left corner.
+  async function click(win, element, offset = null) {
+    const outer = frameOf(win).getBoundingClientRect();
+    const inner = element.getBoundingClientRect();
+    const x = Math.round(outer.left + frameOf(win).clientLeft + inner.left + (offset ? offset.x : inner.width / 2));
+    const y = Math.round(outer.top + frameOf(win).clientTop + inner.top + (offset ? offset.y : inner.height / 2));
+    await new test_driver.Actions().pointerMove(x, y, { origin: 'viewport' }).pointerDown().pointerUp().send();
+  }
+
+  promise_test(async (t) => {
+    const win = await frame(t, `${JSON_FORM}
+      <input name="name" value="Bender"><input type="number" name="age" value="7">
+      <label><input type="checkbox" name="vaccinated"> Vaccinated</label>
+      <label><input type="checkbox" name="chipped" checked> Microchipped</label>
+      <button>Save</button></form>`);
+    const doc = win.document;
+    let submitter = null;
+    doc.addEventListener('submit', (event) => { submitter = event.submitter; });
+    await click(win, doc.querySelector('[name=vaccinated]'));
+    await click(win, doc.querySelector('[name=chipped]'));
+    assert_true(doc.querySelector('[name=vaccinated]').checked, 'precondition: the click checked the first checkbox');
+    assert_false(doc.querySelector('[name=chipped]').checked, 'precondition: the click unchecked the second checkbox');
+    const button = doc.querySelector('button');
+    const report = echoed(win);
+    await click(win, button);
+    assert_equals(assert_json_request(await report, 'the form, submitted with a click on its button'),
+      '{"name":"Bender","age":7,"vaccinated":true,"chipped":false}',
+      'a click on the submit button should submit JSON, with true and false for the checkboxes as the user left them (#a11y, #unchecked-checkboxes)');
+    assert_equals(submitter, button, 'the submit button keeps its default action: it is the submitter (#a11y)');
+  }, 'checking boxes and pressing the submit button with the mouse submits JSON');
+
+  promise_test(async (t) => {
+    const win = await frame(t, `${JSON_FORM}
+      <input name="name"><input type="number" name="age" value="7"><input type="checkbox" name="chipped">
+      <button name="via" value="default button">Save</button></form>`);
+    const doc = win.document;
+    const report = echoed(win);
+    await test_driver.send_keys(doc.querySelector('[name=name]'), 'Zoe\uE007');
+    assert_equals(assert_json_request(await report, 'the form, submitted with Enter in its text field'),
+      '{"name":"Zoe","age":7,"chipped":false,"via":"default button"}',
+      'Enter in a text field should submit the form through its default button, as JSON, with what the user typed (#a11y)');
+  }, 'typing in a text field and pressing Enter submits JSON');
+
+  promise_test(async (t) => {
+    const win = await frame(t, `${JSON_FORM}<input name="a" value="1">
+      <input type="image" name="map" alt="Map" width="100" height="50"
+             src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></form>`);
+    const doc = win.document;
+    const report = echoed(win);
+    await click(win, doc.querySelector('[type=image]'), { x: 30, y: 20 });
+    const body = JSON.parse(assert_json_request(await report, 'the form, submitted with a click on its image button'));
+    assert_array_equals(Object.keys(body), ['a', 'map.x', 'map.y'], 'a click on an image button submits its coordinates as the keys map.x and map.y (#other-features)');
+    assert_equals(typeof body['map.x'], 'string', 'map.x is a string, not a number (#other-features: "two keys with string values")');
+    assert_equals(typeof body['map.y'], 'string', 'map.y is a string, not a number (#other-features)');
+    assert_approx_equals(Number(body['map.x']), 30, 2, 'map.x is where the user clicked');
+    assert_approx_equals(Number(body['map.y']), 20, 2, 'map.y is where the user clicked');
+  }, 'a click on an image button submits the click\'s coordinates as strings');
+</script>

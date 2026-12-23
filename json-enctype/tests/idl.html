@@ -2,6 +2,8 @@
 <meta charset="utf-8">
 <title>application/json form submission: IDL attributes</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#the-idl-attribute">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#the-enctype-keyword">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#example-feature-detection">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <body>
@@ -13,9 +15,9 @@
     test(() => {
       const el = document.createElement(element);
       el.setAttribute(attribute, 'application/json');
-      assert_equals(el[property], 'application/json', 'lowercase');
+      assert_equals(el[property], 'application/json', 'lowercase: the attribute is limited to only known values, and application/json is now one (#the-idl-attribute)');
       el.setAttribute(attribute, 'Application/JSON');
-      assert_equals(el[property], 'application/json', 'ASCII case-insensitive');
+      assert_equals(el[property], 'application/json', 'ASCII case-insensitive: the getter returns the keyword in its canonical case');
       el[property] = 'application/json';
       assert_equals(el.getAttribute(attribute), 'application/json', 'setter');
       el.setAttribute(attribute, 'application/json; charset=utf-8');
@@ -24,6 +26,82 @@
   }
 
   test(() => {
-    assert_false('submitUnchecked' in document.createElement('input'));
+    assert_false('submitUnchecked' in document.createElement('input'),
+      'this specification adds no interface members: the submitUnchecked attribute of an earlier draft is not part of it (#the-idl-attribute, #alt-submitunchecked)');
   }, 'this specification adds no interface members');
+
+  // Added with the requirement-by-requirement tests (see REQUIREMENTS.md).
+
+  const IDL = '#the-idl-attribute';
+  const REFLECTIONS = [['form', {}, 'enctype', 'enctype'], ['form', {}, 'encoding', 'enctype'], ['button', {}, 'formEnctype', 'formenctype'],
+    ['input', { type: 'submit' }, 'formEnctype', 'formenctype'], ['input', { type: 'image' }, 'formEnctype', 'formenctype'],
+    ['input', { type: 'text' }, 'formEnctype', 'formenctype']];
+  const make = (name, props) => Object.assign(document.createElement(name), props);
+
+  test(() => {
+    const form = document.createElement('form');
+    form.enctype = 'application/json';
+    const supported = form.enctype === 'application/json';
+    assert_true(supported, 'the example\'s feature detection should report support (#example-feature-detection)');
+    assert_equals(form.getAttribute('enctype'), 'application/json', 'the setter stores the value in the content attribute');
+    assert_equals(form.encoding, 'application/json', 'encoding reflects the same content attribute');
+  }, 'the feature detection example reports support');
+
+  for (const [name, props, property, attribute] of REFLECTIONS) {
+    const label = `${name}${props.type ? `[type=${props.type}]` : ''}.${property}`;
+    test(() => {
+      const el = make(name, props);
+      for (const value of ['application/json', 'APPLICATION/JSON', 'Application/Json', 'aPPLICATION/jSON']) {
+        el[property] = value;
+        assert_equals(el.getAttribute(attribute), value, `the setter stores ${value} as it is`);
+        assert_equals(el[property], 'application/json',
+          `${label} should return the keyword "application/json" for the value ${value}: keywords match ASCII case-insensitively (${IDL})`);
+      }
+    }, `${label} returns "application/json" for the keyword in any ASCII case`);
+
+    test(() => {
+      const el = make(name, props);
+      el.setAttribute(attribute, 'application/json');
+      assert_equals(el[property], 'application/json', `precondition: ${label} knows the application/json keyword (${IDL})`);
+      const invalid = 'application/x-www-form-urlencoded';
+      // U+0131 and U+017F become "i" and "s" only with a Unicode case mapping, which keywords don't use.
+      for (const value of ['application/json; charset=utf-8', 'application/json;', ' application/json', 'application/json ',
+        'application/json\n', 'application/jsonx', 'application/json5', 'application/ld+json', 'application/x-json', 'text/json', 'json',
+        'application\\json', 'appl\u0131cat\u0131on/json', 'application/j\u017Fon', 'application/json,text/plain', 'bogus']) {
+        el.setAttribute(attribute, value);
+        assert_equals(el[property], invalid,
+          `${label} should return the invalid value default for ${JSON.stringify(value)}, which is not the keyword (#the-enctype-keyword: one keyword is added)`);
+      }
+      for (const value of ['multipart/form-data', 'text/plain', 'application/x-www-form-urlencoded', 'TEXT/PLAIN']) {
+        el.setAttribute(attribute, value);
+        assert_equals(el[property], value.toLowerCase(), `${label} should still return the existing keyword ${value.toLowerCase()}`);
+      }
+      el.removeAttribute(attribute);
+      assert_equals(el[property], attribute === 'enctype' ? invalid : '',
+        `${label} with no attribute should return what it does today: the missing value default is unchanged`);
+      el.setAttribute(attribute, '');
+      assert_equals(el[property], invalid, `${label} with an empty attribute should return the invalid value default, as it does today`);
+    }, `${label}: values that are almost the keyword are invalid, and the existing keywords and defaults are unchanged`);
+  }
+
+  test(() => {
+    const form = document.createElement('form');
+    form.setAttribute('enctype', 'application/json');
+    assert_equals(form.enctype, 'application/json', `precondition: enctype knows the application/json keyword (${IDL})`);
+    for (const [name, attribute] of [['method', 'method'], ['acceptCharset', 'accept-charset']]) {
+      form.setAttribute(attribute, 'application/json');
+      assert_equals(form[name], name === 'method' ? 'get' : 'application/json', `form.${name} is unchanged: only enctype and formenctype gain the keyword`);
+    }
+    const input = document.createElement('input');
+    input.setAttribute('type', 'checkbox');
+    input.setAttribute('submitunchecked', '');
+    assert_false('submitUnchecked' in input, 'an input with the earlier draft\'s submitunchecked content attribute has no submitUnchecked property (#the-idl-attribute: no interface members are added)');
+    assert_equals(input.submitUnchecked, undefined, 'reading it gives undefined');
+    for (const [object, names] of [[HTMLFormElement.prototype, ['json', 'toJSON', 'getJSON', 'successAction']], [HTMLInputElement.prototype, ['submitUnchecked', 'jsonValue']],
+      [FormData.prototype, ['json', 'toJSON', 'getJSON']]]) {
+      for (const member of names) {
+        assert_false(member in object, `${object.constructor.name} should have no ${member} member: this specification adds no interface members (${IDL}; #alt-script-access and #later-response are not part of it)`);
+      }
+    }
+  }, 'no interface gains a member: no submitUnchecked, no method that returns the JSON, and method and acceptCharset are unchanged');
 </script>

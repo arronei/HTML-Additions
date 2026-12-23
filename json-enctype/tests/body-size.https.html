@@ -1,0 +1,62 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>application/json form submission: the size of the body</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#body-size">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#encoding">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#fail-the-json-submission">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // In an .https file because every subtest reads the request through a service worker (resources/echo-sw.js), which
+  // needs a secure context. Each subtest checks isSecureContext first, in frame() in resources/fixture.js.
+  promise_setup(() => registerEcho());
+
+  promise_test(async (t) => {
+    const big = JSON.parse(await entriesBody(t, [['n[100000]', 'x'], ['after', 'y']]));
+    assert_equals(big.n.length, 100001,
+      'n[100000] should be submitted with every index up to its largest one: a user agent must not send a body that ' +
+      'differs from the one the specification defines, for example by leaving items out (#body-size)');
+    assert_true(big.n.slice(0, 100000).every((item) => item === null), 'every index that no entry set should be null (#encoding)');
+    assert_equals(big.n[100000], 'x', 'the item at index 100000');
+    assert_equals(big.after, 'y', 'the entry after it');
+  }, 'an index of 100000 is submitted as an array with 100001 items, not as an object and not shortened');
+
+  promise_test(async (t) => {
+    const depth = 1000;
+    const body = await entriesBody(t, [[`a${'[k]'.repeat(depth)}`, 'x'], [`b${'[0]'.repeat(depth)}`, 'y']]);
+    const expected = `{"a":${'{"k":'.repeat(depth)}"x"${'}'.repeat(depth)},"b":${'['.repeat(depth)}"y"${']'.repeat(depth)}}`;
+    assert_equals(body.length, expected.length,
+      'a name with 1000 keys, and one with 1000 indexes, should be submitted with every level: the algorithm has no limit ' +
+      'on depth ("Nesting is limited by the length of the name", #security-privacy), the body is about 9 KB, far below ' +
+      'any limit on its size, and a user agent must not send a body that differs from the one the specification defines (#body-size)');
+    assert_true(body === expected, `the body should be 1000 nested objects and 1000 nested arrays (#encoding). It starts ${body.slice(0, 60)}`);
+  }, 'a name with 1000 nested keys, or 1000 nested indexes, is submitted whole');
+
+  promise_test(async (t) => {
+    await assert_json_supported(t);
+    const win = await frame(t, `${JSON_FORM}<input name="a[4294967295]" value="x"><input name="b" value="y"></form>`);
+    const doc = win.document;
+    const report = echoed(win, 2000);
+    doc.querySelector('form').requestSubmit();
+    const got = await report;
+    // The body the spec defines has 4294967296 items and about 21 GB, more than a browser can build. The user agent
+    // may refuse, and then sends nothing; it must not send a body that leaves items out.
+    if (got !== 'nothing') {
+      assert_equals(got.type, 'application/json', 'if the user agent does send the body, it is JSON');
+      assert_greater_than(got.body.length, 4294967296 * 5,
+        'a user agent must not send a body that differs from the one the specification defines, for example by leaving ' +
+        'items out: a[4294967295] has 4294967296 items (#body-size). Sending nothing is allowed; this body is not');
+      return;
+    }
+    assert_equals(win.document, doc,
+      'a user agent that refuses to build the body fails the submission: it sends nothing and doesn\'t navigate, so the ' +
+      'frame should still show the form\'s page (#body-size, #other-origins: fail the JSON submission)');
+    assert_true(doc.querySelector('form') !== null, 'the form\'s page is unchanged');
+    assert_true(win.location.href.includes('/resources/frame.html'), 'the frame\'s URL is unchanged');
+  }, 'a[4294967295] is refused, with nothing sent and no navigation, or sent whole: never shortened or turned into an object');
+</script>

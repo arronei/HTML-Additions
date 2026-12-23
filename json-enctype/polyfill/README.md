@@ -6,7 +6,7 @@ behavior can be built and is useful. It isn't meant as a production library.
 | File | What it is |
 | --- | --- |
 | [json-enctype.js](json-enctype.js) | The polyfill. One script, no dependencies, no build step. It does nothing when the browser supports `application/json` natively. |
-| [demo.html](demo.html) | The spec's examples, running live. Each form shows the JSON it would send. |
+| [demo.html](demo.html) | The polyfill demo: the spec's examples, running live on the polyfill. Each form shows the JSON it would send. To check a browser's own implementation, open the [native demo (no polyfill)](../demo/). |
 | [test.html](test.html) | Self-checking tests for the normative behavior. Open the page and it prints `PASS`/`FAIL` lines. |
 
 ## Use it
@@ -71,6 +71,35 @@ dialog, and other enctypes passes either way.
    need more than a million `null` items for gaps in arrays, and logs a warning.
 7. **A new window.** A form whose target is a new window has that window opened before the body is built, so a
    submission that then fails for its size leaves an empty window behind.
+8. **Redirects.** The polyfill's request has the mode `same-origin`. That is what keeps a `307` or `308` redirect
+   from forwarding the JSON body to another origin, as the spec requires. In that mode `fetch()` fails on every
+   redirect to another origin, so a `301`, `302`, or `303` redirect to another origin, which the spec follows as a
+   `GET` with no body, fails too. Script can't read where a redirect points, so the polyfill can't follow it itself.
+   After a redirect that fails, the target still shows the form's page, not an error.
+9. **Content Security Policy.** A form's submission is limited by the page's `form-action` directive. The polyfill's
+   `fetch()` is limited by `connect-src` instead, and script can't read a page's policy to apply it, so with the
+   polyfill a JSON form is sent even when `form-action` doesn't allow its action.
+
+## Expected failures in the conformance tests
+
+`node tools/run-tests.mjs --polyfill json-enctype` passes 243 of the 252 [conformance tests](../tests/). The other 9
+are listed in [expected-failures.json](expected-failures.json), and each one is a difference above. "Limit of script"
+means script can't do it; "polyfill gap" means it could, and the polyfill doesn't; "polyfill bug" means it does
+something the spec says not to. No test was left out or weakened because the polyfill fails it.
+
+| Test | Subtest | Kind | Difference |
+| --- | --- | --- | --- |
+| method-and-submitter.https.html | a JSON submission navigates the form's frame to the response | limit of script | 1 |
+| redirects.https.html | a 301 redirect to another origin is followed as a GET with no body | limit of script | 8 |
+| redirects.https.html | a 302 redirect to another origin is followed as a GET with no body | limit of script | 8 |
+| redirects.https.html | a 303 redirect to another origin is followed as a GET with no body | limit of script | 8 |
+| other-origins.https.html | a Content Security Policy form-action directive stops a JSON submission, as it stops any other form submission | limit of script | 9 |
+| json-values.https.html | an entry that a formdata listener replaces with the same string loses its JSON value | polyfill gap (it could wrap `FormData`'s methods during the event) | 3 |
+| json-values.https.html | a form-associated custom element submits strings, and a Number input beside it still submits a number | polyfill gap (it could track what each element passes to `setFormValue()`) | 3 |
+| redirects.https.html | a 307 redirect to another origin ends the navigation in a network error | polyfill gap (the body isn't forwarded, but the polyfill could show an error in the target) | 1, 8 |
+| redirects.https.html | a 308 redirect to another origin ends the navigation in a network error | polyfill gap (the same) | 1, 8 |
+
+Polyfill bugs: none found.
 
 ## Notes for browser engines
 

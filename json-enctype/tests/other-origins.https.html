@@ -1,0 +1,375 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>application/json form submission: other origins, and URLs that are not HTTP(S)</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#other-origins">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#fail-the-json-submission">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#patch-form-submission">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#security-privacy">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // In an .https file because every subtest reads the request through a service worker (resources/echo-sw.js), which
+  // needs a secure context. Each subtest checks isSecureContext first, in frame() and registerCrossOriginEcho() in
+  // resources/fixture.js.
+  promise_setup(() => registerEcho());
+
+  const ORIGINS = '#other-origins';
+  const SUBMISSION = '#patch-form-submission';
+  const CONTROLS = '<input name="a" value="1"><input type="number" name="n" value="2"><input type="checkbox" name="c">';
+  const OTHER = crossOrigin('resources/echo');
+
+  // The echo on the other origin, in the frame named "other", checked to work: a plain form posted to it from a frame
+  // on this origin arrives. Without this, "nothing arrived" could mean that the other origin's echo is broken.
+  async function otherOrigin(t) {
+    const other = await registerCrossOriginEcho(t);
+    const win = await frame(t, `<form method="post" action="${OTHER}?control" target="other">${CONTROLS}</form>`);
+    const report = echoed(other);
+    win.document.querySelector('form').requestSubmit();
+    const control = await report;
+    assert_not_equals(control, 'nothing', 'precondition: a form without the JSON enctype, posted to the other origin, should arrive there');
+    assert_equals(control.type, 'application/x-www-form-urlencoded', 'precondition: that form\'s content type');
+    assert_equals(control.body, 'a=1&n=2', 'precondition: that form\'s body');
+    assert_not_equals(control.origin, location.origin, 'precondition: the echo that answered is on another origin');
+    return other;
+  }
+
+  // Submits the form in html, which is in a frame on this origin, with how(form, document), and reports what
+  // happened: what reached the other origin's echo (in the frame named "other", or in the form's own frame), which of
+  // the submit and formdata events fired, and whether the form's frame still shows the form's page. It waits until a
+  // plain form submitted afterward has reached the other origin's echo, and that one request is left out.
+  async function attempt(t, other, html, how = (form) => form.requestSubmit()) {
+    const win = await frame(t, html);
+    const doc = win.document;
+    const events = [];
+    for (const type of ['submit', 'formdata']) doc.addEventListener(type, () => events.push(type));
+    const arrivals = [];
+    const listener = (event) => {
+      if ((event.source === win || event.source === other) && event.data?.query !== '?sentinel') arrivals.push(event.data);
+    };
+    window.addEventListener('message', listener);
+    t.add_cleanup(() => window.removeEventListener('message', listener));
+    how(doc.querySelector('form'), doc);
+    await settled(t, other);
+    let stayed = false;
+    try {
+      stayed = win.document === doc && doc.querySelector('form') !== null && win.location.href.includes('/resources/frame.html');
+    } catch {
+      // The frame is on another origin now, so it did navigate.
+    }
+    return { arrivals, events, stayed };
+  }
+
+  function assert_not_submitted(result, what, expectedEvents = ['submit']) {
+    assert_array_equals(result.arrivals, [], `${what} should not be submitted: the user agent sends no request (${ORIGINS}: fail the JSON submission)`);
+    assert_true(result.stayed, `${what} should not navigate: the form's frame should still show the form's page (${ORIGINS}: "doesn't navigate")`);
+    assert_array_equals(result.events, expectedEvents,
+      `${what}: the check comes before the entry list is built, so no formdata event fires; the submit event has already fired by then (${ORIGINS}, the note)`);
+  }
+
+  promise_test(async (t) => {
+    const other = await otherOrigin(t);
+    await assert_json_supported(t);
+    assert_not_submitted(await attempt(t, other, `<form method="post" action="${OTHER}" enctype="application/json" target="other">${CONTROLS}</form>`),
+      'a JSON form whose action is on another origin and whose target is a frame on that origin');
+    assert_not_submitted(await attempt(t, other, `<form method="post" action="${OTHER}" enctype="application/json">${CONTROLS}</form>`),
+      'a JSON form whose action is on another origin and that targets its own frame');
+  }, 'a JSON form to another origin sends nothing, stays on its page, and fires submit but not formdata');
+
+  promise_test(async (t) => {
+    const other = await otherOrigin(t);
+    await assert_json_supported(t);
+    assert_not_submitted(await attempt(t, other, `<form method="post" action="${OTHER}" enctype="application/json" target="other">${CONTROLS}</form>`,
+      (form) => form.submit()), 'form.submit() on a JSON form whose action is on another origin', []);
+    // The same in the form's own frame, where this page can see whether the target navigated.
+    assert_not_submitted(await attempt(t, other, `<form method="post" action="${OTHER}" enctype="application/json">${CONTROLS}</form>`,
+      (form) => form.submit()), 'form.submit() on a JSON form whose action is on another origin and that targets its own frame', []);
+  }, 'form.submit() on a JSON form to another origin sends nothing');
+
+  promise_test(async (t) => {
+    const other = await otherOrigin(t);
+    await assert_json_supported(t);
+    assert_not_submitted(await attempt(t, other, `<form method="post" action="echo" target="other">${CONTROLS}
+      <button formaction="${OTHER}" formenctype="application/json">b</button></form>`,
+    (form, doc) => form.requestSubmit(doc.querySelector('button'))),
+    'a form whose own action is on its origin, submitted by a button whose formaction is on another origin and whose formenctype is JSON');
+    assert_not_submitted(await attempt(t, other, `<form method="get" action="echo" enctype="application/json" target="other">${CONTROLS}
+      <button formaction="${OTHER}" formmethod="post">b</button></form>`,
+    (form, doc) => form.requestSubmit(doc.querySelector('button'))),
+    'a JSON GET form submitted by a button with formmethod="post" whose formaction is on another origin');
+    // The same in the form's own frame, where this page can see whether the target navigated.
+    assert_not_submitted(await attempt(t, other, `<form method="post" action="echo">${CONTROLS}
+      <button formaction="${OTHER}" formenctype="application/json">b</button></form>`,
+    (form, doc) => form.requestSubmit(doc.querySelector('button'))),
+    'a form submitted by a button whose formaction is on another origin and whose formenctype is JSON, targeting its own frame');
+  }, 'the submitter\'s formaction is the URL that is checked: a JSON submission to another origin through formaction sends nothing');
+
+  promise_test(async (t) => {
+    const other = await otherOrigin(t);
+    const win = await frame(t, `<form method="post" action="${OTHER}" enctype="application/json" target="other">${CONTROLS}
+      <button id="same" formaction="echo?formaction" formtarget="_self">b</button></form>`);
+    const report = echoed(win);
+    const elsewhere = echoed(other, 800);
+    win.document.querySelector('form').requestSubmit(win.document.querySelector('button'));
+    const got = await report;
+    assert_equals(assert_json_request(got, 'a form whose own action is on another origin, submitted by a button whose formaction is on the form\'s origin'),
+      '{"a":"1","n":2,"c":false}', `the submitter's action is checked, not the form's action attribute, and it is on the document's origin (${SUBMISSION})`);
+    assert_equals(got.query, '?formaction', 'the JSON went to the button\'s formaction');
+    assert_equals(got.origin, location.origin, 'the request went to the form\'s own origin');
+    assert_equals(await elsewhere, 'nothing', 'nothing should be sent to the other origin, where the form\'s own action points');
+  }, 'a submitter whose formaction is on the form\'s origin submits JSON, though the form\'s action is on another origin');
+
+  promise_test(async (t) => {
+    const other = await otherOrigin(t);
+    await assert_json_supported(t);
+    for (const [form, what] of [
+      [`<form method="get" action="${OTHER}" enctype="application/json" target="other">${CONTROLS}</form>`, 'a GET form with the JSON enctype'],
+      [`<form method="post" action="${OTHER}" enctype="application/json" target="other">${CONTROLS}<button formenctype="text/plain"></button></form>`,
+        'a JSON form submitted by a button with formenctype="text/plain"'],
+    ]) {
+      const win = await frame(t, form);
+      const report = echoed(other);
+      win.document.querySelector('form').requestSubmit(win.document.querySelector('button'));
+      const got = await report;
+      assert_not_equals(got, 'nothing',
+        `${what} is not in the JSON state for this submission, so posting to another origin is unchanged: it is submitted (${SUBMISSION}: the check applies only when json is true)`);
+      assert_false(String(got.type).includes('json'), `${what} should not send a JSON content type to another origin`);
+      assert_false((got.body + got.query).includes('c='), `${what} should have no entry for the unchecked checkbox`);
+    }
+  }, 'a form with the JSON enctype that is not a JSON submission (GET, or another formenctype) still goes to another origin');
+
+  promise_test(async (t) => {
+    const other = await otherOrigin(t);
+    await assert_json_supported(t);
+    assert_not_submitted(await attempt(t, other, `<base href="${crossOrigin('resources/')}"><form method="post" action="echo" enctype="application/json">${CONTROLS}</form>`),
+      'a JSON form whose relative action resolves, with the document\'s base URL, to another origin');
+  }, 'the action is resolved before it is checked: a relative action with a base URL on another origin sends nothing');
+
+  // Added by the review of 2026-12-23.
+
+  promise_test(async (t) => {
+    const other = await otherOrigin(t);
+    // A submit listener moves the action from another origin to the form's own origin.
+    const win = await frame(t, `<form method="post" action="${OTHER}" enctype="application/json">${CONTROLS}</form>`);
+    win.document.addEventListener('submit', (event) => { event.target.setAttribute('action', 'echo?moved-here'); });
+    const report = echoed(win);
+    win.document.querySelector('form').requestSubmit();
+    const got = await report;
+    assert_equals(assert_json_request(got, 'a JSON form whose submit listener moves its action from another origin to its own'),
+      '{"a":"1","n":2,"c":false}',
+      `the URL is checked after the submit event has fired, so the action that a submit listener sets is the one that counts (${SUBMISSION} ` +
+      `steps 2 and 3 come after the unchanged steps that fire submit; ${ORIGINS}, the note: "The submit event has already fired by then")`);
+    assert_equals(got.query, '?moved-here', 'the JSON went to the action that the listener set');
+    assert_equals(got.origin, location.origin, 'the request went to the form\'s own origin');
+    // And the other way: a submit listener moves the action from the form's own origin to another one.
+    assert_not_submitted(await attempt(t, other, `<form method="post" action="echo" enctype="application/json">${CONTROLS}</form>`, (form, doc) => {
+      doc.addEventListener('submit', () => form.setAttribute('action', OTHER));
+      form.requestSubmit();
+    }), 'a JSON form whose submit listener moves its action to another origin');
+  }, 'the URL is checked after the submit event: the action that a submit listener sets decides whether the form is submitted');
+
+  promise_test(async (t) => {
+    const other = await otherOrigin(t);
+    await assert_json_supported(t);
+    // The action is on the form's own origin when it is checked. HTML reads the action again after the entry list is
+    // built, so a formdata listener can point it at another origin by then. Whatever the user agent does then (send
+    // nothing, or post to the URL it checked), it must not post the JSON to the other origin. The form targets its
+    // own frame, so this page sees a request wherever it arrives.
+    const result = await attempt(t, other, `<form method="post" action="echo?checked" enctype="application/json">${CONTROLS}</form>`, (form, doc) => {
+      doc.addEventListener('formdata', () => form.setAttribute('action', `${OTHER}?moved-by-formdata`));
+      form.requestSubmit();
+    });
+    assert_array_equals(result.events, ['submit', 'formdata'],
+      'precondition: the action was on the form\'s own origin when it was checked, so the entry list was built and the formdata listener ran');
+    assert_array_equals(result.arrivals.filter((report) => report.query === '?moved-by-formdata' && String(report.type).includes('json'))
+      .map((report) => `${report.type} ${report.body}`), [],
+    '"JSON is only sent to a URL with the same origin as the form\'s document" (#the-enctype-keyword), and "the user agent only sends ' +
+      'JSON to the form\'s own origin" (#security-privacy): a formdata listener that moves the action to another origin after the check ' +
+      'must not get the JSON body posted there');
+  }, 'a formdata listener that moves the action to another origin does not get the JSON sent there');
+
+  // A document with an opaque origin: a sandboxed frame without allow-same-origin, or a frame from a data: URL. The
+  // service worker can't serve such a document, so the page reports for itself: which events its JSON form fired, and,
+  // 700 ms later, that it is still there. Then it submits a form without the JSON enctype, whose formdata event shows
+  // that forms in that document are submitted at all.
+  function opaqueDocument(t, kind) {
+    const polyfill = new URLSearchParams(location.search).has('polyfill')
+      ? `<script src="${new URL('../polyfill/json-enctype.js', location.href).href}"><\/script>` : '';
+    const html = `<!doctype html><meta charset="utf-8">${polyfill}<body><script>
+      const make = (enctype) => {
+        const form = document.createElement('form');
+        form.method = 'post';
+        form.action = ${JSON.stringify(new URL('resources/echo', location.href).href)};
+        if (enctype) form.setAttribute('enctype', enctype);
+        form.innerHTML = '<input name="a" value="1"><input type="checkbox" name="c">';
+        document.body.append(form);
+        return form;
+      };
+      const json = make('application/json');
+      const events = [];
+      for (const type of ['submit', 'formdata']) json.addEventListener(type, () => events.push(type));
+      json.requestSubmit();
+      setTimeout(() => {
+        parent.postMessage({ opaque: 'json', origin: self.origin, events }, '*');
+        const plain = make('');
+        plain.addEventListener('formdata', () => parent.postMessage({ opaque: 'control' }, '*'));
+        plain.requestSubmit();
+      }, 700);
+    <\/script>`;
+    const iframe = document.createElement('iframe');
+    if (kind === 'sandbox') {
+      iframe.sandbox = 'allow-scripts allow-forms';
+      iframe.srcdoc = html;
+    } else {
+      iframe.src = `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
+    }
+    const next = (which) => new Promise((resolve) => {
+      const timer = t.step_timeout(() => done('nothing'), 4000);
+      function done(value) {
+        clearTimeout(timer);
+        window.removeEventListener('message', listener);
+        resolve(value);
+      }
+      function listener(event) {
+        if (event.source === iframe.contentWindow && event.data?.opaque === which) done(event.data);
+      }
+      window.addEventListener('message', listener);
+    });
+    const reports = [next('json'), next('control')];
+    document.body.append(iframe);
+    t.add_cleanup(() => iframe.remove());
+    return Promise.all(reports);
+  }
+
+  for (const [kind, what] of [['sandbox', 'a sandboxed frame without allow-same-origin'], ['data', 'a frame from a data: URL']]) {
+    promise_test(async (t) => {
+      await assert_json_supported(t);
+      const [json, control] = await opaqueDocument(t, kind);
+      assert_not_equals(json, 'nothing',
+        `a JSON form in ${what} should not navigate its frame: the document should still be there 700 ms after the form was ` +
+        `submitted, to report (${ORIGINS}: "doesn't navigate")`);
+      assert_equals(json.origin, 'null', `precondition: the document in ${what} has an opaque origin`);
+      assert_array_equals(json.events, ['submit'],
+        `the document's origin is opaque, so no URL is same origin with it: the JSON submission fails before the entry list ` +
+        `is built, and no formdata event fires (${SUBMISSION} step 3.2; ${ORIGINS}, the note)`);
+      assert_not_equals(control, 'nothing',
+        `control: a form without the JSON enctype in ${what} should build its entry list and fire formdata, so the missing ` +
+        'event above is not something the frame does to every form');
+    }, `a JSON form in ${what}, whose origin is opaque, is not submitted`);
+  }
+
+  // URLs that are not HTTP(S), and URLs that don't parse.
+
+  // Submits a JSON form with this action from a frame of its own, and returns what to check once settled() has
+  // resolved: the events that fired, and the messages that the frame posted (an echo's report, or a line from a page or
+  // a script that the action loaded or ran).
+  async function notSubmitted(t, action) {
+    const win = await frame(t, `${JSON_FORM}${CONTROLS}</form>`);
+    const doc = win.document;
+    doc.querySelector('form').setAttribute('action', action);
+    const events = [];
+    for (const type of ['submit', 'formdata']) doc.addEventListener(type, () => events.push(type));
+    const messages = [];
+    const listener = (event) => { if (event.source === win) messages.push(event.data); };
+    window.addEventListener('message', listener);
+    t.add_cleanup(() => window.removeEventListener('message', listener));
+    doc.querySelector('form').requestSubmit();
+    return { action, events, messages, win, doc };
+  }
+
+  promise_test(async (t) => {
+    await assert_json_supported(t);
+    const blob = URL.createObjectURL(new Blob(['<script>parent.postMessage("blob loaded", "*")<\/script>'], { type: 'text/html' }));
+    t.add_cleanup(() => URL.revokeObjectURL(blob));
+    const tries = [];
+    for (const action of ['data:text/html,<script>parent.postMessage("data loaded", "*")<\/script>', 'about:blank', blob,
+      'javascript:void parent.postMessage(\'script ran\', \'*\')', 'mailto:someone@example.com', 'ftp://example.com/x', 'x-unknown:y']) {
+      tries.push(await notSubmitted(t, action));
+    }
+    await settled(t);
+    for (const { action, events, messages, win, doc } of tries) {
+      const scheme = `${action.split(':')[0]}:`;
+      assert_array_equals(messages, [],
+        `a JSON form whose action is a ${scheme} URL should not be submitted: its URL's scheme is not an HTTP(S) scheme, so ` +
+        `nothing loads and no script runs (${SUBMISSION} step 3.2)`);
+      assert_array_equals(events, ['submit'], `action ${scheme} the submit event fires, and no formdata event (${ORIGINS}, the note)`);
+      assert_equals(win.document, doc, `action ${scheme} the frame should still show the form's page (${ORIGINS}: "doesn't navigate")`);
+      assert_true(win.location.href.includes('/resources/frame.html'), `action ${scheme} the frame's URL is unchanged`);
+    }
+  }, 'a JSON form whose action is a data:, about:, blob:, javascript:, mailto:, ftp:, or unknown-scheme URL is not submitted');
+
+  promise_test(async (t) => {
+    await assert_json_supported(t);
+    const tries = [];
+    for (const action of ['http://[', 'https://exa mple.com/', 'http://:80/']) tries.push(await notSubmitted(t, action));
+    await settled(t);
+    for (const { action, events, messages, win, doc } of tries) {
+      assert_array_equals(messages, [], `a JSON form whose action, ${action}, doesn't parse should not be submitted (${SUBMISSION} step 3.2: url is failure)`);
+      assert_array_equals(events, ['submit'],
+        `action ${action}: the URL is checked before the entry list is built, so no formdata event fires (${ORIGINS}, the note)`);
+      assert_equals(win.document, doc, `action ${action}: the frame should still show the form's page`);
+    }
+  }, 'a JSON form whose action is not a valid URL is not submitted, and fires no formdata event');
+
+  promise_test(async (t) => {
+    await assert_json_supported(t);
+    // The same host with another port, and the same host and port with the other HTTP(S) scheme: two more origins.
+    // Nothing listens there, and nothing has to: a form that is not submitted sends no request.
+    const here = new URL('resources/echo', location.href);
+    const port = new URL(here);
+    port.port = String((Number(here.port || (here.protocol === 'https:' ? 443 : 80)) % 65000) + 1);
+    const scheme = new URL(here);
+    scheme.protocol = here.protocol === 'https:' ? 'http:' : 'https:';
+    scheme.port = here.port || (here.protocol === 'https:' ? '443' : '80');
+    assert_not_equals(port.origin, location.origin, 'precondition: the URL with another port is another origin');
+    assert_equals(port.hostname, location.hostname, 'precondition: it has this page\'s host');
+    assert_not_equals(scheme.origin, location.origin, 'precondition: the URL with the other scheme is another origin');
+    assert_equals(scheme.hostname, location.hostname, 'precondition: it has this page\'s host');
+    const tries = [];
+    for (const action of [port.href, scheme.href]) tries.push(await notSubmitted(t, action));
+    await settled(t);
+    for (const { action, events, messages, win, doc } of tries) {
+      let stayed = false;
+      try {
+        stayed = win.document === doc && win.location.href.includes('/resources/frame.html');
+      } catch {
+        // The frame shows an error page, or a page on another origin: it navigated.
+      }
+      assert_array_equals(events, ['submit'],
+        `a JSON form whose action is ${action}, on this page's host, is not same origin with its document (${location.origin}): ` +
+        `an origin is a scheme, a host, and a port, so its submission fails before the entry list is built and no formdata event fires (${SUBMISSION} step 3.2; ${ORIGINS}, the note)`);
+      assert_true(stayed, `a JSON form whose action is ${action} should not navigate: its frame should still show the form's page, not an error page (${ORIGINS}: "sends no request and doesn't navigate")`);
+      assert_array_equals(messages, [], `a JSON form whose action is ${action} should load nothing in its frame`);
+    }
+  }, 'a JSON form whose action differs from its document\'s origin only in the port, or only in the scheme, is not submitted');
+
+  promise_test(async (t) => {
+    await assert_json_supported(t);
+    // resources/frame-csp.html has the policy form-action 'none'.
+    const tries = [];
+    for (const attributes of ['', 'enctype="application/json"']) {
+      const win = await frame(t, `<form method="post" action="echo" ${attributes}>${CONTROLS}</form>`, 'frame-csp.html');
+      const doc = win.document;
+      const violations = [];
+      doc.addEventListener('securitypolicyviolation', (event) => violations.push(event.effectiveDirective));
+      const messages = [];
+      const listener = (event) => { if (event.source === win) messages.push(event.data); };
+      window.addEventListener('message', listener);
+      t.add_cleanup(() => window.removeEventListener('message', listener));
+      doc.querySelector('form').requestSubmit();
+      tries.push({ win, doc, violations, messages });
+    }
+    await settled(t);
+    const [plain, json] = tries;
+    assert_array_equals(plain.messages, [], 'precondition: the policy is in force: a form without the JSON enctype in that page is not submitted');
+    assert_array_equals(plain.violations, ['form-action'], 'precondition: the policy that stopped it is form-action');
+    assert_array_equals(json.messages, [],
+      'the form-action directive of Content Security Policy limits where forms on a page may submit (#security-privacy, ' +
+      'injected markup): a JSON submission is a form submission, so a policy that doesn\'t allow its action stops it');
+    assert_equals(json.win.document, json.doc, 'the frame should still show the form\'s page');
+  }, 'a Content Security Policy form-action directive stops a JSON submission, as it stops any other form submission');
+</script>

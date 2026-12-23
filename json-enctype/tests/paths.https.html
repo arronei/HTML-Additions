@@ -1,0 +1,130 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>application/json form submission: names as paths, and the values they set</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#paths">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#encoding">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#example-paths">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#example-repeats">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#security-privacy">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // In an .https file because every subtest reads the request through a service worker (resources/echo-sw.js), which
+  // needs a secure context. Each subtest checks isSecureContext first, in frame() in resources/fixture.js.
+  promise_setup(() => registerEcho());
+
+  // Every case submits hidden inputs, made with the DOM so a name can hold any character, and compares the whole body
+  // as text: the keys' order and the absence of white space are part of what the spec defines. Every expected body
+  // differs from what a browser without the feature sends, which is application/x-www-form-urlencoded.
+  function cases(group, section, list) {
+    for (const [pairs, expected, why] of list) {
+      const entries = pairs.map((pair) => pair.join('=')).join(', ');
+      promise_test(async (t) => {
+        assert_equals(await entriesBody(t, pairs, `the form with the entries ${entries}`), expected,
+          `the entries ${entries} should submit ${expected}: ${why} (${section})`);
+      }, `${group}: ${entries}`);
+    }
+  }
+
+  // The rows of the spec's two tables that encoding.https.html doesn't have word for word.
+  cases('the paths example', '#example-paths', [
+    [[['name', 'x']], '{"name":"x"}', 'a name with no bracket is one key'],
+    [[['address[city]', 'x']], '{"address":{"city":"x"}}', 'key "address", key "city"'],
+    [[['pets[0][name]', 'x']], '{"pets":[{"name":"x"}]}', 'key "pets", index 0, key "name"'],
+    [[['tags[]', 'x']], '{"tags":["x"]}', 'key "tags", appending'],
+    [[['a[b][]', 'x']], '{"a":{"b":["x"]}}', 'key "a", key "b", appending'],
+    [[['a[007]', 'x']], '{"a":[null,null,null,null,null,null,null,"x"]}', 'key "a", index 7: digits are read as a base-ten integer'],
+  ]);
+  cases('the repeats example', '#example-repeats', [
+    [[['wow[such][deep][3][much]', 'Amaze']], '{"wow":{"such":{"deep":[null,null,null,{"much":"Amaze"}]}}}',
+      'the indexes that nothing set are null'],
+    [[['error[bad', 'x']], '{"error[bad":"x"}', 'the bracket isn\'t closed, so the name is one key'],
+    [[['mix', 'scalar'], ['mix[0]', 'one'], ['mix[2]', 'two'], ['mix[key]', 'k']], '{"mix":{"":"scalar","0":"one","2":"two","key":"k"}}',
+      'the plain value goes under the empty key of the object, and the indexes become its keys'],
+  ]);
+
+  cases('parse a JSON path', '#paths', [
+    [[['a]b[c]', 'x']], '{"a]b":{"c":"x"}}', 'the first key is every code point before the first "[", so it can hold a "]"'],
+    [[[']', 'x']], '{"]":"x"}', 'a name with no "[" is one key'],
+    [[['[]', 'x']], '{"[]":"x"}', 'a name that starts with "[" has an empty first key, which is failure, so the name is one key'],
+    [[['[', 'x']], '{"[":"x"}', 'a name that starts with "[" is failure'],
+    [[['a[', 'x']], '{"a[":"x"}', 'nothing closes the bracket, which is failure'],
+    [[['a[b][', 'x']], '{"a[b][":"x"}', 'nothing closes the last bracket, which is failure, for the whole name'],
+    [[['a[b]]', 'x']], '{"a[b]]":"x"}', 'after "[b]" the next code point is not "[", which is failure'],
+    [[['a[][]', 'x']], '{"a[][]":"x"}', '"[]" must be the last thing in the name'],
+    [[['a[b][][c]', 'x']], '{"a[b][][c]":"x"}', '"[]" must be the last thing in the name, for the whole name'],
+    [[['a[b]c[d]', 'x']], '{"a[b]c[d]":"x"}', 'text after a bracket is failure, even when another bracket follows'],
+    [[['a[b] ', 'x']], '{"a[b] ":"x"}', 'a space after the last bracket is text after a bracket'],
+    [[['a[b.c]', 'x']], '{"a":{"b.c":"x"}}', 'a dot has no meaning in a key'],
+    [[['a.b', 'x']], '{"a.b":"x"}', 'a dot is not a path separator'],
+    [[['a[ ]', 'x']], '{"a":{" ":"x"}}', 'a key can be a space: only "]" ends it'],
+    [[['a["q"]', 'x']], '{"a":{"\\"q\\"":"x"}}', 'quotes are part of the key, and are escaped in the JSON'],
+    [[['a[b c][d]', 'x']], '{"a":{"b c":{"d":"x"}}}', 'a key can hold a space'],
+    [[['a[\u{1F600}]', 'x']], '{"a":{"\u{1F600}":"x"}}', 'a key can be any code points'],
+    [[['A', '1'], ['a', '2']], '{"A":"1","a":"2"}', 'keys are compared exactly, so A and a are two keys'],
+  ]);
+
+  cases('an index is a key of ASCII digits only', '#paths', [
+    [[['a[-1]', 'x']], '{"a":{"-1":"x"}}', '"-1" is not only ASCII digits, so it is a string key and a is an object'],
+    [[['a[+1]', 'x']], '{"a":{"+1":"x"}}', '"+1" is not only ASCII digits'],
+    [[['a[1.5]', 'x']], '{"a":{"1.5":"x"}}', '"1.5" is not only ASCII digits'],
+    [[['a[1e2]', 'x']], '{"a":{"1e2":"x"}}', '"1e2" is not only ASCII digits, so it is not index 100'],
+    [[['a[0x10]', 'x']], '{"a":{"0x10":"x"}}', '"0x10" is not only ASCII digits, so it is not index 16'],
+    [[['a[ 1]', 'x']], '{"a":{" 1":"x"}}', 'white space is not stripped from a key'],
+    [[['a[1 ]', 'x']], '{"a":{"1 ":"x"}}', 'white space is not stripped from a key'],
+    [[['a[\u0661]', 'x']], '{"a":{"\u0661":"x"}}', 'U+0661 ARABIC-INDIC DIGIT ONE is not an ASCII digit'],
+    [[['a[\uFF11]', 'x']], '{"a":{"\uFF11":"x"}}', 'U+FF11 FULLWIDTH DIGIT ONE is not an ASCII digit'],
+    [[['a[00]', 'x']], '{"a":["x"]}', '"00" is index 0'],
+    [[['a[07]', 'x'], ['a[7]', 'y']], '{"a":[null,null,null,null,null,null,null,["x","y"]]}', '"07" and "7" are the same index, so the second value repeats it'],
+  ]);
+
+  cases('an index in an object is its base-ten string', '#encoding', [
+    [[['m[b]', '1'], ['m[007]', '2']], '{"m":{"b":"1","7":"2"}}', 'in a map an index is turned into a base-ten string, which is "7", not "007"'],
+    [[['a[007]', 'x'], ['a[b]', 'y']], '{"a":{"7":"x","b":"y"}}', 'a list that becomes a map is keyed by its indexes as base-ten strings'],
+    [[['a[b]', '1'], ['a[18446744073709551617]', '2']], '{"a":{"b":"1","18446744073709551617":"2"}}',
+      'an index can be any non-negative integer, and keeps every digit as a key'],
+    [[['a', '1'], ['a[18446744073709551617]', '2']], '{"a":{"":"1","18446744073709551617":"2"}}',
+      'a plain value goes under the empty key, and the index becomes a key, whatever its size'],
+    [[['m[z]', '1'], ['m[10]', '2'], ['m[9]', '3']], '{"m":{"z":"1","10":"2","9":"3"}}', 'the result is an ordered map: keys keep the order in which they were set, also keys that look like numbers'],
+    [[['2', 'a'], ['1', 'b'], ['10', 'c']], '{"2":"a","1":"b","10":"c"}', 'the result is an ordered map: names that look like numbers keep their order'],
+    [[['m[b]', '1'], ['m[0]', '2'], ['m[0]', '3']], '{"m":{"b":"1","0":["2","3"]}}', 'a repeated index in a map repeats the key "0"'],
+  ]);
+
+  cases('keys such as __proto__ are sent as written', '#security-privacy', [
+    [[['__proto__', 'x']], '{"__proto__":"x"}', 'a name can use any key'],
+    [[['__proto__[admin]', '1']], '{"__proto__":{"admin":"1"}}', 'a name can use any key, and the user agent sends it as written'],
+    [[['a[__proto__]', 'x'], ['a[constructor][prototype]', 'y']], '{"a":{"__proto__":"x","constructor":{"prototype":"y"}}}', 'a name can use any key'],
+    [[['constructor', 'c'], ['prototype', 'p'], ['toString', 't'], ['hasOwnProperty', 'h']],
+      '{"constructor":"c","prototype":"p","toString":"t","hasOwnProperty":"h"}', 'no key is special'],
+  ]);
+
+  cases('set a JSON value', '#encoding', [
+    [[['c', '1'], ['c', '2'], ['c', '3']], '{"c":["1","2","3"]}', 'a repeated key becomes a list, and a later value is appended to it'],
+    [[['a', '']], '{"a":""}', 'an empty value is an empty string'],
+    [[['a[]', '']], '{"a":[""]}', 'an empty value is appended like any other'],
+    [[['a[]', 'x'], ['a', 'y']], '{"a":["x","y"]}', 'the existing item is a list, so the value is appended'],
+    [[['a[0]', 'x'], ['a', 'y']], '{"a":["x","y"]}', 'the existing item is a list, so the value is appended'],
+    [[['a[]', 'x'], ['a[0]', 'y']], '{"a":[["x","y"]]}', 'index 0 already holds "x", so it becomes the list of both'],
+    [[['a[0]', 'x'], ['a[0]', 'y'], ['a[0]', 'z']], '{"a":[["x","y","z"]]}', 'a repeated index becomes a list, and a later value is appended to it'],
+    [[['a[1]', 'x'], ['a[1][]', 'y']], '{"a":[null,["x","y"]]}', 'the existing item is neither missing nor a list, so it becomes the list of both, also for a name that ends in []'],
+    [[['a[1][]', 'x'], ['a[1][]', 'y'], ['a[0][]', 'z']], '{"a":[["z"],["x","y"]]}', '[] appends to the list at that index'],
+    [[['a[]', 'x'], ['a[]', 'y'], ['a[b]', 'z']], '{"a":{"0":"x","1":"y","b":"z"}}', 'a list whose next key is a string becomes a map keyed by its indexes'],
+    [[['a', '1'], ['a', '2'], ['a[b]', '3']], '{"a":{"0":"1","1":"2","b":"3"}}', 'a list made by a repeated key also becomes a map keyed by its indexes'],
+    [[['a', '1'], ['a', '2'], ['a[0]', '3']], '{"a":[["1","3"],"2"]}', 'the list stays a list for an index, whose item becomes the list of both values'],
+    [[['a[0]', 'x'], ['a[0][b]', 'y']], '{"a":[{"":"x","b":"y"}]}', 'a child that is neither a list nor a map goes under the empty key of a new map'],
+    [[['a[0][b]', 'y'], ['a[0]', 'x']], '{"a":[{"b":"y","":"x"}]}', 'a value for a key that holds a map goes under the map\'s empty key'],
+    [[['a[b]', '1'], ['a[b][c]', '2']], '{"a":{"b":{"":"1","c":"2"}}}', 'a child that is neither a list nor a map goes under the empty key of a new map, at any depth'],
+    [[['a[b][c]', '2'], ['a[b]', '1'], ['a[b]', '3']], '{"a":{"b":{"c":"2","":["1","3"]}}}', 'a second value for the empty key repeats it'],
+    [[['a[b]', 'x'], ['a[]', 'y'], ['a[]', 'z']], '{"a":{"b":"x","":["y","z"]}}', 'for a map, [] is the empty key, with the append flag off: the second value repeats it'],
+    [[['x[0]', 'a'], ['x[k]', 'b'], ['x[1]', 'c']], '{"x":{"0":"a","k":"b","1":"c"}}', 'once a list is a map it stays one, and a later index is a key'],
+    [[['a[2][x]', '1'], ['a[0][y]', '2']], '{"a":[{"y":"2"},null,{"x":"1"}]}', 'an empty item is missing, so a new map is stored there; the item nothing set is null'],
+    [[['a[b][1][2]', 'x']], '{"a":{"b":[null,[null,null,"x"]]}}', 'every empty item of every list, at any depth, is replaced with null'],
+    [[['a[1][1]', 'x'], ['a[1][0]', 'y']], '{"a":[null,["y","x"]]}', 'an empty item that an entry sets later holds that value'],
+    [[['j', '{"x":1}'], ['t', 'true'], ['n', 'null'], ['d', '7']], '{"j":"{\\"x\\":1}","t":"true","n":"null","d":"7"}',
+      'a value that looks like JSON is a string: only the entry\'s JSON value gives a type'],
+  ]);
+</script>

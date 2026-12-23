@@ -1,0 +1,85 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>application/json form submission: with the formatter attribute and the collector element</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#patch-construct-the-entry-list">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#other-features">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/formatter-attribute/spec/">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/collector-element/spec/">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // Optional: every subtest needs a second proposal, the formatter attribute or the collector element, and has the
+  // status PRECONDITION_FAILED in a browser that has JSON form submission without it. In an .https file because every
+  // subtest reads the request through a service worker (resources/echo-sw.js), which needs a secure context; each
+  // subtest checks isSecureContext first, in frame() in resources/fixture.js.
+  promise_setup(() => registerEcho());
+
+  // A frame for a form that uses another proposal. With ?polyfill it loads that proposal's polyfill too.
+  async function frameWith(t, proposal, detect, html) {
+    assert_secure_context();
+    const iframe = document.createElement('iframe');
+    const query = new URLSearchParams(location.search);
+    query.set('with', proposal);
+    iframe.src = `resources/frame-with.html?${query}`;
+    const loaded = new Promise((resolve) => { iframe.onload = resolve; });
+    document.body.append(iframe);
+    t.add_cleanup(() => iframe.remove());
+    await loaded;
+    iframe.onload = null;
+    const win = iframe.contentWindow;
+    assert_implements_optional(detect(win), `this subtest needs ${proposal}, which this browser doesn't implement`);
+    win.document.body.innerHTML = html;
+    return win;
+  }
+  async function bodyWith(t, proposal, detect, controls) {
+    const win = await frameWith(t, proposal, detect, `${JSON_FORM}${controls}</form>`);
+    const report = echoed(win);
+    win.document.querySelector('form').requestSubmit();
+    return assert_json_request(await report);
+  }
+  const hasFormatter = (win) => 'formatter' in win.HTMLInputElement.prototype;
+  const hasCollector = (win) => 'HTMLCollectorElement' in win;
+
+  promise_test(async (t) => {
+    assert_equals(await bodyWith(t, 'formatter-attribute', hasFormatter, `
+      <input type="number" name="amount" step="any" value="25.50" formatter="{value} USD">
+      <input type="range" name="volume" value="3" formatter="{value}%">
+      <input type="number" name="plain" value="7">
+      <input type="number" name="blank" formatter="{value} USD">`),
+    '{"amount":"25.50 USD","volume":"3%","plain":7,"blank":null}',
+    'a formatted value is a string, even on a Number or Range input: the entry\'s value is no longer the control\'s ' +
+    'value, so it has no JSON value; an empty value isn\'t formatted, so it is still null (#patch-construct-the-entry-list ' +
+    'and its note, #other-features)');
+  }, 'a Number or Range input with a formatter submits the formatted string, not a number');
+
+  promise_test(async (t) => {
+    assert_equals(await bodyWith(t, 'formatter-attribute', hasFormatter, `
+      <input type="number" name="same" value="7" formatter="{value}">
+      <input type="number" name="changed" value="7" formatter="{value}0">`),
+    '{"same":7,"changed":"70"}',
+    'the entry has a JSON value when its value is the control\'s value: a formatter that gives back the value itself ' +
+    'leaves the number a number, and one that gives another string of digits makes a string (#patch-construct-the-entry-list)');
+  }, 'a formatter that leaves the value as it is keeps the number; one that changes it to other digits makes a string');
+
+  promise_test(async (t) => {
+    assert_equals(await bodyWith(t, 'collector-element', hasCollector, `
+      <collector name="phone" formatter="({area}) {line}"><input name="area" value="206"><input name="line" value="5550123"></collector>
+      <collector name="code"><input type="number" name="a" value="1"><input type="number" name="b" value="2"></collector>
+      <input type="number" name="n" value="3">`),
+    '{"phone":"(206) 5550123","code":"12","n":3}',
+    'a collector submits one entry with its combined value, as a string, also when the value is all digits and its ' +
+    'controls are Number inputs; its collected controls submit nothing (#other-features)');
+  }, 'a collector submits one string, and its collected controls submit nothing');
+
+  promise_test(async (t) => {
+    assert_equals(await bodyWith(t, 'collector-element', hasCollector, `
+      <collector name="phone" formatter="({area})"><input name="area" value="206">
+        <input type="checkbox" name="save"><input type="checkbox" name="call" checked></collector>`),
+    '{"phone":"(206)","save":false,"call":true}',
+    'a checkbox inside a collector is not a collected control, so it submits true or false like any other (#other-features, #unchecked-checkboxes)');
+  }, 'a checkbox inside a collector still submits true or false');
+</script>

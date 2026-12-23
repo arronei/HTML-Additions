@@ -1,0 +1,176 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>application/json form submission: files, and how the body is written</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#encoding">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#example-file">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-enctype/spec/#patch-form-submission">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#create-an-entry">
+<link rel="help" href="https://infra.spec.whatwg.org/#serialize-an-infra-value-to-json-bytes">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // In an .https file because every subtest reads the request through a service worker (resources/echo-sw.js), which
+  // needs a secure context. Each subtest checks isSecureContext first, in frame() in resources/fixture.js.
+  promise_setup(() => registerEcho());
+
+  // Submits the JSON form in a frame after setup(document, window) has changed it. Resolves with the echo's report.
+  async function reportAfter(t, html, setup = () => {}, page) {
+    const win = await frame(t, html.includes('<form') ? html : `${JSON_FORM}${html}</form>`, page);
+    await setup(win.document, win);
+    const report = echoed(win);
+    win.document.querySelector('form').requestSubmit();
+    return report;
+  }
+  const bodyAfter = async (t, html, setup, what) => assert_json_request(await reportAfter(t, html, setup), what);
+
+  // Gives a file input these files, as a user's choice would.
+  function choose(win, input, ...files) {
+    const data = new win.DataTransfer();
+    for (const file of files) data.items.add(file);
+    input.files = data.files;
+  }
+  const fileObject = (type, name, body) => `{"type":${JSON.stringify(type)},"name":${JSON.stringify(name)},"body":"${body}"}`;
+
+  // Files.
+
+  promise_test(async (t) => {
+    assert_equals(await bodyAfter(t, '<input type="file" name="avatar">', (doc, win) => {
+      choose(win, doc.querySelector('input'), new win.File(['hi'], 'hi.txt', { type: 'text/plain' }));
+    }), '{"avatar":{"type":"text/plain","name":"hi.txt","body":"aGk="}}',
+    'a file named hi.txt that holds "hi" should submit the object the example gives: type, name, and body, in that order (#example-file)');
+    assert_equals(await bodyAfter(t, '<input type="file" name="avatar">'),
+      '{"avatar":{"type":"application/octet-stream","name":"","body":""}}',
+      'with no file chosen, the entry is an empty file (#example-file, and the note in #encoding)');
+  }, 'the file example');
+
+  promise_test(async (t) => {
+    // Bytes whose base64 uses + and /, in every length modulo 3, so the padding and the alphabet both show.
+    const cases = [[[], ''], [[0xfb], '+w=='], [[0xfb, 0xff], '+/8='], [[0xfb, 0xef, 0xbe], '++++'], [[0xff, 0xff, 0xff], '////'],
+      [[0xff, 0xff, 0xff, 0xfe], '/////g=='], [[0, 1, 2, 3, 4], 'AAECAwQ=']];
+    const body = await bodyAfter(t, cases.map((_, i) => `<input type="file" name="f${i}">`).join(''), (doc, win) => {
+      doc.querySelectorAll('input').forEach((input, i) => {
+        choose(win, input, new win.File([new Uint8Array(cases[i][0])], `${i}.bin`, { type: 'application/x-test' }));
+      });
+    });
+    assert_equals(body, `{${cases.map(([, base64], i) => `"f${i}":${fileObject('application/x-test', `${i}.bin`, base64)}`).join(',')}}`,
+      'the body of a file is the forgiving-base64 encoding of its bytes: the alphabet with + and /, and = padding (#encoding: get the JSON value)');
+  }, 'a file\'s body is base64 with + and / and padding, for every length');
+
+  promise_test(async (t) => {
+    const bytes = new Uint8Array(100000);
+    for (let i = 0; i < bytes.length; i++) bytes[i] = (i * 31 + (i >> 8)) & 0xff;
+    let binary = '';
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    const body = JSON.parse(await bodyAfter(t, '<input type="file" name="big">', (doc, win) => {
+      choose(win, doc.querySelector('input'), new win.File([bytes], 'big.bin'));
+    }));
+    assert_equals(body.big.body.length, btoa(binary).length, 'the base64 of 100000 bytes should have 133336 characters (#encoding)');
+    assert_true(body.big.body === btoa(binary), 'the body should be the base64 of every byte of the file, in order (#encoding: "the bytes of file")');
+  }, 'a file of 100000 bytes is submitted whole');
+
+  promise_test(async (t) => {
+    assert_equals(await bodyAfter(t, '<input type="file" name="f" multiple><input type="file" name="g[]"><input type="file" name="h[2]">', (doc, win) => {
+      const [f, g, h] = doc.querySelectorAll('input');
+      choose(win, f, new win.File(['a'], 'a.txt'), new win.File(['b'], 'b.txt'), new win.File(['c'], 'c.txt'));
+      choose(win, g, new win.File(['g'], 'g.txt'));
+      choose(win, h, new win.File(['h'], 'h.txt'));
+    }), `{"f":[${fileObject('', 'a.txt', 'YQ==')},${fileObject('', 'b.txt', 'Yg==')},${fileObject('', 'c.txt', 'Yw==')}],` +
+      `"g":[${fileObject('', 'g.txt', 'Zw==')}],"h":[null,null,${fileObject('', 'h.txt', 'aA==')}]}`,
+    'a second file for a key makes the list of both, and a third is appended: isFile keeps a file from going under the ' +
+    'first file\'s empty key; a file\'s name is a path like any other (#encoding: set a JSON value)');
+  }, 'three files with one name make an array of three, and a file\'s name can be a path');
+
+  promise_test(async (t) => {
+    assert_equals(await bodyAfter(t, '<input type="hidden" name="a[b]" value="1"><input type="file" name="a">', (doc, win) => {
+      choose(win, doc.querySelector('[type=file]'), new win.File(['a'], 'a.txt'));
+    }), `{"a":[{"b":"1"},${fileObject('', 'a.txt', 'YQ==')}]}`,
+    'a file for a key that already holds an object does not go under the object\'s empty key, as a string would: step 5 ' +
+    'of "set a JSON value" is skipped when isFile is true, so the key holds the list of the object and the file (#encoding)');
+  }, 'a file for a key that holds an object makes an array of the object and the file');
+
+  promise_test(async (t) => {
+    assert_equals(await bodyAfter(t, '<input type="file" name="f"><input type="hidden" name="f" value="x">', (doc, win) => {
+      choose(win, doc.querySelector('[type=file]'), new win.File(['a'], 'a.txt'));
+    }), `{"f":{"type":"","name":"a.txt","body":"YQ==","":"x"}}`,
+    'the JSON value of a file is a map, and step 5 of "set a JSON value" is skipped only when the new value is a file: a ' +
+    'string for a key that already holds a file\'s map goes under that map\'s empty key, like a string for any other ' +
+    'map, and no entry is dropped (#encoding: get the JSON value, set a JSON value)');
+  }, 'a string for a key that holds a file goes under the empty key of the file\'s object');
+
+  promise_test(async (t) => {
+    assert_equals(await bodyAfter(t, '<input type="file" name="f">', (doc, win) => {
+      choose(win, doc.querySelector('input'), new win.File(['x'], 'é "q"\\.txt', { type: 'text/plain;charset=utf-8' }));
+    }), '{"f":{"type":"text/plain;charset=utf-8","name":"é \\"q\\"\\\\.txt","body":"eA=="}}',
+    'the file\'s type and name are strings in the JSON, escaped like any other (#encoding: get the JSON value)');
+  }, 'a file\'s name and type are escaped as JSON strings');
+
+  promise_test(async (t) => {
+    assert_equals(await bodyAfter(t, '<input name="title" value="t">', (doc, win) => {
+      doc.addEventListener('formdata', ({ formData }) => {
+        formData.append('blob', new win.Blob(['hi'], { type: 'text/plain' }));
+        formData.append('named', new win.Blob(['hi']), 'n.txt');
+        formData.append('file', new win.File(['hi'], 'f.txt', { type: 'text/x-test' }));
+      });
+    }), `{"title":"t","blob":${fileObject('text/plain', 'blob', 'aGk=')},"named":${fileObject('', 'n.txt', 'aGk=')},` +
+      `"file":${fileObject('text/x-test', 'f.txt', 'aGk=')}}`,
+    'an entry whose value is a File is submitted as the file object, also when a script appended it: a Blob becomes a ' +
+    'File named "blob", or with the name given (#encoding: get the JSON value)');
+  }, 'a File or Blob that a formdata listener appends is submitted as a file object');
+
+  // How the body is written.
+
+  promise_test(async (t) => {
+    const report = await reportAfter(t, '<input name="t" value="é€😀">');
+    assert_json_request(report);
+    // {"t":"é€😀"} in UTF-8.
+    assert_array_equals(report.bytes, [0x7b, 0x22, 0x74, 0x22, 0x3a, 0x22, 0xc3, 0xa9, 0xe2, 0x82, 0xac, 0xf0, 0x9f, 0x98, 0x80, 0x22, 0x7d],
+      'the body is the JSON serialized to UTF-8 bytes: no byte order mark, no white space, no escapes for characters ' +
+      'outside ASCII, and nothing after the closing brace (#encoding: serializing an Infra value to JSON bytes)');
+  }, 'the body\'s bytes are UTF-8, with no byte order mark, white space, or trailing line break');
+
+  promise_test(async (t) => {
+    const value = 'a\tb\n\r\b\f\u0000\u0001\u001f\u007f\u0085\u2028\u2029/<>&\'"\\';
+    assert_equals(await bodyAfter(t, '<input type="hidden" name="s">', (doc) => { doc.querySelector('input').value = value; }),
+      '{"s":"a\\tb\\n\\r\\b\\f\\u0000\\u0001\\u001f\u007f\u0085\u2028\u2029/<>&\'\\"\\\\"}',
+      'strings are escaped as JSON.stringify() escapes them: the quote, the backslash, and the control characters below ' +
+      'U+0020 only (#encoding: serializing an Infra value to JSON bytes)');
+  }, 'control characters, quotes, and backslashes are escaped; nothing else is');
+
+  promise_test(async (t) => {
+    assert_equals(await bodyAfter(t, '<input type="hidden" name="s"><input type="hidden" name="p">', (doc) => {
+      const [s, p] = doc.querySelectorAll('input');
+      s.value = 'a\uD800b\uDC00';
+      p.name = 'k\uD800[x]';
+      p.value = 'v';
+    }), '{"s":"a\uFFFDb\uFFFD","k\uFFFD":{"x":"v"}}',
+    'an entry\'s name and value are scalar value strings: "create an entry" replaces a lone surrogate with U+FFFD, so the ' +
+    'body is valid UTF-8 (HTML: create an entry, which #patch-construct-the-entry-list leaves unchanged)');
+  }, 'a lone surrogate in a name or a value is submitted as U+FFFD');
+
+  promise_test(async (t) => {
+    const report = await reportAfter(t, `
+      <form method="post" action="echo" enctype="application/json" accept-charset="windows-1252">
+        <input type="hidden" name="_charset_"><input name="text" value="é€😀"><input name="ключ[ö]" value="x">
+      </form>`, undefined, 'frame-windows-1252.html');
+    assert_equals(assert_json_request(report), '{"_charset_":"UTF-8","text":"é€😀","ключ":{"ö":"x"}}',
+      'in a document whose encoding is windows-1252, with accept-charset="windows-1252", the body should still be UTF-8, ' +
+      'with every character sent as itself, and a _charset_ field should submit "UTF-8" (#patch-form-submission: set encoding to UTF-8)');
+  }, 'a form in a windows-1252 document still submits UTF-8');
+
+  promise_test(async (t) => {
+    assert_equals(await bodyAfter(t, '<input type="hidden" name="_charset_" value="x"><input type="text" name="_charset_"><input type="hidden" name="_CHARSET_">'),
+      '{"_charset_":["UTF-8",""],"_CHARSET_":"UTF-8"}',
+      'a hidden input named _charset_, in any ASCII case, submits "UTF-8" whatever its value attribute, as a string; an ' +
+      'input of another type with that name submits its own value (#patch-form-submission; the _charset_ step is unchanged)');
+  }, 'a _charset_ field submits the string "UTF-8"');
+
+  promise_test(async (t) => {
+    assert_equals(await bodyAfter(t, '<input name="t" dirname="t.dir" value="x" dir="rtl"><input name="u[v]" dirname="u[dir]" value="y">'),
+      '{"t":"x","t.dir":"rtl","u":{"v":"y","dir":"ltr"}}',
+      'a dirname entry is a string, and its name is a path like any other (#encoding; the dirname step is unchanged)');
+  }, 'a dirname entry is a string whose name is a path');
+</script>

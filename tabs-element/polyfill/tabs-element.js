@@ -145,7 +145,7 @@
       label.setAttribute('aria-controls', ensureId(tab, 'panel'));
       if (disabled) label.setAttribute('aria-disabled', 'true');
       else label.removeAttribute('aria-disabled');
-      label.tabIndex = open ? 0 : -1;
+      label.tabIndex = open && !disabled ? 0 : -1;
       if (open) {
         tab.setAttribute('role', 'tabpanel');
         tab.setAttribute('aria-labelledby', label.id);

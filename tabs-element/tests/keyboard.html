@@ -95,7 +95,7 @@
     $('#t3').open = true;
     $('#t1').disabled = true;
     $('#t3').disabled = true;
-    await focusTabs($);
+    labelOf($('#t3')).focus();
     await press(KEY.Home);
     assert_equals(document.activeElement, labelOf($('#t1')), 'Home goes to a disabled first tab');
     await press(KEY.End);
@@ -322,4 +322,187 @@
     await press(KEY.Tab);
     assert_equals(document.activeElement, link, 'a link in the tab order does');
   }, 'only content in the tab order stops a panel being a Tab stop');
+
+  // Which tab focus is in, and which one is open.
+  const state = ($) => `focus ${document.activeElement.closest('tab')?.id ?? document.activeElement.id}, open ${$('#tabs').selectedTab.id}`;
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, markup());
+    await focusTabs($);
+    assert_equals(state($), 'focus t1, open t1', 'the first tab\'s label has focus');
+    for (const [name, key] of [['Down', KEY.Down], ['Up', KEY.Up]]) {
+      await press(key);
+      assert_equals(state($), 'focus t1, open t1', `${name} arrow does nothing in the Horizontal state (#keyboard)`);
+    }
+    await press(KEY.Right);
+    assert_equals(state($), 'focus t2, open t2', 'Right arrow works');
+    $('#tabs').orientation = 'vertical';
+    for (const [name, key] of [['Right', KEY.Right], ['Left', KEY.Left]]) {
+      await press(key);
+      assert_equals(state($), 'focus t2, open t2', `${name} arrow does nothing in the Vertical state, also when it was just set`);
+    }
+    await press(KEY.Down);
+    assert_equals(state($), 'focus t3, open t3', 'Down arrow works');
+  }, 'each arrow key works in one orientation only');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, markup('orientation="VERTICAL"'));
+    $('#t2').disabled = true;
+    await focusTabs($);
+    for (const [name, key, expected] of [
+      ['Down', KEY.Down, 'focus t2, open t1'], ['Down', KEY.Down, 'focus t3, open t3'], ['Down', KEY.Down, 'focus t1, open t1'],
+      ['Up', KEY.Up, 'focus t3, open t3'], ['Up', KEY.Up, 'focus t2, open t3'], ['Home', KEY.Home, 'focus t1, open t1'], ['End', KEY.End, 'focus t3, open t3'],
+    ]) {
+      await press(key);
+      assert_equals(state($), expected, `after ${name} (#keyboard)`);
+    }
+    $('#tabs').activation = 'manual';
+    await press(KEY.Down);
+    assert_equals(state($), 'focus t1, open t3', 'in the Manual state, Down only moves focus');
+  }, 'vertical tabs: wrapping, disabled tabs, Home and End, and manual activation');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `<div dir="rtl">${markup()}</div>`);
+    await focusTabs($);
+    for (const [name, key, expected] of [
+      ['Right', KEY.Right, 'focus t3, open t3'], ['Left', KEY.Left, 'focus t1, open t1'], ['Left', KEY.Left, 'focus t2, open t2'],
+      ['Home', KEY.Home, 'focus t1, open t1'], ['End', KEY.End, 'focus t3, open t3'],
+    ]) {
+      await press(key);
+      assert_equals(state($), expected, `after ${name}, in right-to-left tabs whose direction is inherited: only the left and right arrows swap (#keyboard)`);
+    }
+    $('#tabs').orientation = 'vertical';
+    await press(KEY.Up);
+    assert_equals(state($), 'focus t2, open t2', 'Up and Down don\'t swap in vertical tabs');
+    await press(KEY.Down);
+    assert_equals(state($), 'focus t3, open t3', 'Down goes to the next tab');
+  }, 'right to left: wrapping, Home, End, and vertical tabs');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, markup('style="direction: rtl"'));
+    await focusTabs($);
+    await press(KEY.Right);
+    assert_equals(state($), 'focus t2, open t2', 'Right goes to the next tab: the CSS direction property doesn\'t change the element\'s directionality (#keyboard)');
+    await press(KEY.Left);
+    assert_equals(state($), 'focus t1, open t1', 'and Left to the previous one');
+    $('#tabs').removeAttribute('style');
+    $('#tabs').dir = 'rtl';
+    await press(KEY.Left);
+    assert_equals(state($), 'focus t2, open t2', 'with dir="rtl", Left goes to the next tab');
+    $('#tabs').style.direction = 'ltr';
+    await press(KEY.Left);
+    assert_equals(state($), 'focus t3, open t3', 'also when CSS says ltr');
+  }, 'the arrow keys swap with the directionality of the element, not with the CSS direction property');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, markup('dir="auto"', THREE_TABS.replace('One', '\u05d0\u05d7\u05ea')));
+    await focusTabs($);
+    await press(KEY.Left);
+    assert_equals(state($), 'focus t2, open t2', 'with dir="auto" and a Hebrew first label the element is right-to-left, so Left goes to the next tab (#keyboard)');
+  }, 'dir="auto" can make the arrow keys swap');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, markup('style="writing-mode: vertical-rl"'));
+    await focusTabs($);
+    await press(KEY.Down);
+    assert_equals(state($), 'focus t1, open t1', 'Down does nothing: the keys depend on the orientation attribute, not on the writing mode (#keyboard)');
+    await press(KEY.Right);
+    assert_equals(state($), 'focus t2, open t2', 'Right goes to the next tab');
+  }, 'the writing mode doesn\'t change the arrow keys');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, markup());
+    await nextTask(t);
+    const log = [];
+    for (const tab of $('#tabs').tabs) {
+      labelOf(tab).addEventListener('focus', () => log.push(`focus ${tab.id}`));
+      tab.addEventListener('beforetoggle', (event) => log.push(`beforetoggle ${tab.id} ${event.newState}`));
+    }
+    $('#tabs').addEventListener('change', () => log.push('change'));
+    await focusTabs($);
+    log.length = 0;
+    await press(KEY.Right);
+    assert_array_equals(log, ['focus t2', 'beforetoggle t1 closed', 'beforetoggle t2 open', 'change'],
+      'the label gets focus first, then the tab is selected as for a click (#keyboard, move to a tab, steps 3 and 4)');
+  }, 'an arrow key moves focus, then fires the events of the switch');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, markup());
+    await focusTabs($);
+    await press(KEY.Right);
+    assert_equals(state($), 'focus t2, open t2', 'the second tab is open');
+    await nextTask(t);
+    const log = [];
+    for (const type of ['beforetoggle', 'toggle', 'change']) $('#tabs').addEventListener(type, (event) => log.push(event.type), true);
+    await press(KEY.Enter);
+    await press(KEY.Space);
+    await nextTask(t);
+    assert_array_equals(log, [], 'Enter and Space do nothing on the label of the open tab (#keyboard)');
+    assert_equals(state($), 'focus t2, open t2', 'it stays open, with focus');
+    $('#t2').open = false;
+    assert_equals($('#tabs').selectedTab, $('#t1'), 'after script opens another tab, focus is on the label of a closed one');
+    await press(KEY.Enter);
+    assert_equals(state($), 'focus t2, open t2', 'Enter opens it in the Automatic state too');
+    $('#t2').open = false;
+    await press(KEY.Space);
+    assert_equals(state($), 'focus t2, open t2', 'and so does Space');
+  }, 'Enter and Space open the focused tab in the Automatic state, and do nothing when it is open');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, markup('', `
+      <tabs id="tabs">
+        <tab id="t1"><label>One</label>
+          <tabs id="inner"><tab id="i1"><label>In one</label><input id="text" value="abc"></tab><tab id="i2"><label>In two</label><p>2</p></tab></tabs>
+        </tab>
+        <tab id="t2"><label>Two</label><p>2</p></tab>
+      </tabs>`));
+    await focusTabs($);
+    assert_equals(state($), 'focus t1, open t1', 'the outer strip');
+    await press(KEY.Tab);
+    assert_equals(document.activeElement, labelOf($('#i1')), 'the nested strip');
+    await press(KEY.Tab);
+    assert_equals(document.activeElement, $('#text'), 'the text field in the nested panel');
+    for (const key of [KEY.Home, KEY.End, KEY.Left, KEY.Right]) await press(key);
+    assert_equals(document.activeElement, $('#text'), 'the keys work only while a label has focus, so focus stays in the field (#keyboard)');
+    assert_equals($('#inner').selectedIndex, 0, 'and the nested tab stays open');
+    labelOf($('#i1')).focus();
+    await press(KEY.Right);
+    assert_equals($('#inner').selectedIndex, 1, 'on a nested label, Right opens the next nested tab');
+    assert_equals($('#tabs').selectedIndex, 0, 'and not the next outer one');
+    labelOf($('#t1')).focus();
+    await press(KEY.Right);
+    assert_equals($('#tabs').selectedIndex, 1, 'on an outer label, Right opens the next outer tab');
+    assert_equals($('#inner').selectedIndex, 1, 'and leaves the nested ones alone');
+  }, 'the keys move only in the strip that has focus, and not from inside a panel');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, markup('', '<tabs id="tabs"><tab id="t1"><label>Only</label><p>1</p></tab></tabs>'));
+    await nextTask(t);
+    await focusTabs($);
+    const log = [];
+    for (const type of ['beforetoggle', 'toggle', 'change']) $('#tabs').addEventListener(type, (event) => log.push(event.type), true);
+    for (const key of [KEY.Right, KEY.Left, KEY.Home, KEY.End]) {
+      await press(key);
+      assert_equals(state($), 'focus t1, open t1', 'the keys wrap around to the same tab (#keyboard, move to a tab)');
+    }
+    await nextTask(t);
+    assert_array_equals(log, [], 'and fire nothing');
+    const second = document.createElement('tab');
+    second.id = 't2';
+    second.innerHTML = '<label>Second</label><p>2</p>';
+    $('#tabs').append(second);
+    await rendered();
+    await press(KEY.Left);
+    assert_equals(state($), 'focus t2, open t2', 'a tab that was just added is reached');
+  }, 'the keys in a set of one tab');
 </script>

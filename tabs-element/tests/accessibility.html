@@ -37,6 +37,80 @@
     const tab = $('#u');
     tab.open = true;
     await rendered();
-    assert_equals(await label(tab), 'Tab 2', 'the label the browser provides');
+    // "a localized string such as "Tab" followed by the tab's position, for example "Tab 2"" (#the-tab-element): the words
+    // and the digits depend on the language, so only the position is checked. Folds any script's digits to ASCII.
+    const name = await label(tab);
+    const ascii = name.replace(/\p{Nd}/gu, (digit) => {
+      let zero = digit.codePointAt(0);
+      while (/^\p{Nd}$/u.test(String.fromCodePoint(zero - 1)) && digit.codePointAt(0) - zero < 9) zero--;
+      return digit.codePointAt(0) - zero;
+    });
+    assert_regexp_match(ascii, /(^|\D)2(\D|$)/, `the label the browser provides, "${name}", has the tab's position, 2 (#the-tab-element)`);
   }, 'a tab without a label gets one from the browser');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    assert_equals(await role($('#t1')), 'tabpanel', 'the open tab is a tabpanel (#a11y)');
+    for (const id of ['t2', 't3']) assert_not_equals(await role($(`#${id}`)), 'tabpanel', `${id} is closed, and closed panels aren\'t exposed (#a11y)`);
+    assert_in_array(await role($('#tabs')), ['generic', 'none', 'presentation', ''], 'the tabs element is generic, or has no role: the tablist is the strip (#a11y)');
+    $('#t3').open = true;
+    await rendered();
+    assert_equals(await role($('#t3')), 'tabpanel', 'the role goes with the open state');
+    assert_not_equals(await role($('#t1')), 'tabpanel', 'and leaves the tab that closed');
+  }, 'only the open tab is a tabpanel');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `
+      <tabs id="tabs"><tab id="t1"><label>One</label><label id="second">In the panel</label></tab><tab id="t2" disabled><label>Two</label></tab></tabs>
+      <div><tab id="loose" open><label>Loose</label><p>Text</p></tab></div>`);
+    assert_equals(await role(labelOf($('#t1'))), 'tab', 'a tab label (#a11y)');
+    assert_equals(await role(labelOf($('#t2'))), 'tab', 'a disabled tab\'s label is a tab too (#a11y)');
+    assert_not_equals(await role($('#second')), 'tab', 'a label in the panel isn\'t (#the-tab-element)');
+    assert_not_equals(await role(labelOf($('#loose'))), 'tab', 'nor is the label of a tab outside a tabs element (#the-tab-element: no tab behavior)');
+    assert_not_equals(await role($('#loose')), 'tabpanel', 'and such a tab isn\'t a tabpanel');
+  }, 'only tab labels have the tab role');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    assert_equals(await label($('#t1')), 'One', 'the panel is named by its tab label (#a11y)');
+    labelOf($('#t1')).textContent = 'First';
+    await rendered();
+    assert_equals(await label(labelOf($('#t1'))), 'First', 'the tab\'s name follows its label\'s text');
+    assert_equals(await label($('#t1')), 'First', 'and so does the panel\'s');
+  }, 'the names of the tab and the panel follow the label\'s text');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `
+      <tabs id="tabs"><tab id="t1" aria-label="Panel name"><label aria-label="Tab name">One</label><p>1</p></tab>
+      <tab id="t2" open role="group"><label role="button">Two</label><p>2</p></tab><tab id="t3"><label>Three</label><p>3</p></tab></tabs>`);
+    assert_equals(await role(labelOf($('#t3'))), 'tab', 'a label without a role attribute is a tab (#a11y)');
+    assert_equals(await role(labelOf($('#t2'))), 'button', 'the author\'s role on a label wins (#a11y)');
+    assert_equals(await role($('#t2')), 'group', 'and so does one on the open tab');
+    $('#t1').open = true;
+    await rendered();
+    assert_equals(await role($('#t1')), 'tabpanel', 'without a role attribute it is a tabpanel');
+    assert_equals(await label(labelOf($('#t1'))), 'Tab name', 'aria-label on a label wins over its text (#a11y)');
+    assert_equals(await label($('#t1')), 'Panel name', 'and one on the open tab over its label');
+  }, 'the page\'s role and aria attributes override the built-in ones');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, '<tabs id="tabs"><tab id="a"><label>First</label></tab><tab id="b"><label>Second</label></tab><tab id="c" open><p>No label</p></tab></tabs>');
+    const digits = (name) => (name.match(/\p{Nd}+/u) ?? [''])[0];
+    const at3 = await label($('#c'));
+    assert_not_equals(digits(at3), '', `the name the browser gives the third tab, "${at3}", has the tab's position (#the-tab-element)`);
+    $('#a').remove();
+    await rendered();
+    const at2 = await label($('#c'));
+    assert_not_equals(at2, at3, 'and changes when the tab becomes the second');
+    const own = document.createElement('label');
+    own.textContent = 'Own';
+    $('#c').append(own);
+    await rendered();
+    assert_equals(await label($('#c')), 'Own', 'a label of its own replaces it');
+  }, 'the label the browser provides follows the tab\'s position');
 </script>

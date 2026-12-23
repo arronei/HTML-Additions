@@ -1,0 +1,165 @@
+<!doctype html>
+<title>tabs element: the tab label</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/#the-tab-element">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/#changes-to-html">
+<meta charset="utf-8">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/tabs.js"></script>
+<script src="resources/input.js"></script>
+<body>
+<script>
+  'use strict';
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `
+      <form id="form"><input type="checkbox" id="outside"></form>
+      <tabs id="tabs">
+        <tab id="t1"><label for="outside">For</label><p>1</p></tab>
+        <tab id="t2"><label>Contains <output id="inside"></output></label><p>2</p></tab>
+      </tabs>
+      <label id="ordinary" for="outside">Ordinary</label>`);
+    assert_equals($('#ordinary').control, $('#outside'), 'a label elsewhere has a labeled control');
+    assert_equals(labelOf($('#t1')).control, null, 'a tab label has none, even with a for attribute (#the-tab-element)');
+    assert_equals(labelOf($('#t1')).form, null, 'so it has no form either');
+    assert_equals(labelOf($('#t1')).htmlFor, 'outside', 'the for attribute still reflects');
+    assert_array_equals([...$('#outside').labels], [$('#ordinary')], 'and it isn\'t one of the control\'s labels');
+    assert_equals(labelOf($('#t2')).control, null, 'a tab label that contains a labelable element has none');
+    assert_equals($('#inside').labels.length, 0, 'and doesn\'t label that element');
+  }, 'a tab label has no labeled control');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `
+      <input type="checkbox" id="check">
+      <tabs id="tabs"><tab id="t1"><label>One</label><p>1</p></tab><tab id="t2"><label for="check">Two</label><p>2</p></tab></tabs>`);
+    await test_driver.click(labelOf($('#t2')));
+    assert_equals($('#tabs').selectedTab, $('#t2'), 'a click selects the tab (#the-tab-element)');
+    assert_false($('#check').checked, 'in place of a label\'s usual activation behavior, so the control isn\'t activated');
+    assert_not_equals(document.activeElement, $('#check'), 'or focused');
+  }, 'clicking a tab label with a for attribute selects the tab and leaves the control alone');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `
+      <tabs id="tabs">
+        <tab id="t1"><label>One</label><p>1</p></tab>
+        <tab id="t2"><p>Before the label</p><label id="name">Two</label>
+          <p><input type="checkbox" id="check"></p><label id="second" for="check"><span>A label in the panel</span></label></tab>
+        <tab id="t3"><div><label id="deep">Deeper</label></div><label id="late">Three</label></tab>
+      </tabs>`);
+    assert_true($('#name').checkVisibility(), 'the first label child is the tab label, wherever it is among the children, so it shows while the tab is closed (#the-tab-element, tab label)');
+    assert_false($('#second span').checkVisibility(), 'a second label is panel content, so it doesn\'t (#the-tab-element, panel content)');
+    assert_false($('#deep').checkVisibility(), 'nor does a label deeper in the tab');
+    assert_true($('#late').checkVisibility(), 'the first label child of the third tab shows');
+    assert_equals($('#second').control, $('#check'), 'a label in the panel is an ordinary label');
+    await test_driver.click($('#name'));
+    assert_equals($('#tabs').selectedTab, $('#t2'), 'clicking the tab label opens the tab');
+    await rendered();
+    await test_driver.click($('#second'));
+    assert_true($('#check').checked, 'clicking a label in the panel activates its control');
+    assert_equals($('#tabs').selectedTab, $('#t2'), 'and selects nothing');
+  }, 'the tab label is the first label child, and other labels are panel content');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `
+      <input id="field">
+      <tabs id="tabs"><tab id="t1"><label>One</label><p>1</p></tab>
+        <tab id="t2"><label id="first">First</label><label id="second" for="field">Second</label><p>2</p></tab></tabs>`);
+    assert_equals($('#second').control, $('#field'), 'the second label is an ordinary one');
+    $('#first').remove();
+    await rendered();
+    assert_equals($('#second').control, null, 'once the first is gone it is the tab label (#the-tab-element)');
+    assert_true($('#second').checkVisibility(), 'and shows in the tab strip');
+    await test_driver.click($('#second'));
+    assert_equals($('#tabs').selectedTab, $('#t2'), 'where a click selects the tab');
+  }, 'when the tab label is removed, the next label takes its place');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `
+      <tabs id="tabs"><tab id="t1"><label>One</label><p>1</p></tab><tab id="t2"><label><b id="bold">Two</b> <small>(new)</small></label><p>2</p></tab></tabs>`);
+    assert_equals($('#tabs').selectedTab, $('#t1'), 'the first tab is open');
+    await test_driver.click($('#bold'));
+    assert_equals($('#tabs').selectedTab, $('#t2'), 'a click on an element in the label runs the label\'s activation behavior (#pointer)');
+  }, 'clicking an element inside a tab label selects the tab');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    await nextTask(t);
+    const log = logEvents($('#tabs'));
+    labelOf($('#t3')).addEventListener('click', (event) => event.preventDefault());
+    await test_driver.click(labelOf($('#t3')));
+    assert_equals($('#tabs').selectedTab, $('#t1'), 'a canceled click runs no activation behavior, as DOM\'s dispatch says, so the tab isn\'t selected (#the-tab-element)');
+    assert_array_equals(log, [], 'and no events fire');
+    labelOf($('#t2')).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    assert_equals($('#tabs').selectedTab, $('#t2'), 'a click event that script dispatches does run it');
+    assert_equals(log.at(-1), 'tabs change', 'like a user\'s click');
+  }, 'the activation behavior follows the click event: it can be canceled, and dispatched by script');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `
+      <tabs id="tabs"><tab id="t1"><label id="real" for="check">One</label></tab></tabs>
+      <div><tab id="loose" open><label id="name" for="check">Loose</label><input type="checkbox" id="check"></tab></div>`);
+    assert_equals($('#real').control, null, 'the label of a tab in a tabs element has no control');
+    assert_equals($('#name').control, $('#check'), 'outside a tabs element a tab has no tab behavior, so its label is an ordinary one (#the-tab-element)');
+    const log = [];
+    for (const type of ['beforetoggle', 'toggle']) $('#loose').addEventListener(type, () => log.push(type));
+    await test_driver.click($('#name'));
+    assert_true($('#check').checked, 'clicking it activates the control');
+    await nextTask(t);
+    assert_array_equals(log, [], 'and fires nothing at the tab');
+    $('#tabs').append($('#loose'));
+    assert_equals($('#name').control, null, 'inserted into a tabs element, it is a tab label');
+    assert_equals($('#tabs').selectedTab, $('#loose'), 'and its tab, marked open, is the open one');
+  }, 'the label of a tab outside a tabs element is an ordinary label');
+
+  // The label the browser provides has no element, so these find it by its place in the strip: between the labels of the tabs
+  // before and after it.
+  const UNLABELED = `
+    <tabs id="tabs">
+      <tab id="t1"><label>One</label><p>1</p></tab>
+      <tab id="t2"><p>2</p></tab>
+      <tab id="t3"><label>Three</label><p>3</p></tab>
+    </tabs>`;
+  const gapCenter = ($) => {
+    const [one, three] = ['#t1', '#t3'].map((id) => labelOf($(id)).getBoundingClientRect());
+    assert_greater_than(three.left - one.right, 8, 'there is a label between the first and the third (#the-tab-element: "the user agent provides one"; #layout)');
+    return [(one.right + three.left) / 2, (one.top + one.bottom) / 2];
+  };
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, UNLABELED);
+    addStyle(t, 'tabs::tab-list { gap: 0; }');
+    addStyle(t, 'tab > label { margin: 0; }');
+    await rendered();
+    const [x, y] = gapCenter($);
+    await clickAt(x, y);
+    assert_equals($('#tabs').selectedTab, $('#t2'), 'clicking it selects its tab (#pointer)');
+  }, 'a tab without a label gets one in the strip, which can be clicked');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, between(UNLABELED));
+    await tabIn($);
+    assert_equals(document.activeElement, labelOf($('#t1')), 'the first tab\'s label has focus');
+    await pressKeys(Key.Right);
+    assert_equals($('#tabs').selectedTab, $('#t2'), 'Right opens the tab without a label (#keyboard, move to a tab)');
+    // What document.activeElement is now isn't said, so these keys go to whatever has focus and not to an element.
+    const pressAtFocus = (key) => new test_driver.Actions().keyDown(key).keyUp(key).send();
+    await pressAtFocus(Key.Right);
+    assert_equals($('#tabs').selectedTab, $('#t3'), 'and Right again goes on to the next one');
+    assert_equals(document.activeElement, labelOf($('#t3')), 'whose label has focus');
+    await pressAtFocus(Key.Left);
+    await pressAtFocus(Key.Left);
+    assert_equals($('#tabs').selectedTab, $('#t1'), 'and Left twice comes back past it');
+  }, 'the arrow keys go through a tab without a label');
+</script>

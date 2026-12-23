@@ -126,4 +126,130 @@
     $('#t3').open = true;
     assert_equals($('#tabs').selectedTab, $('#t3'), 'script can open a disabled tab');
   }, 'script can open a disabled tab');
+
+  test(() => {
+    for (const [Interface, name, attributes] of [
+      [HTMLTabsElement, 'HTMLTabsElement', { orientation: 'rw', activation: 'rw', tabs: 'r', selectedTab: 'r', selectedIndex: 'rw' }],
+      [HTMLTabElement, 'HTMLTabElement', { open: 'rw', disabled: 'rw' }],
+    ]) {
+      assert_equals(Interface.name, name, 'interface name (#the-tabs-idl, #the-tab-idl)');
+      assert_equals(Object.getPrototypeOf(Interface), HTMLElement, `${name} inherits from HTMLElement`);
+      assert_equals(Object.getPrototypeOf(Interface.prototype), HTMLElement.prototype, `${name}.prototype inherits from HTMLElement.prototype`);
+      assert_equals(Object.getPrototypeOf(document.createElement(name === 'HTMLTabsElement' ? 'tabs' : 'tab')), Interface.prototype, 'the element\'s prototype');
+      assert_equals(Interface.prototype[Symbol.toStringTag], name, 'class string');
+      assert_throws_js(TypeError, () => new Interface(), `${name} has the [HTMLConstructor], which throws unless a custom element calls it`);
+      for (const [attribute, access] of Object.entries(attributes)) {
+        const descriptor = Object.getOwnPropertyDescriptor(Interface.prototype, attribute);
+        assert_true(!!descriptor, `${name}.prototype has its own ${attribute}`);
+        assert_equals(typeof descriptor.get, 'function', `${attribute} has a getter`);
+        assert_equals(typeof descriptor.set, access === 'rw' ? 'function' : 'undefined', `${attribute} is ${access === 'rw' ? 'writable' : 'read-only'}`);
+      }
+    }
+    assert_false('orientation' in HTMLElement.prototype || 'selectedIndex' in HTMLElement.prototype, 'other elements don\'t have the attributes');
+  }, 'the interfaces inherit from HTMLElement and have the attributes the IDL says');
+
+  test(() => {
+    const tabs = document.createElement('tabs');
+    assert_equals(tabs.orientation, 'horizontal', 'the missing value default (#the-tabs-element)');
+    assert_equals(tabs.activation, 'auto', 'the missing value default (#the-tabs-element)');
+    for (const [name, values, fallback] of [['orientation', ['', ' vertical', 'inline', 'vertical '], 'horizontal'], ['activation', ['', ' manual', 'automatic', 'none'], 'auto']]) {
+      for (const value of values) {
+        tabs[name] = value;
+        assert_equals(tabs.getAttribute(name), value, `setting ${name} to "${value}" sets the attribute as given`);
+        assert_equals(tabs[name], fallback, `and "${value}" is invalid, so it reads as the default`);
+      }
+    }
+    tabs.orientation = 'VERTICAL';
+    assert_equals(tabs.getAttribute('orientation'), 'VERTICAL', 'a keyword in another case is kept in the attribute');
+    assert_equals(tabs.orientation, 'vertical', 'and read as the canonical keyword');
+    tabs.setAttribute('orientation', 'horizontal');
+    assert_equals(tabs.orientation, 'horizontal', 'the horizontal keyword');
+    tabs.setAttribute('activation', 'AUTO');
+    assert_equals(tabs.activation, 'auto', 'the auto keyword, in any case');
+  }, 'invalid values of orientation and activation read as the defaults');
+
+  test(() => {
+    const tabs = document.createElement('tabs');
+    for (let i = 0; i < 4; i++) tabs.append(document.createElement('tab'));
+    assert_equals(tabs.selectedIndex, 0, 'the first tab is open');
+    for (const [value, index] of [['2', 2], [1.9, 1], [3, 3], [null, 0], [2 ** 32 + 2, 2], [undefined, 0], [true, 1], [NaN, 0]]) {
+      tabs.selectedIndex = value;
+      assert_equals(tabs.selectedIndex, index, `setting selectedIndex to ${typeof value === 'string' ? `"${value}"` : value} converts it to a long (#the-tabs-idl)`);
+    }
+    tabs.selectedIndex = 2;
+    tabs.selectedIndex = 2 ** 31;
+    assert_equals(tabs.selectedIndex, 2, 'a value that converts to a negative index does nothing');
+  }, 'selectedIndex converts its value to a long');
+
+  test(() => {
+    const tabs = document.createElement('tabs');
+    tabs.append(document.createElement('tab'), document.createElement('tab'));
+    assert_equals(tabs.selectedIndex, 0, 'the first tab is open');
+    for (const value of [-1, 2]) {
+      tabs.selectedIndex = value;
+      assert_equals(tabs.selectedIndex, 0, `setting ${value}, which is no tab\'s index, does nothing (#the-tabs-idl)`);
+      assert_false([...tabs.querySelectorAll('tab')].some((tab) => tab.hasAttribute('open')), 'and marks no tab open');
+    }
+  }, 'setting selectedIndex to an index with no tab leaves the attributes alone');
+
+  test(() => {
+    const tabs = document.createElement('tabs');
+    tabs.innerHTML = '<tab id="a"></tab><tab name="named"></tab><div><tab></tab></div>';
+    const collection = tabs.tabs;
+    assert_true(collection instanceof HTMLCollection, 'tabs is an HTMLCollection (#the-tabs-idl)');
+    assert_equals(collection, tabs.tabs, 'the same object each time ([SameObject])');
+    assert_equals(collection.length, 2, 'only children count');
+    tabs.append(document.createElementNS('http://www.w3.org/2000/svg', 'tab'));
+    assert_equals(collection.length, 2, 'and only HTML tab elements');
+    assert_equals(collection.namedItem('a'), tabs.querySelector('#a'), 'namedItem() finds a tab by its id');
+    assert_equals(collection.named, tabs.querySelector('[name]'), 'and so does a named property, by its name');
+    assert_equals(collection.item(5), null, 'item() past the end');
+    tabs.querySelector('#a').remove();
+    assert_equals(collection.length, 1, 'it is live');
+    assert_equals(collection[0].getAttribute('name'), 'named', 'and follows the order');
+  }, 'tabs is an HTMLCollection of the HTML tab children');
+
+  test(() => {
+    const tab = document.createElement('tab');
+    assert_false(tab.open, 'a tab with no parent isn\'t open (#the-tab-idl)');
+    tab.setAttribute('open', '');
+    assert_false(tab.open, 'even with the attribute: open is the open state, not the attribute');
+    tab.open = false;
+    assert_false(tab.hasAttribute('open'), 'setting open to false removes the attribute wherever the tab is');
+    const tabs = document.createElement('tabs');
+    tabs.append(document.createElement('tab'), tab);
+    assert_false(tab.open, 'the second tab is closed');
+    tab.open = 1;
+    assert_true(tab.open, 'setting open to a true value opens it');
+    assert_equals(tab.getAttribute('open'), '', 'by setting the attribute to the empty string (#selecting-a-tab)');
+  }, 'setting open outside a tabs element and in one');
+
+  test(() => {
+    assert_supported();
+    const defined = (name, Base, local) => {
+      customElements.define(name, class extends Base {
+        static observedAttributes = ['orientation', 'activation', 'open', 'disabled'];
+        attributeChangedCallback(attribute, old, value) { log.push(`${attribute}=${value}`); }
+      }, { extends: local });
+      return document.createElement(local, { is: name });
+    };
+    const log = [];
+    const div = (() => {
+      try { return defined('test-builtin-div', HTMLDivElement, 'div') instanceof HTMLDivElement && customElements.get('test-builtin-div'); } catch { return null; }
+    })();
+    assert_implements_optional(div && document.createElement('div', { is: 'test-builtin-div' }) instanceof div, 'customized built-in elements are supported');
+    const tabs = defined('test-tabs', HTMLTabsElement, 'tabs');
+    const tab = defined('test-tab', HTMLTabElement, 'tab');
+    tabs.append(tab);
+    for (const [act, expected] of [
+      [() => { tabs.orientation = 'vertical'; }, 'orientation=vertical'],
+      [() => { tabs.activation = 'manual'; }, 'activation=manual'],
+      [() => { tab.disabled = true; }, 'disabled='],
+      [() => { tab.open = true; }, 'open='],
+    ]) {
+      log.length = 0;
+      act();
+      assert_array_equals(log, [expected], 'the callback has run when the setter returns ([CEReactions]; #the-tabs-idl, #the-tab-idl)');
+    }
+  }, 'the elements can be customized built-in elements, whose reactions run before a setter returns');
 </script>

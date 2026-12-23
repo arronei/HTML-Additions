@@ -59,4 +59,100 @@
     assert_equals($('#tabs').selectedTab, $('#t2'), 'opened');
     assert_equals(changes, 0, 'no change event');
   }, 'a link opens a disabled tab too, without a change event');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    await nextTask(t);
+    const log = [];
+    for (const type of ['beforetoggle', 'toggle', 'change']) {
+      $('#tabs').addEventListener(type, (event) => {
+        log.push(type === 'change' ? type : `${event.target.id} ${type} ${event.oldState}>${event.newState}`);
+        event.preventDefault();
+      }, true);
+    }
+    await go(t, 'c2');
+    await nextTask(t);
+    assert_equals($('#tabs').selectedTab, $('#t2'), 'opened');
+    assert_equals($('#t2').getAttribute('open'), '', 'by marking the tab open (#revealing, #selecting-a-tab)');
+    assert_array_equals(log, ['t1 toggle open>closed', 't2 toggle closed>open'], 'toggle fires at both tabs, and no beforetoggle or change, so the page can\'t refuse (#selecting-a-tab, #events)');
+  }, 'a link fires toggle, and no beforetoggle or change');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `${THREE_TABS}<div><tab id="loose"><label>Loose</label><p id="far">Text</p></tab></div>`);
+    labelOf($('#t3')).id = 'l3';
+    await go(t, 'c1');
+    assert_false($('#t1').hasAttribute('open'), 'a link into the tab that is already open doesn\'t mark it open (#revealing: only a tab whose open state is false)');
+    await go(t, 'tabs');
+    assert_equals($('#tabs').selectedTab, $('#t1'), 'a link to the tabs element opens no other tab');
+    await go(t, 'far');
+    assert_false($('#loose').hasAttribute('open'), 'a link into a tab outside a tabs element doesn\'t mark it open');
+    await go(t, 'l3');
+    assert_equals($('#tabs').selectedTab, $('#t3'), 'a link to a closed tab\'s label opens the tab, which is the label\'s parent');
+  }, 'which links open a tab');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `
+      <tabs id="tabs">
+        <tab id="t1"><label>One</label><p>1</p></tab>
+        <tab id="t2"><label>Two</label>
+          <div id="found" hidden="until-found"><p id="a">In hidden="until-found"</p></div>
+          <details id="details"><summary>More</summary><p id="b">In a closed details</p></details></tab>
+      </tabs>`);
+    await go(t, 'a');
+    assert_equals($('#tabs').selectedTab, $('#t2'), 'the tab opened');
+    assert_false($('#found').hasAttribute('hidden'), 'and so did what is hidden in it (#revealing: the step is added to the others)');
+    $('#t1').open = true;
+    await go(t, 'b');
+    assert_equals($('#tabs').selectedTab, $('#t2'), 'the tab opened again');
+    assert_true($('#details').open, 'with the details element in it');
+    assert_true($('#b').checkVisibility(), 'and the target shows');
+  }, 'a link into other hidden content in a closed tab opens both');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `
+      <a id="link" href="#target">Go</a><div style="height: 3000px"></div>
+      <tabs id="tabs"><tab id="t1"><label>One</label><p>1</p></tab><tab id="t2"><label>Two</label><p style="height: 1000px">2</p><p id="target">Target</p></tab></tabs>
+      <div style="height: 3000px"></div>`);
+    t.add_cleanup(() => { scrollTo(0, 0); history.replaceState(null, '', location.pathname + location.search); });
+    assert_equals($('#tabs').selectedTab, $('#t1'), 'the first tab is open');
+    const changed = new Promise((resolve) => addEventListener('hashchange', resolve, { once: true }));
+    $('#link').click();
+    await changed;
+    await rendered();
+    assert_equals($('#tabs').selectedTab, $('#t2'), 'following the link opens the tab');
+    const { top } = $('#target').getBoundingClientRect();
+    assert_true(top >= -2 && top < innerHeight / 2, `and scrolls to the target, where it is once the tab is open (#revealing); its top is at ${top}`);
+  }, 'following a link opens the tab, then scrolls to the target');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    await go(t, 't3');
+    assert_equals($('#tabs').selectedTab, $('#t3'), 'the tab opened');
+    assert_equals(document.activeElement, $('#t3'), 'and has focus: it is a panel stop, so a focusable area (#panel-stop), and following a link runs the focusing steps for the target (HTML, scroll to the fragment)');
+  }, 'a link to a tab with nothing to focus in its panel focuses the panel');
+
+  for (const [id, scrolls] of [['t2', false], ['deep', true]]) {
+    promise_test(async (t) => {
+      const frame = document.createElement('iframe');
+      frame.width = 400;
+      frame.height = 300;
+      const loaded = new Promise((resolve) => { frame.onload = resolve; });
+      const query = new URLSearchParams(location.search).has('polyfill') ? '?polyfill' : '';
+      frame.src = `resources/fragment-page.html${query}#${id}`;
+      document.body.append(frame);
+      t.add_cleanup(() => frame.remove());
+      await loaded;
+      await rendered();
+      const inner = frame.contentDocument;
+      assert_equals(inner.getElementById('tabs').selectedTab, inner.getElementById('t2'), 'loading a page with the fragment in its URL opens the tab too (#revealing)');
+      if (!scrolls) return;
+      const { top } = inner.getElementById('deep').getBoundingClientRect();
+      assert_true(top >= -2 && top < 300, `and scrolls to the target; its top is at ${top}`);
+    }, `loading a page with a fragment that names ${scrolls ? 'an element in a closed tab' : 'a closed tab'} opens the tab`);
+  }
 </script>

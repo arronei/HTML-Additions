@@ -1,12 +1,15 @@
 <!doctype html>
 <title>tabs element: toggle and change events</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/#events">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/#selecting-a-tab">
 <meta charset="utf-8">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
 <script src="/resources/testdriver-vendor.js"></script>
 <script src="resources/tabs.js"></script>
+<script src="resources/input.js"></script>
 <body>
 <script>
   'use strict';
@@ -185,4 +188,249 @@
     assert_equals($('#tabs').selectedIndex, 0, 'not opened');
     assert_equals(changes, 0, 'no change');
   }, 'a tab disabled by a beforetoggle listener does not open');
+
+  // The subtests below log the events at a tabs element and its tabs in the order they fire, with logEvents() from
+  // resources/input.js.
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    await nextTask(t);
+    const log = logEvents($('#tabs'));
+    $('#tabs').selectedIndex = 1;
+    await nextTask(t);
+    assert_array_equals(log, ['t1 toggle open>closed', 't2 toggle closed>open'],
+      'toggle fires at the old tab, then at the new one (#the-selected-tab, update the selected tab, steps 5 and 6)');
+    log.length = 0;
+    $('#t3').setAttribute('open', '');
+    await nextTask(t);
+    assert_array_equals(log, ['t2 toggle open>closed', 't3 toggle closed>open'], 'the same when the attribute is set');
+  }, 'toggle fires at the tab that closes first, then at the one that opens');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    await nextTask(t);
+    const log = logEvents($('#tabs'));
+    $('#tabs').selectedIndex = 1;
+    $('#tabs').selectedIndex = 0;
+    await nextTask(t);
+    assert_array_equals(log, ['t2 toggle closed>closed', 't1 toggle open>open'],
+      'one event for each tab, with the state before the first change and after the last, queued anew at each change (#events, queue a tab toggle event task)');
+  }, 'opening another tab and going back in one task fires toggle at both, with equal states');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    await nextTask(t);
+    const log = logEvents($('#tabs'));
+    const details = ['before', 'after'].map((id) => {
+      const element = document.createElement('details');
+      element.addEventListener('toggle', () => log.push(id));
+      return element;
+    });
+    details[0].open = true;
+    $('#tabs').selectedIndex = 1;
+    details[1].open = true;
+    assert_array_equals(log, [], 'nothing fires synchronously');
+    await Promise.resolve();
+    assert_array_equals(log, [], 'or in a microtask');
+    await nextTask(t);
+    assert_array_equals(log, ['before', 't1 toggle open>closed', 't2 toggle closed>open', 'after'],
+      'the tasks are on the DOM manipulation task source, as for details, so they run in the order they were queued (#events, step 2)');
+  }, 'toggle fires in a task on the same task source as the toggle events of details');
+
+  // The toggle of a details element opened right after the change comes after every toggle that the change queued at once.
+  for (const { name, act, log: expected } of [
+    { name: 'removing the open tab', act: ($) => $('#t1').remove(), log: ['t1 toggle open>closed', 't2 toggle closed>open'] },
+    { name: 'disabling the tab that is open by default', act: ($) => { $('#t1').disabled = true; }, log: ['t1 toggle open>closed', 't2 toggle closed>open'] },
+    { name: 'marking another tab open', act: ($) => $('#t3').setAttribute('open', ''), log: ['t1 toggle open>closed', 't3 toggle closed>open'] },
+    { name: 'moving another tab to the front', act: ($) => $('#tabs').prepend($('#t3')), log: ['t1 toggle open>closed', 't3 toggle closed>open'] },
+  ]) {
+    promise_test(async (t) => {
+      assert_supported();
+      const $ = await fixture(t, THREE_TABS);
+      await nextTask(t);
+      const log = logEvents($('#tabs'));
+      const details = document.createElement('details');
+      details.addEventListener('toggle', () => log.push('details'));
+      act($);
+      details.open = true;
+      await nextTask(t);
+      assert_array_equals(log, [...expected, 'details'],
+        'the selected tab is updated, and the toggle events are queued, as part of the change (#the-selected-tab; #exclusivity; #events, queue a tab toggle event task)');
+    }, `${name} queues the toggle events at once`);
+  }
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    await nextTask(t);
+    const events = [];
+    for (const target of [$('#t1'), $('#t2'), $('#tabs')]) {
+      for (const type of ['beforetoggle', 'toggle', 'change']) {
+        target.addEventListener(type, (event) => { if (event.target === target) events.push(event); });
+      }
+    }
+    await test_driver.click(labelOf($('#t2')));
+    await nextTask(t);
+    assert_array_equals(events.map((event) => event.type), ['beforetoggle', 'beforetoggle', 'change', 'toggle', 'toggle'], 'the events of one choice');
+    const describe = (event) => `${event.constructor.name}${event.bubbles ? ' bubbles' : ''}${event.cancelable ? ' cancelable' : ''}${event.composed ? ' composed' : ''}`;
+    assert_array_equals(events.map(describe),
+      ['ToggleEvent cancelable', 'ToggleEvent cancelable', 'Event bubbles', 'ToggleEvent', 'ToggleEvent'],
+      'interfaces and flags (#selecting-a-tab, #events)');
+  }, 'the interfaces and flags of beforetoggle, change, and toggle');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    await nextTask(t);
+    const events = [];
+    for (const target of [$('#t1'), $('#t2')]) {
+      for (const type of ['beforetoggle', 'toggle']) target.addEventListener(type, (event) => events.push(event));
+    }
+    $('#tabs').addEventListener('change', (event) => events.push(event));
+    await test_driver.click(labelOf($('#t2')));
+    await nextTask(t);
+    assert_equals(events.length, 5, 'the events of one choice');
+    for (const event of events) assert_true(event.isTrusted, `${event.type} is fired by the browser (#selecting-a-tab, #events)`);
+  }, 'the events are trusted');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const tabs = document.createElement('tabs');
+    tabs.id = 'tabs';
+    const [a, b, c] = ['a', 'b', 'c'].map((id) => {
+      const tab = document.createElement('tab');
+      tab.id = id;
+      return tab;
+    });
+    const log = logEvents(tabs, a, b, c);
+    tabs.append(a);
+    await nextTask(t);
+    assert_array_equals(log, ['a toggle closed>open'], 'the first tab inserted opens (#exclusivity, insertion steps)');
+    log.length = 0;
+    tabs.append(b);
+    await nextTask(t);
+    assert_array_equals(log, [], 'inserting a tab that doesn\'t become the open one fires nothing');
+    c.setAttribute('open', '');
+    tabs.append(c);
+    await nextTask(t);
+    assert_array_equals(log, ['a toggle open>closed', 'c toggle closed>open'], 'inserting a tab marked open opens it');
+    log.length = 0;
+    b.remove();
+    await nextTask(t);
+    assert_array_equals(log, [], 'removing a closed tab fires nothing');
+    c.remove();
+    a.remove();
+    await nextTask(t);
+    assert_array_equals(log, ['c toggle open>closed', 'a toggle closed>closed'], 'removing the open tab opens the next, and removing that one leaves none open');
+  }, 'inserting and removing tabs fires toggle only where the open tab changes');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    await nextTask(t);
+    const log = logEvents($('#tabs'));
+    $('#t1').setAttribute('disabled', '');
+    await nextTask(t);
+    assert_array_equals(log, ['t1 toggle open>closed', 't2 toggle closed>open'], 'disabling the tab that is open by default (#exclusivity, attribute change steps, step 4)');
+    log.length = 0;
+    $('#t1').disabled = false;
+    await nextTask(t);
+    assert_array_equals(log, ['t2 toggle open>closed', 't1 toggle closed>open'], 'enabling it again');
+    log.length = 0;
+    $('#t1').open = true;
+    $('#t1').setAttribute('open', 'again');
+    $('#t2').disabled = true;
+    await nextTask(t);
+    assert_array_equals(log, [], 'changes that leave the same tab open fire nothing (#the-selected-tab, update the selected tab, step 3)');
+  }, 'changing disabled fires toggle when it changes the open tab, and never change or beforetoggle');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `${THREE_TABS}<tabs id="other"></tabs>`);
+    await nextTask(t);
+    const log = logEvents($('#tabs'));
+    $('#other').append($('#t1'));
+    assert_equals($('#other').selectedTab, $('#t1'), 'the moved tab is open in its new parent');
+    await nextTask(t);
+    assert_array_equals(log, ['t2 toggle closed>open', 't1 toggle open>open'],
+      'the moved tab closed and opened again, in one task (#the-selected-tab; #events, queue a tab toggle event task)');
+  }, 'moving the open tab to another tabs element');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    await nextTask(t);
+    await test_driver.click(labelOf($('#t1')));
+    assert_false($('#t1').hasAttribute('open'), 'choosing the tab that is already open does nothing, so it isn\'t marked open (#selecting-a-tab, select a tab for the user, step 3)');
+    await test_driver.click(labelOf($('#t2')));
+    assert_equals($('#t2').getAttribute('open'), '', 'the tab the user chose is marked open (#the-tab-element)');
+    await test_driver.click(labelOf($('#t3')));
+    assert_equals($('#t3').getAttribute('open'), '', 'and then the next one');
+    assert_false($('#t2').hasAttribute('open'), 'and no longer the one before (#exclusivity)');
+  }, 'a click marks the chosen tab open, and only that one');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    await nextTask(t);
+    const seen = [];
+    const state = () => `${$('#t1').open} ${$('#t2').open} ${$('#t2').hasAttribute('open')}`;
+    $('#t1').addEventListener('beforetoggle', () => seen.push(`old: ${state()}`));
+    $('#t2').addEventListener('beforetoggle', () => seen.push(`new: ${state()}`));
+    $('#tabs').addEventListener('change', () => seen.push(`change: ${state()}`));
+    await test_driver.click(labelOf($('#t2')));
+    assert_array_equals(seen, ['old: true false false', 'new: true false false', 'change: false true true'],
+      'nothing has changed at either beforetoggle, and everything has at change (#selecting-a-tab, select a tab for the user)');
+  }, 'beforetoggle fires before the switch, and change after it');
+
+  // What a beforetoggle listener can do before the switch: { name, at: the tab with the listener, act, log, open: the id of the
+  // tab that is open afterward }. The user clicks t2 while t1 is open.
+  const BOTH = ['t1 beforetoggle open>closed', 't2 beforetoggle closed>open'];
+  for (const { name, at, act, log: expected, open, marked = true } of [
+    { name: 'opens the chosen tab from the first beforetoggle', at: 't1', act: ($) => { $('#t2').open = true; }, log: BOTH, open: 't2' },
+    { name: 'opens the chosen tab from the second beforetoggle', at: 't2', act: ($) => { $('#t2').open = true; }, log: BOTH, open: 't2' },
+    { name: 'disables the chosen tab from the first beforetoggle', at: 't1', act: ($) => { $('#t2').disabled = true; }, log: BOTH, open: 't1', marked: false },
+    { name: 'removes the chosen tab', at: 't2', act: ($) => $('#t2').remove(), log: BOTH, open: 't1', marked: false },
+    { name: 'moves the chosen tab to another tabs element', at: 't2', act: ($) => $('#other').append($('#t2')), log: BOTH, open: 't1', marked: false },
+    { name: 'removes the open tab, so the chosen one opens by default', at: 't2', act: ($) => $('#t1').remove(), log: BOTH, open: 't2', marked: false },
+    { name: 'opens a third tab', at: 't2', act: ($) => { $('#t3').open = true; }, log: [...BOTH, 'tabs change'], open: 't2' },
+  ]) {
+    promise_test(async (t) => {
+      assert_supported();
+      const $ = await fixture(t, `${THREE_TABS}<tabs id="other"><tab id="o1"><label>Other</label></tab></tabs>`);
+      const [tabs, chosen] = [$('#tabs'), $('#t2')];
+      await nextTask(t);
+      const log = logEvents(tabs);
+      $(`#${at}`).addEventListener('beforetoggle', () => act($));
+      await test_driver.click(labelOf(chosen));
+      assert_array_equals(log.filter((entry) => !entry.includes(' toggle ')), expected,
+        'both beforetoggle events fire, and change only if the switch goes ahead (#selecting-a-tab, select a tab for the user, steps 5 to 9)');
+      assert_equals(tabs.selectedTab.id, open, 'the open tab afterward');
+      assert_equals(chosen.hasAttribute('open'), marked, 'whether the chosen tab is marked open');
+    }, `a beforetoggle listener that ${name}`);
+  }
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `
+      <tabs id="outer">
+        <tab id="o1"><label>Outer one</label>
+          <tabs id="inner"><tab id="i1"><label>Inner one</label><p>1</p></tab><tab id="i2"><label>Inner two</label><p>2</p></tab></tabs>
+        </tab>
+        <tab id="o2"><label>Outer two</label><p>2</p></tab>
+      </tabs>`);
+    await nextTask(t);
+    const seen = [];
+    for (const type of ['beforetoggle', 'toggle', 'change']) {
+      $('#outer').addEventListener(type, (event) => seen.push(`${type} at ${event.target.id}`));
+    }
+    await test_driver.click(labelOf($('#i2')));
+    await nextTask(t);
+    assert_equals($('#inner').selectedIndex, 1, 'the nested tab opened');
+    assert_equals($('#outer').selectedIndex, 0, 'the outer tabs didn\'t change');
+    assert_array_equals(seen, ['change at inner'], 'only change bubbles out of nested tabs, with the nested tabs element as its target (#events)');
+  }, 'the events of nested tabs');
 </script>

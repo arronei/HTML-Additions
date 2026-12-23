@@ -69,4 +69,179 @@
     $('#tabs').prepend($('#t3'));
     assert_equals($('#tabs').selectedIndex, 0, 'after moving it first');
   }, 'the open tab is worked out again when tabs are removed, disabled, or moved');
+
+  // A tabs element with these tabs: [id, attribute, …] for each. Every subtest below starts by checking which tab is open,
+  // which only a browser that implements the element can say.
+  function build(...tabs) {
+    const element = document.createElement('tabs');
+    for (const [id, ...attributes] of tabs) {
+      const tab = document.createElement('tab');
+      tab.id = id;
+      for (const name of attributes) tab.setAttribute(name, '');
+      element.append(tab);
+    }
+    return element;
+  }
+
+  const kids = (tabs) => tabs.querySelectorAll(':scope > tab');
+
+  test(() => {
+    const tabs = build(['a'], ['b', 'open'], ['c', 'open']);
+    const [a, b, c] = kids(tabs);
+    assert_equals(selected(tabs), 'b', 'the first tab marked open is the selected tab, also in a tree outside the document (#the-selected-tab)');
+    assert_false(c.hasAttribute('open'), 'inserting a second tab marked open removes its attribute at once (#exclusivity, insertion steps)');
+    c.setAttribute('open', '');
+    assert_false(b.hasAttribute('open'), 'setting open removes it from the other tabs before setAttribute() returns (#exclusivity, attribute change steps)');
+    assert_equals(selected(tabs), 'c', 'the tab marked open last is selected');
+    a.toggleAttribute('open');
+    assert_false(c.hasAttribute('open'), 'the same for toggleAttribute()');
+    assert_equals(selected(tabs), 'a', 'and that tab is selected');
+  }, 'exclusivity runs synchronously, and in a tree outside the document');
+
+  test(() => {
+    assert_supported();
+    const tabs = build(['a'], ['b']);
+    assert_equals(selected(tabs), 'a', 'the first tab is open');
+    const fragment = document.createDocumentFragment();
+    for (const id of ['x', 'y']) {
+      const tab = document.createElement('tab');
+      tab.id = id;
+      tab.setAttribute('open', '');
+      fragment.append(tab);
+    }
+    const [x, y] = fragment.children;
+    assert_true(x.hasAttribute('open') && y.hasAttribute('open'), 'outside a tabs element, tabs are not exclusive (#exclusivity)');
+    tabs.append(fragment);
+    assert_equals(selected(tabs), 'x', 'the first of two inserted tabs marked open is selected (#exclusivity, insertion steps)');
+    assert_true(x.hasAttribute('open'), 'the first keeps its attribute');
+    assert_false(y.hasAttribute('open'), 'the second loses it');
+  }, 'when two tabs marked open are inserted together, the first wins');
+
+  test(() => {
+    const tabs = build(['a'], ['b'], ['c']);
+    assert_equals(selected(tabs), 'a', 'the first tab is open by default (#the-selected-tab)');
+    const first = document.createElement('tab');
+    first.id = 'first';
+    tabs.prepend(first);
+    assert_equals(selected(tabs), 'first', 'with none marked open, a tab inserted first is the selected tab: it is worked out from the markup each time');
+    first.setAttribute('disabled', '');
+    assert_equals(selected(tabs), 'a', 'disabling it moves on to the first tab that isn\'t disabled');
+    first.removeAttribute('disabled');
+    assert_equals(selected(tabs), 'first', 'enabling it again brings it back');
+    first.setAttribute('disabled', 'false');
+    assert_equals(selected(tabs), 'a', 'disabled is a boolean attribute: any value means disabled (#the-tab-element)');
+  }, 'with no tab marked open, the open tab follows every change in the order and in disabled');
+
+  test(() => {
+    const tabs = build(['a'], ['b'], ['c']);
+    assert_equals(selected(tabs), 'a', 'the first tab is open by default');
+    kids(tabs)[0].open = true;
+    assert_equals(kids(tabs)[0].getAttribute('open'), '', 'selecting a tab that is open by default still sets its open attribute, to the empty string (#selecting-a-tab)');
+    const first = document.createElement('tab');
+    tabs.prepend(first);
+    assert_equals(selected(tabs), 'a', 'so a tab inserted before it doesn\'t take over');
+    kids(tabs)[1].setAttribute('disabled', '');
+    assert_equals(selected(tabs), 'a', 'and it stays open when it is disabled (#the-tab-element)');
+    const other = build(['d'], ['e']);
+    other.selectedIndex = 0;
+    assert_equals(kids(other)[0].getAttribute('open'), '', 'the same for selectedIndex (#the-tabs-idl)');
+  }, 'selecting the tab that is open by default marks it open');
+
+  test(() => {
+    const tabs = build(['a'], ['b', 'open']);
+    const [a, b] = kids(tabs);
+    assert_equals(selected(tabs), 'b', 'the tab marked open');
+    a.setAttributeNS('urn:example', 'open', '');
+    assert_equals(selected(tabs), 'b', 'an open attribute in a namespace isn\'t the open attribute (#exclusivity, step 1)');
+    assert_true(b.hasAttributeNS(null, 'open'), 'and doesn\'t close the open tab');
+    b.removeAttribute('open');
+    b.setAttribute('open', 'false');
+    assert_equals(selected(tabs), 'b', 'open is a boolean attribute: any value means open (#the-tab-element)');
+  }, 'only an open attribute in no namespace marks a tab open, whatever its value');
+
+  test(() => {
+    const outer = build(['a'], ['b', 'open']);
+    const inner = build(['c'], ['d', 'open']);
+    kids(outer)[0].append(inner);
+    assert_equals(selected(outer), 'b', 'the outer element\'s open tab');
+    assert_equals(selected(inner), 'd', 'a nested tabs element has its own');
+    kids(inner)[0].setAttribute('open', '');
+    assert_equals(selected(outer), 'b', 'opening a nested tab doesn\'t close the outer one (#exclusivity: only the parent\'s tab children)');
+    assert_equals(selected(inner), 'c', 'and opens it');
+    kids(outer)[0].setAttribute('open', '');
+    assert_true(kids(inner)[0].hasAttribute('open'), 'opening an outer tab leaves the nested one open');
+    assert_false(kids(outer)[1].hasAttribute('open'), 'and closes the outer one');
+  }, 'nested tabs elements are independent');
+
+  test(() => {
+    const tabs = build(['a']);
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'tab');
+    svg.setAttribute('open', '');
+    tabs.prepend(svg);
+    const wrapper = document.createElement('div');
+    wrapper.innerHTML = '<tab id="deep" open></tab>';
+    tabs.prepend(wrapper);
+    assert_equals(selected(tabs), 'a', 'only HTML tab elements that are children of the tabs element count (#the-tabs-element)');
+    assert_false(wrapper.firstChild.open, 'a tab deeper down isn\'t open, whatever its attribute (#the-selected-tab, open state)');
+    assert_true(wrapper.firstChild.hasAttribute('open'), 'its attribute stays');
+  }, 'only tab elements that are children of the tabs element are its tabs');
+
+  test(() => {
+    const tabs = build(['a'], ['b', 'open']);
+    assert_equals(selected(tabs), 'b', 'the tab marked open');
+    const b = kids(tabs)[1];
+    b.remove();
+    assert_equals(selected(tabs), 'a', 'after removing it');
+    assert_false(b.open, 'a removed tab isn\'t open (#the-selected-tab, open state)');
+    assert_true(b.hasAttribute('open'), 'but keeps its attribute');
+    tabs.append(b);
+    assert_equals(selected(tabs), 'b', 'so it is the open tab again once inserted');
+    tabs.replaceChildren();
+    assert_equals(tabs.selectedTab, null, 'with no tabs there is no selected tab');
+    assert_equals(tabs.selectedIndex, -1, 'and selectedIndex is −1 (#the-tabs-idl)');
+  }, 'removing and inserting the open tab');
+
+  test(() => {
+    const tabs = build(['a'], ['b']);
+    tabs.selectedIndex = 1;
+    assert_equals(selected(tabs), 'b', 'the second tab is open');
+    const clone = tabs.cloneNode(true);
+    assert_equals(selected(clone), 'b', 'a copy has the same tab open, from the copied attribute');
+    clone.selectedIndex = 0;
+    assert_equals(selected(clone), 'a', 'the copy can change');
+    assert_equals(selected(tabs), 'b', 'without changing the original');
+  }, 'a cloned tabs element has its own open tab');
+
+  promise_test(async (t) => {
+    assert_supported();
+    assert_implements_optional('moveBefore' in Element.prototype, 'moveBefore() is needed to reorder tabs without removing them');
+    const $ = await fixture(t, THREE_TABS);
+    await nextTask(t);
+    assert_equals(selected($('#tabs')), 't1', 'the first tab is open');
+    const log = [];
+    for (const tab of $('#tabs').tabs) tab.addEventListener('toggle', (event) => log.push(`${tab.id} ${event.oldState}>${event.newState}`));
+    $('#tabs').moveBefore($('#t3'), $('#t1'));
+    assert_equals(selected($('#tabs')), 't3', 'the tab moved to the front is the first one now');
+    await nextTask(t);
+    assert_array_equals(log, ['t1 open>closed', 't3 closed>open'], 'the selected tab is updated when the children are reordered (#the-selected-tab)');
+  }, 'moving a tab to the front with moveBefore() opens it when none is marked open');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const host = document.createElement('div');
+    document.body.append(host);
+    t.add_cleanup(() => host.remove());
+    const root = host.attachShadow({ mode: 'open' });
+    root.innerHTML = THREE_TABS;
+    await rendered();
+    const tabs = root.querySelector('tabs');
+    assert_equals(selected(tabs), 't1', 'the first tab is open');
+    root.querySelector('#t2').setAttribute('open', '');
+    root.querySelector('#t3').setAttribute('open', '');
+    assert_equals(selected(tabs), 't3', 'the tab marked open last');
+    assert_false(root.querySelector('#t2').hasAttribute('open'), 'exclusivity works in a shadow tree (#exclusivity)');
+    await rendered();
+    assert_true(root.querySelector('#c3').checkVisibility(), 'the open tab\'s content shows (#layout)');
+    assert_false(root.querySelector('#c1').checkVisibility(), 'the others\' doesn\'t');
+  }, 'tabs work in a shadow tree');
 </script>

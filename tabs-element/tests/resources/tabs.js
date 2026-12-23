@@ -13,8 +13,27 @@ async function fixture(t, html) {
 }
 const rendered = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 
-// Waits for queued tasks, such as toggle events.
-const nextTask = (t) => new Promise((resolve) => t.step_timeout(resolve, 0));
+// Waits for the toggle events queued so far. The spec queues them on the DOM manipulation task source (#events), and
+// tasks of one source run in order, so a details element's own toggle event, queued now, comes after them. A timer
+// alone proves nothing: it is on another task source, and a browser may run it first. The timer after it lets anything
+// that a listener queued run too, and gives a polyfill, which queues its events with a timer, the time it needs.
+async function nextTask(t) {
+  await new Promise((resolve) => {
+    const details = document.createElement('details');
+    details.addEventListener('toggle', resolve, { once: true });
+    details.open = true;
+  });
+  await new Promise((resolve) => t.step_timeout(resolve, 0));
+}
+
+// Adds a style sheet for one test.
+function addStyle(t, css) {
+  const style = document.createElement('style');
+  style.textContent = css;
+  document.head.append(style);
+  t.add_cleanup(() => style.remove());
+  return style;
+}
 
 // A tab's label: its first label child.
 const labelOf = (tab) => tab.querySelector(':scope > label');
@@ -25,7 +44,7 @@ function assert_supported() {
   assert_true('HTMLTabsElement' in window, 'the tabs element is supported');
 }
 
-// Three tabs, the second disabled unless the markup says otherwise. Each panel holds a span to test visibility.
+// Three tabs, none of them marked open or disabled. Each panel holds a span to test visibility.
 const THREE_TABS = `
   <tabs id="tabs">
     <tab id="t1"><label>One</label><p><span id="c1">First panel</span></p></tab>

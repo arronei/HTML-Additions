@@ -1,0 +1,63 @@
+<!doctype html>
+<title>tabs element: parsing</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/#changes-to-html">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/#exclusivity">
+<meta charset="utf-8">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/tabs.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // Parses the markup into a div and returns it.
+  const parse = (html) => {
+    const div = document.createElement('div');
+    div.innerHTML = html;
+    return div;
+  };
+
+  test(() => {
+    const div = parse(`<tabs><tab><label>A</label><p>One<p>Two<table><tr><td>Cell</table><ul><li>1<li>2</ul><h2>Heading</h2></tab><tab><label>B</label></tab></tabs>`);
+    const [a, b] = div.firstChild.tabs;
+    assert_equals(div.children.length, 1, 'everything is in the tabs element');
+    assert_array_equals([...a.children].map((child) => child.localName), ['label', 'p', 'p', 'table', 'ul', 'h2'],
+      'a tab can hold paragraphs, tables, lists, and headings (#changes-to-html: they parse like any unknown element)');
+    assert_equals(b.previousElementSibling, a, 'and the next tab is its sibling');
+  }, 'a tab holds paragraphs, tables, and lists');
+
+  test(() => {
+    const div = parse('<tabs><tab id="a"><label>A</label><tab id="b"><label>B</label></tabs>');
+    const tabs = div.firstChild;
+    assert_equals(tabs.tabs.length, 1, 'the end tag of a tab can\'t be left out: the parser needs no change, so a second tab start tag nests (#changes-to-html)');
+    assert_equals(tabs.tabs[0].querySelector('tab')?.id, 'b', 'inside the first');
+  }, 'a tab start tag does not close an open tab');
+
+  test(() => {
+    const div = parse('<p>Text <tabs><tab><label>A</label>One</tab></tabs> more</p>');
+    const tabs = div.querySelector('tabs');
+    assert_equals(tabs.tabs.length, 1, 'the tabs element has its tab');
+    assert_equals(tabs.parentElement.localName, 'p', 'a tabs start tag does not close an open p element, as it is parsed like any unknown element (#changes-to-html)');
+    assert_equals(div.children.length, 1, 'and the text after it is in the same paragraph');
+  }, 'a tabs start tag does not close a paragraph');
+
+  promise_test(async (t) => {
+    const frame = document.createElement('iframe');
+    const loaded = new Promise((resolve) => { frame.onload = resolve; });
+    frame.src = `resources/parsed-page.html${new URLSearchParams(location.search).has('polyfill') ? '?polyfill' : ''}`;
+    document.body.append(frame);
+    t.add_cleanup(() => frame.remove());
+    await loaded;
+    await rendered();
+    await nextTask(t);
+    const page = frame.contentDocument;
+    const [t1, t2, t3] = page.querySelectorAll('tab');
+    assert_equals(page.querySelector('tabs').selectedTab, t2, 'the first tab marked open in the page\'s markup is open (#exclusivity)');
+    assert_true(t2.hasAttribute('open'), 'and keeps its attribute');
+    assert_false(t3.hasAttribute('open'), 'and the one after it loses it');
+    // The parser may stop between the tabs, so the first tab's events can be one or two.
+    const log = frame.contentWindow.eval('log');
+    assert_array_equals(log.filter((entry) => !entry.startsWith('t1 ')), ['t2 toggle closed>open'], 'the open tab gets one toggle event, and the third none (#the-selected-tab)');
+    assert_equals(log.filter((entry) => entry.startsWith('t1 ')).at(-1)?.split('>')[1], 'closed', 'the first tab, open until the second was parsed, ends closed');
+  }, 'tabs from the HTML parser: one tab is open, and toggle fires at it');
+</script>

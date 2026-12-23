@@ -1,0 +1,176 @@
+<!doctype html>
+<title>tabs element: the examples in the spec</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/#example-intro">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/#example-manual-activation">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/#example-beforetoggle">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/#example-events">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/#example-canceled-focus">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/#example-disabled-keyboard">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/#example-leaving-the-strip">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/#example-panel-stop">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/#example-remember">
+<meta charset="utf-8">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/tabs.js"></script>
+<script src="resources/input.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // The label that has focus and the open tab's label, as text.
+  const now = ($) => `focus ${document.activeElement.textContent.trim()}, open ${labelOf($('tabs').selectedTab).textContent}`;
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, between(`
+      <tabs>
+        <tab open><label>Overview</label><p>A lightweight tent for two.</p></tab>
+        <tab><label>Specs</label><table><tr><td>Weight</td><td>1.2 kg</td></tr></table></tab>
+        <tab disabled><label>Reviews</label><p>No reviews yet.</p></tab>
+      </tabs>`));
+    const [overview, specs, reviews] = $('tabs').tabs;
+    assert_true($('p').checkVisibility(), 'the open tab\'s content shows');
+    assert_false($('td').checkVisibility(), 'and only that');
+    await test_driver.click(labelOf(specs));
+    assert_equals($('tabs').selectedTab, specs, 'clicking "Specs" opens the second tab (#example-intro)');
+    assert_false(overview.hasAttribute('open'), 'and closes the first');
+    await test_driver.click(labelOf(reviews));
+    assert_equals($('tabs').selectedTab, specs, '"Reviews" can\'t be chosen');
+    overview.open = true;
+    await tabIn($);
+    await pressKeys(Key.Right);
+    assert_equals(now($), 'focus Specs, open Specs', 'pressing the right arrow key opens the second tab too');
+  }, 'the first example');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, between(`
+      <tabs activation="manual">
+        <tab open><label>Sales</label><p>1</p></tab><tab><label>Costs</label><p>2</p></tab><tab><label>Forecast</label><p>3</p></tab>
+      </tabs>`));
+    const drawn = [];
+    for (const tab of $('tabs').tabs) tab.addEventListener('toggle', (event) => { if (event.newState === 'open') drawn.push(labelOf(tab).textContent); });
+    await nextTask(t);
+    drawn.length = 0;
+    await tabIn($);
+    await pressKeys(Key.Right, Key.Right);
+    assert_equals(now($), 'focus Forecast, open Sales', 'the keyboard user goes past "Costs" (#example-manual-activation)');
+    await pressKeys(Key.Enter);
+    assert_equals(now($), 'focus Forecast, open Forecast', 'and opens the forecast with Enter');
+    await nextTask(t);
+    assert_array_equals(drawn, ['Forecast'], 'without drawing the costs chart');
+  }, 'the manual activation example');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, between(`
+      <tabs>
+        <tab id="settings"><label>Settings</label><form class="unsaved"><input></form></tab><tab id="about"><label>About</label><p>2</p></tab>
+      </tabs>`));
+    let messages = 0;
+    $('#settings').addEventListener('beforetoggle', (event) => {
+      if (event.newState === 'closed' && $('form').matches('.unsaved')) {
+        event.preventDefault();
+        messages++;
+      }
+    });
+    await test_driver.click(labelOf($('#about')));
+    assert_equals($('tabs').selectedTab, $('#settings'), 'the user stays in the tab until the changes are saved (#example-beforetoggle)');
+    assert_equals(messages, 1, 'and the message shows once');
+    $('form').className = '';
+    await test_driver.click(labelOf($('#about')));
+    assert_equals($('tabs').selectedTab, $('#about'), 'then can leave it');
+    await test_driver.click(labelOf($('#settings')));
+    assert_equals($('tabs').selectedTab, $('#settings'), 'and come back');
+    assert_equals(messages, 1, 'with no more messages');
+  }, 'the beforetoggle example');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, between('<tabs><tab><label>One</label><p>1</p></tab><tab disabled><label>Two</label><p>2</p></tab><tab><label>Three</label><p>3</p></tab></tabs>'));
+    await tabIn($);
+    await pressKeys(Key.Right);
+    assert_equals(now($), 'focus Two, open One', 'Right moves focus to the disabled tab, and "One" stays open (#example-disabled-keyboard)');
+    await pressKeys(Key.Right);
+    assert_equals(now($), 'focus Three, open Three', 'Right again moves to "Three" and opens it');
+  }, 'the example of a disabled tab and the keyboard');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, between('<tabs><tab><label>Billing</label><p>1</p></tab><tab><label>Shipping</label><p>2</p></tab><tab><label>Review</label><p>3</p></tab></tabs>'));
+    let refused = 0;
+    $('tab').addEventListener('beforetoggle', (event) => { refused++; event.preventDefault(); });
+    await tabIn($);
+    await pressKeys(Key.Right);
+    assert_equals(now($), 'focus Shipping, open Billing', 'focus moves to "Shipping" and "Billing" stays open (#example-canceled-focus)');
+    await pressKeys(Key.Right);
+    assert_equals(now($), 'focus Review, open Billing', 'Right again moves focus to "Review", and "Billing" still stays open');
+    assert_equals(refused, 2, 'the page was asked each time');
+    await pressKeys(Key.Tab);
+    assert_equals(document.activeElement, $('tab'), 'Tab goes into the open panel (#leaving-the-strip)');
+  }, 'the example of a canceled switch and focus');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, between(`
+      <tabs activation="manual">
+        <tab><label>Overview</label><p><a href="#">One</a></p></tab><tab><label>Pricing</label><p><a href="#">Two</a></p></tab>
+        <tab open><label>Reviews</label><p><a href="#" id="link">Three</a> <a href="#">Four</a></p></tab>
+      </tabs>`));
+    await tabIn($);
+    await pressKeys(Key.Left, Key.Left);
+    assert_equals(now($), 'focus Overview, open Reviews', 'the user presses Left twice (#example-leaving-the-strip)');
+    await pressKeys(Key.Tab);
+    assert_equals(document.activeElement, $('#link'), 'Tab goes to the first link in the "Reviews" panel, and does not stop on the "Reviews" label');
+  }, 'the example of leaving the tab strip');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, between(`
+      <tabs>
+        <tab id="shipping"><label>Shipping</label><p>Orders leave within two days.</p></tab>
+        <tab id="returns"><label>Returns</label><p><a href="#" id="link">Start a return</a></p></tab>
+      </tabs>`));
+    await tabIn($);
+    await pressKeys(Key.Tab);
+    assert_equals(document.activeElement, $('#shipping'), 'with "Shipping" open, Tab goes from its label to the panel (#example-panel-stop)');
+    await pressKeys(Key.Tab);
+    assert_equals(document.activeElement, $('#after'), 'and then to the button');
+    $('#returns').open = true;
+    await rendered();
+    await tabIn($);
+    assert_equals(document.activeElement, labelOf($('#returns')), 'with "Returns" open, the strip');
+    await pressKeys(Key.Tab);
+    assert_equals(document.activeElement, $('#link'), 'then the link');
+    await pressKeys(Key.Tab);
+    assert_equals(document.activeElement, $('#after'), 'and then the button; the panel is not a stop');
+  }, 'the panel stop example');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, '<tabs><tab id="overview"><label>Overview</label><p>1</p></tab><tab id="specs"><label>Specs</label><p>2</p></tab><tab id="more"><label>More</label><p>3</p></tab></tabs>');
+    const tabs = $('tabs');
+    t.add_cleanup(() => history.replaceState(null, '', location.pathname + location.search));
+    assert_equals(tabs.selectedIndex, 0, 'tabs.selectedIndex; // 0 (#example-events)');
+    assert_true(tabs.selectedTab.open, 'tabs.selectedTab.open; // true');
+    const loaded = [];
+    for (const tab of tabs.tabs) tab.addEventListener('toggle', (event) => { if (event.newState === 'open') loaded.push(tab.id); });
+    await nextTask(t);
+    loaded.length = 0;
+    tabs.addEventListener('change', () => history.replaceState(null, '', `#${tabs.selectedTab.id}`));
+    tabs.tabs[1].open = true;
+    assert_equals(tabs.selectedTab.id, 'specs', 'tabs.tabs[1].open = true; opens the second tab');
+    assert_equals(location.hash, '', 'with no change event');
+    await nextTask(t);
+    tabs.selectedIndex = 2;
+    assert_equals(tabs.selectedTab.id, 'more', 'tabs.selectedIndex = 2; opens the third');
+    await nextTask(t);
+    assert_array_equals(loaded, ['specs', 'more'], 'each tab\'s content loads when it opens');
+    await test_driver.click(labelOf($('#specs')));
+    assert_equals(location.hash, '#specs', 'and the address follows the user\'s choice (#example-remember)');
+  }, 'the script examples: the attributes, the events, and the open tab in the address');
+</script>

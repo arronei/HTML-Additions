@@ -1,0 +1,198 @@
+<!doctype html>
+<title>tabs element: ::tab-list and ::tab-panel</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/#layout">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/#strip-overflow">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/#selectors">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/#fallback">
+<meta charset="utf-8">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/tabs.js"></script>
+<script src="resources/input.js"></script>
+<style>
+  /* Every rule about size is set here or in the test, so nothing depends on the browser's own styles or on the font. */
+  #tabs { width: 400px; padding: 0; border: 0; margin: 0; }
+  #tabs > tab > label { margin: 0; border: 0; padding: 0; width: 80px; height: 20px; flex: none; overflow: hidden; }
+  #tabs p { margin: 0; }
+  #tabs p > span { display: block; }
+  #tabs::tab-list { display: flex; gap: 0; justify-content: normal; align-items: normal; min-width: 0; min-height: 0; margin: 0; border: 0; padding: 0; }
+  #tabs > tab::tab-panel { min-width: 0; min-height: 0; margin: 0; border: 0; padding: 0; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  const box = (element) => element.getBoundingClientRect();
+  const labelBoxes = ($) => [...$('#tabs').tabs].map((tab) => box(labelOf(tab)));
+  const near = (actual, expected, description) => assert_approx_equals(actual, expected, 1.5, description);
+  const visible = (element) => element.checkVisibility();
+  function assert_pseudos() {
+    assert_supported();
+    for (const name of ['::tab-list', '::tab-panel']) assert_true(CSS.supports(`selector(${name})`), `precondition: ${name} is supported (#layout)`);
+  }
+
+  test(() => {
+    assert_pseudos();
+    for (const selector of ['tabs::tab-list', 'tab::tab-panel', 'tab:open::tab-panel', 'tabs[orientation=vertical i]::tab-list', '::TAB-LIST']) {
+      assert_true(CSS.supports(`selector(${selector})`), `${selector} parses (#layout)`);
+    }
+    for (const selector of [':tab-list', ':tab-panel', '::tab-list()', '::tab-lists']) {
+      assert_false(CSS.supports(`selector(${selector})`), `${selector} doesn't`);
+    }
+    assert_false(CSS.supports('not selector(::tab-list)'), 'so the page\'s fallback styles don\'t apply (#fallback)');
+  }, 'which selectors parse');
+
+  promise_test(async (t) => {
+    assert_pseudos();
+    const $ = await fixture(t, THREE_TABS);
+    addStyle(t, '#tabs::tab-list { padding: 40px 0 10px 60px; }');
+    const tabs = box($('#tabs'));
+    const [one, two, three] = labelBoxes($);
+    near(one.left, tabs.left + 60, 'the first label is inside the strip\'s padding (#layout: "::tab-list … holds the tab strip")');
+    near(one.top, tabs.top + 40, 'at the top of the element, below the strip\'s padding');
+    near(two.left, one.right, 'the second label follows it');
+    near(three.left, two.right, 'and the third');
+    near(box($('#c1')).top, one.bottom + 10, 'the panel follows the strip (#layout: "::tab-panel … follows the ::tab-list box")');
+  }, '::tab-list is a box around the labels, above the panel');
+
+  promise_test(async (t) => {
+    assert_pseudos();
+    const $ = await fixture(t, THREE_TABS);
+    addStyle(t, '#tabs::tab-list { gap: 30px; justify-content: flex-end; }');
+    let [one, two, three] = labelBoxes($);
+    near(two.left - one.right, 30, 'gap applies between the labels: they are the strip\'s flex items (#layout, #example-styling)');
+    near(three.right, box($('#tabs')).right, 'and so does justify-content');
+    addStyle(t, '#tabs::tab-list { flex-direction: column; justify-content: normal; }');
+    [one, two, three] = labelBoxes($);
+    near(two.top - one.bottom, 30, 'an author can stack the labels');
+    near(two.left, one.left, 'in one column');
+    near(box($('#c1')).top, three.bottom, 'above the panel');
+  }, 'the labels are the items of ::tab-list');
+
+  promise_test(async (t) => {
+    assert_pseudos();
+    const $ = await fixture(t, `<tabs id="tabs"><tab id="t1"><label>One</label>
+      <div id="a" style="width: 50px; height: 20px"></div><div id="b" style="width: 50px; height: 20px"></div></tab><tab id="t2"><label>Two</label><p id="c">2</p></tab></tabs>`);
+    // Only for the open tab: display on every ::tab-panel would win over the browser's display: none and show the closed ones' boxes.
+    addStyle(t, '#tabs > tab:open::tab-panel { display: flex; padding: 15px 0 0 70px; height: 200px; }');
+    const tabs = box($('#tabs'));
+    const [a, b] = [box($('#a')), box($('#b'))];
+    near(a.left, tabs.left + 70, 'the panel\'s padding is around its content (#layout: "Its panel content is generated inside its ::tab-panel")');
+    near(a.top, tabs.top + 20 + 15, 'below the labels');
+    near(b.left, a.right, 'all of the content is in one ::tab-panel, so display: flex puts it side by side');
+    near(b.top, a.top, 'in one row');
+    near(tabs.height, 20 + 200 + 15, 'one panel shows, of the size it was given');
+    assert_false(visible($('#c')), 'the closed one doesn\'t');
+  }, '::tab-panel is one box around the open tab\'s content');
+
+  promise_test(async (t) => {
+    assert_pseudos();
+    const $ = await fixture(t, THREE_TABS);
+    addStyle(t, '#tabs > #t2::tab-panel { padding-left: 50px; } #tabs > tab:open::tab-panel { padding-top: 25px; }');
+    const left = box($('#tabs')).left;
+    near(box($('#c1')).left, left, 'the first tab\'s panel has its own style (#layout: each tab has a ::tab-panel)');
+    near(box($('#c1')).top, labelBoxes($)[0].bottom + 25, 'and the one for tab:open::tab-panel (#selectors)');
+    $('#t2').open = true;
+    await rendered();
+    near(box($('#c2')).left, left + 50, 'and the second tab\'s has another');
+  }, 'each tab\'s ::tab-panel can be styled apart');
+
+  promise_test(async (t) => {
+    assert_pseudos();
+    const $ = await fixture(t, THREE_TABS);
+    addStyle(t, '#tabs > tab::tab-panel { display: block; }');
+    await rendered();
+    assert_true(visible($('#c1')), 'the open tab\'s content shows');
+    for (const id of ['#c2', '#c3']) {
+      assert_false(visible($(id)), 'content of a closed tab stays hidden when the page sets display on every panel, through content-visibility: hidden (#layout, suggested styles; #a11y: "Closed panels aren\'t rendered")');
+    }
+    $('#c2').tabIndex = 0;
+    $('#c2').focus();
+    assert_not_equals(document.activeElement, $('#c2'), 'and can\'t be focused');
+  }, 'a page that sets display on ::tab-panel does not show the closed panels');
+
+  promise_test(async (t) => {
+    assert_pseudos();
+    const $ = await fixture(t, THREE_TABS);
+    const hideStrip = addStyle(t, '#tabs::tab-list { display: none; }');
+    assert_array_equals([...$('#tabs').tabs].map((tab) => visible(labelOf(tab))), [false, false, false], 'with no box for the strip there are none for the labels in it (#layout)');
+    assert_true(visible($('#c1')), 'the open panel still shows');
+    near(box($('#c1')).top, box($('#tabs')).top, 'at the top');
+    hideStrip.remove();
+    addStyle(t, '#tabs > tab::tab-panel { display: none; }');
+    assert_true(visible(labelOf($('#t1'))), 'the strip is back');
+    assert_false(visible($('#c1')), 'and hiding the panel hides its content');
+  }, 'display: none on a part hides what is in it');
+
+  promise_test(async (t) => {
+    assert_pseudos();
+    const $ = await fixture(t, THREE_TABS);
+    // The label's inherited properties are set to inherit, in case the browser's own style for labels sets one.
+    addStyle(t, `#tabs { color: rgb(1, 2, 3); } #t1 { color: rgb(4, 5, 6); font-style: italic; font-weight: 300; }
+      #t1 > label { color: inherit; font-style: inherit; font-weight: inherit; }
+      #tabs::tab-list { font-weight: 900; } #t1::tab-panel { text-align: right; }`);
+    const style = (element, pseudo) => getComputedStyle(element, pseudo);
+    assert_equals(style($('#tabs'), '::tab-list').color, 'rgb(1, 2, 3)', '::tab-list inherits from the tabs element: it is a tree-abiding pseudo-element (#layout)');
+    assert_equals(style($('#t1'), '::tab-panel').color, 'rgb(4, 5, 6)', '::tab-panel inherits from its tab');
+    assert_equals(style($('#tabs'), '::tab-list').fontWeight, '900', '::tab-list takes the page\'s styles');
+    assert_equals(style($('#t1'), '::tab-panel').textAlign, 'right', 'and so does ::tab-panel');
+    const label = style(labelOf($('#t1')));
+    assert_equals(label.color, 'rgb(4, 5, 6)', 'a label still inherits from its tab (#layout, the note on moving the boxes)');
+    assert_equals(label.fontStyle, 'italic', 'for every inherited property');
+    assert_equals(label.fontWeight, '300', 'and not from ::tab-list, where its box is, and whose font-weight is 900');
+  }, 'what the parts and the labels inherit');
+
+  promise_test(async (t) => {
+    assert_pseudos();
+    const $ = await fixture(t, THREE_TABS);
+    addStyle(t, '#tabs::before { content: ""; display: block; height: 30px; }');
+    near(labelBoxes($)[0].top, box($('#tabs')).top, 'the strip is the element\'s first child box, before ::before (#layout)');
+    near(box($('#c1')).top, labelBoxes($)[0].bottom + 30, 'which is between the strip and the panel');
+  }, '::tab-list comes before ::before');
+
+  promise_test(async (t) => {
+    assert_pseudos();
+    const $ = await fixture(t, between(THREE_TABS));
+    addStyle(t, '#tabs { width: 170px; } #tabs::tab-list { flex-wrap: wrap; }');
+    const [one, two, three] = labelBoxes($);
+    near(two.top, one.top, 'two labels fit on the first row');
+    near(three.top, one.bottom, 'the third is on the next (#strip-overflow)');
+    near(three.left, one.left, 'at its start');
+    near(box($('#c1')).top, three.bottom, 'above the panel');
+    await tabIn($);
+    await pressKeys(Key.Right, Key.Right);
+    assert_equals(document.activeElement, labelOf($('#t3')), 'Right goes from the end of one row to the start of the next (#strip-overflow)');
+  }, 'a strip that wraps');
+
+  promise_test(async (t) => {
+    assert_pseudos();
+    const $ = await fixture(t, between(THREE_TABS));
+    addStyle(t, '#tabs { width: 100px; } #tabs::tab-list { overflow-x: auto; }');
+    const inside = (id) => {
+      const [label, strip] = [box(labelOf($(id))), box($('#tabs'))];
+      return label.left >= strip.left - 1.5 && label.right <= strip.right + 1.5;
+    };
+    assert_true(inside('#t1'), 'the first label is in view');
+    assert_false(inside('#t3'), 'the third is not: the labels are on one line, wider than the strip');
+    assert_less_than_equal(document.documentElement.scrollWidth, document.documentElement.clientWidth, 'and the strip, not the page, scrolls (#strip-overflow)');
+    await tabIn($);
+    await pressKeys(Key.End);
+    await rendered();
+    assert_equals(document.activeElement, labelOf($('#t3')), 'End focuses the last label');
+    assert_true(inside('#t3'), 'and scrolls it into view, as focusing any element does (#strip-overflow)');
+  }, 'a strip that scrolls shows the label that gets focus');
+
+  promise_test(async (t) => {
+    assert_pseudos();
+    const $ = await fixture(t, THREE_TABS.replace('<tabs', '<tabs orientation="vertical"'));
+    addStyle(t, '#tabs::tab-list { padding-right: 25px; }');
+    const [one, two, three] = labelBoxes($);
+    near(two.top, one.bottom, 'the strip is a column (#layout, tabs[orientation=vertical i]::tab-list)');
+    near(three.top, two.bottom, 'of all the labels');
+    near(box($('#c1')).left, one.right + 25, 'and the panel follows it on the inline axis, past its padding');
+    near(box($('#c1')).top, one.top, 'level with the first label');
+  }, '::tab-list in vertical tabs');
+</script>

@@ -66,4 +66,178 @@
     assert_true($('#t2').matches(':open'), 'the second, once opened');
     assert_false($('#t1').matches(':open'), 'the first, once closed');
   }, ':open matches the open tab');
+
+  const labels = ($) => [...$('#tabs').tabs].map((tab) => box(labelOf(tab)));
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `
+      <tabs id="tabs"><tab id="t1"><label>One</label>First text</tab><tab id="t2"><label>Two</label>Second text</tab></tabs>`);
+    const shown = () => ['First text', 'Second text'].map((text) => $('#tabs').innerText.includes(text));
+    assert_array_equals(shown(), [true, false], 'text directly in a closed tab isn\'t rendered, so it isn\'t in innerText: all of a tab\'s children but its label are panel content (#layout)');
+    $('#t2').open = true;
+    await rendered();
+    assert_array_equals(shown(), [false, true], 'and shows once the tab opens');
+  }, 'text directly in a tab shows only while the tab is open');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `
+      <tabs id="tabs" style="width: 400px">
+        <tab id="t1"><label>One</label><p>Short</p></tab>
+        <tab id="t2"><label>Two</label><div style="height: 500px; width: 900px">Tall</div></tab>
+      </tabs>`);
+    const closed = box($('#tabs')).height;
+    assert_less_than(closed, 300, 'a closed panel takes no space (#layout)');
+    assert_less_than_equal(document.documentElement.scrollWidth, document.documentElement.clientWidth, 'nor does it make the page scroll');
+    $('#t2').open = true;
+    await rendered();
+    assert_greater_than_equal(box($('#tabs')).height, 500, 'an open one does');
+    $('#t1').open = true;
+    await rendered();
+    assert_near(box($('#tabs')).height, closed, 'and the space is gone when it closes');
+  }, 'a closed panel takes no space');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `
+      <tabs id="tabs"><tab id="t1"><label>One</label><b id="b">bold</b> and <i id="i">italic</i></tab><tab><label>Two</label><p>2</p></tab></tabs>`);
+    assert_true(visible(labelOf($('#t1'))), 'the label shows');
+    assert_near(box($('#b')).bottom, box($('#i')).bottom, 'inline content of a panel runs on one line, because the panel is one block box (#layout, ::tab-panel is display: block)');
+    assert_greater_than_equal(box($('#i')).left, box($('#b')).right, 'in order');
+    assert_greater_than_equal(box($('#b')).top + 1.5, box(labelOf($('#t1'))).bottom, 'below the label');
+  }, 'the content of a panel lays out as in one block');
+
+  for (const orientation of ['horizontal', 'vertical']) {
+    promise_test(async (t) => {
+      assert_supported();
+      const $ = await fixture(t, `
+        <tabs id="tabs" orientation="${orientation}">
+          <tab id="t1"><label>One</label><p id="p1">First</p><p id="p2">Second</p></tab><tab><label>Two</label><p>2</p></tab><tab><label>Three</label><p>3</p></tab>
+        </tabs>`);
+      const [p1, p2] = [box($('#p1')), box($('#p2'))];
+      assert_true(p2.top >= p1.bottom, 'blocks in a panel stack, as in any block box (#layout)');
+      assert_near(p2.left, p1.left, 'at the same place across');
+      assert_greater_than(p1.width, box($('#tabs')).width / 2, 'and the panel fills the space beside or below the labels');
+    }, `the blocks in a panel stack, in ${orientation} tabs`);
+  }
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `<div dir="rtl">${THREE_TABS}</div>`);
+    let [one, two, three] = labels($);
+    assert_near(two.top, one.top, 'the labels are in a row');
+    assert_true(two.right <= one.left + 1.5 && three.right <= two.left + 1.5, 'from right to left: the strip runs along the inline axis (#the-tabs-element)');
+    const { left, right } = box($('#tabs'));
+    assert_less_than(right - one.right, one.left - left, 'starting at the right side, which may have room before the first label in a platform\'s style');
+    $('#tabs').orientation = 'vertical';
+    await rendered();
+    [one, two, three] = labels($);
+    assert_true(one.bottom <= two.top + 1.5 && two.bottom <= three.top + 1.5, 'vertical tabs stack from top to bottom');
+    assert_true(box($('#c1')).right <= Math.min(one.left, two.left, three.left) + 1.5, 'at the panel\'s inline start, which is on the right (#the-tabs-element)');
+  }, 'the tab strip in right-to-left tabs');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `<div style="writing-mode: vertical-rl">${THREE_TABS}</div>`);
+    let [one, two, three] = labels($);
+    assert_near(two.right, one.right, 'the labels are in one line');
+    assert_true(one.bottom <= two.top + 1.5 && two.bottom <= three.top + 1.5, 'which runs along the inline axis, from top to bottom in this writing mode (#the-tabs-element)');
+    assert_true(box($('#c1')).right <= Math.min(one.left, two.left, three.left) + 1.5, 'with the panel after it on the block axis');
+    $('#tabs').orientation = 'vertical';
+    await rendered();
+    [one, two, three] = labels($);
+    assert_true(two.right <= one.left + 1.5 && three.right <= two.left + 1.5, 'vertical tabs run along the block axis, from right to left (#the-tabs-element)');
+    assert_true(box($('#c1')).top >= Math.max(one.bottom, two.bottom, three.bottom) - 1.5, 'at the panel\'s inline start, which is above it');
+  }, 'the tab strip in a vertical writing mode');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    const before = labels($);
+    assert_true(before.every((label) => label.width > 0), 'the labels show');
+    const extra = document.createElement('div');
+    extra.innerHTML = '<tabs id="second"><tab><label>A</label><p>1</p></tab><script></' + 'script><template><p>2</p></template><tab id="b"><label>B</label><p>2</p></tab></tabs>';
+    $('#tabs').after(extra);
+    await rendered();
+    const second = $('#second');
+    const [a, b] = [...second.tabs].map((tab) => box(labelOf(tab)));
+    assert_near(a.top, b.top, 'the labels on both sides of a script and a template are in one row (#the-tabs-element: other children aren\'t tabs)');
+    assert_equals(second.tabs.length, 2, 'and only the tab elements are tabs');
+  }, 'script-supporting elements between tabs are not part of the strip');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const source = THREE_TABS.trim();
+    const $ = await fixture(t, source);
+    $('#tabs').selectedIndex = 1;
+    await rendered();
+    assert_true(visible($('#c2')) && !visible($('#c1')), 'the second tab is open');
+    assert_equals(labelOf($('#t3')).parentNode, $('#t3'), 'the labels stay in their tabs in the DOM (#layout)');
+    assert_equals($('#tabs').outerHTML, source.replace('id="t2"', 'id="t2" open=""'), 'the browser adds nothing to the markup but the open attribute (#the-selected-tab: "without the user agent adding attributes")');
+  }, 'rendering changes nothing in the DOM');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `<tabs id="tabs"><tab id="t1"><label>One</label><p>1 <label id="inner">In the panel</label></p></tab><tab id="t2" disabled><label>Two</label><p>2</p></tab></tabs>`);
+    const style = (element) => getComputedStyle(element);
+    assert_not_equals(style(labelOf($('#t1'))).display, 'inline', 'a tab label is a box of its own in the strip, a block in the suggested styles (#layout)');
+    assert_equals(style(labelOf($('#t1'))).userSelect, 'none', 'its text can\'t be selected (#layout, suggested styles)');
+    assert_equals(style($('#inner')).display, 'inline', 'a label in the panel has the usual style');
+    assert_not_equals(style($('#inner')).userSelect, 'none', 'and its text can be selected');
+    addStyle(t, 'label { color: rgb(1, 2, 3); padding: 0; display: inline-block; user-select: text; cursor: pointer; } tab { color: rgb(4, 5, 6); } tabs { display: inline-block; }');
+    for (const tab of $('#tabs').tabs) {
+      const label = style(labelOf(tab));
+      assert_equals(label.color, 'rgb(1, 2, 3)', 'the page\'s styles win over the browser\'s, whatever their specificity: "Authors can change every part of it" (#layout)');
+      assert_equals(label.paddingLeft, '0px', 'padding too');
+      assert_equals(label.userSelect, 'text', 'and user-select');
+      assert_equals(label.cursor, 'pointer', 'and cursor');
+    }
+    assert_equals(style($('#tabs')).display, 'inline-block', 'the page can change the element\'s own display');
+  }, 'the styles of tab labels, which the page can override');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `${THREE_TABS}<div><tab id="loose" open><label>Loose</label></tab></div>`);
+    addStyle(t, 'tab > label { color: rgb(1, 1, 1); } tab:open > label { color: rgb(2, 2, 2); }');
+    const matching = () => $('#tabs').parentElement.querySelectorAll('tab:open');
+    const colors = () => [...$('#tabs').tabs].map((tab) => getComputedStyle(labelOf(tab)).color);
+    assert_array_equals(matching(), [$('#t1')], ':open matches the open tab, and not a tab outside a tabs element, even if it has an open attribute (#selectors)');
+    assert_array_equals(colors(), ['rgb(2, 2, 2)', 'rgb(1, 1, 1)', 'rgb(1, 1, 1)'], 'tab:open > label styles the open tab\'s label');
+    $('#t1').disabled = true;
+    assert_array_equals(matching(), [$('#t2')], 'it follows the open state when the first tab is disabled');
+    assert_array_equals(colors(), ['rgb(1, 1, 1)', 'rgb(2, 2, 2)', 'rgb(1, 1, 1)'], 'and so do the styles');
+    $('#t2').remove();
+    assert_array_equals(matching(), [$('#t3')], 'and when it is removed');
+    assert_equals(getComputedStyle(labelOf($('#t3'))).color, 'rgb(2, 2, 2)', 'and so do the styles');
+    const added = document.createElement('tab');
+    $('#tabs').prepend(added);
+    assert_array_equals(matching(), [added], 'and when a tab is inserted before it');
+  }, ':open follows the open state, not the attribute');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    addStyle(t, '#tabs { width: 120px; } #tabs label { white-space: nowrap; width: 80px; flex: none; }');
+    const [one, two, three] = labels($);
+    assert_near(two.top, one.top, 'the strip doesn\'t wrap by itself (#strip-overflow: "a flex container that doesn\'t wrap")');
+    assert_near(three.top, one.top, 'so labels that don\'t fit stay in the row');
+    assert_greater_than(three.right, box($('#tabs')).right, 'and overflow it');
+    assert_true(box($('#c1')).top >= one.bottom - 1.5, 'the panel is below the one row');
+  }, 'labels that don\'t fit stay in one row');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    const layout = () => {
+      const [one, two] = labels($);
+      return two.top >= one.bottom - 1.5 ? 'column' : two.left >= one.right - 1.5 ? 'row' : 'neither';
+    };
+    for (const [value, expected] of [['vertical', 'column'], ['diagonal', 'row'], ['VERTICAL', 'column'], ['', 'row'], ['vertical', 'column'], ['horizontal', 'row'], [null, 'row']]) {
+      if (value === null) $('#tabs').removeAttribute('orientation');
+      else $('#tabs').setAttribute('orientation', value);
+      await rendered();
+      assert_equals(layout(), expected, `the labels with ${value === null ? 'no orientation' : `orientation="${value}"`} (#the-tabs-element: matched in any case, and any other value is Horizontal)`);
+    }
+  }, 'the layout follows the orientation attribute as it changes');
 </script>

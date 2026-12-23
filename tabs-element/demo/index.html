@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tabs element: native implementation demo</title>
+<!-- This page tests the browser's own implementation. It must never load the polyfill. -->
+<link rel="stylesheet" href="../../resources/native-demo.css">
+<script src="../../resources/native-demo.js"
+        data-feature="the tabs and tab elements"
+        data-native="'HTMLTabsElement' in window"
+        data-flag="Enable HTML Additions"
+        data-polyfill-demo="../polyfill/demo.html"></script>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+  body { max-width: 56rem; margin: 0 auto; padding: 1rem; }
+  button { font: inherit; }
+  code, output { font-family: ui-monospace, monospace; }
+  h2 { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid light-dark(#d1d9e0, #3d444d); }
+  .spec { color: light-dark(#59636e, #9198a1); }
+  .example { padding: 0.75rem 1rem; border: 1px solid light-dark(#d1d9e0, #3d444d); border-radius: 0.375rem; }
+  output { display: block; white-space: pre-wrap; }
+  /* Fixtures for the automated checks: rendered, but not seen. Sizes are fixed, so fonts and zoom don't matter. */
+  .scratch { position: fixed; top: 0; left: 0; width: 400px; opacity: 0; pointer-events: none; font: 16px/20px sans-serif; }
+  .scratch p { margin: 0; }
+  .sized > tab > label { margin: 0; border: 0; padding: 0; width: 80px; height: 20px; flex: none; }
+  .sized::tab-list { min-width: 0; min-height: 0; margin: 0; border: 0; padding: 40px 0 0 60px; }
+  .sized > tab::tab-panel { margin: 0; border: 0; padding: 0 0 0 24px; }
+  /* The spec's styling example (#example-styling) and its scrolling strip (#example-strip-overflow), on tabs of their own so the
+     other rows show the browser's default look. Without support the rules for the pseudo-elements are dropped. */
+  .styled::tab-list { gap: 0.25rem; border-block-end: 2px solid #4a6cf7; }
+  .styled > tab > label { padding: 0.5rem 1rem; border-radius: 0.5rem 0.5rem 0 0; box-shadow: none; }
+  .styled > tab:open > label { background: #4a6cf7; color: white; font-weight: bold; }
+  .styled > tab > label:focus-visible { outline: 2px solid #e8710a; }
+  .styled > tab::tab-panel { padding: 1rem; background: #4a6cf722; }
+  .scrolling { max-width: 16rem; }
+  .scrolling::tab-list { overflow-x: auto; }
+  .scrolling > tab > label { flex: none; white-space: nowrap; }
+  .no-ring > tab > label:focus { outline: none; }
+</style>
+
+<div id="native-demo-banner"></div>
+
+<header>
+  <h1>Tabs element: native implementation demo</h1>
+  <p>
+    This page checks the browser’s own implementation of <code>&lt;tabs&gt;</code> and <code>&lt;tab&gt;</code> against the
+    <a href="../spec/index.html">Tabs Element spec</a>. It loads <strong>no polyfill</strong>. In a browser without the feature, every
+    check of the feature reads <strong>NOT SUPPORTED</strong>, the checks of behavior the feature must not change read
+    <strong>UNCHANGED</strong>, and the checks by eye are disabled. To see the behavior in any browser, use the
+    <a href="../polyfill/demo.html">polyfill demo</a>.
+  </p>
+  <p>
+    Rows marked <strong>PASS</strong>, <strong>FAIL</strong>, <strong>NOT SUPPORTED</strong>, or <strong>UNCHANGED</strong> are checked by script
+    when the page loads, on tabs of their own, so using the examples doesn’t change them; <strong>Run the checks again</strong> repeats them. A row
+    that reads <strong>PASSES WITHOUT THE FEATURE</strong> is a broken check. Rows marked <strong>CHECK BY EYE</strong> are for you: script
+    can’t press keys, move the pointer, or see what is drawn. Follow the instruction, compare with the reference, and press Pass or Fail. Each
+    row links to the part of the spec it checks.
+  </p>
+</header>
+
+<main id="main">
+  <section aria-labelledby="choosing-heading">
+    <h2 id="choosing-heading">Choosing a tab</h2>
+    <p class="spec">A click on a label opens its tab and closes the others. <code>beforetoggle</code> fires at both tabs first, and either can refuse;
+      then <code>change</code> at the tabs element, and <code>toggle</code> at both tabs. A disabled tab can’t be chosen.</p>
+    <div class="example">
+      <button type="button" id="before">Focus here first</button>
+      <tabs id="product">
+        <tab id="overview" open><label>Overview</label><p>A lightweight tent for two.</p></tab>
+        <tab id="specs"><label>Specs</label><p>It weighs 1.2 kg. <a href="#choosing-heading">All the specs</a></p></tab>
+        <tab id="reviews" disabled><label>Reviews</label><p>No reviews yet.</p></tab>
+        <tab id="shipping"><label>Shipping</label><p>Ships in two days.</p></tab>
+      </tabs>
+      <button type="button">After the tabs</button>
+      <output id="product-state" aria-live="polite"></output>
+      <output id="product-events"></output>
+    </div>
+    <div id="choosing-checks"></div>
+  </section>
+
+  <section aria-labelledby="selection-heading">
+    <h2 id="selection-heading">Which tab is open</h2>
+    <p class="spec">The first tab marked <code>open</code>, or else the first that isn’t disabled, or else the first. Marking a tab <code>open</code>
+      takes the attribute off the others.</p>
+    <div id="selection-checks"></div>
+  </section>
+
+  <section aria-labelledby="script-heading">
+    <h2 id="script-heading">Script</h2>
+    <p class="spec"><code>tabs</code>, <code>selectedTab</code>, <code>selectedIndex</code>, <code>orientation</code>, and <code>activation</code> on the tabs
+      element, and <code>open</code> and <code>disabled</code> on a tab. Changes by script fire <code>toggle</code> only.</p>
+    <div id="script-checks"></div>
+  </section>
+
+  <section aria-labelledby="keyboard-heading">
+    <h2 id="keyboard-heading">The keyboard</h2>
+    <p class="spec">The strip is one Tab stop. The arrow keys, Home, and End move between tabs and open them, or only move focus with
+      <code>activation="manual"</code>. They stop on disabled tabs without opening them.</p>
+    <div id="keyboard-checks"></div>
+  </section>
+
+  <section aria-labelledby="focus-heading">
+    <h2 id="focus-heading">Focus and the panel</h2>
+    <p class="spec">Tab goes from any label into the open panel. A panel with nothing to focus in it is a stop itself.</p>
+    <div id="focus-checks"></div>
+  </section>
+
+  <section aria-labelledby="revealing-heading">
+    <h2 id="revealing-heading">Links and find-in-page</h2>
+    <p class="spec">A link to a closed tab, or to anything in it, opens the tab. So does find-in-page.</p>
+    <div id="revealing-checks"></div>
+  </section>
+
+  <section aria-labelledby="label-heading">
+    <h2 id="label-heading">The label</h2>
+    <p class="spec">A tab’s first <code>label</code> child names it and labels no control. The browser provides a label for a tab without one.</p>
+    <div id="label-checks"></div>
+  </section>
+
+  <section aria-labelledby="rendering-heading">
+    <h2 id="rendering-heading">Layout and styling</h2>
+    <p class="spec">The labels are in <code>::tab-list</code>, in a row above the panel, or in a column beside it. The open tab’s content is in its
+      <code>::tab-panel</code>. <code>:open</code> matches the open tab.</p>
+    <div id="rendering-checks"></div>
+  </section>
+
+  <section aria-labelledby="a11y-heading">
+    <h2 id="a11y-heading">Assistive technology</h2>
+    <p class="spec">The strip is a tab list, the labels are its tabs, and the open tab is a tab panel.</p>
+    <div id="a11y-checks"></div>
+  </section>
+</main>
+
+<script>
+  'use strict';
+  const D = NativeDemo;
+  const spec = (anchor) => `../spec/index.html#${anchor}`;
+  const $ = (id) => document.getElementById(id);
+  const labelOf = (tab) => tab.querySelector(':scope > label');
+
+  // The first example: what it says now, and the events it fired.
+  const product = $('product');
+  const log = [];
+  const shown = () => {
+    $('product-state').value = `selectedIndex: ${product.selectedIndex}   selectedTab: ${product.selectedTab?.id}   marked open: ${[...product.querySelectorAll('tab[open]')].map((tab) => tab.id).join(', ') || '(none)'}`;
+    $('product-events').value = `events: ${log.slice(-5).join(';  ') || '(none yet)'}`;
+  };
+  for (const tab of product.querySelectorAll('tab')) {
+    for (const type of ['beforetoggle', 'toggle']) {
+      tab.addEventListener(type, (event) => { log.push(`${type} at ${tab.id} (${event.newState})${event.isTrusted ? '' : ' (untrusted)'}`); shown(); });
+    }
+  }
+  product.addEventListener('change', (event) => { log.push(`change${event.isTrusted ? '' : ' (untrusted)'}`); shown(); });
+  // The first toggle event, for the tab that is open when the page loads, isn't part of what the reader does.
+  addEventListener('load', () => setTimeout(() => { log.length = 0; shown(); }, 50));
+  shown();
+
+  // Each automated check builds its own tabs in a box at the top of the page and removes them before it returns.
+  function box(html) {
+    const element = document.createElement('div');
+    element.className = 'scratch';
+    element.setAttribute('aria-hidden', 'true');
+    element.innerHTML = html;
+    document.body.append(element);
+    return element;
+  }
+  function scratch(html, fn) {
+    const element = box(html);
+    const done = () => element.remove();
+    let result;
+    try { result = fn((id) => element.querySelector(`#${id}`), element); } catch (error) { done(); throw error; }
+    if (typeof result?.then === 'function') return result.finally(done);
+    done();
+    return result;
+  }
+  const THREE = (attributes = '', first = '') => `<tabs id="tabs" ${attributes}><tab id="t1" ${first}><label>One</label><p id="c1"><span>First</span></p></tab>` +
+    '<tab id="t2"><label>Two</label><p id="c2"><span>Second</span></p></tab><tab id="t3"><label>Three</label><p id="c3"><span>Third</span></p></tab></tabs>';
+  const wait = (ms = 50) => new Promise((resolve) => setTimeout(resolve, ms));
+  const record = (x) => {
+    const events = [];
+    for (const id of ['t1', 't2', 't3']) for (const type of ['beforetoggle', 'toggle']) x(id).addEventListener(type, (event) => events.push(`${type} ${id} ${event.newState}`));
+    x('tabs').addEventListener('change', () => events.push('change'));
+    return events;
+  };
+  const visible = (x) => ['c1', 'c2', 'c3'].filter((id) => x(id).firstChild.checkVisibility()).join(' ') || '(none)';
+  const rect = (element) => element.getBoundingClientRect();
+
+  // What the checks by eye need: tabs work here.
+  const works = () => scratch(THREE(), (x) => {
+    x('tabs').selectedIndex = 1;
+    return (x('t2').hasAttribute('open') && visible(x) === 'c2') || 'Setting selectedIndex doesn’t open a tab here, so the browser doesn’t implement the feature.';
+  });
+  const worksWith = (...selectors) => () => {
+    const missing = selectors.filter((selector) => !CSS.supports(`selector(${selector})`));
+    return missing.length ? `${missing.join(', ')} doesn’t parse here, so the page’s rules for it are dropped.` : works();
+  };
+
+  // Tabs drawn with plain HTML and CSS, for the references. `focus`: the index of the label with the focus ring, or 'panel'.
+  function drawn(labels, open, text, { vertical = false, focus = null, disabled = [], dir = 'ltr', styled = false } = {}) {
+    const line = styled ? '2px solid #4a6cf7' : '1px solid GrayText';
+    const strip = labels.map((label, i) => `<span style="padding:${styled ? '0.5rem 1rem' : '0.25em 0.75em'};${disabled.includes(i) ? 'color:GrayText;' : ''}` +
+      `${i === open ? (styled ? 'background:#4a6cf7;color:white;font-weight:bold;' : `box-shadow:inset ${vertical ? (dir === 'rtl' ? '2px 0' : '-2px 0') : '0 -2px'} currentColor;`) : ''}` +
+      `${styled ? 'border-radius:0.5rem 0.5rem 0 0;' : ''}${i === focus ? 'outline:2px solid Highlight;' : ''}">${label}</span>`).join('');
+    return `<div dir="${dir}" style="${vertical ? 'display:flex' : ''}"><div style="display:flex;${styled ? 'gap:0.25rem;' : ''}${vertical ? `flex-direction:column;border-inline-end:${line}` : `border-block-end:${line}`}">${strip}</div>` +
+      `<div style="flex:1;padding:${styled ? '1rem;background:#4a6cf722' : '0.5em'};${focus === 'panel' ? 'outline:2px solid Highlight;outline-offset:-2px' : ''}"><p>${text}</p></div></div>`;
+  }
+
+  // Choosing a tab.
+  D.check('click() on a label opens its tab, with beforetoggle twice, then change, then toggle twice', spec('selecting-a-tab'), () => scratch(THREE(), async (x) => {
+    await wait();
+    const events = record(x);
+    labelOf(x('t2')).click();
+    await wait();
+    return D.same('open: t2, marked t2; beforetoggle t1 closed, beforetoggle t2 open, change, toggle t1 closed, toggle t2 open',
+      `open: ${x('tabs').selectedTab?.id}, marked ${[...x('tabs').querySelectorAll('[open]')].map((tab) => tab.id)}; ${events.join(', ') || '(no events)'}`);
+  }), { in: '#choosing-checks' });
+  D.check('Canceling beforetoggle at either tab keeps the open one', spec('example-beforetoggle'), () => scratch(THREE(), (x) => {
+    const got = [];
+    for (const id of ['t1', 't2']) {
+      const refuse = (event) => event.preventDefault();
+      x(id).addEventListener('beforetoggle', refuse);
+      labelOf(x('t2')).click();
+      got.push(`refused at ${id}: ${x('tabs').selectedTab?.id}`);
+      x(id).removeEventListener('beforetoggle', refuse);
+    }
+    labelOf(x('t2')).click();
+    return D.same('refused at t1: t1, refused at t2: t1, not refused: t2', `${got.join(', ')}, not refused: ${x('tabs').selectedTab?.id}`);
+  }), { in: '#choosing-checks' });
+  D.check('Choosing the open tab or a disabled one does nothing', spec('selecting-a-tab'), () => scratch(THREE(), async (x) => {
+    await wait();
+    x('t3').disabled = true;
+    const events = record(x);
+    labelOf(x('t1')).click();
+    labelOf(x('t3')).click();
+    await wait();
+    return D.same('open: t1, not marked open, no events', `open: ${x('tabs').selectedTab?.id}, ${x('t1').hasAttribute('open') ? 'marked' : 'not marked'} open, ${events.join(', ') || 'no events'}`);
+  }), { in: '#choosing-checks' });
+  D.look('A click on a label opens its tab, and “Reviews” can’t be chosen', spec('example-intro'), {
+    in: '#choosing-checks', precondition: works,
+    instruction: '<p>In the example above, click “Specs”: its panel replaces “A lightweight tent for two.”, the state says <code>selectedTab: specs</code>, and the ' +
+      'events are, in order, <code>beforetoggle</code> at overview and at specs, <code>change</code>, and <code>toggle</code> at overview and at specs, none of them “(untrusted)”. ' +
+      'Click “Reviews”, which looks disabled: nothing opens and nothing is logged.</p>',
+    reference: drawn(['Overview', 'Specs', 'Reviews', 'Shipping'], 1, 'It weighs 1.2 kg.', { disabled: [2] }),
+    referenceCaption: 'Reference, after the first click: a browser may use its platform’s look',
+  });
+
+  // Which tab is open.
+  D.check('The one marked open, else the first that isn’t disabled, else the first', spec('the-selected-tab'), () => {
+    const open = (...tabs) => scratch(`<tabs>${tabs.map((a, i) => `<tab id="t${i + 1}" ${a}><label>${i}</label></tab>`).join('')}</tabs>`, (x, all) => all.querySelector('tabs').selectedTab?.id);
+    return D.same('none marked: t1; second open: t2; first disabled: t2; all disabled: t1; disabled and open: t2; two marked open: t2',
+      `none marked: ${open('', '')}; second open: ${open('', 'open')}; first disabled: ${open('disabled', '')}; all disabled: ${open('disabled', 'disabled')}; ` +
+      `disabled and open: ${open('', 'disabled open')}; two marked open: ${open('', 'open', 'open')}`);
+  }, { in: '#selection-checks' });
+  D.check('Marking a tab open takes the attribute off the others at once, also outside the document', spec('exclusivity'), () => {
+    const tabs = document.createElement('tabs');
+    const [a, b] = ['a', 'b'].map((id) => { const tab = document.createElement('tab'); tab.id = id; tabs.append(tab); return tab; });
+    a.setAttribute('open', '');
+    b.setAttribute('open', '');
+    return D.same('open: b, a marked: false', `open: ${tabs.selectedTab?.id}, a marked: ${a.hasAttribute('open')}`);
+  }, { in: '#selection-checks' });
+  D.check('With none marked open, it follows the order and disabled', spec('the-selected-tab'), () => scratch(THREE(), (x) => {
+    const got = [x('tabs').selectedTab?.id];
+    x('tabs').prepend(x('t3')); got.push(x('tabs').selectedTab?.id);
+    x('t3').setAttribute('disabled', ''); got.push(x('tabs').selectedTab?.id);
+    x('t1').remove(); got.push(x('tabs').selectedTab?.id);
+    return D.same('t1, third moved first: t3, then disabled: t1, then t1 removed: t2', `${got[0]}, third moved first: ${got[1]}, then disabled: ${got[2]}, then t1 removed: ${got[3]}`);
+  }), { in: '#selection-checks' });
+
+  // Script.
+  D.check('selectedIndex, selectedTab, and tabs', spec('the-tabs-idl'), () => scratch(THREE(), (x) => {
+    const tabs = x('tabs');
+    const got = [`length ${tabs.tabs?.length}`, `${tabs.tabs instanceof HTMLCollection ? 'an' : 'not an'} HTMLCollection`, `index ${tabs.selectedIndex}`];
+    tabs.selectedIndex = 2; got.push(`set to 2: ${tabs.selectedTab?.id}`);
+    tabs.selectedIndex = 9; got.push(`set to 9: ${tabs.selectedTab?.id}`);
+    tabs.selectedIndex = -1; got.push(`set to -1: ${tabs.selectedTab?.id}`);
+    return D.same('length 3, an HTMLCollection, index 0, set to 2: t3, set to 9: t3, set to -1: t3', got.join(', '));
+  }), { in: '#script-checks' });
+  D.check('open reads the state, not the attribute, and setting it opens the tab', spec('the-tab-idl'), () => scratch(THREE(), (x) => {
+    const states = () => ['t1', 't2', 't3'].map((id) => x(id).open).join(' ');
+    const got = [states()];
+    x('t2').open = true; got.push(states());
+    x('t2').open = false; got.push(states());
+    return D.same('true false false; t2 opened: false true false; and set to false: true false false', `${got[0]}; t2 opened: ${got[1]}; and set to false: ${got[2]}`);
+  }), { in: '#script-checks' });
+  D.check('orientation and activation read as known values only', spec('the-tabs-element'), () => {
+    const tabs = document.createElement('tabs');
+    const got = [`${tabs.orientation} ${tabs.activation}`];
+    tabs.setAttribute('orientation', 'VERTICAL'); tabs.setAttribute('activation', 'Manual'); got.push(`${tabs.orientation} ${tabs.activation}`);
+    tabs.setAttribute('orientation', 'sideways'); tabs.setAttribute('activation', 'later'); got.push(`${tabs.orientation} ${tabs.activation}`);
+    return D.same('missing: horizontal auto; VERTICAL Manual: vertical manual; invalid: horizontal auto', `missing: ${got[0]}; VERTICAL Manual: ${got[1]}; invalid: ${got[2]}`);
+  }, { in: '#script-checks' });
+  D.check('Script fires toggle a task later, once for each tab, and no beforetoggle or change', spec('events'), () => scratch(THREE(), async (x) => {
+    await wait();
+    const events = record(x);
+    x('tabs').selectedIndex = 1;
+    x('t3').open = true;
+    const now = events.length;
+    await wait();
+    return D.same('at once: 0; later: toggle t1 closed, toggle t2 closed, toggle t3 open', `at once: ${now}; later: ${events.join(', ') || '(none)'}`);
+  }), { in: '#script-checks' });
+
+  // The keyboard.
+  D.look('The strip is one Tab stop, and the arrow keys, Home, and End open tabs', spec('keyboard'), {
+    in: '#keyboard-checks', precondition: works,
+    instruction: '<p>In the first example, click “Overview”, then “Focus here first”, and press Tab: “Overview” has the focus ring. Right arrow: “Specs” opens. Right arrow: ' +
+      'the ring goes to “Reviews”, and <strong>Specs stays open</strong>. Enter: nothing. Right arrow: “Shipping” opens. Right arrow: back around to “Overview”. End: “Shipping”. ' +
+      'Home: “Overview”. Up and Down arrow don’t move.</p>',
+    reference: drawn(['Overview', 'Specs', 'Reviews', 'Shipping'], 1, 'It weighs 1.2 kg.', { disabled: [2], focus: 2 }),
+    referenceCaption: 'Reference, after Right arrow twice',
+  });
+  D.look('With activation="manual", the keys only move focus, and Enter or Space opens', spec('example-manual-activation'), {
+    in: '#keyboard-checks', precondition: works,
+    live: '<tabs id="manual" activation="manual"><tab open><label>Sales</label><p>Up 4%.</p></tab><tab><label>Costs</label><p>Down 1%.</p></tab><tab><label>Forecast</label><p>Up 6%.</p></tab></tabs>',
+    instruction: '<p>Click “Sales” and press Right arrow twice: the ring is on “Forecast” and “Up 4%.” still shows. Enter: “Up 6%.” Press Left arrow, then Space: ' +
+      '“Down 1%.”, and the page doesn’t need another key. A click opens a tab at once.</p>',
+    reference: drawn(['Sales', 'Costs', 'Forecast'], 0, 'Up 4%.', { focus: 2 }),
+    referenceCaption: 'Reference, after Right arrow twice',
+  });
+  D.look('In vertical tabs, Up and Down arrow move', spec('keyboard'), {
+    in: '#keyboard-checks', precondition: works,
+    live: '<tabs orientation="vertical"><tab><label>Profile</label><p>Name and photo.</p></tab><tab><label>Notifications</label><p>Email and push.</p></tab><tab><label>Billing</label><p>Invoices.</p></tab></tabs>',
+    instruction: '<p>The labels are in a column at the left of the panel. Click “Profile” and press Down arrow: “Notifications” opens beside the labels. Up arrow twice: “Profile”, ' +
+      'then around to “Billing”. Left and Right arrow don’t move.</p>',
+    reference: drawn(['Profile', 'Notifications', 'Billing'], 1, 'Email and push.', { vertical: true, focus: 1 }),
+    referenceCaption: 'Reference, after Down arrow',
+  });
+  D.look('Right to left, the strip starts at the right and Left arrow goes to the next tab', spec('keyboard'), {
+    in: '#keyboard-checks', precondition: works,
+    live: '<tabs dir="rtl" lang="he"><tab><label>אחת</label><p>הראשונה</p></tab><tab><label>שתיים</label><p>השנייה</p></tab><tab><label>שלוש</label><p>השלישית</p></tab></tabs>',
+    instruction: '<p>The first label is at the <strong>right</strong>, and its tab is open. Click it and press <strong>Left</strong> arrow: the second tab opens. Right arrow: the first again.</p>',
+    reference: drawn(['אחת', 'שתיים', 'שלוש'], 1, 'השנייה', { dir: 'rtl', focus: 1 }),
+    referenceCaption: 'Reference, after Left arrow',
+  });
+  D.look('When the page refuses the switch, focus moves and the open tab stays', spec('example-canceled-focus'), {
+    in: '#keyboard-checks', precondition: works,
+    live: '<tabs id="guarded"><tab><label>Billing</label><p>Unsaved changes.</p></tab><tab><label>Shipping</label><p>Address.</p></tab><tab><label>Review</label><p>Summary.</p></tab></tabs>',
+    instruction: '<p>This page cancels <code>beforetoggle</code> at “Billing”. Click “Billing” and press Right arrow twice: the ring goes to “Shipping”, then “Review”, and ' +
+      '“Unsaved changes.” stays. Clicking “Shipping” doesn’t open it either.</p>',
+    reference: drawn(['Billing', 'Shipping', 'Review'], 0, 'Unsaved changes.', { focus: 2 }),
+  });
+  $('guarded')?.querySelector('tab').addEventListener('beforetoggle', (event) => event.preventDefault());
+
+  // Focus and the panel.
+  D.check('Script can focus the label of any tab, also a disabled one, and that opens nothing', spec('keyboard'), () => scratch(THREE(), (x) => {
+    x('t3').disabled = true;
+    const got = ['t1', 't2', 't3'].map((id) => { labelOf(x(id)).focus(); return document.activeElement === labelOf(x(id)); });
+    return D.same('focused: true true true; open: t1', `focused: ${got.join(' ')}; open: ${x('tabs').selectedTab?.id}`);
+  }), { in: '#focus-checks' });
+  D.check('An open tab with nothing to focus in its panel can have focus; one with a link, or closed, can’t', spec('panel-stop'),
+    () => scratch('<tabs><tab id="t1"><label>One</label><p>Text</p></tab><tab id="t2"><label>Two</label><p><a href="#">Link</a></p></tab></tabs>', (x, all) => {
+      const can = (id) => { document.activeElement?.blur(); x(id).focus(); return document.activeElement === x(id); };
+      const got = [can('t1'), x('t1').matches(':focus-visible'), can('t2')];
+      x('t2').open = true;
+      got.push(can('t2'), can('t1'));
+      return D.same('text panel: true, :focus-visible true; closed: false; with a link: false; closed text panel: false',
+        `text panel: ${got[0]}, :focus-visible ${got[1]}; closed: ${got[2]}; with a link: ${got[3]}; closed text panel: ${got[4]}`);
+    }), { in: '#focus-checks' });
+  D.look('Tab goes from the strip to the panel, or to what is in it', spec('example-panel-stop'), {
+    in: '#focus-checks', precondition: works,
+    instruction: '<p>In the first example, click “Overview” and press Tab: the ring goes around the <strong>whole panel</strong>. Tab: “After the tabs”. Shift+Tab twice: the panel, then “Overview”. ' +
+      'Press Right arrow, then Tab: the ring goes to the link “All the specs”, not around the panel. Click the text of a panel: no ring appears.</p>',
+    reference: drawn(['Overview', 'Specs', 'Reviews', 'Shipping'], 0, 'A lightweight tent for two.', { disabled: [2], focus: 'panel' }),
+    referenceCaption: 'Reference, after the first Tab',
+  });
+  D.look('From the label of a closed tab, Tab goes straight into the open panel', spec('example-leaving-the-strip'), {
+    in: '#focus-checks', precondition: works,
+    live: '<tabs activation="manual"><tab><label>Overview</label><p><a href="#focus-heading">First</a></p></tab><tab><label>Pricing</label><p><a href="#focus-heading">Second</a></p></tab>' +
+      '<tab open><label>Reviews</label><p><a href="#focus-heading">The first link in Reviews</a></p></tab></tabs>',
+    instruction: '<p>Click “Reviews” and press Left arrow twice, so the ring is on “Overview”. Press Tab once: the ring is on “The first link in Reviews”, without stopping on the “Reviews” label. ' +
+      'Press Shift+Tab: the “Reviews” label.</p>',
+  });
+  D.look('The page can’t take the focus ring of a label away', spec('a11y'), {
+    in: '#focus-checks', precondition: works,
+    live: '<tabs class="no-ring"><tab><label>One</label><p>First.</p></tab><tab><label>Two</label><p>Second.</p></tab></tabs>',
+    instruction: '<p>This page sets <code>outline: none</code> on these labels when they have focus. Click “One” and press Right arrow: the spec says the browser must make sure that there is still ' +
+      'some sign that “Two” has focus.</p>',
+  });
+
+  // Links and find-in-page.
+  D.check('A link to an element in a closed tab, or to a disabled tab, opens it, with toggle only', spec('revealing'), () => scratch(THREE(), async (x) => {
+    await wait();
+    const events = record(x);
+    x('c2').firstChild.id = 'demo-target';
+    x('t3').disabled = true;
+    x('t3').id = 'demo-tab';
+    const tabs = x('tabs');
+    D.fragment('demo-target');
+    await wait();
+    const first = tabs.selectedIndex;
+    D.fragment('demo-tab');
+    await wait();
+    D.fragment('');
+    return D.same('open: 1, then 2; toggle t1 closed, toggle t2 open, toggle t2 closed, toggle t3 open', `open: ${first}, then ${tabs.selectedIndex}; ${events.join(', ') || '(no events)'}`);
+  }), { in: '#revealing-checks' });
+  D.look('A link opens the tab and scrolls to its target', spec('example-fragment'), {
+    in: '#revealing-checks', precondition: works,
+    live: '<p style="margin:0"><a href="#poles">What are the poles made of?</a></p><tabs><tab open><label>Overview</label><p>A tent.</p></tab><tab><label>Specs</label>' +
+      '<table><tr><th>Weight<td>1.2 kg<tr id="poles"><th>Poles<td>Aluminum, 2</table></tab></tabs>',
+    instruction: '<p>Follow the link: “Specs” opens, and its row about poles is in view. Click “Overview”, then follow the link again: the same.</p>',
+  });
+  D.look('Find-in-page opens the tab that holds the match', spec('revealing'), {
+    in: '#revealing-checks', precondition: works,
+    live: '<tabs><tab open><label>First</label><p>Nothing to find here.</p></tab><tab><label>Second</label><p>zebrafish</p></tab><tab disabled><label>Third</label>dragonfruit</tab></tabs>',
+    instruction: '<p>Press Ctrl+F (Command+F on a Mac) and search for “zebra” and “fish” written as one word: “Second” opens and the match is highlighted. Search for “dragon” and “fruit” as one word: ' +
+      '“Third” opens, although it is disabled.</p>',
+  });
+
+  // The label.
+  D.check('A tab label labels no control, even with for, and a second label in the tab does', spec('the-tab-element'),
+    () => scratch('<input id="field"><tabs><tab id="t1"><label for="field">One</label><label id="second" for="field">Second</label></tab></tabs>', (x) =>
+      D.same('tab label: null; second label: field', `tab label: ${labelOf(x('t1')).control?.id ?? 'null'}; second label: ${x('second').control?.id}`)), { in: '#label-checks' });
+  D.check('A label outside tabs, or in a tab outside a tabs element, labels its control', spec('the-tab-element'),
+    () => scratch('<input id="field"><label id="a" for="field">A</label><tab><label id="b" for="field">B</label></tab>', (x) =>
+      D.same('field, field', `${x('a').control?.id}, ${x('b').control?.id}`)), { in: '#label-checks', unchanged: true });
+  D.check('A tab without a label gets one in the strip', spec('the-tab-element'),
+    () => scratch('<tabs id="tabs"><tab id="t1"><label>One</label></tab><tab><p>2</p></tab><tab id="t3"><label>Three</label></tab></tabs>', (x) => {
+      const gap = rect(labelOf(x('t3'))).left - rect(labelOf(x('t1'))).right;
+      return { pass: gap > 8, expected: 'room for a label between the first and the third', actual: gap > 8 ? 'room for a label' : `${Math.round(gap)}px between them` };
+    }), { in: '#label-checks' });
+  D.look('The label the browser provides says which tab it is', spec('the-tab-element'), {
+    in: '#label-checks', precondition: works,
+    live: '<tabs><tab><label>One</label><p>First.</p></tab><tab><p>Second, without a label.</p></tab><tab><label>Three</label><p>Third.</p></tab></tabs>',
+    instruction: '<p>The second label is something like “Tab 2”, in the page’s or the browser’s language. Click it: “Second, without a label.” Press Right arrow: “Three” opens.</p>',
+    reference: drawn(['One', 'Tab 2', 'Three'], 0, 'First.'),
+  });
+
+  // Layout and styling.
+  D.check('Only the open tab’s content shows, also text directly in a tab', spec('layout'),
+    () => scratch(`${THREE()}<tabs id="text"><tab><label>A</label>First text</tab><tab><label>B</label>Second text</tab></tabs>`, (x) => {
+      const got = [visible(x)];
+      x('t3').open = true;
+      got.push(visible(x));
+      // The box isn't seen, but it is rendered, so innerText has what shows.
+      return D.same('c1, then c3; First text: true, Second text: false', `${got.join(', then ')}; First text: ${x('text').innerText.includes('First text')}, Second text: ${x('text').innerText.includes('Second text')}`);
+    }), { in: '#rendering-checks' });
+  D.check('The labels are in a row above the panel, or with orientation="vertical" in a column beside it', spec('layout'), () => scratch(THREE(), (x) => {
+    const place = () => {
+      const [one, two] = ['t1', 't2'].map((id) => rect(labelOf(x(id))));
+      const panel = rect(x('c1').firstChild);
+      const labels = two.left >= one.right - 1.5 ? 'row' : two.top >= one.bottom - 1.5 ? 'column' : 'neither';
+      return `${labels}, panel ${panel.top >= two.bottom - 1.5 && labels === 'row' ? 'below' : panel.left >= Math.max(one.right, two.right) - 1.5 ? 'beside' : 'elsewhere'}`;
+    };
+    const horizontal = place();
+    x('tabs').setAttribute('orientation', 'vertical');
+    return D.same('row, panel below; vertical: column, panel beside', `${horizontal}; vertical: ${place()}`);
+  }), { in: '#rendering-checks' });
+  D.check('::tab-list is a box around the labels, and ::tab-panel one around the content', spec('layout'), () => scratch(THREE('class="sized"'), (x) => {
+    const [tabs, label, content] = [rect(x('tabs')), rect(labelOf(x('t1'))), rect(x('c1'))];
+    const near = (a, b) => Math.abs(a - b) <= 1.5;
+    const got = `${CSS.supports('selector(::tab-list)') && CSS.supports('selector(::tab-panel)') ? 'both parse' : 'they don’t parse'}; label at ${Math.round(label.left - tabs.left)}, ${Math.round(label.top - tabs.top)}; content at ${Math.round(content.left - tabs.left)}, ${Math.round(content.top - tabs.top)}`;
+    return { pass: CSS.supports('selector(::tab-list)') && CSS.supports('selector(::tab-panel)') && near(label.left - tabs.left, 60) && near(label.top - tabs.top, 40) && near(content.left - tabs.left, 24) && near(content.top - tabs.top, 60),
+      expected: 'both parse; label at 60, 40; content at 24, 60', actual: got };
+  }), { in: '#rendering-checks' });
+  D.check(':open matches the open tab, and not a tab outside a tabs element', spec('selectors'), () => scratch(`${THREE()}<div><tab id="loose" open></tab></div>`, (x) => {
+    const matching = () => ['t1', 't2', 't3', 'loose'].filter((id) => x(id).matches(':open')).join(' ') || '(none)';
+    const first = matching();
+    x('t2').open = true;
+    return D.same('t1, then t2', `${first}, then ${matching()}`);
+  }), { in: '#rendering-checks' });
+  D.check('details elements still open, and :open still matches them', spec('selectors'), () => scratch('<details id="d"><summary>More</summary></details>', (x) => {
+    const before = x('d').matches(':open');
+    x('d').open = true;
+    return D.same('false, then true', `${before}, then ${x('d').matches(':open')}`);
+  }), { in: '#rendering-checks', unchanged: true });
+  D.look('The default look: a strip, the open tab marked without color, a disabled tab in gray', spec('layout'), {
+    in: '#rendering-checks', precondition: works,
+    live: '<tabs><tab><label>Overview</label><p>A tent.</p></tab><tab open><label>Specs</label><p>It weighs 1.2 kg.</p></tab><tab disabled><label>Reviews</label><p>None yet.</p></tab></tabs>',
+    instruction: '<p>The labels look like a strip with a panel below. You can tell without color which tab is open, and “Reviews” looks disabled. Dragging over the labels selects no text, and the ' +
+      'cursor over them is the arrow. In forced colors (DevTools: Rendering, “forced-colors: active”) all of that is still so.</p>',
+    reference: drawn(['Overview', 'Specs', 'Reviews'], 1, 'It weighs 1.2 kg.', { disabled: [2] }),
+    referenceCaption: 'Reference, with the spec’s suggested styles: a browser may use its platform’s look',
+  });
+  D.look('The parts take the page’s styles', spec('example-styling'), {
+    in: '#rendering-checks', precondition: worksWith('::tab-list', '::tab-panel'),
+    live: '<tabs class="styled"><tab><label>JavaScript</label><p>fetch(url)</p></tab><tab open><label>Python</label><p>requests.get(url)</p></tab><tab><label>curl</label><p>curl $URL</p></tab></tabs>',
+    instruction: '<p>A blue line under the whole strip, not only under the labels; a gap between the labels; white text on blue for the open one; and a pale blue panel. Open the others: the blue follows.</p>',
+    reference: drawn(['JavaScript', 'Python', 'curl'], 1, 'requests.get(url)', { styled: true }),
+  });
+  D.look('A strip that the page makes scroll shows the label that gets focus', spec('strip-overflow'), {
+    in: '#rendering-checks', precondition: worksWith('::tab-list'),
+    live: '<tabs class="scrolling"><tab><label>January</label><p>1</p></tab><tab><label>February</label><p>2</p></tab><tab><label>March</label><p>3</p></tab><tab><label>September</label><p>9</p></tab><tab><label>December</label><p>12</p></tab></tabs>',
+    instruction: '<p>The labels are in one row, wider than the tabs, and only the strip scrolls. Click “January” and press End: “December” scrolls into view and opens. Press Home: “January” comes back.</p>',
+  });
+
+  // Assistive technology.
+  D.look('A screen reader finds a tab list with tabs and one panel', spec('a11y'), {
+    in: '#a11y-checks', precondition: works,
+    instruction: '<p>In the first example, with a screen reader or DevTools (Elements, Accessibility, full tree): a <code>tablist</code> with four <code>tab</code>s, one of them selected and “Reviews” disabled, ' +
+      'each with its position, such as “2 of 4”; and one <code>tabpanel</code>, named by the open tab’s label. The text of the closed tabs isn’t in the tree. Press Tab from “Overview”: ' +
+      'the panel is announced as “Overview, tab panel”, and its text is read.</p>',
+  });
+</script>
+</html>

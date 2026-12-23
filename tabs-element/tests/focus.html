@@ -1,0 +1,253 @@
+<!doctype html>
+<title>tabs element: focus and the panel stop</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/#keyboard">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/#leaving-the-strip">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/#panel-stop">
+<meta charset="utf-8">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/tabs.js"></script>
+<script src="resources/input.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const active = () => document.activeElement;
+  // Where focus is, as text: "label of t1", or the id of the focused element.
+  const where = () => {
+    const tab = active().parentElement;
+    return tab?.localName === 'tab' && active() === labelOf(tab) ? `label of ${tab.id}` : active().id || active().localName;
+  };
+  const LINKS = `
+    <tabs id="tabs" activation="manual">
+      <tab id="t1"><label>One</label><p><a id="a1" href="#">First link</a></p></tab>
+      <tab id="t2"><label>Two</label><p><a id="a2" href="#">Second link</a></p></tab>
+      <tab id="t3"><label>Three</label><p><a id="a3" href="#">Third link</a></p></tab>
+    </tabs>`;
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `${THREE_TABS}<div><tab id="loose"><label>Loose</label></tab></div>`);
+    $('#t3').disabled = true;
+    for (const id of ['t1', 't2', 't3']) {
+      labelOf($(`#${id}`)).focus();
+      assert_equals(where(), `label of ${id}`, 'script can focus the label of any tab, open, closed, or disabled (#keyboard)');
+      assert_equals($('#tabs').selectedIndex, 0, 'and that opens nothing');
+    }
+    labelOf($('#loose')).focus();
+    assert_equals(where(), 'label of t3', 'the label of a tab outside a tabs element isn\'t focusable: it has no tab behavior (#the-tab-element)');
+  }, 'script can focus the label of every tab');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, between(LINKS));
+    $('#t3').disabled = true;
+    await test_driver.click(labelOf($('#t2')));
+    assert_equals(where(), 'label of t2', 'a click on a closed tab\'s label focuses it (#keyboard)');
+    assert_equals($('#tabs').selectedTab, $('#t2'), 'and opens the tab');
+    await test_driver.click(labelOf($('#t3')));
+    assert_equals(where(), 'label of t3', 'a click on a disabled tab\'s label focuses it too (#leaving-the-strip: "a label that was clicked … while its tab stayed closed")');
+    assert_equals($('#tabs').selectedTab, $('#t2'), 'and doesn\'t open it');
+    await pressKeys(Key.Tab);
+    assert_equals(where(), 'a2', 'Tab goes from there into the open panel (#leaving-the-strip)');
+  }, 'a click focuses the label, of a disabled tab too');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, between(LINKS));
+    $('#before').focus();
+    await pressKeys(Key.Tab);
+    assert_equals(where(), 'label of t1', 'precondition: the open tab\'s label is a Tab stop');
+    $('#t1').disabled = true;
+    $('#t1').open = true;
+    $('#before').focus();
+    await pressKeys(Key.Tab);
+    assert_equals(where(), 'a1', 'Tab skips the label of an open tab that is disabled, and goes into its panel (#keyboard: "If the selected tab has a disabled attribute, no label is in that order")');
+    await pressKeys(Key.ShiftTab);
+    assert_equals(where(), 'before', 'and so does Shift+Tab');
+    labelOf($('#t1')).focus();
+    assert_equals(where(), 'label of t1', 'script can still focus it');
+    await pressKeys(Key.Tab);
+    assert_equals(where(), 'a1', 'and Tab goes from there into the open panel (#leaving-the-strip)');
+    assert_equals($('#tabs').selectedTab, $('#t1'), 'the open tab is unchanged');
+  }, 'the label of an open tab that is disabled is not a Tab stop');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, between(LINKS));
+    $('#t2').open = true;
+    await tabIn($);
+    assert_equals(where(), 'label of t2', 'only the open tab\'s label is a stop (#keyboard)');
+    labelOf($('#t1')).setAttribute('tabindex', '0');
+    await rendered();
+    await tabIn($);
+    assert_equals(where(), 'label of t1', 'an explicit tabindex makes a closed tab\'s label one too (#keyboard, the note about tabindex)');
+  }, 'an explicit tabindex on a label overrides the roving one');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, between(LINKS));
+    $('#t2').open = true;
+    const log = [];
+    for (const type of ['focus', 'blur', 'focusin', 'focusout']) labelOf($('#t2')).addEventListener(type, () => log.push(type));
+    for (const [from, key, to] of [['t1', Key.Tab, 'a2'], ['t3', Key.Tab, 'a2'], ['t1', Key.ShiftTab, 'before'], ['t3', Key.ShiftTab, 'before']]) {
+      labelOf($(`#${from}`)).focus();
+      assert_equals(where(), `label of ${from}`, 'focus is on the label of a closed tab');
+      log.length = 0;
+      await pressKeys(key);
+      assert_equals(where(), to, `${key === Key.Tab ? 'Tab' : 'Shift+Tab'} from the label of ${from} starts from the open tab's label (#leaving-the-strip)`);
+      assert_array_equals(log, [], 'and no focus or blur events fire at that label (#leaving-the-strip)');
+    }
+  }, 'leaving the strip from a closed tab\'s label fires no focus events at the open tab\'s label');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, between(THREE_TABS));
+    await test_driver.click($('#before'));
+    const log = [];
+    $('#t1').addEventListener('focus', (event) => log.push(event.target.id));
+    $('#t1').focus();
+    assert_equals(active(), $('#t1'), 'an open tab with nothing to focus in its panel is a focusable area (#panel-stop)');
+    assert_array_equals(log, ['t1'], 'the focus event fires at the tab');
+    assert_true($('#t1').matches(':focus'), 'it matches :focus');
+    assert_true($('#t1').matches(':focus-visible'), 'and :focus-visible, however it got focus');
+    $('#t1').blur();
+    assert_not_equals(active(), $('#t1'), 'blur() takes focus away');
+    assert_false($('#t1').matches(':focus'), 'and then it doesn\'t match :focus');
+  }, 'script can focus a panel stop, which then matches :focus and :focus-visible');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, between(THREE_TABS));
+    await tabIn($);
+    await pressKeys(Key.Tab);
+    assert_equals(active(), $('#t1'), 'the panel is a Tab stop (#panel-stop)');
+    assert_true($('#t1').matches(':focus-visible'), 'it matches :focus-visible');
+    $('#after').focus();
+    await test_driver.click($('#c1'));
+    assert_not_equals(active(), $('#t1'), 'clicking in the panel does not focus it (#panel-stop)');
+  }, 'clicking in a panel stop does not focus it');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `${between(THREE_TABS)}<div><tab id="loose"><label>Loose</label><p>Text</p></tab></div>`);
+    const focusable = (id) => {
+      $('#before').focus();
+      $(id).focus();
+      return active() === $(id);
+    };
+    assert_true(focusable('#t1'), 'the open tab, whose panel has nothing to focus, is focusable (#panel-stop)');
+    assert_false(focusable('#t2'), 'a closed tab isn\'t');
+    assert_false(focusable('#loose'), 'nor is a tab outside a tabs element');
+    $('#t2').open = true;
+    await rendered();
+    assert_true(focusable('#t2'), 'once opened, it is');
+    assert_false(focusable('#t1'), 'and the one that closed isn\'t');
+    $('#c2').innerHTML = '<a href="#">Link</a>';
+    await rendered();
+    assert_false(focusable('#t2'), 'with a link in its panel it isn\'t a panel stop, so it isn\'t focusable');
+    $('#t2').tabIndex = -1;
+    await rendered();
+    assert_true(focusable('#t2'), 'unless it has a tabindex attribute');
+  }, 'a tab is focusable only while it is a panel stop, or has a tabindex attribute');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, between(THREE_TABS));
+    await tabIn($);
+    await pressKeys(Key.Tab);
+    assert_equals(active(), $('#t1'), 'the panel has focus');
+    const link = document.createElement('a');
+    link.href = '#';
+    link.id = 'link';
+    link.textContent = 'Added';
+    $('#c1').append(' ', link);
+    await rendered();
+    assert_equals(active(), $('#t1'), 'it keeps focus when a link is added to it, although it is no panel stop any more (#panel-stop)');
+    await pressKeys(Key.Tab);
+    assert_equals(where(), 'link', 'Tab goes to the link');
+    await pressKeys(Key.ShiftTab);
+    assert_equals(where(), 'label of t1', 'and Shift+Tab goes back to the strip, not to the panel');
+  }, 'a panel that has focus keeps it when something focusable is added');
+
+  // A panel is a stop if nothing in it is in the Tab order. Focus goes from the strip to the panel, or to what is in it.
+  for (const [name, html, stop] of [
+    ['text directly in the tab', 'Just text', true],
+    ['nothing', '', true],
+    ['a disabled button', '<p><button disabled>Off</button></p>', true],
+    ['a link with tabindex="-1"', '<p><a href="#" tabindex="-1">Link</a></p>', true],
+    ['a link that is not displayed', '<p>Text <a href="#" style="display: none">Link</a></p>', true],
+    ['a link that is hidden', '<p>Text <span hidden><a href="#">Link</a></span></p>', true],
+    ['an inert link', '<div inert><a href="#">Link</a></div>', true],
+    ['an a element without href', '<p><a>Not a link</a></p>', true],
+    ['a link', '<p><a href="#" id="inside">Link</a></p>', false],
+    ['a link that is a child of the tab', '<a href="#" id="inside">Link</a>', false],
+    ['a text field', '<p><input id="inside"></p>', false],
+    ['an element with tabindex="0"', '<div tabindex="0" id="inside">Text</div>', false],
+    ['an editable element', '<div contenteditable id="inside">Text</div>', false],
+    ['a closed details element', '<details><summary id="inside">More</summary><a href="#">Link</a></details>', false],
+  ]) {
+    promise_test(async (t) => {
+      assert_supported();
+      const $ = await fixture(t, between(`<tabs id="tabs"><tab id="t1"><label>One</label>${html}</tab><tab id="t2"><label>Two</label><p>2</p></tab></tabs>`));
+      await tabIn($);
+      assert_equals(where(), 'label of t1', 'the strip');
+      await pressKeys(Key.Tab);
+      assert_equals(where(), stop ? 't1' : 'inside', stop ? 'then the panel, as nothing in it is in the Tab order (#panel-stop)' : 'then what is in the panel, which is no stop itself (#panel-stop)');
+      if (!stop) return;
+      await pressKeys(Key.Tab);
+      assert_equals(where(), 'after', 'then past the tabs');
+      await pressKeys(Key.ShiftTab, Key.ShiftTab);
+      assert_equals(where(), 'label of t1', 'and back over the panel to the strip');
+    }, `a panel that holds ${name} is ${stop ? 'a' : 'not a'} Tab stop`);
+  }
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, between(`
+      <tabs id="outer">
+        <tab id="o1"><label>Outer one</label>
+          <tabs id="inner"><tab id="i1"><label>Inner one</label><p>1</p></tab><tab id="i2"><label>Inner two</label><p>2</p></tab></tabs>
+        </tab>
+        <tab id="o2"><label>Outer two</label><p>2</p></tab>
+      </tabs>`));
+    const stops = ['label of o1', 'label of i1', 'i1', 'after'];
+    await tabIn($);
+    for (const [i, stop] of stops.entries()) {
+      if (i) await pressKeys(Key.Tab);
+      assert_equals(where(), stop, 'the nested strip is in the Tab order, so the outer panel is no stop, and the nested one is (#panel-stop)');
+    }
+    for (const stop of ['i1', 'label of i1', 'label of o1', 'before']) {
+      await pressKeys(Key.ShiftTab);
+      assert_equals(where(), stop, 'and the same the other way');
+    }
+  }, 'the Tab order of nested tabs');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, between(THREE_TABS));
+    await tabIn($);
+    await pressKeys(Key.Tab);
+    assert_equals(where(), 't1', 'the panel has focus');
+    await pressKeys(Key.Right, Key.End, Key.Enter);
+    assert_equals(where(), 't1', 'the keys work only while a label has focus (#keyboard)');
+    assert_equals($('#tabs').selectedIndex, 0, 'so no other tab opens');
+    await pressKeys(Key.ShiftTab, Key.Right);
+    assert_equals(where(), 'label of t2', 'on the label, Right moves on');
+  }, 'the arrow keys do nothing while a panel stop has focus');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, between(LINKS));
+    $('#before').focus();
+    $('#a2').focus();
+    assert_equals(where(), 'before', 'a link in a closed tab isn\'t rendered, so it can\'t get focus (#layout)');
+    $('#t2').open = true;
+    await rendered();
+    $('#a2').focus();
+    assert_equals(where(), 'a2', 'once the tab is open, it can');
+  }, 'nothing in a closed panel can be focused');
+</script>

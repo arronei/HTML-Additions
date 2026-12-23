@@ -40,6 +40,10 @@
   promise_test(async (t) => {
     const [element] = setup(t, '<data value="5" displayformat="currency USD"><b>five</b> dollars</data>', '');
     await nextFrame();
+    // Added precondition: without it this subtest passed in a browser without the feature, where nothing is formatted
+    // and so nothing changes (REQUIREMENTS.md, "Changes to existing subtests").
+    assert_equals(element.formattedValue, usd('5'),
+      'precondition: the element should be formatted, with the formatted value ' + usd('5') + ' (#the-formatted-value)');
     assert_equals(element.innerHTML, '<b>five</b> dollars', 'innerHTML');
     assert_equals(element.textContent, 'five dollars', 'textContent');
     assert_equals(element.childNodes.length, 2, 'child nodes');
@@ -59,6 +63,12 @@
   promise_test(async (t) => {
     const [element, reference] = setup(t, '<data value="5" displayformat="currency">five dollars</data>', 'five dollars');
     await nextFrame();
+    // Added precondition: without it this subtest passed in a browser without the feature, which renders the children
+    // of every element (REQUIREMENTS.md, "Changes to existing subtests").
+    assert_equals(element.formattedValue, '',
+      'precondition: formattedValue should be the empty string, not undefined, for a currency format with no currency code (#numbers)');
+    assert_equals(formattedData('5', 'currency USD'), usd('5'),
+      'precondition: the same element with a currency code should be formatted (#numbers)');
     assert_equals(width(element), width(reference));
   }, 'An element that can\'t be formatted renders its children');
 
@@ -89,4 +99,419 @@
     await nextFrame();
     for (const e of host.querySelectorAll('data, time')) assert_equals(getComputedStyle(e).unicodeBidi, 'isolate', e.localName);
   }, 'Elements with a format attribute are bidi-isolated');
+
+  // -------------------------------------------------------------------------------------------------------------
+  // Added with the requirement-by-requirement pass (REQUIREMENTS.md). fixture() and assert_rendered_as() are in
+  // resources/format.js.
+  const longDate = (locale, ...utc) => new Intl.DateTimeFormat(locale, { timeZone: 'UTC', year: 'numeric', month: 'long', day: 'numeric' }).format(Date.UTC(...utc));
+  const nf = (options, value, locale = 'en-US') => new Intl.NumberFormat(locale, options).format(value);
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<data id="d" value="5">five dollars</data> <time id="t" datetime="2026-12-14">next Monday</time> <time id="plain">2026-12-14</time>');
+    await nextFrame();
+    for (const [id, text] of [['d', 'five dollars'], ['t', 'next Monday'], ['plain', '2026-12-14']]) {
+      assert_rendered_as($(id), text, `a ${$(id).localName} element without a displayformat attribute renders its contents, as it always has`);
+      assert_equals(getComputedStyle($(id)).unicodeBidi, 'normal', `a ${$(id).localName} element without a displayformat attribute is not bidi-isolated: the rule is for data[displayformat] and time[displayformat] (#rendering)`);
+      assert_equals($(id).textContent, text, 'textContent is the contents');
+    }
+  }, 'Without a displayformat attribute, data and time elements render their contents and are not isolated');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<data id="d" value="5" displayformat="number">data</data>
+      <span id="span" value="5" displayformat="number">a span</span> <b id="b" datetime="2026-12-14" displayformat="date long">a b</b>
+      <li id="li" value="5" displayformat="number">an li</li> <output id="output" value="5" displayformat="currency USD">an output</output>
+      <meter id="meter" value="0.5" displayformat="percent">a meter</meter> <ul id="ul" displayformat="list and"><li>Alice<li>Bob</ul>`);
+    await nextFrame();
+    assert_equals($('d').formattedValue, '5', 'precondition: a data element with the same attributes is formatted (#numbers)');
+    assert_equals(getComputedStyle($('d')).unicodeBidi, 'isolate', 'precondition: data[displayformat] is bidi-isolated (#rendering)');
+    for (const [id, text] of [['span', 'a span'], ['b', 'a b'], ['li', 'an li'], ['output', 'an output']]) {
+      assert_equals($(id).innerText, text, `<${$(id).localName} displayformat>: the attribute "can be specified on data and time elements"; on a ${$(id).localName} element it does nothing, and the contents are rendered (#the-content-attribute)`);
+      assert_equals($(id).formattedValue, undefined, `a ${$(id).localName} element has no formattedValue (#the-idl-attributes)`);
+    }
+    for (const id of ['span', 'b']) {
+      assert_equals(getComputedStyle($(id)).unicodeBidi, 'normal', `<${$(id).localName} displayformat> is not bidi-isolated: the rule is for data[displayformat] and time[displayformat] only (#rendering)`);
+    }
+    assert_equals($('ul').children.length, 2, 'a list with displayformat="list and", sketched for a later version, is unchanged (#later-lists)');
+    assert_equals($('ul').innerText.replace(/\s+/g, ' ').trim(), 'Alice Bob', 'a list with displayformat="list and" renders its items as they are (#later-lists)');
+    assert_equals($('meter').value, 0.5, 'a meter with a displayformat attribute keeps its value (#alt-output)');
+  }, 'Elements other than data and time are not formatted or isolated by a displayformat attribute');
+
+  promise_test(async (t) => {
+    const now = new Date();
+    const $ = fixture(t, `
+      <data id="number" value="1234.50" displayformat="number">fallback</data> <data id="percent" value="0.256" displayformat="percent signed">fallback</data>
+      <data id="currency" value="1234.5" displayformat="currency EUR name">fallback</data> <data id="unit" value="88" displayformat="unit kilometer-per-hour long">fallback</data>
+      <data id="compact" value="1520000" displayformat="compact long">fallback</data> <time id="date" datetime="2026-12-14" displayformat="date full">fallback</time>
+      <time id="time" datetime="17:30:15" displayformat="time">fallback</time> <time id="datetime" datetime="2026-12-14T17:00Z" displayformat="datetime long Europe/London">fallback</time>
+      <time id="relative" datetime="${calendarDate(-3)}" displayformat="relative">fallback</time> <time id="duration" datetime="PT1H52M" displayformat="duration long">fallback</time>
+      <time id="text" displayformat="date long">2026-12-14</time>`);
+    await nextFrame();
+    assert_equals($('number').formattedValue, nf({ minimumFractionDigits: 2, maximumFractionDigits: 2 }, '1234.50'), 'precondition: the number is formatted (#numbers)');
+    assert_equals($('text').formattedValue, longDate('en-US', 2026, 11, 14), 'precondition: the time element without a datetime attribute is formatted (#dates-and-times)');
+    for (const id of ['number', 'percent', 'currency', 'unit', 'compact', 'date', 'time', 'datetime', 'relative', 'duration', 'text']) {
+      const element = $(id);
+      const value = element.formattedValue;
+      assert_equals(typeof value, 'string', `precondition: #${id} has a formattedValue (#the-idl-attributes)`);
+      assert_not_equals(value, '', `precondition: #${id}, displayformat="${element.getAttribute('displayformat')}", is formatted (#the-formatted-value)`);
+      assert_not_equals(value, id === 'text' ? '2026-12-14' : 'fallback', `#${id}: the formatted value is not the fallback text (test setup)`);
+      assert_rendered_as(element, value,
+        `#${id}, displayformat="${element.getAttribute('displayformat')}": the rendering is the formatted value, the same string that formattedValue returns; settings are honoured "in the rendering and in formattedValue alike" (#rendering; #regional-settings)`);
+    }
+  }, 'Every kind of format is rendered as the same text that formattedValue returns');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<style>#generated::before { content: "[["; } #generated::after { content: "]]"; }</style><data id="styled" value="1520000" displayformat="compact long" style="font: italic bold 32px serif; letter-spacing: 3px; word-spacing: 10px">x</data>
+      <p><data id="upper" value="1520000" displayformat="compact long" style="text-transform: uppercase">x</data></p>
+      <p style="font-size: 40px; font-family: serif"><data id="inherits" value="1520000" displayformat="compact long">x</data></p>
+      <p><data id="box" value="5" displayformat="number" style="display: inline-block; width: 300px; padding: 4px; border: 2px solid; text-align: right">x</data></p>
+      <p><data id="plain" value="5" displayformat="number">x</data></p>
+      <p><data id="generated" value="1520000" displayformat="compact long">x</data> <span id="brackets"></span></p>`);
+    await nextFrame();
+    const million = nf({ notation: 'compact', compactDisplay: 'long' }, '1520000');
+    assert_equals($('styled').formattedValue, million, 'precondition: the element is formatted (#numbers)');
+    assert_rendered_as($('styled'), million, 'a formatted element with its own font, letter spacing, and word spacing: "the formatted text inherits the element\'s styles like any other text in it"');
+    assert_rendered_as($('inherits'), million, 'a formatted element inside a paragraph with a 40px serif font');
+    assert_greater_than($('inherits').getBoundingClientRect().height, 30, 'the formatted text of an element in a 40px paragraph is laid out at 40px: it inherits the styles (#rendering)');
+    assert_equals($('upper').innerText, million.toUpperCase(), 'text-transform: uppercase on the element applies to the formatted text, as innerText shows (#rendering)');
+    assert_equals(getComputedStyle($('plain')).display, 'inline', 'a formatted data element is still display: inline: "The element\'s own box, styles, and events are unchanged" (#rendering)');
+    assert_equals($('box').getBoundingClientRect().width, 312, 'an inline-block element with width: 300px, padding and a border keeps that box when it is formatted (#rendering)');
+    assert_equals($('box').innerText, '5', 'and it is rendered as its formatted value (#rendering)');
+    $('brackets').style.unicodeBidi = 'isolate';
+    $('brackets').textContent = `[[${million}]]`;
+    assert_equals(boxWidth($('generated')), boxWidth($('brackets')),
+      `a formatted element with ::before and ::after is as wide as "[[${million}]]" in a plain span: only its children are replaced, so an author's generated content is still there, around the formatted text (#rendering)`);
+  }, 'The formatted text takes the element\'s styles, and the element keeps its own box');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<p><data id="d" value="5" displayformat="currency USD"><span id="block" style="display: block; width: 500px; height: 200px">five</span><img id="img" width="300" height="300" alt="dollars" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="><button id="button">dollars</button><input id="input" value="dollars"></data></p>`);
+    const children = ['block', 'img', 'button', 'input'].map((id) => $(id));
+    const element = $('d');
+    await nextFrame();
+    assert_equals(element.formattedValue, usd('5'), 'precondition: the element is formatted (#numbers)');
+    assert_rendered_as(element, usd('5'), 'a formatted element whose contents are a block, an image, a button, and an input');
+    for (const child of children) {
+      assert_equals(child.getClientRects().length, 0, `the ${child.localName} in the contents has no box: "Its children are not rendered" (#rendering)`);
+      assert_equals(child.offsetWidth, 0, `the ${child.localName} in the contents has no width (#rendering)`);
+    }
+    assert_less_than(element.getBoundingClientRect().height, 100, 'the element is one line of text high, not as high as its 200px and 300px contents (#rendering)');
+    assert_less_than(element.getBoundingClientRect().width, 250, 'the element is as wide as its text, not as wide as its contents (#rendering)');
+  }, 'Contents with their own boxes, images, and controls are not rendered');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<p><data id="d" value="5" displayformat="currency USD">about <button id="button">five dollars</button></data> <button id="other">other</button></p>');
+    const button = $('button');
+    const element = $('d');
+    await nextFrame();
+    assert_equals(element.formattedValue, usd('5'), 'precondition: the element is formatted (#numbers)');
+    $('other').focus();
+    assert_equals(document.activeElement, $('other'), 'a button outside the element can be focused (test setup)');
+    button.focus();
+    assert_not_equals(document.activeElement, button,
+      'a button in the contents of a formatted element is not rendered, so focus() doesn\'t focus it: "Its children are not rendered" (#rendering; HTML, focusable area)');
+    element.removeAttribute('displayformat');
+    await nextFrame();
+    const restored = element.querySelector('button');
+    assert_not_equals(restored, null, 'the button is in the contents again once the element is not formatted');
+    restored.focus();
+    assert_equals(document.activeElement, restored, 'once the element is no longer formatted its contents are rendered, and the button can be focused (#rendering)');
+  }, 'A control in the contents can\'t be focused while the element is formatted');
+
+  promise_test(async (t) => {
+    // The spec's example (#example-innertext), with a time element added.
+    const $ = fixture(t, '<p id="total">Total: <data id="d" value="1234.5" displayformat="currency USD">1234.50 USD</data></p><p id="due">Due <time id="t" datetime="2026-12-14" displayformat="date long"><b>2026</b>-12-14</time>.</p>');
+    await nextFrame();
+    assert_equals($('total').innerText, `Total: ${usd('1234.5')}`, 'total.innerText is "what the reader sees" (#example-innertext)');
+    assert_equals($('total').outerText, `Total: ${usd('1234.5')}`, 'outerText of the paragraph works from the rendering too (#rendering)');
+    assert_equals($('d').innerText, usd('1234.5'), 'innerText of the data element is its formatted value (#rendering; #example-idl)');
+    assert_equals($('t').innerText, longDate('en-US', 2026, 11, 14), 'innerText of a formatted time element is its formatted value (#rendering)');
+    assert_equals($('t').outerText, longDate('en-US', 2026, 11, 14), 'outerText of a formatted time element is its formatted value (#rendering)');
+    assert_equals($('due').innerText, `Due ${longDate('en-US', 2026, 11, 14)}.`, 'innerText of the paragraph has the formatted date in place of the element\'s contents (#rendering)');
+    assert_equals(document.body.innerText.includes('1234.50 USD'), false, 'the fallback text is nowhere in the body\'s innerText (#rendering)');
+  }, 'innerText and outerText of a formatted element and of its ancestors, for data and time');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<p id="p">Total: <data id="d" value="5" displayformat="currency USD">five dollars</data></p>');
+    const element = $('d');
+    await nextFrame();
+    assert_equals(element.innerText, usd('5'), 'precondition: innerText is the formatted value (#rendering)');
+    element.setAttribute('value', '12');
+    assert_equals(element.innerText, usd('12'),
+      'right after the value attribute changes, with no frame in between, innerText is the new formatted value: the getter treats the element "as if its only child were a Text node whose data is its formatted value" (#rendering)');
+    element.setAttribute('displayformat', 'currency EUR code');
+    assert_equals($('p').innerText, `Total: ${nf({ style: 'currency', currency: 'EUR', currencyDisplay: 'code' }, '12')}`,
+      'right after the displayformat attribute changes, innerText of the paragraph has the new formatted value (#rendering)');
+    element.setAttribute('displayformat', 'currency');
+    assert_equals(element.innerText, 'five dollars', 'right after the format loses its currency code the element is not formatted, and innerText is its contents (#rendering)');
+    element.setAttribute('displayformat', 'number');
+    assert_equals(element.outerText, '12', 'right after the format becomes valid again, outerText is the formatted value (#rendering)');
+  }, 'innerText is the current formatted value as soon as an input changes, without waiting for a frame');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<p id="p">Total: <data id="d" value="5" displayformat="currency USD">five dollars</data></p>');
+    const element = $('d');
+    await nextFrame();
+    assert_equals(element.formattedValue, usd('5'), 'precondition: the element is formatted (#numbers)');
+    assert_equals(element.innerText, usd('5'), 'precondition: while it is rendered, innerText is the formatted value (#rendering)');
+    element.style.display = 'none';
+    await nextFrame();
+    assert_equals(element.formattedValue, usd('5'), 'the element still has its formatted value while it is display: none (#the-formatted-value)');
+    assert_equals(element.innerText, 'five dollars',
+      'innerText of a formatted element that is display: none is its text content, the fallback: the rule is for "a formatted element that is being rendered", and for an element that isn\'t, innerText returns the text content (#rendering; HTML, the innerText getter)');
+    assert_equals($('p').innerText.trim(), 'Total:', 'innerText of the paragraph leaves out the element that is not rendered (HTML, the innerText getter)');
+    element.style.display = '';
+    $('p').style.display = 'none';
+    await nextFrame();
+    assert_equals($('p').innerText, 'Total: five dollars',
+      'innerText of a paragraph that is display: none is its text content, with the fallback of the formatted element in it (HTML, the innerText getter)');
+    $('p').style.display = '';
+    await nextFrame();
+    assert_equals($('p').innerText, `Total: ${usd('5')}`, 'rendered again, innerText has the formatted value again (#rendering)');
+  }, 'innerText of a formatted element that is not being rendered is its text content');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<p id="p">Total: <data id="d" value="1234.5" displayformat="currency USD"><b>1234.50</b> USD</data> by <time id="t" displayformat="date long">2026-12-14</time>.</p>');
+    const data = $('d');
+    const time = $('t');
+    const before = { data: [...data.childNodes], time: [...time.childNodes] };
+    const records = [];
+    const observer = new MutationObserver((list) => records.push(...list));
+    observer.observe($.container, { subtree: true, childList: true, characterData: true, attributes: true });
+    t.add_cleanup(() => { observer.disconnect(); getSelection().removeAllRanges(); });
+    await nextFrame();
+    await nextFrame();
+    // Precondition: the formatted text is real text in the rendering. It has the width of that text, and selecting
+    // the paragraph, as a reader would by dragging across it, gives the formatted text.
+    const expected = `Total: ${usd('1234.5')} by ${longDate('en-US', 2026, 11, 14)}.`;
+    assert_rendered_as(data, usd('1234.5'), 'precondition: the data element');
+    assert_rendered_as(time, longDate('en-US', 2026, 11, 14), 'precondition: the time element without a datetime attribute');
+    getSelection().selectAllChildren($('p'));
+    assert_equals(getSelection().toString().replace(/\s+/g, ' ').trim(), expected,
+      'precondition: selecting the paragraph selects the formatted text: "users can select it" (#rendering)');
+    records.push(...observer.takeRecords());
+    assert_array_equals(records.map((r) => `${r.type} on ${r.target.nodeName}`), [],
+      'formatting should queue no mutation records: the user agent shows the formatted text "without changing the DOM" (#intro; #alt-replace-text: "mutation observers would fire on every update")');
+    assert_array_equals([...data.childNodes], before.data, 'the data element still has the child nodes the author wrote (#intro; #rendering)');
+    assert_array_equals([...time.childNodes], before.time, 'the time element still has the Text node the author wrote (#intro; #rendering)');
+    assert_equals(data.innerHTML, '<b>1234.50</b> USD', 'innerHTML returns "the fallback the author wrote" (#rendering)');
+    assert_equals(data.textContent, '1234.50 USD', 'textContent returns "the fallback the author wrote" (#rendering; #example-idl)');
+    assert_equals(time.textContent, '2026-12-14',
+      'the text of a time element without a datetime attribute is still its value, not "overwritten by its own formatted text" (#alt-replace-text)');
+    assert_equals($('p').textContent, 'Total: 1234.50 USD by 2026-12-14.', 'textContent of the paragraph is "what the author wrote" (#example-innertext)');
+    assert_false(data.hasAttribute('title') || data.hasAttribute('style') || data.hasAttribute('class'), 'no attribute was added to the element (#intro)');
+  }, 'The formatted text is real, selectable text while the DOM still holds exactly what the author wrote');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<p id="p">Total: <data id="d" value="1234.5" displayformat="currency USD">1234.50 USD</data> today</p>');
+    t.add_cleanup(() => getSelection().removeAllRanges());
+    await nextFrame();
+    assert_equals($('d').formattedValue, usd('1234.5'), 'precondition: the element is formatted (#numbers)');
+    getSelection().selectAllChildren($('p'));
+    const selected = getSelection().toString().replace(/\s+/g, ' ').trim();
+    assert_equals(selected, `Total: ${usd('1234.5')} today`,
+      'selecting the paragraph selects the formatted text, where a reader sees it, and none of the fallback: "The formatted text is real rendered text to the user: users can select it" (#rendering)');
+  }, 'Selecting across a formatted element selects the formatted text, not the fallback');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<p><data id="d" value="5">five dollars</data></p>');
+    const element = $('d');
+    await nextFrame();
+    assert_rendered_as(element, 'five dollars', 'before the attribute is added');
+    element.setAttribute('displayformat', 'currency USD');
+    await nextFrame();
+    assert_rendered_as(element, usd('5'), 'after displayformat="currency USD" is added: the rendering updates "when the displayformat … attribute changes"');
+    element.displayFormat = 'currency USD name';
+    await nextFrame();
+    assert_rendered_as(element, nf({ style: 'currency', currency: 'USD', currencyDisplay: 'name' }, '5'), 'after displayFormat is set to "currency USD name" through the IDL attribute');
+    element.setAttribute('displayformat', 'percent');
+    await nextFrame();
+    assert_rendered_as(element, nf({ style: 'percent' }, '5'), 'after displayformat changes to "percent"');
+    element.setAttribute('displayformat', 'date long');
+    await nextFrame();
+    assert_rendered_as(element, 'five dollars', 'after displayformat changes to "date long", which is not a keyword of data: the contents are shown again');
+    element.setAttribute('displayformat', 'number signed');
+    await nextFrame();
+    assert_rendered_as(element, nf({ signDisplay: 'exceptZero' }, '5'), 'after displayformat changes back to a data keyword');
+  }, 'The rendering updates when the displayformat attribute is added, changed, made unusable, and made usable again');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<p><time id="t" datetime="2026-12-14" displayformat="date long">fallback text</time></p>');
+    const element = $('t');
+    await nextFrame();
+    assert_rendered_as(element, longDate('en-US', 2026, 11, 14), 'at first');
+    element.setAttribute('datetime', '2027-01-02');
+    await nextFrame();
+    assert_rendered_as(element, longDate('en-US', 2027, 0, 2), 'after the datetime attribute changes: the rendering updates "when the … datetime attribute changes"');
+    element.dateTime = '2028-02-29';
+    await nextFrame();
+    assert_rendered_as(element, longDate('en-US', 2028, 1, 29), 'after dateTime is set through the IDL attribute');
+    element.setAttribute('datetime', 'not a date');
+    await nextFrame();
+    assert_rendered_as(element, 'fallback text', 'after the datetime attribute becomes invalid: the element is not formatted and shows its contents');
+    element.setAttribute('datetime', '2026-12');
+    await nextFrame();
+    assert_rendered_as(element, new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', year: 'numeric', month: 'long' }).format(Date.UTC(2026, 11, 1)), 'after the datetime attribute becomes a month');
+    element.removeAttribute('datetime');
+    await nextFrame();
+    assert_rendered_as(element, 'fallback text', 'after the datetime attribute is removed: the value is now the text, which is not a date, so the contents are shown');
+  }, 'The rendering updates when the datetime attribute changes, becomes invalid, and is removed');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<p><time id="t" displayformat="date long">2026-12-14</time></p>');
+    const element = $('t');
+    await nextFrame();
+    assert_rendered_as(element, longDate('en-US', 2026, 11, 14), 'at first');
+    element.textContent = '2027-01-02';
+    await nextFrame();
+    assert_equals(element.formattedValue, longDate('en-US', 2027, 0, 2), 'the formatted value follows the new text (#the-content-attribute)');
+    assert_rendered_as(element, longDate('en-US', 2027, 0, 2), 'after the element\'s text is replaced: the rendering updates "when the text of a time element without a datetime attribute changes"');
+    element.replaceChildren('2028-', '02-29');
+    await nextFrame();
+    assert_rendered_as(element, longDate('en-US', 2028, 1, 29), 'after the children are replaced with two Text nodes that together are a date');
+    element.textContent = 'soon';
+    await nextFrame();
+    assert_rendered_as(element, 'soon', 'after the text becomes something that is not a date: the element is not formatted and shows its contents');
+    element.textContent = '2026-12-14';
+    await nextFrame();
+    assert_rendered_as(element, longDate('en-US', 2026, 11, 14), 'after the text becomes a date again');
+  }, 'The rendering updates when the text of a time element without a datetime attribute is replaced');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<p><time id="t" displayformat="date long">2026-12-14</time></p>');
+    const element = $('t');
+    const text = element.firstChild; // The Text node the author wrote.
+    await nextFrame();
+    assert_rendered_as(element, longDate('en-US', 2026, 11, 14), 'at first');
+    text.data = '2027-01-02';
+    await nextFrame();
+    assert_equals(element.formattedValue, longDate('en-US', 2027, 0, 2), 'the formatted value follows the Text node\'s new data (#the-content-attribute)');
+    assert_rendered_as(element, longDate('en-US', 2027, 0, 2), 'after the data of the element\'s Text node changes: the rendering updates "when the text of a time element without a datetime attribute changes"');
+    text.appendData('T17:30');
+    await nextFrame();
+    assert_rendered_as(element, longDate('en-US', 2027, 0, 2), 'after "T17:30" is appended to the Text node: the value is a local date and time, and date long shows its date');
+  }, 'The rendering updates when the data of the Text node in a time element without a datetime attribute changes');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="a" lang="de-DE"></div><div id="b" lang="ja-JP"></div><p><time id="t" datetime="2026-12-14" displayformat="date long">x</time></p>');
+    const element = $('t');
+    await nextFrame();
+    assert_rendered_as(element, longDate('en-US', 2026, 11, 14), 'at first, inheriting lang="en-US"');
+    element.lang = 'en-GB';
+    await nextFrame();
+    assert_rendered_as(element, longDate('en-GB', 2026, 11, 14), 'after lang="en-GB" is set on the element itself: the rendering updates "when the element\'s language changes"');
+    element.removeAttribute('lang');
+    await nextFrame();
+    assert_rendered_as(element, longDate('en-US', 2026, 11, 14), 'after the element\'s own lang attribute is removed');
+    $('a').append(element);
+    await nextFrame();
+    assert_rendered_as(element, longDate('de-DE', 2026, 11, 14), 'after the element is moved into lang="de-DE": its language changed');
+    $('b').append(element);
+    await nextFrame();
+    assert_rendered_as(element, longDate('ja-JP', 2026, 11, 14), 'after the element is moved into lang="ja-JP"');
+    $('b').lang = 'fr-FR';
+    await nextFrame();
+    assert_rendered_as(element, longDate('fr-FR', 2026, 11, 14), 'after its parent\'s lang changes to fr-FR');
+  }, 'The rendering updates when the element\'s own lang changes, and when it moves to an ancestor with another language');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<p id="p"></p>');
+    const element = document.createElement('data');
+    element.setAttribute('value', '5');
+    element.setAttribute('displayformat', 'currency USD');
+    element.textContent = 'five dollars';
+    $('p').append(element);
+    await nextFrame();
+    assert_rendered_as(element, usd('5'), 'an element made by script with the attributes already set, then inserted');
+    element.removeAttribute('value');
+    await nextFrame();
+    assert_rendered_as(element, 'five dollars', 'after the value attribute is removed: not formatted, so the contents are shown');
+    element.setAttribute('value', 'abc');
+    await nextFrame();
+    assert_rendered_as(element, 'five dollars', 'with a value that is not a number: not formatted, so the contents are shown');
+    element.setAttribute('value', '7.5');
+    await nextFrame();
+    assert_rendered_as(element, usd('7.5'), 'after the value attribute becomes a number again: the rendering updates "when the … value … attribute changes"');
+  }, 'An inserted element is rendered formatted, and the contents come back while the value can\'t be formatted');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<p id="p"><data id="d" value="7.5" displayformat="currency USD">seven <b>fifty</b></data></p>');
+    const element = $('d');
+    await nextFrame();
+    assert_rendered_as(element, usd('7.5'), 'precondition: the original');
+    const clone = element.cloneNode(true);
+    clone.removeAttribute('id');
+    $('p').append(' ', clone);
+    await nextFrame();
+    assert_rendered_as(clone, usd('7.5'), 'a clone of a formatted element, inserted, is formatted too');
+    assert_equals(clone.innerHTML, 'seven <b>fifty</b>', 'the clone has the contents the author wrote, not the formatted text: formatting doesn\'t change the DOM, so there is nothing else to copy (#intro; #rendering)');
+    const html = element.outerHTML;
+    assert_equals(html, '<data id="d" value="7.5" displayformat="currency USD">seven <b>fifty</b></data>', 'outerHTML serializes the element as the author wrote it (#rendering)');
+  }, 'A clone and the serialization of a formatted element have the contents the author wrote');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<p><data id="d" value="5">five</data> <time id="t" datetime="2026-12-14">Monday</time></p>');
+    await nextFrame();
+    assert_true('formattedValue' in HTMLDataElement.prototype, 'precondition: the browser has the feature (#the-idl-attributes)');
+    for (const id of ['d', 't']) {
+      const element = $(id);
+      assert_equals(getComputedStyle(element).unicodeBidi, 'normal', `<${element.localName}> without the attribute is not isolated (#rendering)`);
+      element.setAttribute('displayformat', '');
+      assert_equals(getComputedStyle(element).unicodeBidi, 'isolate', `<${element.localName} displayformat=""> is isolated: the rule matches the attribute, whatever its value (#rendering)`);
+      element.setAttribute('displayformat', id === 'd' ? 'number' : 'date');
+      assert_equals(getComputedStyle(element).unicodeBidi, 'isolate', `a formatted <${element.localName}> is isolated (#rendering)`);
+      element.removeAttribute('displayformat');
+      assert_equals(getComputedStyle(element).unicodeBidi, 'normal', `<${element.localName}> is not isolated once the attribute is removed (#rendering)`);
+    }
+  }, 'The bidi isolation follows the displayformat attribute, formatted or not');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<style>#high { unicode-bidi: bidi-override; }</style>
+      <p><data id="plain" value="5" displayformat="number">x</data> <data id="high" value="5" displayformat="number">x</data>
+      <time id="inline" datetime="2026" displayformat="date" style="unicode-bidi: embed">x</time></p>`);
+    await nextFrame();
+    assert_equals(getComputedStyle($('plain')).unicodeBidi, 'isolate', 'precondition: data[displayformat] is isolated by the user agent style sheet (#rendering)');
+    assert_equals(getComputedStyle($('high')).unicodeBidi, 'bidi-override', 'an author rule with an ID selector overrides the user agent rule (#rendering)');
+    assert_equals(getComputedStyle($('inline')).unicodeBidi, 'embed', 'a style attribute overrides the user agent rule (#rendering)');
+  }, 'An author rule or a style attribute overrides the bidi isolation');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<style>:where(#low) { unicode-bidi: plaintext; } data { unicode-bidi: bidi-override; }</style>
+      <p><time id="plain" datetime="2026" displayformat="date">x</time> <time id="low" datetime="2026" displayformat="date">x</time>
+      <data id="type" value="5" displayformat="number">x</data></p>`);
+    await nextFrame();
+    assert_equals(getComputedStyle($('plain')).unicodeBidi, 'isolate', 'precondition: time[displayformat] is isolated by the user agent style sheet (#rendering)');
+    assert_equals(getComputedStyle($('type')).unicodeBidi, 'bidi-override',
+      'an author rule with only a type selector, data, overrides the rule: "The user agent style sheet includes this rule", and any author rule wins over the user agent style sheet, whatever its specificity (#rendering; CSS Cascade, origins)');
+    assert_equals(getComputedStyle($('low')).unicodeBidi, 'plaintext', 'an author rule with zero specificity, :where(#low), overrides the rule too (#rendering; CSS Cascade, origins)');
+  }, 'The bidi isolation is a user agent style sheet rule: an author rule of any specificity overrides it');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<style>#reverted { unicode-bidi: revert; } #plain-span { unicode-bidi: revert; }</style>
+      <p><data id="plain" value="5" displayformat="number">x</data> <data id="reverted" value="5" displayformat="number">x</data> <span id="plain-span">x</span></p>`);
+    await nextFrame();
+    assert_equals(getComputedStyle($('plain')).unicodeBidi, 'isolate', 'precondition: data[displayformat] is isolated (#rendering)');
+    assert_equals(getComputedStyle($('plain-span')).unicodeBidi, 'normal', 'revert on a span goes back to the user agent\'s normal (test setup)');
+    assert_equals(getComputedStyle($('reverted')).unicodeBidi, 'isolate',
+      'unicode-bidi: revert in an author rule goes back to the user agent style sheet, which has the isolate rule: "The user agent style sheet includes this rule" (#rendering; CSS Cascade, revert)');
+  }, 'revert in an author rule goes back to the user agent\'s bidi isolation');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="host"></div>');
+    const root = $('host').attachShadow({ mode: 'open' });
+    root.innerHTML = '<p lang="en-US">Total: <data value="1234.5" displayformat="currency USD">1234.50 USD</data> by <time datetime="2026-12-14" displayformat="date long">x</time></p>';
+    const data = root.querySelector('data');
+    const time = root.querySelector('time');
+    await nextFrame();
+    assert_equals(data.formattedValue, usd('1234.5'), 'precondition: a data element in a shadow tree has its formatted value (#the-formatted-value)');
+    assert_rendered_as(data, usd('1234.5'), 'a data element in a shadow tree');
+    assert_rendered_as(time, longDate('en-US', 2026, 11, 14), 'a time element in a shadow tree');
+    assert_equals(getComputedStyle(data).unicodeBidi, 'isolate', 'the user agent style sheet rule applies in shadow trees too (#rendering)');
+    data.setAttribute('value', '5');
+    await nextFrame();
+    assert_rendered_as(data, usd('5'), 'after the value changes in a shadow tree');
+    root.querySelector('p').removeAttribute('lang');
+    $('host').lang = 'de-DE';
+    await nextFrame();
+    assert_rendered_as(time, longDate('de-DE', 2026, 11, 14),
+      'after lang="de-DE" is set on the shadow host, with no lang in the shadow tree: the rendering updates "when the element\'s language changes", and HTML takes that language from the host');
+  }, 'Elements in a shadow tree are rendered formatted, isolated, and kept up to date');
 </script>

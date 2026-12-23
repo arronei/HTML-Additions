@@ -35,8 +35,96 @@
   }, 'Display options');
 
   test(() => {
-    for (const value of ['P', 'PT', 'P1M', 'P1Y', 'PT1.5H', '1.5h', '1h 2h', '2026-12-14', '1x']) {
+    // '1h 2h' was in this list. HTML's duration parsing rules, which the spec uses, accept it as three hours, so it
+    // moved to the subtest on those rules below (REQUIREMENTS.md, "Changes to existing subtests").
+    for (const value of ['P', 'PT', 'P1M', 'P1Y', 'PT1.5H', '1.5h', '2026-12-14', '1x']) {
       assert_equals(formattedTime(value, 'duration'), '', value);
     }
   }, 'Invalid durations and other kinds of value are not formatted');
+
+  // -------------------------------------------------------------------------------------------------------------
+  // Added with the requirement-by-requirement pass (REQUIREMENTS.md).
+
+  test(() => {
+    for (const [value, expected, why] of [
+      ['PT36H', record(1, 12, 0, 0), '36 hours is 1 day and 12 hours'],
+      ['P400D', record(400, 0, 0, 0), '400 days stay days: there is no larger unit'],
+      ['PT100000S', record(1, 3, 46, 40), '100000 seconds is 1 day, 3 hours, 46 minutes, and 40 seconds'],
+      ['2w', record(14, 0, 0, 0), '2 weeks is 14 days'],
+      ['PT0.250S', record(0, 0, 0, 0, 250), 'a quarter of a second is 250 milliseconds'],
+      ['PT59.999S', record(0, 0, 0, 59, 999), '59 seconds and 999 milliseconds'],
+      ['PT3600S', record(0, 1, 0, 0), '3600 seconds is 1 hour'],
+      ['P1DT23H59M59S', record(1, 23, 59, 59), 'every unit at once'],
+      ['PT1440M', record(1, 0, 0, 0), '1440 minutes is 1 day'],
+      ['1d 24h', record(2, 0, 0, 0), '1 day and 24 hours is 2 days'],
+    ]) {
+      assert_equals(formattedTime(value, 'duration'), df(expected),
+        `<time datetime="${value}" displayformat="duration">: ${why}; the duration's seconds are split "into whole days, hours, minutes, and seconds, and milliseconds from what is left" (#durations, format a duration, step 2)`);
+    }
+  }, 'A duration is split into days, hours, minutes, seconds, and milliseconds');
+
+  test(() => {
+    for (const style of ['long', 'short', 'narrow', 'digital']) {
+      assert_equals(formattedTime('P2DT3H5M9.5S', `duration ${style}`), df(record(2, 3, 5, 9, 500), style),
+        `<time datetime="P2DT3H5M9.5S" displayformat="duration ${style}">: Intl.DurationFormat with "style" set to "${style}" (#durations, format a duration, step 3)`);
+      assert_equals(formattedTime('PT5M9S', `DURATION ${style.toUpperCase()}`), df(record(0, 0, 5, 9), style),
+        `<time datetime="PT5M9S" displayformat="DURATION ${style.toUpperCase()}">: keyword and option in any ASCII case (#classify-a-format-option)`);
+    }
+    assert_equals(formattedTime('P2DT3H5M9.5S', 'duration'), df(record(2, 3, 5, 9, 500)),
+      '<time datetime="P2DT3H5M9.5S" displayformat="duration">: without a display option no "style" is set, so Intl.DurationFormat uses its default (#durations, format a duration, step 3)');
+    assert_equals(formatted('time', { displayformat: 'duration long' }, 'en-US', 'PT1H52M'), df(record(0, 1, 52, 0), 'long'),
+      '<time displayformat="duration long">PT1H52M</time>: without a datetime attribute the text is the value (#the-content-attribute; #example-video)');
+  }, 'Each display option on a duration with every unit');
+
+  test(() => {
+    assert_formats('values that are not durations');
+    assert_equals(formattedTime('PT1H', 'duration'), df(record(0, 1, 0, 0)), 'precondition: PT1H is formatted by duration (#durations)');
+    for (const [value, kind] of [['2026-12-14', 'a date'], ['2026-12', 'a month'], ['2026', 'a year'], ['30', 'a year (a string of digits)'],
+      ['12-25', 'a yearless date'], ['17:30', 'a time'], ['2026-12-14T17:30', 'a local date and time'], ['2026-12-14T17:30Z', 'a global date and time'],
+      ['2026-W51', 'a week'], ['+05:00', 'a time-zone offset'], ['', 'the empty string'], ['P', 'no components'], ['PT', 'no components'],
+      ['P1M', 'months'], ['P1Y', 'years'], ['1y', 'years'], ['P1Y2M', 'years and months'], ['PT1.5H', 'a fraction of a unit other than seconds'],
+      ['1.5h', 'a fraction of a unit other than seconds'], ['1.s', 'a decimal point with no digits'], ['h', 'a unit with no number'],
+      ['1', 'a year'], ['1x', 'an unknown unit'], ['-PT1H', 'a negative duration'], ['pt1h', 'a lowercase p'], ['PT1h30', 'a number with no unit'],
+      ['one hour', 'words'], ['1:30:00', 'not a duration']]) {
+      assert_equals(formattedTime(value, 'duration'), '',
+        `<time datetime="${value}" displayformat="duration">: ${kind}; HTML's parsing rules don't make this a duration, so the formatted value is the empty string (#dates-and-times, step 1; #durations, format a duration, step 1)`);
+    }
+  }, 'duration formats only durations');
+
+  test(() => {
+    assert_formats('a duration of zero');
+    assert_equals(formattedTime('PT1S', 'duration'), df(record(0, 0, 0, 1)), 'precondition: PT1S is formatted by duration (#durations)');
+    // A duration of zero is a duration. Its formatted value is whatever Intl.DurationFormat returns for a record of
+    // zeros, with no special case: in the digital style that is a string of zeros, and in the other styles it can be
+    // the empty string, and then the element is not formatted and shows its contents.
+    for (const value of ['PT0S', 'P0D', '0s', 'PT0.000S', 'P0DT0H0M0S']) {
+      for (const style of [undefined, 'long', 'short', 'narrow', 'digital']) {
+        const format = style ? `duration ${style}` : 'duration';
+        assert_equals(formattedTime(value, format), df(record(0, 0, 0, 0), style),
+          `<time datetime="${value}" displayformat="${format}">: the result of formatting a duration record of 0 days, hours, minutes, seconds, and milliseconds with Intl.DurationFormat${style ? ` in the ${style} style` : ''} (#durations, format a duration, steps 2 to 4)`);
+      }
+    }
+    assert_not_equals(df(record(0, 0, 0, 0), 'digital'), '', 'Intl.DurationFormat writes a zero duration in the digital style (test setup)');
+  }, 'A duration of zero is formatted as Intl.DurationFormat formats a record of zeros');
+
+  test(() => {
+    // The spec parses the value "to obtain its machine-readable equivalent [HTML]". HTML's duration parsing rules
+    // accept more than its valid duration strings: they add up repeated units, skip ASCII white space around
+    // components, take weeks and a trailing T after P, and take seconds that start with a decimal point.
+    for (const [value, expected, why] of [
+      ['1h 2h', record(0, 3, 0, 0), 'a unit given twice is added up: 3 hours'],
+      ['30m 45m', record(0, 1, 15, 0), 'a unit given twice is added up: 75 minutes'],
+      [' PT1H30M ', record(0, 1, 30, 0), 'ASCII white space before and after is skipped'],
+      ['P 1D T 2H', record(1, 2, 0, 0), 'ASCII white space between components is skipped'],
+      ['P1W', record(7, 0, 0, 0), 'weeks are a unit after P too'],
+      ['P1DT', record(1, 0, 0, 0), 'a T with nothing after it'],
+      ['.5s', record(0, 0, 0, 0, 500), 'seconds can start with the decimal point'],
+      ['PT.25S', record(0, 0, 0, 0, 250), 'seconds can start with the decimal point'],
+      ['1d 2M', record(1, 0, 2, 0), 'without P, an M is minutes'],
+      ['PT1h30m', record(0, 1, 30, 0), 'units in lowercase after PT'],
+    ]) {
+      assert_equals(formattedTime(value, 'duration'), df(expected),
+        `<time datetime=${JSON.stringify(value)} displayformat="duration">: ${why}; HTML's duration parsing rules accept it, and the spec formats whatever they return (#dates-and-times, step 1; HTML, parse a duration string)`);
+    }
+  }, 'Durations are parsed with HTML\'s duration parsing rules, which accept more than valid duration strings');
 </script>

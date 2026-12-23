@@ -57,7 +57,7 @@
   test(() => {
     for (const [days, n, unit] of [[0, 0, 'day'], [-1, -1, 'day'], [1, 1, 'day'], [6, 6, 'day'], [-7, -1, 'week'],
       [20, 2, 'week'], [-45, -1, 'month'], [200, 6, 'month'], [-400, -1, 'year']]) {
-      assert_equals(formattedTime(localDate(days), 'relative'), rtf(n, unit), `${days} days`);
+      assert_equals(formattedTime(calendarDate(days), 'relative'), rtf(n, unit), `${days} days`);
     }
   }, 'A date counts calendar days in the reader\'s time zone');
 
@@ -84,4 +84,126 @@
       assert_equals(formattedTime(value, 'relative'), '', value);
     }
   }, 'Times, yearless dates, weeks, durations, and offsets are not formatted');
+
+  // -------------------------------------------------------------------------------------------------------------
+  // Added with the requirement-by-requirement pass (REQUIREMENTS.md). The subtests above are unchanged.
+  //
+  // These read the clock, as the feature does. Each moment is a few seconds clear of the limit it tests, so the time
+  // that passes between making the value and reading formattedValue can't move it across.
+  const pad = (n, length = 2) => String(n).padStart(length, '0');
+  // A local date and time string (no time zone) for a Date, in the reader's time zone.
+  const localString = (d) => `${pad(d.getFullYear(), 4)}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  // The reader's calendar day this many days from today, at this time of day, as a Date.
+  const onDay = (days, hours, minutes, seconds) => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate() + days, hours, minutes, seconds); };
+
+  test(() => {
+    for (const [seconds, n, unit, why] of [
+      [50, 0, 'second', 'under 1 minute'], [-57, 0, 'second', 'under 1 minute'], [5, 0, 'second', 'under 1 minute'],
+      [63, 1, 'minute', 'just past 1 minute'], [-61, -1, 'minute', 'just past 1 minute'],
+      [-5 * MINUTE - 50, -5, 'minute', '5 minutes and 50 seconds is 5 minutes, rounded toward zero'],
+      [9 * MINUTE + 55, 9, 'minute', '9 minutes and 55 seconds is 9 minutes, rounded toward zero'],
+      [-59 * MINUTE - 55, -59, 'minute', 'just under 1 hour'], [HOUR + 5, 1, 'hour', 'just past 1 hour'], [-HOUR - 2, -1, 'hour', 'just past 1 hour'],
+      [89 * MINUTE, 1, 'hour', '89 minutes is 1 hour, rounded toward zero'], [-119 * MINUTE, -1, 'hour', '119 minutes is 1 hour, rounded toward zero'],
+      [-12 * HOUR - 59 * MINUTE, -12, 'hour', '12 hours and 59 minutes is 12 hours'], [23 * HOUR + 59 * MINUTE + 50, 23, 'hour', 'just under 24 hours'],
+      [-23 * HOUR - 59 * MINUTE - 50, -23, 'hour', 'just under 24 hours'],
+    ]) {
+      assert_equals(formattedTime(fromNow(seconds), 'relative'), rtf(n, unit),
+        `a global date and time ${Math.abs(seconds)} seconds ${seconds < 0 ? 'ago' : 'from now'}: ${why}, so ${n} ${unit}s (#relative-times, format a relative time, step 2, the table)`);
+    }
+  }, 'Each limit of the table for moments less than 24 hours away, rounded toward zero');
+
+  test(() => {
+    // The spec's example: at noon on a Monday, Saturday at 13:00 is "2 days ago, though it is only 47 hours back".
+    // The last second of the day before yesterday is 24 to 48 hours back at any time of day, and always 2 calendar
+    // days back; the first second of the day after tomorrow is the same the other way. Counting 24-hour periods
+    // gives "yesterday" and "tomorrow" for them, except in the second around midnight when both counts agree.
+    // When the clocks go forward, the day in between has 23 hours, and in the hour next to midnight these moments are
+    // less than 24 hours away. Then the spec counts hours, and so does this.
+    const expected = (d, days) => {
+      const seconds = (d - Date.now()) / 1000;
+      return Math.abs(seconds) < DAY ? rtf(Math.trunc(seconds / HOUR), 'hour') : rtf(days, 'day');
+    };
+    const past = onDay(-2, 23, 59, 59);
+    const future = onDay(2, 0, 0, 1);
+    assert_equals(formattedTime(past.toISOString(), 'relative'), expected(past, -2),
+      `a global date and time at 23:59:59 on the day before yesterday in the reader's time zone (${past.toISOString()}): it is 24 hours or more away, so "set parsed to the date on which instant falls in zone" and count calendar days: 2 days ago, however many hours that is (#relative-times, format a relative time, steps 2 and 3)`);
+    assert_equals(formattedTime(future.toISOString(), 'relative'), expected(future, 2),
+      `a global date and time at 00:00:01 on the day after tomorrow in the reader's time zone (${future.toISOString()}): in 2 days (#relative-times, format a relative time, steps 2 and 3)`);
+    assert_equals(formattedTime(localString(past), 'relative'), expected(past, -2),
+      `a local date and time at 23:59:59 on the day before yesterday (${localString(past)}): 2 days ago (#relative-times, format a relative time, steps 2 and 3)`);
+    assert_equals(formattedTime(localString(future), 'relative'), expected(future, 2),
+      `a local date and time at 00:00:01 on the day after tomorrow (${localString(future)}): in 2 days (#relative-times, format a relative time, steps 2 and 3)`);
+    // More than 24 hours away and on the neighboring calendar day: "yesterday" and "tomorrow".
+    const hoursNow = new Date().getHours();
+    if (hoursNow >= 1) {
+      const d = onDay(-1, 0, 0, 30);
+      assert_equals(formattedTime(d.toISOString(), 'relative'), expected(d, -1),
+        `a global date and time at 00:00:30 yesterday, more than 24 hours back (${d.toISOString()}): 1 calendar day back, "yesterday" (#relative-times, format a relative time, steps 2 and 3)`);
+    }
+    if (hoursNow < 23) {
+      const d = onDay(1, 23, 59, 30);
+      assert_equals(formattedTime(d.toISOString(), 'relative'), expected(d, 1),
+        `a global date and time at 23:59:30 tomorrow, more than 24 hours away (${d.toISOString()}): "something due on Tuesday is tomorrow only when it is more than 24 hours away" (#relative-times, the note)`);
+    }
+    // A long way off, the calendar-day count goes through the table for dates.
+    for (const days of [-10, 45, -400]) {
+      const d = onDay(days, 12, 0, 0);
+      assert_equals(formattedTime(d.toISOString(), 'relative'), fromDays(days),
+        `a global date and time at noon ${Math.abs(days)} calendar days ${days < 0 ? 'ago' : 'from now'}: the date table, from the count of calendar days (#relative-times, format a relative time, step 3)`);
+      assert_equals(formattedTime(localString(d), 'relative'), fromDays(days),
+        `a local date and time at noon ${Math.abs(days)} calendar days ${days < 0 ? 'ago' : 'from now'}: the date table, from the count of calendar days (#relative-times, format a relative time, step 3)`);
+    }
+  }, 'A moment 24 hours or more away counts calendar days in the reader\'s time zone, not 24-hour periods');
+
+  test(() => {
+    for (const [days, n, unit] of [[-6, -6, 'day'], [2, 2, 'day'], [7, 1, 'week'], [-13, -1, 'week'], [14, 2, 'week'], [29, 4, 'week'], [-29, -4, 'week'],
+      [30, 1, 'month'], [-30, -1, 'month'], [59, 1, 'month'], [60, 2, 'month'], [-364, -12, 'month'], [364, 12, 'month'],
+      [365, 1, 'year'], [-365, -1, 'year'], [729, 1, 'year'], [730, 2, 'year'], [-1000, -2, 'year'], [3650, 10, 'year']]) {
+      assert_equals(formattedTime(calendarDate(days), 'relative'), rtf(n, unit),
+        `a date ${Math.abs(days)} calendar days ${days < 0 ? 'ago' : 'from now'} (${calendarDate(days)}): ${n} ${unit}s, from the first row of the table whose limit the count is under, rounded toward zero (#relative-times, format a relative time, step 3)`);
+    }
+  }, 'Each limit of the table for dates: days under 7, weeks under 30, months under 365, then years');
+
+  test(() => {
+    const now = new Date();
+    const month = (delta) => { const d = new Date(now.getFullYear(), now.getMonth() + delta, 1); return `${pad(d.getFullYear(), 4)}-${pad(d.getMonth() + 1)}`; };
+    for (const [delta, n, unit] of [[-1, -1, 'month'], [11, 11, 'month'], [12, 1, 'year'], [-12, -1, 'year'], [13, 1, 'year'], [23, 1, 'year'],
+      [-23, -1, 'year'], [24, 2, 'year'], [-35, -2, 'year'], [120, 10, 'year']]) {
+      assert_equals(formattedTime(month(delta), 'relative'), rtf(n, unit),
+        `a month ${Math.abs(delta)} calendar months ${delta < 0 ? 'ago' : 'from now'} (${month(delta)}): ${n} ${unit}s; under 12 months it is counted in months, otherwise in years, rounded toward zero (#relative-times, format a relative time, step 4)`);
+    }
+    for (const delta of [1, 2, -5, 10, -100]) {
+      const year = now.getFullYear() + delta;
+      assert_equals(formattedTime(pad(year, 4), 'relative'), rtf(delta, 'year'),
+        `the year ${year}: ${delta} years from the current year (#relative-times, format a relative time, step 5)`);
+    }
+  }, 'Each limit for months, and years before and after this one');
+
+  test(() => {
+    for (const display of ['long', 'short', 'narrow']) {
+      assert_equals(formattedTime(calendarDate(-3), `relative ${display}`), rtf(-3, 'day', display),
+        `a date 3 days ago with displayformat="relative ${display}": Intl.RelativeTimeFormat with "style" set to "${display}" (#relative-times, format a relative time, step 7)`);
+      assert_equals(formattedTime(calendarDate(21), `RELATIVE ${display.toUpperCase()}`), rtf(3, 'week', display),
+        `a date 21 days from now with displayformat="RELATIVE ${display.toUpperCase()}" (#relative-times, format a relative time, step 7; #classify-a-format-option)`);
+      assert_equals(formattedTime(fromNow(-5 * MINUTE - 10), `relative ${display}`), rtf(-5, 'minute', display),
+        `a moment 5 minutes ago with displayformat="relative ${display}" (#relative-times, format a relative time, step 7)`);
+    }
+    // "numeric" is "auto": words where the language has them.
+    assert_equals(formattedTime(calendarDate(-1), 'relative'), rtf(-1, 'day'), 'yesterday\'s date (#relative-times, format a relative time, step 7)');
+    assert_not_equals(rtf(-1, 'day'), new Intl.RelativeTimeFormat('en-US', { numeric: 'always' }).format(-1, 'day'),
+      'with "numeric" set to "auto" a day ago reads differently from "1 day ago" (test setup)');
+    assert_equals(formattedTime(calendarDate(1), 'relative short'), rtf(1, 'day', 'short'), 'tomorrow\'s date, short (#relative-times, format a relative time, step 7)');
+    assert_equals(formattedTime(fromNow(-20), 'relative'), rtf(0, 'second'), 'a moment 20 seconds ago is 0 seconds: "now" (#relative-times, the second note)');
+  }, 'Each display option, and "numeric" set to "auto"');
+
+  test(() => {
+    assert_formats('values that relative doesn\'t accept');
+    assert_equals(formattedTime(calendarDate(0), 'relative'), rtf(0, 'day'), 'precondition: today\'s date is formatted by relative (#relative-times)');
+    for (const [value, kind] of [['17:30', 'a time'], ['17:30:15.5', 'a time'], ['12-25', 'a yearless date'], ['--12-25', 'a yearless date'],
+      ['2026-W51', 'a week'], ['PT1H', 'a duration'], ['2d', 'a duration'], ['+05:00', 'a time-zone offset'], ['Z', 'a time-zone offset'],
+      ['', 'the empty string'], ['yesterday', 'not a value at all'], ['2026-12-32', 'an invalid date'], ['2026-12-14T25:00Z', 'an invalid global date and time']]) {
+      assert_equals(formattedTime(value, 'relative'), '',
+        `<time datetime="${value}" displayformat="relative">: ${kind}; relative accepts "a year, month, date, local date and time, or global date and time", and for anything else the formatted value is the empty string (#keyword-table; #relative-times, format a relative time, step 6)`);
+    }
+  }, 'relative formats only years, months, dates, and local and global dates and times');
 </script>

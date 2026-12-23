@@ -1,0 +1,65 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>displayformat attribute: copying gives the formatted text</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/format-attribute/spec/#rendering">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/format.js"></script>
+<style>
+  body { font: 32px/1.5 sans-serif; }
+</style>
+<body>
+<script>
+  'use strict';
+  // "The formatted text is real rendered text to the user: users can select it, copy it" (#rendering). The
+  // asynchronous clipboard API, which reads what was copied, needs a secure context, so this file is .https.
+  const usd = (value) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(value);
+  const monthAndYear = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', year: 'numeric', month: 'long' }).format(Date.UTC(2026, 11, 1));
+  const words = (text) => text.replace(/\s+/g, ' ').trim();
+
+  async function clipboardAfterCopy() {
+    assert_true(document.execCommand('copy'), 'precondition: execCommand("copy") should copy the selection');
+    const [item] = await navigator.clipboard.read();
+    return words(await (await item.getType('text/plain')).text());
+  }
+
+  async function prepare(t) {
+    assert_true(isSecureContext,
+      'precondition: this test reads the clipboard with navigator.clipboard, which needs a secure context (hence .https)');
+    await test_driver.set_permission({ name: 'clipboard-read' }, 'granted');
+    await test_driver.set_permission({ name: 'clipboard-write' }, 'granted');
+    t.add_cleanup(() => getSelection().removeAllRanges());
+    await navigator.clipboard.writeText('clipboard before the test');
+  }
+
+  promise_test(async (t) => {
+    await prepare(t);
+    const $ = fixture(t, '<p id="p">Total: <data id="d" value="1234.5" displayformat="currency USD">1234.50 dollars</data> today.</p>');
+    await nextFrame();
+    assert_equals($('d').formattedValue, usd('1234.5'), 'precondition: the data element is formatted (#numbers)');
+    await test_driver.bless('copy the selection');
+    getSelection().selectAllChildren($('p'));
+    assert_equals(await clipboardAfterCopy(), `Total: ${usd('1234.5')} today.`,
+      'the plain text on the clipboard after selecting the paragraph and copying has the formatted text, where the reader sees it, and none of the fallback: "users can select it, copy it" (#rendering)');
+  }, 'Copying a selection across a formatted element copies the formatted text');
+
+  promise_test(async (t) => {
+    await prepare(t);
+    const $ = fixture(t, '<p>Due in <time id="t" datetime="2026-12" displayformat="date long">a fallback</time>, we think.</p>');
+    const element = $('t');
+    await nextFrame();
+    assert_rendered_as(element, monthAndYear, 'precondition: the time element');
+    const [month] = monthAndYear.split(' ');
+    const rect = element.getBoundingClientRect();
+    // Double-click a tenth of the way into the element, which is inside the month's name, as a reader would.
+    await new test_driver.Actions()
+      .pointerMove(Math.round(rect.left + rect.width / 10), Math.round(rect.top + rect.height / 2))
+      .pointerDown().pointerUp().pointerDown().pointerUp()
+      .send();
+    assert_equals(await clipboardAfterCopy(), month,
+      `the plain text on the clipboard after double-clicking the first word of the formatted text and copying is that word, "${month}" (#rendering)`);
+  }, 'Copying a word of the formatted text that was selected with the mouse copies that word');
+</script>

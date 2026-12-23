@@ -1,0 +1,267 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>displayformat attribute: parsing the format token list and classifying its options</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/format-attribute/spec/#the-content-attribute">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/format-attribute/spec/#parse-a-format-attribute">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/format-attribute/spec/#classify-a-format-option">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/format.js"></script>
+<body>
+<script>
+  'use strict';
+  // Expected strings come from the browser's own Intl objects, called with the options the spec's algorithms list.
+  const nf = (options, value) => new Intl.NumberFormat('en-US', options).format(value);
+  const digits = (n) => ({ minimumFractionDigits: n, maximumFractionDigits: n });
+  const dtf = (options, date) => new Intl.DateTimeFormat('en-US', options).format(date);
+  const rtf = (n, unit, style) => new Intl.RelativeTimeFormat('en-US', { numeric: 'auto', ...(style && { style }) }).format(n, unit);
+  const df = (record, style) => new Intl.DurationFormat('en-US', style ? { style } : {}).format(record);
+  const UTC = { timeZone: 'UTC' };
+  const MEDIUM = { year: 'numeric', month: 'short', day: 'numeric' };
+  const LONG = { year: 'numeric', month: 'long', day: 'numeric' };
+  const FULL = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+  const HM = { hour: 'numeric', minute: '2-digit' };
+  const DATE = new Date(Date.UTC(2026, 11, 14));
+  const MOMENT = new Date(Date.UTC(2026, 11, 14, 17));
+  const USD = { style: 'currency', currency: 'USD' };
+  const HOURS = { days: 0, hours: 1, minutes: 30, seconds: 0, milliseconds: 0 };
+
+  // One value of the right kind for each keyword, and what the keyword alone shows for it.
+  const DATA_KEYWORDS = {
+    number: ['1234.5', nf(digits(1), '1234.5')],
+    percent: ['0.256', nf({ style: 'percent', ...digits(1) }, '0.256')],
+    currency: ['1234.5', nf(USD, '1234.5'), ' USD'],
+    unit: ['88', nf({ style: 'unit', unit: 'kilometer', ...digits(0) }, '88'), ' kilometer'],
+    compact: ['1520000', nf({ notation: 'compact' }, '1520000')],
+  };
+  const TIME_KEYWORDS = {
+    date: ['2026-12-14', dtf({ ...UTC, ...MEDIUM }, DATE)],
+    time: ['17:30', dtf({ ...UTC, ...HM }, new Date(Date.UTC(2000, 0, 1, 17, 30)))],
+    datetime: ['2026-12-14T17:30', dtf({ ...UTC, ...MEDIUM, ...HM }, new Date(Date.UTC(2026, 11, 14, 17, 30)))],
+    relative: [null, rtf(0, 'day')], // Today's date, made when the subtest runs.
+    duration: ['PT1H30M', df(HOURS)],
+  };
+  const timeValue = (keyword) => TIME_KEYWORDS[keyword][0] ?? calendarDate(0);
+
+  for (const [keyword, [value, expected, required = '']] of Object.entries(DATA_KEYWORDS)) {
+    test(() => {
+      assert_equals(formattedData(value, `${keyword}${required}`), expected,
+        `<data value="${value}" displayformat="${keyword}${required}">: "${keyword}" is a format keyword of data (#keyword-table)`);
+      assert_equals(formattedData(value, `${keyword.toUpperCase()}${required}`), expected,
+        `displayformat="${keyword.toUpperCase()}${required}": the keyword is ASCII lowercased (#parse-a-format-attribute, step 3)`);
+      const mixed = keyword[0].toUpperCase() + keyword.slice(1);
+      assert_equals(formattedData(value, `\t\n${mixed}${required}\f\r `), expected,
+        `displayformat with the keyword "${mixed}" between tabs, line feeds, form feeds, carriage returns and spaces: ` +
+        'the value is split on ASCII whitespace and the keyword is ASCII lowercased (#parse-a-format-attribute, steps 1 and 3)');
+      assert_equals(formattedTime(timeValue('date'), `${keyword}${required}`), '',
+        `<time datetime="${timeValue('date')}" displayformat="${keyword}${required}">: "${keyword}" is not a keyword of time, ` +
+        'so format a date or time returns the empty string for "anything else" (#dates-and-times)');
+    }, `"${keyword}" is a format keyword of data, in any ASCII case, and not of time`);
+  }
+
+  for (const [keyword, [, expected]] of Object.entries(TIME_KEYWORDS)) {
+    test(() => {
+      const value = timeValue(keyword);
+      assert_equals(formattedTime(value, keyword), expected,
+        `<time datetime="${value}" displayformat="${keyword}">: "${keyword}" is a format keyword of time (#keyword-table)`);
+      assert_equals(formattedTime(value, keyword.toUpperCase()), expected,
+        `displayformat="${keyword.toUpperCase()}": the keyword is ASCII lowercased (#parse-a-format-attribute, step 3)`);
+      const mixed = keyword[0].toUpperCase() + keyword.slice(1);
+      assert_equals(formattedTime(value, `\r\f${mixed}\n\t `), expected,
+        `displayformat with the keyword "${mixed}" between ASCII whitespace: the value is split on ASCII whitespace and ` +
+        'the keyword is ASCII lowercased (#parse-a-format-attribute, steps 1 and 3)');
+      assert_equals(formattedData('5', keyword), '',
+        `<data value="5" displayformat="${keyword}">: "${keyword}" is not a keyword of data, so format a number returns ` +
+        'the empty string for "anything else" (#numbers)');
+    }, `"${keyword}" is a format keyword of time, in any ASCII case, and not of data`);
+  }
+
+  test(() => {
+    assert_formats('whitespace that doesn\'t separate tokens');
+    for (const [name, separator] of [['a tab', '\t'], ['a line feed', '\n'], ['a form feed', '\f'], ['a carriage return', '\r'],
+      ['a space', ' '], ['several kinds', ' \t\r\n\f ']]) {
+      assert_equals(formattedData('5', `currency${separator}USD${separator}code`), nf({ ...USD, currencyDisplay: 'code' }, '5'),
+        `"currency", "USD" and "code" separated by ${name}: tokens are separated by ASCII whitespace (#the-content-attribute)`);
+    }
+    for (const [name, separator] of [['a no-break space (U+00A0)', '\u00A0'], ['a line tabulation (U+000B)', '\u000B'],
+      ['an em space (U+2003)', '\u2003'], ['an ideographic space (U+3000)', '\u3000'], ['a comma', ','], ['a zero width space (U+200B)', '\u200B']]) {
+      assert_equals(formattedData('5', `currency${separator}USD`), '',
+        `"currency" and "USD" joined by ${name} are one token, which is not a keyword: only ASCII whitespace separates ` +
+        'tokens (#parse-a-format-attribute, step 1)');
+      assert_equals(formattedData('5', `number signed${separator}x`), nf(digits(0), '5'),
+        `"signed" joined to "x" by ${name} is one unknown option, which is ignored (#parse-a-format-attribute, step 1; #classify-a-format-option)`);
+    }
+  }, 'Tokens are separated by ASCII whitespace only');
+
+  test(() => {
+    assert_formats('an attribute with no tokens');
+    for (const format of ['', ' ', '\t\n\f\r ']) {
+      assert_equals(formattedData('5', format), '',
+        `<data displayformat=${JSON.stringify(format)}>: no tokens, so parsing returns failure and the formatted value is the empty string (#parse-a-format-attribute, step 2; #the-formatted-value)`);
+      assert_equals(formattedTime('2026-12-14', format), '',
+        `<time displayformat=${JSON.stringify(format)}>: no tokens, so parsing returns failure and the formatted value is the empty string (#parse-a-format-attribute, step 2; #the-formatted-value)`);
+    }
+  }, 'An attribute with no tokens is not formatted, on data and on time');
+
+  test(() => {
+    assert_formats('keywords that match only with non-ASCII case folding');
+    // U+0131 (dotless i) uppercases to I, U+017F (long s) uppercases to S, U+212A (Kelvin sign) lowercases to k:
+    // none of them is an ASCII case-insensitive match.
+    assert_equals(formattedTime('17:30', 't\u0131me'), '',
+      'displayformat="t\u0131me" (dotless i): only ASCII case is folded, so this is an unknown keyword (#parse-a-format-attribute, step 3)');
+    assert_equals(formattedTime('PT1H30M', 'durat\u0131on'), '',
+      'displayformat="durat\u0131on" (dotless i): only ASCII case is folded, so this is an unknown keyword (#parse-a-format-attribute, step 3)');
+    assert_equals(formattedData('5', 'un\u0131t meter'), '',
+      'displayformat="un\u0131t meter" (dotless i): only ASCII case is folded, so this is an unknown keyword (#parse-a-format-attribute, step 3)');
+    assert_equals(formattedData('5', 'number \u017Figned'), nf(digits(0), '5'),
+      'displayformat="number \u017Figned" (long s): options are compared ASCII case-insensitively, so this is an unknown option and no sign is shown (#classify-a-format-option)');
+    assert_equals(formattedData('5', 'unit \u212Ailometer'), '',
+      'displayformat="unit \u212Ailometer" (Kelvin sign): a unit identifier is matched after ASCII lowercasing only, so the required unit is missing (#classify-a-format-option; #numbers)');
+    assert_equals(formattedData('5', 'currency U\u017FD'), '',
+      'displayformat="currency U\u017FD" (long s): a currency code is three ASCII alpha code points, so the required code is missing (#the-content-attribute)');
+    assert_equals(formattedData('5', 'currency \u212ARW'), '',
+      'displayformat="currency \u212ARW" (Kelvin sign): a currency code is three ASCII alpha code points, so the required code is missing (#the-content-attribute)');
+    assert_equals(formattedData('5', 'number\u0307'), '',
+      'displayformat="number" followed by a combining dot (U+0307) is not the keyword number (#parse-a-format-attribute)');
+  }, 'Keywords and options match ASCII case-insensitively, never by Unicode case folding');
+
+  test(() => {
+    assert_equals(formattedData('5', 'currency USD code symbol name'), nf({ ...USD, currencyDisplay: 'code' }, '5'),
+      'displayformat="currency USD code symbol name": the first display option, code, is kept (#parse-a-format-attribute, step 5)');
+    assert_equals(formattedData('5', 'currency name GBP narrow USD'), nf({ style: 'currency', currency: 'GBP', currencyDisplay: 'name' }, '5'),
+      'displayformat="currency name GBP narrow USD": the first display option (name) and the first currency code (GBP) are kept, in any order (#parse-a-format-attribute, step 5)');
+    assert_equals(formattedData('5', 'unit kilometer mile'), nf({ style: 'unit', unit: 'kilometer', ...digits(0) }, '5'),
+      'displayformat="unit kilometer mile": the first unit identifier is kept (#parse-a-format-attribute, step 5)');
+    assert_equals(formattedData('1520000', 'compact long short'), nf({ notation: 'compact', compactDisplay: 'long' }, '1520000'),
+      'displayformat="compact long short": the first display option, long, is kept (#parse-a-format-attribute, step 5)');
+    assert_equals(formattedData('5', 'number signed SIGNED signed'), nf({ signDisplay: 'exceptZero', ...digits(0) }, '5'),
+      'displayformat="number signed SIGNED signed": a repeated option changes nothing (#parse-a-format-attribute, step 5)');
+    assert_equals(formattedTime('2026-12-14', 'date full short long'), dtf({ ...UTC, ...FULL }, DATE),
+      'displayformat="date full short long": the first style, full, is kept (#parse-a-format-attribute, step 5)');
+    assert_equals(formattedTime('2026-12-14T17:00Z', 'time UTC Asia/Tokyo'), dtf({ ...HM, timeZone: 'UTC', timeZoneName: 'short' }, MOMENT),
+      'displayformat="time UTC Asia/Tokyo": the first time zone, UTC, is kept (#parse-a-format-attribute, step 5)');
+    assert_equals(formattedTime(calendarDate(-3), 'relative narrow long'), rtf(-3, 'day', 'narrow'),
+      'displayformat="relative narrow long": the first display option, narrow, is kept (#parse-a-format-attribute, step 5)');
+    assert_equals(formattedTime('PT1H30M', 'duration digital long'), df(HOURS, 'digital'),
+      'displayformat="duration digital long": the first display option, digital, is kept (#parse-a-format-attribute, step 5)');
+  }, 'The first option of each kind is kept and later ones of that kind are ignored');
+
+  test(() => {
+    assert_equals(formattedData('5', 'number bogus signed'), nf({ signDisplay: 'exceptZero', ...digits(0) }, '5'),
+      'displayformat="number bogus signed": the unknown option is ignored and signed still applies (#parse-a-format-attribute, step 5; the note after #classify-a-format-option)');
+    assert_equals(formattedData('5', 'number ordinal'), nf(digits(0), '5'),
+      'displayformat="number ordinal", an option sketched for a later version: unknown options are ignored, so this shows the number (#classify-a-format-option; #later-number-formats)');
+    assert_equals(formattedData('5', 'currency accounting USD plain code'), nf({ ...USD, currencyDisplay: 'code' }, '5'),
+      'displayformat="currency accounting USD plain code": unknown options are ignored wherever they are, and USD and code still apply (#parse-a-format-attribute, step 5)');
+    assert_equals(formattedData('5', 'unit 5 meter ??? long'), nf({ style: 'unit', unit: 'meter', unitDisplay: 'long', ...digits(0) }, '5'),
+      'displayformat="unit 5 meter ??? long": unknown options are ignored, and meter and long still apply (#parse-a-format-attribute, step 5)');
+    assert_equals(formattedTime('2026-12-14', 'date plain long'), dtf({ ...UTC, ...LONG }, DATE),
+      'displayformat="date plain long": the unknown option is ignored and long still applies (#parse-a-format-attribute, step 5)');
+    assert_equals(formattedTime('2026-12-14T17:00Z', 'time Not/AZone Asia/Tokyo'),
+      dtf({ ...HM, timeZone: 'Asia/Tokyo', timeZoneName: 'short' }, MOMENT),
+      'displayformat="time Not/AZone Asia/Tokyo": the first token is not a time zone that Intl.DateTimeFormat accepts, so it is an unknown option, and Asia/Tokyo is the zone (#the-content-attribute; #classify-a-format-option)');
+    assert_equals(formattedTime(calendarDate(-3), 'relative P7D short'), rtf(-3, 'day', 'short'),
+      'displayformat="relative P7D short", with an option sketched for a later version: the unknown option is ignored and short still applies (#classify-a-format-option; #later-relative-limit)');
+    assert_equals(formattedTime('PT1H30M', 'duration x digital'), df(HOURS, 'digital'),
+      'displayformat="duration x digital": the unknown option is ignored and digital still applies (#parse-a-format-attribute, step 5)');
+  }, 'An unknown option is ignored, and the options after it still apply');
+
+  test(() => {
+    assert_formats('options that belong to another keyword');
+    const plain = nf(digits(0), '5');
+    for (const option of ['long', 'short', 'narrow', 'symbol', 'code', 'name', 'USD', 'meter', 'convert', 'full', 'medium', 'UTC', 'digital']) {
+      assert_equals(formattedData('5', `number ${option}`), plain,
+        `displayformat="number ${option}": number has only the option signed, so "${option}" is ignored (#keyword-table; #classify-a-format-option)`);
+    }
+    assert_equals(formattedData('0.5', 'percent long USD'), nf({ style: 'percent', ...digits(0) }, '0.5'),
+      'displayformat="percent long USD": percent has only the option signed (#keyword-table)');
+    for (const option of ['short', 'long', 'full', 'medium', 'digital', 'convert']) {
+      assert_equals(formattedData('5', `currency USD ${option}`), nf(USD, '5'),
+        `displayformat="currency USD ${option}": "${option}" is not a display option of currency (symbol, narrow, code, name), so it is ignored (#classify-a-format-option)`);
+    }
+    for (const option of ['symbol', 'code', 'name', 'full', 'medium', 'digital']) {
+      assert_equals(formattedData('5', `unit meter ${option}`), nf({ style: 'unit', unit: 'meter', ...digits(0) }, '5'),
+        `displayformat="unit meter ${option}": "${option}" is not a display option of unit (short, long, narrow), so it is ignored (#classify-a-format-option)`);
+    }
+    for (const option of ['narrow', 'full', 'medium', 'symbol', 'digital', 'convert']) {
+      assert_equals(formattedData('1520000', `compact ${option}`), nf({ notation: 'compact' }, '1520000'),
+        `displayformat="compact ${option}": "${option}" is not a display option of compact (short, long), so it is ignored (#classify-a-format-option)`);
+    }
+    for (const option of ['narrow', 'digital', 'signed', 'symbol', 'convert']) {
+      assert_equals(formattedTime('2026-12-14', `date ${option}`), dtf({ ...UTC, ...MEDIUM }, DATE),
+        `displayformat="date ${option}": "${option}" is neither a style nor a time zone, so it is ignored and the style is medium (#classify-a-format-option; #dates-and-times)`);
+    }
+    for (const option of ['medium', 'full', 'digital', 'signed', 'UTC', 'Asia/Tokyo', 'convert']) {
+      assert_equals(formattedTime(calendarDate(-3), `relative ${option}`), rtf(-3, 'day'),
+        `displayformat="relative ${option}": "${option}" is not a display option of relative (long, short, narrow), so it is ignored (#classify-a-format-option)`);
+    }
+    for (const option of ['medium', 'full', 'signed', 'UTC', 'symbol']) {
+      assert_equals(formattedTime('PT1H30M', `duration ${option}`), df(HOURS),
+        `displayformat="duration ${option}": "${option}" is not a display option of duration (long, short, narrow, digital), so it is ignored (#classify-a-format-option)`);
+    }
+  }, 'An option that belongs to another keyword is ignored');
+
+  for (const [keyword, [value, , required = '']] of Object.entries(DATA_KEYWORDS)) {
+    test(() => {
+      const style = { number: digits(1), percent: { style: 'percent', ...digits(1) }, currency: USD,
+        unit: { style: 'unit', unit: 'kilometer', ...digits(0) }, compact: { notation: 'compact' } }[keyword];
+      assert_equals(formattedData(value, `${keyword}${required} signed`), nf({ ...style, signDisplay: 'exceptZero' }, value),
+        `<data value="${value}" displayformat="${keyword}${required} signed">: signed is an option of any data keyword and sets signDisplay to "exceptZero" (#classify-a-format-option; #numbers, format a number, step 4)`);
+      assert_not_equals(formattedData(value, `${keyword}${required} signed`), formattedData(value, `${keyword}${required}`),
+        'a positive value should read differently with and without signed (test setup)');
+      assert_equals(formattedData(`-${value}`, `${keyword}${required} Signed`), nf({ ...style, signDisplay: 'exceptZero' }, `-${value}`),
+        `displayformat="${keyword}${required} Signed" on a negative value: the option is compared ASCII case-insensitively (#classify-a-format-option)`);
+    }, `signed is an option of ${keyword}`);
+  }
+
+  test(() => {
+    assert_formats('currency codes');
+    for (const code of ['usd', 'Usd', 'uSD', 'USD']) {
+      assert_equals(formattedData('5', `currency ${code}`), nf(USD, '5'),
+        `displayformat="currency ${code}": a currency code is three ASCII alpha code points in any case, and is uppercased (#the-content-attribute; #classify-a-format-option)`);
+    }
+    for (const token of ['US', 'USDX', 'U1D', 'US$', 'U-D', 'E\u00DCR', '\uFF35\uFF33\uFF24', 'usd,', '840']) {
+      assert_equals(formattedData('5', `currency ${token}`), '',
+        `displayformat="currency ${token}": "${token}" is not three ASCII alpha code points, so there is no currency and the element is not formatted: "An amount with no currency is never shown as a bare number" (#the-content-attribute; #numbers)`);
+    }
+    assert_equals(formattedData('5', 'currency symbol'), '',
+      'displayformat="currency symbol": a display option is not a currency code, so the required code is missing (#classify-a-format-option; #numbers)');
+    assert_equals(formattedData('5', 'currency US EUR'), nf({ style: 'currency', currency: 'EUR' }, '5'),
+      'displayformat="currency US EUR": "US" is an unknown option and EUR is the first currency code (#classify-a-format-option)');
+  }, 'A currency code is three ASCII letters in any case');
+
+  test(() => {
+    assert_formats('unit identifiers');
+    for (const unit of ['KILOMETER', 'Kilometer', 'kiloMETER']) {
+      assert_equals(formattedData('5', `unit ${unit}`), nf({ style: 'unit', unit: 'kilometer', ...digits(0) }, '5'),
+        `displayformat="unit ${unit}": the token is a unit identifier after ASCII lowercasing (#classify-a-format-option)`);
+    }
+    assert_equals(formattedData('5', 'unit Meter-Per-Second'), nf({ style: 'unit', unit: 'meter-per-second', ...digits(0) }, '5'),
+      'displayformat="unit Meter-Per-Second": a compound unit for which IsWellFormedUnitIdentifier returns true, after lowercasing (#the-content-attribute)');
+    for (const token of ['kilometers', 'km', 'kilo-meter', 'meter-per', 'per-second', 'meter-per-second-per-second', 'meter/second', 'long', 'narrow', 'short', 'signed']) {
+      assert_equals(formattedData('5', `unit ${token}`), '',
+        `displayformat="unit ${token}": IsWellFormedUnitIdentifier returns false for "${token}", or it is another option, so the required unit is missing and the element is not formatted (#the-content-attribute; #numbers)`);
+    }
+    assert_equals(formattedData('5', 'unit long narrow meter'), nf({ style: 'unit', unit: 'meter', unitDisplay: 'long', ...digits(0) }, '5'),
+      'displayformat="unit long narrow meter": long is the display option (the first row that matches), narrow is a second display option, and meter is the unit (#classify-a-format-option)');
+  }, 'A unit identifier is matched after ASCII lowercasing');
+
+  test(() => {
+    assert_formats('time zone options');
+    const zone = (timeZone) => dtf({ ...HM, timeZone, timeZoneName: 'short' }, MOMENT);
+    assert_equals(formattedTime('2026-12-14T17:00Z', 'time Asia/Tokyo'), zone('Asia/Tokyo'),
+      'displayformat="time Asia/Tokyo": a time zone identifier that Intl.DateTimeFormat accepts (#the-content-attribute)');
+    assert_equals(formattedTime('2026-12-14T17:00Z', 'time asia/tokyo'), zone('asia/tokyo'),
+      'displayformat="time asia/tokyo": Intl.DateTimeFormat accepts identifiers in any case, and the option\'s value is the token as written (#classify-a-format-option)');
+    assert_equals(formattedTime('2026-12-14T17:00Z', 'time -08:00'), zone('-08:00'),
+      'displayformat="time -08:00": an offset is a time zone identifier that Intl.DateTimeFormat accepts (#the-content-attribute)');
+    assert_equals(formattedTime('2026-12-14T17:00Z', 'time GMT'), zone('GMT'),
+      'displayformat="time GMT" (#the-content-attribute)');
+    for (const token of ['Tokyo', 'Asia/Nowhere', 'UTC+25', '+5', 'PST8', 'America/New York']) {
+      assert_equals(formattedTime('2026-12-14T17:00Z', `time ${token}`), dtf(HM, MOMENT),
+        `displayformat="time ${token}": Intl.DateTimeFormat doesn't accept "${token.split(' ')[0]}" as a time zone, so it is an unknown option and the reader's zone is used, with no zone name (#the-content-attribute; #dates-and-times)`);
+    }
+    assert_equals(formattedTime('2026-12-14T17:00Z', 'time short UTC'), zone('UTC'),
+      'displayformat="time short UTC": short is the style (the first row that matches) and UTC is the zone (#classify-a-format-option)');
+  }, 'A time zone option is any identifier that Intl.DateTimeFormat accepts');
+</script>

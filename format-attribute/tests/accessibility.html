@@ -1,0 +1,44 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>displayformat attribute: the formatted text in the accessibility tree</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/format-attribute/spec/#rendering">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/format-attribute/spec/#a11y">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/format.js"></script>
+<body>
+<script>
+  'use strict';
+  // "the accessibility tree exposes it in place of the element's children" (#rendering). The accessible name of a
+  // button or a link is computed from its contents, so it shows what the tree holds for a data or time element in it.
+  const label = async (element) => (await test_driver.get_computed_label(element)).replace(/\s+/g, ' ').trim();
+  const usd = (value) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(value);
+  const longDate = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', year: 'numeric', month: 'long', day: 'numeric' }).format(Date.UTC(2026, 11, 14));
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<button id="pay">Pay <data id="d" value="1234.5" displayformat="currency USD">1234.50 dollars</data> now</button>
+      <a id="due" href="#">Due <time id="t" datetime="2026-12-14" displayformat="date long">next <b>Monday</b></time></a>`);
+    await nextFrame();
+    assert_equals($('d').formattedValue, usd('1234.5'), 'precondition: the data element is formatted (#numbers)');
+    assert_equals($('t').formattedValue, longDate, 'precondition: the time element is formatted (#dates-and-times)');
+    assert_equals(await label($('pay')), `Pay ${usd('1234.5')} now`,
+      'the accessible name of a button with a formatted data element in it has the formatted text, and none of the fallback: "the accessibility tree exposes it in place of the element\'s children" (#rendering)');
+    assert_equals(await label($('due')), `Due ${longDate}`,
+      'the accessible name of a link with a formatted time element in it has the formatted text, and none of the fallback (#rendering)');
+  }, 'The accessible name of a button or link has the formatted text in place of the element\'s contents');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<button id="pay">Pay <data id="d" value="5" displayformat="currency USD">five dollars</data> now</button>');
+    await nextFrame();
+    assert_equals(await label($('pay')), `Pay ${usd('5')} now`, 'precondition: the name has the formatted text (#rendering)');
+    $('d').setAttribute('value', '12');
+    await nextFrame();
+    assert_equals(await label($('pay')), `Pay ${usd('12')} now`, 'after the value changes, the name has the new formatted text (#rendering)');
+    $('d').setAttribute('displayformat', 'currency');
+    await nextFrame();
+    assert_equals(await label($('pay')), 'Pay five dollars now',
+      'when the element can\'t be formatted (a currency format with no code) it shows its contents, and the name has them (#the-content-attribute, the note; #rendering)');
+  }, 'The accessible name follows the formatted value, and has the contents when the element is not formatted');
+</script>

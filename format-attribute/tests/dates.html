@@ -92,4 +92,224 @@
     assert_equals(formatted('time', { displayformat: 'date long', datetime: '2027-01-02' }, 'en-US', '2026-12-14'),
       dtf({ ...UTC, ...STYLES.long }, asWritten(2027, 0, 2)), 'the attribute wins');
   }, 'Without a datetime attribute, the element\'s text is the value');
+
+  // -------------------------------------------------------------------------------------------------------------
+  // Added with the requirement-by-requirement pass (REQUIREMENTS.md). The subtests above are unchanged.
+  const MONTH_TEXT = { short: 'numeric', medium: 'short', long: 'long', full: 'long' };
+
+  for (const style of ['short', 'medium', 'long', 'full']) {
+    test(() => {
+      const month = MONTH_TEXT[style];
+      assert_equals(formattedTime('2026-12', `date ${style}`), dtf({ ...UTC, year: 'numeric', month }, asWritten(2026, 11)),
+        `<time datetime="2026-12" displayformat="date ${style}">: a month has a year and a month, and "no day or weekday" (#dates-and-times, format date fields, step 7)`);
+      assert_equals(formattedTime('12-25', `date ${style}`), dtf({ ...UTC, month, day: 'numeric' }, asWritten(2000, 11, 25)),
+        `<time datetime="12-25" displayformat="date ${style}">: a yearless date has a month and a day, and "no year or weekday" (#dates-and-times, format date fields, step 7)`);
+      assert_equals(formattedTime('2026', `date ${style}`), dtf({ ...UTC, year: 'numeric' }, asWritten(2026, 0)),
+        `<time datetime="2026" displayformat="date ${style}">: "a year has only a year" (#dates-and-times, format date fields, step 7)`);
+      assert_equals(formattedTime('2026-12-14T17:30', `datetime ${style}`), dtf({ ...UTC, ...STYLES[style], ...HM }, asWritten(2026, 11, 14, 17, 30)),
+        `<time datetime="2026-12-14T17:30" displayformat="datetime ${style}">: the date fields of the ${style} row, an hour that is numeric, and a two-digit minute (#dates-and-times, format date fields, steps 7 and 8)`);
+      assert_equals(formattedTime('2026-12-14T17:30', `date ${style}`), dtf({ ...UTC, ...STYLES[style] }, asWritten(2026, 11, 14)),
+        `<time datetime="2026-12-14T17:30" displayformat="date ${style}">: date shows only the date fields of a local date and time (#dates-and-times, format date fields, step 4)`);
+    }, `The ${style} style on a month, a yearless date, a year, and a local date and time`);
+  }
+
+  test(() => {
+    assert_equals(formattedTime('2026-12', 'datetime long'), dtf({ ...UTC, year: 'numeric', month: 'long' }, asWritten(2026, 11)),
+      '<time datetime="2026-12" displayformat="datetime long">: datetime accepts "any value that date or time accepts"; a month has no time fields (#keyword-table; #dates-and-times)');
+    assert_equals(formattedTime('12-25', 'datetime'), dtf({ ...UTC, month: 'short', day: 'numeric' }, asWritten(2000, 11, 25)),
+      '<time datetime="12-25" displayformat="datetime">: a yearless date, in the default medium style (#dates-and-times, format date fields, steps 1 and 7)');
+    assert_equals(formattedTime('2026', 'datetime full'), dtf({ ...UTC, year: 'numeric' }, asWritten(2026, 0)),
+      '<time datetime="2026" displayformat="datetime full">: a year has only a year (#dates-and-times)');
+    assert_equals(formattedTime('17:30:15', 'datetime full'), dtf({ ...UTC, ...HM, second: '2-digit' }, asWritten(2000, 0, 1, 17, 30, 15)),
+      '<time datetime="17:30:15" displayformat="datetime full">: a time has no date fields, whatever the style (#dates-and-times)');
+  }, 'datetime formats whichever of the date and the time the value has');
+
+  test(() => {
+    const S = { second: '2-digit' };
+    assert_equals(formattedTime('17:30:00.5', 'time'), dtf({ ...UTC, ...HM, ...S, fractionalSecondDigits: 1 }, asWritten(2000, 0, 1, 17, 30, 0, 500)),
+      '<time datetime="17:30:00.5" displayformat="time">: half a second is "a seconds component that is not zero", with one digit written in its fractional part (#dates-and-times, format date fields, step 8)');
+    assert_equals(formattedTime('17:30:15.250', 'time'), dtf({ ...UTC, ...HM, ...S, fractionalSecondDigits: 3 }, asWritten(2000, 0, 1, 17, 30, 15, 250)),
+      '<time datetime="17:30:15.250" displayformat="time">: three digits are written in the fractional part, so fractionalSecondDigits is 3 (#dates-and-times, format date fields, step 8)');
+    assert_equals(formattedTime('17:30:15.5', 'time'), dtf({ ...UTC, ...HM, ...S, fractionalSecondDigits: 1 }, asWritten(2000, 0, 1, 17, 30, 15, 500)),
+      '<time datetime="17:30:15.5" displayformat="time">: one digit is written in the fractional part (#dates-and-times, format date fields, step 8)');
+    assert_equals(formattedTime('2026-12-14T17:30:15', 'datetime'), dtf({ ...UTC, ...STYLES.medium, ...HM, ...S }, asWritten(2026, 11, 14, 17, 30, 15)),
+      '<time datetime="2026-12-14T17:30:15" displayformat="datetime">: a local date and time with seconds shows them (#dates-and-times, format date fields, step 8)');
+    assert_equals(formattedTime('2026-12-14T17:30:00', 'datetime'), dtf({ ...UTC, ...STYLES.medium, ...HM }, asWritten(2026, 11, 14, 17, 30)),
+      '<time datetime="2026-12-14T17:30:00" displayformat="datetime">: seconds that are zero are not shown (#dates-and-times, format date fields, step 8)');
+    for (const zero of ['17:30:00.0', '17:30:00.000']) {
+      assert_equals(formattedTime(zero, 'time'), dtf({ ...UTC, ...HM }, asWritten(2000, 0, 1, 17, 30)),
+        `<time datetime="${zero}" displayformat="time">: the seconds component is zero, however many zeros are written, so no seconds are shown (#dates-and-times, format date fields, step 8)`);
+    }
+    assert_equals(formattedTime('17:30:15.0', 'time'), dtf({ ...UTC, ...HM, ...S, fractionalSecondDigits: 1 }, asWritten(2000, 0, 1, 17, 30, 15)),
+      '<time datetime="17:30:15.0" displayformat="time">: 15 seconds are not zero, and one digit is written in the fractional part, so it is shown though it is a 0 (#dates-and-times, format date fields, step 8)');
+    const moment = new Date(Date.UTC(2026, 11, 14, 17, 30, 15, 500));
+    assert_equals(formattedTime('2026-12-14T17:30:15.5Z', 'time'), dtf({ ...HM, ...S, fractionalSecondDigits: 1 }, moment),
+      '<time datetime="2026-12-14T17:30:15.5Z" displayformat="time">: a global date and time with fractional seconds, in the reader\'s time zone (#dates-and-times, format date fields, steps 8 and 9)');
+    assert_equals(formattedTime('2026-12-14T17:30:15Z', 'date'), dtf(STYLES.medium, moment),
+      '<time datetime="2026-12-14T17:30:15Z" displayformat="date">: date shows no time fields, so no seconds (#dates-and-times, format date fields, step 4)');
+    assert_equals(formattedTime('00:05', 'time'), dtf({ ...UTC, ...HM }, asWritten(2000, 0, 1, 0, 5)),
+      '<time datetime="00:05" displayformat="time">: the hour is numeric and the minute has two digits (#dates-and-times, format date fields, step 8)');
+  }, 'Seconds are shown when they are not zero, with as many fraction digits as were written');
+
+  test(() => {
+    const moment = new Date(Date.UTC(2026, 11, 14, 17));
+    const zoned = (timeZone, fields) => dtf({ ...fields, timeZone, timeZoneName: 'short' }, moment);
+    // 17:00 UTC on 14 December is already 15 December in Tokyo and in Kiritimati (UTC+14).
+    assert_equals(formattedTime('2026-12-14T17:00Z', 'date long Asia/Tokyo'), zoned('Asia/Tokyo', STYLES.long),
+      '<time datetime="2026-12-14T17:00Z" displayformat="date long Asia/Tokyo">: the date in the named zone, with timeZoneName set to "short" (#dates-and-times, format date fields, step 9)');
+    assert_not_equals(zoned('Asia/Tokyo', STYLES.long), zoned('America/Los_Angeles', STYLES.long), 'the date differs between Tokyo and Los Angeles (test setup)');
+    assert_equals(formattedTime('2026-12-14T17:00Z', 'date Pacific/Kiritimati'), zoned('Pacific/Kiritimati', STYLES.medium),
+      '<time datetime="2026-12-14T17:00Z" displayformat="date Pacific/Kiritimati">: the date in the named zone, in the default medium style (#dates-and-times, format date fields, steps 1 and 9)');
+    assert_equals(formattedTime('2026-12-14T17:00Z', 'time America/Los_Angeles'), zoned('America/Los_Angeles', HM),
+      '<time datetime="2026-12-14T17:00Z" displayformat="time America/Los_Angeles">: the time in the named zone, with its short name (#dates-and-times, format date fields, step 9)');
+    assert_equals(formattedTime('2026-12-14T17:00Z', 'datetime full Europe/London'), zoned('Europe/London', { ...STYLES.full, ...HM }),
+      '<time datetime="2026-12-14T17:00Z" displayformat="datetime full Europe/London">: the spec\'s event example, in the full style (#example-event)');
+    assert_equals(formattedTime('2026-06-14T17:00:30+02:00', 'datetime short America/New_York'),
+      dtf({ ...STYLES.short, ...HM, second: '2-digit', timeZone: 'America/New_York', timeZoneName: 'short' }, new Date(Date.UTC(2026, 5, 14, 15, 0, 30))),
+      '<time datetime="2026-06-14T17:00:30+02:00" displayformat="datetime short America/New_York">: the moment the value represents, shown in the named zone in summer time (#dates-and-times, format date fields, step 9)');
+    assert_equals(formattedTime('2026-12-14T17:00Z', 'datetime long'), dtf({ ...STYLES.long, ...HM }, moment),
+      '<time datetime="2026-12-14T17:00Z" displayformat="datetime long">: without a zone option the reader\'s time zone is used and no zone name is shown (#dates-and-times, format date fields, step 9)');
+  }, 'A named time zone applies to date, time, and datetime on a global date and time, and shows the zone\'s short name');
+
+  test(() => {
+    // Half an hour after midnight and half an hour before midnight in UTC: for a reader west of Greenwich the first
+    // is still the day before, and for a reader east of it the second is already the day after. An implementation
+    // that took the date in UTC, or as written in the value, shows the wrong day to one of them. (For a reader whose
+    // time zone is UTC all three agree, and this subtest can't tell the difference.)
+    for (const [value, moment] of [['2026-12-14T00:30Z', Date.UTC(2026, 11, 14, 0, 30)], ['2026-12-14T23:30Z', Date.UTC(2026, 11, 14, 23, 30)],
+      ['2026-12-15T04:30+05:00', Date.UTC(2026, 11, 14, 23, 30)], ['2026-12-13T19:30-05:00', Date.UTC(2026, 11, 14, 0, 30)],
+      ['2027-01-01T00:30Z', Date.UTC(2027, 0, 1, 0, 30)], ['2026-12-31T23:30Z', Date.UTC(2026, 11, 31, 23, 30)]]) {
+      for (const style of ['short', 'full']) {
+        assert_equals(formattedTime(value, `date ${style}`), dtf(STYLES[style], new Date(moment)),
+          `<time datetime="${value}" displayformat="date ${style}">: the date fields of "the moment parsed represents", with timeZone set to "the reader's time zone", ${Intl.DateTimeFormat().resolvedOptions().timeZone}: the day it is there, which need not be the day written in the value (#dates-and-times, format date fields, step 9)`);
+      }
+      assert_equals(formattedTime(value, 'datetime long'), dtf({ ...STYLES.long, ...HM }, new Date(moment)),
+        `<time datetime="${value}" displayformat="datetime long">: the date and the time in the reader's time zone (#dates-and-times, format date fields, step 9)`);
+      assert_equals(formattedTime(value, 'time'), dtf(HM, new Date(moment)),
+        `<time datetime="${value}" displayformat="time">: the time in the reader's time zone (#dates-and-times, format date fields, step 9)`);
+    }
+  }, 'date, time, and datetime on a global date and time near midnight show the day and time it is in the reader\'s time zone');
+
+  test(() => {
+    assert_formats('zone options on values without a time zone');
+    // Kiritimati is 14 hours ahead of UTC and Pago Pago 11 hours behind: either would move these values to another day.
+    for (const zone of ['Pacific/Kiritimati', 'Pacific/Pago_Pago', 'UTC', '+05:30']) {
+      assert_equals(formattedTime('2026-12-14', `date long ${zone}`), dtf({ ...UTC, ...STYLES.long }, asWritten(2026, 11, 14)),
+        `<time datetime="2026-12-14" displayformat="date long ${zone}">: a date "is shown exactly as written. It is never converted between time zones", and no zone name is shown (#dates-and-times, format date fields, step 10 and the note)`);
+      assert_equals(formattedTime('00:30', `time ${zone}`), dtf({ ...UTC, ...HM }, asWritten(2000, 0, 1, 0, 30)),
+        `<time datetime="00:30" displayformat="time ${zone}">: a time is shown as written, with no zone name (#dates-and-times, format date fields, step 10)`);
+      assert_equals(formattedTime('2026-12-31T23:30', `datetime ${zone}`), dtf({ ...UTC, ...STYLES.medium, ...HM }, asWritten(2026, 11, 31, 23, 30)),
+        `<time datetime="2026-12-31T23:30" displayformat="datetime ${zone}">: a local date and time is shown as written, with no zone name (#dates-and-times, format date fields, step 10)`);
+      assert_equals(formattedTime('2026-12', `date ${zone}`), dtf({ ...UTC, year: 'numeric', month: 'short' }, asWritten(2026, 11)),
+        `<time datetime="2026-12" displayformat="date ${zone}">: a month is shown as written (#dates-and-times, format date fields, step 10)`);
+    }
+  }, 'A time zone option doesn\'t move or label a value that has no time zone');
+
+  test(() => {
+    // These read the same for every reader. In a browser whose time zone is not UTC, an implementation that read
+    // them in the reader's zone would show the day before, the day after, or another hour.
+    assert_equals(formattedTime('2026-01-01', 'date full'), dtf({ ...UTC, ...STYLES.full }, asWritten(2026, 0, 1)),
+      '<time datetime="2026-01-01" displayformat="date full">: "the moment at which the date and time written in parsed occur in UTC", formatted in UTC: 1 January for every reader (#dates-and-times, format date fields, step 10)');
+    assert_equals(formattedTime('2026-12-31', 'date full'), dtf({ ...UTC, ...STYLES.full }, asWritten(2026, 11, 31)),
+      '<time datetime="2026-12-31" displayformat="date full">: 31 December for every reader (#dates-and-times, format date fields, step 10)');
+    assert_equals(formattedTime('00:00', 'time'), dtf({ ...UTC, ...HM }, asWritten(2000, 0, 1, 0, 0)),
+      '<time datetime="00:00" displayformat="time">: midnight for every reader (#dates-and-times, format date fields, step 10)');
+    assert_equals(formattedTime('23:59:59', 'time'), dtf({ ...UTC, ...HM, second: '2-digit' }, asWritten(2000, 0, 1, 23, 59, 59)),
+      '<time datetime="23:59:59" displayformat="time">: a second before midnight for every reader (#dates-and-times, format date fields, step 10)');
+    assert_equals(formattedTime('2026-03-08T02:30', 'datetime long'), dtf({ ...UTC, ...STYLES.long, ...HM }, asWritten(2026, 2, 8, 2, 30)),
+      '<time datetime="2026-03-08T02:30" displayformat="datetime long">: a local date and time is shown as written, even at a time that some zones skip for daylight saving (#dates-and-times, format date fields, step 10)');
+    assert_equals(formattedTime('2026-12-31T23:59', 'datetime full'), dtf({ ...UTC, ...STYLES.full, ...HM }, asWritten(2026, 11, 31, 23, 59)),
+      '<time datetime="2026-12-31T23:59" displayformat="datetime full">: the last minute of the year, as written (#dates-and-times, format date fields, step 10)');
+    assert_equals(formattedTime('01-01', 'date long'), dtf({ ...UTC, month: 'long', day: 'numeric' }, asWritten(2000, 0, 1)),
+      '<time datetime="01-01" displayformat="date long">: a yearless date, as written (#dates-and-times, format date fields, step 10)');
+    assert_equals(formattedTime('2026-01', 'date long'), dtf({ ...UTC, year: 'numeric', month: 'long' }, asWritten(2026, 0)),
+      '<time datetime="2026-01" displayformat="date long">: a month, with "January 1, and midnight standing in for the fields parsed doesn\'t have" (#dates-and-times, format date fields, step 10)');
+    assert_equals(formattedTime('10000', 'date'), dtf({ ...UTC, year: 'numeric' }, asWritten(10000, 0)),
+      '<time datetime="10000" displayformat="date">: a year with five digits (#dates-and-times)');
+    assert_equals(formattedTime('0001-01-01', 'date long'), dtf({ ...UTC, ...STYLES.long }, asWritten(1, 0, 1)),
+      '<time datetime="0001-01-01" displayformat="date long">: the first day of the year 1 (#dates-and-times)');
+  }, 'A value without a time zone reads the same for every reader');
+
+  test(() => {
+    assert_formats('datetime attributes that are empty or invalid');
+    const date = dtf({ ...UTC, ...STYLES.long }, asWritten(2026, 11, 14));
+    assert_equals(formatted('time', { displayformat: 'date long' }, 'en-US', '2026-12-14'), date,
+      'precondition: <time displayformat="date long">2026-12-14</time> formats its text');
+    assert_equals(formatted('time', { displayformat: 'date long', datetime: '' }, 'en-US', '2026-12-14'), '',
+      '<time datetime="" displayformat="date long">2026-12-14</time>: the value is the datetime attribute "if it has one", and the empty string is not a date, so the text is not used (#the-content-attribute; #dates-and-times, step 1)');
+    assert_equals(formatted('time', { displayformat: 'date long', datetime: 'soon' }, 'en-US', '2026-12-14'), '',
+      '<time datetime="soon" displayformat="date long">2026-12-14</time>: the datetime attribute is the value, and it can\'t be parsed, so the element is not formatted (#the-content-attribute; #dates-and-times, step 1)');
+    assert_equals(formatted('time', { displayformat: 'date long', datetime: '2026-12-14' }, 'en-US', 'next Monday, or the 15th'), date,
+      'the contents can say something else: "User agents don\'t compare them" (#the-content-attribute)');
+  }, 'A datetime attribute is the value whenever it is present, even when it is empty or invalid');
+
+  test(() => {
+    const date = dtf({ ...UTC, ...STYLES.long }, asWritten(2026, 11, 14));
+    function time(build) {
+      const parent = document.createElement('div');
+      parent.lang = 'en-US';
+      const element = document.createElement('time');
+      element.setAttribute('displayformat', 'date long');
+      build(element);
+      parent.append(element);
+      document.body.append(parent);
+      try { return element.formattedValue; } finally { parent.remove(); }
+    }
+    assert_equals(time((e) => { e.append('2026-', '12-', '14'); }), date,
+      'three Text node children "2026-", "12-", "14": the value is the child text content, their data joined (#the-content-attribute; HTML, datetime value)');
+    assert_equals(time((e) => { e.append('2026-12', document.createComment(' a comment '), '-14'); }), date,
+      'Text nodes around a comment: the child text content skips the comment (#the-content-attribute)');
+    assert_equals(time((e) => { const b = document.createElement('b'); b.textContent = 'ignored'; e.append('2026-12', b, '-14'); }), date,
+      '2026-12<b>ignored</b>-14: the child text content is the data of the Text node children only, not of descendants (#the-content-attribute)');
+    assert_equals(time((e) => { const b = document.createElement('b'); b.textContent = '2026-12-14'; e.append(b); }), '',
+      '<time><b>2026-12-14</b></time>: there are no Text node children, so the value is the empty string, which is not a date (#the-content-attribute; #dates-and-times, step 1)');
+    assert_equals(time((e) => { e.append(' 2026-12-14 '); }), '',
+      '<time> 2026-12-14 </time>: HTML\'s date parsing rules don\'t skip white space, so this text is not a date and the element is not formatted (#dates-and-times, step 1)');
+    assert_equals(time((e) => { e.append('\n2026-12-14\n'); }), '',
+      'a date with a line break before and after it in the text is not a date (#dates-and-times, step 1)');
+  }, 'The value of a time element without a datetime attribute is its child text content');
+
+  test(() => {
+    const year = (y) => dtf({ ...UTC, year: 'numeric' }, asWritten(y, 0));
+    for (const [value, y] of [['800', 800], ['26', 26], ['7', 7], ['00800', 800]]) {
+      assert_equals(formattedTime(value, 'date'), year(y),
+        `<time datetime="${value}" displayformat="date">: HTML's rules for the machine-readable equivalent make a value that "consists of only ASCII digits, at least one of which is not" zero the year ${y}, with fewer than four digits too (#dates-and-times, step 1; HTML, the time element)`);
+    }
+    assert_formats('a year of zero');
+    for (const value of ['0', '0000', '00000']) {
+      assert_equals(formattedTime(value, 'date'), '',
+        `<time datetime="${value}" displayformat="date">: digits that are all zero are not a year (#dates-and-times, step 1; HTML, the time element)`);
+    }
+  }, 'A string of digits is a year, as HTML\'s parsing rules say, with fewer than four digits too');
+
+  test(() => {
+    assert_formats('values that HTML\'s parsing rules reject');
+    for (const [value, format, why] of [
+      ['2026-00-10', 'date', 'month 0'], ['2026-12-32', 'date', 'day 32'], ['2025-02-29', 'date', '29 February in a year that is not a leap year'],
+      ['2026-12-00', 'date', 'day 0'], ['0000-12-14', 'date', 'year 0'], ['02-30', 'date', '30 February without a year'],
+      ['00-10', 'date', 'month 0 without a year'], ['-12-25', 'date', 'one hyphen before a yearless date'], ['---12-25', 'date', 'three hyphens'],
+      ['2026-1-5', 'date', 'one-digit month and day'], ['2026/12/14', 'date', 'slashes'], ['20261214', 'time', 'digits only, so a year, which time doesn\'t accept'],
+      ['December 14, 2026', 'date', 'words'], ['2026-12-14 ', 'date', 'a trailing space'], ['2026-12-14Z', 'date', 'a date with a zone but no time'],
+      ['17:60', 'time', 'minute 60'], ['17:30:60', 'time', 'second 60'], ['7:30', 'time', 'a one-digit hour'], ['17:3', 'time', 'a one-digit minute'],
+      ['17:30:5', 'time', 'a one-digit second'], ['17:30:15.', 'time', 'a decimal point with no digits'], ['17.30', 'time', 'a period'],
+      ['1730', 'time', 'digits only, so a year'], ['5:30 PM', 'time', '12-hour text'], ['17:30 ', 'time', 'a trailing space'],
+      ['2026-12-14T24:00', 'datetime', 'hour 24'], ['2026-12-14t17:30', 'datetime', 'a lowercase t'], ['2026-12-14T17:30z', 'datetime', 'a lowercase z'],
+      ['2026-12-14T17:30+5', 'datetime', 'a one-digit offset'], ['2026-12-14T17:30+05:60', 'datetime', 'offset minutes of 60'],
+      ['2026-12-14T17:30 Z', 'datetime', 'a space before Z'], ['2026-12-14  17:30', 'datetime', 'two spaces'], ['2026-12-14T17:30UTC', 'datetime', 'a zone name'],
+      ['2026-12-14T17:30+05:30:00', 'datetime', 'offset seconds'], ['2026-W00', 'date', 'week 0'],
+    ]) {
+      assert_equals(formattedTime(value, format), '',
+        `<time datetime="${value}" displayformat="${format}">: ${why}; parsing the value "to obtain its machine-readable equivalent" fails, or gives a kind that ${format} doesn't accept, so the formatted value is the empty string (#dates-and-times, step 1; format date fields, step 5)`);
+    }
+  }, 'More values that HTML\'s parsing rules reject are not formatted');
+
+  test(() => {
+    const moment = new Date(Date.UTC(2026, 11, 14, 17, 0));
+    for (const [value, why] of [['2026-12-14T17:00Z', 'Z'], ['2026-12-14 17:00Z', 'a space between date and time'], ['2026-12-14T17:00+00:00', '+00:00'],
+      ['2026-12-14T17:00-00:00', '-00:00, which the parsing rules accept'], ['2026-12-14T17:00+0000', '+0000'], ['2026-12-15T06:45+13:45', '+13:45'],
+      ['2026-12-14T05:00-12:00', '-12:00'], ['2026-12-15T16:59+23:59', '+23:59'], ['2026-12-14T17:00:00Z', 'zero seconds']]) {
+      assert_equals(formattedTime(value, 'datetime long UTC'), dtf({ ...STYLES.long, ...HM, timeZone: 'UTC', timeZoneName: 'short' }, moment),
+        `<time datetime="${value}" displayformat="datetime long UTC">: ${why}; "the moment parsed represents" is 17:00 UTC on 14 December 2026 (#dates-and-times, format date fields, step 9)`);
+    }
+  }, 'Every form of time-zone offset in a global date and time gives the same moment');
 </script>

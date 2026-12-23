@@ -1,0 +1,84 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>displayformat attribute: a rendered relative time updates as time passes</title>
+<meta name="timeout" content="long">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/format-attribute/spec/#rendering">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/format-attribute/spec/#a11y">
+<meta name="assert" content="While a time element whose format keyword is relative is being rendered, the user agent updates the rendering as time passes, at least once a minute, without moving focus.">
+<script src="/resources/testharness.js"></script>
+<script>
+  // This test waits for the browser's own update, which the spec allows to take up to a minute, so it can run for
+  // about 65 seconds: longer than the harness's own limit for a "long" test. A browser that updates when the text is
+  // due to change finishes in about 2 seconds.
+  setup({ explicit_timeout: true });
+</script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/format.js"></script>
+<body>
+<p>This test takes up to 65 seconds.</p>
+<script>
+  'use strict';
+  // "The user agent must update the rendering whenever the formatted value would change: … and, while a time element
+  // whose format keyword is relative is being rendered, as time passes, at least once a minute" (#rendering).
+  //
+  // The element's moment is 58.5 seconds ago, so it reads "now" (0 seconds) and is due to read "1 minute ago" 1.5
+  // seconds later. Nothing in the page touches the element after that: the test only reads the rendering, through
+  // innerText and the width of the element's box, until it changes or 65 seconds have passed (a minute, plus the 1.5
+  // seconds, plus slack). formattedValue is not read while waiting, so a browser that refreshed the rendering only
+  // when the getter is called would not pass.
+  const rtf = (n, unit) => new Intl.RelativeTimeFormat('en-US', { numeric: 'auto' }).format(n, unit);
+  const NOW = rtf(0, 'second');
+  const MINUTE_AGO = rtf(-1, 'minute');
+  const sleep = (ms) => new Promise((resolve) => step_timeout(resolve, ms));
+
+  const started = (async () => {
+    const container = document.createElement('div');
+    container.lang = 'en-US';
+    container.style.whiteSpace = 'nowrap';
+    container.innerHTML = '<time id="t" tabindex="0" displayformat="relative">fallback text that is much wider than either result</time> <span id="now"></span> <span id="minute"></span>';
+    document.body.append(container);
+    const element = container.querySelector('#t');
+    container.querySelector('#now').textContent = NOW;
+    container.querySelector('#minute').textContent = MINUTE_AGO;
+    element.setAttribute('datetime', fromNow(-58.5));
+    element.focus();
+    await nextFrame();
+    const first = { text: element.innerText, width: boxWidth(element), formatted: element.formattedValue, focused: document.activeElement === element };
+    const widths = { now: boxWidth(container.querySelector('#now')), minute: boxWidth(container.querySelector('#minute')) };
+    return { element, first, widths };
+  })();
+
+  const updated = started.then(async ({ element, first, widths }) => {
+    // Only wait when the element started out formatted; otherwise the first subtest has already failed.
+    if (first.text !== NOW) return { element, first, widths, waited: 0, text: first.text, width: first.width };
+    const start = performance.now();
+    while (element.innerText === NOW && performance.now() - start < 65000) await sleep(250);
+    await nextFrame();
+    return { element, first, widths, waited: Math.round((performance.now() - start) / 1000), text: element.innerText, width: boxWidth(element) };
+  });
+
+  promise_test(async () => {
+    const { first, widths } = await started;
+    assert_equals(first.formatted, NOW,
+      `precondition: formattedValue of a relative time 58.5 seconds ago should be "${NOW}": under 1 minute is 0 seconds (#relative-times)`);
+    assert_equals(first.text, NOW, `the element should be rendered as "${NOW}" (innerText) (#rendering)`);
+    assert_equals(first.width, widths.now, `the element should be as wide as the text "${NOW}" (#rendering)`);
+  }, 'A relative time 58.5 seconds ago is rendered as 0 seconds ago');
+
+  promise_test(async () => {
+    const { first, text, width, widths, waited } = await updated;
+    assert_equals(first.text, NOW, `precondition: the element should have been rendered as "${NOW}" at first (#rendering)`);
+    assert_equals(text, MINUTE_AGO,
+      `after waiting ${waited} seconds, with no change to the document, the element should be rendered as "${MINUTE_AGO}" (innerText): the rendering updates "as time passes, at least once a minute" (#rendering)`);
+    assert_equals(width, widths.minute, `the element should be as wide as the text "${MINUTE_AGO}" (#rendering)`);
+  }, 'A rendered relative time updates by itself within a minute of its text being due to change');
+
+  promise_test(async () => {
+    const { element, first, text } = await updated;
+    assert_true(first.focused, 'precondition: the time element, which has tabindex="0", should have taken focus (test setup)');
+    assert_equals(text, MINUTE_AGO, `precondition: the element should have updated to "${MINUTE_AGO}" (#rendering)`);
+    assert_equals(document.activeElement, element,
+      'the element should still have focus after it updated: "Relative times update at most once a minute and don\'t move focus" (#a11y)');
+    element.closest('div').remove();
+  }, 'An update of a relative time doesn\'t move focus');
+</script>

@@ -1,0 +1,70 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>displayformat attribute: find-in-page finds the formatted text (window.find() as a proxy)</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/format-attribute/spec/#rendering">
+<meta name="assert" content="Users can find the formatted text in the page; the fallback contents, which are not rendered, are not found.">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/format.js"></script>
+<body>
+<script>
+  'use strict';
+  // "The formatted text is real rendered text to the user: users can select it, copy it, and find it in the page"
+  // (#rendering). Find-in-page has no web-exposed or WebDriver API. window.find() is non-standard: it isn't in any
+  // specification, and the spec's sentence is about the browser's find-in-page, not about window.find(). It is used
+  // here as a proxy, which is why this test is .tentative: in Chromium, window.find() matches rendered text and skips
+  // text that isn't rendered. If an implementation makes its find bar find the formatted text but not window.find(),
+  // this test fails and step 1 of manual/user-features-manual.html is the one to trust.
+  //
+  // Each case first checks that the element is formatted and that a word in ordinary text is found, so a browser
+  // whose window.find() finds nothing fails instead of passing. The numbers and words are made up when the test
+  // runs, so that nothing else on the page (the results are written to it at the end) can match them.
+  const random = (alphabet, length) => Array.from({ length }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join('');
+  const word = (base) => `${base}${random('bcdfghjklmnpqrstvwxz', 8)}`;
+
+  function found(text) {
+    assert_equals(typeof window.find, 'function', 'precondition: this test needs the non-standard window.find()');
+    const selection = getSelection();
+    selection.removeAllRanges();
+    // find(string, caseSensitive, backwards, wrapAround)
+    const result = window.find(text, false, false, true);
+    selection.removeAllRanges();
+    return result;
+  }
+
+  promise_test(async (t) => {
+    t.add_cleanup(() => { getSelection().removeAllRanges(); scrollTo(0, 0); });
+    const visible = word('lantern');
+    const fallback = word('zephyr');
+    const value = `${random('123456789', 1)}${random('0123456789', 6)}.${random('123456789', 2)}`;
+    const formattedText = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
+    const $ = fixture(t, `<p>The keeper counted <data id="d" value="${value}" displayformat="number">about ${fallback} coins</data> by ${visible} light.</p>`);
+    await nextFrame();
+    assert_equals($('d').formattedValue, formattedText, 'precondition: the data element is formatted (#numbers)');
+    assert_rendered_as($('d'), formattedText, 'precondition: the data element');
+    assert_true(found(visible), 'precondition: window.find() should find a word in ordinary text on this page');
+    assert_true(found(formattedText),
+      `find should match the formatted text, ${formattedText}: users can "find it in the page" (#rendering)`);
+    assert_false(found(fallback),
+      'find should not match the fallback text: the element\'s "children are not rendered" (#rendering)');
+    $('d').removeAttribute('displayformat');
+    await nextFrame();
+    assert_true(found(fallback), 'once the element is no longer formatted its contents are rendered, and find matches them (#rendering)');
+    assert_false(found(formattedText), 'and the formatted text is gone from the page (#rendering)');
+  }, 'find matches the formatted text of a data element, and not its fallback');
+
+  promise_test(async (t) => {
+    t.add_cleanup(() => { getSelection().removeAllRanges(); scrollTo(0, 0); });
+    const visible = word('lantern');
+    const fallback = word('zephyr');
+    const year = 3000 + Math.floor(Math.random() * 6000);
+    const formattedText = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }).format(Date.UTC(year, 6, 4));
+    const $ = fixture(t, `<p>The keeper left on <time id="t" datetime="${year}-07-04" displayformat="date full">a ${fallback} day</time> by ${visible} light.</p>`);
+    await nextFrame();
+    assert_equals($('t').formattedValue, formattedText, 'precondition: the time element is formatted (#dates-and-times)');
+    assert_true(found(visible), 'precondition: window.find() should find a word in ordinary text on this page');
+    assert_true(found(formattedText), `find should match the formatted date, ${formattedText} (#rendering)`);
+    assert_true(found(`on ${formattedText} by`), 'find should match text that runs from before the element, through the formatted text, to after it (#rendering)');
+    assert_false(found(fallback), 'find should not match the fallback text of a formatted time element (#rendering)');
+  }, 'find matches the formatted text of a time element, also in a phrase that runs across it');
+</script>

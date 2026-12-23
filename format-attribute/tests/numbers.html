@@ -141,4 +141,134 @@
     assert_equals(formattedData('5', 'number convert'), '5', 'convert is not an option of number');
     assert_equals(formattedData('5', 'unit convert'), '', 'convert is not a unit');
   }, 'convert leaves units outside the conversion table alone, and belongs to unit only');
+
+  // -------------------------------------------------------------------------------------------------------------
+  // Added with the requirement-by-requirement pass (REQUIREMENTS.md). The subtests above are unchanged.
+
+  test(() => {
+    const cases = [
+      // value, fraction digits (f − e, clamped to 0..100), the same number written without an exponent
+      ['1.50e1', 1, '15.0'], ['5e-2', 2, '0.05'], ['1.5E-2', 3, '0.015'], ['0.5e1', 0, '5'], ['-1.25e+1', 1, '-12.5'],
+      ['12.3456e2', 2, '1234.56'], ['100e-2', 2, '1.00'], ['7E-1', 1, '0.7'], ['1.5e1', 0, '15'],
+    ];
+    for (const [value, n, plain] of cases) {
+      assert_equals(formattedData(value, 'number'), nf(digits(n), plain),
+        `<data value="${value}" displayformat="number">: ${n} fraction digits, the digits after the decimal point minus the exponent (#numbers, fraction digits)`);
+    }
+    assert_equals(formattedData('1e-101', 'number'), nf(digits(100), '1e-101'),
+      '<data value="1e-101" displayformat="number">: 0 − (−101) is clamped to 100 fraction digits (#numbers, fraction digits, step 3)');
+    assert_equals(formattedData('1.5e-100', 'number'), nf(digits(100), '1.5e-100'),
+      '<data value="1.5e-100" displayformat="number">: 1 − (−100) is clamped to 100 fraction digits (#numbers, fraction digits, step 3)');
+    assert_equals(formattedData('1.2345e10', 'number'), nf(digits(0), '12345000000'),
+      '<data value="1.2345e10" displayformat="number">: 4 − 10 is clamped to 0 fraction digits (#numbers, fraction digits, step 3)');
+  }, 'Fraction digits are the digits after the decimal point minus the exponent, clamped to 0 through 100');
+
+  test(() => {
+    assert_formats('values that are not valid floating-point numbers');
+    for (const value of ['-', '.', '-.', '--5', '-+5', '+.5', 'e5', '.e5', '1e+', '1e-', '1e5.5', '1.e5', '1 000', '1_000', '5,5',
+      '\uFF15', '\u0665', '5\u00A0', '\n5', '5\n', '5%', '$5', '0b11', '1e5e5', '5-', 'five', '1.2.3', '−5']) {
+      assert_equals(formattedData(value, 'number'), '',
+        `<data value=${JSON.stringify(value)} displayformat="number">: not a valid floating-point number, so format a number returns the empty string (#numbers, format a number, step 1)`);
+    }
+    for (const [value, n, plain] of [['-.5e-3', 4, '-0.0005'], ['0005', 0, '5'], ['5E0', 0, '5'], ['0.0', 1, '0.0'], ['-0', 0, '-0'],
+      ['00.50', 2, '0.50'], ['1e+0', 0, '1']]) {
+      assert_equals(formattedData(value, 'number'), nf(digits(n), plain),
+        `<data value="${value}" displayformat="number">: a valid floating-point number with ${n} fraction digits (#numbers)`);
+    }
+  }, 'Only a valid floating-point number is formatted');
+
+  test(() => {
+    for (const [value, n] of [['0.12345', 3], ['0.005', 1], ['-0.075', 1], ['1.5', 0], ['0.10', 0], ['0.100', 1], ['12.3456789', 5]]) {
+      assert_equals(formattedData(value, 'percent'), nf({ style: 'percent', ...digits(n) }, value),
+        `<data value="${value}" displayformat="percent">: the percent style with ${n} fraction digits, the value's fraction digits minus 2, or 0 if that is negative (#numbers, format a number, "percent")`);
+    }
+    assert_equals(formattedData('5e-1', 'percent'), nf({ style: 'percent', ...digits(0) }, '0.5'),
+      '<data value="5e-1" displayformat="percent">: 1 fraction digit minus 2 is negative, so 0 (#numbers, format a number, "percent")');
+    assert_equals(formattedData('1234e-5', 'percent'), nf({ style: 'percent', ...digits(3) }, '0.01234'),
+      '<data value="1234e-5" displayformat="percent">: 5 fraction digits minus 2 is 3 (#numbers, format a number, "percent")');
+  }, 'percent shows the value\'s fraction digits minus two');
+
+  test(() => {
+    const currency = (code, value, extra = {}) => nf({ style: 'currency', currency: code, ...extra }, value);
+    assert_equals(formattedData('19.90', 'currency USD'), currency('USD', '19.90'),
+      '<data value="19.90" displayformat="currency USD">: "a value of 19.90 shows 19.90" (#numbers, the note)');
+    assert_equals(formattedData('5.5', 'currency USD'), currency('USD', '5.5'),
+      '<data value="5.5" displayformat="currency USD">: currencies always show at least their usual minor digits, so two (#numbers, the note)');
+    assert_equals(formattedData('5', 'currency KWD'), currency('KWD', '5'),
+      '<data value="5" displayformat="currency KWD">: the Kuwaiti dinar uses three minor digits by default, as Intl.NumberFormat resolves it (#numbers, format a number, "currency", step 4)');
+    assert_equals(formattedData('5.1234', 'currency KWD'), currency('KWD', '5.1234', { maximumFractionDigits: 4 }),
+      '<data value="5.1234" displayformat="currency KWD">: maximumFractionDigits is the larger of the currency\'s 3 and the value\'s 4 (#numbers, format a number, "currency", step 5)');
+    assert_equals(formattedData('1000.5', 'currency JPY'), currency('JPY', '1000.5', { maximumFractionDigits: 1 }),
+      '<data value="1000.5" displayformat="currency JPY">: maximumFractionDigits is the larger of the yen\'s 0 and the value\'s 1 (#numbers, format a number, "currency", step 5)');
+    assert_equals(formattedData('0.123456', 'currency EUR code'), currency('EUR', '0.123456', { currencyDisplay: 'code', maximumFractionDigits: 6 }),
+      '<data value="0.123456" displayformat="currency EUR code">: six fraction digits with the code display (#numbers, format a number, "currency")');
+    assert_equals(formattedData('12345678901234567890.12', 'currency USD'), currency('USD', '12345678901234567890.12'),
+      '<data value="12345678901234567890.12" displayformat="currency USD">: the value is formatted as an exact decimal, so every digit shows (#numbers, format a number, the last step)');
+    assert_equals(formattedData('-1234.5', 'currency USD'), currency('USD', '-1234.5'),
+      '<data value="-1234.5" displayformat="currency USD">: a negative amount (#numbers)');
+    assert_equals(formattedData('1.5e3', 'currency USD'), currency('USD', '1500'),
+      '<data value="1.5e3" displayformat="currency USD">: 0 fraction digits, so the currency\'s two (#numbers, fraction digits; format a number, "currency")');
+  }, 'currency shows the currency\'s own minor digits, or the value\'s fraction digits when it has more');
+
+  test(() => {
+    // The currency case sets only maximumFractionDigits (to "the larger of minor and digits"); the minimum stays the
+    // currency's own. So zeros written past the currency's minor digits are not shown, unlike number, which sets both.
+    const currency = (code, value, extra = {}) => nf({ style: 'currency', currency: code, ...extra }, value);
+    assert_equals(formattedData('0.5000', 'currency USD'), currency('USD', '0.5000', { maximumFractionDigits: 4 }),
+      '<data value="0.5000" displayformat="currency USD">: maximumFractionDigits is 4 and the minimum is the dollar\'s 2, so the two zeros past the cents are not shown (#numbers, format a number, "currency", step 5)');
+    assert_equals(formattedData('5.10', 'currency KWD'), currency('KWD', '5.10'),
+      '<data value="5.10" displayformat="currency KWD">: the dinar\'s three minor digits are shown though the value has two (#numbers, format a number, "currency", steps 4 and 5)');
+    assert_equals(formattedData('1000.50', 'currency JPY'), currency('JPY', '1000.50', { maximumFractionDigits: 2 }),
+      '<data value="1000.50" displayformat="currency JPY">: maximumFractionDigits is 2 and the yen\'s minimum is 0, so one fraction digit is shown (#numbers, format a number, "currency", step 5)');
+    assert_equals(formattedData('7.000', 'currency USD'), currency('USD', '7.000', { maximumFractionDigits: 3 }),
+      '<data value="7.000" displayformat="currency USD">: two fraction digits, the dollar\'s minimum (#numbers, format a number, "currency", step 5)');
+    assert_not_equals(currency('USD', '0.5000', { maximumFractionDigits: 4 }), currency('USD', '0.5000', { minimumFractionDigits: 4, maximumFractionDigits: 4 }),
+      'a minimum of four fraction digits should read differently (test setup)');
+    assert_equals(formattedData('0.5000', 'number'), nf(digits(4), '0.5000'),
+      '<data value="0.5000" displayformat="number">: number sets the minimum and the maximum, so all four digits are shown (#numbers, format a number, "number")');
+  }, 'currency sets only the maximum fraction digits: zeros past the currency\'s minor digits are not shown');
+
+  test(() => {
+    const compact = (value, extra = {}) => nf({ notation: 'compact', ...extra }, value);
+    assert_equals(formattedData('1234.5678', 'compact'), compact('1234.5678'),
+      '<data value="1234.5678" displayformat="compact">: compact notation with Intl.NumberFormat\'s own rounding; the algorithm sets no fraction digits for compact (#numbers, format a number, "compact")');
+    assert_equals(formattedData('1520000.00', 'compact'), compact('1520000.00'),
+      '<data value="1520000.00" displayformat="compact">: the value\'s two fraction digits are not shown in compact notation (#numbers, format a number, "compact")');
+    assert_equals(formattedData('999', 'compact long'), compact('999', { compactDisplay: 'long' }),
+      '<data value="999" displayformat="compact long"> (#numbers, format a number, "compact")');
+    assert_equals(formattedData('1520000', 'compact SHORT'), compact('1520000', { compactDisplay: 'short' }),
+      '<data value="1520000" displayformat="compact SHORT">: short is a display option of compact, in any ASCII case (#classify-a-format-option)');
+    assert_equals(formattedData('2500000000', 'compact long'), compact('2500000000', { compactDisplay: 'long' }),
+      '<data value="2500000000" displayformat="compact long"> (#numbers, format a number, "compact")');
+    assert_equals(formattedData('-1520000', 'compact'), compact('-1520000'),
+      '<data value="-1520000" displayformat="compact"> (#numbers, format a number, "compact")');
+    assert_not_equals(compact('1234.5678'), nf({ notation: 'compact', ...digits(4) }, '1234.5678'),
+      'compact with and without four fraction digits should read differently (test setup)');
+  }, 'compact uses Intl\'s own rounding, not the value\'s fraction digits');
+
+  test(() => {
+    const unit = (name, value, n, extra = {}) => nf({ style: 'unit', unit: name, ...digits(n), ...extra }, value);
+    assert_equals(formattedData('2.50', 'unit liter'), unit('liter', '2.50', 2),
+      '<data value="2.50" displayformat="unit liter">: two fraction digits, as written (#numbers, format a number, "unit", step 4)');
+    assert_equals(formattedData('1e3', 'unit meter long'), unit('meter', '1000', 0, { unitDisplay: 'long' }),
+      '<data value="1e3" displayformat="unit meter long"> (#numbers, format a number, "unit")');
+    assert_equals(formattedData('0.5', 'unit megabyte short'), unit('megabyte', '0.5', 1, { unitDisplay: 'short' }),
+      '<data value="0.5" displayformat="unit megabyte short">: short is a display option of unit (#classify-a-format-option)');
+    assert_equals(formattedData('12345678901234567890.5', 'unit meter'), unit('meter', '12345678901234567890.5', 1),
+      '<data value="12345678901234567890.5" displayformat="unit meter">: formatted as an exact decimal (#numbers, format a number, the last step)');
+    assert_equals(formattedData('-3', 'unit celsius narrow'), unit('celsius', '-3', 0, { unitDisplay: 'narrow' }),
+      '<data value="-3" displayformat="unit celsius narrow"> (#numbers, format a number, "unit")');
+  }, 'unit keeps the value\'s fraction digits and takes each display option');
+
+  test(() => {
+    assert_formats('a data element whose contents disagree with its value');
+    assert_equals(formatted('data', { value: '5', displayformat: 'number' }, 'en-US', '9,999'), nf(digits(0), '5'),
+      '<data value="5" displayformat="number">9,999</data>: the value attribute is formatted; "User agents don\'t compare" the contents with it (#the-content-attribute)');
+    assert_equals(formatted('data', { displayformat: 'number' }, 'en-US', '5'), '',
+      '<data displayformat="number">5</data>: without a value attribute format a number returns the empty string; the contents are never the value (#numbers, format a number, step 1)');
+    assert_equals(formatted('data', { value: '', displayformat: 'number' }, 'en-US', '5'), '',
+      '<data value="" displayformat="number">5</data>: the empty string is not a valid floating-point number (#numbers, format a number, step 1)');
+    assert_equals(formatted('data', { value: '5', displayformat: 'currency USD' }, 'en-US', '<b>ten</b>'), nf({ style: 'currency', currency: 'USD' }, '5'),
+      'the fallback text is never part of the formatted value (#the-formatted-value)');
+  }, 'A data element\'s value attribute is formatted, never its contents');
 </script>

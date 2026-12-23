@@ -38,6 +38,10 @@
   }
 
   test(() => {
+    // Added precondition: without it this subtest passed in a browser without the feature (REQUIREMENTS.md, "Changes
+    // to existing subtests").
+    assert_true('displayFormat' in HTMLDataElement.prototype && 'formattedValue' in HTMLTimeElement.prototype,
+      'precondition: HTMLDataElement and HTMLTimeElement should have the attributes (#the-idl-attributes)');
     assert_false('displayFormat' in HTMLSpanElement.prototype, 'span');
     assert_false('formattedValue' in HTMLOutputElement.prototype, 'output');
   }, 'Other elements don\'t have the attributes');
@@ -51,4 +55,154 @@
       { timeZone: 'UTC', year: 'numeric', month: 'short', day: 'numeric' }).format(Date.UTC(2026, 11, 14)),
       'a disconnected element with no language uses the user\'s first preferred language');
   }, 'formattedValue returns the formatted value');
+
+  // -------------------------------------------------------------------------------------------------------------
+  // Added with the requirement-by-requirement pass (REQUIREMENTS.md).
+
+  test(() => {
+    // The spec's example: const supported = "formattedValue" in HTMLDataElement.prototype;
+    assert_true('formattedValue' in HTMLDataElement.prototype, '"formattedValue" in HTMLDataElement.prototype, the feature detection in the spec\'s example, should be true (#example-idl)');
+    assert_true('formattedValue' in HTMLTimeElement.prototype, 'HTMLTimeElement includes FormatAttribute too (#the-idl-attributes)');
+    assert_true('displayFormat' in document.createElement('data') && 'displayFormat' in document.createElement('time'), 'displayFormat is on both elements (#the-idl-attributes)');
+  }, 'The spec\'s feature detection reports support');
+
+  test(() => {
+    assert_true('formattedValue' in HTMLDataElement.prototype, 'precondition: the attributes should exist on HTMLDataElement (#the-idl-attributes)');
+    for (const Interface of [HTMLElement, Element, Node, HTMLSpanElement, HTMLOutputElement, HTMLMeterElement, HTMLUListElement, HTMLInputElement,
+      HTMLUnknownElement]) {
+      assert_false('displayFormat' in Interface.prototype, `${Interface.name} should not have displayFormat: only HTMLDataElement and HTMLTimeElement include FormatAttribute (#the-idl-attributes)`);
+      assert_false('formattedValue' in Interface.prototype, `${Interface.name} should not have formattedValue: only HTMLDataElement and HTMLTimeElement include FormatAttribute (#the-idl-attributes)`);
+    }
+    assert_true(Object.hasOwn(HTMLDataElement.prototype, 'formattedValue') && Object.hasOwn(HTMLTimeElement.prototype, 'formattedValue'),
+      'formattedValue is an own property of each interface\'s prototype, as mixin members are (#the-idl-attributes; Web IDL, interface mixins)');
+    const span = document.createElement('span');
+    span.setAttribute('displayformat', 'number');
+    span.setAttribute('value', '5');
+    assert_equals(span.formattedValue, undefined, 'a span with a displayformat attribute has no formattedValue (#the-idl-attributes)');
+  }, 'Only HTMLDataElement and HTMLTimeElement have the attributes, not a shared ancestor or the elements left for later');
+
+  for (const name of ['data', 'time']) {
+    test(() => {
+      const element = document.createElement(name);
+      assert_true('displayFormat' in element, `precondition: ${name} should have displayFormat (#the-idl-attributes)`);
+      element.displayFormat = null;
+      assert_equals(element.getAttribute('displayformat'), 'null', 'displayFormat = null: a DOMString attribute converts null to "null" and sets the content attribute (#the-idl-attributes; Web IDL, DOMString)');
+      element.displayFormat = undefined;
+      assert_equals(element.getAttribute('displayformat'), 'undefined', 'displayFormat = undefined sets the content attribute to "undefined" (Web IDL, DOMString)');
+      element.displayFormat = 42;
+      assert_equals(element.getAttribute('displayformat'), '42', 'displayFormat = 42 sets the content attribute to "42" (Web IDL, DOMString)');
+      element.displayFormat = '';
+      assert_true(element.hasAttribute('displayformat'), 'displayFormat = "" sets the content attribute to the empty string; it doesn\'t remove it (#the-idl-attributes, reflect)');
+      assert_equals(element.getAttribute('displayformat'), '', 'displayFormat = "" (#the-idl-attributes, reflect)');
+      element.setAttribute('displayformat', ' Date\tLONG  bogus ');
+      assert_equals(element.displayFormat, ' Date\tLONG  bogus ', 'the getter returns the content attribute\'s value as it is, not a parsed or lowercased form (#the-idl-attributes, reflect)');
+      element.removeAttribute('displayformat');
+      assert_equals(element.displayFormat, '', 'the getter returns the empty string when the content attribute is missing (#the-idl-attributes, reflect)');
+    }, `${name}.displayFormat converts what it is given to a string and returns the attribute's value as it is`);
+  }
+
+  for (const [name, Interface] of [['data', HTMLDataElement], ['time', HTMLTimeElement]]) {
+    test(() => {
+      assert_true('displayFormat' in Interface.prototype, `precondition: ${Interface.name} should have displayFormat (#the-idl-attributes)`);
+      const log = [];
+      const is = `format-reactions-${name}`;
+      customElements.define(is, class extends Interface {
+        static observedAttributes = ['displayformat'];
+        attributeChangedCallback(attribute, before, after) { log.push([attribute, before, after]); }
+      }, { extends: name });
+      const element = document.createElement(name, { is });
+      assert_true(element instanceof Interface, 'a customized built-in element was made (test setup)');
+      element.displayFormat = 'number';
+      assert_array_equals(log.flat(), ['displayformat', null, 'number'],
+        'attributeChangedCallback should have run before the displayFormat setter returned: the attribute is [CEReactions] (#the-idl-attributes)');
+      element.displayFormat = 'percent';
+      assert_array_equals(log.flat().slice(3), ['displayformat', 'number', 'percent'], 'and again for the second assignment (#the-idl-attributes)');
+    }, `Setting ${name}.displayFormat runs custom element reactions before the setter returns`);
+  }
+
+  test(() => {
+    const data = Object.getOwnPropertyDescriptor(HTMLDataElement.prototype, 'formattedValue')?.get;
+    const time = Object.getOwnPropertyDescriptor(HTMLTimeElement.prototype, 'formattedValue')?.get;
+    assert_equals(typeof data, 'function', 'precondition: HTMLDataElement.prototype should have a formattedValue getter (#the-idl-attributes)');
+    assert_equals(typeof time, 'function', 'precondition: HTMLTimeElement.prototype should have a formattedValue getter (#the-idl-attributes)');
+    assert_equals(data.call(document.createElement('data')), '', 'the getter works on a data element (test setup)');
+    for (const [what, object] of [['a span element', document.createElement('span')], ['a plain object', {}], ['an output element', document.createElement('output')]]) {
+      assert_throws_js(TypeError, () => data.call(object), `HTMLDataElement's formattedValue getter called on ${what} should throw a TypeError (Web IDL, attribute getter)`);
+      assert_throws_js(TypeError, () => time.call(object), `HTMLTimeElement's formattedValue getter called on ${what} should throw a TypeError (Web IDL, attribute getter)`);
+    }
+    assert_throws_js(TypeError, () => data.call(document.createElement('time')),
+      'HTMLDataElement\'s formattedValue getter called on a time element should throw a TypeError: each interface that includes the mixin gets its own attribute (Web IDL, interface mixins)');
+    const displayFormat = Object.getOwnPropertyDescriptor(HTMLDataElement.prototype, 'displayFormat');
+    assert_throws_js(TypeError, () => displayFormat.get.call({}), 'the displayFormat getter called on a plain object should throw a TypeError (Web IDL, attribute getter)');
+    assert_throws_js(TypeError, () => displayFormat.set.call({}, 'number'), 'the displayFormat setter called on a plain object should throw a TypeError (Web IDL, attribute setter)');
+  }, 'The getters and the setter throw a TypeError on an object that is not their element');
+
+  test(() => {
+    const nf = (options, value, locale = 'en-US') => new Intl.NumberFormat(locale, options).format(value);
+    const element = document.createElement('data');
+    element.lang = 'en-US';
+    assert_equals(element.formattedValue, '', 'precondition: the empty string with no displayformat attribute, not undefined (#the-formatted-value)');
+    element.setAttribute('value', '1234.5');
+    assert_equals(element.formattedValue, '', 'a value alone: still no displayformat attribute, so the empty string (#the-formatted-value, compute the formatted value, step 1)');
+    element.displayFormat = 'number';
+    assert_equals(element.formattedValue, nf({ minimumFractionDigits: 1, maximumFractionDigits: 1 }, '1234.5'),
+      'formattedValue is computed when it is read: right after displayFormat is set, on an element that is in no document and is not rendered (#the-idl-attributes, the getter steps)');
+    element.value = '0.5';
+    element.displayFormat = 'percent';
+    assert_equals(element.formattedValue, nf({ style: 'percent', maximumFractionDigits: 0 }, '0.5'), 'right after value and displayFormat change (#the-idl-attributes, the getter steps)');
+    element.lang = 'de-DE';
+    element.value = '1234.5';
+    element.displayFormat = 'currency EUR';
+    assert_equals(element.formattedValue, nf({ style: 'currency', currency: 'EUR' }, '1234.5', 'de-DE'), 'right after lang changes (#the-idl-attributes, the getter steps)');
+    element.displayFormat = 'currency';
+    assert_equals(element.formattedValue, '', 'right after the format loses its required currency code: the empty string (#the-formatted-value)');
+    element.removeAttribute('displayformat');
+    assert_equals(element.formattedValue, '', 'right after the attribute is removed: the empty string (#the-formatted-value)');
+
+    const hidden = document.createElement('div');
+    hidden.style.display = 'none';
+    hidden.lang = 'en-US';
+    hidden.innerHTML = '<data value="5" displayformat="currency USD">five</data><time datetime="2026-12-14" displayformat="date long">x</time>';
+    document.body.append(hidden);
+    try {
+      assert_equals(hidden.firstChild.formattedValue, nf({ style: 'currency', currency: 'USD' }, '5'), 'a data element inside display: none has a formatted value: it doesn\'t depend on being rendered (#the-formatted-value)');
+      assert_equals(hidden.lastChild.formattedValue,
+        new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', year: 'numeric', month: 'long', day: 'numeric' }).format(Date.UTC(2026, 11, 14)),
+        'a time element inside display: none has a formatted value (#the-formatted-value)');
+    } finally {
+      hidden.remove();
+    }
+  }, 'formattedValue is computed whenever it is read, for elements that are not rendered or not in a document too');
+
+  test((t) => {
+    const $ = fixture(t, '<data id="d" value="1234.5" displayformat="currency EUR">1234.50 EUR</data><time id="t" datetime="2026-12-14T09:00Z" displayformat="datetime long">2026-12-14 09:00 UTC</time>');
+    const data = $('d');
+    const time = $('t');
+    assert_equals(data.formattedValue, new Intl.NumberFormat('en-US', { style: 'currency', currency: 'EUR' }).format('1234.5'),
+      'precondition: the data element is formatted (#numbers)');
+    assert_not_equals(time.formattedValue, '', 'precondition: the time element is formatted (#dates-and-times)');
+    assert_not_equals(time.formattedValue, undefined, 'precondition: the time element has a formattedValue (#the-idl-attributes)');
+    assert_equals(data.value, '1234.5', 'data.value is still the value attribute: "The format never changes the value" (#intro; #example-idl)');
+    assert_equals(data.getAttribute('value'), '1234.5', 'the value content attribute is unchanged (#security-privacy: "it never changes the value that scripts, forms, or servers see")');
+    assert_equals(data.displayFormat, 'currency EUR', 'data.displayFormat is the attribute as written (#example-idl)');
+    assert_equals(time.dateTime, '2026-12-14T09:00Z', 'time.dateTime is still the datetime attribute (#security-privacy)');
+    assert_equals(time.getAttribute('datetime'), '2026-12-14T09:00Z', 'the datetime content attribute is unchanged (#security-privacy)');
+  }, 'Formatting never changes value, dateTime, or the content attributes');
+
+  test(() => {
+    const container = document.createElement('div');
+    container.lang = 'en-US';
+    container.innerHTML = '<data value="5" displayFormat="NUMBER signed">x</data><time datetime="2026-12-14" DISPLAYFORMAT="date long">x</time>';
+    const [data, time] = container.children;
+    assert_equals(data.getAttribute('displayformat'), 'NUMBER signed', 'the HTML parser lowercases the attribute name displayFormat (#the-content-attribute, the note)');
+    assert_equals(data.formattedValue, new Intl.NumberFormat('en-US', { signDisplay: 'exceptZero', maximumFractionDigits: 0 }).format('5'),
+      '<data value="5" displayFormat="NUMBER signed">, written with a capital F in an HTML document, is formatted: "an author can also write displayFormat" (#the-content-attribute, the note)');
+    assert_equals(time.formattedValue, new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', year: 'numeric', month: 'long', day: 'numeric' }).format(Date.UTC(2026, 11, 14)),
+      '<time DISPLAYFORMAT="date long"> is formatted (#the-content-attribute, the note)');
+    const viaScript = document.createElement('data');
+    viaScript.lang = 'en-US';
+    viaScript.setAttribute('value', '5');
+    viaScript.setAttribute('displayFormat', 'number signed');
+    assert_equals(viaScript.formattedValue, data.formattedValue, 'setAttribute("displayFormat", …) on an HTML element in an HTML document sets displayformat (DOM, setAttribute)');
+  }, 'The attribute name is ASCII case-insensitive in HTML markup');
 </script>

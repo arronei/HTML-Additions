@@ -1,0 +1,57 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>displayformat attribute: pointer events and selecting the formatted text with the mouse</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/format-attribute/spec/#rendering">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/format.js"></script>
+<style>
+  body { font: 32px/1.5 sans-serif; }
+</style>
+<body>
+<script>
+  'use strict';
+  // "The element's own box, styles, and events are unchanged" and "The formatted text is real rendered text to the
+  // user: users can select it" (#rendering). These subtests use real pointer input through testdriver.js.
+  const usd = (value) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(value);
+  const monthAndYear = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', year: 'numeric', month: 'long' }).format(Date.UTC(2026, 11, 1));
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<p>Total: <data id="d" value="1234.5" displayformat="currency USD"><b id="inner">1234.50 dollars, a much longer fallback text</b></data></p>');
+    const element = $('d');
+    const inner = $('inner');
+    await nextFrame();
+    assert_rendered_as(element, usd('1234.5'), 'precondition: the data element');
+    const rect = element.getBoundingClientRect();
+    assert_equals(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2), element,
+      'the element at the middle of the formatted text is the data element: the text is its own, and its children are not rendered (#rendering)');
+    const targets = [];
+    const record = (event) => targets.push(`${event.type} on ${event.target === element ? 'the data element' : event.target === inner ? 'the fallback <b>' : event.target.nodeName}`);
+    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) $.container.addEventListener(type, record);
+    await test_driver.click(element);
+    assert_array_equals(targets, ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].map((type) => `${type} on the data element`),
+      'a click on the formatted text dispatches its events at the data element, as a click on any text in it would: "The element\'s own box, styles, and events are unchanged" (#rendering)');
+  }, 'A click on the formatted text is dispatched to the element');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<p>Due in <time id="t" datetime="2026-12" displayformat="date long">a fallback</time>, we think.</p>');
+    const element = $('t');
+    t.add_cleanup(() => getSelection().removeAllRanges());
+    await nextFrame();
+    assert_rendered_as(element, monthAndYear, 'precondition: the time element');
+    const [month] = monthAndYear.split(' ');
+    assert_equals(month.length > 3 && monthAndYear.startsWith(month), true, 'the month name is the first word of the formatted text (test setup)');
+    // Double-click a tenth of the way into the element, which is inside the month's name.
+    const rect = element.getBoundingClientRect();
+    const x = Math.round(rect.left + rect.width / 10);
+    const y = Math.round(rect.top + rect.height / 2);
+    await new test_driver.Actions()
+      .pointerMove(x, y).pointerDown().pointerUp().pointerDown().pointerUp()
+      .send();
+    assert_equals(getSelection().toString().trim(), month,
+      `double-clicking the first word of the formatted text selects that word, "${month}": "users can select it" (#rendering)`);
+  }, 'Double-clicking a word of the formatted text selects it');
+</script>

@@ -1,0 +1,819 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The displayformat attribute: native implementation demo</title>
+<!-- This page tests the browser's own implementation. It must never load the polyfill. -->
+<link rel="stylesheet" href="../../resources/native-demo.css">
+<script src="../../resources/native-demo.js"
+        data-feature="the displayformat attribute"
+        data-native="'formattedValue' in HTMLDataElement.prototype &amp;&amp; 'formattedValue' in HTMLTimeElement.prototype"
+        data-flag="Enable HTML Additions"
+        data-polyfill-demo="../polyfill/demo.html"></script>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+  body { max-width: 56rem; margin: 0 auto; padding: 1rem; }
+  button { font: inherit; }
+  code { font-family: ui-monospace, monospace; }
+  h2 { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid light-dark(#d1d9e0, #3d444d); }
+  .spec { color: light-dark(#59636e, #9198a1); }
+  .example { padding: 0.75rem 1rem; border: 1px solid light-dark(#d1d9e0, #3d444d); border-radius: 0.375rem; }
+  .example > :first-child { margin-top: 0; }
+  .example > :last-child { margin-bottom: 0; }
+  .example data, .example time { background: light-dark(#fff8c5, #3b2e0a); }
+  /* Fixtures for the automated checks: rendered (so innerText and widths work), but not seen and not clickable. */
+  .scratch { position: fixed; top: 0; left: 0; opacity: 0; pointer-events: none; white-space: nowrap; }
+</style>
+
+<div id="native-demo-banner"></div>
+
+<header>
+  <h1>The displayformat attribute: native implementation demo</h1>
+  <p>
+    This page checks the browser’s own implementation of the <code>displayformat</code> attribute on
+    <code>&lt;data&gt;</code> and <code>&lt;time&gt;</code> against the
+    <a href="../spec/index.html">Display Format Attribute spec</a>. It loads <strong>no polyfill</strong>. In a browser
+    without the feature, the examples show their fallback text (ISO dates and plain numbers, on a yellow background),
+    every check of the feature reads <strong>NOT SUPPORTED</strong>, the checks of behavior the feature must not
+    change read <strong>UNCHANGED</strong>, and the checks by eye are disabled. To see the behavior in any browser, use
+    the <a href="../polyfill/demo.html">polyfill demo</a>.
+  </p>
+  <p>
+    Rows marked <strong>PASS</strong>, <strong>FAIL</strong>, <strong>NOT SUPPORTED</strong>, or
+    <strong>UNCHANGED</strong> are checked by script when the page loads, on elements of their own;
+    <strong>Run the checks again</strong> repeats them. The expected text comes from the browser’s own
+    <code>Intl</code> objects, called with the options the spec’s algorithms list, for your preferred languages
+    (<span id="your-languages"></span>) and time zone (<span id="your-zone"></span>). A row that reads
+    <strong>PASSES WITHOUT THE FEATURE</strong> is a broken check. Rows marked <strong>CHECK BY EYE</strong> are for
+    you: follow the instruction, compare with the reference, and press Pass or Fail. Each row links to the part of the
+    spec it checks.
+  </p>
+  <p>
+    <strong>Run this page with your operating system’s regional settings at their defaults.</strong> If you changed the
+    clock, a date format, a separator, or the measurement system, a browser that follows the spec shows your choice,
+    which <code>Intl</code> doesn’t know about, and the rows it touches read <strong>FAIL</strong> though the browser is
+    right.
+  </p>
+</header>
+
+<main id="main">
+  <section aria-labelledby="intro-heading">
+    <h2 id="intro-heading">The value, shown in a format</h2>
+    <p class="spec">The attribute names a format, and the browser shows the element’s machine-readable value in that
+      format, in place of the element’s contents. The contents are fallback for browsers without support.</p>
+    <div class="example">
+      <p id="intro" lang="en">Total: <data value="1234.5" displayformat="currency EUR">1234.50 EUR</data>,
+        due <time datetime="2026-12-14" displayformat="date long">2026-12-14</time>.
+        Updated <time id="intro-updated" displayformat="relative">a fallback date</time>.</p>
+    </div>
+    <div id="intro-checks"></div>
+  </section>
+
+  <section aria-labelledby="numbers-heading">
+    <h2 id="numbers-heading">Numbers, percentages, currencies, units, and compact numbers</h2>
+    <p class="spec">A <code>&lt;data&gt;</code> element formats its <code>value</code> attribute, a valid
+      floating-point number, as an exact decimal. The precision shown comes from the value. A currency needs a code and
+      a unit needs a unit identifier, or the element isn’t formatted.</p>
+    <div class="example" lang="en-US">
+      <ul>
+        <li>Coffee <data value="3.5" displayformat="currency USD">$3.50 (fallback)</data></li>
+        <li>Electricity <data value="0.1234" displayformat="currency USD">$0.1234 (fallback)</data> per kWh</li>
+        <li><data value="1520000" displayformat="compact">1520000 (fallback)</data> followers,
+          <data value="0.042" displayformat="percent signed">+4.2% (fallback)</data> this week</li>
+        <li>Backup size: <data value="2.5" displayformat="unit gigabyte">2.5 GB (fallback)</data></li>
+      </ul>
+    </div>
+    <div id="numbers-checks"></div>
+  </section>
+
+  <section aria-labelledby="convert-heading">
+    <h2 id="convert-heading">Converting units for the reader</h2>
+    <p class="spec">A unit is shown as written unless the author adds <code>convert</code>. Then a unit in the spec’s
+      table is shown in the unit of the reader’s measurement system (metric, US, or UK), rounded to about the precision
+      the author wrote and never fewer than two significant digits.</p>
+    <div class="example">
+      <p id="convert-example" lang="en">The trail is <data value="5" displayformat="unit kilometer convert">5 km (fallback)</data> long.
+        Today’s high is <data value="20" displayformat="unit celsius convert">20 °C (fallback)</data>.</p>
+    </div>
+    <div id="convert-checks"></div>
+  </section>
+
+  <section aria-labelledby="dates-heading">
+    <h2 id="dates-heading">Dates and times</h2>
+    <p class="spec">A <code>&lt;time&gt;</code> element formats its <code>datetime</code> attribute, or its own text.
+      Fields the value doesn’t have are left out, seconds show only when the value has them, a value without a time
+      zone is shown exactly as written, and a global date and time is shown in the reader’s time zone unless the author
+      names one.</p>
+    <div class="example" lang="en-US">
+      <p>Doors open <time datetime="2026-12-31T23:00Z" displayformat="datetime long Europe/London">31 December 2026, 23:00 GMT (fallback)</time>.
+        The shop opens at <time datetime="09:00" displayformat="time">09:00 (fallback)</time> on
+        <time displayformat="date full">2026-12-14</time>.</p>
+    </div>
+    <div id="dates-checks"></div>
+  </section>
+
+  <section aria-labelledby="relative-heading">
+    <h2 id="relative-heading">Relative times</h2>
+    <p class="spec">A moment less than 24 hours away is counted in hours, minutes, or seconds, rounded toward zero.
+      Anything further away is counted in calendar days in the reader’s time zone. A rendered relative time keeps
+      itself up to date, at least once a minute.</p>
+    <div class="example" lang="en-US">
+      <p>Saved <time id="live-relative" displayformat="relative">a fallback date</time>.
+        <button type="button" id="live-restart">Start again</button></p>
+    </div>
+    <div id="relative-checks"></div>
+  </section>
+
+  <section aria-labelledby="durations-heading">
+    <h2 id="durations-heading">Durations</h2>
+    <p class="spec">A duration is split into days, hours, minutes, seconds, and milliseconds, and formatted as
+      <code>Intl.DurationFormat</code> does.</p>
+    <div class="example" lang="en-US">
+      <p>Running time: <time datetime="PT1H52M" displayformat="duration long">1h 52m (fallback)</time>.</p>
+    </div>
+    <div id="durations-checks"></div>
+  </section>
+
+  <section aria-labelledby="locale-heading">
+    <h2 id="locale-heading">The words follow the page, the conventions follow the reader</h2>
+    <p class="spec">The formatting locale is the element’s language. When that has no region, the region comes from
+      the first of the reader’s preferred languages that is the same language and script. An unknown language uses the
+      reader’s first preferred language. Unicode extension keywords in <code>lang</code> are kept.</p>
+    <div class="example">
+      <p lang="de">Summe: <data value="1234567.5" displayformat="currency EUR">1234567.50 EUR (fallback)</data>,
+        fällig am <time datetime="2026-12-14" displayformat="date full">2026-12-14</time>.</p>
+      <p lang="en">Total: <data value="1234567.5" displayformat="currency EUR">1234567.50 EUR (fallback)</data>,
+        due <time datetime="2026-12-14" displayformat="date full">2026-12-14</time>.</p>
+    </div>
+    <div id="locale-checks"></div>
+  </section>
+
+  <section aria-labelledby="rendering-heading">
+    <h2 id="rendering-heading">Rendering: real text, and an unchanged DOM</h2>
+    <p class="spec">A formatted element is rendered as if its only child were a text node with the formatted value.
+      Its children are not rendered. The DOM doesn’t change: <code>textContent</code> and <code>innerHTML</code> return
+      what the author wrote, and <code>innerText</code> returns what the reader sees. Users can select, copy, and find
+      the formatted text. The rendering follows every change to its inputs.</p>
+    <div class="example">
+      <p id="select-line" lang="en-US">Total: <data value="1234.5" displayformat="currency USD">1234.50 USD (fallback)</data> for
+        <data value="7341" displayformat="number">about zephyr</data> coins.</p>
+      <p id="rtl-line" dir="rtl" lang="en-US">السعر <data value="-1234.5" displayformat="currency USD">-1234.50 USD</data> 123</p>
+    </div>
+    <div id="rendering-checks"></div>
+  </section>
+
+  <section aria-labelledby="idl-heading">
+    <h2 id="idl-heading">Script: displayFormat and formattedValue</h2>
+    <p class="spec"><code>displayFormat</code> reflects the attribute, and <code>formattedValue</code> returns the
+      formatted value, or the empty string when the element isn’t formatted. Only <code>HTMLDataElement</code> and
+      <code>HTMLTimeElement</code> have them.</p>
+    <div id="idl-checks"></div>
+  </section>
+
+  <section aria-labelledby="unchanged-heading">
+    <h2 id="unchanged-heading">What the attribute leaves alone</h2>
+    <p class="spec">Without the attribute, <code>&lt;data&gt;</code> and <code>&lt;time&gt;</code> render their
+      contents as they always have. On other elements the attribute does nothing.</p>
+    <div id="unchanged-checks"></div>
+  </section>
+
+  <section aria-labelledby="settings-heading">
+    <h2 id="settings-heading">The reader’s own settings, and assistive technology</h2>
+    <p class="spec">Settings the reader made in the operating system, such as a 24-hour clock, are honoured. The
+      accessibility tree has the formatted text in place of the contents, and a relative time’s absolute date and time
+      should be available in a tooltip and as its accessible description. No script can see these, so they are checked
+      by eye; <a href="../tests/manual/reader-settings-manual.html">two</a>
+      <a href="../tests/manual/user-features-manual.html">manual tests</a> go through them step by step.</p>
+    <div class="example">
+      <p id="settings-line">It is <time id="settings-clock" datetime="17:30" displayformat="time">17:30 (fallback)</time>.
+        Posted <time id="settings-posted" lang="en-US" displayformat="relative">a fallback date</time>.</p>
+    </div>
+    <div id="settings-checks"></div>
+  </section>
+</main>
+
+<script>
+  'use strict';
+  const D = NativeDemo;
+  const spec = (anchor) => `../spec/index.html#${anchor}`;
+  const $ = (id) => document.getElementById(id);
+  const languages = navigator.languages?.length ? [...navigator.languages] : [navigator.language];
+  $('your-languages').textContent = languages.join(', ');
+  $('your-zone').textContent = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+  // ---- What the spec's algorithms give, from the browser's own Intl objects. ----
+  const nf = (locale, options, value) => new Intl.NumberFormat(locale, options).format(value);
+  const digits = (n) => ({ minimumFractionDigits: n, maximumFractionDigits: n });
+  const dtf = (locale, options, date) => new Intl.DateTimeFormat(locale, options).format(date);
+  const rtf = (locale, n, unit, style) => new Intl.RelativeTimeFormat(locale, { numeric: 'auto', ...(style && { style }) }).format(n, unit);
+  const df = (locale, record, style) => new Intl.DurationFormat(locale, style ? { style } : {})
+    .format({ days: 0, hours: 0, minutes: 0, seconds: 0, milliseconds: 0, ...record });
+  const UTC = { timeZone: 'UTC' };
+  const DATE = { short: { year: 'numeric', month: 'numeric', day: 'numeric' }, medium: { year: 'numeric', month: 'short', day: 'numeric' },
+    long: { year: 'numeric', month: 'long', day: 'numeric' }, full: { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' } };
+  const HM = { hour: 'numeric', minute: '2-digit' };
+  const utc = (...args) => new Date(Date.UTC(...args));
+
+  // The formatting locale of an element whose language is tag (#the-formatting-locale).
+  function formattingLocale(tag) {
+    let locale;
+    try { locale = new Intl.Locale(tag); } catch { return languages[0]; }
+    if (locale.region) return locale.toString();
+    const likely = locale.maximize();
+    for (const preference of languages) {
+      let candidate;
+      try { candidate = new Intl.Locale(preference); } catch { continue; }
+      if (!candidate.region) continue;
+      const candidateLikely = candidate.maximize();
+      if (candidateLikely.language === likely.language && candidateLikely.script === likely.script) {
+        return new Intl.Locale(locale, { region: candidate.region }).toString();
+      }
+    }
+    return locale.toString();
+  }
+
+  // The reader's measurement system, by the region of the first preferred language (#converting-units). A page can't
+  // see a system the reader chose in the operating system; if you chose one, the convert rows say so.
+  const region = (() => { try { return new Intl.Locale(languages[0]).maximize().region; } catch { return ''; } })();
+  const system = ['US', 'LR', 'MM'].includes(region) ? 'US' : region === 'GB' ? 'UK' : 'metric';
+
+  // ---- Fixtures. ----
+  const pad = (n, length = 2) => String(n).padStart(length, '0');
+  const isoDate = (d) => `${pad(d.getFullYear(), 4)}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const dayFromToday = (days) => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate() + days, 12); };
+  const fromNow = (seconds) => new Date(Date.now() + seconds * 1000).toISOString();
+
+  // The rendering may catch up with a change at the next frame; the one check of innerText right after a change doesn't
+  // wait. In a tab that isn't painted no frame comes, so the wait is at most 100ms.
+  const settle = () => new Promise((resolve) => {
+    const timer = setTimeout(resolve, 100);
+    requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(timer); resolve(); }));
+  });
+
+  // Each automated check builds its own elements in a box that is rendered but not seen, and removes it afterward.
+  // Unless wait is false, fn runs once the rendering has had time to settle.
+  async function scratch(html, fn, { lang = 'en-US', wait = true } = {}) {
+    const box = document.createElement('div');
+    box.className = 'scratch';
+    box.setAttribute('aria-hidden', 'true');
+    box.lang = lang;
+    box.innerHTML = html;
+    document.body.append(box);
+    try {
+      if (wait) await settle();
+      return await fn(box);
+    } finally {
+      box.remove();
+    }
+  }
+
+  // What an element shows, as text: its innerText, which works from the rendering. The width of its box is compared
+  // with a plain span holding the same text (to the nearest pixel, so page zoom can't make a difference), so text that
+  // innerText reports but that isn't what is laid out is caught.
+  function shows(element) {
+    const text = element.innerText;
+    const reference = document.createElement('span');
+    reference.style.cssText = element.style.cssText;
+    reference.style.unicodeBidi = 'isolate'; // As the element is, so text beside it can't be kerned with it.
+    reference.textContent = text;
+    element.after(reference);
+    const same = Math.abs(element.getBoundingClientRect().width - reference.getBoundingClientRect().width) < 1;
+    reference.remove();
+    return same ? text : `${text} (but the element’s box isn’t as wide as that text)`;
+  }
+  // What a new <data> or <time> element with these attributes shows, and whether formattedValue agrees with it.
+  function result(tag, attributes, { lang = 'en-US', text = 'fallback' } = {}) {
+    const element = document.createElement(tag);
+    for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+    element.textContent = text;
+    return scratch(element.outerHTML, (box) => {
+      const element = box.firstElementChild;
+      const shown = shows(element);
+      const value = element.formattedValue;
+      if (value === undefined) return `${JSON.stringify(shown)}, with no formattedValue`;
+      if (value === '') return `${JSON.stringify(shown)}, not formatted`;
+      return value === shown ? JSON.stringify(shown) : `${JSON.stringify(shown)} on screen, but formattedValue is ${JSON.stringify(value)}`;
+    }, { lang });
+  }
+  const data = (value, format, options) => result('data', { value, displayformat: format }, options);
+  const time = (datetime, format, options) => result('time', { datetime, displayformat: format }, options);
+  const notFormatted = (text = 'fallback') => `${JSON.stringify(text)}, not formatted`;
+  // A row of cases: [label, what the element shows, what it should show]. Passes when every case matches.
+  async function table(cases) {
+    const actual = await Promise.all(cases.map(async ([label, shown]) => `${label}: ${await shown}`));
+    return D.same(cases.map(([label, , expected]) => `${label}: ${typeof expected === 'string' && expected.includes(', not formatted') ? expected : JSON.stringify(expected)}`).join('; '),
+      actual.join('; '));
+  }
+  // For the checks by eye: true when these elements are formatted and rendered as their formatted value.
+  function formattedAndRendered(...elements) {
+    for (const element of elements) {
+      const value = element.formattedValue;
+      if (typeof value !== 'string' || value === '') return `<${element.localName} displayformat="${element.getAttribute('displayformat')}"> isn’t formatted here (formattedValue is ${JSON.stringify(value)}), so this browser can’t pass this check.`;
+      if (element.innerText !== value) return `The element isn’t rendered as its formatted value (innerText is ${JSON.stringify(element.innerText)}, formattedValue is ${JSON.stringify(value)}).`;
+    }
+    return true;
+  }
+  const referenceText = (html) => `<p style="margin:0;font:16px/1.5 system-ui,sans-serif">${html}</p>`;
+  const esc = (text) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+  // ---- The value, shown in a format. ----
+  const introUpdated = new Date(Date.now() - 3 * 3600000 - 60000);
+  $('intro-updated').setAttribute('datetime', introUpdated.toISOString());
+  const introLocale = formattingLocale('en');
+  // Counted from now, so that running the checks again an hour later expects 4 hours.
+  const introHours = () => Math.trunc((introUpdated - Date.now()) / 3600000);
+  const introText = () => `Total: ${nf(introLocale, { style: 'currency', currency: 'EUR' }, '1234.5')}, due ` +
+    `${dtf(introLocale, { ...UTC, ...DATE.long }, utc(2026, 11, 14))}. Updated ${rtf(introLocale, introHours(), 'hour')}.`;
+  D.check('The spec’s first example shows a currency, a date, and a relative time in place of the fallback text', spec('example-intro'),
+    () => D.same(introText(), $('intro').innerText.replace(/\s+/g, ' ').trim()), { in: '#intro-checks' });
+  D.look('The example reads as formatted text, not as ISO dates and plain numbers', spec('example-intro'), {
+    in: '#intro-checks',
+    precondition: () => formattedAndRendered(...$('intro').querySelectorAll('data, time')),
+    instruction: '<p>Look at the example above (its formatted values have a yellow background). It should read like the ' +
+      'reference: an amount in euros, a date with the month’s name, and “3 hours ago”, with none of the fallback text ' +
+      '(<code>1234.50 EUR</code>, <code>2026-12-14</code>, “a fallback date”).</p>',
+    reference: referenceText(esc(introText())),
+    referenceCaption: 'Reference: the same sentence as plain text, from Intl, for your languages',
+  });
+
+  // ---- Numbers. ----
+  D.checkAsync('number shows as many fraction digits as the value has, and every digit of a long value', spec('numbers'), () => table([
+    ['value="1234"', data('1234', 'number'), nf('en-US', digits(0), '1234')],
+    ['value="3.10"', data('3.10', 'number'), nf('en-US', digits(2), '3.10')],
+    ['value="1.5e3"', data('1.5e3', 'number'), nf('en-US', digits(0), '1500')],
+    ['value="25e-3"', data('25e-3', 'number'), nf('en-US', digits(3), '0.025')],
+    ['value="12345678901234567890"', data('12345678901234567890', 'number'), nf('en-US', digits(0), '12345678901234567890')],
+  ]), { in: '#numbers-checks' });
+  D.checkAsync('percent multiplies by 100 and takes two off the fraction digits', spec('numbers'), () => table([
+    ['value="0.256"', data('0.256', 'percent'), nf('en-US', { style: 'percent', ...digits(1) }, '0.256')],
+    ['value="0.5"', data('0.5', 'percent'), nf('en-US', { style: 'percent', ...digits(0) }, '0.5')],
+    ['value="0.12345"', data('0.12345', 'percent'), nf('en-US', { style: 'percent', ...digits(3) }, '0.12345')],
+  ]), { in: '#numbers-checks' });
+  D.checkAsync('currency shows the currency’s own minor digits, or the value’s when it has more', spec('numbers'), () => table([
+    ['5, USD', data('5', 'currency USD'), nf('en-US', { style: 'currency', currency: 'USD' }, '5')],
+    ['19.90, USD', data('19.90', 'currency USD'), nf('en-US', { style: 'currency', currency: 'USD' }, '19.90')],
+    ['0.1234, USD', data('0.1234', 'currency USD'), nf('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 4 }, '0.1234')],
+    ['1000, JPY', data('1000', 'currency JPY'), nf('en-US', { style: 'currency', currency: 'JPY' }, '1000')],
+    ['1234.5, “currency eur name”', data('1234.5', 'currency eur name'), nf('en-US', { style: 'currency', currency: 'EUR', currencyDisplay: 'name' }, '1234.5')],
+    ['5, “currency USD code”', data('5', 'currency USD code'), nf('en-US', { style: 'currency', currency: 'USD', currencyDisplay: 'code' }, '5')],
+  ]), { in: '#numbers-checks' });
+  D.checkAsync('unit, compact, and signed', spec('numbers'), () => table([
+    ['88, “unit kilometer-per-hour”', data('88', 'unit kilometer-per-hour'), nf('en-US', { style: 'unit', unit: 'kilometer-per-hour', ...digits(0) }, '88')],
+    ['2.5, “unit gigabyte long”', data('2.5', 'unit gigabyte long'), nf('en-US', { style: 'unit', unit: 'gigabyte', unitDisplay: 'long', ...digits(1) }, '2.5')],
+    ['1520000, “compact”', data('1520000', 'compact'), nf('en-US', { notation: 'compact' }, '1520000')],
+    ['1520000, “compact long”', data('1520000', 'compact long'), nf('en-US', { notation: 'compact', compactDisplay: 'long' }, '1520000')],
+    ['0.042, “percent signed”', data('0.042', 'percent signed'), nf('en-US', { style: 'percent', signDisplay: 'exceptZero', ...digits(1) }, '0.042')],
+    ['0, “number signed”', data('0', 'number signed'), nf('en-US', { signDisplay: 'exceptZero', ...digits(0) }, '0')],
+  ]), { in: '#numbers-checks' });
+  D.checkAsync('A missing currency code or unit, an unknown keyword, or a value that isn’t a number leaves the fallback showing; unknown options are ignored',
+    spec('the-content-attribute'), () => table([
+      // The first case is formatted, so a browser without the feature can't pass by showing every fallback.
+      ['5, “currency USD”', data('5', 'currency USD'), nf('en-US', { style: 'currency', currency: 'USD' }, '5')],
+      ['5, “currency” (no code)', data('5', 'currency'), notFormatted()],
+      ['5, “unit” (no unit)', data('5', 'unit'), notFormatted()],
+      ['5, “unit furlong”', data('5', 'unit furlong'), notFormatted()],
+      ['5, “money USD”', data('5', 'money USD'), notFormatted()],
+      ['5, “date” (a time keyword)', data('5', 'date'), notFormatted()],
+      ['“1,234”, number', data('1,234', 'number'), notFormatted()],
+      ['“+5”, number', data('+5', 'number'), notFormatted()],
+      ['5, “NUMBER bogus signed plain”', data('5', 'NUMBER bogus signed plain'), nf('en-US', { signDisplay: 'exceptZero', ...digits(0) }, '5')],
+      ['5, “currency EUR USD code name”', data('5', 'currency EUR USD code name'), nf('en-US', { style: 'currency', currency: 'EUR', currencyDisplay: 'code' }, '5')],
+    ]), { in: '#numbers-checks' });
+  D.look('The price list keeps each price’s own precision', spec('example-prices'), {
+    in: '#numbers-checks',
+    precondition: () => formattedAndRendered(...$('numbers-heading').parentNode.querySelectorAll('.example data')),
+    instruction: '<p>Look at the list above. It should read like the reference: the coffee with two decimal places, the ' +
+      'electricity with four, the followers as a short compact number, the change with a plus sign, and the backup ' +
+      'size with its unit. No line should say “(fallback)”.</p>',
+    reference: `<ul style="margin:0;font:16px/1.5 system-ui,sans-serif"><li>Coffee ${esc(nf('en-US', { style: 'currency', currency: 'USD' }, '3.5'))}</li>` +
+      `<li>Electricity ${esc(nf('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 4 }, '0.1234'))} per kWh</li>` +
+      `<li>${esc(nf('en-US', { notation: 'compact' }, '1520000'))} followers, ${esc(nf('en-US', { style: 'percent', signDisplay: 'exceptZero', ...digits(1) }, '0.042'))} this week</li>` +
+      `<li>Backup size: ${esc(nf('en-US', { style: 'unit', unit: 'gigabyte', ...digits(1) }, '2.5'))}</li></ul>`,
+    referenceCaption: 'Reference: the same list as plain text, from Intl',
+  });
+
+  // ---- Converting units. ----
+  // Expected values for the three measurement systems, from the spec's table: 5 km is 3.1 mi, 20 °C is 68 °F,
+  // 3 mi is 4.8 km, 68 °F is 20 °C, 12 in is 30 cm, 2 kg is 4.4 lb. Rounded by Intl to the significant digits written.
+  const unit = (locale, value, name, options) => nf(locale, { style: 'unit', unit: name, ...options }, value);
+  const significant = (n) => ({ maximumSignificantDigits: n });
+  const CONVERT = {
+    // [value, unit written, { system: [value shown, unit shown, converted?] }]
+    kilometer: ['5', { metric: ['5', 'kilometer', false], US: ['3.106855961186669', 'mile', true], UK: ['3.106855961186669', 'mile', true] }],
+    mile: ['3', { metric: ['4.828032', 'kilometer', true], US: ['3', 'mile', false], UK: ['3', 'mile', false] }],
+    celsius: ['20', { metric: ['20', 'celsius', false], US: ['68', 'fahrenheit', true], UK: ['20', 'celsius', false] }],
+    fahrenheit: ['68', { metric: ['20', 'celsius', true], US: ['68', 'fahrenheit', false], UK: ['20', 'celsius', true] }],
+    inch: ['12', { metric: ['30.48', 'centimeter', true], US: ['12', 'inch', false], UK: ['30.48', 'centimeter', true] }],
+    kilogram: ['2', { metric: ['2', 'kilogram', false], US: ['4.409245243697552', 'pound', true], UK: ['2', 'kilogram', false] }],
+  };
+  function converted(written, locale = 'en-US', extra = {}) {
+    const [value, bySystem] = CONVERT[written];
+    const [shown, name, isConverted] = bySystem[system];
+    return unit(locale, shown, name, { ...(isConverted ? significant(2) : digits(0)), ...extra });
+  }
+  D.checkAsync(`convert shows each unit in the unit of your measurement system (${system}, from the region of ${languages[0]})`, spec('converting-units'),
+    () => table(Object.entries(CONVERT).map(([written, [value]]) =>
+      [`${value}, “unit ${written} convert”`, data(value, `unit ${written} convert`), converted(written)])), { in: '#convert-checks' });
+  D.checkAsync('Without convert nothing is converted, and convert leaves units outside the table alone', spec('converting-units'), () => table([
+    // The convert case comes first, so that a browser that converts nothing, or everything, fails.
+    [`${system === 'metric' ? '3, “unit mile' : '5, “unit kilometer'} convert”`, system === 'metric' ? data('3', 'unit mile convert') : data('5', 'unit kilometer convert'),
+      converted(system === 'metric' ? 'mile' : 'kilometer')],
+    ['5, “unit kilometer”', data('5', 'unit kilometer'), unit('en-US', '5', 'kilometer', digits(0))],
+    ['3, “unit mile”', data('3', 'unit mile'), unit('en-US', '3', 'mile', digits(0))],
+    ['20, “unit celsius”', data('20', 'unit celsius'), unit('en-US', '20', 'celsius', digits(0))],
+    ['68, “unit fahrenheit”', data('68', 'unit fahrenheit'), unit('en-US', '68', 'fahrenheit', digits(0))],
+    ['2.5, “unit gigabyte convert”', data('2.5', 'unit gigabyte convert'), unit('en-US', '2.5', 'gigabyte', digits(1))],
+    ['12.50, “unit yard convert”', data('12.50', 'unit yard convert'), unit('en-US', '12.50', 'yard', digits(2))],
+  ]), { in: '#convert-checks' });
+  D.checkAsync('The measurement system is the reader’s, whatever the element’s language', spec('converting-units'), () => table(
+    ['de-DE', 'fr-FR', 'en-GB', 'en-US', 'ja-JP'].map((lang) => {
+      const written = system === 'metric' ? 'mile' : 'kilometer';
+      return [`lang="${lang}"`, data(CONVERT[written][0], `unit ${written} convert long`, { lang }), converted(written, lang, { unitDisplay: 'long' })];
+    })), { in: '#convert-checks' });
+  const convertText = () => `The trail is ${converted('kilometer', formattingLocale('en'))} long. Today’s high is ${converted('celsius', formattingLocale('en'))}.`;
+  D.look('The spec’s example reads in the units you are used to', spec('example-convert'), {
+    in: '#convert-checks',
+    precondition: () => formattedAndRendered(...$('convert-example').querySelectorAll('data')),
+    instruction: `<p>Look at the example above. By the region of your first preferred language (${esc(languages[0])}) your ` +
+      `measurement system is <strong>${system}</strong>, and the reference shows the sentence for it: kilometres and Celsius for ` +
+      'metric, miles and Fahrenheit for US, miles and Celsius for UK. If you chose another measurement system in your ' +
+      'operating system’s regional settings, the example should follow <em>your choice</em> instead, and differ from the ' +
+      'reference. Pass if the example shows the units you are used to.</p>',
+    reference: referenceText(esc(convertText())),
+    referenceCaption: `Reference: the sentence for the ${system} measurement system, from Intl`,
+  });
+
+  // ---- Dates and times. ----
+  D.checkAsync('The spec’s table of date and time formats', spec('example-date-fields'), () => table([
+    ['2026-12-14, “date”', time('2026-12-14', 'date'), dtf('en-US', { ...UTC, ...DATE.medium }, utc(2026, 11, 14))],
+    ['2026-12-14, “date full”', time('2026-12-14', 'date full'), dtf('en-US', { ...UTC, ...DATE.full }, utc(2026, 11, 14))],
+    ['2026-12, “date long”', time('2026-12', 'date long'), dtf('en-US', { ...UTC, year: 'numeric', month: 'long' }, utc(2026, 11, 1))],
+    ['12-25, “date long”', time('12-25', 'date long'), dtf('en-US', { ...UTC, month: 'long', day: 'numeric' }, utc(2000, 11, 25))],
+    ['17:30, “time”', time('17:30', 'time'), dtf('en-US', { ...UTC, ...HM }, utc(2000, 0, 1, 17, 30))],
+    ['17:30:15, “time”', time('17:30:15', 'time'), dtf('en-US', { ...UTC, ...HM, second: '2-digit' }, utc(2000, 0, 1, 17, 30, 15))],
+    ['2026-12-14T17:00Z, “datetime long America/New_York”', time('2026-12-14T17:00Z', 'datetime long America/New_York'),
+      dtf('en-US', { ...DATE.long, ...HM, timeZone: 'America/New_York', timeZoneName: 'short' }, utc(2026, 11, 14, 17))],
+  ]), { in: '#dates-checks' });
+  D.checkAsync('Each style, fields the value doesn’t have, and seconds only when the value has them', spec('dates-and-times'), () => table([
+    ['2026-12-14, “date short”', time('2026-12-14', 'date short'), dtf('en-US', { ...UTC, ...DATE.short }, utc(2026, 11, 14))],
+    ['2026-12-14, “date long”', time('2026-12-14', 'date long'), dtf('en-US', { ...UTC, ...DATE.long }, utc(2026, 11, 14))],
+    ['2026-12, “date full” (no weekday or day)', time('2026-12', 'date full'), dtf('en-US', { ...UTC, year: 'numeric', month: 'long' }, utc(2026, 11, 1))],
+    ['2026, “date”', time('2026', 'date'), dtf('en-US', { ...UTC, year: 'numeric' }, utc(2026, 0, 1))],
+    ['2026-12-14T17:30, “datetime”', time('2026-12-14T17:30', 'datetime'), dtf('en-US', { ...UTC, ...DATE.medium, ...HM }, utc(2026, 11, 14, 17, 30))],
+    ['2026-12-14T17:30, “time”', time('2026-12-14T17:30', 'time'), dtf('en-US', { ...UTC, ...HM }, utc(2026, 11, 14, 17, 30))],
+    ['17:30:00, “time” (zero seconds)', time('17:30:00', 'time'), dtf('en-US', { ...UTC, ...HM }, utc(2000, 0, 1, 17, 30))],
+    ['17:30:15.25, “time”', time('17:30:15.25', 'time'), dtf('en-US', { ...UTC, ...HM, second: '2-digit', fractionalSecondDigits: 2 }, utc(2000, 0, 1, 17, 30, 15, 250))],
+  ]), { in: '#dates-checks' });
+  D.checkAsync('A value without a time zone is shown as written; a global date and time is shown in your time zone, or in a named one with its name',
+    spec('dates-and-times'), () => table([
+      ['2026-01-01, “date full”', time('2026-01-01', 'date full'), dtf('en-US', { ...UTC, ...DATE.full }, utc(2026, 0, 1))],
+      ['00:00, “time”', time('00:00', 'time'), dtf('en-US', { ...UTC, ...HM }, utc(2000, 0, 1, 0, 0))],
+      ['2026-12-31T23:59, “datetime long”', time('2026-12-31T23:59', 'datetime long'), dtf('en-US', { ...UTC, ...DATE.long, ...HM }, utc(2026, 11, 31, 23, 59))],
+      ['2026-12-31T23:59, “datetime long Pacific/Kiritimati” (no zone to convert from)', time('2026-12-31T23:59', 'datetime long Pacific/Kiritimati'),
+        dtf('en-US', { ...UTC, ...DATE.long, ...HM }, utc(2026, 11, 31, 23, 59))],
+      ['2026-12-14T17:00Z, “datetime long” (your zone)', time('2026-12-14T17:00Z', 'datetime long'), dtf('en-US', { ...DATE.long, ...HM }, utc(2026, 11, 14, 17))],
+      ['2026-12-14T22:30+05:30, “datetime long” (the same moment)', time('2026-12-14T22:30+05:30', 'datetime long'), dtf('en-US', { ...DATE.long, ...HM }, utc(2026, 11, 14, 17))],
+      ['2026-12-14T17:00Z, “date long Asia/Tokyo” (already the 15th there)', time('2026-12-14T17:00Z', 'date long Asia/Tokyo'),
+        dtf('en-US', { ...DATE.long, timeZone: 'Asia/Tokyo', timeZoneName: 'short' }, utc(2026, 11, 14, 17))],
+      ['2026-12-14T17:00Z, “time UTC”', time('2026-12-14T17:00Z', 'time UTC'), dtf('en-US', { ...HM, timeZone: 'UTC', timeZoneName: 'short' }, utc(2026, 11, 14, 17))],
+    ]), { in: '#dates-checks' });
+  D.checkAsync('A time element without a datetime attribute formats its own text; values of the wrong kind leave the fallback showing', spec('dates-and-times'), () => table([
+    ['<time displayformat="date long">2026-12-14</time>', result('time', { displayformat: 'date long' }, { text: '2026-12-14' }), dtf('en-US', { ...UTC, ...DATE.long }, utc(2026, 11, 14))],
+    ['datetime="2027-01-02" wins over the text', result('time', { displayformat: 'date long', datetime: '2027-01-02' }, { text: '2026-12-14' }), dtf('en-US', { ...UTC, ...DATE.long }, utc(2027, 0, 2))],
+    ['2026-W51 (a week), “date”', time('2026-W51', 'date'), notFormatted()],
+    ['17:30, “date”', time('17:30', 'date'), notFormatted()],
+    ['2026-12-14, “time”', time('2026-12-14', 'time'), notFormatted()],
+    ['2026-02-30, “date”', time('2026-02-30', 'date'), notFormatted()],
+    ['2026-12-14, “number” (a data keyword)', time('2026-12-14', 'number'), notFormatted()],
+  ]), { in: '#dates-checks' });
+
+  // ---- Relative times. ----
+  D.checkAsync('Less than 24 hours away: hours, minutes, or seconds, rounded toward zero', spec('relative-times'), () => table([
+    ['30 seconds ago', time(fromNow(-30), 'relative'), rtf('en-US', 0, 'second')],
+    ['5 minutes 50 seconds ago', time(fromNow(-350), 'relative'), rtf('en-US', -5, 'minute')],
+    ['in 89 minutes', time(fromNow(89 * 60), 'relative'), rtf('en-US', 1, 'hour')],
+    ['3 hours 1 minute ago', time(fromNow(-3 * 3600 - 60), 'relative'), rtf('en-US', -3, 'hour')],
+    ['23 hours 59 minutes ago', time(fromNow(-23 * 3600 - 59 * 60), 'relative'), rtf('en-US', -23, 'hour')],
+    ['3 hours 1 minute ago, “relative short”', time(fromNow(-3 * 3600 - 60), 'relative short'), rtf('en-US', -3, 'hour', 'short')],
+  ]), { in: '#relative-checks' });
+  D.checkAsync('24 hours or more away: calendar days in your time zone, not 24-hour periods', spec('relative-times'), () => {
+    const n = new Date();
+    // 23:59:59 on the day before yesterday is 24 to 48 hours back, and always 2 calendar days back. Only when the
+    // clocks went forward yesterday, or will tomorrow, can it be less than 24 hours, which the spec counts in hours.
+    const expected = (d, days) => {
+      const hours = (d - Date.now()) / 3600000;
+      return Math.abs(hours) < 24 ? rtf('en-US', Math.trunc(hours), 'hour') : rtf('en-US', days, 'day');
+    };
+    const past = new Date(n.getFullYear(), n.getMonth(), n.getDate() - 2, 23, 59, 59);
+    const future = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 2, 0, 0, 1);
+    return table([
+      ['23:59:59 on the day before yesterday', time(past.toISOString(), 'relative'), expected(past, -2)],
+      ['00:00:01 on the day after tomorrow', time(future.toISOString(), 'relative'), expected(future, 2)],
+      ['noon 10 calendar days ago', time(dayFromToday(-10).toISOString(), 'relative'), rtf('en-US', -1, 'week')],
+    ]);
+  }, { in: '#relative-checks' });
+  D.checkAsync('Dates, months, and years', spec('relative-times'), () => {
+    const n = new Date();
+    const month = (delta) => { const d = new Date(n.getFullYear(), n.getMonth() + delta, 1); return `${pad(d.getFullYear(), 4)}-${pad(d.getMonth() + 1)}`; };
+    return table([
+      ['yesterday’s date', time(isoDate(dayFromToday(-1)), 'relative'), rtf('en-US', -1, 'day')],
+      ['today’s date', time(isoDate(dayFromToday(0)), 'relative'), rtf('en-US', 0, 'day')],
+      ['a date 6 days from now', time(isoDate(dayFromToday(6)), 'relative'), rtf('en-US', 6, 'day')],
+      ['a date 20 days ago', time(isoDate(dayFromToday(-20)), 'relative'), rtf('en-US', -2, 'week')],
+      ['a date 45 days from now', time(isoDate(dayFromToday(45)), 'relative'), rtf('en-US', 1, 'month')],
+      ['a date 400 days ago', time(isoDate(dayFromToday(-400)), 'relative'), rtf('en-US', -1, 'year')],
+      ['next month', time(month(1), 'relative'), rtf('en-US', 1, 'month')],
+      ['the month 25 months ago', time(month(-25), 'relative'), rtf('en-US', -2, 'year')],
+      ['this year', time(pad(n.getFullYear(), 4), 'relative'), rtf('en-US', 0, 'year')],
+      ['17:30 (a time), “relative”', time('17:30', 'relative'), notFormatted()],
+    ]);
+  }, { in: '#relative-checks' });
+  const startLive = () => $('live-relative').setAttribute('datetime', fromNow(-50));
+  startLive();
+  $('live-restart').addEventListener('click', startLive);
+  D.look('A relative time keeps itself up to date', spec('rendering'), {
+    in: '#relative-checks',
+    precondition: () => formattedAndRendered($('live-relative')),
+    instruction: `<p>Press “Start again” in the example above. It should read “Saved ${esc(rtf('en-US', 0, 'second'))}”. Leave the page alone: ` +
+      `within a minute and ten seconds it should change by itself to “Saved ${esc(rtf('en-US', -1, 'minute'))}”, without the page ` +
+      'being touched or reloaded, and without focus moving.</p>',
+    reference: referenceText(`Saved ${esc(rtf('en-US', 0, 'second'))}. → Saved ${esc(rtf('en-US', -1, 'minute'))}.`),
+    referenceCaption: 'Reference: before and after',
+  });
+
+  // ---- Durations. ----
+  D.checkAsync('Durations in each style, with seconds carried into larger units', spec('durations'), () => table([
+    ['PT1H30M, “duration”', time('PT1H30M', 'duration'), df('en-US', { hours: 1, minutes: 30 })],
+    ['PT1H30M, “duration long”', time('PT1H30M', 'duration long'), df('en-US', { hours: 1, minutes: 30 }, 'long')],
+    ['PT1H30M, “duration narrow”', time('PT1H30M', 'duration narrow'), df('en-US', { hours: 1, minutes: 30 }, 'narrow')],
+    ['PT1H30M, “duration digital”', time('PT1H30M', 'duration digital'), df('en-US', { hours: 1, minutes: 30 }, 'digital')],
+    ['PT36H (1 day, 12 hours)', time('PT36H', 'duration'), df('en-US', { days: 1, hours: 12 })],
+    ['PT90M', time('PT90M', 'duration'), df('en-US', { hours: 1, minutes: 30 })],
+    ['“1w 2d” (9 days)', time('1w 2d', 'duration'), df('en-US', { days: 9 })],
+    ['PT4.5S', time('PT4.5S', 'duration'), df('en-US', { seconds: 4, milliseconds: 500 })],
+    ['2026-12-14 (a date), “duration”', time('2026-12-14', 'duration'), notFormatted()],
+  ]), { in: '#durations-checks' });
+
+  // ---- The formatting locale. ----
+  const number = (locale) => nf(locale, digits(1), '1234567.5');
+  const longDate = (locale) => dtf(locale, { ...UTC, ...DATE.long }, utc(2026, 11, 14));
+  D.checkAsync('A language with a region is used as it is, for numbers and for dates', spec('the-formatting-locale'), () => table(
+    ['de-DE', 'en-GB', 'en-US', 'ja-JP', 'fr-CH', 'en-IN'].flatMap((lang) => [
+      [`number, lang="${lang}"`, data('1234567.5', 'number', { lang }), number(lang)],
+      [`date long, lang="${lang}"`, time('2026-12-14', 'date long', { lang }), longDate(lang)],
+    ])), { in: '#locale-checks' });
+  D.checkAsync(`A language without a region takes one from your preferred languages (${languages.join(', ')}) only when the language and script match`,
+    spec('the-formatting-locale'), () => table(['en', 'de', 'es', 'pt', 'zh-Hant', 'zh-Hans', 'sr-Latn'].flatMap((lang) => [
+      [`number, lang="${lang}" (${formattingLocale(lang)})`, data('1234567.5', 'number', { lang }), number(formattingLocale(lang))],
+      [`date short, lang="${lang}"`, time('2026-12-14', 'date short', { lang }), dtf(formattingLocale(lang), { ...UTC, ...DATE.short }, utc(2026, 11, 14))],
+    ])), { in: '#locale-checks' });
+  D.checkAsync(`An unknown or invalid language uses your first preferred language (${languages[0]}); the nearest lang wins`, spec('the-formatting-locale'), () => table([
+    // The first case has a language, so a browser that always uses the reader's language fails.
+    ['lang="de-DE"', time('2026-12-14', 'date long', { lang: 'de-DE' }), longDate('de-DE')],
+    ['lang="" (unknown)', time('2026-12-14', 'date long', { lang: '' }), longDate(languages[0])],
+    ['lang="not a tag"', time('2026-12-14', 'date long', { lang: 'not a tag' }), longDate(languages[0])],
+    ['lang="ja-JP" inside lang="de-DE"', scratch('<div lang="ja-JP"><time datetime="2026-12-14" displayformat="date long">fallback</time></div>',
+      (box) => JSON.stringify(shows(box.querySelector('time'))), { lang: 'de-DE' }), longDate('ja-JP')],
+    ['lang="" inside lang="de-DE" (unknown, not inherited)', scratch('<div lang=""><time datetime="2026-12-14" displayformat="date long">fallback</time></div>',
+      (box) => JSON.stringify(shows(box.querySelector('time'))), { lang: 'de-DE' }), longDate(languages[0])],
+  ]), { in: '#locale-checks' });
+  D.checkAsync('Unicode extension keywords in lang are kept: the hour cycle, the numbering system, and the calendar', spec('the-formatting-locale'), () => table([
+    ['17:30, lang="en-US-u-hc-h23"', time('17:30', 'time', { lang: 'en-US-u-hc-h23' }), dtf('en-US-u-hc-h23', { ...UTC, ...HM }, utc(2000, 0, 1, 17, 30))],
+    ['17:30, lang="en-GB-u-hc-h12"', time('17:30', 'time', { lang: 'en-GB-u-hc-h12' }), dtf('en-GB-u-hc-h12', { ...UTC, ...HM }, utc(2000, 0, 1, 17, 30))],
+    ['1234.5, lang="ar-EG-u-nu-latn"', data('1234.5', 'number', { lang: 'ar-EG-u-nu-latn' }), nf('ar-EG-u-nu-latn', digits(1), '1234.5')],
+    ['1234.5, lang="en-US-u-nu-arab"', data('1234.5', 'number', { lang: 'en-US-u-nu-arab' }), nf('en-US-u-nu-arab', digits(1), '1234.5')],
+    ['2026-12-14, lang="en-US-u-ca-buddhist"', time('2026-12-14', 'date long', { lang: 'en-US-u-ca-buddhist' }), longDate('en-US-u-ca-buddhist')],
+  ]), { in: '#locale-checks' });
+  D.look('German words in the German sentence, and your own region’s conventions in the English one', spec('localization'), {
+    in: '#locale-checks',
+    precondition: () => formattedAndRendered(...$('locale-heading').parentNode.querySelectorAll('.example data, .example time')),
+    instruction: '<p>Look at the two sentences above. The first is marked <code>lang="de"</code>: its amount and date should be ' +
+      'written the German way, with the German weekday and month. The second is marked <code>lang="en"</code>: English words, ' +
+      `with the day-and-month order and separators of the first English in your preferred languages (${esc(languages.join(', '))}), ` +
+      'if there is one. Both should read like the reference.</p>',
+    reference: `<p style="margin:0;font:16px/1.5 system-ui,sans-serif">Summe: ${esc(nf(formattingLocale('de'), { style: 'currency', currency: 'EUR' }, '1234567.5'))}, fällig am ` +
+      `${esc(dtf(formattingLocale('de'), { ...UTC, ...DATE.full }, utc(2026, 11, 14)))}.</p><p style="margin:0;font:16px/1.5 system-ui,sans-serif">Total: ` +
+      `${esc(nf(formattingLocale('en'), { style: 'currency', currency: 'EUR' }, '1234567.5'))}, due ${esc(dtf(formattingLocale('en'), { ...UTC, ...DATE.full }, utc(2026, 11, 14)))}.</p>`,
+    referenceCaption: 'Reference: the same sentences as plain text, from Intl, for your languages',
+  });
+
+  // ---- Rendering. ----
+  const usd = (value) => nf('en-US', { style: 'currency', currency: 'USD' }, value);
+  const FIVE = '<p>Total: <data value="5" displayformat="currency USD"><b>five</b> dollars</data> today</p>';
+  D.checkAsync('The DOM doesn’t change: textContent, innerHTML, and the child nodes are what the author wrote', spec('rendering'), () => scratch(FIVE, (box) => {
+    const element = box.querySelector('data');
+    return D.same(`shows ${JSON.stringify(usd('5'))}; textContent "five dollars"; innerHTML "<b>five</b> dollars"; 2 child nodes; no attribute added`,
+      `shows ${JSON.stringify(shows(element))}; textContent ${JSON.stringify(element.textContent)}; innerHTML ${JSON.stringify(element.innerHTML)}; ` +
+      `${element.childNodes.length} child nodes; ${element.attributes.length === 2 ? 'no attribute added' : `attributes: ${element.getAttributeNames().join(', ')}`}`);
+  }), { in: '#rendering-checks' });
+  D.checkAsync('innerText and outerText return what the reader sees, for the element and for its ancestors', spec('rendering'), () => scratch(FIVE, (box) => {
+    const element = box.querySelector('data');
+    return D.same(`innerText ${JSON.stringify(usd('5'))}; outerText ${JSON.stringify(usd('5'))}; the paragraph’s innerText ${JSON.stringify(`Total: ${usd('5')} today`)}`,
+      `innerText ${JSON.stringify(element.innerText)}; outerText ${JSON.stringify(element.outerText)}; the paragraph’s innerText ${JSON.stringify(box.querySelector('p').innerText)}`);
+  }), { in: '#rendering-checks' });
+  D.checkAsync('The contents are not rendered: they have no boxes, and a button in them can’t be focused', spec('rendering'),
+    () => scratch('<p><data value="5" displayformat="currency USD"><b>five</b> <button>dollars</button></data></p>', (box) => {
+      const element = box.querySelector('data');
+      const button = box.querySelector('button');
+      button?.focus();
+      return D.same(`shows ${JSON.stringify(usd('5'))}; the <b> has 0 boxes; the button has 0 boxes and can’t be focused`,
+        `shows ${JSON.stringify(shows(element))}; the <b> has ${box.querySelector('b')?.getClientRects().length ?? 'gone, with no'} boxes; ` +
+        `the button has ${button?.getClientRects().length ?? 'gone, with no'} boxes and ${document.activeElement === button ? 'took focus' : 'can’t be focused'}`);
+    }), { in: '#rendering-checks' });
+  D.checkAsync('Selecting across the element selects the formatted text', spec('rendering'), () => scratch(FIVE, (box) => {
+    getSelection().selectAllChildren(box.querySelector('p'));
+    return D.same(`Total: ${usd('5')} today`, getSelection().toString().replace(/\s+/g, ' ').trim());
+  }), { in: '#rendering-checks' });
+  D.checkAsync('The rendering follows the value, the format, the datetime attribute, the element’s text, and the language', spec('rendering'), async () => {
+    const box = document.createElement('div');
+    box.className = 'scratch';
+    box.lang = 'en-US';
+    box.setAttribute('aria-hidden', 'true');
+    box.innerHTML = '<p><data value="5" displayformat="currency USD">five dollars</data> <time displayformat="date long">2026-12-14</time></p>';
+    document.body.append(box);
+    try {
+      const element = box.querySelector('data');
+      const date = box.querySelector('time');
+      const text = date.firstChild; // The Text node the author wrote.
+      const got = [];
+      const step = async (label, target, change) => { change?.(); await settle(); got.push(`${label} ${JSON.stringify(shows(target))}`); };
+      await step('at first', element);
+      await step('value="12"', element, () => element.setAttribute('value', '12'));
+      await step('“currency EUR code”', element, () => element.setAttribute('displayformat', 'currency EUR code'));
+      await step('“currency”', element, () => element.setAttribute('displayformat', 'currency'));
+      await step('the date', date);
+      await step('its text changed', date, () => { text.data = '2027-01-02'; });
+      await step('datetime="2028-02-29"', date, () => date.setAttribute('datetime', '2028-02-29'));
+      await step('lang="de-DE"', date, () => { box.lang = 'de-DE'; });
+      const expected = [`at first ${JSON.stringify(usd('5'))}`, `value="12" ${JSON.stringify(usd('12'))}`,
+        `“currency EUR code” ${JSON.stringify(nf('en-US', { style: 'currency', currency: 'EUR', currencyDisplay: 'code' }, '12'))}`,
+        '“currency” "five dollars"', `the date ${JSON.stringify(longDate('en-US'))}`,
+        `its text changed ${JSON.stringify(dtf('en-US', { ...UTC, ...DATE.long }, utc(2027, 0, 2)))}`,
+        `datetime="2028-02-29" ${JSON.stringify(dtf('en-US', { ...UTC, ...DATE.long }, utc(2028, 1, 29)))}`,
+        `lang="de-DE" ${JSON.stringify(dtf('de-DE', { ...UTC, ...DATE.long }, utc(2028, 1, 29)))}`];
+      return D.same(expected.join('; '), got.join('; '));
+    } finally {
+      box.remove();
+    }
+  }, { in: '#rendering-checks' });
+  D.checkAsync('innerText is the new formatted value right after an input changes, with no frame in between', spec('rendering'), () => scratch(
+    '<p>Total: <data value="5" displayformat="currency USD">five dollars</data></p>', (box) => {
+      const element = box.querySelector('data');
+      const got = [`at first ${JSON.stringify(element.innerText)}`];
+      element.setAttribute('value', '12');
+      got.push(`value="12" ${JSON.stringify(element.innerText)}`);
+      element.setAttribute('displayformat', 'number');
+      got.push(`“number” ${JSON.stringify(box.querySelector('p').innerText)}`);
+      element.setAttribute('displayformat', 'currency');
+      got.push(`“currency” ${JSON.stringify(element.innerText)}`);
+      return D.same(`at first ${JSON.stringify(usd('5'))}; value="12" ${JSON.stringify(usd('12'))}; “number” "Total: 12"; “currency” "five dollars"`, got.join('; '));
+    }, { wait: false }), { in: '#rendering-checks' });
+  D.checkAsync('The formatted text takes the element’s styles, and the element keeps its own box', spec('rendering'), () => scratch(
+    '<p style="font-size: 40px"><data id="x-big" value="5" displayformat="currency USD">x</data> <data id="x-upper" value="1520000" displayformat="compact long" style="text-transform: uppercase">x</data></p>', (box) => {
+      const big = box.querySelector('#x-big');
+      const upper = box.querySelector('#x-upper');
+      const million = nf('en-US', { notation: 'compact', compactDisplay: 'long' }, '1520000');
+      return D.same(`shows ${JSON.stringify(usd('5'))}; display: inline; laid out at the paragraph’s 40px; uppercase: ${JSON.stringify(million.toUpperCase())}`,
+        `shows ${JSON.stringify(shows(big))}; display: ${getComputedStyle(big).display}; ${big.getBoundingClientRect().height > 30 ? 'laid out at the paragraph’s 40px' : `only ${Math.round(big.getBoundingClientRect().height)}px high`}; ` +
+        `uppercase: ${JSON.stringify(upper.innerText)}`);
+    }), { in: '#rendering-checks' });
+  D.checkAsync('An element with the attribute is bidi-isolated by the user agent style sheet, formatted or not', spec('rendering'), () => scratch(
+    `<style>#x-author { unicode-bidi: bidi-override; } #x-revert { unicode-bidi: revert; }</style>
+     <data id="x-data" value="5" displayformat="number">x</data><time id="x-time" datetime="2026" displayformat="date">x</time>
+     <time id="x-bogus" displayformat="bogus">x</time><data id="x-empty" displayformat="">x</data>
+     <data id="x-author" value="5" displayformat="number">x</data><data id="x-revert" value="5" displayformat="number">x</data>`, (box) => {
+      const bidi = (id) => getComputedStyle(box.querySelector(`#${id}`)).unicodeBidi;
+      return D.same('data: isolate; time: isolate; displayformat="bogus": isolate; displayformat="": isolate; an author rule wins: bidi-override; revert in an author rule: isolate',
+        `data: ${bidi('x-data')}; time: ${bidi('x-time')}; displayformat="bogus": ${bidi('x-bogus')}; displayformat="": ${bidi('x-empty')}; ` +
+        `an author rule wins: ${bidi('x-author')}; revert in an author rule: ${bidi('x-revert')}`);
+    }), { in: '#rendering-checks' });
+  D.checkAsync('A formatted element that isn’t being rendered still has its formatted value, and its innerText is its text content', spec('rendering'), () => scratch(
+    '<p><data value="5" displayformat="currency USD">five dollars</data></p>', (box) => {
+      const element = box.querySelector('data');
+      const before = element.innerText;
+      element.style.display = 'none';
+      return D.same(`rendered: innerText ${JSON.stringify(usd('5'))}; display: none: formattedValue ${JSON.stringify(usd('5'))}, innerText "five dollars"`,
+        `rendered: innerText ${JSON.stringify(before)}; display: none: formattedValue ${JSON.stringify(element.formattedValue)}, innerText ${JSON.stringify(element.innerText)}`);
+    }), { in: '#rendering-checks' });
+  D.look('Selecting with the mouse and copying gives the formatted text', spec('rendering'), {
+    in: '#rendering-checks',
+    precondition: () => formattedAndRendered(...$('select-line').querySelectorAll('data')),
+    instruction: '<p>In the first line of the example above, drag with the mouse from “Total” to “coins”. The amount and the number ' +
+      'should highlight as ordinary text, as in the reference. Copy, and paste somewhere: the pasted text should be the ' +
+      'sentence as you see it, with the formatted amount and number and none of the fallback text. Double-clicking ' +
+      'the number should select just the number.</p>',
+    reference: `<p style="margin:0;font:16px/1.5 system-ui,sans-serif"><span style="background:Highlight;color:HighlightText">Total: ${esc(usd('1234.5'))} for ` +
+      `${esc(nf('en-US', digits(0), '7341'))} coins.</span></p>`,
+    referenceCaption: 'Reference: the sentence, selected',
+  });
+  D.look('Find-in-page finds the formatted text, and not the fallback', spec('rendering'), {
+    in: '#rendering-checks',
+    precondition: () => formattedAndRendered(...$('select-line').querySelectorAll('data')),
+    instruction: `<p>Open the find bar (Ctrl+F, or Cmd+F on macOS). Search for the number in the first line of the example above ` +
+      'as it is shown there, with its separator. The browser should find it in the example. Then search for the word ' +
+      'that follows “about” in the fallback (it starts with <em>zeph</em> and ends with <em>yr</em>; it is not written out ' +
+      'here so that this instruction can’t match). The browser should report no matches.</p>',
+  });
+  D.look('A formatted amount in right-to-left text stays in one piece', spec('rendering'), {
+    in: '#rendering-checks',
+    precondition: () => {
+      const element = $('rtl-line').querySelector('data');
+      const formatted = formattedAndRendered(element);
+      if (formatted !== true) return formatted;
+      return getComputedStyle(element).unicodeBidi === 'isolate' || `The element’s unicode-bidi is ${getComputedStyle(element).unicodeBidi} here, not isolate.`;
+    },
+    live: '#rtl-line',
+    instruction: '<p>The live line is right-to-left text with a negative amount in dollars and a number after it. The amount ' +
+      'should read as in the reference, with its minus sign and currency symbol where they belong and the “123” kept apart ' +
+      'from it, because the element is bidi-isolated.</p>',
+    reference: `<p dir="rtl" style="margin:0;font:16px/1.5 system-ui,sans-serif">السعر <span style="unicode-bidi:isolate">${esc(usd('-1234.5'))}</span> 123</p>`,
+    referenceCaption: 'Reference: the same line with an isolated span of plain text',
+  });
+
+  // ---- Script. ----
+  D.check('displayFormat reflects the attribute, as written', spec('the-idl-attributes'), () => {
+    const element = document.createElement('data');
+    const got = [`missing: ${JSON.stringify(element.displayFormat)}`];
+    element.setAttribute('displayformat', ' Date\tLONG  bogus ');
+    got.push(`getter: ${JSON.stringify(element.displayFormat)}`);
+    element.displayFormat = 'currency USD';
+    got.push(`after displayFormat = "currency USD", the attribute is ${JSON.stringify(element.getAttribute('displayformat'))}`);
+    const other = document.createElement('time');
+    other.displayFormat = 'relative';
+    got.push(`on time: ${JSON.stringify(other.getAttribute('displayformat'))}`);
+    return D.same('missing: ""; getter: " Date\\tLONG  bogus "; after displayFormat = "currency USD", the attribute is "currency USD"; on time: "relative"', got.join('; '));
+  }, { in: '#idl-checks' });
+  D.check('formattedValue is read-only, computed whenever it is read, and the empty string when the element isn’t formatted', spec('the-idl-attributes'), () => {
+    const element = document.createElement('data');
+    element.lang = 'en-US';
+    const got = [`no attribute: ${JSON.stringify(element.formattedValue)}`];
+    element.setAttribute('value', '1234.5');
+    element.displayFormat = 'currency EUR';
+    got.push(`not in a document: ${JSON.stringify(element.formattedValue)}`);
+    let threw = 'no error';
+    try { element.formattedValue = 'x'; } catch (error) { threw = error.name; }
+    got.push(`assigning throws ${threw} in strict mode`);
+    element.displayFormat = 'currency';
+    got.push(`no currency code: ${JSON.stringify(element.formattedValue)}`);
+    return D.same(`no attribute: ""; not in a document: ${JSON.stringify(nf('en-US', { style: 'currency', currency: 'EUR' }, '1234.5'))}; assigning throws TypeError in strict mode; no currency code: ""`,
+      got.join('; '));
+  }, { in: '#idl-checks' });
+  D.checkAsync('The format never changes value, dateTime, or the attributes', spec('security-privacy'), () => scratch(
+    '<data value="1234.5" displayformat="currency EUR">1234.50 EUR</data><time datetime="2026-12-14T09:00Z" displayformat="datetime long">x</time>', (box) => {
+      const [element, date] = box.children;
+      return D.same(`shows ${JSON.stringify(nf('en-US', { style: 'currency', currency: 'EUR' }, '1234.5'))}; value "1234.5"; dateTime "2026-12-14T09:00Z"`,
+        `shows ${JSON.stringify(shows(element))}; value ${JSON.stringify(element.value)}; dateTime ${JSON.stringify(date.dateTime)}`);
+    }), { in: '#idl-checks' });
+  D.check('Only HTMLDataElement and HTMLTimeElement have the attributes', spec('the-idl-attributes'), () => {
+    const has = (Interface) => `${'displayFormat' in Interface.prototype && 'formattedValue' in Interface.prototype ? 'has' : 'doesn’t have'} them`;
+    return D.same('HTMLDataElement has them; HTMLTimeElement has them; HTMLElement doesn’t have them; HTMLSpanElement doesn’t have them; HTMLOutputElement doesn’t have them',
+      `HTMLDataElement ${has(HTMLDataElement)}; HTMLTimeElement ${has(HTMLTimeElement)}; HTMLElement ${has(HTMLElement)}; HTMLSpanElement ${has(HTMLSpanElement)}; HTMLOutputElement ${has(HTMLOutputElement)}`);
+  }, { in: '#idl-checks' });
+
+  // ---- What the attribute leaves alone. ----
+  D.checkAsync('Without the attribute, data and time elements render their contents and are not isolated', spec('rendering'), () => scratch(
+    '<data value="5">five dollars</data> <time datetime="2026-12-14">next Monday</time>', (box) => {
+      const [element, date] = box.children;
+      return D.same('data shows "five dollars", unicode-bidi: normal; time shows "next Monday", unicode-bidi: normal',
+        `data shows ${JSON.stringify(shows(element))}, unicode-bidi: ${getComputedStyle(element).unicodeBidi}; time shows ${JSON.stringify(shows(date))}, unicode-bidi: ${getComputedStyle(date).unicodeBidi}`);
+    }), { in: '#unchanged-checks', unchanged: true });
+  D.checkAsync('On other elements the attribute does nothing', spec('the-content-attribute'), () => scratch(
+    '<span value="5" displayformat="number">a span</span> <output value="5" displayformat="currency USD">an output</output> <b datetime="2026-12-14" displayformat="date long">a b</b>', (box) => {
+      const [span, output, b] = box.children;
+      return D.same('span shows "a span", unicode-bidi: normal, formattedValue undefined; output shows "an output"; b shows "a b"',
+        `span shows ${JSON.stringify(shows(span))}, unicode-bidi: ${getComputedStyle(span).unicodeBidi}, formattedValue ${JSON.stringify(span.formattedValue)}; ` +
+        `output shows ${JSON.stringify(shows(output))}; b shows ${JSON.stringify(shows(b))}`);
+    }), { in: '#unchanged-checks', unchanged: true });
+
+  // ---- The reader's own settings, and assistive technology. ----
+  $('settings-clock').lang = languages[0];
+  const posted = new Date(Date.now() - 3 * 86400000);
+  $('settings-posted').setAttribute('datetime', posted.toISOString());
+  const localeClock = dtf(formattingLocale(languages[0]), { ...UTC, ...HM }, utc(2000, 0, 1, 17, 30));
+  D.look('A 12- or 24-hour clock you set in your operating system is honoured', spec('regional-settings'), {
+    in: '#settings-checks',
+    precondition: () => formattedAndRendered($('settings-clock')),
+    instruction: `<p>The example above shows half past five in the afternoon, in your first preferred language (${esc(languages[0])}). ` +
+      `That language’s default alone gives “${esc(localeClock)}”, which is the reference. If you have set the other kind of clock in ` +
+      'your operating system’s regional settings (24-hour where the default has AM and PM, or the reverse), the example ' +
+      'should follow <em>your setting</em> and differ from the reference. If you haven’t, change the setting, reload, and ' +
+      'look again. Pass if the time follows the clock you set. Then put the setting back: while it differs from the ' +
+      'default, the automated rows that show a time read FAIL in a browser that honours it.</p>',
+    reference: referenceText(`It is ${esc(localeClock)}.`),
+    referenceCaption: 'Reference: the locale’s default alone, from Intl (what a browser that ignores your setting shows)',
+  });
+  D.look('A relative time offers its absolute date and time, in a tooltip and to assistive technology', spec('rendering'), {
+    in: '#settings-checks',
+    precondition: () => formattedAndRendered($('settings-posted')),
+    instruction: `<p>Hold the mouse pointer still over “${esc(rtf('en-US', -3, 'day'))}” in the example above. A tooltip should give the ` +
+      `absolute date and time, ${esc(dtf('en-US', { dateStyle: 'long', timeStyle: 'short' }, posted))} or the same moment written ` +
+      'another way. In the accessibility inspector, the element’s description should be that date and time too. This is ' +
+      'a “should” in the spec. Pass if the absolute date and time is offered.</p>',
+  });
+  D.look('A screen reader reads the formatted text, not the fallback', spec('rendering'), {
+    in: '#settings-checks',
+    precondition: () => formattedAndRendered($('settings-clock'), $('settings-posted')),
+    instruction: '<p>With a screen reader, or the browser’s accessibility inspector, read the example above. It should say ' +
+      'the time and “3 days ago” as they are shown. Fail if “fallback” is read or shown anywhere in the accessibility tree.</p>',
+  });
+</script>

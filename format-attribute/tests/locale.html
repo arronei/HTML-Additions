@@ -75,4 +75,177 @@
     assert_equals(element.formattedValue, longDate('fr-FR'), 'nearest lang wins');
     outer.remove();
   }, 'The element\'s language is inherited');
+
+  // -------------------------------------------------------------------------------------------------------------
+  // Added with the requirement-by-requirement pass (REQUIREMENTS.md). The subtests above are unchanged.
+  //
+  // A test page can't set the user's preferred languages, so expectations that depend on them are computed from
+  // navigator.languages with the spec's algorithm (formattingLocale() below). With only en-US preferred, lang="en"
+  // borrows US, which reads the same as plain en; to see a borrowed region change the text, run the tests in a
+  // browser that prefers, for example, en-GB, pt-BR and zh-TW (tests/README.md says how).
+
+  // "The formatting locale of an element" (#the-formatting-locale), for an element whose language is tag.
+  function formattingLocale(tag) {
+    const preferences = navigator.languages;
+    let locale;
+    try { locale = new Intl.Locale(tag); } catch { return preferences[0]; }
+    if (locale.region) return locale.toString();
+    const likely = locale.maximize();
+    for (const preference of preferences) {
+      let candidate;
+      try { candidate = new Intl.Locale(preference); } catch { continue; }
+      if (!candidate.region) continue;
+      const candidateLikely = candidate.maximize();
+      if (candidateLikely.language === likely.language && candidateLikely.script === likely.script) {
+        return new Intl.Locale(locale, { region: candidate.region }).toString();
+      }
+    }
+    return locale.toString();
+  }
+  const number = (locale) => new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format('1234567.5');
+  // Two languages with regions that write this number differently from each other and from the first preferred
+  // language, so that a subtest can tell them apart whatever the reader prefers.
+  const [OTHER, THIRD] = ['de-DE', 'ja-JP', 'fr-FR', 'en-IN'].filter((locale, i, all) =>
+    number(locale) !== number(navigator.languages[0]) && all.findIndex((l) => number(l) === number(locale)) === i);
+
+  for (const locale of ['de-DE', 'ja-JP', 'fr-CH', 'en-IN', 'ar-EG']) {
+    test(() => {
+      const nf = (options, value) => new Intl.NumberFormat(locale, options).format(value);
+      const d = (n) => ({ minimumFractionDigits: n, maximumFractionDigits: n });
+      const why = `in lang="${locale}", which has a region, so it is the formatting locale as it is (#the-formatting-locale, step 5)`;
+      assert_equals(formattedData('1234567.5', 'number', locale), nf(d(1), '1234567.5'), `number ${why}`);
+      assert_equals(formattedData('0.256', 'percent', locale), nf({ style: 'percent', ...d(1) }, '0.256'), `percent ${why}`);
+      assert_equals(formattedData('1234.5', 'currency EUR', locale), nf({ style: 'currency', currency: 'EUR' }, '1234.5'), `currency EUR ${why}`);
+      assert_equals(formattedData('1234.5', 'currency EUR name', locale), nf({ style: 'currency', currency: 'EUR', currencyDisplay: 'name' }, '1234.5'), `currency EUR name ${why}`);
+      assert_equals(formattedData('2.5', 'unit gigabyte long', locale), nf({ style: 'unit', unit: 'gigabyte', unitDisplay: 'long', ...d(1) }, '2.5'), `unit gigabyte long ${why}`);
+      assert_equals(formattedData('1520000', 'compact long', locale), nf({ notation: 'compact', compactDisplay: 'long' }, '1520000'), `compact long ${why}`);
+      assert_equals(formattedTime('2026-12-14', 'date full', locale),
+        new Intl.DateTimeFormat(locale, { timeZone: 'UTC', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }).format(date), `date full ${why}`);
+      assert_equals(formattedTime('17:30', 'time', locale), time(locale), `time ${why}`);
+      assert_equals(formattedTime('2026-12-14T17:00Z', 'datetime short Asia/Tokyo', locale),
+        new Intl.DateTimeFormat(locale, { timeZone: 'Asia/Tokyo', timeZoneName: 'short', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+          .format(new Date(Date.UTC(2026, 11, 14, 17))), `datetime short Asia/Tokyo ${why}`);
+      assert_equals(formattedTime(calendarDate(-3), 'relative', locale), new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(-3, 'day'), `relative ${why}`);
+      assert_equals(formattedTime(calendarDate(1), 'relative', locale), new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(1, 'day'), `relative, tomorrow, ${why}`);
+      assert_equals(formattedTime('PT1H30M', 'duration long', locale),
+        new Intl.DurationFormat(locale, { style: 'long' }).format({ days: 0, hours: 1, minutes: 30, seconds: 0, milliseconds: 0 }), `duration long ${why}`);
+    }, `Every format is written in the formatting locale: ${locale}`);
+  }
+
+  test(() => {
+    // Each of these has no region. It takes one only from a preferred language of the same language and script.
+    for (const lang of ['en', 'es', 'de', 'fr', 'pt', 'it', 'nl', 'sv', 'zh', 'zh-Hant', 'zh-Hans', 'sr', 'sr-Latn', 'sr-Cyrl', 'ar', 'hi', 'ja']) {
+      const expected = formattingLocale(lang);
+      const why = `lang="${lang}", with the preferred languages ${navigator.languages.join(', ')}: the formatting locale is ${expected}; a region comes only from the first preferred language with a region whose language and script, after adding likely subtags, are the same (#the-formatting-locale, steps 6 and 7)`;
+      assert_equals(formattedData('1234567.5', 'number', lang), number(expected), `number in ${why}`);
+      assert_equals(formattedTime('2026-12-14', 'date short', lang),
+        new Intl.DateTimeFormat(expected, { timeZone: 'UTC', year: 'numeric', month: 'numeric', day: 'numeric' }).format(date), `date short in ${why}`);
+      assert_equals(formattedTime('17:30', 'time', lang), time(expected), `time in ${why}`);
+      assert_equals(formattedData('1234.5', 'currency USD', lang),
+        new Intl.NumberFormat(expected, { style: 'currency', currency: 'USD' }).format('1234.5'), `currency USD in ${why}`);
+    }
+  }, 'A region is borrowed only from a preferred language of the same language and script');
+
+  test(() => {
+    const outer = document.createElement('div');
+    outer.lang = 'de-DE';
+    const element = document.createElement('data');
+    element.value = '1234567.5';
+    element.setAttribute('displayformat', 'number');
+    outer.append(element);
+    document.body.append(outer);
+    try {
+      assert_equals(element.formattedValue, number('de-DE'), 'precondition: a data element inside lang="de-DE" is formatted in de-DE (#the-formatting-locale)');
+      element.lang = 'ja-JP';
+      assert_equals(element.formattedValue, number('ja-JP'), 'lang="ja-JP" on the element itself is its language, over the ancestor\'s (#the-formatting-locale, step 2; HTML, language)');
+      element.lang = '';
+      assert_equals(element.formattedValue, number(navigator.languages[0]),
+        `lang="" on the element makes its language unknown, whatever the ancestor says, so the formatting locale is the first preferred language, ${navigator.languages[0]} (#the-formatting-locale, step 3)`);
+      element.lang = 'not a tag';
+      assert_equals(element.formattedValue, number(navigator.languages[0]),
+        'lang="not a tag" on the element is not a structurally valid language tag, so the formatting locale is the first preferred language; the ancestor\'s language is not used (#the-formatting-locale, step 3)');
+      for (const invalid of ['en_US', 'x', '-', 'en-', 'de-DE-', '12', 'en US', 'e', 'abcdefghi', '--', 'en--US']) {
+        element.lang = invalid;
+        assert_equals(element.formattedValue, number(navigator.languages[0]),
+          `lang="${invalid}" is not a structurally valid language tag, so the formatting locale is the first preferred language (#the-formatting-locale, step 3)`);
+      }
+      element.removeAttribute('lang');
+      assert_equals(element.formattedValue, number('de-DE'), 'with the lang attribute removed the element inherits de-DE again (#the-formatting-locale, step 2)');
+    } finally {
+      outer.remove();
+    }
+  }, 'lang on the element itself wins, and an empty or invalid lang there doesn\'t fall back to an ancestor');
+
+  test(() => {
+    const element = document.createElement('data');
+    element.value = '1234567.5';
+    element.setAttribute('displayformat', 'number');
+    element.lang = THIRD;
+    document.body.append(element);
+    try {
+      assert_equals(element.formattedValue, number(THIRD), `precondition: formatted in ${THIRD} (#the-formatting-locale)`);
+      element.setAttributeNS('http://www.w3.org/XML/1998/namespace', 'xml:lang', OTHER);
+      assert_equals(element.formattedValue, number(OTHER),
+        `xml:lang="${OTHER}" with lang="${THIRD}": the element's language is the one HTML defines, and there "the lang attribute in the XML namespace" wins over lang (#the-formatting-locale, step 2; HTML, language)`);
+      element.removeAttribute('lang');
+      assert_equals(element.formattedValue, number(OTHER), 'xml:lang alone gives the language too (#the-formatting-locale, step 2; HTML, language)');
+    } finally {
+      element.remove();
+    }
+  }, 'The element\'s language follows HTML: xml:lang wins over lang');
+
+  test(() => {
+    const host = document.createElement('div');
+    host.lang = OTHER;
+    const root = host.attachShadow({ mode: 'open' });
+    root.innerHTML = `<span><data value="1234567.5" displayformat="number">x</data></span><p lang="${THIRD}"><data value="1234567.5" displayformat="number">x</data></p>`;
+    document.body.append(host);
+    try {
+      const [inherited, own] = root.querySelectorAll('data');
+      assert_equals(own.formattedValue, number(THIRD), `precondition: an element in a shadow tree, inside lang="${THIRD}", is formatted in ${THIRD} (#the-formatting-locale)`);
+      assert_equals(inherited.formattedValue, number(OTHER),
+        `an element in a shadow tree with no lang around it takes the language of the shadow host, ${OTHER}, as HTML defines the language of a node (#the-formatting-locale, step 2; HTML, language)`);
+    } finally {
+      host.remove();
+    }
+  }, 'The element\'s language follows HTML: in a shadow tree it comes from the shadow host');
+
+  test(() => {
+    const at = (locale, format, value) => formatted(value.includes(':') || value.includes('-') ? 'time' : 'data', value.includes(':') || value.includes('-')
+      ? { datetime: value, displayformat: format } : { value, displayformat: format }, locale);
+    assert_equals(at('en-US-u-hc-h12', 'time', '17:30'), time('en-US-u-hc-h12'), 'lang="en-US-u-hc-h12": the hour cycle keyword is kept (#the-formatting-locale, the note)');
+    assert_equals(at('en-GB-u-hc-h12', 'time', '17:30'), time('en-GB-u-hc-h12'), 'lang="en-GB-u-hc-h12": a 12-hour clock where the region uses 24 hours (#the-formatting-locale, the note)');
+    assert_not_equals(time('en-GB-u-hc-h12'), time('en-GB'), 'en-GB reads differently with a 12-hour clock (test setup)');
+    assert_equals(at('de-DE-u-hc-h12', 'datetime', '2026-12-14T17:30'),
+      new Intl.DateTimeFormat('de-DE-u-hc-h12', { timeZone: 'UTC', year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(Date.UTC(2026, 11, 14, 17, 30))),
+      'lang="de-DE-u-hc-h12" with datetime (#the-formatting-locale, the note)');
+    assert_equals(at('th-TH-u-ca-gregory', 'date long', '2026-12-14'), longDate('th-TH-u-ca-gregory'), 'lang="th-TH-u-ca-gregory": the calendar keyword is kept (#the-formatting-locale, the note)');
+    assert_not_equals(longDate('th-TH-u-ca-gregory'), longDate('th-TH'), 'Thai dates read differently in the Gregorian calendar (test setup)');
+    assert_equals(at('en-US-u-ca-buddhist', 'date long', '2026-12-14'), longDate('en-US-u-ca-buddhist'), 'lang="en-US-u-ca-buddhist": the calendar keyword is kept (#the-formatting-locale, the note)');
+    assert_equals(at('en-US-u-nu-arab', 'number', '1234.5'),
+      new Intl.NumberFormat('en-US-u-nu-arab', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format('1234.5'),
+      'lang="en-US-u-nu-arab": the numbering system keyword is kept (#the-formatting-locale, the note)');
+    assert_equals(at('en-US-u-nu-arab', 'date short', '2026-12-14'),
+      new Intl.DateTimeFormat('en-US-u-nu-arab', { timeZone: 'UTC', year: 'numeric', month: 'numeric', day: 'numeric' }).format(date),
+      'lang="en-US-u-nu-arab" on a date: the numbering system keyword is kept (#the-formatting-locale, the note)');
+    for (const lang of ['de-u-nu-arab', 'en-u-ca-buddhist', 'es-u-hc-h12']) {
+      const expected = formattingLocale(lang);
+      assert_equals(at(lang, 'datetime short', '2026-12-14T17:30'),
+        new Intl.DateTimeFormat(expected, { timeZone: 'UTC', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(Date.UTC(2026, 11, 14, 17, 30))),
+        `lang="${lang}": the keywords are kept when a region is borrowed, or isn't; the formatting locale is ${expected} (#the-formatting-locale, steps 6 and 7 and the note)`);
+    }
+  }, 'Unicode extension keywords for the hour cycle, the calendar, and the numbering system are kept');
+
+  test(() => {
+    const element = document.createElement('time');
+    element.setAttribute('datetime', '2026-12-14');
+    element.setAttribute('displayformat', 'date long');
+    element.lang = 'fr-CA';
+    assert_equals(element.formattedValue, longDate('fr-CA'), 'an element that is not in a document still has a language, from its own lang attribute (#the-formatting-locale, step 2)');
+    const parent = document.createElement('div');
+    parent.lang = 'ja-JP';
+    element.removeAttribute('lang');
+    parent.append(element);
+    assert_equals(element.formattedValue, longDate('ja-JP'), 'an element that is not in a document inherits the language of its parent (#the-formatting-locale, step 2)');
+  }, 'An element that is not in a document is formatted in its own or its ancestor\'s language');
 </script>

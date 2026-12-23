@@ -1,0 +1,133 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>displayformat attribute: converting units with the convert option</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/format-attribute/spec/#converting-units">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/format-attribute/spec/#numbers">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/format.js"></script>
+<body>
+<script>
+  'use strict';
+  // The reader's measurement system is "the system the reader chose in their regional settings, if they chose one.
+  // Otherwise, it is the measurement system that the Unicode Common Locale Data Repository gives for the region of
+  // the user's first preferred language" (#converting-units). A test page can't see or set an operating system
+  // setting, so these subtests expect the second: readersMeasurementSystem() in resources/format.js. With an
+  // en-US browser every metric unit converts; with en-GB only distances and speeds do, and US units become metric;
+  // elsewhere every US unit converts. Each subtest converts at least one unit in every system. To check the other
+  // systems, run the tests again in a browser whose first preferred language has another region (tests/README.md).
+  //
+  // Expected values are computed in resources/format.js with exact decimal arithmetic from the spec's table, then
+  // formatted by the browser's own Intl.NumberFormat with the options the spec lists.
+  const system = readersMeasurementSystem();
+  const nf = (options, value, locale = 'en-US') => new Intl.NumberFormat(locale, options).format(value);
+  const asWritten = (value, unit, extra = {}) => {
+    const n = fractionDigits(value);
+    return nf({ style: 'unit', unit, minimumFractionDigits: n, maximumFractionDigits: n, ...extra }, value);
+  };
+
+  for (const row of CONVERSION_TABLE) {
+    test(() => {
+      const target = row[system];
+      for (const unit of [row.metric, row.US]) {
+        for (const value of ['5', '100', '12.5', '0.05', '1500', '-40', '37.0']) {
+          const expected = expectedConverted(value, unit);
+          const what = unit === target
+            ? `"${unit}" is already the unit of a reader whose measurement system is ${system}, so the value is shown as written (#converting-units, convert a unit, step 3)`
+            : `a reader whose measurement system is ${system} is shown "${target}", converted with the exact relation in the table and rounded to ${significantDigits(value)} significant digits (#conversion-table; #converting-units, convert a unit)`;
+          assert_equals(formattedData(value, `unit ${unit} convert`), expected,
+            `<data value="${value}" displayformat="unit ${unit} convert">: ${what}`);
+        }
+      }
+      const foreign = foreignUnit(row);
+      assert_not_equals(formattedData('5', `unit ${foreign} convert`), formattedData('5', `unit ${foreign}`),
+        `<data value="5" displayformat="unit ${foreign} convert"> should not read like the same element without convert: "${foreign}" is not the unit of a reader whose measurement system is ${system} (#converting-units)`);
+    }, `convert, ${row.quantity.toLowerCase()}: ${row.metric} and ${row.US} are shown in the unit of the reader's measurement system`);
+  }
+
+  test(() => {
+    assert_formats('units that are not converted');
+    for (const row of CONVERSION_TABLE) {
+      for (const unit of [row.metric, row.US]) {
+        assert_equals(formattedData('12.50', `unit ${unit}`), asWritten('12.50', unit),
+          `<data value="12.50" displayformat="unit ${unit}">: "Without the option, nothing is ever converted" (#converting-units)`);
+        assert_equals(formattedData('12.50', `unit ${unit} long signed`), asWritten('12.50', unit, { unitDisplay: 'long', signDisplay: 'exceptZero' }),
+          `<data value="12.50" displayformat="unit ${unit} long signed">: "Without the option, nothing is ever converted" (#converting-units)`);
+      }
+    }
+  }, 'Without convert, no unit in the conversion table is converted, for any reader');
+
+  test(() => {
+    // 20 significant digits, more than a double holds.
+    const value = '12345678901234567890';
+    for (const row of CONVERSION_TABLE) {
+      const foreign = foreignUnit(row);
+      assert_equals(formattedData(value, `unit ${foreign} convert`), expectedConverted(value, foreign),
+        `<data value="${value}" displayformat="unit ${foreign} convert">: the value is "converted from unit to target with the exact relation in the last column" and formatted "as an exact decimal, not rounded to a double first", so all 20 significant digits are right (#converting-units, convert a unit, step 4; #numbers, format a number, the last step)`);
+    }
+    assert_equals(formattedData('0.10000000000000000001', `unit ${foreignUnit(CONVERSION_TABLE[0])} convert`),
+      expectedConverted('0.10000000000000000001', foreignUnit(CONVERSION_TABLE[0])),
+      'a value with 20 significant digits after the decimal point is converted exactly too (#converting-units, convert a unit, step 4)');
+  }, 'convert uses the exact relation, not double arithmetic');
+
+  test(() => {
+    const row = CONVERSION_TABLE[0]; // Long distance: every measurement system converts one of the two units.
+    const foreign = foreignUnit(row);
+    const target = row[system];
+    for (const [value, significant] of [['5', 2], ['5.0', 2], ['5.00', 3], ['0.05', 2], ['0.050', 2], ['0.0500', 3], ['005', 2], ['0', 2],
+      ['1500', 4], ['1.5e3', 2], ['15e2', 2], ['100e-2', 3], ['1.500e3', 4], ['123456', 6], ['123.456', 6], ['-12.5', 3], ['.5', 2], ['1E1', 2]]) {
+      assert_equals(significantDigits(value), significant, `significant digits of ${value} (test setup)`);
+      const expected = nf({ style: 'unit', unit: target, maximumSignificantDigits: significant }, convertExactly(value, row, target === row.metric));
+      assert_equals(formattedData(value, `unit ${foreign} convert`), expected,
+        `<data value="${value}" displayformat="unit ${foreign} convert">: rounded to ${significant} significant digits, "the number of ASCII digits written in value before any exponent, not counting leading zeros, or 2 if that is larger", with no minimum or maximum fraction digits (#converting-units, convert a unit, step 5; #numbers, format a number, "unit", step 5)`);
+    }
+  }, 'A converted value keeps the significant digits the author wrote, and at least two');
+
+  test(() => {
+    const row = CONVERSION_TABLE[0];
+    const target = row[system];
+    for (const value of ['5', '5.00', '0.050', '1.5e3', '12345.678']) {
+      assert_equals(formattedData(value, `unit ${target} convert`), asWritten(value, target),
+        `<data value="${value}" displayformat="unit ${target} convert">: "${target}" is already the unit of a reader whose measurement system is ${system}, so convert a unit returns null and the value keeps its own ${fractionDigits(value)} fraction digits (#converting-units, convert a unit, step 3; #numbers, format a number, "unit", step 4)`);
+    }
+    assert_not_equals(asWritten('5.00', target), nf({ style: 'unit', unit: target, maximumSignificantDigits: 3 }, '5.00'),
+      'a value shown as written should read differently from one rounded to significant digits (test setup)');
+  }, 'convert shows a unit that is already the reader\'s as written, with the value\'s own fraction digits');
+
+  test(() => {
+    assert_formats('units outside the conversion table');
+    for (const unit of ['gigabyte', 'yard', 'millimeter', 'acre', 'milliliter', 'meter-per-second', 'stone', 'fluid-ounce', 'second', 'percent', 'mile-per-gallon', 'kilometer-per-second', 'foot-per-second']) {
+      assert_equals(formattedData('12.50', `unit ${unit} convert`), asWritten('12.50', unit),
+        `<data value="12.50" displayformat="unit ${unit} convert">: "${unit}" is in no row's Metric or US column, so convert a unit returns null and the value is shown as written (#converting-units, convert a unit, step 1; the note: "Units that aren't in the table … are shown as written")`);
+    }
+  }, 'convert leaves every unit outside the conversion table as written');
+
+  test(() => {
+    const temperature = CONVERSION_TABLE[7];
+    const foreign = foreignUnit(temperature);
+    // −10 °C is 14 °F: the sign shown is the converted value's.
+    const value = foreign === 'celsius' ? '-10' : '14';
+    assert_equals(formattedData(value, `unit ${foreign} convert signed`), expectedConverted(value, foreign, { signDisplay: 'exceptZero' }),
+      `<data value="${value}" displayformat="unit ${foreign} convert signed">: signDisplay stays "exceptZero" and applies to the converted value (#numbers, format a number, steps 4 and 5)`);
+    for (const row of CONVERSION_TABLE) {
+      const unit = foreignUnit(row);
+      for (const display of ['long', 'short', 'narrow']) {
+        assert_equals(formattedData('12.5', `unit ${unit} ${display} convert`), expectedConverted('12.5', unit, { unitDisplay: display }),
+          `<data value="12.5" displayformat="unit ${unit} ${display} convert">: unitDisplay stays "${display}" for the converted unit (#numbers, format a number, "unit", steps 3 and 5)`);
+      }
+    }
+    assert_equals(formattedData('5', `convert unit ${foreignUnit(CONVERSION_TABLE[0])}`), '',
+      'displayformat="convert unit …": convert is not a format keyword (#keyword-table)');
+    assert_equals(formattedData('5', `UNIT ${foreignUnit(CONVERSION_TABLE[0]).toUpperCase()} Convert`), expectedConverted('5', foreignUnit(CONVERSION_TABLE[0])),
+      'the convert option and the unit are compared ASCII case-insensitively (#classify-a-format-option)');
+  }, 'The display and signed options apply to the converted value');
+
+  test(() => {
+    const row = CONVERSION_TABLE[0];
+    const foreign = foreignUnit(row);
+    for (const lang of ['de-DE', 'fr-FR', 'ja-JP', 'en-GB', 'en-US']) {
+      assert_equals(formattedData('12.5', `unit ${foreign} convert long`, lang), expectedConverted('12.5', foreign, { unitDisplay: 'long' }, lang),
+        `<data value="12.5" displayformat="unit ${foreign} convert long"> in lang="${lang}": the measurement system comes from the reader (the first preferred language, ${navigator.languages[0]}), never from the element's language, which only says how the result is written (#converting-units; #the-formatting-locale)`);
+    }
+  }, 'The measurement system is the reader\'s, not the element\'s language\'s');
+</script>

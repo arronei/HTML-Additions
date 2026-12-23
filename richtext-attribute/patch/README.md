@@ -30,18 +30,19 @@ them cover yet.
 
 ## What the patch implements
 
-A first, deliberately small patch for the richtext attribute on <textarea>. It adds the richtext and richtext-allow content attributes and the whole web-facing IDL behind the RichTextAttribute runtime feature (implied by HTMLAdditions): richText reflects richtext limited to the keywords html and markdown (anything else is no state), richTextAllow is a DOMTokenList kept in step with richtext-allow, and format(), formats, formatOptions() and valueText exist, so "richText" in a textarea detects support. format() follows the spec's first steps: it returns false for a field with no richtext state, a disabled, read-only or fieldset-disabled field, a name that isn't a format token (indent and outdent need list), or a disallowed format, and throws a TypeError for a missing or out of range heading level, table size or list start. A new RichTextFormatOptions dictionary carries the options. The rich text editing itself is not implemented yet.
+The richtext attribute on <textarea>, behind the RichTextAttribute runtime feature (implied by HTMLAdditions). A rich text field now has real content: every value, default value, value parsed when richtext is added, and Markdown source is parsed in the document's inert template document (no browsing context, so nothing in it loads or runs) and rebuilt element by element from the spec's content model by a new RichTextContent sanitizer, keeping only the kept attributes and allowed addresses, so no markup reaches the page before it is clean. Markdown is read by a new CommonMark/GFM parser (RichTextMarkdownToHtml) whose HTML output goes through the same sanitizer. value returns the canonical HTML or Markdown serialization; valueText, textLength, maxlength, minlength, required, the placeholder and the selection offsets count the visible text, which is what the inner editor shows. lossy and the contentloss event (ContentLossEvent, queued on the DOM manipulation task source) report lost content for value and allow. Changing richtext converts between states, keeps the last value when removed, and parses the value when added; changing richtext-allow sanitizes again. setRangeText() and typing replace ranges of the content as plain text. richText, richTextAllow, format()'s argument checks, formats and formatOptions() are as before.
 
 ### Not implemented yet
 
-- The rich text content model: parsing and canonical serialization of HTML and GFM Markdown, sanitizing, and the content-model rules, including locked pieces (the `locked` token, the locked elements and their kept attributes, rules, U+FFFC for void pieces in the visible text, selection offsets snapping around pieces, and removing pasted images and media). `value` is still the plain textarea value in a rich text field.
-- Rendering and editing of formatted content in the field (the inner editor stays plain text), the keyboard shortcuts, Tab and list nesting keys, paste, drop, copy and cut.
-- `format()` makes no change and fires no `beforeinput` or `input`: after its argument checks it returns false. `formats` is always empty and `formatOptions()` always null.
-- `valueText`, `textLength`, `maxlength`, `minlength`, `required` and the selection offsets don't count visible text yet; `valueText` returns the value.
-- Changing `richtext` (converting between states) and changing `richtext-allow` (re-sanitizing) do nothing beyond reflection.
-- Undo/redo integration, `wrap` and `dirname` handling, and accessibility mapping of the formatted content.
-- Most of the proposal's tests (allow, editing, format, length, locked, sanitize, selection, state, value, form-attributes) are expected to fail until the content model lands; idl.html and edge-cases.html cover what this patch implements.
-- Not verified by building: the generated dictionary binding `v8_rich_text_format_options` (listed by hand in generated_in_core.gni) and the `FrozenArray<DOMString>` getter returning `Vector<String>`.
+- Rendering: the inner editor shows the plain visible text, not the formatting (bold, headings, lists, tables, locked pieces). Rendering the content model in the inner editor needs TextControlElement's selection and position mapping (PositionForIndex, Selection) to walk elements, not just text and <br>.
+- Editing: typing and deleting edit the content through a diff of the inner editor's text, so formatting is kept around an edit but can't be typed. Typed Markdown, the keyboard shortcuts, Tab and list nesting, locked-piece caret and deletion rules, paste, drop, copy and cut (including removing pasted images and media and contentloss with source paste or drop) are not implemented.
+- Spaces typed at the end of a paragraph are dropped from the content by sanitizing until more text follows, and a typed newline at the end of a block makes no empty block, so the inner editor can briefly hold text the value doesn't.
+- format() still makes no change and fires no beforeinput or input after its argument checks; formats is always empty and formatOptions() always null. Undo steps for format() and history clearing on value changes are not done.
+- Selection offsets don't yet snap out of locked pieces in setSelectionRange(), selectionStart and selectionEnd (setRangeText() does).
+- A span styled bold or italic, as browsers put on the clipboard, isn't read as bold or italic (TODO: arronei in rich_text_content.cc).
+- dirname with dir=auto uses the inner editor's text, which is the visible text, as the spec wants, but this isn't tested here; accessibility mapping of formatted content and the rendering of locked pieces are not done.
+- The parser inserts a long default value in chunks, and each chunk parses and sanitizes the whole default value again, so it can fire more than one contentloss for it.
+- Not verified by building: the new generated bindings (v8_content_loss_event, v8_content_loss_event_init, listed by hand in generated_in_core.gni), the Markdown parser, and the sanitizer, which was ported from the polyfill without a compiler.
 
 ## Before you start
 
@@ -85,27 +86,66 @@ The patch changes these files:
 - `chrome/browser/flag_descriptions.h`
 - `third_party/blink/renderer/bindings/generated_in_core.gni`
 - `third_party/blink/renderer/bindings/idl_in_core.gni`
+- `third_party/blink/renderer/core/events/event_type_names.json5`
+- `third_party/blink/renderer/core/html/build.gni`
+- `third_party/blink/renderer/core/html/forms/content_loss_event.cc`
+- `third_party/blink/renderer/core/html/forms/content_loss_event.h`
+- `third_party/blink/renderer/core/html/forms/content_loss_event.idl`
+- `third_party/blink/renderer/core/html/forms/content_loss_event_init.idl`
 - `third_party/blink/renderer/core/html/forms/html_text_area_element.cc`
 - `third_party/blink/renderer/core/html/forms/html_text_area_element.h`
 - `third_party/blink/renderer/core/html/forms/html_text_area_element.idl`
+- `third_party/blink/renderer/core/html/forms/rich_text_content.cc`
+- `third_party/blink/renderer/core/html/forms/rich_text_content.h`
 - `third_party/blink/renderer/core/html/forms/rich_text_format_options.idl`
+- `third_party/blink/renderer/core/html/forms/rich_text_markdown.cc`
+- `third_party/blink/renderer/core/html/forms/rich_text_markdown.h`
+- `third_party/blink/renderer/core/html/forms/text_control_element.cc`
+- `third_party/blink/renderer/core/html/forms/text_control_element.h`
 - `third_party/blink/renderer/core/html/html_attribute_names.json5`
 - `third_party/blink/renderer/core/html/keywords.json5`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/README.md`
+- `third_party/blink/web_tests/wpt_internal/richtext-attribute/REQUIREMENTS.md`
+- `third_party/blink/web_tests/wpt_internal/richtext-attribute/accessibility.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/allow.html`
+- `third_party/blink/web_tests/wpt_internal/richtext-attribute/baseline-passes.json`
+- `third_party/blink/web_tests/wpt_internal/richtext-attribute/clipboard.https.html`
+- `third_party/blink/web_tests/wpt_internal/richtext-attribute/csp.html`
+- `third_party/blink/web_tests/wpt_internal/richtext-attribute/drag.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/edge-cases.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/editing.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/form-attributes.html`
+- `third_party/blink/web_tests/wpt_internal/richtext-attribute/form-control.html`
+- `third_party/blink/web_tests/wpt_internal/richtext-attribute/format-changes.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/format.html`
+- `third_party/blink/web_tests/wpt_internal/richtext-attribute/formats.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/idl.html`
+- `third_party/blink/web_tests/wpt_internal/richtext-attribute/keyboard.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/length.html`
+- `third_party/blink/web_tests/wpt_internal/richtext-attribute/locked-blocks.html`
+- `third_party/blink/web_tests/wpt_internal/richtext-attribute/locked-editing.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/locked.html`
-- `third_party/blink/web_tests/wpt_internal/richtext-attribute/paste-manual.html`
+- `third_party/blink/web_tests/wpt_internal/richtext-attribute/loss.html`
+- `third_party/blink/web_tests/wpt_internal/richtext-attribute/manual/assistive-technology-manual.html`
+- `third_party/blink/web_tests/wpt_internal/richtext-attribute/manual/drawing-manual.html`
+- `third_party/blink/web_tests/wpt_internal/richtext-attribute/manual/paste-manual.html`
+- `third_party/blink/web_tests/wpt_internal/richtext-attribute/markdown-reading.html`
+- `third_party/blink/web_tests/wpt_internal/richtext-attribute/markdown-writing.html`
+- `third_party/blink/web_tests/wpt_internal/richtext-attribute/rendering.html`
+- `third_party/blink/web_tests/wpt_internal/richtext-attribute/resources/box.png`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/resources/fixture.js`
+- `third_party/blink/web_tests/wpt_internal/richtext-attribute/resources/manual.js`
+- `third_party/blink/web_tests/wpt_internal/richtext-attribute/resources/submitted.html`
+- `third_party/blink/web_tests/wpt_internal/richtext-attribute/sanitize-attacks.html`
+- `third_party/blink/web_tests/wpt_internal/richtext-attribute/sanitize-elements.html`
+- `third_party/blink/web_tests/wpt_internal/richtext-attribute/sanitize-urls.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/sanitize.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/selection.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/state.html`
+- `third_party/blink/web_tests/wpt_internal/richtext-attribute/structure.html`
+- `third_party/blink/web_tests/wpt_internal/richtext-attribute/typing-markdown.html`
+- `third_party/blink/web_tests/wpt_internal/richtext-attribute/undo.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/value.html`
 - `tools/metrics/histograms/enums.xml`
 
@@ -156,7 +196,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Second patch (2026-12-17): resynced wpt_internal with the proposal's tests (the new locked.html, and sanitize.html, value.html and README.md), and noted in the code that `locked` is a richtext-allow token that format() never accepts. The content model, which every failing test needs (now including locked pieces), is still not implemented.
+Third patch (2026-12-23), steps 1 and 2 of the reviewed spec. Security: all content is parsed in the inert template document and rebuilt from the content model by a new sanitizer (rich_text_content.{h,cc}) before any of it is used, closing the polyfill's hole where an img or video with onerror inside a figure, details or dl ran script; edge-cases.html now checks that hole for value, defaultValue with reset, the default value from markup, adding richtext, and Markdown blocks and inline HTML. Serialization: value is the canonical HTML or Markdown serialization (#serialization), with a new Markdown reader (rich_text_markdown.{h,cc}). Also: visible text and its length, lossy and ContentLossEvent, state changes, re-sanitizing on richtext-allow, setRangeText() through a new TextControlElement::ReplaceRangeText() hook, and wrap=hard ignored. wpt_internal resynced byte for byte from tests/, which moved paste-manual.html to manual/paste-manual.html; the old root copy is gone.
 
 ## Feedback
 
